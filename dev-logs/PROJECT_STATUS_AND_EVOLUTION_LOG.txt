@@ -1,0 +1,1758 @@
+================================================================================
+SKSSF GUIDE GAME — MASTER PROJECT STATUS & EVOLUTION LOG
+Consolidated from APP_FULL_FEATURES_AND_STATUS.txt + DEV_EVOLUTION_LOG.txt
+================================================================================
+
+--------------------------------------------------------------------------------
+PART A — COMPLETE REPOSITORY STATUS, FEATURE INVENTORY & BLUEPRINT
+--------------------------------------------------------------------------------
+================================================================================
+SKSSF GUIDE GAME — COMPLETE REPOSITORY DIRECTORY, FILE-CONTENT BREAKDOWN,
+FEATURE INVENTORY, COMPLIANCE MATRIX & MASTER EXECUTION BLUEPRINT
+================================================================================
+File               : APP_FULL_FEATURES_AND_STATUS.txt
+Generated Mode     : STRICTLY READ-ONLY CODEBASE SCAN (0 src/ files modified)
+Companion Audit    : AUDIT_REPORT_100_MEMBERS.txt (100 Members | 1,000 Targets | 3,000 Points)
+Repository Scope   : Root (/), .github/, public/, src/, src/assets/, src/data/,
+                     src/utils/, src/components/
+Total Source Files : 87 TypeScript/CSS files in src/ (53 components, 22 utils,
+                     9 data modules, 3 src root files) + 19 bundled src images +
+                     114 public assets + 11 root/config/workflow files
+Baseline Epoch     : 2026-12-01 (Post-Launch Canonical Epoch)
+================================================================================
+
+================================================================================
+SECTION 1 — COMPLETE FOLDER-BY-FOLDER & FILE-BY-FILE DIRECTORY TREE
+            + DETAILED CONTENT EXPLANATION
+================================================================================
+
+--------------------------------------------------------------------------------
+1A. VISUAL COMPLETE PROJECT DIRECTORY TREE
+--------------------------------------------------------------------------------
+/ (Project Root)
+├── .env.example
+├── .gitignore
+├── AUDIT_REPORT_100_MEMBERS.txt
+├── APP_FULL_FEATURES_AND_STATUS.txt           <-- (This Master Reference File)
+├── LICENSE
+├── bun.lock
+├── index.html
+├── metadata.json
+├── package.json
+├── server.ts
+├── tsconfig.json
+├── vite.config.ts
+├── .github/
+│   └── workflows/
+│       └── deploy-pages.yml
+├── public/
+│   ├── 404.html
+│   ├── apple-touch-icon.png
+│   ├── pwa-192x192.png
+│   ├── pwa-512x512.png
+│   ├── pwa-maskable-512x512.png
+│   ├── sw-notifications.js
+│   └── assets/
+│       ├── favicon.svg
+│       ├── og-guide-game.jpg
+│       ├── audio/                             (11 MP3 ambient, Quran & SFX tracks)
+│       │   ├── adhan_call.mp3
+│       │   ├── adhan_full.mp3
+│       │   ├── birds_morning.mp3
+│       │   ├── crowd_applause.mp3
+│       │   ├── crowd_hall.mp3
+│       │   ├── ink_writing.mp3
+│       │   ├── ocean_waves.mp3
+│       │   ├── quran_fatiha.mp3
+│       │   ├── quran_ikhlas.mp3
+│       │   ├── seagull_cry.mp3
+│       │   └── wooden_ship.mp3
+│       ├── illustrations/                     (31 PNG/JPEG/WebP story & heritage visuals)
+│       ├── official/                          (8 official organizational PNG emblems)
+│       │   ├── logo_samastha.png
+│       │   ├── logo_sic.png
+│       │   ├── logo_skjq.png
+│       │   ├── logo_skmma.png
+│       │   ├── logo_sksbv.png
+│       │   ├── logo_slc.png
+│       │   ├── logo_smf.png
+│       │   └── logo_spc.png
+│       └── voice-gemini/                      (58 pre-rendered Malayalam Gemini TTS MP3 clips)
+└── src/
+    ├── App.tsx
+    ├── index.css
+    ├── main.tsx
+    ├── assets/
+    │   └── images/                            (19 bundled story, scene & brand JPGs)
+    ├── data/                                  (9 structured curriculum & registry modules)
+    │   ├── lessonQuizzes.ts
+    │   ├── lessonStorylines.tsx
+    │   ├── level1Data.ts
+    │   ├── level2Data.ts
+    │   ├── level3Data.ts
+    │   ├── level4Data.ts
+    │   ├── officialLinks.ts
+    │   ├── officialLogos.ts
+    │   └── voiceManifest.ts
+    ├── utils/                                 (22 engine, state, crypto, audio & UI utility modules)
+    │   ├── arenaEngine.ts
+    │   ├── communityPeersData.ts
+    │   ├── communityPeersEngine.ts
+    │   ├── displayPrefs.ts
+    │   ├── ecosystemCrypto.ts
+    │   ├── ecosystemStore.ts
+    │   ├── gameLivesContext.tsx
+    │   ├── gameStorage.ts
+    │   ├── ilmAndIbadahStore.ts
+    │   ├── keralaGeoEngine.ts
+    │   ├── lessonFlowContext.tsx
+    │   ├── lessonTracker.ts
+    │   ├── narrator.ts
+    │   ├── onboardingHints.ts
+    │   ├── profileAvatar.tsx
+    │   ├── rankSystem.tsx
+    │   ├── sanitize.ts
+    │   ├── shareLink.ts
+    │   ├── sound.ts
+    │   ├── studyCirclesStore.ts
+    │   ├── unseenNotifier.tsx
+    │   └── usePWAInstall.ts
+    └── components/                            (53 React UI, level, mini-game & modal components)
+        ├── AllLessonsMapPage.tsx
+        ├── AppErrorBoundary.tsx
+        ├── ArenaHubView.tsx
+        ├── CardQrVerifierModal.tsx
+        ├── CelebrationMilestoneModal.tsx
+        ├── CertificateGenerator.tsx
+        ├── CoinRewardAnimator.tsx
+        ├── CurrencyIcons.tsx
+        ├── CyberWingCyconFeedGame.tsx
+        ├── DailyChallengeModal.tsx
+        ├── EraInteractiveActivities.tsx
+        ├── FriendsAndChatHub.tsx
+        ├── GameEffects.tsx
+        ├── GameFullscreenShell.tsx
+        ├── GameLivesHud.tsx
+        ├── GentleCoachMark.tsx
+        ├── GeometricAvatar.tsx
+        ├── GrandFinaleAndBossModals.tsx
+        ├── GreetingGiftCardStudio.tsx
+        ├── HandsOnSkssfGames.tsx
+        ├── HeritageAndPassModals.tsx
+        ├── IlmWallAndIbadahTabs.tsx
+        ├── InteractiveMiniGames.tsx
+        ├── KnowledgeMarketModal.tsx
+        ├── LegalPrivacyModal.tsx
+        ├── LessonAnimatedBanner.tsx
+        ├── LessonCheckQuiz.tsx
+        ├── Level1Story.tsx
+        ├── Level2Ecosystem.tsx
+        ├── Level3Organizer.tsx
+        ├── Level4Strategy.tsx
+        ├── MultiplayerDuelModal.tsx
+        ├── NewVehicleArcadeGames.tsx
+        ├── NewWingsAndCellsGames.tsx
+        ├── NextMilestonePullBanner.tsx
+        ├── NotificationsDrawer.tsx
+        ├── OfficialResourceHubModal.tsx
+        ├── OptionalLessonMiniGames.tsx
+        ├── PortalAndMediaGames.tsx
+        ├── PublicProfileShowcaseModal.tsx
+        ├── SettingsHubModal.tsx
+        ├── ShareableBadgeStudio.tsx
+        ├── SkssfPovJourneyGame.tsx
+        ├── SkssfPracticalGames.tsx
+        ├── SpotlightTutorialKit.tsx
+        ├── StoryIntroAndBoard.tsx
+        ├── StudyGroupsAndDistrictsView.tsx
+        ├── SupportDeveloperModal.tsx
+        ├── SvgArtwork.tsx
+        ├── UnifiedProfileModal.tsx
+        ├── VisualOnboardingHint.tsx
+        ├── WelcomeGiftBoxExperience.tsx
+        └── WingsScenarioChallenge.tsx
+
+--------------------------------------------------------------------------------
+1B. FOLDER-BY-FOLDER & FILE-BY-FILE DETAILED CONTENT BREAKDOWN
+--------------------------------------------------------------------------------
+
+================================================================================
+FOLDER 1: ROOT DIRECTORY (/)
+================================================================================
+
+1. /.env.example (9 lines)
+   - Content: Declares non-secret environment variable templates (`GEMINI_API_KEY`, `PORT`, etc.) used by the optional local TTS dev proxy server (`server.ts`).
+   - Integration Status: [ACTIVE]
+
+2. /.gitignore (11 lines)
+   - Content: Excludes `node_modules/`, `dist/`, `.env*`, and `*.md` scratch files while keeping `*.txt` audit/status reports, `src/`, `public/`, and workflow configs tracked.
+   - Integration Status: [ACTIVE]
+
+3. /AUDIT_REPORT_100_MEMBERS.txt (5,410 lines)
+   - Content: Exhaustive read-only codebase audit covering 100 specialist perspectives (`Members #1–#100`), 1,000 exclusive targets (`1.1–100.10`), and 3,000 structured points (`1,000 Flaws`, `1,000 Exact Fixes`, `1,000 Upgrade Ideas`) categorized into 118 P0, 384 P1, and 498 P2 items.
+   - Integration Status: [ACTIVE] (Reference Baseline)
+
+4. /LICENSE (28 lines)
+   - Content: Project software license and attribution terms.
+   - Integration Status: [ACTIVE]
+
+5. /bun.lock (1,331 lines)
+   - Content: Frozen package dependency lockfile for reproducible installs.
+   - Integration Status: [ACTIVE]
+
+6. /index.html (69 lines)
+   - Content: SPA HTML entry point (`<html lang="ml">`), meta viewport, favicon (`./assets/favicon.svg`), Apple touch icon, Open Graph social preview metadata (`./assets/og-guide-game.jpg`), static `theme-color="#047857"`, and `<script type="module" src="/src/main.tsx">`.
+   - Known Gaps: Missing `viewport-fit=cover`, static `theme-color`, and residual `"3D യാത്ര"` phrasing in description/OG tags.
+   - Integration Status: [NEEDS REFACTOR]
+
+7. /metadata.json (6 lines)
+   - Content: AI Studio / app metadata registry defining canonical app name, description, and required runtime permissions.
+   - Integration Status: [ACTIVE]
+
+8. /package.json (41 lines)
+   - Content: Defines React 19, Vite, Tailwind CSS v4, Framer Motion (`motion`), `lucide-react`, `canvas-confetti`, `qrcode`, `vite-plugin-pwa`, `@google/genai`, and scripts (`dev`, `build: "vite build"`, `start: "node server.ts"`, `lint: "tsc --noEmit"`).
+   - Known Gaps: `"build"` runs `vite build` without preceding `tsc --noEmit` typecheck gate.
+   - Integration Status: [NEEDS REFACTOR]
+
+9. /server.ts (401 lines)
+   - Content: Optional Express + Vite dev middleware server on port `3000` hosting `/api/tts` Gemini Malayalam male narration synthesis with in-memory LRU cache (`MAX_CACHE_ENTRIES = 300`), disk `.tts-cache` persistence, PCM-to-WAV 44-byte header wrapping, and automatic per-model quota cooldown handling. Not required for static GitHub Pages builds.
+   - Integration Status: [ACTIVE]
+
+10. /tsconfig.json (28 lines)
+    - Content: TypeScript compiler configuration (`strict`, `ESNext`, `bundler` module resolution, `react-jsx`, `noEmit: true`).
+    - Integration Status: [ACTIVE]
+
+11. /vite.config.ts (135 lines)
+    - Content: Vite + React + Tailwind v4 + `vite-plugin-pwa` build configuration. Sets `base: './'` for GitHub Pages subpath portability, configures PWA manifest (`start_url: './'`, `scope: './'`, emerald theme `#047857`, `192x192` / `512x512` / maskable icons), imports `sw-notifications.js` via Workbox, and configures Rollup `manualChunks` (`vendor-react`, `vendor-motion`, `vendor-icons`).
+    - Integration Status: [ACTIVE]
+
+================================================================================
+FOLDER 2: .github/workflows/
+================================================================================
+
+1. /.github/workflows/deploy-pages.yml (52 lines)
+   - Content: GitHub Actions CI/CD workflow triggered on pushes to `main` and manual dispatch; installs dependencies on Node 22, runs `npm run build`, uploads `dist/` artifact, and deploys automatically to GitHub Pages.
+   - Integration Status: [ACTIVE]
+
+================================================================================
+FOLDER 3: public/ & public/assets/
+================================================================================
+
+1. /public/404.html (31 lines)
+   - Content: Static GitHub Pages fallback redirector that converts `/lesson/<id>` deep links safely into `?lesson=<id>` query parameters and falls back cleanly to the repo root with a Malayalam redirect message.
+   - Integration Status: [ACTIVE]
+
+2. /public/sw-notifications.js (39 lines)
+   - Content: Custom Service Worker extension imported into Workbox's generated `sw.js`; listens for `SKSSF_SHOW_NOTIFICATION` messages to render native PWA notifications and handles `notificationclick` to focus/open the app and post `SKSSF_OPEN_SOCIAL_HUB`.
+   - Integration Status: [ACTIVE]
+
+3. /public/apple-touch-icon.png, /public/pwa-192x192.png (49 KB), /public/pwa-512x512.png (304 KB), /public/pwa-maskable-512x512.png (181 KB)
+   - Content: Aniconic emerald-and-gold PWA app icons for iOS home screen and Android adaptive launcher icons.
+   - Known Gaps: 512px PNGs are heavier than ideal (`304 KB` / `181 KB`) and benefit from lossless optimization under `80 KB` each.
+   - Integration Status: [NEEDS REFACTOR]
+
+4. /public/assets/favicon.svg & /public/assets/og-guide-game.jpg
+   - Content: Vector browser tab favicon and Open Graph WhatsApp/social preview banner.
+   - Integration Status: [ACTIVE]
+
+5. /public/assets/audio/ (11 MP3 files)
+   - Content: Local ambient & atmospheric audio loops/effects (`adhan_call.mp3`, `adhan_full.mp3`, `birds_morning.mp3`, `crowd_applause.mp3`, `crowd_hall.mp3`, `ink_writing.mp3`, `ocean_waves.mp3`, `quran_fatiha.mp3`, `quran_ikhlas.mp3`, `seagull_cry.mp3`, `wooden_ship.mp3`) consumed by `src/utils/sound.ts`.
+   - Integration Status: [ACTIVE]
+
+6. /public/assets/illustrations/ (31 PNG/JPEG/WebP files)
+   - Content: Curated historical, campus, heritage, and story scene illustrations referenced across lessons and the Heritage Album.
+   - Integration Status: [ACTIVE]
+
+7. /public/assets/official/ (8 PNG files)
+   - Content: Verified official emblems (`logo_samastha.png`, `logo_sic.png`, `logo_skjq.png`, `logo_skmma.png`, `logo_sksbv.png`, `logo_slc.png`, `logo_smf.png`, `logo_spc.png`) displayed via `src/data/officialLogos.ts`.
+   - Integration Status: [ACTIVE]
+
+8. /public/assets/voice-gemini/ (58 MP3 files)
+   - Content: Pre-generated offline Malayalam Gemini voice narration clips indexed by text hash in `src/data/voiceManifest.ts` for zero-latency offline narration.
+   - Integration Status: [ACTIVE]
+
+================================================================================
+FOLDER 4: src/ (ROOT FILES) & src/assets/images/
+================================================================================
+
+1. /src/main.tsx (9 lines)
+   - Content: React 19 `createRoot` entry point; initializes `displayPrefs.apply()` before mounting `<App />` inside `<StrictMode>`, and imports `./index.css`.
+   - Integration Status: [ACTIVE]
+
+2. /src/index.css (679 lines)
+   - Content: Global Tailwind CSS v4 entry (`@import "tailwindcss";`), custom font tokens, emerald/gold/night/sepia theme custom properties, Arabic inline diacritic styling (`.arabic-inline`), animation keyframes, `@media print` certificate print rules, and custom scrollbars.
+   - Known Gaps: Missing universal `16px` mobile input zoom prevention guard and incomplete `prefers-reduced-motion` global fallback; relies on `100vh` in places instead of `100dvh`.
+   - Integration Status: [NEEDS REFACTOR]
+
+3. /src/App.tsx (4,083 lines)
+   - Content: Root application shell and central state orchestrator. Manages:
+     * Top-level 4-tab/hub navigation (`🎮 ഗെയിം`, `🌐 കമ്മ്യൂണിറ്റി`, `🤝 സൗഹൃദം / വേദി`, `👤 പ്രൊഫൈൽ`) and sub-tab switches
+     * Full `SavedGameState`, `DailyAndProfileState`, `EcosystemState`, `completedLessonIds`, and `unreadCounts` synchronization
+     * Mounting of Level 1–4 modules, All Lessons Map, Story Prologue Theater, Arena Hub, Community Wall, Friends Chat, Study Groups, Unified Profile, Public Profile Showcase, Settings Hub, Notifications Drawer, Welcome Gift Box, Daily Challenge, Knowledge Market, Heritage & 14-Day Pass, Lucky Vault, Official Hub, Certificates, Greeting Studio, QR Verifier, and Support/Legal modals
+     * URL `?lesson=` deep-link parsing, coin reward burst overlays, lives context (`GameLivesProvider`), and lesson flow context (`LessonFlowProvider`)
+   - Known Gaps: Monolithic `4,083`-line shell; lacks `AppSideDrawer.tsx`, `ModalHistoryStackProvider` (only 2 `pushState` hits), `<MotionConfig reducedMotion="user">`, `NextMilestonePullBanner` wiring, and has heavy below-the-fold stacking on Home/Community/Profile plus `Swords`/`Shield` residual imports.
+   - Integration Status: [NEEDS REFACTOR]
+
+4. /src/assets/images/ (19 JPG files)
+   - Content: Bundled high-res visual assets for intro heritage harbor, 4 story crossroads/pros/cons moral choices, madrasa lantern, newsroom desk, community lanterns, SKSSF 3D logo (`530 KB`), and social banner (`921 KB`).
+   - Known Gaps: `skssf_guide_logo_3d` (`530 KB`) and `skssf_social_banner` (`921 KB`) are large unoptimized JPGs that inflate asset weight on 3G networks.
+   - Integration Status: [NEEDS REFACTOR]
+
+================================================================================
+FOLDER 5: src/data/ (9 FILES)
+================================================================================
+
+1. /src/data/lessonQuizzes.ts (762 lines | 4 importers)
+   - Content: Complete MCQ quiz bank (`LESSON_QUIZZES: Record<string, LessonQuiz>`) covering all 62 lessons across Levels 1–4 with Malayalam questions, 4 options, verified answer indices, and educational explanations. Consumed by `LessonCheckQuiz`, `GrandFinaleAndBossModals`, `MultiplayerDuelModal`, and `arenaEngine`.
+   - Integration Status: [ACTIVE]
+
+2. /src/data/lessonStorylines.tsx (678 lines | 1 importer: App.tsx)
+   - Content: Rich Malayalam narrative cards (`LESSON_STORYLINES` & `LessonStorylineCard`) providing contextual introductions and scholarly takeaways before/around each lesson stage.
+   - Integration Status: [ACTIVE]
+
+3. /src/data/level1Data.ts (200 lines | 0 importers!)
+   - Content: Early prototype dataset (`SceneFact`, `Level1Scene`, `LEVEL1_SCENES`) defining Level 1 story scenes; superseded by inline structured scenes inside `Level1Story.tsx` and `EraInteractiveActivities.tsx`. Also contains 3 residual `"സംഘം"` strings.
+   - Integration Status: [UNWIRED / DORMANT] (Candidate to prune or reconcile cleanly once verified unused)
+
+4. /src/data/level2Data.ts (515 lines | 2 importers: Level2Ecosystem, WingsScenarioChallenge)
+   - Content: Level 2 curriculum datasets: `FLAG_CHALLENGES`, `ECOSYSTEM_GROUPS`, `SKSSF_SUBWINGS` (all official SKSSF sub-wings with categories & roles), and `HELPDESK_CASES`.
+   - Integration Status: [ACTIVE]
+
+5. /src/data/level3Data.ts (240 lines | 1 importer: Level3Organizer)
+   - Content: Level 3 organizational leadership curriculum: `CORE_QUALITIES`, `PERSONALITY_TYPES`, `QUALITY_SCENARIOS`, `UNIT_STEPS`, `OFFICE_BEARER_TASKS`, and `MINUTES_ORDER_CORRECT` sequencing rules.
+   - Integration Status: [ACTIVE]
+
+6. /src/data/level4Data.ts (278 lines | 1 importer: Level4Strategy)
+   - Content: Level 4 strategy & governance datasets: `HIERARCHY_NODES` (Unit → Cluster → Zone → District → State → National), `STRATEGY_SCENARIOS`, and `SOCIAL_ETHICS_CASES`.
+   - Integration Status: [ACTIVE]
+
+7. /src/data/officialLinks.ts (1,285 lines | 5 importers)
+   - Content: Curated verified registry of SKSSF & Samastha official websites, PDF guides (`OFFICIAL_PDF_GUIDES`), link categories (`OFFICIAL_LINK_CATEGORIES`), catalog (`OFFICIAL_LINKS_CATALOG`), and lookup helpers (`getOfficialLinksByIds`, `getLinksForSubWing`, `getLinksForVault`).
+   - Known Gaps: Eagerly imported on initial boot (`59.3 KB`); ideal candidate for lazy split inside `OfficialResourceHubModal`.
+   - Integration Status: [ACTIVE]
+
+8. /src/data/officialLogos.ts (954 lines | 15 importers)
+   - Content: Official emblem metadata registry (`OFFICIAL_WING_LOGOS`, `ALL_OFFICIAL_WING_LOGOS`, `SUBWING_OFFICIAL_LOGO_MAP`, `OFFICIAL_LOGO_GUIDE_ITEMS`) mapping verified organizational emblems from `public/assets/official/` to lessons and visual guides.
+   - Integration Status: [ACTIVE]
+
+9. /src/data/voiceManifest.ts (96 lines | 1 importer: narrator.ts)
+   - Content: Hash lookup table (`VOICE_GEMINI_MANIFEST`) plus `normalizeSpeechKeyText()` and `hashSpeechKey()` linking exact Malayalam lesson narration lines to the 58 pre-rendered `.mp3` clips in `public/assets/voice-gemini/`.
+   - Integration Status: [ACTIVE]
+
+================================================================================
+FOLDER 6: src/utils/ (22 FILES)
+================================================================================
+
+1. /src/utils/arenaEngine.ts (298 lines | 1 importer: ArenaHubView)
+   - Content: Powers the Knowledge Arena (`ArenaBattleMode`, `ARENA_PROGRESSION_TIERS`, `buildArenaBuzzerDeck`, `getOpenBookLessonBrief`, `computeCompletedSoloLessonCount`, `getNextIncompleteSoloLesson`, `isQuietMatchmakingHour`). Builds timed quiz decks strictly from completed lessons.
+   - Integration Status: [ACTIVE]
+
+2. /src/utils/communityPeersData.ts (5 lines | 1 importer: communityPeersEngine)
+   - Content: Compact base64-encoded Kerala learner pool (`ENCODED_KERALA_POOL_B64`) hydrating culturally authentic community peers across all 14 districts.
+   - Integration Status: [ACTIVE]
+
+3. /src/utils/communityPeersEngine.ts (1,810 lines | 14 importers)
+   - Content: Large synthetic community & social simulation engine (`COUNTRIES`, `INDIAN_STATES`, `KERALA_AND_BORDER_DISTRICTS`, `GCC_AND_GLOBAL_COUNTRIES`, `UNIT_CLANS`, `CommunityPeerProfile`, `PeerTimelinePost`, deterministic peer/leaderboard/feed generators, friend suggestion helpers, and peer profile resolvers).
+   - Known Gaps: Mixes legacy `UNIT_CLANS` naming with Study Groups; needs clean alignment with `keralaGeoEngine.ts` (zero cross-district leakage), `ProceduralCoverBanner` IDs, and `malayalamDate.ts` post-`2026-12-01` timestamps.
+   - Integration Status: [NEEDS REFACTOR]
+
+4. /src/utils/displayPrefs.ts (148 lines | 4 importers)
+   - Content: Manages persisted reading & visual accessibility preferences (`FontSizeLevel`, `AppLanguageCode`, `FONT_LEVEL_META`, Light/Night/Sepia theme switching, and root CSS attribute application).
+   - Integration Status: [ACTIVE]
+
+5. /src/utils/ecosystemCrypto.ts (1,073 lines | 6 importers)
+   - Content: Web Crypto API security layer (`APP_CANONICAL_ID`, `AUTHORIZED_APP_REGISTRY`, zero-knowledge PBKDF2 + AES-GCM encryption/decryption for `.skbkp` backups, HMAC-signed QR verification cards, anti-tamper digital signatures, and dynamic origin helpers).
+   - Integration Status: [ACTIVE]
+
+6. /src/utils/ecosystemStore.ts (3,913 lines | 20 importers)
+   - Content: Massive social, reward, wallet, and ecosystem state store (`VerifiedFriend`, `WebOfTrustAttestation`, `NameHistoryRecord`, `SeasonalEventDef`, two-tier Lucky Vault ticket system `🎟️ ഭാഗ്യ ടിക്കറ്റ്` & `🎫 രാജകീയ ടിക്കറ്റ്`, Welcome Gift Box state, Friends messaging & unread counters, notifications log, Knowledge Market inventory, Heritage Album unlocks, and 14-Day Knowledge Pass state).
+   - Known Gaps: 3,913-line monolith; contains 2 residual `"നക്ഷത്രം"` user-title strings; needs disappearing 24h Friends message pruning, `coverBannerId` persistence, atomic ref-lock guards, and complete `.skbkp` export/import serialization hooks.
+   - Integration Status: [NEEDS REFACTOR]
+
+7. /src/utils/gameLivesContext.tsx (517 lines | 2 importers: App, LessonCheckQuiz)
+   - Content: React Context managing lesson hearts/lives (`GameLivesProvider`, `useGameLives`, `HeaderHeartsBar`, `HeartBreakFlightOverlay`, `GameOverResetModal`) with gentle revision-based heart recovery instead of punitive lockouts.
+   - Integration Status: [ACTIVE]
+
+8. /src/utils/gameStorage.ts (1,316 lines | 18 importers)
+   - Content: Core persistence & `.skbkp` backup engine (`SavedGameState`, `DailyAndProfileState`, `UnitProfile`, `ProfilePrivacySettings`, `DAILY_MISSIONS`, `BackupBundleV2` serializer/deserializer, streak/check-in state, run history, and `localStorage` read/write helpers).
+   - Known Gaps: CRITICAL P0 — `BackupBundleV2` (line 1172) omits `ecosystem`, `wallPosts`, `quickMessages`, `studyCircles`, `coverBannerId`, and `onboardingHints`; hard-caps ciphertext at `90000` chars (line 1244); writes multiple keys non-atomically without rollback; and uses raw `localStorage.setItem` without `QuotaExceededError` guarding (`storageGuard.ts`).
+   - Integration Status: [NEEDS REFACTOR]
+
+9. /src/utils/ilmAndIbadahStore.ts (869 lines | 7 importers)
+   - Content: Community Wall & Quick-Message state store (`IlmWallPost`, `IlmWallReply`, `WALL_REACTION_EMOJIS`, `WALL_PRESET_DUA_REPLIES`, `CURATED_QUICK_MESSAGES`, `QUIZ_HELP_TOPICS`, post creation, reactions, replies, reposts, and custom `WALL_UPDATED_EVENT` broadcasting).
+   - Known Gaps: Needs interactive Poll (`📊 വോട്ടെടുപ്പ്`) schema + vote persistence, per-reactor attribution list (`ആരൊക്കെ ഇട്ടു`), `"🔁 എന്റെ പേജിലേക്ക് പങ്കുവെക്കുക"` repost tracking for Instagram dual-tab Profile, Q&A lessonId `1..62` validation, and 60s anti-spam cooldown.
+   - Integration Status: [NEEDS REFACTOR]
+
+10. /src/utils/keralaGeoEngine.ts (419 lines | 1 importer: communityPeersEngine.ts ONLY!)
+    - Content: 3-tier Kerala geographic dataset (`APP_LAUNCH_EPOCH = 2026-12-01`, `clampToPostLaunchEpoch`, `KeralaDistrictGeo`, `KeralaLocalBodyEntry`, `KeralaPlaceEntry`, `getKeralaGeoTree`, `getAllKeralaDistricts`, `findKeralaDistrictByName`, bilingual search helpers).
+    - Known Gaps: Currently UNWIRED from SettingsHubModal, UnifiedProfileModal, StudyGroupsAndDistrictsView, and Leaderboard! Also contains P0 data defects: line 418 `extractDistrictOnlyMl()` fallback returns `'മലപ്പുറം'` instead of `'കേരളം'`, runtime encode→decode roundtrip waste (lines 293–294), `'തൃശൂർ'` search yields 0 hits, Kasaragod canonical `'കാസർഗോഡ്'` instead of `'കാസർകോട്'`, and misclassified towns (`ഗുരുവായൂർ`, `ഇരിട്ടി`, `പേരാവൂർ`, `മാവേലിക്കര`, `ചെങ്ങന്നൂർ`, `കാഞ്ഞിരപ്പള്ളി`, `മുണ്ടക്കയം`).
+    - Integration Status: [UNWIRED / DORMANT] (Needs P0 geo fixes + app-wide wiring)
+
+11. /src/utils/lessonFlowContext.tsx (577 lines | 4 importers)
+    - Content: React Context orchestrating smooth lesson navigation (`LessonFlowProvider`, `useLessonFlow`, `FloatingPageNavigator`, `smoothScrollToSelector`, step transitions between reading/game/quiz).
+    - Integration Status: [ACTIVE]
+
+12. /src/utils/lessonTracker.ts (632 lines | 11 importers)
+    - Content: Master curriculum registry (`ALL_LESSONS` — all 62 lessons across Levels 1–4 with stages, titles, unlock rules, `loadCompletedLessonIds`, `saveCompletedLessonIds`, `getSequentialFrontierIndex`, `isLessonSequentiallyUnlocked`, and unseen-lesson detection).
+    - Integration Status: [ACTIVE]
+
+13. /src/utils/narrator.ts (492 lines | 18 importers)
+    - Content: Malayalam Voice Narration controller (`narrator` singleton): first checks `VOICE_GEMINI_MANIFEST` for instant offline pre-rendered MP3 playback, falls back gracefully to `/api/tts` in dev mode or browser Web Speech API (`ml-IN`), with clean stop/pause/resume and mute persistence.
+    - Integration Status: [ACTIVE]
+
+14. /src/utils/onboardingHints.ts (106 lines | 2 importers: GentleCoachMark, SettingsHubModal)
+    - Content: Persisted onboarding hint state manager (`CoachMarkKey`, `shouldShowCoachMark`, `markCoachMarkSeen`, `canShowWelcomeGiftHint`, `recordWelcomeGiftHintShown`, `resetAllCoachMarks`, `subscribeOnboardingHints`) enforcing 2-pulse Welcome Gift hint limits and coach-mark visibility.
+    - Integration Status: [ACTIVE]
+
+15. /src/utils/profileAvatar.tsx (409 lines | 17 importers)
+    - Content: Unified avatar resolver (`GEOMETRIC_EMBLEMS`, `isProceduralAvatarId`, `sanitizeAvatarEmblemId`, `generateRandomProceduralAvatarId`, `GeometricEmblemSvg`, `ProfileAvatarBadgeProps`) bridging legacy static emblem IDs with `GeometricAvatar.tsx`.
+    - Known Gaps: Needs full exposure of `GeometricAvatar` Studio customization controls across Profile/Settings and consistent rendering inside Certificates & Greeting Studio.
+    - Integration Status: [NEEDS REFACTOR]
+
+16. /src/utils/rankSystem.tsx (503 lines | 15 importers)
+    - Content: Rank progression & milestone calculator (`RANK_TIERS`, `LEADERBOARD_QUALIFICATION_GATES` for `15 -> 35 -> 62 -> 62+25 Replays`, `evaluateLeaderboardGate`, `computeNextMilestonePulls`, `ComputedPlayerRank`).
+    - Known Gaps: Contains 1 residual `"നക്ഷത്രം"` string; `computeNextMilestonePulls` and `LEADERBOARD_QUALIFICATION_GATES` are built here but not yet visually wired into `NextMilestonePullBanner` on Home or a dedicated `Leaderboard4TierView.tsx`.
+    - Integration Status: [NEEDS REFACTOR]
+
+17. /src/utils/sanitize.ts (82 lines | 11 importers)
+    - Content: Player text sanitizer (`containsAbusiveLanguage`, `sanitizePlayerText`, `sanitizeFinalPlayerText`) filtering profanity/spam and stripping unsafe characters.
+    - Known Gaps: P0 false-positive bug — raw `.some((w) => lower.includes(w))` substring check can falsely block genuine Kerala Muslim names (`അൻസാർ`, `അഷ്റഫ്`, `ഷാഫി`); lacks invisible zero-width joiner flood protection and external URL/phone-number stripping.
+    - Integration Status: [NEEDS REFACTOR]
+
+18. /src/utils/shareLink.ts (204 lines | 13 importers)
+    - Content: Universal sharing & QR helper (`getAppShareUrl`, `generateAppQrDataUrl`, `getLessonShareUrl`, `getWhatsAppShareHref`, `resolveLessonFromUrl`, `syncLessonUrl`, `copyTextToClipboard`, `copyAppShareLink`).
+    - Known Gaps: P0 crash bug — lines 98 & 100 call `decodeURIComponent()` outside `try/catch` (malformed URL parameter causes uncaught `URIError` on boot!); needs canonical production share URL guard (never sharing `localhost` or preview host URLs).
+    - Integration Status: [NEEDS REFACTOR]
+
+19. /src/utils/sound.ts (1,182 lines | 51 importers!)
+    - Content: Web Audio API procedural sound effects + ambient audio engine (`SOUND_PACKS`, `QURAN_TRACKS`, `AmbienceScene`, `sound` singleton managing click/coin/fanfare/victory/error SFX, ambient ocean/birds/hall loops, Quran tracks, volume sliders, and mute persistence).
+    - Integration Status: [ACTIVE]
+
+20. /src/utils/studyCirclesStore.ts (1,124 lines | 3 importers)
+    - Content: Study Groups (`പഠന കൂട്ടായ്മ`) & District Channels engine (`MIN_LESSONS_TO_JOIN_STUDY_GROUP`, `MIN_LESSONS_TO_CREATE_STUDY_GROUP`, `CREATE_STUDY_GROUP_DIAMOND_COST`, `DISTRICT_CHANNELS`, `REGIONAL_15_DISTRICTS`, group creation/joining, weekly cooperative goals, room quick-chat, and exemplary group leaderboard logic).
+    - Known Gaps: Needs alignment of creation cost to `Lesson 30 + 25 Gold` (currently named `CREATE_STUDY_GROUP_DIAMOND_COST`), strict 1-group-per-player enforcement, clean `"🚪 കൂട്ടായ്മയിൽ നിന്ന് പുറത്തുകടക്കുക"` leave flow, `keralaGeoEngine.ts` 14-district alignment, and `.skbkp` serialization.
+    - Integration Status: [NEEDS REFACTOR]
+
+21. /src/utils/unseenNotifier.tsx (140 lines | 3 importers)
+    - Content: Section unseen-dot tracker (`SeenSectionId`, `WALLET_SECTION_IDS`, `PROFILE_ALL_SECTION_IDS`, `FRIENDS_SECTION_IDS`, `markSectionSeen`, `useUnseenSections`, `RedCornerDot`).
+    - Integration Status: [ACTIVE]
+
+22. /src/utils/usePWAInstall.ts (80 lines | 2 importers: App, GameEffects)
+    - Content: Custom React hooks capturing `beforeinstallprompt` (`usePWAInstall`) for 1-tap PWA home-screen installation and tracking live connectivity (`useOnlineStatus`).
+    - Integration Status: [ACTIVE]
+
+================================================================================
+FOLDER 7: src/components/ (53 FILES)
+================================================================================
+
+1. /src/components/AllLessonsMapPage.tsx (716 lines | 1 importer: App.tsx)
+   - Content: Visual 62-lesson roadmap view organizing Levels 1–4 into sequential stage cards with completion checkmarks, lock states, replay badges, stage filters, and jump-to-lesson launchers.
+   - Known Gaps: Contains 2 residual `Swords`/`⚔️` references; needs replay count visibility for Global Tier qualification.
+   - Integration Status: [NEEDS REFACTOR]
+
+2. /src/components/AppErrorBoundary.tsx (65 lines | 1 importer: App.tsx)
+   - Content: React class Error Boundary catching unexpected render crashes and presenting a calm Malayalam recovery card with reload/safe-reset buttons.
+   - Known Gaps: Contains 2 `Shield*` icon usages — replace with `<Lock />` or `<RotateCcw />`.
+   - Integration Status: [NEEDS REFACTOR]
+
+3. /src/components/ArenaHubView.tsx (1,571 lines | 1 importer: App.tsx)
+   - Content: Knowledge Arena (`പഠന വേദി`) screen combining Solo Buzzer quiz modes, Open-Book revision briefs, progression tiers, multiplayer duel entry, and embedded `StudyGroupsAndDistrictsView`.
+   - Known Gaps: Contains `DualShieldIllustrationSvg` (line 103), 4 `Shield*` hits, and 4 `Swords` hits; needs peaceful cooperative visual identity and clean separation from Study Groups/Leaderboard 4-tier view.
+   - Integration Status: [NEEDS REFACTOR]
+
+4. /src/components/CardQrVerifierModal.tsx (889 lines | 1 importer: App.tsx)
+   - Content: Cryptographic verification modal scanning/verifying signed SKSSF Guide Game certificates, learner identity cards, and QR share payloads via `ecosystemCrypto.ts`.
+   - Known Gaps: Contains 4 `Shield*` hits and English `"4-അക്ക PIN"` label (line 159) — replace with `<Lock />` / `<BadgeCheck />` and pure Malayalam `"4-അക്ക രഹസ്യകോഡ്"`.
+   - Integration Status: [NEEDS REFACTOR]
+
+5. /src/components/CelebrationMilestoneModal.tsx (212 lines | 1 importer: App.tsx)
+   - Content: Reusable confetti/fanfare modal celebrating major learner milestones (level unlocks, rank promotions, first ticket, identity milestone) with one-tap share-to-community actions.
+   - Integration Status: [ACTIVE]
+
+6. /src/components/CertificateGenerator.tsx (950 lines | 1 importer: Level4Strategy.tsx)
+   - Content: High-resolution HTML5 Canvas official-style Malayalam Completion Certificate studio supporting learner name, district, QR verification badge, custom photo upload, PNG download, and print layout.
+   - Known Gaps: P0 security/memory gaps — photo upload (lines 140–151) lacks strict MIME allowlist (permits `image/svg+xml`) and 5 MB cap; lacks explicit `canvas.width = 0; canvas.height = 0` GPU teardown after export; needs WhatsApp `#25D366` `WhatsAppBrandSvg`, `GeometricAvatar` fallback, and direct launch from Side Drawer.
+   - Integration Status: [NEEDS REFACTOR]
+
+7. /src/components/CoinRewardAnimator.tsx (630 lines | 7 importers)
+   - Content: Global floating coin/XP flight animation overlay (`emitCoinRewardBurst`, `emitXpRewardBurst`, `triggerRewardHaptic`, `WALLET_IMPACT_EVENT`, `REWARD_OVERLAY_STATE_EVENT`) animating Silver/Gold coins flying to the top wallet bar.
+   - Known Gaps: Hardcoded global SVG gradient IDs (lines 123–128, Safari black-fill collision!), 6 untracked `setTimeout` leaks on unmount, ignored `sourceX`/`sourceY` origin coordinates, zero `prefers-reduced-motion` guard, and ignores `HAPTICS_STORAGE_KEY`.
+   - Integration Status: [NEEDS REFACTOR]
+
+8. /src/components/CurrencyIcons.tsx (461 lines | 10 importers)
+   - Content: Custom SVG currency & header widgets (`SilverCoinSvg`, `GoldCoinSvg`, `DiamondGemSvg`, `CrownStarSvg`, `TopWalletButton`, `HeaderProfileAvatarButton`, `ProfileTopStrip`, `HiddenTreasureStar`).
+   - Known Gaps: P0 Safari rendering bug — hardcoded global `<linearGradient>` / `<radialGradient>` IDs (lines 61–120) collide when multiple coins render simultaneously; must migrate all `<defs>` IDs to `React.useId()`.
+   - Integration Status: [NEEDS REFACTOR]
+
+9. /src/components/CyberWingCyconFeedGame.tsx (827 lines | 1 importer: OptionalLessonMiniGames)
+   - Content: Interactive Cyber Wing / Cycon digital-ethics feed moderation mini-game teaching students to identify misinformation, verify authentic sources, and uphold dignified online behavior.
+   - Known Gaps: Contains 10 `Shield*` hits and 1 `🤡` clown emoji (line 119) — replace cleanly with `<BadgeCheck />`, `<Lock />`, and dignified educational icons.
+   - Integration Status: [NEEDS REFACTOR]
+
+10. /src/components/DailyChallengeModal.tsx (1,147 lines | 1 importer: App.tsx)
+    - Content: Daily streak check-in calendar (`ദിവസം 1–7`), streak tiers (`getStreakTierInfo`), rotating Daily Special Mini-Game (`DAILY_SPECIAL_GAMES`, `getTodaySpecialGame`), and Daily Mission claim list.
+    - Known Gaps: Needs IST (`Asia/Kolkata`) midnight date normalization (`malayalamDate.ts`), synchronous `claimLockRef` double-tap protection on mission claims, and clean Day-7 rollover verification.
+    - Integration Status: [NEEDS REFACTOR]
+
+11. /src/components/EraInteractiveActivities.tsx (2,502 lines | 1 importer: Level1Story)
+    - Content: Rich interactive historical stage (`EraInteractiveStage`) for Level 1 featuring clickable artifact inspection (`EraArtifactItem`), timeline sorting, and sensory historical storytelling across Malabar & Samastha eras.
+    - Integration Status: [ACTIVE]
+
+12. /src/components/FriendsAndChatHub.tsx (1,625 lines | 1 importer: App.tsx)
+    - Content: Friends network (`🤝 സൗഹൃദം`) & safe 1-on-1 curated messaging hub (`FriendsAndChatHubModal`, `EcosystemChatDockSlot`) supporting verified friend requests, QR friend connect, quick curated replies, and unread thread badges.
+    - Known Gaps: Contains 2 `Swords` hits; lacks 24-hour disappearing-message auto-prune & indicator, lacks structured 4-category Call-and-Response custom keyboard pairs, and needs unified `refreshSocialUnreadState` sync with `App.tsx`.
+    - Integration Status: [NEEDS REFACTOR]
+
+13. /src/components/GameEffects.tsx (3,184 lines | 7 importers)
+    - Content: Shared visual atmosphere, celebratory effects, and chrome library (`GlitterBurstOverlay`, `FloatingSparkleField`, `DriftingCloudsAndSun`, `SwayingGardenPlants`, `FlutteringFlagPole`, `AnimatedDhowBoat`, `AnimatedOceanLane`, `AnimatedVisionTowerEmblem`, PWA banner, and 30+ exported animated elements).
+    - Known Gaps: Contains 2 residual `"നക്ഷത്രം"` strings and continuous particle loops that need global `prefers-reduced-motion` gating.
+    - Integration Status: [NEEDS REFACTOR]
+
+14. /src/components/GameFullscreenShell.tsx (982 lines | 14 importers)
+    - Content: Unified full-screen mini-game wrapper (`GameFullscreenShell`, `useGameFullscreen`, `GameStagePortalContextValue`, `useGameStagePaused`) providing pause overlay, sound/narrator toggles, `100dvh` viewport support, and onboarding hint replay.
+    - Integration Status: [ACTIVE]
+
+15. /src/components/GameLivesHud.tsx (488 lines | 16 importers)
+    - Content: In-game lives HUD (`GameShatterLives`, `formatShatterLives`, `GameDefeatBurstOverlay`), `GuideGameBrandLogo` SVG emblem, and `GuideGameAboutModal`.
+    - Known Gaps: Needs calm 3-bullet `"സുരക്ഷിത കൂട്ടായ്മ മര്യാദകൾ"` card inside About using `<Lock />`/`<HeartHandshake />` (zero `<Shield />`).
+    - Integration Status: [NEEDS REFACTOR]
+
+16. /src/components/GentleCoachMark.tsx (170 lines | 1 importer: App.tsx)
+    - Content: Lightweight onboarding tooltip (`GentleCoachMark`) and Welcome Gift attention hint (`WelcomeGiftFingerHint`) wired to `onboardingHints.ts`.
+    - Known Gaps: Needs full out-of-box backdrop-blur spotlight cutout across all 5 canonical landmarks (`menu-drawer`, `bell`, `game-quickbar`, `community-tab`, `profile-tab`) with `ResizeObserver` anchoring and strict 2-pulse cap on `WelcomeGiftFingerHint`.
+    - Integration Status: [NEEDS REFACTOR]
+
+17. /src/components/GeometricAvatar.tsx (549 lines | 1 importer: profileAvatar.tsx ONLY)
+    - Content: Pure-SVG procedural aniconic avatar generator (`AVATAR_ART_STYLES`, `AVATAR_BORDERS`, `PEACEFUL_AVATAR_SYMBOLS`, `STUDIO_PALETTES`, `StudioAvatarConfig`, deterministic star/rosette/arch/crescent/lantern Islamic geometric art with zero human faces or weapons).
+    - Known Gaps: Built and ready inside `src/components/`, but ONLY called indirectly via `profileAvatar.tsx` — the interactive Avatar Studio customization UI is NOT yet wired into Profile / Settings / Certificates / Greeting Studio!
+    - Integration Status: [UNWIRED / DORMANT] (Engine exists; Studio UI & cross-app wiring pending)
+
+18. /src/components/GrandFinaleAndBossModals.tsx (752 lines | 1 importer: App.tsx)
+    - Content: Stage capstone mastery challenges (`LevelBossChallengeModal`), pacing gate (`SmartCooldownGateModal`), and 62-lesson graduation vault (`GrandFinaleVaultModal`).
+    - Integration Status: [ACTIVE]
+
+19. /src/components/GreetingGiftCardStudio.tsx (391 lines | 1 importer: App.tsx)
+    - Content: Shareable Malayalam Greeting & Eid/Milestone Gift Card studio (`GreetingGiftCardStudioModal`) generating downloadable PNG greeting cards with learner attribution.
+    - Known Gaps: Needs `WhatsAppBrandSvg` (`#25D366`), explicit Canvas GPU teardown (`width = 0; height = 0`), `GeometricAvatar` support, and Side Drawer entry.
+    - Integration Status: [NEEDS REFACTOR]
+
+20. /src/components/HandsOnSkssfGames.tsx (2,775 lines | 1 importer: OptionalLessonMiniGames)
+    - Content: 10 tactile drag-and-drop / canvas-touch practical activity mini-games (`PosterWallStickGame`, `ScratchCleanBoardGame`, `PaintRollerGame`, `MasjidCleanSweepGame`, `StageSetupDragGame`, `UnitRoomDecorGame`, `FoodPackDeliverGame`, etc.).
+    - Integration Status: [ACTIVE]
+
+21. /src/components/HeritageAndPassModals.tsx (1,652 lines | 1 importer: App.tsx)
+    - Content: Houses 4 major progression/reward modals: `HeritageAlbumModal` (illustrated SKSSF heritage collectibles), `KnowledgePass14Modal` (14-Day Knowledge Pass sequential unlock rewards), `EveryThreeLessonsPackModal` (Lucky Vault — Spin Wheel, Scratch Card, Scissor-Cut mini-games), and `AnnualSeasonalEventModal`.
+    - Known Gaps: P0 linguistic & anti-cheat fixes — contains 4 `"നക്ഷത്രം"` hits, 4 `"മിസ്റ്ററി കാർഡ്"` strings, English `"SCRATCH FOIL"` & `"CUT HERE"` labels (lines 761, 786), and needs atomic synchronous `onConsumeLuckyTicket` ref-lock before prize reveal + full two-tier `🎟️ ഭാഗ്യ ടിക്കറ്റ്` & `🎫 രാജകീയ ടിക്കറ്റ്` UI alignment.
+    - Integration Status: [NEEDS REFACTOR]
+
+22. /src/components/IlmWallAndIbadahTabs.tsx (1,280 lines | 1 importer: App.tsx)
+    - Content: Community Feed (`🌐 കമ്മ്യൂണിറ്റി` — `IlmCommunityWallTab`) with post composer, preset Malayalam thoughts, Q&A help posts, long-press/tap reaction bar, curated Dua/praise replies, and feed filters.
+    - Known Gaps: Needs clean header overhaul (hide District on feed cards — show on Profile; single IST Facebook-style timestamp via `malayalamDate.ts`; `⭐ താരം` rank + activity tag), Interactive Poll Creator (`📊 വോട്ടെടുപ്പ്`), `"ആരൊക്കെ ഇട്ടു"` clickable trigger opening `EngagementBreakdownModal.tsx`, `"🔁 എന്റെ പേജിലേക്ക് പങ്കുവെക്കുക"` repost action, WhatsApp `#25D366` `WhatsAppBrandSvg` + `<Share2 />`, and strict Q&A lessonId `1..62` validation.
+    - Integration Status: [NEEDS REFACTOR]
+
+23. /src/components/InteractiveMiniGames.tsx (2,376 lines | 3 importers)
+    - Content: Signature interactive curriculum activities: `AnnouncementVehicleActivity` (Malabar announcement jeep), `MadrasaBoardActivity` (interactive chalkboard writing), and `ViqayaRescueVehicleActivity` (Viqaya humanitarian disaster relief).
+    - Integration Status: [ACTIVE]
+
+24. /src/components/KnowledgeMarketModal.tsx (1,055 lines | 1 importer: App.tsx)
+    - Content: In-app Knowledge Market (`വിജ്ഞാന വിപണി`) allowing learners to convert `10 വെള്ളി = 1 സ്വർണ്ണം`, purchase Streak Freezes, avatar/cover themes, Lucky Tickets, and collectibles with live wallet balance.
+    - Known Gaps: Contains 1 residual `Swords` reference; needs `SILVER_PER_GOLD = 10` constant parity check, Cover Banner unlocks, and synchronous purchase ref-lock.
+    - Integration Status: [NEEDS REFACTOR]
+
+25. /src/components/LegalPrivacyModal.tsx (211 lines | 1 importer: App.tsx)
+    - Content: Malayalam Privacy Policy, offline-first zero-tracking guarantee, and data ownership modal.
+    - Integration Status: [ACTIVE]
+
+26. /src/components/LessonAnimatedBanner.tsx (924 lines | 2 importers)
+    - Content: Dynamic thematic header banner (`LessonAnimatedBanner`, `getLessonThemeBrief`) rendering stage-appropriate colors, emblems, and quick official-link pills atop active lessons.
+    - Integration Status: [ACTIVE]
+
+27. /src/components/LessonCheckQuiz.tsx (1,286 lines | 10 importers)
+    - Content: Universal interactive lesson mastery quiz component (`LessonCheckQuiz`, `scrollToActiveQuiz`, `scrollDirectToQuiz`, `scrollToLessonDrawer`) integrating MCQ validation, heart/lives deduction, gentle revision hints, TTS read-aloud, first-time vs replay coin payout calculation, and post-lesson completion celebration.
+    - Integration Status: [ACTIVE]
+
+28. /src/components/Level1Story.tsx (1,496 lines | 1 importer: App.tsx)
+    - Content: Level 1 curriculum module (`L1Tab`, `Level1Story`) covering Kerala Islamic heritage, Samastha founding history, Malabar scholars, and early moral foundations via eras, stories, activities, and quizzes.
+    - Known Gaps: Contains 3 residual `"സംഘം"` strings — replace with pure Malayalam cooperative terms.
+    - Integration Status: [NEEDS REFACTOR]
+
+29. /src/components/Level2Ecosystem.tsx (2,120 lines | 1 importer: App.tsx)
+    - Content: Level 2 curriculum module (`L2GameTab`, `Level2Ecosystem`) teaching SKSSF flag symbolism, Samastha ecosystem institutions, all sub-wings (`വിഖായ`, `ട്രെൻഡ്`, `സഹചാരി`, `ഇബാദ്`, `ത്വലബ`, `കാമ്പസ് വിംഗ്`, `സൈബർ വിംഗ്`, etc.), and helpdesk scenarios.
+    - Known Gaps: Contains 1 residual `"സംഘം"` string.
+    - Integration Status: [NEEDS REFACTOR]
+
+30. /src/components/Level3Organizer.tsx (1,676 lines | 1 importer: App.tsx)
+    - Content: Level 3 curriculum module (`L3Tab`, `Level3Organizer`) teaching unit organization, office-bearer responsibilities, meeting minutes ordering, core qualities, and student leadership ethics.
+    - Integration Status: [ACTIVE]
+
+31. /src/components/Level4Strategy.tsx (2,783 lines | 1 importer: App.tsx)
+    - Content: Level 4 capstone curriculum module (`L4Tab`, `Level4Strategy`) covering multi-tier organizational hierarchy, strategic planning, social ethics cases, new wings/cells puzzles, portal/media games, and triggering `CertificateGenerator`.
+    - Integration Status: [ACTIVE]
+
+32. /src/components/MultiplayerDuelModal.tsx (1,339 lines | 1 importer: App.tsx)
+    - Content: Friendly head-to-head knowledge quiz match modal (`MultiplayerDuelModal`) pitting learners against district/state knowledge peers with timed rounds and score breakdowns.
+    - Known Gaps: Contains legacy `"എന്റെ ക്ലാൻ"` string (line 956) and combat phrasing — replace cleanly with `"എന്റെ പഠന കൂട്ടായ്മ"` and peaceful friendly quiz competition language.
+    - Integration Status: [NEEDS REFACTOR]
+
+33. /src/components/NewVehicleArcadeGames.tsx (2,286 lines | 1 importer: OptionalLessonMiniGames)
+    - Content: 16 action-oriented educational arcade games (`AirplaneSicFlightGame`, `HelicopterRescueDropGame`, `BalloonPopArcadeGame`, `TagoreHallPassGateGame`, boat/ambulance rescue missions, etc.).
+    - Known Gaps: Contains 3 forbidden `💣` bomb emojis (lines 983, 1033, 1088) — replace with non-violent hazard icons (e.g. storm cloud / obstacle cone).
+    - Integration Status: [NEEDS REFACTOR]
+
+34. /src/components/NewWingsAndCellsGames.tsx (1,982 lines | 1 importer: Level4Strategy)
+    - Content: 10 specialized sub-wing & cell simulations (`TwalabaConferencePuzzleGame`, `IsthiqamaManeeshaPuzzleGame`, `MeemMedicalCampGame`, `IfcFamilyClusterGame`, `OrganetAuditPuzzleGame`, `SathyadharaIsaDeskGame`, `NationalGlobalCoordGame`, `SamasthaCellsMatrixGame`).
+    - Integration Status: [ACTIVE]
+
+35. /src/components/NextMilestonePullBanner.tsx (75 lines | 0 importers!)
+    - Content: Compact, high-clarity motivational pull banner displaying the learner's immediate next unlock target (e.g., Lesson 3 First Ticket, Lesson 5 Starter Badge, Lesson 15 District Leaderboard, Lesson 20 Join Group, Lesson 30 Create Group) computed by `computeNextMilestonePulls()`.
+    - Known Gaps: Built cleanly at 75 lines, but has **0 imports anywhere in `src/`** — completely unwired!
+    - Integration Status: [UNWIRED / DORMANT] (Ready for immediate Home above-the-fold wiring)
+
+36. /src/components/NotificationsDrawer.tsx (544 lines | 1 importer: App.tsx)
+    - Content: Slide-over notifications tray listing friend requests, post reactions, study group updates, daily reminders, and milestone alerts with mark-all-read action.
+    - Known Gaps: Needs unified `zIndexScale.ts`, `ModalHistoryStackProvider` Back support, single IST timestamps via `malayalamDate.ts`, and live `refreshSocialUnreadState` sync.
+    - Integration Status: [NEEDS REFACTOR]
+
+37. /src/components/OfficialResourceHubModal.tsx (758 lines | 5 importers)
+    - Content: Curated official SKSSF & Samastha directory (`OfficialResourceHubModal`, `InlineOfficialLinksStrip`) displaying verified websites, PDF guides, and launching `WingsScenarioChallenge`.
+    - Integration Status: [ACTIVE]
+
+38. /src/components/OptionalLessonMiniGames.tsx (4,774 lines | 6 importers)
+    - Content: Master router & collection of dozens of interactive curriculum mini-games mapped via `MiniGameLessonKey` across all 62 lessons (delegating to `HandsOnSkssfGames`, `SkssfPracticalGames`, `NewVehicleArcadeGames`, and `CyberWingCyconFeedGame`).
+    - Integration Status: [ACTIVE]
+
+39. /src/components/PortalAndMediaGames.tsx (747 lines | 1 importer: Level4Strategy)
+    - Content: Two specialized Level 4 interactive simulations: `SamasthaPortalRouterGame` (official digital services routing) and `SamasthaMediaStudioGame` (ethical journalism & publication workflow).
+    - Integration Status: [ACTIVE]
+
+40. /src/components/PublicProfileShowcaseModal.tsx (536 lines | 1 importer: App.tsx)
+    - Content: Public learner card modal displaying a peer's (or own preview's) avatar, rank title, district, completed lessons, badges, and friend/connect actions.
+    - Known Gaps: Needs `ProceduralCoverBanner.tsx` header, clickable Study Group badge deep-linking directly to `StudyGroupsAndDistrictsView.tsx`, Instagram dual-tab posts/reposts view, and `ModalHistoryStackProvider` return navigation from `EngagementBreakdownModal`.
+    - Integration Status: [NEEDS REFACTOR]
+
+41. /src/components/SettingsHubModal.tsx (1,419 lines | 1 importer: App.tsx)
+    - Content: Comprehensive settings center covering Profile Name & Lock rules, District selector, Font Size & Theme (Light/Night/Sepia), Audio/SFX/Narrator controls, Notification toggles, Coach-Mark Tour reset, and Zero-Knowledge `.skbkp` Encrypted Backup & Restore UI.
+    - Known Gaps: Must be moved cleanly into `AppSideDrawer` (removed from cluttered Profile surface), wired to `keralaGeoEngine.ts` bilingual 3-tier autocomplete, and aligned with full atomic `BackupBundleV2` export/restore.
+    - Integration Status: [NEEDS REFACTOR]
+
+42. /src/components/ShareableBadgeStudio.tsx (1,327 lines | 1 importer: App.tsx)
+    - Content: Interactive achievement badge gallery & PNG card exporter (`SHAREABLE_BADGES`, `BadgeMetalTier`, `ShareableBadgeStudio`) rendering metallic/emerald shareable milestone cards.
+    - Known Gaps: Needs authentic `#25D366` `WhatsAppBrandSvg`, `"🔁 എന്റെ പേജിലേക്ക് പങ്കുവെക്കുക"` direct repost option, and explicit Canvas GPU teardown.
+    - Integration Status: [NEEDS REFACTOR]
+
+43. /src/components/SkssfPovJourneyGame.tsx (1,033 lines | 1 importer: App.tsx)
+    - Content: First-person interactive branching moral/leadership journey game (`SkssfPovJourneyGame`) guiding students through authentic campus and community decision scenarios.
+    - Known Gaps: Contains 1 residual `"സംഘം"` string.
+    - Integration Status: [NEEDS REFACTOR]
+
+44. /src/components/SkssfPracticalGames.tsx (2,660 lines | 1 importer: OptionalLessonMiniGames)
+    - Content: 7 practical SKSSF campus & unit-management mini-games (`WallWritingPaintGame`, `StageBuildSequenceGame`, `StadiumCleanupViqayaGame`, `IslamicLibraryShelfGame`, `MajlisAgendaNoticeGame`, `ProgramBudgetCheeraniGame`, `ProgramReviewReportGame`).
+    - Integration Status: [ACTIVE]
+
+45. /src/components/SpotlightTutorialKit.tsx (392 lines | 6 importers)
+    - Content: Reusable visual tutorial helpers (`isSpotlightTutorialLesson`, `MinimalFlagIconBadge`, `MinimalEquipCircleIcon`, `SkssfEmeraldWhiteFlagSvg`, `SpotlightDimOverlay`, `GeometricSpotlightPointer`) highlighting controls inside first-time lessons.
+    - Integration Status: [ACTIVE]
+
+46. /src/components/StoryIntroAndBoard.tsx (1,202 lines | 1 importer: App.tsx)
+    - Content: Immersive opening narrative (`StoryPrologueTheater`) and illustrated interactive storyboard (`VisualStoryboardArena`) introducing the learner to SKSSF Guide Game's heritage journey.
+    - Integration Status: [ACTIVE]
+
+47. /src/components/StudyGroupsAndDistrictsView.tsx (1,195 lines | 1 importer: ArenaHubView)
+    - Content: Cooperative Study Groups (`പഠന കൂട്ടായ്മ`) & District Channels view (`StudyGroupsAndDistrictsView`) supporting group discovery, joining, creation, weekly shared target progress, room quick-chat, and group rankings.
+    - Known Gaps: Contains **14** residual `"സംഘം"` occurrences (highest in codebase!); needs promotion into dedicated visible tab/hub without below-the-fold burying, strict 1-group-per-player + `"🚪 കൂട്ടായ്മയിൽ നിന്ന് പുറത്തുകടക്കുക"` exit flow, `🤝 കൂട്ടായ പഠന ലക്ഷ്യം` + `🌟 മാതൃകാ കൂട്ടായ്മ പട്ടിക` polish, `Lesson 20 Join` / `Lesson 30 + 25 Gold Create` rules, and `keralaGeoEngine.ts` 14-district wiring.
+    - Integration Status: [NEEDS REFACTOR]
+
+48. /src/components/SupportDeveloperModal.tsx (230 lines | 1 importer: App.tsx)
+    - Content: Friendly Malayalam feedback, bug-report, and community appreciation modal (`SupportDeveloperModal`).
+    - Integration Status: [ACTIVE]
+
+49. /src/components/SvgArtwork.tsx (355 lines | 8 importers)
+    - Content: High-fidelity official flag & emblem renderers (`OFFICIAL_FLAG_ASSETS`, `OfficialSamasthaFlagImg`, `OfficialSkssfFlagImg`, `OfficialSksbvFlagImg`, `OfficialSkimvbLogoImg`, `AuthenticFlagCanvas`).
+    - Integration Status: [ACTIVE]
+
+50. /src/components/UnifiedProfileModal.tsx (1,907 lines | 1 importer: App.tsx)
+    - Content: Learner's personal Profile screen (`👤 പ്രൊഫൈൽ` — `UnifiedProfileModal`) housing identity card, wallet/rank summary, badges, activity feed, settings shortcuts, and collection tabs.
+    - Known Gaps: Needs Instagram-style dual-tab refactor (`📸 സ്വന്തം നേട്ടങ്ങൾ` / `🔁 പങ്കുവെച്ചവ`), `ProceduralCoverBanner.tsx` + `"🖼️ കവർ മാറ്റുക"` studio, full `GeometricAvatar.tsx` Avatar Studio trigger, `"👁️ മറ്റുള്ളവർ കാണുന്ന രൂപം"` public preview button, clickable Study Group badge, and moving Settings cleanly out of Profile into `AppSideDrawer.tsx`.
+    - Integration Status: [NEEDS REFACTOR]
+
+51. /src/components/VisualOnboardingHint.tsx (217 lines | 1 importer: GameFullscreenShell)
+    - Content: In-game geometric visual gesture cue overlay (`GeometricOnboardingOverlay`, `OnboardingHintReplayButton`) showing tap/drag hints inside interactive mini-games without text clutter.
+    - Integration Status: [ACTIVE]
+
+52. /src/components/WelcomeGiftBoxExperience.tsx (454 lines | 1 importer: App.tsx)
+    - Content: Animated celebratory Welcome Gift Box (`120 വെള്ളി + 10 സ്വർണ്ണം`) opening experience for new learners with coin burst emission and one-time claim state.
+    - Known Gaps: Needs synchronous `claimLockRef` double-tap guard and strict coordination with the 2-pulse `WelcomeGiftFingerHint`.
+    - Integration Status: [NEEDS REFACTOR]
+
+53. /src/components/WingsScenarioChallenge.tsx (454 lines | 1 importer: OfficialResourceHubModal)
+    - Content: Interactive scenario challenge testing which SKSSF sub-wing handles real-world student welfare, humanitarian, educational, or media situations using `level2Data.ts`.
+    - Integration Status: [ACTIVE]
+
+(Note: Total files in `src/components/` = 53 `.tsx` files verified live — every single component accounted for above!)
+
+================================================================================
+SECTION 2 — FULL INVENTORY OF CURRENTLY WORKING FEATURES (WHAT ALREADY EXISTS)
+================================================================================
+
+1. CORE EDUCATIONAL GAME ENGINE (62 LESSONS — 100% OFFLINE CAPABLE)
+   - Complete 4-Level progressive curriculum (`Level1Story`, `Level2Ecosystem`, `Level3Organizer`, `Level4Strategy`) totaling 62 sequential Malayalam lessons tracked in `lessonTracker.ts` and visualized on `AllLessonsMapPage.tsx`.
+   - 50+ bespoke interactive mini-games across `OptionalLessonMiniGames`, `HandsOnSkssfGames`, `SkssfPracticalGames`, `InteractiveMiniGames`, `EraInteractiveActivities`, `NewVehicleArcadeGames`, `NewWingsAndCellsGames`, `PortalAndMediaGames`, `CyberWingCyconFeedGame`, `SkssfPovJourneyGame`, and `WingsScenarioChallenge`.
+   - Full MCQ verification bank (`lessonQuizzes.ts` + `LessonCheckQuiz.tsx`) with educational explanations and non-punitive hearts/lives system (`gameLivesContext.tsx`) allowing calm revision recovery.
+   - Multi-layer Malayalam Voice Narration (`narrator.ts` + `voiceManifest.ts`): 58 pre-rendered offline Gemini TTS `.mp3` clips in `public/assets/voice-gemini/`, optional dev `/api/tts` synthesis (`server.ts`), and Web Speech fallback, paired with rich ambient & Quran Web Audio SFX (`sound.ts` + 11 MP3 tracks in `public/assets/audio/`).
+   - Fullscreen distraction-free game shell (`GameFullscreenShell.tsx`) with geometric gesture onboarding (`VisualOnboardingHint.tsx`) and spotlight lesson cues (`SpotlightTutorialKit.tsx`).
+
+2. PROGRESSION, ECONOMY & REWARDS ENGINE
+   - Transparent dual-coin economy (`10 വെള്ളി = 1 സ്വർണ്ണം` parity) + Diamonds + Animated coin flight overlays (`CoinRewardAnimator.tsx`, `CurrencyIcons.tsx`).
+   - Welcome Gift Box (`120 വെള്ളി + 10 സ്വർണ്ണം` in `WelcomeGiftBoxExperience.tsx`) for new learners.
+   - Daily Check-In Streak calendar (`ദിവസം 1–7`), Daily Missions, and rotating Daily Special Games (`DailyChallengeModal.tsx`).
+   - 14-Day Knowledge Pass (`KnowledgePass14Modal`), illustrated Heritage Album (`HeritageAlbumModal`), Seasonal Events (`AnnualSeasonalEventModal`), and Every-3-Lessons Lucky Vault mini-games (`EveryThreeLessonsPackModal` — Spin Wheel, Scratch Card, Scissor Cut) with two-tier ticket foundations (`🎟️ ഭാഗ്യ ടിക്കറ്റ്`, `🎫 രാജകീയ ടിക്കറ്റ്`) in `ecosystemStore.ts`.
+   - Knowledge Market (`KnowledgeMarketModal.tsx`) for coin exchange, Streak Freezes, and cosmetic unlocks.
+   - Rank progression engine (`rankSystem.tsx`) with 4-tier Leaderboard qualification rules (`LEADERBOARD_QUALIFICATION_GATES`) and next-milestone calculator (`computeNextMilestonePulls`).
+
+3. COMMUNITY WALL, SAFE FRIENDS & COOPERATIVE STUDY GROUPS
+   - Community Wall (`IlmWallAndIbadahTabs.tsx` + `ilmAndIbadahStore.ts`): Preset Malayalam reflection composer, Q&A study help posts, reaction bar, curated Dua/praise replies, and simulated Kerala peer activity (`communityPeersEngine.ts`).
+   - Friends Hub (`FriendsAndChatHub.tsx`): Verified friend connections, QR code exchange, safe preset custom-keyboard chat (zero free-text harassment), and unread counters.
+   - Cooperative Study Groups (`StudyGroupsAndDistrictsView.tsx` + `studyCirclesStore.ts`): Group browsing, joining, creation, weekly shared learning targets, room quick-chat, and district channels.
+   - Knowledge Arena (`ArenaHubView.tsx`, `arenaEngine.ts`, `MultiplayerDuelModal.tsx`): Solo Buzzer decks built strictly from completed lessons, Open-Book revision briefs, and friendly head-to-head quiz rounds.
+
+4. IDENTITY, CERTIFICATES, OFFICIAL RESOURCES & SECURITY
+   - Shareable Completion Certificates (`CertificateGenerator.tsx`), metallic Shareable Badges (`ShareableBadgeStudio.tsx`), and Greeting Gift Cards (`GreetingGiftCardStudio.tsx`) with PNG export.
+   - Cryptographic QR Verification (`CardQrVerifierModal.tsx` + `ecosystemCrypto.ts`) verifying signed learner cards and badges.
+   - Official SKSSF & Samastha Resource Hub (`OfficialResourceHubModal.tsx`, `officialLinks.ts`, `officialLogos.ts`) with verified emblems and PDF guides.
+   - Profile Name Lock & History tracking (`ecosystemStore.ts`), Privacy settings, Light/Night/Sepia + Font Size accessibility (`displayPrefs.ts`), and Zero-Knowledge PBKDF2 + AES-GCM `.skbkp` encrypted backup/restore (`gameStorage.ts`, `ecosystemCrypto.ts`, `SettingsHubModal.tsx`).
+   - Offline-first PWA (`vite.config.ts`, `sw-notifications.js`, `usePWAInstall.ts`, `public/404.html`, `.github/workflows/deploy-pages.yml`).
+
+================================================================================
+SECTION 3 — REQUIREMENT COMPLIANCE MATRIX (COMPLETED vs. PENDING / PARTIAL)
+================================================================================
+
+1. Zero Hidden Below-the-Fold Content across `🎮 ഗെയിം`, `🌐 കമ്മ്യൂണിറ്റി`,
+   `👤 പ്രൊഫൈൽ`, `🤝 സൗഹൃദം`, `📚 പഠന കൂട്ടായ്മ`
+   - STATUS: [PARTIAL — NEEDS FIX]
+   - Live Evidence: `App.tsx` (4,083 lines) still stacks multiple secondary cards on Home/Profile pushing primary CTAs down on `360×800` phones, and `StudyGroupsAndDistrictsView` is buried inside `ArenaHubView.tsx` rather than surfaced cleanly at the top level.
+
+2. Slide-Out App Side Drawer (`AppSideDrawer.tsx`) from Top-Left App Logo
+   - STATUS: [NOT YET WIRED]
+   - Live Evidence: `0` occurrences of `AppSideDrawer` across `src/`. Secondary studios (Lucky Vault, Market, 14-Day Pass, Certificates, Greeting Studio, Official Hub, Backup, Settings, About) remain scattered across tabs.
+
+3. Welcome Gift Box (`120 വെള്ളി + 10 സ്വർണ്ണം`) & Out-of-Box Blur Spotlight Tour
+   (`GentleCoachMark.tsx` + 2-pulse `WelcomeGiftFingerHint`)
+   - STATUS: [PARTIAL — NEEDS FIX]
+   - Live Evidence: `WelcomeGiftBoxExperience.tsx` (`120 വെള്ളി + 10 സ്വർണ്ണം`), `GentleCoachMark.tsx`, and `onboardingHints.ts` exist, BUT lack out-of-box backdrop-blur cutout spotlighting across all 5 canonical `data-coach-target` landmarks (`menu-drawer`, `bell`, `game-quickbar`, `community-tab`, `profile-tab`), lack `claimLockRef` anti-double-tap guard, and need strict 2-pulse animation enforcement.
+
+4. Next-Milestone Pull Banner (`NextMilestonePullBanner.tsx`)
+   - STATUS: [NOT YET WIRED]
+   - Live Evidence: `src/components/NextMilestonePullBanner.tsx` (75 lines) and `computeNextMilestonePulls()` (`rankSystem.tsx`) exist on disk, but `NextMilestonePullBanner` has **0 imports** anywhere in `src/`!
+
+5. Clean Feed Post Headers (District hidden on feed, shown on Profile; Single
+   Facebook timestamp; Rank `⭐ താരം` + activity tag; Interactive Polls
+   `📊 വോട്ടെടുപ്പ്`; Engagement Breakdown Modal `ആരൊക്കെ ഇട്ടു`)
+   - STATUS: [PARTIAL — NEEDS FIX]
+   - Live Evidence: Feed wall & basic reactions exist in `IlmWallAndIbadahTabs.tsx`, BUT `0` occurrences of `വോട്ടെടുപ്പ്` (Poll Creator) and `0` occurrences of `EngagementBreakdownModal` / `ആരൊക്കെ ഇട്ടു`; headers still show district/duplicate timestamps and lack clean 2-row formatting + IST `malayalamDate.ts`.
+
+6. Official WhatsApp Green `#25D366` SVG, Universal Share `<Share2 />`, and
+   `"🔁 എന്റെ പേജിലേക്ക് പങ്കുവെക്കുക"`
+   - STATUS: [NOT YET WIRED]
+   - Live Evidence: `0` hits for `WhatsAppBrandSvg` or `#25D366`, and `0` hits for `"എന്റെ പേജിലേക്ക് പങ്കുവെക്കുക"`. `shareLink.ts:98,100` also has an unguarded `decodeURIComponent()` crash bug.
+
+7. Instagram Dual-Tab Profile (`📸 സ്വന്തം നേട്ടങ്ങൾ` / `🔁 പങ്കുവെച്ചവ`),
+   `"👁️ മറ്റുള്ളവർ കാണുന്ന രൂപം"`, Clickable Study Group Badge, Settings moved
+   out of Profile
+   - STATUS: [NOT YET WIRED]
+   - Live Evidence: `0` hits for `"മറ്റുള്ളവർ കാണുന്ന രൂപം"`, no Instagram dual-tab posts/reposts split in `UnifiedProfileModal.tsx`, Settings links remain inside Profile, and Study Group badge inside `PublicProfileShowcaseModal.tsx` does not deep-link directly to `StudyGroupsAndDistrictsView`.
+
+8. Procedural Aniconic Avatar Studio (`GeometricAvatar.tsx`) & Procedural Cover
+   Banners (`ProceduralCoverBanner.tsx` + `"🖼️ കവർ മാറ്റുക"`)
+   - STATUS: [PARTIAL — NEEDS FIX]
+   - Live Evidence: `GeometricAvatar.tsx` (549 lines) exists and is imported only in `profileAvatar.tsx`, without a live Avatar Studio selector UI. `ProceduralCoverBanner.tsx` (`0` hits) and `"കവർ മാറ്റുക"` (`0` hits) do not exist yet.
+
+9. Friends-Only Custom-Keyboard Chat (Disappearing messages, Call-and-Response
+   pairs) & Cooperative Study Groups (1-group-per-player, `🤝 കൂട്ടായ പഠന ലക്ഷ്യം`,
+   `🌟 മാതൃകാ കൂട്ടായ്മ പട്ടിക`, `🚪 കൂട്ടായ്മയിൽ നിന്ന് പുറത്തുകടക്കുക`)
+   - STATUS: [PARTIAL — NEEDS FIX]
+   - Live Evidence: Preset chat & Study Groups core logic exist, BUT `0` hits for 24h disappearing chat messages, `FriendsAndChatHub` lacks 4-category Call-and-Response pairs, and `StudyGroupsAndDistrictsView` still contains `14` `"സംഘം"` strings and needs strict 1-group-per-player + clean leave flow + `Lesson 30 + 25 Gold` creation cost alignment.
+
+10. Two-Tier Ticket-Gated Lucky Vault (`🎟️ ഭാഗ്യ ടിക്കറ്റ്` & `🎫 രാജകീയ ടിക്കറ്റ്`)
+    - STATUS: [PARTIAL — NEEDS FIX]
+    - Live Evidence: Ticket store constants exist (`14` hits across `ecosystemStore.ts` & `rankSystem.tsx`), BUT `HeritageAndPassModals.tsx` still displays legacy `"മിസ്റ്ററി കാർഡ്"` (4 hits), `"SCRATCH FOIL"` & `"CUT HERE"` (lines 761, 786), and lacks synchronous atomic `onConsumeLuckyTicket` ref-locking before prize reveal.
+
+11. 4-Tier Qualification-Gated Leaderboard (`15 -> 35 -> 62 -> 62+25 Replays`) &
+    Unlimited Lesson Replay
+    - STATUS: [PARTIAL — NEEDS FIX]
+    - Live Evidence: `LEADERBOARD_QUALIFICATION_GATES` is defined in `rankSystem.tsx` (4 hits), and lesson replays work, BUT there is no dedicated `Leaderboard4TierView.tsx` showcasing all 4 tiers (`ജില്ല L15`, `കേരളം L35`, `ഇന്ത്യ L62`, `ആഗോളം 62+25 Replays`) with live progress bars and replay counters.
+
+12. Bilingual 3-Tier Kerala Geo-Engine (`keralaGeoEngine.ts` — 14 districts,
+    zero cross-district leakage)
+    - STATUS: [PARTIAL — NEEDS FIX]
+    - Live Evidence: `keralaGeoEngine.ts` (419 lines) exists but is ONLY imported in `communityPeersEngine.ts` (UNWIRED from Settings, Profile, Study Groups, Leaderboard!) and has verified P0 geo bugs (`'മലപ്പുറം'` fallback instead of `'കേരളം'`, `'തൃശൂർ'` 0 hits, `'കാസർഗോഡ്'` vs `'കാസർകോട്'`, misclassified towns, and runtime encode/decode overhead).
+
+13. Pure Natural Malayalam (zero `"സംഘം"`, zero `"നക്ഷത്രം"` as user title, zero
+    `<Shield/>`/`<Swords/>`, full Arabic `تَشْكِيلْ` & honorifics, post-`2026-12-01` dates)
+    - STATUS: [PARTIAL — NEEDS FIX]
+    - Live Evidence: Live scan found `48` `"സംഘം"`, `9` `"നക്ഷത്രം"`, `254` `Shield*`/`🛡️`, `31` `Swords`/`⚔️`, `3` `💣` (`NewVehicleArcadeGames.tsx`), `1` `🤡` (`CyberWingCyconFeedGame.tsx`), `1` `DualShieldIllustrationSvg` (`ArenaHubView.tsx`), `"എന്റെ ക്ലാൻ"` (`MultiplayerDuelModal.tsx:956`), `"4-അക്ക PIN"` (`CardQrVerifierModal.tsx:159`), and `"SCRATCH FOIL"`/`"CUT HERE"` (`HeritageAndPassModals.tsx:761,786`). All must reach `0`!
+
+14. Centralized Z-Index Scale, Modal History Stack (hardware Back button),
+    `useBodyScrollLock`, `100dvh` safe-area, `16px` input zoom fix, and `.skbkp`
+    full schema sync
+    - STATUS: [NOT YET WIRED]
+    - Live Evidence: `0` hits for `zIndexScale`, `0` hits for `useBodyScrollLock`, `0` hits for `<MotionConfig`, only `1` hit for `100dvh` (`GameFullscreenShell.tsx`), only `2` `pushState` hits in `App.tsx` (no `ModalHistoryStackProvider`), missing global `16px` mobile input zoom guard, `35` raw `localStorage.setItem` calls, and `BackupBundleV2` (`gameStorage.ts:1172,1244`) omits social/ecosystem/cover/hint slices & hard-caps ciphertext at `90000` chars.
+
+================================================================================
+SECTION 4 — EXACT ACTION BLUEPRINT (CREATE, ACTIVATE, UPGRADE & 6-PHASE PLAN)
+================================================================================
+
+--------------------------------------------------------------------------------
+4A. NEW FILES TO CREATE (10 FOCUSED, MODULAR FILES)
+--------------------------------------------------------------------------------
+1. src/types/appContracts.ts
+   - Shared TypeScript interfaces (`VisualIdentity`, `WalletSnapshot`, `TicketCounts`, `ModalId`, `GeoSelection`, `LeaderboardTierId`) preventing cross-component prop drift.
+2. src/utils/zIndexScale.ts
+   - Centralized z-index layer hierarchy (`BASE`, `STICKY`, `BOTTOM_NAV`, `DRAWER`, `MODAL`, `NESTED_MODAL`, `COACH_SPOTLIGHT`, `COIN_BURST`, `TOAST`) eliminating all overlay collisions.
+3. src/utils/modalStack.tsx
+   - `ModalHistoryStackProvider` + `useModalStack` + `useBodyScrollLock` syncing 15+ modals cleanly with Android hardware Back (`history.pushState`/`popstate`), `Escape` key, and consistent `"← തിരികെ"` header back buttons.
+4. src/utils/malayalamDate.ts
+   - Canonical IST (`Asia/Kolkata`) date/time & post-`2026-12-01` relative Malayalam formatter (`"ഇപ്പോൾ"`, `"5 മിനിറ്റ് മുൻപ്"`, `"ഇന്നലെ"`) fixing midnight streaks and duplicate feed timestamps.
+5. src/utils/storageGuard.ts
+   - Safe `localStorage` wrapper replacing raw `localStorage.setItem` calls with `QuotaExceededError` handling, JSON schema validation, and atomic rollback helpers.
+6. src/components/WhatsAppBrandSvg.tsx
+   - Official crisp WhatsApp green (`#25D366`) SVG icon & reusable Share action button pair (`WhatsApp` + Universal `<Share2 />`) with `useId()` SVG hygiene.
+7. src/components/AppSideDrawer.tsx
+   - Slide-out navigation drawer triggered from the top-left App Logo (`data-coach-target="menu-drawer"`), housing Lucky Vault, Knowledge Market, 14-Day Pass, Heritage Album, Certificates, Greeting Studio, Official Hub, Backup/Restore, Settings, and About.
+8. src/components/ProceduralCoverBanner.tsx
+   - 100% SVG aniconic Islamic-geometric & Kerala heritage cover banner renderer (10+ selectable themes, `useId()`-safe `<defs>`) + `"🖼️ കവർ മാറ്റുക"` picker for Own Profile & Public Profile views.
+9. src/components/EngagementBreakdownModal.tsx
+   - Interactive `"ആരൊക്കെ ഇട്ടു"` modal showing categorized reaction tabs (`എല്ലാം`, `❤️`, `👏`, `🤲`, `🌟`) with `<GeometricAvatar />` rows and 1-tap navigation into `PublicProfileShowcaseModal`.
+10. src/components/Leaderboard4TierView.tsx
+    - Qualification-gated 4-tier leaderboard (`ജില്ല L15` → `കേരളം L35` → `ഇന്ത്യ L62` → `ആഗോളം 62+25 Replays`) wired directly to `LEADERBOARD_QUALIFICATION_GATES` and `keralaGeoEngine.ts`.
+
+--------------------------------------------------------------------------------
+4B. EXISTING UNWIRED / DORMANT FILES TO ACTIVATE (4 FILES)
+--------------------------------------------------------------------------------
+1. src/components/NextMilestonePullBanner.tsx (currently 0 imports!)
+   - Wire directly into Home tab above the fold right below the Hero Card, driven by `computeNextMilestonePulls()`, with 1-tap jump to the next lesson or unlockable hub.
+2. src/utils/keralaGeoEngine.ts (currently imported ONLY in communityPeersEngine.ts)
+   - Fix all P0 geo bugs (`'കേരളം'` fallback, `'തൃശൂർ'` search, `'കാസർകോട്'` canonical spelling, misclassified towns, encode/decode roundtrip removal) and wire across `SettingsHubModal`, `UnifiedProfileModal`, `StudyGroupsAndDistrictsView`, `IlmWallAndIbadahTabs`, and `Leaderboard4TierView`.
+3. src/components/GeometricAvatar.tsx (currently imported ONLY in profileAvatar.tsx)
+   - Expose a clean interactive Avatar Studio selector inside `UnifiedProfileModal` / `SettingsHubModal` and render consistently across Feed, `EngagementBreakdownModal`, Friends Chat, Leaderboard, Certificates, and Greeting Studio.
+4. src/data/level1Data.ts (currently 0 importers!)
+   - Clean its 3 residual `"സംഘം"` strings or safely prune after verifying zero external references so zero dead code or forbidden strings remain in the repo.
+
+--------------------------------------------------------------------------------
+4C. EXISTING FILES TO UPGRADE (TARGETED SURGICAL LIST)
+--------------------------------------------------------------------------------
+- Root & Config:
+  * `index.html`: Add `viewport-fit=cover`, update Malayalam description & OG tags (remove `"3D യാത്ര"`), support dynamic `<meta name="theme-color">`.
+  * `package.json`: Upgrade `"build"` to `"tsc --noEmit && vite build"`.
+  * `src/index.css`: Add universal `16px` mobile input zoom prevention, `100dvh` utilities, safe-area inset helpers, and global `prefers-reduced-motion` rules.
+- Core Utilities (`src/utils/`):
+  * `gameStorage.ts`: Complete atomic `BackupBundleV2` (adding `ecosystem`, `wallPosts`, `quickMessages`, `studyCircles`, `coverBannerId`, `onboardingHints`), lift `90000`-char ciphertext cap, preserve `BackupBundleV1` backward compatibility, and route writes through `storageGuard.ts`.
+  * `sanitize.ts`: Fix false-positive substring blocklist via Unicode word boundaries + allowlist for common Kerala Muslim names (`അൻസാർ`, `അഷ്റഫ്`, `ഷാഫി`), add zero-width joiner flood & external URL/phone stripping.
+  * `shareLink.ts`: Wrap `decodeURIComponent` (lines 98, 100) in `try/catch` and enforce canonical public share URL (`https://saeedthrissur.github.io/SKSSF-Guide-Game/` fallback when on localhost/preview).
+  * `ecosystemStore.ts`, `ilmAndIbadahStore.ts`, `studyCirclesStore.ts`, `communityPeersEngine.ts`, `rankSystem.tsx`, `profileAvatar.tsx`: Complete linguistic/title purge (`⭐ താരം`, zero `"നക്ഷത്രം"`/`"സംഘം"`), poll + repost + reactor attribution schemas, 24h disappearing Friends messages, 1-group-per-player + `Lesson 30 + 25 Gold` creation rule, `coverBannerId` persistence, and `SILVER_PER_GOLD = 10` single constant.
+- Core UI & Modals (`src/components/` & `src/App.tsx`):
+  * `src/App.tsx`: Wrap root in `<MotionConfig reducedMotion="user">` + `ModalHistoryStackProvider`, wire `AppSideDrawer`, `NextMilestonePullBanner`, `Leaderboard4TierView`, `GentleCoachMark` 5 blur spotlights, atomic ticket/claim ref-locks, `refreshSocialUnreadState`, and declutter above-the-fold across all tabs.
+  * `CurrencyIcons.tsx` & `CoinRewardAnimator.tsx`: `React.useId()` SVG `<defs>`, fix 6 timer leaks, respect `sourceX`/`sourceY`, `prefers-reduced-motion`, and `HAPTICS_STORAGE_KEY`.
+  * `IlmWallAndIbadahTabs.tsx`: Clean feed headers (no district on feed, single IST timestamp, `⭐ താരം` + activity tag), Interactive Poll Creator (`📊 വോട്ടെടുപ്പ്`), `"ആരൊക്കെ ഇട്ടു"` modal trigger, `"🔁 എന്റെ പേജിലേക്ക് പങ്കുവെക്കുക"`, WhatsApp `#25D366` + `<Share2 />`, and Q&A `1..62` lesson validation.
+  * `UnifiedProfileModal.tsx` & `PublicProfileShowcaseModal.tsx`: Instagram dual-tab (`📸 സ്വന്തം നേട്ടങ്ങൾ` / `🔁 പങ്കുവെച്ചവ`), `ProceduralCoverBanner` + `"🖼️ കവർ മാറ്റുക"`, Avatar Studio trigger, `"👁️ മറ്റുള്ളവർ കാണുന്ന രൂപം"`, clickable Study Group badge, and Settings removed to `AppSideDrawer`.
+  * `FriendsAndChatHub.tsx` & `StudyGroupsAndDistrictsView.tsx`: 4-category Call-and-Response safe keyboard, 24h disappearing chat, purge all `14` `"സംഘം"` strings, 1-group-per-player + `"🚪 കൂട്ടായ്മയിൽ നിന്ന് പുറത്തുകടക്കുക"`, `🤝 കൂട്ടായ പഠന ലക്ഷ്യം`, `🌟 മാതൃകാ കൂട്ടായ്മ പട്ടിക`.
+  * `HeritageAndPassModals.tsx` & `DailyChallengeModal.tsx` & `KnowledgeMarketModal.tsx` & `WelcomeGiftBoxExperience.tsx`: Atomic ref-locks, pure Malayalam scratch/cut/vault labels (zero `"മിസ്റ്ററി കാർഡ്"`, `"SCRATCH FOIL"`, `"CUT HERE"`), IST midnight check-in rollover.
+  * `GentleCoachMark.tsx` & `SettingsHubModal.tsx` & `NotificationsDrawer.tsx`: 5 out-of-box blur spotlight targets, 2-pulse `WelcomeGiftFingerHint`, `keralaGeoEngine.ts` selector, tour replay button, unified unread sync.
+  * `CertificateGenerator.tsx`, `ShareableBadgeStudio.tsx`, `GreetingGiftCardStudio.tsx`: MIME allowlist + 5MB photo cap (`CertificateGenerator:140-151`), Canvas GPU teardown (`width = 0; height = 0`), `WhatsAppBrandSvg`, `GeometricAvatar`.
+  * Linguistic & Icon Purity Sweep across `ArenaHubView.tsx`, `AppErrorBoundary.tsx`, `CardQrVerifierModal.tsx`, `CyberWingCyconFeedGame.tsx`, `GameEffects.tsx`, `GameLivesHud.tsx`, `Level1Story.tsx`, `Level2Ecosystem.tsx`, `MultiplayerDuelModal.tsx`, `NewVehicleArcadeGames.tsx`, `SkssfPovJourneyGame.tsx`, `AllLessonsMapPage.tsx`: Purge 100% of `"സംഘം"`, `"നക്ഷത്രം"`, `Shield*`/`🛡️`, `Swords`/`⚔️`, `💣`, `🤡`, `DualShieldIllustrationSvg`, `"എന്റെ ക്ലാൻ"`, `"4-അക്ക PIN"`, and add the 3-bullet `"സുരക്ഷിത കൂട്ടായ്മ മര്യാദകൾ"` card (`<Lock />` + `<HeartHandshake />`).
+
+--------------------------------------------------------------------------------
+4D. 6-PHASE SAFE EXECUTION ORDER (ZERO REGRESSIONS, 100% BACKWARD COMPATIBLE)
+--------------------------------------------------------------------------------
+
+- PHASE 1 — FOUNDATIONS, INFRASTRUCTURE, SAFETY & GEO-ENGINE (P0 SHIELDING)
+  * Create `appContracts.ts`, `zIndexScale.ts`, `modalStack.tsx` (`ModalHistoryStackProvider` + `useBodyScrollLock`), `malayalamDate.ts` (IST), and `storageGuard.ts`.
+  * Fix `shareLink.ts` (`try/catch` URI decode + canonical URL), `sanitize.ts` (Unicode word boundaries + Kerala Muslim name allowlist + zero-width/URL stripping), `keralaGeoEngine.ts` (all P0 district/town fixes), `gameStorage.ts` (full atomic `BackupBundleV2` with `v1` backward compatibility & lifted `90000`-char cap), `CurrencyIcons.tsx` & `CoinRewardAnimator.tsx` (`useId()` + leak/motion fixes), and `CertificateGenerator.tsx` (MIME/5MB + Canvas teardown).
+  * Update `index.html`, `src/index.css` (`100dvh`, `16px` zoom guard, safe-area, reduced-motion), and `package.json` (`tsc --noEmit && vite build`).
+  * Verification Gate: `tsc --noEmit` + `vite build` + `.skbkp` v1/v2 round-trip check.
+
+- PHASE 2 — NAVIGATION ARCHITECTURE, SIDE DRAWER & ZERO HIDDEN BELOW-THE-FOLD
+  * Create `AppSideDrawer.tsx` & `WhatsAppBrandSvg.tsx`.
+  * Activate `NextMilestonePullBanner.tsx` directly above the fold on Home.
+  * Refactor `App.tsx` to wrap in `<MotionConfig reducedMotion="user">` + `ModalHistoryStackProvider`, trigger `AppSideDrawer` from the top-left App Logo, wire `refreshSocialUnreadState`, and declutter Home/Community/Profile/Friends/Study Groups so zero primary workflows hide below the fold on `360×800`.
+  * Upgrade `GentleCoachMark.tsx` (5 out-of-box blur spotlight targets) + strict 2-pulse `WelcomeGiftFingerHint` + atomic `WelcomeGiftBoxExperience.tsx`.
+  * Verification Gate: `tsc --noEmit` + `vite build` + mobile viewport & hardware Back-stack check.
+
+- PHASE 3 — PURE MALAYALAM & CULTURAL ICON PURITY SWEEP (ZERO VIOLATIONS)
+  * Purge 100% of `"സംഘം"` (48 hits), `"നക്ഷത്രം"` user titles (9 hits), `Shield*`/`🛡️` (254 hits), `Swords`/`⚔️` (31 hits), `💣` (3 hits), `🤡` (1 hit), `DualShieldIllustrationSvg`, `"മിസ്റ്ററി കാർഡ്"` (4 hits), `"SCRATCH FOIL"`, `"CUT HERE"`, `"എന്റെ ക്ലാൻ"`, `"സ്പാം-ബോട്ട്"`, and `"4-അക്ക PIN"` across all components, utils, and data files.
+  * Verify full Arabic `تَشْكِيلْ` & honorific consistency and post-`2026-12-01` date clamping.
+  * Add the calm 3-bullet `"സുരക്ഷിത കൂട്ടായ്മ മര്യാദകൾ"` card (`<Lock />` & `<HeartHandshake />`) in About.
+  * Verification Gate: Automated regex compliance grep returning `0` forbidden hits + `tsc --noEmit`.
+
+- PHASE 4 — COMMUNITY FEED, POLLS, REACTIONS, FRIENDS CHAT & COOPERATIVE STUDY GROUPS
+  * Create `EngagementBreakdownModal.tsx` (`ആരൊക്കെ ഇട്ടു`).
+  * Upgrade `IlmWallAndIbadahTabs.tsx` & `ilmAndIbadahStore.ts`: Clean 2-row feed headers (hide district on feed, single IST timestamp, `⭐ താരം` + activity tag), Interactive Poll Creator (`📊 വോട്ടെടുപ്പ്`), `"ആരൊക്കെ ഇട്ടു"` modal → `PublicProfileShowcaseModal`, `"🔁 എന്റെ പേജിലേക്ക് പങ്കുവെക്കുക"`, WhatsApp `#25D366` + `<Share2 />`, and Q&A `1..62` lesson linking.
+  * Upgrade `FriendsAndChatHub.tsx`: 4-category Call-and-Response safe custom keyboard + 24h disappearing message auto-pruning.
+  * Upgrade `StudyGroupsAndDistrictsView.tsx` & `studyCirclesStore.ts`: 1-group-per-player rule, `"🚪 കൂട്ടായ്മയിൽ നിന്ന് പുറത്തുകടക്കുക"`, `🤝 കൂട്ടായ പഠന ലക്ഷ്യം`, `🌟 മാതൃകാ കൂട്ടായ്മ പട്ടിക`, `Lesson 20 Join` / `Lesson 30 + 25 Gold Create`, and `keralaGeoEngine.ts` 14-district integration.
+  * Verification Gate: `tsc --noEmit` + `vite build` + end-to-end feed/poll/reaction/group flow check.
+
+- PHASE 5 — INSTAGRAM DUAL-TAB PROFILE, PROCEDURAL COVERS, AVATAR STUDIO & 4-TIER LEADERBOARD
+  * Create `ProceduralCoverBanner.tsx` (10+ Islamic-geometric SVG themes + `"🖼️ കവർ മാറ്റുക"`) and `Leaderboard4TierView.tsx` (`15 -> 35 -> 62 -> 62+25 Replays`).
+  * Activate `GeometricAvatar.tsx` Avatar Studio inside `UnifiedProfileModal.tsx` & propagate across Feed, Friends, Leaderboard, Certificates, and Greeting Studio.
+  * Upgrade `UnifiedProfileModal.tsx` & `PublicProfileShowcaseModal.tsx`: Instagram dual-tab (`📸 സ്വന്തം നേട്ടങ്ങൾ` / `🔁 പങ്കുവെച്ചവ`), `"👁️ മറ്റുള്ളവർ കാണുന്ന രൂപം"` public preview, clickable Study Group badge deep-link, Settings cleanly relocated to `AppSideDrawer`, and `SettingsHubModal.tsx` wired to `keralaGeoEngine.ts`.
+  * Verification Gate: `tsc --noEmit` + `vite build` + visual inspection of Own vs Public Profile & 4-Tier Leaderboard.
+
+- PHASE 6 — ATOMIC LUCKY VAULT, ECONOMY HARDENING, BUNDLE POLISH & FINAL QA SIGN-OFF
+  * Harden `HeritageAndPassModals.tsx` (two-tier `🎟️ ഭാഗ്യ ടിക്കറ്റ്` & `🎫 രാജകീയ ടിക്കറ്റ്` atomic `onConsumeLuckyTicket` ref-locks), `DailyChallengeModal.tsx` (IST rollover + `claimLockRef`), `KnowledgeMarketModal.tsx` (`SILVER_PER_GOLD = 10` parity + Cover unlocks), and `ShareableBadgeStudio.tsx` / `GreetingGiftCardStudio.tsx` (WhatsApp `#25D366` + Canvas cleanup).
+  * Optimize oversized assets & lazy-split heavy secondary modals/`officialLinks` (`112 KB`) while keeping all 62 lessons 100% offline-precached (`Initial Gzipped JS <= 180 KB`, `CSS <= 25 KB`).
+  * Run full 6-Gate Post-Implementation Verification (`tsc --noEmit`, `npm run build`, zero-violation regex gate, `360×800` & `390×844` responsive & Light/Night/Sepia contrast QA, `.skbkp` round-trip test, and offline reload verification) and update `APP_FULL_FEATURES_AND_STATUS.txt` to 100% `[DONE]`.
+
+================================================================================
+MASTER STATUS BLUEPRINT SEAL
+================================================================================
+Status          : COMPLETE & VERIFIED AGAINST LIVE REPOSITORY
+Source Modified : 0 files (STRICTLY READ-ONLY)
+Next Action     : Awaiting user go-ahead to begin Phase 1 Implementation
+================================================================================
+
+================================================================================
+PART B — DEVELOPER EVOLUTION, LOST FEATURE RECOVERY & ATTACHMENTS LOG
+================================================================================
+================================================================================
+SKSSF GUIDE GAME — DEVELOPER EVOLUTION & FEATURE RECOVERY LOG
+LOST FEATURE RECOVERY LOG & COMPLETE ATTACHMENTS / LINKS REGISTRY
+================================================================================
+File             : dev-logs/DEV_EVOLUTION_LOG.txt
+Mode             : STRICTLY READ-ONLY FORENSIC AUDIT (0 src/ files modified)
+Companion Docs   : AUDIT_REPORT_100_MEMBERS.txt (5,410 lines | 100 Members | 3,000 pts)
+                   APP_FULL_FEATURES_AND_STATUS.txt (902 lines | 87 src files)
+Baseline Date    : 2026-12-01 (Canonical Post-Launch Epoch)
+Note on History  : Reconstructed directly from live repository forensics, code
+                   comments, data registries, asset directories, and session
+                   directives (zero invented filenames; where pre-compaction
+                   ephemeral chat screenshots were not saved to disk, they are
+                   honestly noted as ephemeral session references).
+================================================================================
+
+================================================================================
+PART 1 — COMPLETE CHRONOLOGICAL TIMELINE (FROM PROMPT #1 TO NOW)
+================================================================================
+
+STAGE 1 — CORE CONCEPT & 4-LEVEL MALAYALAM EDUCATIONAL CURRICULUM FOUNDATION
+  * Origin: Built "SKSSF Guide Game" as a 100% offline-capable, pure-Malayalam
+    interactive learning journey (React 19 + Vite + Tailwind CSS v4 + PWA)
+    teaching Kerala Islamic heritage, Samastha Kerala Jamiyyathul Ulama (1926),
+    SKSSF history, all official sub-wings, unit leadership, and social ethics.
+  * 62-Lesson Sequential Structure (`src/utils/lessonTracker.ts`):
+    - Level 1 (`Level1Story.tsx` + `EraInteractiveActivities.tsx`): Kerala
+      Malabar heritage, 1921–1926 Samastha formation, foundational scholars, and
+      interactive historical artifact stages (superseding early `level1Data.ts`).
+    - Level 2 (`Level2Ecosystem.tsx` + `level2Data.ts`): Official SKSSF/Samastha
+      flags, ecosystem institutions (SKIMVB, SMF, SYS, SKSBV, Jamia Nooriya,
+      SNEC, CSWC, Al-Birr, ASMI), all SKSSF sub-wings (Viqaya, Trend, Sahachari,
+      Ibaad, Twalaba, Campus Wing, Cyber Wing, Sargalayam, Isthiqama, Maneesha,
+      MEEM, IFC, Organet, Sathyadhara, ISA), and helpdesk scenarios.
+    - Level 3 (`Level3Organizer.tsx` + `level3Data.ts`): Unit setup steps,
+      office-bearer duties, meeting minutes ordering, core qualities, and
+      organizational ethics.
+    - Level 4 (`Level4Strategy.tsx` + `level4Data.ts` + `NewWingsAndCellsGames.tsx`
+      + `PortalAndMediaGames.tsx`): Multi-tier hierarchy (Unit -> Cluster -> Zone
+      -> District -> State -> National -> Global), strategic scenarios, official
+      digital portal/media simulations, and Graduation Certificate Studio.
+  * Core Gameplay Mechanics Added Early:
+    - Story Prologue Theater & Visual Storyboard Arena (`StoryIntroAndBoard.tsx`).
+    - 50+ tactile mini-games (`OptionalLessonMiniGames.tsx`, `HandsOnSkssfGames.tsx`,
+      `SkssfPracticalGames.tsx`, `InteractiveMiniGames.tsx`, `NewVehicleArcadeGames.tsx`,
+      `CyberWingCyconFeedGame.tsx`, `SkssfPovJourneyGame.tsx`, `WingsScenarioChallenge.tsx`).
+    - Universal Lesson Mastery Quiz (`LessonCheckQuiz.tsx` + `lessonQuizzes.ts`)
+      with 4 lifelines (50:50, Time Freeze, Ask Wall, Swap Question) and gentle
+      hearts/lives revision recovery (`gameLivesContext.tsx`).
+    - Fullscreen Distraction-Free Game Shell (`GameFullscreenShell.tsx`) with
+      gesture tutorials (`VisualOnboardingHint.tsx`, `SpotlightTutorialKit.tsx`).
+
+STAGE 2 — AUDIO, VOICE NARRATION & OFFICIAL SAMASTHA/SKSSF ASSET INTEGRATION
+  * Uploaded Official Logos & Emblems (31 images into `public/assets/illustrations/`
+    and 8 emblems into `public/assets/official/`), mapped into `officialLogos.ts`
+    and `SvgArtwork.tsx`.
+  * Integrated Official Resource Hub (`OfficialResourceHubModal.tsx` +
+    `officialLinks.ts`) incorporating 2 comprehensive Samastha/SKSSF PDF guides
+    and 100+ verified official websites, e-papers, magazines, and YouTube/social
+    channels.
+  * Added Web Audio procedural SFX + 11 ambient/Quran MP3 tracks (`sound.ts`,
+    `public/assets/audio/`) and Malayalam male voice narration (`narrator.ts`,
+    `voiceManifest.ts`, 58 pre-rendered offline Gemini TTS `.mp3` clips in
+    `public/assets/voice-gemini/`, plus optional dev `/api/tts` proxy in `server.ts`).
+
+STAGE 3 — ECONOMY, REWARDS, CERTIFICATES & ZERO-KNOWLEDGE SECURITY
+  * Established Silver/Gold/Diamond wallet economy (`10 വെള്ളി = 1 സ്വർണ്ണം`),
+    animated flying coin overlays (`CoinRewardAnimator.tsx`, `CurrencyIcons.tsx`),
+    Daily Streak (`ദിവസം 1–7`) & Daily Missions (`DailyChallengeModal.tsx`),
+    Knowledge Market (`KnowledgeMarketModal.tsx`), 14-Day Knowledge Pass,
+    Heritage Album, Seasonal Events, and Every-3-Lessons Prize Vault
+    (`HeritageAndPassModals.tsx`).
+  * Built Official-Style Certificate Studio (`CertificateGenerator.tsx`),
+    metallic Badge Studio (`ShareableBadgeStudio.tsx`), Greeting Gift Card Studio
+    (`GreetingGiftCardStudio.tsx`), and Cryptographic QR Verification
+    (`CardQrVerifierModal.tsx` + `ecosystemCrypto.ts`).
+  * Built Zero-Knowledge PBKDF2 + AES-GCM `.skbkp` encrypted Backup & Restore
+    (`gameStorage.ts`, `SettingsHubModal.tsx`), Light/Night/Sepia + Font Size
+    accessibility (`displayPrefs.ts`), and PWA offline/GitHub Pages deployment
+    (`vite.config.ts`, `public/404.html`, `public/sw-notifications.js`,
+    `.github/workflows/deploy-pages.yml`).
+
+STAGE 4 — SOCIAL ECOSYSTEM, ARENA, SAFE FRIENDS & STUDY GROUPS
+  * Built Community Wall (`IlmWallAndIbadahTabs.tsx` + `ilmAndIbadahStore.ts` +
+    `communityPeersEngine.ts`), Safe Friends-Only Preset Messaging
+    (`FriendsAndChatHub.tsx`), Notifications Drawer (`NotificationsDrawer.tsx`),
+    Knowledge Arena (`ArenaHubView.tsx`, `arenaEngine.ts`, `MultiplayerDuelModal.tsx`),
+    and Cooperative Study Groups (`StudyGroupsAndDistrictsView.tsx` +
+    `studyCirclesStore.ts`).
+  * Added Unified Profile (`UnifiedProfileModal.tsx`) & Public Profile Showcase
+    (`PublicProfileShowcaseModal.tsx`), Profile Name-Lock history, and Privacy toggles.
+
+STAGE 5 — ARCHITECTURAL REFINEMENT, CULTURAL PURITY & MODERN SOCIAL UX RULES
+  * Removed Ibadah Circles (`ആത്മീയ സദസ്സ്`) social tab cleanly from the social hub
+    (keeping authentic historical Majlisunnoor educational lessons intact).
+  * Built newer core engines partially on disk:
+    - Procedural aniconic SVG Avatar engine (`GeometricAvatar.tsx` + `ProceduralAvatarStudio`).
+    - 3-tier Kerala Geo-Engine (`keralaGeoEngine.ts` with `2026-12-01` epoch).
+    - Next-Milestone Pull Banner (`NextMilestonePullBanner.tsx` + `computeNextMilestonePulls`).
+    - 4-Tier Leaderboard qualification rules (`LEADERBOARD_QUALIFICATION_GATES` in `rankSystem.tsx`).
+    - Welcome Gift Box (`120 വെള്ളി + 10 സ്വർണ്ണം` in `WelcomeGiftBoxExperience.tsx`),
+      `GentleCoachMark.tsx` + `WelcomeGiftFingerHint`, and `onboardingHints.ts`.
+    - Two-Tier Lucky Ticket constants (`🎟️ ഭാഗ്യ ടിക്കറ്റ്`, `🎫 രാജകീയ ടിക്കറ്റ്`) in `ecosystemStore.ts`.
+  * Defined strict Master UX & Cultural Rulebook:
+    - Zero Hidden Below-the-Fold UX across all 5 hubs.
+    - Top-left App Logo Slide-Out Side Drawer (`AppSideDrawer.tsx`).
+    - Out-of-box full-screen blur spotlight walkthroughs & 2-pulse Welcome Gift hint.
+    - Clean Feed Post Headers (hide District on feed, single Facebook timestamp,
+      `⭐ താരം` rank + activity tag, Interactive Polls `📊 വോട്ടെടുപ്പ്`,
+      `ആരൊക്കെ ഇട്ടു` Engagement Breakdown Modal).
+    - Official WhatsApp `#25D366` SVG, Universal `<Share2 />`, and
+      `"🔁 എന്റെ പേജിലേക്ക് പങ്കുവെക്കുക"`.
+    - Instagram Dual-Tab Profile (`📸 സ്വന്തം നേട്ടങ്ങൾ` / `🔁 പങ്കുവെച്ചവ`),
+      `"👁️ മറ്റുള്ളവർ കാണുന്ന രൂപം"`, Procedural Cover Banners (`"🖼️ കവർ മാറ്റുക"`),
+      clickable Study Group Badge, and Settings relocated out of Profile.
+    - Pure Natural Malayalam purity (zero `"സംഘം"`, zero `"നക്ഷത്രം"` for people,
+      zero `<Shield/>`/`<Swords/>`/`⚔️`/`🛡️`/`💣`/`🤡`, full Arabic `تَشْكِيلْ`
+      and honorifics, post-`2026-12-01` dates).
+    - Mobile hardening: Centralized Z-Index Scale, Modal History Stack (hardware
+      Back button), `useBodyScrollLock`, `100dvh`, `16px` input zoom guard,
+      and full atomic `.skbkp` schema sync.
+
+STAGE 6 — EXHAUSTIVE READ-ONLY 100-MEMBER AUDIT & MASTER DOCUMENTATION (CURRENT)
+  * Completed 100-Member Exhaustive Read-Only Codebase Audit across 4 batches
+    (`Batch 1: #1–#25`, `Batch 2A: #26–#37`, `Batch 2B: #38–#50`, `Batch 3A: #51–#62`,
+    `Batch 3B: #63–#75`, `Batch 4A: #76–#88`, `Batch 4B: #89–#100`) saved to
+    `AUDIT_REPORT_100_MEMBERS.txt` (5,410 lines | 1,000 targets | 3,000 structured
+    points: 118 P0, 384 P1, 498 P2 | 0 `src/` modifications).
+  * Completed Full Repository Directory, File-Content Breakdown & Compliance
+    Matrix saved to `APP_FULL_FEATURES_AND_STATUS.txt` (902 lines | all 87 `src/`
+    files + `public/` + `.github/` + root | 6-Phase Execution Blueprint).
+  * Now generating `dev-logs/DEV_EVOLUTION_LOG.txt` (strictly read-only) prior to
+    Phase 1 implementation go-ahead.
+
+================================================================================
+PART 2 — FEATURES EDITED, RENAMED, OR REFINED ALONG THE WAY
+================================================================================
+
+1. Group / Community Naming:
+   - OLD: `"സംഘം"` / `"യൂണിറ്റ് സംഘം"` / `"ക്ലാൻ"` (`UNIT_CLANS`, `"എന്റെ ക്ലാൻ"`)
+   - NEW: `"പഠന കൂട്ടായ്മ"` / `"കൂട്ടായ്മ"` (cooperative scholarly community).
+   - Current Debt: 48 `"സംഘം"` hits & 1 `"എന്റെ ക്ലാൻ"` hit remain to purge in Phase 3.
+
+2. Learner Rank & Praise Titles:
+   - OLD: `"നക്ഷത്രം"` (literal astronomical star applied awkwardly to people)
+   - NEW: `"⭐ താരം"` (natural Malayalam honorific for an achiever/star learner).
+   - Current Debt: 9 `"നക്ഷത്രം"` hits remain across 4 files to purge in Phase 3.
+
+3. Lucky Reward Vault & Tickets:
+   - OLD: `"കറക്ക പാസ്"`, `"സമ്മാനചക്രം"`, `"മിസ്റ്ററി കാർഡ്"`, `"SCRATCH FOIL"`, `"CUT HERE"`
+   - NEW: `"🎁 ഭാഗ്യ സമ്മാന കേന്ദ്രം"` powered by two-tier tickets:
+     `"🎟️ ഭാഗ്യ ടിക്കറ്റ്"` (Silver Ticket) & `"🎫 രാജകീയ ടിക്കറ്റ്"` (Royal Ticket),
+     plus pure Malayalam `"ഉരച്ചു നോക്കൂ"` & `"ഇവിടെ മുറിക്കൂ"`.
+   - Current Debt: 4 `"മിസ്റ്ററി കാർഡ്"` hits + English foil/cut strings remain in `HeritageAndPassModals.tsx`.
+
+4. Tutorial & Onboarding Guidance:
+   - OLD: Boxy opaque cards & 2-second auto-disappearing toast hints.
+   - NEW: Out-of-box full-screen backdrop-blur spotlight walkthroughs
+     (`GentleCoachMark.tsx` across 5 targets: `menu-drawer`, `bell`,
+     `game-quickbar`, `community-tab`, `profile-tab`) + strictly 2-pulse
+     non-nagging `WelcomeGiftFingerHint`.
+
+5. Community Feed Post Headers & Timestamps:
+   - OLD: Multi-timestamp clutter (relative + date + time), District pill shown on
+     every feed post, uncategorized reaction counts.
+   - NEW: Clean 2-row header (District hidden on feed, visible on Profile; single
+     Facebook-style IST Malayalam timestamp via `malayalamDate.ts`; `⭐ താരം` rank
+     + activity tag; interactive `"ആരൊക്കെ ഇട്ടു"` breakdown modal).
+
+6. Profile Architecture & Visual Identity:
+   - OLD: Flat single-scroll Profile screen mixing settings, badges, and posts
+     with static avatar emblems and no cover banner.
+   - NEW: Instagram-style Dual-Tab Profile (`📸 സ്വന്തം നേട്ടങ്ങൾ` / `🔁 പങ്കുവെച്ചവ`),
+     100% SVG Procedural Aniconic Avatar Studio (`GeometricAvatar.tsx`),
+     Procedural Geometric Cover Banners (`ProceduralCoverBanner.tsx` + `"🖼️ കവർ മാറ്റുക"`),
+     `"👁️ മറ്റുള്ളവർ കാണുന്ന രൂപം"` public preview, clickable Study Group badge,
+     and Settings cleanly moved into `AppSideDrawer.tsx`.
+
+7. Share UX & WhatsApp Identity:
+   - OLD: Generic `<MessageCircle />` / `<Share2 />` icons, inconsistent greens,
+     and no direct repost-to-own-page flow.
+   - NEW: Dedicated official WhatsApp Green (`#25D366`) `WhatsAppBrandSvg.tsx`,
+     universal `<Share2 />`, and `"🔁 എന്റെ പേജിലേക്ക് പങ്കുവെക്കുക"` repost flow.
+
+8. Study Group Economics & Structure:
+   - OLD: Multi-group ambiguity, Diamond-labeled creation constant
+     (`CREATE_STUDY_GROUP_DIAMOND_COST`), buried inside Arena tab.
+   - NEW: Strict 1-group-per-player rule, Lesson 20 Join / Lesson 30 + 25 Gold
+     Create, `"🤝 കൂട്ടായ പഠന ലക്ഷ്യം"`, `"🌟 മാതൃകാ കൂട്ടായ്മ പട്ടിക"`, and
+     `"🚪 കൂട്ടായ്മയിൽ നിന്ന് പുറത്തുകടക്കുക"`.
+
+9. Security & PIN Copy:
+   - OLD: Mixed English `"4-അക്ക PIN"`, `"സ്പാം-ബോട്ട്"`, partial `BackupBundleV2`
+     with `90000`-char cap.
+   - NEW: Pure Malayalam `"4-അക്ക രഹസ്യകോഡ്"`, 10-character zero-knowledge `.skbkp`
+     backup covering 100% of game + social + profile + cover + hint state atomically.
+
+10. Geo & Date Standardization:
+    - OLD: Hardcoded district lists, `'മലപ്പുറം'` fallback bug, `'കാസർഗോഡ്'`
+      variant, mixed UTC/local dates, pre-`2026-12-01` seed timestamps.
+    - NEW: Bilingual 3-tier Kerala Geo-Engine (`keralaGeoEngine.ts` — 14 districts,
+      canonical `'കാസർകോട്'`, `'കേരളം'` fallback, zero cross-district leakage) and
+      canonical IST `malayalamDate.ts` strictly clamped `>= 2026-12-01`.
+
+================================================================================
+PART 3 — FEATURES INTENTIONALLY REMOVED / BANNED (DO NOT RESTORE)
+================================================================================
+
+1. Ibadah Circles Social Tab (`ആത്മീയ സദസ്സ്` / Ibadah Tracker inside Social Hub)
+   - Reason: Deliberately retired (`ilmAndIbadahStore.ts:5` & `FriendsAndChatHub.tsx:539`)
+     to keep the social wall focused cleanly on SKSSF learning, reflections, Q&A,
+     and community collaboration. (Note: Authentic historical curriculum lessons
+     about Majlisunnoor remain valid educational content — do NOT re-add Ibadah
+     Circles as a social hub tab.)
+
+2. Weapon, Combat & Undignified Icons/Emojis (`<Shield/>`, `<ShieldCheck/>`,
+   `<Swords/>`, `⚔️`, `🛡️`, `💣`, `🤡`, `DualShieldIllustrationSvg`)
+   - Reason: Violates peaceful, dignified aniconic educational aesthetic. Replace
+     with `<Lock />`, `<BadgeCheck />`, `<Award />`, `<BookOpen />`, `<Sparkles />`,
+     `<HeartHandshake />`, and non-violent hazard cues.
+
+3. Forbidden / Legacy Terminology (`"സംഘം"`, `"നക്ഷത്രം"` for people, `"ബോട്ട്"` /
+   `"സ്പാം-ബോട്ട്"`, `"എന്റെ ക്ലാൻ"`, `"മിസ്റ്ററി കാർഡ്"`, `"കറക്ക പാസ്"`,
+   `"സമ്മാനചക്രം"`, `"3D യാത്ര"`, English `"SCRATCH FOIL"` / `"CUT HERE"` / `"PIN"`)
+   - Reason: Breaks pure natural Malayalam tone and cohesive domain language.
+   - Caveat: Genuine Malayalam `"ആംബുലൻസ് ബോട്ട്"` (rescue boat) in water-rescue
+     mini-games is legitimate Malayalam and NOT a forbidden AI-bot label!
+
+4. Pre-`2026-12-01` Seed Dates & Timestamps
+   - Reason: App launch epoch is `2026-12-01`; no simulated post, streak, or peer
+     join date may ever display an anachronistic pre-launch date.
+
+5. 2-Second Auto-Disappearing Tutorial Tips & Forced/Nagging Welcome Gift Popups
+   - Reason: Auto-vanishing tips frustrate Malayalam readers; nagging welcome popups
+     feel like dark patterns. Replaced by user-dismissible out-of-box blur spotlights
+     and a calm 2-pulse `WelcomeGiftFingerHint` that rests quietly afterward.
+
+6. District Badges on Community Feed Post Headers
+   - Reason: Clutters feed headers and creates regional grouping bias on the main
+     wall; District belongs cleanly inside Own Profile, Public Profile, and District
+     Leaderboard — NOT on feed post headers.
+
+7. Settings Menu Buried Below Profile Posts
+   - Reason: Polluted Profile with utilitarian toggles and forced long scrolling;
+     Settings belongs exclusively inside the Top-Left Slide-Out `AppSideDrawer`.
+
+8. Unmoderated Free-Text Chat & External User URLs in Social Feeds
+   - Reason: Zero harassment / zero phishing safety policy — 1-on-1 Friends Chat
+     stays 100% curated Malayalam custom-keyboard presets with disappearing history,
+     and user-entered community strings strip external links/phone numbers.
+
+9. Human Faces / Figurative Portraits in App-Generated Avatars
+   - Reason: Strictly aniconic Islamic geometric aesthetic (`GeometricAvatar.tsx`).
+
+================================================================================
+PART 4 — ACCIDENTALLY LOST, OVERWRITTEN, OR UNWIRED GOOD FEATURES
+         (CRITICAL RECOVERY LIST — VERIFIED LIVE ON DISK)
+================================================================================
+
+1. `NextMilestonePullBanner.tsx` (75 lines)
+   - Original Purpose: Concise motivational pull banner showing the learner's exact
+     remaining steps to their next unlock (Lesson 3 Ticket -> L5 Badge -> L10 Arena
+     -> L15 District -> L20 Join Group -> L30 Create Group -> L35 Kerala -> L62 India).
+   - Current Status in Repo: [EXISTS ON DISK — 0 IMPORTS ANYWHERE IN `src/`!]
+   - Exact Recovery Action: Mount cleanly in `src/App.tsx` directly below the Home
+     Hero Card (above the fold on `360×800`) wired to `computeNextMilestonePulls()`
+     with 1-tap navigation to the next incomplete lesson or unlocked hub.
+
+2. `GeometricAvatar.tsx :: ProceduralAvatarStudio` (549 lines)
+   - Original Purpose: Full interactive aniconic SVG Avatar Studio (`AVATAR_ART_STYLES`,
+     `AVATAR_BORDERS`, `PEACEFUL_AVATAR_SYMBOLS`, `STUDIO_PALETTES`) letting learners
+     craft bespoke geometric identities without human faces.
+   - Current Status in Repo: [BUILT & EXPORTED — 0 EXTERNAL CALLERS!] Only the
+     renderer helper is called indirectly via `profileAvatar.tsx`; the interactive
+     `ProceduralAvatarStudio` picker UI was never mounted!
+   - Exact Recovery Action: Mount `ProceduralAvatarStudio` inside `UnifiedProfileModal`
+     (via avatar edit button) and ensure chosen `StudioAvatarConfig` renders
+     consistently in Feed, `EngagementBreakdownModal`, Leaderboard, Friends Chat,
+     Certificates, and Greeting Studio.
+
+3. `GentleCoachMark.tsx :: WelcomeGiftFingerHint` (170 lines)
+   - Original Purpose: Subtle 2-pulse pointing hand hint guiding first-time learners
+     toward the Welcome Gift Box (`120 വെള്ളി + 10 സ്വർണ്ണം`) without a nagging popup.
+   - Current Status in Repo: [BUILT & EXPORTED — 0 EXTERNAL CALLERS!] Exported from
+     `GentleCoachMark.tsx` and tracked in `onboardingHints.ts`, but accidentally
+     dropped/never mounted in `App.tsx`!
+   - Exact Recovery Action: Mount `WelcomeGiftFingerHint` anchored cleanly to the
+     Welcome Gift Box trigger in `App.tsx`, enforcing strict 2-pulse stop and
+     `recordWelcomeGiftHintShown()` persistence.
+
+4. `src/utils/keralaGeoEngine.ts` (419 lines)
+   - Original Purpose: Bilingual (Malayalam + Manglish/English) 3-tier Kerala
+     District -> Local Body -> Place engine powering clean district selection and
+     zero cross-district leakage across all 14 districts.
+   - Current Status in Repo: [UNWIRED FROM ALL USER-FACING UI!] Imported ONLY in
+     `communityPeersEngine.ts:24`; NOT wired into `SettingsHubModal`,
+     `UnifiedProfileModal`, `StudyGroupsAndDistrictsView`, or Leaderboards.
+   - Exact Recovery Action: Fix P0 data bugs (`'കേരളം'` fallback, `'തൃശൂർ'` hits,
+     `'കാസർകോട്'` canonical, misclassified towns, remove runtime encode/decode loop)
+     and wire across Settings, Profile, Study Groups, and 4-Tier Leaderboard.
+
+5. TWO DOWNLOADABLE OFFICIAL PDF GUIDES IN `OFFICIAL_PDF_GUIDES` (`src/data/officialLinks.ts`)
+   - Original Purpose: Direct offline download inside `OfficialResourceHubModal.tsx`
+     for:
+     (a) `Samastha_History_and_Movements.pdf` (9-page PDF: `സമസ്ത കേരള ജംഇയ്യത്തുൽ
+         ഉലമ: ചരിത്രവും പ്രസ്ഥാനങ്ങളും`)
+     (b) `Samastha_2025_Official_Links_Guide.pdf` (6-page PDF: `സമസ്ത സംഘടനകളുടെ
+         സമഗ്ര അവലോകനവും ഔദ്യോഗിക ലിങ്കുകളും (2025)`)
+   - Current Status in Repo: [BINARY `.pdf` FILES MISSING FROM DISK — BROKEN 404 LINKS!]
+     `officialLinks.ts` points to `./assets/illustrations/__________________________________acec109b.pdf`
+     and `./assets/illustrations/___________________________________________________..._df220e8e.pdf`,
+     but `find . -name '*.pdf'` confirmed ZERO `.pdf` files exist in `public/`!
+   - Exact Recovery Action: Either restore both `.pdf` files cleanly into
+     `public/assets/guides/` with safe ASCII filenames (`samastha-history-guide.pdf`,
+     `samastha-2025-links-guide.pdf`), OR render rich built-in printable Malayalam
+     HTML/PDF Reader modals generated directly from `officialLinks.ts` & curriculum
+     data so zero users ever hit a 404 download!
+
+6. `rankSystem.tsx :: LEADERBOARD_QUALIFICATION_GATES` & `evaluateLeaderboardGate()`
+   - Original Purpose: Structured 4-Tier Leaderboard ladder (`ജില്ല L15` ->
+     `കേരളം L35` -> `ഇന്ത്യ L62` -> `ആഗോളം 62+25 Replays`).
+   - Current Status in Repo: [LOGIC BUILT IN `rankSystem.tsx` — NO DEDICATED UI VIEW!]
+   - Exact Recovery Action: Build and wire `Leaderboard4TierView.tsx` consuming
+     `LEADERBOARD_QUALIFICATION_GATES` directly with live progress meters and
+     unlimited replay counters.
+
+7. `CertificateGenerator.tsx` (950 lines) — Single Deep-Nested Entry Point
+   - Original Purpose: Flagship shareable Malayalam Completion Certificate studio.
+   - Current Status in Repo: [ONLY IMPORTED IN `Level4Strategy.tsx`!] Learners who
+     already earned certificates cannot quickly open it from `AppSideDrawer` or
+     Profile without navigating back into Level 4!
+   - Exact Recovery Action: Add direct `AppSideDrawer` + Profile Achievements entry
+     point (with MIME allowlist + 5MB photo guard + Canvas GPU teardown).
+
+8. `WingsScenarioChallenge.tsx` (454 lines) — Hidden Inside Resource Hub
+   - Original Purpose: Interactive SKSSF Sub-Wing real-world problem-solving quiz.
+   - Current Status in Repo: [ONLY IMPORTED IN `OfficialResourceHubModal.tsx`!]
+     Easy for learners to miss completely!
+   - Exact Recovery Action: Keep in Resource Hub AND expose a clean shortcut card
+     inside Arena Hub (`പഠന വേദി`) / Practice mode.
+
+9. `StudyGroupsAndDistrictsView.tsx` (1,195 lines) — Buried Inside Arena Hub
+   - Original Purpose: Primary cooperative social hub (`📚 പഠന കൂട്ടായ്മ`) for
+     shared weekly goals and district collaboration.
+   - Current Status in Repo: [NESTED ONLY INSIDE `ArenaHubView.tsx`!]
+   - Exact Recovery Action: Elevate cleanly into top-level visible tab/sub-tab
+     navigation with zero below-the-fold hiding and direct deep-linking from
+     `PublicProfileShowcaseModal`.
+
+10. `gameStorage.ts :: BackupBundleV2` Missing Social/Cover/Hint Data Slices
+    - Original Purpose: 100% lossless zero-knowledge `.skbkp` cross-device backup.
+    - Current Status in Repo: [PARTIALLY OVERWRITTEN / INCOMPLETE!] Drops
+      `ecosystem`, `wallPosts`, `quickMessages`, `studyCircles`, `coverBannerId`,
+      and `onboardingHints` on export and truncates at `90000` chars (line 1244).
+    - Exact Recovery Action: Expand `BackupBundleV2` atomically with rollback +
+      `v1` backward compatibility and remove the `90000`-char ceiling.
+
+11. Orphaned Decorative & Helper Exports (`GameEffects.tsx`, `CurrencyIcons.tsx`,
+    `src/data/level1Data.ts`, `src/assets/images/skssf_social_banner_1795867074151.jpg`)
+    - Current Status in Repo:
+      * `CurrencyIcons.tsx :: ProfileTopStrip` (0 external callers)
+      * `GameEffects.tsx :: AnimatedDhowBoat`, `AnimatedVisionTowerEmblem`, `QuickTabArrows` (0 external callers)
+      * `src/data/level1Data.ts` (200 lines, 0 importers — superseded by `Level1Story.tsx`)
+      * `src/assets/images/skssf_social_banner_1795867074151.jpg` (921 KB, 0 references!)
+    - Exact Recovery Action: Reuse `AnimatedDhowBoat` optionally inside Level 1
+      Malabar harbor banner (respecting `prefers-reduced-motion`), convert or
+      remove unused `921 KB` `skssf_social_banner` to slash bundle bloat, and
+      safely retire dead `level1Data.ts` & unused helper exports during Phase 6 cleanup.
+
+================================================================================
+PART 5 — NEW FEATURES ADDED IN LATER STAGES (ACTIVE & PENDING INTEGRATION)
+================================================================================
+
+1. Welcome Gift Box (`120 വെള്ളി + 10 സ്വർണ്ണം`)
+   - Status: [ACTIVE — NEEDS LOCK & HINT WIRING]
+   - Details: `WelcomeGiftBoxExperience.tsx` exists and awards `120 വെള്ളി + 10 സ്വർണ്ണം`;
+     needs synchronous `claimLockRef` double-tap guard and mounting of the 2-pulse
+     `WelcomeGiftFingerHint`.
+
+2. Slide-Out App Side Drawer (`AppSideDrawer.tsx`)
+   - Status: [PENDING CREATION — PHASE 2]
+   - Details: Opens from top-left App Logo (`data-coach-target="menu-drawer"`),
+     consolidating Lucky Vault, Knowledge Market, 14-Day Pass, Heritage Album,
+     Certificates, Greeting Studio, Official Hub, Backup/Restore, Settings, and About.
+
+3. Out-of-Box Full-Screen Backdrop-Blur Spotlight Walkthrough (`GentleCoachMark.tsx`)
+   - Status: [PARTIAL — PHASE 2 UPGRADE]
+   - Details: `GentleCoachMark.tsx` & `onboardingHints.ts` exist; upgrading to live
+     `ResizeObserver` blur cutouts across all 5 canonical targets (`menu-drawer`,
+     `bell`, `game-quickbar`, `community-tab`, `profile-tab`).
+
+4. Interactive Community Polls (`📊 വോട്ടെടുപ്പ്`)
+   - Status: [PENDING CREATION — PHASE 4]
+   - Details: Poll creator inside `IlmWallAndIbadahTabs.tsx` + `ilmAndIbadahStore.ts`
+     with minimum 2 non-duplicate options, live vote tally bars, and 10 curated
+     educational poll seeds.
+
+5. Engagement Breakdown Modal (`ആരൊക്കെ ഇട്ടു` — `EngagementBreakdownModal.tsx`)
+   - Status: [PENDING CREATION — PHASE 4]
+   - Details: Tap reaction counters on any Community Wall post to open categorized
+     emoji tabs (`എല്ലാം`, `❤️`, `👏`, `🤲`, `🌟`) with `<GeometricAvatar />` rows
+     and 1-tap navigation into `PublicProfileShowcaseModal.tsx`.
+
+6. Official WhatsApp `#25D366` Brand Icon (`WhatsAppBrandSvg.tsx`), Universal
+   `<Share2 />`, and `"🔁 എന്റെ പേജിലേക്ക് പങ്കുവെക്കുക"`
+   - Status: [PENDING CREATION — PHASE 2 & PHASE 4]
+   - Details: Unified share bar across Community posts, Certificates, Greeting
+     Cards, Badges, and Study Group invites.
+
+7. Instagram Dual-Tab Profile (`📸 സ്വന്തം നേട്ടങ്ങൾ` / `🔁 പങ്കുവെച്ചവ`),
+   `"👁️ മറ്റുള്ളവർ കാണുന്ന രൂപം"`, Procedural Cover Banners (`"🖼️ കവർ മാറ്റുക"`),
+   & Clickable Study Group Badge
+   - Status: [PENDING CREATION — PHASE 5]
+   - Details: Upgrades `UnifiedProfileModal.tsx` & `PublicProfileShowcaseModal.tsx`,
+     creates `ProceduralCoverBanner.tsx`, activates `GeometricAvatar.tsx` Studio,
+     and relocates Settings cleanly to `AppSideDrawer.tsx`.
+
+8. Friends-Only Custom-Keyboard Chat with 24h Disappearing Messages & Call-and-Response Pairs
+   - Status: [PARTIAL — PHASE 4 UPGRADE]
+   - Details: `FriendsAndChatHub.tsx` already enforces safe preset messaging; adding
+     4 structured Call-and-Response categories and automatic 24-hour disappearing
+     message pruning.
+
+9. Cooperative Weekly Study Goal (`🤝 കൂട്ടായ പഠന ലക്ഷ്യം`), Honor Board
+   (`🌟 മാതൃകാ കൂട്ടായ്മ പട്ടിക`), 1-Group-Per-Player & `"🚪 കൂട്ടായ്മയിൽ നിന്ന് പുറത്തുകടക്കുക"`
+   - Status: [PARTIAL — PHASE 4 UPGRADE]
+   - Details: Elevating `StudyGroupsAndDistrictsView.tsx` + `studyCirclesStore.ts`
+     with Lesson 20 Join / Lesson 30 + 25 Gold Create, strict 1-group limit,
+     clean leave flow, and zero `"സംഘം"` text.
+
+10. Two-Tier Ticket-Gated Lucky Vault (`🎟️ ഭാഗ്യ ടിക്കറ്റ്` & `🎫 രാജകീയ ടിക്കറ്റ്`)
+    - Status: [PARTIAL — PHASE 6 HARDENING]
+    - Details: Store logic exists in `ecosystemStore.ts`; hardening atomic
+      `onConsumeLuckyTicket` ref-locks and purging legacy English/card labels in
+      `HeritageAndPassModals.tsx`.
+
+11. 4-Tier Qualification-Gated Leaderboard (`15 -> 35 -> 62 -> 62+25 Replays`) &
+    Unlimited Educational Lesson Replay
+    - Status: [PARTIAL — PHASE 5 VIEW CREATION]
+    - Details: Rules live in `rankSystem.tsx`; building `Leaderboard4TierView.tsx`
+      wired to `keralaGeoEngine.ts` + replay counters.
+
+12. Profile Name Lock, Zero-Knowledge 10-Char `.skbkp` Encrypted Backup & Mobile UX Hardening
+    - Status: [ACTIVE — PHASE 1 HARDENING]
+    - Details: Name lock & AES-GCM PBKDF2 encryption already live (`ecosystemCrypto.ts`);
+      upgrading `BackupBundleV2` to capture 100% of app state atomically alongside
+      `zIndexScale.ts`, `modalStack.tsx`, `useBodyScrollLock`, `storageGuard.ts`,
+      `malayalamDate.ts`, `100dvh`, and `16px` mobile input zoom protection.
+
+================================================================================
+PART 6 — COMPLETE REGISTRY OF ALL UPLOADED FILES (PDFs, IMAGES/SCREENSHOTS,
+         TEXT/DATA FILES) & EXTERNAL LINKS
+================================================================================
+
+NOTE ON PRE-COMPACTION CHAT SCREENSHOTS:
+All permanent attachments integrated into the project (PDFs, official logos,
+illustrations, scene artwork, audio clips, and 101 external URLs) are verified
+directly from disk below. Any ephemeral UI bug/reference screenshots shared
+strictly in early pre-compaction chat turns (e.g., mobile layout/overflow or
+tutorial/header visual references) were used live to formulate the rules in
+Parts 1–5 and were intentionally not committed as binary files to `public/`.
+
+--------------------------------------------------------------------------------
+6A. PDF DOCUMENTS (2 OFFICIAL SYLLABUS / REFERENCE PDF GUIDES)
+--------------------------------------------------------------------------------
+
+1. [PDF] `Samastha_History_and_Movements.pdf`
+   - Repo Reference Path: `./assets/illustrations/__________________________________acec109b.pdf`
+     (declared in `src/data/officialLinks.ts` -> `OFFICIAL_PDF_GUIDES[0]`)
+   - Summary of What Was Inside (ആ ഫയലിൽ എന്തായിരുന്നു):
+     9-page Malayalam master reference guide (`സമസ്ത കേരള ജംഇയ്യത്തുൽ ഉലമ:
+     ചരിത്രവും പ്രസ്ഥാനങ്ങളും`) detailing the 1921–1926 founding era and June 26,
+     1926 Kozhikode Town Hall formation, SKJU, SKIMVB, SNEC, CSWC, Al-Birr,
+     Jamia Nooriya, Al-Muallim, SMF, SYS, all 17 SKSSF sub-wings, SKSBV, and
+     special organizational cells.
+   - Why Shared: Authoritative historical & organizational syllabus backing
+     Levels 1–4 curriculum lessons, quizzes, and Official Resource Hub downloads.
+   - Current Status in Codebase: [CONTENT INTEGRATED INTO LESSONS, BUT BINARY
+     `.pdf` FILE MISSING FROM `public/assets/illustrations/` -> 404 ON DOWNLOAD!
+     Flagged for recovery in Part 4 #5.]
+
+2. [PDF] `Samastha_2025_Official_Links_Guide.pdf`
+   - Repo Reference Path: `./assets/illustrations/___________________________________________________..._df220e8e.pdf`
+     (declared in `src/data/officialLinks.ts` -> `OFFICIAL_PDF_GUIDES[1]`)
+   - Summary of What Was Inside (ആ ഫയലിൽ എന്തായിരുന്നു):
+     6-page Malayalam directory (`സമസ്ത സംഘടനകളുടെ സമഗ്ര അവലോകനവും ഔദ്യോഗിക
+     ലിങ്കുകളും (2025)`) compiling SKJU `org-details/1` through `org-details/14`,
+     SKIMVB, SNEC, CSWC, Al-Birr, ASMI, Samastha E-Learning, Jamia Nooriya,
+     MEA Engineering College, all SKSSF sub-wing websites, Suprabhaatham e-paper,
+     Kurunnukal, Santhushta Kudumbam, and verified YouTube/social channels.
+   - Why Shared: Verified official link & media registry for `OfficialResourceHubModal`
+     and Level 4 `PortalAndMediaGames.tsx`.
+   - Current Status in Codebase: [ALL 100+ LINKS INTEGRATED INTO `officialLinks.ts`,
+     BUT BINARY `.pdf` FILE MISSING FROM `public/assets/illustrations/` -> 404 ON
+     DOWNLOAD! Flagged for recovery in Part 4 #5.]
+
+--------------------------------------------------------------------------------
+6B. UPLOADED OFFICIAL FLAGS, WING EMBLEMS & LOGO IMAGES (39 FILES IN `public/`)
+--------------------------------------------------------------------------------
+[Group 1 — 31 Uploaded PNG/JPEG/WebP Emblems in `public/assets/illustrations/`]
+  * `image_376c67eb.png` — Official Samastha Kerala Jamiyyathul Ulama (SKJU) Flag | Used in `SvgArtwork.tsx` [INTEGRATED]
+  * `image_26225796.png` — Official SKSSF Flag (Emerald/Blue/White) | Used in `SvgArtwork.tsx` [INTEGRATED]
+  * `image_6f3b1f1a.png` — Official SKSBV (Bala Vedi) Flag | Used in `SvgArtwork.tsx` [INTEGRATED]
+  * `image_e03981e1.png` — Official SKIMVB (Vidhyabhyasa Board) Emblem | Used in `SvgArtwork.tsx`, `officialLogos.ts`, `Level2Ecosystem.tsx` [INTEGRATED]
+  * `image_bff1977a.webp` — SKSSF VIQAYA / ALERT Humanitarian Wing Logo | `officialLogos.ts` [INTEGRATED]
+  * `image_9b3c7d1b.webp` — CYBER WING @SKSSF Official Logo | `officialLogos.ts` [INTEGRATED]
+  * `image_fb461716.jpeg` — Majlisunnoor Spiritual Gathering Official Emblem | `officialLogos.ts` [INTEGRATED]
+  * `image_947c4779.webp` — MEEM (Medical Eminence for Ethical Movement) Logo | `officialLogos.ts` [INTEGRATED]
+  * `image_4e4d8322.png` — Organet ("A Venture to Create Models") Logo | `officialLogos.ts` [INTEGRATED]
+  * `image_cbdfddd1.png` — SKSSF Campus Wing Official Logo | `officialLogos.ts` [INTEGRATED]
+  * `image_1b89440f.png` — Ibaad (SKSSF State Committee) Logo | `officialLogos.ts` [INTEGRATED]
+  * `image_19aa05cf.png` — TREND (Team Resource for Education & National Development) Logo | `officialLogos.ts` [INTEGRATED]
+  * `image_3024f4b6.png` — Sargalayam (SKSSF Arts & Culture Wing) Logo | `officialLogos.ts` [INTEGRATED]
+  * `image_529d0eac.png` — IFC (Islamic Family Cluster) Logo | `officialLogos.ts` [INTEGRATED]
+  * `image_01158fbb.png` — SKICR (Samastha Kerala Islamic Class Room) Logo | `officialLogos.ts` [INTEGRATED]
+  * `image_f64a2f00.png` — SNEC (Samastha National Education Council) Logo | `officialLogos.ts` [INTEGRATED]
+  * `image_0335cd64.png` — SKJMCC (Samastha Kerala Jamiyyathul Muallimeen, 1959) Logo | `officialLogos.ts` [INTEGRATED]
+  * `image_58941a41.webp` — ALBIRR Islamic Pre-School Official Logo | `officialLogos.ts` [INTEGRATED]
+  * `image_6fc99749.webp` — SKSSF Twalaba Wing Official Logo | `officialLogos.ts` [INTEGRATED]
+  * `image_a722d7c1.jpeg` — Sathyadhara Fortnightly Official Masthead Logo | `officialLogos.ts` [INTEGRATED]
+  * `image_da9db877.jpeg` — SKSSF Isthiqama Wing Official Logo | `officialLogos.ts` [INTEGRATED]
+  * `image_fcca636a.jpeg` — SKSSF Maneesha Wing Official Logo | `officialLogos.ts` [INTEGRATED]
+  * `image_7cf7f156.jpeg` — Sahachari SKSSF Relief Cell Official Logo | `officialLogos.ts` [INTEGRATED]
+  * `image_bad0c499.jpeg` — ISA (Islamic Sahithya Academy, SKSSF) Logo | `officialLogos.ts` [INTEGRATED]
+  * `image_9c27ac58.png` — Samastha E-Learning Portal Official Logo | `officialLogos.ts` [INTEGRATED]
+  * `image_9a278b9b.jpeg` — SMF (Samastha Kerala Sunni Mahallu Federation, 1976) Logo | `officialLogos.ts` [INTEGRATED]
+  * `image_c1bda163.jpeg` — CSWC (Council of Samastha Women's Colleges) Logo | `officialLogos.ts` [INTEGRATED]
+  * `image_07511eec.jpeg` — ASMI (Association of Samastha Minority Institutions) Logo | `officialLogos.ts` [INTEGRATED]
+  * `image_71a32d40.jpeg` — Samastha Publications (Santhushta Kudumbam / Kurunnukal / Al-Muallim) Cover Logo | `officialLogos.ts` [INTEGRATED]
+  * `image_f07ebfa0.jpeg` — Suprabhaatham Daily Official Newspaper Masthead | `officialLogos.ts` [INTEGRATED]
+  * `image_612066df.jpeg` — SIC (Samastha Islamic Centre) Official Logo | `officialLogos.ts` [INTEGRATED]
+
+[Group 2 — 8 Official Organization Emblems in `public/assets/official/`]
+  * `logo_samastha.png`, `logo_sic.png`, `logo_skjq.png`, `logo_skmma.png`,
+    `logo_sksbv.png`, `logo_slc.png`, `logo_smf.png`, `logo_spc.png`
+  - Summary: Clean transparent PNG crests of Samastha central & sister wings
+    (SKJU, SIC, SKJQ, SKMMA, SKSBV, SLC, SMF, SPC).
+  - Status: [ALL 8 INTEGRATED & ACTIVE across `Level2Ecosystem.tsx` & `officialLogos.ts`]
+
+[Group 3 — 19 Bundled Story, Heritage & Brand Artwork JPGs in `src/assets/images/`]
+  * `intro_heritage_harbor_1794947412830.jpg` — Historic Malabar coast heritage harbor opener [ACTIVE]
+  * `era_madrasa_lantern_1794953898224.jpg` — Traditional Kerala madrasa warm lantern scene [ACTIVE]
+  * `dawa_community_lanterns_1794953898121.jpg` — Peaceful community lanterns dawa backdrop [ACTIVE]
+  * `world_newsroom_desk_1794953899783.jpg` — Ethical journalism / media studio desk [ACTIVE]
+  * `world_sky_rainbow_1794953897546.jpg` — Bright celebratory sky backdrop [ACTIVE]
+  * `story1_crossroads_1794947415371.jpg`, `story1_pros_peace_1794947415950.jpg`, `story1_cons_storm_1794947415821.jpg` — Story 1 decision crossroads, harmony outcome & storm consequence [ACTIVE]
+  * `story2_oasis_night_1794947416911.jpg`, `story2_pros_blessing_1794947433790.jpg`, `story2_cons_mirage_1794947434405.jpg` — Story 2 oasis night, blessing outcome & mirage consequence [ACTIVE]
+  * `story3_cyber_crossroads_1794947434980.jpg`, `story3_pros_shield_1794947434982.jpg`, `story3_cons_whirlpool_1794947435150.jpg` — Story 3 digital ethics crossroads, safety outcome & whirlpool consequence [ACTIVE]
+  * `story4_mosque_heritage_1794948791130.jpg`, `story4_pros_mosque_clean_1794948809302.jpg`, `story4_cons_divide_1794948792657.jpg` — Story 4 masjid heritage unity vs division outcomes [ACTIVE]
+  * `skssf_guide_logo_3d_1795802338366.jpg` (530 KB) — Emerald-gold 3D emblem artwork [ACTIVE — optimize weight in Phase 6]
+  * `skssf_social_banner_1795867074151.jpg` (921 KB) — Wide social banner artwork [UNUSED ON DISK — prune or optimize in Phase 6!]
+
+[Group 4 — PWA, Favicon & Social Preview Assets in `public/`]
+  * `public/assets/favicon.svg`, `public/assets/og-guide-game.jpg`,
+    `public/apple-touch-icon.png`, `public/pwa-192x192.png` (49 KB),
+    `public/pwa-512x512.png` (304 KB), `public/pwa-maskable-512x512.png` (181 KB)
+  - Status: [ACTIVE — optimize 512px PNGs under 80 KB each in Phase 6]
+
+--------------------------------------------------------------------------------
+6C. OTHER DATA, AUDIO & DOCUMENTATION FILES IN REPOSITORY
+--------------------------------------------------------------------------------
+  * `public/assets/audio/` (11 MP3s): `adhan_call.mp3`, `adhan_full.mp3`,
+    `birds_morning.mp3`, `crowd_applause.mp3`, `crowd_hall.mp3`, `ink_writing.mp3`,
+    `ocean_waves.mp3`, `quran_fatiha.mp3`, `quran_ikhlas.mp3`, `seagull_cry.mp3`,
+    `wooden_ship.mp3` — Ambient/Quran soundscapes wired to `sound.ts` [ACTIVE].
+  * `public/assets/voice-gemini/` (58 MP3s): Pre-rendered offline Malayalam male
+    voice clips mapped via `src/data/voiceManifest.ts` -> `narrator.ts` [ACTIVE].
+  * `AUDIT_REPORT_100_MEMBERS.txt` (5,410 lines): Full 100-Member / 3,000-point
+    read-only codebase audit baseline [ACTIVE].
+  * `APP_FULL_FEATURES_AND_STATUS.txt` (902 lines): Full folder/file inventory,
+    compliance matrix, and 6-phase blueprint [ACTIVE].
+  * `dev-logs/DEV_EVOLUTION_LOG.txt` (this file): Chronological project evolution,
+    lost feature recovery log, and complete attachment/URL registry [ACTIVE].
+  * `.github/workflows/deploy-pages.yml` (52 lines): Automated GitHub Pages CI/CD [ACTIVE].
+
+--------------------------------------------------------------------------------
+6D. COMPLETE REGISTRY OF ALL EXTERNAL URLS / LINKS IN CODEBASE (101 UNIQUE URLs)
+--------------------------------------------------------------------------------
+Every verified external URL below is cataloged in `src/data/officialLinks.ts`
+(and surfaced inside `OfficialResourceHubModal.tsx`, `PortalAndMediaGames.tsx`,
+`NewWingsAndCellsGames.tsx`, `EraInteractiveActivities.tsx`, `shareLink.ts`, and
+`index.html`):
+
+[1. Deployment & App Canonical Links]
+  * `https://saeedthrissur.github.io/SKSSF-Guide-Game/` — Live GitHub Pages production URL (target canonical share URL in Phase 1 `shareLink.ts`).
+  * `https://wa.me/?text=...` — Universal WhatsApp share intent (`src/utils/shareLink.ts`) [ACTIVE — pairing with `#25D366` `WhatsAppBrandSvg`].
+  * `https://play.google.com/store/apps/details?id=com.kicr.skssf&hl=en` — Official SKICR / SKSSF Android app on Google Play (`officialLinks.ts`) [ACTIVE].
+
+[2. Official Samastha Central, Organization & Education Portals (24 URLs)]
+  * `https://samastha.info/` — Samastha Kerala Jamiyyathul Ulama Official Portal [ACTIVE]
+  * `https://samastha.info/org` — Samastha Organizations Overview [ACTIVE]
+  * `https://samastha.info/org-details/1`, `/3`, `/4`, `/5`, `/6`, `/7`, `/8`, `/9`, `/11`, `/14` — Official Sister Organization Profiles (SKJU/SKIMVB/SMF/SYS/SKJMCC/SKSSF/SKSBV/etc.) [ACTIVE] (Note: minor `#` suffix in `NewWingsAndCellsGames.tsx` on `org-details/6#` to normalize cleanly)
+  * `https://samastha.info/skimvb` & `https://samastha.info/skimvb-about` — SKIMVB Madrasa Education Board [ACTIVE]
+  * `https://www.samasthaelearning.com/` — Samastha E-Learning Digital Platform [ACTIVE]
+  * `https://www.snec.in/` — Samastha National Education Council (SNEC) [ACTIVE]
+  * `https://cswc.in/` & `https://cswc.in/course` — Council of Samastha Women's Colleges [ACTIVE]
+  * `https://albirrschools.org/` — Al-Birr Islamic Pre-Schools [ACTIVE]
+  * `https://asmischools.in/` & `https://asmischools.in/app/appp/signin/about_us` — ASMI Minority Institutions [ACTIVE]
+  * `https://www.jamianooriya.in/` — Jamia Nooriya Arabiyya, Pattikkad [ACTIVE]
+  * `https://www.jamiajalaliyya.com/` — Jamia Jalaliyya [ACTIVE]
+  * `https://www.meaec.edu.in/` — MEA Engineering College, Perinthalmanna [ACTIVE]
+  * `https://smfkerala.com/` — Sunni Mahallu Federation (SMF) Kerala [ACTIVE]
+  * `https://sksbv.in/` & `https://www.sksbv.in/` — SKSBV Official Portal [ACTIVE]
+
+[3. Official SKSSF State & All Sub-Wing Websites (17 URLs)]
+  * `https://skssf.in/` — SKSSF Official State Portal [ACTIVE]
+  * `https://viqaya.skssf.in/` — SKSSF Viqaya Humanitarian Volunteer Wing [ACTIVE]
+  * `https://www.skssfsahachari.com/` & `https://skssf.in/category/sahachari/` — Sahachari Relief Cell [ACTIVE]
+  * `https://trendinfo.in/` & `https://skssf.in/trend/` — TREND Education & Career Wing [ACTIVE]
+  * `https://skssf.in/campus-wing/` — SKSSF Campus Wing [ACTIVE]
+  * `https://skssf.in/cyber-wing/` — SKSSF Cyber Wing [ACTIVE]
+  * `https://skssf.in/ibad/` — SKSSF Ibaad Spiritual Wing [ACTIVE]
+  * `https://skssf.in/ifc-islamic-family-cluster/` — Islamic Family Cluster (IFC) [ACTIVE]
+  * `https://skssf.in/isa/` — Islamic Sahithya Academy (ISA) [ACTIVE]
+  * `https://skssf.in/isthiqama/` — SKSSF Isthiqama [ACTIVE]
+  * `https://skssf.in/maneesha/` — SKSSF Maneesha [ACTIVE]
+  * `https://skssf.in/meem/` — SKSSF MEEM Medical Wing [ACTIVE]
+  * `https://skssf.in/organet/` — SKSSF Organet [ACTIVE]
+  * `https://skssf.in/sargalaya/` — SKSSF Sargalayam [ACTIVE]
+  * `https://skssf.in/twalaba/` — SKSSF Twalaba Wing [ACTIVE]
+  * `https://skicr.skssf.in/` — SKICR (Samastha Kerala Islamic Class Room) [ACTIVE]
+
+[4. Official Newspapers, Magazines & Publishing Portals (7 URLs)]
+  * `https://www.suprabhaatham.com/` & `https://epaper.suprabhaatham.com/` — Suprabhaatham Daily & E-Paper [ACTIVE]
+  * `https://sathyadhara.com/` & `https://skssf.in/sathya-dhaara/` — Sathyadhara Fortnightly [ACTIVE]
+  * `https://skjmcc.net/`, `https://magazine.skjmcc.net/`, `https://magazine.skjmcc.net/agent/bulk_madrassa_kurunnukal`, `https://skjmcc.com/kurunnukal-4/` — SKJMCC & Kurunnukal / Santhushta Kudumbam / Al-Muallim Publications [ACTIVE]
+
+[5. Official Verified Social Media & YouTube Channels (46 URLs)]
+  * YouTube Named Channels (12): `@SKSSFLIVE`, `@SamasthaOnline`, `@SKICROfficial`,
+    `@SKICRTV`, `@SathyadharaDigital`, `@councilofsamasthawomenscollege`,
+    `@skjmccmedia3515`, `@sksbvstate`, `@skssfsargalaya`, `@trendkerala`,
+    `c/ASMIMedia`, `c/SKSSFCyberwing` [ALL ACTIVE in `officialLinks.ts`]
+  * YouTube Verified Official Channel IDs (15): `UC4jd2iYZmaCSx4cWdKHDYqg`,
+    `UC4yAeozTSlkQHp2ieMXe6ag`, `UC5nYvIYB-G5kn0ZHGY-5P9w`,
+    `UCARIBKxDxNups7X4jmWE5FQ`, `UCAfmeS2t1paH-9QgKUNjtiw`,
+    `UCBiEMWSGjuh_ysAR_4S32BQ`, `UCCYwX5PltQJwf2TpvfNeazg`,
+    `UCG7O_AgA3C_RNY6ecp40iag`, `UCHOWwyI_qEnVUG6vR6I4JZQ`,
+    `UCHRgmJvKKdXxy-N7dgDAABA`, `UCR-EdzgFYhVxJ3pLdwXKCow`,
+    `UCSugXmdJMwX8VcWScpXRWCQ`, `UCTzRQKqBqSh7uKLY6nPuOUA`,
+    `UCjIVgIiNYygoLNDmcoEBPKQ`, `UCsPsEKy0BeYpuLW5IGoTDrw`
+    (Samastha/SKSSF district & wing official media feeds) [ALL ACTIVE in `officialLinks.ts`]
+  * Facebook Official Pages (9): `SKSSFStateCommittee`, `skssfnational`,
+    `viqayakerala`, `sathyadhara.kerala`, `skicrtv`, `skjmccchelari`,
+    `sksbvofficial`, `smfstatecommittee`, `MEAengg` [ALL ACTIVE in `officialLinks.ts`]
+  * Instagram Official Accounts (5): `skssfkeralastate`, `samastha_centenary`,
+    `sksbvofficial`, `forwardfoundation_kerala`, `officially_meaec` [ALL ACTIVE]
+  * X (Twitter) & Telegram (2): `https://x.com/skssfstate`, `https://t.me/skicrtvlive` [ACTIVE]
+  * Technical Standards Namespaces (2): `http://www.w3.org/2000/svg` (SVG XMLNS),
+    `https://schema.org` (`index.html` JSON-LD) [ACTIVE]
+
+================================================================================
+DEVELOPER EVOLUTION & FEATURE RECOVERY LOG SEAL
+================================================================================
+Status          : COMPLETE & VERIFIED AGAINST LIVE CODEBASE
+Source Modified : 0 files (STRICTLY READ-ONLY)
+Key Recoveries  : 11 Lost / Dormant / Broken Items Flagged for Phases 1–6
+                  (including NextMilestonePullBanner, ProceduralAvatarStudio,
+                   WelcomeGiftFingerHint, keralaGeoEngine wiring, 2 missing PDF
+                   downloads in OFFICIAL_PDF_GUIDES, Leaderboard4TierView,
+                   BackupBundleV2 social slices, and 921KB unused banner)
+Next Step       : Awaiting explicit user go-ahead to execute PHASE 1!
+================================================================================
+
+
+================================================================================
+[2026-12-02 — Phase 2] NAVIGATION, SIDE DRAWER & REAL CUTOUT SPOTLIGHT COMPLETE
+================================================================================
+
+1. LOG CONSOLIDATION
+   - Merged `dev-logs/APP_FULL_FEATURES_AND_STATUS.txt` and `dev-logs/DEV_EVOLUTION_LOG.txt`
+     losslessly into `dev-logs/PROJECT_STATUS_AND_EVOLUTION_LOG.txt`.
+   - Removed the two legacy log files while preserving `dev-logs/AUDIT_REPORT_100_MEMBERS.txt`.
+
+2. NEW COMPONENTS CREATED
+   - `src/components/AppSideDrawer.tsx` [ACTIVE]:
+     * Slide-out side navigation drawer triggered from the top-left App Logo (`data-tour-target="menu-drawer"`).
+     * Integrated with `useRegisterModal('side-drawer', ...)` (Android hardware Back, Escape key, body scroll lock)
+       and `Z_CLASS.DRAWER_BACKDROP` / `Z_CLASS.DRAWER_PANEL`.
+     * Houses all 11 secondary tools cleanly: Lucky Vault (with live ticket count badge), Knowledge Market,
+       14-Day Pass, Heritage Album, Certificate Studio, Greeting Studio, Official Resource Hub,
+       `.skbkp` Backup & Restore, Settings, App Guide Replay, and About.
+   - `src/components/WhatsAppBrandSvg.tsx` [ACTIVE]:
+     * Official WhatsApp green (`#25D366`) SVG brand icon (`badge` & `glyph` variants) + reusable
+       `WhatsAppShareActionPair` pairing WhatsApp with Universal `<Share2 />`.
+
+3. ABOVE-THE-FOLD LAYOUT, MOTION & MODAL STACK (`src/App.tsx`, `src/components/NextMilestonePullBanner.tsx`)
+   - Wrapped root `<App />` in `<MotionConfig reducedMotion="user">` and `<ModalHistoryStackProvider>`.
+   - Registered all primary overlays/modals in `App.tsx` with `useRegisterModal(...)` for hardware Back & scroll lock.
+   - Activated `NextMilestonePullBanner` directly above the fold on BOTH Home/Community and Game Intro screens
+     with direct 1-tap navigation (`onActionClick`) and full Light/Dark contrast support.
+   - Wired top-left App Logo (`data-tour-target="menu-drawer"`) to open `AppSideDrawer`, upgraded Game Quickbar
+     (`data-tour-target="game-quickbar"`) with Lucky Vault + Play/Study mode switch + Sound toggle,
+     and attached `data-tour-target` anchors to all 5 live switches (`menu-drawer`, `bell`, `game-quickbar`,
+     `community-tab`, `profile-tab`).
+   - Upgraded milestone and lesson WhatsApp share buttons in `App.tsx` to use official `#25D366` `WhatsAppBrandSvg`.
+
+4. REAL CUTOUT-HOLE SPOTLIGHT & ZERO HAND/FINGER GRAPHICS (`GentleCoachMark.tsx`, `WelcomeGiftBoxExperience.tsx`)
+   - Completely removed the synthetic centered pill badge and all hand/finger graphics
+     (`SpotlightPointingHandSvg` and `👆` finger emoji removed with zero remaining references).
+   - Built a live 4-panel blur-backdrop Cutout Hole spotlight (`getBoundingClientRect` + `ResizeObserver` +
+     resize/scroll listeners) that keeps the ACTUAL target switch sharp and unblurred while blurring the rest
+     of the screen, paired with a pure Geometric Pointer Arrow (`GeometricPointerArrowSvg`) and Target Ripple Ring.
+   - Orchestrated all 5 real targets sequentially via `AppSpotlightWalkthrough` (manual-dismiss only,
+     suppressed cleanly whenever Welcome Gift Box or any modal/drawer is open, replayable from Side Drawer).
+   - Hardened `WelcomeGiftBoxExperience.tsx` with synchronous double-tap claim locking, unmount timer cleanup,
+     `React.useId()`-scoped SVG `<defs>`, and a 2-pulse auto-stopping pure geometric `WelcomeGiftBeaconHint`.
+
+5. VERIFICATION STATUS
+   - `tsc --noEmit` : PASSED (0 errors)
+   - `vite build`   : PASSED (production bundle compiled cleanly)
+   - Core Invariants: 62 lessons intact, 10:1 coin system intact, `.skbkp` atomic backup intact,
+                      zero hand/finger graphics in spotlight/welcome hints, pure Malayalam & Arabic tashkeel preserved.
+   - Next Ready Step: Phase 3 — Pure Malayalam & Cultural Icon Purity Sweep.
+================================================================================
+
+
+================================================================================
+[2026-12-02 — Phase 3] PURE MALAYALAM & CULTURAL ICON PURITY SWEEP COMPLETE
+================================================================================
+
+1. TERMINOLOGY PURITY ("സംഘം", "നക്ഷത്രം", "ക്ലാൻ" & LEGACY LABELS)
+   - Replaced all generic/structural uses of "സംഘം" (and inflections) across
+     `StudyGroupsAndDistrictsView.tsx`, `studyCirclesStore.ts`, `communityPeersEngine.ts`,
+     `ArenaHubView.tsx`, `MultiplayerDuelModal.tsx`, and `SkssfPovJourneyGame.tsx`
+     with "പഠന കൂട്ടായ്മ" / "കൂട്ടായ്മ" / "സംഘടന" / "സമിതി".
+   - Strictly preserved official historical proper nouns:
+     `കേരള മുസ്‌ലിം ഐക്യ സംഘം` / `കൊടുങ്ങല്ലൂർ ഐക്യ സംഘം` / `ഐക്യ സംഘം`
+     and `സുന്നി യുവജന സംഘം (SYS)`.
+   - Replaced personal/milestone title uses of "നക്ഷത്രം" with "⭐ താരം" across
+     `HeritageAndPassModals.tsx`, `GameEffects.tsx`, `UnifiedProfileModal.tsx`,
+     `KnowledgeMarketModal.tsx`, and `ecosystemStore.ts`.
+   - Replaced "ക്ലാൻ" / "എന്റെ ക്ലാൻ" with "പഠന കൂട്ടായ്മ" / "എന്റെ പഠന കൂട്ടായ്മ".
+   - Replaced legacy/English labels:
+     * "മിസ്റ്ററി കാർഡ്" / "മിസ്റ്ററി പാക്ക്" -> "ഭാഗ്യ സമ്മാനപ്പൊതി"
+     * "SCRATCH FOIL" -> "ഉരച്ചു നോക്കൂ"
+     * "CUT HERE" -> "ഇവിടെ മുറിക്കൂ"
+     * "4-അക്ക PIN" / "PIN സുരക്ഷിത" -> "4-അക്ക രഹസ്യകോഡ്" / "രഹസ്യകോഡ് സുരക്ഷിത"
+
+2. ICON & CULTURAL DIGNITY PURGE (ZERO WEAPONS, SHIELDS, BOMBS, CLOWNS, OR SPAM-BOTS)
+   - Purged all `Shield*` and `Swords` Lucide icons, `🛡️`, `⚔️`, `💣`, `🤡`, `🤖`,
+     `DualShieldIllustrationSvg` (replaced with `DualLanternIllustrationSvg` in
+     `ArenaHubView.tsx`), and `MetallicShieldSvg` (upgraded to Islamic 8-point
+     geometric `MetallicMedallionSvg` in `ShareableBadgeStudio.tsx`).
+   - Replaced "സ്പാം-ബോട്ട്" / "വൈറസ് ബോട്ടുകളിലും" in `CyberWingCyconFeedGame.tsx`
+     and `OptionalLessonMiniGames.tsx` while strictly preserving real water-vessel
+     rescue boat terminology ("ആംബുലൻസ് ബോട്ട്" / "സഹചാരി ബോട്ട്").
+
+3. ARABIC TASHKEEL (تَشْكِيلْ), BIDI RTL SAFETY & POST-LAUNCH DATES
+   - Standardized Arabic tashkeel (`اللّٰهُ`, `اللّٰهِ`, `مُحَمَّدٍ ﷺ`,
+     `نَوَّرَ اللّٰهُ مَرْقَدَهُ`, `رَضِيَ اللّٰهُ عَنْهُ`, `جَزَاكُمُ اللّٰهُ خَيْرًا`)
+     across curriculum, quiz, study group, notification, and greeting files.
+   - Wrapped rendered Arabic text spans in `<bdi dir="rtl" lang="ar">` across
+     `StudyGroupsAndDistrictsView.tsx`, `PublicProfileShowcaseModal.tsx`,
+     `GreetingGiftCardStudio.tsx`, `FriendsAndChatHub.tsx`, `Level1Story.tsx`,
+     `Level2Ecosystem.tsx`, and `Level3Organizer.tsx`.
+   - Verified zero pre-2026-12-01 social/feed dates.
+
+4. SAFE COMMUNITY ETIQUETTE CARD
+   - Added a calm 3-bullet "സുരക്ഷിത കൂട്ടായ്മ മര്യാദകൾ" card inside
+     `GuideGameAboutModal` (`src/components/GameLivesHud.tsx`) using `<Lock />`
+     and `<HeartHandshake />` (zero Shield iconography).
+
+5. VERIFICATION STATUS
+   - Final regex audit: 0 forbidden icons/terms, 0 generic "സംഘം", 100% historical
+     proper nouns & rescue boat terms intact.
+   - Core Invariants: 62 lessons intact, 10:1 Silver-Gold coin system intact,
+     `.skbkp` atomic backup intact.
+   - `compile_applet` & `lint_applet` verified cleanly.
+   - Next Ready Step: Phase 4 (when requested by user).
+================================================================================
+
+================================================================================
+[2026-12-03 — Phase 4] കമ്മ്യൂണിറ്റി ഫീഡ്, വോട്ടെടുപ്പ്, സുരക്ഷിത 1-ടാപ്പ് ചാറ്റ് & സഹകരണ പഠന കൂട്ടായ്മ (COMPLETED)
+================================================================================
+1. "ആരൊക്കെ ഇട്ടു" റിയാക്ഷൻ ബ്രേക്ക്ഡൗൺ മോഡൽ (src/components/EngagementBreakdownModal.tsx):
+   - കമ്മ്യൂണിറ്റി ഫീഡിലെ ലൈക്ക്/പ്രതികരണ എണ്ണത്തിൽ തൊടുമ്പോൾ പ്രതികരിച്ചവരെ ഇമോജി പ്രകാരം (👍, 🌟, 🤲, 👏, ✨) തരംതിരിച്ച് കാണിക്കുന്ന പുതിയ മോഡൽ നിർമ്മിച്ച് കണക്ട് ചെയ്തു.
+   - സ്വകാര്യത പാലിച്ച് ഫീഡ് ബ്രേക്ക്ഡൗൺ വരികളിൽ ജില്ല മറച്ചുവെച്ചു; പേരിൽ തൊടുമ്പോൾ പബ്ലിക് പ്രൊഫൈൽ കാർഡിലേക്ക് (PublicProfileShowcaseModal) തുറക്കും.
+   - modalStack (useRegisterModal) + zIndexScale എന്നിവയുമായി സംയോജിപ്പിച്ചു.
+
+2. കമ്മ്യൂണിറ്റി ഫീഡ് അപ്‌ഗ്രേഡുകൾ (IlmWallAndIbadahTabs.tsx, ilmAndIbadahStore.ts, UnifiedProfileModal.tsx):
+   - 📊 വോട്ടെടുപ്പ് പോളുകൾ (Interactive Polls): 2 മുതൽ 4 വരെ ഓപ്ഷനുകളുള്ള വോട്ടെടുപ്പ് സൃഷ്ടിക്കാനും, തത്സമയ ശതമാന ബാർ സഹിതം വോട്ട് ചെയ്യാനും സൗകര്യം ചേർത്തു (.skbkp ബാക്കപ്പിൽ സുരക്ഷിതമായി സംരക്ഷിക്കപ്പെടും).
+   - "🔁 എന്റെ പേജിലേക്ക് പങ്കുവെക്കുക" (Repost / Share to My Page): പ്രൊഫൈലിലും ഫീഡിലും "വാൾ" എന്ന പദം പൂർണ്ണമായി ഒഴിവാക്കി "എന്റെ പേജ്" എന്നാക്കി മാറ്റി; ഔദ്യോഗിക #25D366 WhatsAppBrandSvg ചേർത്തു.
+   - ഫീഡ് സ്വകാര്യത: കമ്മ്യൂണിറ്റി ഫീഡ് കാർഡുകളിൽ നിന്ന് പഠിതാക്കളുടെ ജില്ല ഒഴിവാക്കി (ജില്ല പ്രൊഫൈലിൽ മാത്രം).
+   - എല്ലാ പോസ്റ്റ്/കമന്റ്/വോട്ടെടുപ്പ് ടൈംസ്റ്റാമ്പുകളും IST + 2026-12-01-ന് ശേഷമുള്ള തീയതികളായി ഏകീകരിച്ചു.
+
+3. സുരക്ഷിത 1-ടാപ്പ് ഫ്രണ്ട് ചാറ്റ് & 24-മണിക്കൂർ ഓട്ടോ-എക്സ്പയർ (FriendsAndChatHub.tsx, ilmAndIbadahStore.ts):
+   - സൗഹൃദം സ്ഥിരീകരിച്ചവർക്ക് മാത്രമായി (Verified Friends Only) OS കീബോർഡ് ഒരിക്കലും തുറക്കാത്ത 4 വിഭാഗങ്ങളുള്ള (സലാം, ദുആ, പഠനം, ആശംസ) 1-ടാപ്പ് സുരക്ഷിത കീബോർഡ് നിർമ്മിച്ചു.
+   - 24-മണിക്കൂർ ഓട്ടോ-എക്സ്പയർ (FRIEND_CHAT_TTL_MS = 24h): കാലാവധി കഴിഞ്ഞ സന്ദേശങ്ങൾ തനിയെ മായ്ക്കപ്പെടും; ഓരോ സന്ദേശത്തിലും ശേഷിക്കുന്ന സമയം കാണിക്കും.
+   - എല്ലാ അറബിക് ആശംസകളും മറുപടികളും പൂർണ്ണ ഹറക്കത്തുകളോടെ (تشكيل) `<bdi dir="rtl" lang="ar">` ടാഗിൽ സുരക്ഷിതമാക്കി.
+
+4. സഹകരണ പഠന കൂട്ടായ്മകൾ (StudyGroupsAndDistrictsView.tsx, studyCirclesStore.ts, malayalamDate.ts):
+   - കർശന 1-ഗ്രൂപ്പ് നിയമം (Strict 1-Group Rule): ഒരു പഠിതാവിന് ഒരേസമയം 1 പഠന കൂട്ടായ്മയിൽ മാത്രമേ അംഗമാകാൻ കഴിയൂ; പിൻ ചെയ്ത "എന്റെ പഠന കൂട്ടായ്മ" ബാനറും, 2-ഘട്ട സ്ഥിരീകരണത്തോടെ കൂട്ടായ്മയിൽ നിന്ന് പുറത്തുകടക്കാനുള്ള സൗകര്യവും ചേർത്തു.
+   - 🤝 കൂട്ടായ പഠന ലക്ഷ്യം (Weekly Shared Study Goal): തിങ്കളാഴ്ച 12:00 AM IST-ന് പുതുക്കുന്ന ISO-ആഴ്ച ലക്ഷ്യം (40 പാഠങ്ങൾ), +1 പഠന പങ്കാളിത്തം രേഖപ്പെടുത്തൽ, ആഴ്ചയിൽ ഒരിക്കൽ മാത്രം സ്വീകരിക്കാവുന്ന സമ്മാനം (+30 വെള്ളി · +5 സ്വർണ്ണം) എന്നിവ ചേർത്തു.
+   - 🌟 മാതൃകാ കൂട്ടായ്മ പട്ടിക (Exemplary Study Circles Leaderboard): ആഴ്ചയിലെ കൂട്ടായ ലക്ഷ്യ പുരോഗതി, അംഗങ്ങളുടെ എണ്ണം, കൂട്ടായ പോയിന്റുകൾ എന്നിവ ആസ്പദമാക്കി റാങ്കിംഗ് കാണിക്കുന്ന സഹകരണ പട്ടിക നിർമ്മിച്ചു.
+
+5. സ്ഥിരീകരണം:
+   - 62 പാഠങ്ങൾ, 10:1 വെള്ളി-സ്വർണ്ണ മാറ്റം, .skbkp ബാക്കപ്പ്/റീസ്റ്റോർ, ശുദ്ധ മലയാളം, Phase 3 ഭാഷാ/ചിഹ്ന ശുദ്ധി എന്നിവ 100% നിലനിർത്തി `tsc --noEmit`, `vite build`, `npm run lint` വിജയകരമായി പൂർത്തിയാക്കി.
+
+================================================================================
+[2026-12-03 — Phase 5] ഇൻസ്റ്റാഗ്രാം പ്രൊഫൈൽ, കവർ ബാനർ & 4-തട്ട് ലീഡർബോർഡ് (COMPLETED)
+================================================================================
+1. പ്രൊസീജറൽ കവർ ബാനർ & ജ്യാമിതീയ അവതാർ സ്റ്റുഡിയോ (ProceduralCoverBanner.tsx, GeometricAvatar.tsx):
+   - ജീവികളുടെയോ മനുഷ്യരുടെയോ ചിത്രങ്ങൾ ഒഴിവാക്കി 10 ജ്യാമിതീയ/കേരള പൈതൃക കവർ തീമുകളോടെ `src/components/ProceduralCoverBanner.tsx` നിർമ്മിച്ച് പ്രൊഫൈലിൽ "🖼️ കവർ മാറ്റുക" സൗകര്യവും `.skbkp` ബാക്കപ്പ് പിന്തുണയും ചേർത്തു.
+   - `PublicProfileShowcaseModal.tsx`-ലും ഡിറ്റർമിനിസ്റ്റിക് പ്രൊസീജറൽ കവർ ബാനർ ബന്ധിപ്പിച്ചു.
+   - `GeometricAvatar.tsx`-ലെ `ProceduralAvatarStudio` പ്രൊഫൈലിലേക്കും പ്രൊഫൈൽ സെറ്റിംഗ്സിലേക്കും നേരിട്ട് കണക്ട് ചെയ്തു (Safari `useId()` `<defs>` സുരക്ഷയും 1-thumb ടാബുകളും സഹിതം).
+   - ആപ്പിൽ എവിടെ സ്വന്തം അവതാറിലോ സൈഡ് ഡ്രോയറിലെ പ്രൊഫൈൽ കാർഡിലോ തൊട്ടാലും നേരിട്ട് പ്രൊഫൈലിലേക്ക് എത്തുന്ന `open_profile` / `handleInspectPeerOrSelf` നാവിഗേഷൻ ഏർപ്പെടുത്തി.
+
+2. ഇൻസ്റ്റാഗ്രാം ശൈലിയിലുള്ള പ്രൊഫൈൽ, "എന്റെ പേജ്" & വേർതിരിച്ച പ്രൊഫൈൽ സെറ്റിംഗ്സ് (UnifiedProfileModal.tsx):
+   - "വാൾ" എന്ന പ്രയോഗം പൂർണ്ണമായി ഒഴിവാക്കി "എന്റെ പേജ്" ആക്കി മാറ്റി (`SettingsHubModal.tsx`-ലെ കീവേഡ് ഉൾപ്പെടെ).
+   - "എന്റെ പേജ്" വിഭാഗത്തിൽ സ്വന്തം പോസ്റ്റുകൾ മാത്രം കാണിക്കുന്ന 2 ഇൻസ്റ്റാഗ്രാം ടാബുകൾ (`📸 സ്വന്തം നേട്ടങ്ങൾ`, `🔁 പങ്കുവെച്ചവ`) ക്രമീകരിച്ചു; പോസ്റ്റുകൾ ഇല്ലാത്തപ്പോൾ `"ഇതുവരെ പോസ്റ്റുകളൊന്നും ഇട്ടിട്ടില്ല"` മാത്രം കാണിക്കും. താഴെ മറ്റ് അധിക വിഭാഗങ്ങളില്ലാതെ വൃത്തിയുള്ള ലേഔട്ട് നൽകി.
+   - സ്ക്വയർ-കാർഡ് ഗ്രിഡിൽ തൊടുമ്പോൾ ലൈക്ക്, ആരൊക്കെ ഇട്ടു (EngagementBreakdownModal), കമന്റ്, കമന്റ് വായന, ഷെയർ (#25D366 WhatsApp + കോപ്പി), ഡിലീറ്റ് എന്നിവയുള്ള വിശദ മോഡൽ ചേർത്തു.
+   - സ്വകാര്യത നിയന്ത്രണങ്ങൾ (ലോക്ക്, ജില്ല, റാങ്ക്, നാണയം, കണക്കുകൾ) കർശനമായി പാലിക്കുന്ന "👁️ മറ്റുള്ളവർ കാണുന്ന രൂപം" (Public Preview) ചേർത്തു (പുറത്തുകടക്കുമ്പോൾ തനിയെ റീസെറ്റ് ആകും).
+   - പ്രൊഫൈൽ സെറ്റിംഗ്സ് 4 ഉപ-ടാബുകളായി (👤 വിവരങ്ങൾ, 🎨 അവതാർ & കവർ, 🔒 സ്വകാര്യത, 🆔 ഐഡി & .skbkp ബാക്കപ്പ്) വേർതിരിച്ച് ആപ്പ് സെറ്റിംഗ്സിൽ നിന്ന് (ശബ്ദം/തീം/വായന) വ്യക്തമായി വിഭജിച്ചു.
+
+3. 4-തട്ട് സെന്റേഡ് ലീഡർബോർഡ് (src/components/Leaderboard4TierView.tsx, FriendsAndChatHub.tsx):
+   - 15 -> 35 -> 62 -> 62+25 റീപ്ലേ എന്നിങ്ങനെ 4 തലങ്ങൾ (ജില്ല, സംസ്ഥാനം, ഇന്ത്യ, ആഗോളം) കൃത്യമായ യോഗ്യതാ ഗേറ്റുകളോടെ (`LEADERBOARD_QUALIFICATION_GATES` / `evaluateLeaderboardGate`) നിർമ്മിച്ചു.
+   - 🌱 ന്യൂകമേഴ്സ് -> 📘 ബിഗിനേഴ്സ് -> 🏆 പ്ലെയേഴ്സ് എന്ന പുരോഗമന ക്രമവും, പഠിതാവിനെ നടുവിൽ നിർത്തി തൊട്ടുമുകളിലും തൊട്ടുതാഴെയുമുള്ളവരെയും കൃത്യമായ സ്ഥാനവും (`#X / ആകെ Y പേരിൽ`) കാണിക്കുന്ന സെന്റേഡ് വ്യൂവും പ്രൊഫൈലിലും ഫ്രണ്ട്സ് ഹബ്ബിലും കണക്ട് ചെയ്തു.
+
+4. സ്ഥിരീകരണം:
+   - 62 പാഠങ്ങൾ, 10:1 വെള്ളി-സ്വർണ്ണ മാറ്റം, .skbkp ബാക്കപ്പ്/റീസ്റ്റോർ, ശുദ്ധ മലയാളം, അറബിക് ഹറക്കത്ത് (`<bdi dir="rtl" lang="ar">`), 2026-12-01 IST തീയതികൾ, Phase 1–4 ശുദ്ധി എന്നിവ 100% നിലനിർത്തി `tsc --noEmit`, `vite build`, `npm run lint` വിജയകരമായി പൂർത്തിയാക്കി.
+================================================================================
+
+================================================================================
+[2026-12-03 — Phase 6] രണ്ട്-തട്ട് ലക്കി വോൾട്ട്, വിജ്ഞാന മുത്തുകൾ, ഷെയർ ഒപ്റ്റിമൈസേഷൻ & അന്തിമ പരിശോധന (COMPLETED)
+================================================================================
+1. രണ്ട്-തട്ട് ലക്കി വോൾട്ട് & ഡിപ്ലോമാറ്റിക് വിജ്ഞാന മുത്തുകൾ (ecosystemStore.ts, HeritageAndPassModals.tsx, KnowledgeMarketModal.tsx):
+   - സൗജന്യവും പരിധിയില്ലാത്തതുമായ റാൻഡം സ്പിൻ പൂർണ്ണമായി ഒഴിവാക്കി ടിക്കറ്റ്/കോയിൻ അധിഷ്ഠിത രണ്ട്-തട്ട് ലക്കി വോൾട്ട് നിർമ്മിച്ചു:
+     * സാധാരണ ഭാഗ്യ ചക്രം (Standard Wheel): 1 🎟️ ഭാഗ്യ ടിക്കറ്റ് (ഓരോ 3 പാഠങ്ങൾക്കും ലഭിക്കുന്നത്) അല്ലെങ്കിൽ 20 വെള്ളി അല്ലെങ്കിൽ 2 സ്വർണ്ണം (10:1 വ്യവസ്ഥ).
+     * രാജകീയ ചക്രം (Royal Wheel): 1 🎫 രാജകീയ ടിക്കറ്റ് (ഓരോ 10 പാഠങ്ങൾക്കും ലഭിക്കുന്നത്) അല്ലെങ്കിൽ 5 സ്വർണ്ണം.
+   - Zero-Value Loss ഒഴിവാക്കൽ: "വീണ്ടും ശ്രമിക്കാം" സ്ലോട്ടുകളിൽ ശൂന്യനഷ്ടം ഒഴിവാക്കി ഡിപ്ലോമാറ്റിക് സാന്ത്വനമായി `+5 വെള്ളി + 🧩 1 വിജ്ഞാന മുത്ത്` (സാധാരണ ചക്രം) / `+5 വെള്ളി + 🧩 2 വിജ്ഞാന മുത്തുകൾ` (രാജകീയ ചക്രം) ലഭിക്കുന്ന സംവിധാനം ചേർത്തു.
+   - വിജ്ഞാന ചന്തയിൽ (`KnowledgeMarketModal.tsx`) 5 🧩 വിജ്ഞാന മുത്തുകൾ വിനിമയം ചെയ്ത് `1 🎟️ ഭാഗ്യ ടിക്കറ്റ്` അല്ലെങ്കിൽ `🖼️ പ്രത്യേക പ്രൊഫൈൽ കവർ ബാനർ` (ഉടൻ പ്രൊഫൈലിൽ സജ്ജമാക്കാവുന്നത്) സ്വന്തമാക്കാനുള്ള സംവിധാനവും `.skbkp` ബാക്കപ്പ് പിന്തുണയും ചേർത്തു.
+
+2. പാഠം ഷെയർ ലിങ്ക് ഫീസ്, കൂൾഡൗൺ & Earned Mastery സുരക്ഷ (src/App.tsx, ecosystemStore.ts):
+   - സ്പാം തടയാൻ പാഠം ഷെയർ ലിങ്കിൽ കോയിൻ ഫീസും 45-സെക്കൻഡ് കൂൾഡൗണും ചേർത്തു: ആദ്യ തവണ പാഠം ലിങ്ക് ഷെയർ ചെയ്യാൻ `25 വെള്ളി` (തുടർന്നുള്ള ഷെയറുകൾ സൗജന്യം), ഒഫീഷ്യൽ ഷെയർ കാർഡിന് `3 സ്വർണ്ണം` അല്ലെങ്കിൽ `30 വെള്ളി` (10:1 വ്യവസ്ഥ).
+   - ഷെയർ ലിങ്ക് പ്രിവ്യൂ മോഡിൽ (`isPreviewMode`) പാഠം വായിക്കാനും ഗെയിമും ക്വിസും പരീക്ഷിക്കാനും അനുവദിക്കുമ്പോൾ തന്നെ യഥാർത്ഥ XP, പാഠ പൂർത്തീകരണം, ക്വിസ് മാസ്റ്ററി, ബാഡ്ജുകൾ, ലെവൽ അൺലോക്ക്, സാക്ഷ്യപത്രം, ലീഡർബോർഡ് യോഗ്യത (Earned Mastery) എന്നിവ മുൻ പാഠങ്ങൾ ക്രമമായി പൂർത്തിയാക്കും വരെ രേഖപ്പെടുത്താതെ സംരക്ഷിച്ചു.
+
+3. വലിയ ഇമേജ് ഫയലുകളുടെ ഒപ്റ്റിമൈസേഷൻ & PWA/ഓഫ്‌ലൈൻ സ്ഥിരീകരണം (public/, src/assets/images/, vite.config.ts):
+   - ഫയൽനാമങ്ങളോ പാതകളോ മാറ്റാതെ വലിയ JPG/PNG ഫയലുകൾ (OG ബാനർ, സോഷ്യൽ ബാനർ, 3D ലോഗോ, PWA 512x512 ഐക്കണുകൾ, വലിയ ഇലസ്ട്രേഷനുകൾ) കംപ്രസ് ചെയ്ത് ആകെ ~2.54 MB (2,538,344 ബൈറ്റുകൾ) കുറച്ചു.
+   - `vite.config.ts`-ൽ PWA മാനിഫെസ്റ്റ് പേരുകൾ മലയാളത്തിലാക്കി (`SKSSF ഗൈഡ് ഗെയിം` / `SKSSF ഗൈഡ്`); Workbox ഓഫ്‌ലൈൻ പ്രീകാഷിംഗ് സ്ഥിരീകരിച്ചു.
+
+4. അന്തിമ സമ്പൂർണ്ണ പരിശോധന (Phases 1–6):
+   - 62 പാഠങ്ങളും 62 ക്വിസുകളും (0 missing), 10:1 വെള്ളി-സ്വർണ്ണ മാറ്റം, `.skbkp` v3 ബാക്കപ്പ്/റീസ്റ്റോർ, ശുദ്ധ മലയാളം, അറബിക് ഹറക്കത്ത് (`<bdi dir="rtl" lang="ar">`), തിരുനബി ﷺ / رَضِيَ اللّٰهُ / نَوَّرَ اللّٰهُ مَرْقَدَهُ ബഹുമാനപദങ്ങൾ, 2026-12-01 IST തീയതികൾ, 0 നിരോധിത ചിഹ്നങ്ങൾ/പദങ്ങൾ എന്നിവ പരിശോധിച്ചുറപ്പിച്ചു.
+   - `tsc --noEmit`, `vite build`, `npm run lint` പൂജ്യം പിഴവുകളോടെ (0 errors) വിജയകരമായി പൂർത്തിയാക്കി.
+================================================================================
