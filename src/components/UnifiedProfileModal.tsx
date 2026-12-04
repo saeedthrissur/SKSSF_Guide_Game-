@@ -494,7 +494,7 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
 
     if (allOk) {
       sound.playSuccess(2);
-      setSaveNotice({ ok: true, text: '✅ പ്രൊഫൈൽ വിവരങ്ങൾ സുരക്ഷിതമായി സേവ് ചെയ്തു!' });
+      setSaveNotice({ ok: true, text: 'Profile വിവരങ്ങൾ സുരക്ഷിതമായി സേവ് ചെയ്തു!' });
     } else {
       sound.playError();
       setSaveNotice({
@@ -2609,7 +2609,7 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
       className={`fixed inset-0 ${Z_CLASS.MODAL_BACKDROP} bg-slate-950/75 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto overscroll-contain`}
       role="dialog"
       aria-modal="true"
-      aria-label="എന്റെ പ്രൊഫൈൽ"
+      aria-label="എന്റെ Profile"
       onClick={onClose}
     >
       {innerCard}

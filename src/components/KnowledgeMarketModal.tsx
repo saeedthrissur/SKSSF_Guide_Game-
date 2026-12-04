@@ -18,7 +18,6 @@ import {
 } from '../utils/ecosystemStore';
 import { type CoverBannerThemeId } from '../types/appContracts';
 import { ALL_LESSONS } from '../utils/lessonTracker';
-import { useRegisterModal } from '../utils/modalStack';
 import { containsAbusiveLanguage, sanitizeFinalPlayerText } from '../utils/sanitize';
 import { copyTextToClipboard, getWhatsAppShareHref } from '../utils/shareLink';
 import { sound } from '../utils/sound';
@@ -56,8 +55,6 @@ export const KnowledgeMarketModal: React.FC<KnowledgeMarketModalProps> = ({
     createRecipientLockedGift,
     redeemRecipientLockedGift,
   } = useEcosystem();
-
-  useRegisterModal('knowledge-market', isOpen, onClose);
 
   const [tab, setTab] = useState<'earn' | 'store' | 'exchange' | 'gift'>('earn');
   const { isUnseen, markSeen } = useUnseenSections();

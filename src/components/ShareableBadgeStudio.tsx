@@ -559,7 +559,7 @@ export const ShareableBadgeStudio: React.FC<ShareableBadgeStudioProps> = ({
       link.download = `SKSSF-Social-DP-1080x1080.png`;
       link.click();
       sound.playSuccess(2);
-      setStatusMsg('1080×1080 WhatsApp / Instagram പ്രൊഫൈൽ DP ഫ്രെയിം ഡൗൺലോഡ് ചെയ്തു!');
+      setStatusMsg('1080×1080 WhatsApp / Instagram Profile DP ഫ്രെയിം ഡൗൺലോഡ് ചെയ്തു!');
     } catch {
       sound.playError();
       setStatusMsg('DP ഫ്രെയിം തയ്യാറാക്കുന്നതിനിടെ പിശകുണ്ടായി.');
@@ -1052,7 +1052,7 @@ export const ShareableBadgeStudio: React.FC<ShareableBadgeStudioProps> = ({
               {photoDataUrl && (
                 <div className="mt-2 rounded-xl border-2 border-emerald-400 bg-gradient-to-r from-emerald-950 via-emerald-900 to-teal-900 text-white p-3 space-y-2 shadow-sm">
                   <p className="text-xs font-black text-amber-300 leading-snug">
-                    ✨ ഈ ഫോട്ടോ ഉപയോഗിച്ച് നിങ്ങളുടെ WhatsApp / Instagram പ്രൊഫൈൽ DP നിർമ്മിക്കണോ?
+                    ✨ ഈ ഫോട്ടോ ഉപയോഗിച്ച് നിങ്ങളുടെ WhatsApp / Instagram Profile DP നിർമ്മിക്കണോ?
                   </p>
                   <button
                     type="button"

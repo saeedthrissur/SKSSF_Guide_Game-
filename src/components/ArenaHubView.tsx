@@ -1233,7 +1233,7 @@ export const ArenaHubView: React.FC<ArenaHubViewProps> = ({
                   <span className="text-emerald-800">നിങ്ങൾ: {myScore}</span>
                   <span className="text-slate-400">vs</span>
                   <span className="text-amber-700">
-                    {selectedMode === 'squad_4v4' ? 'എതിർ സ്ക്വാഡ്' : primaryRival?.displayName?.split(' ')[0] || 'എതിരാളി'}:{' '}
+                    {selectedMode === 'squad_4v4' ? 'എതിർ കൂട്ടായ്മ' : primaryRival?.displayName?.split(' ')[0] || 'എതിരാളി'}:{' '}
                     {rivalScore}
                   </span>
                   <span

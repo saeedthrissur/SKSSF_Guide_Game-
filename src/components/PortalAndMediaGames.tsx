@@ -221,7 +221,7 @@ export const SamasthaPortalRouterGame: React.FC<{
       const nextShields = Math.max(0, shields - 1);
       setShields(nextShields);
       if (nextShields <= 0) {
-        setFailReason('💥 3 തവണ തെറ്റായ പോർട്ടൽ തിരഞ്ഞെടുത്തു — ഡിജിറ്റൽ ഹെൽപ്പ്‌ഡെസ്ക് കവചങ്ങൾ തകർന്നു!');
+        setFailReason('⚠️ 3 തവണ തെറ്റായ പോർട്ടൽ തിരഞ്ഞെടുത്തു — ഡിജിറ്റൽ ഹെൽപ്പ്‌ഡെസ്ക് ശ്രമം അവസാനിച്ചു!');
       } else {
         setFeedback(`⚠️ ആ പോർട്ടലല്ല! ചോദ്യത്തിലെ സൂചന ശ്രദ്ധിക്കൂ (ബാക്കി കവചങ്ങൾ: ${nextShields})`);
       }
@@ -580,7 +580,7 @@ export const SamasthaMediaStudioGame: React.FC<{
       const next = Math.max(0, shields - 1);
       setShields(next);
       if (next <= 0) {
-        setFailReason('💥 3 തവണ തെറ്റായ ചാനൽ കണക്ട് ചെയ്തു — സ്റ്റുഡിയോ സിഗ്നൽ നഷ്ടപ്പെട്ടു!');
+        setFailReason('⚠️ 3 തവണ തെറ്റായ ചാനൽ കണക്ട് ചെയ്തു — സ്റ്റുഡിയോ സിഗ്നൽ നഷ്ടപ്പെട്ടു!');
       } else {
         setFeedback(`⚠️ ആ ചാനലല്ല! പ്രേക്ഷകന്റെ ആവശ്യം ഒരിക്കൽ കൂടി വായിക്കൂ (ബാക്കി കവചങ്ങൾ: ${next})`);
       }

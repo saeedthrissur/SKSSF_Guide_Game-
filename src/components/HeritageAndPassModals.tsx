@@ -23,7 +23,6 @@ import {
   getSeasonalCalendarSnapshot,
   useEcosystem,
 } from '../utils/ecosystemStore';
-import { useRegisterModal } from '../utils/modalStack';
 import { Z_CLASS } from '../utils/zIndexScale';
 import { sound } from '../utils/sound';
 import { DiamondGemSvg, GoldCoinSvg, SilverCoinSvg } from './CurrencyIcons';
@@ -396,7 +395,7 @@ const STANDARD_OUTCOMES_POOL: PackOutcome[] = [
   {
     orbTier: 'gold',
     titleMl: '🥇 സ്വർണ്ണ ബോണസ്! +5 സ്വർണ്ണ നാണയം',
-    descMl: 'വിജ്ഞാന ചന്തയിൽ ഉപയോഗിക്കാൻ +5 സ്വർണ്ണ നാണയം!',
+    descMl: 'Market-ൽ ഉപയോഗിക്കാൻ +5 സ്വർണ്ണ നാണയം!',
     shortLabel: '+5 🥇',
     deltaSilver: 0,
     deltaGold: 5,
@@ -441,8 +440,8 @@ const ROYAL_OUTCOMES_POOL: PackOutcome[] = [
   },
   {
     orbTier: 'gold',
-    titleMl: '🥇 രാജകീയ സ്വർണ്ണം! +25 സ്വർണ്ണ നാണയം & എക്സ്ട്രാ HP',
-    descMl: 'മികച്ച രാജകീയ സമ്മാനം! +25 സ്വർണ്ണ നാണയവും എക്സ്ട്രാ ജീവനും!',
+    titleMl: '🥇 രാജകീയ സ്വർണ്ണം! +25 സ്വർണ്ണ നാണയം & +1 ഹൃദയം',
+    descMl: 'മികച്ച രാജകീയ സമ്മാനം! +25 സ്വർണ്ണ നാണയവും അധിക ഹൃദയവും!',
     shortLabel: '+25 🥇',
     deltaSilver: 0,
     deltaGold: 25,
@@ -453,7 +452,7 @@ const ROYAL_OUTCOMES_POOL: PackOutcome[] = [
   {
     orbTier: 'gold',
     titleMl: '✨ രാജകീയ കരുതൽ! +12 സ്വർണ്ണം & 1 വിജ്ഞാന മുത്ത്',
-    descMl: '+12 സ്വർണ്ണ നാണയവും 1 🧩 വിജ്ഞാന മുത്തും നിങ്ങളുടെ വാലറ്റിൽ ചേർത്തു!',
+    descMl: '+12 സ്വർണ്ണ നാണയവും 1 🧩 വിജ്ഞാന മുത്തും നിങ്ങളുടെ Wallet-ൽ ചേർത്തു!',
     shortLabel: '+12🥇+1🧩',
     deltaSilver: 0,
     deltaGold: 12,
@@ -545,8 +544,6 @@ export const EveryThreeLessonsPackModal: React.FC<{
     unlockHeritageCard,
     consumePendingPackReward,
   } = useEcosystem();
-
-  useRegisterModal('lucky-vault', isOpen, onClose);
 
   const [tier, setTier] = useState<LuckyVaultTier>('standard');
   const [selectedCard, setSelectedCard] = useState<'spin' | 'scratch' | 'envelope' | null>(null);
@@ -950,7 +947,7 @@ export const EveryThreeLessonsPackModal: React.FC<{
                 {tier === 'royal'
                   ? '+5 വെള്ളിയും 2 🧩 വിജ്ഞാന മുത്തുകളും'
                   : '+5 വെള്ളിയും 1 🧩 വിജ്ഞാന മുത്തും'}{' '}
-                ഉറപ്പായും ലഭിക്കും. 5 മുത്തുകൾ ശേഖരിച്ചാൽ വിജ്ഞാന ചന്തയിൽ നിന്ന് 🎟️ ഭാഗ്യ ടിക്കറ്റോ പ്രത്യേക പ്രൊഫൈൽ കവറോ നേടാം!
+                ഉറപ്പായും ലഭിക്കും. 5 മുത്തുകൾ ശേഖരിച്ചാൽ Market-ൽ നിന്ന് 🎟️ ഭാഗ്യ ടിക്കറ്റോ പ്രത്യേക Profile കവറോ നേടാം!
               </div>
 
               {/* Payment Buttons (Strict Ticket or Coin Entry) */}
@@ -1051,7 +1048,7 @@ export const EveryThreeLessonsPackModal: React.FC<{
               <p className="text-[11px] font-black text-sky-300 pt-1">
                 🧩 നിങ്ങളുടെ വിജ്ഞാന മുത്തുകൾ: {knowledgePearls}/5{' '}
                 {knowledgePearls >= ANTI_INFLATION_CAPS.PEARLS_FOR_REDEMPTION
-                  ? '— വിജ്ഞാന ചന്തയിൽ വിനിമയം ചെയ്യാം!'
+                  ? '— Market-ൽ വിനിമയം ചെയ്യാം!'
                   : ''}
               </p>
             </div>

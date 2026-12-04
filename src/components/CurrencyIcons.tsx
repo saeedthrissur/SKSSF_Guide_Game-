@@ -205,7 +205,7 @@ export const TopWalletButton: React.FC<{
         sound.playClick();
         onOpenWallet();
       }}
-      aria-label={`എന്റെ വാലറ്റ് തുറക്കാം — സ്വർണ്ണം ${state.wallet.gold}, വജ്രം ${state.wallet.diamond}, വെള്ളി ${state.wallet.silver}, ${xp} XP`}
+      aria-label={`എന്റെ Wallet തുറക്കാം — സ്വർണ്ണം ${state.wallet.gold}, വജ്രം ${state.wallet.diamond}, വെള്ളി ${state.wallet.silver}, ${xp} XP`}
       title={`സ്വർണ്ണം: ${state.wallet.gold} · വജ്രം: ${state.wallet.diamond} · വെള്ളി: ${state.wallet.silver} · ${xp} XP`}
       className={`relative inline-flex items-center gap-1.5 sm:gap-2 h-10 px-2.5 sm:px-3 rounded-xl border text-xs font-black tabular-nums whitespace-nowrap shrink-0 transition-all duration-300 active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 ${
         impactGlow
@@ -250,8 +250,8 @@ export const HeaderProfileAvatarButton: React.FC<{
         sound.playClick();
         onOpenProfile();
       }}
-      aria-label={`എന്റെ പ്രൊഫൈൽ (${displayName})`}
-      title="എന്റെ പ്രൊഫൈൽ · റാങ്ക് റിംഗ്, ചിഹ്നം & സ്വകാര്യത"
+      aria-label={`എന്റെ Profile (${displayName})`}
+      title="എന്റെ Profile · റാങ്ക് റിംഗ്, ചിഹ്നം & സ്വകാര്യത"
       className="relative inline-flex items-center justify-center rounded-full shrink-0 transition-transform active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
     >
       <ProfileAvatarBadge

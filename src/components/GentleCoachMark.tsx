@@ -8,7 +8,7 @@ import {
   subscribeOnboardingHints,
   type CoachMarkKey,
 } from '../utils/onboardingHints';
-import { useBodyScrollLock } from '../utils/modalStack';
+import { useRegisterModal } from '../utils/modalStack';
 import { Z_CLASS } from '../utils/zIndexScale';
 import { sound } from '../utils/sound';
 import type { CoachTargetId } from '../types/appContracts';
@@ -206,7 +206,28 @@ export const GentleCoachMark: React.FC<GentleCoachMarkProps> = ({
   }, [visible, resolvedTargetId, measureTarget]);
 
   const isRendered = visible && rect !== null;
-  useBodyScrollLock(isRendered);
+
+  const handleNext = useCallback(() => {
+    sound.unlockAudio();
+    sound.playClick();
+    setVisible(false);
+    markCoachMarkSeen(hintKey);
+    onStepComplete?.();
+  }, [hintKey, onStepComplete]);
+
+  const handleSkip = useCallback(() => {
+    sound.unlockAudio();
+    sound.playClick();
+    setVisible(false);
+    markCoachMarkSeen(hintKey);
+    if (onSkipAll) {
+      onSkipAll();
+    } else {
+      onStepComplete?.();
+    }
+  }, [hintKey, onSkipAll, onStepComplete]);
+
+  useRegisterModal('coach-spotlight', isRendered, handleSkip);
 
   if (!isRendered || !rect) return null;
 
@@ -223,26 +244,8 @@ export const GentleCoachMark: React.FC<GentleCoachMarkProps> = ({
     20,
     Math.min(calloutWidth - 20, targetCenterX - calloutLeft)
   );
-
-  const handleNext = () => {
-    sound.unlockAudio();
-    sound.playClick();
-    setVisible(false);
-    markCoachMarkSeen(hintKey);
-    onStepComplete?.();
-  };
-
-  const handleSkip = () => {
-    sound.unlockAudio();
-    sound.playClick();
-    setVisible(false);
-    markCoachMarkSeen(hintKey);
-    if (onSkipAll) {
-      onSkipAll();
-    } else {
-      onStepComplete?.();
-    }
-  };
+  const clampedTop = Math.max(12, Math.min(viewport.h - 210, rect.bottom + 12));
+  const clampedBottom = Math.max(12, Math.min(viewport.h - 210, viewport.h - rect.top + 12));
 
   const isLastStep =
     typeof stepNumber === 'number' && typeof totalSteps === 'number' && stepNumber >= totalSteps;
@@ -316,8 +319,8 @@ export const GentleCoachMark: React.FC<GentleCoachMarkProps> = ({
           left: `${calloutLeft}px`,
           width: `${calloutWidth}px`,
           ...(placeBelow
-            ? { top: `${Math.min(viewport.h - 190, rect.bottom + 12)}px` }
-            : { bottom: `${Math.min(viewport.h - 190, viewport.h - rect.top + 12)}px` }),
+            ? { top: `${clampedTop}px` }
+            : { bottom: `${clampedBottom}px` }),
         }}
       >
         {placeBelow && (
@@ -357,7 +360,7 @@ export const GentleCoachMark: React.FC<GentleCoachMarkProps> = ({
               onClick={handleSkip}
               className="min-h-[44px] px-3.5 rounded-2xl text-white/90 hover:text-white text-xs font-extrabold underline underline-offset-4 cursor-pointer"
             >
-              ഒഴിവാക്കുക
+              ഒഴിവാക്കാം
             </button>
           </div>
         </div>
@@ -392,7 +395,7 @@ const APP_TOUR_STEPS: readonly WalkthroughStepDef[] = [
     key: 'menu_drawer',
     targetId: 'menu-drawer',
     messageMl:
-      'ഇവിടെ തൊട്ടാൽ സൈഡ് മെനു തുറക്കാം — ലക്കി വോൾട്ട്, വിജ്ഞാന ചന്ത, 14-ദിവസ പാസ്, സർട്ടിഫിക്കറ്റ്, ബാക്കപ്പ് എന്നിവയെല്ലാം ഇതിനുള്ളിലാണ്.',
+      'ഇവിടെ തൊട്ടാൽ സൈഡ് മെനു തുറക്കാം — ലക്കി വോൾട്ട്, Market, 14-ദിവസ പാസ്, സർട്ടിഫിക്കറ്റ്, ബാക്കപ്പ്, Settings എന്നിവയെല്ലാം ഇതിനുള്ളിലാണ്.',
   },
   {
     key: 'bell',
@@ -404,7 +407,7 @@ const APP_TOUR_STEPS: readonly WalkthroughStepDef[] = [
     key: 'game_quickbar',
     targetId: 'game-quickbar',
     messageMl:
-      'ഇവിടെ നിന്ന് നിങ്ങളുടെ വാലറ്റ്, ലക്കി വോൾട്ട്, ശബ്ദം, ഗെയിം / പാഠം മോഡ് എന്നിവ ഒറ്റ ടാപ്പിൽ നിയന്ത്രിക്കാം.',
+      'ഇവിടെ നിന്ന് നിങ്ങളുടെ Wallet, ലക്കി വോൾട്ട്, ശബ്ദം, ഗെയിം / പാഠം മോഡ് എന്നിവ ഒറ്റ ടാപ്പിൽ നിയന്ത്രിക്കാം.',
   },
   {
     key: 'community_tab',
@@ -416,7 +419,7 @@ const APP_TOUR_STEPS: readonly WalkthroughStepDef[] = [
     key: 'profile_tab',
     targetId: 'profile-tab',
     messageMl:
-      'നിങ്ങളുടെ പ്രൊഫൈൽ, റാങ്ക് പുരോഗതി, ശേഖരങ്ങൾ, ബാഡ്ജുകൾ എന്നിവയെല്ലാം ഇവിടെ കാണാം.',
+      'നിങ്ങളുടെ Profile, Leaderboard പുരോഗതി, Badges & Certificates എന്നിവയെല്ലാം ഇവിടെ കാണാം.',
   },
 ];
 

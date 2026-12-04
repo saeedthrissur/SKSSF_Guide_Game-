@@ -200,7 +200,6 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
     setActiveChatFriend(null);
   }, []);
 
-  useRegisterModal('friends-hub-modal', isOpen && !inline, onClose);
   useRegisterModal('friends-add-drawer', addFriendOpen, handleCloseAddFriend);
   useRegisterModal('friends-chat', chatInboxOpen, handleCloseChatInbox);
 
@@ -514,14 +513,14 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
     : [];
 
   const content = (
-    <div className="space-y-4">
-      {/* Header + Primary "+ പുതിയ സുഹൃത്തിനെ ചേർക്കുക" Button */}
-      <div className="rounded-3xl bg-gradient-to-br from-emerald-950 via-emerald-900 to-teal-900 text-white p-4 sm:p-5 border border-emerald-700/70 space-y-3">
+    <div className="space-y-3.5 pb-16 sm:pb-4">
+      {/* Header + Primary "+ പുതിയ സുഹൃത്തിനെ ചേർക്കാം" Button */}
+      <div className="rounded-3xl bg-gradient-to-br from-emerald-950 via-emerald-900 to-teal-900 text-white p-3.5 sm:p-5 border border-emerald-700/70 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="min-w-0">
-            <h1 className="text-lg sm:text-xl font-black tracking-tight flex items-center gap-2">
+            <h1 className="text-base sm:text-xl font-black tracking-tight flex items-center gap-2">
               <Users className="w-5 h-5 text-amber-300 shrink-0" />
-              <span>സൗഹൃദവും ലീഡർബോർഡും</span>
+              <span>സൗഹൃദവും Leaderboard-ഉം</span>
             </h1>
             <p className="text-[11px] font-bold text-emerald-200 mt-0.5">
               {acceptedFriendPeers.length} സുഹൃത്തുക്കൾ · {pendingIncoming.length} പുതിയ അഭ്യർത്ഥനകൾ
@@ -1626,7 +1625,7 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
       onClick={onClose}
       role="dialog"
       aria-modal="true"
-      aria-label="സൗഹൃദവും ലീഡർബോർഡും"
+      aria-label="സൗഹൃദവും Leaderboard-ഉം"
     >
       <div
         className="max-w-3xl mx-auto bg-slate-50 rounded-3xl p-4 sm:p-5 border border-emerald-200 shadow-2xl"

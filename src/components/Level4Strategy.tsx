@@ -1584,12 +1584,12 @@ export const Level4Strategy: React.FC<Level4StrategyProps> = ({
         <CollapsibleLessonDrawer
           key="l4-drawer-cyber"
           emoji="📱"
-          title="സൈബർ ഷീൽഡും ഡിജിറ്റൽ മര്യാദയും · പാഠം"
+          title="സൈബർ സുരക്ഷയും ഡിജിറ്റൽ മര്യാദയും · പാഠം"
           badgeText={`${solvedSocial.length}/${SOCIAL_ETHICS_CASES.length}`}
           onSpeak={() =>
             narrator.speak(
-              'സോഷ്യൽ മീഡിയയിൽ വ്യാജ വാർത്തകളും അനാവശ്യ തർക്കങ്ങളും ഒഴിവാക്കുന്ന തർക്കുൽ മാലായഅ്നി ആണ് യഥാർത്ഥ സൈബർ ഷീൽഡ്.',
-              '📱 സൈബർ ഷീൽഡ്'
+              'സോഷ്യൽ മീഡിയയിൽ വ്യാജ വാർത്തകളും അനാവശ്യ തർക്കങ്ങളും ഒഴിവാക്കുന്ന തർക്കുൽ മാലായഅ്നി ആണ് യഥാർത്ഥ സൈബർ സുരക്ഷ.',
+              '📱 സൈബർ സുരക്ഷ'
             )
           }
         >

@@ -250,7 +250,7 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
     {
       id: 'display',
       title: 'ഭാഷ, ഫോണ്ട് & ഡാർക്ക് മോഡ്',
-      subtitle: 'മലയാളം/English/العربية, ഫോണ്ട് സൈസ്, തീം',
+      subtitle: 'മലയാളം/English/الْعَرَبِيَّةُ, ഫോണ്ട് സൈസ്, തീം',
       Icon: Type,
     },
     {
@@ -483,7 +483,7 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
                     [
                       { code: 'ml' as AppLanguageCode, label: 'മലയാളം' },
                       { code: 'en' as AppLanguageCode, label: 'English' },
-                      { code: 'ar' as AppLanguageCode, label: 'العربية' },
+                      { code: 'ar' as AppLanguageCode, label: 'الْعَرَبِيَّةُ' },
                     ] as const
                   ).map(({ code, label }) => {
                     const active = prefs.language === code;

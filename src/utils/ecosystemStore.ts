@@ -24,6 +24,10 @@ import { getLocalDateKey, loadDailyAndProfileState, saveDailyAndProfileState } f
 import { containsAbusiveLanguage, sanitizeFinalPlayerText } from './sanitize';
 import { emitCoinRewardBurst, getLastCoinBurstAt } from '../components/CoinRewardAnimator';
 import { mergeHybridRemotePeers, type CommunityPeerProfile } from './communityPeersEngine';
+import {
+  clampToPostLaunchTimestamp,
+  formatMalayalamDate as formatPostLaunchMalayalamDate,
+} from './malayalamDate';
 import { computePlayerRank } from './rankSystem';
 
 // ==================== TYPES ====================
@@ -598,8 +602,10 @@ export const ecosystemSyncAdapter: SyncAdapter = {
                 ? (r.clan_id as CommunityPeerProfile['clanId'])
                 : 'clan_malabar',
             badgesCount: Math.max(0, Math.floor(lessons / 5)),
-            joinedAt: Date.now() - 86_400_000 * 14,
-            joinedDateMl: '2 ആഴ്ച മുമ്പ്',
+            joinedAt: clampToPostLaunchTimestamp(Date.now() - 86_400_000 * 2),
+            joinedDateMl: formatPostLaunchMalayalamDate(
+              clampToPostLaunchTimestamp(Date.now() - 86_400_000 * 2)
+            ),
             timelinePosts: [],
             privacy: {
               showRank: priv.showRank !== false,
@@ -2087,7 +2093,7 @@ export const EcosystemProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         snap.wallet.gold + preDG < 0 ||
         snap.wallet.diamond + preDD < 0
       ) {
-        return { ok: false, message: 'ആവശ്യമായ നാണയങ്ങൾ / വജ്രങ്ങൾ വാലറ്റിൽ ഇല്ല.' };
+        return { ok: false, message: 'ആവശ്യമായ നാണയങ്ങൾ / വജ്രങ്ങൾ Wallet-ൽ ഇല്ല.' };
       }
 
       setState((prev) => {
@@ -2420,7 +2426,7 @@ export const EcosystemProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           prev.wallet.gold + dG < 0 ||
           prev.wallet.diamond + dD < 0
         ) {
-          outcome = { ok: false, message: 'ആവശ്യമായ നാണയങ്ങൾ / വജ്രങ്ങൾ വാലറ്റിൽ ഇല്ല.' };
+          outcome = { ok: false, message: 'ആവശ്യമായ നാണയങ്ങൾ / വജ്രങ്ങൾ Wallet-ൽ ഇല്ല.' };
           return prev;
         }
 
@@ -2472,7 +2478,7 @@ export const EcosystemProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         if (hub === 'market' && !nextClaimed.includes('disc_market')) {
           dS += 10;
           nextClaimed.push('disc_market');
-          notes.push('+10 വെള്ളി നാണയം (വാലറ്റ് & നാണയ കേന്ദ്രം സന്ദർശനം)');
+          notes.push('+10 വെള്ളി നാണയം (Wallet & Market സന്ദർശനം)');
         }
         if (hub === 'album' && !nextClaimed.includes('disc_album')) {
           dS += 10;
@@ -2753,7 +2759,7 @@ export const EcosystemProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           },
         },
       }));
-      return { ok: true, message: '🔗 മാസ്റ്റർ പ്രൊഫൈൽ (APP-SK-PROFILE-00) സോക്കറ്റ് വിജയകരമായി ബന്ധിപ്പിച്ചു!' };
+      return { ok: true, message: '🔗 മാസ്റ്റർ Profile (APP-SK-PROFILE-00) സോക്കറ്റ് വിജയകരമായി ബന്ധിപ്പിച്ചു!' };
     },
     []
   );
@@ -3085,7 +3091,7 @@ export const EcosystemProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         state.wallet.gold < costG ||
         state.wallet.diamond < costD
       ) {
-        return { ok: false, message: 'ഈ സമ്മാനം അയക്കാൻ ആവശ്യമായ നാണയങ്ങൾ / വജ്രങ്ങൾ വാലറ്റിൽ ഇല്ല.' };
+        return { ok: false, message: 'ഈ സമ്മാനം അയക്കാൻ ആവശ്യമായ നാണയങ്ങൾ / വജ്രങ്ങൾ Wallet-ൽ ഇല്ല.' };
       }
 
       const created = createSignedGiftVoucher({
@@ -3677,7 +3683,7 @@ export const EcosystemProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         setState(updatedSnap);
         return {
           ok: true,
-          message: '🎉 5 വിജ്ഞാന മുത്തുകൾ നൽകി പ്രത്യേക പ്രൊഫൈൽ കവർ ബാനർ സ്വന്തമാക്കി!',
+          message: '🎉 5 വിജ്ഞാന മുത്തുകൾ നൽകി പ്രത്യേക Profile കവർ ബാനർ സ്വന്തമാക്കി!',
         };
       }
 

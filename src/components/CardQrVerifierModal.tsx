@@ -208,7 +208,7 @@ export const CardQrVerifierModal: React.FC<CardQrVerifierModalProps> = ({
         sound.playSuccess(1);
         setVerifyResult({
           ok: true,
-          title: '🪪 പ്രൊഫൈൽ ഐഡി QR കണ്ടെത്തി',
+          title: '🪪 Profile ഐഡി QR കണ്ടെത്തി',
           detail: `സ്കാൻ ചെയ്ത ഡാറ്റ: ${raw.slice(0, 120)}${raw.length > 120 ? '...' : ''} — സുഹൃത്തായി ചേർക്കാൻ "സുഹൃത്തുക്കൾ" വിഭാഗം ഉപയോഗിക്കാം.`,
         });
         return;
@@ -578,7 +578,7 @@ export const CardQrVerifierModal: React.FC<CardQrVerifierModalProps> = ({
                         : 'bg-emerald-800 text-white'
                     }`}
                   >
-                    {isFullCert ? '📜 സർട്ടിഫിക്കറ്റ് QR' : '🪪 പ്രൊഫൈൽ ബാഡ്ജ് QR'}
+                    {isFullCert ? '📜 സർട്ടിഫിക്കറ്റ് QR' : '🪪 Profile ബാഡ്ജ് QR'}
                   </span>
                   <span className="text-[11px] font-bold text-emerald-800">
                     മറ്റുള്ളവർക്ക് നിങ്ങളുടെ നേട്ടം ഉറപ്പാക്കാൻ സ്കാൻ ചെയ്യാം

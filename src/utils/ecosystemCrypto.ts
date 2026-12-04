@@ -70,7 +70,7 @@ export const AUTHORIZED_APP_REGISTRY: Record<AuthorizedAppId, AuthorizedAppMeta>
   'APP-SK-CHAT-04': {
     appId: 'APP-SK-CHAT-04',
     nameEn: 'SKSSF Verified Chat',
-    nameMl: 'വെരിഫൈഡ് പഠന ചാറ്റ്',
+    nameMl: 'വെരിഫൈഡ് പഠന Chat',
     category: 'chat',
     descriptionMl: 'വെരിഫൈഡ് സുഹൃത്തുക്കളുമായി സുരക്ഷിതമായി സംവദിക്കുന്ന #ecosystem-chat-dock പ്ലഗിൻ.',
     allowedSlots: ['chatDock', 'profileBridge'],
@@ -96,9 +96,9 @@ export const AUTHORIZED_APP_REGISTRY: Record<AuthorizedAppId, AuthorizedAppMeta>
   'APP-SK-PROFILE-00': {
     appId: 'APP-SK-PROFILE-00',
     nameEn: 'Master Profile Hub',
-    nameMl: 'മാസ്റ്റർ പ്രൊഫൈൽ ഹബ്',
+    nameMl: 'മാസ്റ്റർ Profile ഹബ്',
     category: 'profile',
-    descriptionMl: 'USR / INS / ORG ഐഡികളും ബാഡ്ജുകളും ക്രോസ്-ആപ്പ് സിങ്ക് ചെയ്യുന്ന കേന്ദ്ര പ്രൊഫൈൽ.',
+    descriptionMl: 'USR / INS / ORG ഐഡികളും ബാഡ്ജുകളും ക്രോസ്-ആപ്പ് സിങ്ക് ചെയ്യുന്ന കേന്ദ്ര Profile.',
     allowedSlots: ['profileBridge', 'assetSlots'],
     verificationKeyFingerprint: 'SK-PUB-PROFILE-00-V1-55B9F2',
     status: 'socket_ready',

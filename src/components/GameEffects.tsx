@@ -598,7 +598,7 @@ export const SettingsModal: React.FC<{
             </div>
             <div className="min-w-0">
               <h2 className="text-base sm:text-xl font-extrabold text-slate-900 leading-tight break-words">
-                ⚙️ സെറ്റിംഗ്സ്
+                Settings
               </h2>
               <p className="text-xs text-slate-600 leading-snug">
                 ആവശ്യമുള്ള വിഭാഗം തൊട്ട് തുറന്ന് ക്രമീകരിക്കാം
@@ -1355,7 +1355,7 @@ export const SettingsModal: React.FC<{
                       setRestorePin('');
                       setBackupFeedback({
                         ok: true,
-                        text: `“${res.restoredName}” എന്ന പ്രൊഫൈൽ തിരിച്ചെടുത്തു! (${res.restoredLessons ?? 0} പാഠങ്ങൾ · ${res.restoredXp ?? 0} XP · 🔥 ${res.restoredStreak ?? 1} ദിവസം · സർട്ടിഫിക്കറ്റ് പേര് ലോക്ക് ചെയ്തു)`,
+                        text: `“${res.restoredName}” എന്ന Profile തിരിച്ചെടുത്തു! (${res.restoredLessons ?? 0} പാഠങ്ങൾ · ${res.restoredXp ?? 0} XP · ${res.restoredStreak ?? 1} ദിവസം · സർട്ടിഫിക്കറ്റ് പേര് ലോക്ക് ചെയ്തു)`,
                       });
                     } else {
                       sound.playError();
@@ -1445,7 +1445,7 @@ export const SettingsModal: React.FC<{
               ) : confirmAction === 'clear_all' ? (
                 <div className="p-3 rounded-xl bg-white border-2 border-rose-400 space-y-2.5">
                   <p className="text-xs font-extrabold text-rose-950">
-                    സേവ് ചെയ്ത എല്ലാ വിവരങ്ങളും (ഗെയിം പുരോഗതി, മുൻ ശ്രമങ്ങളുടെ സ്കോറുകൾ, ശബ്ദ സെറ്റിംഗ്സ്, കാഷ് ചെയ്ത വോയിസുകൾ) പൂർണ്ണമായി മായ്ക്കട്ടെ?
+                    സേവ് ചെയ്ത എല്ലാ വിവരങ്ങളും (ഗെയിം പുരോഗതി, മുൻ ശ്രമങ്ങളുടെ സ്കോറുകൾ, ശബ്ദ Settings, കാഷ് ചെയ്ത വോയിസുകൾ) പൂർണ്ണമായി മായ്ക്കട്ടെ?
                   </p>
                   <div className="flex flex-wrap gap-2">
                     <button

@@ -338,7 +338,7 @@ export const MultiplayerDuelModal: React.FC<MultiplayerDuelModalProps> = ({
     setRivalSquadScore(nextRivalTeam);
     setSquadMyCorrect(nextMyCorrect);
     setSquadRoundLog(
-      `റൗണ്ട് ${squadIdx + 1}: നിങ്ങളുടെ സ്ക്വാഡ് +${myTeamGain} (${myOk ? 'നിങ്ങൾ ശരി!' : 'നിങ്ങൾ തെറ്റി'} + ${alliesHits}/3 സഹതാരങ്ങൾ) · എതിർ സ്ക്വാഡ് +${rivalTeamGain}`
+      `റൗണ്ട് ${squadIdx + 1}: നിങ്ങളുടെ കൂട്ടായ്മ +${myTeamGain} (${myOk ? 'നിങ്ങൾ ശരി!' : 'നിങ്ങൾ തെറ്റി'} + ${alliesHits}/3 സഹതാരങ്ങൾ) · എതിർ കൂട്ടായ്മ +${rivalTeamGain}`
     );
 
     if (myOk) sound.playSuccess(nextCombo >= 2 ? 2 : 1);
@@ -563,7 +563,7 @@ export const MultiplayerDuelModal: React.FC<MultiplayerDuelModalProps> = ({
               }`}
             >
               <Users className="w-3.5 h-3.5 shrink-0" />
-              <span>4v4 സ്ക്വാഡ്</span>
+              <span>4v4 കൂട്ടായ്മ</span>
             </button>
             <button
               type="button"
@@ -801,10 +801,10 @@ export const MultiplayerDuelModal: React.FC<MultiplayerDuelModalProps> = ({
                   <div className="space-y-1">
                     <p className="text-sm font-black text-emerald-950 flex items-center gap-1.5">
                       <Users className="w-4 h-4 text-emerald-700" />
-                      <span>4v4 സ്ക്വാഡ് വിജ്ഞാന പോരാട്ടം (4 vs 4 Squad Battle)</span>
+                      <span>4v4 കൂട്ടായ്മ വിജ്ഞാന ക്വിസ് (4 vs 4 Team Quiz)</span>
                     </p>
                     <p className="text-xs font-semibold text-slate-600 leading-relaxed">
-                      നിങ്ങളും 3 സഹതാരങ്ങളും ചേർന്ന് എതിർ 4-അംഗ സ്ക്വാഡിനെതിരെ 5 റൗണ്ട് മത്സരിക്കുന്നു! നിങ്ങളുടെ തുടർച്ചയായ ശരിയുത്തരങ്ങൾ 2x / 3x കോംബോ പോയിന്റ് നേടിത്തരും.
+                      നിങ്ങളും 3 സഹതാരങ്ങളും ചേർന്ന് എതിർ 4-അംഗ കൂട്ടായ്മയുമായി 5 റൗണ്ട് വിജ്ഞാന ക്വിസ് കളിക്കാം! നിങ്ങളുടെ തുടർച്ചയായ ശരിയുത്തരങ്ങൾ 2x / 3x കോംബോ പോയിന്റ് നേടിത്തരും.
                     </p>
                   </div>
                   <div className="grid grid-cols-3 gap-2 text-center tabular-nums">
@@ -826,7 +826,7 @@ export const MultiplayerDuelModal: React.FC<MultiplayerDuelModalProps> = ({
                     onClick={startSquad4v4Battle}
                     className="w-full min-h-[46px] rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-black border-b-4 border-emerald-950 cursor-pointer"
                   >
-                    🏆 4v4 സ്ക്വാഡ് മത്സരം തുടങ്ങാം!
+                    🏆 4v4 കൂട്ടായ്മ ക്വിസ് തുടങ്ങാം!
                   </button>
                 </div>
               )}
@@ -836,7 +836,7 @@ export const MultiplayerDuelModal: React.FC<MultiplayerDuelModalProps> = ({
                   {/* 4v4 Live Scoreboard */}
                   <div className="grid grid-cols-3 items-center gap-2 rounded-xl bg-slate-900 text-white p-3 text-center tabular-nums">
                     <div>
-                      <p className="text-[10px] font-bold text-emerald-300">നിങ്ങളുടെ സ്ക്വാഡ് (4)</p>
+                      <p className="text-[10px] font-bold text-emerald-300">നിങ്ങളുടെ കൂട്ടായ്മ (4)</p>
                       <p className="text-xl font-black text-white">{mySquadScore}</p>
                     </div>
                     <div className="flex flex-col items-center">
@@ -851,7 +851,7 @@ export const MultiplayerDuelModal: React.FC<MultiplayerDuelModalProps> = ({
                       )}
                     </div>
                     <div>
-                      <p className="text-[10px] font-bold text-rose-300">എതിർ സ്ക്വാഡ് (4)</p>
+                      <p className="text-[10px] font-bold text-rose-300">എതിർ കൂട്ടായ്മ (4)</p>
                       <p className="text-xl font-black text-white">{rivalSquadScore}</p>
                     </div>
                   </div>
@@ -893,19 +893,19 @@ export const MultiplayerDuelModal: React.FC<MultiplayerDuelModalProps> = ({
                   <Trophy className="w-10 h-10 text-amber-500 mx-auto" />
                   <h3 className="text-lg font-black text-emerald-950">
                     {mySquadScore >= rivalSquadScore
-                      ? '🏆 നിങ്ങളുടെ 4v4 സ്ക്വാഡ് വിജയിച്ചു!'
-                      : '💪 മികച്ച പോരാട്ടം — വീണ്ടും 4v4 സ്ക്വാഡ് ഇറക്കാം!'}
+                      ? 'നിങ്ങളുടെ 4v4 കൂട്ടായ്മ വിജയിച്ചു!'
+                      : 'മികച്ച പ്രകടനം — വീണ്ടും 4v4 കൂട്ടായ്മ ക്വിസ് കളിക്കാം!'}
                   </h3>
                   <div className="grid grid-cols-2 gap-3 tabular-nums">
                     <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-3">
-                      <p className="text-xs font-bold text-emerald-800">നിങ്ങളുടെ സ്ക്വാഡ്</p>
+                      <p className="text-xs font-bold text-emerald-800">നിങ്ങളുടെ കൂട്ടായ്മ</p>
                       <p className="text-2xl font-black text-emerald-950">{mySquadScore} പോയിന്റ്</p>
                       <p className="text-[10px] font-bold text-slate-600 mt-0.5">
                         നിങ്ങളുടെ ശരിയുത്തരം: {squadMyCorrect}/5
                       </p>
                     </div>
                     <div className="rounded-xl bg-rose-50 border border-rose-200 p-3">
-                      <p className="text-xs font-bold text-rose-800">എതിർ സ്ക്വാഡ്</p>
+                      <p className="text-xs font-bold text-rose-800">എതിർ കൂട്ടായ്മ</p>
                       <p className="text-2xl font-black text-rose-950">{rivalSquadScore} പോയിന്റ്</p>
                     </div>
                   </div>
@@ -914,7 +914,7 @@ export const MultiplayerDuelModal: React.FC<MultiplayerDuelModalProps> = ({
                     onClick={startSquad4v4Battle}
                     className="px-5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-black cursor-pointer"
                   >
-                    വീണ്ടും 4v4 സ്ക്വാഡ് കളിക്കാം
+                    വീണ്ടും 4v4 കൂട്ടായ്മ കളിക്കാം
                   </button>
                 </div>
               )}

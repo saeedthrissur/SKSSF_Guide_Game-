@@ -125,7 +125,7 @@ export const UNIT_CLANS: UnitClanDefinition[] = [
   },
   {
     id: 'clan_thrissur',
-    nameMl: 'കടപ്പുറം ഇസ്‌ലാമിക് സ്ക്വാഡ്',
+    nameMl: 'കടപ്പുറം ഇസ്‌ലാമിക് കൂട്ടായ്മ',
     mottoMl: 'ഐക്യം · മുന്നേറ്റം',
     districtMl: 'തൃശ്ശൂർ',
     baseXp: 1890,
@@ -1137,7 +1137,7 @@ export function getActiveUnitClans(): UnitClanInfo[] {
     { id: 'unit_thamarassery', nameMl: 'താമരശ്ശേരി വിജ്ഞാന കൂട്ടായ്മ', districtMl: 'കോഴിക്കോട്', emblemId: 'proc:c9r3v6', baseMembers: 26, basePts: 3560, tier: 4 },
     { id: 'unit_chakkarakkal', nameMl: 'ചക്കരക്കൽ സത്യധാര ടീം', districtMl: 'കണ്ണൂർ', emblemId: 'proc:f2t7w4', baseMembers: 22, basePts: 3120, tier: 4 },
     { id: 'unit_thrithala', nameMl: 'തൃത്താല അറിവ് ക്ലബ്', districtMl: 'പാലക്കാട്', emblemId: 'proc:h6x5q8', baseMembers: 19, basePts: 2740, tier: 3 },
-    { id: 'unit_kadappuram', nameMl: 'കടപ്പുറം ഇസ്‌ലാമിക് സ്ക്വാഡ്', districtMl: 'തൃശ്ശൂർ', emblemId: 'proc:m8n3p7', baseMembers: 24, basePts: 3390, tier: 4 },
+    { id: 'unit_kadappuram', nameMl: 'കടപ്പുറം ഇസ്‌ലാമിക് കൂട്ടായ്മ', districtMl: 'തൃശ്ശൂർ', emblemId: 'proc:m8n3p7', baseMembers: 24, basePts: 3390, tier: 4 },
   ];
   return clans.map((c, idx) => ({
     id: c.id,
@@ -1772,7 +1772,7 @@ export function sampleRegistrationTickerEvent(tickIndex: number): RegistrationTi
   const pool = getCommunityPeerPool(36, 91 + Math.floor(tickIndex / 18));
   const basePeer = pool[tickIndex % pool.length];
   const isUnnamed = basePeer.displayName === 'പഠിതാവ്' || basePeer.displayName === 'Learner';
-  const joinedAt = Date.now() - ((tickIndex % 4) + 1) * 60_000;
+  const joinedAt = clampToPostLaunchEpoch(Date.now() - ((tickIndex % 4) + 1) * 60_000);
   const freshLessons = tickIndex % 2;
   const freshXp = freshLessons * 35;
   const freshRank = computePlayerRank(freshXp, freshLessons);
@@ -1790,7 +1790,7 @@ export function sampleRegistrationTickerEvent(tickIndex: number): RegistrationTi
     joinedDateMl: 'ഇന്ന്',
     isOnline: true,
     isProfileLocked: false,
-    lastActiveText: 'ഇപ്പോൾ ഓൺലൈനിൽ',
+    lastActiveText: 'ഇപ്പോൾ Online',
     timelinePosts: [
       {
         id: `tl_fresh_${basePeer.userId}`,

@@ -1482,7 +1482,7 @@ export const StadiumCleanupViqayaGame: React.FC<PracticalGameProps> = ({
     sound.playError();
     const rem = Math.max(0, shields - 1);
     setShields(rem);
-    setWarn(`⚠️ അത് മാലിന്യമല്ല! ${label} — 1 ഷീൽഡ് പൊട്ടി!`);
+    setWarn(`⚠️ അത് മാലിന്യമല്ല! ${label} — 1 ഹൃദയം നഷ്ടപ്പെട്ടു!`);
   };
 
   const handleDispose = () => {
@@ -1750,8 +1750,8 @@ export const IslamicLibraryShelfGame: React.FC<PracticalGameProps> = ({
       setLives((l) => Math.max(0, l - 1));
       setFeedback(
         shelfId === 'quran'
-          ? '❌ തെറ്റി! ഏറ്റവും മുകളിലെ തട്ട് വിശുദ്ധ ഖുർആനിന് (മുസ്ഹഫ്) മാത്രമുള്ളതാണ്! (1 ഷീൽഡ് പൊട്ടി)'
-          : `❌ തെറ്റി! ${chosen?.label} — അദബ് ക്രമപ്രകാരം ശരിയായ തട്ടിൽ വെക്കൂ! (1 ഷീൽഡ് പൊട്ടി)`
+          ? '❌ തെറ്റി! ഏറ്റവും മുകളിലെ തട്ട് വിശുദ്ധ ഖുർആനിന് (മുസ്ഹഫ്) മാത്രമുള്ളതാണ്! (1 ഹൃദയം നഷ്ടപ്പെട്ടു)'
+          : `❌ തെറ്റി! ${chosen?.label} — അദബ് ക്രമപ്രകാരം ശരിയായ തട്ടിൽ വെക്കൂ! (1 ഹൃദയം നഷ്ടപ്പെട്ടു)`
       );
       return;
     }
@@ -1987,7 +1987,7 @@ export const MajlisAgendaNoticeGame: React.FC<PracticalGameProps> = ({
       sound.playError();
       const rem = Math.max(0, shields - 1);
       setShields(rem);
-      setMsg(`⚠️ ${slot.role} — അനുയോജ്യമായ സ്ഥാനമുള്ളയാളെ തിരഞ്ഞെടുക്കൂ! (ബാക്കി ഷീൽഡ്: ${rem})`);
+      setMsg(`⚠️ ${slot.role} — അനുയോജ്യമായ സ്ഥാനമുള്ളയാളെ തിരഞ്ഞെടുക്കൂ! (ബാക്കി ഹൃദയം: ${rem})`);
       return;
     }
     sound.playPop();
@@ -2320,7 +2320,7 @@ export const ProgramBudgetCheeraniGame: React.FC<PracticalGameProps> = ({
     if (vExp !== expectedExp) wrongParts.push('ആകെ ചെലവ്');
     if (vBal !== expectedBal) wrongParts.push('നീക്കിയിരിപ്പ്');
     setFeedback(
-      `❌ കണക്ക് തെറ്റി! (${wrongParts.join(', ')}) വീണ്ടും കാൽക്കുലേറ്റർ ഉപയോഗിച്ച് പരിശോധിക്കൂ — ബാക്കി ഷീൽഡ്: ${rem}`
+      `❌ കണക്ക് തെറ്റി! (${wrongParts.join(', ')}) വീണ്ടും കാൽക്കുലേറ്റർ ഉപയോഗിച്ച് പരിശോധിക്കൂ — ബാക്കി ഹൃദയം: ${rem}`
     );
   };
 
@@ -2346,7 +2346,7 @@ export const ProgramBudgetCheeraniGame: React.FC<PracticalGameProps> = ({
         icon="💰"
         progress={won ? '₹2,000 ✅' : 'കണക്ക് പരിശോധിക്കൂ'}
         title="💰 വരവ് – ചെലവ് – നീക്കിയിരിപ്പ് & കാൽക്കുലേറ്റർ"
-        subtitle="വരവ് തുകകളും ചെലവ് തുകകളും കൂട്ടി താഴത്തെ ടോട്ടൽ കോളങ്ങളിൽ ടൈപ്പ് ചെയ്യുകയോ കാൽക്കുലേറ്റർ ഉപയോഗിച്ച് നൽകുകയോ ചെയ്യൂ. തെറ്റിയാൽ ഷീൽഡ് പൊട്ടും!"
+        subtitle="വരവ് തുകകളും ചെലവ് തുകകളും കൂട്ടി താഴത്തെ ടോട്ടൽ കോളങ്ങളിൽ ടൈപ്പ് ചെയ്യുകയോ കാൽക്കുലേറ്റർ ഉപയോഗിച്ച് നൽകുകയോ ചെയ്യൂ. തെറ്റിയാൽ ഹൃദയം നഷ്ടപ്പെടും!"
         done={won}
         shields={shields}
         onReset={reset}
@@ -2578,7 +2578,7 @@ export const ProgramReviewReportGame: React.FC<PracticalGameProps> = ({
       sound.playError();
       const rem = Math.max(0, shields - 1);
       setShields(rem);
-      setWarn(`❌ “${sec.label}” നല്ല സംഘടനാ രീതിയല്ല! 1 ഷീൽഡ് പൊട്ടി (ബാക്കി: ${rem})`);
+      setWarn(`❌ “${sec.label}” നല്ല സംഘടനാ രീതിയല്ല! 1 ഹൃദയം നഷ്ടപ്പെട്ടു (ബാക്കി: ${rem})`);
       return;
     }
     sound.playPop();
@@ -2609,7 +2609,7 @@ export const ProgramReviewReportGame: React.FC<PracticalGameProps> = ({
         icon="📋"
         progress={`${doneIds.length}/${validTotal}`}
         title="📋 പരിപാടി അവലോകന റിപ്പോർട്ട്"
-        subtitle="അവലോകന റിപ്പോർട്ടിൽ ഉൾപ്പെടുത്തേണ്ട 4 ശരിയായ ഭാഗങ്ങൾ മാത്രം തിരഞ്ഞെടുക്കൂ — തെറ്റായവ തിരഞ്ഞെടുത്താൽ ഷീൽഡ് പൊട്ടും!"
+        subtitle="അവലോകന റിപ്പോർട്ടിൽ ഉൾപ്പെടുത്തേണ്ട 4 ശരിയായ ഭാഗങ്ങൾ മാത്രം തിരഞ്ഞെടുക്കൂ — തെറ്റായവ തിരഞ്ഞെടുത്താൽ ഹൃദയം നഷ്ടപ്പെടും!"
         done={won}
         shields={shields}
         onReset={reset}

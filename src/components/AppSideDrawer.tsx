@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   Award,
@@ -113,7 +113,7 @@ export const AppSideDrawer: React.FC<AppSideDrawerProps> = ({
     {
       id: 'heritage_album',
       label: 'ഹെറിറ്റേജ് ആൽബം',
-      subtitle: 'ചരിത്ര കാർഡുകളും പൈതൃക ശേഖരവും',
+      subtitle: 'ചരിത്ര കാർഡുകളും പൈതൃക നേട്ടങ്ങളും',
       Icon: Landmark,
       accentClass: 'bg-sky-100 text-sky-800 dark:bg-sky-900/50 dark:text-sky-200',
     },
@@ -168,19 +168,33 @@ export const AppSideDrawer: React.FC<AppSideDrawerProps> = ({
     {
       id: 'about',
       label: 'ആപ്പിനെക്കുറിച്ച്',
-      subtitle: 'പതിപ്പ്, സുരക്ഷിത മര്യാദകൾ & കടപ്പാട്',
+      subtitle: 'പതിപ്പ്, സുരക്ഷിത കൂട്ടായ്മ മര്യാദകൾ & കടപ്പാട്',
       Icon: Info,
       accentClass: 'bg-slate-200 text-slate-800 dark:bg-slate-800 dark:text-slate-200',
     },
   ];
 
+  const pickTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (pickTimerRef.current !== null) {
+        window.clearTimeout(pickTimerRef.current);
+      }
+    };
+  }, []);
+
   const handlePick = (id: SideDrawerActionId) => {
     sound.unlockAudio();
     sound.playClick();
     onClose();
-    window.setTimeout(() => {
+    if (pickTimerRef.current !== null) {
+      window.clearTimeout(pickTimerRef.current);
+    }
+    pickTimerRef.current = window.setTimeout(() => {
+      pickTimerRef.current = null;
       onSelectAction(id);
-    }, 80);
+    }, 110);
   };
 
   const renderSection = (title: string, items: DrawerMenuItem[]) => (
@@ -246,6 +260,7 @@ export const AppSideDrawer: React.FC<AppSideDrawerProps> = ({
 
           <motion.aside
             key="side-drawer-panel"
+            id="app-side-drawer"
             role="dialog"
             aria-modal="true"
             aria-label="പ്രധാന മെനു"

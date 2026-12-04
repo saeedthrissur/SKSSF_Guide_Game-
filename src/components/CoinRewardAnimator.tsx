@@ -607,7 +607,7 @@ export const CoinFlyGlobalOverlay: React.FC<{ currentXp?: number }> = ({ current
                 {/* Live Updated Wallet Totals Strip — Clearly shows total owned balance! */}
                 <div className="rounded-2xl bg-black/35 border border-white/15 px-3 py-2 space-y-1.5">
                   <p className="text-[10px] font-extrabold text-emerald-200/90">
-                    ഇപ്പോൾ വാലറ്റിൽ ആകെ ഉള്ളത്
+                    ഇപ്പോൾ Wallet-ൽ ആകെ ഉള്ളത്
                   </p>
                   <div className="grid grid-cols-4 gap-1.5 text-[11px] font-black tabular-nums">
                     <div className="flex flex-col items-center gap-0.5 text-slate-200">

@@ -455,7 +455,7 @@ export const Level3Organizer: React.FC<Level3OrganizerProps> = ({
         ok: false,
         text:
           nextM >= 3
-            ? '💥 3 തവണ തെറ്റായ ആയുധം ഉപയോഗിച്ചു! സ്കൈ ക്യാച്ചർ പരാജയപ്പെട്ടു — വീണ്ടും ശ്രമിക്കാം!'
+            ? '⚠️ 3 തവണ തെറ്റായ ഉപകരണം തിരഞ്ഞെടുത്തു! സ്കൈ ക്യാച്ചർ വീണ്ടും ശ്രമിക്കാം!'
             : `${bubble.emoji} “${bubble.label}” (${3 - nextM} അവസരം ബാക്കി) — ഇത് പിടിക്കാൻ ${neededTool} തിരഞ്ഞെടുക്കൂ!`,
       });
     }

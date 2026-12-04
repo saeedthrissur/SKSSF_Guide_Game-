@@ -203,10 +203,10 @@ export const AirplaneSicFlightGame: React.FC<{
         setShields(rem);
         setScore((sc) => Math.max(0, sc - 30));
         if (rem <= 0) {
-          setFailedReason('⛈️ ഇടിമേഘത്തിൽ 3 തവണ തട്ടി! ഷീൽഡുകൾ തകർന്നു — വീണ്ടും പറക്കാം.');
+          setFailedReason('⛈️ ഇടിമേഘത്തിൽ 3 തവണ തട്ടി! ഹൃദയങ്ങൾ തീർന്നു — വീണ്ടും പറക്കാം.');
           return;
         }
-        setMsg(`⛈️ കൊടുങ്കാറ്റിൽ തട്ടി! ഒരു ഷീൽഡ് പൊട്ടി — ഇനി ${rem} ഷീൽഡ് ബാക്കി!`);
+        setMsg(`⛈️ കൊടുങ്കാറ്റിൽ തട്ടി! ഒരു ഹൃദയം നഷ്ടപ്പെട്ടു — ഇനി ${rem} ഹൃദയം ബാക്കി!`);
       }
       if (nextStormX < -60) {
         nextStormX = 650;
@@ -255,7 +255,7 @@ export const AirplaneSicFlightGame: React.FC<{
           setFailedReason(`✈️ ${curHub.shortLabel} ലക്ഷ്യം നഷ്ടപ്പെട്ടു! എല്ലാ കേന്ദ്രങ്ങളിലും എത്തണം.`);
           return;
         }
-        setMsg(`⚠️ ${curHub.shortLabel} കടന്നുപോയി! ഷീൽഡ് പൊട്ടി — വീണ്ടും വരുന്നുണ്ട്!`);
+        setMsg(`⚠️ ${curHub.shortLabel} കടന്നുപോയി! 1 ഹൃദയം നഷ്ടപ്പെട്ടു — വീണ്ടും വരുന്നുണ്ട്!`);
         // Loop same hub again so player can still succeed if shields remain
         nextHubX = 640;
         s.hubHandledThisPass = false;
@@ -744,14 +744,14 @@ export const HelicopterRescueDropGame: React.FC<{
         if (rem <= 0) {
           setFailedReason(
             hitBird
-              ? '⛈️ കൊടുങ്കാറ്റിൽ പാരച്യൂട്ട് തട്ടി 3 ഷീൽഡും പൊട്ടി!'
-              : '📦 ഹെലിപാഡിന് പുറത്ത് കിറ്റ് വീണു — 3 ഷീൽഡും തകർന്നു!'
+              ? '⛈️ കൊടുങ്കാറ്റിൽ പാരച്യൂട്ട് തട്ടി 3 ഹൃദയങ്ങളും തീർന്നു!'
+              : '📦 ഹെലിപാഡിന് പുറത്ത് കിറ്റ് വീണു — 3 ഹൃദയങ്ങളും തീർന്നു!'
           );
         } else {
           setMsg(
             hitBird
-              ? `⛈️ കൊടുങ്കാറ്റ് കടന്നുപോകാൻ കാത്തിരിക്കൂ! ഇനി ${rem} ഷീൽഡ് ബാക്കി.`
-              : `⚠️ ഹെലിപാഡിന് കൃത്യം മുകളിൽ എത്തുമ്പോൾ മാത്രം ഇറക്കൂ! ഇനി ${rem} ഷീൽഡ് ബാക്കി.`
+              ? `⛈️ കൊടുങ്കാറ്റ് കടന്നുപോകാൻ കാത്തിരിക്കൂ! ഇനി ${rem} ഹൃദയം ബാക്കി.`
+              : `⚠️ ഹെലിപാഡിന് കൃത്യം മുകളിൽ എത്തുമ്പോൾ മാത്രം ഇറക്കൂ! ഇനി ${rem} ഹൃദയം ബാക്കി.`
           );
         }
       }, 480);
@@ -1191,7 +1191,7 @@ export const BalloonPopArcadeGame: React.FC<{
                 transition={{ duration: 0.32 }}
               />
               <text x="0" y="6" textAnchor="middle" fontSize="22">
-                {popBurst.ok ? '✨' : '💥'}
+                {popBurst.ok ? '✨' : '⚠️'}
               </text>
             </g>
           )}
@@ -1219,7 +1219,7 @@ export const BalloonPopArcadeGame: React.FC<{
 
         {failed && (
           <GameDefeatBurstOverlay
-            title="💥 ബലൂൺ ആർക്കേഡ് പരാജയപ്പെട്ടു!"
+            title="⚠️ ബലൂൺ ആർക്കേഡ് വീണ്ടും ശ്രമിക്കാം!"
             reason={failedReason || 'ചുവന്ന കെണി ബലൂൺ ഒഴിവാക്കി ശരിയായ ബലൂണുകൾ പൊട്ടിക്കൂ!'}
             scoreText={`🎈 ${poppedIds.length}/${config.targets.length} · ⭐ ${score}`}
             onRetry={resetLocal}
@@ -1322,7 +1322,7 @@ export const TagoreHallPassGateGame: React.FC<{
       const rem = Math.max(0, shields - 1);
       setShields(rem);
       if (rem <= 0) {
-        setFailReason('💥 3 തവണ തെറ്റായ തീരുമാനമെടുത്തു — ടാഗോർ ഹാൾ കവാട കവചം തകർന്നു!');
+        setFailReason('⚠️ 3 തവണ തെറ്റായ തീരുമാനമെടുത്തു — വീണ്ടും ശ്രമിക്കാം!');
       } else {
         setMsg(
           admit
@@ -1531,7 +1531,7 @@ export const TrendCareerCompassGame: React.FC<{
       const rem = Math.max(0, shields - 1);
       setShields(rem);
       if (rem <= 0) {
-        setFailReason('💥 3 തവണ തെറ്റായ കരിയർ വഴി നിർദ്ദേശിച്ചു — TREND കവചങ്ങൾ തകർന്നു!');
+        setFailReason('⚠️ 3 തവണ തെറ്റായ കരിയർ വഴി നിർദ്ദേശിച്ചു — വീണ്ടും ശ്രമിക്കാം!');
       } else {
         setMsg(`⚠️ ${student.name}-ന്റെ സ്വപ്നം വീണ്ടും ശ്രദ്ധിക്കൂ! വേറെ TREND വിഭാഗമാണ് അനുയോജ്യം (ബാക്കി: ${rem})`);
       }
@@ -1727,7 +1727,7 @@ export const GreenCampusSortGame: React.FC<{
       const rem = Math.max(0, shields - 1);
       setShields(rem);
       if (rem <= 0) {
-        setFailReason('💥 3 തവണ തെറ്റായ ബിന്നിൽ ഇട്ടു — ഹരിത കവചങ്ങൾ തകർന്നു!');
+        setFailReason('⚠️ 3 തവണ തെറ്റായ ബിന്നിൽ ഇട്ടു — വീണ്ടും ശ്രമിക്കാം!');
       } else {
         setMsg(`⚠️ “${current.label}” ഈ ബിന്നിലല്ല! ശരിയായ ഗ്രീൻ ബിൻ തിരഞ്ഞെടുക്കൂ (ബാക്കി: ${rem})`);
       }
@@ -1938,7 +1938,7 @@ export const OrganetChainGame: React.FC<{
       const rem = Math.max(0, shields - 1);
       setShields(rem);
       if (rem <= 0) {
-        setFailReason('💥 തെറ്റായ ഘടകം 3 തവണ തൊട്ടു — ഓർഗാനെറ്റ് ശൃംഖല മുറിഞ്ഞു!');
+        setFailReason('⚠️ തെറ്റായ ഘടകം 3 തവണ തൊട്ടു — ഓർഗാനെറ്റ് ശൃംഖല മുറിഞ്ഞു!');
       } else {
         setMsg(
           `⚠️ തെറ്റ്! “${countVal} (${label})” അല്ല — ഇപ്പോൾ അടുത്ത ഘടകം (${expected?.label}) തിരഞ്ഞെടുക്കൂ! (ബാക്കി: ${rem})`
@@ -2158,7 +2158,7 @@ export const SargalayamSpotlightGame: React.FC<{
       const rem = Math.max(0, shields - 1);
       setShields(rem);
       if (rem <= 0) {
-        setFailReason('💥 3 തവണ തെറ്റായ വേദി തിരഞ്ഞെടുത്തു — സർഗ്ഗലയം കവചങ്ങൾ തകർന്നു!');
+        setFailReason('⚠️ 3 തവണ തെറ്റായ വേദി തിരഞ്ഞെടുത്തു — വീണ്ടും ശ്രമിക്കാം!');
       } else {
         setMsg(`⚠️ “${act.title}” ആ വേദിയിലല്ല! കൃത്യമായ സർഗ്ഗലയം വേദി തിരഞ്ഞെടുക്കൂ (ബാക്കി: ${rem})`);
       }

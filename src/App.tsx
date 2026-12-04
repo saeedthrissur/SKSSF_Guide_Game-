@@ -395,10 +395,10 @@ const WelcomeIntroScreen: React.FC<WelcomeIntroScreenProps> = ({
   };
 
   return (
-    <section className="max-w-3xl mx-auto py-2 sm:py-5">
+    <section className="max-w-3xl mx-auto py-1 sm:py-4">
       <div className="rounded-3xl border-2 border-emerald-300 bg-white shadow-md overflow-hidden">
         {/* Top Game-First Hero Band — Crisp Title, Zero Text Wall, Live Coins/Diamonds & Start-to-Finish Flag Route */}
-        <div className="relative bg-gradient-to-br from-emerald-950 via-emerald-900 to-slate-950 px-5 sm:px-7 py-5 sm:py-7 text-white border-b-4 border-amber-400 overflow-hidden">
+        <div className="relative bg-gradient-to-br from-emerald-950 via-emerald-900 to-slate-950 px-4 sm:px-7 py-4 sm:py-6 text-white border-b-4 border-amber-400 overflow-hidden">
           {!heroImgFailed && (
             <img
               src="./assets/og-guide-game.jpg"
@@ -412,7 +412,7 @@ const WelcomeIntroScreen: React.FC<WelcomeIntroScreenProps> = ({
             aria-hidden="true"
             className="pointer-events-none absolute inset-0 bg-gradient-to-r from-emerald-950/92 via-emerald-950/84 to-slate-950/78"
           />
-          <div className="relative z-10 space-y-4">
+          <div className="relative z-10 space-y-2.5 sm:space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-400 text-slate-950 text-[11px] font-black tracking-wide shadow-xs">
                 <Gamepad2 className="w-3.5 h-3.5" />
@@ -425,12 +425,12 @@ const WelcomeIntroScreen: React.FC<WelcomeIntroScreenProps> = ({
 
             <div>
               <h1
-                className="text-xl sm:text-3xl font-black leading-snug text-white"
+                className="text-lg sm:text-3xl font-black leading-snug text-white"
                 style={{ textWrap: 'balance' }}
               >
-                🎮 കളിച്ചു ജയിക്കാം — വിജ്ഞാന യാത്ര!
+                കളിച്ചു ജയിക്കാം — വിജ്ഞാന യാത്ര!
               </h1>
-              <p className="mt-1.5 text-xs sm:text-sm text-emerald-100/95 font-bold leading-snug">
+              <p className="mt-1 text-xs sm:text-sm text-emerald-100/95 font-bold leading-snug">
                 മിനി-ഗെയിമുകൾ കളിച്ച് സ്വർണ്ണവും വജ്രവും നേടി 62/62 കിരീടവും സാക്ഷ്യപത്രവും സ്വന്തമാക്കൂ!
               </p>
             </div>
@@ -517,7 +517,32 @@ const WelcomeIntroScreen: React.FC<WelcomeIntroScreenProps> = ({
         </div>
 
         {/* Primary Game Actions + Next Milestone Banner Above the Fold */}
-        <div className="p-4 sm:p-5 space-y-3.5">
+        <div className="p-3.5 sm:p-5 space-y-2.5 sm:space-y-3.5">
+          {/* Primary Play Mission CTA + Level Map CTA immediately visible above the fold */}
+          <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-2">
+            <button
+              type="button"
+              onClick={onStartJourney}
+              className="w-full min-h-[52px] px-4 py-3 rounded-2xl bg-gradient-to-b from-emerald-600 via-emerald-700 to-emerald-800 hover:from-emerald-500 hover:to-emerald-700 active:scale-[0.99] text-white font-black text-sm sm:text-lg shadow-md border-b-4 border-emerald-950 ring-2 ring-amber-300/60 flex items-center justify-center gap-2 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2"
+            >
+              <Gamepad2 className="w-5 h-5 shrink-0 text-amber-300" />
+              <span>
+                {hasSavedProgress
+                  ? 'വിജ്ഞാന യാത്ര തുടരാം · Play Mission'
+                  : 'വിജ്ഞാന യാത്ര തുടങ്ങാം · Play Mission'}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onOpenAllLessons}
+              className="min-h-[48px] px-4 py-2.5 rounded-2xl bg-amber-100 hover:bg-amber-200 border-2 border-amber-400 text-amber-950 font-black text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0"
+            >
+              <BookOpen className="w-4 h-4 shrink-0 text-amber-800" />
+              <span>ലെവൽ മാപ്പ് ({totalLessons})</span>
+            </button>
+          </div>
+
           {/* Dynamic Next-Milestone Pull directly above the fold */}
           <NextMilestonePullBanner
             completedLessons={completedCount}
@@ -539,52 +564,27 @@ const WelcomeIntroScreen: React.FC<WelcomeIntroScreenProps> = ({
 
           {/* Returning User Progress Strip */}
           {hasSavedProgress && (
-            <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs font-extrabold text-emerald-950 tabular-nums">
-              <span>
-                🎯 അടുത്ത ദൗത്യം: {activeLessonTitle || `പാഠം ${completedCount + 1}`}
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs font-extrabold text-emerald-950 tabular-nums">
+              <span className="truncate">
+                അടുത്ത ദൗത്യം: {activeLessonTitle || `പാഠം ${completedCount + 1}`}
               </span>
-              <span className="text-emerald-700">{xp} XP · {progressPct}%</span>
+              <span className="text-emerald-700 shrink-0">{xp} XP · {progressPct}%</span>
             </div>
           )}
 
-          {/* Primary Play Mission CTA + Level Map CTA */}
-          <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-2.5">
-            <button
-              type="button"
-              onClick={onStartJourney}
-              className="w-full min-h-[56px] px-5 py-3.5 rounded-2xl bg-gradient-to-b from-emerald-600 via-emerald-700 to-emerald-800 hover:from-emerald-500 hover:to-emerald-700 active:scale-[0.99] text-white font-black text-base sm:text-lg shadow-md border-b-4 border-emerald-950 ring-2 ring-amber-300/60 flex items-center justify-center gap-2 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2"
-            >
-              <span>
-                {hasSavedProgress
-                  ? '🎮 വിജ്ഞാന യാത്ര തുടരാം · Play Mission'
-                  : '🎮 വിജ്ഞാന യാത്ര തുടങ്ങാം · Play Mission'}
-              </span>
-              <ArrowRight className="w-5 h-5 shrink-0" />
-            </button>
-
-            <button
-              type="button"
-              onClick={onOpenAllLessons}
-              className="min-h-[52px] px-4 py-3 rounded-2xl bg-amber-100 hover:bg-amber-200 border-2 border-amber-400 text-amber-950 font-black text-sm flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0"
-            >
-              <span aria-hidden="true">🗺️</span>
-              <span>ലെവൽ മാപ്പ് ({totalLessons})</span>
-            </button>
-          </div>
-
           {/* Daily Streak & Today's Special Game Strip */}
-          <div className="rounded-2xl border border-amber-200 bg-gradient-to-r from-amber-50 via-orange-50/60 to-white px-4 py-3 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5">
+          <div className="rounded-2xl border border-amber-200 bg-gradient-to-r from-amber-50 via-orange-50/60 to-white px-3.5 py-2.5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
               <span className="w-9 h-9 rounded-xl bg-amber-400 text-slate-950 flex items-center justify-center shrink-0">
                 <Flame className="w-5 h-5" />
               </span>
               <div className="min-w-0">
                 <p className="text-xs font-black text-slate-900 leading-snug">
-                  🔥 {streakDays} ദിവസം സ്ട്രീക്ക് · {todaySpecial.emoji} {todaySpecial.title}
+                  {streakDays} ദിവസം സ്ട്രീക്ക് · {todaySpecial.title}
                 </p>
                 <p className="text-[11px] font-semibold text-slate-600 leading-snug">
                   {todaySpecialGameDone
-                    ? '✅ ഇന്നത്തെ സ്പെഷ്യൽ ഗെയിം പൂർത്തിയാക്കി!'
+                    ? 'ഇന്നത്തെ സ്പെഷ്യൽ ഗെയിം പൂർത്തിയാക്കി!'
                     : 'ഇന്നത്തെ ബോണസ് ഗെയിം കളിച്ച് +35 XP നേടാം!'}
                 </p>
               </div>
@@ -592,7 +592,7 @@ const WelcomeIntroScreen: React.FC<WelcomeIntroScreenProps> = ({
             <button
               type="button"
               onClick={onOpenDailyChallenge}
-              className="w-full sm:w-auto px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black shrink-0 cursor-pointer transition-colors"
+              className="w-full sm:w-auto min-h-[40px] px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black shrink-0 cursor-pointer transition-colors"
             >
               {todaySpecialGameDone ? 'സ്ട്രീക്ക് കാണാം' : 'ബോണസ് കളിക്കാം'}
             </button>
@@ -857,7 +857,7 @@ const LessonWorkspaceFrame: React.FC<LessonWorkspaceFrameProps> = ({
             </p>
             <p className="text-xs font-semibold text-slate-700 leading-relaxed">
               ഈ പാഠം ഇപ്പോൾ വായിക്കാനും ഗെയിമും ക്വിസും പരീക്ഷിക്കാനും സാധിക്കും. എന്നാൽ യഥാർത്ഥ XP, ലെവൽ പുരോഗതി,
-              സാക്ഷ്യപത്രം, ലീഡർബോർഡ് യോഗ്യത (Earned Mastery) എന്നിവ ലഭിക്കാൻ മുമ്പത്തെ പാഠങ്ങൾ ക്രമമായി
+              സാക്ഷ്യപത്രം, Leaderboard യോഗ്യത (Earned Mastery) എന്നിവ ലഭിക്കാൻ മുമ്പത്തെ പാഠങ്ങൾ ക്രമമായി
               {nextSequentialLesson
                 ? ` പാഠം ${nextSequentialLesson.number} (${nextSequentialLesson.title}) മുതൽ പൂർത്തിയാക്കേണ്ടതുണ്ട്.`
                 : ' പൂർത്തിയാക്കേണ്ടതുണ്ട്.'}
@@ -2387,7 +2387,7 @@ function AppInner() {
             id: `gold_${newlyReached}`,
             kind: 'gold_milestone',
             titleMl: `${newlyReached} സ്വർണ്ണ നാണയ നേട്ടം!`,
-            subtitleMl: `നിങ്ങളുടെ വാലറ്റിൽ ${ecoState.wallet.gold} സ്വർണ്ണ നാണയങ്ങൾ എത്തി. ഈ നേട്ടം കൂട്ടുകാരുമായി പങ്കുവെക്കാം.`,
+            subtitleMl: `നിങ്ങളുടെ Wallet-ൽ ${ecoState.wallet.gold} സ്വർണ്ണ നാണയങ്ങൾ എത്തി. ഈ നേട്ടം കൂട്ടുകാരുമായി പങ്കുവെക്കാം.`,
             metricBadge: `${newlyReached} സ്വർണ്ണം`,
             headlineMl: `${newlyReached} സ്വർണ്ണ നാണയ മൈൽസ്റ്റോൺ സ്വന്തമാക്കി!`,
           });
@@ -2406,7 +2406,7 @@ function AppInner() {
         id: `diamond_${Date.now()}`,
         kind: 'diamond_reward',
         titleMl: `+${gained} രത്നം (Diamond) ലഭിച്ചു!`,
-        subtitleMl: `ആകെ ${ecoState.wallet.diamond} രത്നങ്ങൾ വാലറ്റിൽ സുരക്ഷിതമാണ്.`,
+        subtitleMl: `ആകെ ${ecoState.wallet.diamond} രത്നങ്ങൾ Wallet-ൽ സുരക്ഷിതമാണ്.`,
         metricBadge: `${ecoState.wallet.diamond} രത്നം`,
         headlineMl: `പുതിയ രത്ന നേട്ടം! ആകെ ${ecoState.wallet.diamond} രത്നങ്ങൾ ശേഖരിച്ചു.`,
       });
@@ -2653,7 +2653,7 @@ function AppInner() {
   useRegisterModal('greeting-studio', greetingStudioOpen, () => setGreetingStudioOpen(false));
   useRegisterModal('official-resources', resourceHubOpen, () => setResourceHubOpen(false));
   useRegisterModal('qr-verifier', verifierOpen, () => setVerifierOpen(false));
-  useRegisterModal('friends-chat', friendsOpen, () => {
+  useRegisterModal('friends-hub-modal', friendsOpen, () => {
     setFriendsOpen(false);
     refreshSocialUnreadState();
   });
@@ -2666,6 +2666,23 @@ function AppInner() {
   useRegisterModal('unified-profile', profileModalOpen, () => setProfileModalOpen(false));
   useRegisterModal('support', supportModalOpen, () => setSupportModalOpen(false));
   useRegisterModal('privacy', legalModalOpen, () => setLegalModalOpen(false));
+  useRegisterModal(
+    'lessons-map',
+    lessonsMapOpen && activeBottomTab === 'game' && gameSubTab === 'lessons',
+    () => setLessonsMapOpen(false)
+  );
+  useRegisterModal('lesson5-badge', lesson5BadgeModalOpen, () => setLesson5BadgeModalOpen(false));
+  useRegisterModal('celebration-milestone', Boolean(celebrationPayload), () =>
+    setCelebrationPayload(null)
+  );
+  useRegisterModal('score-details', scoreModalOpen, () => setScoreModalOpen(false));
+  useRegisterModal('gift-chest', giftChestOpen, () => {
+    setGiftChestOpen(false);
+    setCelebrationEgg(null);
+  });
+  useRegisterModal('level-boss', bossLevel !== null, () => setBossLevel(null));
+  useRegisterModal('cooldown-gate', cooldownOpen, () => setCooldownOpen(false));
+  useRegisterModal('game-over', gameOverOpen, () => setGameOverOpen(false));
   useRegisterModal('public-profile', Boolean(inspectedPeer), () => {
     setInspectedPeer(null);
     setInspectedPeerIsNewReg(false);
@@ -2802,7 +2819,9 @@ function AppInner() {
               sound.playClick();
               setSideDrawerOpen(true);
             }}
-            aria-label="പ്രധാന മെനു തുറക്കുക"
+            aria-label="പ്രധാന മെനു തുറക്കാം"
+            aria-expanded={sideDrawerOpen}
+            aria-controls="app-side-drawer"
             title="പ്രധാന മെനു"
             className="inline-flex items-center gap-2 text-left shrink-0 min-h-[44px] pr-2 rounded-xl hover:bg-emerald-50/70 dark:hover:bg-slate-800 active:scale-95 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
           >
@@ -2948,14 +2967,14 @@ function AppInner() {
 
         {/* ==================== TAB 2: COMMUNITY WALL (ABOVE-THE-FOLD NEXT MILESTONE + SOCIAL WALL) ==================== */}
         {activeBottomTab === 'home' ? (
-          <div className="space-y-3">
+          <div className="space-y-2.5 sm:space-y-3">
             {/* Compact Resume Learning & Daily Streak Strip */}
-            <div className="rounded-2xl border border-emerald-200 bg-gradient-to-r from-emerald-950 via-emerald-900 to-teal-900 text-white p-3 sm:p-3.5 flex flex-wrap items-center justify-between gap-2.5">
+            <div className="rounded-2xl border border-emerald-200 bg-gradient-to-r from-emerald-950 via-emerald-900 to-teal-900 text-white p-2.5 sm:p-3.5 flex flex-wrap items-center justify-between gap-2">
               <div className="min-w-0 flex-1 space-y-0.5">
-                <p className="text-[11px] font-bold text-amber-300 tabular-nums">
+                <p className="text-[11px] font-bold text-amber-300 tabular-nums truncate">
                   {currentRank} · {canonicalCompletedCount}/{ALL_LESSONS.length} പാഠങ്ങൾ · {dailyState.streakDays} ദിന സ്ട്രീക്ക്
                 </p>
-                <p className="text-sm sm:text-base font-black truncate">
+                <p className="text-xs sm:text-base font-black truncate">
                   അടുത്ത പാഠം: #{nextSequentialLesson.number} — {nextSequentialLesson.title}
                 </p>
               </div>
@@ -2970,7 +2989,7 @@ function AppInner() {
                   setLessonsMapOpen(false);
                   handleJumpToLesson(nextSequentialLesson.id);
                 }}
-                className="min-h-[42px] px-4 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+                className="min-h-[40px] px-3.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black inline-flex items-center gap-1.5 cursor-pointer shrink-0"
               >
                 <Gamepad2 className="w-4 h-4 shrink-0" />
                 <span>പഠനം തുടരാം</span>
@@ -3007,7 +3026,7 @@ function AppInner() {
             {/* Primary Home Photo-Free Social Wall */}
             <AppErrorBoundary onReset={() => setActiveBottomTab('game')}>
               <Suspense fallback={<StageLoadingFallback />}>
-                <div className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 sm:p-5 shadow-2xs">
+                <div className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 sm:p-5 shadow-2xs">
                   <IlmCommunityWallTab
                     userId={ecoState.identity.userId}
                     displayName={effectivePlayerName || 'പഠിതാവ്'}
@@ -3162,7 +3181,7 @@ function AppInner() {
             {/* Game-Scoped Utility Bar: Wallet · Lucky Vault · Play/Study Switch · Sound */}
             <div
               data-tour-target="game-quickbar"
-              className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-2 flex flex-wrap items-center justify-between gap-2 shadow-2xs"
+              className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-2.5 py-1.5 sm:px-3 sm:py-2 flex flex-wrap items-center justify-between gap-1.5 sm:gap-2 shadow-2xs"
             >
               <div className="flex items-center gap-1.5 flex-wrap">
                 <TopWalletButton xp={xp} onOpenWallet={() => setMarketOpen(true)} />
@@ -3173,7 +3192,7 @@ function AppInner() {
                     sound.playClick();
                     setPackRewardOpen(true);
                   }}
-                  className="min-h-[40px] px-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-950 text-xs font-black inline-flex items-center gap-1.5 cursor-pointer"
+                  className="min-h-[38px] px-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-950 text-xs font-black inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Gift className="w-3.5 h-3.5 text-amber-700 shrink-0" />
                   <span>ലക്കി വോൾട്ട്</span>
@@ -3184,8 +3203,8 @@ function AppInner() {
                 <button
                   type="button"
                   onClick={toggleSound}
-                  aria-label={muted ? 'ശബ്ദം ഓൺ ചെയ്യുക' : 'ശബ്ദം മ്യൂട്ട് ചെയ്യുക'}
-                  className="inline-flex items-center justify-center w-10 h-10 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 shrink-0 cursor-pointer"
+                  aria-label={muted ? 'ശബ്ദം ഓൺ' : 'ശബ്ദം മ്യൂട്ട്'}
+                  className="inline-flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 shrink-0 cursor-pointer"
                 >
                   {muted ? (
                     <VolumeX className="w-4 h-4 text-slate-500" />

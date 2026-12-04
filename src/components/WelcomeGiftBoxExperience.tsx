@@ -121,7 +121,7 @@ export const WelcomeGiftBoxExperience: React.FC<WelcomeGiftBoxExperienceProps> =
           }}
         />
 
-        <div className="relative z-10 px-5 sm:px-8 py-6 sm:py-8 text-center space-y-5">
+        <div className="relative z-10 px-4 sm:px-8 py-4 sm:py-7 text-center space-y-3.5 sm:space-y-5">
           {/* Top Emblem Strip */}
           <div className="flex flex-wrap items-center justify-center gap-2">
             <span className="inline-flex items-center gap-1.5 text-xs font-black text-amber-300 tracking-wide">
@@ -138,11 +138,11 @@ export const WelcomeGiftBoxExperience: React.FC<WelcomeGiftBoxExperienceProps> =
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 1.08 }}
                 transition={{ duration: 0.25 }}
-                className="space-y-5 py-2"
+                className="space-y-3.5 sm:space-y-5 py-1 sm:py-2"
               >
-                <div className="space-y-1.5">
+                <div className="space-y-1">
                   <h1
-                    className="text-xl sm:text-3xl font-black leading-snug text-white"
+                    className="text-lg sm:text-3xl font-black leading-snug text-white"
                     style={{ textWrap: 'balance' }}
                   >
                     നിങ്ങൾക്ക് ഒരു സമ്മാനം കിട്ടിയിരിക്കുന്നു!
@@ -153,7 +153,7 @@ export const WelcomeGiftBoxExperience: React.FC<WelcomeGiftBoxExperienceProps> =
                 </div>
 
                 {/* Interactive 3D-Style Shaking Welcome Gift Box + 2-Pulse Pure Geometric Beacon */}
-                <div className="relative flex items-center justify-center py-5">
+                <div className="relative flex items-center justify-center py-2.5 sm:py-5">
                   <WelcomeGiftBeaconHint enabled={phase === 'idle'} />
 
                   {/* Concentric Pulsing Target Ripple Halo */}
@@ -196,7 +196,7 @@ export const WelcomeGiftBoxExperience: React.FC<WelcomeGiftBoxExperienceProps> =
                     }
                     whileHover={phase === 'idle' ? { scale: 1.07 } : undefined}
                     whileTap={phase === 'idle' ? { scale: 0.94 } : undefined}
-                    className="relative z-10 w-44 h-44 sm:w-52 sm:h-52 flex items-center justify-center cursor-pointer disabled:cursor-wait focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-300 rounded-3xl"
+                    className="relative z-10 w-36 h-36 sm:w-52 sm:h-52 flex items-center justify-center cursor-pointer disabled:cursor-wait focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-300 rounded-3xl"
                   >
                     {/* Crisp 3D-Shaded Pure Geometric SVG Welcome Gift Box */}
                     <svg
@@ -388,7 +388,7 @@ export const WelcomeGiftBoxExperience: React.FC<WelcomeGiftBoxExperienceProps> =
                   </motion.div>
 
                   <h1 className="text-xl sm:text-2xl font-black text-white leading-snug">
-                    സ്വാഗത സമ്മാനം വാലറ്റിൽ എത്തി!
+                    സ്വാഗത സമ്മാനം Wallet-ൽ എത്തി!
                   </h1>
                   <p className="text-xs sm:text-sm font-bold text-emerald-100">
                     ഇനി എങ്ങനെ തുടങ്ങണം എന്ന് തിരഞ്ഞെടുക്കൂ (എപ്പോൾ വേണമെങ്കിലും മാറാം):

@@ -747,7 +747,7 @@ export const IlmCommunityWallTab: React.FC<IlmWallTabProps> = ({
             }}
             className="min-h-[38px] px-3 rounded-xl bg-white hover:bg-emerald-100 border border-emerald-300 text-emerald-950 text-xs font-black cursor-pointer shrink-0"
           >
-            ജില്ലാ മേഖല മാറ്റുക
+            മേഖല മാറ്റാം
           </button>
         </div>
 

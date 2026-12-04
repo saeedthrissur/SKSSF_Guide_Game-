@@ -14,7 +14,7 @@
  */
 
 export const APP_LAUNCH_EPOCH = '2026-12-01';
-export const APP_LAUNCH_EPOCH_MS = Date.parse('2026-12-01T00:00:00.000Z');
+export const APP_LAUNCH_EPOCH_MS = Date.parse('2026-12-01T00:00:00+05:30');
 
 /**
  * Guarantees NO simulated peer, Study Group (പഠന കൂട്ടായ്മ), or wall post

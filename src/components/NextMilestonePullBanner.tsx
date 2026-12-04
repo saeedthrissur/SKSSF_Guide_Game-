@@ -64,11 +64,11 @@ export const NextMilestonePullBanner: React.FC<NextMilestonePullBannerProps> = (
           </span>
         )}
       </div>
-      <div className="space-y-2">
+      <div className="space-y-1.5">
         {shownPulls.map((item) => (
           <div key={item.kind} className="space-y-1">
-            <div className="flex items-center justify-between gap-2 text-xs font-extrabold text-slate-900 dark:text-slate-100">
-              <span className="leading-snug text-left">{item.textMl}</span>
+            <div className="flex items-start justify-between gap-2 text-xs font-extrabold text-slate-900 dark:text-slate-100">
+              <span className="leading-snug text-left min-w-0 break-words">{item.textMl}</span>
               <span className="text-[11px] font-black text-emerald-800 dark:text-emerald-300 tabular-nums shrink-0">
                 {item.progressPct}%
               </span>
@@ -85,7 +85,7 @@ export const NextMilestonePullBanner: React.FC<NextMilestonePullBannerProps> = (
     </>
   );
 
-  const baseClass = `w-full rounded-2xl border border-amber-300/80 dark:border-amber-500/40 bg-gradient-to-r from-amber-50 via-white to-emerald-50/70 dark:from-slate-900 dark:via-slate-900 dark:to-emerald-950/50 p-3 space-y-2 shadow-2xs ${className}`;
+  const baseClass = `w-full rounded-2xl border border-amber-300/80 dark:border-amber-500/40 bg-gradient-to-r from-amber-50 via-white to-emerald-50/70 dark:from-slate-900 dark:via-slate-900 dark:to-emerald-950/50 px-3 py-2.5 sm:p-3 space-y-1.5 shadow-2xs ${className}`;
 
   if (isClickable && onActionClick && primaryPull) {
     return (

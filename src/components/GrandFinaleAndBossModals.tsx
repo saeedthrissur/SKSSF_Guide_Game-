@@ -303,10 +303,10 @@ export const LevelBossChallengeModal: React.FC<{
             <div className="text-center space-y-3">
               <Trophy className="w-11 h-11 text-amber-500 mx-auto" />
               <h4 className="text-lg font-black text-emerald-950">
-                🏆 ബോസ് ചാലഞ്ച് വിജയിച്ചു! ({score}/5 · ബാക്കി {timeLeft}s)
+                ബോസ് ചാലഞ്ച് വിജയിച്ചു! ({score}/5 · ബാക്കി {timeLeft}s)
               </h4>
               <p className="text-xs font-bold text-emerald-800">
-                +40 വെള്ളി, +15 സ്വർണ്ണം, +1 വജ്രം വാലറ്റിൽ ചേർത്തു!
+                +40 വെള്ളി, +15 സ്വർണ്ണം, +1 വജ്രം Wallet-ൽ ചേർത്തു!
               </p>
               <button
                 type="button"

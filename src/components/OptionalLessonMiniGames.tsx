@@ -389,7 +389,7 @@ const SCENE_GAME_CONFIGS: Partial<Record<MiniGameLessonKey, SceneGameConfig>> = 
       },
       {
         id: 'tg_hate',
-        emoji: '🤬',
+        emoji: '⚠️',
         name: 'കലഹ പ്രചാരകൻ',
         message: 'സൗഹാർദ്ദ വേദിയിൽ ബഹളമുണ്ടാക്കി സമാധാന സന്ദേശം തടസ്സപ്പെടുത്തണം!',
         allow: false,
@@ -763,9 +763,9 @@ const SCENE_GAME_CONFIGS: Partial<Record<MiniGameLessonKey, SceneGameConfig>> = 
       {
         id: 'w3',
         isFake: true,
-        emoji: '🤬',
-        text: 'പ്രകോപന വീഡിയോ — കമന്റ് യുദ്ധ കെണി!',
-        feedback: '🔒 മികച്ച തീരുമാനം! തർക്കുൽ മാലായഅ്നി — കമന്റ് യുദ്ധ കെണി തടുത്തുനിർത്തി!',
+        emoji: '⚠️',
+        text: 'പ്രകോപന വീഡിയോ — കമന്റ് തർക്ക കെണി!',
+        feedback: '🔒 മികച്ച തീരുമാനം! തർക്കുൽ മാലായഅ്നി — കമന്റ് തർക്ക കെണി തടുത്തുനിർത്തി!',
       },
       {
         id: 'w4',
@@ -994,7 +994,7 @@ const InStageFailOverlay: React.FC<{
   reason: string;
   scoreText?: string;
   onRetry: () => void;
-}> = ({ title = '💥 ഷീൽഡുകൾ തകർന്നു!', reason, scoreText, onRetry }) => (
+}> = ({ title = '⚠️ ഹൃദയങ്ങൾ തീർന്നു!', reason, scoreText, onRetry }) => (
   <GameDefeatBurstOverlay
     title={title}
     reason={reason}
@@ -3350,9 +3350,9 @@ const FlagRopeHoistGame: React.FC<{
       setShields(rem);
       setPct((p) => Math.max(0, p - 8));
       if (rem <= 0) {
-        setFailReason('⛈️ ചുവന്ന കൊടുങ്കാറ്റിൽ കയർ വലിച്ച് 3 ഷീൽഡും പൊട്ടി! കാറ്റ് അടങ്ങുമ്പോൾ മാത്രം വലിക്കൂ.');
+        setFailReason('⛈️ ചുവന്ന കൊടുങ്കാറ്റിൽ കയർ വലിച്ച് 3 ഹൃദയങ്ങളും തീർന്നു! കാറ്റ് അടങ്ങുമ്പോൾ മാത്രം വലിക്കൂ.');
       } else {
-        setMsg(`⛈️ കൊടുങ്കാറ്റിൽ കയർ കുരുങ്ങി! 1 ഷീൽഡ് പൊട്ടി (ബാക്കി: ${rem}) — ചുവപ്പ് മാറാൻ കാക്കൂ!`);
+        setMsg(`⛈️ കൊടുങ്കാറ്റിൽ കയർ കുരുങ്ങി! 1 ഹൃദയം നഷ്ടപ്പെട്ടു (ബാക്കി: ${rem}) — ചുവപ്പ് മാറാൻ കാക്കൂ!`);
       }
       return;
     }
@@ -3670,10 +3670,10 @@ const ShipHarborSailGame: React.FC<{
         if (rem <= 0) {
           setSailing(false);
           setEnded(true);
-          setFailMsg('🌀 കടൽ ചുഴിയിൽ തട്ടി 3 ഷീൽഡും പൊട്ടി! പാത മാറ്റി ഒഴിവാക്കൂ.');
+          setFailMsg('🌀 കടൽ ചുഴിയിൽ തട്ടി 3 ഹൃദയങ്ങളും തീർന്നു! പാത മാറ്റി ഒഴിവാക്കൂ.');
           return;
         }
-        setMsg(`🌀 ചുഴിയിൽ തട്ടി! 1 ഷീൽഡ് പൊട്ടി — ഇനി ${rem} ഷീൽഡ് ബാക്കി!`);
+        setMsg(`🌀 ചുഴിയിൽ തട്ടി! 1 ഹൃദയം നഷ്ടപ്പെട്ടു — ഇനി ${rem} ഹൃദയം ബാക്കി!`);
       }
       if (nextRock < -40) {
         nextRock = 635;
@@ -4140,7 +4140,7 @@ const CyberGuardArcadeGame: React.FC<{
           if (activeWave.isFake) {
             sound.playError();
             setHp((h) => Math.max(0, h - 1));
-            setMsg('💥 വ്യാജവാർത്ത ടവറിൽ തട്ടി! സുരക്ഷാ ശക്തി കുറഞ്ഞു — വേഗത്തിൽ “🔒 തടുക്കൂ!” അമർത്തൂ!');
+            setMsg('⚠️ വ്യാജവാർത്ത ടവറിൽ തട്ടി! സുരക്ഷാ ശക്തി കുറഞ്ഞു — വേഗത്തിൽ “🔒 തടുക്കൂ!” അമർത്തൂ!');
           }
           return 50;
         }
@@ -4174,7 +4174,7 @@ const CyberGuardArcadeGame: React.FC<{
       setHp(nextHp);
       setMsg(
         nextHp <= 0
-          ? '💥 സൈബർ സുരക്ഷാ പോയിന്റുകൾ തീർന്നു! വീണ്ടും ശ്രമിക്കാം.'
+          ? '⚠️ സൈബർ സുരക്ഷാ പോയിന്റുകൾ തീർന്നു! വീണ്ടും ശ്രമിക്കാം.'
           : activeWave.isFake
           ? `⚠️ തെറ്റിപ്പോയി! ഇത് വ്യാജവാർത്തയാണ് — “🔒 തടുക്കൂ!” അമർത്തൂ! (ബാക്കി സുരക്ഷ: ${nextHp})`
           : `⚠️ തെറ്റിപ്പോയി! ഇത് സത്യവാർത്തയാണ് — “✅ കടത്തിവിടൂ!” അമർത്തൂ! (ബാക്കി സുരക്ഷ: ${nextHp})`
@@ -4288,7 +4288,7 @@ const CyberGuardArcadeGame: React.FC<{
 
         {failed && (
           <InStageFailOverlay
-            title="💥 സൈബർ സുരക്ഷാ പോയിന്റുകൾ തീർന്നു!"
+            title="⚠️ സൈബർ സുരക്ഷാ പോയിന്റുകൾ തീർന്നു!"
             reason="വ്യാജം 🔒, സത്യം ✅ — കൃത്യമായി വേർതിരിച്ച് വീണ്ടും ശ്രമിക്കാം!"
             scoreText={`📩 ${cleared}/${config.waves.length}`}
             onRetry={resetLocal}
