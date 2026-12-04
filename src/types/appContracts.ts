@@ -16,10 +16,19 @@ export type CoverBannerThemeId =
   | 'royal_olive'
   | 'heritage_arch';
 
+export type CoverBannerConfigId = CoverBannerThemeId | `custom:${string}`;
+
+export type PostCardThemeId =
+  | 'diamond'
+  | 'gold'
+  | 'quiz'
+  | 'poll'
+  | 'lesson_badge';
+
 export interface VisualIdentity {
   displayName: string;
   avatarEmblemId?: string;
-  coverBannerId?: CoverBannerThemeId;
+  coverBannerId?: CoverBannerConfigId;
   rankTier?: 1 | 2 | 3 | 4 | 5 | 6;
   districtId?: string;
   districtMl?: string;
@@ -134,6 +143,10 @@ export interface BackupExtrasSnapshot {
   onboardingHintsRaw?: string | null;
   displayPrefsRaw?: string | null;
   battleStatsRaw?: string | null;
+  asyncSocialQueueRaw?: string | null;
+  unseenSectionsRaw?: string | null;
+  profileLikesRaw?: string | null;
+  goldCelebrationsRaw?: string | null;
   coverBannerId?: string | null;
   hapticsEnabledRaw?: string | null;
   learningMode?: string | null;

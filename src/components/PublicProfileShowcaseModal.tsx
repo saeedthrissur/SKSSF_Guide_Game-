@@ -143,7 +143,7 @@ export const PublicProfileShowcaseModal: React.FC<PublicProfileShowcaseModalProp
     setLikeCount(getProfileLikeCount(peer.userId, peer.xp));
     if (nextLiked) {
       sound.playPop();
-      onToast?.(`${peer.displayName}-ന്റെ Profile ലൈക്ക് ചെയ്തു.`);
+      onToast?.(`${peer.displayName}-ന്റെ Profile-ന് Like നൽകി.`);
     } else {
       sound.playClick();
     }
@@ -320,7 +320,7 @@ export const PublicProfileShowcaseModal: React.FC<PublicProfileShowcaseModalProp
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-bold text-slate-600 dark:text-slate-300">
                 {peer.privacy.showRank && (
                   <span className="text-emerald-800 dark:text-emerald-300 font-black">
-                    {peer.rankTitleMl}
+                    {peer.rankTitleMl.startsWith('⭐') ? peer.rankTitleMl : `⭐ ${peer.rankTitleMl}`}
                   </span>
                 )}
                 {showLocation && (
@@ -629,7 +629,7 @@ export const PublicProfileShowcaseModal: React.FC<PublicProfileShowcaseModalProp
                       <span>റാങ്ക്</span>
                     </p>
                     <p className="text-xs sm:text-sm font-black text-slate-900 dark:text-white mt-1 truncate">
-                      {peer.rankTitleMl}
+                      {peer.rankTitleMl.startsWith('⭐') ? peer.rankTitleMl : `⭐ ${peer.rankTitleMl}`}
                     </p>
                   </div>
                 )}

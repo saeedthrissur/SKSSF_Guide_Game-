@@ -34,6 +34,8 @@ export interface GameStagePortalContextValue {
   notifyStageWin: (summary?: string) => void;
   openLesson: () => void;
   hasLesson: boolean;
+  enterFullscreen: () => void;
+  exitFullscreen: () => void;
 }
 
 const GameStagePortalContext = createContext<GameStagePortalContextValue | null>(null);
@@ -113,6 +115,30 @@ function getBestAutoFullscreenShellId(): string | null {
   return bestId;
 }
 
+function tryLockLandscapeOrientation(): void {
+  try {
+    const orient = window.screen?.orientation as
+      | (ScreenOrientation & { lock?: (mode: string) => Promise<void> })
+      | undefined;
+    if (orient?.lock) {
+      orient.lock('landscape').catch(() => {});
+    }
+  } catch {
+    // Gracefully ignored on browsers without orientation lock support
+  }
+}
+
+function tryUnlockOrientation(): void {
+  try {
+    const orient = window.screen?.orientation as
+      | (ScreenOrientation & { unlock?: () => void })
+      | undefined;
+    orient?.unlock?.();
+  } catch {
+    // Ignore
+  }
+}
+
 export interface GameFullscreenShellProps {
   title: string;
   subtitle?: string;
@@ -123,6 +149,7 @@ export interface GameFullscreenShellProps {
   winTrigger?: number;
   allowSkip?: boolean;
   defaultExpanded?: boolean;
+  preferLandscape?: boolean;
 }
 
 export const GameFullscreenShell: React.FC<GameFullscreenShellProps> = ({
@@ -135,6 +162,7 @@ export const GameFullscreenShell: React.FC<GameFullscreenShellProps> = ({
   winTrigger = 0,
   allowSkip = true,
   defaultExpanded = false,
+  preferLandscape = false,
 }) => {
   const shellId = useId();
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -159,6 +187,12 @@ export const GameFullscreenShell: React.FC<GameFullscreenShellProps> = ({
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [autoFullscreenActive, setAutoFullscreenActive] = useState(false);
   const [dismissedLandscapeFs, setDismissedLandscapeFs] = useState(false);
+  const [dismissedRotateHint, setDismissedRotateHint] = useState(false);
+  const [isNarrowPortrait, setIsNarrowPortrait] = useState(() =>
+    typeof window !== 'undefined'
+      ? window.innerWidth < window.innerHeight && window.innerWidth <= 560
+      : false
+  );
   const [showInfo, setShowInfo] = useState(false);
   const [replayKey, setReplayKey] = useState(0);
   const [showGeoHint, setShowGeoHint] = useState(false);
@@ -384,11 +418,19 @@ export const GameFullscreenShell: React.FC<GameFullscreenShellProps> = ({
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
 
+    const updatePortrait = () => {
+      setIsNarrowPortrait(window.innerWidth < window.innerHeight && window.innerWidth <= 560);
+    };
+    updatePortrait();
+    window.addEventListener('resize', updatePortrait);
+    window.addEventListener('orientationchange', updatePortrait);
+
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setIsFullscreen(false);
         setAutoFullscreenActive(false);
         setDismissedLandscapeFs(true);
+        if (preferLandscape) tryUnlockOrientation();
         if (document.fullscreenElement && document.exitFullscreen) {
           document.exitFullscreen().catch(() => {});
         }
@@ -399,8 +441,11 @@ export const GameFullscreenShell: React.FC<GameFullscreenShellProps> = ({
     return () => {
       document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('resize', updatePortrait);
+      window.removeEventListener('orientationchange', updatePortrait);
+      if (preferLandscape) tryUnlockOrientation();
     };
-  }, [isFullscreen]);
+  }, [isFullscreen, preferLandscape]);
 
   const notifyStageWin = useCallback(
     (summary?: string) => {
@@ -417,7 +462,7 @@ export const GameFullscreenShell: React.FC<GameFullscreenShellProps> = ({
     [winGracePending, showWinOverlay]
   );
 
-  const enterFullscreen = () => {
+  const enterFullscreen = useCallback(() => {
     sound.unlockAudio();
     sound.playPop();
     lastActiveGameShellId = shellId;
@@ -428,23 +473,33 @@ export const GameFullscreenShell: React.FC<GameFullscreenShellProps> = ({
     }
     setIsExpanded(true);
     setDismissedLandscapeFs(false);
+    setDismissedRotateHint(false);
     setAutoFullscreenActive(false);
     setIsFullscreen(true);
     try {
       const el = document.documentElement;
       if (el.requestFullscreen && !document.fullscreenElement) {
-        el.requestFullscreen().catch(() => {});
+        el.requestFullscreen()
+          .then(() => {
+            if (preferLandscape) tryLockLandscapeOrientation();
+          })
+          .catch(() => {
+            if (preferLandscape) tryLockLandscapeOrientation();
+          });
+      } else if (preferLandscape) {
+        tryLockLandscapeOrientation();
       }
     } catch {
       // Overlay fullscreen works cleanly
     }
-  };
+  }, [shellId, isExpanded, clearWinGraceTimer, preferLandscape]);
 
-  const exitFullscreen = () => {
+  const exitFullscreen = useCallback(() => {
     sound.playClick();
     setIsFullscreen(false);
     setAutoFullscreenActive(false);
     setDismissedLandscapeFs(true);
+    if (preferLandscape) tryUnlockOrientation();
     try {
       if (document.fullscreenElement && document.exitFullscreen) {
         document.exitFullscreen().catch(() => {});
@@ -452,7 +507,7 @@ export const GameFullscreenShell: React.FC<GameFullscreenShellProps> = ({
     } catch {
       // Ignore
     }
-  };
+  }, [preferLandscape]);
 
   const handleOpenLessonFromGame = useCallback(() => {
     sound.unlockAudio();
@@ -507,6 +562,8 @@ export const GameFullscreenShell: React.FC<GameFullscreenShellProps> = ({
     notifyStageWin,
     openLesson: handleOpenLessonFromGame,
     hasLesson: hasLessonDrawerOnPage,
+    enterFullscreen,
+    exitFullscreen,
   };
 
   // Shared game viewport with 1-line inline Malayalam instruction strip + smooth Victory / Defeat overlays
@@ -767,12 +824,14 @@ export const GameFullscreenShell: React.FC<GameFullscreenShellProps> = ({
             <button
               type="button"
               onClick={enterFullscreen}
-              title="വലിയ സ്ക്രീനിൽ കളിക്കാം"
-              aria-label="വലിയ സ്ക്രീനിൽ കളിക്കാം"
-              className="inline-flex items-center justify-center gap-1 px-3 min-w-[40px] min-h-[40px] rounded-xl bg-slate-950/80 hover:bg-slate-900 border border-amber-400/50 text-amber-300 text-xs font-extrabold transition-colors cursor-pointer"
+              title={preferLandscape ? 'ലാൻഡ്‌സ്‌കേപ്പ് ഫുൾസ്ക്രീൻ' : 'വലിയ സ്ക്രീനിൽ കളിക്കാം'}
+              aria-label={preferLandscape ? 'ലാൻഡ്‌സ്‌കേപ്പ് ഫുൾസ്ക്രീൻ' : 'വലിയ സ്ക്രീനിൽ കളിക്കാം'}
+              className="inline-flex items-center justify-center gap-1 px-3 min-w-[40px] min-h-[40px] rounded-xl bg-slate-950/80 hover:bg-slate-900 border border-amber-400/50 text-amber-300 text-xs font-extrabold transition-colors cursor-pointer whitespace-nowrap"
             >
-              <VideoFullscreenEnterIcon className="w-4 h-4" />
-              <span className="hidden sm:inline">വലിയ സ്ക്രീൻ</span>
+              <VideoFullscreenEnterIcon className="w-4 h-4 shrink-0" />
+              <span className="hidden sm:inline">
+                {preferLandscape ? 'ലാൻഡ്‌സ്‌കേപ്പ്' : 'വലിയ സ്ക്രീൻ'}
+              </span>
             </button>
           </div>
         </div>
@@ -855,6 +914,22 @@ export const GameFullscreenShell: React.FC<GameFullscreenShellProps> = ({
                   </button>
                 </div>
               </div>
+
+              {preferLandscape && isNarrowPortrait && !dismissedRotateHint && (
+                <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-amber-400/15 border border-amber-300/60 text-amber-200 text-[11px] font-bold shrink-0">
+                  <span className="truncate">
+                    മികച്ച ഡ്രൈവിംഗിന് ഫോൺ തിരശ്ചീനമായി (Landscape) തിരിക്കാം
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setDismissedRotateHint(true)}
+                    aria-label="സൂചന അടയ്ക്കാം"
+                    className="px-2 py-0.5 rounded-md bg-white/10 hover:bg-white/20 text-white text-[10px] font-black cursor-pointer shrink-0"
+                  >
+                    ശരി
+                  </button>
+                </div>
+              )}
 
               {renderGameViewport(true)}
             </div>

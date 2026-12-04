@@ -1,9 +1,9 @@
 ================================================================================
 SKSSF GUIDE GAME — MASTER PROJECT STATUS & EVOLUTION LOG
 Consolidated from APP_FULL_FEATURES_AND_STATUS.txt + DEV_EVOLUTION_LOG.txt
-Latest Verified Sync : 2026-12-04 (Phases 1–6 + Update Phases 1–3 Complete | 97 src/ files | Build PASS)
+Latest Verified Sync : 2026-12-04 (Phases 1–6 + Update Phases 1–8 Complete | 101 src/ files | Build PASS)
 Note                 : Part A preserves the original 2026-12-01 read-only baseline;
-                       see end of file for Phases 2–6, Live Sync, and Update Phases 1–3.
+                       see end of file for Phases 2–6, Live Sync, and Update Phases 1–8.
 ================================================================================
 
 --------------------------------------------------------------------------------
@@ -1933,4 +1933,182 @@ STATUS: [DONE] | Verified via `tsc --noEmit && vite build` (0 errors) + `lint_ap
      `UnifiedProfileModal.tsx`, `StudyGroupsAndDistrictsView.tsx`, `CardQrVerifierModal.tsx`,
      `CoinRewardAnimator.tsx`, `GrandFinaleAndBossModals.tsx`, `ShareableBadgeStudio.tsx`,
      `ecosystemStore.ts`, and `ecosystemCrypto.ts`.
+================================================================================
+
+[2026-12-04 — Update Phase 4]
+STATUS: [DONE] | Verified via `tsc --noEmit && vite build` (0 errors) + `lint_applet` (0 errors)
+
+1. COMMUNITY FEED, POLLS, REACTIONS & REPOST FLOW
+   - Refined Community Feed post headers (`IlmWallAndIbadahTabs.tsx`) to consistently display
+     `⭐ <rank>`, a single post-`2026-12-01` IST timestamp, and a clean activity tag while keeping
+     member district strictly omitted on feed cards (shown only inside Profile).
+   - Upgraded `"ആരൊക്കെ ഇട്ടു"` (`EngagementBreakdownModal.tsx` + `IlmWallAndIbadahTabs.tsx`) to
+     live-sync by `breakdownPostId`, display matching `⭐ <rank>` rows, and open the tapped
+     member's Profile directly on click.
+   - Verified interactive polls (`📊 വോട്ടെടുപ്പ്`), aligned the single-icon Repost CTA to
+     `"എന്റെ പേജിലേക്ക് പങ്കുവെക്കുക"`, and clamped feed reaction, comment, and report timestamps
+     via `clampToPostLaunchTimestamp()` in `ilmAndIbadahStore.ts`.
+
+2. FRIENDS 1-ON-1 `Chat` & COOPERATIVE `പഠന കൂട്ടായ്മ`
+   - Hardened 24-hour auto-expiring Friends `Chat` (`FriendsAndChatHub.tsx`, `ilmAndIbadahStore.ts`)
+     with clamped post-`2026-12-01` timestamps, visible remaining expiry indicators in both recent
+     chats inbox and reply bubbles, preset Malayalam 4-category phrase keyboard, and full Arabic
+     tashkeel (`تَشْكِيلْ`) inside `<bdi dir="rtl" lang="ar">`.
+   - Fixed a state-preservation bug in `studyCirclesStore.ts` (`joinStudyCircle` now preserves
+     `claimedWeeklyGoalKeys` across leaves/rejoins and syncs `activeCircleId` on approved self
+     applications) while keeping the strict single-group rule, `🤝 കൂട്ടായ പഠന ലക്ഷ്യം`,
+     `🌟 മാതൃകാ കൂട്ടായ്മ പട്ടിക` header, Arabic tashkeel group phrase keys, and clean single-icon
+     `"കൂട്ടായ്മയിൽ നിന്ന് പുറത്തുകടക്കുക"` leave flow in `StudyGroupsAndDistrictsView.tsx`.
+================================================================================
+
+[2026-12-04 — Update Phase 5]
+STATUS: [DONE] | Verified via `tsc --noEmit && vite build` (0 errors) + `lint_applet` (0 errors)
+
+1. PROFILE IDENTITY, COVER BANNERS, AVATAR STUDIO & PUBLIC PREVIEW
+   - Removed duplicate emoji pairing in `ProceduralCoverBanner.tsx` modal header and on the
+     seasonal `Calendar` card in `UnifiedProfileModal.tsx` while keeping Cover Banners,
+     `ProceduralAvatarStudio`, `'എന്റെ പേജ്'` own/repost tabs, and Profile Privacy toggles cleanly
+     separated from General App `Settings`.
+   - Clamped `joinedDateLabel` in `UnifiedProfileModal.tsx` via `clampToPostLaunchTimestamp()`
+     with IST (`Asia/Kolkata`) formatting, aligned Public Preview (`മറ്റുള്ളവർ കാണുന്ന രൂപം`)
+     locked-profile header hiding (`lockProfile`) 1:1 with `PublicProfileShowcaseModal.tsx`,
+     standardized `⭐ <rank>` formatting across both Profile views, and aligned the Like toast
+     in `PublicProfileShowcaseModal.tsx`.
+
+2. 4-TIER QUALIFICATION-GATED LEADERBOARD (`15 -> 35 -> 62 -> 62+25 Replays`)
+   - Enriched Top-3 rows in `Leaderboard4TierView.tsx` so tapping any Top-3 entry opens a peer
+     Profile matching the displayed XP, lessons, rank tier, and district.
+   - Added explicit dual lesson + replay progress breakdown (`പാഠങ്ങൾ: X/62 · പുനഃപരിശീലനം: Y/25`)
+     inside the Global (`62+25 Replays`) qualification banner, clamped fallback `joinedAt` via
+     `clampToPostLaunchTimestamp()`, standardized `⭐ <rank>` row display, and improved muted
+     text contrast across `Newcomers`, `Beginners`, and `Players` standings.
+================================================================================
+
+--------------------------------------------------------------------------------
+[2026-12-04 — Update Phase 6]
+--------------------------------------------------------------------------------
+Scope: Square Post Card Editor & Category Backgrounds, Noto Serif Malayalam
+       Typography, Geometric Avatar/Cover Custom Controls, Lucky Vault &
+       Economy Guards, and Encrypted Smart Manager Backup Preservation.
+Status: [DONE] | tsc --noEmit && vite build: PASS (0 errors)
+
+Key Updates Applied:
+1. Square Post Card Editor, 5 Category Backgrounds & Noto Serif Malayalam:
+   - Added Noto Serif Malayalam, Noto Serif, and Amiri Google Fonts in
+     `index.html` for crisp Malayalam serif & Arabic tashkeel rendering across
+     DOM cards and 1080×1080 PNG canvas exports.
+   - Created `src/utils/postCardThemes.tsx` with 5 distinct aniconic geometric
+     category themes (`diamond`, `gold`, `quiz`, `poll`, `lesson_badge`),
+     hex tint helpers, `PostCardGeometricBackdrop`, and `renderSquarePostCardCanvas`.
+   - Upgraded `CelebrationMilestoneModal.tsx` into a full 1:1 Square Post Card
+     Editor & Share Studio supporting `gold_milestone`, `diamond_reward`,
+     `mystery_card`, `badge_unlock`, and `lesson_complete` (triggered on key
+     lesson milestones in `App.tsx`), with 5-theme switching, headline/caption
+     editing, color wheel/hex picker, 1-tap post to `'എന്റെ പേജ്'` / Community
+     Feed, WhatsApp share, and 1080×1080 PNG download.
+   - Upgraded `'എന്റെ പേജ്'` post cards & detail modal (`UnifiedProfileModal.tsx`)
+     and Community Feed cards (`IlmWallAndIbadahTabs.tsx`) to render category
+     geometric themes in Noto Serif Malayalam with 1-tap Square PNG export.
+2. Geometric Avatar & Cover Banner Studio Controls + Non-Violent Icon Audit:
+   - Extended `GeometricAvatar.tsx` (`studio:` format, backward-compatible) with
+     Color Wheel + Hex inputs (`നിറം` tab) and a new `ക്രമം` tab for stroke
+     thickness (1.0–4.0) and symbol X/Y positioning sliders with reset.
+   - Extended `ProceduralCoverBanner.tsx` and `CoverBannerConfigId` (`custom:`
+     format) with collapsible color wheel/hex, stroke thickness (1.0–3.6), and
+     pattern X/Y positioning controls, persisted cleanly through `.skbkp`
+     encrypted backups (`gameStorage.ts`).
+   - Replaced canvas shield silhouette in `ShareableBadgeStudio.tsx` with an
+     8-point Islamic geometric rosette (`drawCanvasRosette`) and removed
+     duplicate camera emoji next to `<Camera />` for strict non-violent UI and
+     single-icon hygiene.
+3. Lucky Vault, Economy Guards & Encrypted Backup State:
+   - Verified two-tier Lucky Vault (`🎟️ ഭാഗ്യ ടിക്കറ്റ്` / `🎫 രാജകീയ ടിക്കറ്റ്`),
+     diplomatic `🧩 വിജ്ഞാന മുത്തുകൾ` consolation rewards, and 10:1 Gold-Silver
+     economy guards in `HeritageAndPassModals.tsx` & `KnowledgeMarketModal.tsx`
+     (standardized `Profile-ൽ` label).
+   - Extended `.skbkp` encrypted backup snapshots (`appContracts.ts`,
+     `gameStorage.ts`) to capture & restore smart/social manager state
+     (`asyncSocialQueueRaw`, `unseenSectionsRaw`, `profileLikesRaw`,
+     `goldCelebrationsRaw`) while preserving 62 lessons, host-agnostic URLs,
+     Arabic tashkeel/honorifics, and zero forbidden terms.
+================================================================================
+
+--------------------------------------------------------------------------------
+[2026-12-04 — Update Phase 7]
+--------------------------------------------------------------------------------
+Scope: Announcement Vehicle Game Expansion, Driving Cockpit Controls, Mic Setup
+       & Equalizer Feedback, Quiet-Zone Awareness, Flag Physics & Landscape
+       Fullscreen.
+Status: [DONE] | tsc --noEmit && vite build: PASS (0 errors)
+
+Key Updates Applied:
+1. Landscape Fullscreen Shell Support (`src/components/GameFullscreenShell.tsx`):
+   - Added `preferLandscape` option with graceful `screen.orientation.lock('landscape')`
+     on fullscreen entry and automatic orientation unlock on exit/Escape/unmount.
+   - Added dismissible narrow-portrait landscape rotation tip in fullscreen and
+     exposed fullscreen helpers via `GameStagePortalContext`.
+2. Motion-Responsive SKSSF Flag Physics (`src/components/SpotlightTutorialKit.tsx`):
+   - Upgraded `SkssfEmeraldWhiteFlagSvg` with live `speedKmh` physics so the
+     hoisted flag naturally hangs/drapes downward along the flagpole at rest
+     (0 km/h) and lifts into brisk horizontal wind flutter & fabric ripple as
+     vehicle speed increases.
+3. Expanded Announcement Vehicle Mission (`src/components/AnnouncementVehicleGame.tsx`,
+   re-exported via `src/components/InteractiveMiniGames.tsx`):
+   - Preserved Stage 1 4-module Spotlight rigging (`SKSSF പതാക`, `ഡ്യുവൽ
+     ലൗഡ്‌സ്പീക്കർ`, `ആദർശ ബാനർ`, `മൈക്ക് & ആംപ്ലിഫയർ`) on a parked jeep,
+     followed by Stage 2 Microphone Setup (`മൈക്ക് സജ്ജീകരണം` preset selection
+     + `മൈക്ക് കണക്ട്` test pulse) and Stage 3 Interactive 400m Malabar Drive.
+   - Added responsive vehicle cockpit with interactive draggable/tappable
+     on-screen Steering Wheel (`-55°` to `+55°`), tactile hold-to-press
+     Accelerator & Brake pedals (with dynamic crimson brake lights), and live
+     semicircular Speedometer gauge (`0–60 km/h`, tabular numerals + text cues).
+   - Added Announcement ON/OFF toggle with live mic vibration feedback (visual
+     micro-shake + optional haptic vibrate), 5 animated audio equalizer bars,
+     and roof PA horn sound waves.
+   - Added School (`സ്കൂൾ · നിശ്ശബ്ദ മേഖല`) & Hospital (`ആശുപത്രി · നിശ്ശബ്ദ മേഖല`)
+     quiet-zone awareness with moving aniconic roadside building landmarks,
+     advance quiet-zone warnings, courteous-pass +10 XP rewards when muted, and
+     civic courtesy reminders if loudspeaker remains ON inside a quiet zone.
+   - Added full desktop keyboard controls (`W/↑` Accelerator, `S/↓/Space` Brake,
+     `A/←` & `D/→` Steer, `M` Mic/Announcement toggle) alongside mobile touch
+     controls while preserving all 62 lessons, 10:1 coin system, `.skbkp`
+     encrypted backups, host-agnostic URLs, single-icon rules, standardized
+     English UI labels, Arabic tashkeel/honorifics, and zero forbidden terms.
+================================================================================
+
+[2026-12-04 — Update Phase 8]
+- Scope: 5-Minute Instant Play Launcher Hub & Expanded Game Modes
+- Status: COMPLETE (101 src/ files | tsc --noEmit && vite build PASS, 0 errors)
+- Key Changes:
+1. Peaceful Educational Instant Play Datasets (`src/data/instantPlayData.ts`):
+   - Created authentic Malayalam educational datasets for Crisis Management
+     (`CRISIS_SCENARIOS` — 5 Viqaya & civic service leadership cases), Historical
+     Detective (`DETECTIVE_CASES` — 5 Samastha/SKSSF heritage investigations with
+     progressive clues and full Arabic tashkeel & honorifics `ﷺ`,
+     `رَضِيَ اللّٰهُ عَنْهُمْ`, `نَوَّرَ اللّٰهُ مَرْقَدَهُ`, `رَحِمَهُ اللّٰهُ`),
+     Unit Builder (`UNIT_BUILDER_STEPS` — 5 Knowledge/Harmony/Service growth
+     pillars), 14-District Kerala Treasure Hunt Rally (`KERALA_14_DISTRICT_RALLY`
+     — Kasaragod to Thiruvananthapuram), and Team Relay (`TEAM_RELAY_LAPS` — 4
+     baton-passing stages).
+2. 5-Minute Instant Play Launcher Hub (`src/components/InstantPlayHub.tsx`):
+   - Built streamlined instant-launch hub featuring `Online` vs. `Offline · Pass
+     & Play` toggle, `Solo (1P)` / `Duo (2P)` / `4-Player` mode selector,
+     editable local `Players` roster, privacy turn-handoff screens between local
+     players, live `05:00` countdown timers, combo streak multipliers (`x1` →
+     `x2` at 3 → `x3` at 5 → `x4` at 8), and XP + daily-guarded Silver rewards.
+   - Implemented all 8 peaceful playable modes end-to-end: Story Mode
+     (`സ്റ്റോറി മോഡ്`), 5-Minute Quick Blitz (`5-മിനിറ്റ് ക്വിക്ക് ബ്ലിറ്റ്‌സ്`),
+     Solo / Duo / 4-Player Arena (`സോളോ / ഡ്യുവോ / 4-പ്ലെയർ അരീന`), Crisis
+     Management (`ദുരന്ത നിവാരണം`), Historical Detective (`ചരിത്ര അന്വേഷകൻ`),
+     Unit Builder (`യൂണിറ്റ് ബിൽഡർ`), 14-District Kerala Treasure Hunt Rally
+     (`14 ജില്ലാ കേരള വിജ്ഞാന റാലി`), and Team Relay (`ടീം റിലേ`).
+3. Hub Entry Wiring (`src/components/ArenaHubView.tsx`, `src/App.tsx`):
+   - Added `5-മിനിറ്റ് പ്ലേ` (`instant`) sub-tab inside `ArenaHubView` and the
+     main `🎮 ഗെയിം` hub segmented bar (`പാഠങ്ങൾ (X/62)` | `5-മിനിറ്റ് പ്ലേ` |
+     `പഠന വേദി`), plus an above-the-fold `"5-മിനിറ്റ് പ്ലേ"` CTA button in
+     `WelcomeIntroScreen`.
+   - Preserved all 62 lessons across Levels 1–4, 10:1 Silver-Gold coin system,
+     `.skbkp` encrypted backup (including smart/logic manager state),
+     host-agnostic URLs, non-violent aniconic UI, standardized English UI labels,
+     single-icon rules, Arabic tashkeel/honorifics, and zero forbidden terms.
 ================================================================================

@@ -286,25 +286,26 @@ function drawCircularCoverImage(
   ctx.restore();
 }
 
-function drawCanvasShield(
+function drawCanvasRosette(
   ctx: CanvasRenderingContext2D,
   cx: number,
   topY: number,
   w: number,
   h: number
 ) {
-  const half = w / 2;
-  const shoulderY = topY + h * 0.14;
-  const bodyEndY = topY + h * 0.52;
-  const bottomY = topY + h;
-
+  const cy = topY + h * 0.48;
+  const rOuter = Math.min(w, h) * 0.48;
+  const rInner = rOuter * 0.84;
+  const pts = 16;
   ctx.beginPath();
-  ctx.moveTo(cx, topY);
-  ctx.lineTo(cx + half, shoulderY);
-  ctx.lineTo(cx + half, bodyEndY);
-  ctx.bezierCurveTo(cx + half, topY + h * 0.78, cx + half * 0.55, topY + h * 0.92, cx, bottomY);
-  ctx.bezierCurveTo(cx - half * 0.55, topY + h * 0.92, cx - half, topY + h * 0.78, cx - half, bodyEndY);
-  ctx.lineTo(cx - half, shoulderY);
+  for (let i = 0; i < pts; i++) {
+    const angle = (-Math.PI / 2) + (i * Math.PI * 2) / pts;
+    const r = i % 2 === 0 ? rOuter : rInner;
+    const x = cx + Math.cos(angle) * r;
+    const y = cy + Math.sin(angle) * r;
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
   ctx.closePath();
 }
 
@@ -621,10 +622,10 @@ export const ShareableBadgeStudio: React.FC<ShareableBadgeStudioProps> = ({
     ctx.roundRect(68, 68, 944, 1249, 30);
     ctx.stroke();
 
-    // 3. Subtle Low-Opacity Shield Crest Watermark behind the card center (never obscures text)
+    // 3. Subtle Low-Opacity 8-Point Geometric Rosette Watermark behind the card center (never obscures text)
     ctx.save();
     ctx.globalAlpha = 0.065;
-    drawCanvasShield(ctx, 540, 260, 560, 640);
+    drawCanvasRosette(ctx, 540, 260, 560, 640);
     ctx.fillStyle = badge.watermarkColor;
     ctx.fill();
     ctx.lineWidth = 10;
@@ -696,30 +697,30 @@ export const ShareableBadgeStudio: React.FC<ShareableBadgeStudioProps> = ({
     ctx.fillStyle = badge.accentText;
     drawOpticalCenteredFit('“വിജ്ഞാനം · വിനയം · സേവനം”', 540, 212, 540, 21, 15, 700);
 
-    // 5. Sculpted Metallic Shield Crest behind the Circular User Photo / Seal
+    // 5. Sculpted Metallic Geometric Rosette Medallion behind the Circular User Photo / Seal
     ctx.save();
     ctx.shadowColor = 'rgba(15, 23, 42, 0.22)';
     ctx.shadowBlur = 24;
     ctx.shadowOffsetY = 10;
-    const shieldGrad = ctx.createLinearGradient(370, 245, 710, 625);
-    shieldGrad.addColorStop(0, badge.frameStops[0]);
-    shieldGrad.addColorStop(0.5, badge.frameStops[1]);
-    shieldGrad.addColorStop(1, badge.frameStops[2]);
-    drawCanvasShield(ctx, 540, 244, 340, 382);
-    ctx.fillStyle = shieldGrad;
+    const medallionGrad = ctx.createLinearGradient(370, 245, 710, 625);
+    medallionGrad.addColorStop(0, badge.frameStops[0]);
+    medallionGrad.addColorStop(0.5, badge.frameStops[1]);
+    medallionGrad.addColorStop(1, badge.frameStops[2]);
+    drawCanvasRosette(ctx, 540, 244, 348, 368);
+    ctx.fillStyle = medallionGrad;
     ctx.fill();
     ctx.lineWidth = 6;
     ctx.strokeStyle = badge.trimColor;
     ctx.stroke();
     ctx.restore();
 
-    // Inner bevel line on sculpted shield
-    drawCanvasShield(ctx, 540, 260, 308, 348);
+    // Inner bevel line on sculpted geometric rosette
+    drawCanvasRosette(ctx, 540, 260, 316, 336);
     ctx.strokeStyle = 'rgba(255,255,255,0.48)';
     ctx.lineWidth = 2.5;
     ctx.stroke();
 
-    // User Photo or Official Metallic Emblem inside the Shield Crest
+    // User Photo or Official Metallic Emblem inside the Rosette Medallion
     const cx = 540;
     const cy = 418;
     const radius = 122;
@@ -1035,7 +1036,7 @@ export const ShareableBadgeStudio: React.FC<ShareableBadgeStudioProps> = ({
                   className="min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-extrabold cursor-pointer"
                 >
                   <Camera className="w-4 h-4" />
-                  <span>{photoDataUrl ? 'വേറെ ഫോട്ടോ വെക്കാം' : '📷 ഫോട്ടോ എടുക്കാം / ചേർക്കാം'}</span>
+                  <span>{photoDataUrl ? 'വേറെ ഫോട്ടോ വെക്കാം' : 'ഫോട്ടോ എടുക്കാം / ചേർക്കാം'}</span>
                 </button>
                 {photoDataUrl && (
                   <button

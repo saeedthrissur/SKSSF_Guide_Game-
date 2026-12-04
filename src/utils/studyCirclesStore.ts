@@ -912,7 +912,7 @@ export function joinStudyCircle(
             regionLabel: selfMember.regionLabel,
             xp: selfMember.xp,
             completedLessons: selfMember.completedLessons,
-            appliedAt: Date.now(),
+            appliedAt: clampToPostLaunchTimestamp(Date.now()),
             isSelf: true,
           },
           ...c.pendingApplications,
@@ -940,7 +940,7 @@ export function joinStudyCircle(
       ],
     };
   });
-  const next: StudyCirclesStoreState = { circles: nextCircles, activeCircleId: circleId };
+  const next: StudyCirclesStoreState = { ...state, circles: nextCircles, activeCircleId: circleId };
   saveStudyCirclesState(next);
   return { ok: true, mode: 'joined', state: next };
 }
@@ -1123,7 +1123,11 @@ export function reviewStudyCircleApplication(
     };
   });
 
-  const next: StudyCirclesStoreState = { ...state, circles: nextCircles };
+  const next: StudyCirclesStoreState = {
+    ...state,
+    circles: nextCircles,
+    activeCircleId: decision === 'approve' && app.isSelf ? circleId : state.activeCircleId,
+  };
   saveStudyCirclesState(next);
   return { ok: true, state: next };
 }
@@ -1243,7 +1247,7 @@ export function sendStudyGroupPhraseMessage(
     authorAvatarId: sender.avatarId,
     phraseLabelMl: phrase.labelMl,
     arabicScript: phrase.arabicScript,
-    sentAt: Date.now(),
+    sentAt: clampToPostLaunchTimestamp(Date.now()),
   };
 
   const nextCircles = state.circles.map((c) => {

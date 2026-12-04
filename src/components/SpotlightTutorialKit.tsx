@@ -164,10 +164,23 @@ export const MinimalEquipCircleIcon: React.FC<{
  */
 export const SkssfEmeraldWhiteFlagSvg: React.FC<{
   fastWave?: boolean;
-}> = ({ fastWave = false }) => {
+  speedKmh?: number;
+}> = ({ fastWave = false, speedKmh }) => {
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const clipId = `skssf-official-flag-clip-${uid}`;
   const sheenId = `skssf-official-flag-sheen-${uid}`;
+
+  // Determine motion state: when speedKmh is provided, realistically hang/drape at rest
+  // and lift into crisp horizontal wind flutter as vehicle accelerates.
+  const effectiveSpeed = typeof speedKmh === 'number' ? Math.max(0, speedKmh) : fastWave ? 42 : 18;
+  const isParked = effectiveSpeed < 2.5;
+  const speedRatio = Math.min(1, effectiveSpeed / 30);
+  // Counter-clockwise rotation around top-right hoist grommet (98, 9) drops fly edge downward
+  const baseHangAngle = isParked ? -46 : -36 * (1 - speedRatio);
+  const baseScaleX = isParked ? 0.72 : 0.78 + 0.22 * speedRatio;
+  const waveAmp = isParked ? 0.9 : 1.6 + 2.8 * speedRatio;
+  const waveDuration = isParked ? 2.6 : Math.max(0.48, 1.35 - 0.78 * speedRatio);
+  const sheenDuration = isParked ? 3.2 : Math.max(0.45, 1.3 - 0.75 * speedRatio);
 
   return (
     <g transform="translate(284, 18)">
@@ -184,17 +197,34 @@ export const SkssfEmeraldWhiteFlagSvg: React.FC<{
         </linearGradient>
       </defs>
 
+      {/* Outer motion group handles gravity drape vs wind lift smoothly */}
       <motion.g
         animate={{
-          skewY: fastWave ? [-3.4, 3.6, -2.5, 3.1, -3.4] : [-1.8, 2.2, -1.5, 1.9, -1.8],
-          scaleX: [1, 0.945, 1.015, 0.96, 1],
+          rotate: isParked
+            ? [baseHangAngle, baseHangAngle + 2.2, baseHangAngle - 1.4, baseHangAngle]
+            : [
+                baseHangAngle - 1.4 * speedRatio,
+                baseHangAngle + 1.8 * speedRatio,
+                baseHangAngle - 1.0 * speedRatio,
+                baseHangAngle,
+              ],
+          scaleX: isParked
+            ? [baseScaleX, baseScaleX + 0.02, baseScaleX]
+            : [baseScaleX, baseScaleX * 0.94, Math.min(1.02, baseScaleX * 1.015), baseScaleX * 0.96, baseScaleX],
+          skewY: [
+            -waveAmp,
+            waveAmp * 1.05,
+            -waveAmp * 0.75,
+            waveAmp * 0.9,
+            -waveAmp,
+          ],
         }}
         transition={{
-          duration: fastWave ? 0.78 : 1.45,
+          duration: waveDuration,
           repeat: Infinity,
           ease: 'easeInOut',
         }}
-        style={{ transformOrigin: '98px 30px' }}
+        style={{ transformOrigin: '98px 9px' }}
       >
         <g clipPath={`url(#${clipId})`}>
           {/* Pure White Upper-Left Field */}
@@ -261,8 +291,8 @@ export const SkssfEmeraldWhiteFlagSvg: React.FC<{
             width="178"
             height="68"
             fill={`url(#${sheenId})`}
-            animate={{ x: [28, -42] }}
-            transition={{ duration: fastWave ? 0.72 : 1.35, repeat: Infinity, ease: 'linear' }}
+            animate={isParked ? { x: [6, -6, 6] } : { x: [28, -42] }}
+            transition={{ duration: sheenDuration, repeat: Infinity, ease: isParked ? 'easeInOut' : 'linear' }}
           />
         </g>
 

@@ -8,7 +8,11 @@ import {
   safeStorageSet,
   type StorageTransactionEntry,
 } from './storageGuard';
-import type { BackupExtrasSnapshot, CoverBannerThemeId } from '../types/appContracts';
+import type {
+  BackupExtrasSnapshot,
+  CoverBannerConfigId,
+  CoverBannerThemeId,
+} from '../types/appContracts';
 
 export interface QuizAnswerRecord {
   selectedIdx: number;
@@ -109,7 +113,7 @@ export interface UnitProfile {
   place?: string;
   lockedCertificateName?: string;
   avatarEmblemId?: string;
-  coverBannerId?: CoverBannerThemeId;
+  coverBannerId?: CoverBannerConfigId;
   privacy?: ProfilePrivacySettings;
 }
 
@@ -203,6 +207,10 @@ const BACKUP_EXTRA_STORAGE_KEYS = {
   onboardingHintsRaw: 'skssf_onboarding_hints_v1',
   displayPrefsRaw: 'skssf_display_prefs_v1',
   battleStatsRaw: 'skssf_player_battle_stats_v1',
+  asyncSocialQueueRaw: 'skssf_async_social_queue_v1',
+  unseenSectionsRaw: 'skssf_unseen_sections_v1',
+  profileLikesRaw: 'skssf_profile_likes_v1',
+  goldCelebrationsRaw: 'skssf_gold_celebrations_v1',
   hapticsEnabledRaw: 'skssf_haptics_enabled_v1',
   learningMode: 'skssf_learning_mode_v1',
 } as const;
@@ -216,13 +224,33 @@ const JSON_EXTRA_FIELDS = new Set<keyof typeof BACKUP_EXTRA_STORAGE_KEYS>([
   'onboardingHintsRaw',
   'displayPrefsRaw',
   'battleStatsRaw',
+  'asyncSocialQueueRaw',
+  'unseenSectionsRaw',
+  'profileLikesRaw',
+  'goldCelebrationsRaw',
 ]);
 
-function sanitizeCoverBannerId(raw: unknown): CoverBannerThemeId | undefined {
+function sanitizeCoverBannerId(raw: unknown): CoverBannerConfigId | undefined {
   if (typeof raw !== 'string') return undefined;
-  return VALID_COVER_BANNER_IDS.has(raw as CoverBannerThemeId)
-    ? (raw as CoverBannerThemeId)
-    : undefined;
+  const trimmed = raw.trim();
+  if (VALID_COVER_BANNER_IDS.has(trimmed as CoverBannerThemeId)) {
+    return trimmed as CoverBannerThemeId;
+  }
+  if (trimmed.startsWith('custom:') && trimmed.length <= 96) {
+    const parts = trimmed.split(':');
+    if (
+      parts.length === 7 &&
+      VALID_COVER_BANNER_IDS.has(parts[1] as CoverBannerThemeId) &&
+      (parts[2] === '' || /^[0-9a-fA-F]{6}$/.test(parts[2])) &&
+      (parts[3] === '' || /^[0-9a-fA-F]{6}$/.test(parts[3])) &&
+      /^\d{1,2}$/.test(parts[4]) &&
+      /^-?\d{1,3}$/.test(parts[5]) &&
+      /^-?\d{1,3}$/.test(parts[6])
+    ) {
+      return trimmed as CoverBannerConfigId;
+    }
+  }
+  return undefined;
 }
 
 export function getLocalDateKey(date = new Date()): string {
@@ -884,6 +912,10 @@ function captureBackupExtrasSnapshot(profile: UnitProfile): BackupExtrasSnapshot
     onboardingHintsRaw: safeStorageGet(BACKUP_EXTRA_STORAGE_KEYS.onboardingHintsRaw),
     displayPrefsRaw: safeStorageGet(BACKUP_EXTRA_STORAGE_KEYS.displayPrefsRaw),
     battleStatsRaw: safeStorageGet(BACKUP_EXTRA_STORAGE_KEYS.battleStatsRaw),
+    asyncSocialQueueRaw: safeStorageGet(BACKUP_EXTRA_STORAGE_KEYS.asyncSocialQueueRaw),
+    unseenSectionsRaw: safeStorageGet(BACKUP_EXTRA_STORAGE_KEYS.unseenSectionsRaw),
+    profileLikesRaw: safeStorageGet(BACKUP_EXTRA_STORAGE_KEYS.profileLikesRaw),
+    goldCelebrationsRaw: safeStorageGet(BACKUP_EXTRA_STORAGE_KEYS.goldCelebrationsRaw),
     hapticsEnabledRaw: safeStorageGet(BACKUP_EXTRA_STORAGE_KEYS.hapticsEnabledRaw),
     learningMode: safeStorageGet(BACKUP_EXTRA_STORAGE_KEYS.learningMode),
     coverBannerId: profile.coverBannerId ?? null,

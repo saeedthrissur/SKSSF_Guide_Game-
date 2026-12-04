@@ -62,7 +62,7 @@ import {
   type CuratedQuickMessageItem,
   type QuickMessageCategory,
 } from '../utils/ilmAndIbadahStore';
-import { formatSingleFeedTimestamp } from '../utils/malayalamDate';
+import { clampToPostLaunchTimestamp, formatSingleFeedTimestamp } from '../utils/malayalamDate';
 import { useRegisterModal } from '../utils/modalStack';
 import { Z_CLASS } from '../utils/zIndexScale';
 import { GoldCoinSvg, SilverCoinSvg } from './CurrencyIcons';
@@ -300,7 +300,7 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
         wrongAnswers: 2,
         accuracyPct: 90,
         badgesCount: Math.max(1, Math.floor(frLessons / 5)),
-        joinedAt: fr.addedAt || Date.now() - 86_400_000 * 7,
+        joinedAt: clampToPostLaunchTimestamp(fr.addedAt || Date.now()),
         joinedDateMl: formatLastSyncedMl(fr.addedAt),
         timelinePosts: [],
         lastActiveText: formatLastSyncedMl(fr.addedAt),
@@ -604,7 +604,7 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
               <div className="space-y-1">
                 <p className="text-sm font-black text-slate-900">ഇതുവരെ സുഹൃത്തുക്കളെ ചേർത്തിട്ടില്ല</p>
                 <p className="text-xs font-semibold text-slate-500">
-                  മുകളിലെ &lsquo;പുതിയ സുഹൃത്തിനെ ചേർക്കുക&rsquo; ബട്ടൺ അമർത്തി QR സ്കാൻ ചെയ്യുകയോ പേര് തിരയുകയോ ചെയ്യാം.
+                  മുകളിലെ &lsquo;സുഹൃത്തിനെ ചേർക്കാം&rsquo; ബട്ടൺ അമർത്തി QR സ്കാൻ ചെയ്യുകയോ പേര് തിരയുകയോ ചെയ്യാം.
                 </p>
               </div>
               <button
@@ -1328,7 +1328,7 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
                           className="min-h-[36px] px-3 rounded-xl bg-[#25D366] hover:bg-[#20bd5a] text-white text-xs font-black inline-flex items-center gap-1.5 shadow-2xs"
                         >
                           <WhatsAppBrandSvg variant="glyph" className="w-4 h-4 shrink-0" />
-                          <span>വാട്സാപ്പ്</span>
+                          <span>WhatsApp</span>
                         </a>
                       </div>
                     </div>
@@ -1455,8 +1455,8 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
                               {friend.displayName}
                             </p>
                             {lastMsg && (
-                              <span className="text-[10px] font-bold text-slate-400 shrink-0">
-                                {formatSingleFeedTimestamp(lastMsg.repliedAt || lastMsg.sentAt)}
+                              <span className="text-[10px] font-bold text-slate-400 shrink-0 tabular-nums">
+                                {formatSingleFeedTimestamp(lastMsg.repliedAt || lastMsg.sentAt)} · {formatAutoExpireRemainingMl(lastMsg.expiresAt)}
                               </span>
                             )}
                           </div>
@@ -1530,7 +1530,7 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
                               </p>
                               {msg.repliedAt && (
                                 <p className="text-[9px] font-bold text-slate-400 tabular-nums">
-                                  {formatSingleFeedTimestamp(msg.repliedAt)}
+                                  {formatSingleFeedTimestamp(msg.repliedAt)} · {formatAutoExpireRemainingMl(msg.expiresAt)}
                                 </p>
                               )}
                             </div>

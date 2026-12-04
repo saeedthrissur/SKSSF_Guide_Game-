@@ -30,6 +30,7 @@ import {
   VolumeX,
   WifiOff,
   X,
+  Zap,
 } from 'lucide-react';
 import { AppSpotlightWalkthrough } from './components/GentleCoachMark';
 import { AppSideDrawer, type SideDrawerActionId } from './components/AppSideDrawer';
@@ -158,6 +159,11 @@ const UnifiedProfileModal = lazy(() =>
 const ArenaHubView = lazy(() =>
   import('./components/ArenaHubView').then((m) => ({
     default: m.ArenaHubView,
+  }))
+);
+const InstantPlayHub = lazy(() =>
+  import('./components/InstantPlayHub').then((m) => ({
+    default: m.InstantPlayHub,
   }))
 );
 const NotificationsDrawer = lazy(() =>
@@ -342,6 +348,7 @@ interface WelcomeIntroScreenProps {
   onOpenDailyChallenge: () => void;
   onOpenSupport: () => void;
   onOpenWallet: () => void;
+  onOpenInstantPlay: () => void;
 }
 
 const WelcomeIntroScreen: React.FC<WelcomeIntroScreenProps> = ({
@@ -357,6 +364,7 @@ const WelcomeIntroScreen: React.FC<WelcomeIntroScreenProps> = ({
   onOpenDailyChallenge,
   onOpenSupport,
   onOpenWallet,
+  onOpenInstantPlay,
 }) => {
   const { state: ecoState } = useEcosystem();
   const hasSavedProgress = xp > 0 || completedCount > 0;
@@ -518,8 +526,8 @@ const WelcomeIntroScreen: React.FC<WelcomeIntroScreenProps> = ({
 
         {/* Primary Game Actions + Next Milestone Banner Above the Fold */}
         <div className="p-3.5 sm:p-5 space-y-2.5 sm:space-y-3.5">
-          {/* Primary Play Mission CTA + Level Map CTA immediately visible above the fold */}
-          <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-2">
+          {/* Primary Play Mission CTA + 5-Minute Instant Play + Level Map CTAs immediately visible above the fold */}
+          <div className="space-y-2">
             <button
               type="button"
               onClick={onStartJourney}
@@ -533,14 +541,25 @@ const WelcomeIntroScreen: React.FC<WelcomeIntroScreenProps> = ({
               </span>
             </button>
 
-            <button
-              type="button"
-              onClick={onOpenAllLessons}
-              className="min-h-[48px] px-4 py-2.5 rounded-2xl bg-amber-100 hover:bg-amber-200 border-2 border-amber-400 text-amber-950 font-black text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0"
-            >
-              <BookOpen className="w-4 h-4 shrink-0 text-amber-800" />
-              <span>ലെവൽ മാപ്പ് ({totalLessons})</span>
-            </button>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={onOpenInstantPlay}
+                className="min-h-[46px] px-3 py-2.5 rounded-2xl bg-amber-400 hover:bg-amber-300 border-b-4 border-amber-700 text-slate-950 font-black text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <Zap className="w-4 h-4 shrink-0" />
+                <span>5-മിനിറ്റ് പ്ലേ</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onOpenAllLessons}
+                className="min-h-[46px] px-3 py-2.5 rounded-2xl bg-amber-100 hover:bg-amber-200 border-2 border-amber-400 text-amber-950 font-black text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <BookOpen className="w-4 h-4 shrink-0 text-amber-800" />
+                <span>ലെവൽ മാപ്പ് ({totalLessons})</span>
+              </button>
+            </div>
           </div>
 
           {/* Dynamic Next-Milestone Pull directly above the fold */}
@@ -1417,7 +1436,7 @@ function AppInner() {
   const [lesson5UnitInput, setLesson5UnitInput] = useState<string>('');
   const [lesson5LockError, setLesson5LockError] = useState<string | null>(null);
   const [activeBottomTab, setActiveBottomTab] = useState<'home' | 'game' | 'community' | 'profile'>('game');
-  const [gameSubTab, setGameSubTab] = useState<'lessons' | 'arena'>('lessons');
+  const [gameSubTab, setGameSubTab] = useState<'lessons' | 'instant' | 'arena'>('lessons');
   const [profileInitialTab, setProfileInitialTab] = useState<'profile' | 'ranks' | 'collections' | 'settings'>('profile');
   const [settingsInitialSection, setSettingsInitialSection] = useState<SettingsHubSection>('all');
   const [sideDrawerOpen, setSideDrawerOpen] = useState<boolean>(false);
@@ -2425,10 +2444,35 @@ function AppInner() {
         subtitleMl: `"${latestBadge}" ബാഡ്ജ് നിങ്ങളുടെ ശേഖരത്തിൽ ചേർന്നു.`,
         metricBadge: `${badges.length} ബാഡ്ജുകൾ`,
         headlineMl: `"${latestBadge}" വിജ്ഞാന ബാഡ്ജ് സ്വന്തമാക്കി!`,
+        defaultThemeId: 'lesson_badge',
       });
     }
     prevBadgesCountRef.current = badges.length;
   }, [badges, showWelcomeGiftFlow, lesson5BadgeModalOpen]);
+
+  const prevLessonCountRef = React.useRef<number>(completedLessonIds.length);
+  useEffect(() => {
+    const count = completedLessonIds.length;
+    const lessonMilestones = [1, 3, 10, 15, 20, 25, 30, 35, 40, 50, 62];
+    if (
+      count > prevLessonCountRef.current &&
+      lessonMilestones.includes(count) &&
+      !showWelcomeGiftFlow &&
+      !lesson5BadgeModalOpen
+    ) {
+      sound.playRewardCelebration(count >= 35 ? 'big' : 'normal');
+      setCelebrationPayload({
+        id: `lesson_ms_${count}`,
+        kind: 'lesson_complete',
+        titleMl: `${count} പാഠങ്ങൾ പൂർത്തിയാക്കി!`,
+        subtitleMl: `ആകെ 62 പാഠങ്ങളിൽ ${count} എണ്ണം വിജയകരമായി പൂർത്തിയാക്കി. ഈ നേട്ടം എന്റെ പേജിലും WhatsApp-ലും പങ്കുവെക്കാം.`,
+        metricBadge: `${count}/62 പാഠങ്ങൾ`,
+        headlineMl: `SKSSF Guide Game-ൽ ${count} പാഠങ്ങൾ വിജയകരമായി പൂർത്തിയാക്കി!`,
+        defaultThemeId: 'lesson_badge',
+      });
+    }
+    prevLessonCountRef.current = count;
+  }, [completedLessonIds.length, showWelcomeGiftFlow, lesson5BadgeModalOpen]);
 
   // Background Asynchronous Social Poller (Strictly gated: NO instant friend requests before custom name + >= 2 solo lessons, and OFF when allowFriendRequests is disabled)
   const refreshSocialUnreadState = useCallback(() => {
@@ -3215,15 +3259,15 @@ function AppInner() {
               </div>
             </div>
 
-            {/* Lessons <-> Arena Top Segmented Toggle inside Game Tab */}
-            <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-emerald-950/10 border border-emerald-200">
+            {/* Lessons <-> 5-Min Instant Play <-> Arena Top Segmented Toggle inside Game Tab */}
+            <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-emerald-950/10 border border-emerald-200">
               <button
                 type="button"
                 onClick={() => {
                   sound.playClick();
                   setGameSubTab('lessons');
                 }}
-                className={`min-h-[42px] px-3 rounded-xl text-xs sm:text-sm font-black inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                className={`min-h-[42px] px-2 rounded-xl text-[11px] sm:text-sm font-black inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap ${
                   gameSubTab === 'lessons'
                     ? 'bg-emerald-700 text-white shadow-xs'
                     : 'text-emerald-950 hover:bg-white/70'
@@ -3236,9 +3280,24 @@ function AppInner() {
                 type="button"
                 onClick={() => {
                   sound.playClick();
+                  setGameSubTab('instant');
+                }}
+                className={`min-h-[42px] px-2 rounded-xl text-[11px] sm:text-sm font-black inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap ${
+                  gameSubTab === 'instant'
+                    ? 'bg-amber-400 text-slate-950 shadow-xs'
+                    : 'text-emerald-950 hover:bg-white/70'
+                }`}
+              >
+                <Zap className="w-4 h-4 shrink-0" />
+                <span>5-മിനിറ്റ് പ്ലേ</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  sound.playClick();
                   setGameSubTab('arena');
                 }}
-                className={`min-h-[42px] px-3 rounded-xl text-xs sm:text-sm font-black inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                className={`min-h-[42px] px-2 rounded-xl text-[11px] sm:text-sm font-black inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap ${
                   gameSubTab === 'arena'
                     ? 'bg-amber-400 text-slate-950 shadow-xs'
                     : 'text-emerald-950 hover:bg-white/70'
@@ -3249,7 +3308,25 @@ function AppInner() {
               </button>
             </div>
 
-            {gameSubTab === 'arena' ? (
+            {gameSubTab === 'instant' ? (
+              <AppErrorBoundary onReset={() => setGameSubTab('lessons')}>
+                <Suspense fallback={<StageLoadingFallback />}>
+                  <InstantPlayHub
+                    completedLessonIds={completedLessonIds}
+                    playerDisplayName={effectivePlayerName || 'പഠിതാവ്'}
+                    onLaunchStoryMode={() => {
+                      setGameSubTab('lessons');
+                      setShowIntro(false);
+                      setLessonsMapOpen(false);
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    onOpenClassicDuelModal={() => setMultiplayerOpen(true)}
+                    onAwardXp={handleAwardXp}
+                    onToast={showEcoToast}
+                  />
+                </Suspense>
+              </AppErrorBoundary>
+            ) : gameSubTab === 'arena' ? (
               <AppErrorBoundary onReset={() => setGameSubTab('lessons')}>
                 <Suspense fallback={<StageLoadingFallback />}>
                   <ArenaHubView
@@ -3301,6 +3378,12 @@ function AppInner() {
                 streakDays={dailyState.streakDays}
                 todaySpecialGameDone={Boolean(dailyState.todaySpecialGameDone)}
                 onOpenWallet={() => setMarketOpen(true)}
+                onOpenInstantPlay={() => {
+                  sound.unlockAudio();
+                  sound.playPop();
+                  setGameSubTab('instant');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
                 onStartJourney={() => {
                   sound.unlockAudio();
                   sound.playClick();

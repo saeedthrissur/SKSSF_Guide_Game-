@@ -101,11 +101,18 @@ import {
   type WallReactionEmoji,
 } from '../utils/ilmAndIbadahStore';
 import { getUserActiveStudyCircle, loadStudyCirclesState } from '../utils/studyCirclesStore';
-import { formatSingleFeedTimestamp } from '../utils/malayalamDate';
+import { clampToPostLaunchTimestamp, formatSingleFeedTimestamp } from '../utils/malayalamDate';
 import { extractDistrictOnlyMl } from '../utils/keralaGeoEngine';
 import { useRegisterModal } from '../utils/modalStack';
 import { Z_CLASS } from '../utils/zIndexScale';
-import { type CoverBannerThemeId } from '../types/appContracts';
+import { type CoverBannerConfigId } from '../types/appContracts';
+import {
+  buildCardSurfaceStyle,
+  getPostCardThemeDef,
+  inferPostCardThemeId,
+  PostCardGeometricBackdrop,
+  renderSquarePostCardCanvas,
+} from '../utils/postCardThemes';
 import { ProceduralAvatarStudio } from './GeometricAvatar';
 import {
   COVER_BANNER_THEMES,
@@ -156,23 +163,6 @@ export interface UnifiedProfileModalProps {
 
 type MyPageSubTab = 'achievements' | 'shared';
 type ProfileSettingsSubTab = 'info' | 'appearance' | 'privacy' | 'security';
-
-const SQUARE_TILE_PALETTES = [
-  'from-emerald-950 via-emerald-900 to-teal-800',
-  'from-teal-950 via-emerald-900 to-emerald-700',
-  'from-amber-950 via-emerald-950 to-emerald-800',
-  'from-slate-900 via-emerald-950 to-teal-900',
-  'from-indigo-950 via-slate-900 to-emerald-900',
-  'from-emerald-900 via-teal-800 to-cyan-900',
-];
-
-function postPaletteForId(postId: string): string {
-  let h = 0;
-  for (let i = 0; i < postId.length; i++) {
-    h = (h * 31 + postId.charCodeAt(i)) >>> 0;
-  }
-  return SQUARE_TILE_PALETTES[h % SQUARE_TILE_PALETTES.length];
-}
 
 export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
   isOpen,
@@ -410,7 +400,7 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
   ).trim();
   const monogram = displayName.slice(0, 1).toUpperCase() || 'പ';
   const currentEmblemId: AvatarEmblemId = sanitizeAvatarEmblemId(dailyState.profile.avatarEmblemId);
-  const currentCoverThemeId: CoverBannerThemeId = sanitizeCoverBannerThemeId(
+  const currentCoverThemeId: CoverBannerConfigId = sanitizeCoverBannerThemeId(
     dailyState.profile.coverBannerId
   );
   const computedRank = computePlayerRank(xp, completedLessonsCount);
@@ -447,7 +437,7 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
     setEmblemNotice('പുതിയ ജ്യാമിതീയ അവതാർ Profile-ൽ സേവ് ചെയ്തു!');
   };
 
-  const handleSelectCoverBanner = (themeId: CoverBannerThemeId) => {
+  const handleSelectCoverBanner = (themeId: CoverBannerConfigId) => {
     onUpdateUnitProfile({ coverBannerId: themeId });
     setEmblemNotice('പുതിയ Profile കവർ ബാനർ സേവ് ചെയ്തു!');
   };
@@ -550,15 +540,17 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
   );
 
   const joinedDateLabel = useMemo(() => {
-    const rawTs =
+    const rawTs = clampToPostLaunchTimestamp(
       state.identity.nameHistory?.[0]?.changedAt ||
-      state.identity.masterProfileLink?.linkedAt ||
-      Date.now();
+        state.identity.masterProfileLink?.linkedAt ||
+        Date.now()
+    );
     try {
       return new Intl.DateTimeFormat('ml-IN', {
         day: 'numeric',
         month: 'short',
         year: 'numeric',
+        timeZone: 'Asia/Kolkata',
       }).format(new Date(rawTs));
     } catch {
       return '2026 ഡിസം';
@@ -572,11 +564,11 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
     ? WALL_REACTION_EMOJIS.reduce((sum, e) => sum + (activePost.reactions[e] || 0), 0)
     : 0;
 
-  // Granular Public Preview visibility rules (all 9 switches)
+  // Granular Public Preview visibility rules (all 9 switches + lockProfile parity with PublicProfileShowcaseModal)
   const isLockedInPublicPreview = isPublicPreview && currentPrivacy.lockProfile;
-  const showLocationInHeader = !isPublicPreview || currentPrivacy.showLocation;
-  const showStudyGroupInHeader = !isPublicPreview || currentPrivacy.showStudyGroup;
-  const showRankInHeader = !isPublicPreview || currentPrivacy.showRank;
+  const showLocationInHeader = !isPublicPreview || (currentPrivacy.showLocation && !currentPrivacy.lockProfile);
+  const showStudyGroupInHeader = !isPublicPreview || (currentPrivacy.showStudyGroup && !currentPrivacy.lockProfile);
+  const showRankInHeader = !isPublicPreview || (currentPrivacy.showRank && !currentPrivacy.lockProfile);
   const showBalanceInPreview = !isPublicPreview || (currentPrivacy.showGoldDiamonds && !currentPrivacy.lockProfile);
   const showLessonsLevelInPreview = !isPublicPreview || (currentPrivacy.showGameStats && !currentPrivacy.lockProfile);
   const showBadgesCertsInPreview = !isPublicPreview || (currentPrivacy.showBadgesCerts && !currentPrivacy.lockProfile);
@@ -752,7 +744,9 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-bold text-slate-600 dark:text-slate-300">
                 {showRankInHeader && (
                   <span className="text-emerald-800 dark:text-emerald-300 font-black">
-                    {computedRank.current.titleMl}
+                    {computedRank.current.titleMl.startsWith('⭐')
+                      ? computedRank.current.titleMl
+                      : `⭐ ${computedRank.current.titleMl}`}
                   </span>
                 )}
                 {showLocationInHeader && (
@@ -939,6 +933,13 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
                       0
                     );
                     const canonicalCommentsCount = getCanonicalPostCommentCount(post);
+                    const cardThemeId = inferPostCardThemeId({
+                      cardThemeId: post.cardThemeId,
+                      kind: post.kind,
+                      metricBadge: post.metricBadge,
+                      headlineMl: post.headlineMl,
+                    });
+                    const cardThemeDef = getPostCardThemeDef(cardThemeId);
                     return (
                       <button
                         key={post.id}
@@ -950,54 +951,34 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
                           setPostCommentsPage(0);
                           setActivePostId(post.id);
                         }}
-                        className={`group relative rounded-2xl overflow-hidden bg-gradient-to-br ${postPaletteForId(
-                          post.id
-                        )} p-4 text-left text-white flex flex-col justify-between gap-3 border border-emerald-700/60 shadow-xs hover:shadow-md transition-all cursor-pointer active:scale-[0.99]`}
+                        style={buildCardSurfaceStyle(cardThemeId, post.customBgHex)}
+                        className="group relative rounded-2xl overflow-hidden p-4 text-left text-white flex flex-col justify-between gap-3 border shadow-xs hover:shadow-md transition-all cursor-pointer active:scale-[0.99]"
                       >
-                        {/* Subtle Geometric Background Accent */}
-                        <svg
-                          viewBox="0 0 120 120"
-                          className="absolute right-0 top-0 w-28 h-28 opacity-15 pointer-events-none"
-                          aria-hidden="true"
-                        >
-                          <rect
-                            x="64"
-                            y="10"
-                            width="42"
-                            height="42"
-                            rx="4"
-                            fill="none"
-                            stroke="#fbbf24"
-                            strokeWidth="1.2"
-                          />
-                          <rect
-                            x="64"
-                            y="10"
-                            width="42"
-                            height="42"
-                            rx="4"
-                            transform="rotate(45 85 31)"
-                            fill="none"
-                            stroke="#fbbf24"
-                            strokeWidth="1.2"
-                          />
-                        </svg>
+                        <PostCardGeometricBackdrop
+                          themeId={cardThemeId}
+                          className="absolute inset-0 w-full h-full opacity-25 pointer-events-none"
+                        />
 
                         <div className="relative z-10 flex items-center justify-between gap-2">
-                          <span className="px-2.5 py-0.5 rounded-lg bg-amber-400/20 border border-amber-300/40 text-amber-200 text-[10px] font-black leading-tight">
+                          <span
+                            className={`px-2.5 py-0.5 rounded-lg border text-[10px] font-black leading-tight ${cardThemeDef.badgeBgClass}`}
+                          >
                             {post.metricBadge}
                           </span>
-                          <span className="text-[10px] font-semibold text-emerald-100/85 shrink-0">
+                          <span className="text-[10px] font-semibold text-white/85 shrink-0">
                             {formatSingleFeedTimestamp(post.createdAt)}
                           </span>
                         </div>
 
                         <div className="relative z-10 space-y-1.5">
-                          <p className="text-sm font-black leading-snug text-white break-words">
+                          <p
+                            className="text-sm font-black leading-snug text-white break-words"
+                            style={{ fontFamily: '"Noto Serif Malayalam", "Noto Serif", Georgia, serif' }}
+                          >
                             {post.headlineMl}
                           </p>
                           {post.sublineMl && (
-                            <p className="text-xs font-semibold text-emerald-100/90 leading-relaxed break-words">
+                            <p className="text-xs font-semibold text-white/90 leading-relaxed break-words">
                               {post.sublineMl}
                             </p>
                           )}
@@ -1271,7 +1252,7 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
               {
                 seenId: 'profile_seasonal' as const,
                 title: seasonalSnap.liveEvent
-                  ? `🎉 ${seasonalSnap.liveEvent.shortTitleMl} (ഇന്ന് ലൈവ്!)`
+                  ? `${seasonalSnap.liveEvent.shortTitleMl} (ഇന്ന് ലൈവ്!)`
                   : 'വാർഷിക സീസണൽ ദിനങ്ങൾ',
                 desc: seasonalSnap.liveEvent
                   ? 'സ്പെഷ്യൽ മിനി-ഗെയിമും ക്വിസും ട്രോഫിയും തുറന്നു!'
@@ -2287,37 +2268,54 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
             </div>
 
             <div className="p-4 space-y-3.5">
-              {/* Full Detailed Post Card */}
-              <div
-                className={`rounded-2xl bg-gradient-to-br ${postPaletteForId(
-                  activePost.id
-                )} p-5 text-white space-y-3 shadow-sm`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="px-2.5 py-0.5 rounded-lg bg-amber-400/20 border border-amber-300/40 text-amber-200 text-[10px] font-black">
-                    {activePost.metricBadge}
-                  </span>
-                  {activePost.kind === 'reshare' && (
-                    <span className="text-[10px] font-black text-emerald-200 inline-flex items-center gap-1">
-                      <Repeat2 className="w-3.5 h-3.5 shrink-0" />
-                      <span>
-                        {activePost.resharedFromName
-                          ? `${activePost.resharedFromName} പങ്കുവെച്ചത്`
-                          : 'പങ്കുവെച്ചത്'}
+              {/* Full Detailed Post Card with Category Geometric Backdrop */}
+              {(() => {
+                const detailThemeId = inferPostCardThemeId({
+                  cardThemeId: activePost.cardThemeId,
+                  kind: activePost.kind,
+                  metricBadge: activePost.metricBadge,
+                  headlineMl: activePost.headlineMl,
+                });
+                const detailThemeDef = getPostCardThemeDef(detailThemeId);
+                return (
+                  <div
+                    style={buildCardSurfaceStyle(detailThemeId, activePost.customBgHex)}
+                    className="relative overflow-hidden rounded-2xl border p-5 text-white space-y-3 shadow-sm"
+                  >
+                    <PostCardGeometricBackdrop
+                      themeId={detailThemeId}
+                      className="absolute inset-0 w-full h-full opacity-25 pointer-events-none"
+                    />
+                    <div className="relative z-10 flex items-center justify-between gap-2">
+                      <span
+                        className={`px-2.5 py-0.5 rounded-lg border text-[10px] font-black ${detailThemeDef.badgeBgClass}`}
+                      >
+                        {activePost.metricBadge}
                       </span>
-                    </span>
-                  )}
-                </div>
+                      {activePost.kind === 'reshare' && (
+                        <span className="text-[10px] font-black text-emerald-200 inline-flex items-center gap-1">
+                          <Repeat2 className="w-3.5 h-3.5 shrink-0" />
+                          <span>
+                            {activePost.resharedFromName
+                              ? `${activePost.resharedFromName} പങ്കുവെച്ചത്`
+                              : 'പങ്കുവെച്ചത്'}
+                          </span>
+                        </span>
+                      )}
+                    </div>
 
-                <h4 className="text-base sm:text-lg font-black leading-snug break-words">
-                  {activePost.headlineMl}
-                </h4>
+                    <h4
+                      className="relative z-10 text-base sm:text-lg font-black leading-snug break-words"
+                      style={{ fontFamily: '"Noto Serif Malayalam", "Noto Serif", Georgia, serif' }}
+                    >
+                      {activePost.headlineMl}
+                    </h4>
 
-                {activePost.sublineMl && (
-                  <p className="text-xs sm:text-sm font-semibold text-emerald-100/95 leading-relaxed break-words">
-                    {activePost.sublineMl}
-                  </p>
-                )}
+                    {activePost.sublineMl && (
+                      <p className="relative z-10 text-xs sm:text-sm font-semibold text-white/95 leading-relaxed break-words">
+                        {activePost.sublineMl}
+                      </p>
+                    )}
 
                 {/* Quiz Help Options if present */}
                 {activePost.kind === 'quiz_help' && activePost.quizOptions && activePost.quizOptions.length > 0 && (
@@ -2373,7 +2371,9 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
                     </div>
                   );
                 })()}
-              </div>
+                  </div>
+                );
+              })()}
 
               {/* Reactions Bar + "ആരൊക്കെ ഇട്ടു" Trigger */}
               <div className="space-y-2">
@@ -2440,6 +2440,39 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
                   <WhatsAppBrandSvg className="w-3.5 h-3.5 shrink-0" />
                   <span>WhatsApp</span>
                 </a>
+
+                <button
+                  type="button"
+                  onClick={async () => {
+                    sound.unlockAudio();
+                    sound.playClick();
+                    const detailThemeId = inferPostCardThemeId({
+                      cardThemeId: activePost.cardThemeId,
+                      kind: activePost.kind,
+                      metricBadge: activePost.metricBadge,
+                      headlineMl: activePost.headlineMl,
+                    });
+                    const canvas = await renderSquarePostCardCanvas({
+                      themeId: detailThemeId,
+                      customBgHex: activePost.customBgHex,
+                      metricBadge: activePost.metricBadge,
+                      headlineMl: activePost.headlineMl,
+                      sublineMl: activePost.sublineMl,
+                      authorName: displayName,
+                      authorPlace: districtOnlyLabel,
+                      statsLine: `${xp} XP · ${completedLessonsCount}/${totalLessonsCount} പാഠങ്ങൾ`,
+                    });
+                    const link = document.createElement('a');
+                    link.download = `SKSSF-Post-${detailThemeId}.png`;
+                    link.href = canvas.toDataURL('image/png');
+                    link.click();
+                    sound.playSuccess(1);
+                  }}
+                  className="min-h-[36px] px-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5 shrink-0" />
+                  <span>PNG സേവ്</span>
+                </button>
 
                 <button
                   type="button"

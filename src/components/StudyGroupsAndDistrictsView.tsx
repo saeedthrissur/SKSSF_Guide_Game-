@@ -389,7 +389,7 @@ export const StudyGroupsAndDistrictsView: React.FC<StudyGroupsAndDistrictsViewPr
                     className="min-h-[38px] px-3 rounded-xl bg-white/10 hover:bg-rose-500/80 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <LogOut className="w-3.5 h-3.5 shrink-0" />
-                    <span>പുറത്തുകടക്കാം</span>
+                    <span>കൂട്ടായ്മയിൽ നിന്ന് പുറത്തുകടക്കുക</span>
                   </button>
                 )}
               </>
@@ -814,9 +814,14 @@ export const StudyGroupsAndDistrictsView: React.FC<StudyGroupsAndDistrictsViewPr
                       });
                       if (res.ok) setCirclesState(res.state);
                     }}
-                    className="min-h-[40px] px-3 py-2 rounded-xl border border-emerald-200 bg-emerald-50/60 hover:bg-emerald-100 disabled:opacity-45 text-left text-xs font-bold text-emerald-950 transition-colors cursor-pointer"
+                    className="min-h-[40px] px-3 py-2 rounded-xl border border-emerald-200 bg-emerald-50/60 hover:bg-emerald-100 disabled:opacity-45 text-left text-xs font-bold text-emerald-950 transition-colors cursor-pointer space-y-0.5"
                   >
-                    {phrase.labelMl}
+                    <span className="block">{phrase.labelMl}</span>
+                    {phrase.arabicScript && (
+                      <span className="block text-[11px] font-bold text-emerald-800 text-right">
+                        <bdi dir="rtl" lang="ar">{phrase.arabicScript}</bdi>
+                      </span>
+                    )}
                   </button>
                 ))}
               </div>
@@ -1043,7 +1048,7 @@ export const StudyGroupsAndDistrictsView: React.FC<StudyGroupsAndDistrictsViewPr
               </p>
               <p className="text-sm font-black truncate">{myActiveCircle.name}</p>
               <p className="text-[11px] font-semibold text-emerald-100 tabular-nums">
-                🤝 ആഴ്ചയിലെ ലക്ഷ്യം: {myActiveCircle.weeklyGoal?.completedLessons ?? 0}/
+                🤝 കൂട്ടായ പഠന ലക്ഷ്യം: {myActiveCircle.weeklyGoal?.completedLessons ?? 0}/
                 {myActiveCircle.weeklyGoal?.targetLessons ?? WEEKLY_SHARED_GOAL_TARGET_LESSONS} പാഠങ്ങൾ
               </p>
             </div>
@@ -1075,6 +1080,15 @@ export const StudyGroupsAndDistrictsView: React.FC<StudyGroupsAndDistrictsViewPr
       {/* VIEW 1: 🌟 മാതൃകാ കൂട്ടായ്മ പട്ടിക (EXEMPLARY STUDY CIRCLES LEADERBOARD & DIRECTORY) */}
       {viewMode === 'groups' && (
         <div className="space-y-2.5">
+          <div className="flex items-center justify-between px-1">
+            <h3 className="text-xs sm:text-sm font-black text-emerald-950 inline-flex items-center gap-1.5">
+              <Star className="w-4 h-4 text-amber-500 shrink-0" />
+              <span>മാതൃകാ കൂട്ടായ്മ പട്ടിക</span>
+            </h3>
+            <span className="text-[11px] font-bold text-slate-500 tabular-nums">
+              {exemplaryStandings.length} കൂട്ടായ്മകൾ
+            </span>
+          </div>
           {exemplaryStandings.length === 0 ? (
             <div className="rounded-2xl border border-slate-200 bg-white p-6 text-center space-y-2">
               <p className="text-sm font-black text-slate-900">
@@ -1190,7 +1204,7 @@ export const StudyGroupsAndDistrictsView: React.FC<StudyGroupsAndDistrictsViewPr
                   {/* Cooperative Shared Weekly Goal Mini-Progress */}
                   <div className="pt-1 border-t border-slate-100 flex items-center gap-2.5">
                     <span className="text-[10px] font-black text-emerald-900 shrink-0 tabular-nums">
-                      🤝 ആഴ്ച ലക്ഷ്യം: {weeklyCompletedLessons}/{weeklyTargetLessons} പാഠം
+                      🤝 കൂട്ടായ പഠന ലക്ഷ്യം: {weeklyCompletedLessons}/{weeklyTargetLessons} പാഠം
                     </span>
                     <div className="flex-1 h-1.5 rounded-full bg-slate-200 overflow-hidden">
                       <div

@@ -48,6 +48,7 @@ import { computePlayerRank } from '../utils/rankSystem';
 import { copyTextToClipboard, getAppShareUrl, getWhatsAppShareHref } from '../utils/shareLink';
 import { sound } from '../utils/sound';
 import { MIN_LESSONS_FOR_MULTIPLAYER } from '../utils/studyCirclesStore';
+import { InstantPlayHub } from './InstantPlayHub';
 import { StudyGroupsAndDistrictsView } from './StudyGroupsAndDistrictsView';
 
 export interface ArenaHubViewProps {
@@ -150,7 +151,7 @@ export const ArenaHubView: React.FC<ArenaHubViewProps> = ({
 }) => {
   const { state, recordMultiplayerDuelReward, triggerMysteryPackNow } = useEcosystem();
 
-  const [subTab, setSubTab] = useState<'arena' | 'circles'>('arena');
+  const [subTab, setSubTab] = useState<'instant' | 'arena' | 'circles'>('arena');
   const completedSoloCount = useMemo(
     () => computeCompletedSoloLessonCount(completedLessonIds),
     [completedLessonIds]
@@ -571,14 +572,29 @@ export const ArenaHubView: React.FC<ArenaHubViewProps> = ({
         </div>
 
         {/* Sub-Tabs */}
-        <div className="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-black/25">
+        <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-black/25">
+          <button
+            type="button"
+            onClick={() => {
+              sound.playClick();
+              setSubTab('instant');
+            }}
+            className={`min-h-[42px] px-2 rounded-xl text-[11px] sm:text-sm font-black inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap ${
+              subTab === 'instant'
+                ? 'bg-amber-400 text-slate-950 shadow-xs'
+                : 'text-emerald-100 hover:bg-white/10'
+            }`}
+          >
+            <Zap className="w-4 h-4 shrink-0" />
+            <span>5-മിനിറ്റ് പ്ലേ</span>
+          </button>
           <button
             type="button"
             onClick={() => {
               sound.playClick();
               setSubTab('arena');
             }}
-            className={`min-h-[42px] px-3 rounded-xl text-xs sm:text-sm font-black inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap ${
+            className={`min-h-[42px] px-2 rounded-xl text-[11px] sm:text-sm font-black inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap ${
               subTab === 'arena'
                 ? 'bg-amber-400 text-slate-950 shadow-xs'
                 : 'text-emerald-100 hover:bg-white/10'
@@ -593,17 +609,29 @@ export const ArenaHubView: React.FC<ArenaHubViewProps> = ({
               sound.playClick();
               setSubTab('circles');
             }}
-            className={`min-h-[42px] px-3 rounded-xl text-xs sm:text-sm font-black inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap ${
+            className={`min-h-[42px] px-2 rounded-xl text-[11px] sm:text-sm font-black inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap ${
               subTab === 'circles'
                 ? 'bg-amber-400 text-slate-950 shadow-xs'
                 : 'text-emerald-100 hover:bg-white/10'
             }`}
           >
             <Users className="w-4 h-4 shrink-0" />
-            <span>പഠന കൂട്ടായ്മകൾ</span>
+            <span>കൂട്ടായ്മകൾ</span>
           </button>
         </div>
       </div>
+
+      {/* ==================== SUB-TAB 0: 5-MINUTE INSTANT PLAY LAUNCHER HUB ==================== */}
+      {subTab === 'instant' && (
+        <InstantPlayHub
+          completedLessonIds={completedLessonIds}
+          playerDisplayName={playerDisplayName}
+          onLaunchStoryMode={() => onJumpToSoloLesson(nextIncomplete.lessonId)}
+          onOpenClassicDuelModal={onOpenClassicDuelModal}
+          onAwardXp={onAwardXp}
+          onToast={onToast}
+        />
+      )}
 
       {/* ==================== SUB-TAB 1: PROGRESSION-LOCKED ARENA & BUZZER ==================== */}
       {subTab === 'arena' && (

@@ -1,7 +1,8 @@
-import React, { useId } from 'react';
-import { Check, Dices, Image as ImageIcon, X } from 'lucide-react';
-import { type CoverBannerThemeId } from '../types/appContracts';
+import React, { useEffect, useId, useState } from 'react';
+import { Check, Dices, Image as ImageIcon, RotateCcw, SlidersHorizontal, X } from 'lucide-react';
+import { type CoverBannerConfigId, type CoverBannerThemeId } from '../types/appContracts';
 import { useRegisterModal } from '../utils/modalStack';
+import { darkenHex } from '../utils/postCardThemes';
 import { sound } from '../utils/sound';
 import { Z_CLASS } from '../utils/zIndexScale';
 
@@ -147,11 +148,71 @@ export const COVER_BANNER_THEMES: CoverBannerThemeMeta[] = [
   },
 ];
 
-export function sanitizeCoverBannerThemeId(id?: string | null): CoverBannerThemeId {
-  if (id && COVER_BANNER_THEMES.some((t) => t.id === id)) {
-    return id as CoverBannerThemeId;
+export interface ParsedCoverBannerConfig {
+  baseId: CoverBannerThemeId;
+  customBgHex?: string;
+  customStrokeHex?: string;
+  /** Stroke thickness x10 (10..36 => 1.0..3.6; default 18) */
+  strokeWidth10: number;
+  /** Pattern horizontal offset (-60..+60) */
+  offsetX: number;
+  /** Pattern vertical offset (-30..+30) */
+  offsetY: number;
+}
+
+function cleanCoverHex6(raw?: string): string {
+  if (!raw) return '';
+  const stripped = raw.trim().replace(/^#/, '');
+  return /^[0-9a-fA-F]{6}$/.test(stripped) ? stripped.toLowerCase() : '';
+}
+
+function clampCoverInt(val: number, min: number, max: number, fallback: number): number {
+  if (!Number.isFinite(val)) return fallback;
+  return Math.max(min, Math.min(max, Math.round(val)));
+}
+
+export function parseCoverBannerConfig(raw?: string | null): ParsedCoverBannerConfig {
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    if (COVER_BANNER_THEMES.some((t) => t.id === trimmed)) {
+      return { baseId: trimmed as CoverBannerThemeId, strokeWidth10: 18, offsetX: 0, offsetY: 0 };
+    }
+    if (trimmed.startsWith('custom:')) {
+      const parts = trimmed.split(':');
+      if (parts.length === 7 && COVER_BANNER_THEMES.some((t) => t.id === parts[1])) {
+        const bgHex = cleanCoverHex6(parts[2]);
+        const strokeHex = cleanCoverHex6(parts[3]);
+        return {
+          baseId: parts[1] as CoverBannerThemeId,
+          ...(bgHex ? { customBgHex: bgHex } : {}),
+          ...(strokeHex ? { customStrokeHex: strokeHex } : {}),
+          strokeWidth10: clampCoverInt(Number(parts[4]), 10, 36, 18),
+          offsetX: clampCoverInt(Number(parts[5]), -60, 60, 0),
+          offsetY: clampCoverInt(Number(parts[6]), -30, 30, 0),
+        };
+      }
+    }
   }
-  return DEFAULT_COVER_BANNER_ID;
+  return { baseId: DEFAULT_COVER_BANNER_ID, strokeWidth10: 18, offsetX: 0, offsetY: 0 };
+}
+
+export function encodeCoverBannerConfig(cfg: ParsedCoverBannerConfig): CoverBannerConfigId {
+  const baseId = COVER_BANNER_THEMES.some((t) => t.id === cfg.baseId)
+    ? cfg.baseId
+    : DEFAULT_COVER_BANNER_ID;
+  const bgHex = cleanCoverHex6(cfg.customBgHex);
+  const stHex = cleanCoverHex6(cfg.customStrokeHex);
+  const sw = clampCoverInt(cfg.strokeWidth10, 10, 36, 18);
+  const ox = clampCoverInt(cfg.offsetX, -60, 60, 0);
+  const oy = clampCoverInt(cfg.offsetY, -30, 30, 0);
+  if (!bgHex && !stHex && sw === 18 && ox === 0 && oy === 0) {
+    return baseId;
+  }
+  return `custom:${baseId}:${bgHex}:${stHex}:${sw}:${ox}:${oy}`;
+}
+
+export function sanitizeCoverBannerThemeId(id?: string | null): CoverBannerConfigId {
+  return encodeCoverBannerConfig(parseCoverBannerConfig(id));
 }
 
 export function deterministicCoverBannerFromSeed(seed: string): CoverBannerThemeId {
@@ -163,7 +224,7 @@ export function deterministicCoverBannerFromSeed(seed: string): CoverBannerTheme
 }
 
 export interface ProceduralCoverBannerProps {
-  themeId?: CoverBannerThemeId | string | null;
+  themeId?: CoverBannerConfigId | string | null;
   className?: string;
   children?: React.ReactNode;
 }
@@ -174,8 +235,20 @@ export const ProceduralCoverBanner: React.FC<ProceduralCoverBannerProps> = ({
   children,
 }) => {
   const reactUid = useId().replace(/:/g, '');
-  const resolvedId = sanitizeCoverBannerThemeId(themeId);
-  const meta = COVER_BANNER_THEMES.find((t) => t.id === resolvedId) ?? COVER_BANNER_THEMES[0];
+  const parsed = parseCoverBannerConfig(themeId);
+  const baseMeta = COVER_BANNER_THEMES.find((t) => t.id === parsed.baseId) ?? COVER_BANNER_THEMES[0];
+  const meta: CoverBannerThemeMeta = {
+    ...baseMeta,
+    bgStart: parsed.customBgHex ? darkenHex(`#${parsed.customBgHex}`, 0.44) : baseMeta.bgStart,
+    bgMid: parsed.customBgHex ? `#${parsed.customBgHex}` : baseMeta.bgMid,
+    bgEnd: parsed.customBgHex ? darkenHex(`#${parsed.customBgHex}`, 0.58) : baseMeta.bgEnd,
+    stroke: parsed.customStrokeHex ? `#${parsed.customStrokeHex}` : baseMeta.stroke,
+  };
+  const swScale = parsed.strokeWidth10 / 18;
+  const patternTransform =
+    parsed.offsetX !== 0 || parsed.offsetY !== 0
+      ? `translate(${parsed.offsetX}, ${parsed.offsetY})`
+      : undefined;
 
   const bgGradId = `cb-bg-${reactUid}`;
   const glowGradId = `cb-glow-${reactUid}`;
@@ -206,7 +279,7 @@ export const ProceduralCoverBanner: React.FC<ProceduralCoverBannerProps> = ({
               fill="none"
               stroke={meta.stroke}
               strokeOpacity="0.11"
-              strokeWidth="1"
+              strokeWidth={Number((1 * swScale).toFixed(2))}
             />
             <circle cx="32" cy="32" r="5" fill="none" stroke={meta.accent} strokeOpacity="0.12" strokeWidth="0.9" />
           </pattern>
@@ -217,7 +290,11 @@ export const ProceduralCoverBanner: React.FC<ProceduralCoverBannerProps> = ({
         <rect width="800" height="220" fill={`url(#${tilePatId})`} />
         <rect width="800" height="220" fill={`url(#${glowGradId})`} />
 
-        {/* Pattern-Specific Pure Geometric Heritage Artwork */}
+        {/* Pattern-Specific Pure Geometric Heritage Artwork (with Custom Stroke & Position) */}
+        <g
+          transform={patternTransform}
+          strokeWidth={Number((1.8 * swScale).toFixed(2))}
+        >
         {meta.pattern === 'mihrab' && (
           <g fill="none" stroke={meta.stroke} strokeOpacity="0.34">
             {[150, 400, 650].map((cx) => (
@@ -375,7 +452,7 @@ export const ProceduralCoverBanner: React.FC<ProceduralCoverBannerProps> = ({
         )}
 
         {meta.pattern === 'archway' && (
-          <g fill="none" stroke={meta.stroke} strokeOpacity="0.38" strokeWidth="1.8">
+          <g fill="none" stroke={meta.stroke} strokeOpacity="0.38" strokeWidth={Number((1.8 * swScale).toFixed(2))}>
             {[90, 245, 400, 555, 710].map((cx) => (
               <path
                 key={cx}
@@ -385,6 +462,7 @@ export const ProceduralCoverBanner: React.FC<ProceduralCoverBannerProps> = ({
             <line x1="0" y1="204" x2="800" y2="204" stroke={meta.accent} strokeOpacity="0.35" />
           </g>
         )}
+        </g>
       </svg>
 
       {/* Bottom Readability Scrim */}
@@ -395,12 +473,12 @@ export const ProceduralCoverBanner: React.FC<ProceduralCoverBannerProps> = ({
   );
 };
 
-// ==================== COVER BANNER PICKER MODAL ("🖼️ കവർ മാറ്റുക") ====================
+// ==================== COVER BANNER PICKER MODAL ====================
 
 export interface CoverBannerPickerModalProps {
   isOpen: boolean;
-  currentThemeId?: CoverBannerThemeId | string | null;
-  onSelectTheme: (themeId: CoverBannerThemeId) => void;
+  currentThemeId?: CoverBannerConfigId | string | null;
+  onSelectTheme: (themeId: CoverBannerConfigId) => void;
   onClose: () => void;
 }
 
@@ -411,16 +489,42 @@ export const CoverBannerPickerModal: React.FC<CoverBannerPickerModalProps> = ({
   onClose,
 }) => {
   useRegisterModal('cover-banner-picker', isOpen, onClose);
+  const parsed = parseCoverBannerConfig(currentThemeId);
+  const activeBaseMeta =
+    COVER_BANNER_THEMES.find((t) => t.id === parsed.baseId) ?? COVER_BANNER_THEMES[0];
+
+  const [customizeOpen, setCustomizeOpen] = useState(false);
+  const [bgHexDraft, setBgHexDraft] = useState<string>(
+    parsed.customBgHex ? `#${parsed.customBgHex}` : activeBaseMeta.bgMid
+  );
+  const [strokeHexDraft, setStrokeHexDraft] = useState<string>(
+    parsed.customStrokeHex ? `#${parsed.customStrokeHex}` : activeBaseMeta.stroke
+  );
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const p = parseCoverBannerConfig(currentThemeId);
+    const meta = COVER_BANNER_THEMES.find((t) => t.id === p.baseId) ?? COVER_BANNER_THEMES[0];
+    setBgHexDraft(p.customBgHex ? `#${p.customBgHex}` : meta.bgMid);
+    setStrokeHexDraft(p.customStrokeHex ? `#${p.customStrokeHex}` : meta.stroke);
+  }, [isOpen, currentThemeId]);
 
   if (!isOpen) return null;
 
-  const activeId = sanitizeCoverBannerThemeId(currentThemeId);
+  const activeEncoded = encodeCoverBannerConfig(parsed);
+
+  const updateCustomConfig = (patch: Partial<ParsedCoverBannerConfig>) => {
+    const next: ParsedCoverBannerConfig = { ...parsed, ...patch };
+    onSelectTheme(encodeCoverBannerConfig(next));
+  };
 
   const handleCycleRandomCover = () => {
     sound.unlockAudio();
     sound.playUnlock();
-    const candidates = COVER_BANNER_THEMES.filter((t) => t.id !== activeId);
+    const candidates = COVER_BANNER_THEMES.filter((t) => t.id !== parsed.baseId);
     const picked = candidates[Math.floor(Math.random() * candidates.length)] ?? COVER_BANNER_THEMES[0];
+    setBgHexDraft(picked.bgMid);
+    setStrokeHexDraft(picked.stroke);
     onSelectTheme(picked.id);
   };
 
@@ -441,7 +545,7 @@ export const CoverBannerPickerModal: React.FC<CoverBannerPickerModalProps> = ({
           <div className="flex items-center gap-2 min-w-0">
             <ImageIcon className="w-4.5 h-4.5 text-amber-300 shrink-0" />
             <div className="min-w-0">
-              <h2 className="text-sm font-black truncate">🖼️ കവർ ബാനർ തിരഞ്ഞെടുക്കാം</h2>
+              <h2 className="text-sm font-black truncate">കവർ ബാനർ തിരഞ്ഞെടുക്കാം</h2>
               <p className="text-[10px] font-bold text-emerald-200 truncate">
                 10 ജ്യാമിതീയ &amp; പൈതൃക പാറ്റേണുകൾ
               </p>
@@ -471,13 +575,13 @@ export const CoverBannerPickerModal: React.FC<CoverBannerPickerModalProps> = ({
           </div>
         </div>
 
-        {/* Live Large Preview */}
-        <div className="p-3.5 bg-slate-50 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800 shrink-0">
+        {/* Live Large Preview + Customize Toggle */}
+        <div className="p-3.5 bg-slate-50 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800 space-y-2.5 shrink-0">
           <div className="rounded-2xl overflow-hidden border-2 border-emerald-400 shadow-sm">
-            <ProceduralCoverBanner themeId={activeId} className="h-24 sm:h-28">
+            <ProceduralCoverBanner themeId={activeEncoded} className="h-24 sm:h-28">
               <div className="absolute bottom-2.5 left-3 right-3 flex items-center justify-between gap-2">
                 <span className="text-xs font-black text-white drop-shadow-xs">
-                  {COVER_BANNER_THEMES.find((t) => t.id === activeId)?.labelMl}
+                  {activeBaseMeta.labelMl}
                 </span>
                 <span className="px-2 py-0.5 rounded-lg bg-amber-400 text-slate-950 text-[10px] font-black">
                   നിലവിലെ കവർ
@@ -485,12 +589,160 @@ export const CoverBannerPickerModal: React.FC<CoverBannerPickerModalProps> = ({
               </div>
             </ProceduralCoverBanner>
           </div>
+
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                sound.playClick();
+                setCustomizeOpen((v) => !v);
+              }}
+              className="min-h-[34px] px-3 rounded-xl bg-white dark:bg-slate-800 hover:bg-emerald-50 border border-slate-200 dark:border-slate-700 text-xs font-black text-emerald-900 dark:text-emerald-200 inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
+              <span>{customizeOpen ? 'ക്രമീകരണം മറയ്ക്കാം' : 'നിറം · രേഖ കനം · സ്ഥാനം'}</span>
+            </button>
+
+            {activeEncoded.startsWith('custom:') && (
+              <button
+                type="button"
+                onClick={() => {
+                  sound.playClick();
+                  setBgHexDraft(activeBaseMeta.bgMid);
+                  setStrokeHexDraft(activeBaseMeta.stroke);
+                  onSelectTheme(parsed.baseId);
+                }}
+                className="text-[11px] font-black text-emerald-700 dark:text-emerald-300 hover:underline inline-flex items-center gap-1 cursor-pointer"
+              >
+                <RotateCcw className="w-3 h-3 shrink-0" />
+                <span>യഥാർത്ഥ രൂപം</span>
+              </button>
+            )}
+          </div>
+
+          {customizeOpen && (
+            <div className="rounded-2xl border border-emerald-200 dark:border-emerald-800 bg-white dark:bg-slate-900 p-3 space-y-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="space-y-1">
+                  <label className="block text-[10px] font-bold text-slate-600 dark:text-slate-300">
+                    പശ്ചാത്തല നിറം (Color / Hex)
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="color"
+                      aria-label="കവർ പശ്ചാത്തല നിറം"
+                      value={/^#[0-9a-fA-F]{6}$/.test(bgHexDraft) ? bgHexDraft : activeBaseMeta.bgMid}
+                      onChange={(e) => {
+                        const v = e.target.value.toLowerCase();
+                        setBgHexDraft(v);
+                        updateCustomConfig({ customBgHex: cleanCoverHex6(v) });
+                      }}
+                      className="w-8 h-8 rounded-lg border border-slate-300 dark:border-slate-600 bg-transparent cursor-pointer shrink-0"
+                    />
+                    <input
+                      type="text"
+                      maxLength={7}
+                      value={bgHexDraft}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        setBgHexDraft(v);
+                        const cleaned = cleanCoverHex6(v);
+                        if (cleaned) updateCustomConfig({ customBgHex: cleaned });
+                      }}
+                      placeholder="#065f46"
+                      className="flex-1 min-w-0 min-h-[34px] px-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-800 text-xs font-mono font-bold text-slate-900 dark:text-slate-100"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="block text-[10px] font-bold text-slate-600 dark:text-slate-300">
+                    രേഖാ നിറം (Stroke Hex)
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="color"
+                      aria-label="കവർ രേഖാ നിറം"
+                      value={/^#[0-9a-fA-F]{6}$/.test(strokeHexDraft) ? strokeHexDraft : activeBaseMeta.stroke}
+                      onChange={(e) => {
+                        const v = e.target.value.toLowerCase();
+                        setStrokeHexDraft(v);
+                        updateCustomConfig({ customStrokeHex: cleanCoverHex6(v) });
+                      }}
+                      className="w-8 h-8 rounded-lg border border-slate-300 dark:border-slate-600 bg-transparent cursor-pointer shrink-0"
+                    />
+                    <input
+                      type="text"
+                      maxLength={7}
+                      value={strokeHexDraft}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        setStrokeHexDraft(v);
+                        const cleaned = cleanCoverHex6(v);
+                        if (cleaned) updateCustomConfig({ customStrokeHex: cleaned });
+                      }}
+                      placeholder="#fbbf24"
+                      className="flex-1 min-w-0 min-h-[34px] px-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-800 text-xs font-mono font-bold text-slate-900 dark:text-slate-100"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div className="space-y-0.5">
+                  <div className="flex justify-between text-[10px] font-bold text-slate-600 dark:text-slate-300 tabular-nums">
+                    <span>രേഖാ കനം</span>
+                    <span>{(parsed.strokeWidth10 / 10).toFixed(1)}</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={10}
+                    max={36}
+                    step={1}
+                    value={parsed.strokeWidth10}
+                    onChange={(e) => updateCustomConfig({ strokeWidth10: Number(e.target.value) })}
+                    className="w-full accent-emerald-700 cursor-pointer"
+                  />
+                </div>
+                <div className="space-y-0.5">
+                  <div className="flex justify-between text-[10px] font-bold text-slate-600 dark:text-slate-300 tabular-nums">
+                    <span>സ്ഥാനം (X)</span>
+                    <span>{parsed.offsetX}</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={-60}
+                    max={60}
+                    step={2}
+                    value={parsed.offsetX}
+                    onChange={(e) => updateCustomConfig({ offsetX: Number(e.target.value) })}
+                    className="w-full accent-emerald-700 cursor-pointer"
+                  />
+                </div>
+                <div className="space-y-0.5">
+                  <div className="flex justify-between text-[10px] font-bold text-slate-600 dark:text-slate-300 tabular-nums">
+                    <span>സ്ഥാനം (Y)</span>
+                    <span>{parsed.offsetY}</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={-30}
+                    max={30}
+                    step={2}
+                    value={parsed.offsetY}
+                    onChange={(e) => updateCustomConfig({ offsetY: Number(e.target.value) })}
+                    className="w-full accent-emerald-700 cursor-pointer"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* 10-Theme Grid */}
         <div className="flex-1 overflow-y-auto overscroll-contain p-3.5 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           {COVER_BANNER_THEMES.map((theme) => {
-            const selected = theme.id === activeId;
+            const selected = theme.id === parsed.baseId;
             return (
               <button
                 key={theme.id}
@@ -498,6 +750,8 @@ export const CoverBannerPickerModal: React.FC<CoverBannerPickerModalProps> = ({
                 onClick={() => {
                   sound.unlockAudio();
                   sound.playPop();
+                  setBgHexDraft(theme.bgMid);
+                  setStrokeHexDraft(theme.stroke);
                   onSelectTheme(theme.id);
                 }}
                 aria-pressed={selected}

@@ -1,5 +1,6 @@
 import React, { useId, useState } from 'react';
-import { Dices, Palette, Check, ChevronDown, ChevronUp, Sparkles } from 'lucide-react';
+import { Dices, Palette, Check, ChevronDown, ChevronUp, RotateCcw, SlidersHorizontal, Sparkles } from 'lucide-react';
+import { darkenHex } from '../utils/postCardThemes';
 import { sound } from '../utils/sound';
 
 // ==================== 6 ART STYLES ====================
@@ -106,16 +107,50 @@ export interface StudioAvatarConfig {
   border: AvatarBorderId;
   symbolIdx: number;
   paletteIdx: number;
+  /** Optional 6-char hex without '#' overriding background primary color */
+  customBgHex?: string;
+  /** Optional 6-char hex without '#' overriding border/stroke color */
+  customStrokeHex?: string;
+  /** Stroke thickness x10 (10..40 => 1.0..4.0); undefined/0 uses art-style default */
+  strokeWidthLevel?: number;
+  /** Horizontal symbol offset (-10..+10) */
+  symbolOffsetX?: number;
+  /** Vertical symbol offset (-10..+10) */
+  symbolOffsetY?: number;
+}
+
+function cleanHex6(raw?: string): string {
+  if (!raw) return '';
+  const stripped = raw.trim().replace(/^#/, '');
+  return /^[0-9a-fA-F]{6}$/.test(stripped) ? stripped.toLowerCase() : '';
+}
+
+function clampInt(val: number | undefined, min: number, max: number, fallback: number): number {
+  if (typeof val !== 'number' || !Number.isFinite(val)) return fallback;
+  return Math.max(min, Math.min(max, Math.round(val)));
 }
 
 export function isStudioAvatarId(id?: string | null): id is `studio:${string}` {
-  return typeof id === 'string' && /^studio:[a-z0-9_]+:[a-z0-9_]+:\d+:\d+$/i.test(id);
+  if (typeof id !== 'string') return false;
+  return (
+    /^studio:[a-z0-9_]+:[a-z0-9_]+:\d+:\d+$/i.test(id) ||
+    /^studio:[a-z0-9_]+:[a-z0-9_]+:\d+:\d+:[0-9a-f]{0,6}:[0-9a-f]{0,6}:\d{1,2}:-?\d{1,2}:-?\d{1,2}$/i.test(id)
+  );
 }
 
 export function encodeStudioAvatarId(cfg: StudioAvatarConfig): `studio:${string}` {
   const sIdx = ((Math.floor(cfg.symbolIdx) % PEACEFUL_AVATAR_SYMBOLS.length) + PEACEFUL_AVATAR_SYMBOLS.length) % PEACEFUL_AVATAR_SYMBOLS.length;
   const pIdx = ((Math.floor(cfg.paletteIdx) % STUDIO_PALETTES.length) + STUDIO_PALETTES.length) % STUDIO_PALETTES.length;
-  return `studio:${cfg.style}:${cfg.border}:${sIdx}:${pIdx}`;
+  const bgHex = cleanHex6(cfg.customBgHex);
+  const stHex = cleanHex6(cfg.customStrokeHex);
+  const sw = clampInt(cfg.strokeWidthLevel, 10, 40, 22);
+  const ox = clampInt(cfg.symbolOffsetX, -10, 10, 0);
+  const oy = clampInt(cfg.symbolOffsetY, -10, 10, 0);
+  const hasCustom = Boolean(bgHex || stHex || sw !== 22 || ox !== 0 || oy !== 0);
+  if (!hasCustom) {
+    return `studio:${cfg.style}:${cfg.border}:${sIdx}:${pIdx}`;
+  }
+  return `studio:${cfg.style}:${cfg.border}:${sIdx}:${pIdx}:${bgHex}:${stHex}:${sw}:${ox}:${oy}`;
 }
 
 export function parseStudioAvatarId(id: string): StudioAvatarConfig {
@@ -136,7 +171,22 @@ export function parseStudioAvatarId(id: string): StudioAvatarConfig {
   const paletteIdx = Number.isFinite(rawPal)
     ? ((Math.floor(rawPal) % STUDIO_PALETTES.length) + STUDIO_PALETTES.length) % STUDIO_PALETTES.length
     : 0;
-  return { style, border, symbolIdx, paletteIdx };
+  const customBgHex = parts.length >= 10 ? cleanHex6(parts[5]) : '';
+  const customStrokeHex = parts.length >= 10 ? cleanHex6(parts[6]) : '';
+  const strokeWidthLevel = parts.length >= 10 ? clampInt(Number(parts[7]), 10, 40, 22) : 22;
+  const symbolOffsetX = parts.length >= 10 ? clampInt(Number(parts[8]), -10, 10, 0) : 0;
+  const symbolOffsetY = parts.length >= 10 ? clampInt(Number(parts[9]), -10, 10, 0) : 0;
+  return {
+    style,
+    border,
+    symbolIdx,
+    paletteIdx,
+    ...(customBgHex ? { customBgHex } : {}),
+    ...(customStrokeHex ? { customStrokeHex } : {}),
+    strokeWidthLevel,
+    symbolOffsetX,
+    symbolOffsetY,
+  };
 }
 
 export function generateRandomStudioAvatarId(excludeId?: string): `studio:${string}` {
@@ -196,11 +246,25 @@ export const StudioAvatarSvg: React.FC<{
 }> = ({ avatarId, className = 'w-full h-full' }) => {
   const reactUid = useId().replace(/:/g, '');
   const cfg = parseStudioAvatarId(avatarId);
-  const pal = STUDIO_PALETTES[cfg.paletteIdx] ?? STUDIO_PALETTES[0];
+  const basePal = STUDIO_PALETTES[cfg.paletteIdx] ?? STUDIO_PALETTES[0];
+  const customBg = cleanHex6(cfg.customBgHex);
+  const customStroke = cleanHex6(cfg.customStrokeHex);
+  const pal = {
+    ...basePal,
+    bgA: customBg ? `#${customBg}` : basePal.bgA,
+    bgB: customBg ? darkenHex(`#${customBg}`, 0.45) : basePal.bgB,
+    stroke: customStroke ? `#${customStroke}` : basePal.stroke,
+  };
   const symbol = PEACEFUL_AVATAR_SYMBOLS[cfg.symbolIdx] ?? '🌙';
   const uid = `st-${reactUid}`;
 
-  const strokeWidth = cfg.style === 'minimal' ? 1.8 : cfg.style === 'metallic' ? 2.6 : 2.2;
+  const defaultSw = cfg.style === 'minimal' ? 1.8 : cfg.style === 'metallic' ? 2.6 : 2.2;
+  const strokeWidth =
+    typeof cfg.strokeWidthLevel === 'number' && cfg.strokeWidthLevel !== 22
+      ? cfg.strokeWidthLevel / 10
+      : defaultSw;
+  const symX = 32 + clampInt(cfg.symbolOffsetX, -10, 10, 0);
+  const symY = 34.5 + clampInt(cfg.symbolOffsetY, -10, 10, 0);
 
   const renderBorderShape = () => {
     switch (cfg.border) {
@@ -245,11 +309,11 @@ export const StudioAvatarSvg: React.FC<{
         );
       case 'lotus':
         return (
-          <g fill="none" stroke={pal.stroke} strokeWidth="1.5">
+          <g fill="none" stroke={pal.stroke} strokeWidth={Math.max(1, strokeWidth * 0.7)}>
             {[0, 45, 90, 135].map((deg) => (
               <ellipse key={deg} cx="32" cy="32" rx="24" ry="11.5" transform={`rotate(${deg} 32 32)`} opacity="0.78" />
             ))}
-            <circle cx="32" cy="32" r="21" stroke={pal.accent} strokeWidth="1.2" />
+            <circle cx="32" cy="32" r="21" stroke={pal.accent} strokeWidth={Math.max(0.9, strokeWidth * 0.55)} />
           </g>
         );
       case 'crown':
@@ -338,10 +402,10 @@ export const StudioAvatarSvg: React.FC<{
       {/* Peaceful Geometric Border */}
       {renderBorderShape()}
 
-      {/* Center Curated Peaceful Symbol */}
+      {/* Center Curated Peaceful Symbol (with Custom X/Y Position Support) */}
       <text
-        x="32"
-        y="34.5"
+        x={symX}
+        y={symY}
         textAnchor="middle"
         dominantBaseline="central"
         fontSize="24"
@@ -369,7 +433,13 @@ export const ProceduralAvatarStudio: React.FC<ProceduralAvatarStudioProps> = ({
 
   const [cfg, setCfg] = useState<StudioAvatarConfig>(initialCfg);
   const [customizeOpen, setCustomizeOpen] = useState(true);
-  const [studioTab, setStudioTab] = useState<'style' | 'border' | 'palette' | 'symbol'>('style');
+  const [studioTab, setStudioTab] = useState<'style' | 'border' | 'palette' | 'symbol' | 'adjust'>('style');
+  const [bgHexDraft, setBgHexDraft] = useState<string>(
+    initialCfg.customBgHex ? `#${initialCfg.customBgHex}` : STUDIO_PALETTES[initialCfg.paletteIdx]?.bgA || '#065f46'
+  );
+  const [strokeHexDraft, setStrokeHexDraft] = useState<string>(
+    initialCfg.customStrokeHex ? `#${initialCfg.customStrokeHex}` : STUDIO_PALETTES[initialCfg.paletteIdx]?.stroke || '#fbbf24'
+  );
 
   const previewId = encodeStudioAvatarId(cfg);
 
@@ -439,13 +509,14 @@ export const ProceduralAvatarStudio: React.FC<ProceduralAvatarStudioProps> = ({
       {/* Crisp 1-Thumb Category Tabs for Mobile Customization */}
       {customizeOpen && (
         <div className="pt-3 border-t border-emerald-200/80 dark:border-emerald-800 space-y-3">
-          <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
+          <div className="grid grid-cols-5 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
             {(
               [
                 { id: 'style' as const, label: 'കലാശൈലി' },
                 { id: 'border' as const, label: 'ഫ്രെയിം' },
                 { id: 'palette' as const, label: 'നിറം' },
                 { id: 'symbol' as const, label: 'ചിഹ്നം' },
+                { id: 'adjust' as const, label: 'ക്രമം' },
               ] as const
             ).map((t) => (
               <button
@@ -455,7 +526,7 @@ export const ProceduralAvatarStudio: React.FC<ProceduralAvatarStudioProps> = ({
                   sound.playClick();
                   setStudioTab(t.id);
                 }}
-                className={`min-h-[34px] px-2 rounded-lg text-[11px] font-black cursor-pointer transition-colors ${
+                className={`min-h-[34px] px-1.5 rounded-lg text-[10.5px] sm:text-[11px] font-black cursor-pointer transition-colors truncate ${
                   studioTab === t.id
                     ? 'bg-emerald-700 text-white shadow-2xs'
                     : 'text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-700'
@@ -518,25 +589,133 @@ export const ProceduralAvatarStudio: React.FC<ProceduralAvatarStudioProps> = ({
           )}
 
           {studioTab === 'palette' && (
-            <div className="flex flex-wrap justify-center sm:justify-start gap-2.5 py-1">
-              {STUDIO_PALETTES.map((p, idx) => {
-                const active = cfg.paletteIdx === idx;
-                return (
-                  <button
-                    key={idx}
-                    type="button"
-                    aria-label={`നിറം ${idx + 1}`}
-                    onClick={() => {
-                      sound.playClick();
-                      applyConfig({ ...cfg, paletteIdx: idx });
-                    }}
-                    className={`w-9 h-9 rounded-full border-2 cursor-pointer transition-transform ${
-                      active ? 'scale-110 ring-2 ring-amber-400 border-white' : 'border-slate-300'
-                    }`}
-                    style={{ background: `linear-gradient(135deg, ${p.bgA}, ${p.bgB})` }}
-                  />
-                );
-              })}
+            <div className="space-y-3">
+              <div className="flex flex-wrap justify-center sm:justify-start gap-2.5 py-1">
+                {STUDIO_PALETTES.map((p, idx) => {
+                  const active = cfg.paletteIdx === idx && !cfg.customBgHex && !cfg.customStrokeHex;
+                  return (
+                    <button
+                      key={idx}
+                      type="button"
+                      aria-label={`നിറം ${idx + 1}`}
+                      onClick={() => {
+                        sound.playClick();
+                        setBgHexDraft(p.bgA);
+                        setStrokeHexDraft(p.stroke);
+                        applyConfig({
+                          ...cfg,
+                          paletteIdx: idx,
+                          customBgHex: undefined,
+                          customStrokeHex: undefined,
+                        });
+                      }}
+                      className={`w-9 h-9 rounded-full border-2 cursor-pointer transition-transform ${
+                        active ? 'scale-110 ring-2 ring-amber-400 border-white' : 'border-slate-300'
+                      }`}
+                      style={{ background: `linear-gradient(135deg, ${p.bgA}, ${p.bgB})` }}
+                    />
+                  );
+                })}
+              </div>
+
+              {/* Color Wheel + Hex Code Inputs for Background & Stroke */}
+              <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 p-3 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[11px] font-black text-slate-800 dark:text-slate-100">
+                    ഇഷ്ട നിറം (Color Wheel / Hex)
+                  </p>
+                  {(cfg.customBgHex || cfg.customStrokeHex) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sound.playClick();
+                        const base = STUDIO_PALETTES[cfg.paletteIdx] ?? STUDIO_PALETTES[0];
+                        setBgHexDraft(base.bgA);
+                        setStrokeHexDraft(base.stroke);
+                        applyConfig({ ...cfg, customBgHex: undefined, customStrokeHex: undefined });
+                      }}
+                      className="text-[10.5px] font-black text-emerald-700 dark:text-emerald-300 hover:underline inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <RotateCcw className="w-3 h-3 shrink-0" />
+                      <span>റീസെറ്റ്</span>
+                    </button>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div className="space-y-1">
+                    <label className="block text-[10px] font-bold text-slate-600 dark:text-slate-300">
+                      പശ്ചാത്തല നിറം
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="color"
+                        aria-label="പശ്ചാത്തല നിറം തിരഞ്ഞെടുക്കാം"
+                        value={
+                          /^#[0-9a-fA-F]{6}$/.test(bgHexDraft)
+                            ? bgHexDraft
+                            : STUDIO_PALETTES[cfg.paletteIdx]?.bgA || '#065f46'
+                        }
+                        onChange={(e) => {
+                          const v = e.target.value.toLowerCase();
+                          setBgHexDraft(v);
+                          applyConfig({ ...cfg, customBgHex: cleanHex6(v) });
+                        }}
+                        className="w-9 h-9 rounded-lg border border-slate-300 dark:border-slate-600 bg-transparent cursor-pointer shrink-0"
+                      />
+                      <input
+                        type="text"
+                        maxLength={7}
+                        value={bgHexDraft}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          setBgHexDraft(v);
+                          const cleaned = cleanHex6(v);
+                          if (cleaned) applyConfig({ ...cfg, customBgHex: cleaned });
+                        }}
+                        placeholder="#065f46"
+                        className="flex-1 min-w-0 min-h-[36px] px-2.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 text-xs font-mono font-bold text-slate-900 dark:text-slate-100"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="block text-[10px] font-bold text-slate-600 dark:text-slate-300">
+                      ഫ്രെയിം / രേഖാ നിറം
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="color"
+                        aria-label="ഫ്രെയിം നിറം തിരഞ്ഞെടുക്കാം"
+                        value={
+                          /^#[0-9a-fA-F]{6}$/.test(strokeHexDraft)
+                            ? strokeHexDraft
+                            : STUDIO_PALETTES[cfg.paletteIdx]?.stroke || '#fbbf24'
+                        }
+                        onChange={(e) => {
+                          const v = e.target.value.toLowerCase();
+                          setStrokeHexDraft(v);
+                          applyConfig({ ...cfg, customStrokeHex: cleanHex6(v) });
+                        }}
+                        className="w-9 h-9 rounded-lg border border-slate-300 dark:border-slate-600 bg-transparent cursor-pointer shrink-0"
+                      />
+                      <input
+                        type="text"
+                        maxLength={7}
+                        value={strokeHexDraft}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          setStrokeHexDraft(v);
+                          const cleaned = cleanHex6(v);
+                          if (cleaned) applyConfig({ ...cfg, customStrokeHex: cleaned });
+                        }}
+                        placeholder="#fbbf24"
+                        className="flex-1 min-w-0 min-h-[36px] px-2.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 text-xs font-mono font-bold text-slate-900 dark:text-slate-100"
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
             </div>
           )}
 
@@ -562,6 +741,89 @@ export const ProceduralAvatarStudio: React.FC<ProceduralAvatarStudioProps> = ({
                   </button>
                 );
               })}
+            </div>
+          )}
+
+          {studioTab === 'adjust' && (
+            <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 p-3 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[11px] font-black text-slate-800 dark:text-slate-100 inline-flex items-center gap-1.5">
+                  <SlidersHorizontal className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400 shrink-0" />
+                  <span>രേഖാ കനവും ചിഹ്ന സ്ഥാനവും</span>
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playClick();
+                    applyConfig({
+                      ...cfg,
+                      strokeWidthLevel: 22,
+                      symbolOffsetX: 0,
+                      symbolOffsetY: 0,
+                    });
+                  }}
+                  className="text-[10.5px] font-black text-emerald-700 dark:text-emerald-300 hover:underline inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <RotateCcw className="w-3 h-3 shrink-0" />
+                  <span>മധ്യത്തിൽ ആക്കാം</span>
+                </button>
+              </div>
+
+              <div className="space-y-1">
+                <div className="flex items-center justify-between text-[11px] font-bold text-slate-700 dark:text-slate-200 tabular-nums">
+                  <span>ഫ്രെയിം രേഖാ കനം (Stroke)</span>
+                  <span>{((cfg.strokeWidthLevel ?? 22) / 10).toFixed(1)} px</span>
+                </div>
+                <input
+                  type="range"
+                  min={10}
+                  max={40}
+                  step={1}
+                  value={cfg.strokeWidthLevel ?? 22}
+                  onChange={(e) =>
+                    applyConfig({ ...cfg, strokeWidthLevel: Number(e.target.value) })
+                  }
+                  className="w-full accent-emerald-700 cursor-pointer"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-[11px] font-bold text-slate-700 dark:text-slate-200 tabular-nums">
+                    <span>ചിഹ്ന സ്ഥാനം (ഇടത് ↔ വലത്)</span>
+                    <span>{cfg.symbolOffsetX ?? 0}</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={-10}
+                    max={10}
+                    step={1}
+                    value={cfg.symbolOffsetX ?? 0}
+                    onChange={(e) =>
+                      applyConfig({ ...cfg, symbolOffsetX: Number(e.target.value) })
+                    }
+                    className="w-full accent-emerald-700 cursor-pointer"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-[11px] font-bold text-slate-700 dark:text-slate-200 tabular-nums">
+                    <span>ചിഹ്ന സ്ഥാനം (മുകളിൽ ↕ താഴെ)</span>
+                    <span>{cfg.symbolOffsetY ?? 0}</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={-10}
+                    max={10}
+                    step={1}
+                    value={cfg.symbolOffsetY ?? 0}
+                    onChange={(e) =>
+                      applyConfig({ ...cfg, symbolOffsetY: Number(e.target.value) })
+                    }
+                    className="w-full accent-emerald-700 cursor-pointer"
+                  />
+                </div>
+              </div>
             </div>
           )}
         </div>

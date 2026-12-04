@@ -18,6 +18,7 @@ import {
 } from './communityPeersEngine';
 import { clampToPostLaunchTimestamp } from './malayalamDate';
 import { proceduralAvatarIdFromString, type AvatarEmblemId } from './profileAvatar';
+import { type PostCardThemeId } from '../types/appContracts';
 import { type RankTierNumber } from './rankSystem';
 import { containsAbusiveLanguage, sanitizeFinalPlayerText } from './sanitize';
 
@@ -249,6 +250,9 @@ export interface IlmWallPost {
   /** Optional metadata for gift celebration posts */
   giftSenderName?: string;
   giftAmountLabel?: string;
+  /** Optional user-selected category visual theme & custom accent hex */
+  cardThemeId?: PostCardThemeId;
+  customBgHex?: string;
   /** Marks posts created directly by the local player (pinned above infinite stream) */
   isUserPost?: boolean;
 }
@@ -672,7 +676,7 @@ export function generatePostReactors(
   const entries: PostReactorEntry[] = [];
   const h = hashStr(post.id);
   const myPrimary = post.myReactions[0] || null;
-  const now = Date.now();
+  const now = clampToPostLaunchTimestamp(Date.now());
   const safePostCreated = clampToPostLaunchTimestamp(post.createdAt, now);
   const ageSpanMs = Math.max(60_000, now - safePostCreated);
 
@@ -763,7 +767,11 @@ export function generateAgeConsistentComments(
           ? `എനിക്ക് തോന്നുന്നത് "${post.quizOptions[0]}" ആണ് ശരിയായ ഉത്തരം — പാഠം ഒന്നുകൂടി വായിച്ചു നോക്കാം!`
           : WALL_PRESET_DUA_REPLIES[(h + i * 3) % WALL_PRESET_DUA_REPLIES.length];
       const frac = (i + 1) / (generatedTotal + 1);
-      const createdAt = Math.min(Date.now() - 15_000, Math.round(post.createdAt + ageMs * frac));
+      const nowSafe = clampToPostLaunchTimestamp(Date.now());
+      const createdAt = clampToPostLaunchTimestamp(
+        Math.min(nowSafe - 15_000, Math.round(post.createdAt + ageMs * frac)),
+        nowSafe
+      );
       items.push({
         id: `c_${post.id}_${i}`,
         authorUserId: peer.userId,
@@ -833,6 +841,8 @@ export function publishPlayerWallPost(input: {
   resharedHeadlineMl?: string;
   giftSenderName?: string;
   giftAmountLabel?: string;
+  cardThemeId?: PostCardThemeId;
+  customBgHex?: string;
 }): IlmWallPost[] {
   const prev = loadUserWallPosts();
   const now = clampToPostLaunchTimestamp(Date.now());
@@ -859,6 +869,8 @@ export function publishPlayerWallPost(input: {
     resharedHeadlineMl: input.resharedHeadlineMl,
     giftSenderName: input.giftSenderName,
     giftAmountLabel: input.giftAmountLabel,
+    ...(input.cardThemeId ? { cardThemeId: input.cardThemeId } : {}),
+    ...(input.customBgHex ? { customBgHex: input.customBgHex } : {}),
     isUserPost: true,
   };
   const next = [post, ...prev].slice(0, 30);
@@ -1065,7 +1077,7 @@ export function addWallPresetReply(
     authorRegion,
     authorAvatarId,
     text: replyText,
-    createdAt: Date.now(),
+    createdAt: clampToPostLaunchTimestamp(Date.now()),
   };
   const existing = overlay.userReplies[postId] || [];
   overlay.userReplies[postId] = [newReply, ...existing].slice(0, 40);
@@ -1154,7 +1166,7 @@ export function reportPeerProfile(peerUserId: string, reason: string): ProfileRe
   const rec: ProfileReportRecord = {
     peerUserId,
     reason: reason.trim().slice(0, 120) || 'അനുചിതമായ പെരുമാറ്റം',
-    reportedAt: Date.now(),
+    reportedAt: clampToPostLaunchTimestamp(Date.now()),
   };
   map[peerUserId] = rec;
   try {
@@ -1170,7 +1182,7 @@ export function reportPeerProfile(peerUserId: string, reason: string): ProfileRe
 /** Prunes messages older than 24 hours automatically */
 export function pruneExpiredQuickMessages(
   list: CuratedQuickMessageItem[],
-  now = Date.now()
+  now = clampToPostLaunchTimestamp(Date.now())
 ): { items: CuratedQuickMessageItem[]; prunedCount: number } {
   const active: CuratedQuickMessageItem[] = [];
   let prunedCount = 0;
@@ -1188,7 +1200,10 @@ export function pruneExpiredQuickMessages(
   return { items: active.slice(-80), prunedCount };
 }
 
-export function formatAutoExpireRemainingMl(expiresAt: number, now = Date.now()): string {
+export function formatAutoExpireRemainingMl(
+  expiresAt: number,
+  now = clampToPostLaunchTimestamp(Date.now())
+): string {
   const remMs = Math.max(0, expiresAt - now);
   if (remMs < 60_000) return 'ഉടൻ മായും';
   const remMins = Math.floor(remMs / 60_000);
@@ -1253,7 +1268,7 @@ export function sendCuratedQuickMessage(
 }
 
 export function pollCuratedQuickMessageReplies(): CuratedQuickMessageItem[] {
-  const now = Date.now();
+  const now = clampToPostLaunchTimestamp(Date.now());
   const { items: list, prunedCount } = pruneExpiredQuickMessages(loadCuratedQuickMessages(), now);
   let changed = prunedCount > 0;
   const next = list.map((m) => {

@@ -259,7 +259,11 @@ export const EngagementBreakdownModal: React.FC<EngagementBreakdownModalProps> =
                         {entry.displayName}
                       </p>
                       <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 truncate">
-                        <span>{entry.rankTitleMl}</span>
+                        <span>
+                          {entry.rankTitleMl.startsWith('⭐')
+                            ? entry.rankTitleMl
+                            : `⭐ ${entry.rankTitleMl}`}
+                        </span>
                         <span aria-hidden="true"> · </span>
                         <span>{formatSingleFeedTimestamp(entry.reactedAt)}</span>
                       </p>

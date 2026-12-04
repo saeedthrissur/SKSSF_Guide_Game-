@@ -730,7 +730,7 @@ export const KnowledgeMarketModal: React.FC<KnowledgeMarketModalProps> = ({
                       className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:bg-slate-200 disabled:text-slate-500 text-slate-950 text-xs font-black cursor-pointer disabled:cursor-not-allowed transition-colors"
                     >
                       {unlockedCoverBanners.includes(selectedPearlCoverId)
-                        ? '🖼️ പ്രൊഫൈലിൽ ഇപ്പോൾ സജ്ജമാക്കാം'
+                        ? '🖼️ Profile-ൽ ഇപ്പോൾ സജ്ജമാക്കാം'
                         : knowledgePearls >= pearlCost
                         ? `🧩 ${pearlCost} മുത്തുകൾ → കവർ തുറന്ന് സജ്ജമാക്കാം`
                         : `${pearlCost - knowledgePearls} മുത്തുകൾ കൂടി ആവശ്യമാണ്`}

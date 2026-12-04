@@ -6,6 +6,7 @@ import {
   type RegionTier,
 } from '../utils/communityPeersEngine';
 import { extractDistrictOnlyMl } from '../utils/keralaGeoEngine';
+import { clampToPostLaunchTimestamp } from '../utils/malayalamDate';
 import { ProfileAvatarBadge, type AvatarEmblemId } from '../utils/profileAvatar';
 import {
   computePlayerRank,
@@ -222,7 +223,7 @@ export const Leaderboard4TierView: React.FC<Leaderboard4TierViewProps> = ({
             wrongAnswers: 2,
             accuracyPct: 91,
             badgesCount: Math.max(1, Math.floor(neighborLessons / 6)),
-            joinedAt: Date.now() - 86_400_000 * 3,
+            joinedAt: clampToPostLaunchTimestamp(Date.now() - 86_400_000 * 3),
             joinedDateMl: 'അടുത്തിടെ ചേർന്നു',
             timelinePosts: [],
             lastActiveText: 'ഇന്ന് സജീവം',
@@ -280,18 +281,36 @@ export const Leaderboard4TierView: React.FC<Leaderboard4TierViewProps> = ({
       }
     }
 
-    const topThreeRows: CenteredStandingRow[] = peerPool.slice(0, 3).map((p, idx) => ({
-      rank: idx + 1,
-      userId: p.userId,
-      displayName: p.displayName,
-      regionLabel: activeTier === 'district' ? `${canonicalDistrict}, കേരളം` : p.regionLabel,
-      avatarEmblemId: p.avatarEmblemId,
-      xp: Math.max(p.xp, maxRefScore - idx * 65),
-      completedLessons: Math.max(p.completedLessons, activeTier === 'district' ? 42 - idx * 3 : 62),
-      rankTier: p.rankTier,
-      rankTitleMl: p.rankTitleMl,
-      peer: p,
-    }));
+    const topThreeRows: CenteredStandingRow[] = peerPool.slice(0, 3).map((p, idx) => {
+      const displayXp = Math.max(p.xp, maxRefScore - idx * 65);
+      const displayLessons = Math.max(
+        p.completedLessons,
+        activeTier === 'district' ? 42 - idx * 3 : 62
+      );
+      const displayRegion =
+        activeTier === 'district' ? `${canonicalDistrict}, കേരളം` : p.regionLabel;
+      const topRankInfo = computePlayerRank(displayXp, displayLessons);
+      const enrichedTopPeer: CommunityPeerProfile = {
+        ...p,
+        xp: displayXp,
+        completedLessons: displayLessons,
+        regionLabel: displayRegion,
+        rankTier: topRankInfo.current.tier,
+        rankTitleMl: topRankInfo.current.titleMl,
+      };
+      return {
+        rank: idx + 1,
+        userId: enrichedTopPeer.userId,
+        displayName: enrichedTopPeer.displayName,
+        regionLabel: enrichedTopPeer.regionLabel,
+        avatarEmblemId: enrichedTopPeer.avatarEmblemId,
+        xp: enrichedTopPeer.xp,
+        completedLessons: enrichedTopPeer.completedLessons,
+        rankTier: enrichedTopPeer.rankTier,
+        rankTitleMl: enrichedTopPeer.rankTitleMl,
+        peer: enrichedTopPeer,
+      };
+    });
 
     const xpToNextAbove =
       aboveRows.length > 0 ? Math.max(5, aboveRows[aboveRows.length - 1].xp - xp + 1) : 0;
@@ -319,7 +338,7 @@ export const Leaderboard4TierView: React.FC<Leaderboard4TierViewProps> = ({
 
   return (
     <div className="space-y-3.5">
-      {/* 1. Learner Stage Bracket Strip: ന്യൂകമേഴ്സ് -> ബിഗിനേഴ്സ് -> പ്ലെയേഴ്സ് */}
+      {/* 1. Learner Stage Bracket Strip: Newcomers -> Beginners -> Players */}
       <div className="rounded-2xl border border-emerald-200 dark:border-emerald-800 bg-white dark:bg-slate-900 p-3 space-y-2 shadow-2xs">
         <div className="flex items-center justify-between gap-2">
           <p className="text-[11px] font-black text-emerald-950 dark:text-emerald-100 flex items-center gap-1.5">
@@ -453,7 +472,19 @@ export const Leaderboard4TierView: React.FC<Leaderboard4TierViewProps> = ({
                 style={{ width: `${Math.max(4, gateEval.progressPct)}%` }}
               />
             </div>
-            <p className="text-[11px] font-semibold text-emerald-100/90 flex items-center gap-1.5">
+            {gateEval.gate.requiredReplays > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold text-amber-100 tabular-nums">
+                <span>
+                  പാഠങ്ങൾ: {Math.min(completedLessonsCount, gateEval.gate.requiredLessons)}/
+                  {gateEval.gate.requiredLessons}
+                </span>
+                <span>
+                  പുനഃപരിശീലനം: {Math.min(replayMasteryCount, gateEval.gate.requiredReplays)}/
+                  {gateEval.gate.requiredReplays} റീപ്ലേ
+                </span>
+              </div>
+            )}
+            <p className="text-[11px] font-semibold text-emerald-100/95 flex items-center gap-1.5">
               <RotateCcw className="w-3.5 h-3.5 text-amber-300 shrink-0" />
               <span>
                 യോഗ്യത: {gateEval.gate.requirementTextMl}. അതുവരെ താഴെ നിങ്ങളുടെ തത്സമയ {canonicalDistrict} സ്ഥാനം കാണാം.
@@ -594,16 +625,17 @@ export const Leaderboard4TierView: React.FC<Leaderboard4TierViewProps> = ({
                     >
                       <span className="truncate">{row.displayName}</span>
                     </p>
-                    <p className="text-[10px] font-bold text-slate-500 dark:text-slate-400 truncate flex items-center gap-1">
-                      {isAbove && <ArrowUp className="w-3 h-3 text-amber-600 shrink-0" />}
-                      {isBelow && <ArrowDown className="w-3 h-3 text-slate-400 shrink-0" />}
+                    <p className="text-[10px] font-bold text-slate-600 dark:text-slate-300 truncate flex items-center gap-1">
+                      {isAbove && <ArrowUp className="w-3 h-3 text-amber-600 dark:text-amber-400 shrink-0" />}
+                      {isBelow && <ArrowDown className="w-3 h-3 text-slate-500 dark:text-slate-400 shrink-0" />}
                       <span>
                         {isAbove
                           ? 'തൊട്ടുമുകളിൽ'
                           : isBelow
                           ? 'തൊട്ടുതാഴെ'
                           : 'നിങ്ങളുടെ സ്ഥാനം'}{' '}
-                        · {row.rankTitleMl} · {row.completedLessons}/62 പാഠം
+                        · {row.rankTitleMl.startsWith('⭐') ? row.rankTitleMl : `⭐ ${row.rankTitleMl}`} ·{' '}
+                        {row.completedLessons}/62 പാഠം
                       </span>
                     </p>
                   </div>
@@ -619,7 +651,7 @@ export const Leaderboard4TierView: React.FC<Leaderboard4TierViewProps> = ({
                   >
                     {row.xp} XP
                   </p>
-                  <p className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                  <p className="text-[10px] font-bold text-slate-600 dark:text-slate-300">
                     {row.isSelf ? (
                       <span className="inline-flex items-center gap-0.5 text-emerald-700 dark:text-emerald-300">
                         <Trophy className="w-3 h-3" /> മധ്യത്തിൽ

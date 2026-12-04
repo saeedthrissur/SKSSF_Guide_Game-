@@ -56,60 +56,56 @@ import {
   type DistrictChannelId,
 } from '../utils/studyCirclesStore';
 import { Z_CLASS } from '../utils/zIndexScale';
+import {
+  buildCardSurfaceStyle,
+  getPostCardThemeDef,
+  inferPostCardThemeId,
+  PostCardGeometricBackdrop,
+} from '../utils/postCardThemes';
+import { type PostCardThemeId } from '../types/appContracts';
 import { EngagementBreakdownModal } from './EngagementBreakdownModal';
 import { WhatsAppBrandSvg } from './WhatsAppBrandSvg';
 
 const POLL_DRAFT_SESSION_KEY = 'skssf_draft_composer_v1';
 
-/** Procedural Emerald & Gold Geometric SVG Achievement Card Banner (ZERO human photos) */
+/** Procedural Category-Specific Geometric SVG Achievement Card Banner (ZERO human photos) */
 const GeometricAchievementBannerSvg: React.FC<{
   seed: string;
   headlineMl: string;
   metricBadge: string;
   kind: IlmWallPost['kind'];
+  cardThemeId?: PostCardThemeId;
+  customBgHex?: string;
   giftSenderName?: string;
   resharedFromName?: string;
-}> = ({ seed, headlineMl, metricBadge, kind, giftSenderName, resharedFromName }) => {
-  let h = 2166136261;
-  for (let i = 0; i < seed.length; i++) {
-    h ^= seed.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  const variant = (h >>> 0) % 3;
-  const bgClass =
-    kind === 'quiz_help'
-      ? 'from-slate-900 via-emerald-950 to-teal-900 border-teal-400/50'
-      : kind === 'poll'
-      ? 'from-emerald-950 via-teal-900 to-slate-900 border-emerald-400/60'
-      : kind === 'gift_celebration'
-      ? 'from-amber-950 via-emerald-950 to-amber-900 border-amber-400/75'
-      : kind === 'reshare'
-      ? 'from-teal-950 via-slate-900 to-emerald-950 border-emerald-400/60'
-      : variant === 0
-      ? 'from-emerald-950 via-emerald-900 to-teal-950 border-amber-400/60'
-      : variant === 1
-      ? 'from-teal-950 via-emerald-900 to-slate-950 border-amber-300/60'
-      : 'from-emerald-950 via-slate-900 to-emerald-900 border-amber-400/60';
+}> = ({
+  seed,
+  headlineMl,
+  metricBadge,
+  kind,
+  cardThemeId,
+  customBgHex,
+  giftSenderName,
+  resharedFromName,
+}) => {
+  void seed;
+  const resolvedThemeId = inferPostCardThemeId({
+    cardThemeId,
+    kind,
+    metricBadge,
+    headlineMl,
+  });
+  const themeDef = getPostCardThemeDef(resolvedThemeId);
 
   return (
     <div
-      className={`relative overflow-hidden rounded-2xl border bg-gradient-to-br ${bgClass} p-3.5 sm:p-4 text-white`}
+      style={buildCardSurfaceStyle(resolvedThemeId, customBgHex)}
+      className="relative overflow-hidden rounded-2xl border p-3.5 sm:p-4 text-white"
     >
-      {/* Pure Geometric Rub el Hizb + Octagon Background Pattern */}
-      <svg
-        viewBox="0 0 320 104"
-        className="absolute inset-0 w-full h-full opacity-20 pointer-events-none"
-        preserveAspectRatio="xMidYMid slice"
-        aria-hidden="true"
-      >
-        <g stroke="#fbbf24" strokeWidth="1.2" fill="none">
-          <rect x="242" y="14" width="52" height="52" rx="3" />
-          <rect x="242" y="14" width="52" height="52" rx="3" transform="rotate(45 268 40)" />
-          <circle cx="268" cy="40" r="16" strokeDasharray="3 3" />
-          <polygon points="36,8 52,18 52,38 36,48 20,38 20,18" opacity="0.6" />
-          <line x1="0" y1="88" x2="320" y2="88" strokeOpacity="0.45" />
-        </g>
-      </svg>
+      <PostCardGeometricBackdrop
+        themeId={resolvedThemeId}
+        className="absolute inset-0 w-full h-full opacity-25 pointer-events-none"
+      />
 
       {kind === 'gift_celebration' && (
         <div className="absolute right-3.5 top-3.5 w-11 h-11 rounded-2xl bg-amber-400/20 border border-amber-300/50 flex items-center justify-center animate-bounce">
@@ -118,7 +114,9 @@ const GeometricAchievementBannerSvg: React.FC<{
       )}
 
       <div className="relative z-10 space-y-1.5 pr-12">
-        <span className="inline-block text-[10px] font-black tracking-wide text-amber-300">
+        <span
+          className={`inline-block px-2 py-0.5 rounded-lg border text-[10px] font-black tracking-wide ${themeDef.badgeBgClass}`}
+        >
           {metricBadge}
         </span>
         {resharedFromName && (
@@ -132,7 +130,10 @@ const GeometricAchievementBannerSvg: React.FC<{
             സ്നേഹോപഹാരം നൽകിയത്: {giftSenderName}
           </p>
         )}
-        <p className="text-xs sm:text-sm font-black leading-snug text-white">
+        <p
+          className="text-xs sm:text-sm font-black leading-snug text-white"
+          style={{ fontFamily: '"Noto Serif Malayalam", "Noto Serif", Georgia, serif' }}
+        >
           {headlineMl}
         </p>
       </div>
@@ -226,8 +227,8 @@ export const IlmCommunityWallTab: React.FC<IlmWallTabProps> = ({
   const [reactionPickerPostId, setReactionPickerPostId] = useState<string | null>(null);
   const longPressTimerRef = useRef<number | null>(null);
 
-  // "ആരൊക്കെ ഇട്ടു" Engagement Breakdown Modal
-  const [breakdownPost, setBreakdownPost] = useState<IlmWallPost | null>(null);
+  // "ആരൊക്കെ ഇട്ടു" Engagement Breakdown Modal (live-synced by postId)
+  const [breakdownPostId, setBreakdownPostId] = useState<string | null>(null);
 
   // Facebook-Style Infinite Scroll Comments Drawer
   const [commentsPost, setCommentsPost] = useState<IlmWallPost | null>(null);
@@ -349,6 +350,11 @@ export const IlmCommunityWallTab: React.FC<IlmWallTabProps> = ({
     const userIds = new Set(userPosts.map((p) => p.id));
     return [...userPosts, ...feedPosts.filter((p) => !userIds.has(p.id))];
   }, [userPosts, feedPosts]);
+
+  const breakdownPost = useMemo(
+    () => (breakdownPostId ? allPosts.find((p) => p.id === breakdownPostId) || null : null),
+    [allPosts, breakdownPostId]
+  );
 
   // Populate Comments Drawer when opened or paginated
   useEffect(() => {
@@ -881,17 +887,25 @@ export const IlmCommunityWallTab: React.FC<IlmWallTabProps> = ({
                       </p>
                       {/* Feed Privacy: District intentionally omitted on feed cards (shown only in Profile) */}
                       <p className="text-[11px] font-semibold text-slate-500 truncate">
-                        <span>{post.authorRankTitleMl}</span>
+                        <span>
+                          {post.authorRankTitleMl.startsWith('⭐')
+                            ? post.authorRankTitleMl
+                            : `⭐ ${post.authorRankTitleMl}`}
+                        </span>
                         <span aria-hidden="true"> · </span>
                         <span>{formatSingleFeedTimestamp(post.createdAt)}</span>
                       </p>
                     </div>
                   </button>
-                {post.isUserPost && (
-                  <span className="text-[11px] font-black text-emerald-800 shrink-0">
-                    എന്റെ പോസ്റ്റ്
-                  </span>
-                )}
+                <span className="text-[10.5px] font-black text-emerald-800 bg-emerald-50 border border-emerald-200/80 px-2 py-0.5 rounded-lg shrink-0 max-w-[42%] truncate">
+                  {post.isUserPost
+                    ? post.kind === 'reshare'
+                      ? '🔁 പങ്കുവെച്ചത്'
+                      : post.kind === 'poll'
+                      ? '📊 വോട്ടെടുപ്പ്'
+                      : 'എന്റെ പോസ്റ്റ്'
+                    : post.metricBadge}
+                </span>
               </div>
 
               {/* Photo-Free Geometric Achievement / Poll / Gift / Reshare Banner */}
@@ -900,6 +914,8 @@ export const IlmCommunityWallTab: React.FC<IlmWallTabProps> = ({
                 headlineMl={post.headlineMl}
                 metricBadge={post.metricBadge}
                 kind={post.kind}
+                cardThemeId={post.cardThemeId}
+                customBgHex={post.customBgHex}
                 giftSenderName={post.giftSenderName}
                 resharedFromName={post.resharedFromName}
               />
@@ -993,7 +1009,7 @@ export const IlmCommunityWallTab: React.FC<IlmWallTabProps> = ({
                   onClick={() => {
                     sound.unlockAudio();
                     sound.playClick();
-                    setBreakdownPost(post);
+                    setBreakdownPostId(post.id);
                   }}
                   aria-label={`${totalReactions} പ്രതികരണങ്ങൾ — ആരൊക്കെ ഇട്ടു എന്ന് കാണുക`}
                   className="min-h-[36px] -ml-1.5 px-1.5 rounded-lg hover:bg-emerald-50 hover:text-emerald-900 inline-flex items-center gap-1.5 cursor-pointer transition-colors"
@@ -1067,7 +1083,7 @@ export const IlmCommunityWallTab: React.FC<IlmWallTabProps> = ({
                       e.preventDefault();
                       setReactionPickerPostId(pickerOpen ? null : post.id);
                     }}
-                    title="ലൈക്ക് ചെയ്യാൻ തൊടുക; 5 റിയാക്ഷനുകൾക്ക് അമർത്തിപ്പിടിക്കുക"
+                    title="Like നൽകാൻ തൊടുക; 5 പ്രതികരണങ്ങൾക്ക് അമർത്തിപ്പിടിക്കുക"
                     className={`flex-1 min-h-[44px] px-2 rounded-xl text-xs font-black inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
                       myLiked
                         ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
@@ -1565,7 +1581,7 @@ export const IlmCommunityWallTab: React.FC<IlmWallTabProps> = ({
                 className="w-full min-h-[48px] px-4 rounded-2xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs sm:text-sm font-black flex items-center justify-center gap-2 cursor-pointer"
               >
                 <Repeat2 className="w-4 h-4 shrink-0" />
-                <span>എന്റെ പേജിലേക്ക് പങ്കുവെക്കാം</span>
+                <span>എന്റെ പേജിലേക്ക് പങ്കുവെക്കുക</span>
               </button>
 
               {/* Option 2: External Share (Official #25D366 WhatsApp + Universal Share / Copy) */}
@@ -1604,7 +1620,7 @@ export const IlmCommunityWallTab: React.FC<IlmWallTabProps> = ({
       {/* ==================== "ആരൊക്കെ ഇട്ടു" ENGAGEMENT BREAKDOWN MODAL ==================== */}
       <EngagementBreakdownModal
         post={breakdownPost}
-        onClose={() => setBreakdownPost(null)}
+        onClose={() => setBreakdownPostId(null)}
         selfProfile={{
           userId,
           displayName,
