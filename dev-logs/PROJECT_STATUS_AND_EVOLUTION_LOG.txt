@@ -1,10 +1,13 @@
 ================================================================================
 SKSSF GUIDE GAME — MASTER PROJECT STATUS & EVOLUTION LOG
 Consolidated from APP_FULL_FEATURES_AND_STATUS.txt + DEV_EVOLUTION_LOG.txt
+Latest Verified Sync : 2026-12-03 (Phases 1–6 Complete | 97 src/ files | Build PASS)
+Note                 : Part A preserves the original 2026-12-01 read-only baseline;
+                       see end of file for Phases 2–6 and the 2026-12-03 Live Sync.
 ================================================================================
 
 --------------------------------------------------------------------------------
-PART A — COMPLETE REPOSITORY STATUS, FEATURE INVENTORY & BLUEPRINT
+PART A — ORIGINAL 2026-12-01 BASELINE STATUS, FEATURE INVENTORY & BLUEPRINT
 --------------------------------------------------------------------------------
 ================================================================================
 SKSSF GUIDE GAME — COMPLETE REPOSITORY DIRECTORY, FILE-CONTENT BREAKDOWN,
@@ -1753,6 +1756,85 @@ Next Step       : Awaiting explicit user go-ahead to execute PHASE 1!
    - `vite.config.ts`-ൽ PWA മാനിഫെസ്റ്റ് പേരുകൾ മലയാളത്തിലാക്കി (`SKSSF ഗൈഡ് ഗെയിം` / `SKSSF ഗൈഡ്`); Workbox ഓഫ്‌ലൈൻ പ്രീകാഷിംഗ് സ്ഥിരീകരിച്ചു.
 
 4. അന്തിമ സമ്പൂർണ്ണ പരിശോധന (Phases 1–6):
-   - 62 പാഠങ്ങളും 62 ക്വിസുകളും (0 missing), 10:1 വെള്ളി-സ്വർണ്ണ മാറ്റം, `.skbkp` v3 ബാക്കപ്പ്/റീസ്റ്റോർ, ശുദ്ധ മലയാളം, അറബിക് ഹറക്കത്ത് (`<bdi dir="rtl" lang="ar">`), തിരുനബി ﷺ / رَضِيَ اللّٰهُ / نَوَّرَ اللّٰهُ مَرْقَدَهُ ബഹുമാനപദങ്ങൾ, 2026-12-01 IST തീയതികൾ, 0 നിരോധിത ചിഹ്നങ്ങൾ/പദങ്ങൾ എന്നിവ പരിശോധിച്ചുറപ്പിച്ചു.
+   - 62 പാഠങ്ങളും 62 ക്വിസുകളും (0 missing), 10:1 വെള്ളി-സ്വർണ്ണ മാറ്റം, `.skbkp` ബാക്കപ്പ്/റീസ്റ്റോർ, ശുദ്ധ മലയാളം, അറബിക് ഹറക്കത്ത് (`<bdi dir="rtl" lang="ar">`), തിരുനബി ﷺ / رَضِيَ اللّٰهُ / نَوَّرَ اللّٰهُ مَرْقَدَهُ ബഹുമാനപദങ്ങൾ, 2026-12-01 IST തീയതികൾ, 0 നിരോധിത ചിഹ്നങ്ങൾ/പദങ്ങൾ എന്നിവ പരിശോധിച്ചുറപ്പിച്ചു.
    - `tsc --noEmit`, `vite build`, `npm run lint` പൂജ്യം പിഴവുകളോടെ (0 errors) വിജയകരമായി പൂർത്തിയാക്കി.
+================================================================================
+
+================================================================================
+[2026-12-03 — REPOSITORY STATE SYNC & HEALTH SNAPSHOT]
+================================================================================
+Sync Mode : Strictly Read-Only Codebase Verification (0 app UI/logic files edited)
+Stack     : React 19.0.1 | Vite 8.3/8.4 | Tailwind CSS v4.3.3 | TypeScript 7.0.2
+            Express 4.21.2 (`server.ts`) | vite-plugin-pwa 2.0.0 | @google/genai 3.4.0
+
+1. LIVE FILE INVENTORY (COMPARED TO 2026-12-01 BASELINE)
+   - `src/` Total Source Files : 97 TypeScript/CSS files (baseline was 87; +10 new modules)
+     * `src/components/`       : 58 files (+5: `AppSideDrawer.tsx`, `WhatsAppBrandSvg.tsx`,
+                                 `EngagementBreakdownModal.tsx`, `ProceduralCoverBanner.tsx`,
+                                 `Leaderboard4TierView.tsx`)
+     * `src/utils/`            : 26 files (+4: `zIndexScale.ts`, `modalStack.tsx`,
+                                 `malayalamDate.ts`, `storageGuard.ts`)
+     * `src/types/`            : 1 file  (+1: `appContracts.ts`)
+     * `src/data/`             : 9 files (unchanged count)
+     * `src/` root             : 3 files (`App.tsx`, `index.css`, `main.tsx`)
+   - Bundled & Public Assets:
+     * `src/assets/images/`    : 19 JPGs (compressed: `skssf_guide_logo_3d` ~58.6 KB,
+                                 `skssf_social_banner` ~175 KB)
+     * `public/`               : 116 files total — `404.html`, `sw-notifications.js`,
+                                 4 PWA/Apple PNGs (`pwa-192x192.png` ~48.9 KB,
+                                 `pwa-512x512.png` ~118 KB, `pwa-maskable-512x512.png` ~71.8 KB,
+                                 `apple-touch-icon.png` ~44.0 KB), `favicon.svg`,
+                                 `og-guide-game.jpg`, `audio/` (11 MP3s),
+                                 `illustrations/` (31 images), `official/` (8 PNGs),
+                                 `voice-gemini/` (58 MP3s)
+   - Root, CI & Logs:
+     * `package.json` (`skssf-guide-game` v1.0.0, `"build": "tsc --noEmit && vite build"`),
+       `index.html`, `metadata.json`, `server.ts`, `tsconfig.json`, `vite.config.ts`,
+       `.gitignore`, `LICENSE`, `bun.lock`, `.github/workflows/deploy-pages.yml`
+     * `dev-logs/`: `AUDIT_REPORT_100_MEMBERS.txt`, `PROJECT_STATUS_AND_EVOLUTION_LOG.txt`
+
+2. PHASES 1–6 LIVE WIRING & INVARIANT AUDIT
+   - All 10 planned modular files from Section 4A exist and are actively wired in `src/`:
+     `appContracts.ts` (6 files), `zIndexScale.ts` (12 files), `modalStack.tsx` (3 files),
+     `malayalamDate.ts` (8 files), `storageGuard.ts` (3 files), `WhatsAppBrandSvg.tsx` (5 files),
+     `AppSideDrawer.tsx` (3 files), `EngagementBreakdownModal.tsx` (3 files),
+     `ProceduralCoverBanner.tsx` (4 files), `Leaderboard4TierView.tsx` (3 files).
+   - Previously dormant modules activated:
+     * `NextMilestonePullBanner.tsx` (wired into `App.tsx`)
+     * `GeometricAvatar.tsx :: ProceduralAvatarStudio` (wired into `UnifiedProfileModal.tsx`)
+     * `keralaGeoEngine.ts` (wired into `UnifiedProfileModal.tsx`, `Leaderboard4TierView.tsx`,
+       and `communityPeersEngine.ts`)
+   - Cultural & Linguistic Purity Gate:
+     * 0 hits for `ShieldCheck`, `ShieldAlert`, `<Shield`, `Swords`, `⚔️`, `🛡️`, `💣`, `🤡`.
+     * 0 hits for legacy strings `SCRATCH FOIL`, `CUT HERE`, `മിസ്റ്ററി കാർഡ്`, `4-അക്ക PIN`.
+   - Economy, Vault & Backup Gate:
+     * Two-tier tickets (`🎟️ ഭാഗ്യ ടിക്കറ്റ്` / `🎫 രാജകീയ ടിക്കറ്റ്`) and synchronous ref-locks
+       (`entryChargedRef`, `rewardClaimedRef`, `scratchingRef`, `cuttingRef`) active in
+       `HeritageAndPassModals.tsx`.
+     * Atomic `.skbkp` backup/restore (`BackupBundleV2` with `version: 2` and `safeStorageSet`)
+       active in `gameStorage.ts`.
+
+3. BUILD & PWA VERIFICATION (2026-12-03)
+   - `npx tsc --noEmit` : PASSED (0 errors)
+   - `npx vite build`   : PASSED in 1.29s (2,205 modules transformed; PWA `dist/sw.js`
+                          generated with 128 precached entries / ~10.96 MiB)
+   - Non-Blocking Build Warnings (tracked for future optimization):
+     1. `vite.config.ts:94` uses `__dirname` (Vite warns to migrate to `import.meta.dirname`).
+     2. Main JS chunk `dist/assets/index-*.js` is 1,076.52 kB (221.85 kB gzip), above Vite's
+        500 kB chunk-size warning threshold.
+     3. 3 `[INEFFECTIVE_DYNAMIC_IMPORT]` warnings: `OfficialResourceHubModal.tsx`,
+        `FriendsAndChatHub.tsx`, and `DailyChallengeModal.tsx` are both statically and
+        dynamically imported, keeping them in the main bundle.
+
+4. REMAINING OPEN CLEANUP / BACKLOG ITEMS (VERIFIED LIVE)
+   - Missing PDF binaries: `OFFICIAL_PDF_GUIDES` in `src/data/officialLinks.ts` still points to
+     two `./assets/illustrations/*.pdf` paths while `public/` contains 0 `.pdf` files (404 on
+     download unless restored or converted to an in-app reader).
+   - Unused files still on disk: `src/data/level1Data.ts` (0 importers) and
+     `src/assets/images/skssf_social_banner_1795867074151.jpg` (~175 KB, 0 code references).
+   - `.env.example` (present in earlier baseline) is currently absent from project root
+     (optional, only needed as template for local `server.ts` `GEMINI_API_KEY`/`PORT` setup).
+   - `keralaGeoEngine.ts` is not yet directly imported in `SettingsHubModal.tsx` or
+     `StudyGroupsAndDistrictsView.tsx` (currently wired in `UnifiedProfileModal.tsx`,
+     `Leaderboard4TierView.tsx`, and `communityPeersEngine.ts`).
 ================================================================================
