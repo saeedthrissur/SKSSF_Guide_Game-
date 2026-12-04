@@ -96,7 +96,7 @@ export const EngagementBreakdownModal: React.FC<EngagementBreakdownModalProps> =
   };
 
   const handleInspectReactor = (entry: PostReactorEntry) => {
-    if (entry.isSelf || !onInspectPeer) return;
+    if (!onInspectPeer) return;
     sound.playClick();
     setActiveFilter('all');
     onClose();
@@ -225,7 +225,7 @@ export const EngagementBreakdownModal: React.FC<EngagementBreakdownModalProps> =
             </div>
           ) : (
             filteredReactors.map((entry) => {
-              const clickable = !entry.isSelf && Boolean(onInspectPeer);
+              const clickable = Boolean(onInspectPeer);
               return (
                 <button
                   key={`${entry.userId}_${entry.emoji}`}

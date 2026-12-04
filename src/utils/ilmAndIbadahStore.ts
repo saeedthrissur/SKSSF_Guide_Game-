@@ -733,7 +733,11 @@ export function generateAgeConsistentComments(
 ): { comments: IlmWallReply[]; totalCount: number; hasMore: boolean } {
   const stats = computeAgeConsistentStats(post.id, post.createdAt, post.isUserPost);
   const overlay = loadInteractionOverlay();
-  const userAdded = overlay.userReplies[post.id] || post.replies || [];
+  const overlayReplies = overlay.userReplies[post.id] || [];
+  const postReplies = post.replies || [];
+  const userAdded = [...overlayReplies, ...postReplies].filter(
+    (item, idx, arr) => arr.findIndex((x) => x.id === item.id) === idx
+  );
   const generatedTotal = stats.commentCount;
   const totalCount = userAdded.length + generatedTotal;
 
@@ -777,6 +781,11 @@ export function generateAgeConsistentComments(
     totalCount,
     hasMore: end < totalCount,
   };
+}
+
+/** Single canonical comment count used identically on both 'എന്റെ പേജ്' and Community Wall */
+export function getCanonicalPostCommentCount(post: IlmWallPost): number {
+  return generateAgeConsistentComments(post, 0, 1).totalCount;
 }
 
 export function loadUserWallPosts(): IlmWallPost[] {
@@ -1035,8 +1044,8 @@ export function toggleWallReaction(postId: string, emoji: WallReactionEmoji): Wa
       };
     });
     saveUserWallPosts(updated);
-    dispatchWallUpdated();
   }
+  dispatchWallUpdated();
   return overlay;
 }
 
@@ -1061,7 +1070,99 @@ export function addWallPresetReply(
   const existing = overlay.userReplies[postId] || [];
   overlay.userReplies[postId] = [newReply, ...existing].slice(0, 40);
   saveInteractionOverlay(overlay);
+
+  // Sync user wall post mirror if present and notify all views ('എന്റെ പേജ്' & Community Wall)
+  const userPosts = loadUserWallPosts();
+  if (userPosts.some((p) => p.id === postId)) {
+    const updated = userPosts.map((p) => {
+      if (p.id !== postId) return p;
+      const merged = [newReply, ...(p.replies || [])].filter(
+        (item, idx, arr) => arr.findIndex((x) => x.id === item.id) === idx
+      );
+      return { ...p, replies: merged };
+    });
+    saveUserWallPosts(updated);
+  }
+  dispatchWallUpdated();
   return newReply;
+}
+
+// ==================== PERSISTED PROFILE LIKES & REPORTS ====================
+
+const PROFILE_LIKES_KEY = 'skssf_profile_likes_v1';
+const PROFILE_REPORTS_KEY = 'skssf_profile_reports_v1';
+
+function loadProfileLikeMap(): Record<string, boolean> {
+  try {
+    const raw = localStorage.getItem(PROFILE_LIKES_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, boolean>) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function isProfileLiked(peerUserId: string): boolean {
+  return Boolean(loadProfileLikeMap()[peerUserId]);
+}
+
+export function toggleProfileLike(peerUserId: string): boolean {
+  const map = loadProfileLikeMap();
+  const next = !map[peerUserId];
+  if (next) {
+    map[peerUserId] = true;
+  } else {
+    delete map[peerUserId];
+  }
+  try {
+    localStorage.setItem(PROFILE_LIKES_KEY, JSON.stringify(map));
+  } catch {
+    // Ignore storage quota errors
+  }
+  return next;
+}
+
+export function getProfileLikeCount(peerUserId: string, baseXp = 0): number {
+  const base = 6 + (hashStr(peerUserId) % 28) + Math.min(25, Math.floor(baseXp / 250));
+  return base + (isProfileLiked(peerUserId) ? 1 : 0);
+}
+
+export interface ProfileReportRecord {
+  peerUserId: string;
+  reason: string;
+  reportedAt: number;
+}
+
+function loadProfileReportMap(): Record<string, ProfileReportRecord> {
+  try {
+    const raw = localStorage.getItem(PROFILE_REPORTS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, ProfileReportRecord>) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function isProfileReported(peerUserId: string): boolean {
+  return Boolean(loadProfileReportMap()[peerUserId]);
+}
+
+export function reportPeerProfile(peerUserId: string, reason: string): ProfileReportRecord {
+  const map = loadProfileReportMap();
+  const rec: ProfileReportRecord = {
+    peerUserId,
+    reason: reason.trim().slice(0, 120) || 'അനുചിതമായ പെരുമാറ്റം',
+    reportedAt: Date.now(),
+  };
+  map[peerUserId] = rec;
+  try {
+    localStorage.setItem(PROFILE_REPORTS_KEY, JSON.stringify(map));
+  } catch {
+    // Ignore storage quota errors
+  }
+  return rec;
 }
 
 // ==================== CURATED FRIENDS-ONLY 1-TAP SAFE MESSAGING (24H AUTO-EXPIRE) ====================

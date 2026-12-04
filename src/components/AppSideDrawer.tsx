@@ -98,8 +98,8 @@ export const AppSideDrawer: React.FC<AppSideDrawerProps> = ({
     },
     {
       id: 'knowledge_market',
-      label: 'വിജ്ഞാന ചന്ത',
-      subtitle: 'നാണയ വിനിമയം (10:1) & വാലറ്റ്',
+      label: 'Market & Wallet',
+      subtitle: 'നാണയ വിനിമയം (10:1) & Wallet',
       Icon: Store,
       accentClass: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-200',
     },
@@ -153,8 +153,8 @@ export const AppSideDrawer: React.FC<AppSideDrawerProps> = ({
     },
     {
       id: 'settings',
-      label: 'സെറ്റിംഗ്സ്',
-      subtitle: 'ശബ്ദം, തീം, സ്വകാര്യത & പ്രദേശ വിവരങ്ങൾ',
+      label: 'Settings',
+      subtitle: 'ശബ്ദം, തീം, ഭാഷ & ആപ്പ് ക്രമീകരണങ്ങൾ',
       Icon: Settings,
       accentClass: 'bg-slate-200 text-slate-800 dark:bg-slate-800 dark:text-slate-200',
     },
@@ -281,7 +281,7 @@ export const AppSideDrawer: React.FC<AppSideDrawerProps> = ({
               <button
                 type="button"
                 onClick={() => handlePick('open_profile')}
-                aria-label="എന്റെ പ്രൊഫൈൽ തുറക്കാം"
+                aria-label="എന്റെ Profile തുറക്കാം"
                 className="w-full flex items-center gap-3 min-w-0 text-left rounded-2xl p-1.5 -m-1.5 hover:bg-white/10 active:bg-white/15 transition-colors cursor-pointer"
               >
                 <ProfileAvatarBadge
@@ -299,7 +299,7 @@ export const AppSideDrawer: React.FC<AppSideDrawerProps> = ({
                   </p>
                 </div>
                 <span className="text-[10px] font-black text-emerald-200 inline-flex items-center gap-0.5 shrink-0">
-                  <span>പ്രൊഫൈൽ</span>
+                  <span>Profile</span>
                   <ChevronRight className="w-3.5 h-3.5" />
                 </span>
               </button>
@@ -321,7 +321,7 @@ export const AppSideDrawer: React.FC<AppSideDrawerProps> = ({
 
             {/* Scrollable Drawer Items */}
             <div className="flex-1 overflow-y-auto overscroll-contain divide-y divide-slate-200 dark:divide-slate-800">
-              {renderSection('സമ്മാനങ്ങളും ശേഖരവും', primaryTools)}
+              {renderSection('സമ്മാനങ്ങളും Market-ഉം', primaryTools)}
               {renderSection('സ്റ്റുഡിയോകളും വിവര കേന്ദ്രവും', studioTools)}
               {renderSection('ബാക്കപ്പും ക്രമീകരണങ്ങളും', systemTools)}
             </div>

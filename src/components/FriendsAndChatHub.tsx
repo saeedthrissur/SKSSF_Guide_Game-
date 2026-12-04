@@ -84,6 +84,8 @@ export interface FriendsAndChatHubModalProps {
   onSyncExternalProfileName?: (newName: string) => void;
   onOpenDuel: (opponent?: CommunityPeerProfile) => void;
   onInspectPeer?: (peer: CommunityPeerProfile) => void;
+  initialChatPeer?: CommunityPeerProfile | null;
+  onClearInitialChatPeer?: () => void;
 }
 
 type HubTab = 'friends' | 'leaderboard' | 'inbox';
@@ -107,6 +109,8 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
   onOpenProfile,
   onOpenDuel,
   onInspectPeer,
+  initialChatPeer,
+  onClearInitialChatPeer,
 }) => {
   const {
     state,
@@ -209,6 +213,16 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
     }, 10_000);
     return () => window.clearInterval(timer);
   }, [chatInboxOpen]);
+
+  // Auto-open friend chat thread when launched directly from a member's Profile Chat button
+  useEffect(() => {
+    if (!isOpen || !initialChatPeer) return;
+    setTab('friends');
+    setQuickMessages(pollCuratedQuickMessageReplies());
+    setActiveChatFriend(initialChatPeer);
+    setChatInboxOpen(true);
+    onClearInitialChatPeer?.();
+  }, [isOpen, initialChatPeer, onClearInitialChatPeer]);
 
   useEffect(() => {
     if (!isOpen) {
@@ -525,7 +539,7 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
             className="min-h-[42px] px-4 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black inline-flex items-center gap-1.5 shadow-xs cursor-pointer shrink-0"
           >
             <UserPlus className="w-4 h-4 shrink-0" />
-            <span>പുതിയ സുഹൃത്തിനെ ചേർക്കുക</span>
+            <span>സുഹൃത്തിനെ ചേർക്കാം</span>
           </button>
         </div>
 
@@ -534,7 +548,7 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
           {(
             [
               { id: 'friends' as const, label: `സുഹൃത്തുക്കൾ (${acceptedFriendPeers.length})`, Icon: Users },
-              { id: 'leaderboard' as const, label: 'ലീഡർബോർഡ്', Icon: Trophy },
+              { id: 'leaderboard' as const, label: 'Leaderboard', Icon: Trophy },
               { id: 'inbox' as const, label: `അഭ്യർത്ഥന (${pendingIncoming.length})`, Icon: Inbox },
             ] as const
           ).map(({ id, label, Icon }) => {
@@ -604,7 +618,7 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
                 className="min-h-[42px] px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-black inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <UserPlus className="w-4 h-4 shrink-0" />
-                <span>പുതിയ സുഹൃത്തിനെ ചേർക്കുക</span>
+                <span>സുഹൃത്തിനെ ചേർക്കാം</span>
               </button>
             </div>
           ) : (
@@ -644,11 +658,12 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
                     <button
                       type="button"
                       onClick={() => openFriendChat(friend)}
-                      aria-label={`${friend.displayName} ചാറ്റ്`}
-                      title="സന്ദേശം അയക്കാം"
-                      className="w-9 h-9 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 inline-flex items-center justify-center cursor-pointer"
+                      aria-label={`${friend.displayName} Chat`}
+                      title="Chat"
+                      className="min-h-[34px] px-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-[11px] font-black inline-flex items-center gap-1 cursor-pointer"
                     >
-                      <MessageCircle className="w-4 h-4" />
+                      <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+                      <span>Chat</span>
                     </button>
 
                     <button
@@ -664,7 +679,7 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
                       className="min-h-[34px] px-2.5 rounded-xl bg-slate-100 hover:bg-rose-50 hover:text-rose-700 text-slate-600 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
                     >
                       <UserMinus className="w-3.5 h-3.5 shrink-0" />
-                      <span>അൺഫ്രണ്ട്</span>
+                      <span>Unfriend</span>
                     </button>
 
                     <button
@@ -678,7 +693,7 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
                         });
                       }}
                       aria-label="ബ്ലോക്ക്"
-                      title="ബ്ലോക്ക് ചെയ്യുക"
+                      title="ബ്ലോക്ക്"
                       className="w-8 h-8 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 inline-flex items-center justify-center cursor-pointer"
                     >
                       <Ban className="w-3.5 h-3.5" />
@@ -762,7 +777,7 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
                   className="min-h-[38px] px-4 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Share2 className="w-3.5 h-3.5 shrink-0" />
-                  <span>🔁 എന്റെ പേജിലേക്ക് പങ്കുവെക്കുക</span>
+                  <span>എന്റെ പേജിലേക്ക് പങ്കുവെക്കാം</span>
                 </button>
                 <button
                   type="button"
@@ -880,14 +895,29 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
                     key={item.id}
                     className="rounded-xl bg-white border border-slate-200 px-3 py-2 flex items-center justify-between gap-2"
                   >
-                    <div className="min-w-0">
-                      <p className="text-xs font-black text-slate-900 truncate">
-                        {item.peer.displayName}
-                      </p>
-                      <p className="text-[10px] font-bold text-slate-500">
-                        {formatWaitStatusMl(item)}
-                      </p>
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sound.playClick();
+                        onInspectPeer?.(item.peer);
+                      }}
+                      className="flex items-center gap-2 min-w-0 flex-1 text-left cursor-pointer group"
+                    >
+                      <ProfileAvatarBadge
+                        avatarEmblemId={item.peer.avatarEmblemId}
+                        displayName={item.peer.displayName}
+                        rankTier={item.peer.rankTier}
+                        size="xs"
+                      />
+                      <div className="min-w-0">
+                        <p className="text-xs font-black text-slate-900 group-hover:text-emerald-700 truncate">
+                          {item.peer.displayName}
+                        </p>
+                        <p className="text-[10px] font-bold text-slate-500">
+                          {formatWaitStatusMl(item)}
+                        </p>
+                      </div>
+                    </button>
                     {item.kind === 'duel_invite' && item.status === 'accepted' && (
                       <button
                         type="button"
@@ -895,7 +925,7 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
                         className="px-2.5 py-1 rounded-lg bg-amber-400 text-slate-950 text-[10px] font-black cursor-pointer shrink-0 inline-flex items-center gap-1"
                       >
                         <Trophy className="w-3 h-3" />
-                        <span>മത്സരം</span>
+                        <span>Challenge</span>
                       </button>
                     )}
                   </div>
@@ -916,11 +946,11 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
           setActiveChatFriend(null);
           setChatInboxOpen(true);
         }}
-        aria-label="ചാറ്റുകൾ തുറക്കുക"
+        aria-label="Chat തുറക്കാം"
         className="fixed right-4 bottom-20 sm:bottom-8 z-40 h-14 px-4 rounded-2xl bg-emerald-700 hover:bg-emerald-800 text-white shadow-xl border-2 border-amber-300/80 inline-flex items-center gap-2 cursor-pointer transition-transform active:scale-95"
       >
         <MessageCircle className="w-5 h-5 text-amber-300 shrink-0" />
-        <span className="text-xs font-black">ചാറ്റുകൾ</span>
+        <span className="text-xs font-black">Chat</span>
       </button>
 
       {/* ==================== + പുതിയ സുഹൃത്തിനെ ചേർക്കുക MODAL (SEARCH + QR) ==================== */}
@@ -947,7 +977,7 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
                 <ArrowLeft className="w-4 h-4 shrink-0" />
                 <span>തിരികെ</span>
               </button>
-              <h2 className="text-sm font-black truncate">പുതിയ സുഹൃത്തിനെ ചേർക്കുക</h2>
+              <h2 className="text-sm font-black truncate">സുഹൃത്തിനെ ചേർക്കാം</h2>
               <span className="w-16" aria-hidden="true" />
             </div>
 
@@ -1077,7 +1107,7 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
                   {searchQuery.trim().length >= 2 && visibleSearchPeers.length === 0 ? (
                     <div className="rounded-2xl border-2 border-amber-300 bg-amber-50 p-5 text-center space-y-3">
                       <p className="text-sm font-black text-slate-900">
-                        &ldquo;{searchQuery.trim()}&rdquo; എന്ന പേരിൽ പ്രൊഫൈലുകൾ കണ്ടെത്താനായില്ല
+                        &ldquo;{searchQuery.trim()}&rdquo; എന്ന പേരിൽ Profile കണ്ടെത്താനായില്ല
                       </p>
                       <p className="text-xs font-semibold text-slate-600">
                         തൊട്ടടുത്തുള്ള സുഹൃത്തിനെ നേരിട്ട് ചേർക്കാൻ QR കോഡ് സ്കാൻ ചെയ്യൂ.
@@ -1088,7 +1118,7 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
                         className="min-h-[42px] px-4 rounded-xl bg-emerald-700 text-white text-xs font-black inline-flex items-center gap-2 cursor-pointer"
                       >
                         <QrCode className="w-4 h-4 shrink-0" />
-                        <span>QR സ്കാൻ തുറക്കുക</span>
+                        <span>QR സ്കാൻ</span>
                       </button>
                     </div>
                   ) : (
@@ -1162,11 +1192,12 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
                                     sound.playClick();
                                     setGiftTargetPeer(isGiftOpen ? null : peer);
                                   }}
-                                  aria-label="സമ്മാനം അയക്കുക"
-                                  title="സമ്മാനം അയക്കുക"
-                                  className="w-8 h-8 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 inline-flex items-center justify-center cursor-pointer"
+                                  aria-label="Gift"
+                                  title="Gift"
+                                  className="min-h-[34px] px-2.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 text-[11px] font-black inline-flex items-center gap-1 cursor-pointer"
                                 >
-                                  <Gift className="w-4 h-4" />
+                                  <Gift className="w-3.5 h-3.5 shrink-0" />
+                                  <span>Gift</span>
                                 </button>
                               </div>
                             </div>
@@ -1317,7 +1348,7 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
           onClick={handleCloseChatInbox}
           role="dialog"
           aria-modal="true"
-          aria-label="സുരക്ഷിത സൗഹൃദ ചാറ്റ്"
+          aria-label="സുരക്ഷിത സൗഹൃദ Chat"
         >
           <div
             className="w-full sm:max-w-lg h-[88vh] sm:h-[84vh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-slate-50 border-2 border-emerald-200 shadow-2xl overflow-hidden"
@@ -1341,14 +1372,41 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
                 <span>തിരികെ</span>
               </button>
               <div className="min-w-0 text-center flex-1">
-                <h2 className="text-sm font-black truncate">
-                  {activeChatFriend ? activeChatFriend.displayName : 'ചാറ്റുകൾ (24 മണിക്കൂർ)'}
-                </h2>
-                <p className="text-[10px] font-bold text-emerald-200 truncate">
-                  {activeChatFriend
-                    ? '24 മണിക്കൂറിൽ മായും · 1-ടാപ്പ് സുരക്ഷിത ചാറ്റ്'
-                    : 'സൗഹൃദം സ്ഥിരീകരിച്ചവർക്ക് മാത്രം'}
-                </p>
+                {activeChatFriend ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sound.playClick();
+                      const target = activeChatFriend;
+                      handleCloseChatInbox();
+                      onInspectPeer?.(target);
+                    }}
+                    className="inline-flex items-center gap-2 max-w-full cursor-pointer group"
+                    title="Profile കാണാം"
+                  >
+                    <ProfileAvatarBadge
+                      avatarEmblemId={activeChatFriend.avatarEmblemId}
+                      displayName={activeChatFriend.displayName}
+                      rankTier={activeChatFriend.rankTier}
+                      size="xs"
+                    />
+                    <div className="min-w-0 text-left">
+                      <h2 className="text-sm font-black truncate group-hover:text-amber-300">
+                        {activeChatFriend.displayName}
+                      </h2>
+                      <p className="text-[10px] font-bold text-emerald-200 truncate">
+                        24 മണിക്കൂറിൽ മായും · 1-ടാപ്പ് Chat
+                      </p>
+                    </div>
+                  </button>
+                ) : (
+                  <>
+                    <h2 className="text-sm font-black truncate">Chat (24 മണിക്കൂർ)</h2>
+                    <p className="text-[10px] font-bold text-emerald-200 truncate">
+                      സൗഹൃദം സ്ഥിരീകരിച്ചവർക്ക് മാത്രം
+                    </p>
+                  </>
+                )}
               </div>
               <span className="w-16" aria-hidden="true" />
             </div>
@@ -1359,14 +1417,14 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
                 <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 text-[11px] font-bold text-emerald-900 flex items-center gap-2">
                   <Clock className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
                   <span>
-                    സുരക്ഷിത സൗഹൃദ ചാറ്റ്: എല്ലാ സന്ദേശങ്ങളും 24 മണിക്കൂറിനു ശേഷം തനിയെ മായും.
+                    സുരക്ഷിത സൗഹൃദ Chat: എല്ലാ സന്ദേശങ്ങളും 24 മണിക്കൂറിനു ശേഷം തനിയെ മായും.
                   </span>
                 </div>
 
                 {acceptedFriendPeers.length === 0 ? (
                   <div className="rounded-2xl border border-slate-200 bg-white p-6 text-center space-y-2">
                     <MessageCircle className="w-7 h-7 text-slate-400 mx-auto" />
-                    <p className="text-sm font-black text-slate-800">ചാറ്റുകൾ ഒന്നും തുടങ്ങിയിട്ടില്ല</p>
+                    <p className="text-sm font-black text-slate-800">Chat ഒന്നും തുടങ്ങിയിട്ടില്ല</p>
                     <p className="text-xs font-semibold text-slate-500">
                       സൗഹൃദം സ്വീകരിച്ച കൂട്ടുകാരുമായി മാത്രമേ ഇവിടെ സലാം സന്ദേശങ്ങൾ കൈമാറാൻ സാധിക്കൂ.
                     </p>
@@ -1451,9 +1509,18 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
                         {msg.replyText && (
                           <div className="flex justify-start">
                             <div className="max-w-[85%] rounded-2xl rounded-bl-sm bg-white border border-slate-200 text-slate-900 px-3.5 py-2.5 shadow-2xs space-y-1">
-                              <p className="text-[10px] font-black text-emerald-800">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  sound.playClick();
+                                  const target = activeChatFriend;
+                                  handleCloseChatInbox();
+                                  onInspectPeer?.(target);
+                                }}
+                                className="text-[10px] font-black text-emerald-800 hover:underline cursor-pointer"
+                              >
                                 {activeChatFriend.displayName}
-                              </p>
+                              </button>
                               {msg.replyArabic && (
                                 <p className="text-sm font-black leading-relaxed text-right text-emerald-950">
                                   <bdi dir="rtl" lang="ar">{msg.replyArabic}</bdi>

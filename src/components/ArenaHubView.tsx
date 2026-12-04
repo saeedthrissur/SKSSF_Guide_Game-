@@ -1070,7 +1070,23 @@ export const ArenaHubView: React.FC<ArenaHubViewProps> = ({
               {/* Joined Players Grid (Universal Tap-to-Open Profiles!) */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                 {/* Player Self Slot */}
-                <div className="rounded-2xl border-2 border-emerald-500 bg-emerald-50/70 p-3 flex flex-col items-center text-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playClick();
+                    onInspectPeer(
+                      buildDeterministicPeerFromSummary({
+                        userId: state.identity.userId,
+                        displayName: playerDisplayName,
+                        regionLabel: playerRegionLabel,
+                        xp,
+                        completedLessons: completedLessonIds.length,
+                        avatarEmblemId: myAvatar,
+                      })
+                    );
+                  }}
+                  className="rounded-2xl border-2 border-emerald-500 bg-emerald-50/70 hover:bg-emerald-100/70 p-3 flex flex-col items-center text-center gap-1.5 cursor-pointer transition-colors"
+                >
                   <ProfileAvatarBadge
                     avatarEmblemId={myAvatar}
                     displayName={playerDisplayName}
@@ -1081,7 +1097,7 @@ export const ArenaHubView: React.FC<ArenaHubViewProps> = ({
                     {playerDisplayName} (നിങ്ങൾ)
                   </p>
                   <span className="text-[10px] font-bold text-emerald-700">✓ തയ്യാർ</span>
-                </div>
+                </button>
 
                 {/* Competitor / Ally Slots */}
                 {Array.from({ length: lobbyTargetCount }).map((_, idx) => {
@@ -1467,7 +1483,7 @@ export const ArenaHubView: React.FC<ArenaHubViewProps> = ({
               {/* Competitors Row (Tap to open Profile!) */}
               {lobbyJoinedPeers.length > 0 && (
                 <div className="space-y-1.5">
-                  <p className="text-xs font-black text-slate-700">മത്സരിച്ച പഠിതാക്കൾ (പ്രൊഫൈൽ കാണാൻ തൊടുക):</p>
+                  <p className="text-xs font-black text-slate-700">മത്സരിച്ച പഠിതാക്കൾ (Profile കാണാൻ തൊടുക):</p>
                   <div className="flex flex-wrap gap-2">
                     {lobbyJoinedPeers.map((peer) => (
                       <button

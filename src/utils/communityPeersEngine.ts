@@ -188,6 +188,12 @@ export interface CommunityPeerProfile {
     showDiamonds: boolean;
     showGameStats: boolean;
     showLastSeen: boolean;
+    showLocation?: boolean;
+    showStudyGroup?: boolean;
+    showBadgesCerts?: boolean;
+    showFriendsCount?: boolean;
+    showMyPagePosts?: boolean;
+    showJoinedDate?: boolean;
   };
   /** Facebook-style locked profile (~25-30% of community members) */
   isProfileLocked?: boolean;

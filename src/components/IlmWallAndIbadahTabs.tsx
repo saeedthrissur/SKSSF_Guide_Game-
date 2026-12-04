@@ -19,9 +19,9 @@ import {
 } from 'lucide-react';
 import {
   addWallPresetReply,
-  computeAgeConsistentStats,
   generateAgeConsistentComments,
   generateInfiniteWallBatch,
+  getCanonicalPostCommentCount,
   loadUserWallPosts,
   publishCommunityPollPost,
   publishGiftCelebrationToWall,
@@ -272,10 +272,11 @@ export const IlmCommunityWallTab: React.FC<IlmWallTabProps> = ({
   // Infinite scroll sentinel ref
   const sentinelRef = useRef<HTMLDivElement | null>(null);
 
-  // Sync user posts whenever another screen (LessonCheckQuiz / NotificationsDrawer) publishes to the wall
+  // Sync user posts & canonical comment counts whenever another screen ('എന്റെ പേജ്' / Quiz / Notifications) updates the wall
   useEffect(() => {
     const onWallUpdated = () => {
       setUserPosts(loadUserWallPosts());
+      setCommentVersion((v) => v + 1);
     };
     window.addEventListener(WALL_UPDATED_EVENT, onWallUpdated);
     return () => window.removeEventListener(WALL_UPDATED_EVENT, onWallUpdated);
@@ -840,10 +841,7 @@ export const IlmCommunityWallTab: React.FC<IlmWallTabProps> = ({
             (sum, e) => sum + (post.reactions[e] || 0),
             0
           );
-          const ageStats = computeAgeConsistentStats(post.id, post.createdAt, post.isUserPost);
-          const totalComments =
-            ageStats.commentCount +
-            (post.replies?.length || 0);
+          const totalComments = getCanonicalPostCommentCount(post);
           const myLiked = post.myReactions.length > 0;
           const myPrimaryEmoji = post.myReactions[0] || null;
           const topActiveEmojis = WALL_REACTION_EMOJIS.filter((e) => (post.reactions[e] || 0) > 0).slice(0, 3);
@@ -1081,7 +1079,7 @@ export const IlmCommunityWallTab: React.FC<IlmWallTabProps> = ({
                     ) : (
                       <ThumbsUp className="w-4 h-4 shrink-0" />
                     )}
-                    <span>ലൈക്ക്</span>
+                    <span>Like</span>
                   </button>
                   <button
                     type="button"
@@ -1234,7 +1232,7 @@ export const IlmCommunityWallTab: React.FC<IlmWallTabProps> = ({
                       className="w-full min-h-[44px] px-4 rounded-2xl border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-950 text-xs font-black inline-flex items-center justify-center gap-2 cursor-pointer"
                     >
                       <BarChart3 className="w-4 h-4 text-emerald-700 shrink-0" />
-                      <span>📊 വോട്ടെടുപ്പ് തുടങ്ങാം</span>
+                      <span>വോട്ടെടുപ്പ് തുടങ്ങാം</span>
                     </button>
 
                     <button
@@ -1317,8 +1315,8 @@ export const IlmCommunityWallTab: React.FC<IlmWallTabProps> = ({
                         }}
                         className="min-h-[40px] px-3.5 rounded-xl border border-dashed border-emerald-400 bg-emerald-50/50 hover:bg-emerald-50 text-emerald-900 text-xs font-black inline-flex items-center gap-1.5 cursor-pointer"
                       >
-                        <Plus className="w-3.5 h-3.5" />
-                        <span>മറ്റൊരു ഓപ്ഷൻ ചേർക്കുക</span>
+                        <Plus className="w-3.5 h-3.5 shrink-0" />
+                        <span>മറ്റൊരു ഓപ്ഷൻ ചേർക്കാം</span>
                       </button>
                     )}
                   </div>
@@ -1452,8 +1450,8 @@ export const IlmCommunityWallTab: React.FC<IlmWallTabProps> = ({
                     }}
                     className="min-h-[38px] px-4 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-xs font-black text-emerald-900 cursor-pointer"
                   >
-                    കൂടുതൽ കമന്റുകൾ കാണുക ({commentsTotal - commentsList.length})
-                  </button>
+                      കൂടുതൽ കമന്റുകൾ കാണാം ({commentsTotal - commentsList.length})
+                    </button>
                 </div>
               )}
             </div>
@@ -1498,7 +1496,7 @@ export const IlmCommunityWallTab: React.FC<IlmWallTabProps> = ({
                     className="min-h-[38px] px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-black inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <Send className="w-3.5 h-3.5 shrink-0" />
-                    <span>സേവ് ചെയ്ത് അയക്കുക</span>
+                    <span>സേവ് ചെയ്ത് അയക്കാം</span>
                   </button>
                 </div>
               </form>
@@ -1548,7 +1546,7 @@ export const IlmCommunityWallTab: React.FC<IlmWallTabProps> = ({
                 <ArrowLeft className="w-4 h-4 shrink-0" />
                 <span>തിരികെ</span>
               </button>
-              <h3 className="text-sm font-black">പങ്കുവെക്കുക</h3>
+              <h3 className="text-sm font-black">പങ്കുവെക്കാം</h3>
               <span className="w-16" aria-hidden="true" />
             </div>
 
@@ -1560,14 +1558,14 @@ export const IlmCommunityWallTab: React.FC<IlmWallTabProps> = ({
                 </p>
               </div>
 
-              {/* Option 1: Repost to My Page ("🔁 എന്റെ പേജിലേക്ക് പങ്കുവെക്കുക") */}
+              {/* Option 1: Repost to My Page (Single Clean Icon) */}
               <button
                 type="button"
                 onClick={() => handleReshareToMyPage(sharePost)}
                 className="w-full min-h-[48px] px-4 rounded-2xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs sm:text-sm font-black flex items-center justify-center gap-2 cursor-pointer"
               >
                 <Repeat2 className="w-4 h-4 shrink-0" />
-                <span>🔁 എന്റെ പേജിലേക്ക് പങ്കുവെക്കുക</span>
+                <span>എന്റെ പേജിലേക്ക് പങ്കുവെക്കാം</span>
               </button>
 
               {/* Option 2: External Share (Official #25D366 WhatsApp + Universal Share / Copy) */}
@@ -1583,7 +1581,7 @@ export const IlmCommunityWallTab: React.FC<IlmWallTabProps> = ({
                   className="min-h-[46px] px-3 rounded-2xl bg-[#25D366] hover:bg-[#1ebe5d] text-white text-xs font-black flex items-center justify-center gap-2 shadow-xs"
                 >
                   <WhatsAppBrandSvg variant="glyph" className="w-4 h-4 shrink-0" />
-                  <span>വാട്സാപ്പ് വഴി അയക്കുക</span>
+                  <span>WhatsApp വഴി അയക്കാം</span>
                 </a>
                 <button
                   type="button"

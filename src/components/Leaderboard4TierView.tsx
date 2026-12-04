@@ -39,12 +39,12 @@ interface LearnerBracketDef {
   maxLessons: number;
 }
 
-/** Strict progressive learner order: ന്യൂകമേഴ്സ് -> ബിഗിനേഴ്സ് -> പ്ലെയേഴ്സ് */
+/** Strict progressive learner order: Newcomers -> Beginners -> Players */
 const LEARNER_BRACKETS: LearnerBracketDef[] = [
   {
     id: 'newcomers',
     emoji: '🌱',
-    labelMl: 'ന്യൂകമേഴ്സ്',
+    labelMl: 'Newcomers',
     rangeMl: '0–14 പാഠങ്ങൾ',
     minLessons: 0,
     maxLessons: 14,
@@ -52,7 +52,7 @@ const LEARNER_BRACKETS: LearnerBracketDef[] = [
   {
     id: 'beginners',
     emoji: '📘',
-    labelMl: 'ബിഗിനേഴ്സ്',
+    labelMl: 'Beginners',
     rangeMl: '15–34 പാഠങ്ങൾ',
     minLessons: 15,
     maxLessons: 34,
@@ -60,7 +60,7 @@ const LEARNER_BRACKETS: LearnerBracketDef[] = [
   {
     id: 'players',
     emoji: '🏆',
-    labelMl: 'പ്ലെയേഴ്സ്',
+    labelMl: 'Players',
     rangeMl: '35–62+ പാഠങ്ങൾ',
     minLessons: 35,
     maxLessons: 62,
@@ -625,7 +625,7 @@ export const Leaderboard4TierView: React.FC<Leaderboard4TierViewProps> = ({
                         <Trophy className="w-3 h-3" /> മധ്യത്തിൽ
                       </span>
                     ) : (
-                      'പ്രൊഫൈൽ'
+                      'Profile'
                     )}
                   </p>
                 </div>

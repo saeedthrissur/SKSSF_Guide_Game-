@@ -12,18 +12,14 @@ import {
   HelpCircle,
   Info,
   KeyRound,
-  Lock,
   Moon,
-  Palette,
   RefreshCw,
-  Save,
   Search,
   Smartphone,
   Sun,
   Trash2,
   Type,
   Upload,
-  User,
   Vibrate,
   Volume2,
   VolumeX,
@@ -48,23 +44,12 @@ import {
   type DisplayPrefsSnapshot,
 } from '../utils/displayPrefs';
 import {
-  generateRandomProceduralAvatarId,
-  GEOMETRIC_EMBLEMS,
-  GeometricEmblemSvg,
-  ProfileAvatarBadge,
-  sanitizeAvatarEmblemId,
-  type AvatarEmblemId,
-} from '../utils/profileAvatar';
-import { computePlayerRank, RankCrestSvg } from '../utils/rankSystem';
-import {
   detectBrowserInstallEnvironment,
   getNotificationPermissionState,
   isIosSafariWithoutPwa,
-  KERALA_AND_BORDER_DISTRICTS,
   requestSocialNotificationPermission,
 } from '../utils/communityPeersEngine';
 import { resetAllCoachMarks } from '../utils/onboardingHints';
-import { containsAbusiveLanguage, sanitizeFinalPlayerText } from '../utils/sanitize';
 import { copyTextToClipboard } from '../utils/shareLink';
 import { sound, SOUND_PACKS, type SoundStateSnapshot } from '../utils/sound';
 
@@ -162,8 +147,6 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
   isOpen,
   initialSection = 'all',
   onClose,
-  xp,
-  completedLessonsCount,
   dailyState,
   onUpdateUnitProfile,
   onOpenLegalInfo,
@@ -171,36 +154,26 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
   onDeleteAllProfileData,
   onToast,
 }) => {
-  const { state, updateDisplayNameWithRules, syncRestoredBackupLock } = useEcosystem();
+  const { state, syncRestoredBackupLock } = useEcosystem();
 
-  const [activeSection, setActiveSection] = useState<SettingsHubSection>(initialSection);
+  const normalizeInitialSection = (sec: SettingsHubSection): SettingsHubSection =>
+    sec === 'profile' || sec === 'privacy' ? 'all' : sec;
+
+  const [activeSection, setActiveSection] = useState<SettingsHubSection>(() =>
+    normalizeInitialSection(initialSection)
+  );
   const [searchQuery, setSearchQuery] = useState('');
-  const [emblemPickerOpen, setEmblemPickerOpen] = useState(false);
 
   // Display prefs (Language, Font Size, Dark Mode)
   const [prefs, setPrefs] = useState<DisplayPrefsSnapshot>(() => displayPrefs.getSnapshot());
   const [soundSnap, setSoundSnap] = useState<SoundStateSnapshot>(() => sound.getSnapshot());
   const [hapticsOn, setHapticsOn] = useState<boolean>(() => loadHapticsEnabled());
 
-  // Profile form state
+  // Notification preferences stored in privacy object
   const currentPrivacy: ProfilePrivacySettings = {
     ...DEFAULT_PROFILE_PRIVACY,
     ...(dailyState.profile.privacy || {}),
   };
-  const isNamePermanentlyLocked =
-    state.identity.nameLocked ||
-    state.identity.restoredFromBackup ||
-    completedLessonsCount >= 5;
-
-  const [nameInput, setNameInput] = useState(
-    dailyState.profile.lockedCertificateName ||
-      dailyState.profile.playerName ||
-      state.identity.displayName ||
-      ''
-  );
-  const [unitInput, setUnitInput] = useState(dailyState.profile.unitName || '');
-  const [districtInput, setDistrictInput] = useState(dailyState.profile.district || 'മലപ്പുറം');
-  const [profileNotice, setProfileNotice] = useState<{ ok: boolean; text: string } | null>(null);
 
   // Notifications permission
   const [notifPerm, setNotifPerm] = useState<NotificationPermission | 'unsupported'>(() =>
@@ -227,42 +200,18 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
 
   useEffect(() => {
     if (!isOpen) return;
-    setActiveSection(initialSection);
+    setActiveSection(normalizeInitialSection(initialSection));
     setSearchQuery('');
-    setEmblemPickerOpen(false);
-    setProfileNotice(null);
     setBackupNotice(null);
     setConfirmDelete(false);
     setNotifPerm(getNotificationPermissionState());
-    setNameInput(
-      dailyState.profile.lockedCertificateName ||
-        dailyState.profile.playerName ||
-        state.identity.displayName ||
-        ''
-    );
-    setUnitInput(dailyState.profile.unitName || '');
-    setDistrictInput(dailyState.profile.district || 'മലപ്പുറം');
-  }, [
-    isOpen,
-    initialSection,
-    dailyState.profile.lockedCertificateName,
-    dailyState.profile.playerName,
-    dailyState.profile.unitName,
-    dailyState.profile.district,
-    state.identity.displayName,
-  ]);
+  }, [isOpen, initialSection]);
 
-  const computedRank = useMemo(
-    () => computePlayerRank(xp, completedLessonsCount),
-    [xp, completedLessonsCount]
-  );
-  const currentEmblemId = sanitizeAvatarEmblemId(dailyState.profile.avatarEmblemId);
   const displayName =
     dailyState.profile.lockedCertificateName ||
     dailyState.profile.playerName ||
     state.identity.displayName ||
     'പഠിതാവ്';
-  const monogram = displayName.trim().slice(0, 1).toUpperCase() || 'പ';
 
   if (!isOpen) return null;
 
@@ -292,56 +241,12 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
     });
   };
 
-  const handleSaveProfile = () => {
-    sound.unlockAudio();
-    const cleanedName = sanitizeFinalPlayerText(nameInput, 28);
-    const cleanedUnit = sanitizeFinalPlayerText(unitInput, 36);
-    if (!isNamePermanentlyLocked) {
-      if (!cleanedName || cleanedName.length < 2) {
-        sound.playError();
-        setProfileNotice({ ok: false, text: 'കുറഞ്ഞത് 2 അക്ഷരമുള്ള പേര് നൽകുക.' });
-        return;
-      }
-      if (containsAbusiveLanguage(cleanedName) || containsAbusiveLanguage(cleanedUnit)) {
-        sound.playError();
-        setProfileNotice({ ok: false, text: 'മാന്യമായ വാക്കുകൾ മാത്രം ഉപയോഗിക്കുക.' });
-        return;
-      }
-      const res = updateDisplayNameWithRules(cleanedName);
-      if (!res.ok) {
-        sound.playError();
-        setProfileNotice({ ok: false, text: res.message || 'പേര് സേവ് ചെയ്യാൻ കഴിഞ്ഞില്ല.' });
-        return;
-      }
-    }
-    onUpdateUnitProfile({
-      playerName: isNamePermanentlyLocked ? dailyState.profile.playerName : cleanedName,
-      unitName: cleanedUnit,
-      district: districtInput,
-    });
-    sound.playSuccess(1);
-    setProfileNotice({ ok: true, text: 'പ്രൊഫൈൽ വിവരങ്ങൾ സുരക്ഷിതമായി സേവ് ചെയ്തു.' });
-  };
-
-  const handleSelectEmblem = (id: AvatarEmblemId) => {
-    sound.unlockAudio();
-    sound.playPop();
-    onUpdateUnitProfile({ avatarEmblemId: id });
-    onToast('പ്രൊഫൈൽ ചിഹ്നം മാറ്റി!');
-  };
-
   const SECTION_CARDS: {
-    id: Exclude<SettingsHubSection, 'all'>;
+    id: Exclude<SettingsHubSection, 'all' | 'profile' | 'privacy'>;
     title: string;
     subtitle: string;
     Icon: React.ComponentType<{ className?: string }>;
   }[] = [
-    {
-      id: 'profile',
-      title: 'പ്രൊഫൈൽ & ചിഹ്നം',
-      subtitle: 'പേര്, സ്ഥലം, പ്രൊഫൈൽ ചിഹ്നം മാറ്റുക',
-      Icon: User,
-    },
     {
       id: 'display',
       title: 'ഭാഷ, ഫോണ്ട് & ഡാർക്ക് മോഡ്',
@@ -355,12 +260,6 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
       Icon: Volume2,
     },
     {
-      id: 'privacy',
-      title: 'സ്വകാര്യത നിയന്ത്രണങ്ങൾ',
-      subtitle: 'പ്രൊഫൈൽ ലോക്ക്, ഫ്രണ്ട് റിക്വസ്റ്റ്, റാങ്ക് & സ്ഥലം',
-      Icon: Lock,
-    },
-    {
       id: 'notifications',
       title: 'നോട്ടിഫിക്കേഷൻ & ആപ്പ് ഇൻസ്റ്റാൾ',
       subtitle: '2-സെക്കൻഡ് ബാനർ, അലർട്ടുകൾ, ആപ്പ് ഇൻസ്റ്റാൾ ഗൈഡ്',
@@ -369,7 +268,7 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
     {
       id: 'guide',
       title: 'ആപ്പ് ഗൈഡ് & സുതാര്യത',
-      subtitle: 'ആപ്പ് ഗൈഡ് വീണ്ടും കാണുക, നിയമ വിവരങ്ങൾ',
+      subtitle: 'ആപ്പ് ഗൈഡ് വീണ്ടും കാണാം, നിയമ വിവരങ്ങൾ',
       Icon: HelpCircle,
     },
     {
@@ -380,19 +279,6 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
     },
   ];
 
-  const showProfileSec = showSection('profile', [
-    'profile',
-    'name',
-    'emblem',
-    'avatar',
-    'district',
-    'unit',
-    'പ്രൊഫൈൽ',
-    'പേര്',
-    'ചിഹ്നം',
-    'ജില്ല',
-    'സ്ഥലം',
-  ]);
   const showDisplaySec = showSection('display', [
     'language',
     'font',
@@ -420,20 +306,6 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
     'ശബ്ദം',
     'വൈബ്രേഷൻ',
     'വായന',
-  ]);
-  const showPrivacySec = showSection('privacy', [
-    'privacy',
-    'last seen',
-    'friend request',
-    'hide',
-    'rank',
-    'gold',
-    'location',
-    'സ്വകാര്യത',
-    'ഓൺലൈൻ',
-    'ഫ്രണ്ട്',
-    'റാങ്ക്',
-    'മറയ്ക്കുക',
   ]);
   const showNotifSec = showSection('notifications', [
     'notification',
@@ -477,10 +349,8 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
   ]);
 
   const anyVisible =
-    showProfileSec ||
     showDisplaySec ||
     showAudioSec ||
-    showPrivacySec ||
     showNotifSec ||
     showGuideSec ||
     showBackupSec;
@@ -490,7 +360,7 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
       className="fixed inset-0 z-[130] bg-slate-950/75 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
-      aria-label="സെറ്റിംഗ്സ്"
+      aria-label="Settings"
       onClick={onClose}
     >
       <div
@@ -505,9 +375,7 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
                 type="button"
                 onClick={() => {
                   sound.playClick();
-                  if (emblemPickerOpen) {
-                    setEmblemPickerOpen(false);
-                  } else if (activeSection !== 'all' && !isSearching) {
+                  if (activeSection !== 'all' && !isSearching) {
                     setActiveSection('all');
                   } else {
                     onClose();
@@ -521,11 +389,11 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
               <div className="min-w-0">
                 <h2 className="text-base sm:text-lg font-black truncate">
                   {activeSection === 'all' || isSearching
-                    ? 'സെറ്റിംഗ്സ്'
-                    : SECTION_CARDS.find((s) => s.id === activeSection)?.title || 'സെറ്റിംഗ്സ്'}
+                    ? 'App Settings'
+                    : SECTION_CARDS.find((s) => s.id === activeSection)?.title || 'Settings'}
                 </h2>
                 <p className="text-[11px] font-semibold text-emerald-100 truncate">
-                  ഭാഷ, ഫോണ്ട് സൈസ്, ഡാർക്ക് മോഡ്, സ്വകാര്യത &amp; ബാക്കപ്പ്
+                  ഭാഷ, ഫോണ്ട്, ഡാർക്ക് മോഡ്, ശബ്ദം &amp; ബാക്കപ്പ്
                 </p>
               </div>
             </div>
@@ -546,8 +414,8 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="സെറ്റിംഗ്സ് തിരയുക... (ഉദാ: ഫോണ്ട്, ഡാർക്ക് മോഡ്, ബാക്കപ്പ്, ലോക്ക്)"
-              aria-label="സെറ്റിംഗ്സ് തിരയുക"
+              placeholder="Settings തിരയുക... (ഉദാ: ഫോണ്ട്, ഡാർക്ക് മോഡ്, ശബ്ദം, ബാക്കപ്പ്)"
+              aria-label="Settings തിരയുക"
               className="w-full min-h-[42px] pl-10 pr-9 rounded-xl bg-white/15 border border-white/25 text-xs sm:text-sm font-bold text-white placeholder:text-emerald-100/75 focus:outline-none focus:bg-white/20 focus:border-amber-300"
             />
             {searchQuery && (
@@ -595,193 +463,7 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
             </div>
           )}
 
-          {/* ==================== 1. PROFILE & NESTED EMBLEM PICKER ==================== */}
-          {showProfileSec && (activeSection === 'profile' || isSearching) && (
-            <section className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 space-y-3.5">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="text-sm font-black text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                  <User className="w-4 h-4 text-emerald-700 shrink-0" />
-                  <span>പ്രൊഫൈൽ വിവരങ്ങൾ</span>
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => {
-                    sound.playClick();
-                    setEmblemPickerOpen((v) => !v);
-                  }}
-                  className="min-h-[36px] px-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Palette className="w-3.5 h-3.5 shrink-0" />
-                  <span>പ്രൊഫൈൽ ചിഹ്നം മാറ്റുക</span>
-                </button>
-              </div>
-
-              <div className="flex items-center gap-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 p-3">
-                <ProfileAvatarBadge
-                  avatarEmblemId={currentEmblemId}
-                  displayName={displayName}
-                  rankTier={computedRank.current.tier}
-                  size="md"
-                />
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-black text-slate-900 dark:text-slate-100 truncate">
-                    {displayName}
-                  </p>
-                  <p className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
-                    {computedRank.current.titleMl} · {completedLessonsCount}/62 പാഠങ്ങൾ
-                  </p>
-                </div>
-              </div>
-
-              {/* Nested Emblem Picker Sub-Panel */}
-              {emblemPickerOpen && (
-                <div className="rounded-2xl border-2 border-emerald-200 dark:border-emerald-800 bg-emerald-50/50 dark:bg-emerald-950/30 p-3.5 space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs font-black text-emerald-950 dark:text-emerald-100">
-                      ജ്യാമിതീയ പ്രൊഫൈൽ ചിഹ്നം തിരഞ്ഞെടുക്കുക
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => handleSelectEmblem(generateRandomProceduralAvatarId())}
-                      className="min-h-[34px] px-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-black inline-flex items-center gap-1 cursor-pointer"
-                    >
-                      <Dices className="w-3.5 h-3.5 shrink-0" />
-                      <span>പുതിയ ചിഹ്നം</span>
-                    </button>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => handleSelectEmblem('monogram')}
-                      className={`rounded-xl border p-2.5 flex items-center gap-2 text-left cursor-pointer ${
-                        currentEmblemId === 'monogram'
-                          ? 'border-emerald-600 bg-white ring-2 ring-emerald-400/40'
-                          : 'border-slate-200 bg-white/80'
-                      }`}
-                    >
-                      <span className="w-9 h-9 rounded-full bg-emerald-800 text-amber-300 font-black flex items-center justify-center shrink-0">
-                        {monogram}
-                      </span>
-                      <span className="text-xs font-black text-slate-900">ആദ്യ അക്ഷരം</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleSelectEmblem('rank_crest')}
-                      className={`rounded-xl border p-2.5 flex items-center gap-2 text-left cursor-pointer ${
-                        currentEmblemId === 'rank_crest'
-                          ? 'border-emerald-600 bg-white ring-2 ring-emerald-400/40'
-                          : 'border-slate-200 bg-white/80'
-                      }`}
-                    >
-                      <span className="w-9 h-9 rounded-full overflow-hidden border border-amber-400 shrink-0">
-                        <RankCrestSvg tier={computedRank.current.tier} className="w-full h-full" />
-                      </span>
-                      <span className="text-xs font-black text-slate-900">റാങ്ക് ക്രസ്റ്റ്</span>
-                    </button>
-                  </div>
-
-                  <div className="grid grid-cols-5 gap-1.5">
-                    {GEOMETRIC_EMBLEMS.map((em) => {
-                      const active = currentEmblemId === em.id;
-                      return (
-                        <button
-                          key={em.id}
-                          type="button"
-                          onClick={() => handleSelectEmblem(em.id)}
-                          className={`rounded-xl border p-1.5 flex flex-col items-center gap-1 cursor-pointer ${
-                            active
-                              ? 'border-emerald-600 bg-white ring-2 ring-emerald-400/50'
-                              : 'border-slate-200 bg-white/80 hover:border-amber-300'
-                          }`}
-                        >
-                          <span className="w-9 h-9 rounded-full overflow-hidden border border-amber-400">
-                            <GeometricEmblemSvg
-                              emblemId={em.id}
-                              monogram={monogram}
-                              rankTier={computedRank.current.tier}
-                              className="w-full h-full"
-                            />
-                          </span>
-                          <span className="text-[10px] font-bold text-slate-700 truncate max-w-full">
-                            {em.labelMl}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <label className="block space-y-1 sm:col-span-2">
-                  <span className="text-[11px] font-extrabold text-slate-700 dark:text-slate-300 flex items-center gap-1">
-                    {isNamePermanentlyLocked && <Lock className="w-3 h-3 text-amber-600" />}
-                    <span>പ്രൊഫൈൽ പേര് {isNamePermanentlyLocked ? '(ലോക്ക് ചെയ്തു)' : ''}</span>
-                  </span>
-                  <input
-                    type="text"
-                    disabled={isNamePermanentlyLocked}
-                    value={nameInput}
-                    onChange={(e) => setNameInput(e.target.value)}
-                    placeholder="നിങ്ങളുടെ പേര് നൽകുക"
-                    className="w-full min-h-[42px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold text-slate-900 dark:text-slate-100 disabled:opacity-60"
-                  />
-                </label>
-
-                <label className="block space-y-1">
-                  <span className="text-[11px] font-extrabold text-slate-700 dark:text-slate-300">
-                    സ്ഥലം / ഗ്രാമം
-                  </span>
-                  <input
-                    type="text"
-                    value={unitInput}
-                    onChange={(e) => setUnitInput(e.target.value)}
-                    placeholder="ഉദാ: പാണ്ടിക്കാട്"
-                    className="w-full min-h-[42px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold text-slate-900 dark:text-slate-100"
-                  />
-                </label>
-
-                <label className="block space-y-1">
-                  <span className="text-[11px] font-extrabold text-slate-700 dark:text-slate-300">
-                    ജില്ല
-                  </span>
-                  <select
-                    value={districtInput}
-                    onChange={(e) => setDistrictInput(e.target.value)}
-                    className="w-full min-h-[42px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold text-slate-900 dark:text-slate-100"
-                  >
-                    {KERALA_AND_BORDER_DISTRICTS.map((d) => (
-                      <option key={d} value={d}>
-                        {d}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-
-              {profileNotice && (
-                <p
-                  className={`rounded-xl border px-3 py-2 text-xs font-extrabold ${
-                    profileNotice.ok
-                      ? 'bg-emerald-50 border-emerald-300 text-emerald-950'
-                      : 'bg-rose-50 border-rose-300 text-rose-900'
-                  }`}
-                >
-                  {profileNotice.text}
-                </p>
-              )}
-
-              <button
-                type="button"
-                onClick={handleSaveProfile}
-                className="min-h-[44px] px-5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-black inline-flex items-center gap-2 cursor-pointer"
-              >
-                <Save className="w-4 h-4 shrink-0" />
-                <span>മാറ്റങ്ങൾ സേവ് ചെയ്യാം</span>
-              </button>
-            </section>
-          )}
+          {/* Profile Info & Granular Privacy live strictly inside Profile -> Profile Settings */}
 
           {/* ==================== 2. LANGUAGE, FONT SIZE & DARK MODE ==================== */}
           {showDisplaySec && (activeSection === 'display' || isSearching) && (
@@ -1003,67 +685,7 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
             </section>
           )}
 
-          {/* ==================== 4. PRIVACY CONTROLS ==================== */}
-          {showPrivacySec && (activeSection === 'privacy' || isSearching) && (
-            <section className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 space-y-2.5">
-              <h3 className="text-sm font-black text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                <Lock className="w-4 h-4 text-emerald-700 shrink-0" />
-                <span>സ്വകാര്യത നിയന്ത്രണങ്ങൾ</span>
-              </h3>
-
-              <SettingsSwitchRow
-                title="പ്രൊഫൈൽ ലോക്ക് ചെയ്യുക"
-                desc="ഓൺ ആക്കിയാൽ സുഹൃത്തുക്കൾ അല്ലാത്തവർക്ക് നിങ്ങളുടെ ചിഹ്നവും പേരും മാത്രമേ കാണൂ."
-                checked={currentPrivacy.lockProfile}
-                accentWarn
-                onToggle={() => togglePrivacyKey('lockProfile')}
-              />
-              <SettingsSwitchRow
-                title="അവസാനം ഓൺലൈനിൽ വന്ന സമയം"
-                desc="ഓഫ് ആക്കിയാൽ നിങ്ങളുടെ സജീവ സമയം മറ്റുള്ളവർക്ക് കാണില്ല."
-                checked={currentPrivacy.showLastSeen}
-                onToggle={() => togglePrivacyKey('showLastSeen')}
-              />
-              <SettingsSwitchRow
-                title="സൗഹൃദ അഭ്യർത്ഥനകൾ സ്വീകരിക്കുക"
-                desc="ഓഫ് ആക്കിയാൽ പുതിയ സൗഹൃദ ക്ഷണങ്ങൾ വരില്ല."
-                checked={currentPrivacy.allowFriendRequests}
-                onToggle={() => togglePrivacyKey('allowFriendRequests')}
-              />
-              <SettingsSwitchRow
-                title="എന്റെ രജിസ്ട്രേഷൻ മറ്റുള്ളവരെ അറിയിക്കരുത്"
-                desc="ഓൺ ആക്കിയാൽ നിങ്ങളുടെ രജിസ്ട്രേഷൻ ബാനറിൽ പങ്കുവെക്കില്ല."
-                checked={currentPrivacy.hideMyRegistrationAnnouncement}
-                accentWarn
-                onToggle={() => togglePrivacyKey('hideMyRegistrationAnnouncement')}
-              />
-              <SettingsSwitchRow
-                title="പ്രൊഫൈൽ മറയ്ക്കുക"
-                desc="ഓൺ ആക്കിയാൽ കമ്മ്യൂണിറ്റി തിരയലിൽ പ്രൊഫൈൽ മറച്ചുവെക്കും."
-                checked={currentPrivacy.hideProfile}
-                accentWarn
-                onToggle={() => togglePrivacyKey('hideProfile')}
-              />
-              <SettingsSwitchRow
-                title="റാങ്ക് കാണിക്കുക"
-                desc="നിങ്ങളുടെ പഠന റാങ്ക് പ്രൊഫൈലിൽ കാണിക്കാം."
-                checked={currentPrivacy.showRank}
-                onToggle={() => togglePrivacyKey('showRank')}
-              />
-              <SettingsSwitchRow
-                title="സ്വർണ്ണവും രത്നങ്ങളും കാണിക്കുക"
-                desc="വാലറ്റ് ബാലൻസ് മറ്റുള്ളവർക്ക് കാണണമോ എന്ന് തീരുമാനിക്കാം."
-                checked={currentPrivacy.showGoldDiamonds}
-                onToggle={() => togglePrivacyKey('showGoldDiamonds')}
-              />
-              <SettingsSwitchRow
-                title="സ്ഥലം / ജില്ല കാണിക്കുക"
-                desc="നിങ്ങളുടെ ഗ്രാമവും ജില്ലയും പ്രൊഫൈലിൽ കാണിക്കാം."
-                checked={currentPrivacy.showLocation}
-                onToggle={() => togglePrivacyKey('showLocation')}
-              />
-            </section>
-          )}
+          {/* Granular Profile Privacy switches live strictly inside Profile -> Profile Settings */}
 
           {/* ==================== 5. NOTIFICATION CONTROLS + SAFARI PWA GUIDE ==================== */}
           {showNotifSec && (activeSection === 'notifications' || isSearching) && (
@@ -1128,7 +750,7 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
                         <p className="font-black">iPhone Safari ഹോം സ്ക്രീൻ ഗൈഡ്</p>
                         <p className="mt-0.5">
                           {iosSafariNeedsPwa ? 'ഇപ്പോൾ Safari ബ്രൗസറിലാണ് തുറന്നിരിക്കുന്നത്. ' : ''}
-                          ഓഫ്‌ലൈൻ വേഗതയും അറിയിപ്പുകളും ലഭിക്കാൻ താഴെയുള്ള Share ബട്ടൺ അമർത്തി{' '}
+                          Offline വേഗതയും അറിയിപ്പുകളും ലഭിക്കാൻ താഴെയുള്ള Share ബട്ടൺ അമർത്തി{' '}
                           <strong>Add to Home Screen</strong> തിരഞ്ഞെടുക്കുക.
                         </p>
                       </div>
@@ -1141,8 +763,8 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
                     <div className="text-[11px] font-semibold text-emerald-950 dark:text-emerald-100 leading-relaxed">
                       <p className="font-black">Chrome ആപ്പ് ഇൻസ്റ്റാൾ ഗൈഡ്</p>
                       <p className="mt-0.5">
-                        ഓഫ്‌ലൈൻ വേഗതയും മികച്ച അനുഭവവും ലഭിക്കാൻ Chrome മെനുവിൽ (⋮) തൊട്ട്{' '}
-                        <strong>ആപ്പ് ഇൻസ്റ്റാൾ ചെയ്യുക</strong> തിരഞ്ഞെടുക്കുക.
+                        Offline വേഗതയും മികച്ച അനുഭവവും ലഭിക്കാൻ Chrome മെനുവിൽ (⋮) തൊട്ട്{' '}
+                        <strong>Install App</strong> തിരഞ്ഞെടുക്കുക.
                       </p>
                     </div>
                   </div>
@@ -1254,7 +876,7 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
                   onClick={async () => {
                     sound.unlockAudio();
                     setBackupBusy(true);
-                    const owner = (nameInput.trim() || displayName || 'SKSSF പഠിതാവ്').slice(0, 50);
+                    const owner = (displayName || 'SKSSF പഠിതാവ്').slice(0, 50);
                     const res = await exportProgressBackupCodeAsync(owner, backupPwd.trim());
                     setBackupBusy(false);
                     if (!res.ok || !res.code) {
@@ -1356,7 +978,7 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
                 <div className="rounded-xl border border-rose-200 dark:border-rose-900 bg-rose-50/70 dark:bg-rose-950/30 p-3.5 space-y-2.5">
                   <p className="text-xs font-black text-rose-900 dark:text-rose-200 flex items-center gap-1.5">
                     <Trash2 className="w-4 h-4 shrink-0" />
-                    <span>പ്രൊഫൈൽ ഡിലീറ്റ് ചെയ്യുക (Delete Profile)</span>
+                    <span>Delete Profile</span>
                   </p>
                   {!confirmDelete ? (
                     <button
@@ -1367,7 +989,7 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
                       }}
                       className="min-h-[40px] px-4 rounded-xl bg-white dark:bg-slate-900 border border-rose-300 text-rose-700 text-xs font-black cursor-pointer"
                     >
-                      പ്രൊഫൈൽ ഡിലീറ്റ് ചെയ്യുക
+                      Delete Profile
                     </button>
                   ) : (
                     <div className="space-y-2">
@@ -1384,14 +1006,14 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
                           }}
                           className="min-h-[38px] px-3.5 rounded-xl bg-rose-700 hover:bg-rose-800 text-white text-xs font-black cursor-pointer"
                         >
-                          അതെ, സ്ഥിരമായി ഡിലീറ്റ് ചെയ്യുക
+                          അതെ, Delete
                         </button>
                         <button
                           type="button"
                           onClick={() => setConfirmDelete(false)}
                           className="min-h-[38px] px-3.5 rounded-xl bg-slate-200 text-slate-800 text-xs font-black cursor-pointer"
                         >
-                          റദ്ദാക്കുക
+                          റദ്ദാക്കാം
                         </button>
                       </div>
                     </div>
@@ -1404,10 +1026,10 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
           {!anyVisible && (
             <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 p-6 text-center space-y-1">
               <p className="text-sm font-black text-slate-700 dark:text-slate-300">
-                പൊരുത്തമുള്ള സെറ്റിംഗ്സ് കണ്ടെത്താനായില്ല
+                പൊരുത്തമുള്ള Settings കണ്ടെത്താനായില്ല
               </p>
               <p className="text-xs font-semibold text-slate-500">
-                ഫോണ്ട്, ഡാർക്ക് മോഡ്, സ്വകാര്യത, ബാക്കപ്പ് എന്നിങ്ങനെ തിരഞ്ഞുനോക്കൂ.
+                ഫോണ്ട്, ഡാർക്ക് മോഡ്, ശബ്ദം, ബാക്കപ്പ് എന്നിങ്ങനെ തിരഞ്ഞുനോക്കൂ.
               </p>
             </div>
           )}

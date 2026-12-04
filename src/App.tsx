@@ -444,7 +444,7 @@ const WelcomeIntroScreen: React.FC<WelcomeIntroScreenProps> = ({
                   sound.playClick();
                   onOpenWallet();
                 }}
-                title="എന്റെ വാലറ്റ് & നാണയ കേന്ദ്രം തുറക്കുക"
+                title="Wallet & Market തുറക്കാം"
                 className="rounded-xl bg-white/10 hover:bg-white/15 active:scale-[0.98] border border-amber-300/40 px-2.5 py-2 flex items-center gap-2 text-left transition-all cursor-pointer"
               >
                 <GoldCoinSvg className="w-6 h-6 shrink-0" />
@@ -462,7 +462,7 @@ const WelcomeIntroScreen: React.FC<WelcomeIntroScreenProps> = ({
                   sound.playClick();
                   onOpenWallet();
                 }}
-                title="എന്റെ വാലറ്റ് & നാണയ കേന്ദ്രം തുറക്കുക"
+                title="Wallet & Market തുറക്കാം"
                 className="rounded-xl bg-white/10 hover:bg-white/15 active:scale-[0.98] border border-sky-300/40 px-2.5 py-2 flex items-center gap-2 text-left transition-all cursor-pointer"
               >
                 <DiamondGemSvg className="w-6 h-6 shrink-0" />
@@ -1431,6 +1431,8 @@ function AppInner() {
 
   const [incomingDuelCode, setIncomingDuelCode] = useState<string | null>(null);
   const [selectedBattleOpponent, setSelectedBattleOpponent] =
+    useState<CommunityPeerProfile | null>(null);
+  const [selectedChatPeer, setSelectedChatPeer] =
     useState<CommunityPeerProfile | null>(null);
   const [hasSocialUnreadDot, setHasSocialUnreadDot] = useState<boolean>(() => {
     const q = loadAsyncSocialQueue();
@@ -2842,8 +2844,8 @@ function AppInner() {
                 setSettingsInitialSection('all');
                 setSettingsOpen(true);
               }}
-              aria-label="സെറ്റിംഗ്സ്"
-              title="സെറ്റിംഗ്സ്"
+              aria-label="Settings"
+              title="Settings"
               className="inline-flex items-center justify-center w-11 h-11 rounded-xl border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-900 dark:text-emerald-200 hover:bg-emerald-100 shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
             >
               <Settings className="w-5 h-5" />
@@ -2863,7 +2865,7 @@ function AppInner() {
           className="bg-amber-50 border-b border-amber-300 px-3 py-1.5 text-center text-[11px] sm:text-xs font-extrabold text-amber-950 flex items-center justify-center gap-1.5"
         >
           <WifiOff className="w-3.5 h-3.5 text-amber-700 shrink-0" />
-          <span>ഓഫ്‌ലൈൻ മോഡ് — സേവ് ചെയ്ത പാഠങ്ങളും ഗെയിമുകളും ഇന്റർനെറ്റില്ലാതെ തുടരാം</span>
+          <span>Offline മോഡ് — സേവ് ചെയ്ത പാഠങ്ങളും ഗെയിമുകളും ഇന്റർനെറ്റില്ലാതെ തുടരാം</span>
         </div>
       )}
 
@@ -2877,11 +2879,10 @@ function AppInner() {
                 sound.unlockAudio();
                 sound.playClick();
                 setTickerVisible(false);
-                setInspectedPeerIsNewReg(true);
-                setInspectedPeer(tickerEvent.peer);
+                handleInspectPeerOrSelf(tickerEvent.peer, true);
               }}
               className="flex items-center gap-2 min-w-0 text-left group cursor-pointer"
-              title="പ്രൊഫൈൽ കാണാൻ തൊടുക"
+              title="Profile കാണാൻ തൊടുക"
             >
               <ProfileAvatarBadge
                 avatarEmblemId={tickerEvent.peer.avatarEmblemId}
@@ -3058,6 +3059,8 @@ function AppInner() {
                     window.scrollTo({ top: 0, behavior: 'smooth' });
                   }}
                   onInspectPeer={(peer) => handleInspectPeerOrSelf(peer, false)}
+                  initialChatPeer={selectedChatPeer}
+                  onClearInitialChatPeer={() => setSelectedChatPeer(null)}
                   onDeleteAllProfileData={handleClearAllSavedData}
                   onSyncExternalProfileName={(newName) =>
                     handleUpdateUnitProfile({ playerName: newName })
@@ -3247,10 +3250,7 @@ function AppInner() {
                       setShowIntro(false);
                       handleJumpToLesson(lessonId);
                     }}
-                    onInspectPeer={(peer) => {
-                      setInspectedPeerIsNewReg(false);
-                      setInspectedPeer(peer);
-                    }}
+                    onInspectPeer={(peer) => handleInspectPeerOrSelf(peer, false)}
                     onOpenClassicDuelModal={() => setMultiplayerOpen(true)}
                     onAwardXp={handleAwardXp}
                     onToast={showEcoToast}
@@ -3949,6 +3949,8 @@ function AppInner() {
               setActiveBottomTab('profile');
             }}
             onInspectPeer={(peer) => handleInspectPeerOrSelf(peer, false)}
+            initialChatPeer={selectedChatPeer}
+            onClearInitialChatPeer={() => setSelectedChatPeer(null)}
             onDeleteAllProfileData={handleClearAllSavedData}
             onSyncExternalProfileName={(newName) =>
               handleUpdateUnitProfile({ playerName: newName })
@@ -4139,6 +4141,13 @@ function AppInner() {
               setSelectedBattleOpponent(peer);
               setGameSubTab('arena');
               setActiveBottomTab('game');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            onOpenChat={(peer) => {
+              setInspectedPeer(null);
+              setInspectedPeerIsNewReg(false);
+              setSelectedChatPeer(peer);
+              setActiveBottomTab('community');
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
             onSocialQueueChange={refreshSocialUnreadState}
@@ -4387,7 +4396,7 @@ function AppInner() {
                 },
                 {
                   id: 'profile' as const,
-                  label: 'പ്രൊഫൈൽ',
+                  label: 'Profile',
                   Icon: User,
                   dot: false,
                   tourTarget: 'profile-tab',

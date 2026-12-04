@@ -1,9 +1,9 @@
 ================================================================================
 SKSSF GUIDE GAME — MASTER PROJECT STATUS & EVOLUTION LOG
 Consolidated from APP_FULL_FEATURES_AND_STATUS.txt + DEV_EVOLUTION_LOG.txt
-Latest Verified Sync : 2026-12-03 (Phases 1–6 Complete | 97 src/ files | Build PASS)
+Latest Verified Sync : 2026-12-04 (Phases 1–6 + Update Phase 1 Complete | 97 src/ files | Build PASS)
 Note                 : Part A preserves the original 2026-12-01 read-only baseline;
-                       see end of file for Phases 2–6 and the 2026-12-03 Live Sync.
+                       see end of file for Phases 2–6, Live Sync, and Update Phase 1.
 ================================================================================
 
 --------------------------------------------------------------------------------
@@ -1838,3 +1838,44 @@ Stack     : React 19.0.1 | Vite 8.3/8.4 | Tailwind CSS v4.3.3 | TypeScript 7.0.2
      `StudyGroupsAndDistrictsView.tsx` (currently wired in `UnifiedProfileModal.tsx`,
      `Leaderboard4TierView.tsx`, and `communityPeersEngine.ts`).
 ================================================================================
+
+[2026-12-04 — Update Phase 1]
+Status: [DONE] | Verified Build: `tsc --noEmit && vite build` PASS (0 errors, 2,205 modules, 2.75s, PWA SW generated)
+
+1. LANGUAGE, SCRIPT & SINGLE-ICON CLEANUP
+   - Standardized English UI terms directly in English across navigation, modals, drawers, and
+     tabs: `Chat`, `Market`, `Profile`, `Wallet`, `Settings`, `Online`, `Offline`, `Report`,
+     `Unfriend`, `Newcomers`, `Beginners`, `Players`, and `Leaderboard`.
+   - Removed `"ചെയ്യുക"` action button filler words in favor of crisp labels (`Chat`, `Gift`,
+     `Challenge`, `Like`, `Report`, `Unfriend`, etc.).
+   - Replaced vague collection headings (`"ശേഖരം"`) with clear labels (`Badges & Certificates / നേട്ടങ്ങൾ`
+     in Profile and inventory wording in Market & Wallet).
+   - Enforced single-icon discipline across touched buttons, tabs, and list items (removed dual
+     emoji + SVG icon pairings).
+   - Removed hardcoded `github.io` fallback from `src/utils/shareLink.ts` for strict host-agnostic sharing.
+
+2. PROFILE CONTRAST, DIRECT ACTIONS & SINGLE `Profile Settings`
+   - Improved profile header contrast on `PublicProfileShowcaseModal.tsx` and `UnifiedProfileModal.tsx`
+     by anchoring learner name, rank, District, `പഠന കൂട്ടായ്മ`, and `Online`/`Offline` status below
+     the cover banner on solid high-contrast surfaces.
+   - Added persisted direct `Like` (with live count), `Chat` (launches friend thread directly via
+     `selectedChatPeer`), `Report` (with reason picker), and `Unfriend` (with confirmation) actions
+     on member profiles (`ilmAndIbadahStore.ts`, `PublicProfileShowcaseModal.tsx`, `FriendsAndChatHub.tsx`, `App.tsx`).
+   - Separated settings cleanly: top header gear icon opens General App Settings (`SettingsHubModal.tsx`,
+     with duplicate Profile/Privacy sections removed), while Profile retains strictly ONE `Profile Settings`
+     tab (`UnifiedProfileModal.tsx`) housing all 9 granular Show/Hide privacy switches: District,
+     `പഠന കൂട്ടായ്മ`, Balance, Lessons/Level, Badges & Certificates, Friends count, `'എന്റെ പേജ്'` posts,
+     `Online` / Last Active, and Registered/Joined date (`gameStorage.ts`, `communityPeersEngine.ts`).
+
+3. `'എന്റെ പേജ്'` DETAIL VIEW, IDENTICAL COMMENTS & UNIVERSAL PROFILE NAVIGATION
+   - Upgraded `'എന്റെ പേജ്'` post cards from cramped square thumbnails to readable responsive cards
+     without awkward text clipping, opening a full detailed post modal with polls, quiz options,
+     reactions, and paginated comments.
+   - Unified comment counts and comment threads across `'എന്റെ പേജ്'` and Community Wall via
+     `getCanonicalPostCommentCount()` + `generateAgeConsistentComments()` and live `WALL_UPDATED_EVENT`
+     sync, displaying every commenter's `ProfileAvatarBadge`.
+   - Completed universal tap-to-profile navigation across commenters, reaction lists (including self),
+     friends/outgoing requests, active chat headers/replies, study group members/chat authors/applicants,
+     arena lobby cards, and the new-registration ticker via `handleInspectPeerOrSelf`.
+================================================================================
+

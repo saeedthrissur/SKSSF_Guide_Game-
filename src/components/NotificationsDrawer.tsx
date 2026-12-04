@@ -200,7 +200,7 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
         kind: 'new_member',
         createdAt: now - (offset * 14 + 3) * 60_000,
         titleMl: ev.textMl,
-        bodyMl: 'പ്രൊഫൈൽ സന്ദർശിച്ച് സ്വാഗതം ചെയ്യാം.',
+        bodyMl: 'Profile സന്ദർശിച്ച് സ്വാഗതം ചെയ്യാം.',
         peer: ev.peer,
       });
     });
@@ -415,7 +415,7 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
                 className="flex-1 min-h-[38px] px-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black inline-flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <Share2 className="w-3.5 h-3.5 shrink-0" />
-                <span>🔁 എന്റെ പേജിലേക്ക് പങ്കുവെക്കുക</span>
+                <span>എന്റെ പേജിലേക്ക് പങ്കുവെക്കാം</span>
               </button>
               <button
                 type="button"
@@ -502,7 +502,7 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
                   onClick={() =>
                     item.invite ? handleDeclineInvite(item.invite) : dismissItem(item.id)
                   }
-                  aria-label="അറിയിപ്പ് നീക്കം ചെയ്യുക"
+                  aria-label="അറിയിപ്പ് നീക്കം"
                   className="absolute top-2.5 right-2.5 w-7 h-7 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 inline-flex items-center justify-center cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" />

@@ -67,6 +67,12 @@ export interface ProfilePrivacySettings {
   showDiamonds: boolean;
   showGameStats: boolean;
   showLocation: boolean;
+  /** Granular Profile Settings visibility toggles */
+  showStudyGroup: boolean;
+  showBadgesCerts: boolean;
+  showFriendsCount: boolean;
+  showMyPagePosts: boolean;
+  showJoinedDate: boolean;
 }
 
 export const DEFAULT_PROFILE_PRIVACY: ProfilePrivacySettings = {
@@ -85,6 +91,11 @@ export const DEFAULT_PROFILE_PRIVACY: ProfilePrivacySettings = {
   showDiamonds: true,
   showGameStats: true,
   showLocation: true,
+  showStudyGroup: true,
+  showBadgesCerts: true,
+  showFriendsCount: true,
+  showMyPagePosts: true,
+  showJoinedDate: true,
 };
 
 export interface UnitProfile {
@@ -530,6 +541,11 @@ function sanitizeDailyState(raw: unknown): DailyAndProfileState {
       showDiamonds: showGoldDiamonds,
       showGameStats: rawPrivacy.showGameStats !== false,
       showLocation: rawPrivacy.showLocation !== false,
+      showStudyGroup: rawPrivacy.showStudyGroup !== false,
+      showBadgesCerts: rawPrivacy.showBadgesCerts !== false,
+      showFriendsCount: rawPrivacy.showFriendsCount !== false,
+      showMyPagePosts: rawPrivacy.showMyPagePosts !== false,
+      showJoinedDate: rawPrivacy.showJoinedDate !== false,
     },
   };
 

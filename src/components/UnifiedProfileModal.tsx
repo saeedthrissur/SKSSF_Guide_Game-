@@ -7,7 +7,9 @@ import {
   BarChart3,
   BookOpen,
   Calendar,
+  CalendarDays,
   Check,
+  Clock,
   Copy,
   Crown,
   Dices,
@@ -71,6 +73,7 @@ import {
 } from '../utils/profileAvatar';
 import { computePlayerRank, RankCrestSvg, RankProgressBar } from '../utils/rankSystem';
 import {
+  buildDeterministicPeerFromSummary,
   COUNTRIES,
   INDIAN_STATES,
   KERALA_AND_BORDER_DISTRICTS,
@@ -87,14 +90,17 @@ import {
   addWallPresetReply,
   deleteUserWallPost,
   generateAgeConsistentComments,
+  getCanonicalPostCommentCount,
   loadUserWallPosts,
   toggleWallReaction,
+  voteOnWallPoll,
   WALL_PRESET_DUA_REPLIES,
   WALL_REACTION_EMOJIS,
   WALL_UPDATED_EVENT,
   type IlmWallPost,
   type WallReactionEmoji,
 } from '../utils/ilmAndIbadahStore';
+import { getUserActiveStudyCircle, loadStudyCirclesState } from '../utils/studyCirclesStore';
 import { formatSingleFeedTimestamp } from '../utils/malayalamDate';
 import { extractDistrictOnlyMl } from '../utils/keralaGeoEngine';
 import { useRegisterModal } from '../utils/modalStack';
@@ -227,8 +233,9 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
   const [coverPickerOpen, setCoverPickerOpen] = useState(false);
   const [avatarStudioOpen, setAvatarStudioOpen] = useState(false);
 
-  // Square-card Detail Modal + "ആരൊക്കെ ഇട്ടു" Breakdown Modal
+  // Post Detail Modal + "ആരൊക്കെ ഇട്ടു" Breakdown Modal
   const [activePostId, setActivePostId] = useState<string | null>(null);
+  const [postCommentsPage, setPostCommentsPage] = useState(0);
   const [replyComposerOpen, setReplyComposerOpen] = useState(false);
   const [copiedPostId, setCopiedPostId] = useState<string | null>(null);
   const [breakdownPostId, setBreakdownPostId] = useState<string | null>(null);
@@ -427,6 +434,8 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
       ...currentPrivacy,
       [key]: nextVal,
       ...(key === 'showGoldDiamonds' ? { showGold: nextVal, showDiamonds: nextVal } : {}),
+      ...(key === 'showLastSeen' ? { showActiveStatus: nextVal } : {}),
+      ...(key === 'showActiveStatus' ? { showLastSeen: nextVal } : {}),
     };
     onUpdateUnitProfile({ privacy: nextPrivacy });
   };
@@ -435,12 +444,12 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
     sound.unlockAudio();
     sound.playPop();
     onUpdateUnitProfile({ avatarEmblemId: emblemId });
-    setEmblemNotice('✅ പുതിയ ജ്യാമിതീയ അവതാർ പ്രൊഫൈലിൽ സേവ് ചെയ്തു!');
+    setEmblemNotice('പുതിയ ജ്യാമിതീയ അവതാർ Profile-ൽ സേവ് ചെയ്തു!');
   };
 
   const handleSelectCoverBanner = (themeId: CoverBannerThemeId) => {
     onUpdateUnitProfile({ coverBannerId: themeId });
-    setEmblemNotice('✅ പുതിയ പ്രൊഫൈൽ കവർ ബാനർ സേവ് ചെയ്തു!');
+    setEmblemNotice('പുതിയ Profile കവർ ബാനർ സേവ് ചെയ്തു!');
   };
 
   const inviteUrl = createInviteLink(state.identity.userId, displayName || 'SKSSF പഠിതാവ്');
@@ -535,17 +544,46 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
   const playerDistrictForLb =
     dailyState.profile.district || dailyState.profile.mekhalaName || 'മലപ്പുറം';
 
-  const activePostComments = activePost ? generateAgeConsistentComments(activePost, 0, 20) : null;
+  const myStudyGroup = useMemo(
+    () => getUserActiveStudyCircle(loadStudyCirclesState(), state.identity.userId),
+    [state.identity.userId, tab]
+  );
+
+  const joinedDateLabel = useMemo(() => {
+    const rawTs =
+      state.identity.nameHistory?.[0]?.changedAt ||
+      state.identity.masterProfileLink?.linkedAt ||
+      Date.now();
+    try {
+      return new Intl.DateTimeFormat('ml-IN', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+      }).format(new Date(rawTs));
+    } catch {
+      return '2026 ഡിസം';
+    }
+  }, [state.identity.nameHistory, state.identity.masterProfileLink?.linkedAt]);
+
+  const activePostComments = activePost
+    ? generateAgeConsistentComments(activePost, 0, (postCommentsPage + 1) * 12)
+    : null;
   const activePostTotalReactions = activePost
     ? WALL_REACTION_EMOJIS.reduce((sum, e) => sum + (activePost.reactions[e] || 0), 0)
     : 0;
 
-  // Public preview visibility rules
-  const showLocationInHeader = !isPublicPreview || currentPrivacy.showLocation;
-  const showRankInHeader = !isPublicPreview || currentPrivacy.showRank;
-  const showGoldDiamondsInPreview = isPublicPreview && currentPrivacy.showGoldDiamonds && !currentPrivacy.lockProfile;
-  const showStatsInPreview = !isPublicPreview || (currentPrivacy.showGameStats && !currentPrivacy.lockProfile);
+  // Granular Public Preview visibility rules (all 9 switches)
   const isLockedInPublicPreview = isPublicPreview && currentPrivacy.lockProfile;
+  const showLocationInHeader = !isPublicPreview || currentPrivacy.showLocation;
+  const showStudyGroupInHeader = !isPublicPreview || currentPrivacy.showStudyGroup;
+  const showRankInHeader = !isPublicPreview || currentPrivacy.showRank;
+  const showBalanceInPreview = !isPublicPreview || (currentPrivacy.showGoldDiamonds && !currentPrivacy.lockProfile);
+  const showLessonsLevelInPreview = !isPublicPreview || (currentPrivacy.showGameStats && !currentPrivacy.lockProfile);
+  const showBadgesCertsInPreview = !isPublicPreview || (currentPrivacy.showBadgesCerts && !currentPrivacy.lockProfile);
+  const showFriendsCountInPreview = !isPublicPreview || (currentPrivacy.showFriendsCount && !currentPrivacy.lockProfile);
+  const showMyPagePostsInPreview = !isPublicPreview || (currentPrivacy.showMyPagePosts && !currentPrivacy.lockProfile);
+  const showOnlineInPreview = !isPublicPreview || (currentPrivacy.showLastSeen && !currentPrivacy.lockProfile);
+  const showJoinedDateInPreview = !isPublicPreview || (currentPrivacy.showJoinedDate && !currentPrivacy.lockProfile);
 
   const innerCard = (
     <div
@@ -573,13 +611,13 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
             }}
             className="min-h-[32px] px-3 rounded-lg bg-slate-950 text-amber-300 text-[11px] font-black inline-flex items-center gap-1 shrink-0 cursor-pointer"
           >
-            <EyeOff className="w-3.5 h-3.5" />
-            <span>മടങ്ങുക</span>
+            <EyeOff className="w-3.5 h-3.5 shrink-0" />
+            <span>മടങ്ങാം</span>
           </button>
         </div>
       )}
 
-      {/* Top Navigation Tabs Bar (4 Clean Tabs) */}
+      {/* Top Navigation Tabs Bar (4 Clean Tabs — Single Profile Settings) */}
       <div
         className={`bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 ${
           inline ? '' : 'sticky top-0 z-30'
@@ -598,14 +636,14 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
               <ArrowLeft className="w-4 h-4 shrink-0" />
               <span>തിരികെ</span>
             </button>
-            <span className="text-xs font-black text-emerald-100 truncate">എന്റെ പ്രൊഫൈൽ</span>
+            <span className="text-xs font-black text-emerald-100 truncate">Profile</span>
             <button
               type="button"
               onClick={() => {
                 sound.playClick();
                 onClose();
               }}
-              aria-label="പ്രൊഫൈൽ അടയ്ക്കുക"
+              aria-label="Profile അടയ്ക്കാം"
               className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer"
             >
               <X className="w-4 h-4" />
@@ -617,9 +655,9 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
           {(
             [
               { id: 'profile' as const, label: 'എന്റെ പേജ്', dot: false },
-              { id: 'ranks' as const, label: 'ലീഡർബോർഡ്', dot: showProgressTabDot },
-              { id: 'collections' as const, label: 'ശേഖരം', dot: showCollectionsTabDot },
-              { id: 'settings' as const, label: 'സെറ്റിംഗ്സ്', dot: false },
+              { id: 'ranks' as const, label: 'Leaderboard', dot: showProgressTabDot },
+              { id: 'collections' as const, label: 'നേട്ടങ്ങൾ', dot: showCollectionsTabDot },
+              { id: 'settings' as const, label: 'Profile Settings', dot: false },
             ] as const
           ).map((t) => (
             <button
@@ -629,7 +667,7 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
                 sound.playClick();
                 setTab(t.id);
               }}
-              className={`relative min-h-[44px] px-1.5 py-2.5 text-[11px] sm:text-xs font-black transition-colors cursor-pointer border-b-2 ${
+              className={`relative min-h-[44px] px-1 py-2.5 text-[10.5px] sm:text-xs font-black leading-tight transition-colors cursor-pointer border-b-2 ${
                 tab === t.id
                   ? 'border-emerald-700 text-emerald-900 dark:text-emerald-200 bg-white dark:bg-slate-800/70'
                   : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-emerald-800'
@@ -642,10 +680,10 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
         </div>
       </div>
 
-      {/* ==================== TAB 1: INSTAGRAM-STYLE PROFILE & "എന്റെ പേജ്" ==================== */}
+      {/* ==================== TAB 1: PROFILE & "എന്റെ പേജ്" ==================== */}
       {tab === 'profile' && (
         <div>
-          {/* Procedural Geometric Cover Banner + "🖼️ കവർ മാറ്റുക" */}
+          {/* Procedural Geometric Cover Banner */}
           <div className="relative">
             <ProceduralCoverBanner
               themeId={currentCoverThemeId}
@@ -662,109 +700,143 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
                 className="absolute right-3 bottom-3 min-h-[34px] px-3 rounded-xl bg-slate-950/75 hover:bg-slate-950/90 backdrop-blur-xs border border-amber-300/60 text-amber-200 text-[11px] font-black inline-flex items-center gap-1.5 shadow-md cursor-pointer"
               >
                 <ImageIcon className="w-3.5 h-3.5 shrink-0" />
-                <span>🖼️ കവർ മാറ്റുക</span>
+                <span>കവർ മാറ്റാം</span>
               </button>
             )}
           </div>
 
-          {/* Compact Instagram Identity Block */}
-          <div className="px-4 sm:px-5 pb-4 -mt-11 relative z-10 space-y-3.5">
-            <div className="flex items-end justify-between gap-3">
-              <div className="flex items-end gap-3 min-w-0">
-                <button
-                  type="button"
-                  disabled={isPublicPreview}
-                  onClick={() => {
-                    if (isPublicPreview) return;
-                    sound.unlockAudio();
-                    sound.playClick();
-                    setAvatarStudioOpen(true);
-                  }}
-                  aria-label="അവതാർ മാറ്റുക"
-                  title={isPublicPreview ? displayName : 'അവതാർ സ്റ്റുഡിയോ തുറക്കാം'}
-                  className={`relative p-1 rounded-full bg-white dark:bg-slate-900 shadow-lg ring-2 ring-amber-400/80 shrink-0 ${
-                    isPublicPreview ? 'cursor-default' : 'cursor-pointer hover:scale-[1.03] transition-transform'
-                  }`}
-                >
-                  <ProfileAvatarBadge
-                    avatarEmblemId={currentEmblemId}
-                    displayName={displayName}
-                    rankTier={computedRank.current.tier}
-                    size="xl"
-                  />
-                  {!isPublicPreview && (
-                    <span className="absolute -bottom-0.5 -right-0.5 w-6 h-6 rounded-full bg-emerald-700 text-white border-2 border-white dark:border-slate-900 flex items-center justify-center shadow-xs">
-                      <Palette className="w-3 h-3" />
-                    </span>
-                  )}
-                </button>
+          {/* Crisp Identity Block — Avatar Overlaps Cover, Name Sits Cleanly Below Cover on Solid Background */}
+          <div className="px-4 sm:px-5 pb-4 bg-white dark:bg-slate-900 space-y-3.5">
+            <div className="flex items-end justify-between gap-3 -mt-11 relative z-10">
+              <button
+                type="button"
+                disabled={isPublicPreview}
+                onClick={() => {
+                  if (isPublicPreview) return;
+                  sound.unlockAudio();
+                  sound.playClick();
+                  setAvatarStudioOpen(true);
+                }}
+                aria-label="അവതാർ മാറ്റാം"
+                title={isPublicPreview ? displayName : 'അവതാർ സ്റ്റുഡിയോ തുറക്കാം'}
+                className={`relative p-1 rounded-full bg-white dark:bg-slate-900 shadow-lg ring-2 ring-amber-400/80 shrink-0 ${
+                  isPublicPreview ? 'cursor-default' : 'cursor-pointer hover:scale-[1.03] transition-transform'
+                }`}
+              >
+                <ProfileAvatarBadge
+                  avatarEmblemId={currentEmblemId}
+                  displayName={displayName}
+                  rankTier={computedRank.current.tier}
+                  size="xl"
+                />
+                {!isPublicPreview && (
+                  <span className="absolute -bottom-0.5 -right-0.5 w-6 h-6 rounded-full bg-emerald-700 text-white border-2 border-white dark:border-slate-900 flex items-center justify-center shadow-xs">
+                    <Palette className="w-3 h-3" />
+                  </span>
+                )}
+              </button>
 
-                <div className="pb-1 min-w-0">
-                  <h2 className="text-base sm:text-lg font-black text-slate-950 dark:text-white truncate">
-                    {displayName}
-                  </h2>
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-bold text-slate-600 dark:text-slate-300">
-                    {showRankInHeader && (
-                      <span className="text-emerald-800 dark:text-emerald-300 font-black">
-                        {computedRank.current.titleMl}
-                      </span>
-                    )}
-                    {showLocationInHeader && (
-                      <span className="inline-flex items-center gap-0.5">
-                        <MapPin className="w-3 h-3 text-emerald-700 dark:text-emerald-400 shrink-0" />
-                        <span>{districtOnlyLabel}</span>
-                      </span>
-                    )}
-                  </div>
-                </div>
+              {showOnlineInPreview && (
+                <span className="mb-1 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-emerald-50 dark:bg-emerald-950/70 border border-emerald-300 dark:border-emerald-700 text-emerald-900 dark:text-emerald-200 text-[11px] font-black">
+                  <Clock className="w-3.5 h-3.5 shrink-0" />
+                  <span>Online</span>
+                </span>
+              )}
+            </div>
+
+            {/* High-Contrast Profile Name & Metadata */}
+            <div className="space-y-1">
+              <h2 className="text-lg sm:text-xl font-black text-slate-950 dark:text-white tracking-tight leading-snug break-words">
+                {displayName}
+              </h2>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-bold text-slate-600 dark:text-slate-300">
+                {showRankInHeader && (
+                  <span className="text-emerald-800 dark:text-emerald-300 font-black">
+                    {computedRank.current.titleMl}
+                  </span>
+                )}
+                {showLocationInHeader && (
+                  <span className="inline-flex items-center gap-1">
+                    <MapPin className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400 shrink-0" />
+                    <span>{districtOnlyLabel}</span>
+                  </span>
+                )}
+                {showStudyGroupInHeader && myStudyGroup && (
+                  <span className="inline-flex items-center gap-1 text-teal-800 dark:text-teal-300">
+                    <Users className="w-3.5 h-3.5 shrink-0" />
+                    <span>{myStudyGroup.name}</span>
+                  </span>
+                )}
+                {showJoinedDateInPreview && (
+                  <span className="inline-flex items-center gap-1 text-slate-500 dark:text-slate-400">
+                    <CalendarDays className="w-3.5 h-3.5 shrink-0" />
+                    <span>ചേർന്നത്: {joinedDateLabel}</span>
+                  </span>
+                )}
               </div>
             </div>
 
-            {/* Instagram 3-Stat Row */}
-            {showStatsInPreview && (
-              <div className="grid grid-cols-3 gap-2 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/50 py-2.5 px-2 text-center tabular-nums">
-                <div>
-                  <p className="text-base font-black text-slate-950 dark:text-white leading-tight">
-                    {myWallPosts.length}
-                  </p>
-                  <p className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
-                    പോസ്റ്റുകൾ
-                  </p>
-                </div>
-                <div className="border-x border-slate-200 dark:border-slate-700">
-                  <p className="text-base font-black text-emerald-800 dark:text-emerald-300 leading-tight">
-                    {completedLessonsCount}/{totalLessonsCount}
-                  </p>
-                  <p className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
-                    പാഠങ്ങൾ
-                  </p>
-                </div>
-                <div>
-                  <p className="text-base font-black text-slate-950 dark:text-white leading-tight">
-                    {state.social.friends.length}
-                  </p>
-                  <p className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
-                    സുഹൃത്തുക്കൾ
-                  </p>
-                </div>
+            {/* Granular Stats Row */}
+            {(showLessonsLevelInPreview || showBadgesCertsInPreview || showFriendsCountInPreview || showMyPagePostsInPreview) && (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/50 py-2.5 px-2 text-center tabular-nums">
+                {showMyPagePostsInPreview && (
+                  <div>
+                    <p className="text-base font-black text-slate-950 dark:text-white leading-tight">
+                      {myWallPosts.length}
+                    </p>
+                    <p className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                      പോസ്റ്റുകൾ
+                    </p>
+                  </div>
+                )}
+                {showLessonsLevelInPreview && (
+                  <div>
+                    <p className="text-base font-black text-emerald-800 dark:text-emerald-300 leading-tight">
+                      {completedLessonsCount}/{totalLessonsCount}
+                    </p>
+                    <p className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                      പാഠങ്ങൾ
+                    </p>
+                  </div>
+                )}
+                {showBadgesCertsInPreview && (
+                  <div>
+                    <p className="text-base font-black text-amber-700 dark:text-amber-300 leading-tight">
+                      {badgesCount}
+                    </p>
+                    <p className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                      നേട്ടങ്ങൾ
+                    </p>
+                  </div>
+                )}
+                {showFriendsCountInPreview && (
+                  <div>
+                    <p className="text-base font-black text-slate-950 dark:text-white leading-tight">
+                      {state.social.friends.length}
+                    </p>
+                    <p className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                      സുഹൃത്തുക്കൾ
+                    </p>
+                  </div>
+                )}
               </div>
             )}
 
-            {/* Public Preview Gold/Diamond strip (only if privacy permits) */}
-            {showGoldDiamondsInPreview && (
+            {/* Balance Strip (Respects Balance Privacy Switch in Public Preview) */}
+            {showBalanceInPreview && isPublicPreview && (
               <div className="flex items-center justify-center gap-4 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50 px-3 py-2 text-xs font-black tabular-nums">
                 <span className="inline-flex items-center gap-1 text-amber-900 dark:text-amber-200">
-                  <GoldCoinSvg className="w-4 h-4" />
+                  <GoldCoinSvg className="w-4 h-4 shrink-0" />
                   <span>{state.wallet.gold} സ്വർണ്ണം</span>
                 </span>
                 <span className="inline-flex items-center gap-1 text-sky-900 dark:text-sky-200">
-                  <DiamondGemSvg className="w-4 h-4" />
+                  <DiamondGemSvg className="w-4 h-4 shrink-0" />
                   <span>{state.wallet.diamond} വജ്രം</span>
                 </span>
               </div>
             )}
 
-            {/* Action Bar (hidden during Public Preview) */}
+            {/* Clean Action Bar (No Duplicate Profile Settings Button!) */}
             {!isPublicPreview && (
               <div className="flex flex-wrap gap-2">
                 <button
@@ -774,7 +846,7 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
                     sound.playClick();
                     setAvatarStudioOpen(true);
                   }}
-                  className="flex-1 min-w-[115px] min-h-[38px] px-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-black inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="flex-1 min-w-[130px] min-h-[38px] px-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-black inline-flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <Palette className="w-3.5 h-3.5 shrink-0" />
                   <span>അവതാർ സ്റ്റുഡിയോ</span>
@@ -790,42 +862,34 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
                   className="flex-1 min-w-[140px] min-h-[38px] px-3 rounded-xl bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/40 dark:hover:bg-amber-900/50 border border-amber-300 dark:border-amber-700 text-amber-950 dark:text-amber-200 text-xs font-black inline-flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <Eye className="w-3.5 h-3.5 shrink-0" />
-                  <span>👁️ മറ്റുള്ളവർ കാണുന്ന രൂപം</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    sound.playClick();
-                    setSettingsSubTab('info');
-                    setTab('settings');
-                  }}
-                  aria-label="പ്രൊഫൈൽ സെറ്റിംഗ്സ്"
-                  className="min-h-[38px] px-3 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-xs font-black inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                >
-                  <Settings className="w-3.5 h-3.5 shrink-0" />
-                  <span>പ്രൊഫൈൽ സെറ്റിംഗ്സ്</span>
+                  <span>മറ്റുള്ളവർ കാണുന്ന രൂപം</span>
                 </button>
               </div>
             )}
           </div>
 
-          {/* ==================== "എന്റെ പേജ്" (STRICTLY OWN POSTS ONLY · 2 INSTAGRAM TABS) ==================== */}
+          {/* ==================== "എന്റെ പേജ്" (STRICTLY OWN POSTS ONLY · 2 CLEAN TABS) ==================== */}
           {isLockedInPublicPreview ? (
             <div className="border-t border-slate-200 dark:border-slate-800 px-5 py-10 text-center space-y-2 bg-slate-50/60 dark:bg-slate-900">
               <div className="w-12 h-12 rounded-2xl bg-emerald-100 dark:bg-emerald-900/40 text-emerald-800 dark:text-emerald-200 mx-auto flex items-center justify-center">
                 <Lock className="w-6 h-6" />
               </div>
               <p className="text-sm font-black text-slate-900 dark:text-white">
-                ഈ പ്രൊഫൈൽ ലോക്ക് ചെയ്തിരിക്കുന്നു
+                ഈ Profile ലോക്ക് ചെയ്തിരിക്കുന്നു
               </p>
               <p className="text-xs font-semibold text-slate-600 dark:text-slate-400 max-w-xs mx-auto">
                 സുഹൃത്തുക്കൾക്ക് മാത്രമേ എന്റെ പേജിലെ പോസ്റ്റുകളും വിശദാംശങ്ങളും കാണാനാകൂ.
               </p>
             </div>
+          ) : !showMyPagePostsInPreview ? (
+            <div className="border-t border-slate-200 dark:border-slate-800 px-5 py-8 text-center space-y-1.5 bg-slate-50/60 dark:bg-slate-900">
+              <p className="text-xs font-black text-slate-700 dark:text-slate-300">
+                'എന്റെ പേജ്' പോസ്റ്റുകൾ സ്വകാര്യമാക്കി വെച്ചിരിക്കുന്നു
+              </p>
+            </div>
           ) : (
             <div className="border-t border-slate-200 dark:border-slate-800">
-              {/* Instagram 2-Tab Bar */}
+              {/* 2-Tab Bar — Strictly Single Icon per Tab */}
               <div className="grid grid-cols-2 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
                 <button
                   type="button"
@@ -840,7 +904,7 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
                   }`}
                 >
                   <Grid3X3 className="w-3.5 h-3.5 shrink-0" />
-                  <span>📸 സ്വന്തം നേട്ടങ്ങൾ ({originalPosts.length})</span>
+                  <span>സ്വന്തം നേട്ടങ്ങൾ ({originalPosts.length})</span>
                 </button>
 
                 <button
@@ -856,11 +920,11 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
                   }`}
                 >
                   <Repeat2 className="w-3.5 h-3.5 shrink-0" />
-                  <span>🔁 പങ്കുവെച്ചവ ({resharedPosts.length})</span>
+                  <span>പങ്കുവെച്ചവ ({resharedPosts.length})</span>
                 </button>
               </div>
 
-              {/* Strictly Own Posts Grid OR Exact Clean Empty State */}
+              {/* Readable Unclipped Post Cards Grid OR Clean Empty State */}
               {visiblePagePosts.length === 0 ? (
                 <div className="px-4 py-12 text-center">
                   <p className="text-sm font-black text-slate-500 dark:text-slate-400">
@@ -868,13 +932,13 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
                   </p>
                 </div>
               ) : (
-                <div className="p-2.5 sm:p-3 grid grid-cols-2 sm:grid-cols-3 gap-2">
+                <div className="p-3 sm:p-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {visiblePagePosts.map((post) => {
                     const reactionCount = WALL_REACTION_EMOJIS.reduce(
                       (sum, e) => sum + (post.reactions[e] || 0),
                       0
                     );
-                    const commentsSnap = generateAgeConsistentComments(post, 0, 1);
+                    const canonicalCommentsCount = getCanonicalPostCommentCount(post);
                     return (
                       <button
                         key={post.id}
@@ -883,16 +947,17 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
                           sound.unlockAudio();
                           sound.playClick();
                           setReplyComposerOpen(false);
+                          setPostCommentsPage(0);
                           setActivePostId(post.id);
                         }}
-                        className={`group relative aspect-square rounded-2xl overflow-hidden bg-gradient-to-br ${postPaletteForId(
+                        className={`group relative rounded-2xl overflow-hidden bg-gradient-to-br ${postPaletteForId(
                           post.id
-                        )} p-3 text-left text-white flex flex-col justify-between border border-emerald-700/60 shadow-xs hover:shadow-md transition-all cursor-pointer active:scale-[0.98]`}
+                        )} p-4 text-left text-white flex flex-col justify-between gap-3 border border-emerald-700/60 shadow-xs hover:shadow-md transition-all cursor-pointer active:scale-[0.99]`}
                       >
                         {/* Subtle Geometric Background Accent */}
                         <svg
                           viewBox="0 0 120 120"
-                          className="absolute inset-0 w-full h-full opacity-15 pointer-events-none"
+                          className="absolute right-0 top-0 w-28 h-28 opacity-15 pointer-events-none"
                           aria-hidden="true"
                         >
                           <rect
@@ -918,29 +983,31 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
                           />
                         </svg>
 
-                        <div className="relative z-10 flex items-center justify-between gap-1">
-                          <span className="px-2 py-0.5 rounded-md bg-amber-400/20 border border-amber-300/40 text-amber-200 text-[9px] font-black truncate max-w-[80%]">
+                        <div className="relative z-10 flex items-center justify-between gap-2">
+                          <span className="px-2.5 py-0.5 rounded-lg bg-amber-400/20 border border-amber-300/40 text-amber-200 text-[10px] font-black leading-tight">
                             {post.metricBadge}
                           </span>
-                          {post.kind === 'reshare' && (
-                            <Repeat2 className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                          <span className="text-[10px] font-semibold text-emerald-100/85 shrink-0">
+                            {formatSingleFeedTimestamp(post.createdAt)}
+                          </span>
+                        </div>
+
+                        <div className="relative z-10 space-y-1.5">
+                          <p className="text-sm font-black leading-snug text-white break-words">
+                            {post.headlineMl}
+                          </p>
+                          {post.sublineMl && (
+                            <p className="text-xs font-semibold text-emerald-100/90 leading-relaxed break-words">
+                              {post.sublineMl}
+                            </p>
                           )}
                         </div>
 
-                        <div className="relative z-10 my-auto py-1">
-                          <p className="text-xs sm:text-[13px] font-black leading-snug line-clamp-3 text-white">
-                            {post.headlineMl}
-                          </p>
-                          <p className="text-[9px] font-semibold text-emerald-100/80 mt-1 truncate">
-                            {formatSingleFeedTimestamp(post.createdAt)}
-                          </p>
-                        </div>
-
-                        <div className="relative z-10 flex items-center justify-between text-[10px] font-black text-amber-200/95 pt-1.5 border-t border-white/15 tabular-nums">
+                        <div className="relative z-10 flex items-center justify-between text-[11px] font-black text-amber-200/95 pt-2 border-t border-white/15 tabular-nums">
                           <span>👍 {reactionCount}</span>
-                          <span className="inline-flex items-center gap-0.5">
-                            <MessageCircle className="w-3 h-3" />
-                            <span>{commentsSnap.totalCount}</span>
+                          <span className="inline-flex items-center gap-1">
+                            <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+                            <span>{canonicalCommentsCount}</span>
                           </span>
                         </div>
                       </button>
@@ -968,6 +1035,7 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
             replayMasteryCount={replayMasteryCount}
             blockedUserIds={state.social.blockedUserIds}
             onInspectPeer={onInspectPeer}
+            onOpenSelfProfile={() => setTab('profile')}
           />
 
           {/* Compact Learning Stats Card */}
@@ -1129,7 +1197,7 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
                     കണ്ടെത്തിയ സർപ്രൈസ് സമ്മാനങ്ങൾ ({eggsCount})
                   </p>
                   <p className="text-[11px] font-semibold text-slate-600 mt-0.5">
-                    യാത്രയിൽ കണ്ടെത്തിയ പ്രത്യേക സമ്മാന ശേഖരം
+                    യാത്രയിൽ കണ്ടെത്തിയ പ്രത്യേക സമ്മാനങ്ങൾ
                   </p>
                 </div>
               </button>
@@ -1138,9 +1206,18 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
         </div>
       )}
 
-      {/* ==================== TAB 3: COLLECTIONS & STUDIOS ==================== */}
+      {/* ==================== TAB 3: BADGES & CERTIFICATES / നേട്ടങ്ങൾ ==================== */}
       {tab === 'collections' && (
         <div className="p-4 sm:p-5 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white flex items-center gap-1.5">
+              <Award className="w-4 h-4 text-emerald-700 shrink-0" />
+              <span>Badges &amp; Certificates / നേട്ടങ്ങൾ</span>
+            </h3>
+            <span className="text-xs font-black text-amber-700 dark:text-amber-300 tabular-nums">
+              {badgesCount} ബാഡ്ജുകൾ
+            </span>
+          </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             {[
               {
@@ -1252,7 +1329,7 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
                   സഹപാഠികളും ക്വിസ് വെല്ലുവിളികളും
                 </p>
                 <p className="text-[11px] font-semibold text-slate-600 leading-snug">
-                  QR സ്കോർ താരതമ്യം, ലീഡർബോർഡ് &amp; 2P ക്വിസ് മത്സരം
+                  QR സ്കോർ താരതമ്യം, Leaderboard &amp; 2P ക്വിസ് മത്സരം
                 </p>
               </div>
             </button>
@@ -1276,58 +1353,44 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
         </div>
       )}
 
-      {/* ==================== TAB 4: DEDICATED PROFILE SETTINGS (SEPARATED FROM APP SETTINGS) ==================== */}
+      {/* ==================== TAB 4: SINGLE PROFILE SETTINGS ==================== */}
       {tab === 'settings' && (
         <div className="p-4 sm:p-5 space-y-4">
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white flex items-center gap-1.5">
-                <User className="w-4 h-4 text-emerald-700 shrink-0" />
-                <span>പ്രൊഫൈൽ സെറ്റിംഗ്സ്</span>
-              </h3>
-              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                നിങ്ങളുടെ പ്രൊഫൈൽ, അവതാർ, കവർ, സ്വകാര്യത &amp; ബാക്കപ്പ് നിയന്ത്രണങ്ങൾ
-              </p>
-            </div>
-            {onOpenProfileSettings && (
-              <button
-                type="button"
-                onClick={() => {
-                  sound.playClick();
-                  onOpenProfileSettings();
-                }}
-                className="min-h-[34px] px-3 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-black inline-flex items-center gap-1 shrink-0 cursor-pointer"
-              >
-                <Settings className="w-3.5 h-3.5" />
-                <span>ആപ്പ് സെറ്റിംഗ്സ്</span>
-              </button>
-            )}
+          <div>
+            <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white flex items-center gap-1.5">
+              <Settings className="w-4 h-4 text-emerald-700 shrink-0" />
+              <span>Profile Settings</span>
+            </h3>
+            <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+              നിങ്ങളുടെ Profile വിവരങ്ങൾ, അവതാർ, കവർ, സ്വകാര്യത &amp; ബാക്കപ്പ് നിയന്ത്രണങ്ങൾ
+            </p>
           </div>
 
-          {/* 4 Sub-Settings Tabs */}
+          {/* 4 Sub-Settings Tabs (Single Clean Icon per Tab) */}
           <div className="grid grid-cols-4 gap-1 p-1 rounded-2xl bg-slate-100 dark:bg-slate-800">
             {(
               [
-                { id: 'info' as const, label: '👤 വിവരങ്ങൾ' },
-                { id: 'appearance' as const, label: '🎨 അവതാർ' },
-                { id: 'privacy' as const, label: '🔒 സ്വകാര്യത' },
-                { id: 'security' as const, label: '🆔 ബാക്കപ്പ്' },
+                { id: 'info' as const, label: 'വിവരങ്ങൾ', Icon: User },
+                { id: 'appearance' as const, label: 'അവതാർ', Icon: Palette },
+                { id: 'privacy' as const, label: 'സ്വകാര്യത', Icon: Lock },
+                { id: 'security' as const, label: 'ബാക്കപ്പ്', Icon: KeyRound },
               ] as const
-            ).map((sub) => (
+            ).map(({ id, label, Icon }) => (
               <button
-                key={sub.id}
+                key={id}
                 type="button"
                 onClick={() => {
                   sound.playClick();
-                  setSettingsSubTab(sub.id);
+                  setSettingsSubTab(id);
                 }}
-                className={`min-h-[36px] px-1.5 rounded-xl text-[11px] font-black transition-colors cursor-pointer ${
-                  settingsSubTab === sub.id
+                className={`min-h-[36px] px-1.5 rounded-xl text-[11px] font-black inline-flex items-center justify-center gap-1 transition-colors cursor-pointer ${
+                  settingsSubTab === id
                     ? 'bg-emerald-700 text-white shadow-2xs'
                     : 'text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-700'
                 }`}
               >
-                {sub.label}
+                <Icon className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">{label}</span>
               </button>
             ))}
           </div>
@@ -1456,8 +1519,8 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
                 onClick={handleSaveProfile}
                 className="w-full min-h-[44px] px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-black inline-flex items-center justify-center gap-2 cursor-pointer"
               >
-                <Save className="w-4 h-4" />
-                <span>പ്രൊഫൈൽ വിവരങ്ങൾ സേവ് ചെയ്യുക</span>
+                <Save className="w-4 h-4 shrink-0" />
+                <span>Save Profile</span>
               </button>
 
               {saveNotice && (
@@ -1550,8 +1613,9 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
               {/* Cover Banner Quick Switcher */}
               <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 p-3.5 space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
-                  <p className="text-xs font-black text-slate-800 dark:text-slate-100">
-                    🖼️ പ്രൊഫൈൽ കവർ ബാനർ ({COVER_BANNER_THEMES.length} പൈതൃക പാറ്റേണുകൾ)
+                  <p className="text-xs font-black text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
+                    <ImageIcon className="w-4 h-4 text-emerald-700 shrink-0" />
+                    <span>Profile കവർ ബാനർ ({COVER_BANNER_THEMES.length} പൈതൃക പാറ്റേണുകൾ)</span>
                   </p>
                   <button
                     type="button"
@@ -1561,7 +1625,7 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
                     }}
                     className="min-h-[32px] px-3 rounded-lg bg-emerald-700 text-white text-[11px] font-black cursor-pointer"
                   >
-                    എല്ലാം കാണുക
+                    എല്ലാം കാണാം
                   </button>
                 </div>
                 <ProceduralCoverBanner
@@ -1572,61 +1636,91 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
             </div>
           )}
 
-          {/* ---------- SUB-TAB 3: PRIVACY & FRIENDS CONTROL ---------- */}
+          {/* ---------- SUB-TAB 3: GRANULAR PRIVACY & FRIENDS CONTROL ---------- */}
           {settingsSubTab === 'privacy' && (
             <div className="space-y-4">
               <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 p-4 space-y-2.5">
                 <p className="text-xs sm:text-sm font-black text-slate-900 dark:text-white flex items-center gap-1.5">
                   <Lock className="w-4 h-4 text-emerald-700 shrink-0" />
-                  <span>സ്വകാര്യത &amp; പ്രദർശന നിയന്ത്രണങ്ങൾ</span>
+                  <span>Profile വിവരങ്ങൾ കാണിക്കൽ / മറയ്ക്കൽ</span>
                 </p>
                 <div className="space-y-2">
                   {(
                     [
                       {
-                        key: 'lockProfile' as const,
-                        title: 'പ്രൊഫൈൽ ലോക്ക് ചെയ്യുക',
-                        desc: 'സുഹൃത്തുക്കൾ അല്ലാത്തവരിൽ നിന്ന് പോസ്റ്റുകളും വിവരങ്ങളും സുരക്ഷിതമാക്കാം.',
-                      },
-                      {
                         key: 'showLocation' as const,
-                        title: 'ജില്ല പ്രൊഫൈലിൽ കാണിക്കുക',
-                        desc: 'ഓഫ് ആക്കിയാൽ മറ്റുള്ളവർക്ക് നിങ്ങളുടെ ജില്ല കാണില്ല.',
+                        title: 'District (ജില്ല)',
+                        desc: 'നിങ്ങളുടെ ജില്ല മറ്റുള്ളവർക്ക് Profile-ൽ കാണിക്കാം.',
                       },
                       {
-                        key: 'showRank' as const,
-                        title: 'റാങ്ക് പദവി കാണിക്കുക',
-                        desc: 'പ്രൊഫൈൽ ഹെഡറിൽ നിങ്ങളുടെ റാങ്ക് പ്രദർശിപ്പിക്കാം.',
+                        key: 'showStudyGroup' as const,
+                        title: 'പഠന കൂട്ടായ്മ',
+                        desc: 'നിങ്ങൾ അംഗമായ പഠന കൂട്ടായ്മയുടെ പേര് കാണിക്കാം.',
                       },
                       {
                         key: 'showGoldDiamonds' as const,
-                        title: 'സ്വർണ്ണവും വജ്രവും കാണിക്കുക',
-                        desc: 'ഓഫ് ആക്കിയാൽ വാലറ്റ് വിവരങ്ങൾ സ്വകാര്യമായിരിക്കും.',
+                        title: 'Balance (സ്വർണ്ണവും വജ്രവും)',
+                        desc: 'ഓഫ് ആക്കിയാൽ Wallet ബാലൻസ് സ്വകാര്യമായിരിക്കും.',
                       },
                       {
                         key: 'showGameStats' as const,
-                        title: 'പഠന കണക്കുകൾ കാണിക്കുക',
-                        desc: 'പാഠങ്ങളുടെയും പോസ്റ്റുകളുടെയും എണ്ണം മറ്റുള്ളവർക്ക് കാണിക്കാം.',
+                        title: 'Lessons / Level (പാഠങ്ങളും ലെവലും)',
+                        desc: 'പൂർത്തിയാക്കിയ പാഠങ്ങളുടെയും ലെവലിന്റെയും വിവരങ്ങൾ കാണിക്കാം.',
+                      },
+                      {
+                        key: 'showBadgesCerts' as const,
+                        title: 'Badges & Certificates (നേട്ടങ്ങൾ)',
+                        desc: 'നേടിയ ബാഡ്ജുകളും സർട്ടിഫിക്കറ്റുകളും Profile-ൽ കാണിക്കാം.',
+                      },
+                      {
+                        key: 'showFriendsCount' as const,
+                        title: 'Friends Count (സുഹൃത്തുക്കളുടെ എണ്ണം)',
+                        desc: 'നിങ്ങളുടെ സുഹൃത്തുക്കളുടെ എണ്ണം മറ്റുള്ളവർക്ക് കാണിക്കാം.',
+                      },
+                      {
+                        key: 'showMyPagePosts' as const,
+                        title: "'എന്റെ പേജ്' പോസ്റ്റുകൾ",
+                        desc: "ഓഫ് ആക്കിയാൽ 'എന്റെ പേജ്' പോസ്റ്റുകൾ മറ്റുള്ളവർക്ക് കാണില്ല.",
+                      },
+                      {
+                        key: 'showLastSeen' as const,
+                        title: 'Online / Last Active',
+                        desc: 'ഓഫ് ആക്കിയാൽ നിങ്ങളുടെ Online / സജീവ നില കാണിക്കില്ല.',
+                      },
+                      {
+                        key: 'showJoinedDate' as const,
+                        title: 'Registered / Joined Date (ചേർന്ന തീയതി)',
+                        desc: 'ആപ്പിൽ ചേർന്ന തീയതി Profile-ൽ കാണിക്കാം.',
+                      },
+                      {
+                        key: 'lockProfile' as const,
+                        title: 'Profile ലോക്ക്',
+                        desc: 'സുഹൃത്തുക്കൾ അല്ലാത്തവരിൽ നിന്ന് പോസ്റ്റുകളും വിവരങ്ങളും സുരക്ഷിതമാക്കാം.',
+                      },
+                      {
+                        key: 'showRank' as const,
+                        title: 'റാങ്ക് പദവി',
+                        desc: 'Profile ഹെഡറിൽ നിങ്ങളുടെ റാങ്ക് പ്രദർശിപ്പിക്കാം.',
                       },
                       {
                         key: 'allowFriendRequests' as const,
-                        title: 'സൗഹൃദ ക്ഷണങ്ങൾ സ്വീകരിക്കുക',
+                        title: 'സൗഹൃദ ക്ഷണങ്ങൾ സ്വീകരിക്കൽ',
                         desc: 'ഓഫ് ആക്കിയാൽ പുതിയ സൗഹൃദ ക്ഷണങ്ങൾ ഒന്നും വരില്ല.',
                       },
                       {
                         key: 'showRegistrationTicker' as const,
-                        title: 'പുതിയ രജിസ്ട്രേഷൻ അറിയിപ്പുകൾ കാണിക്കുക',
+                        title: 'പുതിയ രജിസ്ട്രേഷൻ അറിയിപ്പുകൾ',
                         desc: 'മുകളിലെ പുതിയ രജിസ്ട്രേഷൻ അറിയിപ്പ് ബാർ നിയന്ത്രിക്കാം.',
                       },
                       {
                         key: 'hideMyRegistrationAnnouncement' as const,
-                        title: 'എന്റെ രജിസ്ട്രേഷൻ മറ്റുള്ളവരെ അറിയിക്കരുത്',
+                        title: 'എന്റെ രജിസ്ട്രേഷൻ അറിയിപ്പ് മറയ്ക്കൽ',
                         desc: 'ഓൺ ആക്കിയാൽ നിങ്ങളുടെ രജിസ്ട്രേഷൻ ബാനറിൽ വരില്ല.',
                       },
                       {
                         key: 'hideProfile' as const,
-                        title: 'തിരയലിൽ നിന്ന് പ്രൊഫൈൽ മറയ്ക്കുക',
-                        desc: 'സെർച്ചിൽ നിങ്ങളുടെ പ്രൊഫൈൽ പ്രത്യക്ഷപ്പെടില്ല.',
+                        title: 'തിരയലിൽ നിന്ന് Profile മറയ്ക്കൽ',
+                        desc: 'സെർച്ചിൽ നിങ്ങളുടെ Profile പ്രത്യക്ഷപ്പെടില്ല.',
                       },
                     ] as const
                   ).map((row) => {
@@ -1668,7 +1762,7 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
                 </div>
               </div>
 
-              {/* Friends & Blocked List Management */}
+              {/* Friends & Blocked List Management (Tap friend to view Profile) */}
               {(state.social.friends.length > 0 || state.social.blockedUserIds.length > 0) && (
                 <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3">
                   <p className="text-xs font-black text-slate-900 dark:text-white">
@@ -1685,11 +1779,25 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
                       {state.social.friends.map((fr) => (
                         <div
                           key={fr.userId}
-                          className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 px-3 py-2"
+                          className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-slate-700 px-3 py-2"
                         >
-                          <span className="text-xs font-black text-slate-800 truncate">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              sound.playClick();
+                              onInspectPeer?.(
+                                buildDeterministicPeerFromSummary({
+                                  userId: fr.userId,
+                                  displayName: fr.displayName,
+                                  xp: fr.xp,
+                                  completedLessons: fr.completedLessons,
+                                })
+                              );
+                            }}
+                            className="text-xs font-black text-slate-800 dark:text-slate-100 hover:text-emerald-700 truncate text-left cursor-pointer"
+                          >
                             {fr.displayName}
-                          </span>
+                          </button>
                           <div className="flex items-center gap-1.5 shrink-0">
                             <button
                               type="button"
@@ -1700,8 +1808,8 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
                               }}
                               className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-rose-50 text-slate-700 hover:text-rose-700 text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer"
                             >
-                              <UserMinus className="w-3 h-3" />
-                              <span>അൺഫ്രണ്ട്</span>
+                              <UserMinus className="w-3 h-3 shrink-0" />
+                              <span>Unfriend</span>
                             </button>
                             <button
                               type="button"
@@ -1712,8 +1820,8 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
                               }}
                               className="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer"
                             >
-                              <Ban className="w-3 h-3" />
-                              <span>ബ്ലോക്ക്</span>
+                              <Ban className="w-3 h-3 shrink-0" />
+                              <span>Block</span>
                             </button>
                           </div>
                         </div>
@@ -1757,7 +1865,7 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-xs font-black text-slate-900 dark:text-white flex items-center gap-1.5">
                     <QrCode className="w-4 h-4 text-emerald-700" />
-                    <span>എന്റെ പ്രൊഫൈൽ ഐഡി &amp; QR കാർഡ്</span>
+                    <span>എന്റെ Profile ഐഡി &amp; QR കാർഡ്</span>
                   </p>
                   <span className="text-[10px] font-bold text-slate-500">
                     ബാച്ച്: {state.identity.batch}
@@ -1833,7 +1941,7 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
                     )}
                     <div className="min-w-0 flex-1 space-y-1.5">
                       <p className="text-[11px] font-black text-amber-950">
-                        SKPASS1 മാസ്റ്റർ പ്രൊഫൈൽ പാസ്
+                        SKPASS1 മാസ്റ്റർ Profile പാസ്
                       </p>
                       <button
                         type="button"
@@ -1942,7 +2050,7 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
                     className="w-full min-h-[40px] px-4 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
                   >
                     <Download className="w-4 h-4" />
-                    <span>.skbkp ബാക്കപ്പ് ഡൗൺലോഡ് ചെയ്യുക</span>
+                    <span>.skbkp ബാക്കപ്പ് ഡൗൺലോഡ്</span>
                   </button>
                 </div>
 
@@ -2017,7 +2125,7 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
                 <div className="rounded-2xl border-2 border-rose-200 dark:border-rose-900 bg-rose-50/70 dark:bg-rose-950/30 p-4 space-y-2">
                   <p className="text-xs sm:text-sm font-black text-rose-950 dark:text-rose-200 flex items-center gap-1.5">
                     <Trash2 className="w-4 h-4 text-rose-700 shrink-0" />
-                    <span>പ്രൊഫൈൽ ഡിലീറ്റ് ചെയ്യുക</span>
+                    <span>Delete Profile</span>
                   </p>
                   <p className="text-[11px] font-semibold text-rose-800/80 dark:text-rose-300/80">
                     ഈ ഉപകരണത്തിലെ എല്ലാ പുരോഗതിയും പോസ്റ്റുകളും സ്ഥിരമായി നീക്കം ചെയ്യും.
@@ -2031,7 +2139,7 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
                       }}
                       className="min-h-[40px] px-4 rounded-xl bg-white hover:bg-rose-100 border border-rose-300 text-rose-800 text-xs font-black cursor-pointer"
                     >
-                      പ്രൊഫൈൽ ഡിലീറ്റ് ചെയ്യുക
+                      Delete Profile
                     </button>
                   ) : (
                     <div className="flex flex-wrap gap-2">
@@ -2045,7 +2153,7 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
                         }}
                         className="min-h-[38px] px-4 rounded-xl bg-rose-700 hover:bg-rose-800 text-white text-xs font-black cursor-pointer"
                       >
-                        അതെ, സ്ഥിരമായി ഡിലീറ്റ് ചെയ്യുക
+                        അതെ, Delete
                       </button>
                       <button
                         type="button"
@@ -2055,7 +2163,7 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
                         }}
                         className="min-h-[38px] px-4 rounded-xl bg-slate-100 text-slate-800 text-xs font-black cursor-pointer"
                       >
-                        റദ്ദാക്കുക
+                        റദ്ദാക്കാം
                       </button>
                     </div>
                   )}
@@ -2068,7 +2176,7 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
           <div className="rounded-xl bg-slate-100 dark:bg-slate-800/70 px-3.5 py-2.5 flex items-center justify-between gap-2 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
             <span className="inline-flex items-center gap-1.5 min-w-0">
               <Info className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
-              <span className="truncate">ശബ്ദം, തീം, വായന വേഗത എന്നിവ ആപ്പ് സെറ്റിംഗ്സിലാണ്.</span>
+              <span className="truncate">ശബ്ദം, തീം, വായന വേഗത എന്നിവ മുകളിലെ Settings ഐക്കണിലാണ്.</span>
             </span>
           </div>
         </div>
@@ -2179,11 +2287,11 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
             </div>
 
             <div className="p-4 space-y-3.5">
-              {/* Square Visual Card */}
+              {/* Full Detailed Post Card */}
               <div
                 className={`rounded-2xl bg-gradient-to-br ${postPaletteForId(
                   activePost.id
-                )} p-5 text-white space-y-2.5 shadow-sm`}
+                )} p-5 text-white space-y-3 shadow-sm`}
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="px-2.5 py-0.5 rounded-lg bg-amber-400/20 border border-amber-300/40 text-amber-200 text-[10px] font-black">
@@ -2191,17 +2299,80 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
                   </span>
                   {activePost.kind === 'reshare' && (
                     <span className="text-[10px] font-black text-emerald-200 inline-flex items-center gap-1">
-                      <Repeat2 className="w-3.5 h-3.5" />
-                      <span>പങ്കുവെച്ചത്</span>
+                      <Repeat2 className="w-3.5 h-3.5 shrink-0" />
+                      <span>
+                        {activePost.resharedFromName
+                          ? `${activePost.resharedFromName} പങ്കുവെച്ചത്`
+                          : 'പങ്കുവെച്ചത്'}
+                      </span>
                     </span>
                   )}
                 </div>
-                <h4 className="text-base sm:text-lg font-black leading-snug">
+
+                <h4 className="text-base sm:text-lg font-black leading-snug break-words">
                   {activePost.headlineMl}
                 </h4>
-                <p className="text-xs font-semibold text-emerald-100/90 leading-relaxed">
-                  {activePost.sublineMl}
-                </p>
+
+                {activePost.sublineMl && (
+                  <p className="text-xs sm:text-sm font-semibold text-emerald-100/95 leading-relaxed break-words">
+                    {activePost.sublineMl}
+                  </p>
+                )}
+
+                {/* Quiz Help Options if present */}
+                {activePost.kind === 'quiz_help' && activePost.quizOptions && activePost.quizOptions.length > 0 && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-1">
+                    {activePost.quizOptions.map((opt, idx) => (
+                      <div
+                        key={`${activePost.id}_opt_${idx}`}
+                        className="rounded-xl bg-white/10 border border-white/20 px-3 py-2 text-xs font-bold text-white"
+                      >
+                        {String.fromCharCode(65 + idx)}. {opt}
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {/* Interactive Poll Options if present */}
+                {activePost.kind === 'poll' && activePost.pollOptions && activePost.pollOptions.length > 0 && (() => {
+                  const totalVotes = activePost.pollOptions!.reduce((s, o) => s + o.votes, 0);
+                  return (
+                    <div className="space-y-1.5 pt-1">
+                      {activePost.pollOptions!.map((opt) => {
+                        const pct = totalVotes > 0 ? Math.round((opt.votes / totalVotes) * 100) : 0;
+                        const voted = activePost.myPollVoteOptionId === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => {
+                              sound.unlockAudio();
+                              sound.playPop();
+                              voteOnWallPoll(activePost.id, opt.id);
+                              setMyWallPosts(loadUserWallPosts());
+                            }}
+                            className={`w-full relative overflow-hidden rounded-xl border px-3 py-2 text-left text-xs font-bold cursor-pointer transition-colors ${
+                              voted
+                                ? 'border-amber-300 bg-amber-400/25 text-white'
+                                : 'border-white/25 bg-white/10 hover:bg-white/15 text-emerald-50'
+                            }`}
+                          >
+                            <div
+                              className="absolute inset-y-0 left-0 bg-amber-300/20 pointer-events-none"
+                              style={{ width: `${pct}%` }}
+                            />
+                            <div className="relative z-10 flex items-center justify-between gap-2">
+                              <span className="break-words">{opt.textMl}</span>
+                              <span className="text-[11px] font-black tabular-nums shrink-0">
+                                {pct}% ({opt.votes})
+                              </span>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  );
+                })()}
               </div>
 
               {/* Reactions Bar + "ആരൊക്കെ ഇട്ടു" Trigger */}
@@ -2252,7 +2423,7 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
                   }}
                   className="min-h-[36px] px-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 text-xs font-black inline-flex items-center gap-1.5 cursor-pointer"
                 >
-                  <MessageCircle className="w-3.5 h-3.5" />
+                  <MessageCircle className="w-3.5 h-3.5 shrink-0" />
                   <span>കമന്റ് ({activePostComments.totalCount})</span>
                 </button>
 
@@ -2283,9 +2454,9 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
                   className="min-h-[36px] px-3 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-100 text-xs font-black inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   {copiedPostId === activePost.id ? (
-                    <Check className="w-3.5 h-3.5 text-emerald-600" />
+                    <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                   ) : (
-                    <Share2 className="w-3.5 h-3.5" />
+                    <Share2 className="w-3.5 h-3.5 shrink-0" />
                   )}
                   <span>{copiedPostId === activePost.id ? 'പകർത്തി' : 'പകർത്താം'}</span>
                 </button>
@@ -2296,8 +2467,8 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
                     onClick={() => handleDeletePost(activePost.id)}
                     className="ml-auto min-h-[36px] px-3 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-xs font-black inline-flex items-center gap-1 cursor-pointer"
                   >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    <span>നീക്കം ചെയ്യുക</span>
+                    <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                    <span>Delete</span>
                   </button>
                 )}
               </div>
@@ -2306,7 +2477,7 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
               {replyComposerOpen && (
                 <div className="rounded-2xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/50 dark:bg-emerald-950/30 p-3 space-y-2">
                   <p className="text-[11px] font-black text-emerald-900 dark:text-emerald-200 flex items-center gap-1">
-                    <Send className="w-3.5 h-3.5" />
+                    <Send className="w-3.5 h-3.5 shrink-0" />
                     <span>ആശംസ / കമന്റ് തിരഞ്ഞെടുക്കാം:</span>
                   </p>
                   <div className="flex flex-wrap gap-1.5">
@@ -2324,7 +2495,7 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
                 </div>
               )}
 
-              {/* Read Comments Section */}
+              {/* Canonical Comments Section — 100% Identical to Community Wall with Avatars & Click-to-Profile */}
               <div className="space-y-2 pt-2 border-t border-slate-200 dark:border-slate-800">
                 <p className="text-xs font-black text-slate-800 dark:text-slate-100">
                   കമന്റുകൾ ({activePostComments.totalCount})
@@ -2334,25 +2505,76 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
                     ഇതുവരെ കമന്റുകളൊന്നും ഇല്ല.
                   </p>
                 ) : (
-                  <div className="space-y-2 max-h-52 overflow-y-auto pr-1">
-                    {activePostComments.comments.map((c) => (
-                      <div
-                        key={c.id}
-                        className="rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700 px-3 py-2 space-y-0.5"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-[11px] font-black text-slate-900 dark:text-white truncate">
-                            {c.authorName}
-                          </span>
-                          <span className="text-[10px] font-semibold text-slate-400 shrink-0">
-                            {formatSingleFeedTimestamp(c.createdAt)}
-                          </span>
+                  <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
+                    {activePostComments.comments.map((c) => {
+                      const handleOpenCommenter = () => {
+                        sound.playClick();
+                        if (c.authorUserId === state.identity.userId) {
+                          setActivePostId(null);
+                          setReplyComposerOpen(false);
+                          setTab('profile');
+                          return;
+                        }
+                        const commenterPeer = buildDeterministicPeerFromSummary({
+                          userId: c.authorUserId || `cm_${c.id}`,
+                          displayName: c.authorName,
+                          regionLabel: c.authorRegion,
+                          avatarEmblemId: c.authorAvatarId,
+                        });
+                        setActivePostId(null);
+                        setReplyComposerOpen(false);
+                        onInspectPeer?.(commenterPeer);
+                      };
+                      return (
+                        <div
+                          key={c.id}
+                          className="rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700 px-3 py-2 flex items-start gap-2.5"
+                        >
+                          <button
+                            type="button"
+                            onClick={handleOpenCommenter}
+                            aria-label={`${c.authorName} Profile`}
+                            className="shrink-0 mt-0.5 cursor-pointer"
+                          >
+                            <ProfileAvatarBadge
+                              avatarEmblemId={c.authorAvatarId}
+                              displayName={c.authorName}
+                              rankTier={3}
+                              size="xs"
+                            />
+                          </button>
+                          <div className="min-w-0 flex-1 space-y-0.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <button
+                                type="button"
+                                onClick={handleOpenCommenter}
+                                className="text-[11px] font-black text-slate-900 dark:text-white hover:text-emerald-700 truncate text-left cursor-pointer"
+                              >
+                                {c.authorName}
+                              </button>
+                              <span className="text-[10px] font-semibold text-slate-400 shrink-0">
+                                {formatSingleFeedTimestamp(c.createdAt)}
+                              </span>
+                            </div>
+                            <p className="text-xs font-semibold text-slate-700 dark:text-slate-200 leading-snug break-words">
+                              {c.text}
+                            </p>
+                          </div>
                         </div>
-                        <p className="text-xs font-semibold text-slate-700 dark:text-slate-200 leading-snug">
-                          {c.text}
-                        </p>
-                      </div>
-                    ))}
+                      );
+                    })}
+                    {activePostComments.hasMore && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          sound.playClick();
+                          setPostCommentsPage((p) => p + 1);
+                        }}
+                        className="w-full min-h-[36px] rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-black cursor-pointer"
+                      >
+                        കൂടുതൽ കമന്റുകൾ കാണാം
+                      </button>
+                    )}
                   </div>
                 )}
               </div>

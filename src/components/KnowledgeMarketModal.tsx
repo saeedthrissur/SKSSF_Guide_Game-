@@ -197,7 +197,7 @@ export const KnowledgeMarketModal: React.FC<KnowledgeMarketModalProps> = ({
       sound.playSuccess(2);
       setNotice({
         ok: true,
-        text: '🖼️ ഈ പ്രത്യേക കവർ ബാനർ നിങ്ങളുടെ പ്രൊഫൈലിൽ സജ്ജമാക്കി!',
+        text: 'ഈ പ്രത്യേക കവർ ബാനർ നിങ്ങളുടെ Profile-ൽ സജ്ജമാക്കി!',
       });
       return;
     }
@@ -218,7 +218,7 @@ export const KnowledgeMarketModal: React.FC<KnowledgeMarketModalProps> = ({
       className={`fixed inset-0 ${Z_CLASS.MODAL_BACKDROP} bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto overscroll-contain`}
       role="dialog"
       aria-modal="true"
-      aria-label="എന്റെ വാലറ്റ് & നാണയ കേന്ദ്രം"
+      aria-label="Market & Wallet"
     >
       <div className="max-w-2xl w-full max-h-[88vh] overflow-y-auto overscroll-contain my-auto rounded-3xl border-2 border-emerald-300 bg-white shadow-2xl overflow-hidden">
         {/* Header */}
@@ -226,10 +226,10 @@ export const KnowledgeMarketModal: React.FC<KnowledgeMarketModalProps> = ({
           <div className="min-w-0">
             <p className="text-[11px] font-extrabold text-amber-300 flex items-center gap-1.5">
               <Sparkles className="w-3.5 h-3.5" />
-              <span>ബാലൻസ് · ശേഖരം · നേടാം · ഉപയോഗിക്കാം · കൊടുക്കാം</span>
+              <span>Wallet · ഇനങ്ങൾ · നേടാം · ഉപയോഗിക്കാം · Gift</span>
             </p>
             <h2 className="text-base sm:text-lg font-black leading-snug">
-              🪙 എന്റെ വാലറ്റ് &amp; നാണയ കേന്ദ്രം
+              Market &amp; Wallet
             </h2>
           </div>
           <button
@@ -286,7 +286,7 @@ export const KnowledgeMarketModal: React.FC<KnowledgeMarketModalProps> = ({
           {/* 2. MY OWNED INVENTORY SUMMARY ("ബാക്കി എന്തൊക്കെ ഉണ്ട്") */}
           <div className="rounded-2xl border border-slate-200 bg-slate-50/80 px-3.5 py-2.5 space-y-2">
             <p className="text-[11px] font-black text-slate-700">
-              🎒 എന്റെ ശേഖരത്തിൽ ബാക്കിയുള്ളവ
+              എന്റെ ബാഗിൽ ബാക്കിയുള്ള ഇനങ്ങൾ
             </p>
             <div className="flex flex-wrap gap-1.5 text-[11px] font-extrabold">
               <span className="px-2.5 py-1 rounded-xl bg-teal-50 border border-teal-300 text-teal-950 tabular-nums">
@@ -654,7 +654,7 @@ export const KnowledgeMarketModal: React.FC<KnowledgeMarketModalProps> = ({
                       🧩 വിജ്ഞാന മുത്തുകൾ വിനിമയം ({pearlCost} മുത്തുകൾ)
                     </p>
                     <p className="text-[11px] font-semibold text-slate-600">
-                      ലക്കി വോൾട്ടിൽ നിന്ന് ശേഖരിച്ച 5 വിജ്ഞാന മുത്തുകൾക്ക് ഭാഗ്യ ടിക്കറ്റോ പ്രത്യേക പ്രൊഫൈൽ കവർ ബാനറോ നേടാം!
+                      ലക്കി വോൾട്ടിൽ നിന്ന് ശേഖരിച്ച 5 വിജ്ഞാന മുത്തുകൾക്ക് ഭാഗ്യ ടിക്കറ്റോ പ്രത്യേക Profile കവർ ബാനറോ നേടാം!
                     </p>
                   </div>
                   <span className="px-2.5 py-1 rounded-xl bg-teal-700 text-white text-xs font-black tabular-nums">
@@ -689,7 +689,7 @@ export const KnowledgeMarketModal: React.FC<KnowledgeMarketModalProps> = ({
                   <div className="rounded-xl border border-amber-200 bg-white p-3 space-y-2">
                     <div className="flex items-center justify-between gap-2">
                       <p className="text-xs font-black text-amber-950">
-                        🖼️ പ്രത്യേക പ്രൊഫൈൽ കവർ ബാനർ
+                        പ്രത്യേക Profile കവർ ബാനർ
                       </p>
                       {unlockedCoverBanners.includes(selectedPearlCoverId) && (
                         <span className="text-[10px] font-black text-emerald-700">✅ സ്വന്തമാക്കി</span>

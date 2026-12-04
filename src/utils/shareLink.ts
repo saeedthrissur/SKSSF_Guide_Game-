@@ -14,19 +14,13 @@ export function isLocalFileProtocol(): boolean {
   );
 }
 
-const CANONICAL_PUBLIC_APP_URL = 'https://saeedthrissur.github.io/SKSSF-Guide-Game/';
-
-/** Dynamically resolves the live hosted origin + pathname (GitHub Pages, Codeberg, IPFS, custom domain). */
+/** Dynamically resolves the live hosted origin + pathname (host-agnostic across any deployment). */
 export function getAppShareUrl(): string {
-  if (typeof window === 'undefined' || !window.location) return CANONICAL_PUBLIC_APP_URL;
+  if (typeof window === 'undefined' || !window.location) return '/';
   if (isLocalFileProtocol()) {
     return window.location.href.split(/[?#]/)[0];
   }
-  const host = (window.location.hostname || '').toLowerCase();
-  if (host === 'localhost' || host === '127.0.0.1' || host === '0.0.0.0') {
-    return CANONICAL_PUBLIC_APP_URL;
-  }
-  const cleanPath = window.location.pathname.replace(/\/lesson\/[^/]+\/?$/i, '/');
+  const cleanPath = (window.location.pathname || '/').replace(/\/lesson\/[^/]+\/?$/i, '/');
   return `${window.location.origin}${cleanPath}`;
 }
 

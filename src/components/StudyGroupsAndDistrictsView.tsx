@@ -417,7 +417,7 @@ export const StudyGroupsAndDistrictsView: React.FC<StudyGroupsAndDistrictsViewPr
               }`}
             >
               <MessageCircle className="w-3.5 h-3.5 shrink-0" />
-              <span>കൂട്ടായ്മ ചാറ്റ്</span>
+              <span>കൂട്ടായ്മ Chat</span>
             </button>
             <button
               type="button"
@@ -453,7 +453,7 @@ export const StudyGroupsAndDistrictsView: React.FC<StudyGroupsAndDistrictsViewPr
                 <div className="min-w-0">
                   <p className="text-xs sm:text-sm font-black text-emerald-950 flex items-center gap-1.5">
                     <Target className="w-4 h-4 text-emerald-700 shrink-0" />
-                    <span>🤝 കൂട്ടായ പഠന ലക്ഷ്യം</span>
+                    <span>കൂട്ടായ പഠന ലക്ഷ്യം</span>
                   </p>
                   <p className="text-[11px] font-semibold text-slate-600 mt-0.5">
                     ആഴ്ച: {currentWeekKey} · തിങ്കളാഴ്ച 12:00 AM IST പുതുക്കും
@@ -586,7 +586,6 @@ export const StudyGroupsAndDistrictsView: React.FC<StudyGroupsAndDistrictsViewPr
                   <button
                     type="button"
                     onClick={() => {
-                      if (isSelfRow) return;
                       sound.playClick();
                       const peer = buildDeterministicPeerFromSummary({
                         userId: member.userId,
@@ -746,9 +745,23 @@ export const StudyGroupsAndDistrictsView: React.FC<StudyGroupsAndDistrictsViewPr
                             : 'bg-white border border-slate-200 text-slate-900 rounded-bl-sm'
                         }`}
                       >
-                        <p className={`text-[10px] font-black ${mine ? 'text-amber-200' : 'text-emerald-800'}`}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            sound.playClick();
+                            const peer = buildDeterministicPeerFromSummary({
+                              userId: msg.authorUserId,
+                              displayName: msg.authorName,
+                              avatarEmblemId: msg.authorAvatarId,
+                            });
+                            onInspectPeer(peer);
+                          }}
+                          className={`text-[10px] font-black hover:underline cursor-pointer ${
+                            mine ? 'text-amber-200' : 'text-emerald-800'
+                          }`}
+                        >
                           {msg.authorName} · {STUDY_GROUP_ROLE_META[msg.authorRole].labelMl}
-                        </p>
+                        </button>
                         {msg.arabicScript && (
                           <p
                             className={`text-xs font-bold leading-relaxed text-right ${
@@ -776,7 +789,7 @@ export const StudyGroupsAndDistrictsView: React.FC<StudyGroupsAndDistrictsViewPr
                 <span>
                   {myMembership
                     ? 'സുരക്ഷിത സന്ദേശ കീബോർഡ് — അയക്കാൻ ഒരു സന്ദേശം തൊടുക:'
-                    : 'ചാറ്റ് അയക്കാൻ ആദ്യം ഈ പഠന കൂട്ടായ്മയിൽ അംഗമാകുക.'}
+                    : 'Chat അയക്കാൻ ആദ്യം ഈ പഠന കൂട്ടായ്മയിൽ അംഗമാകുക.'}
                 </span>
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
@@ -819,7 +832,22 @@ export const StudyGroupsAndDistrictsView: React.FC<StudyGroupsAndDistrictsViewPr
                   key={app.id}
                   className="rounded-2xl border border-slate-200 bg-white p-3.5 flex flex-wrap items-center justify-between gap-2.5"
                 >
-                  <div className="flex items-center gap-2.5 min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sound.playClick();
+                      const peer = buildDeterministicPeerFromSummary({
+                        userId: app.userId,
+                        displayName: app.displayName,
+                        regionLabel: app.regionLabel,
+                        xp: app.xp,
+                        completedLessons: app.completedLessons,
+                        avatarEmblemId: app.avatarEmblemId,
+                      });
+                      onInspectPeer(peer);
+                    }}
+                    className="flex items-center gap-2.5 min-w-0 text-left cursor-pointer group"
+                  >
                     <ProfileAvatarBadge
                       avatarEmblemId={app.avatarEmblemId}
                       displayName={app.displayName}
@@ -827,14 +855,14 @@ export const StudyGroupsAndDistrictsView: React.FC<StudyGroupsAndDistrictsViewPr
                       size="sm"
                     />
                     <div className="min-w-0">
-                      <p className="text-xs sm:text-sm font-black text-slate-900 truncate">
+                      <p className="text-xs sm:text-sm font-black text-slate-900 group-hover:text-emerald-700 truncate">
                         {app.displayName}
                       </p>
                       <p className="text-[11px] font-semibold text-slate-500">
                         {app.regionLabel} · {app.completedLessons}/62 പാഠങ്ങൾ · {app.xp} XP
                       </p>
                     </div>
-                  </div>
+                  </button>
 
                   {canReviewApps ? (
                     <div className="flex items-center gap-1.5 shrink-0">
