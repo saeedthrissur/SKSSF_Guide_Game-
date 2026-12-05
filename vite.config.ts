@@ -58,7 +58,7 @@ export default defineConfig(() => {
         workbox: {
           importScripts: ['./sw-notifications.js'],
           globPatterns: ['**/*.{js,css,html,ico,svg,webp,png,jpg,jpeg,woff2}'],
-          globIgnores: ['**/assets/voice-gemini/**', '**/assets/audio/**', '**/*.pdf'],
+          globIgnores: ['**/assets/voice-gemini/**', '**/assets/audio/**', '**/assets/aistudio/**', '**/*.pdf'],
           maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
           runtimeCaching: [
             {

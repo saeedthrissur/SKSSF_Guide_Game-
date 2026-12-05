@@ -5,26 +5,23 @@ import { PROTECTED_CANVAS_CLASS } from '../utils/canvasProtection';
 import {
   ADVANCE_DIRECTION_SIGNS,
   ANNOUNCEMENT_BAYS,
-  ARCH_EAST_T,
-  BRANCH_IDS,
-  HOSPITAL_END_T,
-  HOSPITAL_START_T,
+  EDGE_IDS,
   MAHALLU_BOUNDS,
-  MahalluBranchId,
-  SCHOOL_END_T,
-  SCHOOL_START_T,
+  MAHALLU_LANDMARKS,
+  MahalluEdgeId,
+  ROAD_HALF_WIDTH,
+  ROAD_NODES,
+  ROUNDABOUT_ISLAND_RADIUS,
+  ROUNDABOUT_OUTER_RADIUS,
   SPEED_LIMIT_SIGNS,
   TRAFFIC_SIGNALS,
-  WEST_BRIDGE_END_T,
-  WEST_BRIDGE_START_T,
   ZEBRA_CROSSINGS,
-  getBranchLength,
+  getEdgeLength,
   getTrafficLightState,
-  isNearJunctionEnd,
   isParkingBayAt,
   minDistanceToAnyRoad,
-  sampleBranchAtDistance,
-  sampleBranchAtT,
+  sampleEdgeAtDistance,
+  sampleEdgeAtT,
 } from '../utils/mahalluLoopRoute';
 
 export type Jeep3DPartId = 'flag' | 'speaker' | 'sticker' | 'amp';
@@ -33,14 +30,20 @@ export type JeepGearMode = 'P' | 'R' | 'N' | 'D' | 'S';
 export type JeepTurnSignal = 'none' | 'left' | 'right';
 export type DriverSideMode = 'left' | 'right';
 
+export interface Jeep2DPose {
+  x: number;
+  z: number;
+  headingRad: number;
+}
+
 export interface TrafficVehicleState {
   id: string;
   kind: 'auto' | 'car';
   colorHex: number;
-  branchId: MahalluBranchId;
+  edgeId: MahalluEdgeId;
   distM: number;
-  dir: 1 | -1; // +1 = same direction (left lane), -1 = oncoming (right lane)
-  laneOffset: number; // -0.52 (left lane) or +0.52 (right oncoming lane)
+  dir: 1 | -1; // +1 = along edge tangent, -1 = reverse along edge tangent
+  laneOffsetM: number; // meters lateral offset from edge center (left lane relative to travel dir!)
   speedKmh: number;
 }
 
@@ -58,11 +61,9 @@ export interface AnnouncementJeep3DSceneProps {
   micTestPulse: boolean;
   stagePaused: boolean;
   failed: boolean;
-  branchRef: React.MutableRefObject<MahalluBranchId>;
+  jeepPoseRef: React.MutableRefObject<Jeep2DPose>;
   speedRef: React.MutableRefObject<number>;
-  distRef: React.MutableRefObject<number>;
   steerAngleRef: React.MutableRefObject<number>;
-  laneOffsetRef: React.MutableRefObject<number>;
   wheelRef: React.MutableRefObject<number>;
   announcementRef: React.MutableRefObject<boolean>;
   brakeRef: React.MutableRefObject<boolean>;
@@ -73,7 +74,6 @@ export interface AnnouncementJeep3DSceneProps {
   onWebGLFallback?: () => void;
 }
 
-const LANE_MAX_OFFSET = 2.65; // |laneOffset| = 1.0 reaches kerb edge (footpath starts at 4.35m; Jeep half-width ~1.0m)
 const TAU = Math.PI * 2;
 
 // Pre-allocated scratch vectors (zero per-frame GC allocations)
@@ -667,7 +667,7 @@ function createModernDigitalDashTexture(maxAnisotropy: number): THREE.CanvasText
 function createGreenHighwaySignTexture(
   titleMl: string,
   distanceMl: string,
-  icon: 'school' | 'hospital' | 'angadi' | 'bridge' | 'arch' | 'madrasa',
+  icon: 'school' | 'hospital' | 'angadi' | 'masjid' | 'conference',
   maxAnisotropy: number
 ): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
@@ -698,12 +698,10 @@ function createGreenHighwaySignTexture(
   const cx = bx + bs / 2;
   const cy = by + bs / 2;
   if (icon === 'hospital') {
-    // Crisp Red Hospital Plus Cross Symbol
     ctx.fillStyle = '#DC2626';
     ctx.fillRect(cx - 18, cy - 52, 36, 104);
     ctx.fillRect(cx - 52, cy - 18, 104, 36);
   } else if (icon === 'school') {
-    // Crisp White School Roof & Book Symbol
     ctx.fillStyle = '#FEF08A';
     ctx.beginPath();
     ctx.moveTo(cx - 54, cy + 4);
@@ -715,18 +713,7 @@ function createGreenHighwaySignTexture(
     ctx.fillRect(cx - 42, cy + 4, 84, 48);
     ctx.fillStyle = '#006B3F';
     ctx.fillRect(cx - 12, cy + 20, 24, 32);
-  } else if (icon === 'bridge') {
-    // Arched Bridge Icon
-    ctx.strokeStyle = '#FFFFFF';
-    ctx.lineWidth = 12;
-    ctx.beginPath();
-    ctx.moveTo(cx - 56, cy + 32);
-    ctx.quadraticCurveTo(cx, cy - 42, cx + 56, cy + 32);
-    ctx.stroke();
-    ctx.fillStyle = '#7DD3FC';
-    ctx.fillRect(cx - 56, cy + 38, 112, 14);
-  } else if (icon === 'madrasa') {
-    // Mosque Dome Icon
+  } else if (icon === 'masjid') {
     ctx.fillStyle = '#FEF08A';
     ctx.beginPath();
     ctx.arc(cx, cy + 12, 42, Math.PI, 0);
@@ -734,7 +721,6 @@ function createGreenHighwaySignTexture(
     ctx.fillStyle = '#FFFFFF';
     ctx.fillRect(cx - 46, cy + 12, 92, 38);
   } else {
-    // Angadi / Conference Crisp Forward Arrow Badge
     ctx.fillStyle = '#FEF08A';
     ctx.beginPath();
     ctx.moveTo(cx, cy - 50);
@@ -1477,44 +1463,45 @@ interface MalabarWorldHandles {
   riverTex: THREE.CanvasTexture;
 }
 
-function buildBranchRibbonGeometry(
-  branchId: MahalluBranchId,
+function buildEdgeRibbonGeometry(
+  edgeId: MahalluEdgeId,
   samples: number,
   leftOffset: number,
   rightOffset: number,
   yOffset: number,
   vRepeatScale: number,
-  skipFn?: (t: number) => boolean
+  skipFn?: (x: number, z: number, t: number) => boolean
 ): THREE.BufferGeometry {
   const positions: number[] = [];
   const uvs: number[] = [];
   const indices: number[] = [];
-  const branchLen = getBranchLength(branchId);
+  const edgeLen = getEdgeLength(edgeId);
   let vCount = 0;
 
   for (let i = 0; i < samples; i++) {
     const t0 = i / samples;
     const t1 = (i + 1) / samples;
     const tMid = (t0 + t1) * 0.5;
-    if (skipFn && skipFn(tMid)) continue;
+    const sMid = sampleEdgeAtT(edgeId, tMid);
+    if (skipFn && skipFn(sMid.x, sMid.z, tMid)) continue;
 
-    const s0 = sampleBranchAtT(branchId, t0);
-    const s1 = sampleBranchAtT(branchId, t1);
-    const v0 = (t0 * branchLen) / vRepeatScale;
-    const v1 = (t1 * branchLen) / vRepeatScale;
+    const s0 = sampleEdgeAtT(edgeId, t0);
+    const s1 = sampleEdgeAtT(edgeId, t1);
+    const v0 = (t0 * edgeLen) / vRepeatScale;
+    const v1 = (t1 * edgeLen) / vRepeatScale;
 
     positions.push(
       s0.x + s0.rx * leftOffset,
-      s0.y + yOffset,
+      yOffset,
       s0.z + s0.rz * leftOffset,
       s0.x + s0.rx * rightOffset,
-      s0.y + yOffset,
+      yOffset,
       s0.z + s0.rz * rightOffset,
       s1.x + s1.rx * leftOffset,
-      s1.y + yOffset,
+      yOffset,
       s1.z + s1.rz * leftOffset,
       s1.x + s1.rx * rightOffset,
-      s1.y + yOffset,
+      yOffset,
       s1.z + s1.rz * rightOffset
     );
     uvs.push(0, v0, 1, v0, 0, v1, 1, v1);
@@ -1567,7 +1554,7 @@ function createCrossedTreeGeometry(w: number, h: number): THREE.BufferGeometry {
   return geo;
 }
 
-function buildMalabarTwinLoopWorld(
+function buildVennCircleMahalluWorld(
   scene: THREE.Scene,
   maxAnisotropy: number,
   texturesToDispose: THREE.Texture[]
@@ -1612,14 +1599,14 @@ function buildMalabarTwinLoopWorld(
   );
 
   // ---- 1. SKY DOME & SUN ----
-  const skyGeo = new THREE.SphereGeometry(460, 20, 14);
+  const skyGeo = new THREE.SphereGeometry(540, 20, 14);
   const posAttr = skyGeo.attributes.position as THREE.BufferAttribute;
   const skyColors = new Float32Array(posAttr.count * 3);
   const zenithColor = new THREE.Color(0x0284c7);
   const midColor = new THREE.Color(0x7dd3fc);
   const horizonColor = new THREE.Color(0xfef3c7);
   for (let i = 0; i < posAttr.count; i++) {
-    const t = Math.max(0, Math.min(1, posAttr.getY(i) / 280));
+    const t = Math.max(0, Math.min(1, posAttr.getY(i) / 310));
     if (t < 0.34) _tmpColor.copy(horizonColor).lerp(midColor, t / 0.34);
     else _tmpColor.copy(midColor).lerp(zenithColor, (t - 0.34) / 0.66);
     skyColors[i * 3] = _tmpColor.r;
@@ -1634,14 +1621,14 @@ function buildMalabarTwinLoopWorld(
   scene.add(skyDome);
 
   const sunDisc = new THREE.Mesh(
-    new THREE.CircleGeometry(22, 24),
+    new THREE.CircleGeometry(24, 24),
     new THREE.MeshBasicMaterial({ color: 0xfef08a, fog: false })
   );
   scene.add(sunDisc);
 
   // ---- 2. LUSH KERALA GROUND ----
   const ground = new THREE.Mesh(
-    new THREE.PlaneGeometry(1150, 1150),
+    new THREE.PlaneGeometry(1450, 1450),
     new THREE.MeshStandardMaterial({ map: groundTex, roughness: 0.94 })
   );
   ground.rotation.x = -Math.PI / 2;
@@ -1649,30 +1636,57 @@ function buildMalabarTwinLoopWorld(
   ground.receiveShadow = true;
   scene.add(ground);
 
-  // ---- 3. TWIN-LOOP ROADS, FOOTPATHS, JUNCTION PLAZAS & ANNOUNCEMENT PULL-OVER BAYS ----
+  // Helper: check if world point (x, z) lies inside any roundabout/T-junction apron
+  const nearAnyRoundabout = (x: number, z: number, margin: number) => {
+    for (const nid of ['RB_N', 'RB_S'] as const) {
+      const rb = ROAD_NODES[nid];
+      if (Math.hypot(x - rb.x, z - rb.z) < ROUNDABOUT_OUTER_RADIUS + margin) return true;
+    }
+    return false;
+  };
+  const nearAnyTJunction = (x: number, z: number, margin: number) => {
+    for (const nid of ['TJ_N', 'TJ_S'] as const) {
+      const tj = ROAD_NODES[nid];
+      if (Math.hypot(x - tj.x, z - tj.z) < tj.outerRadius + margin) return true;
+    }
+    return false;
+  };
+
+  // ---- 3. ALL 7 ROAD EDGES, FOOTPATHS, 2 ROUNDABOUTS & 2 T-JUNCTIONS ----
   const roadMat = new THREE.MeshStandardMaterial({ map: asphaltTex, roughness: 0.8, metalness: 0.06 });
   const footpathMat = new THREE.MeshStandardMaterial({ map: footpathTex, roughness: 0.86 });
 
-  for (const bid of BRANCH_IDS) {
-    const segs = bid === 'spine' ? 72 : 170;
-    const roadMesh = new THREE.Mesh(buildBranchRibbonGeometry(bid, segs, -4.35, 4.35, 0.015, 11), roadMat);
+  for (const eid of EDGE_IDS) {
+    const segs = Math.max(36, Math.round(getEdgeLength(eid) / 4.5));
+    // Road asphalt stops cleanly inside roundabout outer radius so roundabout ring renders seamlessly on top
+    const roadMesh = new THREE.Mesh(
+      buildEdgeRibbonGeometry(eid, segs, -ROAD_HALF_WIDTH, ROAD_HALF_WIDTH, 0.015, 11, (x, z) => {
+        for (const nid of ['RB_N', 'RB_S'] as const) {
+          const rb = ROAD_NODES[nid];
+          if (Math.hypot(x - rb.x, z - rb.z) < ROUNDABOUT_ISLAND_RADIUS + 4.5) return true;
+        }
+        return false;
+      }),
+      roadMat
+    );
     roadMesh.receiveShadow = true;
     scene.add(roadMesh);
 
+    // Raised Left & Right Footpaths (automatically open at Roundabouts, T-Junctions & Announcement Bays!)
     const leftPath = new THREE.Mesh(
-      buildBranchRibbonGeometry(bid, segs, -6.25, -4.35, 0.16, 5.5, (t) => {
-        if (isNearJunctionEnd(bid, t)) return true;
-        if (bid === 'west_loop' && t >= WEST_BRIDGE_START_T - 0.01 && t <= WEST_BRIDGE_END_T + 0.01) return true;
-        // Leave clean open entrance for Side Announcement Pull-Over Bays on the Left of spine!
-        if (isParkingBayAt(bid, t)) return true;
+      buildEdgeRibbonGeometry(eid, segs, -(ROAD_HALF_WIDTH + 2.2), -ROAD_HALF_WIDTH, 0.16, 5.5, (x, z, t) => {
+        if (nearAnyRoundabout(x, z, 3.2) || nearAnyTJunction(x, z, 2.8)) return true;
+        const bay = isParkingBayAt(eid, t);
+        if (bay && bay.side === -1) return true;
         return false;
       }),
       footpathMat
     );
     const rightPath = new THREE.Mesh(
-      buildBranchRibbonGeometry(bid, segs, 4.35, 6.25, 0.16, 5.5, (t) => {
-        if (isNearJunctionEnd(bid, t)) return true;
-        if (bid === 'west_loop' && t >= WEST_BRIDGE_START_T - 0.01 && t <= WEST_BRIDGE_END_T + 0.01) return true;
+      buildEdgeRibbonGeometry(eid, segs, ROAD_HALF_WIDTH, ROAD_HALF_WIDTH + 2.2, 0.16, 5.5, (x, z, t) => {
+        if (nearAnyRoundabout(x, z, 3.2) || nearAnyTJunction(x, z, 2.8)) return true;
+        const bay = isParkingBayAt(eid, t);
+        if (bay && bay.side === 1) return true;
         return false;
       }),
       footpathMat
@@ -1680,30 +1694,104 @@ function buildMalabarTwinLoopWorld(
     scene.add(leftPath, rightPath);
   }
 
-  // Smooth Paved Angadi Junction Plazas at South Angadi (0, +45) & North Angadi (0, -155)
-  const plazaMat = new THREE.MeshStandardMaterial({ color: 0x1e2837, roughness: 0.82 });
-  for (const jz of [45, -155]) {
-    const plaza = new THREE.Mesh(new THREE.CylinderGeometry(8.6, 8.6, 0.04, 24), plazaMat);
-    plaza.position.set(0, 0.004, jz);
-    scene.add(plaza);
+  // ---- 3b. TWO 3D ROUNDABOUTS (വടക്കേ & തെക്കേ റൗണ്ട് എബൗട്ട്) ----
+  const rbTarmacMat = new THREE.MeshStandardMaterial({ color: 0x222c3c, roughness: 0.78 });
+  const rbDashMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+  const rbCurbMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.6 });
+  const rbGrassMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.9 });
+  const rbGoldMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.75, roughness: 0.25 });
+  const rbEmeraldMat = new THREE.MeshStandardMaterial({ color: 0x047857, roughness: 0.35 });
+
+  for (const nid of ['RB_N', 'RB_S'] as const) {
+    const rb = ROAD_NODES[nid];
+    const g = new THREE.Group();
+    g.position.set(rb.x, 0, rb.z);
+
+    // Wide Circular Roundabout Asphalt Ring (y = 0.028 cleanly over joining roads!)
+    const tarmacRing = new THREE.Mesh(
+      new THREE.RingGeometry(ROUNDABOUT_ISLAND_RADIUS - 0.3, ROUNDABOUT_OUTER_RADIUS, 48),
+      rbTarmacMat
+    );
+    tarmacRing.rotation.x = -Math.PI / 2;
+    tarmacRing.position.y = 0.028;
+    tarmacRing.receiveShadow = true;
+    g.add(tarmacRing);
+
+    // Crisp Circular Dashed Lane Guide Ring inside the Roundabout
+    const midR = (ROUNDABOUT_ISLAND_RADIUS + ROUNDABOUT_OUTER_RADIUS) * 0.5;
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * TAU;
+      const dash = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.02, 2.0), rbDashMat);
+      dash.position.set(Math.cos(a) * midR, 0.04, Math.sin(a) * midR);
+      dash.rotation.y = -a;
+      g.add(dash);
+    }
+
+    // Raised Inner Island Curb & Lush Green Central Garden
+    const curb = new THREE.Mesh(
+      new THREE.TorusGeometry(ROUNDABOUT_ISLAND_RADIUS, 0.32, 10, 42),
+      rbCurbMat
+    );
+    curb.rotation.x = Math.PI / 2;
+    curb.position.y = 0.22;
+    g.add(curb);
+
+    const island = new THREE.Mesh(
+      new THREE.CylinderGeometry(ROUNDABOUT_ISLAND_RADIUS - 0.15, ROUNDABOUT_ISLAND_RADIUS, 0.44, 36),
+      rbGrassMat
+    );
+    island.position.y = 0.22;
+    g.add(island);
+
+    // Dignified Central Architectural Monument Pillar + Emerald Ornamental Bushes
+    const plinth = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 2.4, 0.9, 12), rbCurbMat);
+    plinth.position.y = 0.85;
+    g.add(plinth);
+    const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 1.1, 4.4, 12), rbEmeraldMat);
+    spire.position.y = 3.2;
+    g.add(spire);
+    const crown = new THREE.Mesh(new THREE.SphereGeometry(0.82, 16, 14), rbGoldMat);
+    crown.position.y = 5.6;
+    g.add(crown);
+
+    for (let b = 0; b < 8; b++) {
+      const ba = (b / 8) * TAU;
+      const bush = new THREE.Mesh(
+        new THREE.SphereGeometry(0.95, 10, 8),
+        new THREE.MeshStandardMaterial({ color: b % 2 === 0 ? 0x10b981 : 0x22c55e, roughness: 0.85 })
+      );
+      bush.position.set(Math.cos(ba) * 5.0, 0.85, Math.sin(ba) * 5.0);
+      bush.scale.set(1.2, 0.72, 1.2);
+      g.add(bush);
+    }
+
+    scene.add(g);
   }
 
-  // Two Emerald-Gold Side Announcement Pull-Over Bays (പാർക്കിംഗ് ബേ) on the Left side of Central Spine!
+  // ---- 3c. TWO FLARED T-JUNCTION APRONS (വടക്കേ & തെക്കേ ടി-ജംഗ്ഷൻ) ----
+  for (const nid of ['TJ_N', 'TJ_S'] as const) {
+    const tj = ROAD_NODES[nid];
+    const apron = new THREE.Mesh(new THREE.CylinderGeometry(tj.outerRadius, tj.outerRadius, 0.04, 28), rbTarmacMat);
+    apron.position.set(tj.x, 0.008, tj.z);
+    scene.add(apron);
+  }
+
+  // ---- 3d. TWO EMERALD-GOLD SIDE ANNOUNCEMENT PULL-OVER BAYS ----
   const bayAsphaltMat = new THREE.MeshStandardMaterial({ color: 0x064e3b, roughness: 0.72 });
   const bayBorderMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
   for (const bay of ANNOUNCEMENT_BAYS) {
-    const s0 = sampleBranchAtT(bay.branchId, bay.startT);
-    const s1 = sampleBranchAtT(bay.branchId, bay.endT);
-    const sm = sampleBranchAtT(bay.branchId, bay.centerT);
+    const s0 = sampleEdgeAtT(bay.edgeId, bay.startT);
+    const s1 = sampleEdgeAtT(bay.edgeId, bay.endT);
+    const sm = sampleEdgeAtT(bay.edgeId, bay.centerT);
     const bayLen = Math.hypot(s1.x - s0.x, s1.z - s0.z);
 
     const bayPad = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.04, bayLen), bayAsphaltMat);
-    bayPad.position.set(sm.x - sm.rx * 6.2, 0.02, sm.z - sm.rz * 6.2);
+    bayPad.position.set(sm.x + sm.rx * bay.side * 6.8, 0.02, sm.z + sm.rz * bay.side * 6.8);
     bayPad.rotation.y = sm.headingRad;
     scene.add(bayPad);
 
     const borderOuter = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.05, bayLen), bayBorderMat);
-    borderOuter.position.set(sm.x - sm.rx * 8.0, 0.03, sm.z - sm.rz * 8.0);
+    borderOuter.position.set(sm.x + sm.rx * bay.side * 8.6, 0.03, sm.z + sm.rz * bay.side * 8.6);
     borderOuter.rotation.y = sm.headingRad;
     scene.add(borderOuter);
   }
@@ -1711,12 +1799,12 @@ function buildMalabarTwinLoopWorld(
   // ---- 4. ZEBRA CROSSINGS & ULTRA-BRIGHT TRAFFIC LIGHT GANTRIES ----
   const zebraMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.55 });
   for (const zb of ZEBRA_CROSSINGS) {
-    const zs = sampleBranchAtT(zb.branchId, zb.t);
+    const zs = sampleEdgeAtT(zb.edgeId, zb.t);
     const grp = new THREE.Group();
-    grp.position.set(zs.x, zs.y + 0.032, zs.z);
+    grp.position.set(zs.x, 0.035, zs.z);
     grp.rotation.y = zs.headingRad;
-    for (let sx = -3.4; sx <= 3.4; sx += 1.05) {
-      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.02, 2.2), zebraMat);
+    for (let sx = -3.8; sx <= 3.8; sx += 1.08) {
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.02, 2.3), zebraMat);
       bar.position.x = sx;
       grp.add(bar);
     }
@@ -1729,26 +1817,23 @@ function buildMalabarTwinLoopWorld(
   const whiteTrimMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
 
   for (const sig of TRAFFIC_SIGNALS) {
-    const js = sampleBranchAtT(sig.branchId, sig.stopLineT);
-
-    const stopBar = new THREE.Mesh(new THREE.BoxGeometry(8.2, 0.03, 0.55), zebraMat);
-    stopBar.position.set(js.x - js.tx * 2.1, js.y + 0.032, js.z - js.tz * 2.1);
-    stopBar.rotation.y = js.headingRad;
-    scene.add(stopBar);
+    const js = sampleEdgeAtT(sig.edgeId, sig.t);
+    const faceHeading = sig.approachDir === 1 ? js.headingRad : js.headingRad + Math.PI;
+    const rightVecX = sig.approachDir === 1 ? js.rx : -js.rx;
+    const rightVecZ = sig.approachDir === 1 ? js.rz : -js.rz;
 
     const postGroup = new THREE.Group();
-    postGroup.position.set(js.x + js.rx * 5.2, js.y, js.z + js.rz * 5.2);
-    postGroup.rotation.y = js.headingRad;
+    postGroup.position.set(js.x + rightVecX * 5.8, 0, js.z + rightVecZ * 5.8);
+    postGroup.rotation.y = faceHeading;
 
     const vertPole = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.2, 6.4, 10), poleMat);
     vertPole.position.set(0, 3.2, 0);
     postGroup.add(vertPole);
 
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(6.0, 0.22, 0.22), poleMat);
-    arm.position.set(-2.9, 5.9, 0);
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.22, 0.22), poleMat);
+    arm.position.set(-3.0, 5.9, 0);
     postGroup.add(arm);
 
-    // Unlit MeshBasicMaterial + Glowing Additive Halo Discs = 100% Unmistakable Bright Red/Yellow/Green!
     const redMat = new THREE.MeshBasicMaterial({ color: 0x3b0a0a });
     const yellowMat = new THREE.MeshBasicMaterial({ color: 0x3b2f06 });
     const greenMat = new THREE.MeshBasicMaterial({ color: 0x00ff66 });
@@ -1757,7 +1842,7 @@ function buildMalabarTwinLoopWorld(
       map: haloTex,
       color: 0xff2222,
       transparent: true,
-      opacity: 0.85,
+      opacity: 0.88,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       side: THREE.DoubleSide,
@@ -1766,7 +1851,7 @@ function buildMalabarTwinLoopWorld(
       map: haloTex,
       color: 0xfacc15,
       transparent: true,
-      opacity: 0.85,
+      opacity: 0.88,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       side: THREE.DoubleSide,
@@ -1775,7 +1860,7 @@ function buildMalabarTwinLoopWorld(
       map: haloTex,
       color: 0x22ff77,
       transparent: true,
-      opacity: 0.85,
+      opacity: 0.88,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       side: THREE.DoubleSide,
@@ -1785,9 +1870,8 @@ function buildMalabarTwinLoopWorld(
     const yellowHalos: THREE.Mesh[] = [];
     const greenHalos: THREE.Mesh[] = [];
 
-    // Twin Oversized Signal Heads (Overhead center-lane + Right-side lower eye-level!)
     for (const [hx, hy] of [
-      [-4.6, 5.25],
+      [-4.8, 5.25],
       [-0.35, 3.6],
     ]) {
       const backing = new THREE.Mesh(new THREE.BoxGeometry(1.02, 2.38, 0.14), whiteTrimMat);
@@ -1808,8 +1892,8 @@ function buildMalabarTwinLoopWorld(
         lamp.position.set(hx, hy + ly, 0.22);
         postGroup.add(lamp);
 
-        const halo = new THREE.Mesh(new THREE.PlaneGeometry(1.45, 1.45), hMat);
-        halo.position.set(hx, hy + ly, 0.44);
+        const halo = new THREE.Mesh(new THREE.PlaneGeometry(1.48, 1.48), hMat);
+        halo.position.set(hx, hy + ly, 0.45);
         postGroup.add(halo);
         hArr.push(halo);
       }
@@ -1827,83 +1911,39 @@ function buildMalabarTwinLoopWorld(
     });
   }
 
-  // ---- 5. ARCHED MALABAR RIVER BRIDGE ON WEST LOOP ----
-  {
-    const brMid = sampleBranchAtT('west_loop', (WEST_BRIDGE_START_T + WEST_BRIDGE_END_T) * 0.5);
-    const riverMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(24, 130),
-      new THREE.MeshStandardMaterial({ map: riverTex, roughness: 0.25, metalness: 0.25 })
-    );
-    riverMesh.rotation.x = -Math.PI / 2;
-    riverMesh.rotation.z = brMid.headingRad + Math.PI / 2;
-    riverMesh.position.set(brMid.x, 0.025, brMid.z);
-    scene.add(riverMesh);
-
-    const concreteMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.72 });
-    const railMat = new THREE.MeshStandardMaterial({ color: 0x047857, metalness: 0.5, roughness: 0.35 });
-    const bridgeSteps = 16;
-    const deckInst = new THREE.InstancedMesh(new THREE.BoxGeometry(10.6, 0.52, 5.2), concreteMat, bridgeSteps);
-    const railInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.45, 0.95, 5.2), railMat, bridgeSteps * 2);
-
-    for (let i = 0; i < bridgeSteps; i++) {
-      const t0 = WEST_BRIDGE_START_T + (i / bridgeSteps) * (WEST_BRIDGE_END_T - WEST_BRIDGE_START_T);
-      const t1 = WEST_BRIDGE_START_T + ((i + 1) / bridgeSteps) * (WEST_BRIDGE_END_T - WEST_BRIDGE_START_T);
-      const sm = sampleBranchAtT('west_loop', (t0 + t1) * 0.5);
-
-      _dummyObj.position.set(sm.x, sm.y - 0.26, sm.z);
-      _dummyObj.rotation.set(Math.asin(Math.max(-0.4, Math.min(0.4, sm.ty))), sm.headingRad, 0);
-      _dummyObj.scale.set(1, 1, 1);
-      _dummyObj.updateMatrix();
-      deckInst.setMatrixAt(i, _dummyObj.matrix);
-
-      for (const [si, side] of ([-1, 1] as const).entries()) {
-        _dummyObj.position.set(sm.x + sm.rx * side * 4.95, sm.y + 0.48, sm.z + sm.rz * side * 4.95);
-        _dummyObj.rotation.set(0, sm.headingRad, 0);
-        _dummyObj.updateMatrix();
-        railInst.setMatrixAt(i * 2 + si, _dummyObj.matrix);
-      }
-    }
-    deckInst.instanceMatrix.needsUpdate = true;
-    railInst.instanceMatrix.needsUpdate = true;
-    scene.add(deckInst, railInst);
-  }
-
-  // ---- 6. INSTANCED COMPOUND WALLS, GATES, PILLARS & 3D HOUSE FACADES (SUPER FAST!) ----
+  // ---- 5. INSTANCED COMPOUND WALLS, GATES, PILLARS & KERALA HOUSES (FAST!) ----
   const wallBuckets: { x: number; y: number; z: number; rotY: number }[][] = [[], [], [], []];
   const pillarList: { x: number; y: number; z: number; rotY: number }[] = [];
   const gateBuckets: { x: number; y: number; z: number; rotY: number }[][] = [[], []];
   const houseBuckets: { x: number; y: number; z: number; rotY: number }[][] = [[], [], []];
   const houseBackList: { x: number; y: number; z: number; rotY: number }[] = [];
 
-  for (const bid of BRANCH_IDS) {
-    const plotCount = bid === 'spine' ? 14 : 34;
+  const nearAnyLandmark = (x: number, z: number, distM: number) =>
+    MAHALLU_LANDMARKS.some((lm) => Math.hypot(x - lm.x, z - lm.z) < distM);
+
+  for (const eid of EDGE_IDS) {
+    const plotCount = Math.max(10, Math.round(getEdgeLength(eid) / 19));
     for (let i = 0; i < plotCount; i++) {
       const t = (i + 0.5) / plotCount;
-      if (isNearJunctionEnd(bid, t)) continue;
-      const s = sampleBranchAtT(bid, t);
-      if (s.isBridge) continue;
+      const s = sampleEdgeAtT(eid, t);
+      if (nearAnyRoundabout(s.x, s.z, 6) || nearAnyTJunction(s.x, s.z, 6)) continue;
 
       for (const side of [-1, 1] as const) {
-        if (side === -1 && isParkingBayAt(bid, t)) continue;
-        const isLandmarkSpot =
-          (bid === 'spine' && side === 1 && t > 0.28 && t < 0.44) ||
-          (bid === 'west_loop' && side === -1 && t >= SCHOOL_START_T && t <= SCHOOL_END_T) ||
-          (bid === 'east_loop' && side === 1 && t >= HOSPITAL_START_T && t <= HOSPITAL_END_T) ||
-          (bid === 'east_loop' && Math.abs(t - ARCH_EAST_T) < 0.04);
+        const bay = isParkingBayAt(eid, t);
+        if (bay && bay.side === side) continue;
 
-        const wx = s.x + s.rx * side * 6.8;
-        const wz = s.z + s.rz * side * 6.8;
-        if (minDistanceToAnyRoad(wx, wz) < 6.0) continue;
+        const wx = s.x + s.rx * side * 7.6;
+        const wz = s.z + s.rz * side * 7.6;
+        if (minDistanceToAnyRoad(wx, wz) < 6.8 || nearAnyLandmark(wx, wz, 22)) continue;
 
         const wallIdx = (i * 3 + (side > 0 ? 1 : 0)) % 4;
         const cosH = Math.cos(s.headingRad);
         const sinH = Math.sin(s.headingRad);
 
-        // Two wall segments flanking a gate opening
         for (const dz of [-4.4, 4.4]) {
           wallBuckets[wallIdx].push({
             x: wx + dz * sinH,
-            y: s.y + 0.88,
+            y: 0.88,
             z: wz + dz * cosH,
             rotY: s.headingRad,
           });
@@ -1911,31 +1951,31 @@ function buildMalabarTwinLoopWorld(
         for (const pz of [-1.72, 1.72]) {
           pillarList.push({
             x: wx + pz * sinH,
-            y: s.y + 1.04,
+            y: 1.04,
             z: wz + pz * cosH,
             rotY: s.headingRad,
           });
         }
         gateBuckets[(i + (side > 0 ? 1 : 0)) % 2].push({
           x: wx,
-          y: s.y + 0.96,
+          y: 0.96,
           z: wz,
           rotY: s.headingRad + (side < 0 ? Math.PI / 2 : -Math.PI / 2),
         });
 
-        if (!isLandmarkSpot && (i + (side > 0 ? 1 : 0)) % 2 === 0) {
-          const hx = s.x + s.rx * side * 13.6;
-          const hz = s.z + s.rz * side * 13.6;
-          if (minDistanceToAnyRoad(hx, hz) >= 10.5) {
+        if ((i + (side > 0 ? 1 : 0)) % 2 === 0) {
+          const hx = s.x + s.rx * side * 14.5;
+          const hz = s.z + s.rz * side * 14.5;
+          if (minDistanceToAnyRoad(hx, hz) >= 11.5 && !nearAnyLandmark(hx, hz, 24)) {
             houseBuckets[(i * 5 + (side > 0 ? 2 : 0)) % 3].push({
               x: hx,
-              y: s.y + 3.6,
+              y: 3.6,
               z: hz,
               rotY: s.headingRad + (side < 0 ? Math.PI / 2 : -Math.PI / 2),
             });
             houseBackList.push({
               x: hx + s.rx * side * 2.15,
-              y: s.y + 2.6,
+              y: 2.6,
               z: hz + s.rz * side * 2.15,
               rotY: s.headingRad,
             });
@@ -1997,22 +2037,21 @@ function buildMalabarTwinLoopWorld(
     houseBackList
   );
 
-  // ---- 7. INSTANCED SWAYING LAYERED TREES ----
+  // ---- 6. INSTANCED SWAYING LAYERED KERALA TREES ----
   const coconutSeeds: { x: number; y: number; z: number; scale: number; rot: number }[] = [];
   const mangoSeeds: { x: number; y: number; z: number; scale: number; rot: number }[] = [];
 
-  for (const bid of BRANCH_IDS) {
-    const count = bid === 'spine' ? 18 : 42;
+  for (const eid of EDGE_IDS) {
+    const count = Math.max(12, Math.round(getEdgeLength(eid) / 14));
     for (let i = 0; i < count; i++) {
       const t = (i + 0.3) / count;
-      if (isNearJunctionEnd(bid, t)) continue;
-      const s = sampleBranchAtT(bid, t);
-      if (s.isBridge) continue;
+      const s = sampleEdgeAtT(eid, t);
+      if (nearAnyRoundabout(s.x, s.z, 6) || nearAnyTJunction(s.x, s.z, 6)) continue;
       for (const side of [-1, 1] as const) {
-        const dist = 10.6 + ((i * 13 + (side > 0 ? 5 : 0)) % 14);
+        const dist = 12.2 + ((i * 13 + (side > 0 ? 5 : 0)) % 18);
         const tx = s.x + s.rx * side * dist;
         const tz = s.z + s.rz * side * dist;
-        if (minDistanceToAnyRoad(tx, tz) < 9.5) continue;
+        if (minDistanceToAnyRoad(tx, tz) < 10.5 || nearAnyLandmark(tx, tz, 20)) continue;
         const seed = { x: tx, y: 0, z: tz, scale: 0.88 + ((i * 7) % 4) * 0.14, rot: (i * 1.4) % TAU };
         if ((i + (side > 0 ? 1 : 0)) % 3 === 0) mangoSeeds.push(seed);
         else coconutSeeds.push(seed);
@@ -2048,11 +2087,11 @@ function buildMalabarTwinLoopWorld(
   addTreeInst(treeCoconutTex, coconutSeeds, 7.5, 10.0);
   addTreeInst(treeMangoTex, mangoSeeds, 7.2, 8.0);
 
-  // ---- 8. GREEN INDIAN HIGHWAY DIRECTION BOARDS & RED-CIRCLE SPEED LIMIT SIGNS ----
+  // ---- 7. GREEN INDIAN HIGHWAY DIRECTION BOARDS & RED-CIRCLE SPEED LIMIT SIGNS ----
   for (const ds of ADVANCE_DIRECTION_SIGNS) {
-    const s = sampleBranchAtT(ds.branchId, ds.t);
+    const s = sampleEdgeAtT(ds.edgeId, ds.t);
     const sg = new THREE.Group();
-    sg.position.set(s.x + s.rx * ds.side * 6.0, s.y, s.z + s.rz * ds.side * 6.0);
+    sg.position.set(s.x + s.rx * ds.side * 6.8, 0, s.z + s.rz * ds.side * 6.8);
     sg.rotation.y = s.headingRad;
 
     for (const px of [-1.7, 1.7]) {
@@ -2082,7 +2121,6 @@ function buildMalabarTwinLoopWorld(
     scene.add(sg);
   }
 
-  // Red-Circle White-Center Speed Limit Signposts (25 / 40 km/h)
   const slTexCache = new Map<number, THREE.CanvasTexture>();
   for (const sl of SPEED_LIMIT_SIGNS) {
     let tex = slTexCache.get(sl.limitKmh);
@@ -2091,9 +2129,9 @@ function buildMalabarTwinLoopWorld(
       slTexCache.set(sl.limitKmh, tex);
       texturesToDispose.push(tex);
     }
-    const s = sampleBranchAtT(sl.branchId, sl.t);
+    const s = sampleEdgeAtT(sl.edgeId, sl.t);
     const grp = new THREE.Group();
-    grp.position.set(s.x + s.rx * sl.side * 5.4, s.y, s.z + s.rz * sl.side * 5.4);
+    grp.position.set(s.x + s.rx * sl.side * 6.0, 0, s.z + s.rz * sl.side * 6.0);
     grp.rotation.y = s.headingRad;
 
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 3.2, 8), poleMat);
@@ -2115,105 +2153,110 @@ function buildMalabarTwinLoopWorld(
     scene.add(grp);
   }
 
-  // ---- 9. ICONIC 3D LANDMARKS (MADRASA, SCHOOL, HOSPITAL, CONFERENCE ARCH) ----
-  // Madrasa on Central Spine (right side)
-  {
-    const s = sampleBranchAtT('spine', 0.36);
-    const g = new THREE.Group();
-    g.position.set(s.x + s.rx * 13.5, 0, s.z + s.rz * 13.5);
-    g.rotation.y = s.headingRad;
-    const wall = new THREE.Mesh(new THREE.BoxGeometry(8.2, 4.4, 9.2), new THREE.MeshStandardMaterial({ color: 0xecfdf5 }));
-    wall.position.y = 2.2;
-    g.add(wall);
-    const dome = new THREE.Mesh(
-      new THREE.SphereGeometry(2.7, 18, 12, 0, TAU, 0, Math.PI / 2),
-      new THREE.MeshStandardMaterial({ color: 0x047857 })
-    );
-    dome.position.y = 4.4;
-    g.add(dome);
-    scene.add(g);
-  }
+  // ---- 8. ALL 4 ICONIC LANDMARKS MATCHING USER'S BLUEPRINT (ANICONIC, ZERO HUMANS!) ----
+  const whiteStuccoMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.5 });
+  const warmCreamMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.62 });
+  const terracottaMat = new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.68 });
+  const glassBlueMat = new THREE.MeshPhysicalMaterial({ color: 0x38bdf8, roughness: 0.12, metalness: 0.35 });
+  const archBannerMat = new THREE.MeshStandardMaterial({
+    map: archTex,
+    emissiveMap: archTex,
+    emissive: 0xffffff,
+    emissiveIntensity: 0.4,
+  });
 
-  // School on West Loop (left side)
-  {
-    const s = sampleBranchAtT('west_loop', 0.55);
+  for (const lm of MAHALLU_LANDMARKS) {
     const g = new THREE.Group();
-    g.position.set(s.x - s.rx * 14.2, 0, s.z - s.rz * 14.2);
-    g.rotation.y = s.headingRad;
-    const body = new THREE.Mesh(new THREE.BoxGeometry(8.4, 4.2, 13.0), new THREE.MeshStandardMaterial({ color: 0xfef3c7 }));
-    body.position.y = 2.1;
-    g.add(body);
-    const roof = new THREE.Mesh(new THREE.ConeGeometry(8.2, 2.7, 4), new THREE.MeshStandardMaterial({ color: 0xb45309 }));
-    roof.position.y = 5.5;
-    roof.rotation.y = Math.PI / 4;
-    g.add(roof);
-    scene.add(g);
-  }
+    g.position.set(lm.x, 0, lm.z);
+    g.rotation.y = lm.headingRad;
 
-  // Hospital on East Loop (right side — completely opposite wing from School!)
-  {
-    const s = sampleBranchAtT('east_loop', 0.53);
-    const g = new THREE.Group();
-    g.position.set(s.x + s.rx * 14.2, 0, s.z + s.rz * 14.2);
-    g.rotation.y = s.headingRad;
-    const body = new THREE.Mesh(new THREE.BoxGeometry(8.6, 5.8, 12.2), new THREE.MeshStandardMaterial({ color: 0xf8fafc }));
-    body.position.y = 2.9;
-    g.add(body);
-    const crossMat = new THREE.MeshBasicMaterial({ color: 0xe11d48 });
-    const cv = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.9, 0.52), crossMat);
-    cv.position.set(-4.35, 4.5, 0);
-    g.add(cv);
-    const ch = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.52, 1.9), crossMat);
-    ch.position.set(-4.35, 4.5, 0);
-    g.add(ch);
-    scene.add(g);
-  }
+    // Clean courtyard plinth
+    const base = new THREE.Mesh(new THREE.BoxGeometry(20, 0.35, 16), rbCurbMat);
+    base.position.y = 0.175;
+    g.add(base);
 
-  // SKSSF Grand Conference Arch on East Loop
-  {
-    const s = sampleBranchAtT('east_loop', ARCH_EAST_T);
-    const archGroup = new THREE.Group();
-    archGroup.position.set(s.x, s.y, s.z);
-    archGroup.rotation.y = s.headingRad;
-    const pMat = new THREE.MeshStandardMaterial({ color: 0x047857, roughness: 0.3 });
-    const gMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.75, roughness: 0.25 });
-    for (const px of [-5.6, 5.6]) {
-      const pil = new THREE.Mesh(new THREE.BoxGeometry(1.1, 6.4, 1.1), pMat);
-      pil.position.set(px, 3.2, 0);
-      archGroup.add(pil);
-      const orb = new THREE.Mesh(new THREE.SphereGeometry(0.38, 12, 12), gMat);
-      orb.position.set(px, 6.8, 0);
-      archGroup.add(orb);
+    if (lm.id === 'conference') {
+      // 1. സമ്മേളന നഗരി — Modern White & Glass SKSSF Convention Pavilion
+      const hall = new THREE.Mesh(new THREE.BoxGeometry(15.5, 5.4, 11.2), whiteStuccoMat);
+      hall.position.set(0, 2.9, -1);
+      g.add(hall);
+      const roofWing = new THREE.Mesh(new THREE.BoxGeometry(17.2, 0.65, 13.4), glassBlueMat);
+      roofWing.position.set(0, 5.9, -0.4);
+      roofWing.rotation.x = 0.1;
+      g.add(roofWing);
+      const glassFront = new THREE.Mesh(new THREE.BoxGeometry(13.0, 3.6, 0.25), glassBlueMat);
+      glassFront.position.set(0, 2.5, 4.7);
+      g.add(glassFront);
+      const banner = new THREE.Mesh(new THREE.PlaneGeometry(11.4, 2.2), archBannerMat);
+      banner.position.set(0, 4.9, 5.1);
+      g.add(banner);
+    } else if (lm.id === 'hospital') {
+      // 2. ആശുപത്രി — Multi-Wing White Kerala Hospital with Red Cross
+      const mainBlock = new THREE.Mesh(new THREE.BoxGeometry(15.0, 7.6, 9.5), whiteStuccoMat);
+      mainBlock.position.set(0, 4.0, -1.2);
+      g.add(mainBlock);
+      const sideWing = new THREE.Mesh(new THREE.BoxGeometry(6.2, 5.2, 11.5), whiteStuccoMat);
+      sideWing.position.set(6.4, 2.8, 0.2);
+      g.add(sideWing);
+      const winBand = new THREE.Mesh(new THREE.BoxGeometry(14.2, 1.35, 9.7), glassBlueMat);
+      winBand.position.set(0, 5.4, -1.2);
+      g.add(winBand);
+      const crossMat = new THREE.MeshBasicMaterial({ color: 0xe11d48 });
+      const cv = new THREE.Mesh(new THREE.BoxGeometry(0.65, 2.3, 0.28), crossMat);
+      cv.position.set(0, 6.2, 3.7);
+      g.add(cv);
+      const ch = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.65, 0.28), crossMat);
+      ch.position.set(0, 6.2, 3.7);
+      g.add(ch);
+    } else if (lm.id === 'school') {
+      // 3. സ്കൂൾ — Traditional Kerala Courtyard School with Terracotta Roof
+      const wingL = new THREE.Mesh(new THREE.BoxGeometry(15.2, 4.4, 8.8), warmCreamMat);
+      wingL.position.set(0, 2.4, -1.2);
+      g.add(wingL);
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(11.2, 3.0, 4), terracottaMat);
+      roof.position.set(0, 6.1, -1.2);
+      roof.rotation.y = Math.PI / 4;
+      g.add(roof);
+      const porch = new THREE.Mesh(new THREE.BoxGeometry(5.2, 3.6, 3.2), whiteStuccoMat);
+      porch.position.set(0, 2.0, 4.2);
+      g.add(porch);
+    } else if (lm.id === 'masjid') {
+      // 4. പള്ളി — Dignified Kerala Masjid with Tiered Roof, Dome Accent & Slender Minaret
+      const hall = new THREE.Mesh(new THREE.BoxGeometry(12.8, 5.0, 11.2), whiteStuccoMat);
+      hall.position.set(-1.0, 2.7, -0.8);
+      g.add(hall);
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(9.6, 3.2, 4), terracottaMat);
+      roof.position.set(-1.0, 6.7, -0.8);
+      roof.rotation.y = Math.PI / 4;
+      g.add(roof);
+      const dome = new THREE.Mesh(
+        new THREE.SphereGeometry(2.2, 18, 12, 0, TAU, 0, Math.PI / 2),
+        rbEmeraldMat
+      );
+      dome.position.set(-1.0, 7.6, -0.8);
+      g.add(dome);
+      // Tall White Minaret
+      const minaret = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.2, 12.2, 14), whiteStuccoMat);
+      minaret.position.set(6.4, 6.3, 2.6);
+      g.add(minaret);
+      const minDome = new THREE.Mesh(new THREE.ConeGeometry(1.15, 2.2, 14), rbGoldMat);
+      minDome.position.set(6.4, 13.4, 2.6);
+      g.add(minDome);
     }
-    const beam = new THREE.Mesh(new THREE.BoxGeometry(11.6, 2.2, 0.54), pMat);
-    beam.position.set(0, 5.55, 0);
-    archGroup.add(beam);
-    const faceMat = new THREE.MeshStandardMaterial({
-      map: archTex,
-      emissiveMap: archTex,
-      emissive: 0xffffff,
-      emissiveIntensity: 0.42,
-    });
-    const b1 = new THREE.Mesh(new THREE.PlaneGeometry(11.4, 2.16), faceMat);
-    b1.position.set(0, 5.55, 0.3);
-    archGroup.add(b1);
-    const b2 = new THREE.Mesh(new THREE.PlaneGeometry(11.4, 2.16), faceMat);
-    b2.position.set(0, 5.55, -0.3);
-    b2.rotation.y = Math.PI;
-    archGroup.add(b2);
-    scene.add(archGroup);
+
+    scene.add(g);
   }
 
-  // ---- 10. STRICTLY DISTANT WESTERN GHATS HILLS (ZERO ROAD CLIPPING!) ----
+  // ---- 9. DISTANT WESTERN GHATS HILLS (STRICTLY OUTSIDE ALL ROADS!) ----
   const hillMat = new THREE.MeshStandardMaterial({ color: 0x0f5a3a, roughness: 0.96 });
-  for (let i = 0; i < 14; i++) {
-    const ang = (i / 14) * TAU;
-    const r = 310 + (i % 3) * 35;
+  for (let i = 0; i < 16; i++) {
+    const ang = (i / 16) * TAU;
+    const r = 420 + (i % 3) * 45;
     const hx = MAHALLU_BOUNDS.centerX + Math.cos(ang) * r;
     const hz = MAHALLU_BOUNDS.centerZ + Math.sin(ang) * r;
-    const hr = 48 + (i % 3) * 12;
-    const hh = 26 + (i % 3) * 8;
-    if (minDistanceToAnyRoad(hx, hz) < hr * 1.45 + 55) continue;
+    const hr = 56 + (i % 3) * 14;
+    const hh = 30 + (i % 3) * 9;
+    if (minDistanceToAnyRoad(hx, hz) < hr * 1.45 + 65) continue;
     const hill = new THREE.Mesh(new THREE.ConeGeometry(hr, hh, 10), hillMat);
     hill.position.set(hx, hh * 0.44 - 0.5, hz);
     scene.add(hill);
@@ -2240,11 +2283,9 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
   micTestPulse,
   stagePaused,
   failed,
-  branchRef,
+  jeepPoseRef,
   speedRef,
-  distRef,
   steerAngleRef,
-  laneOffsetRef,
   wheelRef,
   announcementRef,
   brakeRef,
@@ -2369,7 +2410,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     const jeep = buildModernSkssfJeep(maxAnisotropy, texturesToDispose);
     scene.add(jeep.root);
 
-    const world = buildMalabarTwinLoopWorld(scene, maxAnisotropy, texturesToDispose);
+    const world = buildVennCircleMahalluWorld(scene, maxAnisotropy, texturesToDispose);
 
     // Build light aniconic traffic vehicle meshes synced to trafficVehiclesRef
     const trafficMeshMap = new Map<string, THREE.Group>();
@@ -2441,7 +2482,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     let elapsed = 0;
     let firstFrame = true;
     let prevCamMode = propsRef.current.cameraMode;
-    let smoothHeading = sampleBranchAtDistance(branchRef.current, distRef.current).headingRad;
+    let smoothHeading = jeepPoseRef.current.headingRad;
     let smoothFrontSteerRad = 0;
     let smoothWheelTurnRad = 0;
 
@@ -2471,7 +2512,6 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
       const signedSpeed = speedRef.current;
       const absSpeed = Math.abs(signedSpeed);
       const steerDeg = steerAngleRef.current;
-      const laneOff = laneOffsetRef.current;
       const announceOn = announcementRef.current;
       const braking = brakeRef.current || handbrakeRef.current;
       const gassing =
@@ -2483,32 +2523,28 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
       jeep.steerCol.position.x = seatX;
       jeep.dashScreen.position.x = curDriverSide === 'left' ? -0.32 : 0.32;
 
-      // ---- A. JEEP POSE & SILKY TURNING ANIMATION ----
-      const routeSample = sampleBranchAtDistance(branchRef.current, distRef.current);
-      const latOffset = laneOff * LANE_MAX_OFFSET;
-      const jeepX = routeSample.x + routeSample.rx * latOffset;
-      const jeepY = routeSample.y;
-      const jeepZ = routeSample.z + routeSample.rz * latOffset;
+      // ---- A. TRUE FREE-2D JEEP POSE (ZERO AUTO-TURN ON CURVES!) ----
+      const pose = jeepPoseRef.current;
+      const jeepX = pose.x;
+      const jeepY = 0;
+      const jeepZ = pose.z;
       jeep.root.position.set(jeepX, jeepY, jeepZ);
 
       const moveSign = signedSpeed >= 0 ? 1 : -1;
-      const localSteerYaw =
-        -THREE.MathUtils.degToRad(steerDeg * 0.36) * Math.min(1, absSpeed / 10) * moveSign;
-      const targetHeading = routeSample.headingRad + localSteerYaw;
-      smoothHeading = firstFrame ? targetHeading : dampAngle(smoothHeading, targetHeading, 10, rawDt);
+      smoothHeading = firstFrame
+        ? pose.headingRad
+        : dampAngle(smoothHeading, pose.headingRad, 18, rawDt);
       jeep.root.rotation.y = smoothHeading;
-
-      const bridgeSlope = Math.asin(Math.max(-0.35, Math.min(0.35, routeSample.ty)));
-      jeep.root.rotation.x = THREE.MathUtils.damp(jeep.root.rotation.x, bridgeSlope, 9, rawDt);
+      jeep.root.rotation.x = 0;
 
       const idleVib = curEngineOn ? Math.sin(elapsed * 22) * (gassing ? 0.006 : 0.0025) : 0;
       const roadBounce =
         absSpeed > 1.5
-          ? Math.sin(elapsed * (10 + absSpeed * 0.28)) * 0.016 * Math.min(1, absSpeed / 28)
+          ? Math.sin(elapsed * (10 + absSpeed * 0.28)) * 0.015 * Math.min(1, absSpeed / 28)
           : 0;
       const bodyRoll = THREE.MathUtils.degToRad(steerDeg * 0.11) * Math.min(1, absSpeed / 15) * moveSign;
       const pitchTarget =
-        braking && absSpeed > 2 ? 0.038 * moveSign : gassing ? -0.026 * moveSign : 0;
+        braking && absSpeed > 2 ? 0.036 * moveSign : gassing ? -0.025 * moveSign : 0;
 
       jeep.bodyGroup.position.y = idleVib + roadBounce;
       jeep.bodyGroup.rotation.z = THREE.MathUtils.damp(jeep.bodyGroup.rotation.z, bodyRoll, 8, rawDt);
@@ -2559,9 +2595,8 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
       for (const tv of trafficVehiclesRef.current) {
         const mesh = trafficMeshMap.get(tv.id);
         if (!mesh) continue;
-        const ts = sampleBranchAtDistance(tv.branchId, tv.distM);
-        const lat = tv.laneOffset * LANE_MAX_OFFSET;
-        mesh.position.set(ts.x + ts.rx * lat, ts.y, ts.z + ts.rz * lat);
+        const ts = sampleEdgeAtDistance(tv.edgeId, tv.distM);
+        mesh.position.set(ts.x + ts.rx * tv.laneOffsetM, 0, ts.z + ts.rz * tv.laneOffsetM);
         mesh.rotation.y = tv.dir === 1 ? ts.headingRad : ts.headingRad + Math.PI;
       }
 
@@ -2662,7 +2697,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         const steerLook = (steerDeg / 55) * 1.25;
         _camGoalLook.set(
           jeepX + fwdX * 14.5 + rightX * steerLook,
-          jeepY + 1.32 + routeSample.ty * 3.5,
+          jeepY + 1.32,
           jeepZ + fwdZ * 14.5 + rightZ * steerLook
         );
         targetFov = 54 + (absSpeed / 75) * 12;
@@ -2688,7 +2723,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         const turnLook = (steerDeg / 55) * 2.4;
         _camGoalLook.set(
           jeepX + rightX * (seatX * 0.65 + turnLook) + fwdX * 20,
-          jeepY + 1.38 + routeSample.ty * 5.5,
+          jeepY + 1.38,
           jeepZ + rightZ * (seatX * 0.65 + turnLook) + fwdZ * 20
         );
         targetFov = 62 + (absSpeed / 75) * 9;
@@ -2754,11 +2789,9 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
       if (canvasEl.parentNode === container) container.removeChild(canvasEl);
     };
   }, [
-    branchRef,
+    jeepPoseRef,
     speedRef,
-    distRef,
     steerAngleRef,
-    laneOffsetRef,
     wheelRef,
     announcementRef,
     brakeRef,

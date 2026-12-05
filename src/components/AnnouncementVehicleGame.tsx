@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   ArrowLeftRight,
   ArrowRight,
+  ArrowUp,
   Award,
   BookOpen,
   Camera,
@@ -11,10 +12,15 @@ import {
   ChevronLeft,
   ChevronRight,
   Compass,
+  CornerUpLeft,
+  CornerUpRight,
   Eye,
   Lightbulb,
+  Map as MapIcon,
+  Maximize2,
   Mic,
   MicOff,
+  Navigation,
   Power,
   RotateCcw,
   SlidersHorizontal,
@@ -26,6 +32,7 @@ import {
 import {
   AnnouncementJeep3DScene,
   DriverSideMode,
+  Jeep2DPose,
   Jeep3DCameraMode,
   JeepGearMode,
   JeepTurnSignal,
@@ -34,27 +41,29 @@ import {
 import {
   ANNOUNCEMENT_BAYS,
   AnnouncementBaySpec,
-  BRANCH_IDS,
-  HOSPITAL_END_T,
-  HOSPITAL_START_T,
+  EDGE_IDS,
   MAHALLU_BOUNDS,
   MAHALLU_LANDMARKS,
-  MahalluBranchId,
-  SCHOOL_END_T,
-  SCHOOL_START_T,
-  TOTAL_MINIMAP_SEGMENTS,
+  MahalluEdgeId,
+  NavigationGuidance,
+  ROAD_NODES,
+  ROUNDABOUT_ISLAND_RADIUS,
+  ROUNDABOUT_OUTER_RADIUS,
+  TOTAL_COVERAGE_SEGMENTS,
   TRAFFIC_SIGNALS,
   TrafficLightColor,
   ZEBRA_CROSSINGS,
-  getBranchLength,
-  getMinimapBranchPolylines,
-  getMinimapSegmentIndex,
+  computeNavigationToUnvisited,
+  getEdgeLength,
+  getEdgeMeta,
+  getInitialJeepPose,
+  getMapEdgePolylines,
   getQuietZoneAt,
   getSpeedLimitAt,
   getTrafficLightState,
-  isParkingBayAt,
-  sampleBranchAtDistance,
-  sampleBranchAtT,
+  queryRoadSurface,
+  sampleEdgeAtDistance,
+  sampleEdgeAtT,
 } from '../utils/mahalluLoopRoute';
 import { sound } from '../utils/sound';
 import { narrator } from '../utils/narrator';
@@ -68,7 +77,10 @@ import { GameDefeatBurstOverlay, GameShatterLives } from './GameLivesHud';
 import { MinimalFlagIconBadge } from './SpotlightTutorialKit';
 
 /* ============================================================================
- * SKSSF 3D MAHALLU ANNOUNCEMENT VEHICLE — TWIN-LOOP, MANUAL STEERING & TRAFFIC
+ * SKSSF 3D MAHALLU ANNOUNCEMENT VEHICLE
+ *  - Exact Venn-Circle + Vertical T-Junction Chord Map (2 Roundabouts + 2 T-Junctions)
+ *  - 100% Free 2D Bicycle-Model Steering (ZERO auto-turning on curves!)
+ *  - Zoomed Heading-Up Navigation Minimap + Tap-to-Expand Full Main Map
  * ========================================================================== */
 
 type JeepPartId = 'flag' | 'speaker' | 'sticker' | 'amp';
@@ -112,7 +124,7 @@ function triggerHaptic(pattern: number | number[]): void {
   }
 }
 
-const TUTORIAL_STORAGE_KEY = 'skssf_jeep_tutorial_enabled_v3';
+const TUTORIAL_STORAGE_KEY = 'skssf_jeep_tutorial_enabled_v4';
 const STEERING_MODE_STORAGE_KEY = 'skssf_jeep_steer_mode_v1';
 const DRIVER_SIDE_STORAGE_KEY = 'skssf_jeep_driver_side_v1';
 
@@ -171,69 +183,81 @@ function saveDriverSide(side: DriverSideMode): void {
   }
 }
 
+// 5 light aniconic Kerala Autorickshaws & Compact Cars (ZERO humans!)
 function createInitialTrafficVehicles(): TrafficVehicleState[] {
   return [
     {
-      id: 'tv_auto_west',
+      id: 'tv_auto_c1',
       kind: 'auto',
       colorHex: 0xfacc15,
-      branchId: 'west_loop',
-      distM: 125,
-      dir: -1,
-      laneOffset: 0.52,
+      edgeId: 'c1_outer',
+      distM: 180,
+      dir: 1,
+      laneOffsetM: -2.25,
       speedKmh: 22,
     },
     {
-      id: 'tv_car_west',
+      id: 'tv_car_c1',
       kind: 'car',
       colorHex: 0xe2e8f0,
-      branchId: 'west_loop',
-      distM: 310,
-      dir: 1,
-      laneOffset: -0.5,
-      speedKmh: 19,
+      edgeId: 'c1_outer',
+      distM: 460,
+      dir: -1,
+      laneOffsetM: 2.25,
+      speedKmh: 26,
     },
     {
       id: 'tv_auto_east',
       kind: 'auto',
       colorHex: 0xfacc15,
-      branchId: 'east_loop',
-      distM: 160,
+      edgeId: 'c2_outer_right',
+      distM: 140,
       dir: -1,
-      laneOffset: 0.52,
+      laneOffsetM: 2.25,
       speedKmh: 23,
     },
     {
-      id: 'tv_car_east',
+      id: 'tv_car_lens',
       kind: 'car',
       colorHex: 0x38bdf8,
-      branchId: 'east_loop',
-      distM: 365,
-      dir: -1,
-      laneOffset: 0.52,
-      speedKmh: 26,
+      edgeId: 'lens_right',
+      distM: 110,
+      dir: 1,
+      laneOffsetM: -2.25,
+      speedKmh: 24,
     },
     {
-      id: 'tv_auto_spine',
+      id: 'tv_auto_bot',
       kind: 'auto',
       colorHex: 0xfacc15,
-      branchId: 'spine',
-      distM: 148,
+      edgeId: 'c2_bot_mid',
+      distM: 90,
       dir: -1,
-      laneOffset: 0.52,
-      speedKmh: 21,
+      laneOffsetM: 2.25,
+      speedKmh: 20,
     },
   ];
 }
 
-type DrivingTutorialStepId = 'start_engine' | 'steer_and_gas' | 'toggle_mic' | 'traffic_and_loops';
+// Smooth transition map for AI traffic vehicles between connected road edges
+const TRAFFIC_NEXT_EDGE: Record<MahalluEdgeId, { forward: MahalluEdgeId; backward: MahalluEdgeId }> = {
+  c1_outer: { forward: 'c2_top_mid', backward: 'c2_bot_mid' },
+  c2_top_mid: { forward: 'c2_outer_right', backward: 'c1_outer' },
+  c2_outer_right: { forward: 'c2_bot_mid', backward: 'c2_top_mid' },
+  c2_bot_mid: { forward: 'c2_outer_right', backward: 'c1_outer' },
+  lens_right: { forward: 'c1_outer', backward: 'lens_left' },
+  lens_left: { forward: 'lens_right', backward: 'c2_bot_mid' },
+  chord_vert: { forward: 'c2_bot_mid', backward: 'c2_top_mid' },
+};
+
+type DrivingTutorialStepId = 'start_engine' | 'free_steer' | 'nav_map' | 'rules_sidebar';
 
 const DRIVING_TUTORIAL_STEPS: {
   id: DrivingTutorialStepId;
   stepNum: number;
   title: string;
   hint: string;
-  target: 'engine' | 'gas' | 'mic' | 'sidebar';
+  target: 'engine' | 'gas' | 'minimap' | 'sidebar';
 }[] = [
   {
     id: 'start_engine',
@@ -243,24 +267,24 @@ const DRIVING_TUTORIAL_STEPS: {
     target: 'engine',
   },
   {
-    id: 'steer_and_gas',
+    id: 'free_steer',
     stepNum: 2,
-    title: 'വളവുകളിൽ സ്റ്റിയറിംഗ് തിരിക്കാം',
-    hint: 'വേഗം പെഡൽ അമർത്തി മുന്നോട്ട് നീങ്ങൂ. വളവുകളിൽ സ്വയം തിരിയില്ല — സ്റ്റിയറിംഗ് തിരിച്ച് റോഡിൽ നിൽക്കണം; ഫുട്പാത്തിൽ കയറിയാൽ ഔട്ട് ആകും!',
+    title: 'സ്വതന്ത്ര സ്റ്റിയറിംഗ് & റൗണ്ട് എബൗട്ട്',
+    hint: 'വളവുകളിൽ വണ്ടി സ്വയം തിരിയില്ല — സ്റ്റിയറിംഗ് തിരിക്കുമ്പോൾ മാത്രം തിരിയും! റൗണ്ട് എബൗട്ടിലും ടി-ജംഗ്ഷനിലും ഇഷ്ടമുള്ള റോഡിലേക്ക് തിരിയാം; ഫുട്പാത്തിൽ കയറിയാൽ ഔട്ട് ആകും.',
     target: 'gas',
   },
   {
-    id: 'toggle_mic',
+    id: 'nav_map',
     stepNum: 3,
-    title: 'അങ്ങാടി പാർക്കിംഗ് ബേ & മൈക്ക്',
-    hint: 'അങ്ങാടിയിലെ പച്ച പാർക്കിംഗ് ബേയിൽ ഇടത്തോട്ട് ഒതുക്കി നിർത്തി മൈക്ക് ON ആക്കി അനൗൺസ്‌മെന്റ് നടത്താം!',
-    target: 'mic',
+    title: 'നാവിഗേഷനും വലിയ പ്രധാന മാപ്പും',
+    hint: 'ഇടതു മുകളിലെ ചെറിയ നാവിഗേഷൻ മാപ്പ് ഇനി പോകാത്ത റോഡിലേക്കുള്ള വഴി കാണിക്കും. അതിൽ തൊട്ടാൽ വലിയ പ്രധാന മാപ്പ് തുറന്ന് മുഴുവൻ റൂട്ടും കാണാം!',
+    target: 'minimap',
   },
   {
-    id: 'traffic_and_loops',
+    id: 'rules_sidebar',
     stepNum: 4,
-    title: 'ഇരട്ട ലൂപ്പും സൈഡ് ബാറും',
-    hint: 'അങ്ങാടിയിൽ തിരിയുമ്പോൾ ഇൻഡിക്കേറ്റർ ഇടണം; ചുവപ്പ് ലൈറ്റ്, വേഗതാ പരിധി (25/40), സ്കൂൾ/ആശുപത്രി നിശ്ശബ്ദത പാലിക്കണം. സ്റ്റിയറിംഗ് മോഡും വശവും സൈഡ് ബാറിൽ മാറ്റാം!',
+    title: 'ട്രാഫിക് നിയമങ്ങളും സൈഡ് ബാറും',
+    hint: 'ചുവപ്പ് സിഗ്നൽ, സ്കൂൾ/ആശുപത്രി (25 km/h & മൈക്ക് OFF) എന്നിവ പാലിച്ച് എല്ലാ റോഡുകളിലും പ്രചരണം എത്തിക്കൂ. ക്യാമറയും സ്റ്റിയറിംഗ് മോഡും സൈഡ് ബാറിലുണ്ട്.',
     target: 'sidebar',
   },
 ];
@@ -284,27 +308,275 @@ function computeDisplayGearLabel(gear: JeepGearMode, speedKmh: number): string {
   return `D${step}`;
 }
 
+function TurnIconBadge({ icon }: { icon: NavigationGuidance['turnIcon'] }) {
+  if (icon === 'left') return <CornerUpLeft className="w-3.5 h-3.5 text-cyan-300 shrink-0" />;
+  if (icon === 'right') return <CornerUpRight className="w-3.5 h-3.5 text-cyan-300 shrink-0" />;
+  if (icon === 'roundabout') return <Compass className="w-3.5 h-3.5 text-amber-300 shrink-0" />;
+  if (icon === 'done') return <Check className="w-3.5 h-3.5 text-emerald-300 shrink-0" />;
+  return <ArrowUp className="w-3.5 h-3.5 text-cyan-300 shrink-0" />;
+}
+
 /* ============================================================================
- * LIVE GOOGLE-MAPS-STYLE TWIN-LOOP MAHALLU MINIMAP
- *  - Remaining / Uncovered route: Google Maps Blue (#2563EB)
- *  - Covered / Announced route: Vibrant Emerald (#10B981)
- *  - Shows Spine + West Loop + East Loop, 2 Angadi Signals, 2 Announcement Bays
+ * 1. COMPACT ZOOMED HEADING-UP NAVIGATION MINIMAP (TOP-LEFT CORNER)
+ *  - Shows ONLY the zoomed turn-by-turn GPS navigation around the Jeep
+ *  - Rotates smoothly with Jeep heading (UP = straight ahead!)
+ *  - Shows glowing Navigation Route Line into unvisited segments when Nav ON
+ *  - Tapping opens the Full Main Map (when Navigation is ON; or turns Nav ON!)
  * ========================================================================== */
 
-const MahalluTwinLoopMinimap: React.FC<{
-  branchId: MahalluBranchId;
-  distanceM: number;
+const CompactNavigationMinimap: React.FC<{
+  jeepPose: Jeep2DPose;
+  coveredBits: boolean[];
+  coveragePct: number;
+  navigationOn: boolean;
+  navGuidance: NavigationGuidance;
+  freeRoam: boolean;
+  highlight?: boolean;
+  onTapOpenFullMap: () => void;
+  onToggleNavigation: () => void;
+}> = ({
+  jeepPose,
+  coveredBits,
+  coveragePct,
+  navigationOn,
+  navGuidance,
+  freeRoam,
+  highlight = false,
+  onTapOpenFullMap,
+  onToggleNavigation,
+}) => {
+  const edgePolylines = useMemo(() => getMapEdgePolylines(), []);
+
+  // Heading-up local coordinate transform centered on Jeep (1 unit = ~1.45m, shows ~110m radius!)
+  const vb = 140;
+  const cx = vb * 0.5;
+  const cy = vb * 0.64; // Jeep positioned slightly below center so more road ahead is visible!
+  const scale = 0.62;
+  const cosH = Math.cos(-jeepPose.headingRad);
+  const sinH = Math.sin(-jeepPose.headingRad);
+
+  const toLocal = (wx: number, wz: number) => {
+    const dx = wx - jeepPose.x;
+    const dz = wz - jeepPose.z;
+    // Rotate world point by -headingRad so Jeep's forward (-Z local) points UP (-Y in SVG)!
+    const lx = dx * cosH - dz * sinH;
+    const lz = dx * sinH + dz * cosH;
+    return {
+      mx: cx + lx * scale,
+      my: cy + lz * scale,
+    };
+  };
+
+  return (
+    <div
+      className={`pointer-events-auto rounded-2xl bg-slate-950/92 border-2 shadow-2xl overflow-hidden select-none w-[144px] sm:w-[168px] transition-all ${
+        highlight
+          ? 'border-amber-300 ring-4 ring-amber-300/80'
+          : navigationOn
+          ? 'border-cyan-400/80'
+          : 'border-slate-600/80'
+      }`}
+    >
+      {/* Header Bar: Navigation ON/OFF Toggle + Coverage % */}
+      <div className="flex items-center justify-between px-2 py-1 bg-slate-900 text-white border-b border-slate-800 gap-1">
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggleNavigation();
+          }}
+          aria-pressed={navigationOn}
+          className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[8.5px] font-black cursor-pointer transition-colors ${
+            navigationOn
+              ? 'bg-cyan-400 text-slate-950'
+              : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+          }`}
+        >
+          <Navigation className="w-2.5 h-2.5 shrink-0" />
+          <span>{navigationOn ? 'നാവിഗേഷൻ ON' : 'നാവിഗേഷൻ OFF'}</span>
+        </button>
+
+        <span className="text-[9.5px] font-black tabular-nums text-emerald-300">
+          {freeRoam ? 'ഫ്രീ-റോം' : `${coveragePct}%`}
+        </span>
+      </div>
+
+      {/* Clickable Zoomed Heading-Up GPS Navigation Canvas */}
+      <button
+        type="button"
+        onClick={onTapOpenFullMap}
+        title={navigationOn ? 'വലിയ പ്രധാന മാപ്പ് തുറക്കാൻ തൊടൂ' : 'നാവിഗേഷൻ ഓൺ ആക്കി വലിയ മാപ്പ് കാണൂ'}
+        className="relative block w-full cursor-pointer group focus:outline-none"
+        aria-label="നാവിഗേഷൻ മാപ്പ് — വലിയ മാപ്പ് തുറക്കാൻ തൊടൂ"
+      >
+        <svg viewBox={`0 0 ${vb} ${vb * 0.78}`} className="w-full h-[94px] sm:h-[108px] block">
+          <rect x="0" y="0" width={vb} height={vb * 0.78} fill="#0F172A" />
+
+          {/* Road network segments in zoomed heading-up view */}
+          {EDGE_IDS.map((eid) => {
+            const pts = edgePolylines[eid];
+            return pts.slice(0, pts.length - 1).map((p0, i) => {
+              const p1 = pts[i + 1];
+              const a = toLocal(p0.x, p0.z);
+              const b = toLocal(p1.x, p1.z);
+              // Cull far off-screen segments for crisp speed
+              if (
+                Math.max(a.mx, b.mx) < -20 ||
+                Math.min(a.mx, b.mx) > vb + 20 ||
+                Math.max(a.my, b.my) < -20 ||
+                Math.min(a.my, b.my) > vb + 20
+              ) {
+                return null;
+              }
+              const covered = coveredBits[p0.segIdx];
+              return (
+                <line
+                  key={`${eid}_${i}`}
+                  x1={a.mx}
+                  y1={a.my}
+                  x2={b.mx}
+                  y2={b.my}
+                  stroke={covered ? '#10B981' : '#334155'}
+                  strokeWidth="6.2"
+                  strokeLinecap="round"
+                />
+              );
+            });
+          })}
+
+          {/* Roundabout Rings in zoomed view */}
+          {(['RB_N', 'RB_S'] as const).map((nid) => {
+            const rb = ROAD_NODES[nid];
+            const p = toLocal(rb.x, rb.z);
+            if (p.mx < -30 || p.mx > vb + 30 || p.my < -30 || p.my > vb + 30) return null;
+            return (
+              <g key={nid}>
+                <circle
+                  cx={p.mx}
+                  cy={p.my}
+                  r={ROUNDABOUT_OUTER_RADIUS * scale}
+                  fill="#1E293B"
+                  stroke="#64748B"
+                  strokeWidth="1.2"
+                />
+                <circle
+                  cx={p.mx}
+                  cy={p.my}
+                  r={ROUNDABOUT_ISLAND_RADIUS * scale}
+                  fill="#065F46"
+                  stroke="#34D399"
+                  strokeWidth="1"
+                />
+              </g>
+            );
+          })}
+
+          {/* Glowing Cyan-Blue GPS Navigation Route Line toward Unvisited Areas (only when Navigation ON!) */}
+          {navigationOn && navGuidance.pathPoints.length > 1 && (
+            <>
+              <polyline
+                points={navGuidance.pathPoints
+                  .map((pt) => {
+                    const lp = toLocal(pt.x, pt.z);
+                    return `${lp.mx.toFixed(1)},${lp.my.toFixed(1)}`;
+                  })
+                  .join(' ')}
+                fill="none"
+                stroke="#38BDF8"
+                strokeWidth="5.4"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                opacity="0.45"
+              />
+              <polyline
+                points={navGuidance.pathPoints
+                  .map((pt) => {
+                    const lp = toLocal(pt.x, pt.z);
+                    return `${lp.mx.toFixed(1)},${lp.my.toFixed(1)}`;
+                  })
+                  .join(' ')}
+                fill="none"
+                stroke="#22D3EE"
+                strokeWidth="2.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeDasharray="5 3"
+              />
+            </>
+          )}
+
+          {/* Fixed Upward-Pointing GPS Navigation Arrow for Jeep */}
+          <g transform={`translate(${cx}, ${cy})`}>
+            <circle cx="0" cy="0" r="8.5" fill="#38BDF8" opacity="0.22" />
+            <polygon
+              points="0,-7.5 5.4,5.5 0,2.8 -5.4,5.5"
+              fill="#38BDF8"
+              stroke="#FFFFFF"
+              strokeWidth="1.6"
+              strokeLinejoin="round"
+            />
+          </g>
+        </svg>
+
+        {/* Subtle Tap-to-Expand Full Map Pill */}
+        <div className="absolute bottom-1 right-1 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-slate-950/85 border border-cyan-400/60 text-[8px] font-black text-cyan-200 group-hover:bg-cyan-400 group-hover:text-slate-950 transition-colors">
+          <Maximize2 className="w-2.5 h-2.5 shrink-0" />
+          <span>വലിയ മാപ്പ്</span>
+        </div>
+      </button>
+
+      {/* Live Turn-by-Turn Navigation Instruction Strip (shows route to unvisited segments!) */}
+      <div className="px-2 py-1 bg-slate-900/95 border-t border-slate-800 flex items-center gap-1.5 text-white">
+        {navigationOn ? (
+          <>
+            <TurnIconBadge icon={navGuidance.turnIcon} />
+            <span className="text-[8.5px] font-black leading-tight text-cyan-100 line-clamp-2">
+              {navGuidance.instructionMl}
+            </span>
+          </>
+        ) : (
+          <span className="text-[8.5px] font-bold text-slate-400">
+            വഴി കാണാൻ നാവിഗേഷൻ ON ആക്കൂ
+          </span>
+        )}
+      </div>
+    </div>
+  );
+};
+
+/* ============================================================================
+ * 2. FULL MAIN MAP OVERLAY (OPENS ON TAPPING NAVIGATION MINIMAP!)
+ *  - Shows ENTIRE Venn-Circle + Vertical T-Junction Chord Main Map
+ *  - Distinctly highlights Covered (Emerald) vs Unvisited (Glowing Blue) roads
+ *  - Shows Live Navigation Route to unvisited segments + all 4 Malayalam landmarks
+ * ========================================================================== */
+
+const FullMainMapModal: React.FC<{
+  jeepPose: Jeep2DPose;
   coveredBits: boolean[];
   completedBays: string[];
   coveragePct: number;
+  navigationOn: boolean;
+  navGuidance: NavigationGuidance;
   trafficClockSec: number;
-  freeRoam: boolean;
-}> = ({ branchId, distanceM, coveredBits, completedBays, coveragePct, trafficClockSec, freeRoam }) => {
-  const branchPolylines = useMemo(() => getMinimapBranchPolylines(), []);
+  onToggleNavigation: () => void;
+  onClose: () => void;
+}> = ({
+  jeepPose,
+  coveredBits,
+  completedBays,
+  coveragePct,
+  navigationOn,
+  navGuidance,
+  trafficClockSec,
+  onToggleNavigation,
+  onClose,
+}) => {
+  const edgePolylines = useMemo(() => getMapEdgePolylines(), []);
 
-  const pad = 14;
-  const vbW = 174;
-  const vbH = 126;
+  const pad = 42;
+  const vbW = 540;
+  const vbH = 360;
   const spanX = Math.max(1, MAHALLU_BOUNDS.width);
   const spanZ = Math.max(1, MAHALLU_BOUNDS.depth);
   const scale = Math.min((vbW - pad * 2) / spanX, (vbH - pad * 2) / spanZ);
@@ -316,185 +588,310 @@ const MahalluTwinLoopMinimap: React.FC<{
     my: offY + (wz - MAHALLU_BOUNDS.minZ) * scale,
   });
 
-  const curSample = sampleBranchAtDistance(branchId, distanceM);
-  const jeepPt = proj(curSample.x, curSample.z);
-  const arrowDeg = (Math.atan2(curSample.tz, curSample.tx) * 180) / Math.PI + 90;
+  const jeepPt = proj(jeepPose.x, jeepPose.z);
+  const jeepArrowDeg = ((-jeepPose.headingRad * 180) / Math.PI + 360) % 360;
 
   return (
-    <div
-      className="pointer-events-auto rounded-2xl bg-[#EEF2E6]/95 border-2 border-white/90 shadow-xl overflow-hidden select-none w-[138px] sm:w-[162px]"
-      aria-label={`മഹല്ല് ഇരട്ട ലൂപ്പ് മാപ്പ് — ${coveragePct} ശതമാനം പൂർത്തിയായി`}
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      className="pointer-events-auto absolute inset-0 z-40 bg-slate-950/88 backdrop-blur-sm flex items-center justify-center p-2.5 sm:p-4"
+      onClick={onClose}
     >
-      <div className="flex items-center justify-between px-2 py-0.5 bg-slate-900/92 text-white">
-        <span className="inline-flex items-center gap-1 text-[9px] font-black text-sky-300">
-          <Compass className="w-2.5 h-2.5 shrink-0" />
-          മഹല്ല് മാപ്പ്
-        </span>
-        <span className="text-[9.5px] font-black tabular-nums text-emerald-300">
-          {freeRoam ? 'ഫ്രീ-റോം' : `${coveragePct}%`}
-        </span>
-      </div>
+      <motion.div
+        initial={{ scale: 0.94, opacity: 0 }}
+        animate={{ scale: 1, opacity: 1 }}
+        exit={{ scale: 0.94, opacity: 0 }}
+        transition={{ duration: 0.18 }}
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-2xl rounded-2xl bg-slate-900 border-2 border-cyan-400/80 shadow-2xl overflow-hidden flex flex-col max-h-full"
+      >
+        {/* Top Modal Header */}
+        <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 bg-slate-950 border-b border-slate-800 text-white">
+          <div className="flex items-center gap-2">
+            <MapIcon className="w-4 h-4 text-cyan-300 shrink-0" />
+            <div>
+              <h3 className="text-xs sm:text-sm font-black text-white leading-tight">
+                പ്രധാന മഹല്ല് മാപ്പ് · പ്രചരണം {coveragePct}%
+              </h3>
+              <p className="text-[10px] font-bold text-cyan-200 leading-tight">
+                {navGuidance.allCovered
+                  ? 'എല്ലാ ഭാഗങ്ങളിലും പ്രചരണം എത്തിക്കഴിഞ്ഞു!'
+                  : `ഇനി പോകേണ്ടത്: ${navGuidance.targetEdgeNameMl} (${navGuidance.instructionMl})`}
+              </p>
+            </div>
+          </div>
 
-      <svg viewBox={`0 0 ${vbW} ${vbH}`} className="w-full h-[90px] sm:h-[106px] block">
-        <rect x="0" y="0" width={vbW} height={vbH} fill="#EAF1E3" />
-        <ellipse cx="44" cy="64" rx="34" ry="28" fill="#D7E9CB" opacity="0.82" />
-        <ellipse cx="132" cy="64" rx="34" ry="28" fill="#D7E9CB" opacity="0.82" />
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={onToggleNavigation}
+              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[10.5px] font-black border cursor-pointer ${
+                navigationOn
+                  ? 'bg-cyan-400 text-slate-950 border-white'
+                  : 'bg-slate-800 text-slate-200 border-slate-600'
+              }`}
+            >
+              <Navigation className="w-3.5 h-3.5 shrink-0" />
+              <span>{navigationOn ? 'നാവിഗേഷൻ ON' : 'നാവിഗേഷൻ OFF'}</span>
+            </button>
 
-        {/* Subtle Malabar Stream passing under West Loop Bridge */}
-        {(() => {
-          const br = sampleBranchAtT('west_loop', 0.21);
-          const bp = proj(br.x, br.z);
-          return (
-            <path
-              d={`M ${bp.mx - 12} 2 Q ${bp.mx} ${bp.my} ${bp.mx + 14} ${bp.my + 24}`}
-              fill="none"
-              stroke="#7DD3FC"
-              strokeWidth="5.5"
-              strokeLinecap="round"
-              opacity="0.72"
-            />
-          );
-        })()}
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="വലിയ മാപ്പ് അടയ്ക്കാം"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[10.5px] font-black cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5 shrink-0" />
+              <span>ഡ്രൈവിംഗിലേക്ക്</span>
+            </button>
+          </div>
+        </div>
 
-        {/* Road Casing for all 3 branches */}
-        {BRANCH_IDS.map((bid) => {
-          const pts = branchPolylines[bid];
-          return (
-            <polyline
-              key={`casing_${bid}`}
-              points={pts
-                .map((p) => {
-                  const pp = proj(p.x, p.z);
-                  return `${pp.mx.toFixed(1)},${pp.my.toFixed(1)}`;
-                })
-                .join(' ')}
-              fill="none"
-              stroke="#94A3B8"
-              strokeWidth="7.2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          );
-        })}
+        {/* Full Interactive Main Map Canvas */}
+        <div className="relative bg-[#1E293B] flex-1 min-h-0 flex items-center justify-center p-1">
+          <svg
+            viewBox={`0 0 ${vbW} ${vbH}`}
+            className="w-full h-auto max-h-[62vh] block"
+            aria-label="മഹല്ല് പ്രധാന മാപ്പ്"
+          >
+            <rect x="0" y="0" width={vbW} height={vbH} fill="#1E293B" />
 
-        {/* Per-Segment Color Overlay: Google Maps Blue (#2563EB) Remaining vs Vibrant Emerald (#10B981) Covered */}
-        {BRANCH_IDS.map((bid) => {
-          const pts = branchPolylines[bid];
-          return pts.slice(0, pts.length - 1).map((p0, i) => {
-            const p1 = pts[i + 1];
-            const a = proj(p0.x, p0.z);
-            const b = proj(p1.x, p1.z);
-            const isCovered = coveredBits[p0.segIdx];
-            return (
-              <line
-                key={`${bid}_${i}`}
-                x1={a.mx}
-                y1={a.my}
-                x2={b.mx}
-                y2={b.my}
-                stroke={isCovered ? '#10B981' : '#2563EB'}
-                strokeWidth="4.6"
-                strokeLinecap="round"
-              />
-            );
-          });
-        })}
+            {/* Subtle Road Outer Casing */}
+            {EDGE_IDS.map((eid) => {
+              const pts = edgePolylines[eid];
+              return (
+                <polyline
+                  key={`casing_${eid}`}
+                  points={pts
+                    .map((p) => {
+                      const pp = proj(p.x, p.z);
+                      return `${pp.mx.toFixed(1)},${pp.my.toFixed(1)}`;
+                    })
+                    .join(' ')}
+                  fill="none"
+                  stroke="#0F172A"
+                  strokeWidth="15"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              );
+            })}
 
-        {/* 2 Side Announcement Bay Markers on Central Spine */}
-        {ANNOUNCEMENT_BAYS.map((bay) => {
-          const s = sampleBranchAtT(bay.branchId, bay.centerT);
-          const pt = proj(s.x - 10, s.z);
-          const done = completedBays.includes(bay.id);
-          return (
-            <g key={bay.id}>
-              <rect
-                x={pt.mx - 4.2}
-                y={pt.my - 4.2}
-                width="8.4"
-                height="8.4"
-                rx="2.2"
-                fill={done ? '#10B981' : '#F59E0B'}
+            {/* Covered (Emerald) vs Unvisited (Highlighted Vivid Amber-Blue) Segments */}
+            {EDGE_IDS.map((eid) => {
+              const pts = edgePolylines[eid];
+              return pts.slice(0, pts.length - 1).map((p0, i) => {
+                const p1 = pts[i + 1];
+                const a = proj(p0.x, p0.z);
+                const b = proj(p1.x, p1.z);
+                const covered = coveredBits[p0.segIdx];
+                return (
+                  <g key={`seg_${eid}_${i}`}>
+                    <line
+                      x1={a.mx}
+                      y1={a.my}
+                      x2={b.mx}
+                      y2={b.my}
+                      stroke={covered ? '#10B981' : '#3B82F6'}
+                      strokeWidth="10"
+                      strokeLinecap="round"
+                    />
+                    {!covered && (
+                      <line
+                        x1={a.mx}
+                        y1={a.my}
+                        x2={b.mx}
+                        y2={b.my}
+                        stroke="#FDE047"
+                        strokeWidth="2.4"
+                        strokeDasharray="4 4"
+                        strokeLinecap="round"
+                      />
+                    )}
+                  </g>
+                );
+              });
+            })}
+
+            {/* Two Realistic Roundabouts (RB_N & RB_S) */}
+            {(['RB_N', 'RB_S'] as const).map((nid) => {
+              const rb = ROAD_NODES[nid];
+              const pt = proj(rb.x, rb.z);
+              return (
+                <g key={nid}>
+                  <circle
+                    cx={pt.mx}
+                    cy={pt.my}
+                    r={ROUNDABOUT_OUTER_RADIUS * scale}
+                    fill="#334155"
+                    stroke="#E2E8F0"
+                    strokeWidth="2"
+                  />
+                  <circle
+                    cx={pt.mx}
+                    cy={pt.my}
+                    r={ROUNDABOUT_ISLAND_RADIUS * scale}
+                    fill="#047857"
+                    stroke="#FBBF24"
+                    strokeWidth="1.8"
+                  />
+                </g>
+              );
+            })}
+
+            {/* Live Shortest-Path Navigation Route to Unvisited Roads */}
+            {navigationOn && navGuidance.pathPoints.length > 1 && (
+              <>
+                <polyline
+                  points={navGuidance.pathPoints
+                    .map((pt) => {
+                      const pp = proj(pt.x, pt.z);
+                      return `${pp.mx.toFixed(1)},${pp.my.toFixed(1)}`;
+                    })
+                    .join(' ')}
+                  fill="none"
+                  stroke="#22D3EE"
+                  strokeWidth="6.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  opacity="0.48"
+                />
+                <polyline
+                  points={navGuidance.pathPoints
+                    .map((pt) => {
+                      const pp = proj(pt.x, pt.z);
+                      return `${pp.mx.toFixed(1)},${pp.my.toFixed(1)}`;
+                    })
+                    .join(' ')}
+                  fill="none"
+                  stroke="#FFFFFF"
+                  strokeWidth="2.6"
+                  strokeDasharray="7 5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </>
+            )}
+
+            {/* 2 Side Announcement Pull-Over Bays */}
+            {ANNOUNCEMENT_BAYS.map((bay) => {
+              const s = sampleEdgeAtT(bay.edgeId, bay.centerT);
+              const pt = proj(s.x + s.rx * bay.side * 10, s.z + s.rz * bay.side * 10);
+              const done = completedBays.includes(bay.id);
+              return (
+                <g key={bay.id}>
+                  <rect
+                    x={pt.mx - 7}
+                    y={pt.my - 7}
+                    width="14"
+                    height="14"
+                    rx="3.5"
+                    fill={done ? '#10B981' : '#F59E0B'}
+                    stroke="#FFFFFF"
+                    strokeWidth="1.5"
+                  />
+                  <text
+                    x={pt.mx}
+                    y={pt.my + 3.5}
+                    textAnchor="middle"
+                    fill="#0F172A"
+                    fontSize="9"
+                    fontWeight="900"
+                  >
+                    P
+                  </text>
+                </g>
+              );
+            })}
+
+            {/* Live Traffic Light Dots */}
+            {TRAFFIC_SIGNALS.map((sig) => {
+              const s = sampleEdgeAtT(sig.edgeId, sig.t);
+              const pt = proj(s.x, s.z);
+              const st = getTrafficLightState(trafficClockSec, sig.cycleOffsetSec);
+              const fill =
+                st.color === 'red' ? '#EF4444' : st.color === 'yellow' ? '#FACC15' : '#22C55E';
+              return (
+                <circle
+                  key={sig.id}
+                  cx={pt.mx}
+                  cy={pt.my}
+                  r="5"
+                  fill={fill}
+                  stroke="#0F172A"
+                  strokeWidth="1.6"
+                />
+              );
+            })}
+
+            {/* All 4 Landmarks with Clear Malayalam Labels matching User's Blueprint! */}
+            {MAHALLU_LANDMARKS.map((lm) => {
+              const pt = proj(lm.x, lm.z);
+              const labelDy = lm.id === 'school' ? 20 : lm.id === 'masjid' ? 20 : -15;
+              return (
+                <g key={lm.id}>
+                  <circle
+                    cx={pt.mx}
+                    cy={pt.my}
+                    r="8.5"
+                    fill={lm.color}
+                    stroke="#FFFFFF"
+                    strokeWidth="2.2"
+                  />
+                  <text
+                    x={pt.mx}
+                    y={pt.my + labelDy}
+                    textAnchor="middle"
+                    fill="#FFFFFF"
+                    fontSize="12.5"
+                    fontWeight="900"
+                    stroke="#0F172A"
+                    strokeWidth="3.2"
+                    paintOrder="stroke"
+                  >
+                    {lm.shortMl}
+                  </text>
+                </g>
+              );
+            })}
+
+            {/* Live Rotating Jeep Arrow */}
+            <g
+              transform={`translate(${jeepPt.mx.toFixed(1)}, ${jeepPt.my.toFixed(1)}) rotate(${jeepArrowDeg.toFixed(1)})`}
+            >
+              <circle cx="0" cy="0" r="14" fill="#22D3EE" opacity="0.28" />
+              <polygon
+                points="0,-11 8,8 0,4 -8,8"
+                fill="#0284C7"
                 stroke="#FFFFFF"
-                strokeWidth="1.2"
+                strokeWidth="2.2"
+                strokeLinejoin="round"
               />
-              <text
-                x={pt.mx}
-                y={pt.my + 2.4}
-                textAnchor="middle"
-                fill="#0F172A"
-                fontSize="6.2"
-                fontWeight="900"
-              >
-                P
-              </text>
             </g>
-          );
-        })}
+          </svg>
+        </div>
 
-        {/* Landmark Pins */}
-        {MAHALLU_LANDMARKS.filter((lm) =>
-          ['madrasa', 'school', 'bridge', 'hospital', 'arch'].includes(lm.kind)
-        ).map((lm) => {
-          const s = sampleBranchAtT(lm.branchId, lm.t);
-          const pt = proj(s.x, s.z);
-          return (
-            <circle
-              key={lm.id}
-              cx={pt.mx}
-              cy={pt.my}
-              r="3.8"
-              fill={lm.color}
-              stroke="#FFFFFF"
-              strokeWidth="1.3"
-            />
-          );
-        })}
-
-        {/* Live Glowing Traffic Light Dots at North & South Angadi */}
-        {TRAFFIC_SIGNALS.filter((sig) => sig.id !== 'sig_south_east').map((sig) => {
-          const s = sampleBranchAtT(sig.branchId, sig.stopLineT);
-          const pt = proj(s.x, s.z);
-          const st = getTrafficLightState(trafficClockSec, sig.cycleOffsetSec);
-          const fill =
-            st.color === 'red' ? '#EF4444' : st.color === 'yellow' ? '#FACC15' : '#22C55E';
-          return (
-            <circle
-              key={sig.id}
-              cx={pt.mx}
-              cy={pt.my}
-              r="3.8"
-              fill={fill}
-              stroke="#0F172A"
-              strokeWidth="1.2"
-            />
-          );
-        })}
-
-        {/* Live Rotating Google-Maps Navigation Arrow for Jeep */}
-        <g
-          transform={`translate(${jeepPt.mx.toFixed(1)}, ${jeepPt.my.toFixed(1)}) rotate(${arrowDeg.toFixed(1)})`}
-        >
-          <circle cx="0" cy="0" r="8" fill="#2563EB" opacity="0.22" />
-          <polygon
-            points="0,-7.2 5.2,5.2 0,2.6 -5.2,5.2"
-            fill="#1D4ED8"
-            stroke="#FFFFFF"
-            strokeWidth="1.6"
-            strokeLinejoin="round"
-          />
-        </g>
-      </svg>
-
-      {/* Legend Strip */}
-      <div className="flex items-center justify-between px-2 py-0.5 bg-white/95 border-t border-slate-200 text-[8px] font-black text-slate-700">
-        <span className="inline-flex items-center gap-1">
-          <span className="w-2 h-2 rounded-full bg-[#2563EB]" /> ബാക്കി
-        </span>
-        <span className="inline-flex items-center gap-1">
-          <span className="w-2 h-2 rounded-full bg-[#10B981]" /> പൂർത്തി
-        </span>
-      </div>
-    </div>
+        {/* Bottom Legend Strip */}
+        <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 bg-slate-950 border-t border-slate-800 text-[10px] font-black text-slate-200">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-3 h-2 rounded-full bg-[#10B981]" /> പ്രചരണം എത്തിയ ഭാഗം
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-3 h-2 rounded-full bg-[#3B82F6] border border-amber-300" /> ഇനി പോകേണ്ട ഭാഗം
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-3 h-2 rounded-full bg-[#22D3EE]" /> നാവിഗേഷൻ റൂട്ട്
+            </span>
+          </div>
+          <span className="text-amber-300">
+            റൗണ്ട് എബൗട്ടിലും ടി-ജംഗ്ഷനിലും ഇഷ്ടമുള്ള വഴി തിരിയാം!
+          </span>
+        </div>
+      </motion.div>
+    </motion.div>
   );
 };
 
@@ -542,7 +939,6 @@ const SpeedometerGauge: React.FC<{
       }`}
       aria-label={`വേഗത ${rounded} km/h, ഗിയർ ${gearLabel}`}
     >
-      {/* Authentic Indian Red-Circle Speed Limit Badge when inside a Speed Limit Zone */}
       {speedLimitKmh !== null && (
         <div
           title={`വേഗതാ പരിധി ${speedLimitKmh} km/h`}
@@ -723,10 +1119,7 @@ const AudioEqualizerBars: React.FC<{ active: boolean; mutedWarning?: boolean }> 
 };
 
 /* ============================================================================
- * DUAL-MODE STEERING DECK:
- *  - Mode 1 ('wheel'): Smooth Circular Wheel controlled by effortless Left/Right Slide
- *  - Mode 2 ('buttons'): Clean Tactile Left & Right Buttons ONLY (no wheel)
- *  - Both modes include Left/Right blinking Turn Indicator switches right above!
+ * DUAL-MODE STEERING DECK (HORIZONTAL SLIDE WHEEL OR PURE L/R BUTTONS)
  * ========================================================================== */
 
 const DualModeSteeringDeck: React.FC<{
@@ -761,7 +1154,6 @@ const DualModeSteeringDeck: React.FC<{
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!draggingRef.current) return;
     const dx = e.clientX - startXRef.current;
-    // Smooth horizontal slide feel: sliding right turns wheel right, sliding left turns wheel left!
     const next = Math.max(-55, Math.min(55, startAngleRef.current + dx * 0.92));
     onSteerChange(next);
   };
@@ -779,7 +1171,7 @@ const DualModeSteeringDeck: React.FC<{
 
   return (
     <div className="flex flex-col items-center gap-1.5 select-none">
-      {/* Left & Right Blinking Turn Indicator Switches (ഇൻഡിക്കേറ്റർ) */}
+      {/* Left & Right Blinking Turn Indicator Switches */}
       <div className="flex items-center gap-1.5">
         <button
           type="button"
@@ -813,7 +1205,6 @@ const DualModeSteeringDeck: React.FC<{
       </div>
 
       {mode === 'wheel' ? (
-        /* MODE 1: SMOOTH HORIZONTAL-SLIDE STEERING WHEEL */
         <div className="p-1.5 rounded-full bg-slate-950/85 border border-slate-700/80 shadow-xl">
           <div
             role="slider"
@@ -852,7 +1243,6 @@ const DualModeSteeringDeck: React.FC<{
           </div>
         </div>
       ) : (
-        /* MODE 2: CLEAN LEFT / RIGHT STEERING BUTTONS ONLY */
         <div className="flex items-center gap-2 p-1.5 rounded-2xl bg-slate-950/88 border border-slate-700/80 shadow-xl">
           <button
             type="button"
@@ -947,7 +1337,7 @@ export const AnnouncementVehicleActivity: React.FC<AnnouncementVehicleActivityPr
       }
       onComplete();
       narrator.speak(
-        'മികച്ച ഡ്രൈവിംഗും ട്രാഫിക് മര്യാദയും! ഇരട്ട മഹല്ല് റൂട്ട് മുഴുവൻ ചുറ്റി SKSSF പ്രചാരണ വാഹനം സുരക്ഷിതമായി എത്തി. വേണമെങ്കിൽ അനൗൺസ്‌മെന്റ് തുടർന്നും ചെയ്യാം അല്ലെങ്കിൽ പാഠത്തിലേക്ക് പോകാം.',
+        'മികച്ച ഡ്രൈവിംഗും ട്രാഫിക് മര്യാദയും! മഹല്ലിലെ എല്ലാ റോഡുകളിലും SKSSF പ്രചാരണ വാഹനം സുരക്ഷിതമായി എത്തി. വേണമെങ്കിൽ അനൗൺസ്‌മെന്റ് തുടർന്നും ചെയ്യാം അല്ലെങ്കിൽ പാഠത്തിലേക്ക് പോകാം.',
         'SKSSF മഹല്ല് പ്രചാരണം പൂർത്തിയായി'
       );
     }
@@ -976,7 +1366,7 @@ export const AnnouncementVehicleActivity: React.FC<AnnouncementVehicleActivityPr
     sound.playError();
     triggerHaptic([80, 40, 80]);
     setFootpathOut(true);
-    setWrongMsg('വണ്ടി ഫുട്പാത്തിലേക്ക് കയറി! വളവുകളിൽ സ്റ്റിയറിംഗ് ഉപയോഗിച്ച് റോഡിൽ തന്നെ ഓടിക്കൂ — വീണ്ടും കളിക്കാം.');
+    setWrongMsg('വണ്ടി ഫുട്പാത്തിലേക്ക് കയറി! വളവുകളിൽ സ്റ്റിയറിംഗ് തിരിച്ച് റോഡിൽ തന്നെ ഓടിക്കൂ — വീണ്ടും കളിക്കാം.');
   }, [freeRoam, driveCompleted]);
 
   const handleReset = () => {
@@ -993,15 +1383,15 @@ export const AnnouncementVehicleActivity: React.FC<AnnouncementVehicleActivityPr
   const playVoiceIntro = () => {
     sound.unlockAudio();
     narrator.speak(
-      'ആദ്യം START ബട്ടൺ തൊട്ട് വണ്ടി ഓൺ ആക്കൂ. വളവുകളിൽ സ്റ്റിയറിംഗ് തിരിച്ച് റോഡിൽ നിൽക്കണം; ഫുട്പാത്തിലേക്ക് കയറിയാൽ ഔട്ട് ആകും. അങ്ങാടിയിൽ തിരിയുമ്പോൾ ഇൻഡിക്കേറ്റർ ഇടാനും, സൈഡ് പാർക്കിംഗ് ബേയിൽ നിർത്തി അനൗൺസ്‌മെന്റ് നടത്താനും ശ്രദ്ധിക്കൂ.',
-      'SKSSF മഹല്ല് ഇരട്ട ലൂപ്പ് യാത്ര'
+      'ആദ്യം START ബട്ടൺ തൊട്ട് വണ്ടി ഓൺ ആക്കൂ. സ്റ്റിയറിംഗ് തിരിക്കുമ്പോൾ മാത്രമേ വണ്ടി തിരിയൂ. റൗണ്ട് എബൗട്ടിലും ടി-ജംഗ്ഷനിലും ഇഷ്ടമുള്ള വഴി തിരിയാം. ചെറിയ നാവിഗേഷൻ മാപ്പ് ഇനി പോകാത്ത സ്ഥലങ്ങളിലേക്ക് വഴി കാണിക്കും; അതിൽ തൊട്ടാൽ വലിയ പ്രധാന മാപ്പ് കാണാം.',
+      'SKSSF മഹല്ല് പ്രചാരണ യാത്ര'
     );
   };
 
   return (
     <GameFullscreenShell
-      title="SKSSF പ്രചാരണ വാഹനം · 3D ഇരട്ട മഹല്ല് റൂട്ട്"
-      subtitle="വണ്ടി സ്റ്റാർട്ട് ആക്കി വളവുകളിൽ സ്വയം സ്റ്റിയറിംഗ് നിയന്ത്രിച്ച്, ട്രാഫിക് നിയമങ്ങളും അങ്ങാടി അനൗൺസ്‌മെന്റും പൂർത്തിയാക്കൂ!"
+      title="SKSSF പ്രചാരണ വാഹനം · 3D മഹല്ല് നാവിഗേഷൻ"
+      subtitle="വണ്ടി സ്വതന്ത്രമായി സ്റ്റിയറിംഗ് തിരിച്ച് ഓടിച്ച്, റൗണ്ട് എബൗട്ടുകളും ടി-ജംഗ്ഷനുകളും കടന്ന് പ്രധാന മാപ്പിലെ എല്ലാ ഭാഗത്തും പ്രചരണം എത്തിക്കൂ!"
       isGameDone={missionDone && !freeRoam}
       preferLandscape
       autoFullscreenOnPlay
@@ -1043,7 +1433,7 @@ export const AnnouncementVehicleActivity: React.FC<AnnouncementVehicleActivityPr
 };
 
 /* ============================================================================
- * INNER 3D VIEWPORT WITH MANUAL STEERING, TWIN-LOOP GRAPH, TRAFFIC & SIDE BAR
+ * INNER 3D VIEWPORT WITH TRUE 2D BICYCLE STEERING, NAVIGATION & FULL MAP MODAL
  * ========================================================================== */
 
 interface AnnouncementVehicleInnerProps {
@@ -1096,16 +1486,20 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   onProceedNext,
 }) => {
   const isFullscreen = useGameFullscreen();
-  const stagePaused = useGameStagePaused();
+  const shellPaused = useGameStagePaused();
 
   const [tutorialEnabled, setTutorialEnabled] = useState<boolean>(() => loadTutorialPreference());
   const [tutorialStepIdx, setTutorialStepIdx] = useState<number>(0);
 
-  // User customizable steering mode ('wheel' | 'buttons') and control side ('left' | 'right')
+  // Navigation ON/OFF + Tap-to-Expand Full Main Map Modal!
+  const [navigationOn, setNavigationOn] = useState<boolean>(true);
+  const [fullMapOpen, setFullMapOpen] = useState<boolean>(false);
+
+  // Pause 3D physics gently while player inspects the expanded Full Main Map so they never drift off-road!
+  const stagePaused = shellPaused || fullMapOpen;
+
   const [steeringMode, setSteeringMode] = useState<SteeringControlMode>(() => loadSteeringMode());
   const [driverSide, setDriverSide] = useState<DriverSideMode>(() => loadDriverSide());
-
-  // Collapsible Side Bar state (auto-tucked once engine starts; tap pull-tab anytime!)
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(false);
 
   // Core vehicle & driving state
@@ -1114,9 +1508,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   const [turnSignal, setTurnSignal] = useState<JeepTurnSignal>('none');
   const [speedKmh, setSpeedKmh] = useState(0);
   const [rpm, setRpm] = useState(0);
-  const [branchId, setBranchId] = useState<MahalluBranchId>('spine');
-  const [distanceM, setDistanceM] = useState(8);
-  const [laneOffsetUi, setLaneOffsetUi] = useState(-0.46);
+  const [jeepPoseUi, setJeepPoseUi] = useState<Jeep2DPose>(() => getInitialJeepPose());
   const [steerAngle, setSteerAngle] = useState(0);
   const [trafficClockSec, setTrafficClockSec] = useState(0);
 
@@ -1133,21 +1525,21 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   const [cameraMode, setCameraMode] = useState<Jeep3DCameraMode>('chase');
   const [webglFallback, setWebglFallback] = useState(false);
 
-  // Twin-loop coverage tracker (90 segments across spine + west_loop + east_loop)
-  const [coveredBits, setCoveredBits] = useState<boolean[]>(() =>
-    Array.from({ length: TOTAL_MINIMAP_SEGMENTS }, (_, i) => i === 0)
-  );
-  const coveredRef = useRef<boolean[]>(
-    Array.from({ length: TOTAL_MINIMAP_SEGMENTS }, (_, i) => i === 0)
-  );
-  const coveredCountRef = useRef(1);
+  // Full network coverage bits (every road edge cell starts uncovered -> turns Emerald as driven!)
+  const [coveredBits, setCoveredBits] = useState<boolean[]>(() => {
+    const bits = Array.from({ length: TOTAL_COVERAGE_SEGMENTS }, () => false);
+    const initSurf = queryRoadSurface(getInitialJeepPose().x, getInitialJeepPose().z);
+    bits[initSurf.segIdx] = true;
+    return bits;
+  });
+  const coveredRef = useRef<boolean[]>([...coveredBits]);
+  const coveredCountRef = useRef<number>(1);
 
-  // High-frequency animation loop refs
+  // High-frequency physics refs
+  const jeepPoseRef = useRef<Jeep2DPose>(getInitialJeepPose());
   const engineOnRef = useRef(false);
   const freeRoamRef = useRef(freeRoam);
   freeRoamRef.current = freeRoam;
-  const turnSignalRef = useRef<JeepTurnSignal>('none');
-  turnSignalRef.current = turnSignal;
   const gasRef = useRef(false);
   const brakeRef = useRef(false);
   const gearRef = useRef<JeepGearMode>('D');
@@ -1157,28 +1549,22 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   const btnSteerDirRef = useRef<-1 | 0 | 1>(0);
   const manualSteerDraggingRef = useRef(false);
   const steerAngleRef = useRef(0);
-  const laneOffsetRef = useRef(-0.46); // Start neatly in Kerala left lane!
   const speedRef = useRef(0);
-  const branchRef = useRef<MahalluBranchId>('spine');
-  const distRef = useRef(8);
   const wheelRef = useRef(0);
   const announcementRef = useRef(false);
   const trafficClockRef = useRef(0);
   const trafficVehiclesRef = useRef<TrafficVehicleState[]>(createInitialTrafficVehicles());
 
-  // Civic & rule tracking refs
+  // Civic rule refs
   const quietViolationTimersRef = useRef<Record<string, number>>({});
   const quietPenalizedZonesRef = useRef<Set<string>>(new Set());
-  const quietRewardedZonesRef = useRef<Set<string>>(new Set());
   const speedLimitTimersRef = useRef<Record<string, number>>({});
   const speedLimitPenalizedRef = useRef<Set<string>>(new Set());
-  const stoppedAtRedRef = useRef<Set<string>>(new Set());
-  const signalPenalizedRef = useRef<Set<string>>(new Set());
-  const signalRewardedRef = useRef<Set<string>>(new Set());
-  const zebraCheckedRef = useRef<Set<string>>(new Set());
+  const signalCooldownRef = useRef<Record<string, number>>({});
+  const zebraCooldownRef = useRef<Record<string, number>>({});
   const bayHoldSecRef = useRef<Record<string, number>>({});
   const completedBaysRef = useRef<Set<string>>(new Set());
-  const wrongLaneCooldownRef = useRef(0);
+  const trafficAlertCooldownRef = useRef(0);
   const totalTravelledRef = useRef(0);
   const driveCompletedCalledRef = useRef(false);
 
@@ -1251,22 +1637,21 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
 
   useEffect(() => {
     if (!tutorialEnabled) return;
-    if (tutorialStepIdx === 1 && totalTravelledRef.current >= 22) {
-      advanceTutorialFrom('steer_and_gas');
-    } else if (tutorialStepIdx === 3 && totalTravelledRef.current >= 145) {
-      advanceTutorialFrom('traffic_and_loops');
+    if (tutorialStepIdx === 1 && totalTravelledRef.current >= 28) {
+      advanceTutorialFrom('free_steer');
+    } else if (tutorialStepIdx === 3 && totalTravelledRef.current >= 160) {
+      advanceTutorialFrom('rules_sidebar');
     }
-  }, [tutorialEnabled, tutorialStepIdx, distanceM, advanceTutorialFrom]);
+  }, [tutorialEnabled, tutorialStepIdx, jeepPoseUi, advanceTutorialFrom]);
 
-  // Clean reset of physics, Twin-Loop coverage, bays, and traffic
+  // Reset physics, pose & coverage cleanly
   useEffect(() => {
     if (resetEpoch === 0) return;
+    const initPose = getInitialJeepPose();
+    jeepPoseRef.current = { ...initPose };
     speedRef.current = 0;
     rpmRef.current = 0;
-    branchRef.current = 'spine';
-    distRef.current = 8;
     steerAngleRef.current = 0;
-    laneOffsetRef.current = -0.46;
     wheelRef.current = 0;
     trafficClockRef.current = 0;
     trafficVehiclesRef.current = createInitialTrafficVehicles();
@@ -1279,26 +1664,26 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     btnSteerDirRef.current = 0;
     quietViolationTimersRef.current = {};
     quietPenalizedZonesRef.current.clear();
-    quietRewardedZonesRef.current.clear();
     speedLimitTimersRef.current = {};
     speedLimitPenalizedRef.current.clear();
-    stoppedAtRedRef.current.clear();
-    signalPenalizedRef.current.clear();
-    signalRewardedRef.current.clear();
-    zebraCheckedRef.current.clear();
+    signalCooldownRef.current = {};
+    zebraCooldownRef.current = {};
     bayHoldSecRef.current = {};
     completedBaysRef.current.clear();
-    wrongLaneCooldownRef.current = 0;
+    trafficAlertCooldownRef.current = 0;
     totalTravelledRef.current = 0;
     driveCompletedCalledRef.current = false;
 
-    const freshBits = Array.from({ length: TOTAL_MINIMAP_SEGMENTS }, (_, i) => i === 0);
+    const freshBits = Array.from({ length: TOTAL_COVERAGE_SEGMENTS }, () => false);
+    const initSurf = queryRoadSurface(initPose.x, initPose.z);
+    freshBits[initSurf.segIdx] = true;
     coveredRef.current = freshBits;
     coveredCountRef.current = 1;
     setCoveredBits(freshBits);
     setCompletedBays([]);
     setBayProgressPct(0);
     setLaneAlertMsg(null);
+    setFullMapOpen(false);
 
     setEngineOn(false);
     setHeadlightsOn(false);
@@ -1306,9 +1691,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     setSidebarOpen(false);
     setSpeedKmh(0);
     setRpm(0);
-    setBranchId('spine');
-    setDistanceM(8);
-    setLaneOffsetUi(-0.46);
+    setJeepPoseUi({ ...initPose });
     setSteerAngle(0);
     setTrafficClockSec(0);
     setGasPressed(false);
@@ -1370,14 +1753,13 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         triggerHaptic([16, 22, 16]);
         setMicTestPulse(true);
         window.setTimeout(() => setMicTestPulse(false), 650);
-        advanceTutorialFrom('toggle_mic');
       } else {
         sound.playClick();
         triggerHaptic(12);
       }
       return next;
     });
-  }, [stagePhase, failed, advanceTutorialFrom]);
+  }, [stagePhase, failed]);
 
   const selectCameraMode = useCallback((camId: Jeep3DCameraMode) => {
     sound.unlockAudio();
@@ -1396,9 +1778,31 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     window.setTimeout(() => setMicTestPulse(false), 500);
   }, [selectedPresetId, setSelectedPresetId]);
 
-  // Keyboard controls (E Engine, L Lights, Q/Z Indicators, W/↑ Gas, S/↓ Brake, A/D Steer, M Mic, C Camera, Space Handbrake)
+  const handleTapNavigationMinimap = useCallback(() => {
+    sound.unlockAudio();
+    sound.playClick();
+    triggerHaptic(12);
+    if (!navigationOn) {
+      setNavigationOn(true);
+    }
+    setFullMapOpen(true);
+    advanceTutorialFrom('nav_map');
+  }, [navigationOn, advanceTutorialFrom]);
+
+  const handleToggleNavigation = useCallback(() => {
+    sound.unlockAudio();
+    sound.playClick();
+    triggerHaptic(10);
+    setNavigationOn((prev) => {
+      const next = !prev;
+      if (!next) setFullMapOpen(false);
+      return next;
+    });
+  }, []);
+
+  // Keyboard controls (E Engine, L Lights, Q/Z Indicators, W/↑ Gas, S/↓ Brake, A/D Steer, M Mic, N Map, C Camera, Space Handbrake)
   useEffect(() => {
-    if (failed || stagePaused || stagePhase !== 'driving') return;
+    if (failed || stagePhase !== 'driving') return;
 
     const isEditableTarget = (target: EventTarget | null) => {
       if (!(target instanceof HTMLElement)) return false;
@@ -1409,6 +1813,22 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     const onKeyDown = (e: KeyboardEvent) => {
       if (isEditableTarget(e.target)) return;
       const key = e.key.toLowerCase();
+
+      if (key === 'n' && !e.repeat) {
+        e.preventDefault();
+        if (fullMapOpen) {
+          setFullMapOpen(false);
+        } else {
+          handleTapNavigationMinimap();
+        }
+        return;
+      }
+      if (key === 'escape' && fullMapOpen) {
+        e.preventDefault();
+        setFullMapOpen(false);
+        return;
+      }
+      if (stagePaused) return;
 
       if (key === 'e' && !e.repeat) {
         e.preventDefault();
@@ -1491,9 +1911,19 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
     };
-  }, [stagePhase, failed, stagePaused, toggleEngine, toggleHeadlights, toggleTurnSignal, toggleAnnouncement]);
+  }, [
+    stagePhase,
+    failed,
+    stagePaused,
+    fullMapOpen,
+    handleTapNavigationMinimap,
+    toggleEngine,
+    toggleHeadlights,
+    toggleTurnSignal,
+    toggleAnnouncement,
+  ]);
 
-  // Real-time vehicle physics, Curve-Drift Manual Steering, Footpath Instant Out, Twin-Loop Junctions, Traffic & Bays
+  // REAL-TIME FREE 2D BICYCLE-MODEL CAR PHYSICS (ZERO AUTO-TURN ON CURVES!)
   useEffect(() => {
     if (stagePhase !== 'driving' || failed || stagePaused) return;
 
@@ -1507,8 +1937,8 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
 
       trafficClockRef.current += dt;
       const tClock = trafficClockRef.current;
-      if (wrongLaneCooldownRef.current > 0) {
-        wrongLaneCooldownRef.current = Math.max(0, wrongLaneCooldownRef.current - dt);
+      if (trafficAlertCooldownRef.current > 0) {
+        trafficAlertCooldownRef.current = Math.max(0, trafficAlertCooldownRef.current - dt);
       }
 
       // 1. Speed & Gearbox Physics
@@ -1523,9 +1953,9 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       };
 
       if (hb || g === 'P') {
-        spd = decelToZero(102);
+        spd = decelToZero(104);
       } else if (brakeRef.current) {
-        spd = decelToZero(82);
+        spd = decelToZero(86);
       } else if (eng && gasRef.current) {
         if (g === 'D') {
           if (spd < 0) spd = Math.min(0, spd + 66 * dt);
@@ -1561,140 +1991,43 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       }
       rpmRef.current += (targetRpm - rpmRef.current) * Math.min(1, dt * 9);
 
-      // 3. Move Light Aniconic Traffic Vehicles (Cars & Kerala Autos, ZERO Humans)
-      const vehicles = trafficVehiclesRef.current;
-      for (let i = 0; i < vehicles.length; i++) {
-        const v = vehicles[i];
-        const bLen = getBranchLength(v.branchId);
-        v.distM += v.dir * v.speedKmh * 0.44 * dt;
-        if (v.dir === 1 && v.distM >= bLen) {
-          if (v.branchId === 'spine') {
-            v.branchId = i % 2 === 0 ? 'west_loop' : 'east_loop';
-          } else {
-            v.branchId = 'spine';
-          }
-          v.distM = 1;
-        } else if (v.dir === -1 && v.distM <= 0) {
-          if (v.branchId === 'spine') {
-            v.branchId = i % 2 === 0 ? 'west_loop' : 'east_loop';
-          } else {
-            v.branchId = 'spine';
-          }
-          v.distM = getBranchLength(v.branchId) - 1;
-        }
-      }
-
-      // 4. Advance Along Current Twin-Loop Branch
-      let curBranch = branchRef.current;
-      const curBranchLen = getBranchLength(curBranch);
-      const prevDist = distRef.current;
-      const prevT = Math.max(0, Math.min(1, prevDist / curBranchLen));
-      const deltaM = spd * 0.56 * dt;
-      totalTravelledRef.current += Math.abs(deltaM);
-      let nextDist = prevDist + deltaM;
-      wheelRef.current = (wheelRef.current + spd * dt * 16.5 + 360) % 360;
-
-      // Seamless Junction Transitions at North Angadi & South Angadi + Indicator Check
-      if (nextDist >= curBranchLen && spd > 0) {
-        if (curBranch === 'spine') {
-          // Reaching NORTH ANGADI (വടക്കേ അങ്ങാടി): Left -> west_loop, Right -> east_loop
-          let nextBranch: MahalluBranchId;
-          if (turnSignalRef.current === 'left') {
-            nextBranch = 'west_loop';
-          } else if (turnSignalRef.current === 'right') {
-            nextBranch = 'east_loop';
-          } else if (steerAngleRef.current < -8) {
-            nextBranch = 'west_loop';
-          } else if (steerAngleRef.current > 8) {
-            nextBranch = 'east_loop';
-          } else {
-            // Auto-prefer whichever loop still has uncovered segments
-            const westUncovered = coveredRef.current.slice(18, 54).filter((v) => !v).length;
-            const eastUncovered = coveredRef.current.slice(54, 90).filter((v) => !v).length;
-            nextBranch = westUncovered >= eastUncovered ? 'west_loop' : 'east_loop';
-          }
-
-          const expectedInd: JeepTurnSignal = nextBranch === 'west_loop' ? 'left' : 'right';
-          if (!freeRoamRef.current) {
-            if (turnSignalRef.current !== expectedInd) {
-              onRecordMistakeRef.current(
-                `വടക്കേ അങ്ങാടിയിൽ ${expectedInd === 'left' ? 'ഇടത്തോട്ട്' : 'വലത്തോട്ട്'} തിരിയുന്നതിന് മുമ്പ് ഇൻഡിക്കേറ്റർ ഇടണം!`
-              );
-            } else {
-              sound.playSuccess(2);
-              onAwardCivicBonusRef.current(`turn_north_${nextBranch}`, 10);
-              showToast(
-                `വടക്കേ അങ്ങാടി · ${expectedInd === 'left' ? 'പടിഞ്ഞാറൻ' : 'കിഴക്കൻ'} ലൂപ്പിലേക്ക് സുരക്ഷിതമായി തിരിഞ്ഞു (+10 XP)`
-              );
-            }
-          }
-          setTurnSignal('none');
-          curBranch = nextBranch;
-          branchRef.current = nextBranch;
-          nextDist = 1.0;
-          setBranchId(nextBranch);
-          // Allow re-checking signals on new branch pass
-          signalPenalizedRef.current.clear();
-          zebraCheckedRef.current.clear();
-          speedLimitPenalizedRef.current.clear();
-        } else {
-          // Reaching SOUTH ANGADI (തെക്കേ അങ്ങാടി) from west_loop or east_loop -> rejoin spine!
-          const expectedInd: JeepTurnSignal = curBranch === 'west_loop' ? 'left' : 'right';
-          if (!freeRoamRef.current) {
-            if (turnSignalRef.current !== expectedInd) {
-              onRecordMistakeRef.current(
-                `തെക്കേ അങ്ങാടിയിൽ പ്രധാന റോഡിലേക്ക് കയറുമ്പോൾ ${expectedInd === 'left' ? 'ഇടത്' : 'വലത്'} ഇൻഡിക്കേറ്റർ ഇടണം!`
-              );
-            } else {
-              sound.playSuccess(2);
-              onAwardCivicBonusRef.current(`turn_south_${curBranch}`, 10);
-              showToast('തെക്കേ അങ്ങാടി · കൃത്യമായ ഇൻഡിക്കേറ്ററോടെ പ്രവേശിച്ചു (+10 XP)');
-            }
-          }
-          setTurnSignal('none');
-          curBranch = 'spine';
-          branchRef.current = 'spine';
-          nextDist = 1.0;
-          setBranchId('spine');
-          signalPenalizedRef.current.clear();
-          zebraCheckedRef.current.clear();
-          speedLimitPenalizedRef.current.clear();
-        }
-      } else if (nextDist < 0) {
-        nextDist = 0;
-        speedRef.current = 0;
-        spd = 0;
-      }
-
-      distRef.current = nextDist;
-      const activeBranchLen = getBranchLength(curBranch);
-      const curT = Math.max(0, Math.min(1, nextDist / activeBranchLen));
-      const curSample = sampleBranchAtDistance(curBranch, nextDist);
-
-      // 5. REAL MANUAL STEERING + CURVE DRIFT PHYSICS (NO AUTO-TURN AROUND BENDS!)
+      // 3. Smooth Steering Input
       const steerInput =
         keySteerDirRef.current !== 0 ? keySteerDirRef.current : btnSteerDirRef.current;
       let sAngle = steerAngleRef.current;
       if (steerInput !== 0) {
-        sAngle = Math.max(-55, Math.min(55, sAngle + steerInput * 155 * dt));
+        sAngle = Math.max(-55, Math.min(55, sAngle + steerInput * 150 * dt));
       } else if (!manualSteerDraggingRef.current) {
         const decay = Math.min(Math.abs(sAngle), 145 * dt);
         sAngle = sAngle > 0 ? sAngle - decay : sAngle + decay;
       }
       steerAngleRef.current = sAngle;
 
-      if (absSpd > 0.7) {
-        const dirSign = spd >= 0 ? 1 : -1;
-        const playerSteerRate = (sAngle / 55) * (absSpd / 36) * 1.48 * dt * dirSign;
-        // Outward curve drift forces player to genuinely steer around bends!
-        const curveDrift = -curSample.curvature * absSpd * 0.50 * dt * dirSign;
-        const nextLane = laneOffsetRef.current + playerSteerRate + curveDrift;
+      // 4. TRUE FREE 2D BICYCLE-MODEL KINEMATICS (ONLY TURNS WHEN PLAYER STEERS!)
+      const pose = jeepPoseRef.current;
+      const prevX = pose.x;
+      const prevZ = pose.z;
+      const speedMps = spd * 0.44; // Brisk realistic driving pace across ~2.2km network
+      wheelRef.current = (wheelRef.current + spd * dt * 16.5 + 360) % 360;
 
-        // Instant Footpath Out Check (No collision needed — mounting footpath = instant retry!)
-        const minSafeLeft = curSample.inParkingBay ? -1.84 : -1.08;
-        const maxSafeRight = 1.08;
-        if (!freeRoamRef.current && (nextLane < minSafeLeft || nextLane > maxSafeRight)) {
-          laneOffsetRef.current = Math.max(minSafeLeft - 0.14, Math.min(maxSafeRight + 0.14, nextLane));
+      if (Math.abs(speedMps) > 0.04) {
+        if (Math.abs(sAngle) > 0.12) {
+          const steerRad = (sAngle * Math.PI) / 180;
+          const WHEELBASE = 8.4; // Natural turning radius (~12.4m at full lock — ideal for Roundabouts & T-Junctions!)
+          const angularVel = (speedMps / WHEELBASE) * Math.tan(steerRad * 0.62);
+          pose.headingRad -= angularVel * dt;
+        }
+        const fx = -Math.sin(pose.headingRad);
+        const fz = -Math.cos(pose.headingRad);
+        pose.x += fx * speedMps * dt;
+        pose.z += fz * speedMps * dt;
+        totalTravelledRef.current += Math.abs(speedMps * dt);
+      }
+
+      // 5. Query Exact 2D Road Surface & Instant Footpath Out Check
+      const surf = queryRoadSurface(pose.x, pose.z);
+      if (!surf.onRoad) {
+        if (!freeRoamRef.current) {
           speedRef.current = 0;
           gasRef.current = false;
           brakeRef.current = false;
@@ -1703,130 +2036,112 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
           setBrakePressed(false);
           onFootpathOutRef.current();
           return;
+        } else {
+          // Free-roam soft boundary clamp so free-roam never fails
+          pose.x = prevX;
+          pose.z = prevZ;
+          speedRef.current *= 0.6;
         }
-        laneOffsetRef.current = Math.max(minSafeLeft + 0.04, Math.min(maxSafeRight - 0.04, nextLane));
       }
 
-      // 6. Paint Covered Twin-Loop Minimap Segments (Google Blue -> Emerald)
-      const segIdx = getMinimapSegmentIndex(curBranch, curT);
-      let bitsChanged = false;
-      if (!coveredRef.current[segIdx]) {
-        coveredRef.current[segIdx] = true;
-        coveredCountRef.current += 1;
-        bitsChanged = true;
-      }
-      if (curBranch === branchId) {
-        const prevSegIdx = getMinimapSegmentIndex(curBranch, prevT);
-        if (!coveredRef.current[prevSegIdx]) {
-          coveredRef.current[prevSegIdx] = true;
-          coveredCountRef.current += 1;
-          bitsChanged = true;
+      // 6. Move Light Aniconic Traffic Vehicles Around Connected Roads
+      const vehicles = trafficVehiclesRef.current;
+      for (let i = 0; i < vehicles.length; i++) {
+        const v = vehicles[i];
+        const eLen = getEdgeLength(v.edgeId);
+        v.distM += v.dir * v.speedKmh * 0.38 * dt;
+        if (v.dir === 1 && v.distM >= eLen) {
+          v.edgeId = TRAFFIC_NEXT_EDGE[v.edgeId].forward;
+          v.distM = 2;
+        } else if (v.dir === -1 && v.distM <= 0) {
+          v.edgeId = TRAFFIC_NEXT_EDGE[v.edgeId].backward;
+          v.distM = getEdgeLength(v.edgeId) - 2;
         }
       }
-      if (bitsChanged) {
+
+      // 7. Paint Covered Main Map Segments (Blue -> Emerald) as Jeep reaches them!
+      if (!coveredRef.current[surf.segIdx]) {
+        coveredRef.current[surf.segIdx] = true;
+        coveredCountRef.current += 1;
         setCoveredBits([...coveredRef.current]);
       }
 
-      // 7. Side Announcement Pull-Over Layby Progress (തെക്കേ & വടക്കേ അങ്ങാടി!)
-      const activeBay = isParkingBayAt(curBranch, curT);
-      if (activeBay && !completedBaysRef.current.has(activeBay.id)) {
-        const inLeftBay = laneOffsetRef.current <= -0.78;
-        if (inLeftBay && absSpd < 3.5 && announcementRef.current) {
-          const prevSec = bayHoldSecRef.current[activeBay.id] ?? 0;
+      // 8. Side Announcement Pull-Over Bay Progress
+      if (surf.inParkingBay && !completedBaysRef.current.has(surf.inParkingBay.id)) {
+        const pulledIn = Math.abs(surf.signedLateral) >= 4.2;
+        if (pulledIn && absSpd < 3.5 && announcementRef.current) {
+          const prevSec = bayHoldSecRef.current[surf.inParkingBay.id] ?? 0;
           const nextSec = prevSec + dt;
-          bayHoldSecRef.current[activeBay.id] = nextSec;
-          const pct = Math.min(100, Math.round((nextSec / 2.2) * 100));
-          setBayProgressPct(pct);
+          bayHoldSecRef.current[surf.inParkingBay.id] = nextSec;
+          setBayProgressPct(Math.min(100, Math.round((nextSec / 2.2) * 100)));
           if (nextSec >= 2.2) {
-            completedBaysRef.current.add(activeBay.id);
+            completedBaysRef.current.add(surf.inParkingBay.id);
             setCompletedBays(Array.from(completedBaysRef.current));
             setBayProgressPct(0);
             sound.playSuccess(2);
-            onAwardCivicBonusRef.current(`bay_${activeBay.id}`, 15);
-            showToast(`${activeBay.nameMl} പൂർത്തിയായി ✓ (+15 XP)`);
+            onAwardCivicBonusRef.current(`bay_${surf.inParkingBay.id}`, 15);
+            showToast(`${surf.inParkingBay.nameMl} പൂർത്തിയായി ✓ (+15 XP)`);
           }
         } else {
           setBayProgressPct(
-            Math.min(99, Math.round(((bayHoldSecRef.current[activeBay.id] ?? 0) / 2.2) * 100))
+            Math.min(99, Math.round(((bayHoldSecRef.current[surf.inParkingBay.id] ?? 0) / 2.2) * 100))
           );
         }
       } else {
         setBayProgressPct(0);
       }
 
-      // 8. Traffic Rules, Speed Limits, Quiet Zones & Smart Overtaking / Oncoming Lane Check
+      // 9. Traffic Lights, Zebra Crossings, Speed Limits, Quiet Zones & Traffic Vehicle Safety
       if (!freeRoamRef.current) {
-        // 8a. Timed Red Traffic Lights
+        // 9a. Red Traffic Lights
+        const jfx = -Math.sin(pose.headingRad);
+        const jfz = -Math.cos(pose.headingRad);
         for (const sig of TRAFFIC_SIGNALS) {
-          if (sig.branchId !== curBranch) continue;
-          const dToStop = sig.stopLineT - curT;
-          const sigState = getTrafficLightState(tClock, sig.cycleOffsetSec);
-
-          if (dToStop > 0 && dToStop < 0.06 && sigState.color === 'red' && absSpd < 4) {
-            stoppedAtRedRef.current.add(sig.id);
-          }
-
-          const prevToStop = sig.stopLineT - prevT;
-          if (prevToStop > 0 && dToStop <= 0 && spd > 0) {
-            if (sigState.color === 'red' && absSpd > 7 && !signalPenalizedRef.current.has(sig.id)) {
-              signalPenalizedRef.current.add(sig.id);
-              onRecordMistakeRef.current(
-                `${sig.nameMl} ചുവപ്പ് സിഗ്നൽ ലംഘിച്ചു! പച്ച ലൈറ്റ് തെളിയുന്നതുവരെ നിൽക്കണം.`
-              );
-            } else if (
-              sigState.color === 'green' &&
-              stoppedAtRedRef.current.has(sig.id) &&
-              !signalRewardedRef.current.has(sig.id)
-            ) {
-              signalRewardedRef.current.add(sig.id);
-              sound.playSuccess(2);
-              onAwardCivicBonusRef.current(`signal_${sig.id}`, 10);
-              showToast(`${sig.nameMl} · ട്രാഫിക് സിഗ്നൽ മര്യാദ പാലിച്ചു (+10 XP)`);
-            }
-          }
-        }
-
-        // 8b. Zebra Crossing Slow-Down (<= 28 km/h)
-        for (const zb of ZEBRA_CROSSINGS) {
-          if (zb.branchId !== curBranch) continue;
-          const prevD = zb.t - prevT;
-          const curD = zb.t - curT;
-          if (prevD > 0 && curD <= 0 && spd > 0 && !zebraCheckedRef.current.has(zb.id)) {
-            zebraCheckedRef.current.add(zb.id);
-            if (absSpd > zb.maxSafeKmh + 5) {
-              onRecordMistakeRef.current(
-                `${zb.labelMl}-ൽ വേഗത കുറയ്ക്കണം (≤ 25 km/h സുരക്ഷിത വേഗത)!`
-              );
-            } else {
-              sound.playPop();
-              showToast(`${zb.labelMl} · സുരക്ഷിത വേഗത ✓`);
-            }
-          }
-        }
-
-        // 8c. Speed Limit Zones (25 km/h School/Hospital, 40 km/h North Angadi)
-        const slZone = getSpeedLimitAt(curBranch, curT);
-        if (slZone && absSpd > slZone.limitKmh + 5) {
-          const prevS = speedLimitTimersRef.current[slZone.id] ?? 0;
-          const nextS = prevS + dt;
-          speedLimitTimersRef.current[slZone.id] = nextS;
-          if (nextS >= 1.25 && !speedLimitPenalizedRef.current.has(slZone.id)) {
-            speedLimitPenalizedRef.current.add(slZone.id);
+          if (sig.edgeId !== surf.edgeId) continue;
+          const sPt = sampleEdgeAtT(sig.edgeId, sig.t);
+          const distSig = Math.hypot(pose.x - sPt.x, pose.z - sPt.z);
+          const facingSig = jfx * (sPt.tx * sig.approachDir) + jfz * (sPt.tz * sig.approachDir) > 0.35;
+          const st = getTrafficLightState(tClock, sig.cycleOffsetSec);
+          const lastCool = signalCooldownRef.current[sig.id] ?? -10;
+          if (distSig < 4.5 && facingSig && st.color === 'red' && absSpd > 8 && tClock - lastCool > 7) {
+            signalCooldownRef.current[sig.id] = tClock;
             onRecordMistakeRef.current(
-              `${slZone.labelMl} വേഗതാ പരിധി ലംഘിച്ചു! വേഗത കുറയ്ക്കൂ.`
+              `${sig.nameMl} ചുവപ്പ് സിഗ്നൽ ലംഘിച്ചു! പച്ച ലൈറ്റ് തെളിയുന്നതുവരെ നിൽക്കണം.`
             );
+          }
+        }
+
+        // 9b. Zebra Crossings (<= 28 km/h)
+        for (const zb of ZEBRA_CROSSINGS) {
+          if (zb.edgeId !== surf.edgeId) continue;
+          const zPt = sampleEdgeAtT(zb.edgeId, zb.t);
+          const distZ = Math.hypot(pose.x - zPt.x, pose.z - zPt.z);
+          const lastCool = zebraCooldownRef.current[zb.id] ?? -10;
+          if (distZ < 4.2 && absSpd > zb.maxSafeKmh + 5 && tClock - lastCool > 8) {
+            zebraCooldownRef.current[zb.id] = tClock;
+            onRecordMistakeRef.current(`${zb.labelMl}-ൽ വേഗത കുറയ്ക്കണം (≤ 25 km/h സുരക്ഷിത വേഗത)!`);
+          }
+        }
+
+        // 9c. Speed Limit Zones (25 km/h School / Hospital)
+        const slZone = getSpeedLimitAt(surf.edgeId, surf.t);
+        if (slZone && absSpd > slZone.limitKmh + 5) {
+          const nextS = (speedLimitTimersRef.current[slZone.id] ?? 0) + dt;
+          speedLimitTimersRef.current[slZone.id] = nextS;
+          if (nextS >= 1.35 && !speedLimitPenalizedRef.current.has(slZone.id)) {
+            speedLimitPenalizedRef.current.add(slZone.id);
+            onRecordMistakeRef.current(`${slZone.labelMl} വേഗതാ പരിധി ലംഘിച്ചു! വേഗത കുറയ്ക്കൂ.`);
           }
         } else if (slZone) {
           speedLimitTimersRef.current[slZone.id] = 0;
         }
 
-        // 8d. School & Hospital Quiet Zones (Mic OFF!)
-        const quietKind = getQuietZoneAt(curBranch, curT);
+        // 9d. School & Hospital Quiet Zones (Mic OFF!)
+        const quietKind = getQuietZoneAt(surf.edgeId, surf.t);
         if (quietKind && announcementRef.current && absSpd > 1) {
-          const prevSec = quietViolationTimersRef.current[quietKind] ?? 0;
-          const nextSec = prevSec + dt;
-          quietViolationTimersRef.current[quietKind] = nextSec;
-          if (nextSec >= 1.4 && !quietPenalizedZonesRef.current.has(quietKind)) {
+          const nextQ = (quietViolationTimersRef.current[quietKind] ?? 0) + dt;
+          quietViolationTimersRef.current[quietKind] = nextQ;
+          if (nextQ >= 1.4 && !quietPenalizedZonesRef.current.has(quietKind)) {
             quietPenalizedZonesRef.current.add(quietKind);
             const zTitle = quietKind === 'school' ? 'സ്കൂൾ' : 'ആശുപത്രി';
             onRecordMistakeRef.current(
@@ -1835,62 +2150,31 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
           }
         }
 
-        if (
-          curBranch === 'west_loop' &&
-          prevT < SCHOOL_END_T &&
-          curT >= SCHOOL_END_T &&
-          !quietPenalizedZonesRef.current.has('school') &&
-          !quietRewardedZonesRef.current.has('school')
-        ) {
-          quietRewardedZonesRef.current.add('school');
-          sound.playSuccess(2);
-          onAwardCivicBonusRef.current('quiet_school', 10);
-          showToast('നിശ്ശബ്ദ മര്യാദ പാലിച്ചു · സ്കൂൾ (+10 XP)');
-        }
-        if (
-          curBranch === 'east_loop' &&
-          prevT < HOSPITAL_END_T &&
-          curT >= HOSPITAL_END_T &&
-          !quietPenalizedZonesRef.current.has('hospital') &&
-          !quietRewardedZonesRef.current.has('hospital')
-        ) {
-          quietRewardedZonesRef.current.add('hospital');
-          sound.playSuccess(2);
-          onAwardCivicBonusRef.current('quiet_hospital', 10);
-          showToast('നിശ്ശബ്ദ മര്യാദ പാലിച്ചു · ആശുപത്രി (+10 XP)');
-        }
-
-        // 8e. Smart Overtaking & Oncoming Traffic Lane Check
-        let activeLaneWarn: string | null = null;
+        // 9e. Light Traffic Vehicle Proximity / Safe Overtaking Check
+        let activeWarn: string | null = null;
         for (let i = 0; i < vehicles.length; i++) {
           const v = vehicles[i];
-          if (v.branchId !== curBranch) continue;
-          const aheadDist = v.distM - nextDist;
-          if (v.dir === -1 && aheadDist > 2 && aheadDist < 58 && laneOffsetRef.current > 0.22) {
-            activeLaneWarn = 'എതിർദിശയിൽ വാഹനം വരുന്നു! ഇടത് ലെയിനിലേക്ക് മാറൂ!';
-            if (aheadDist < 22 && absSpd > 6 && wrongLaneCooldownRef.current <= 0) {
-              wrongLaneCooldownRef.current = 4.0;
-              onRecordMistakeRef.current(
-                'എതിർദിശയിൽ വാഹനം വരുമ്പോൾ വലത് ലെയിനിൽ പ്രവേശിക്കരുത്! ഇടത് വശം ചേർന്ന് ഓടിക്കൂ.'
-              );
+          const ts = sampleEdgeAtDistance(v.edgeId, v.distM);
+          const vx = ts.x + ts.rx * v.laneOffsetM;
+          const vz = ts.z + ts.rz * v.laneOffsetM;
+          const dVeh = Math.hypot(pose.x - vx, pose.z - vz);
+          if (dVeh < 22) {
+            // Check if vehicle is ahead of Jeep
+            const dotAhead = (vx - pose.x) * jfx + (vz - pose.z) * jfz;
+            if (dotAhead > 0) {
+              activeWarn = 'മുന്നിൽ വാഹനമുണ്ട് · സുരക്ഷിതമായി ഇടത് ലെയിൻ പാലിക്കൂ അല്ലെങ്കിൽ വലതുവശം ഓവർടേക്ക് ചെയ്യൂ!';
+              if (dVeh < 4.2 && absSpd > 8 && trafficAlertCooldownRef.current <= 0) {
+                trafficAlertCooldownRef.current = 4.5;
+                onRecordMistakeRef.current('മറ്റു വാഹനങ്ങളുമായി സുരക്ഷിത അകലം പാലിച്ച് ഓടിക്കൂ!');
+              }
             }
-          } else if (
-            v.dir === 1 &&
-            aheadDist > 3 &&
-            aheadDist < 12 &&
-            laneOffsetRef.current < -0.1 &&
-            spd > v.speedKmh
-          ) {
-            // Smooth pacing behind slow same-direction vehicle — encourage safe overtaking!
-            speedRef.current = Math.min(speedRef.current, v.speedKmh + 1);
-            activeLaneWarn = 'മുന്നിലെ വാഹനത്തെ വലതുവശത്തുകൂടി സുരക്ഷിതമായി ഓവർടേക്ക് ചെയ്യാം!';
           }
         }
-        setLaneAlertMsg(activeLaneWarn);
+        setLaneAlertMsg(activeWarn);
 
-        // 8f. Twin-Loop Completion Check (>= 88% of entire Twin-Loop covered!)
-        const coverageRatio = coveredCountRef.current / TOTAL_MINIMAP_SEGMENTS;
-        if (coverageRatio >= 0.88 && !driveCompletedCalledRef.current) {
+        // 9f. Full Main Map Coverage Completion Check (>= 90% of all road segments!)
+        const coverageRatio = coveredCountRef.current / TOTAL_COVERAGE_SEGMENTS;
+        if (coverageRatio >= 0.9 && !driveCompletedCalledRef.current) {
           driveCompletedCalledRef.current = true;
           speedRef.current = 0;
           gasRef.current = false;
@@ -1903,16 +2187,15 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         }
       }
 
-      // 9. Commit React UI state smoothly
+      // 10. Commit React UI state smoothly
       setSpeedKmh(speedRef.current);
       setRpm(rpmRef.current);
-      setDistanceM(nextDist);
-      setLaneOffsetUi(laneOffsetRef.current);
       setSteerAngle(sAngle);
 
       uiSyncAccum += dt;
-      if (uiSyncAccum >= 0.12) {
+      if (uiSyncAccum >= 0.1) {
         uiSyncAccum = 0;
+        setJeepPoseUi({ x: pose.x, z: pose.z, headingRad: pose.headingRad });
         setTrafficClockSec(tClock);
       }
 
@@ -1921,30 +2204,50 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
 
     rafId = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(rafId);
-  }, [stagePhase, failed, stagePaused, showToast, branchId]);
+  }, [stagePhase, failed, stagePaused, showToast]);
 
-  // Derived HUD awareness states
-  const curBranchLen = getBranchLength(branchId);
-  const curT = Math.max(0, Math.min(1, distanceM / curBranchLen));
-  const quietZoneKind = stagePhase === 'driving' ? getQuietZoneAt(branchId, curT) : null;
+  // Derived surface & live shortest-path navigation toward unvisited roads!
+  const currentSurface = useMemo(
+    () => queryRoadSurface(jeepPoseUi.x, jeepPoseUi.z),
+    [jeepPoseUi.x, jeepPoseUi.z]
+  );
+  const quietZoneKind =
+    stagePhase === 'driving' ? getQuietZoneAt(currentSurface.edgeId, currentSurface.t) : null;
   const inQuietZone = quietZoneKind !== null;
   const quietZoneViolating = inQuietZone && announcementOn;
-  const activeSpeedZone = stagePhase === 'driving' ? getSpeedLimitAt(branchId, curT) : null;
+  const activeSpeedZone =
+    stagePhase === 'driving' ? getSpeedLimitAt(currentSurface.edgeId, currentSurface.t) : null;
   const activeBay: AnnouncementBaySpec | null =
-    stagePhase === 'driving' ? isParkingBayAt(branchId, curT) : null;
+    stagePhase === 'driving' ? currentSurface.inParkingBay : null;
   const activeBayDone = activeBay ? completedBays.includes(activeBay.id) : false;
 
   const coveragePct = Math.min(
     100,
-    Math.round((coveredBits.filter(Boolean).length / TOTAL_MINIMAP_SEGMENTS) * 100)
+    Math.round((coveredBits.filter(Boolean).length / TOTAL_COVERAGE_SEGMENTS) * 100)
+  );
+
+  // Live Dijkstra shortest-path route leading to unvisited parts of the Main Map!
+  const navGuidance = useMemo(
+    () =>
+      computeNavigationToUnvisited(
+        jeepPoseUi.x,
+        jeepPoseUi.z,
+        jeepPoseUi.headingRad,
+        coveredBits
+      ),
+    [jeepPoseUi.x, jeepPoseUi.z, jeepPoseUi.headingRad, coveredBits]
   );
 
   // Upcoming Traffic Light Alert
   const upcomingSignal = useMemo(() => {
+    const jfx = -Math.sin(jeepPoseUi.headingRad);
+    const jfz = -Math.cos(jeepPoseUi.headingRad);
     for (const sig of TRAFFIC_SIGNALS) {
-      if (sig.branchId !== branchId) continue;
-      const d = sig.stopLineT - curT;
-      if (d > -0.015 && d < 0.16) {
+      if (sig.edgeId !== currentSurface.edgeId) continue;
+      const sPt = sampleEdgeAtT(sig.edgeId, sig.t);
+      const d = Math.hypot(jeepPoseUi.x - sPt.x, jeepPoseUi.z - sPt.z);
+      const ahead = (sPt.x - jeepPoseUi.x) * jfx + (sPt.z - jeepPoseUi.z) * jfz;
+      if (d < 42 && ahead > -2) {
         const st = getTrafficLightState(trafficClockSec, sig.cycleOffsetSec);
         return {
           signal: sig,
@@ -1954,44 +2257,17 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       }
     }
     return null;
-  }, [branchId, curT, trafficClockSec]);
-
-  // Upcoming Junction Turn Prompt (for indicator guidance!)
-  const upcomingJunctionTurnHint = useMemo(() => {
-    if (!engineOn) return null;
-    if (branchId === 'spine' && curT >= 0.78 && curT < 0.99) {
-      return 'വടക്കേ അങ്ങാടി മുന്നിൽ · ഇടത് (പാലം/സ്കൂൾ) അല്ലെങ്കിൽ വലത് (ആശുപത്രി) ഇൻഡിക്കേറ്റർ ഇടൂ!';
-    }
-    if (branchId === 'west_loop' && curT >= 0.84 && curT < 0.99) {
-      return 'തെക്കേ അങ്ങാടി മുന്നിൽ · ഇടത് ഇൻഡിക്കേറ്റർ ഇട്ട് പ്രധാന റോഡിലേക്ക് പ്രവേശിക്കൂ!';
-    }
-    if (branchId === 'east_loop' && curT >= 0.84 && curT < 0.99) {
-      return 'തെക്കേ അങ്ങാടി മുന്നിൽ · വലത് ഇൻഡിക്കേറ്റർ ഇട്ട് പ്രധാന റോഡിലേക്ക് പ്രവേശിക്കൂ!';
-    }
-    return null;
-  }, [engineOn, branchId, curT]);
+  }, [currentSurface.edgeId, jeepPoseUi, trafficClockSec]);
 
   // Upcoming Zebra Crossing Alert
   const upcomingZebra = useMemo(() => {
     for (const zb of ZEBRA_CROSSINGS) {
-      if (zb.branchId !== branchId) continue;
-      const d = zb.t - curT;
-      if (d > -0.01 && d < 0.08) return zb;
+      if (zb.edgeId !== currentSurface.edgeId) continue;
+      const zPt = sampleEdgeAtT(zb.edgeId, zb.t);
+      if (Math.hypot(jeepPoseUi.x - zPt.x, jeepPoseUi.z - zPt.z) < 26) return zb;
     }
     return null;
-  }, [branchId, curT]);
-
-  // Upcoming Quiet Zone Alert
-  const upcomingQuietLabel = useMemo(() => {
-    if (inQuietZone) return null;
-    if (branchId === 'west_loop' && SCHOOL_START_T - curT > 0 && SCHOOL_START_T - curT < 0.08) {
-      return 'സ്കൂൾ നിശ്ശബ്ദ മേഖല (25 km/h)';
-    }
-    if (branchId === 'east_loop' && HOSPITAL_START_T - curT > 0 && HOSPITAL_START_T - curT < 0.08) {
-      return 'ആശുപത്രി നിശ്ശബ്ദ മേഖല (25 km/h)';
-    }
-    return null;
-  }, [branchId, curT, inQuietZone]);
+  }, [currentSurface.edgeId, jeepPoseUi.x, jeepPoseUi.z]);
 
   const activePreset =
     ANNOUNCEMENT_PRESETS.find((p) => p.id === selectedPresetId) ?? ANNOUNCEMENT_PRESETS[0];
@@ -2001,6 +2277,8 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       ? DRIVING_TUTORIAL_STEPS[tutorialStepIdx] ?? null
       : null;
   const highlightTarget = activeTutorialStep?.target ?? null;
+
+  const currentRoadName = getEdgeMeta(currentSurface.edgeId).nameMl;
 
   // Reusable Steering & Pedal clusters so Left/Right side swap works seamlessly!
   const steeringDeckNode = (
@@ -2153,11 +2431,9 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
             micTestPulse={micTestPulse}
             stagePaused={stagePaused}
             failed={failed}
-            branchRef={branchRef}
+            jeepPoseRef={jeepPoseRef}
             speedRef={speedRef}
-            distRef={distRef}
             steerAngleRef={steerAngleRef}
-            laneOffsetRef={laneOffsetRef}
             wheelRef={wheelRef}
             announcementRef={announcementRef}
             brakeRef={brakeRef}
@@ -2174,14 +2450,15 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         )}
 
         {/* ====================================================================
-         * TOP-LEFT COMPACT STATUS + GOOGLE-MAPS TWIN-LOOP MINIMAP
+         * TOP-LEFT: STATUS BADGE + COMPACT ZOOMED NAVIGATION MINIMAP
+         * (Tapping opens the Full Main Map!)
          * ==================================================================== */}
         <div className="pointer-events-none absolute top-2 left-2 z-20 flex flex-col items-start gap-1.5">
           <div className="pointer-events-auto flex items-center gap-1.5">
             <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-950/90 border border-emerald-400/55 text-white shadow-md">
               <MinimalFlagIconBadge size="xs" />
-              <span className="text-[11px] font-black text-amber-300 tabular-nums whitespace-nowrap">
-                {freeRoam ? 'ഫ്രീ-റോം ഡ്രൈവ്' : `മഹല്ല് ${coveragePct}%`}
+              <span className="text-[10.5px] font-black text-amber-300 tabular-nums whitespace-nowrap">
+                {freeRoam ? 'ഫ്രീ-റോം' : currentRoadName}
               </span>
               {!missionDone && !freeRoam && (
                 <GameShatterLives
@@ -2207,25 +2484,23 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
             )}
           </div>
 
-          <MahalluTwinLoopMinimap
-            branchId={branchId}
-            distanceM={distanceM}
+          <CompactNavigationMinimap
+            jeepPose={jeepPoseUi}
             coveredBits={coveredBits}
-            completedBays={completedBays}
             coveragePct={coveragePct}
-            trafficClockSec={trafficClockSec}
+            navigationOn={navigationOn}
+            navGuidance={navGuidance}
             freeRoam={freeRoam}
+            highlight={highlightTarget === 'minimap'}
+            onTapOpenFullMap={handleTapNavigationMinimap}
+            onToggleNavigation={handleToggleNavigation}
           />
         </div>
 
         {/* ====================================================================
-         * TOP-CENTER FLOATING ALERTS:
-         *  1. Live 3-Lamp Traffic Signal Alert
-         *  2. Side Announcement Pull-Over Layby Progress Card
-         *  3. Oncoming Traffic / Overtaking Alert
-         *  4. Junction Indicator Turn Prompt / Zebra / Quiet Zone / Tutorial
+         * TOP-CENTER FLOATING ALERTS
          * ==================================================================== */}
-        <div className="pointer-events-none absolute inset-x-2 top-2 z-20 flex flex-col items-center gap-1.5 px-28 sm:px-36">
+        <div className="pointer-events-none absolute inset-x-2 top-2 z-20 flex flex-col items-center gap-1.5 px-32 sm:px-40">
           {/* LIVE 3-LAMP TRAFFIC LIGHT HUD */}
           {engineOn && upcomingSignal && (
             <div
@@ -2270,12 +2545,12 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
             </div>
           )}
 
-          {/* SIDE ANNOUNCEMENT LAYBY PROMPT & BROADCAST PROGRESS BAR */}
+          {/* SIDE ANNOUNCEMENT LAYBY PROMPT */}
           {engineOn && activeBay && !activeBayDone && (
             <div className="w-full max-w-xs px-3 py-1.5 rounded-xl bg-emerald-950/95 border-2 border-amber-300 text-white shadow-xl">
               <p className="text-[10.5px] font-black text-amber-300 text-center leading-tight">
-                {laneOffsetUi > -0.78
-                  ? `${activeBay.nameMl} · ഇടത്തോട്ട് ഒതുക്കി നിർത്തൂ!`
+                {Math.abs(currentSurface.signedLateral) < 4.2
+                  ? `${activeBay.nameMl} · സൈഡ് ബേയിലേക്ക് ഒതുക്കി നിർത്തൂ!`
                   : Math.abs(speedKmh) >= 3.5
                   ? 'പാർക്കിംഗ് ബേയിൽ എത്തി · ബ്രേക്ക് പിടിച്ച് നിർത്തൂ!'
                   : !announcementOn
@@ -2293,17 +2568,20 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
             </div>
           )}
 
-          {/* ONCOMING TRAFFIC / OVERTAKING ALERT */}
-          {engineOn && laneAlertMsg && (
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-rose-600 text-white border-2 border-amber-200 text-[11px] font-black shadow-lg">
-              <span>{laneAlertMsg}</span>
+          {/* ROUNDABOUT FREE-CHOICE HELPER BADGE */}
+          {engineOn && currentSurface.inRoundabout && !upcomingSignal && (
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-emerald-950/92 text-emerald-100 border border-emerald-400 text-[10.5px] font-black shadow-lg">
+              <Compass className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+              <span>
+                {ROAD_NODES[currentSurface.inRoundabout].nameMl} · സ്റ്റിയറിംഗ് തിരിച്ച് ഇഷ്ടമുള്ള റോഡിലേക്ക് പ്രവേശിക്കാം!
+              </span>
             </div>
           )}
 
-          {/* JUNCTION INDICATOR TURN GUIDANCE */}
-          {engineOn && upcomingJunctionTurnHint && !upcomingSignal && !laneAlertMsg && (
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-sky-950/95 text-sky-100 border-2 border-sky-400 text-[10.5px] font-black shadow-lg text-center">
-              <span>{upcomingJunctionTurnHint}</span>
+          {/* TRAFFIC VEHICLE PROXIMITY ALERT */}
+          {engineOn && laneAlertMsg && (
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-rose-600 text-white border-2 border-amber-200 text-[10.5px] font-black shadow-lg text-center">
+              <span>{laneAlertMsg}</span>
             </div>
           )}
 
@@ -2338,12 +2616,6 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
             </div>
           )}
 
-          {!inQuietZone && upcomingQuietLabel && !upcomingSignal && !upcomingZebra && !laneAlertMsg && (
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-amber-400 text-slate-950 border border-slate-900 text-[11px] font-black shadow-md">
-              <span>മുന്നിൽ {upcomingQuietLabel} — മൈക്ക് OFF ആക്കി വേഗം കുറയ്ക്കൂ</span>
-            </div>
-          )}
-
           {civicToast && (
             <div className="inline-flex items-center gap-1 px-3 py-1 rounded-xl bg-emerald-600 text-white border border-emerald-200 text-[11px] font-black shadow-md">
               <Check className="w-3.5 h-3.5 shrink-0" />
@@ -2363,7 +2635,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
 
           {/* COMPACT INTERACTIVE TUTORIAL CARD */}
           <AnimatePresence mode="wait">
-            {activeTutorialStep && !inQuietZone && !upcomingSignal && !laneAlertMsg && (
+            {activeTutorialStep && !inQuietZone && !upcomingSignal && !laneAlertMsg && !fullMapOpen && (
               <motion.div
                 key={activeTutorialStep.id}
                 initial={{ opacity: 0, y: -8 }}
@@ -2416,8 +2688,6 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
 
         {/* ====================================================================
          * AUTO-COLLAPSING RIGHT-EDGE SIDE BAR (സൈഡ് ബാർ)
-         *  - Camera (3 angles), Steering Mode (വീൽ / സ്വിച്ച്),
-         *    Steering Side Swap (ഇടത് ↔ വലത്), Engine, Lights, Tutorial, Reset
          * ==================================================================== */}
         {stagePhase === 'driving' && !failed && (
           <div className="pointer-events-none absolute right-0 top-1/2 -translate-y-1/2 z-30 flex items-center">
@@ -2427,8 +2697,8 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                 sound.unlockAudio();
                 sound.playClick();
                 setSidebarOpen((v) => !v);
-                if (activeTutorialStep?.id === 'traffic_and_loops') {
-                  advanceTutorialFrom('traffic_and_loops');
+                if (activeTutorialStep?.id === 'rules_sidebar') {
+                  advanceTutorialFrom('rules_sidebar');
                 }
               }}
               aria-expanded={sidebarOpen}
@@ -2459,7 +2729,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                   exit={{ x: 230, opacity: 0 }}
                   transition={{ duration: 0.2, ease: 'easeOut' }}
                   aria-label="സൈഡ് ബാർ സ്വിച്ചുകൾ"
-                  className="pointer-events-auto w-[196px] sm:w-[214px] mr-1 p-2.5 rounded-2xl bg-slate-950/95 border-2 border-emerald-400/70 shadow-2xl text-white flex flex-col gap-2"
+                  className="pointer-events-auto w-[198px] sm:w-[216px] mr-1 p-2.5 rounded-2xl bg-slate-950/95 border-2 border-emerald-400/70 shadow-2xl text-white flex flex-col gap-2"
                 >
                   {/* 3 Camera Angles */}
                   <div className="flex flex-col gap-1">
@@ -2493,7 +2763,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                     </div>
                   </div>
 
-                  {/* Steering Mode (വീൽ / സ്വിച്ച്) & Left/Right Side Swap */}
+                  {/* Steering Mode & Side Swap */}
                   <div className="flex flex-col gap-1 pt-1 border-t border-slate-800">
                     <span className="text-[10px] font-black text-amber-300">
                       സ്റ്റിയറിംഗ് രീതി & വശം
@@ -2531,9 +2801,36 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                       className="inline-flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-sky-400/70 text-[10px] font-black text-sky-200 cursor-pointer"
                     >
                       <ArrowLeftRight className="w-3.5 h-3.5 shrink-0" />
-                      <span>
-                        സ്റ്റിയറിംഗ് വശം: {driverSide === 'left' ? 'ഇടത്' : 'വലത്'}
-                      </span>
+                      <span>സ്റ്റിയറിംഗ് വശം: {driverSide === 'left' ? 'ഇടത്' : 'വലത്'}</span>
+                    </button>
+                  </div>
+
+                  {/* Navigation & Full Main Map */}
+                  <div className="grid grid-cols-2 gap-1.5 pt-1 border-t border-slate-800">
+                    <button
+                      type="button"
+                      onClick={handleToggleNavigation}
+                      aria-pressed={navigationOn}
+                      className={`inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded-xl text-[9.5px] font-black border cursor-pointer ${
+                        navigationOn
+                          ? 'bg-cyan-400 text-slate-950 border-white'
+                          : 'bg-slate-800 text-slate-200 border-slate-600'
+                      }`}
+                    >
+                      <Navigation className="w-3 h-3 shrink-0" />
+                      <span>{navigationOn ? 'നാവിഗേഷൻ' : 'നാവ് OFF'}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSidebarOpen(false);
+                        handleTapNavigationMinimap();
+                      }}
+                      className="inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-cyan-200 border border-cyan-400/70 text-[9.5px] font-black cursor-pointer"
+                    >
+                      <MapIcon className="w-3 h-3 shrink-0" />
+                      <span>വലിയ മാപ്പ്</span>
                     </button>
                   </div>
 
@@ -2614,7 +2911,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         )}
 
         {/* ====================================================================
-         * PROGRESSIVE BOTTOM DRIVING COCKPIT (SUPPORTS LEFT / RIGHT SIDE SWAP!)
+         * PROGRESSIVE BOTTOM DRIVING COCKPIT
          * ==================================================================== */}
         {stagePhase === 'driving' && !failed && !engineOn && (
           <div className="pointer-events-none absolute inset-x-0 bottom-4 z-20 flex justify-center px-3">
@@ -2641,10 +2938,9 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
             transition={{ duration: 0.24 }}
             className="pointer-events-none absolute inset-x-0 bottom-0 z-20 p-2 sm:p-2.5 flex items-end justify-between gap-2"
           >
-            {/* LEFT SLOT: Steering (default) OR Pedals (when swapped to right-hand steering!) */}
             {driverSide === 'left' ? steeringDeckNode : pedalsDeckNode}
 
-            {/* CENTER SLOT: Speedometer + Red-Circle Speed Limit + Conditional Mic Deck */}
+            {/* CENTER: Speedometer + Red-Circle Speed Limit + Conditional Mic Deck */}
             <div className="pointer-events-auto flex items-end justify-center gap-1.5 min-w-0">
               <SpeedometerGauge
                 speedKmh={speedKmh}
@@ -2658,11 +2954,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
 
               <div
                 className={`flex flex-col items-center gap-1 rounded-xl bg-slate-950/90 border px-2 py-1.5 transition-all ${
-                  highlightTarget === 'mic'
-                    ? 'border-amber-300 ring-4 ring-amber-300/80'
-                    : announcementOn
-                    ? 'border-emerald-400/80 min-w-[116px]'
-                    : 'border-slate-700/80'
+                  announcementOn ? 'border-emerald-400/80 min-w-[116px]' : 'border-slate-700/80'
                 }`}
               >
                 <motion.button
@@ -2708,12 +3000,31 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
               </div>
             </div>
 
-            {/* RIGHT SLOT: Pedals (default) OR Steering (when swapped to right-hand steering!) */}
             {driverSide === 'left' ? pedalsDeckNode : steeringDeckNode}
           </motion.div>
         )}
 
-        {/* IN-SCREEN DEFEAT OVERLAY (FOOTPATH OUT OR 3 TRAFFIC VIOLATIONS) */}
+        {/* TAP-TO-EXPAND FULL MAIN MAP MODAL (ONLY SHOWN WHEN NAVIGATION IS ON & USER OPENS IT!) */}
+        <AnimatePresence>
+          {fullMapOpen && navigationOn && (
+            <FullMainMapModal
+              jeepPose={jeepPoseUi}
+              coveredBits={coveredBits}
+              completedBays={completedBays}
+              coveragePct={coveragePct}
+              navigationOn={navigationOn}
+              navGuidance={navGuidance}
+              trafficClockSec={trafficClockSec}
+              onToggleNavigation={handleToggleNavigation}
+              onClose={() => {
+                sound.playClick();
+                setFullMapOpen(false);
+              }}
+            />
+          )}
+        </AnimatePresence>
+
+        {/* IN-SCREEN DEFEAT OVERLAY */}
         {failed && (
           <div className="absolute inset-x-3 bottom-3 z-30 max-w-lg mx-auto">
             <GameDefeatBurstOverlay
@@ -2732,7 +3043,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         {missionDone && !freeRoam && (
           <div className="absolute inset-x-3 bottom-3 z-30 max-w-2xl mx-auto p-3 rounded-2xl bg-emerald-950/95 text-white border-2 border-amber-300 shadow-2xl flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs sm:text-sm font-extrabold text-amber-300 inline-flex items-center gap-1.5">
-              <Sparkles className="w-4 h-4 shrink-0" /> ഇരട്ട മഹല്ല് പ്രചാരണം വിജയകരം · +50 XP
+              <Sparkles className="w-4 h-4 shrink-0" /> പ്രധാന മഹല്ല് പ്രചാരണം വിജയകരം · +50 XP
             </span>
             <div className="flex flex-wrap items-center gap-2">
               <button

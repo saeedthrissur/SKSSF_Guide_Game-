@@ -2266,3 +2266,8 @@ Key Updates Applied:
 - **Manual Curve-Drift Steering & Instant Footpath Out**: Removed auto-centering around bends; curves push `laneOffset` outward so active player steering is required, and mounting the footpath triggers instant retry (excluding safe left pull-over inside marked announcement bays).
 - **Dual Steering Modes & Side Swap**: Side Bar now switches between horizontal-slide Steering Wheel (`വീൽ`) and pure L/R Switches (`◀ ▶ സ്വിച്ച്`), plus Left/Right control side swap synced with 3D cabin POV steering side.
 - **Light Aniconic Traffic & Overtaking**: Added 5 aniconic Kerala Autorickshaws & Compact Cars (zero humans) with smart oncoming-lane checks while allowing safe overtaking when the right lane is clear.
+
+## 3D Announcement Jeep — Venn-Circle Blueprint, True 2D Free Steering & Navigation Map (Update 9.x)
+- Rebuilt road graph (`src/utils/mahalluLoopRoute.ts`) matching the exact blueprint: 2 intersecting circles (`Circle 1` West + `Circle 2` East) meeting at 2 Roundabouts (`RB_N`, `RB_S`) plus 1 vertical cross-road chord creating 2 T-Junctions (`TJ_N`, `TJ_S`), 7 edges, 136 coverage segments, and 4 aniconic landmarks (`സമ്മേളന നഗരി`, `ആശുപത്രി`, `സ്കൂൾ`, `പള്ളി`).
+- Replaced spline auto-steering with true 2D bicycle-model kinematics (`src/components/AnnouncementVehicleGame.tsx` + `src/components/AnnouncementJeep3DScene.tsx`): Jeep turns strictly on user steering input with full driver freedom at roundabouts and T-junctions and instant footpath-out on mounting curbs/islands.
+- Added zoomed heading-up Navigation Minimap with tap-to-expand Full Main Map (`പ്രധാന മാപ്പ്`) highlighting covered (emerald) vs unvisited (blue + dashed yellow) roads and live Dijkstra shortest-path guidance toward unvisited stretches.
