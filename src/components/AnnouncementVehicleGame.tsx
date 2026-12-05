@@ -124,6 +124,14 @@ function triggerHaptic(pattern: number | number[]): void {
   }
 }
 
+function clearBrowserSelection(): void {
+  try {
+    window.getSelection?.()?.removeAllRanges?.();
+  } catch {
+    // Ignore
+  }
+}
+
 const TUTORIAL_STORAGE_KEY = 'skssf_jeep_tutorial_enabled_v4';
 const STEERING_MODE_STORAGE_KEY = 'skssf_jeep_steer_mode_v1';
 const DRIVER_SIDE_STORAGE_KEY = 'skssf_jeep_driver_side_v1';
@@ -183,7 +191,7 @@ function saveDriverSide(side: DriverSideMode): void {
   }
 }
 
-// 5 light aniconic Kerala Autorickshaws & Compact Cars (ZERO humans!)
+// 6 detailed aniconic Kerala traffic vehicles (Autorickshaws, Hatchback, Sedan, Utility Van — ZERO humans!)
 function createInitialTrafficVehicles(): TrafficVehicleState[] {
   return [
     {
@@ -197,8 +205,8 @@ function createInitialTrafficVehicles(): TrafficVehicleState[] {
       speedKmh: 22,
     },
     {
-      id: 'tv_car_c1',
-      kind: 'car',
+      id: 'tv_sedan_c1',
+      kind: 'sedan',
       colorHex: 0xe2e8f0,
       edgeId: 'c1_outer',
       distM: 460,
@@ -219,7 +227,7 @@ function createInitialTrafficVehicles(): TrafficVehicleState[] {
     {
       id: 'tv_car_lens',
       kind: 'car',
-      colorHex: 0x38bdf8,
+      colorHex: 0x0284c7,
       edgeId: 'lens_right',
       distM: 110,
       dir: 1,
@@ -227,14 +235,24 @@ function createInitialTrafficVehicles(): TrafficVehicleState[] {
       speedKmh: 24,
     },
     {
-      id: 'tv_auto_bot',
-      kind: 'auto',
-      colorHex: 0xfacc15,
+      id: 'tv_van_bot',
+      kind: 'van',
+      colorHex: 0xf8fafc,
       edgeId: 'c2_bot_mid',
       distM: 90,
       dir: -1,
       laneOffsetM: 2.25,
-      speedKmh: 20,
+      speedKmh: 21,
+    },
+    {
+      id: 'tv_car_chord',
+      kind: 'sedan',
+      colorHex: 0x991b1b,
+      edgeId: 'chord_vert',
+      distM: 120,
+      dir: 1,
+      laneOffsetM: -2.25,
+      speedKmh: 24,
     },
   ];
 }
@@ -1246,36 +1264,52 @@ const DualModeSteeringDeck: React.FC<{
         <div className="flex items-center gap-2 p-1.5 rounded-2xl bg-slate-950/88 border border-slate-700/80 shadow-xl">
           <button
             type="button"
+            onContextMenu={(e) => e.preventDefault()}
+            onDoubleClick={(e) => e.preventDefault()}
             onPointerDown={(e) => {
               e.preventDefault();
+              clearBrowserSelection();
               sound.unlockAudio();
+              try {
+                e.currentTarget.setPointerCapture(e.pointerId);
+              } catch {
+                // Ignore
+              }
               onStepSteer(-1);
             }}
             onPointerUp={() => onStepSteer(0)}
             onPointerLeave={() => onStepSteer(0)}
             onPointerCancel={() => onStepSteer(0)}
             aria-label="ഇടത്തോട്ട് തിരിക്കുക"
-            className="min-w-[60px] min-h-[58px] sm:min-w-[68px] sm:min-h-[64px] rounded-xl bg-slate-800 hover:bg-slate-700 active:bg-emerald-500 active:text-slate-950 border-2 border-slate-500 text-white flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer touch-none shadow-md"
+            className="game-no-select min-w-[60px] min-h-[58px] sm:min-w-[68px] sm:min-h-[64px] rounded-xl bg-slate-800 hover:bg-slate-700 active:bg-emerald-500 active:text-slate-950 border-2 border-slate-500 text-white flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer touch-none shadow-md"
           >
-            <ChevronLeft className="w-7 h-7" />
-            <span className="text-[9.5px] font-black">ഇടത്</span>
+            <ChevronLeft className="w-7 h-7 pointer-events-none" />
+            <span className="text-[9.5px] font-black pointer-events-none">ഇടത്</span>
           </button>
 
           <button
             type="button"
+            onContextMenu={(e) => e.preventDefault()}
+            onDoubleClick={(e) => e.preventDefault()}
             onPointerDown={(e) => {
               e.preventDefault();
+              clearBrowserSelection();
               sound.unlockAudio();
+              try {
+                e.currentTarget.setPointerCapture(e.pointerId);
+              } catch {
+                // Ignore
+              }
               onStepSteer(1);
             }}
             onPointerUp={() => onStepSteer(0)}
             onPointerLeave={() => onStepSteer(0)}
             onPointerCancel={() => onStepSteer(0)}
             aria-label="വലത്തോട്ട് തിരിക്കുക"
-            className="min-w-[60px] min-h-[58px] sm:min-w-[68px] sm:min-h-[64px] rounded-xl bg-slate-800 hover:bg-slate-700 active:bg-emerald-500 active:text-slate-950 border-2 border-slate-500 text-white flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer touch-none shadow-md"
+            className="game-no-select min-w-[60px] min-h-[58px] sm:min-w-[68px] sm:min-h-[64px] rounded-xl bg-slate-800 hover:bg-slate-700 active:bg-emerald-500 active:text-slate-950 border-2 border-slate-500 text-white flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer touch-none shadow-md"
           >
-            <ChevronRight className="w-7 h-7" />
-            <span className="text-[9.5px] font-black">വലത്</span>
+            <ChevronRight className="w-7 h-7 pointer-events-none" />
+            <span className="text-[9.5px] font-black pointer-events-none">വലത്</span>
           </button>
         </div>
       )}
@@ -2322,13 +2356,23 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       <div className="flex items-end gap-2">
         <button
           type="button"
+          onContextMenu={(e) => e.preventDefault()}
+          onDoubleClick={(e) => e.preventDefault()}
+          onMouseDown={(e) => e.preventDefault()}
           onPointerDown={(e) => {
             e.preventDefault();
+            clearBrowserSelection();
             sound.unlockAudio();
+            try {
+              e.currentTarget.setPointerCapture(e.pointerId);
+            } catch {
+              // Ignore
+            }
             brakeRef.current = true;
             setBrakePressed(true);
           }}
-          onPointerUp={() => {
+          onPointerUp={(e) => {
+            e.preventDefault();
             brakeRef.current = false;
             setBrakePressed(false);
           }}
@@ -2341,30 +2385,40 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
             setBrakePressed(false);
           }}
           aria-label="ബ്രേക്ക് പെഡൽ"
-          className={`min-w-[64px] min-h-[52px] sm:min-w-[72px] sm:min-h-[56px] px-2 py-1.5 rounded-xl border-2 flex flex-col items-center justify-between text-[10.5px] font-black select-none touch-none transition-transform cursor-pointer ${
+          className={`game-no-select min-w-[64px] min-h-[52px] sm:min-w-[72px] sm:min-h-[56px] px-2 py-1.5 rounded-xl border-2 flex flex-col items-center justify-between text-[10.5px] font-black select-none touch-none transition-transform cursor-pointer ${
             brakePressed
               ? 'bg-rose-600 border-rose-200 text-white scale-95'
               : 'bg-gradient-to-b from-slate-700 via-slate-800 to-rose-950 border-rose-400/80 text-rose-100 border-b-4 border-b-rose-800'
           }`}
         >
-          <span className="w-full flex flex-col gap-1" aria-hidden="true">
+          <span className="w-full flex flex-col gap-1 pointer-events-none" aria-hidden="true">
             <span className="w-full h-1 rounded-full bg-rose-300/75" />
             <span className="w-full h-1 rounded-full bg-rose-300/50" />
           </span>
-          <span>ബ്രേക്ക്</span>
+          <span className="pointer-events-none">ബ്രേക്ക്</span>
         </button>
 
         <button
           type="button"
+          onContextMenu={(e) => e.preventDefault()}
+          onDoubleClick={(e) => e.preventDefault()}
+          onMouseDown={(e) => e.preventDefault()}
           onPointerDown={(e) => {
             e.preventDefault();
+            clearBrowserSelection();
             sound.unlockAudio();
+            try {
+              e.currentTarget.setPointerCapture(e.pointerId);
+            } catch {
+              // Ignore
+            }
             if (handbrakeRef.current) setHandbrakeOn(false);
             if (gearRef.current === 'P') setGearMode('D');
             gasRef.current = true;
             setGasPressed(true);
           }}
-          onPointerUp={() => {
+          onPointerUp={(e) => {
+            e.preventDefault();
             gasRef.current = false;
             setGasPressed(false);
           }}
@@ -2377,7 +2431,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
             setGasPressed(false);
           }}
           aria-label="ആക്സിലറേറ്റർ പെഡൽ"
-          className={`min-w-[62px] min-h-[68px] sm:min-w-[70px] sm:min-h-[74px] px-2 py-2 rounded-xl border-2 flex flex-col items-center justify-between text-[10.5px] font-black select-none touch-none transition-all cursor-pointer ${
+          className={`game-no-select min-w-[62px] min-h-[68px] sm:min-w-[70px] sm:min-h-[74px] px-2 py-2 rounded-xl border-2 flex flex-col items-center justify-between text-[10.5px] font-black select-none touch-none transition-all cursor-pointer ${
             highlightTarget === 'gas'
               ? 'bg-gradient-to-b from-emerald-300 via-emerald-500 to-emerald-700 border-amber-200 text-slate-950 ring-4 ring-amber-300/85'
               : gasPressed
@@ -2389,12 +2443,12 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
               : 'bg-gradient-to-b from-emerald-400 via-emerald-600 to-emerald-800 border-emerald-200 text-slate-950 border-b-4 border-b-emerald-950'
           }`}
         >
-          <span className="w-full flex flex-col gap-1" aria-hidden="true">
+          <span className="w-full flex flex-col gap-1 pointer-events-none" aria-hidden="true">
             <span className="w-full h-1 rounded-full bg-slate-950/45" />
             <span className="w-full h-1 rounded-full bg-slate-950/35" />
             <span className="w-full h-1 rounded-full bg-slate-950/25" />
           </span>
-          <span>{gearMode === 'S' ? 'ബൂസ്റ്റ്' : 'വേഗം'}</span>
+          <span className="pointer-events-none">{gearMode === 'S' ? 'ബൂസ്റ്റ്' : 'വേഗം'}</span>
         </button>
       </div>
     </div>
@@ -2402,7 +2456,9 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
 
   return (
     <div
-      className={`relative overflow-hidden bg-slate-950 flex flex-col ${
+      onContextMenu={(e) => e.preventDefault()}
+      onDragStart={(e) => e.preventDefault()}
+      className={`game-no-select relative overflow-hidden bg-slate-950 flex flex-col ${
         isFullscreen
           ? 'w-full h-full flex-1 min-h-0 rounded-none border-0'
           : 'rounded-2xl sm:rounded-3xl border-2 border-emerald-400/70 shadow-xl'
@@ -2410,7 +2466,8 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     >
       {/* FULL 3D GAME VIEWPORT */}
       <div
-        className={`relative bg-sky-900 overflow-hidden flex items-end justify-center select-none transition-all ${
+        onContextMenu={(e) => e.preventDefault()}
+        className={`game-no-select relative bg-sky-900 overflow-hidden flex items-end justify-center select-none transition-all ${
           isFullscreen
             ? 'flex-1 min-h-0 w-full h-full rounded-none'
             : 'w-full min-h-[450px] sm:min-h-[520px] lg:min-h-[560px]'

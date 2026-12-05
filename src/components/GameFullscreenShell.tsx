@@ -577,7 +577,9 @@ export const GameFullscreenShell: React.FC<GameFullscreenShellProps> = ({
     const isImmersiveFs = fullscreenLayout && immersiveFullscreen;
     return (
     <div
-      className={`relative overflow-hidden flex flex-col ${
+      onContextMenu={(e) => e.preventDefault()}
+      onDragStart={(e) => e.preventDefault()}
+      className={`game-no-select relative overflow-hidden flex flex-col ${
         isImmersiveFs
           ? 'w-full h-full flex-1 min-h-0 rounded-none gap-0'
           : fullscreenLayout
@@ -877,10 +879,12 @@ export const GameFullscreenShell: React.FC<GameFullscreenShellProps> = ({
         <GameFullscreenContext.Provider value={true}>
           <GameStagePortalContext.Provider value={portalContextValue}>
             <div
-              className="fixed inset-0 z-[90] h-[100dvh] w-[100dvw] bg-slate-950 flex flex-col overflow-hidden"
+              className="game-no-select fixed inset-0 z-[90] h-[100dvh] w-[100dvw] bg-slate-950 flex flex-col overflow-hidden"
               role="dialog"
               aria-modal="true"
               aria-label={`${title} — ഫുൾ സ്ക്രീൻ`}
+              onContextMenu={(e) => e.preventDefault()}
+              onDragStart={(e) => e.preventDefault()}
               onPointerDown={() => {
                 lastActiveGameShellId = shellId;
               }}
@@ -946,10 +950,12 @@ export const GameFullscreenShell: React.FC<GameFullscreenShellProps> = ({
       <GameFullscreenContext.Provider value={true}>
         <GameStagePortalContext.Provider value={portalContextValue}>
           <div
-            className="fixed inset-0 z-[90] h-[100dvh] w-[100dvw] bg-slate-950/98 backdrop-blur-xs flex flex-col p-1.5 sm:p-3 overflow-y-auto"
+            className="game-no-select fixed inset-0 z-[90] h-[100dvh] w-[100dvw] bg-slate-950/98 backdrop-blur-xs flex flex-col p-1.5 sm:p-3 overflow-y-auto"
             role="dialog"
             aria-modal="true"
             aria-label={`${title} — ഫുൾ സ്ക്രീൻ`}
+            onContextMenu={(e) => e.preventDefault()}
+            onDragStart={(e) => e.preventDefault()}
             onPointerDown={() => {
               lastActiveGameShellId = shellId;
             }}

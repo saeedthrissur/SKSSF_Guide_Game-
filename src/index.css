@@ -689,6 +689,28 @@ html.dark .logo-emblem-frame {
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
+/* Completely disable accidental text selection, blue tap highlights & mobile Copy/Paste callouts inside live game viewports */
+.game-no-select,
+.game-no-select * {
+  -webkit-user-select: none !important;
+  -moz-user-select: none !important;
+  -ms-user-select: none !important;
+  user-select: none !important;
+  -webkit-touch-callout: none !important;
+  -webkit-tap-highlight-color: transparent !important;
+  -webkit-user-drag: none !important;
+}
+
+.game-no-select::selection,
+.game-no-select *::selection {
+  background: transparent !important;
+  color: inherit !important;
+}
+
+.game-no-select {
+  touch-action: manipulation;
+}
+
 @media print {
   body * {
     visibility: hidden;
