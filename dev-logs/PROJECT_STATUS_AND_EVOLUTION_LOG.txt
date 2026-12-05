@@ -2228,3 +2228,31 @@ Key Updates Applied:
      camera bar (`പിൻകാഴ്ച | സൈഡ് | POV` + `C`/`V` keys), and floating
      translucent fullscreen racing HUD with zero regressions.
 ================================================================================
+[2026-12-05 — All-In-Viewport 3D Controls, Ignition, Headlights & Interactive Tutorial]
+- Scope: In-Viewport Controls, Prominent Camera Switch, Engine Start/Stop, 3D Headlight Beams & Progressive Tutorial with Persistent ON/OFF Toggle
+- Status: COMPLETE (105 src/ files | tsc --noEmit && vite build PASS, 0 errors)
+- Key Changes:
+1. 3D Headlight Beams & Ignition Visuals (`src/components/AnnouncementJeep3DScene.tsx`):
+   - Added `engineOn` and `headlightsOn` controls with procedural volumetric
+     headlight beam cones, additive asphalt road illumination pools, a physical
+     forward `PointLight`, LED halo/lightbar emissive intensity switching, tail
+     running lights, and dimmable digital cockpit cluster + engine-idle vibration.
+2. All Controls Inside 3D Viewport & Interactive Tutorial (`src/components/AnnouncementVehicleGame.tsx`):
+   - Consolidated 100% of driving switches (Engine START/STOP, Headlight ON/OFF,
+     prominent dedicated Camera Switch `പിൻകാഴ്ച | സൈഡ് | POV`, Mic/Announcement
+     ON/OFF + 5-Bar Equalizer + topic switcher, Steering Wheel, Speedometer/RPM,
+     P·R·N·D·S Gearbox + Handbrake, Brake & Accelerator pedals) directly inside
+     the 3D game screen in both inline and fullscreen modes with default Chase Cam.
+   - Removed the blocking mic-connect roadblock so all controls appear immediately
+     when the game starts, backed by a 5-step auto-advancing interactive tutorial
+     (Start Engine -> Headlights -> Mic -> Accelerator/Gear -> Camera & Quiet Zones)
+     and a persistent `ട്യൂട്ടോറിയൽ ON/OFF` toggle (`localStorage`) so repeat plays
+     never force the tutorial again.
+================================================================================
+
+
+---
+### 3D Mahallu Loop Overhaul, Traffic Signals, Zebra Rules, Decluttered Sidebar & Free-Roam
+- Added shared organic closed Mahallu loop route engine (`src/utils/mahalluLoopRoute.ts`, ~950m irregular non-circular/non-square loop) with sweeping bends, T-Junction, 4-Way Town Crossroads, arched Malabar River Bridge, and far-separated School & Hospital quiet zones.
+- Fixed 3D scene bugs in `AnnouncementJeep3DScene.tsx`: strictly distant horizon hills (`minDistanceToMahalluRoad` clearance check — zero road/Jeep clipping), solid DoubleSide PA loudspeaker horns with inner acoustic cone & closed rear driver cap, high-DPI self-lit (`emissiveMap`) centered dual-sided signboards & Conference Arch, blinking Left/Right 3D amber turn indicators, smooth curve-aware turning animation, raised footpaths, varied compound walls + gates, 3D-styled shaded Kerala house facades, animated swaying layered trees (strictly zero humans/animals), main-road Zebra Crossings, and timed 3D Red/Yellow/Green Traffic Signal gantries at junctions.
+- Upgraded `AnnouncementVehicleGame.tsx` with progressive engine-first HUD, auto-collapsing right-edge Side Bar (`സൈഡ് ബാർ`) with tap pull-tab, conditional Mic equalizer/topic panel (shown only when Mic ON), upgraded rotational Steering Wheel + Left/Right turn indicator switches, live Google-Maps-style Mahallu Loop Minimap (blue remaining / emerald covered + live traffic signal dots), timed Red/Green signal compliance & Zebra Crossing slow-down (`<= 25 km/h`) rules, and post-completion Free-Roam (`അനൗൺസ്‌മെന്റ് തുടർന്നും ചെയ്യാം`) with zero extra XP/coins.
