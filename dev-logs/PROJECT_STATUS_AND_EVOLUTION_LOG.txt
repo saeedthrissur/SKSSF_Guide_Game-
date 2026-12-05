@@ -1,9 +1,9 @@
 ================================================================================
 SKSSF GUIDE GAME — MASTER PROJECT STATUS & EVOLUTION LOG
 Consolidated from APP_FULL_FEATURES_AND_STATUS.txt + DEV_EVOLUTION_LOG.txt
-Latest Verified Sync : 2026-12-04 (Phases 1–6 + Update Phases 1–8 Complete | 101 src/ files | Build PASS)
+Latest Verified Sync : 2026-12-04 (Phases 1–6 + Update Phases 1–9 Complete | 104 src/ files | Build PASS)
 Note                 : Part A preserves the original 2026-12-01 read-only baseline;
-                       see end of file for Phases 2–6, Live Sync, and Update Phases 1–8.
+                       see end of file for Phases 2–6, Live Sync, and Update Phases 1–9.
 ================================================================================
 
 --------------------------------------------------------------------------------
@@ -2111,4 +2111,46 @@ Key Updates Applied:
      `.skbkp` encrypted backup (including smart/logic manager state),
      host-agnostic URLs, non-violent aniconic UI, standardized English UI labels,
      single-icon rules, Arabic tashkeel/honorifics, and zero forbidden terms.
+================================================================================
+
+[2026-12-04 — Update Phase 9]
+- Scope: Up-Counting Speed-Reward Timer, Visual Quiz Variety, Heart Recovery & Quiz Depth
+- Status: COMPLETE (104 src/ files | tsc --noEmit && vite build PASS, 0 errors)
+- Key Changes:
+1. `<canvas>` Protection & Protected Visual Quiz Renderer (`src/utils/canvasProtection.ts`,
+   `src/components/VisualQuizWidgets.tsx`):
+   - Built reusable `<canvas>` anti-save/anti-drag protection (`PROTECTED_CANVAS_CLASS`,
+     `protectedCanvasHandlers`, `drawCanvasProtectionWatermark`) and applied it
+     across visual quiz emblem/flag canvases, Grand Finale 9:16 status card
+     canvas, and interactive scratch/wall canvases (`HandsOnSkssfGames.tsx`,
+     `SkssfPracticalGames.tsx`, `HeritageAndPassModals.tsx`).
+   - Built `<ProtectedEmblemCanvas>` (aniconic flags & wing logos drawn into
+     protected `<canvas>` with watermark + offline geometric fallback),
+     `<InteractiveTimelinePicker>` (tap 1 → 2 → 3 chronological ordering), and
+     `<SpeedRewardTimerBar>` (live up-counting `0s -> 1s -> 2s...` timer with
+     tabular numerals and positive speed-bonus Silver tiers).
+2. 5-Question Visual Lesson Quiz Pack (`src/data/visualQuizPack.ts`,
+   `src/components/LessonCheckQuiz.tsx`):
+   - Expanded every one of the 62 lessons to a 5-question interactive quiz set
+     (`1/5` → `5/5`): primary lesson MCQ, visual emblem/flag matching on
+     protected `<canvas>`, interactive chronological timeline ordering, story
+     context application (with full Arabic tashkeel & honorifics `ﷺ`,
+     `رَضِيَ اللّٰهُ عَنْهُمْ`, `نَوَّرَ اللّٰهُ مَرْقَدَهُ`), and same-track
+     reinforcement MCQ.
+   - Preserved all 4 lifelines (10:1 dual-currency parity), speed mastery
+     replay, free one-shot mastery bonus (`+30 Gold + 1 Diamond`), and backward
+     compatibility with saved `quizAnswers` progress.
+3. 10-Question Finals & Enhanced Heart Recovery (`src/components/GrandFinaleAndBossModals.tsx`,
+   `src/utils/gameLivesContext.tsx`, `src/App.tsx`):
+   - Upgraded all 4 Level Finals (`LEVEL_FINAL_POOLS[1..4]`) and the Grand
+     Finale Exam to 10 questions each (`10/10`) with visual emblem/flag,
+     timeline ordering, and story context variety plus up-counting speed-reward
+     timers (`0s -> 1s -> 2s...`) and speed-bonus Silver coins.
+   - Exposed `loseHeart` and `openHeartRecovery` on `GameLivesContext` (wired in
+     `App.tsx`) so wrong answers immediately trigger center-to-header heart-break
+     animation and 0-heart recovery via 2 shuffled revision questions restores
+     2 hearts without wiping quiz progress.
+   - Preserved all 62 lessons across Levels 1–4, 10:1 coin system, `.skbkp`
+     encrypted backups, host-agnostic URLs, non-violent aniconic UI, standardized
+     English UI labels, single-icon rules, and zero forbidden terms.
 ================================================================================

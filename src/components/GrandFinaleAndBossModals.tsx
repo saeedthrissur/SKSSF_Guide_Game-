@@ -6,6 +6,7 @@ import {
   Crown,
   Download,
   Flame,
+  RotateCcw,
   Search,
   Sparkles,
   Trophy,
@@ -13,154 +14,243 @@ import {
   Zap,
 } from 'lucide-react';
 import { LESSON_QUIZZES } from '../data/lessonQuizzes';
+import {
+  EMBLEM_MATCH_QUESTIONS,
+  RichQuizQuestion,
+  STORY_CONTEXT_QUESTIONS,
+  TIMELINE_ORDER_QUESTIONS,
+} from '../data/visualQuizPack';
 import { ALL_LESSONS } from '../utils/lessonTracker';
 import { createOriginLockedCardPayload } from '../utils/ecosystemCrypto';
+import { drawCanvasProtectionWatermark } from '../utils/canvasProtection';
 import { ANTI_INFLATION_CAPS, useEcosystem } from '../utils/ecosystemStore';
 import { sound } from '../utils/sound';
-import { DiamondGemSvg, GoldCoinSvg } from './CurrencyIcons';
+import { DiamondGemSvg, GoldCoinSvg, SilverCoinSvg } from './CurrencyIcons';
+import {
+  InteractiveTimelinePicker,
+  ProtectedEmblemCanvas,
+  SpeedRewardTimerBar,
+} from './VisualQuizWidgets';
 
-// ==================== 45-SECOND 5-QUESTION LEVEL BOSS CHALLENGE ====================
+// ==================== 10-QUESTION LEVEL FINAL CHALLENGE (UP-COUNTING SPEED TIMER) ====================
 
-interface BossQuestion {
-  q: string;
-  options: [string, string, string, string];
-  correctIdx: 0 | 1 | 2 | 3;
+function makeMcq(
+  id: string,
+  q: string,
+  options: [string, string, string, string],
+  correctIdx: 0 | 1 | 2 | 3,
+  explanation: string
+): RichQuizQuestion {
+  return {
+    id,
+    kind: 'mcq',
+    badgeMl: 'ഫൈനൽ ചോദ്യം (A/B/C/D)',
+    question: q,
+    options,
+    correctIdx,
+    explanation,
+  };
 }
 
-const LEVEL_BOSS_POOLS: Record<number, { titleMl: string; questions: BossQuestion[] }> = {
+const LEVEL_FINAL_POOLS: Record<number, { titleMl: string; questions: RichQuizQuestion[] }> = {
   1: {
-    titleMl: 'ഘട്ടം 1 ബോസ് ചാലഞ്ച് — യൂണിറ്റ് & ചരിത്ര കവചം',
+    titleMl: 'ഘട്ടം 1 ഫൈനൽ പരീക്ഷ — യൂണിറ്റ് & ചരിത്ര മകുടം',
     questions: [
-      {
-        q: 'സമസ്ത കേരള ജംഇയ്യത്തുൽ ഉലമ രൂപീകൃതമായ കൃത്യമായ തീയതി?',
-        options: ['1926 ജൂൺ 26', '1926 ആഗസ്റ്റ് 15', '1951 സെപ്റ്റംബർ 17', '1989 ഫെബ്രുവരി 19'],
-        correctIdx: 0,
-      },
-      {
-        q: 'SKSSF-ന്റെ ഔദ്യോഗിക പതാകയിലെ നിറങ്ങളുടെ ക്രമം ഏതാണ്?',
-        options: ['നീല, വെള്ള, പച്ച', 'പച്ച, വെള്ള, ചുവപ്പ്', 'കറുപ്പ്, വെള്ള, പച്ച', 'മഞ്ഞ, വെള്ള, നീല'],
-        correctIdx: 0,
-      },
-      {
-        q: 'സമസ്ത കേരള ഇസ്‌ലാം മത വിദ്യാഭ്യാസ ബോർഡ് (SKIMVB) നിലവിൽ വന്ന വർഷം?',
-        options: ['1926', '1951', '1954', '1976'],
-        correctIdx: 1,
-      },
-      {
-        q: 'ഒരു പുതിയ SKSSF യൂണിറ്റ് ഔദ്യോഗികമായി രൂപീകരിക്കാൻ വേണ്ട പ്രവർത്തക സമിതി അംഗസംഖ്യ?',
-        options: ['7 അംഗങ്ങൾ', '11 അംഗങ്ങൾ', '15 അംഗങ്ങൾ', '25 അംഗങ്ങൾ'],
-        correctIdx: 2,
-      },
-      {
-        q: 'SKSSF രൂപീകൃതമായ 1989 ഫെബ്രുവരി 19-ലെ വേദി ഏതായിരുന്നു?',
-        options: [
+      makeMcq(
+        'l1_f1',
+        'സമസ്ത കേരള ജംഇയ്യത്തുൽ ഉലമ രൂപീകൃതമായ കൃത്യമായ തീയതി?',
+        ['1926 ജൂൺ 26', '1926 ആഗസ്റ്റ് 15', '1951 സെപ്റ്റംബർ 17', '1989 ഫെബ്രുവരി 19'],
+        0,
+        '1926 ജൂൺ 26-ന് കോഴിക്കോട് ടൗൺ ഹാളിലാണ് സമസ്ത കേരള ജംഇയ്യത്തുൽ ഉലമ രൂപീകൃതമായത്.'
+      ),
+      EMBLEM_MATCH_QUESTIONS[0],
+      makeMcq(
+        'l1_f3',
+        'സമസ്ത കേരള ഇസ്‌ലാം മത വിദ്യാഭ്യാസ ബോർഡ് (SKIMVB) നിലവിൽ വന്ന വർഷം?',
+        ['1926', '1951', '1954', '1976'],
+        1,
+        '1951 സെപ്റ്റംബർ 17-ന് വളാഞ്ചേരിയിൽ വെച്ചാണ് SKIMVB രൂപീകൃതമായത്.'
+      ),
+      TIMELINE_ORDER_QUESTIONS[0],
+      makeMcq(
+        'l1_f5',
+        'ഒരു പുതിയ SKSSF യൂണിറ്റ് ഔദ്യോഗികമായി രൂപീകരിക്കാൻ വേണ്ട പ്രവർത്തക സമിതി അംഗസംഖ്യ?',
+        ['7 അംഗങ്ങൾ', '11 അംഗങ്ങൾ', '15 അംഗങ്ങൾ', '25 അംഗങ്ങൾ'],
+        2,
+        '15 അംഗ പ്രവർത്തക സമിതിയും ഓർഗാനെറ്റ് രജിസ്ട്രേഷനുമാണ് പുതിയ യൂണിറ്റിന് വേണ്ടത്.'
+      ),
+      EMBLEM_MATCH_QUESTIONS[1],
+      makeMcq(
+        'l1_f7',
+        'SKSSF രൂപീകൃതമായ 1989 ഫെബ്രുവരി 19-ലെ വേദി ഏതായിരുന്നു?',
+        [
           'കോഴിക്കോട് ടാഗോർ ഹാൾ',
           'കോഴിക്കോട് സാമൂതിരി ഹൈസ്കൂൾ',
           'വളാഞ്ചേരി മർകസ്',
           'പട്ടിക്കാട് ജാമിഅ നൂരിയ്യ',
         ],
-        correctIdx: 1,
-      },
+        1,
+        'കോഴിക്കോട് സാമൂതിരി ഹൈസ്കൂളിൽ വെച്ചാണ് 1989 ഫെബ്രുവരി 19-ന് SKSSF പിറവിയെടുത്തത്.'
+      ),
+      STORY_CONTEXT_QUESTIONS[2],
+      TIMELINE_ORDER_QUESTIONS[2],
+      makeMcq(
+        'l1_f10',
+        'SKSSF-ന്റെ ഔദ്യോഗിക മുദ്രാവാക്യത്തിലെ മൂന്ന് മഹത്തായ ആദർശങ്ങൾ ഏവയാണ്?',
+        [
+          'വിജ്ഞാനം · വിനയം · സേവനം',
+          'വേഗത · ശക്തി · വിജയം',
+          'സമ്പത്ത് · പ്രശസ്തി · അധികാരം',
+          'വ്യാപാരം · കല · വിനോദം',
+        ],
+        0,
+        'വിജ്ഞാനം, വിനയം, സേവനം എന്നിവയാണ് SKSSF-ന്റെ അടിസ്ഥാന ആദർശങ്ങൾ.'
+      ),
     ],
   },
   2: {
-    titleMl: 'ഘട്ടം 2 ബോസ് ചാലഞ്ച് — ക്ലസ്റ്റർ, മേഖല & 17 വിങ്ങുകൾ',
+    titleMl: 'ഘട്ടം 2 ഫൈനൽ പരീക്ഷ — ക്ലസ്റ്റർ, മേഖല & 17 വിങ്ങുകൾ',
     questions: [
-      {
-        q: 'വിദ്യാർത്ഥികൾക്ക് കരിയർ ഗൈഡൻസും സിവിൽ സർവീസ് പരിശീലനവും നൽകുന്ന SKSSF വിംഗ്?',
-        options: ['ഇബാദ് (IBAD)', 'ട്രെൻഡ് (TREND)', 'വിഖായ', 'മനീഷ'],
-        correctIdx: 1,
-      },
-      {
-        q: 'ദുരന്തനിവാരണത്തിനും സന്നദ്ധ സേവനത്തിനുമായി പ്രവർത്തിക്കുന്ന യൂണിഫോം വളണ്ടിയർ വിംഗ്?',
-        options: ['സഹചാരി', 'വിഖായ (Viqaya)', 'ത്വലബ', 'സർഗ്ഗലയം'],
-        correctIdx: 1,
-      },
-      {
-        q: 'പള്ളി ദർസുകളിലെയും അറബിക് കോളേജുകളിലെയും വിദ്യാർത്ഥികളെ ഏകോപിപ്പിക്കുന്ന വിംഗ്?',
-        options: ['ത്വലബ വിംഗ്', 'ക്യാമ്പസ് വിംഗ്', 'ഇസ്തിഖാമ', 'മീം (MEEM)'],
-        correctIdx: 0,
-      },
-      {
-        q: 'യൂണിറ്റ്–മേഖല–ജില്ലാ അംഗത്വവും റിപ്പോർട്ടുകളും ഡിജിറ്റലായി ഏകോപിപ്പിക്കുന്ന സംവിധാനം?',
-        options: ['ഓർഗാനെറ്റ് (Organet)', 'SKICR', 'സത്യധാര', 'SNEC'],
-        correctIdx: 0,
-      },
-      {
-        q: 'മതസൗഹാർദ്ദത്തിനും ചരിത്ര-സാംസ്കാരിക ബൗദ്ധിക സംവാദങ്ങൾക്കും നേതൃത്വം നൽകുന്ന വിംഗ്?',
-        options: ['മനീഷ (Maneesha)', 'വിഖായ', 'സഹചാരി', 'അൽബിർ'],
-        correctIdx: 0,
-      },
+      makeMcq(
+        'l2_f1',
+        'വിദ്യാർത്ഥികൾക്ക് കരിയർ ഗൈഡൻസും സിവിൽ സർവീസ് പരിശീലനവും നൽകുന്ന SKSSF വിംഗ്?',
+        ['ഇബാദ് (IBAD)', 'ട്രെൻഡ് (TREND)', 'വിഖായ', 'മനീഷ'],
+        1,
+        'TREND വിംഗ് വിദ്യാർത്ഥികൾക്ക് കരിയർ-സിവിൽ സർവീസ്-ഉന്നത പഠന മാർഗ്ഗനിർദ്ദേശം നൽകുന്നു.'
+      ),
+      EMBLEM_MATCH_QUESTIONS[3],
+      makeMcq(
+        'l2_f3',
+        'ദുരന്തനിവാരണത്തിനും സന്നദ്ധ സേവനത്തിനുമായി പ്രവർത്തിക്കുന്ന യൂണിഫോം വളണ്ടിയർ വിംഗ്?',
+        ['സഹചാരി', 'വിഖായ (Viqaya)', 'ത്വലബ', 'സർഗലയ'],
+        1,
+        'വിഖായ (Viqaya) ആണ് ദുരന്തനിവാരണത്തിനും സന്നദ്ധ സേവനത്തിനുമായി പ്രവർത്തിക്കുന്ന വിംഗ്.'
+      ),
+      EMBLEM_MATCH_QUESTIONS[4],
+      makeMcq(
+        'l2_f5',
+        'പള്ളി ദർസുകളിലെയും അറബിക് കോളേജുകളിലെയും വിദ്യാർത്ഥികളെ ഏകോപിപ്പിക്കുന്ന വിംഗ്?',
+        ['ത്വലബ വിംഗ്', 'ക്യാമ്പസ് വിംഗ്', 'ഇസ്തിഖാമ', 'മീം (MEEM)'],
+        0,
+        'ത്വലബ വിംഗ് ദർസ്-അറബിക് കോളേജ് വിദ്യാർത്ഥികളുടെ വൈജ്ഞാനിക കൂട്ടായ്മയാണ്.'
+      ),
+      TIMELINE_ORDER_QUESTIONS[1],
+      makeMcq(
+        'l2_f7',
+        'യൂണിറ്റ്–മേഖല–ജില്ലാ അംഗത്വവും റിപ്പോർട്ടുകളും ഡിജിറ്റലായി ഏകോപിപ്പിക്കുന്ന സംവിധാനം?',
+        ['ഓർഗാനെറ്റ് (Organet)', 'SKICR', 'സത്യധാര', 'SNEC'],
+        0,
+        'ഓർഗാനെറ്റ് (Organet) വഴിയാണ് യൂണിറ്റ് മുതൽ സ്റ്റേറ്റ് വരെയുള്ള സംഘടനാ ഏകോപനം.'
+      ),
+      EMBLEM_MATCH_QUESTIONS[5],
+      STORY_CONTEXT_QUESTIONS[0],
+      makeMcq(
+        'l2_f10',
+        'മതസൗഹാർദ്ദത്തിനും ചരിത്ര-സാംസ്കാരിക ബൗദ്ധിക സംവാദങ്ങൾക്കും നേതൃത്വം നൽകുന്ന വിംഗ്?',
+        ['മനീഷ (Maneesha)', 'വിഖായ', 'സഹചാരി', 'അൽബിർ'],
+        0,
+        'മനീഷ വിംഗ് ബൗദ്ധിക-സാംസ്കാരിക മേഖലകളിൽ ക്രിയാത്മക ഇടപെടലുകൾ നടത്തുന്നു.'
+      ),
     ],
   },
   3: {
-    titleMl: 'ഘട്ടം 3 ബോസ് ചാലഞ്ച് — ജില്ലാ തലം & സംഘടനാ മര്യാദ',
+    titleMl: 'ഘട്ടം 3 ഫൈനൽ പരീക്ഷ — ജില്ലാ തലം & സംഘടനാ മര്യാദ',
     questions: [
-      {
-        q: 'അനാവശ്യ തർക്കങ്ങളിൽ നിന്ന് ഒഴിഞ്ഞുനിൽക്കുന്ന സൈബർ മര്യാദയുടെ അറബി പ്രയോഗം?',
-        options: ['ഇഖ്‌ലാസ്', 'തർക്കുൽ മാലായഅ്നി', 'മുശാവറ', 'തവാളുഅ്'],
-        correctIdx: 1,
-      },
-      {
-        q: 'മജ്‌ലിസുന്നൂർ പോലുള്ള ആത്മീയ സദസ്സുകളിൽ ബറക്കത്തിനായി വിതരണം ചെയ്യുന്ന ഭക്ഷണം?',
-        options: ['ചീരണി', 'വലീമ', 'ഇഫ്താർ', 'സദ്യ'],
-        correctIdx: 0,
-      },
-      {
-        q: 'ഇസ്‌ലാമിക് ലൈബ്രറിയിൽ കിതാബുകൾ അടുക്കുമ്പോൾ ഏറ്റവും മുകളിൽ വെക്കേണ്ട ഗ്രന്ഥം?',
-        options: ['ചരിത്ര ഗ്രന്ഥം', 'ഹദീസ് കിതാബ്', 'വിശുദ്ധ ഖുർആൻ (മുസ്ഹഫ്)', 'നിഘണ്ടു'],
-        correctIdx: 2,
-      },
-      {
-        q: '1995 കോഴിക്കോട് ടാഗോർ ഹാൾ പ്രഖ്യാപനം യുവാക്കളോട് ആഹ്വാനം ചെയ്തത് എന്തിനാണ്?',
-        options: [
+      makeMcq(
+        'l3_f1',
+        'അനാവശ്യ തർക്കങ്ങളിൽ നിന്ന് ഒഴിഞ്ഞുനിൽക്കുന്ന സൈബർ മര്യാദയുടെ അറബി പ്രയോഗം?',
+        ['ഇഖ്‌ലാസ്', 'തർക്കുൽ മാലായഅ്നി (تَرْكُ مَا لَا يَعْنِيهِ)', 'മുശാവറ', 'തവാളുഅ്'],
+        1,
+        'മുഹമ്മദ് നബി ﷺ പഠിപ്പിച്ച “തർക്കുൽ മാലായഅ്നി” ആണ് ഉത്തമ സൈബർ മര്യാദ.'
+      ),
+      EMBLEM_MATCH_QUESTIONS[7],
+      makeMcq(
+        'l3_f3',
+        'മജ്‌ലിസുന്നൂർ പോലുള്ള ആത്മീയ സദസ്സുകളിൽ ബറക്കത്തിനായി വിതരണം ചെയ്യുന്ന ഭക്ഷണം?',
+        ['ചീരണി', 'വലീമ', 'ഇഫ്താർ', 'സദ്യ'],
+        0,
+        'ആത്മീയ സദസ്സുകളിൽ ബറക്കത്തിനായി വിതരണം ചെയ്യുന്ന ഭക്ഷണമാണ് ചീരണി.'
+      ),
+      STORY_CONTEXT_QUESTIONS[1],
+      makeMcq(
+        'l3_f5',
+        'ഇസ്‌ലാമിക് ലൈബ്രറിയിൽ കിതാബുകൾ അടുക്കുമ്പോൾ ഏറ്റവും മുകളിൽ വെക്കേണ്ട ഗ്രന്ഥം?',
+        ['ചരിത്ര ഗ്രന്ഥം', 'ഹദീസ് കിതാബ്', 'വിശുദ്ധ ഖുർആൻ (മുസ്ഹഫ്)', 'നിഘണ്ടു'],
+        2,
+        'ഏറ്റവും മുകളിൽ വിശുദ്ധ ഖുർആനും തുടർന്ന് തഫ്സീർ, ഹദീസ്, ഫിഖ്ഹ് ക്രമത്തിലുമാണ് അടുക്കേണ്ടത്.'
+      ),
+      TIMELINE_ORDER_QUESTIONS[3],
+      makeMcq(
+        'l3_f7',
+        '1995 കോഴിക്കോട് ടാഗോർ ഹാൾ പ്രഖ്യാപനം യുവാക്കളോട് ആഹ്വാനം ചെയ്തത് എന്തിനാണ്?',
+        [
           'വിജ്ഞാനത്തിന്റെയും ജനാധിപത്യ സമാധാനത്തിന്റെയും പാത',
           'വ്യാപാര കൂട്ടായ്മ മാത്രം',
           'രാഷ്ട്രീയ പ്രക്ഷോഭം മാത്രം',
           'സാമൂഹിക പിൻവാങ്ങൽ',
         ],
-        correctIdx: 0,
-      },
-      {
-        q: 'ഒരു യൂണിറ്റ് പരിപാടിയിലെ വരവ്-ചെലവ് കണക്കുകൾ എങ്ങനെ സൂക്ഷിക്കണം?',
-        options: [
+        0,
+        'ശംസുൽ ഉലമ نَوَّرَ اللّٰهُ مَرْقَدَهُ വിന്റെ നേതൃത്വത്തിൽ സമാധാന-വിജ്ഞാന പാതയ്ക്ക് ആഹ്വാനം ചെയ്തു.'
+      ),
+      STORY_CONTEXT_QUESTIONS[3],
+      STORY_CONTEXT_QUESTIONS[4],
+      makeMcq(
+        'l3_f10',
+        'ഒരു യൂണിറ്റ് പരിപാടിയിലെ വരവ്-ചെലവ് കണക്കുകൾ എങ്ങനെ സൂക്ഷിക്കണം?',
+        [
           'ഓർമ്മയിൽ മാത്രം വെച്ചാൽ മതി',
           'വരവ്, ചെലവ്, നീക്കിയിരിപ്പ് സുതാര്യമായി എഴുതി യോഗത്തിൽ അവതരിപ്പിക്കണം',
           'ആകെ തുക മാത്രം ഏകദേശമായി എഴുതണം',
           'സെക്രട്ടറി മാത്രം അറിയണം',
         ],
-        correctIdx: 1,
-      },
+        1,
+        'സുതാര്യതയും അമാനത്തുമാണ് പൊതുപ്രവർത്തനത്തിന്റെ അടിസ്ഥാന വിശ്വാസ്യത.'
+      ),
     ],
   },
   4: {
-    titleMl: 'ഘട്ടം 4 ബോസ് ചാലഞ്ച് — സ്റ്റേറ്റ്, ഗ്ലോബൽ & സമസ്ത ശൃംഖല',
+    titleMl: 'ഘട്ടം 4 ഫൈനൽ പരീക്ഷ — സ്റ്റേറ്റ്, ഗ്ലോബൽ & സമസ്ത ശൃംഖല',
     questions: [
-      {
-        q: 'SKSSF-ന്റെ ഔദ്യോഗിക ദ്വൈവാരിക മുഖപത്രം ഏതാണ്?',
-        options: ['സത്യധാര', 'അൽ-മുഅല്ലിം', 'കുരുന്നുകൾ', 'സന്തുഷ്ട കുടുംബം'],
-        correctIdx: 0,
-      },
-      {
-        q: '1963-ൽ പട്ടിക്കാട് സ്ഥാപിതമായ സമസ്തയുടെ ഉന്നത മതപഠന കേന്ദ്രം?',
-        options: ['ജാമിഅ നൂരിയ്യ', 'അൽബിർ', 'SNEC', 'SKMMA'],
-        correctIdx: 0,
-      },
-      {
-        q: 'സമസ്തയ്ക്ക് കീഴിൽ നിയമസഹായവും ഭരണഘടനാ അവകാശ സംരക്ഷണവും നൽകുന്ന സെൽ?',
-        options: ['SLC (സമസ്ത ലീഗൽ സെൽ)', 'SKJQ', 'SPC', 'SEA'],
-        correctIdx: 0,
-      },
-      {
-        q: 'SKSSF-ന്റെ മെഡിക്കൽ-ആരോഗ്യ സേവന വിംഗ് ഏതാണ്?',
-        options: ['MEEM', 'TREND', 'IBAD', 'SKICR'],
-        correctIdx: 0,
-      },
-      {
-        q: 'കുട്ടികൾക്കായി 1993-ൽ രൂപീകൃതമായ സമസ്ത ബാലവേദി ഏതാണ്?',
-        options: ['SKSBV', 'SYS', 'SMF', 'SKJMCC'],
-        correctIdx: 0,
-      },
+      makeMcq(
+        'l4_f1',
+        'SKSSF-ന്റെ ഔദ്യോഗിക ദ്വൈവാരിക മുഖപത്രം ഏതാണ്?',
+        ['സത്യധാര', 'അൽ-മുഅല്ലിം', 'കുരുന്നുകൾ', 'സന്തുഷ്ട കുടുംബം'],
+        0,
+        '1997 മുതൽ പുറത്തിറങ്ങുന്ന സത്യധാരയാണ് SKSSF-ന്റെ ഔദ്യോഗിക മുഖപത്രം.'
+      ),
+      EMBLEM_MATCH_QUESTIONS[8],
+      makeMcq(
+        'l4_f3',
+        '1963-ൽ പട്ടിക്കാട് സ്ഥാപിതമായ സമസ്തയുടെ ഉന്നത മതപഠന കേന്ദ്രം?',
+        ['ജാമിഅ നൂരിയ്യ', 'അൽബിർ', 'SNEC', 'SKMMA'],
+        0,
+        'പട്ടിക്കാട് ജാമിഅ നൂരിയ്യ അറബിയ്യ 1963-ലാണ് സ്ഥാപിതമായത്.'
+      ),
+      TIMELINE_ORDER_QUESTIONS[5],
+      makeMcq(
+        'l4_f5',
+        'സമസ്തയ്ക്ക് കീഴിൽ നിയമസഹായവും ഭരണഘടനാ അവകാശ സംരക്ഷണവും നൽകുന്ന സെൽ?',
+        ['SLC (സമസ്ത ലീഗൽ സെൽ)', 'SKJQ', 'SPC', 'SEA'],
+        0,
+        'സമസ്ത ലീഗൽ സെൽ (SLC) നിയമബോധവൽക്കരണവും ഭരണഘടനാ അവകാശ സംരക്ഷണവും നൽകുന്നു.'
+      ),
+      EMBLEM_MATCH_QUESTIONS[6],
+      makeMcq(
+        'l4_f7',
+        'SKSSF-ന്റെ മെഡിക്കൽ-ആരോഗ്യ സേവന വിംഗ് ഏതാണ്?',
+        ['MEEM', 'TREND', 'IBAD', 'SKICR'],
+        0,
+        'MEEM (Medical Eminence for Ethical Movement) ആരോഗ്യ-മെഡിക്കൽ സേവനങ്ങൾക്ക് നേതൃത്വം നൽകുന്നു.'
+      ),
+      STORY_CONTEXT_QUESTIONS[5],
+      TIMELINE_ORDER_QUESTIONS[4],
+      makeMcq(
+        'l4_f10',
+        'കുട്ടികൾക്കായി 1993-ൽ രൂപീകൃതമായ സമസ്ത ബാലവേദി ഏതാണ്?',
+        ['SKSBV', 'SYS', 'SMF', 'SKJMCC'],
+        0,
+        '1993-ൽ സ്ഥാപിതമായ SKSBV (സമസ്ത കേരള സുന്നി ബാല വേദി) കുട്ടികളുടെ പ്രഥമ സംഘടനാ കളരിയാണ്.'
+      ),
     ],
   },
 };
@@ -169,52 +259,60 @@ export const LevelBossChallengeModal: React.FC<{
   level: number | null;
   onClose: () => void;
 }> = ({ level, onClose }) => {
-  const { markBossLevelComplete } = useEcosystem();
+  const { markBossLevelComplete, transactCurrency } = useEcosystem();
   const [qIdx, setQIdx] = useState(0);
   const [score, setScore] = useState(0);
-  const [timeLeft, setTimeLeft] = useState(45);
+  const [elapsedSec, setElapsedSec] = useState(0);
+  const [speedSilverEarned, setSpeedSilverEarned] = useState(0);
   const [phase, setPhase] = useState<'ready' | 'playing' | 'won' | 'failed'>('ready');
 
-  const boss = level ? LEVEL_BOSS_POOLS[level] ?? LEVEL_BOSS_POOLS[1] : null;
+  const finalPack = level ? LEVEL_FINAL_POOLS[level] ?? LEVEL_FINAL_POOLS[1] : null;
 
   useEffect(() => {
     if (level) {
       setQIdx(0);
       setScore(0);
-      setTimeLeft(45);
+      setElapsedSec(0);
+      setSpeedSilverEarned(0);
       setPhase('ready');
     }
   }, [level]);
 
+  // Up-counting Speed-Reward Timer (0s -> 1s -> 2s...)
   useEffect(() => {
     if (phase !== 'playing') return;
-    if (timeLeft <= 0) {
-      sound.playError();
-      setPhase('failed');
-      return;
-    }
-    const id = window.setInterval(() => setTimeLeft((t) => t - 1), 1000);
+    const id = window.setInterval(() => setElapsedSec((t) => t + 1), 1000);
     return () => window.clearInterval(id);
-  }, [phase, timeLeft]);
+  }, [phase]);
 
-  if (!level || !boss) return null;
+  if (!level || !finalPack) return null;
 
-  const currentQ = boss.questions[qIdx];
+  const totalQ = finalPack.questions.length; // 10 questions!
+  const passThreshold = 7;
+  const currentQ = finalPack.questions[qIdx];
 
-  const handleAnswer = (optIdx: number) => {
+  const handleAnswer = (isCorrect: boolean) => {
     if (phase !== 'playing' || !currentQ) return;
-    const ok = optIdx === currentQ.correctIdx;
-    const nextScore = ok ? score + 1 : score;
-    if (ok) {
+    const nextScore = isCorrect ? score + 1 : score;
+    if (isCorrect) {
       sound.playSuccess(2);
       setScore(nextScore);
     } else {
       sound.playError();
     }
-    if (qIdx + 1 >= boss.questions.length) {
-      if (nextScore >= 4) {
+    if (qIdx + 1 >= totalQ) {
+      if (nextScore >= passThreshold) {
         sound.playUnlock();
         markBossLevelComplete(level);
+        const speedBonus = elapsedSec <= 65 ? 30 : elapsedSec <= 110 ? 15 : 0;
+        setSpeedSilverEarned(speedBonus);
+        if (speedBonus > 0) {
+          transactCurrency({
+            action: `level_final_speed_${level}`,
+            deltaSilver: speedBonus,
+            meta: `sec:${elapsedSec},score:${nextScore}/${totalQ}`,
+          });
+        }
         setPhase('won');
       } else {
         setPhase('failed');
@@ -229,19 +327,21 @@ export const LevelBossChallengeModal: React.FC<{
       className="fixed inset-0 z-[115] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto overscroll-contain"
       role="dialog"
       aria-modal="true"
-      aria-label="ലെവൽ ബോസ് ചാലഞ്ച്"
+      aria-label="ലെവൽ ഫൈനൽ പരീക്ഷ"
     >
-      <div className="max-w-lg w-full my-auto rounded-3xl border-2 border-amber-400 bg-white shadow-2xl overflow-hidden">
-        <div className="bg-gradient-to-r from-emerald-950 via-emerald-900 to-slate-900 px-5 py-4 text-white border-b-4 border-amber-400 flex items-center justify-between gap-2">
+      <div className="max-w-lg w-full max-h-[90vh] overflow-y-auto overscroll-contain my-auto rounded-3xl border-2 border-amber-400 bg-white shadow-2xl">
+        <div className="bg-gradient-to-r from-emerald-950 via-emerald-900 to-slate-900 px-5 py-4 text-white border-b-4 border-amber-400 flex items-center justify-between gap-2 sticky top-0 z-10">
           <div>
-            <p className="text-[11px] font-black text-amber-300">⏱️ 45 സെക്കൻഡ് · 5 ചോദ്യങ്ങൾ</p>
-            <h3 className="text-sm sm:text-base font-black">{boss.titleMl}</h3>
+            <p className="text-[11px] font-black text-amber-300 tabular-nums">
+              10 ചോദ്യങ്ങൾ · അപ്-കൗണ്ടിംഗ് സ്പീഡ് ബോണസ് ടൈമർ
+            </p>
+            <h3 className="text-sm sm:text-base font-black">{finalPack.titleMl}</h3>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="അടയ്ക്കുക"
-            className="w-8 h-8 rounded-xl bg-white/15 hover:bg-white/25 flex items-center justify-center cursor-pointer"
+            className="w-8 h-8 rounded-xl bg-white/15 hover:bg-white/25 flex items-center justify-center cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
@@ -252,10 +352,10 @@ export const LevelBossChallengeModal: React.FC<{
             <div className="text-center space-y-3">
               <Crown className="w-11 h-11 text-amber-500 mx-auto" />
               <p className="text-sm font-black text-slate-900">
-                45 സെക്കൻഡിനുള്ളിൽ 5 ചോദ്യങ്ങളിൽ കുറഞ്ഞത് 4 എണ്ണം ശരിയാക്കൂ!
+                10 വൈവിധ്യമാർന്ന ചോദ്യങ്ങളിൽ കുറഞ്ഞത് {passThreshold}/10 ശരിയാക്കി ലെവൽ കിരീടം നേടൂ!
               </p>
-              <p className="text-xs font-bold text-slate-600">
-                വിജയിച്ചാൽ: +40 വെള്ളി, +15 സ്വർണ്ണം, +1 വജ്രം &amp; ലെവൽ ബോസ് കിരീടം!
+              <p className="text-xs font-bold text-slate-600 leading-relaxed">
+                പതാക/ലോഗോ തിരിച്ചറിയൽ, കാലക്രമം അടുക്കൽ, കഥാ സന്ദർഭം എന്നിവ ഉൾപ്പെടുന്നു. വേഗത്തിൽ പൂർത്തിയാക്കിയാൽ +30 വെള്ളി സ്പീഡ് ബോണസും +40 വെള്ളി, +15 സ്വർണ്ണം, +1 വജ്രവും ലഭിക്കും!
               </p>
               <button
                 type="button"
@@ -266,7 +366,7 @@ export const LevelBossChallengeModal: React.FC<{
                 }}
                 className="w-full min-h-[46px] rounded-2xl bg-emerald-700 hover:bg-emerald-800 text-white font-black text-sm cursor-pointer"
               >
-                🔥 ബോസ് ചാലഞ്ച് തുടങ്ങാം!
+                10-ചോദ്യ ഫൈനൽ പരീക്ഷ തുടങ്ങാം!
               </button>
             </div>
           )}
@@ -274,39 +374,75 @@ export const LevelBossChallengeModal: React.FC<{
           {phase === 'playing' && currentQ && (
             <div className="space-y-3">
               <div className="flex items-center justify-between text-xs font-black">
-                <span className="text-emerald-800">ചോദ്യം {qIdx + 1} / 5 · സ്കോർ: {score}</span>
-                <span
-                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg tabular-nums ${
-                    timeLeft <= 12 ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-950'
-                  }`}
-                >
-                  <Clock className="w-3.5 h-3.5" /> {timeLeft}s
+                <span className="text-emerald-800 tabular-nums">
+                  ചോദ്യം {qIdx + 1} / {totalQ} · {currentQ.badgeMl}
                 </span>
+                <span className="text-slate-700 tabular-nums">സ്കോർ: {score}</span>
               </div>
-              <p className="text-sm font-black text-slate-900 leading-snug">{currentQ.q}</p>
-              <div className="space-y-2">
-                {currentQ.options.map((opt, idx) => (
-                  <button
-                    key={opt}
-                    type="button"
-                    onClick={() => handleAnswer(idx)}
-                    className="w-full min-h-[42px] px-3.5 py-2 rounded-xl border-2 border-slate-200 hover:border-emerald-500 hover:bg-emerald-50 text-left text-xs font-extrabold text-slate-800 cursor-pointer"
-                  >
-                    {['A', 'B', 'C', 'D'][idx]}. {opt}
-                  </button>
-                ))}
-              </div>
+
+              <SpeedRewardTimerBar
+                elapsedSec={elapsedSec}
+                superThresholdSec={65}
+                bonusThresholdSec={110}
+                superBonusSilver={30}
+                stdBonusSilver={15}
+              />
+
+              {currentQ.kind === 'emblem_match' && currentQ.visual && (
+                <ProtectedEmblemCanvas visual={currentQ.visual} />
+              )}
+
+              {currentQ.kind === 'story_context' && currentQ.storyCard && (
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3 space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-black text-emerald-950">{currentQ.storyCard.titleMl}</p>
+                    {currentQ.storyCard.arabicRef && (
+                      <span dir="rtl" lang="ar" className="text-xs font-bold text-emerald-800">
+                        {currentQ.storyCard.arabicRef}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs font-medium text-slate-700 leading-relaxed">
+                    {currentQ.storyCard.contextMl}
+                  </p>
+                </div>
+              )}
+
+              <p className="text-sm font-black text-slate-900 leading-snug">{currentQ.question}</p>
+
+              {currentQ.kind === 'timeline_order' && currentQ.timelineItems ? (
+                <InteractiveTimelinePicker
+                  questionId={`final_${level}_${currentQ.id}`}
+                  items={currentQ.timelineItems}
+                  disabled={false}
+                  onComplete={(ok) => handleAnswer(ok)}
+                />
+              ) : (
+                <div className="space-y-2">
+                  {currentQ.options.map((opt, idx) => (
+                    <button
+                      key={`${currentQ.id}_${idx}`}
+                      type="button"
+                      onClick={() => handleAnswer(idx === currentQ.correctIdx)}
+                      className="w-full min-h-[42px] px-3.5 py-2 rounded-xl border-2 border-slate-200 hover:border-emerald-500 hover:bg-emerald-50 text-left text-xs font-extrabold text-slate-800 cursor-pointer"
+                    >
+                      {['A', 'B', 'C', 'D'][idx]}. {opt}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 
           {phase === 'won' && (
             <div className="text-center space-y-3">
               <Trophy className="w-11 h-11 text-amber-500 mx-auto" />
-              <h4 className="text-lg font-black text-emerald-950">
-                ബോസ് ചാലഞ്ച് വിജയിച്ചു! ({score}/5 · ബാക്കി {timeLeft}s)
+              <h4 className="text-lg font-black text-emerald-950 tabular-nums">
+                ഫൈനൽ പരീക്ഷ വിജയിച്ചു! ({score}/{totalQ} · {elapsedSec}s)
               </h4>
               <p className="text-xs font-bold text-emerald-800">
-                +40 വെള്ളി, +15 സ്വർണ്ണം, +1 വജ്രം Wallet-ൽ ചേർത്തു!
+                +40 വെള്ളി, +15 സ്വർണ്ണം, +1 വജ്രം
+                {speedSilverEarned > 0 ? ` + ${speedSilverEarned} വെള്ളി സ്പീഡ് ബോണസ്` : ''} Wallet-ൽ ചേർത്തു!
               </p>
               <button
                 type="button"
@@ -320,20 +456,22 @@ export const LevelBossChallengeModal: React.FC<{
 
           {phase === 'failed' && (
             <div className="text-center space-y-3">
-              <p className="text-base font-black text-rose-900">
-                ⏱️ സമയം തീർന്നു അല്ലെങ്കിൽ സ്കോർ കുറവാണ് ({score}/5). കുറഞ്ഞത് 4/5 വേണം!
+              <p className="text-base font-black text-rose-900 tabular-nums">
+                നല്ല ശ്രമം! ({score}/{totalQ} · {elapsedSec}s). വിജയിക്കാൻ കുറഞ്ഞത് {passThreshold}/{totalQ} വേണം.
               </p>
               <button
                 type="button"
                 onClick={() => {
                   setQIdx(0);
                   setScore(0);
-                  setTimeLeft(45);
+                  setElapsedSec(0);
+                  setSpeedSilverEarned(0);
                   setPhase('playing');
                 }}
-                className="w-full min-h-[44px] rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-sm cursor-pointer"
+                className="w-full min-h-[44px] rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-sm cursor-pointer inline-flex items-center justify-center gap-1.5"
               >
-                വീണ്ടും ശ്രമിക്കാം!
+                <RotateCcw className="w-4 h-4" />
+                <span>വീണ്ടും 10 ചോദ്യങ്ങൾ ശ്രമിക്കാം</span>
               </button>
             </div>
           )}
@@ -374,7 +512,7 @@ export const SmartCooldownGateModal: React.FC<{
     >
       <div className="max-w-md w-full my-auto rounded-3xl border-2 border-amber-400 bg-white shadow-2xl p-5 text-center space-y-4">
         <div className="flex items-center justify-between">
-          <span className="text-xs font-black text-emerald-800">🌿 സ്മാർട്ട് പഠന വിശ്രമം</span>
+          <span className="text-xs font-black text-emerald-800">സ്മാർട്ട് പഠന വിശ്രമം</span>
           <button
             type="button"
             onClick={onClose}
@@ -421,7 +559,7 @@ export const SmartCooldownGateModal: React.FC<{
           >
             <GoldCoinSvg className="w-4 h-4 shrink-0" />
             <span>
-              {ANTI_INFLATION_CAPS.COOLDOWN_SKIP_GOLD} സ്വർണ്ണം (കയ്യിലുള്ളത്: {state.wallet.gold})
+              {ANTI_INFLATION_CAPS.COOLDOWN_SKIP_GOLD} സ്വർണ്ണം ({state.wallet.gold})
             </span>
           </button>
           <button
@@ -440,7 +578,7 @@ export const SmartCooldownGateModal: React.FC<{
           >
             <DiamondGemSvg className="w-4 h-4 shrink-0" />
             <span>
-              {ANTI_INFLATION_CAPS.COOLDOWN_SKIP_DIAMOND} വജ്രം (കയ്യിലുള്ളത്: {state.wallet.diamond})
+              {ANTI_INFLATION_CAPS.COOLDOWN_SKIP_DIAMOND} വജ്രം ({state.wallet.diamond})
             </span>
           </button>
         </div>
@@ -459,17 +597,41 @@ export const GrandFinaleVaultModal: React.FC<{
   completedCount: number;
   devUnlocked?: boolean;
 }> = ({ isOpen, onClose, xp, rank, completedCount, devUnlocked = false }) => {
-  const { state, ledgerHead } = useEcosystem();
+  const { state, ledgerHead, transactCurrency } = useEcosystem();
   const [tab, setTab] = useState<'status_card' | 'pocket_vault' | 'rapid_quiz'>('status_card');
   const [search, setSearch] = useState('');
   const [statusExported, setStatusExported] = useState(false);
 
-  // Endless Rapid Quiz state
-  const quizKeys = useMemo(() => Object.keys(LESSON_QUIZZES), []);
-  const [rapidKey, setRapidKey] = useState<string>(() => quizKeys[0]);
-  const [rapidStreak, setRapidStreak] = useState(0);
-  const [rapidBest, setRapidBest] = useState(0);
-  const [rapidMsg, setRapidMsg] = useState<string | null>(null);
+  // 10-Question Grand Finale Exam state (with up-counting speed timer & streak)
+  const finaleTenQuestions = useMemo<RichQuizQuestion[]>(() => {
+    const picked: RichQuizQuestion[] = [
+      EMBLEM_MATCH_QUESTIONS[0],
+      TIMELINE_ORDER_QUESTIONS[0],
+      STORY_CONTEXT_QUESTIONS[0],
+      EMBLEM_MATCH_QUESTIONS[3],
+      TIMELINE_ORDER_QUESTIONS[2],
+      STORY_CONTEXT_QUESTIONS[1],
+      EMBLEM_MATCH_QUESTIONS[6],
+      TIMELINE_ORDER_QUESTIONS[4],
+      STORY_CONTEXT_QUESTIONS[3],
+      EMBLEM_MATCH_QUESTIONS[8],
+    ];
+    return picked;
+  }, []);
+
+  const [gfIdx, setGfIdx] = useState(0);
+  const [gfScore, setGfScore] = useState(0);
+  const [gfElapsedSec, setGfElapsedSec] = useState(0);
+  const [gfStreak, setGfStreak] = useState(0);
+  const [gfBest, setGfBest] = useState(0);
+  const [gfFinished, setGfFinished] = useState(false);
+  const [gfMsg, setGfMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isOpen || tab !== 'rapid_quiz' || gfFinished) return;
+    const id = window.setInterval(() => setGfElapsedSec((s) => s + 1), 1000);
+    return () => window.clearInterval(id);
+  }, [isOpen, tab, gfFinished]);
 
   if (!isOpen) return null;
 
@@ -494,6 +656,9 @@ export const GrandFinaleVaultModal: React.FC<{
     grad.addColorStop(1, '#0F172A');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 1080, 1920);
+
+    // Subtle protection watermark layer
+    drawCanvasProtectionWatermark(ctx, 1080, 1920, 'SKSSF GUIDE GAME');
 
     // Gold geometric frame
     ctx.strokeStyle = '#F59E0B';
@@ -521,9 +686,8 @@ export const GrandFinaleVaultModal: React.FC<{
 
     ctx.fillStyle = '#FFFFFF';
     ctx.font = 'bold 44px sans-serif';
-    ctx.fillText(`⚡ ${xp} XP · 💎 ${state.wallet.diamond} · 🥇 ${state.wallet.gold}`, 540, 740);
+    ctx.fillText(`${xp} XP · വജ്രം ${state.wallet.diamond} · സ്വർണ്ണം ${state.wallet.gold}`, 540, 740);
 
-    // Origin-locked verification QR
     const cardPayload = createOriginLockedCardPayload({
       type: 'certificate',
       userId: state.identity.userId,
@@ -566,7 +730,39 @@ export const GrandFinaleVaultModal: React.FC<{
     setStatusExported(true);
   };
 
-  const activeRapidQuiz = LESSON_QUIZZES[rapidKey];
+  const activeGfQ = finaleTenQuestions[gfIdx];
+
+  const handleAnswerGrandFinale = (isCorrect: boolean) => {
+    if (gfFinished || !activeGfQ) return;
+    const nextScore = isCorrect ? gfScore + 1 : gfScore;
+    if (isCorrect) {
+      sound.playSuccess(2);
+      setGfScore(nextScore);
+      const ns = gfStreak + 1;
+      setGfStreak(ns);
+      setGfBest((b) => Math.max(b, ns));
+      setGfMsg('ശരിയാണ്! അടുത്ത ചോദ്യം...');
+    } else {
+      sound.playError();
+      setGfStreak(0);
+      setGfMsg(`ശരിയുത്തരം: ${activeGfQ.options[activeGfQ.correctIdx]}`);
+    }
+
+    if (gfIdx + 1 >= finaleTenQuestions.length) {
+      setGfFinished(true);
+      if (nextScore >= 7) {
+        const bonusSilver = gfElapsedSec <= 70 ? 35 : gfElapsedSec <= 120 ? 20 : 10;
+        transactCurrency({
+          action: 'grand_finale_10q_speed_reward',
+          deltaSilver: bonusSilver,
+          meta: `score:${nextScore}/10,sec:${gfElapsedSec}`,
+        });
+        setGfMsg(`10-ചോദ്യ ഗ്രാൻഡ് ഫൈനൽ പൂർത്തിയായി (${nextScore}/10 · ${gfElapsedSec}s)! +${bonusSilver} വെള്ളി ലഭിച്ചു.`);
+      }
+    } else {
+      setGfIdx((i) => i + 1);
+    }
+  };
 
   return (
     <div
@@ -578,11 +774,11 @@ export const GrandFinaleVaultModal: React.FC<{
       <div className="max-w-2xl w-full max-h-[88vh] overflow-y-auto overscroll-contain my-auto rounded-3xl border-2 border-amber-400 bg-white shadow-2xl overflow-hidden">
         <div className="bg-gradient-to-r from-emerald-950 via-emerald-900 to-slate-900 px-5 py-4 text-white border-b-4 border-amber-400 flex items-center justify-between gap-2 sticky top-0 z-10">
           <div>
-            <p className="text-[11px] font-black text-amber-300">
-              🏆 62/62 ഗ്രാൻഡ് ഫിനാലെ അൺലോക്കുകൾ ({completedCount}/{ALL_LESSONS.length})
+            <p className="text-[11px] font-black text-amber-300 tabular-nums">
+              62/62 ഗ്രാൻഡ് ഫിനാലെ അൺലോക്കുകൾ ({completedCount}/{ALL_LESSONS.length})
             </p>
             <h2 className="text-base sm:text-lg font-black">
-              9:16 സ്റ്റാറ്റസ് കാർഡ് · പോക്കറ്റ് വോൾട്ട് · എൻഡ്‌ലെസ് റാപ്പിഡ് ക്വിസ്
+              9:16 സ്റ്റാറ്റസ് കാർഡ് · പോക്കറ്റ് വോൾട്ട് · 10-ചോദ്യ ഗ്രാൻഡ് ഫൈനൽ
             </h2>
           </div>
           <button
@@ -602,7 +798,7 @@ export const GrandFinaleVaultModal: React.FC<{
               <p className="text-sm font-black text-amber-950">
                 എല്ലാ {ALL_LESSONS.length} പാഠങ്ങളും പൂർത്തിയാക്കുമ്പോൾ ഈ 3 ഗ്രാൻഡ് ഫിനാലെ അൺലോക്കുകളും തുറക്കും!
               </p>
-              <p className="text-xs font-bold text-slate-700">
+              <p className="text-xs font-bold text-slate-700 tabular-nums">
                 നിലവിലെ പുരോഗതി: {completedCount} / {ALL_LESSONS.length} പാഠങ്ങൾ
               </p>
             </div>
@@ -616,7 +812,7 @@ export const GrandFinaleVaultModal: React.FC<{
                     tab === 'status_card' ? 'bg-emerald-700 text-white' : 'text-slate-700'
                   }`}
                 >
-                  📱 9:16 സ്റ്റാറ്റസ് കാർഡ്
+                  9:16 സ്റ്റാറ്റസ് കാർഡ്
                 </button>
                 <button
                   type="button"
@@ -625,7 +821,7 @@ export const GrandFinaleVaultModal: React.FC<{
                     tab === 'pocket_vault' ? 'bg-emerald-700 text-white' : 'text-slate-700'
                   }`}
                 >
-                  📚 പോക്കറ്റ് വോൾട്ട്
+                  പോക്കറ്റ് വോൾട്ട്
                 </button>
                 <button
                   type="button"
@@ -634,7 +830,7 @@ export const GrandFinaleVaultModal: React.FC<{
                     tab === 'rapid_quiz' ? 'bg-emerald-700 text-white' : 'text-slate-700'
                   }`}
                 >
-                  ⚡ എൻഡ്‌ലെസ് ക്വിസ്
+                  10-ചോദ്യ ഫൈനൽ
                 </button>
               </div>
 
@@ -653,7 +849,7 @@ export const GrandFinaleVaultModal: React.FC<{
                     className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-black cursor-pointer"
                   >
                     <Download className="w-4 h-4" />
-                    <span>{statusExported ? '✅ ഡൗൺലോഡ് ചെയ്തു (വീണ്ടും എടുക്കാം)' : '9:16 സ്റ്റാറ്റസ് കാർഡ് ഡൗൺലോഡ്'}</span>
+                    <span>{statusExported ? 'ഡൗൺലോഡ് ചെയ്തു (വീണ്ടും എടുക്കാം)' : '9:16 സ്റ്റാറ്റസ് കാർഡ് ഡൗൺലോഡ്'}</span>
                   </button>
                 </div>
               )}
@@ -696,51 +892,111 @@ export const GrandFinaleVaultModal: React.FC<{
                 </div>
               )}
 
-              {tab === 'rapid_quiz' && activeRapidQuiz && (
+              {tab === 'rapid_quiz' && (
                 <div className="rounded-2xl border-2 border-amber-300 bg-white p-4 space-y-3">
-                  <div className="flex items-center justify-between text-xs font-black">
-                    <span className="text-emerald-800 inline-flex items-center gap-1">
-                      <Zap className="w-4 h-4 text-amber-500" /> എൻഡ്‌ലെസ് റാപ്പിഡ് ക്വിസ്
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-black">
+                    <span className="text-emerald-800 inline-flex items-center gap-1 tabular-nums">
+                      <Zap className="w-4 h-4 text-amber-500" />
+                      10-ചോദ്യ ഗ്രാൻഡ് ഫൈനൽ ({Math.min(gfIdx + 1, 10)}/10)
                     </span>
-                    <span className="text-amber-900 inline-flex items-center gap-1">
-                      <Flame className="w-4 h-4 text-orange-500" /> സ്ട്രീക്ക്: {rapidStreak} (മികച്ചത്: {rapidBest})
+                    <span className="text-amber-900 inline-flex items-center gap-1 tabular-nums">
+                      <Flame className="w-4 h-4 text-orange-500" /> സ്ട്രീക്ക്: {gfStreak} · മികച്ചത്: {gfBest}
                     </span>
                   </div>
-                  <p className="text-sm font-black text-slate-900 leading-snug">
-                    {activeRapidQuiz.question}
-                  </p>
-                  <div className="space-y-2">
-                    {activeRapidQuiz.options.map((opt, idx) => (
+
+                  <SpeedRewardTimerBar
+                    elapsedSec={gfElapsedSec}
+                    paused={gfFinished}
+                    superThresholdSec={70}
+                    bonusThresholdSec={120}
+                    superBonusSilver={35}
+                    stdBonusSilver={20}
+                  />
+
+                  {gfFinished ? (
+                    <div className="rounded-2xl bg-emerald-50 border border-emerald-300 p-4 text-center space-y-3">
+                      <Trophy className="w-9 h-9 text-amber-500 mx-auto" />
+                      <p className="text-sm sm:text-base font-black text-emerald-950 tabular-nums">
+                        സ്കോർ: {gfScore} / 10 · സമയം: {gfElapsedSec}s
+                      </p>
+                      {gfMsg && (
+                        <p className="text-xs font-bold text-emerald-800 inline-flex items-center justify-center gap-1">
+                          <SilverCoinSvg className="w-3.5 h-3.5 shrink-0" />
+                          <span>{gfMsg}</span>
+                        </p>
+                      )}
                       <button
-                        key={opt}
                         type="button"
                         onClick={() => {
-                          const ok = idx === activeRapidQuiz.correctIdx;
-                          if (ok) {
-                            sound.playSuccess(2);
-                            const ns = rapidStreak + 1;
-                            setRapidStreak(ns);
-                            setRapidBest((b) => Math.max(b, ns));
-                            setRapidMsg('✅ ശരിയാണ്! അടുത്ത ചോദ്യം...');
-                          } else {
-                            sound.playError();
-                            setRapidStreak(0);
-                            setRapidMsg(`💡 ശരിയുത്തരം: ${activeRapidQuiz.options[activeRapidQuiz.correctIdx]}`);
-                          }
-                          const nextKey = quizKeys[Math.floor(Math.random() * quizKeys.length)];
-                          setRapidKey(nextKey);
+                          setGfIdx(0);
+                          setGfScore(0);
+                          setGfElapsedSec(0);
+                          setGfFinished(false);
+                          setGfMsg(null);
                         }}
-                        className="w-full min-h-[42px] px-3.5 py-2 rounded-xl border-2 border-slate-200 hover:border-emerald-500 hover:bg-emerald-50 text-left text-xs font-extrabold cursor-pointer"
+                        className="min-h-[42px] px-5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-black inline-flex items-center gap-1.5 cursor-pointer"
                       >
-                        {['A', 'B', 'C', 'D'][idx]}. {opt}
+                        <RotateCcw className="w-4 h-4" />
+                        <span>വീണ്ടും 10 ചോദ്യങ്ങൾ കളിക്കാം</span>
                       </button>
-                    ))}
-                  </div>
-                  {rapidMsg && (
-                    <p className="text-xs font-bold text-emerald-950 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2">
-                      {rapidMsg}
-                    </p>
-                  )}
+                    </div>
+                  ) : activeGfQ ? (
+                    <div className="space-y-3">
+                      {activeGfQ.kind === 'emblem_match' && activeGfQ.visual && (
+                        <ProtectedEmblemCanvas visual={activeGfQ.visual} />
+                      )}
+
+                      {activeGfQ.kind === 'story_context' && activeGfQ.storyCard && (
+                        <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3 space-y-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="text-xs font-black text-emerald-950">
+                              {activeGfQ.storyCard.titleMl}
+                            </p>
+                            {activeGfQ.storyCard.arabicRef && (
+                              <span dir="rtl" lang="ar" className="text-xs font-bold text-emerald-800">
+                                {activeGfQ.storyCard.arabicRef}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs font-medium text-slate-700 leading-relaxed">
+                            {activeGfQ.storyCard.contextMl}
+                          </p>
+                        </div>
+                      )}
+
+                      <p className="text-sm font-black text-slate-900 leading-snug">
+                        {activeGfQ.question}
+                      </p>
+
+                      {activeGfQ.kind === 'timeline_order' && activeGfQ.timelineItems ? (
+                        <InteractiveTimelinePicker
+                          questionId={`gf_${activeGfQ.id}`}
+                          items={activeGfQ.timelineItems}
+                          disabled={false}
+                          onComplete={(ok) => handleAnswerGrandFinale(ok)}
+                        />
+                      ) : (
+                        <div className="space-y-2">
+                          {activeGfQ.options.map((opt, idx) => (
+                            <button
+                              key={`${activeGfQ.id}_${idx}`}
+                              type="button"
+                              onClick={() => handleAnswerGrandFinale(idx === activeGfQ.correctIdx)}
+                              className="w-full min-h-[42px] px-3.5 py-2 rounded-xl border-2 border-slate-200 hover:border-emerald-500 hover:bg-emerald-50 text-left text-xs font-extrabold cursor-pointer"
+                            >
+                              {['A', 'B', 'C', 'D'][idx]}. {opt}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+
+                      {gfMsg && (
+                        <p className="text-xs font-bold text-emerald-950 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2">
+                          {gfMsg}
+                        </p>
+                      )}
+                    </div>
+                  ) : null}
                 </div>
               )}
             </>

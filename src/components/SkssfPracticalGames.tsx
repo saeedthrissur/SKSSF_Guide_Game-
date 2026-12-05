@@ -14,6 +14,7 @@ import { GameDefeatBurstOverlay, GameShatterLives } from './GameLivesHud';
 import { useGameStagePaused, useGameStagePortal } from './GameFullscreenShell';
 import { OFFICIAL_WING_LOGOS } from '../data/officialLogos';
 import { MinimalFlagIconBadge } from './SpotlightTutorialKit';
+import { PROTECTED_CANVAS_CLASS, protectedCanvasHandlers } from '../utils/canvasProtection';
 
 export interface PracticalGameProps {
   xpKey: string;
@@ -1048,6 +1049,7 @@ export const WallWritingPaintGame: React.FC<PracticalGameProps> = ({
           ref={canvasRef}
           width={WALL_W}
           height={WALL_H}
+          {...protectedCanvasHandlers}
           onPointerDown={(e) => {
             sound.unlockAudio();
             paintingRef.current = true;
@@ -1066,7 +1068,7 @@ export const WallWritingPaintGame: React.FC<PracticalGameProps> = ({
             paintingRef.current = false;
             pointerPosRef.current = null;
           }}
-          className="w-full aspect-[2/1] block touch-none cursor-crosshair"
+          className={`w-full aspect-[2/1] block touch-none cursor-crosshair ${PROTECTED_CANVAS_CLASS}`}
         />
       </div>
 

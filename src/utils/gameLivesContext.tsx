@@ -13,21 +13,42 @@ interface GameLivesContextValue {
   lives: number;
   maxLives: number;
   lastBreakEvent: HeartBreakEvent | null;
+  loseHeart: () => void;
+  openHeartRecovery: () => void;
 }
 
 const GameLivesContext = createContext<GameLivesContextValue>({
   lives: 3,
   maxLives: 3,
   lastBreakEvent: null,
+  loseHeart: () => {},
+  openHeartRecovery: () => {},
 });
 
 export const GameLivesProvider: React.FC<{
   lives: number;
   maxLives?: number;
   lastBreakEvent: HeartBreakEvent | null;
+  onLoseHeart?: () => void;
+  onOpenHeartRecovery?: () => void;
   children: React.ReactNode;
-}> = ({ lives, maxLives = 3, lastBreakEvent, children }) => (
-  <GameLivesContext.Provider value={{ lives, maxLives, lastBreakEvent }}>
+}> = ({
+  lives,
+  maxLives = 3,
+  lastBreakEvent,
+  onLoseHeart,
+  onOpenHeartRecovery,
+  children,
+}) => (
+  <GameLivesContext.Provider
+    value={{
+      lives,
+      maxLives,
+      lastBreakEvent,
+      loseHeart: onLoseHeart ?? (() => {}),
+      openHeartRecovery: onOpenHeartRecovery ?? (() => {}),
+    }}
+  >
     {children}
   </GameLivesContext.Provider>
 );
@@ -97,14 +118,34 @@ const BrokenHeartSvg: React.FC<{ className?: string; large?: boolean }> = ({
 
 /* TOP STICKY HEADER 3-HEARTS BAR (Shows live hearts + cracked hearts permanently at top!) */
 export const HeaderHeartsBar: React.FC = () => {
-  const { lives, maxLives, lastBreakEvent } = useGameLives();
+  const { lives, maxLives, lastBreakEvent, openHeartRecovery } = useGameLives();
+  const canTapRecover = lives <= 0;
 
   return (
     <div
+      role={canTapRecover ? 'button' : undefined}
+      tabIndex={canTapRecover ? 0 : undefined}
+      onClick={canTapRecover ? () => openHeartRecovery() : undefined}
+      onKeyDown={
+        canTapRecover
+          ? (e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                openHeartRecovery();
+              }
+            }
+          : undefined
+      }
       aria-label={`ബാക്കി ജീവൻ: ${lives}/${maxLives}`}
-      title={`ക്വിസ് ജീവൻ: ${lives}/${maxLives} (3 ഹൃദയവും കഴിഞ്ഞാൽ 2 റിവിഷൻ ചോദ്യങ്ങളിലൂടെ ഹൃദയം തിരിച്ചുപിടിക്കാം)`}
+      title={
+        canTapRecover
+          ? 'ഹൃദയം തിരിച്ചുപിടിക്കാൻ ഇവിടെ തൊടൂ (2 റിവിഷൻ ചോദ്യങ്ങൾ)'
+          : `ക്വിസ് ജീവൻ: ${lives}/${maxLives} (3 ഹൃദയവും കഴിഞ്ഞാൽ 2 റിവിഷൻ ചോദ്യങ്ങളിലൂടെ ഹൃദയം തിരിച്ചുപിടിക്കാം)`
+      }
       className={`inline-flex items-center gap-0.5 sm:gap-1 px-1.5 sm:px-2 py-1 rounded-xl border-2 box-border transition-colors shrink-0 ${
-        lives <= 1
+        canTapRecover
+          ? 'bg-rose-100 border-rose-500 shadow-xs cursor-pointer hover:bg-rose-200'
+          : lives <= 1
           ? 'bg-rose-100 border-rose-400 shadow-xs'
           : 'bg-rose-50/90 border-rose-200'
       }`}
@@ -257,20 +298,20 @@ const HEART_RECOVERY_POOL: RecoveryQuestion[] = [
   },
   {
     q: 'സമസ്ത കേരള ജംഇയ്യത്തുൽ ഉലമ രൂപീകൃതമായ വർഷം ഏതാണ്?',
-    options: ['1926', '1951', '1989'],
-    correctIdx: 0,
+    options: ['1951', '1926', '1989'],
+    correctIdx: 1,
     note: '1926 ജൂൺ 26-ന് കോഴിക്കോട് വെച്ചാണ് സമസ്ത രൂപീകൃതമായത്.',
   },
   {
     q: 'SKSSF രൂപീകൃതമായത് എന്നാണ്?',
-    options: ['1989 ഫെബ്രുവരി 19', '1926 ജൂൺ 26', '1995 ഡിസംബർ 10'],
-    correctIdx: 0,
+    options: ['1926 ജൂൺ 26', '1995 ഡിസംബർ 10', '1989 ഫെബ്രുവരി 19'],
+    correctIdx: 2,
     note: '1989 ഫെബ്രുവരി 19-ന് കോഴിക്കോട് സാമൂതിരി ഹൈസ്കൂളിൽ വെച്ച് SKSSF പിറവിയെടുത്തു.',
   },
   {
     q: 'ദുരന്തനിവാരണത്തിനും സന്നദ്ധ സേവനത്തിനുമായുള്ള SKSSF-ന്റെ വിംഗ് ഏതാണ്?',
-    options: ['വിഖായ (Viqaya)', 'സത്യധാര', 'ട്രെൻഡ്'],
-    correctIdx: 0,
+    options: ['സത്യധാര', 'വിഖായ (Viqaya)', 'ട്രെൻഡ്'],
+    correctIdx: 1,
     note: 'നിസ്വാർത്ഥ സന്നദ്ധ സേവനത്തിനും ദുരന്തനിവാരണത്തിനും വിഖായ സദാ സജ്ജമാണ്.',
   },
   {
@@ -281,9 +322,33 @@ const HEART_RECOVERY_POOL: RecoveryQuestion[] = [
   },
   {
     q: 'സമസ്തയുടെയും SKSSF-ന്റെയും ഏറ്റവും അടിസ്ഥാന സംഘടനാ ഘടകം ഏതാണ്?',
-    options: ['യൂണിറ്റ് (Unit)', 'സ്റ്റേറ്റ് കമ്മിറ്റി', 'ജില്ലാ കമ്മിറ്റി'],
-    correctIdx: 0,
+    options: ['സ്റ്റേറ്റ് കമ്മിറ്റി', 'ജില്ലാ കമ്മിറ്റി', 'യൂണിറ്റ് (Unit)'],
+    correctIdx: 2,
     note: 'ഓരോ മഹല്ലിലെയും ശാഖ / യൂണിറ്റ് ആണ് സംഘടനയുടെ ശക്തമായ അടിത്തറ.',
+  },
+  {
+    q: 'മുഹമ്മദ് നബി ﷺ പഠിപ്പിച്ച അനാവശ്യ തർക്കങ്ങൾ ഒഴിവാക്കുന്ന സൈബർ മര്യാദ ഏതാണ്?',
+    options: ['തർക്കുൽ മാലായഅ്നി (تَرْكُ مَا لَا يَعْنِيهِ)', 'പ്രകോപന മറുപടി', 'വ്യാജ പ്രചാരണം'],
+    correctIdx: 0,
+    note: 'വേണ്ടാത്ത തർക്കങ്ങൾ ഒഴിവാക്കി സമാധാനപരമായി നല്ല അറിവ് പങ്കുവെക്കുകയാണ് സൈബർ മര്യാദ.',
+  },
+  {
+    q: 'രാത്രിയിൽ ആരും കാണാതെ യാത്രക്കാർക്ക് വെള്ളം എത്തിച്ച ഉമർ رَضِيَ اللّٰهُ عَنْهُ വിന്റെ മാതൃക ഏത് ഗുണമാണ് പഠിപ്പിക്കുന്നത്?',
+    options: ['പ്രശസ്തി മോഹം', 'ഇഖ്‌ലാസ് (നിഷ്കളങ്ക സേവനം)', 'അഹങ്കാരം'],
+    correctIdx: 1,
+    note: 'അല്ലാഹുവിന്റെ പ്രീതി മാത്രം ഉദ്ദേശിച്ച് നിഷ്കളങ്കതയോടെ സേവനം ചെയ്യലാണ് ഇഖ്‌ലാസ്.',
+  },
+  {
+    q: 'പാണക്കാട് സയ്യിദ് ഹൈദരലി ശിഹാബ് തങ്ങൾ نَوَّرَ اللّٰهُ مَرْقَدَهُ തുടക്കമിട്ട പ്രതിമാസ ആത്മീയ പ്രാർത്ഥനാ സദസ്സ് ഏതാണ്?',
+    options: ['സത്യധാര', 'സർഗലയ', 'മജ്‌ലിസുന്നൂർ'],
+    correctIdx: 2,
+    note: 'ബദ്‌രീങ്ങളുടെ നാമത്തിലുള്ള മജ്‌ലിസുന്നൂർ ലോകമെമ്പാടുമുള്ള വിശ്വാസികളുടെ ആത്മീയ സംഗമമാണ്.',
+  },
+  {
+    q: 'SKSSF-ന്റെ ഔദ്യോഗിക ത്രിവർണ്ണ പതാകയിലെ നിറങ്ങളുടെ ക്രമം ഏതാണ്?',
+    options: ['നീല, വെള്ള, പച്ച', 'ചുവപ്പ്, മഞ്ഞ, കറുപ്പ്', 'പച്ച, ചുവപ്പ്, വെള്ള'],
+    correctIdx: 0,
+    note: 'നീല (വിജ്ഞാനം), വെള്ള (വിനയം), പച്ച (സേവനം) എന്ന ക്രമത്തിലാണ് SKSSF പതാക.',
   },
 ];
 
@@ -302,7 +367,7 @@ export const GameOverResetModal: React.FC<{
 
   useEffect(() => {
     if (isOpen) {
-      setSeedOffset((prev) => (prev + 2) % HEART_RECOVERY_POOL.length);
+      setSeedOffset((prev) => (prev + 3) % HEART_RECOVERY_POOL.length);
       setQuestionIdx(0);
       setSolvedCount(0);
       setFeedback(null);

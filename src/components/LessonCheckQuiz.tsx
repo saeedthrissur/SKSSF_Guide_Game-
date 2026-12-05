@@ -3,24 +3,26 @@ import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowRight,
   ArrowUp,
-  BarChart2,
   BookOpen,
   CheckCircle2,
   ChevronUp,
   Clock,
   Flame,
+  Heart,
   HelpCircle,
   Info,
   Lock,
   Megaphone,
   Play,
   RefreshCw,
+  RotateCcw,
   Scissors,
   Sparkles,
   XCircle,
   Zap,
 } from 'lucide-react';
 import { LESSON_QUIZZES } from '../data/lessonQuizzes';
+import { buildFiveQuestionLessonQuiz, RichQuizQuestion } from '../data/visualQuizPack';
 import { loadDailyAndProfileState, QuizAnswerRecord } from '../utils/gameStorage';
 import { HeaderHeartsBar, useGameLives } from '../utils/gameLivesContext';
 import { useLessonFlow } from '../utils/lessonFlowContext';
@@ -31,6 +33,11 @@ import { computePlayerRank } from '../utils/rankSystem';
 import { sound } from '../utils/sound';
 import { narrator } from '../utils/narrator';
 import { CrownStarSvg, DiamondGemSvg, GoldCoinSvg, SilverCoinSvg } from './CurrencyIcons';
+import {
+  InteractiveTimelinePicker,
+  ProtectedEmblemCanvas,
+  SpeedRewardTimerBar,
+} from './VisualQuizWidgets';
 
 /**
  * Smart scroll: if the current page has an unconfirmed Lesson Drawer, guide the user
@@ -84,21 +91,6 @@ function createShuffledOrder(length: number): number[] {
   return arr;
 }
 
-/**
- * Deterministic plausible 4th distractor pool so every 3-option lesson quiz
- * upgrades cleanly to a tight 4-option A/B/C/D Knowledge Quiz format without altering saved 0..2 indices.
- */
-const TIGHT_FOURTH_DISTRACTORS: string[] = [
-  'ഇത് ജില്ലാ കമ്മിറ്റിയുടെ വാർഷിക യോഗത്തിൽ മാത്രം തീരുമാനിക്കുന്ന വിഷയമാണ്',
-  'ഇതിന് ഔദ്യോഗിക സംഘടനാ മാർഗ്ഗരേഖയോ രേഖാമൂലമുള്ള നടപടിക്രമമോ ആവശ്യമില്ല',
-  'പ്രാദേശിക ക്ലബ്ബ് തലത്തിൽ മാത്രം ഒതുങ്ങുന്ന താൽക്കാലിക സംവിധാനമാണിത്',
-  'യൂണിറ്റ് സെക്രട്ടറിയുടെ മാത്രം അനുമതിയോടെ പൂർത്തിയാക്കാവുന്ന കാര്യമാണിത്',
-  'സോഷ്യൽ മീഡിയ പോസ്റ്റിലൂടെ മാത്രം പ്രഖ്യാപിക്കുന്ന അനൗപചാരിക രീതിയാണിത്',
-  'ഈ വിഷയം സംസ്ഥാന സമ്മേളന കാലയളവിൽ മാത്രം ബാധകമാകുന്നതാണ്',
-  'സാധാരണ അംഗത്വം എടുക്കാതെ തന്നെ ആർക്കും സ്വമേധയാ നടപ്പാക്കാവുന്നതാണ്',
-  'മുകളിലെ വിവരങ്ങളിൽ നിന്ന് വ്യത്യസ്തമായ അനൗദ്യോഗിക കീഴ്വഴക്കമാണിത്',
-];
-
 /** Curated alternate questions for the "Flip the Question" lifeline */
 const FLIP_QUESTION_BANK: {
   question: string;
@@ -131,7 +123,7 @@ const FLIP_QUESTION_BANK: {
   },
   {
     question: 'ദുരന്തനിവാരണത്തിനും സന്നദ്ധ സേവനത്തിനുമായി SKSSF രൂപീകരിച്ച യൂണിഫോം വളണ്ടിയർ വിംഗ്?',
-    options: ['വിഖായ (Viqaya)', 'ട്രെൻഡ് (TREND)', 'സർഗ്ഗലയം', 'ത്വലബ'],
+    options: ['വിഖായ (Viqaya)', 'ട്രെൻഡ് (TREND)', 'സർഗലയ', 'ത്വലബ'],
     correctIdx: 0,
     explanation: 'വിഖായ (Viqaya) ആണ് SKSSF-ന്റെ ദുരന്തനിവാരണവും സന്നദ്ധ സേവനവും നിർവ്വഹിക്കുന്ന വിംഗ്.',
   },
@@ -143,7 +135,7 @@ const FLIP_QUESTION_BANK: {
   },
   {
     question: 'പാവപ്പെട്ട രോഗികൾക്ക് ചികിത്സാ സഹായം എത്തിക്കുന്ന SKSSF-ന്റെ കാരുണ്യ പദ്ധതി?',
-    options: ['സഹചാരി റിലീഫ് സെൽ', 'ഓർഗാനെറ്റ്', 'സത്യധാര', 'കാംപസ് വിംഗ്'],
+    options: ['സഹചാരി റിലീഫ് സെൽ', 'ഓർഗനെറ്റ്', 'സത്യധാര', 'കാംപസ് വിംഗ്'],
     correctIdx: 0,
     explanation: 'സഹചാരി റിലീഫ് സെൽ വഴിയാണ് ആയിരക്കണക്കിന് രോഗികൾക്ക് ചികിത്സാ സഹായം ലഭിക്കുന്നത്.',
   },
@@ -169,8 +161,8 @@ const MASTERY_BONUS_CHALLENGES: {
     fact: '1951 സെപ്റ്റംബർ 17-ന് സ്ഥാപിതമായ SKIMVB ലോകത്തെ ഏറ്റവും വലിയ മദ്റസാ വിദ്യാഭ്യാസ ശൃംഖലയാണ്.',
   },
   {
-    question: 'SKSSF-ന്റെ ഔദ്യോഗിക മുഖപത്രമായ മാസികയുടെ പേര് എന്താണ്?',
-    options: ['സത്യധാര', 'സുപ്രഭാതം', 'സുന്നി അഫ്കാർ', 'കുരുന്നുകൾ'],
+    question: 'SKSSF-ന്റെ ഔദ്യോഗിക മുഖപത്രമായ ദ്വൈവാരികയുടെ പേര് എന്താണ്?',
+    options: ['സത്യധാര', 'സുപ്രഭാതം', 'അൽ-മുഅല്ലിം', 'കുരുന്നുകൾ'],
     correctIdx: 0,
     fact: 'സത്യധാരയാണ് SKSSF-ന്റെ ആദർശവും സാംസ്കാരിക നിലപാടുകളും പങ്കുവെക്കുന്ന ഔദ്യോഗിക മുഖപത്രം.',
   },
@@ -182,7 +174,7 @@ const MASTERY_BONUS_CHALLENGES: {
   },
   {
     question: 'ലഹരിവിരുദ്ധ ബോധവൽക്കരണവും ധാർമ്മിക ക്യാമ്പുകളും നടത്തുന്ന SKSSF പ്രബോധന വിംഗ്?',
-    options: ['ഇബാദ് (IBAD)', 'ഓർഗാനെറ്റ്', 'സർഗ്ഗലയം', 'ഹയർ എജ്യുക്കേഷൻ'],
+    options: ['ഇബാദ് (IBAD)', 'ഓർഗനെറ്റ്', 'സർഗലയ', 'മനീഷ'],
     correctIdx: 0,
     fact: 'ഇബാദ് (IBAD) വിംഗ് യുവതലമുറയ്ക്ക് ആത്മീയ പ്രബോധനവും ധാർമ്മിക മൂല്യബോധവും പകരുന്നു.',
   },
@@ -223,6 +215,13 @@ function writeQuizComboStreak(val: number): void {
   }
 }
 
+interface QuestionFeedbackState {
+  selectedIdx: number;
+  isCorrect: boolean;
+  elapsedSec: number;
+  speedBonusSilver: number;
+}
+
 interface LessonCheckQuizProps {
   lessonId: string;
   savedAnswer?: QuizAnswerRecord;
@@ -241,7 +240,7 @@ export const LessonCheckQuiz: React.FC<LessonCheckQuizProps> = ({
   nextLessonLabel = 'അടുത്ത പാഠം',
 }) => {
   const baseQuiz = LESSON_QUIZZES[lessonId];
-  const { lives, maxLives } = useGameLives();
+  const { lives, maxLives, loseHeart, openHeartRecovery } = useGameLives();
   const { lessonViewStep, isLessonConfirmed, hasLessonDrawerOnPage } = useLessonFlow();
   const {
     state: ecoState,
@@ -255,21 +254,35 @@ export const LessonCheckQuiz: React.FC<LessonCheckQuizProps> = ({
   const [showInfo, setShowInfo] = useState(false);
   const resultRef = useRef<HTMLDivElement | null>(null);
 
-  // Quiz Lifelines & Timer State
+  // Build full 5-question pack for this lesson (MCQ + Emblem/Flag + Timeline + Story + Reinforcement)
+  const fiveQuestions = useMemo(() => buildFiveQuestionLessonQuiz(lessonId), [lessonId]);
+
+  // Multi-question progression state (0..4)
+  const [qIdx, setQIdx] = useState(0);
+  const [questionResults, setQuestionResults] = useState<boolean[]>([]);
+  const [currentFeedback, setCurrentFeedback] = useState<QuestionFeedbackState | null>(null);
+  const [primarySelectedIdx, setPrimarySelectedIdx] = useState<number>(0);
+  const [sessionTotalSec, setSessionTotalSec] = useState(0);
+  const [sessionSpeedSilver, setSessionSpeedSilver] = useState(0);
+  const [sessionFailedSummary, setSessionFailedSummary] = useState<{
+    correct: number;
+    total: number;
+    totalSec: number;
+  } | null>(null);
+
+  // Up-counting Speed-Reward Timer (0s -> 1s -> 2s...) & Lifelines
   const [elapsedSec, setElapsedSec] = useState(0);
   const [timerPaused, setTimerPaused] = useState(false);
   const [timeBoostBonusSec, setTimeBoostBonusSec] = useState(0);
   const [eliminatedIndices, setEliminatedIndices] = useState<number[]>([]);
   const [phoneFriendOpen, setPhoneFriendOpen] = useState(false);
-  const [pollResult, setPollResult] = useState<Record<number, number> | null>(null);
   const [flippedQuestion, setFlippedQuestion] = useState<(typeof FLIP_QUESTION_BANK)[number] | null>(
     null
   );
   const [lifelineNotice, setLifelineNotice] = useState<string | null>(null);
 
-  // Speed Mastery Mode Replay state (for already-completed lessons)
+  // Speed Mastery Mode Replay state (replays all 5 questions for already-completed lessons)
   const [speedReplayActive, setSpeedReplayActive] = useState(false);
-  const [speedReplayStartTs, setSpeedReplayStartTs] = useState(0);
   const [speedReplayMsg, setSpeedReplayMsg] = useState<string | null>(null);
 
   // Free One-Shot Mastery Bonus Question state
@@ -279,52 +292,44 @@ export const LessonCheckQuiz: React.FC<LessonCheckQuizProps> = ({
   const [coinRewardBanner, setCoinRewardBanner] = useState<string | null>(null);
   const [comboStreak, setComboStreak] = useState<number>(() => readQuizComboStreak());
 
-  // Build 4-option Knowledge Quiz cleanly (preserving original correctIdx 0..2)
-  const activeQuiz = useMemo(() => {
-    if (flippedQuestion) {
+  const activeQuestion: RichQuizQuestion | null = useMemo(() => {
+    const item = fiveQuestions[qIdx];
+    if (!item) return null;
+    if (flippedQuestion && item.kind !== 'timeline_order') {
       return {
+        ...item,
         question: flippedQuestion.question,
-        options: flippedQuestion.options as string[],
-        correctIdx: flippedQuestion.correctIdx as number,
+        options: flippedQuestion.options,
+        correctIdx: flippedQuestion.correctIdx,
         explanation: flippedQuestion.explanation,
       };
     }
-    if (!baseQuiz) return null;
-    const opts = [...baseQuiz.options];
-    if (opts.length === 3) {
-      const seed = hashLessonSeed(lessonId);
-      let distractor = TIGHT_FOURTH_DISTRACTORS[seed % TIGHT_FOURTH_DISTRACTORS.length];
-      if (opts.includes(distractor)) {
-        distractor = TIGHT_FOURTH_DISTRACTORS[(seed + 3) % TIGHT_FOURTH_DISTRACTORS.length];
-      }
-      opts.push(distractor);
-    }
-    return {
-      question: baseQuiz.question,
-      options: opts,
-      correctIdx: baseQuiz.correctIdx,
-      explanation: baseQuiz.explanation,
-    };
-  }, [baseQuiz, flippedQuestion, lessonId]);
+    return item;
+  }, [fiveQuestions, qIdx, flippedQuestion]);
 
   const bonusChallenge = useMemo(() => {
     const seed = hashLessonSeed(`${lessonId}_bonus`);
     return MASTERY_BONUS_CHALLENGES[seed % MASTERY_BONUS_CHALLENGES.length];
   }, [lessonId]);
 
-  const [optionOrder, setOptionOrder] = useState<number[]>(() =>
-    createShuffledOrder(activeQuiz?.options.length ?? 4)
-  );
+  const [optionOrder, setOptionOrder] = useState<number[]>(() => createShuffledOrder(4));
 
+  // Full reset when switching lesson
   useEffect(() => {
     setIsOpen(true);
     setShowInfo(false);
+    setQIdx(0);
+    setQuestionResults([]);
+    setCurrentFeedback(null);
+    setPrimarySelectedIdx(0);
+    setSessionTotalSec(0);
+    setSessionSpeedSilver(0);
+    setSessionFailedSummary(null);
     setElapsedSec(0);
     setTimerPaused(false);
     setTimeBoostBonusSec(0);
     setEliminatedIndices([]);
     setPhoneFriendOpen(false);
-    setPollResult(null);
     setFlippedQuestion(null);
     setLifelineNotice(null);
     setSpeedReplayActive(false);
@@ -336,11 +341,15 @@ export const LessonCheckQuiz: React.FC<LessonCheckQuizProps> = ({
     setOptionOrder(createShuffledOrder(4));
   }, [lessonId]);
 
+  // Reset per-question timer & lifelines when advancing qIdx or flipping question
   useEffect(() => {
-    if (activeQuiz) {
-      setOptionOrder(createShuffledOrder(activeQuiz.options.length));
-    }
-  }, [flippedQuestion, activeQuiz?.options.length]);
+    setOptionOrder(createShuffledOrder(activeQuestion?.options.length ?? 4));
+    setEliminatedIndices([]);
+    setLifelineNotice(null);
+    setTimerPaused(false);
+    setTimeBoostBonusSec(0);
+    setElapsedSec(0);
+  }, [qIdx, flippedQuestion, activeQuestion?.id]);
 
   useEffect(() => {
     const onAutoOpenQuiz = () => {
@@ -350,26 +359,34 @@ export const LessonCheckQuiz: React.FC<LessonCheckQuizProps> = ({
     return () => window.removeEventListener('skssf:open-quiz', onAutoOpenQuiz);
   }, []);
 
-  const isAnswered = Boolean(savedAnswer) && !speedReplayActive;
+  const isCompletedSaved = Boolean(savedAnswer) && !speedReplayActive;
   const isPassed = Boolean(savedAnswer?.isCorrect) && !speedReplayActive;
-  const isWrongAnswered = isAnswered && !isPassed;
-  const lessonUnlocked = isAnswered || !hasLessonDrawerOnPage || isLessonConfirmed(lessonId);
+  const isWrongSaved = isCompletedSaved && !isPassed;
+  const lessonUnlocked = isCompletedSaved || !hasLessonDrawerOnPage || isLessonConfirmed(lessonId);
+  const canTickTimer =
+    lessonViewStep === 'study' &&
+    lessonUnlocked &&
+    !isCompletedSaved &&
+    !currentFeedback &&
+    !sessionFailedSummary &&
+    !timerPaused &&
+    isOpen &&
+    lives > 0;
 
-  // Live timer while quiz is active & unlocked
+  // Up-counting Speed-Reward Timer (0s -> 1s -> 2s...)
   useEffect(() => {
-    if (lessonViewStep !== 'study' || !lessonUnlocked || isAnswered || timerPaused || !isOpen) {
-      return;
-    }
+    if (!canTickTimer) return;
     const id = window.setInterval(() => {
       setElapsedSec((s) => s + 1);
     }, 1000);
     return () => window.clearInterval(id);
-  }, [lessonViewStep, lessonUnlocked, isAnswered, timerPaused, isOpen]);
+  }, [canTickTimer]);
 
   // Show Quiz strictly on Screen 2 ('study': Lesson + Quiz)
-  if (!activeQuiz || lessonViewStep !== 'study') return null;
+  if (!baseQuiz || !activeQuestion || lessonViewStep !== 'study') return null;
 
-  const correctOptionText = activeQuiz.options[activeQuiz.correctIdx] ?? '';
+  const totalQuestions = fiveQuestions.length; // Always 5
+  const correctOptionText = activeQuestion.options[activeQuestion.correctIdx] ?? '';
   const finalNextLabel = nextLessonLabel.includes('സാക്ഷ്യപത്രം')
     ? nextLessonLabel
     : 'അടുത്ത പാഠത്തിലേക്ക്';
@@ -377,7 +394,7 @@ export const LessonCheckQuiz: React.FC<LessonCheckQuizProps> = ({
 
   // ---- QUIZ LIFELINE HANDLERS (Strict 10:1 Dual-Currency Parity) ----
   const handleLifeline5050 = (currency?: 'silver' | 'gold') => {
-    if (eliminatedIndices.length > 0 || isAnswered) return;
+    if (eliminatedIndices.length > 0 || currentFeedback || activeQuestion.kind === 'timeline_order') return;
     sound.unlockAudio();
     const hadFree = !currency && consumeQuizHint('5050');
     if (!hadFree) {
@@ -387,7 +404,7 @@ export const LessonCheckQuiz: React.FC<LessonCheckQuizProps> = ({
         action: payWith === 'silver' ? 'lifeline_5050_silver' : 'lifeline_5050_gold',
         deltaSilver: payWith === 'silver' ? -ANTI_INFLATION_CAPS.LIFELINE_STD_SILVER : 0,
         deltaGold: payWith === 'gold' ? -ANTI_INFLATION_CAPS.LIFELINE_STD_GOLD : 0,
-        meta: lessonId,
+        meta: `${lessonId}_q${qIdx + 1}`,
       });
       if (!paid.ok) {
         sound.playError();
@@ -397,15 +414,14 @@ export const LessonCheckQuiz: React.FC<LessonCheckQuizProps> = ({
         return;
       }
     }
-    const wrongIndices = optionOrder.filter((idx) => idx !== activeQuiz.correctIdx);
-    const toRemove = wrongIndices.slice(0, 2);
-    setEliminatedIndices(toRemove);
+    const wrongIndices = optionOrder.filter((idx) => idx !== activeQuestion.correctIdx);
+    setEliminatedIndices(wrongIndices.slice(0, 2));
     sound.playPop();
-    setLifelineNotice('✂️ 50:50 സജീവം! രണ്ട് തെറ്റായ ഓപ്ഷനുകൾ നീക്കം ചെയ്തു.');
+    setLifelineNotice('50:50 സജീവം! രണ്ട് തെറ്റായ ഓപ്ഷനുകൾ നീക്കം ചെയ്തു.');
   };
 
   const handleLifelineTimeFreeze = (currency?: 'silver' | 'gold') => {
-    if ((timerPaused && timeBoostBonusSec > 0) || isAnswered) return;
+    if ((timerPaused && timeBoostBonusSec > 0) || currentFeedback) return;
     sound.unlockAudio();
     const hadFree = !currency && consumeQuizHint('time');
     if (!hadFree) {
@@ -415,12 +431,12 @@ export const LessonCheckQuiz: React.FC<LessonCheckQuizProps> = ({
         action: payWith === 'silver' ? 'lifeline_time_freeze_silver' : 'lifeline_time_freeze_gold',
         deltaSilver: payWith === 'silver' ? -ANTI_INFLATION_CAPS.LIFELINE_STD_SILVER : 0,
         deltaGold: payWith === 'gold' ? -ANTI_INFLATION_CAPS.LIFELINE_STD_GOLD : 0,
-        meta: lessonId,
+        meta: `${lessonId}_q${qIdx + 1}`,
       });
       if (!paid.ok) {
         sound.playError();
         setLifelineNotice(
-          `ടൈം ഫ്രീസ് ഉപയോഗിക്കാൻ ${ANTI_INFLATION_CAPS.LIFELINE_STD_SILVER} വെള്ളി അല്ലെങ്കിൽ ${ANTI_INFLATION_CAPS.LIFELINE_STD_GOLD} സ്വർണ്ണം (അല്ലെങ്കിൽ സൗജന്യ പാസ്) വേണം.`
+          `ടൈം ഫ്രീസ് ഉപയോഗിക്കാൻ ${ANTI_INFLATION_CAPS.LIFELINE_STD_SILVER} വെള്ളി അല്ലെങ്കിൽ ${ANTI_INFLATION_CAPS.LIFELINE_STD_GOLD} സ്വർണ്ണം വേണം.`
         );
         return;
       }
@@ -428,17 +444,17 @@ export const LessonCheckQuiz: React.FC<LessonCheckQuizProps> = ({
     setTimerPaused(true);
     setTimeBoostBonusSec(15);
     sound.playPop();
-    setLifelineNotice('❄️ ടൈം ഫ്രീസ് സജീവം! ടൈമർ നിർത്തി +15 സെക്കൻഡ് ബോണസ് ചേർത്തു.');
+    setLifelineNotice('ടൈം ഫ്രീസ് സജീവം! ടൈമർ നിർത്തി +15 സെക്കൻഡ് സ്പീഡ് ബോണസ് സംരക്ഷിച്ചു.');
   };
 
   const handleLifelineAskCommunityWall = (currency: 'gold' | 'diamond') => {
-    if (phoneFriendOpen || isAnswered) return;
+    if (phoneFriendOpen || currentFeedback) return;
     sound.unlockAudio();
     const paid = transactCurrency({
       action: currency === 'gold' ? 'lifeline_wall_ask_gold' : 'lifeline_wall_ask_diamond',
       deltaGold: currency === 'gold' ? -ANTI_INFLATION_CAPS.LIFELINE_PREM_GOLD : 0,
       deltaDiamond: currency === 'diamond' ? -ANTI_INFLATION_CAPS.LIFELINE_PREM_DIAMOND : 0,
-      meta: lessonId,
+      meta: `${lessonId}_q${qIdx + 1}`,
     });
     if (!paid.ok) {
       sound.playError();
@@ -463,24 +479,24 @@ export const LessonCheckQuiz: React.FC<LessonCheckQuizProps> = ({
       avatarId,
       rankTier: rankSnap.current.tier,
       rankTitleMl: rankSnap.current.titleMl,
-      lessonTitle: `പാഠം ${lessonId}`,
-      questionText: activeQuiz.question,
-      options: activeQuiz.options.slice(0, 4),
+      lessonTitle: `പാഠം ${lessonId} (ചോദ്യം ${qIdx + 1}/5)`,
+      questionText: activeQuestion.question,
+      options: activeQuestion.options.slice(0, 4),
     });
     setTimerPaused(true);
     setPhoneFriendOpen(true);
     sound.playUnlock();
-    setLifelineNotice('ഈ ചോദ്യവും 4 ഓപ്ഷനുകളും ഹോം കമ്മ്യൂണിറ്റി വാളിൽ പങ്കുവെച്ചു! ടൈമർ താൽക്കാലികമായി നിർത്തി.');
+    setLifelineNotice('ഈ ചോദ്യവും 4 ഓപ്ഷനുകളും കമ്മ്യൂണിറ്റി വാളിൽ പങ്കുവെച്ചു! ടൈമർ താൽക്കാലികമായി നിർത്തി.');
   };
 
   const handleLifelineFlipQuestion = (currency: 'gold' | 'diamond') => {
-    if (flippedQuestion || isAnswered) return;
+    if (flippedQuestion || currentFeedback || activeQuestion.kind === 'timeline_order') return;
     sound.unlockAudio();
     const paid = transactCurrency({
       action: currency === 'gold' ? 'lifeline_flip_question_gold' : 'lifeline_flip_question_diamond',
       deltaGold: currency === 'gold' ? -ANTI_INFLATION_CAPS.LIFELINE_PREM_GOLD : 0,
       deltaDiamond: currency === 'diamond' ? -ANTI_INFLATION_CAPS.LIFELINE_PREM_DIAMOND : 0,
-      meta: lessonId,
+      meta: `${lessonId}_q${qIdx + 1}`,
     });
     if (!paid.ok) {
       sound.playError();
@@ -489,97 +505,148 @@ export const LessonCheckQuiz: React.FC<LessonCheckQuizProps> = ({
       );
       return;
     }
-    const pick = FLIP_QUESTION_BANK[hashLessonSeed(`${lessonId}_flip`) % FLIP_QUESTION_BANK.length];
+    const pick = FLIP_QUESTION_BANK[hashLessonSeed(`${lessonId}_${qIdx}_flip`) % FLIP_QUESTION_BANK.length];
     setFlippedQuestion(pick);
-    setEliminatedIndices([]);
-    setPollResult(null);
-    setElapsedSec(0);
     sound.playUnlock();
-    setLifelineNotice('🔄 ചോദ്യം മാറ്റി! പുതിയ വിജ്ഞാന ചോദ്യത്തിന് ഉത്തരം നൽകൂ.');
+    setLifelineNotice('ചോദ്യം മാറ്റി! പുതിയ വിജ്ഞാന ചോദ്യത്തിന് ഉത്തരം നൽകൂ.');
   };
 
-  const handleChoose = (origIdx: number) => {
-    if (!lessonUnlocked || isAnswered || lives <= 0) return;
-    if (eliminatedIndices.includes(origIdx)) return;
+  const handleRecordQuestionAnswer = (selectedIdx: number, isCorrect: boolean) => {
+    if (!lessonUnlocked || currentFeedback || lives <= 0) return;
     sound.unlockAudio();
-    const isCorrect = origIdx === activeQuiz.correctIdx;
 
-    // Speed Mastery Mode Replay branch (does not penalize lives or alter original saved answer)
-    if (speedReplayActive) {
-      const sec = Math.max(1, Math.round((Date.now() - speedReplayStartTs) / 1000));
-      setSpeedReplayActive(false);
-      if (isCorrect) {
-        const stars: 1 | 2 | 3 = sec <= 15 ? 3 : sec <= 25 ? 2 : 1;
-        const mastery = recordLessonMastery(lessonId, stars, true);
-        sound.playSuccess(2);
-        setSpeedReplayMsg(
-          mastery.silverEarned > 0
-            ? `⚡ സ്പീഡ് മാസ്റ്ററി വിജയം (${sec}s · ${stars}★)! +${mastery.silverEarned} വെള്ളി നാണയം ലഭിച്ചു.`
-            : `⚡ സ്പീഡ് മാസ്റ്ററി വിജയം (${sec}s · ${stars}★)! ഇന്നത്തെ റിപ്ലേ നാണയ പരിധി പൂർത്തിയായി.`
-        );
-      } else {
-        sound.playError();
-        setSpeedReplayMsg(`സാരമില്ല! ശരിയായ ഉത്തരം: ${correctOptionText}. വീണ്ടും സ്പീഡ് മാസ്റ്ററി പരീക്ഷിക്കാം.`);
-      }
-      return;
+    const effectiveSec = Math.max(1, elapsedSec - timeBoostBonusSec);
+    if (qIdx === 0) {
+      setPrimarySelectedIdx(selectedIdx);
     }
 
+    let speedBonusSilver = 0;
     if (isCorrect) {
-      const effectiveSec = Math.max(1, elapsedSec - timeBoostBonusSec);
-      const earnedStars: 1 | 2 | 3 = effectiveSec <= 18 ? 3 : effectiveSec <= 30 ? 2 : 1;
-      const mastery = recordLessonMastery(lessonId, earnedStars, false);
-
-      // Combo Streak Multiplier (2x / 3x flame) + Speed Bonus
+      speedBonusSilver = effectiveSec <= 12 ? 10 : effectiveSec <= 20 ? 5 : 0;
       const nextCombo = comboStreak + 1;
       setComboStreak(nextCombo);
       writeQuizComboStreak(nextCombo);
-      const comboMult: 1 | 2 | 3 = nextCombo >= 3 ? 3 : nextCombo === 2 ? 2 : 1;
-      const comboBonusSilver = comboMult === 3 ? 10 : comboMult === 2 ? 5 : 0;
-      const speedBonusSilver = effectiveSec <= 12 ? 10 : effectiveSec <= 20 ? 5 : 0;
-      const totalBonusSilver = comboBonusSilver + speedBonusSilver;
-      if (totalBonusSilver > 0) {
+      if (speedBonusSilver > 0) {
         transactCurrency({
-          action: `quiz_combo_speed_${lessonId}`,
-          deltaSilver: totalBonusSilver,
-          meta: `combo:${nextCombo},sec:${effectiveSec}`,
+          action: `quiz_speed_q${qIdx + 1}_${lessonId}`,
+          deltaSilver: speedBonusSilver,
+          meta: `sec:${effectiveSec}`,
         });
       }
-
-      sound.playSuccess(comboMult >= 2 ? 2 : 1);
-      onAnswered(lessonId, origIdx, true);
-      const totalSilver = mastery.silverEarned + totalBonusSilver;
-      const parts: string[] = [];
-      if (totalSilver > 0) parts.push(`+${totalSilver} വെള്ളി`);
-      parts.push(`${earnedStars}★`);
-      if (comboMult >= 2) parts.push(`🔥 ${comboMult}x കോംബോ!`);
-      if (speedBonusSilver > 0) {
-        parts.push(effectiveSec <= 12 ? '⚡ സൂപ്പർ സ്പീഡ് (+10)' : '⚡ സ്പീഡ് ബോണസ് (+5)');
-      }
-      setCoinRewardBanner(parts.join(' · '));
-      narrator.speak(`ശരിയാണ്! ${activeQuiz.explanation}`);
+      setSessionSpeedSilver((prev) => prev + speedBonusSilver);
+      sound.playSuccess(nextCombo >= 3 ? 2 : 1);
+      narrator.speak(`ശരിയാണ്! ${activeQuestion.explanation}`);
     } else {
       setComboStreak(0);
       writeQuizComboStreak(0);
       sound.playError();
       setShakeTick((k) => k + 1);
-      onAnswered(lessonId, origIdx, false);
-      const nextLives = Math.max(0, lives - 1);
-      if (nextLives > 0) {
-        narrator.speak(
-          `സാരമില്ല! ശരിയായ ഉത്തരം ഇതാണ്: ${correctOptionText}. ${activeQuiz.explanation}`
-        );
-      } else {
-        narrator.speak(
-          `സാരമില്ല! ശരിയായ ഉത്തരം: ${correctOptionText}. ചെറിയൊരു ആവർത്തനത്തിലൂടെ ഹൃദയം തിരിച്ചുപിടിച്ച് നമുക്ക് മുന്നേറാം!`
-        );
+      if (!speedReplayActive) {
+        // Deduct 1 global heart immediately with center-to-header crack animation;
+        // at 0 hearts, Heart Recovery (2 revision questions) launches automatically!
+        loseHeart();
       }
+      narrator.speak(`സാരമില്ല! ശരിയായ ഉത്തരം: ${correctOptionText}. ${activeQuestion.explanation}`);
     }
 
-    window.requestAnimationFrame(() => {
-      window.requestAnimationFrame(() => {
-        resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      });
+    setSessionTotalSec((prev) => prev + elapsedSec);
+    setQuestionResults((prev) => [...prev, isCorrect]);
+    setCurrentFeedback({
+      selectedIdx,
+      isCorrect,
+      elapsedSec,
+      speedBonusSilver,
     });
+
+    window.requestAnimationFrame(() => {
+      resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
+  };
+
+  const handleAdvanceNextQuestion = () => {
+    if (!currentFeedback) return;
+    sound.playClick();
+
+    if (qIdx + 1 < totalQuestions) {
+      setCurrentFeedback(null);
+      setFlippedQuestion(null);
+      setQIdx((idx) => idx + 1);
+      return;
+    }
+
+    // All 5 questions completed! Evaluate summary
+    const correctCount = questionResults.filter(Boolean).length;
+    const avgSec = Math.max(1, Math.round(sessionTotalSec / totalQuestions));
+    const earnedStars: 1 | 2 | 3 =
+      correctCount >= 5 && avgSec <= 15
+        ? 3
+        : correctCount >= 4 && avgSec <= 24
+        ? 2
+        : 1;
+
+    // Speed Mastery Replay mode (does not alter original saved answer)
+    if (speedReplayActive) {
+      setSpeedReplayActive(false);
+      setCurrentFeedback(null);
+      setQIdx(0);
+      setQuestionResults([]);
+      if (correctCount >= 4) {
+        const mastery = recordLessonMastery(lessonId, earnedStars, true);
+        sound.playSuccess(2);
+        setSpeedReplayMsg(
+          mastery.silverEarned > 0
+            ? `സ്പീഡ് മാസ്റ്ററി വിജയം (${correctCount}/5 · ${sessionTotalSec}s · ${earnedStars}★)! +${mastery.silverEarned + sessionSpeedSilver} വെള്ളി ലഭിച്ചു.`
+            : `സ്പീഡ് മാസ്റ്ററി വിജയം (${correctCount}/5 · ${sessionTotalSec}s · ${earnedStars}★)! സ്പീഡ് ബോണസ്: +${sessionSpeedSilver} വെള്ളി.`
+        );
+      } else {
+        setSpeedReplayMsg(
+          `5 ചോദ്യങ്ങളിൽ ${correctCount}/5 ശരി (${sessionTotalSec}s). 4/5 നേടിയാൽ സ്പീഡ് മാസ്റ്ററി നാണയം സ്വന്തമാക്കാം!`
+        );
+      }
+      return;
+    }
+
+    // Fresh lesson completion: pass at >= 3/5
+    if (correctCount >= 3) {
+      const mastery = recordLessonMastery(lessonId, earnedStars, false);
+      const comboBonusSilver = comboStreak >= 3 ? 10 : comboStreak === 2 ? 5 : 0;
+      if (comboBonusSilver > 0) {
+        transactCurrency({
+          action: `quiz_combo_finish_${lessonId}`,
+          deltaSilver: comboBonusSilver,
+          meta: `combo:${comboStreak},score:${correctCount}/5`,
+        });
+      }
+      sound.playUnlock();
+      onAnswered(lessonId, primarySelectedIdx, true);
+      const totalSilver = mastery.silverEarned + sessionSpeedSilver + comboBonusSilver;
+      const parts: string[] = [`${correctCount}/${totalQuestions} ശരി · ${sessionTotalSec}s`];
+      if (totalSilver > 0) parts.push(`+${totalSilver} വെള്ളി`);
+      parts.push(`${earnedStars}★`);
+      setCoinRewardBanner(parts.join(' · '));
+      setCurrentFeedback(null);
+    } else {
+      setCurrentFeedback(null);
+      setSessionFailedSummary({
+        correct: correctCount,
+        total: totalQuestions,
+        totalSec: sessionTotalSec,
+      });
+    }
+  };
+
+  const handleRestartFiveQuestionQuiz = (isReplay = false) => {
+    sound.playPop();
+    setQIdx(0);
+    setQuestionResults([]);
+    setCurrentFeedback(null);
+    setSessionTotalSec(0);
+    setSessionSpeedSilver(0);
+    setSessionFailedSummary(null);
+    setFlippedQuestion(null);
+    setSpeedReplayMsg(null);
+    setSpeedReplayActive(isReplay);
+    setElapsedSec(0);
   };
 
   const handleAnswerBonusChallenge = (optIdx: number) => {
@@ -596,18 +663,16 @@ export const LessonCheckQuiz: React.FC<LessonCheckQuizProps> = ({
       });
       setBonusResult({
         won: true,
-        text: `🎉 ഗംഭീരം! +30 സ്വർണ്ണ നാണയവും +1 വജ്രവും സ്വന്തമാക്കി! (${bonusChallenge.fact})`,
+        text: `ഗംഭീരം! +30 സ്വർണ്ണ നാണയവും +1 വജ്രവും സ്വന്തമാക്കി! (${bonusChallenge.fact})`,
       });
     } else {
       sound.playClick();
       setBonusResult({
         won: false,
-        text: `💛 നഷ്ടമൊന്നുമില്ല! ശരിയായ ഉത്തരം: “${bonusChallenge.options[bonusChallenge.correctIdx]}”. ${bonusChallenge.fact}`,
+        text: `നഷ്ടമൊന്നുമില്ല! ശരിയായ ഉത്തരം: “${bonusChallenge.options[bonusChallenge.correctIdx]}”. ${bonusChallenge.fact}`,
       });
     }
   };
-
-
 
   return (
     <motion.section
@@ -615,18 +680,18 @@ export const LessonCheckQuiz: React.FC<LessonCheckQuizProps> = ({
       data-lesson-quiz="true"
       initial={{ opacity: 0, y: 10 }}
       animate={
-        isWrongAnswered && shakeTick > 0
+        shakeTick > 0 && currentFeedback && !currentFeedback.isCorrect
           ? { opacity: 1, y: 0, x: [0, -8, 8, -6, 6, -3, 0] }
           : { opacity: 1, y: 0, x: 0 }
       }
-      transition={{ duration: isWrongAnswered && shakeTick > 0 ? 0.45 : 0.25 }}
+      transition={{ duration: 0.35 }}
       className={`rounded-2xl border-2 shadow-2xs overflow-hidden transition-colors scroll-mt-20 ${
         !lessonUnlocked
           ? 'bg-white border-amber-300'
           : isPassed
           ? 'bg-emerald-50 border-emerald-400'
-          : isWrongAnswered
-          ? 'bg-rose-50/95 border-rose-400'
+          : isWrongSaved
+          ? 'bg-amber-50/90 border-amber-400'
           : 'bg-white border-emerald-300'
       }`}
     >
@@ -641,36 +706,35 @@ export const LessonCheckQuiz: React.FC<LessonCheckQuizProps> = ({
             {lessonUnlocked ? <HelpCircle className="w-5 h-5" /> : <Lock className="w-5 h-5" />}
           </span>
           <div className="min-w-0 flex-1 space-y-0.5">
-            <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
-              <span className="font-extrabold text-emerald-700">വിജ്ഞാന ക്വിസ് (A/B/C/D)</span>
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold text-slate-600">
+              <span className="font-extrabold text-emerald-800">5-ചോദ്യ വിജ്ഞാന ക്വിസ്</span>
+              <span aria-hidden="true">·</span>
+              <span className="tabular-nums">
+                {isCompletedSaved
+                  ? 'പൂർത്തിയായി'
+                  : `ചോദ്യം ${Math.min(qIdx + 1, totalQuestions)}/${totalQuestions}`}
+              </span>
               {savedStars > 0 && (
-                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-amber-100 border border-amber-300">
-                  {[1, 2, 3].map((n) => (
-                    <CrownStarSvg key={n} filled={n <= savedStars} className="w-3 h-3" />
-                  ))}
-                </span>
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="inline-flex items-center gap-0.5">
+                    {[1, 2, 3].map((n) => (
+                      <CrownStarSvg key={n} filled={n <= savedStars} className="w-3 h-3" />
+                    ))}
+                  </span>
+                </>
               )}
               {isPassed ? (
                 <>
-                  <span aria-hidden="true" className="text-slate-300">·</span>
-                  <motion.span
-                    initial={{ scale: 0.85 }}
-                    animate={{ scale: 1 }}
-                    transition={{ type: 'spring', stiffness: 260 }}
-                    className="inline-flex items-center gap-1 text-emerald-700 font-extrabold tabular-nums"
-                  >
-                    <CheckCircle2 className="w-3.5 h-3.5" /> ശരിയുത്തരം (+15 XP)
-                  </motion.span>
-                </>
-              ) : isWrongAnswered ? (
-                <>
-                  <span aria-hidden="true" className="text-slate-300">·</span>
-                  <span className="text-rose-700 font-extrabold">പൂർത്തിയായി 💔</span>
+                  <span aria-hidden="true">·</span>
+                  <span className="inline-flex items-center gap-1 text-emerald-700 font-extrabold tabular-nums">
+                    <CheckCircle2 className="w-3.5 h-3.5" /> വിജയിച്ചു (+15 XP)
+                  </span>
                 </>
               ) : !lessonUnlocked ? (
                 <>
-                  <span aria-hidden="true" className="text-slate-300">·</span>
-                  <span className="text-amber-800 font-extrabold">🔒 ആദ്യം പാഠം വായിക്കാം</span>
+                  <span aria-hidden="true">·</span>
+                  <span className="text-amber-800 font-extrabold">ആദ്യം പാഠം വായിക്കാം</span>
                 </>
               ) : null}
             </div>
@@ -679,13 +743,13 @@ export const LessonCheckQuiz: React.FC<LessonCheckQuizProps> = ({
             </h3>
             {!lessonUnlocked && (
               <p className="text-xs font-bold text-amber-800 leading-snug">
-                പാഠം മനസ്സിലാക്കി കഴിഞ്ഞാൽ ക്വിസിലേക്ക് കടക്കാം
+                പാഠം മനസ്സിലാക്കി കഴിഞ്ഞാൽ 5-ചോദ്യ ക്വിസിലേക്ക് കടക്കാം
               </p>
             )}
           </div>
         </div>
 
-        {/* Row 2: Uniform Action Bar Below Title */}
+        {/* Row 2: Action Bar Below Title */}
         <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-emerald-200/70">
           <button
             type="button"
@@ -695,7 +759,7 @@ export const LessonCheckQuiz: React.FC<LessonCheckQuizProps> = ({
               setIsOpen((v) => !v);
             }}
             aria-expanded={isOpen}
-            className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold border-b-2 shadow-xs transition-transform active:scale-95 cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold border-b-2 shadow-xs transition-transform active:scale-95 cursor-pointer whitespace-nowrap shrink-0 ${
               isOpen
                 ? 'bg-white hover:bg-slate-50 text-emerald-950 border-emerald-300 border'
                 : lessonUnlocked
@@ -715,35 +779,12 @@ export const LessonCheckQuiz: React.FC<LessonCheckQuizProps> = ({
 
           <div className="flex items-center gap-1.5 shrink-0">
             {comboStreak >= 2 && (
-              <motion.span
-                initial={{ scale: 0.85 }}
-                animate={{ scale: [1, 1.08, 1] }}
-                transition={{ repeat: Infinity, duration: 1.5 }}
-                title="തുടർച്ചയായ ശരിയുത്തര കോംബോ ബോണസ്"
-                className={`inline-flex items-center gap-1 px-2.5 h-9 rounded-xl text-xs font-black border shadow-xs tabular-nums ${
-                  comboStreak >= 3
-                    ? 'bg-gradient-to-r from-orange-500 to-rose-600 text-white border-amber-300'
-                    : 'bg-amber-100 text-amber-950 border-amber-400'
-                }`}
-              >
-                <Flame className="w-3.5 h-3.5 shrink-0" />
-                <span>{comboStreak >= 3 ? '3x' : '2x'}</span>
-              </motion.span>
-            )}
-            {lessonUnlocked && !isAnswered && (
               <span
-                title="12 സെക്കൻഡിനുള്ളിൽ സൂപ്പർ സ്പീഡ് ബോണസും 3 ക്രൗൺ സ്റ്റാറും ലഭിക്കും"
-                className={`inline-flex items-center gap-1 px-2.5 h-9 rounded-xl text-xs font-extrabold border tabular-nums ${
-                  timerPaused
-                    ? 'bg-sky-50 text-sky-900 border-sky-300'
-                    : elapsedSec <= 12
-                    ? 'bg-emerald-50 text-emerald-900 border-emerald-300'
-                    : 'bg-slate-50 text-slate-800 border-slate-200'
-                }`}
+                title="തുടർച്ചയായ ശരിയുത്തര കോംബോ ബോണസ്"
+                className="inline-flex items-center gap-1 text-xs font-black text-amber-800 tabular-nums px-1.5"
               >
-                <Clock className="w-3.5 h-3.5 text-emerald-700" />
-                <span>{elapsedSec}s</span>
-                {timerPaused && <span className="text-[10px]">⏸</span>}
+                <Flame className="w-3.5 h-3.5 text-orange-600 shrink-0" />
+                <span>{comboStreak >= 3 ? '3x' : '2x'}</span>
               </span>
             )}
 
@@ -767,7 +808,7 @@ export const LessonCheckQuiz: React.FC<LessonCheckQuizProps> = ({
 
       {showInfo && (
         <div className="px-4 py-2.5 bg-amber-50 border-t border-amber-200 text-xs font-bold text-amber-950 leading-relaxed">
-          ℹ️ ആദ്യം മുകളിലെ 📖 പാഠം വായിച്ച് താഴത്തെ മഞ്ഞ <strong>“🔓 ഇവിടെ അമർത്തൂ — ക്വിസ് തുറക്കാം!”</strong> ബട്ടൺ അമർത്തുക. 18 സെക്കൻഡിനുള്ളിൽ ശരിയുത്തരം നൽകിയാൽ <strong>3 ക്രൗൺ സ്റ്റാറുകളും</strong> വെള്ളി നാണയങ്ങളും ലഭിക്കും. സംശയമുണ്ടെങ്കിൽ 4 സഹായ ലൈഫ്‌ലൈനുകൾ ഉപയോഗിക്കാം!
+          ഓരോ പാഠത്തിലും <strong>5 വൈവിധ്യമാർന്ന ചോദ്യങ്ങൾ</strong> (പാഠ ചോദ്യം, പതാക/ലോഗോ തിരിച്ചറിയൽ, കാലക്രമം അടുക്കൽ, കഥാ സന്ദർഭം, തുടർ വിജ്ഞാനം) ഉണ്ട്. ടൈമർ <strong>0s → 1s → 2s</strong> മുന്നോട്ട് എണ്ണും; 12 സെക്കൻഡിനുള്ളിൽ ശരിയുത്തരം നൽകിയാൽ <strong>+10 വെള്ളി സൂപ്പർ സ്പീഡ് ബോണസ്</strong> ലഭിക്കും. 3 ഹൃദയവും കഴിഞ്ഞാൽ 2 റിവിഷൻ ചോദ്യങ്ങളിലൂടെ 2 ഹൃദയങ്ങൾ തിരിച്ചുപിടിക്കാം!
         </div>
       )}
 
@@ -782,7 +823,6 @@ export const LessonCheckQuiz: React.FC<LessonCheckQuizProps> = ({
             className="overflow-hidden border-t border-emerald-200/80"
           >
             {!lessonUnlocked ? (
-              /* LOCKED STATE — Geometric ArrowUp icon (strictly zero human figures) */
               <div className="p-4 sm:p-5 text-center space-y-3 bg-gradient-to-b from-amber-50/60 to-white">
                 <div className="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-amber-100 border-2 border-amber-300 text-amber-700 mx-auto">
                   <Lock className="w-6 h-6" />
@@ -792,7 +832,7 @@ export const LessonCheckQuiz: React.FC<LessonCheckQuizProps> = ({
                     ആദ്യം മുകളിലെ പാഠം തുറന്ന് പൂർത്തിയാക്കാം!
                   </p>
                   <p className="text-xs font-semibold text-slate-600 max-w-md mx-auto leading-relaxed">
-                    പാഠം തുറന്ന് വായിച്ച ശേഷം താഴത്തെ മഞ്ഞ <strong>“🔓 ഇവിടെ അമർത്തൂ — ക്വിസ് തുറക്കാം!”</strong> ബട്ടൺ ഞെക്കിയാലുടൻ ഈ ക്വിസ് തുറക്കും.
+                    പാഠം തുറന്ന് വായിച്ച ശേഷം താഴത്തെ മഞ്ഞ <strong>“ഇവിടെ അമർത്തൂ — ക്വിസ് തുറക്കാം!”</strong> ബട്ടൺ ഞെക്കിയാലുടൻ ഈ 5-ചോദ്യ ക്വിസ് തുറക്കും.
                   </p>
                 </div>
                 <button
@@ -804,35 +844,278 @@ export const LessonCheckQuiz: React.FC<LessonCheckQuizProps> = ({
                   }}
                   className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs sm:text-sm font-extrabold border-b-4 border-amber-700 shadow-sm cursor-pointer transition-transform active:scale-95"
                 >
-                  <motion.span
-                    animate={{ y: [0, -4, 0] }}
-                    transition={{ repeat: Infinity, duration: 0.9 }}
-                    className="inline-flex items-center"
-                  >
-                    <ArrowUp className="w-4 h-4" />
-                  </motion.span>
+                  <ArrowUp className="w-4 h-4" />
                   <BookOpen className="w-4 h-4" />
                   <span>പാഠം തുറക്കാം</span>
                 </button>
               </div>
-            ) : (
-              /* UNLOCKED 4-OPTION KNOWLEDGE QUIZ */
+            ) : isCompletedSaved ? (
+              /* COMPLETED SAVED SUMMARY + REPLAY + FREE ONE-SHOT BONUS */
               <div className="p-4 sm:p-5 space-y-3.5">
-                {speedReplayActive && (
-                  <div className="rounded-xl bg-amber-50 border border-amber-300 px-3 py-2 text-xs font-extrabold text-amber-950 flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5">
-                      <Zap className="w-4 h-4 text-amber-600" />
-                      സ്പീഡ് മാസ്റ്ററി റിപ്ലേ! 15 സെക്കൻഡിനുള്ളിൽ ശരിയുത്തരം നൽകൂ!
-                    </span>
+                {speedReplayMsg && (
+                  <div className="rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-extrabold text-amber-950">
+                    {speedReplayMsg}
                   </div>
                 )}
 
+                <div
+                  ref={resultRef}
+                  className="rounded-2xl p-3.5 border-2 border-emerald-300 bg-white text-emerald-950 space-y-3"
+                >
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-xs sm:text-sm font-extrabold text-emerald-800">
+                        {isPassed
+                          ? '5-ചോദ്യ വിജ്ഞാന ക്വിസ് വിജയിച്ചു! (+15 XP)'
+                          : `ക്വിസ് പൂർത്തിയായി (${lives}/${maxLives} ഹൃദയങ്ങൾ)`}
+                      </p>
+                      {coinRewardBanner && (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-black text-amber-900 tabular-nums">
+                          <SilverCoinSvg className="w-3.5 h-3.5" />
+                          <span>{coinRewardBanner}</span>
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs sm:text-sm text-slate-700 leading-relaxed font-medium">
+                      {baseQuiz.explanation}
+                    </p>
+                  </div>
+
+                  {/* FREE ONE-SHOT MASTERY BONUS QUESTION (+30 Gold + 1 Diamond) */}
+                  {isPassed && !bonusAttempted && !bonusOpen && (
+                    <div className="rounded-xl border border-amber-300 bg-gradient-to-r from-amber-50 via-white to-sky-50 p-3 flex flex-wrap items-center justify-between gap-2">
+                      <div className="space-y-0.5">
+                        <p className="text-xs font-black text-emerald-950 flex items-center gap-1">
+                          <Sparkles className="w-3.5 h-3.5 text-amber-600" />
+                          വിജ്ഞാന വെല്ലുവിളി ചോദ്യം (സൗജന്യം!)
+                        </p>
+                        <p className="text-[11px] font-semibold text-slate-600">
+                          ശരിയുത്തരത്തിന് +30 സ്വർണ്ണവും +1 വജ്രവും! തെറ്റിയാൽ ഒരു നഷ്ടവുമില്ല.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          sound.playPop();
+                          setBonusOpen(true);
+                        }}
+                        className="px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black cursor-pointer inline-flex items-center gap-1"
+                      >
+                        <GoldCoinSvg className="w-3.5 h-3.5" />
+                        <span>ചോദ്യം കാണാം</span>
+                      </button>
+                    </div>
+                  )}
+
+                  {bonusOpen && !bonusResult && (
+                    <div className="rounded-xl border-2 border-amber-300 bg-amber-50/70 p-3 space-y-2">
+                      <p className="text-xs font-black text-amber-950">
+                        ബോണസ് വെല്ലുവിളി (+30 സ്വർണ്ണം + 1 വജ്രം · നഷ്ടഭയമില്ല):
+                      </p>
+                      <p className="text-xs sm:text-sm font-extrabold text-slate-900">
+                        {bonusChallenge.question}
+                      </p>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                        {bonusChallenge.options.map((bOpt, bIdx) => (
+                          <button
+                            key={bIdx}
+                            type="button"
+                            onClick={() => handleAnswerBonusChallenge(bIdx)}
+                            className="px-3 py-2 rounded-xl border border-amber-300 bg-white hover:bg-emerald-50 text-left text-xs font-bold text-slate-800 cursor-pointer"
+                          >
+                            {OPTION_LETTERS[bIdx]}. {bOpt}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {bonusResult && (
+                    <div
+                      className={`rounded-xl border px-3 py-2 text-xs font-extrabold ${
+                        bonusResult.won
+                          ? 'bg-emerald-50 border-emerald-300 text-emerald-950'
+                          : 'bg-amber-50 border-amber-300 text-amber-950'
+                      }`}
+                    >
+                      {bonusResult.text}
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    {onNextLesson && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          sound.unlockAudio();
+                          sound.playPop();
+                          onNextLesson();
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }}
+                        className="w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs sm:text-sm font-extrabold border-b-4 border-emerald-950 shadow-sm transition-transform active:scale-98 cursor-pointer"
+                      >
+                        <span>{finalNextLabel}</span>
+                        <ArrowRight className="w-4 h-4" />
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => handleRestartFiveQuestionQuiz(true)}
+                      className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-950 text-xs font-extrabold cursor-pointer"
+                    >
+                      <Zap className="w-3.5 h-3.5 text-amber-600" />
+                      <span>5-ചോദ്യ സ്പീഡ് റിപ്ലേ (+വെള്ളി)</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ) : sessionFailedSummary ? (
+              /* BELOW PASS THRESHOLD SUMMARY (<3/5) — WARM ENCOURAGING RETRY */
+              <div className="p-4 sm:p-5 space-y-3">
+                <div className="rounded-2xl border-2 border-amber-300 bg-amber-50/70 p-4 space-y-2.5 text-center">
+                  <p className="text-sm sm:text-base font-extrabold text-amber-950">
+                    നല്ല ശ്രമം! 5 ചോദ്യങ്ങളിൽ {sessionFailedSummary.correct}/5 ശരിയായി ({sessionFailedSummary.totalSec}s)
+                  </p>
+                  <p className="text-xs font-semibold text-slate-700 leading-relaxed">
+                    പാഠം വിജയിക്കാൻ കുറഞ്ഞത് <strong>3/5</strong> ശരിയുത്തരങ്ങൾ നേടണം. മുകളിലെ പാഠം ഒരിക്കൽ കൂടി വായിച്ച് വീണ്ടും ശ്രമിക്കാം!
+                  </p>
+                  <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => handleRestartFiveQuestionQuiz(false)}
+                      className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs sm:text-sm font-extrabold border-b-4 border-emerald-950 cursor-pointer"
+                    >
+                      <RotateCcw className="w-4 h-4" />
+                      <span>വീണ്ടും 5 ചോദ്യങ്ങൾ ശ്രമിക്കാം</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sound.playClick();
+                        scrollToLessonDrawer();
+                      }}
+                      className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-white hover:bg-amber-50 border border-amber-300 text-amber-950 text-xs font-extrabold cursor-pointer"
+                    >
+                      <BookOpen className="w-4 h-4" />
+                      <span>പാഠം വീണ്ടും വായിക്കാം</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              /* ACTIVE 5-QUESTION INTERACTIVE QUIZ */
+              <div className="p-4 sm:p-5 space-y-3.5">
+                {/* Zero-Heart Recovery Prompt (never leaves learner stuck!) */}
+                {lives <= 0 && (
+                  <div className="rounded-2xl border-2 border-rose-300 bg-rose-50 p-3.5 flex flex-wrap items-center justify-between gap-2.5">
+                    <div className="space-y-0.5">
+                      <p className="text-xs sm:text-sm font-extrabold text-rose-950">
+                        ഹൃദയങ്ങൾ കഴിഞ്ഞു — 2 റിവിഷൻ ചോദ്യങ്ങളിലൂടെ 2 ഹൃദയങ്ങൾ തിരിച്ചുപിടിക്കാം!
+                      </p>
+                      <p className="text-[11px] font-semibold text-rose-800">
+                        നിങ്ങളുടെ ഇതുവരെയുള്ള ക്വിസ് പുരോഗതി സുരക്ഷിതമാണ്.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sound.playPop();
+                        openHeartRecovery();
+                      }}
+                      className="min-h-[40px] px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Heart className="w-4 h-4 fill-white" />
+                      <span>ഹൃദയം തിരിച്ചുപിടിക്കാം</span>
+                    </button>
+                  </div>
+                )}
+
+                {speedReplayActive && (
+                  <div className="rounded-xl bg-amber-50 border border-amber-300 px-3 py-2 text-xs font-extrabold text-amber-950 flex items-center gap-1.5">
+                    <Zap className="w-4 h-4 text-amber-600 shrink-0" />
+                    <span>സ്പീഡ് മാസ്റ്ററി റിപ്ലേ (5 ചോദ്യങ്ങൾ) · 12 സെക്കൻഡിനുള്ളിൽ സൂപ്പർ സ്പീഡ് ബോണസ്!</span>
+                  </div>
+                )}
+
+                {/* 5-Question Step Progress Strip (Clean unboxed metadata + progress bars) */}
+                <div className="space-y-1.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-slate-600">
+                    <div className="flex items-center gap-2">
+                      <span className="font-extrabold text-emerald-900 tabular-nums">
+                        ചോദ്യം {qIdx + 1} / {totalQuestions}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span className="text-emerald-800 font-bold">{activeQuestion.badgeMl}</span>
+                    </div>
+                    <span className="tabular-nums text-[11px] font-extrabold text-slate-600">
+                      ശരി: {questionResults.filter(Boolean).length}/{qIdx + (currentFeedback ? 1 : 0)}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-5 gap-1.5" aria-hidden="true">
+                    {fiveQuestions.map((q, idx) => {
+                      const done = idx < questionResults.length;
+                      const ok = done ? questionResults[idx] : false;
+                      const active = idx === qIdx;
+                      return (
+                        <div
+                          key={q.id}
+                          className={`h-1.5 rounded-full transition-colors ${
+                            done
+                              ? ok
+                                ? 'bg-emerald-600'
+                                : 'bg-rose-400'
+                              : active
+                              ? 'bg-amber-500'
+                              : 'bg-slate-200'
+                          }`}
+                        />
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Up-Counting Speed-Reward Timer (0s -> 1s -> 2s...) */}
+                <SpeedRewardTimerBar
+                  elapsedSec={elapsedSec}
+                  paused={timerPaused || Boolean(currentFeedback)}
+                />
+
+                {/* Visual Quiz Variety Slot: Protected <canvas> Emblem / Flag */}
+                {activeQuestion.kind === 'emblem_match' && activeQuestion.visual && (
+                  <ProtectedEmblemCanvas visual={activeQuestion.visual} />
+                )}
+
+                {/* Visual Quiz Variety Slot: Story Context Card (with Arabic tashkeel & honorifics) */}
+                {activeQuestion.kind === 'story_context' && activeQuestion.storyCard && (
+                  <div className="rounded-2xl border border-emerald-200 bg-emerald-50/55 p-3.5 space-y-1.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-xs font-black text-emerald-950">
+                        {activeQuestion.storyCard.titleMl}
+                      </p>
+                      {activeQuestion.storyCard.arabicRef && (
+                        <span
+                          dir="rtl"
+                          lang="ar"
+                          className="text-xs font-bold text-emerald-800"
+                        >
+                          {activeQuestion.storyCard.arabicRef}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs sm:text-sm font-medium text-slate-800 leading-relaxed">
+                      {activeQuestion.storyCard.contextMl}
+                    </p>
+                  </div>
+                )}
+
+                {/* Question Prompt */}
                 <p className="text-sm sm:text-base font-bold text-slate-900 leading-relaxed">
-                  {activeQuiz.question}
+                  {activeQuestion.question}
                 </p>
 
-                {/* 4 QUIZ LIFELINES BAR (Strict 10:1 Dual-Currency Parity + Inline Wallet Balance) */}
-                {!isAnswered && !speedReplayActive && (
+                {/* 4 QUIZ LIFELINES BAR (for MCQ / Emblem / Story questions while active) */}
+                {!currentFeedback && !speedReplayActive && activeQuestion.kind !== 'timeline_order' && (
                   <div className="space-y-2">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       {/* 1. 50:50 Standard Lifeline */}
@@ -843,7 +1126,7 @@ export const LessonCheckQuiz: React.FC<LessonCheckQuizProps> = ({
                             50:50 (2 തെറ്റ് നീക്കാം)
                           </span>
                           {eliminatedIndices.length > 0 && (
-                            <span className="text-[10px] text-emerald-700">✓ ഉപയോഗിച്ചു</span>
+                            <span className="text-[10px] text-emerald-700">ഉപയോഗിച്ചു</span>
                           )}
                         </div>
                         {ecoState.inventory.quizHint5050 > 0 ? (
@@ -853,7 +1136,7 @@ export const LessonCheckQuiz: React.FC<LessonCheckQuizProps> = ({
                             onClick={() => handleLifeline5050()}
                             className="w-full py-1.5 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-[11px] font-black cursor-pointer"
                           >
-                            സൗജന്യ പാസ് ഉപയോഗിക്കാം (കയ്യിലുള്ളത്: {ecoState.inventory.quizHint5050})
+                            സൗജന്യ പാസ് ({ecoState.inventory.quizHint5050})
                           </button>
                         ) : (
                           <div className="grid grid-cols-2 gap-1.5">
@@ -865,7 +1148,7 @@ export const LessonCheckQuiz: React.FC<LessonCheckQuizProps> = ({
                             >
                               <SilverCoinSvg className="w-3 h-3 shrink-0" />
                               <span className="truncate">
-                                {ANTI_INFLATION_CAPS.LIFELINE_STD_SILVER} വെള്ളി (കയ്യിലുള്ളത്: {ecoState.wallet.silver})
+                                {ANTI_INFLATION_CAPS.LIFELINE_STD_SILVER} വെള്ളി ({ecoState.wallet.silver})
                               </span>
                             </button>
                             <button
@@ -876,7 +1159,7 @@ export const LessonCheckQuiz: React.FC<LessonCheckQuizProps> = ({
                             >
                               <GoldCoinSvg className="w-3 h-3 shrink-0" />
                               <span className="truncate">
-                                {ANTI_INFLATION_CAPS.LIFELINE_STD_GOLD} സ്വർണ്ണം (കയ്യിലുള്ളത്: {ecoState.wallet.gold})
+                                {ANTI_INFLATION_CAPS.LIFELINE_STD_GOLD} സ്വർണ്ണം ({ecoState.wallet.gold})
                               </span>
                             </button>
                           </div>
@@ -891,7 +1174,7 @@ export const LessonCheckQuiz: React.FC<LessonCheckQuizProps> = ({
                             ടൈം ഫ്രീസ് (+15s)
                           </span>
                           {timerPaused && timeBoostBonusSec > 0 && (
-                            <span className="text-[10px] text-sky-700">❄️ സജീവം</span>
+                            <span className="text-[10px] text-sky-700">സജീവം</span>
                           )}
                         </div>
                         {ecoState.inventory.quizHintTime > 0 ? (
@@ -901,7 +1184,7 @@ export const LessonCheckQuiz: React.FC<LessonCheckQuizProps> = ({
                             onClick={() => handleLifelineTimeFreeze()}
                             className="w-full py-1.5 px-2.5 rounded-lg bg-sky-600 hover:bg-sky-700 disabled:opacity-50 text-white text-[11px] font-black cursor-pointer"
                           >
-                            സൗജന്യ പാസ് ഉപയോഗിക്കാം (കയ്യിലുള്ളത്: {ecoState.inventory.quizHintTime})
+                            സൗജന്യ പാസ് ({ecoState.inventory.quizHintTime})
                           </button>
                         ) : (
                           <div className="grid grid-cols-2 gap-1.5">
@@ -913,7 +1196,7 @@ export const LessonCheckQuiz: React.FC<LessonCheckQuizProps> = ({
                             >
                               <SilverCoinSvg className="w-3 h-3 shrink-0" />
                               <span className="truncate">
-                                {ANTI_INFLATION_CAPS.LIFELINE_STD_SILVER} വെള്ളി (കയ്യിലുള്ളത്: {ecoState.wallet.silver})
+                                {ANTI_INFLATION_CAPS.LIFELINE_STD_SILVER} വെള്ളി ({ecoState.wallet.silver})
                               </span>
                             </button>
                             <button
@@ -924,14 +1207,14 @@ export const LessonCheckQuiz: React.FC<LessonCheckQuizProps> = ({
                             >
                               <GoldCoinSvg className="w-3 h-3 shrink-0" />
                               <span className="truncate">
-                                {ANTI_INFLATION_CAPS.LIFELINE_STD_GOLD} സ്വർണ്ണം (കയ്യിലുള്ളത്: {ecoState.wallet.gold})
+                                {ANTI_INFLATION_CAPS.LIFELINE_STD_GOLD} സ്വർണ്ണം ({ecoState.wallet.gold})
                               </span>
                             </button>
                           </div>
                         )}
                       </div>
 
-                      {/* 3. Ask on Community Wall Premium Lifeline */}
+                      {/* 3. Ask Community Wall */}
                       <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-2 space-y-1.5">
                         <div className="flex items-center justify-between text-[11px] font-black text-emerald-950">
                           <span className="inline-flex items-center gap-1">
@@ -949,7 +1232,7 @@ export const LessonCheckQuiz: React.FC<LessonCheckQuizProps> = ({
                           >
                             <GoldCoinSvg className="w-3 h-3 shrink-0" />
                             <span className="truncate">
-                              {ANTI_INFLATION_CAPS.LIFELINE_PREM_GOLD} സ്വർണ്ണം (കയ്യിലുള്ളത്: {ecoState.wallet.gold})
+                              {ANTI_INFLATION_CAPS.LIFELINE_PREM_GOLD} സ്വർണ്ണം ({ecoState.wallet.gold})
                             </span>
                           </button>
                           <button
@@ -960,13 +1243,13 @@ export const LessonCheckQuiz: React.FC<LessonCheckQuizProps> = ({
                           >
                             <DiamondGemSvg className="w-3 h-3 shrink-0" />
                             <span className="truncate">
-                              {ANTI_INFLATION_CAPS.LIFELINE_PREM_DIAMOND} വജ്രം (കയ്യിലുള്ളത്: {ecoState.wallet.diamond})
+                              {ANTI_INFLATION_CAPS.LIFELINE_PREM_DIAMOND} വജ്രം ({ecoState.wallet.diamond})
                             </span>
                           </button>
                         </div>
                       </div>
 
-                      {/* 4. Flip Question Premium Lifeline */}
+                      {/* 4. Flip Question */}
                       <div className="rounded-xl border border-indigo-200 bg-indigo-50/50 p-2 space-y-1.5">
                         <div className="flex items-center justify-between text-[11px] font-black text-indigo-950">
                           <span className="inline-flex items-center gap-1">
@@ -984,7 +1267,7 @@ export const LessonCheckQuiz: React.FC<LessonCheckQuizProps> = ({
                           >
                             <GoldCoinSvg className="w-3 h-3 shrink-0" />
                             <span className="truncate">
-                              {ANTI_INFLATION_CAPS.LIFELINE_PREM_GOLD} സ്വർണ്ണം (കയ്യിലുള്ളത്: {ecoState.wallet.gold})
+                              {ANTI_INFLATION_CAPS.LIFELINE_PREM_GOLD} സ്വർണ്ണം ({ecoState.wallet.gold})
                             </span>
                           </button>
                           <button
@@ -995,7 +1278,7 @@ export const LessonCheckQuiz: React.FC<LessonCheckQuizProps> = ({
                           >
                             <DiamondGemSvg className="w-3 h-3 shrink-0" />
                             <span className="truncate">
-                              {ANTI_INFLATION_CAPS.LIFELINE_PREM_DIAMOND} വജ്രം (കയ്യിലുള്ളത്: {ecoState.wallet.diamond})
+                              {ANTI_INFLATION_CAPS.LIFELINE_PREM_DIAMOND} വജ്രം ({ecoState.wallet.diamond})
                             </span>
                           </button>
                         </div>
@@ -1003,100 +1286,140 @@ export const LessonCheckQuiz: React.FC<LessonCheckQuizProps> = ({
                     </div>
 
                     {lifelineNotice && (
-                      <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-1.5 text-[11px] font-bold text-emerald-950 flex items-center justify-between gap-2">
-                        <span>{lifelineNotice}</span>
+                      <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-1.5 text-[11px] font-bold text-emerald-950">
+                        {lifelineNotice}
                       </div>
                     )}
                   </div>
                 )}
 
-                {/* 4 OPTIONS A/B/C/D */}
-                <div className="grid gap-2">
-                  {optionOrder.map((origIdx, displayIdx) => {
-                    const opt = activeQuiz.options[origIdx];
-                    const isEliminated = eliminatedIndices.includes(origIdx);
-                    const isCorrectOption = origIdx === activeQuiz.correctIdx;
-                    const isUserWrongPick = isWrongAnswered && savedAnswer?.selectedIdx === origIdx;
-                    const pollPct = pollResult ? pollResult[origIdx] : undefined;
+                {/* Answer Input Area: Interactive Timeline Picker OR 4-Option A/B/C/D Cards */}
+                {activeQuestion.kind === 'timeline_order' && activeQuestion.timelineItems ? (
+                  <InteractiveTimelinePicker
+                    questionId={activeQuestion.id}
+                    items={activeQuestion.timelineItems}
+                    disabled={Boolean(currentFeedback) || lives <= 0}
+                    onComplete={(isCorrect) => handleRecordQuestionAnswer(isCorrect ? 0 : 1, isCorrect)}
+                  />
+                ) : (
+                  <div className="grid gap-2">
+                    {optionOrder.map((origIdx, displayIdx) => {
+                      const opt = activeQuestion.options[origIdx];
+                      const isEliminated = eliminatedIndices.includes(origIdx);
+                      const isCorrectOption = origIdx === activeQuestion.correctIdx;
+                      const isUserWrongPick =
+                        Boolean(currentFeedback) &&
+                        !currentFeedback?.isCorrect &&
+                        currentFeedback?.selectedIdx === origIdx;
 
-                    let cardClass =
-                      'bg-white border-slate-200 hover:border-emerald-400 hover:bg-emerald-50/50 text-slate-800 cursor-pointer';
-                    let badgeEl: React.ReactNode = (
-                      <span className="w-6 h-6 rounded-lg bg-emerald-900/10 text-emerald-950 font-black text-xs flex items-center justify-center shrink-0">
-                        {OPTION_LETTERS[displayIdx] ?? displayIdx + 1}
-                      </span>
-                    );
+                      let cardClass =
+                        'bg-white border-slate-200 hover:border-emerald-400 hover:bg-emerald-50/50 text-slate-800 cursor-pointer';
+                      let badgeEl: React.ReactNode = (
+                        <span className="w-6 h-6 rounded-lg bg-emerald-900/10 text-emerald-950 font-black text-xs flex items-center justify-center shrink-0">
+                          {OPTION_LETTERS[displayIdx] ?? displayIdx + 1}
+                        </span>
+                      );
 
-                    if (isEliminated && !isAnswered) {
-                      cardClass =
-                        'bg-slate-100 border-slate-200 text-slate-400 line-through opacity-45 cursor-not-allowed';
-                    } else if (isAnswered) {
-                      if (isCorrectOption) {
+                      if (isEliminated && !currentFeedback) {
                         cardClass =
-                          'bg-emerald-100/95 border-emerald-600 text-emerald-950 ring-2 ring-emerald-300 cursor-default';
-                        badgeEl = <CheckCircle2 className="w-5 h-5 text-emerald-700 shrink-0" />;
-                      } else if (isUserWrongPick) {
-                        cardClass =
-                          'bg-rose-100/95 border-rose-500 text-rose-950 ring-2 ring-rose-300 cursor-default';
-                        badgeEl = <XCircle className="w-5 h-5 text-rose-600 shrink-0" />;
-                      } else {
-                        cardClass =
-                          'bg-white/60 border-slate-200/80 text-slate-500 opacity-70 cursor-default';
+                          'bg-slate-100 border-slate-200 text-slate-400 line-through opacity-45 cursor-not-allowed';
+                      } else if (currentFeedback) {
+                        if (isCorrectOption) {
+                          cardClass =
+                            'bg-emerald-100/95 border-emerald-600 text-emerald-950 ring-2 ring-emerald-300 cursor-default';
+                          badgeEl = <CheckCircle2 className="w-5 h-5 text-emerald-700 shrink-0" />;
+                        } else if (isUserWrongPick) {
+                          cardClass =
+                            'bg-rose-100/95 border-rose-500 text-rose-950 ring-2 ring-rose-300 cursor-default';
+                          badgeEl = <XCircle className="w-5 h-5 text-rose-600 shrink-0" />;
+                        } else {
+                          cardClass =
+                            'bg-white/60 border-slate-200/80 text-slate-500 opacity-70 cursor-default';
+                        }
                       }
-                    }
 
-                    return (
-                      <motion.button
-                        key={`${lessonId}-${origIdx}`}
-                        type="button"
-                        disabled={isAnswered || lives <= 0 || isEliminated}
-                        whileHover={!isAnswered && !isEliminated ? { scale: 1.01 } : {}}
-                        whileTap={!isAnswered && !isEliminated ? { scale: 0.98 } : {}}
-                        onClick={() => handleChoose(origIdx)}
-                        className={`w-full text-left rounded-2xl border-2 px-3.5 py-3 transition-all space-y-1.5 ${cardClass}`}
-                      >
-                        <div className="flex items-center justify-between gap-2.5">
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            {badgeEl}
-                            <span className="text-xs sm:text-sm font-bold leading-snug break-words">
-                              {opt}
-                            </span>
-                          </div>
-
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            {typeof pollPct === 'number' && !isAnswered && (
-                              <span className="text-[11px] font-black px-2 py-0.5 rounded-lg bg-amber-100 text-amber-950 tabular-nums">
-                                {pollPct}%
+                      return (
+                        <motion.button
+                          key={`${activeQuestion.id}-${origIdx}`}
+                          type="button"
+                          disabled={Boolean(currentFeedback) || lives <= 0 || isEliminated}
+                          whileHover={!currentFeedback && !isEliminated && lives > 0 ? { scale: 1.01 } : {}}
+                          whileTap={!currentFeedback && !isEliminated && lives > 0 ? { scale: 0.98 } : {}}
+                          onClick={() =>
+                            handleRecordQuestionAnswer(origIdx, origIdx === activeQuestion.correctIdx)
+                          }
+                          className={`w-full text-left rounded-2xl border-2 px-3.5 py-3 transition-all ${cardClass}`}
+                        >
+                          <div className="flex items-center justify-between gap-2.5">
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              {badgeEl}
+                              <span className="text-xs sm:text-sm font-bold leading-snug break-words">
+                                {opt}
                               </span>
-                            )}
-                            {isAnswered && isCorrectOption && (
-                              <span className="shrink-0 text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-700 text-white">
-                                ✅
+                            </div>
+                            {currentFeedback && isCorrectOption && (
+                              <span className="shrink-0 text-xs font-extrabold text-emerald-800">
+                                ശരി
                               </span>
                             )}
                             {isUserWrongPick && (
-                              <span className="shrink-0 text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-rose-600 text-white">
-                                ❌ 💔
+                              <span className="shrink-0 text-xs font-extrabold text-rose-700">
+                                തെറ്റ്
                               </span>
                             )}
                           </div>
-                        </div>
+                        </motion.button>
+                      );
+                    })}
+                  </div>
+                )}
 
-                        {typeof pollPct === 'number' && !isAnswered && (
-                          <div className="w-full h-1.5 rounded-full bg-slate-200 overflow-hidden">
-                            <div
-                              style={{ width: `${pollPct}%` }}
-                              className="h-full bg-amber-500 rounded-full"
-                            />
-                          </div>
-                        )}
-                      </motion.button>
-                    );
-                  })}
-                </div>
+                {/* Per-Question Immediate Feedback & Advance CTA */}
+                {currentFeedback && (
+                  <motion.div
+                    ref={resultRef}
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    className={`rounded-2xl p-3.5 border-2 space-y-2.5 ${
+                      currentFeedback.isCorrect
+                        ? 'bg-emerald-50 border-emerald-400 text-emerald-950'
+                        : 'bg-amber-50 border-amber-300 text-amber-950'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-xs sm:text-sm font-extrabold">
+                        {currentFeedback.isCorrect
+                          ? `ശരിയുത്തരം! (${currentFeedback.elapsedSec}s)`
+                          : `സാരമില്ല! ശരിയായ ഉത്തരം: ${correctOptionText}`}
+                      </p>
+                      {currentFeedback.speedBonusSilver > 0 && (
+                        <span className="inline-flex items-center gap-1 text-xs font-black text-emerald-800 tabular-nums">
+                          <SilverCoinSvg className="w-3.5 h-3.5" />
+                          <span>+{currentFeedback.speedBonusSilver} സ്പീഡ് ബോണസ്</span>
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs sm:text-sm text-slate-700 leading-relaxed font-medium">
+                      {activeQuestion.explanation}
+                    </p>
+                    <button
+                      type="button"
+                      disabled={lives <= 0 && !speedReplayActive}
+                      onClick={handleAdvanceNextQuestion}
+                      className="w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white text-xs sm:text-sm font-extrabold border-b-4 border-emerald-950 shadow-sm cursor-pointer"
+                    >
+                      <span>
+                        {qIdx + 1 < totalQuestions
+                          ? `അടുത്ത ചോദ്യം (${qIdx + 2}/${totalQuestions})`
+                          : 'ഫലം കാണാം'}
+                      </span>
+                      <ArrowRight className="w-4 h-4" />
+                    </button>
+                  </motion.div>
+                )}
 
                 {/* Quick link back to Lesson above */}
-                {!isAnswered && (
+                {!currentFeedback && (
                   <button
                     type="button"
                     onClick={() => {
@@ -1111,170 +1434,6 @@ export const LessonCheckQuiz: React.FC<LessonCheckQuizProps> = ({
                     </span>
                     <ChevronUp className="w-3.5 h-3.5 text-amber-700 shrink-0" />
                   </button>
-                )}
-
-                {speedReplayMsg && (
-                  <div className="rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-extrabold text-amber-950">
-                    {speedReplayMsg}
-                  </div>
-                )}
-
-                {/* PASSED FEEDBACK + CROWN STARS + SPEED REPLAY + FREE ONE-SHOT BONUS */}
-                {isPassed && (
-                  <motion.div
-                    ref={resultRef}
-                    initial={{ opacity: 0, scale: 0.96, y: 6 }}
-                    animate={{ opacity: 1, scale: 1, y: 0 }}
-                    className="rounded-2xl p-3.5 border-2 border-emerald-300 bg-white text-emerald-950 space-y-3"
-                  >
-                    <div className="space-y-1">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <p className="text-xs sm:text-sm font-extrabold text-emerald-800">
-                          🎉 ശരിയുത്തരം! (+15 XP)
-                        </p>
-                        {coinRewardBanner && (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-50 border border-amber-300 text-[11px] font-black text-amber-950">
-                            <SilverCoinSvg className="w-3.5 h-3.5" />
-                            <span>{coinRewardBanner}</span>
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-xs sm:text-sm text-slate-700 leading-relaxed font-medium">
-                        {activeQuiz.explanation}
-                      </p>
-                    </div>
-
-                    {/* FREE ONE-SHOT MASTERY BONUS QUESTION (Zero Deduction, +30 Gold + 1 Diamond!) */}
-                    {!bonusAttempted && !bonusOpen && (
-                      <div className="rounded-xl border border-amber-300 bg-gradient-to-r from-amber-50 via-white to-sky-50 p-3 flex flex-wrap items-center justify-between gap-2">
-                        <div className="space-y-0.5">
-                          <p className="text-xs font-black text-emerald-950 flex items-center gap-1">
-                            <Sparkles className="w-3.5 h-3.5 text-amber-600" />
-                            🌟 വിജ്ഞാന വെല്ലുവിളി ചോദ്യം (സൗജന്യം!)
-                          </p>
-                          <p className="text-[11px] font-semibold text-slate-600">
-                            ശരിയുത്തരത്തിന് +30 സ്വർണ്ണവും +1 വജ്രവും! തെറ്റിയാൽ ഒരു നഷ്ടവുമില്ല.
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            sound.playPop();
-                            setBonusOpen(true);
-                          }}
-                          className="px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black cursor-pointer inline-flex items-center gap-1"
-                        >
-                          <GoldCoinSvg className="w-3.5 h-3.5" />
-                          <span>ചോദ്യം കാണാം</span>
-                        </button>
-                      </div>
-                    )}
-
-                    {bonusOpen && !bonusResult && (
-                      <div className="rounded-xl border-2 border-amber-300 bg-amber-50/70 p-3 space-y-2">
-                        <p className="text-xs font-black text-amber-950">
-                          🌟 ബോണസ് വെല്ലുവിളി (+30 സ്വർണ്ണം + 1 വജ്രം · നഷ്ടഭയമില്ല):
-                        </p>
-                        <p className="text-xs sm:text-sm font-extrabold text-slate-900">
-                          {bonusChallenge.question}
-                        </p>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                          {bonusChallenge.options.map((bOpt, bIdx) => (
-                            <button
-                              key={bIdx}
-                              type="button"
-                              onClick={() => handleAnswerBonusChallenge(bIdx)}
-                              className="px-3 py-2 rounded-xl border border-amber-300 bg-white hover:bg-emerald-50 text-left text-xs font-bold text-slate-800 cursor-pointer"
-                            >
-                              {OPTION_LETTERS[bIdx]}. {bOpt}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    {bonusResult && (
-                      <div
-                        className={`rounded-xl border px-3 py-2 text-xs font-extrabold ${
-                          bonusResult.won
-                            ? 'bg-emerald-50 border-emerald-300 text-emerald-950'
-                            : 'bg-amber-50 border-amber-300 text-amber-950'
-                        }`}
-                      >
-                        {bonusResult.text}
-                      </div>
-                    )}
-
-                    <div className="flex flex-wrap items-center gap-2">
-                      {onNextLesson && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            sound.unlockAudio();
-                            sound.playPop();
-                            onNextLesson();
-                            window.scrollTo({ top: 0, behavior: 'smooth' });
-                          }}
-                          className="w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs sm:text-sm font-extrabold border-b-4 border-emerald-950 shadow-sm transition-transform active:scale-98 cursor-pointer"
-                        >
-                          <span>{finalNextLabel}</span>
-                          <ArrowRight className="w-4 h-4" />
-                        </button>
-                      )}
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          sound.playPop();
-                          setSpeedReplayActive(true);
-                          setSpeedReplayStartTs(Date.now());
-                          setSpeedReplayMsg(null);
-                          setOptionOrder(createShuffledOrder(activeQuiz.options.length));
-                        }}
-                        className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-950 text-xs font-extrabold cursor-pointer"
-                      >
-                        <Zap className="w-3.5 h-3.5 text-amber-600" />
-                        <span>സ്പീഡ് മാസ്റ്ററി റിപ്ലേ (+വെള്ളി)</span>
-                      </button>
-                    </div>
-                  </motion.div>
-                )}
-
-                {/* WRONG ANSWER */}
-                {isWrongAnswered && (
-                  <motion.div
-                    ref={resultRef}
-                    initial={{ opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    className="rounded-2xl p-3.5 border-2 border-amber-300 bg-white space-y-2.5 shadow-xs"
-                  >
-                    <p className="text-xs sm:text-sm font-extrabold text-amber-900">
-                      💛 സാരമില്ല! ശരിയായ ഉത്തരം നോക്കാം ({lives}/{maxLives})
-                    </p>
-                    <div className="rounded-xl bg-emerald-50 border border-emerald-300 px-3 py-2 space-y-1">
-                      <p className="text-xs sm:text-sm font-extrabold text-emerald-900">
-                        ✅ {correctOptionText}
-                      </p>
-                      <p className="text-xs text-slate-700 leading-relaxed font-medium">
-                        {activeQuiz.explanation}
-                      </p>
-                    </div>
-                    {onNextLesson && lives > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          sound.unlockAudio();
-                          sound.playClick();
-                          onNextLesson();
-                          window.scrollTo({ top: 0, behavior: 'smooth' });
-                        }}
-                        className="w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs sm:text-sm font-extrabold border-b-4 border-emerald-950 shadow-sm cursor-pointer"
-                      >
-                        <span>{finalNextLabel}</span>
-                        <ArrowRight className="w-4 h-4" />
-                      </button>
-                    )}
-                  </motion.div>
                 )}
               </div>
             )}

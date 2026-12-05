@@ -1931,6 +1931,27 @@ function AppInner() {
     [devUnlocked, isPreviewMode]
   );
 
+  const handleLoseHeart = useCallback(() => {
+    if (devUnlocked || isPreviewMode) return;
+    setLives((prevLives) => {
+      const nextLives = Math.max(0, prevLives - 1);
+      const ev: HeartBreakEvent = {
+        id: Date.now(),
+        brokenIndex: nextLives, // 2 -> 1 -> 0 (rightmost intact heart breaks first!)
+        remaining: nextLives,
+      };
+      setHeartBreakEvent(ev);
+      setActiveFlightEvent(ev);
+      if (nextLives <= 0) {
+        triggerCooldownNow();
+        window.setTimeout(() => {
+          setGameOverOpen(true);
+        }, 1300);
+      }
+      return nextLives;
+    });
+  }, [devUnlocked, isPreviewMode, triggerCooldownNow]);
+
   const handleQuizAnswered = useCallback(
     (lessonId: string, selectedIdx: number, isCorrect: boolean) => {
       // Earned Mastery Guard: shared direct-link preview lets the user try the quiz locally
@@ -1963,26 +1984,10 @@ function AppInner() {
       } else {
         // Deduct 1 global heart, play gentle heartbreak-to-header flight animation!
         // On 3rd mistake (lives === 0), open fair Heart Recovery revision challenge (restores 2 hearts)!
-        setLives((prevLives) => {
-          const nextLives = Math.max(0, prevLives - 1);
-          const ev: HeartBreakEvent = {
-            id: Date.now(),
-            brokenIndex: nextLives, // 2 -> 1 -> 0 (rightmost intact heart breaks first!)
-            remaining: nextLives,
-          };
-          setHeartBreakEvent(ev);
-          setActiveFlightEvent(ev);
-          if (nextLives <= 0) {
-            triggerCooldownNow();
-            window.setTimeout(() => {
-              setGameOverOpen(true);
-            }, 1300);
-          }
-          return nextLives;
-        });
+        handleLoseHeart();
       }
     },
-    [devUnlocked, isPreviewMode, handleAwardXp, triggerCooldownNow]
+    [devUnlocked, isPreviewMode, handleAwardXp, handleLoseHeart]
   );
 
   const handleUnlockBadge = (badge: string) => {
@@ -2837,7 +2842,13 @@ function AppInner() {
   );
 
   return (
-    <GameLivesProvider lives={lives} maxLives={3} lastBreakEvent={heartBreakEvent}>
+    <GameLivesProvider
+      lives={lives}
+      maxLives={3}
+      lastBreakEvent={heartBreakEvent}
+      onLoseHeart={handleLoseHeart}
+      onOpenHeartRecovery={() => setGameOverOpen(true)}
+    >
     <LessonFlowProvider
       activeLessonId={activeLessonId}
       quizDoneLessons={quizDoneMap}

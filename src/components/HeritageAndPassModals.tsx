@@ -23,6 +23,7 @@ import {
   getSeasonalCalendarSnapshot,
   useEcosystem,
 } from '../utils/ecosystemStore';
+import { PROTECTED_CANVAS_CLASS, protectedCanvasHandlers } from '../utils/canvasProtection';
 import { Z_CLASS } from '../utils/zIndexScale';
 import { sound } from '../utils/sound';
 import { DiamondGemSvg, GoldCoinSvg, SilverCoinSvg } from './CurrencyIcons';
@@ -1200,6 +1201,7 @@ export const EveryThreeLessonsPackModal: React.FC<{
                     ref={scratchCanvasRef}
                     width={276}
                     height={156}
+                    {...protectedCanvasHandlers}
                     onPointerDown={(e) => {
                       sound.unlockAudio();
                       scratchingRef.current = true;
@@ -1216,7 +1218,7 @@ export const EveryThreeLessonsPackModal: React.FC<{
                     onPointerCancel={() => {
                       scratchingRef.current = false;
                     }}
-                    className="relative z-10 w-full h-full cursor-crosshair touch-none"
+                    className={`relative z-10 w-full h-full cursor-crosshair touch-none ${PROTECTED_CANVAS_CLASS}`}
                   />
                 </div>
                 <div className="w-full space-y-1.5">

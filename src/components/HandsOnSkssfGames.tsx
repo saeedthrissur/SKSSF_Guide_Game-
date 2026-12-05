@@ -7,6 +7,7 @@ import { useGameFullscreen, useGameStagePaused, useGameStagePortal } from './Gam
 import { scrollToActiveQuiz } from './LessonCheckQuiz';
 import { GameDefeatBurstOverlay, GameShatterLives } from './GameLivesHud';
 import { OFFICIAL_WING_LOGOS } from '../data/officialLogos';
+import { PROTECTED_CANVAS_CLASS, protectedCanvasHandlers } from '../utils/canvasProtection';
 
 export interface HandsOnGameProps {
   xpKey: string;
@@ -2485,6 +2486,7 @@ const MetallicScratchCard: React.FC<{
           ref={canvasRef}
           width={420}
           height={144}
+          {...protectedCanvasHandlers}
           onPointerDown={(e) => {
             if (revealed) return;
             drawingRef.current = true;
@@ -2499,7 +2501,7 @@ const MetallicScratchCard: React.FC<{
             drawingRef.current = false;
             lastPosRef.current = null;
           }}
-          className={`absolute inset-0 w-full h-full touch-none transition-opacity duration-500 ${
+          className={`absolute inset-0 w-full h-full touch-none transition-opacity duration-500 ${PROTECTED_CANVAS_CLASS} ${
             revealed ? 'opacity-0 pointer-events-none' : 'opacity-100 cursor-crosshair'
           }`}
         />

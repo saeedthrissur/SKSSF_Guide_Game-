@@ -1,0 +1,216 @@
+import React from 'react';
+
+/**
+ * Shared Tailwind utility class string for <canvas> protection
+ * (prevents text selection, iOS callout save menu, and drag-out).
+ */
+export const PROTECTED_CANVAS_CLASS =
+  'select-none [-webkit-touch-callout:none] [-webkit-user-select:none] [-webkit-user-drag:none]';
+
+/**
+ * Shared React event handlers for <canvas> anti-save / anti-drag protection.
+ */
+export const protectedCanvasHandlers = {
+  draggable: false as const,
+  onContextMenu: (e: React.MouseEvent<HTMLCanvasElement>) => {
+    e.preventDefault();
+  },
+  onDragStart: (e: React.DragEvent<HTMLCanvasElement>) => {
+    e.preventDefault();
+  },
+  onCopy: (e: React.ClipboardEvent<HTMLCanvasElement>) => {
+    e.preventDefault();
+  },
+};
+
+/**
+ * Draws a subtle diagonal anti-rip watermark grid onto a 2D canvas context.
+ */
+export function drawCanvasProtectionWatermark(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  label = 'SKSSF GUIDE GAME'
+): void {
+  ctx.save();
+  ctx.globalAlpha = 0.08;
+  ctx.fillStyle = '#0F172A';
+  ctx.font = '700 11px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.translate(width / 2, height / 2);
+  ctx.rotate(-0.34);
+
+  const stepX = 148;
+  const stepY = 58;
+  for (let y = -height; y <= height; y += stepY) {
+    for (let x = -width; x <= width; x += stepX) {
+      ctx.fillText(label, x, y);
+    }
+  }
+  ctx.restore();
+}
+
+/**
+ * Draws an aniconic geometric SKSSF / Samastha / SKSBV flag or emblem onto a protected <canvas>
+ * for visual quiz questions (works offline and even if raster images are slow to load).
+ */
+export function renderVisualQuizEmblemToCanvas(
+  canvas: HTMLCanvasElement,
+  opts: {
+    visualKind: 'flag_skssf' | 'flag_samastha' | 'flag_sksbv' | 'wing_logo';
+    img?: HTMLImageElement | null;
+    subtitle?: string;
+    accentColor?: string;
+  }
+): void {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+
+  const w = canvas.width;
+  const h = canvas.height;
+  ctx.clearRect(0, 0, w, h);
+
+  // Clean archival parchment/emerald backdrop
+  const bgGrad = ctx.createLinearGradient(0, 0, w, h);
+  bgGrad.addColorStop(0, '#F8FAFC');
+  bgGrad.addColorStop(1, '#ECFDF5');
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(0, 0, w, h);
+
+  // Subtle geometric corner frame
+  ctx.strokeStyle = '#10B981';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(8, 8, w - 16, h - 16);
+
+  if (opts.visualKind === 'flag_skssf') {
+    // Authentic horizontal tricolor: Blue (Knowledge), White (Humility), Green (Service)
+    const fx = w * 0.16;
+    const fy = h * 0.18;
+    const fw = w * 0.68;
+    const fh = h * 0.54;
+    const stripeH = fh / 3;
+
+    ctx.fillStyle = '#1D4ED8'; // Blue
+    ctx.fillRect(fx, fy, fw, stripeH);
+    ctx.fillStyle = '#FFFFFF'; // White
+    ctx.fillRect(fx, fy + stripeH, fw, stripeH);
+    ctx.fillStyle = '#059669'; // Green
+    ctx.fillRect(fx, fy + stripeH * 2, fw, stripeH);
+
+    // Center subtle crescent/star geometric motif in white band
+    ctx.fillStyle = '#047857';
+    ctx.font = '700 13px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('വിജ്ഞാനം · വിനയം · സേവനം', w / 2, fy + stripeH * 1.5);
+
+    ctx.strokeStyle = '#0F172A';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(fx, fy, fw, fh);
+  } else if (opts.visualKind === 'flag_samastha') {
+    // Classic emerald & white banner motif (or official image if loaded)
+    if (opts.img && opts.img.complete && opts.img.naturalWidth > 0) {
+      drawCenteredContainImage(ctx, opts.img, w, h - 28);
+    } else {
+      const fx = w * 0.16;
+      const fy = h * 0.18;
+      const fw = w * 0.68;
+      const fh = h * 0.54;
+      ctx.fillStyle = '#047857';
+      ctx.fillRect(fx, fy, fw, fh);
+      ctx.strokeStyle = '#F59E0B';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(fx + 6, fy + 6, fw - 12, fh - 12);
+      ctx.fillStyle = '#FEF3C7';
+      ctx.font = '700 16px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('1926 · കേരള പണ്ഡിത സഭ', w / 2, fy + fh / 2);
+    }
+  } else if (opts.visualKind === 'flag_sksbv') {
+    if (opts.img && opts.img.complete && opts.img.naturalWidth > 0) {
+      drawCenteredContainImage(ctx, opts.img, w, h - 28);
+    } else {
+      const fx = w * 0.16;
+      const fy = h * 0.18;
+      const fw = w * 0.68;
+      const fh = h * 0.54;
+      ctx.fillStyle = '#0284C7';
+      ctx.fillRect(fx, fy, fw, fh / 2);
+      ctx.fillStyle = '#10B981';
+      ctx.fillRect(fx, fy + fh / 2, fw, fh / 2);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = '700 15px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('1993 · ബാലവേദി പതാക', w / 2, fy + fh / 2);
+      ctx.strokeStyle = '#0F172A';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(fx, fy, fw, fh);
+    }
+  } else if (opts.img && opts.img.complete && opts.img.naturalWidth > 0) {
+    drawCenteredContainImage(ctx, opts.img, w, h - 28);
+  } else {
+    // Clean geometric emblem fallback
+    const cx = w / 2;
+    const cy = h * 0.44;
+    const r = Math.min(w, h) * 0.25;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fillStyle = opts.accentColor || '#047857';
+    ctx.fill();
+    ctx.strokeStyle = '#F59E0B';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    // Inner 8-point geometric star (Rub el Hizb inspired aniconic ornament)
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.strokeStyle = '#FEF3C7';
+    ctx.lineWidth = 2;
+    const sq = r * 0.92;
+    ctx.strokeRect(-sq / 2, -sq / 2, sq, sq);
+    ctx.rotate(Math.PI / 4);
+    ctx.strokeRect(-sq / 2, -sq / 2, sq, sq);
+    ctx.restore();
+  }
+
+  // Bottom caption bar (keeps hint non-spoiler while clear)
+  if (opts.subtitle) {
+    ctx.fillStyle = '#064E3B';
+    ctx.font = '700 12px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(opts.subtitle, w / 2, h - 18);
+  }
+
+  // Apply anti-rip watermark overlay
+  drawCanvasProtectionWatermark(ctx, w, h, 'SKSSF GUIDE GAME');
+}
+
+function drawCenteredContainImage(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  canvasW: number,
+  usableH: number
+): void {
+  const padX = 28;
+  const padY = 16;
+  const maxW = canvasW - padX * 2;
+  const maxH = usableH - padY * 2;
+  const scale = Math.min(maxW / img.naturalWidth, maxH / img.naturalHeight);
+  const drawW = img.naturalWidth * scale;
+  const drawH = img.naturalHeight * scale;
+  const dx = (canvasW - drawW) / 2;
+  const dy = (usableH - drawH) / 2 + 4;
+
+  ctx.save();
+  ctx.fillStyle = '#FFFFFF';
+  ctx.strokeStyle = '#CBD5E1';
+  ctx.lineWidth = 1.5;
+  ctx.fillRect(dx - 8, dy - 6, drawW + 16, drawH + 12);
+  ctx.strokeRect(dx - 8, dy - 6, drawW + 16, drawH + 12);
+  ctx.drawImage(img, dx, dy, drawW, drawH);
+  ctx.restore();
+}
