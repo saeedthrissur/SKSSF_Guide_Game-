@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
+  AlertTriangle,
   ArrowLeft,
   ArrowLeftRight,
   ArrowRight,
@@ -15,16 +16,25 @@ import {
   CornerUpLeft,
   CornerUpRight,
   Eye,
+  Flag,
+  Gauge,
+  LayoutGrid,
   Lightbulb,
   Map as MapIcon,
   Maximize2,
+  Megaphone,
   Mic,
   MicOff,
+  Move,
   Navigation,
   Power,
+  Radio,
+  RefreshCw,
   RotateCcw,
   SlidersHorizontal,
   Sparkles,
+  Star,
+  Tag,
   Volume2,
   VolumeX,
   X,
@@ -87,6 +97,17 @@ type JeepPartId = 'flag' | 'speaker' | 'sticker' | 'amp';
 type VehicleStagePhase = 'rigging' | 'mic_setup' | 'driving' | 'done';
 type SteeringControlMode = 'wheel' | 'buttons';
 
+const JEEP_RIG_PARTS: {
+  id: JeepPartId;
+  label: string;
+  shortLabel: string;
+}[] = [
+  { id: 'flag', label: 'SKSSF കൊടി വെക്കാം', shortLabel: 'കൊടി' },
+  { id: 'speaker', label: 'മൈക്ക് & ഹോൺ ഘടിപ്പിക്കാം', shortLabel: 'മൈക്ക്' },
+  { id: 'sticker', label: 'സ്റ്റിക്കർ ഒട്ടിക്കാം', shortLabel: 'സ്റ്റിക്കർ' },
+  { id: 'amp', label: 'ആംപ്ലിഫയർ സെറ്റ് ചെയ്യാം', shortLabel: 'ആംപ്' },
+];
+
 interface AnnouncementPreset {
   id: 'conference' | 'study_camp' | 'viqaya';
   label: string;
@@ -132,9 +153,24 @@ function clearBrowserSelection(): void {
   }
 }
 
-const TUTORIAL_STORAGE_KEY = 'skssf_jeep_tutorial_enabled_v4';
+const TUTORIAL_STORAGE_KEY = 'skssf_jeep_tutorial_enabled_v5';
 const STEERING_MODE_STORAGE_KEY = 'skssf_jeep_steer_mode_v1';
 const DRIVER_SIDE_STORAGE_KEY = 'skssf_jeep_driver_side_v1';
+const SPEED_DISPLAY_MODE_KEY = 'skssf_jeep_speed_display_v1';
+const HUD_LAYOUT_STORAGE_KEY = 'skssf_jeep_hud_layout_v1';
+
+type SpeedDisplayMode = 'number' | 'gauge' | 'sidebar_only';
+type HudBlockId = 'status' | 'minimap' | 'speed' | 'mic' | 'steering' | 'pedals';
+type HudOffsetMap = Record<HudBlockId, { dx: number; dy: number }>;
+
+const DEFAULT_HUD_OFFSETS: HudOffsetMap = {
+  status: { dx: 0, dy: 0 },
+  minimap: { dx: 0, dy: 0 },
+  speed: { dx: 0, dy: 0 },
+  mic: { dx: 0, dy: 0 },
+  steering: { dx: 0, dy: 0 },
+  pedals: { dx: 0, dy: 0 },
+};
 
 function loadTutorialPreference(): boolean {
   try {
@@ -144,7 +180,8 @@ function loadTutorialPreference(): boolean {
   } catch {
     // ignore
   }
-  return true;
+  // Default OFF so the 3D world starts clean and icon-first!
+  return false;
 }
 
 function saveTutorialPreference(enabled: boolean): void {
@@ -190,6 +227,190 @@ function saveDriverSide(side: DriverSideMode): void {
     // ignore
   }
 }
+
+function loadSpeedDisplayMode(): SpeedDisplayMode {
+  try {
+    const raw = window.localStorage.getItem(SPEED_DISPLAY_MODE_KEY);
+    if (raw === 'number' || raw === 'gauge' || raw === 'sidebar_only') return raw;
+  } catch {
+    // ignore
+  }
+  return 'number';
+}
+
+function saveSpeedDisplayMode(mode: SpeedDisplayMode): void {
+  try {
+    window.localStorage.setItem(SPEED_DISPLAY_MODE_KEY, mode);
+  } catch {
+    // ignore
+  }
+}
+
+function loadHudOffsets(): HudOffsetMap {
+  try {
+    const raw = window.localStorage.getItem(HUD_LAYOUT_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<HudOffsetMap>;
+      return {
+        status: parsed.status ?? { dx: 0, dy: 0 },
+        minimap: parsed.minimap ?? { dx: 0, dy: 0 },
+        speed: parsed.speed ?? { dx: 0, dy: 0 },
+        mic: parsed.mic ?? { dx: 0, dy: 0 },
+        steering: parsed.steering ?? { dx: 0, dy: 0 },
+        pedals: parsed.pedals ?? { dx: 0, dy: 0 },
+      };
+    }
+  } catch {
+    // ignore
+  }
+  return {
+    status: { dx: 0, dy: 0 },
+    minimap: { dx: 0, dy: 0 },
+    speed: { dx: 0, dy: 0 },
+    mic: { dx: 0, dy: 0 },
+    steering: { dx: 0, dy: 0 },
+    pedals: { dx: 0, dy: 0 },
+  };
+}
+
+function saveHudOffsets(offsets: HudOffsetMap): void {
+  try {
+    window.localStorage.setItem(HUD_LAYOUT_STORAGE_KEY, JSON.stringify(offsets));
+  } catch {
+    // ignore
+  }
+}
+
+const HudDraggableBlock: React.FC<{
+  blockId: HudBlockId;
+  label: string;
+  editMode: boolean;
+  offset: { dx: number; dy: number };
+  onDragDelta: (id: HudBlockId, dx: number, dy: number) => void;
+  onDragEnd: (id: HudBlockId) => void;
+  className?: string;
+  children: React.ReactNode;
+}> = ({ blockId, label, editMode, offset, onDragDelta, onDragEnd, className = '', children }) => {
+  const dragRef = useRef<{ startX: number; startY: number; origDx: number; origDy: number } | null>(
+    null
+  );
+
+  return (
+    <motion.div
+      data-hud-block={blockId}
+      animate={{ x: offset.dx, y: offset.dy }}
+      transition={{ type: 'spring', stiffness: 420, damping: 34, mass: 0.5 }}
+      className={`relative ${className} ${
+        editMode
+          ? 'ring-2 ring-dashed ring-amber-300 rounded-xl bg-amber-400/10 cursor-grab active:cursor-grabbing touch-none z-40'
+          : ''
+      }`}
+      onPointerDown={(e) => {
+        if (!editMode) return;
+        e.preventDefault();
+        e.stopPropagation();
+        try {
+          e.currentTarget.setPointerCapture(e.pointerId);
+        } catch {
+          // ignore
+        }
+        dragRef.current = {
+          startX: e.clientX,
+          startY: e.clientY,
+          origDx: offset.dx,
+          origDy: offset.dy,
+        };
+      }}
+      onPointerMove={(e) => {
+        if (!editMode || !dragRef.current) return;
+        e.preventDefault();
+        const dx = Math.round(dragRef.current.origDx + (e.clientX - dragRef.current.startX));
+        const dy = Math.round(dragRef.current.origDy + (e.clientY - dragRef.current.startY));
+        onDragDelta(blockId, dx, dy);
+      }}
+      onPointerUp={(e) => {
+        if (!editMode || !dragRef.current) return;
+        e.preventDefault();
+        dragRef.current = null;
+        onDragEnd(blockId);
+      }}
+      onPointerCancel={() => {
+        if (dragRef.current) {
+          dragRef.current = null;
+          onDragEnd(blockId);
+        }
+      }}
+    >
+      {editMode && (
+        <div className="pointer-events-none absolute -top-2.5 left-1/2 -translate-x-1/2 z-50 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 text-[8px] font-black shadow whitespace-nowrap">
+          <Move className="w-2.5 h-2.5 shrink-0" />
+          <span>{label}</span>
+        </div>
+      )}
+      <div className={editMode ? 'pointer-events-none opacity-90' : ''}>{children}</div>
+    </motion.div>
+  );
+};
+
+// Minimal Digital-Only Speed Number Chip (zero bulky gauge, zero steering overlap!)
+const DigitalSpeedNumberChip: React.FC<{
+  speedKmh: number;
+  gearMode: JeepGearMode;
+  handbrakeOn: boolean;
+  engineOn: boolean;
+  speedLimitKmh: number | null;
+  zebraSlowWarning?: boolean;
+}> = ({ speedKmh, gearMode, handbrakeOn, engineOn, speedLimitKmh, zebraSlowWarning = false }) => {
+  const absSpeed = Math.min(75, Math.abs(speedKmh));
+  const rounded = Math.round(absSpeed);
+  const gearLabel = engineOn ? computeDisplayGearLabel(gearMode, speedKmh) : 'OFF';
+  const isReverse = gearMode === 'R';
+  const overLimit =
+    (speedLimitKmh !== null && absSpeed > speedLimitKmh + 2) || (zebraSlowWarning && absSpeed > 28);
+
+  return (
+    <div
+      className={`relative inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-950/92 border shadow-lg select-none ${
+        overLimit
+          ? 'border-rose-400 ring-2 ring-rose-500/80'
+          : handbrakeOn
+          ? 'border-rose-500/80'
+          : 'border-emerald-400/60'
+      }`}
+      aria-label={`വേഗത ${rounded}`}
+    >
+      {speedLimitKmh !== null && (
+        <span
+          className={`w-6 h-6 rounded-full bg-red-600 border-2 border-white flex items-center justify-center text-[9.5px] font-black text-white tabular-nums shrink-0 ${
+            overLimit ? 'animate-pulse' : ''
+          }`}
+        >
+          {speedLimitKmh}
+        </span>
+      )}
+      <span
+        className={`text-lg sm:text-xl font-black tabular-nums leading-none ${
+          overLimit ? 'text-rose-400' : 'text-white'
+        }`}
+      >
+        {isReverse && rounded > 0 ? `-${rounded}` : rounded}
+      </span>
+      <span
+        className={`px-1 py-0.5 rounded text-[8.5px] font-black leading-none tabular-nums ${
+          handbrakeOn
+            ? 'bg-rose-600 text-white'
+            : gearMode === 'S'
+            ? 'bg-amber-400 text-slate-950'
+            : gearMode === 'R'
+            ? 'bg-rose-500 text-white'
+            : 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/40'
+        }`}
+      >
+        {handbrakeOn ? 'P' : gearLabel}
+      </span>
+    </div>
+  );
+};
 
 // 6 detailed aniconic Kerala traffic vehicles (Autorickshaws, Hatchback, Sedan, Utility Van — ZERO humans!)
 function createInitialTrafficVehicles(): TrafficVehicleState[] {
@@ -327,11 +548,11 @@ function computeDisplayGearLabel(gear: JeepGearMode, speedKmh: number): string {
 }
 
 function TurnIconBadge({ icon }: { icon: NavigationGuidance['turnIcon'] }) {
-  if (icon === 'left') return <CornerUpLeft className="w-3.5 h-3.5 text-cyan-300 shrink-0" />;
-  if (icon === 'right') return <CornerUpRight className="w-3.5 h-3.5 text-cyan-300 shrink-0" />;
-  if (icon === 'roundabout') return <Compass className="w-3.5 h-3.5 text-amber-300 shrink-0" />;
-  if (icon === 'done') return <Check className="w-3.5 h-3.5 text-emerald-300 shrink-0" />;
-  return <ArrowUp className="w-3.5 h-3.5 text-cyan-300 shrink-0" />;
+  if (icon === 'left') return <CornerUpLeft className="w-3 h-3 text-blue-300 shrink-0" />;
+  if (icon === 'right') return <CornerUpRight className="w-3 h-3 text-blue-300 shrink-0" />;
+  if (icon === 'roundabout') return <Compass className="w-3 h-3 text-amber-300 shrink-0" />;
+  if (icon === 'done') return <Check className="w-3 h-3 text-emerald-300 shrink-0" />;
+  return <ArrowUp className="w-3 h-3 text-blue-300 shrink-0" />;
 }
 
 /* ============================================================================
@@ -345,6 +566,7 @@ function TurnIconBadge({ icon }: { icon: NavigationGuidance['turnIcon'] }) {
 const CompactNavigationMinimap: React.FC<{
   jeepPose: Jeep2DPose;
   coveredBits: boolean[];
+  drivenWithoutMicBits: boolean[];
   coveragePct: number;
   navigationOn: boolean;
   navGuidance: NavigationGuidance;
@@ -355,6 +577,7 @@ const CompactNavigationMinimap: React.FC<{
 }> = ({
   jeepPose,
   coveredBits,
+  drivenWithoutMicBits,
   coveragePct,
   navigationOn,
   navGuidance,
@@ -365,18 +588,17 @@ const CompactNavigationMinimap: React.FC<{
 }) => {
   const edgePolylines = useMemo(() => getMapEdgePolylines(), []);
 
-  // Heading-up local coordinate transform centered on Jeep (1 unit = ~1.45m, shows ~110m radius!)
-  const vb = 140;
+  // Heading-up local coordinate transform centered on Jeep (compact & crisp)
+  const vb = 136;
   const cx = vb * 0.5;
-  const cy = vb * 0.64; // Jeep positioned slightly below center so more road ahead is visible!
-  const scale = 0.62;
+  const cy = vb * 0.62;
+  const scale = 0.58;
   const cosH = Math.cos(-jeepPose.headingRad);
   const sinH = Math.sin(-jeepPose.headingRad);
 
   const toLocal = (wx: number, wz: number) => {
     const dx = wx - jeepPose.x;
     const dz = wz - jeepPose.z;
-    // Rotate world point by -headingRad so Jeep's forward (-Z local) points UP (-Y in SVG)!
     const lx = dx * cosH - dz * sinH;
     const lz = dx * sinH + dz * cosH;
     return {
@@ -387,16 +609,16 @@ const CompactNavigationMinimap: React.FC<{
 
   return (
     <div
-      className={`pointer-events-auto rounded-2xl bg-slate-950/92 border-2 shadow-2xl overflow-hidden select-none w-[144px] sm:w-[168px] transition-all ${
+      className={`pointer-events-auto rounded-xl bg-slate-950/92 border-2 shadow-2xl overflow-hidden select-none w-[106px] sm:w-[124px] transition-all ${
         highlight
           ? 'border-amber-300 ring-4 ring-amber-300/80'
           : navigationOn
-          ? 'border-cyan-400/80'
+          ? 'border-blue-500/85'
           : 'border-slate-600/80'
       }`}
     >
-      {/* Header Bar: Navigation ON/OFF Toggle + Coverage % */}
-      <div className="flex items-center justify-between px-2 py-1 bg-slate-900 text-white border-b border-slate-800 gap-1">
+      {/* Compact Header Bar: Navigation ON/OFF Toggle + Announced Coverage % */}
+      <div className="flex items-center justify-between px-1.5 py-0.5 bg-slate-900 text-white border-b border-slate-800 gap-1">
         <button
           type="button"
           onClick={(e) => {
@@ -404,22 +626,22 @@ const CompactNavigationMinimap: React.FC<{
             onToggleNavigation();
           }}
           aria-pressed={navigationOn}
-          className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[8.5px] font-black cursor-pointer transition-colors ${
+          className={`inline-flex items-center gap-0.5 px-1 py-0.5 rounded text-[7.5px] font-black cursor-pointer transition-colors ${
             navigationOn
-              ? 'bg-cyan-400 text-slate-950'
+              ? 'bg-blue-500 text-white'
               : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
           }`}
         >
           <Navigation className="w-2.5 h-2.5 shrink-0" />
-          <span>{navigationOn ? 'നാവിഗേഷൻ ON' : 'നാവിഗേഷൻ OFF'}</span>
+          <span>{navigationOn ? 'നാവ് ON' : 'നാവ് OFF'}</span>
         </button>
 
-        <span className="text-[9.5px] font-black tabular-nums text-emerald-300">
-          {freeRoam ? 'ഫ്രീ-റോം' : `${coveragePct}%`}
+        <span className="text-[8.5px] font-black tabular-nums text-emerald-300">
+          {freeRoam ? 'ഫ്രീ' : `${coveragePct}%`}
         </span>
       </div>
 
-      {/* Clickable Zoomed Heading-Up GPS Navigation Canvas */}
+      {/* Clickable Shrunk Heading-Up GPS Navigation Canvas */}
       <button
         type="button"
         onClick={onTapOpenFullMap}
@@ -427,17 +649,16 @@ const CompactNavigationMinimap: React.FC<{
         className="relative block w-full cursor-pointer group focus:outline-none"
         aria-label="നാവിഗേഷൻ മാപ്പ് — വലിയ മാപ്പ് തുറക്കാൻ തൊടൂ"
       >
-        <svg viewBox={`0 0 ${vb} ${vb * 0.78}`} className="w-full h-[94px] sm:h-[108px] block">
-          <rect x="0" y="0" width={vb} height={vb * 0.78} fill="#0F172A" />
+        <svg viewBox={`0 0 ${vb} ${vb * 0.72}`} className="w-full h-[64px] sm:h-[76px] block">
+          <rect x="0" y="0" width={vb} height={vb * 0.72} fill="#0F172A" />
 
-          {/* Road network segments in zoomed heading-up view */}
+          {/* Road segments: Green = Mic ON announced, Orange = Driven Mic OFF, Slate = Unvisited */}
           {EDGE_IDS.map((eid) => {
             const pts = edgePolylines[eid];
             return pts.slice(0, pts.length - 1).map((p0, i) => {
               const p1 = pts[i + 1];
               const a = toLocal(p0.x, p0.z);
               const b = toLocal(p1.x, p1.z);
-              // Cull far off-screen segments for crisp speed
               if (
                 Math.max(a.mx, b.mx) < -20 ||
                 Math.min(a.mx, b.mx) > vb + 20 ||
@@ -446,7 +667,8 @@ const CompactNavigationMinimap: React.FC<{
               ) {
                 return null;
               }
-              const covered = coveredBits[p0.segIdx];
+              const announced = coveredBits[p0.segIdx];
+              const missedMic = !announced && drivenWithoutMicBits[p0.segIdx];
               return (
                 <line
                   key={`${eid}_${i}`}
@@ -454,8 +676,8 @@ const CompactNavigationMinimap: React.FC<{
                   y1={a.my}
                   x2={b.mx}
                   y2={b.my}
-                  stroke={covered ? '#10B981' : '#334155'}
-                  strokeWidth="6.2"
+                  stroke={announced ? '#10B981' : missedMic ? '#F59E0B' : '#334155'}
+                  strokeWidth="6.4"
                   strokeLinecap="round"
                 />
               );
@@ -489,7 +711,7 @@ const CompactNavigationMinimap: React.FC<{
             );
           })}
 
-          {/* Glowing Cyan-Blue GPS Navigation Route Line toward Unvisited Areas (only when Navigation ON!) */}
+          {/* Vivid BLUE Dynamic GPS Rerouting Line toward Unannounced Areas */}
           {navigationOn && navGuidance.pathPoints.length > 1 && (
             <>
               <polyline
@@ -500,11 +722,11 @@ const CompactNavigationMinimap: React.FC<{
                   })
                   .join(' ')}
                 fill="none"
-                stroke="#38BDF8"
-                strokeWidth="5.4"
+                stroke="#2563EB"
+                strokeWidth="7.2"
                 strokeLinecap="round"
                 strokeLinejoin="round"
-                opacity="0.45"
+                opacity="0.72"
               />
               <polyline
                 points={navGuidance.pathPoints
@@ -514,21 +736,34 @@ const CompactNavigationMinimap: React.FC<{
                   })
                   .join(' ')}
                 fill="none"
-                stroke="#22D3EE"
-                strokeWidth="2.8"
+                stroke="#60A5FA"
+                strokeWidth="3.6"
                 strokeLinecap="round"
                 strokeLinejoin="round"
-                strokeDasharray="5 3"
+              />
+              <polyline
+                points={navGuidance.pathPoints
+                  .map((pt) => {
+                    const lp = toLocal(pt.x, pt.z);
+                    return `${lp.mx.toFixed(1)},${lp.my.toFixed(1)}`;
+                  })
+                  .join(' ')}
+                fill="none"
+                stroke="#FFFFFF"
+                strokeWidth="1.6"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeDasharray="4 4"
               />
             </>
           )}
 
           {/* Fixed Upward-Pointing GPS Navigation Arrow for Jeep */}
           <g transform={`translate(${cx}, ${cy})`}>
-            <circle cx="0" cy="0" r="8.5" fill="#38BDF8" opacity="0.22" />
+            <circle cx="0" cy="0" r="8.5" fill="#3B82F6" opacity="0.28" />
             <polygon
               points="0,-7.5 5.4,5.5 0,2.8 -5.4,5.5"
-              fill="#38BDF8"
+              fill="#2563EB"
               stroke="#FFFFFF"
               strokeWidth="1.6"
               strokeLinejoin="round"
@@ -536,25 +771,25 @@ const CompactNavigationMinimap: React.FC<{
           </g>
         </svg>
 
-        {/* Subtle Tap-to-Expand Full Map Pill */}
-        <div className="absolute bottom-1 right-1 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-slate-950/85 border border-cyan-400/60 text-[8px] font-black text-cyan-200 group-hover:bg-cyan-400 group-hover:text-slate-950 transition-colors">
-          <Maximize2 className="w-2.5 h-2.5 shrink-0" />
-          <span>വലിയ മാപ്പ്</span>
+        {/* Compact Tap-to-Expand Badge */}
+        <div className="absolute bottom-1 right-1 inline-flex items-center gap-0.5 px-1 py-0.5 rounded bg-slate-950/90 border border-blue-400/70 text-[7px] font-black text-blue-200 group-hover:bg-blue-500 group-hover:text-white transition-colors">
+          <Maximize2 className="w-2 h-2 shrink-0" />
+          <span>മാപ്പ്</span>
         </div>
       </button>
 
-      {/* Live Turn-by-Turn Navigation Instruction Strip (shows route to unvisited segments!) */}
-      <div className="px-2 py-1 bg-slate-900/95 border-t border-slate-800 flex items-center gap-1.5 text-white">
+      {/* Compact Turn-by-Turn Strip */}
+      <div className="px-1.5 py-1 bg-slate-900/95 border-t border-slate-800 flex items-start gap-1 text-white">
         {navigationOn ? (
           <>
             <TurnIconBadge icon={navGuidance.turnIcon} />
-            <span className="text-[8.5px] font-black leading-tight text-cyan-100 line-clamp-2">
+            <span className="text-[7.5px] font-black leading-tight text-blue-100 break-words line-clamp-2">
               {navGuidance.instructionMl}
             </span>
           </>
         ) : (
-          <span className="text-[8.5px] font-bold text-slate-400">
-            വഴി കാണാൻ നാവിഗേഷൻ ON ആക്കൂ
+          <span className="text-[7.5px] font-bold text-slate-400 leading-tight">
+            നാവിഗേഷൻ ON ആക്കൂ
           </span>
         )}
       </div>
@@ -572,6 +807,8 @@ const CompactNavigationMinimap: React.FC<{
 const FullMainMapModal: React.FC<{
   jeepPose: Jeep2DPose;
   coveredBits: boolean[];
+  drivenWithoutMicBits: boolean[];
+  missedMicCount: number;
   completedBays: string[];
   coveragePct: number;
   navigationOn: boolean;
@@ -582,6 +819,8 @@ const FullMainMapModal: React.FC<{
 }> = ({
   jeepPose,
   coveredBits,
+  drivenWithoutMicBits,
+  missedMicCount,
   completedBays,
   coveragePct,
   navigationOn,
@@ -592,9 +831,10 @@ const FullMainMapModal: React.FC<{
 }) => {
   const edgePolylines = useMemo(() => getMapEdgePolylines(), []);
 
-  const pad = 42;
-  const vbW = 540;
-  const vbH = 360;
+  // Generous padding + clamped landmark X so Malayalam labels NEVER clip at edges!
+  const pad = 58;
+  const vbW = 560;
+  const vbH = 380;
   const spanX = Math.max(1, MAHALLU_BOUNDS.width);
   const spanZ = Math.max(1, MAHALLU_BOUNDS.depth);
   const scale = Math.min((vbW - pad * 2) / spanX, (vbH - pad * 2) / spanZ);
@@ -614,7 +854,7 @@ const FullMainMapModal: React.FC<{
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="pointer-events-auto absolute inset-0 z-40 bg-slate-950/88 backdrop-blur-sm flex items-center justify-center p-2.5 sm:p-4"
+      className="pointer-events-auto absolute inset-0 z-40 bg-slate-950/88 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4"
       onClick={onClose}
     >
       <motion.div
@@ -623,31 +863,33 @@ const FullMainMapModal: React.FC<{
         exit={{ scale: 0.94, opacity: 0 }}
         transition={{ duration: 0.18 }}
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-2xl rounded-2xl bg-slate-900 border-2 border-cyan-400/80 shadow-2xl overflow-hidden flex flex-col max-h-full"
+        className="w-full max-w-2xl rounded-2xl bg-slate-900 border-2 border-blue-500/85 shadow-2xl overflow-hidden flex flex-col max-h-full"
       >
         {/* Top Modal Header */}
-        <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 bg-slate-950 border-b border-slate-800 text-white">
-          <div className="flex items-center gap-2">
-            <MapIcon className="w-4 h-4 text-cyan-300 shrink-0" />
-            <div>
+        <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 bg-slate-950 border-b border-slate-800 text-white">
+          <div className="flex items-center gap-2 min-w-0 flex-1">
+            <MapIcon className="w-4 h-4 text-blue-400 shrink-0" />
+            <div className="min-w-0">
               <h3 className="text-xs sm:text-sm font-black text-white leading-tight">
-                പ്രധാന മഹല്ല് മാപ്പ് · പ്രചരണം {coveragePct}%
+                പ്രധാന മഹല്ല് മാപ്പ് · അനൗൺസ്‌മെന്റ് {coveragePct}%
               </h3>
-              <p className="text-[10px] font-bold text-cyan-200 leading-tight">
+              <p className="text-[10px] font-bold text-blue-200 leading-snug break-words">
                 {navGuidance.allCovered
-                  ? 'എല്ലാ ഭാഗങ്ങളിലും പ്രചരണം എത്തിക്കഴിഞ്ഞു!'
-                  : `ഇനി പോകേണ്ടത്: ${navGuidance.targetEdgeNameMl} (${navGuidance.instructionMl})`}
+                  ? 'എല്ലാ റോഡുകളിലും മൈക്ക് അനൗൺസ്‌മെന്റ് പൂർത്തിയായി!'
+                  : missedMicCount > 0
+                  ? `ഓറഞ്ച് ഭാഗങ്ങളിൽ മൈക്ക് OFF ആയിരുന്നു — നീല റൂട്ടിലൂടെ വീണ്ടും പോയി അനൗൺസ്‌മെന്റ് നടത്തൂ!`
+                  : `നീല റൂട്ട്: ${navGuidance.targetEdgeNameMl} (${navGuidance.instructionMl})`}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={onToggleNavigation}
               className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[10.5px] font-black border cursor-pointer ${
                 navigationOn
-                  ? 'bg-cyan-400 text-slate-950 border-white'
+                  ? 'bg-blue-500 text-white border-blue-200'
                   : 'bg-slate-800 text-slate-200 border-slate-600'
               }`}
             >
@@ -671,7 +913,7 @@ const FullMainMapModal: React.FC<{
         <div className="relative bg-[#1E293B] flex-1 min-h-0 flex items-center justify-center p-1">
           <svg
             viewBox={`0 0 ${vbW} ${vbH}`}
-            className="w-full h-auto max-h-[62vh] block"
+            className="w-full h-auto max-h-[60vh] block"
             aria-label="മഹല്ല് പ്രധാന മാപ്പ്"
           >
             <rect x="0" y="0" width={vbW} height={vbH} fill="#1E293B" />
@@ -697,14 +939,15 @@ const FullMainMapModal: React.FC<{
               );
             })}
 
-            {/* Covered (Emerald) vs Unvisited (Highlighted Vivid Amber-Blue) Segments */}
+            {/* Road Coverage Colors: Green = Mic ON announced, Orange = Driven Mic OFF, Slate = Unvisited */}
             {EDGE_IDS.map((eid) => {
               const pts = edgePolylines[eid];
               return pts.slice(0, pts.length - 1).map((p0, i) => {
                 const p1 = pts[i + 1];
                 const a = proj(p0.x, p0.z);
                 const b = proj(p1.x, p1.z);
-                const covered = coveredBits[p0.segIdx];
+                const announced = coveredBits[p0.segIdx];
+                const missedMic = !announced && drivenWithoutMicBits[p0.segIdx];
                 return (
                   <g key={`seg_${eid}_${i}`}>
                     <line
@@ -712,19 +955,31 @@ const FullMainMapModal: React.FC<{
                       y1={a.my}
                       x2={b.mx}
                       y2={b.my}
-                      stroke={covered ? '#10B981' : '#3B82F6'}
+                      stroke={announced ? '#10B981' : missedMic ? '#F59E0B' : '#475569'}
                       strokeWidth="10"
                       strokeLinecap="round"
                     />
-                    {!covered && (
+                    {missedMic && (
                       <line
                         x1={a.mx}
                         y1={a.my}
                         x2={b.mx}
                         y2={b.my}
-                        stroke="#FDE047"
+                        stroke="#FEF08A"
                         strokeWidth="2.4"
                         strokeDasharray="4 4"
+                        strokeLinecap="round"
+                      />
+                    )}
+                    {!announced && !missedMic && (
+                      <line
+                        x1={a.mx}
+                        y1={a.my}
+                        x2={b.mx}
+                        y2={b.my}
+                        stroke="#94A3B8"
+                        strokeWidth="1.8"
+                        strokeDasharray="3 5"
                         strokeLinecap="round"
                       />
                     )}
@@ -759,7 +1014,7 @@ const FullMainMapModal: React.FC<{
               );
             })}
 
-            {/* Live Shortest-Path Navigation Route to Unvisited Roads */}
+            {/* Vivid BLUE Dynamic Navigation Route to Unannounced Roads */}
             {navigationOn && navGuidance.pathPoints.length > 1 && (
               <>
                 <polyline
@@ -770,11 +1025,24 @@ const FullMainMapModal: React.FC<{
                     })
                     .join(' ')}
                   fill="none"
-                  stroke="#22D3EE"
-                  strokeWidth="6.5"
+                  stroke="#2563EB"
+                  strokeWidth="8.5"
                   strokeLinecap="round"
                   strokeLinejoin="round"
-                  opacity="0.48"
+                  opacity="0.72"
+                />
+                <polyline
+                  points={navGuidance.pathPoints
+                    .map((pt) => {
+                      const pp = proj(pt.x, pt.z);
+                      return `${pp.mx.toFixed(1)},${pp.my.toFixed(1)}`;
+                    })
+                    .join(' ')}
+                  fill="none"
+                  stroke="#60A5FA"
+                  strokeWidth="4.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
                 />
                 <polyline
                   points={navGuidance.pathPoints
@@ -785,7 +1053,7 @@ const FullMainMapModal: React.FC<{
                     .join(' ')}
                   fill="none"
                   stroke="#FFFFFF"
-                  strokeWidth="2.6"
+                  strokeWidth="2.2"
                   strokeDasharray="7 5"
                   strokeLinecap="round"
                   strokeLinejoin="round"
@@ -793,7 +1061,7 @@ const FullMainMapModal: React.FC<{
               </>
             )}
 
-            {/* 2 Side Announcement Pull-Over Bays */}
+            {/* 2 Side Announcement Pull-Over Parking Bays */}
             {ANNOUNCEMENT_BAYS.map((bay) => {
               const s = sampleEdgeAtT(bay.edgeId, bay.centerT);
               const pt = proj(s.x + s.rx * bay.side * 10, s.z + s.rz * bay.side * 10);
@@ -801,21 +1069,21 @@ const FullMainMapModal: React.FC<{
               return (
                 <g key={bay.id}>
                   <rect
-                    x={pt.mx - 7}
-                    y={pt.my - 7}
-                    width="14"
-                    height="14"
+                    x={pt.mx - 7.5}
+                    y={pt.my - 7.5}
+                    width="15"
+                    height="15"
                     rx="3.5"
-                    fill={done ? '#10B981' : '#F59E0B'}
+                    fill={done ? '#10B981' : '#1D4ED8'}
                     stroke="#FFFFFF"
-                    strokeWidth="1.5"
+                    strokeWidth="1.6"
                   />
                   <text
                     x={pt.mx}
                     y={pt.my + 3.5}
                     textAnchor="middle"
-                    fill="#0F172A"
-                    fontSize="9"
+                    fill="#FFFFFF"
+                    fontSize="9.5"
                     fontWeight="900"
                   >
                     P
@@ -844,10 +1112,12 @@ const FullMainMapModal: React.FC<{
               );
             })}
 
-            {/* All 4 Landmarks with Clear Malayalam Labels matching User's Blueprint! */}
+            {/* All 4 Landmarks with Edge-Safe Clamped Malayalam Labels */}
             {MAHALLU_LANDMARKS.map((lm) => {
               const pt = proj(lm.x, lm.z);
-              const labelDy = lm.id === 'school' ? 20 : lm.id === 'masjid' ? 20 : -15;
+              const labelDy = lm.id === 'school' ? 22 : lm.id === 'masjid' ? 22 : -15;
+              const clampedX = Math.max(66, Math.min(vbW - 66, pt.mx));
+              const clampedY = Math.max(20, Math.min(vbH - 14, pt.my + labelDy));
               return (
                 <g key={lm.id}>
                   <circle
@@ -859,11 +1129,11 @@ const FullMainMapModal: React.FC<{
                     strokeWidth="2.2"
                   />
                   <text
-                    x={pt.mx}
-                    y={pt.my + labelDy}
+                    x={clampedX}
+                    y={clampedY}
                     textAnchor="middle"
                     fill="#FFFFFF"
-                    fontSize="12.5"
+                    fontSize="12"
                     fontWeight="900"
                     stroke="#0F172A"
                     strokeWidth="3.2"
@@ -879,10 +1149,10 @@ const FullMainMapModal: React.FC<{
             <g
               transform={`translate(${jeepPt.mx.toFixed(1)}, ${jeepPt.my.toFixed(1)}) rotate(${jeepArrowDeg.toFixed(1)})`}
             >
-              <circle cx="0" cy="0" r="14" fill="#22D3EE" opacity="0.28" />
+              <circle cx="0" cy="0" r="14" fill="#3B82F6" opacity="0.32" />
               <polygon
                 points="0,-11 8,8 0,4 -8,8"
-                fill="#0284C7"
+                fill="#2563EB"
                 stroke="#FFFFFF"
                 strokeWidth="2.2"
                 strokeLinejoin="round"
@@ -892,21 +1162,21 @@ const FullMainMapModal: React.FC<{
         </div>
 
         {/* Bottom Legend Strip */}
-        <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 bg-slate-950 border-t border-slate-800 text-[10px] font-black text-slate-200">
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="inline-flex items-center gap-1.5">
-              <span className="w-3 h-2 rounded-full bg-[#10B981]" /> പ്രചരണം എത്തിയ ഭാഗം
+        <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 bg-slate-950 border-t border-slate-800 text-[9.5px] font-black text-slate-200">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="inline-flex items-center gap-1">
+              <span className="w-3 h-2 rounded-full bg-[#10B981]" /> മൈക്ക് ON (പ്രചരണം)
             </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="w-3 h-2 rounded-full bg-[#3B82F6] border border-amber-300" /> ഇനി പോകേണ്ട ഭാഗം
+            <span className="inline-flex items-center gap-1">
+              <span className="w-3 h-2 rounded-full bg-[#F59E0B]" /> മൈക്ക് OFF (വീണ്ടും പോകണം)
             </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="w-3 h-2 rounded-full bg-[#22D3EE]" /> നാവിഗേഷൻ റൂട്ട്
+            <span className="inline-flex items-center gap-1">
+              <span className="w-3 h-2 rounded-full bg-[#475569]" /> പോകാത്ത ഭാഗം
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="w-3 h-2 rounded-full bg-[#2563EB] border border-blue-200" /> നീല: നാവിഗേഷൻ റൂട്ട്
             </span>
           </div>
-          <span className="text-amber-300">
-            റൗണ്ട് എബൗട്ടിലും ടി-ജംഗ്ഷനിലും ഇഷ്ടമുള്ള വഴി തിരിയാം!
-          </span>
         </div>
       </motion.div>
     </motion.div>
@@ -946,7 +1216,7 @@ const SpeedometerGauge: React.FC<{
 
   return (
     <div
-      className={`relative flex flex-col items-center justify-center rounded-xl bg-slate-950/90 border px-2 py-1 select-none min-w-[82px] ${
+      className={`relative flex flex-col items-center justify-center rounded-xl bg-slate-950/92 border px-1.5 py-1 select-none min-w-[74px] shadow-lg ${
         overLimit
           ? 'border-rose-400 ring-2 ring-rose-500/80'
           : handbrakeOn
@@ -960,18 +1230,18 @@ const SpeedometerGauge: React.FC<{
       {speedLimitKmh !== null && (
         <div
           title={`വേഗതാ പരിധി ${speedLimitKmh} km/h`}
-          className={`absolute -top-3.5 -left-3.5 w-8 h-8 rounded-full bg-white border-[3.5px] border-red-600 shadow-lg flex items-center justify-center ${
-            overLimit ? 'animate-pulse ring-2 ring-red-400' : ''
+          className={`absolute -bottom-2.5 -left-2.5 w-7 h-7 rounded-full bg-red-600 border-2 border-white shadow-lg flex items-center justify-center ${
+            overLimit ? 'animate-pulse ring-2 ring-amber-300' : ''
           }`}
         >
-          <span className="text-[11px] font-black text-slate-950 tabular-nums leading-none">
+          <span className="text-[10.5px] font-black text-white tabular-nums leading-none">
             {speedLimitKmh}
           </span>
         </div>
       )}
 
       <div className="relative flex items-center justify-center">
-        <svg viewBox="0 0 100 64" className="w-[78px] h-[46px]" aria-hidden="true">
+        <svg viewBox="0 0 100 64" className="w-[68px] h-[40px]" aria-hidden="true">
           <path d="M 14 54 A 38 38 0 1 1 86 54" fill="none" stroke="#1E293B" strokeWidth="7" strokeLinecap="round" />
           <path d="M 14 54 A 38 38 0 0 1 60 13.5" fill="none" stroke="#10B981" strokeWidth="5.5" strokeLinecap="round" opacity="0.9" />
           <path d="M 61 13.8 A 38 38 0 0 1 83 34" fill="none" stroke="#F59E0B" strokeWidth="5.5" strokeLinecap="round" opacity="0.9" />
@@ -1335,11 +1605,11 @@ export const AnnouncementVehicleActivity: React.FC<AnnouncementVehicleActivityPr
   onProceedNext,
 }) => {
   const { state: ecoState, transactCurrency } = useEcosystem();
-  const [placed] = useState<Record<JeepPartId, boolean>>({
-    flag: true,
-    speaker: true,
-    sticker: true,
-    amp: true,
+  const [placed, setPlaced] = useState<Record<JeepPartId, boolean>>({
+    flag: false,
+    speaker: false,
+    sticker: false,
+    amp: false,
   });
   const [selectedPresetId, setSelectedPresetId] =
     useState<AnnouncementPreset['id']>('conference');
@@ -1348,19 +1618,50 @@ export const AnnouncementVehicleActivity: React.FC<AnnouncementVehicleActivityPr
   const [celebrated, setCelebrated] = useState(false);
   const [wrongMsg, setWrongMsg] = useState<string | null>(null);
   const [mistakes, setMistakes] = useState(0);
-  const [footpathOut, setFootpathOut] = useState(false);
+  const [driveScore, setDriveScore] = useState(100);
   const [resetEpoch, setResetEpoch] = useState(0);
 
-  const maxMistakes = 3;
-  const failed = !freeRoam && !driveCompleted && (footpathOut || mistakes >= maxMistakes);
+  // Forgiving rule system: 3 strikes = 1 heart lost -> 9 total strikes = 3 hearts out!
+  const allRigged = placed.flag && placed.speaker && placed.sticker && placed.amp;
+  const strikesPerHeart = 3;
+  const maxHearts = 3;
+  const maxMistakes = maxHearts * strikesPerHeart; // 9 strikes total
+  const heartsLeft = Math.max(0, maxHearts - Math.floor(mistakes / strikesPerHeart));
+  const failed = !freeRoam && !driveCompleted && mistakes >= maxMistakes;
   const missionDone = driveCompleted;
-  const stagePhase: VehicleStagePhase = missionDone && !freeRoam ? 'done' : 'driving';
+  const stagePhase: VehicleStagePhase = !allRigged
+    ? 'rigging'
+    : missionDone && !freeRoam
+    ? 'done'
+    : 'driving';
+
+  const handleTogglePart = useCallback((partId: JeepPartId) => {
+    sound.unlockAudio();
+    sound.playPop();
+    triggerHaptic([16, 18]);
+    setPlaced((prev) => {
+      const next = { ...prev, [partId]: true };
+      if (next.flag && next.speaker && next.sticker && next.amp) {
+        sound.playSuccess(2);
+      }
+      return next;
+    });
+  }, []);
+
+  const handleEquipAllParts = useCallback(() => {
+    sound.unlockAudio();
+    sound.playSuccess(2);
+    triggerHaptic([20, 20, 30]);
+    setPlaced({ flag: true, speaker: true, sticker: true, amp: true });
+  }, []);
 
   useEffect(() => {
     if (missionDone && !celebrated) {
       setCelebrated(true);
       sound.playHoist();
-      onAwardXp(50, 'opening_jeep_ready');
+      // Deduct XP gently for mistakes (min 20 XP reward on completion!)
+      const finalXp = Math.max(20, 50 - mistakes * 3);
+      onAwardXp(finalXp, 'opening_jeep_ready');
       const bonusKey = 'lesson1_jeep_complete_silver';
       if (!ecoState.ledger.some((b) => b.action === bonusKey)) {
         transactCurrency({
@@ -1371,53 +1672,64 @@ export const AnnouncementVehicleActivity: React.FC<AnnouncementVehicleActivityPr
       }
       onComplete();
       narrator.speak(
-        'മികച്ച ഡ്രൈവിംഗും ട്രാഫിക് മര്യാദയും! മഹല്ലിലെ എല്ലാ റോഡുകളിലും SKSSF പ്രചാരണ വാഹനം സുരക്ഷിതമായി എത്തി. വേണമെങ്കിൽ അനൗൺസ്‌മെന്റ് തുടർന്നും ചെയ്യാം അല്ലെങ്കിൽ പാഠത്തിലേക്ക് പോകാം.',
+        'മികച്ച ഡ്രൈവിംഗും ട്രാഫിക് മര്യാദയും! മഹല്ലിലെ എല്ലാ റോഡുകളിലും SKSSF പ്രചാരണ വാഹനം സുരക്ഷിതമായി എത്തി.',
         'SKSSF മഹല്ല് പ്രചാരണം പൂർത്തിയായി'
       );
     }
-  }, [missionDone, celebrated, onAwardXp, onComplete, ecoState.ledger, transactCurrency]);
+  }, [missionDone, celebrated, mistakes, onAwardXp, onComplete, ecoState.ledger, transactCurrency]);
 
   const handleRecordMistake = useCallback(
     (reason: string) => {
-      if (freeRoam || driveCompleted || footpathOut) return;
+      if (freeRoam || driveCompleted) return;
       sound.playError();
-      triggerHaptic([55, 35, 55]);
+      triggerHaptic([45, 25]);
+      setDriveScore((s) => Math.max(0, s - 5));
       setMistakes((prev) => {
         const next = prev + 1;
-        setWrongMsg(
-          next >= maxMistakes
-            ? '3 തവണ റോഡ് / നിശ്ശബ്ദ മര്യാദ തെറ്റി! വീണ്ടും ശ്രദ്ധയോടെ യാത്ര നടത്താം.'
-            : reason
-        );
+        setWrongMsg(next >= maxMistakes ? '3 ഹാർട്ടും തീർന്നു — വീണ്ടും ശ്രമിക്കാം!' : reason);
         return next;
       });
     },
-    [freeRoam, driveCompleted, footpathOut]
+    [freeRoam, driveCompleted, maxMistakes]
   );
 
-  const handleFootpathOut = useCallback(() => {
-    if (freeRoam || driveCompleted) return;
-    sound.playError();
-    triggerHaptic([80, 40, 80]);
-    setFootpathOut(true);
-    setWrongMsg('വണ്ടി ഫുട്പാത്തിലേക്ക് കയറി! വളവുകളിൽ സ്റ്റിയറിംഗ് തിരിച്ച് റോഡിൽ തന്നെ ഓടിക്കൂ — വീണ്ടും കളിക്കാം.');
-  }, [freeRoam, driveCompleted]);
+  const handleAwardCivicBonus = useCallback(
+    (bonusId: string, amount = 10) => {
+      setDriveScore((s) => s + amount);
+      if (!freeRoam && !driveCompleted) {
+        onAwardXp(amount, `jeep_civic_${bonusId}`);
+      }
+    },
+    [freeRoam, driveCompleted, onAwardXp]
+  );
 
-  const handleReset = () => {
+  const handleRetryDrive = () => {
     sound.playClick();
     setDriveCompleted(false);
     setFreeRoam(false);
     setCelebrated(false);
     setWrongMsg(null);
     setMistakes(0);
-    setFootpathOut(false);
+    setDriveScore(100);
+    setResetEpoch((e) => e + 1);
+  };
+
+  const handleReset = () => {
+    sound.playClick();
+    setPlaced({ flag: false, speaker: false, sticker: false, amp: false });
+    setDriveCompleted(false);
+    setFreeRoam(false);
+    setCelebrated(false);
+    setWrongMsg(null);
+    setMistakes(0);
+    setDriveScore(100);
     setResetEpoch((e) => e + 1);
   };
 
   const playVoiceIntro = () => {
     sound.unlockAudio();
     narrator.speak(
-      'ആദ്യം START ബട്ടൺ തൊട്ട് വണ്ടി ഓൺ ആക്കൂ. സ്റ്റിയറിംഗ് തിരിക്കുമ്പോൾ മാത്രമേ വണ്ടി തിരിയൂ. റൗണ്ട് എബൗട്ടിലും ടി-ജംഗ്ഷനിലും ഇഷ്ടമുള്ള വഴി തിരിയാം. ചെറിയ നാവിഗേഷൻ മാപ്പ് ഇനി പോകാത്ത സ്ഥലങ്ങളിലേക്ക് വഴി കാണിക്കും; അതിൽ തൊട്ടാൽ വലിയ പ്രധാന മാപ്പ് കാണാം.',
+      'പാർക്കിംഗ് സ്ലോട്ടിൽ ജീപ്പ് ഒരുക്കി START തൊടൂ. റോഡിലേക്ക് ഇറങ്ങുമ്പോൾ വലത് ഇൻഡിക്കേറ്റർ ഇടുക, നേരെ ആയാൽ ഓഫ് ആക്കുക. റൗണ്ട് എബൗട്ടിൽ ഇടത് വശം ചേർന്ന് കയറുക. മൈക്ക് ഓൺ ആക്കി മാപ്പിലെ എല്ലാ റോഡിലും പ്രചരണം എത്തിക്കുക.',
       'SKSSF മഹല്ല് പ്രചാരണ യാത്ര'
     );
   };
@@ -1425,7 +1737,7 @@ export const AnnouncementVehicleActivity: React.FC<AnnouncementVehicleActivityPr
   return (
     <GameFullscreenShell
       title="SKSSF പ്രചാരണ വാഹനം · 3D മഹല്ല് നാവിഗേഷൻ"
-      subtitle="വണ്ടി സ്വതന്ത്രമായി സ്റ്റിയറിംഗ് തിരിച്ച് ഓടിച്ച്, റൗണ്ട് എബൗട്ടുകളും ടി-ജംഗ്ഷനുകളും കടന്ന് പ്രധാന മാപ്പിലെ എല്ലാ ഭാഗത്തും പ്രചരണം എത്തിക്കൂ!"
+      subtitle="പാർക്കിംഗിൽ ജീപ്പ് ഒരുക്കി, ട്രാഫിക് മര്യാദയോടെ എല്ലാ റോഡുകളിലും അനൗൺസ്‌മെന്റ് എത്തിക്കൂ!"
       isGameDone={missionDone && !freeRoam}
       preferLandscape
       autoFullscreenOnPlay
@@ -1433,6 +1745,8 @@ export const AnnouncementVehicleActivity: React.FC<AnnouncementVehicleActivityPr
     >
       <AnnouncementVehicleInner
         placed={placed}
+        onTogglePart={handleTogglePart}
+        onEquipAllParts={handleEquipAllParts}
         stagePhase={stagePhase}
         missionDone={missionDone}
         freeRoam={freeRoam}
@@ -1441,22 +1755,20 @@ export const AnnouncementVehicleActivity: React.FC<AnnouncementVehicleActivityPr
           setFreeRoam(true);
         }}
         mistakes={mistakes}
-        maxMistakes={maxMistakes}
-        footpathOut={footpathOut}
+        heartsLeft={heartsLeft}
+        maxHearts={maxHearts}
+        strikesPerHeart={strikesPerHeart}
+        driveScore={driveScore}
         failed={failed}
         resetEpoch={resetEpoch}
         selectedPresetId={selectedPresetId}
         setSelectedPresetId={setSelectedPresetId}
         onDriveComplete={() => setDriveCompleted(true)}
-        onAwardCivicBonus={(bonusId, amount = 10) => {
-          if (!freeRoam && !driveCompleted) {
-            onAwardXp(amount, `jeep_civic_${bonusId}`);
-          }
-        }}
+        onAwardCivicBonus={handleAwardCivicBonus}
         onRecordMistake={handleRecordMistake}
-        onFootpathOut={handleFootpathOut}
         wrongMsg={wrongMsg}
         clearWrongMsg={() => setWrongMsg(null)}
+        handleRetryDrive={handleRetryDrive}
         handleReset={handleReset}
         playVoiceIntro={playVoiceIntro}
         onOpenBadgeStudio={onOpenBadgeStudio}
@@ -1472,13 +1784,17 @@ export const AnnouncementVehicleActivity: React.FC<AnnouncementVehicleActivityPr
 
 interface AnnouncementVehicleInnerProps {
   placed: Record<JeepPartId, boolean>;
+  onTogglePart: (partId: JeepPartId) => void;
+  onEquipAllParts: () => void;
   stagePhase: VehicleStagePhase;
   missionDone: boolean;
   freeRoam: boolean;
   onEnterFreeRoam: () => void;
   mistakes: number;
-  maxMistakes: number;
-  footpathOut: boolean;
+  heartsLeft: number;
+  maxHearts: number;
+  strikesPerHeart: number;
+  driveScore: number;
   failed: boolean;
   resetEpoch: number;
   selectedPresetId: AnnouncementPreset['id'];
@@ -1486,9 +1802,9 @@ interface AnnouncementVehicleInnerProps {
   onDriveComplete: () => void;
   onAwardCivicBonus: (bonusId: string, amount?: number) => void;
   onRecordMistake: (reason: string) => void;
-  onFootpathOut: () => void;
   wrongMsg: string | null;
   clearWrongMsg: () => void;
+  handleRetryDrive: () => void;
   handleReset: () => void;
   playVoiceIntro: () => void;
   onOpenBadgeStudio?: (presetBadgeId: string) => void;
@@ -1497,13 +1813,17 @@ interface AnnouncementVehicleInnerProps {
 
 const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   placed,
+  onTogglePart,
+  onEquipAllParts,
   stagePhase,
   missionDone,
   freeRoam,
   onEnterFreeRoam,
   mistakes,
-  maxMistakes,
-  footpathOut,
+  heartsLeft,
+  maxHearts,
+  strikesPerHeart,
+  driveScore,
   failed,
   resetEpoch,
   selectedPresetId,
@@ -1511,9 +1831,9 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   onDriveComplete,
   onAwardCivicBonus,
   onRecordMistake,
-  onFootpathOut,
   wrongMsg,
   clearWrongMsg,
+  handleRetryDrive,
   handleReset,
   playVoiceIntro,
   onOpenBadgeStudio,
@@ -1522,6 +1842,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   const isFullscreen = useGameFullscreen();
   const shellPaused = useGameStagePaused();
 
+  const viewportRef = useRef<HTMLDivElement>(null);
   const [tutorialEnabled, setTutorialEnabled] = useState<boolean>(() => loadTutorialPreference());
   const [tutorialStepIdx, setTutorialStepIdx] = useState<number>(0);
 
@@ -1529,8 +1850,16 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   const [navigationOn, setNavigationOn] = useState<boolean>(true);
   const [fullMapOpen, setFullMapOpen] = useState<boolean>(false);
 
-  // Pause 3D physics gently while player inspects the expanded Full Main Map so they never drift off-road!
-  const stagePaused = shellPaused || fullMapOpen;
+  // Speed display mode + Custom Draggable HUD Layout + Auto-Clear Overlap protection!
+  const [speedDisplayMode, setSpeedDisplayMode] = useState<SpeedDisplayMode>(() =>
+    loadSpeedDisplayMode()
+  );
+  const [hudOffsets, setHudOffsets] = useState<HudOffsetMap>(() => loadHudOffsets());
+  const [layoutEditMode, setLayoutEditMode] = useState<boolean>(false);
+  const [autoAvoidOverlap, setAutoAvoidOverlap] = useState<boolean>(true);
+
+  // Pause 3D physics gently while inspecting Full Main Map or editing HUD layout!
+  const stagePaused = shellPaused || fullMapOpen || layoutEditMode;
 
   const [steeringMode, setSteeringMode] = useState<SteeringControlMode>(() => loadSteeringMode());
   const [driverSide, setDriverSide] = useState<DriverSideMode>(() => loadDriverSide());
@@ -1559,15 +1888,25 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   const [cameraMode, setCameraMode] = useState<Jeep3DCameraMode>('chase');
   const [webglFallback, setWebglFallback] = useState(false);
 
-  // Full network coverage bits (every road edge cell starts uncovered -> turns Emerald as driven!)
-  const [coveredBits, setCoveredBits] = useState<boolean[]>(() => {
-    const bits = Array.from({ length: TOTAL_COVERAGE_SEGMENTS }, () => false);
-    const initSurf = queryRoadSurface(getInitialJeepPose().x, getInitialJeepPose().z);
-    bits[initSurf.segIdx] = true;
-    return bits;
-  });
+  // Driving etiquette UI states (Parking pull-out indicator, Indicator OFF, Roundabout left-side)
+  const [hasPulledOutOfStartBay, setHasPulledOutOfStartBay] = useState<boolean>(false);
+  const [needsIndicatorOffPrompt, setNeedsIndicatorOffPrompt] = useState<boolean>(false);
+  const [roundaboutWrongWay, setRoundaboutWrongWay] = useState<boolean>(false);
+
+  // Full network announcement coverage bits:
+  // coveredBits[idx] = true ONLY where Mic was ON (or Quiet Zone respected with Mic OFF)
+  // drivenWithoutMicBits[idx] = true where Jeep drove on normal road with Mic OFF (needs revisit!)
+  const [coveredBits, setCoveredBits] = useState<boolean[]>(() =>
+    Array.from({ length: TOTAL_COVERAGE_SEGMENTS }, () => false)
+  );
+  const [drivenWithoutMicBits, setDrivenWithoutMicBits] = useState<boolean[]>(() =>
+    Array.from({ length: TOTAL_COVERAGE_SEGMENTS }, () => false)
+  );
   const coveredRef = useRef<boolean[]>([...coveredBits]);
-  const coveredCountRef = useRef<number>(1);
+  const drivenWithoutMicRef = useRef<boolean[]>([...drivenWithoutMicBits]);
+  const coveredCountRef = useRef<number>(0);
+  const [justLeftQuietZone, setJustLeftQuietZone] = useState<boolean>(false);
+  const wasInQuietZoneRef = useRef<boolean>(false);
 
   // High-frequency physics refs
   const jeepPoseRef = useRef<Jeep2DPose>(getInitialJeepPose());
@@ -1578,6 +1917,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   const brakeRef = useRef(false);
   const gearRef = useRef<JeepGearMode>('D');
   const handbrakeRef = useRef(false);
+  const turnSignalRef = useRef<JeepTurnSignal>('none');
   const rpmRef = useRef(0);
   const keySteerDirRef = useRef<-1 | 0 | 1>(0);
   const btnSteerDirRef = useRef<-1 | 0 | 1>(0);
@@ -1589,7 +1929,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   const trafficClockRef = useRef(0);
   const trafficVehiclesRef = useRef<TrafficVehicleState[]>(createInitialTrafficVehicles());
 
-  // Civic rule refs
+  // Civic & etiquette rule refs
   const quietViolationTimersRef = useRef<Record<string, number>>({});
   const quietPenalizedZonesRef = useRef<Set<string>>(new Set());
   const speedLimitTimersRef = useRef<Record<string, number>>({});
@@ -1599,6 +1939,12 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   const bayHoldSecRef = useRef<Record<string, number>>({});
   const completedBaysRef = useRef<Set<string>>(new Set());
   const trafficAlertCooldownRef = useRef(0);
+  const footpathCooldownRef = useRef(0);
+  const pulledOutStartBayRef = useRef(false);
+  const indicatorTurnBonusCooldownRef = useRef(0);
+  const straightWithIndicatorDistRef = useRef(0);
+  const roundaboutBonusCooldownRef = useRef(0);
+  const roundaboutWrongCooldownRef = useRef(0);
   const totalTravelledRef = useRef(0);
   const driveCompletedCalledRef = useRef(false);
 
@@ -1608,8 +1954,6 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   onAwardCivicBonusRef.current = onAwardCivicBonus;
   const onRecordMistakeRef = useRef(onRecordMistake);
   onRecordMistakeRef.current = onRecordMistake;
-  const onFootpathOutRef = useRef(onFootpathOut);
-  onFootpathOutRef.current = onFootpathOut;
 
   useEffect(() => {
     engineOnRef.current = engineOn;
@@ -1623,6 +1967,172 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   useEffect(() => {
     handbrakeRef.current = handbrakeOn;
   }, [handbrakeOn]);
+  useEffect(() => {
+    turnSignalRef.current = turnSignal;
+    if (turnSignal === 'none') {
+      straightWithIndicatorDistRef.current = 0;
+      setNeedsIndicatorOffPrompt(false);
+    }
+  }, [turnSignal]);
+
+  const selectSpeedDisplayMode = useCallback((mode: SpeedDisplayMode) => {
+    sound.unlockAudio();
+    sound.playClick();
+    setSpeedDisplayMode(mode);
+    saveSpeedDisplayMode(mode);
+  }, []);
+
+  // Smart Auto-Clear Anti-Overlap Resolver: keeps blocks inside viewport & away from Steering/Pedals!
+  const resolveHudOverlaps = useCallback((candidate: HudOffsetMap, activeId?: HudBlockId): HudOffsetMap => {
+    const vp = viewportRef.current;
+    if (!vp) return candidate;
+    const vpRect = vp.getBoundingClientRect();
+    if (vpRect.width < 100 || vpRect.height < 100) return candidate;
+
+    const next: HudOffsetMap = {
+      status: { ...candidate.status },
+      minimap: { ...candidate.minimap },
+      speed: { ...candidate.speed },
+      mic: { ...candidate.mic },
+      steering: { ...candidate.steering },
+      pedals: { ...candidate.pedals },
+    };
+
+    const rects: Partial<Record<HudBlockId, { x: number; y: number; w: number; h: number }>> = {};
+    const ids: HudBlockId[] = ['steering', 'pedals', 'status', 'minimap', 'speed', 'mic'];
+
+    for (const id of ids) {
+      const el = vp.querySelector<HTMLElement>(`[data-hud-block="${id}"]`);
+      if (!el) continue;
+      const r = el.getBoundingClientRect();
+      // Compute live rect relative to viewport
+      rects[id] = {
+        x: r.left - vpRect.left,
+        y: r.top - vpRect.top,
+        w: r.width,
+        h: r.height,
+      };
+    }
+
+    const pad = 6;
+    // 1. Clamp every mounted block safely inside viewport bounds
+    for (const id of ids) {
+      const r = rects[id];
+      if (!r) continue;
+      let shiftX = 0;
+      let shiftY = 0;
+      if (r.x < pad) shiftX = pad - r.x;
+      else if (r.x + r.w > vpRect.width - pad) shiftX = vpRect.width - pad - (r.x + r.w);
+      if (r.y < pad) shiftY = pad - r.y;
+      else if (r.y + r.h > vpRect.height - pad) shiftY = vpRect.height - pad - (r.y + r.h);
+      if (shiftX !== 0 || shiftY !== 0) {
+        next[id].dx += Math.round(shiftX);
+        next[id].dy += Math.round(shiftY);
+        r.x += shiftX;
+        r.y += shiftY;
+      }
+    }
+
+    // 2. Push non-primary HUD widgets clear of Steering & Pedals + each other!
+    const protectedOrder: HudBlockId[] = activeId
+      ? [activeId, ...ids.filter((k) => k !== activeId)]
+      : ids;
+
+    const intersects = (
+      a: { x: number; y: number; w: number; h: number },
+      b: { x: number; y: number; w: number; h: number }
+    ) =>
+      a.x < b.x + b.w + 4 &&
+      a.x + a.w + 4 > b.x &&
+      a.y < b.y + b.h + 4 &&
+      a.y + a.h + 4 > b.y;
+
+    for (let pass = 0; pass < 3; pass++) {
+      for (let i = 0; i < protectedOrder.length; i++) {
+        const anchorId = protectedOrder[i];
+        const a = rects[anchorId];
+        if (!a) continue;
+        for (let j = i + 1; j < protectedOrder.length; j++) {
+          const moveId = protectedOrder[j];
+          // Never push steering or pedals if anchor is a smaller info widget (unless steering itself was dragged!)
+          if ((moveId === 'steering' || moveId === 'pedals') && activeId !== anchorId) continue;
+          const b = rects[moveId];
+          if (!b || !intersects(a, b)) continue;
+
+          // Compute shortest push vector to empty space (up, down, left, right)
+          const pushUp = a.y - (b.y + b.h) - 8;
+          const pushDown = a.y + a.h - b.y + 8;
+          const pushLeft = a.x - (b.x + b.w) - 8;
+          const pushRight = a.x + a.w - b.x + 8;
+
+          const options = [
+            { dx: 0, dy: pushUp, ok: b.y + pushUp >= pad },
+            { dx: 0, dy: pushDown, ok: b.y + pushDown + b.h <= vpRect.height - pad },
+            { dx: pushLeft, dy: 0, ok: b.x + pushLeft >= pad },
+            { dx: pushRight, dy: 0, ok: b.x + pushRight + b.w <= vpRect.width - pad },
+          ]
+            .filter((o) => o.ok)
+            .sort((u, v) => Math.hypot(u.dx, u.dy) - Math.hypot(v.dx, v.dy));
+
+          if (options.length > 0) {
+            const pick = options[0];
+            next[moveId].dx += Math.round(pick.dx);
+            next[moveId].dy += Math.round(pick.dy);
+            b.x += pick.dx;
+            b.y += pick.dy;
+          }
+        }
+      }
+    }
+
+    return next;
+  }, []);
+
+  const handleHudDragDelta = useCallback((id: HudBlockId, dx: number, dy: number) => {
+    setHudOffsets((prev) => ({ ...prev, [id]: { dx, dy } }));
+  }, []);
+
+  const handleHudDragEnd = useCallback(
+    (id: HudBlockId) => {
+      setHudOffsets((prev) => {
+        const resolved = autoAvoidOverlap ? resolveHudOverlaps(prev, id) : prev;
+        saveHudOffsets(resolved);
+        return resolved;
+      });
+    },
+    [autoAvoidOverlap, resolveHudOverlaps]
+  );
+
+  const handleAutoArrangeHud = useCallback(() => {
+    sound.playClick();
+    // Reset to guaranteed open corner layout & run overlap safety pass
+    const base: HudOffsetMap = {
+      status: { dx: 0, dy: 0 },
+      minimap: { dx: 0, dy: 0 },
+      speed: { dx: 0, dy: 0 },
+      mic: { dx: 0, dy: 0 },
+      steering: { dx: 0, dy: 0 },
+      pedals: { dx: 0, dy: 0 },
+    };
+    setHudOffsets(base);
+    saveHudOffsets(base);
+    window.setTimeout(() => {
+      setHudOffsets((curr) => {
+        const clean = resolveHudOverlaps(curr);
+        saveHudOffsets(clean);
+        return clean;
+      });
+    }, 60);
+  }, [resolveHudOverlaps]);
+
+  useEffect(() => {
+    if (!autoAvoidOverlap) return;
+    const onResize = () => {
+      setHudOffsets((curr) => resolveHudOverlaps(curr));
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, [autoAvoidOverlap, resolveHudOverlaps]);
 
   const showToast = useCallback((msg: string) => {
     setCivicToast(msg);
@@ -1705,19 +2215,32 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     bayHoldSecRef.current = {};
     completedBaysRef.current.clear();
     trafficAlertCooldownRef.current = 0;
+    footpathCooldownRef.current = 0;
+    pulledOutStartBayRef.current = false;
+    indicatorTurnBonusCooldownRef.current = 0;
+    straightWithIndicatorDistRef.current = 0;
+    roundaboutBonusCooldownRef.current = 0;
+    roundaboutWrongCooldownRef.current = 0;
     totalTravelledRef.current = 0;
     driveCompletedCalledRef.current = false;
 
     const freshBits = Array.from({ length: TOTAL_COVERAGE_SEGMENTS }, () => false);
-    const initSurf = queryRoadSurface(initPose.x, initPose.z);
-    freshBits[initSurf.segIdx] = true;
+    const freshMissedBits = Array.from({ length: TOTAL_COVERAGE_SEGMENTS }, () => false);
     coveredRef.current = freshBits;
-    coveredCountRef.current = 1;
+    drivenWithoutMicRef.current = freshMissedBits;
+    coveredCountRef.current = 0;
+    wasInQuietZoneRef.current = false;
+    setJustLeftQuietZone(false);
+    setHasPulledOutOfStartBay(false);
+    setNeedsIndicatorOffPrompt(false);
+    setRoundaboutWrongWay(false);
     setCoveredBits(freshBits);
+    setDrivenWithoutMicBits(freshMissedBits);
     setCompletedBays([]);
     setBayProgressPct(0);
     setLaneAlertMsg(null);
     setFullMapOpen(false);
+    setLayoutEditMode(false);
 
     setEngineOn(false);
     setHeadlightsOn(false);
@@ -1974,6 +2497,18 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       if (trafficAlertCooldownRef.current > 0) {
         trafficAlertCooldownRef.current = Math.max(0, trafficAlertCooldownRef.current - dt);
       }
+      if (footpathCooldownRef.current > 0) {
+        footpathCooldownRef.current = Math.max(0, footpathCooldownRef.current - dt);
+      }
+      if (indicatorTurnBonusCooldownRef.current > 0) {
+        indicatorTurnBonusCooldownRef.current = Math.max(0, indicatorTurnBonusCooldownRef.current - dt);
+      }
+      if (roundaboutBonusCooldownRef.current > 0) {
+        roundaboutBonusCooldownRef.current = Math.max(0, roundaboutBonusCooldownRef.current - dt);
+      }
+      if (roundaboutWrongCooldownRef.current > 0) {
+        roundaboutWrongCooldownRef.current = Math.max(0, roundaboutWrongCooldownRef.current - dt);
+      }
 
       // 1. Speed & Gearbox Physics
       let spd = speedRef.current;
@@ -2058,24 +2593,81 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         totalTravelledRef.current += Math.abs(speedMps * dt);
       }
 
-      // 5. Query Exact 2D Road Surface & Instant Footpath Out Check
+      // 5. Query Exact 2D Road Surface & Forgiving Footpath Bounce (1 Strike instead of instant out!)
       const surf = queryRoadSurface(pose.x, pose.z);
       if (!surf.onRoad) {
-        if (!freeRoamRef.current) {
-          speedRef.current = 0;
-          gasRef.current = false;
-          brakeRef.current = false;
-          setSpeedKmh(0);
-          setGasPressed(false);
-          setBrakePressed(false);
-          onFootpathOutRef.current();
-          return;
-        } else {
-          // Free-roam soft boundary clamp so free-roam never fails
-          pose.x = prevX;
-          pose.z = prevZ;
-          speedRef.current *= 0.6;
+        // Gently nudge back onto the tarmac so player keeps driving smoothly!
+        pose.x = prevX;
+        pose.z = prevZ;
+        speedRef.current *= 0.25;
+        if (!freeRoamRef.current && footpathCooldownRef.current <= 0) {
+          footpathCooldownRef.current = 2.4;
+          onRecordMistakeRef.current('⚠️ റോഡിലേക്ക്!');
         }
+      }
+
+      // 5b. Starting Parking Slot Pull-Out & Indicator Etiquette + Turn Signal Bonuses
+      if (!pulledOutStartBayRef.current && Math.abs(surf.signedLateral) < 3.6 && absSpd > 1.5) {
+        pulledOutStartBayRef.current = true;
+        setHasPulledOutOfStartBay(true);
+        if (turnSignalRef.current === 'right') {
+          sound.playSuccess(2);
+          onAwardCivicBonusRef.current('pullout_indicator', 10);
+          showToast('+10 ★ ⇨ ✓');
+          setNeedsIndicatorOffPrompt(true);
+        }
+      }
+
+      if (pulledOutStartBayRef.current && absSpd > 6) {
+        const sig = turnSignalRef.current;
+        const turningLeft = sAngle <= -16;
+        const turningRight = sAngle >= 16;
+        if ((turningLeft && sig === 'left') || (turningRight && sig === 'right')) {
+          straightWithIndicatorDistRef.current = 0;
+          setNeedsIndicatorOffPrompt(false);
+          if (indicatorTurnBonusCooldownRef.current <= 0) {
+            indicatorTurnBonusCooldownRef.current = 8.5;
+            sound.playPop();
+            onAwardCivicBonusRef.current(`turn_sig_${Math.floor(tClock)}`, 10);
+            showToast(sig === 'left' ? '+10 ★ ⇦ ✓' : '+10 ★ ⇨ ✓');
+          }
+        } else if (sig !== 'none' && Math.abs(sAngle) < 8) {
+          straightWithIndicatorDistRef.current += Math.abs(speedMps * dt);
+          if (straightWithIndicatorDistRef.current >= 28) {
+            setNeedsIndicatorOffPrompt(true);
+          }
+        }
+      }
+
+      // 5c. Indian Left-Side Roundabout Etiquette (Keep Left = Clockwise around central island!)
+      const jfx = -Math.sin(pose.headingRad);
+      const jfz = -Math.cos(pose.headingRad);
+      if (surf.inRoundabout && absSpd > 6) {
+        const rb = ROAD_NODES[surf.inRoundabout];
+        const rx = pose.x - rb.x;
+        const rz = pose.z - rb.z;
+        const dRB = Math.hypot(rx, rz);
+        if (dRB >= rb.islandRadius - 0.5 && dRB <= rb.outerRadius + 1) {
+          // Clockwise unit tangent at (rx, rz) on top-down (+X right, +Z south) is (-rz, rx) / dRB
+          const dotCW = (-rz * jfx + rx * jfz) / Math.max(1, dRB);
+          if (dotCW > 0.35) {
+            setRoundaboutWrongWay(false);
+            if (roundaboutBonusCooldownRef.current <= 0) {
+              roundaboutBonusCooldownRef.current = 12;
+              sound.playPop();
+              onAwardCivicBonusRef.current(`rb_left_${Math.floor(tClock)}`, 10);
+              showToast('+10 ★ ↻ ✓');
+            }
+          } else if (dotCW < -0.35) {
+            setRoundaboutWrongWay(true);
+            if (!freeRoamRef.current && roundaboutWrongCooldownRef.current <= 0) {
+              roundaboutWrongCooldownRef.current = 6;
+              onRecordMistakeRef.current('↺ ഇടത് ചേരൂ!');
+            }
+          }
+        }
+      } else {
+        setRoundaboutWrongWay(false);
       }
 
       // 6. Move Light Aniconic Traffic Vehicles Around Connected Roads
@@ -2093,15 +2685,50 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         }
       }
 
-      // 7. Paint Covered Main Map Segments (Blue -> Emerald) as Jeep reaches them!
-      if (!coveredRef.current[surf.segIdx]) {
-        coveredRef.current[surf.segIdx] = true;
-        coveredCountRef.current += 1;
-        setCoveredBits([...coveredRef.current]);
+      // 7. Track EXACT Mic-ON Announced Roads (Green) vs Mic-OFF Driven Roads (Orange -> revisit!)
+      const segQuietKind = getQuietZoneAt(surf.edgeId, surf.t);
+      const isQuietNow = segQuietKind !== null;
+      if (wasInQuietZoneRef.current && !isQuietNow && !announcementRef.current && absSpd > 0.5) {
+        setJustLeftQuietZone(true);
+        sound.playPop();
+      }
+      wasInQuietZoneRef.current = isQuietNow;
+
+      if (isQuietNow) {
+        if (!announcementRef.current && !coveredRef.current[surf.segIdx]) {
+          coveredRef.current[surf.segIdx] = true;
+          coveredCountRef.current += 1;
+          setCoveredBits([...coveredRef.current]);
+        }
+      } else if (announcementRef.current) {
+        setJustLeftQuietZone(false);
+        if (!coveredRef.current[surf.segIdx]) {
+          coveredRef.current[surf.segIdx] = true;
+          coveredCountRef.current += 1;
+          setCoveredBits([...coveredRef.current]);
+        }
+        if (drivenWithoutMicRef.current[surf.segIdx]) {
+          drivenWithoutMicRef.current[surf.segIdx] = false;
+          setDrivenWithoutMicBits([...drivenWithoutMicRef.current]);
+        }
+      } else if (
+        pulledOutStartBayRef.current &&
+        absSpd > 1.2 &&
+        !coveredRef.current[surf.segIdx] &&
+        !drivenWithoutMicRef.current[surf.segIdx]
+      ) {
+        drivenWithoutMicRef.current[surf.segIdx] = true;
+        setDrivenWithoutMicBits([...drivenWithoutMicRef.current]);
       }
 
-      // 8. Side Announcement Pull-Over Bay Progress
-      if (surf.inParkingBay && !completedBaysRef.current.has(surf.inParkingBay.id)) {
+      // 8. Side Announcement Pull-Over Bay Progress (skip starting bay until after pulling out!)
+      const isStartingBayBeforePullout =
+        !pulledOutStartBayRef.current && surf.inParkingBay?.id === 'bay_masjid';
+      if (
+        surf.inParkingBay &&
+        !isStartingBayBeforePullout &&
+        !completedBaysRef.current.has(surf.inParkingBay.id)
+      ) {
         const pulledIn = Math.abs(surf.signedLateral) >= 4.2;
         if (pulledIn && absSpd < 3.5 && announcementRef.current) {
           const prevSec = bayHoldSecRef.current[surf.inParkingBay.id] ?? 0;
@@ -2114,7 +2741,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
             setBayProgressPct(0);
             sound.playSuccess(2);
             onAwardCivicBonusRef.current(`bay_${surf.inParkingBay.id}`, 15);
-            showToast(`${surf.inParkingBay.nameMl} പൂർത്തിയായി ✓ (+15 XP)`);
+            showToast('+15 ★ 🅿️ ✓');
           }
         } else {
           setBayProgressPct(
@@ -2128,8 +2755,6 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       // 9. Traffic Lights, Zebra Crossings, Speed Limits, Quiet Zones & Traffic Vehicle Safety
       if (!freeRoamRef.current) {
         // 9a. Red Traffic Lights
-        const jfx = -Math.sin(pose.headingRad);
-        const jfz = -Math.cos(pose.headingRad);
         for (const sig of TRAFFIC_SIGNALS) {
           if (sig.edgeId !== surf.edgeId) continue;
           const sPt = sampleEdgeAtT(sig.edgeId, sig.t);
@@ -2139,9 +2764,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
           const lastCool = signalCooldownRef.current[sig.id] ?? -10;
           if (distSig < 4.5 && facingSig && st.color === 'red' && absSpd > 8 && tClock - lastCool > 7) {
             signalCooldownRef.current[sig.id] = tClock;
-            onRecordMistakeRef.current(
-              `${sig.nameMl} ചുവപ്പ് സിഗ്നൽ ലംഘിച്ചു! പച്ച ലൈറ്റ് തെളിയുന്നതുവരെ നിൽക്കണം.`
-            );
+            onRecordMistakeRef.current('🔴 സിഗ്നൽ!');
           }
         }
 
@@ -2153,7 +2776,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
           const lastCool = zebraCooldownRef.current[zb.id] ?? -10;
           if (distZ < 4.2 && absSpd > zb.maxSafeKmh + 5 && tClock - lastCool > 8) {
             zebraCooldownRef.current[zb.id] = tClock;
-            onRecordMistakeRef.current(`${zb.labelMl}-ൽ വേഗത കുറയ്ക്കണം (≤ 25 km/h സുരക്ഷിത വേഗത)!`);
+            onRecordMistakeRef.current('≡ ≤ 25!');
           }
         }
 
@@ -2162,9 +2785,9 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         if (slZone && absSpd > slZone.limitKmh + 5) {
           const nextS = (speedLimitTimersRef.current[slZone.id] ?? 0) + dt;
           speedLimitTimersRef.current[slZone.id] = nextS;
-          if (nextS >= 1.35 && !speedLimitPenalizedRef.current.has(slZone.id)) {
+          if (nextS >= 1.5 && !speedLimitPenalizedRef.current.has(slZone.id)) {
             speedLimitPenalizedRef.current.add(slZone.id);
-            onRecordMistakeRef.current(`${slZone.labelMl} വേഗതാ പരിധി ലംഘിച്ചു! വേഗത കുറയ്ക്കൂ.`);
+            onRecordMistakeRef.current(`🔴 ${slZone.limitKmh} km/h!`);
           }
         } else if (slZone) {
           speedLimitTimersRef.current[slZone.id] = 0;
@@ -2175,12 +2798,9 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         if (quietKind && announcementRef.current && absSpd > 1) {
           const nextQ = (quietViolationTimersRef.current[quietKind] ?? 0) + dt;
           quietViolationTimersRef.current[quietKind] = nextQ;
-          if (nextQ >= 1.4 && !quietPenalizedZonesRef.current.has(quietKind)) {
+          if (nextQ >= 1.6 && !quietPenalizedZonesRef.current.has(quietKind)) {
             quietPenalizedZonesRef.current.add(quietKind);
-            const zTitle = quietKind === 'school' ? 'സ്കൂൾ' : 'ആശുപത്രി';
-            onRecordMistakeRef.current(
-              `${zTitle} നിശ്ശബ്ദ മേഖലയിൽ അനൗൺസ്‌മെന്റ് OFF ആക്കി മര്യാദ പാലിക്കണം!`
-            );
+            onRecordMistakeRef.current('🔇 മൈക്ക് OFF!');
           }
         }
 
@@ -2192,14 +2812,13 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
           const vx = ts.x + ts.rx * v.laneOffsetM;
           const vz = ts.z + ts.rz * v.laneOffsetM;
           const dVeh = Math.hypot(pose.x - vx, pose.z - vz);
-          if (dVeh < 22) {
-            // Check if vehicle is ahead of Jeep
+          if (dVeh < 20) {
             const dotAhead = (vx - pose.x) * jfx + (vz - pose.z) * jfz;
             if (dotAhead > 0) {
-              activeWarn = 'മുന്നിൽ വാഹനമുണ്ട് · സുരക്ഷിതമായി ഇടത് ലെയിൻ പാലിക്കൂ അല്ലെങ്കിൽ വലതുവശം ഓവർടേക്ക് ചെയ്യൂ!';
+              activeWarn = '🚗 അകലം!';
               if (dVeh < 4.2 && absSpd > 8 && trafficAlertCooldownRef.current <= 0) {
                 trafficAlertCooldownRef.current = 4.5;
-                onRecordMistakeRef.current('മറ്റു വാഹനങ്ങളുമായി സുരക്ഷിത അകലം പാലിച്ച് ഓടിക്കൂ!');
+                onRecordMistakeRef.current('🚗 അകലം!');
               }
             }
           }
@@ -2251,14 +2870,50 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   const quietZoneViolating = inQuietZone && announcementOn;
   const activeSpeedZone =
     stagePhase === 'driving' ? getSpeedLimitAt(currentSurface.edgeId, currentSurface.t) : null;
-  const activeBay: AnnouncementBaySpec | null =
+  const activeBayRaw: AnnouncementBaySpec | null =
     stagePhase === 'driving' ? currentSurface.inParkingBay : null;
+  const activeBay: AnnouncementBaySpec | null =
+    !hasPulledOutOfStartBay && activeBayRaw?.id === 'bay_masjid' ? null : activeBayRaw;
   const activeBayDone = activeBay ? completedBays.includes(activeBay.id) : false;
+
+  const approachingRoundabout = useMemo(() => {
+    for (const nid of ['RB_N', 'RB_S'] as const) {
+      const rb = ROAD_NODES[nid];
+      const d = Math.hypot(jeepPoseUi.x - rb.x, jeepPoseUi.z - rb.z);
+      if (d <= rb.outerRadius + 24) return nid;
+    }
+    return null;
+  }, [jeepPoseUi.x, jeepPoseUi.z]);
 
   const coveragePct = Math.min(
     100,
     Math.round((coveredBits.filter(Boolean).length / TOTAL_COVERAGE_SEGMENTS) * 100)
   );
+  const missedMicCount = useMemo(
+    () => drivenWithoutMicBits.reduce((acc, v, i) => acc + (v && !coveredBits[i] ? 1 : 0), 0),
+    [drivenWithoutMicBits, coveredBits]
+  );
+  const currentSegCovered = coveredBits[currentSurface.segIdx] === true;
+  const shouldPromptPulloutIndicator =
+    stagePhase === 'driving' && engineOn && !failed && !hasPulledOutOfStartBay;
+  const shouldPromptMicOn =
+    stagePhase === 'driving' &&
+    engineOn &&
+    !failed &&
+    hasPulledOutOfStartBay &&
+    !inQuietZone &&
+    !announcementOn &&
+    (justLeftQuietZone || !currentSegCovered);
+  const shouldEncourageRevisit =
+    stagePhase === 'driving' &&
+    engineOn &&
+    !failed &&
+    hasPulledOutOfStartBay &&
+    !inQuietZone &&
+    announcementOn &&
+    currentSegCovered &&
+    missedMicCount > 0;
+  const strikesInCurrentHeart = mistakes % strikesPerHeart;
 
   // Live Dijkstra shortest-path route leading to unvisited parts of the Main Map!
   const navGuidance = useMemo(
@@ -2272,13 +2927,15 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     [jeepPoseUi.x, jeepPoseUi.z, jeepPoseUi.headingRad, coveredBits]
   );
 
-  // Upcoming Traffic Light Alert
+  // Upcoming Traffic Light Alert (strictly for the player's own approaching lane direction!)
   const upcomingSignal = useMemo(() => {
     const jfx = -Math.sin(jeepPoseUi.headingRad);
     const jfz = -Math.cos(jeepPoseUi.headingRad);
     for (const sig of TRAFFIC_SIGNALS) {
       if (sig.edgeId !== currentSurface.edgeId) continue;
       const sPt = sampleEdgeAtT(sig.edgeId, sig.t);
+      const facingSig = jfx * (sPt.tx * sig.approachDir) + jfz * (sPt.tz * sig.approachDir) > 0.35;
+      if (!facingSig) continue;
       const d = Math.hypot(jeepPoseUi.x - sPt.x, jeepPoseUi.z - sPt.z);
       const ahead = (sPt.x - jeepPoseUi.x) * jfx + (sPt.z - jeepPoseUi.z) * jfz;
       if (d < 42 && ahead > -2) {
@@ -2466,6 +3123,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     >
       {/* FULL 3D GAME VIEWPORT */}
       <div
+        ref={viewportRef}
         onContextMenu={(e) => e.preventDefault()}
         className={`game-no-select relative bg-sky-900 overflow-hidden flex items-end justify-center select-none transition-all ${
           isFullscreen
@@ -2502,28 +3160,99 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
           />
         ) : (
           <div className="absolute inset-0 flex items-center justify-center bg-slate-900 text-slate-200 text-sm font-bold p-6 text-center">
-            3D WebGL ലഭ്യമല്ലാത്തതിനാൽ ലളിത മോഡിലേക്ക് മാറി. മുകളിലെ കൺട്രോളുകൾ ഉപയോഗിക്കാം.
+            3D WebGL ലഭ്യമല്ല.
           </div>
         )}
 
         {/* ====================================================================
-         * TOP-LEFT: STATUS BADGE + COMPACT ZOOMED NAVIGATION MINIMAP
-         * (Tapping opens the Full Main Map!)
+         * MANUAL HUD LAYOUT EDITOR TOOLBAR (DRAG CONTROLS TO ANY FREE SPOT!)
+         * ==================================================================== */}
+        {layoutEditMode && (
+          <div className="pointer-events-auto absolute top-2 left-1/2 -translate-x-1/2 z-50 flex flex-wrap items-center justify-center gap-1.5 px-3 py-1.5 rounded-2xl bg-slate-950/95 border-2 border-amber-400 shadow-2xl text-white">
+            <span className="inline-flex items-center gap-1 text-[10px] font-black text-amber-300">
+              <Move className="w-3.5 h-3.5" /> ബട്ടണുകൾ വലിച്ച് വെക്കാം
+            </span>
+            <button
+              type="button"
+              onClick={handleAutoArrangeHud}
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-blue-500 hover:bg-blue-400 text-white text-[9.5px] font-black cursor-pointer"
+            >
+              <LayoutGrid className="w-3 h-3" /> ഓട്ടോ
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                sound.playClick();
+                setHudOffsets({
+                  status: { ...DEFAULT_HUD_OFFSETS.status },
+                  minimap: { ...DEFAULT_HUD_OFFSETS.minimap },
+                  speed: { ...DEFAULT_HUD_OFFSETS.speed },
+                  mic: { ...DEFAULT_HUD_OFFSETS.mic },
+                  steering: { ...DEFAULT_HUD_OFFSETS.steering },
+                  pedals: { ...DEFAULT_HUD_OFFSETS.pedals },
+                });
+                saveHudOffsets(DEFAULT_HUD_OFFSETS);
+              }}
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[9.5px] font-black cursor-pointer"
+            >
+              <RotateCcw className="w-3 h-3" /> ഡിഫോൾട്ട്
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                sound.playSuccess();
+                saveHudOffsets(hudOffsets);
+                setLayoutEditMode(false);
+              }}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-[9.5px] font-black cursor-pointer"
+            >
+              <Check className="w-3 h-3" /> സേവ്
+            </button>
+          </div>
+        )}
+
+        {/* ====================================================================
+         * TOP-LEFT: COMPACT STATUS (HEARTS + SCORE) & SHRUNK NAVIGATION MINIMAP
          * ==================================================================== */}
         <div className="pointer-events-none absolute top-2 left-2 z-20 flex flex-col items-start gap-1.5">
-          <div className="pointer-events-auto flex items-center gap-1.5">
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-950/90 border border-emerald-400/55 text-white shadow-md">
+          <HudDraggableBlock
+            blockId="status"
+            label="സ്റ്റാറ്റസ്"
+            editMode={layoutEditMode}
+            offset={hudOffsets.status}
+            onDragDelta={handleHudDragDelta}
+            onDragEnd={handleHudDragEnd}
+            className="pointer-events-auto flex items-center gap-1.5"
+          >
+            <div className="inline-flex items-center gap-1.5 px-2 py-1 rounded-xl bg-slate-950/92 border border-emerald-400/55 text-white shadow-md">
               <MinimalFlagIconBadge size="xs" />
-              <span className="text-[10.5px] font-black text-amber-300 tabular-nums whitespace-nowrap">
-                {freeRoam ? 'ഫ്രീ-റോം' : currentRoadName}
-              </span>
-              {!missionDone && !freeRoam && (
-                <GameShatterLives
-                  lives={footpathOut ? 0 : Math.max(0, maxMistakes - mistakes)}
-                  maxLives={maxMistakes}
-                  dark
-                  compact
-                />
+              {stagePhase === 'driving' && !missionDone && !freeRoam ? (
+                <>
+                  <GameShatterLives lives={heartsLeft} maxLives={maxHearts} dark compact />
+                  {strikesInCurrentHeart > 0 && (
+                    <span
+                      title={`${strikesInCurrentHeart}/${strikesPerHeart} മുന്നറിയിപ്പ്`}
+                      className="inline-flex items-center gap-0.5"
+                    >
+                      {[0, 1, 2].map((i) => (
+                        <span
+                          key={i}
+                          className={`w-1.5 h-1.5 rounded-full ${
+                            i < strikesInCurrentHeart ? 'bg-amber-400' : 'bg-slate-700'
+                          }`}
+                        />
+                      ))}
+                    </span>
+                  )}
+                  <span className="inline-flex items-center gap-0.5 text-[9.5px] font-black text-amber-300 tabular-nums border-l border-slate-700 pl-1.5">
+                    <Star className="w-2.5 h-2.5 fill-amber-300 text-amber-300 shrink-0" />
+                    {driveScore}
+                  </span>
+                </>
+              ) : (
+                <span className="text-[10px] font-black text-amber-300">
+                  {stagePhase === 'rigging' ? '🅿️ ഒരുക്കാം' : 'ഫ്രീ-റോം'}
+                </span>
               )}
             </div>
 
@@ -2534,348 +3263,529 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                   sound.playClick();
                   onProceedNext();
                 }}
-                className="inline-flex items-center gap-1 px-2.5 min-h-[30px] rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-[11px] font-black shadow-lg cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1 px-2 min-h-[28px] rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-[10px] font-black shadow-lg cursor-pointer whitespace-nowrap"
               >
-                <span>പാഠത്തിലേക്ക് →</span>
+                <span>അടുത്തത് →</span>
               </button>
             )}
-          </div>
+          </HudDraggableBlock>
 
-          <CompactNavigationMinimap
-            jeepPose={jeepPoseUi}
-            coveredBits={coveredBits}
-            coveragePct={coveragePct}
-            navigationOn={navigationOn}
-            navGuidance={navGuidance}
-            freeRoam={freeRoam}
-            highlight={highlightTarget === 'minimap'}
-            onTapOpenFullMap={handleTapNavigationMinimap}
-            onToggleNavigation={handleToggleNavigation}
-          />
+          {stagePhase !== 'rigging' && (
+            <HudDraggableBlock
+              blockId="minimap"
+              label="മാപ്പ്"
+              editMode={layoutEditMode}
+              offset={hudOffsets.minimap}
+              onDragDelta={handleHudDragDelta}
+              onDragEnd={handleHudDragEnd}
+              className="pointer-events-auto"
+            >
+              <CompactNavigationMinimap
+                jeepPose={jeepPoseUi}
+                coveredBits={coveredBits}
+                drivenWithoutMicBits={drivenWithoutMicBits}
+                coveragePct={coveragePct}
+                navigationOn={navigationOn}
+                navGuidance={navGuidance}
+                freeRoam={freeRoam}
+                highlight={highlightTarget === 'minimap'}
+                onTapOpenFullMap={handleTapNavigationMinimap}
+                onToggleNavigation={handleToggleNavigation}
+              />
+            </HudDraggableBlock>
+          )}
         </div>
 
         {/* ====================================================================
-         * TOP-CENTER FLOATING ALERTS
+         * TOP-CENTER FLOATING ICON-FIRST CHIPS (MINIMAL TEXT, ZERO CLIPPING!)
          * ==================================================================== */}
-        <div className="pointer-events-none absolute inset-x-2 top-2 z-20 flex flex-col items-center gap-1.5 px-32 sm:px-40">
-          {/* LIVE 3-LAMP TRAFFIC LIGHT HUD */}
-          {engineOn && upcomingSignal && (
-            <div
-              className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-2xl border-2 shadow-xl text-white ${
-                upcomingSignal.color === 'red'
-                  ? 'bg-rose-950/95 border-rose-400'
-                  : upcomingSignal.color === 'yellow'
-                  ? 'bg-amber-950/95 border-amber-300'
-                  : 'bg-emerald-950/95 border-emerald-400'
-              }`}
-            >
-              <div className="flex items-center gap-1 bg-slate-950 px-1.5 py-1 rounded-lg border border-slate-700">
-                <span
-                  className={`w-3.5 h-3.5 rounded-full ${
-                    upcomingSignal.color === 'red'
-                      ? 'bg-red-500 shadow-[0_0_12px_#ef4444]'
-                      : 'bg-red-950'
-                  }`}
-                />
-                <span
-                  className={`w-3.5 h-3.5 rounded-full ${
-                    upcomingSignal.color === 'yellow'
-                      ? 'bg-yellow-400 shadow-[0_0_12px_#facc15]'
-                      : 'bg-yellow-950'
-                  }`}
-                />
-                <span
-                  className={`w-3.5 h-3.5 rounded-full ${
-                    upcomingSignal.color === 'green'
-                      ? 'bg-emerald-400 shadow-[0_0_12px_#34d399]'
-                      : 'bg-emerald-950'
-                  }`}
-                />
-              </div>
-              <p className="text-[11px] font-black whitespace-nowrap">
-                {upcomingSignal.color === 'red'
-                  ? `${upcomingSignal.signal.nameMl} · ചുവപ്പ്! നിൽക്കൂ (${upcomingSignal.remainingSec}s)`
-                  : upcomingSignal.color === 'yellow'
-                  ? `${upcomingSignal.signal.nameMl} · മഞ്ഞ · വേഗം കുറയ്ക്കൂ (${upcomingSignal.remainingSec}s)`
-                  : `${upcomingSignal.signal.nameMl} · പച്ച · പോകാം (${upcomingSignal.remainingSec}s)`}
-              </p>
-            </div>
-          )}
-
-          {/* SIDE ANNOUNCEMENT LAYBY PROMPT */}
-          {engineOn && activeBay && !activeBayDone && (
-            <div className="w-full max-w-xs px-3 py-1.5 rounded-xl bg-emerald-950/95 border-2 border-amber-300 text-white shadow-xl">
-              <p className="text-[10.5px] font-black text-amber-300 text-center leading-tight">
-                {Math.abs(currentSurface.signedLateral) < 4.2
-                  ? `${activeBay.nameMl} · സൈഡ് ബേയിലേക്ക് ഒതുക്കി നിർത്തൂ!`
-                  : Math.abs(speedKmh) >= 3.5
-                  ? 'പാർക്കിംഗ് ബേയിൽ എത്തി · ബ്രേക്ക് പിടിച്ച് നിർത്തൂ!'
-                  : !announcementOn
-                  ? 'അനൗൺസ്‌മെന്റ് നടത്താൻ മൈക്ക് ON ആക്കൂ!'
-                  : `അനൗൺസ്‌മെന്റ് നടക്കുന്നു... ${bayProgressPct}%`}
-              </p>
-              {bayProgressPct > 0 && (
-                <div className="w-full h-1.5 rounded-full bg-slate-800 overflow-hidden mt-1">
-                  <div
-                    className="h-full bg-gradient-to-r from-emerald-400 to-amber-300 transition-all duration-100"
-                    style={{ width: `${bayProgressPct}%` }}
+        {!layoutEditMode && (
+          <div className="pointer-events-none absolute top-2 left-[118px] sm:left-[138px] right-[126px] sm:right-[150px] z-20 flex flex-wrap items-center justify-center gap-1">
+            {/* LIVE 3-LAMP TRAFFIC LIGHT ICON CHIP */}
+            {stagePhase === 'driving' && engineOn && upcomingSignal && (
+              <div
+                className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-xl border-2 shadow-xl text-white ${
+                  upcomingSignal.color === 'red'
+                    ? 'bg-rose-950/95 border-rose-400'
+                    : upcomingSignal.color === 'yellow'
+                    ? 'bg-amber-950/95 border-amber-300'
+                    : 'bg-emerald-950/95 border-emerald-400'
+                }`}
+              >
+                <div className="flex items-center gap-0.5 bg-slate-950 px-1 py-0.5 rounded border border-slate-700 shrink-0">
+                  <span
+                    className={`w-3 h-3 rounded-full ${
+                      upcomingSignal.color === 'red'
+                        ? 'bg-red-500 shadow-[0_0_10px_#ef4444]'
+                        : 'bg-red-950'
+                    }`}
+                  />
+                  <span
+                    className={`w-3 h-3 rounded-full ${
+                      upcomingSignal.color === 'yellow'
+                        ? 'bg-yellow-400 shadow-[0_0_10px_#facc15]'
+                        : 'bg-yellow-950'
+                    }`}
+                  />
+                  <span
+                    className={`w-3 h-3 rounded-full ${
+                      upcomingSignal.color === 'green'
+                        ? 'bg-emerald-400 shadow-[0_0_10px_#34d399]'
+                        : 'bg-emerald-950'
+                    }`}
                   />
                 </div>
-              )}
-            </div>
-          )}
-
-          {/* ROUNDABOUT FREE-CHOICE HELPER BADGE */}
-          {engineOn && currentSurface.inRoundabout && !upcomingSignal && (
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-emerald-950/92 text-emerald-100 border border-emerald-400 text-[10.5px] font-black shadow-lg">
-              <Compass className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-              <span>
-                {ROAD_NODES[currentSurface.inRoundabout].nameMl} · സ്റ്റിയറിംഗ് തിരിച്ച് ഇഷ്ടമുള്ള റോഡിലേക്ക് പ്രവേശിക്കാം!
-              </span>
-            </div>
-          )}
-
-          {/* TRAFFIC VEHICLE PROXIMITY ALERT */}
-          {engineOn && laneAlertMsg && (
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-rose-600 text-white border-2 border-amber-200 text-[10.5px] font-black shadow-lg text-center">
-              <span>{laneAlertMsg}</span>
-            </div>
-          )}
-
-          {/* ZEBRA CROSSING SPEED-LIMIT BANNER */}
-          {engineOn && upcomingZebra && !upcomingSignal && !laneAlertMsg && (
-            <div
-              className={`inline-flex items-center gap-2 px-3 py-1 rounded-xl border-2 text-[11px] font-black shadow-lg ${
-                Math.abs(speedKmh) > 28
-                  ? 'bg-rose-600 text-white border-amber-200 animate-pulse'
-                  : 'bg-amber-400 text-slate-950 border-slate-950'
-              }`}
-            >
-              <span>{upcomingZebra.labelMl} · വേഗത ≤ 25 km/h ആക്കൂ!</span>
-            </div>
-          )}
-
-          {/* QUIET ZONE ALERT */}
-          {inQuietZone && (
-            <div
-              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-xl border text-[11px] font-black shadow-lg ${
-                quietZoneViolating
-                  ? 'bg-rose-600 text-white border-amber-200'
-                  : 'bg-emerald-950/92 text-emerald-200 border-emerald-400'
-              }`}
-            >
-              <VolumeX className="w-3.5 h-3.5 shrink-0" />
-              <span>
-                {quietZoneViolating
-                  ? `${quietZoneKind === 'school' ? 'സ്കൂൾ' : 'ആശുപത്രി'} നിശ്ശബ്ദ മേഖല — മൈക്ക് OFF ആക്കൂ!`
-                  : `${quietZoneKind === 'school' ? 'സ്കൂൾ' : 'ആശുപത്രി'} നിശ്ശബ്ദ മര്യാദ പാലിക്കുന്നു`}
-              </span>
-            </div>
-          )}
-
-          {civicToast && (
-            <div className="inline-flex items-center gap-1 px-3 py-1 rounded-xl bg-emerald-600 text-white border border-emerald-200 text-[11px] font-black shadow-md">
-              <Check className="w-3.5 h-3.5 shrink-0" />
-              <span>{civicToast}</span>
-            </div>
-          )}
-
-          {wrongMsg && !failed && (
-            <button
-              type="button"
-              onClick={clearWrongMsg}
-              className="pointer-events-auto px-3 py-1 rounded-xl bg-amber-100 text-amber-950 border border-amber-400 text-[11px] font-black shadow-md cursor-pointer"
-            >
-              {wrongMsg}
-            </button>
-          )}
-
-          {/* COMPACT INTERACTIVE TUTORIAL CARD */}
-          <AnimatePresence mode="wait">
-            {activeTutorialStep && !inQuietZone && !upcomingSignal && !laneAlertMsg && !fullMapOpen && (
-              <motion.div
-                key={activeTutorialStep.id}
-                initial={{ opacity: 0, y: -8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -6 }}
-                transition={{ duration: 0.18 }}
-                className="pointer-events-auto max-w-md w-full sm:w-auto px-3 py-2 rounded-xl bg-slate-950/94 border-2 border-amber-400 text-white shadow-2xl flex flex-wrap items-center justify-between gap-2"
-              >
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="px-2 py-0.5 rounded-lg bg-amber-400 text-slate-950 text-[10px] font-black tabular-nums shrink-0">
-                    {activeTutorialStep.stepNum}/{DRIVING_TUTORIAL_STEPS.length}
-                  </span>
-                  <div className="min-w-0">
-                    <p className="text-[11px] font-black text-amber-300 leading-tight">
-                      {activeTutorialStep.title}
-                    </p>
-                    <p className="text-[10.5px] font-bold text-slate-100 leading-snug">
-                      {activeTutorialStep.hint}
-                    </p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-1.5 shrink-0 ml-auto">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      sound.playClick();
-                      advanceTutorialFrom(activeTutorialStep.id);
-                    }}
-                    className="px-2 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[10px] font-black cursor-pointer"
-                  >
-                    {activeTutorialStep.stepNum === DRIVING_TUTORIAL_STEPS.length
-                      ? 'മനസ്സിലായി ✓'
-                      : 'അടുത്തത് →'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      sound.playClick();
-                      setTutorialMode(false);
-                    }}
-                    className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[10px] font-bold border border-slate-600 cursor-pointer"
-                  >
-                    ഓഫ്
-                  </button>
-                </div>
-              </motion.div>
+                <span className="text-[10.5px] font-black tabular-nums">
+                  {upcomingSignal.color === 'red'
+                    ? `നിൽക്കൂ ${upcomingSignal.remainingSec}s`
+                    : upcomingSignal.color === 'yellow'
+                    ? `മെല്ലെ ${upcomingSignal.remainingSec}s`
+                    : `പോകാം ${upcomingSignal.remainingSec}s`}
+                </span>
+              </div>
             )}
-          </AnimatePresence>
-        </div>
+
+            {/* PARKING PULL-OUT INDICATOR PROMPT */}
+            {shouldPromptPulloutIndicator && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (turnSignal !== 'right') toggleTurnSignal('right');
+                }}
+                className={`pointer-events-auto inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border-2 text-[10px] font-black shadow-lg cursor-pointer ${
+                  turnSignal === 'right'
+                    ? 'bg-emerald-600/95 text-white border-emerald-200'
+                    : 'bg-amber-400 text-slate-950 border-white animate-pulse'
+                }`}
+              >
+                <ArrowRight className="w-3.5 h-3.5 shrink-0" />
+                <span>{turnSignal === 'right' ? 'റോഡിലേക്ക് ↑' : 'ഇൻഡിക്കേറ്റർ'}</span>
+              </button>
+            )}
+
+            {/* TURN INDICATOR OFF REMINDER CHIP */}
+            {stagePhase === 'driving' &&
+              engineOn &&
+              hasPulledOutOfStartBay &&
+              needsIndicatorOffPrompt &&
+              turnSignal !== 'none' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playClick();
+                    setTurnSignal('none');
+                  }}
+                  className="pointer-events-auto inline-flex items-center gap-1 px-2 py-1 rounded-xl bg-amber-500 text-slate-950 border-2 border-white text-[10px] font-black shadow-lg cursor-pointer"
+                >
+                  <ArrowLeftRight className="w-3.5 h-3.5 shrink-0" />
+                  <span>ഇൻഡിക്കേറ്റർ OFF</span>
+                </button>
+              )}
+
+            {/* QUIET ZONE ICON CHIP (TURN MIC OFF!) */}
+            {stagePhase === 'driving' && inQuietZone && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (quietZoneViolating) toggleAnnouncement();
+                }}
+                className={`pointer-events-auto inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border-2 text-[10px] font-black shadow-lg cursor-pointer ${
+                  quietZoneViolating
+                    ? 'bg-rose-600 text-white border-amber-200 animate-pulse'
+                    : 'bg-emerald-950/92 text-emerald-200 border-emerald-400'
+                }`}
+              >
+                <VolumeX className="w-3.5 h-3.5 shrink-0" />
+                <span>{quietZoneViolating ? 'മൈക്ക് OFF!' : 'നിശ്ശബ്ദം ✓'}</span>
+              </button>
+            )}
+
+            {/* PROACTIVE MIC-ON ICON CHIP */}
+            {shouldPromptMicOn && !upcomingSignal && !laneAlertMsg && (
+              <button
+                type="button"
+                onClick={() => {
+                  setJustLeftQuietZone(false);
+                  toggleAnnouncement();
+                }}
+                className="pointer-events-auto inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 border-2 border-white text-[10px] font-black shadow-lg cursor-pointer animate-pulse"
+              >
+                <Mic className="w-3.5 h-3.5 shrink-0" />
+                <span>{justLeftQuietZone ? 'ഇപ്പോൾ മൈക്ക് ON' : 'മൈക്ക് ON'}</span>
+              </button>
+            )}
+
+            {/* ROUNDABOUT LEFT-SIDE ETIQUETTE ICON CHIP */}
+            {stagePhase === 'driving' &&
+              engineOn &&
+              (approachingRoundabout || roundaboutWrongWay) &&
+              !upcomingSignal && (
+                <div
+                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-xl border-2 text-[10px] font-black shadow-lg ${
+                    roundaboutWrongWay
+                      ? 'bg-rose-600 text-white border-amber-200 animate-pulse'
+                      : 'bg-slate-950/92 text-amber-300 border-amber-400/80'
+                  }`}
+                >
+                  <RefreshCw className="w-3.5 h-3.5 shrink-0" />
+                  <span>{roundaboutWrongWay ? 'ഇടത് ചേരൂ!' : 'ഇടത് കയറൂ'}</span>
+                </div>
+              )}
+
+            {/* MISSED (MIC-OFF) ROADS REVISIT ICON CHIP -> TAPS OPEN FULL MAP! */}
+            {shouldEncourageRevisit && !upcomingSignal && !laneAlertMsg && !activeBay && (
+              <button
+                type="button"
+                onClick={handleTapNavigationMinimap}
+                className="pointer-events-auto inline-flex items-center gap-1 px-2 py-1 rounded-xl bg-blue-600/95 hover:bg-blue-500 text-white border border-amber-300 text-[9.5px] font-black shadow-lg cursor-pointer"
+              >
+                <MapIcon className="w-3 h-3 text-amber-300 shrink-0" />
+                <Mic className="w-3 h-3 shrink-0" />
+                <span>ബാക്കി →</span>
+              </button>
+            )}
+
+            {/* SIDE PARKING BAY ANNOUNCEMENT PROGRESS */}
+            {stagePhase === 'driving' && engineOn && activeBay && !activeBayDone && (
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-emerald-950/95 border-2 border-amber-300 text-amber-300 text-[10px] font-black shadow-xl">
+                <span className="px-1 rounded bg-blue-600 text-white text-[9px]">P</span>
+                <span>
+                  {Math.abs(currentSurface.signedLateral) < 4.2
+                    ? 'ഒതുക്കൂ'
+                    : Math.abs(speedKmh) >= 3.5
+                    ? 'നിൽക്കൂ'
+                    : !announcementOn
+                    ? 'മൈക്ക് ON'
+                    : `${bayProgressPct}%`}
+                </span>
+              </div>
+            )}
+
+            {/* TRAFFIC PROXIMITY / ZEBRA ICON CHIPS */}
+            {stagePhase === 'driving' && engineOn && laneAlertMsg && (
+              <div className="inline-flex items-center gap-1 px-2 py-1 rounded-xl bg-rose-600 text-white border-2 border-amber-200 text-[10px] font-black shadow-lg">
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                <span>അകലം!</span>
+              </div>
+            )}
+
+            {stagePhase === 'driving' && engineOn && upcomingZebra && !upcomingSignal && !laneAlertMsg && (
+              <div
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded-xl border-2 text-[10px] font-black shadow-lg ${
+                  Math.abs(speedKmh) > 28
+                    ? 'bg-rose-600 text-white border-amber-200 animate-pulse'
+                    : 'bg-amber-400 text-slate-950 border-slate-950'
+                }`}
+              >
+                <span className="w-5 h-5 rounded-full bg-red-600 border border-white text-white text-[9px] flex items-center justify-center">
+                  25
+                </span>
+                <span>സീബ്ര</span>
+              </div>
+            )}
+
+            {civicToast && (
+              <div className="inline-flex items-center gap-1 px-2 py-1 rounded-xl bg-emerald-600 text-white border border-emerald-200 text-[10px] font-black shadow-md">
+                <Check className="w-3 h-3 shrink-0" />
+                <span>{civicToast}</span>
+              </div>
+            )}
+
+            {wrongMsg && !failed && (
+              <button
+                type="button"
+                onClick={clearWrongMsg}
+                className="pointer-events-auto inline-flex items-center gap-1 px-2 py-1 rounded-xl bg-rose-600 text-white border border-amber-300 text-[10px] font-black shadow-md cursor-pointer"
+              >
+                <AlertTriangle className="w-3 h-3 shrink-0" />
+                <span>{wrongMsg}</span>
+              </button>
+            )}
+
+            {/* OPTIONAL TUTORIAL CARD (ONLY WHEN USER TURNS GUIDE ON IN MENU) */}
+            <AnimatePresence mode="wait">
+              {activeTutorialStep &&
+                !inQuietZone &&
+                !shouldPromptMicOn &&
+                !shouldPromptPulloutIndicator &&
+                !upcomingSignal &&
+                !laneAlertMsg &&
+                !fullMapOpen && (
+                  <motion.div
+                    key={activeTutorialStep.id}
+                    initial={{ opacity: 0, y: -8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -6 }}
+                    transition={{ duration: 0.18 }}
+                    className="pointer-events-auto max-w-xs px-2.5 py-1.5 rounded-xl bg-slate-950/94 border-2 border-amber-400 text-white shadow-2xl flex items-center gap-2"
+                  >
+                    <span className="text-[9.5px] font-bold text-slate-100 leading-snug break-words">
+                      {activeTutorialStep.title}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sound.playClick();
+                        advanceTutorialFrom(activeTutorialStep.id);
+                      }}
+                      className="px-1.5 py-0.5 rounded bg-emerald-500 text-slate-950 text-[9px] font-black shrink-0 cursor-pointer"
+                    >
+                      →
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sound.playClick();
+                        setTutorialMode(false);
+                      }}
+                      className="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 text-[9px] font-bold shrink-0 cursor-pointer"
+                    >
+                      ✕
+                    </button>
+                  </motion.div>
+                )}
+            </AnimatePresence>
+          </div>
+        )}
 
         {/* ====================================================================
-         * AUTO-COLLAPSING RIGHT-EDGE SIDE BAR (സൈഡ് ബാർ)
+         * TOP-RIGHT: DIGITAL SPEED NUMBER (OR GAUGE) + SIDE BAR MENU BUTTON
          * ==================================================================== */}
         {stagePhase === 'driving' && !failed && (
-          <div className="pointer-events-none absolute right-0 top-1/2 -translate-y-1/2 z-30 flex items-center">
-            <button
-              type="button"
-              onClick={() => {
-                sound.unlockAudio();
-                sound.playClick();
-                setSidebarOpen((v) => !v);
-                if (activeTutorialStep?.id === 'rules_sidebar') {
-                  advanceTutorialFrom('rules_sidebar');
-                }
-              }}
-              aria-expanded={sidebarOpen}
-              aria-label="സൈഡ് ബാർ കൺട്രോളുകൾ തുറക്കുക"
-              className={`pointer-events-auto flex flex-col items-center justify-center gap-1 py-2.5 px-1.5 rounded-l-2xl border-y-2 border-l-2 shadow-2xl transition-all cursor-pointer ${
-                highlightTarget === 'sidebar'
-                  ? 'bg-amber-400 text-slate-950 border-white ring-4 ring-amber-300/80'
-                  : sidebarOpen
-                  ? 'bg-emerald-500 text-slate-950 border-emerald-200'
-                  : 'bg-slate-950/92 hover:bg-slate-900 text-emerald-300 border-emerald-400/70'
-              }`}
-            >
-              {sidebarOpen ? (
-                <X className="w-4 h-4 shrink-0" />
-              ) : (
-                <SlidersHorizontal className="w-4 h-4 shrink-0" />
-              )}
-              <span className="text-[9px] font-black leading-none [writing-mode:vertical-rl] py-0.5">
-                {sidebarOpen ? 'അടയ്ക്കാം' : 'സൈഡ് ബാർ'}
-              </span>
-            </button>
-
-            <AnimatePresence>
-              {sidebarOpen && (
-                <motion.aside
-                  initial={{ x: 230, opacity: 0 }}
-                  animate={{ x: 0, opacity: 1 }}
-                  exit={{ x: 230, opacity: 0 }}
-                  transition={{ duration: 0.2, ease: 'easeOut' }}
-                  aria-label="സൈഡ് ബാർ സ്വിച്ചുകൾ"
-                  className="pointer-events-auto w-[198px] sm:w-[216px] mr-1 p-2.5 rounded-2xl bg-slate-950/95 border-2 border-emerald-400/70 shadow-2xl text-white flex flex-col gap-2"
+          <div className="pointer-events-none absolute top-2 right-2 z-30 flex flex-col items-end gap-1.5">
+            <div className="pointer-events-auto flex items-start gap-1.5">
+              {/* SPEED BLOCK: Default = Minimal Digital Number Only! Zero overlap with steering! */}
+              {engineOn && speedDisplayMode !== 'sidebar_only' && (
+                <HudDraggableBlock
+                  blockId="speed"
+                  label="സ്പീഡ്"
+                  editMode={layoutEditMode}
+                  offset={hudOffsets.speed}
+                  onDragDelta={handleHudDragDelta}
+                  onDragEnd={handleHudDragEnd}
+                  className="pointer-events-auto"
                 >
-                  {/* 3 Camera Angles */}
-                  <div className="flex flex-col gap-1">
-                    <span className="inline-flex items-center gap-1 text-[10px] font-black text-emerald-300">
-                      <Camera className="w-3 h-3" /> ക്യാമറ ആംഗിൾ (C)
-                    </span>
-                    <div className="grid grid-cols-3 gap-1">
-                      {CAMERA_OPTIONS.map((cam) => {
-                        const active = cameraMode === cam.id;
-                        return (
-                          <button
-                            key={cam.id}
-                            type="button"
-                            onClick={() => selectCameraMode(cam.id)}
-                            aria-pressed={active}
-                            className={`flex flex-col items-center justify-center py-1.5 px-1 rounded-lg text-[9.5px] font-black border cursor-pointer transition-colors ${
-                              active
-                                ? 'bg-emerald-400 text-slate-950 border-white'
-                                : 'bg-slate-900 hover:bg-slate-800 text-slate-200 border-slate-700'
-                            }`}
-                          >
-                            {cam.id === 'pov' ? (
-                              <Eye className="w-3 h-3 mb-0.5" />
-                            ) : (
-                              <Camera className="w-3 h-3 mb-0.5" />
-                            )}
-                            <span>{cam.shortLabel}</span>
-                          </button>
-                        );
-                      })}
+                  {speedDisplayMode === 'number' ? (
+                    <DigitalSpeedNumberChip
+                      speedKmh={speedKmh}
+                      gearMode={gearMode}
+                      handbrakeOn={handbrakeOn}
+                      engineOn={engineOn}
+                      speedLimitKmh={activeSpeedZone ? activeSpeedZone.limitKmh : null}
+                      zebraSlowWarning={Boolean(upcomingZebra)}
+                    />
+                  ) : (
+                    <SpeedometerGauge
+                      speedKmh={speedKmh}
+                      rpm={rpm}
+                      gearMode={gearMode}
+                      handbrakeOn={handbrakeOn}
+                      engineOn={engineOn}
+                      speedLimitKmh={activeSpeedZone ? activeSpeedZone.limitKmh : null}
+                      zebraSlowWarning={Boolean(upcomingZebra)}
+                    />
+                  )}
+                </HudDraggableBlock>
+              )}
+
+              {/* When sidebar_only, still show compact red-circle limit badge inside speed zones */}
+              {engineOn && speedDisplayMode === 'sidebar_only' && activeSpeedZone && (
+                <div className="w-7 h-7 rounded-full bg-red-600 border-2 border-white shadow-lg flex items-center justify-center text-[10px] font-black text-white tabular-nums">
+                  {activeSpeedZone.limitKmh}
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={() => {
+                  sound.unlockAudio();
+                  sound.playClick();
+                  setSidebarOpen((v) => !v);
+                  if (activeTutorialStep?.id === 'rules_sidebar') {
+                    advanceTutorialFrom('rules_sidebar');
+                  }
+                }}
+                aria-expanded={sidebarOpen}
+                aria-label="സൈഡ് ബാർ"
+                className={`inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-xl border-2 shadow-xl transition-all cursor-pointer min-h-[34px] ${
+                  highlightTarget === 'sidebar'
+                    ? 'bg-amber-400 text-slate-950 border-white ring-4 ring-amber-300/80'
+                    : sidebarOpen
+                    ? 'bg-emerald-500 text-slate-950 border-emerald-200'
+                    : 'bg-slate-950/92 hover:bg-slate-900 text-emerald-300 border-emerald-400/70'
+                }`}
+              >
+                {sidebarOpen ? (
+                  <X className="w-4 h-4 shrink-0" />
+                ) : (
+                  <SlidersHorizontal className="w-4 h-4 shrink-0" />
+                )}
+              </button>
+            </div>
+
+            {/* COLLAPSIBLE SIDE BAR DRAWER (WITH FULL SPEEDOMETER + LAYOUT EDITOR!) */}
+            <AnimatePresence>
+              {sidebarOpen && !layoutEditMode && (
+                <motion.aside
+                  initial={{ y: -10, opacity: 0, scale: 0.96 }}
+                  animate={{ y: 0, opacity: 1, scale: 1 }}
+                  exit={{ y: -10, opacity: 0, scale: 0.96 }}
+                  transition={{ duration: 0.18, ease: 'easeOut' }}
+                  aria-label="സൈഡ് ബാർ സ്വിച്ചുകൾ"
+                  className="pointer-events-auto w-[212px] sm:w-[228px] p-2.5 rounded-2xl bg-slate-950/96 border-2 border-emerald-400/70 shadow-2xl text-white flex flex-col gap-2 max-h-[74vh] overflow-y-auto"
+                >
+                  {/* FULL SPEEDOMETER GAUGE RIGHT INSIDE THE SIDE BAR! */}
+                  <div className="flex flex-col items-center gap-1.5 pb-1.5 border-b border-slate-800">
+                    <SpeedometerGauge
+                      speedKmh={speedKmh}
+                      rpm={rpm}
+                      gearMode={gearMode}
+                      handbrakeOn={handbrakeOn}
+                      engineOn={engineOn}
+                      speedLimitKmh={activeSpeedZone ? activeSpeedZone.limitKmh : null}
+                      zebraSlowWarning={Boolean(upcomingZebra)}
+                    />
+                    <div className="grid grid-cols-3 gap-1 w-full">
+                      {(
+                        [
+                          { id: 'number', label: 'നമ്പർ' },
+                          { id: 'gauge', label: 'മീറ്റർ' },
+                          { id: 'sidebar_only', label: 'സൈഡ്' },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => selectSpeedDisplayMode(opt.id)}
+                          aria-pressed={speedDisplayMode === opt.id}
+                          className={`inline-flex items-center justify-center gap-0.5 py-1 px-1 rounded-lg text-[9px] font-black border cursor-pointer ${
+                            speedDisplayMode === opt.id
+                              ? 'bg-emerald-400 text-slate-950 border-white'
+                              : 'bg-slate-900 hover:bg-slate-800 text-slate-300 border-slate-700'
+                          }`}
+                        >
+                          <Gauge className="w-2.5 h-2.5 shrink-0" />
+                          <span>{opt.label}</span>
+                        </button>
+                      ))}
                     </div>
+                  </div>
+
+                  {/* CUSTOM HUD LAYOUT EDITOR + AUTO-CLEAR OVERLAP */}
+                  <div className="flex flex-col gap-1 pb-1.5 border-b border-slate-800">
+                    <div className="grid grid-cols-2 gap-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          sound.playClick();
+                          setSidebarOpen(false);
+                          setLayoutEditMode(true);
+                        }}
+                        className="inline-flex items-center justify-center gap-1 py-1.5 px-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-[9.5px] font-black cursor-pointer"
+                      >
+                        <Move className="w-3 h-3 shrink-0" />
+                        <span>നീക്കി വെക്കാം</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAutoAvoidOverlap((v) => !v);
+                          handleAutoArrangeHud();
+                        }}
+                        aria-pressed={autoAvoidOverlap}
+                        className={`inline-flex items-center justify-center gap-1 py-1.5 px-1.5 rounded-lg text-[9.5px] font-black border cursor-pointer ${
+                          autoAvoidOverlap
+                            ? 'bg-blue-500 text-white border-blue-200'
+                            : 'bg-slate-900 text-slate-300 border-slate-700'
+                        }`}
+                      >
+                        <LayoutGrid className="w-3 h-3 shrink-0" />
+                        <span>ഓട്ടോ ഫിറ്റ്</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* 3 Camera Angles */}
+                  <div className="grid grid-cols-3 gap-1">
+                    {CAMERA_OPTIONS.map((cam) => {
+                      const active = cameraMode === cam.id;
+                      return (
+                        <button
+                          key={cam.id}
+                          type="button"
+                          onClick={() => selectCameraMode(cam.id)}
+                          aria-pressed={active}
+                          className={`flex flex-col items-center justify-center py-1 px-1 rounded-lg text-[9px] font-black border cursor-pointer transition-colors ${
+                            active
+                              ? 'bg-emerald-400 text-slate-950 border-white'
+                              : 'bg-slate-900 hover:bg-slate-800 text-slate-200 border-slate-700'
+                          }`}
+                        >
+                          {cam.id === 'pov' ? (
+                            <Eye className="w-3 h-3 mb-0.5" />
+                          ) : (
+                            <Camera className="w-3 h-3 mb-0.5" />
+                          )}
+                          <span>{cam.shortLabel}</span>
+                        </button>
+                      );
+                    })}
                   </div>
 
                   {/* Steering Mode & Side Swap */}
                   <div className="flex flex-col gap-1 pt-1 border-t border-slate-800">
-                    <span className="text-[10px] font-black text-amber-300">
-                      സ്റ്റിയറിംഗ് രീതി & വശം
-                    </span>
                     <div className="grid grid-cols-2 gap-1">
                       <button
                         type="button"
                         onClick={() => selectSteeringMode('wheel')}
                         aria-pressed={steeringMode === 'wheel'}
-                        className={`py-1.5 px-2 rounded-lg text-[10px] font-black border cursor-pointer ${
+                        className={`py-1 px-1.5 rounded-lg text-[9.5px] font-black border cursor-pointer ${
                           steeringMode === 'wheel'
                             ? 'bg-emerald-400 text-slate-950 border-white'
                             : 'bg-slate-900 hover:bg-slate-800 text-slate-200 border-slate-700'
                         }`}
                       >
-                        വീൽ (സ്ലൈഡ്)
+                        വീൽ
                       </button>
                       <button
                         type="button"
                         onClick={() => selectSteeringMode('buttons')}
                         aria-pressed={steeringMode === 'buttons'}
-                        className={`py-1.5 px-2 rounded-lg text-[10px] font-black border cursor-pointer ${
+                        className={`py-1 px-1.5 rounded-lg text-[9.5px] font-black border cursor-pointer ${
                           steeringMode === 'buttons'
                             ? 'bg-emerald-400 text-slate-950 border-white'
                             : 'bg-slate-900 hover:bg-slate-800 text-slate-200 border-slate-700'
                         }`}
                       >
-                        ◀ ▶ സ്വിച്ച്
+                        ◀ ▶
                       </button>
                     </div>
 
                     <button
                       type="button"
                       onClick={toggleDriverSide}
-                      className="inline-flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-sky-400/70 text-[10px] font-black text-sky-200 cursor-pointer"
+                      className="inline-flex items-center justify-center gap-1.5 py-1 px-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-sky-400/70 text-[9.5px] font-black text-sky-200 cursor-pointer"
                     >
-                      <ArrowLeftRight className="w-3.5 h-3.5 shrink-0" />
-                      <span>സ്റ്റിയറിംഗ് വശം: {driverSide === 'left' ? 'ഇടത്' : 'വലത്'}</span>
+                      <ArrowLeftRight className="w-3 h-3 shrink-0" />
+                      <span>വശം: {driverSide === 'left' ? 'ഇടത്' : 'വലത്'}</span>
                     </button>
                   </div>
 
                   {/* Navigation & Full Main Map */}
-                  <div className="grid grid-cols-2 gap-1.5 pt-1 border-t border-slate-800">
+                  <div className="grid grid-cols-2 gap-1 pt-1 border-t border-slate-800">
                     <button
                       type="button"
                       onClick={handleToggleNavigation}
                       aria-pressed={navigationOn}
-                      className={`inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded-xl text-[9.5px] font-black border cursor-pointer ${
+                      className={`inline-flex items-center justify-center gap-1 py-1 px-1.5 rounded-lg text-[9.5px] font-black border cursor-pointer ${
                         navigationOn
-                          ? 'bg-cyan-400 text-slate-950 border-white'
+                          ? 'bg-blue-500 text-white border-blue-200'
                           : 'bg-slate-800 text-slate-200 border-slate-600'
                       }`}
                     >
                       <Navigation className="w-3 h-3 shrink-0" />
-                      <span>{navigationOn ? 'നാവിഗേഷൻ' : 'നാവ് OFF'}</span>
+                      <span>{navigationOn ? 'നാവ് ON' : 'നാവ് OFF'}</span>
                     </button>
 
                     <button
@@ -2884,46 +3794,46 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                         setSidebarOpen(false);
                         handleTapNavigationMinimap();
                       }}
-                      className="inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-cyan-200 border border-cyan-400/70 text-[9.5px] font-black cursor-pointer"
+                      className="inline-flex items-center justify-center gap-1 py-1 px-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-blue-200 border border-blue-400/70 text-[9.5px] font-black cursor-pointer"
                     >
                       <MapIcon className="w-3 h-3 shrink-0" />
-                      <span>വലിയ മാപ്പ്</span>
+                      <span>മാപ്പ്</span>
                     </button>
                   </div>
 
                   {/* Engine & Headlight Toggles */}
-                  <div className="grid grid-cols-2 gap-1.5 pt-1 border-t border-slate-800">
+                  <div className="grid grid-cols-2 gap-1 pt-1 border-t border-slate-800">
                     <button
                       type="button"
                       onClick={toggleEngine}
                       aria-pressed={engineOn}
-                      className={`inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded-xl text-[10px] font-black border cursor-pointer ${
+                      className={`inline-flex items-center justify-center gap-1 py-1 px-1.5 rounded-lg text-[9.5px] font-black border cursor-pointer ${
                         engineOn
                           ? 'bg-emerald-600 text-white border-emerald-300'
                           : 'bg-slate-800 text-emerald-300 border-emerald-500/70'
                       }`}
                     >
-                      <Power className="w-3.5 h-3.5 shrink-0" />
-                      <span>{engineOn ? 'എഞ്ചിൻ ON' : 'START'}</span>
+                      <Power className="w-3 h-3 shrink-0" />
+                      <span>{engineOn ? 'ON' : 'START'}</span>
                     </button>
 
                     <button
                       type="button"
                       onClick={toggleHeadlights}
                       aria-pressed={headlightsOn}
-                      className={`inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded-xl text-[10px] font-black border cursor-pointer ${
+                      className={`inline-flex items-center justify-center gap-1 py-1 px-1.5 rounded-lg text-[9.5px] font-black border cursor-pointer ${
                         headlightsOn
                           ? 'bg-amber-400 text-slate-950 border-white'
                           : 'bg-slate-800 text-slate-200 border-slate-600'
                       }`}
                     >
-                      <Lightbulb className="w-3.5 h-3.5 shrink-0" />
-                      <span>{headlightsOn ? 'ലൈറ്റ് ON' : 'ലൈറ്റ് OFF'}</span>
+                      <Lightbulb className="w-3 h-3 shrink-0" />
+                      <span>ലൈറ്റ്</span>
                     </button>
                   </div>
 
-                  {/* Tutorial, Voice Guide & Reset */}
-                  <div className="flex items-center gap-1.5 pt-1 border-t border-slate-800">
+                  {/* Tutorial, Voice Guide & Full Reset */}
+                  <div className="flex items-center gap-1 pt-1 border-t border-slate-800">
                     <button
                       type="button"
                       onClick={() => {
@@ -2931,22 +3841,21 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                         setTutorialMode(!tutorialEnabled);
                       }}
                       aria-pressed={tutorialEnabled}
-                      className={`flex-1 inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded-xl text-[10px] font-black border cursor-pointer ${
+                      className={`flex-1 inline-flex items-center justify-center gap-1 py-1 px-1.5 rounded-lg text-[9.5px] font-black border cursor-pointer ${
                         tutorialEnabled
                           ? 'bg-amber-400 text-slate-950 border-amber-200'
                           : 'bg-slate-900 text-slate-300 border-slate-700'
                       }`}
                     >
                       <BookOpen className="w-3 h-3 shrink-0" />
-                      <span>{tutorialEnabled ? 'ഗൈഡ് ON' : 'ഗൈഡ് OFF'}</span>
+                      <span>ഗൈഡ്</span>
                     </button>
 
                     <button
                       type="button"
                       onClick={playVoiceIntro}
                       aria-label="ശബ്ദ നിർദ്ദേശം"
-                      title="ശബ്ദ നിർദ്ദേശം"
-                      className="p-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-amber-400/60 text-amber-300 cursor-pointer"
+                      className="p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-amber-400/60 text-amber-300 cursor-pointer"
                     >
                       <Volume2 className="w-3.5 h-3.5" />
                     </button>
@@ -2955,8 +3864,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                       type="button"
                       onClick={handleReset}
                       aria-label="വീണ്ടും തുടങ്ങാം"
-                      title="വീണ്ടും തുടങ്ങാം"
-                      className="p-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-600 text-white cursor-pointer"
+                      className="p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-600 text-white cursor-pointer"
                     >
                       <RotateCcw className="w-3.5 h-3.5" />
                     </button>
@@ -2968,68 +3876,51 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         )}
 
         {/* ====================================================================
-         * PROGRESSIVE BOTTOM DRIVING COCKPIT
+         * RIGHT-SIDE STACK: ANNOUNCEMENT MIC + HEADLIGHT (COMPACT & DRAGGABLE!)
          * ==================================================================== */}
-        {stagePhase === 'driving' && !failed && !engineOn && (
-          <div className="pointer-events-none absolute inset-x-0 bottom-4 z-20 flex justify-center px-3">
-            <motion.button
-              type="button"
-              onClick={toggleEngine}
-              initial={{ scale: 0.92, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              whileTap={{ scale: 0.95 }}
-              className={`pointer-events-auto inline-flex items-center gap-2.5 px-6 py-3.5 rounded-2xl bg-gradient-to-b from-emerald-400 via-emerald-500 to-emerald-700 text-slate-950 border-2 border-white font-black text-sm sm:text-base shadow-[0_0_32px_rgba(16,185,129,0.85)] cursor-pointer ${
-                highlightTarget === 'engine' ? 'ring-4 ring-amber-300' : ''
-              }`}
+        {stagePhase === 'driving' && !failed && engineOn && !sidebarOpen && (
+          <div className="pointer-events-none absolute right-2 top-[52px] z-20 flex flex-col items-end gap-1.5">
+            <HudDraggableBlock
+              blockId="mic"
+              label="മൈക്ക്"
+              editMode={layoutEditMode}
+              offset={hudOffsets.mic}
+              onDragDelta={handleHudDragDelta}
+              onDragEnd={handleHudDragEnd}
+              className="pointer-events-auto flex flex-col items-end gap-1.5"
             >
-              <Power className="w-5 h-5 shrink-0" />
-              <span>START · വണ്ടി ഓൺ ആക്കൂ</span>
-            </motion.button>
-          </div>
-        )}
-
-        {stagePhase === 'driving' && !failed && engineOn && (
-          <motion.div
-            initial={{ opacity: 0, y: 18 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.24 }}
-            className="pointer-events-none absolute inset-x-0 bottom-0 z-20 p-2 sm:p-2.5 flex items-end justify-between gap-2"
-          >
-            {driverSide === 'left' ? steeringDeckNode : pedalsDeckNode}
-
-            {/* CENTER: Speedometer + Red-Circle Speed Limit + Conditional Mic Deck */}
-            <div className="pointer-events-auto flex items-end justify-center gap-1.5 min-w-0">
-              <SpeedometerGauge
-                speedKmh={speedKmh}
-                rpm={rpm}
-                gearMode={gearMode}
-                handbrakeOn={handbrakeOn}
-                engineOn={engineOn}
-                speedLimitKmh={activeSpeedZone ? activeSpeedZone.limitKmh : null}
-                zebraSlowWarning={Boolean(upcomingZebra)}
-              />
-
               <div
-                className={`flex flex-col items-center gap-1 rounded-xl bg-slate-950/90 border px-2 py-1.5 transition-all ${
-                  announcementOn ? 'border-emerald-400/80 min-w-[116px]' : 'border-slate-700/80'
+                className={`flex flex-col items-center gap-1 rounded-xl bg-slate-950/92 border p-1 shadow-xl transition-all ${
+                  quietZoneViolating
+                    ? 'border-rose-400 ring-2 ring-rose-400/90'
+                    : shouldPromptMicOn
+                    ? 'border-emerald-300 ring-2 ring-emerald-400/85'
+                    : announcementOn
+                    ? 'border-emerald-400/85 w-[96px]'
+                    : 'border-slate-700/85'
                 }`}
               >
                 <motion.button
                   type="button"
-                  onClick={toggleAnnouncement}
-                  animate={announcementOn ? { x: [-1, 1, -0.8, 0.8, 0] } : { x: 0 }}
+                  onClick={() => {
+                    setJustLeftQuietZone(false);
+                    toggleAnnouncement();
+                  }}
+                  animate={announcementOn ? { x: [-0.8, 0.8, -0.6, 0.6, 0] } : { x: 0 }}
                   transition={
                     announcementOn
                       ? { duration: 0.24, repeat: Infinity, ease: 'easeInOut' }
                       : { duration: 0.15 }
                   }
                   aria-pressed={announcementOn}
-                  title="അനൗൺസ്‌മെന്റ് മൈക്ക് (M)"
-                  className={`min-h-[34px] inline-flex items-center justify-center gap-1 px-2.5 py-1 rounded-lg text-[10.5px] font-black border transition-colors cursor-pointer whitespace-nowrap ${
+                  title="മൈക്ക് (M)"
+                  className={`min-h-[32px] inline-flex items-center justify-center gap-1 px-2 py-1 rounded-lg text-[9.5px] font-black border transition-colors cursor-pointer whitespace-nowrap w-full ${
                     quietZoneViolating
                       ? 'bg-rose-600 hover:bg-rose-500 text-white border-amber-300'
                       : announcementOn
-                      ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 border-emerald-200 w-full'
+                      ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 border-emerald-200'
+                      : shouldPromptMicOn
+                      ? 'bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-200 animate-pulse'
                       : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-600'
                   }`}
                 >
@@ -3038,7 +3929,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                   ) : (
                     <MicOff className="w-3.5 h-3.5 shrink-0" />
                   )}
-                  <span>{announcementOn ? 'മൈക്ക് ON' : 'മൈക്ക്'}</span>
+                  <span>{announcementOn ? 'ON' : 'മൈക്ക്'}</span>
                 </motion.button>
 
                 {announcementOn && (
@@ -3048,16 +3939,168 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                       type="button"
                       onClick={cycleAnnouncementPreset}
                       title="അറിയിപ്പ് മാറ്റാം"
-                      className="w-full px-1.5 py-0.5 rounded bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[9px] font-bold text-amber-200 truncate cursor-pointer"
+                      className="w-full px-1 py-0.5 rounded bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[8px] font-bold text-amber-200 truncate cursor-pointer"
                     >
                       {activePreset.label}
                     </button>
                   </>
                 )}
               </div>
-            </div>
 
-            {driverSide === 'left' ? pedalsDeckNode : steeringDeckNode}
+              <button
+                type="button"
+                onClick={toggleHeadlights}
+                aria-pressed={headlightsOn}
+                title="ലൈറ്റ് (L)"
+                className={`inline-flex items-center justify-center p-2 rounded-xl border shadow-lg cursor-pointer transition-colors ${
+                  headlightsOn
+                    ? 'bg-amber-400 text-slate-950 border-white'
+                    : 'bg-slate-950/90 hover:bg-slate-800 text-slate-200 border-slate-700'
+                }`}
+              >
+                <Lightbulb className="w-4 h-4 shrink-0" />
+              </button>
+            </HudDraggableBlock>
+          </div>
+        )}
+
+        {/* ====================================================================
+         * INITIAL 3D JEEP RIGGING BAR INSIDE PARKING SLOT (ICON-FIRST!)
+         * ==================================================================== */}
+        {stagePhase === 'rigging' && (
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="pointer-events-none absolute inset-x-2 bottom-2.5 z-20 flex justify-center"
+          >
+            <div className="pointer-events-auto w-full max-w-md rounded-2xl bg-slate-950/92 border-2 border-emerald-400/80 shadow-2xl px-2.5 py-2 text-white flex flex-col gap-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-black text-amber-300">
+                  <span className="px-1.5 py-0.5 rounded bg-blue-600 text-white text-[9.5px]">P</span>
+                  <span>ജീപ്പ് ഒരുക്കാം</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={onEquipAllParts}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-[10px] font-black shadow-md cursor-pointer shrink-0"
+                >
+                  <Sparkles className="w-3 h-3 shrink-0" />
+                  <span>എല്ലാം</span>
+                </button>
+              </div>
+
+              <div className="grid grid-cols-4 gap-1.5">
+                {JEEP_RIG_PARTS.map((part) => {
+                  const done = placed[part.id];
+                  const Icon =
+                    part.id === 'flag'
+                      ? Flag
+                      : part.id === 'speaker'
+                      ? Megaphone
+                      : part.id === 'sticker'
+                      ? Tag
+                      : Radio;
+                  return (
+                    <button
+                      key={part.id}
+                      type="button"
+                      onClick={() => onTogglePart(part.id)}
+                      disabled={done}
+                      className={`flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-xl border-2 text-[9.5px] font-black transition-all cursor-pointer ${
+                        done
+                          ? 'bg-emerald-600/90 border-emerald-200 text-white'
+                          : 'bg-slate-900 hover:bg-slate-800 border-amber-400/80 text-amber-200 active:scale-95'
+                      }`}
+                    >
+                      {done ? (
+                        <Check className="w-4 h-4 text-white shrink-0" />
+                      ) : (
+                        <Icon className="w-4 h-4 text-amber-300 shrink-0" />
+                      )}
+                      <span className="leading-tight text-center">{part.shortLabel}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </motion.div>
+        )}
+
+        {/* ====================================================================
+         * PROGRESSIVE BOTTOM DRIVING COCKPIT (BOTTOM-CENTER 100% OPEN & DRAGGABLE!)
+         * ==================================================================== */}
+        {stagePhase === 'driving' && !failed && !engineOn && (
+          <div className="pointer-events-none absolute inset-x-0 bottom-4 z-20 flex justify-center px-3">
+            <motion.button
+              type="button"
+              onClick={toggleEngine}
+              initial={{ scale: 0.92, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              whileTap={{ scale: 0.95 }}
+              className={`pointer-events-auto inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-gradient-to-b from-emerald-400 via-emerald-500 to-emerald-700 text-slate-950 border-2 border-white font-black text-sm shadow-[0_0_32px_rgba(16,185,129,0.85)] cursor-pointer ${
+                highlightTarget === 'engine' ? 'ring-4 ring-amber-300' : ''
+              }`}
+            >
+              <Power className="w-5 h-5 shrink-0" />
+              <span>START</span>
+            </motion.button>
+          </div>
+        )}
+
+        {stagePhase === 'driving' && !failed && engineOn && (
+          <motion.div
+            initial={{ opacity: 0, y: 18 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.24 }}
+            className="pointer-events-none absolute inset-x-0 bottom-0 z-20 p-1.5 sm:p-2 flex items-end justify-between gap-2"
+          >
+            {driverSide === 'left' ? (
+              <>
+                <HudDraggableBlock
+                  blockId="steering"
+                  label="സ്റ്റിയറിംഗ്"
+                  editMode={layoutEditMode}
+                  offset={hudOffsets.steering}
+                  onDragDelta={handleHudDragDelta}
+                  onDragEnd={handleHudDragEnd}
+                >
+                  {steeringDeckNode}
+                </HudDraggableBlock>
+                <HudDraggableBlock
+                  blockId="pedals"
+                  label="പെഡലുകൾ"
+                  editMode={layoutEditMode}
+                  offset={hudOffsets.pedals}
+                  onDragDelta={handleHudDragDelta}
+                  onDragEnd={handleHudDragEnd}
+                >
+                  {pedalsDeckNode}
+                </HudDraggableBlock>
+              </>
+            ) : (
+              <>
+                <HudDraggableBlock
+                  blockId="pedals"
+                  label="പെഡലുകൾ"
+                  editMode={layoutEditMode}
+                  offset={hudOffsets.pedals}
+                  onDragDelta={handleHudDragDelta}
+                  onDragEnd={handleHudDragEnd}
+                >
+                  {pedalsDeckNode}
+                </HudDraggableBlock>
+                <HudDraggableBlock
+                  blockId="steering"
+                  label="സ്റ്റിയറിംഗ്"
+                  editMode={layoutEditMode}
+                  offset={hudOffsets.steering}
+                  onDragDelta={handleHudDragDelta}
+                  onDragEnd={handleHudDragEnd}
+                >
+                  {steeringDeckNode}
+                </HudDraggableBlock>
+              </>
+            )}
           </motion.div>
         )}
 
@@ -3067,6 +4110,8 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
             <FullMainMapModal
               jeepPose={jeepPoseUi}
               coveredBits={coveredBits}
+              drivenWithoutMicBits={drivenWithoutMicBits}
+              missedMicCount={missedMicCount}
               completedBays={completedBays}
               coveragePct={coveragePct}
               navigationOn={navigationOn}
@@ -3085,12 +4130,9 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         {failed && (
           <div className="absolute inset-x-3 bottom-3 z-30 max-w-lg mx-auto">
             <GameDefeatBurstOverlay
-              title={footpathOut ? 'ഫുട്പാത്തിലേക്ക് വണ്ടി കയറി!' : 'ദൗത്യം വീണ്ടും ശ്രമിക്കാം'}
-              reason={
-                wrongMsg ||
-                '3 തവണ റോഡ് / നിശ്ശബ്ദ മേഖല മര്യാദ തെറ്റി — ശ്രദ്ധയോടെ ഒരിക്കൽ കൂടി പൂർത്തിയാക്കാം.'
-              }
-              onRetry={handleReset}
+              title="വീണ്ടും ശ്രമിക്കാം"
+              reason={wrongMsg || '3 ഹാർട്ടും തീർന്നു — ശ്രദ്ധയോടെ ഒരിക്കൽ കൂടി പൂർത്തിയാക്കാം.'}
+              onRetry={handleRetryDrive}
               overlay={false}
             />
           </div>

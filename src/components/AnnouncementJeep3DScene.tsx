@@ -316,37 +316,6 @@ function createContactShadowTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-function createLicensePlateTexture(
-  code: string,
-  commercialYellow: boolean,
-  maxAnisotropy: number
-): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 64;
-  const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = commercialYellow ? '#FACC15' : '#F8FAFC';
-  ctx.fillRect(0, 0, 256, 64);
-  ctx.strokeStyle = '#0F172A';
-  ctx.lineWidth = 6;
-  ctx.strokeRect(3, 3, 250, 58);
-  // Blue IND strip
-  ctx.fillStyle = '#1D4ED8';
-  ctx.fillRect(6, 6, 24, 52);
-  ctx.fillStyle = '#FFFFFF';
-  ctx.font = '800 10px sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('IND', 18, 44);
-  ctx.fillStyle = '#0F172A';
-  ctx.font = '900 30px monospace, sans-serif';
-  ctx.fillText(code, 142, 34);
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = maxAnisotropy;
-  return tex;
-}
-
 function createCarGrilleTexture(accentHex: string, maxAnisotropy: number): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
@@ -662,10 +631,10 @@ function createSideBannerTexture(maxAnisotropy: number): THREE.CanvasTexture {
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#fef08a';
   ctx.font = '900 38px Georgia, serif';
-  ctx.fillText('S K S S F', 256, 44);
+  ctx.fillText('S K S S F', 256, 44, 460);
   ctx.fillStyle = '#ffffff';
-  ctx.font = '800 24px sans-serif';
-  ctx.fillText('വിജ്ഞാനം · വിനയം · സേവനം', 256, 90);
+  ctx.font = '800 24px "Noto Sans Malayalam", sans-serif';
+  ctx.fillText('വിജ്ഞാനം · വിനയം · സേവനം', 256, 90, 460);
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = maxAnisotropy;
@@ -724,95 +693,153 @@ function createModernDigitalDashTexture(maxAnisotropy: number): THREE.CanvasText
 }
 
 /**
- * Authentic Indian Green Highway Direction Board (White Malayalam Text + Landmark Symbol + Distance!)
+ * Clip-Free High-Resolution Indian Highway Place-Name & Landmark Symbol Board
+ * (Hospital red-cross, School icon, Masjid dome, Conference badge, Parking P & Place-Name boards)
  */
 function createGreenHighwaySignTexture(
   titleMl: string,
   distanceMl: string,
-  icon: 'school' | 'hospital' | 'angadi' | 'masjid' | 'conference',
+  icon: 'school' | 'hospital' | 'angadi' | 'masjid' | 'conference' | 'parking',
   maxAnisotropy: number
 ): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = 768;
-  canvas.height = 256;
+  canvas.width = 1024;
+  canvas.height = 320;
   const ctx = canvas.getContext('2d')!;
-  const w = 768;
-  const h = 256;
+  const w = 1024;
+  const h = 320;
 
-  // Classic Indian National/State Highway Emerald Green (#006B3F)
-  ctx.fillStyle = '#006B3F';
+  // Color-coded Indian road signage: Hospital/Parking = Royal Blue, School = Deep Amber/Emerald, Highway Place = Emerald Green
+  const bgColor =
+    icon === 'hospital' || icon === 'parking'
+      ? '#1D4ED8'
+      : icon === 'school'
+      ? '#B45309'
+      : '#006B3F';
+  ctx.fillStyle = bgColor;
   ctx.fillRect(0, 0, w, h);
 
   ctx.strokeStyle = '#FFFFFF';
-  ctx.lineWidth = 14;
-  ctx.strokeRect(12, 12, w - 24, h - 24);
+  ctx.lineWidth = 16;
+  ctx.strokeRect(14, 14, w - 28, h - 28);
 
   // Left Iconic Symbol Badge Box
   const bx = 46;
-  const by = 48;
-  const bs = 160;
-  ctx.fillStyle = icon === 'hospital' ? '#FFFFFF' : 'rgba(255,255,255,0.16)';
+  const by = 56;
+  const bs = 208;
+  ctx.fillStyle =
+    icon === 'hospital'
+      ? '#FFFFFF'
+      : icon === 'school'
+      ? '#FEF08A'
+      : icon === 'parking'
+      ? '#1E3A8A'
+      : 'rgba(255,255,255,0.16)';
   ctx.fillRect(bx, by, bs, bs);
   ctx.strokeStyle = '#FFFFFF';
-  ctx.lineWidth = 6;
+  ctx.lineWidth = 7;
   ctx.strokeRect(bx, by, bs, bs);
 
   const cx = bx + bs / 2;
   const cy = by + bs / 2;
   if (icon === 'hospital') {
     ctx.fillStyle = '#DC2626';
-    ctx.fillRect(cx - 18, cy - 52, 36, 104);
-    ctx.fillRect(cx - 52, cy - 18, 104, 36);
+    ctx.fillRect(cx - 24, cy - 68, 48, 136);
+    ctx.fillRect(cx - 68, cy - 24, 136, 48);
+  } else if (icon === 'parking') {
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = '900 132px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('P', cx, cy + 6);
   } else if (icon === 'school') {
-    ctx.fillStyle = '#FEF08A';
+    // Classic Schoolhouse & Open Book Symbol (strictly aniconic!)
+    ctx.fillStyle = '#B91C1C';
     ctx.beginPath();
-    ctx.moveTo(cx - 54, cy + 4);
-    ctx.lineTo(cx, cy - 48);
-    ctx.lineTo(cx + 54, cy + 4);
+    ctx.moveTo(cx - 68, cy + 4);
+    ctx.lineTo(cx, cy - 62);
+    ctx.lineTo(cx + 68, cy + 4);
     ctx.closePath();
     ctx.fill();
     ctx.fillStyle = '#FFFFFF';
-    ctx.fillRect(cx - 42, cy + 4, 84, 48);
-    ctx.fillStyle = '#006B3F';
-    ctx.fillRect(cx - 12, cy + 20, 24, 32);
+    ctx.fillRect(cx - 54, cy + 4, 108, 62);
+    ctx.strokeStyle = '#78350F';
+    ctx.lineWidth = 5;
+    ctx.strokeRect(cx - 54, cy + 4, 108, 62);
+    ctx.fillStyle = '#0F172A';
+    ctx.fillRect(cx - 16, cy + 26, 32, 40);
+    // Roof bell
+    ctx.fillStyle = '#F59E0B';
+    ctx.beginPath();
+    ctx.arc(cx, cy - 26, 12, 0, TAU);
+    ctx.fill();
   } else if (icon === 'masjid') {
     ctx.fillStyle = '#FEF08A';
     ctx.beginPath();
-    ctx.arc(cx, cy + 12, 42, Math.PI, 0);
+    ctx.arc(cx + 10, cy + 12, 50, Math.PI, 0);
     ctx.fill();
     ctx.fillStyle = '#FFFFFF';
-    ctx.fillRect(cx - 46, cy + 12, 92, 38);
-  } else {
+    ctx.fillRect(cx - 44, cy + 12, 108, 52);
+    // Slender left minaret
+    ctx.fillRect(cx - 66, cy - 54, 18, 118);
     ctx.fillStyle = '#FEF08A';
     ctx.beginPath();
-    ctx.moveTo(cx, cy - 50);
-    ctx.lineTo(cx + 42, cy + 4);
-    ctx.lineTo(cx + 18, cy + 4);
-    ctx.lineTo(cx + 18, cy + 48);
-    ctx.lineTo(cx - 18, cy + 48);
-    ctx.lineTo(cx - 18, cy + 4);
-    ctx.lineTo(cx - 42, cy + 4);
+    ctx.arc(cx - 57, cy - 54, 11, Math.PI, 0);
+    ctx.fill();
+  } else if (icon === 'conference') {
+    // SKSSF Star & Pavilion Symbol
+    ctx.fillStyle = '#FEF08A';
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const rad = i % 2 === 0 ? 64 : 28;
+      const ang = -Math.PI / 2 + (i * Math.PI) / 5;
+      const px = cx + Math.cos(ang) * rad;
+      const py = cy + Math.sin(ang) * rad;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+  } else {
+    // Highway Direction Arrow
+    ctx.fillStyle = '#FEF08A';
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - 64);
+    ctx.lineTo(cx + 54, cy + 4);
+    ctx.lineTo(cx + 22, cy + 4);
+    ctx.lineTo(cx + 22, cy + 62);
+    ctx.lineTo(cx - 22, cy + 62);
+    ctx.lineTo(cx - 22, cy + 4);
+    ctx.lineTo(cx - 54, cy + 4);
     ctx.closePath();
     ctx.fill();
   }
 
-  // Right Side White Bold Malayalam Text + Distance
-  const textX = 485;
+  // Right Side Bold Malayalam Place Name + Subtitle (exact centered safe bounds — ZERO edge clipping!)
+  const leftBound = bx + bs + 30;
+  const rightBound = w - 40;
+  const availW = rightBound - leftBound;
+  const textX = (leftBound + rightBound) * 0.5;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
-  let size = 56;
-  ctx.font = `900 ${size}px "Noto Sans Malayalam", system-ui, sans-serif`;
-  while (size > 26 && ctx.measureText(titleMl).width > 480) {
-    size -= 2;
-    ctx.font = `900 ${size}px "Noto Sans Malayalam", system-ui, sans-serif`;
+  let titleSize = 62;
+  ctx.font = `900 ${titleSize}px "Noto Sans Malayalam", system-ui, sans-serif`;
+  while (titleSize > 28 && ctx.measureText(titleMl).width > availW * 0.9) {
+    titleSize -= 2;
+    ctx.font = `900 ${titleSize}px "Noto Sans Malayalam", system-ui, sans-serif`;
   }
   ctx.fillStyle = '#FFFFFF';
-  ctx.fillText(titleMl, textX, 98);
+  ctx.fillText(titleMl, textX, 118, availW * 0.94);
 
+  let subSize = 42;
+  ctx.font = `900 ${subSize}px "Noto Sans Malayalam", system-ui, sans-serif`;
+  while (subSize > 24 && ctx.measureText(distanceMl).width > availW * 0.88) {
+    subSize -= 2;
+    ctx.font = `900 ${subSize}px "Noto Sans Malayalam", system-ui, sans-serif`;
+  }
   ctx.fillStyle = '#FEF08A';
-  ctx.font = '900 44px system-ui, sans-serif';
-  ctx.fillText(distanceMl, textX, 174);
+  ctx.fillText(distanceMl, textX, 214, availW * 0.92);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -821,7 +848,7 @@ function createGreenHighwaySignTexture(
 }
 
 /**
- * Authentic Red-Circle White-Center Speed Limit Signpost Texture (e.g. 25 / 40 km/h)
+ * Red-Circle White-Text Speed Limit Signpost Texture (ചുവന്ന വട്ടത്തിൽ വെളുത്ത എഴുത്ത്!)
  */
 function createSpeedLimitSignTexture(limitKmh: number, maxAnisotropy: number): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
@@ -830,28 +857,147 @@ function createSpeedLimitSignTexture(limitKmh: number, maxAnisotropy: number): T
   const ctx = canvas.getContext('2d')!;
   ctx.clearRect(0, 0, 256, 256);
 
-  // Outer Vibrant Red Traffic Circle
+  // Solid Vibrant Red Circle
   ctx.fillStyle = '#DC2626';
   ctx.beginPath();
   ctx.arc(128, 128, 122, 0, TAU);
   ctx.fill();
 
-  // Crisp White Center Disc
-  ctx.fillStyle = '#FFFFFF';
+  // Crisp White Outer Border Ring inside Red Circle
+  ctx.strokeStyle = '#FFFFFF';
+  ctx.lineWidth = 11;
   ctx.beginPath();
-  ctx.arc(128, 128, 92, 0, TAU);
-  ctx.fill();
+  ctx.arc(128, 128, 108, 0, TAU);
+  ctx.stroke();
 
-  // Bold Limit Number
-  ctx.fillStyle = '#0F172A';
-  ctx.font = '900 94px system-ui, sans-serif';
+  // Bold WHITE Speed Limit Number + KM/H
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = '900 98px system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(String(limitKmh), 128, 120);
+  ctx.fillText(String(limitKmh), 128, 116, 180);
 
-  ctx.fillStyle = '#DC2626';
-  ctx.font = '900 22px system-ui, sans-serif';
-  ctx.fillText('KM/H', 128, 180);
+  ctx.fillStyle = '#FEF08A';
+  ctx.font = '900 24px system-ui, sans-serif';
+  ctx.fillText('KM/H', 128, 182, 160);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = maxAnisotropy;
+  return tex;
+}
+
+/**
+ * Overhead Blue Parking "P" Signboard with Bright Downward Arrow pointing into the Parking Lot!
+ */
+function createParkingOverheadSignTexture(maxAnisotropy: number): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d')!;
+
+  // Royal Indian Parking Blue Background
+  ctx.fillStyle = '#1D4ED8';
+  ctx.fillRect(0, 0, 512, 512);
+
+  // Crisp White Rounded-Feel Border
+  ctx.strokeStyle = '#FFFFFF';
+  ctx.lineWidth = 20;
+  ctx.strokeRect(18, 18, 476, 476);
+
+  // Large White Circle with Bold "P"
+  ctx.beginPath();
+  ctx.arc(256, 168, 106, 0, TAU);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fill();
+  ctx.fillStyle = '#1D4ED8';
+  ctx.font = '900 156px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('P', 256, 176);
+
+  // Crisp Malayalam "പാർക്കിംഗ്" Label
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = '900 48px "Noto Sans Malayalam", system-ui, sans-serif';
+  ctx.fillText('പാർക്കിംഗ്', 256, 326, 430);
+
+  // Bold Golden-Yellow Downward Arrow pointing directly into the Parking Bay!
+  ctx.fillStyle = '#FACC15';
+  ctx.beginPath();
+  ctx.moveTo(228, 362);
+  ctx.lineTo(284, 362);
+  ctx.lineTo(284, 418);
+  ctx.lineTo(328, 418);
+  ctx.lineTo(256, 480);
+  ctx.lineTo(184, 418);
+  ctx.lineTo(228, 418);
+  ctx.closePath();
+  ctx.fill();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = maxAnisotropy;
+  return tex;
+}
+
+/**
+ * Painted Road-Surface Parking Bay Marking (White Box + Painted Circle "P" + "PARKING"!)
+ */
+function createParkingBayGroundTexture(maxAnisotropy: number): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 1024;
+  const ctx = canvas.getContext('2d')!;
+
+  // Dark Slate-Emerald Asphalt Bay Floor
+  ctx.fillStyle = '#1E293B';
+  ctx.fillRect(0, 0, 512, 1024);
+
+  // Subtle asphalt grain
+  for (let i = 0; i < 420; i++) {
+    ctx.fillStyle = i % 2 === 0 ? '#273549' : '#162030';
+    ctx.fillRect((i * 73) % 512, (i * 137) % 1024, 4, 4);
+  }
+
+  // Bold Painted White & Yellow Bay Perimeter Lines
+  ctx.strokeStyle = '#FACC15';
+  ctx.lineWidth = 22;
+  ctx.strokeRect(24, 24, 464, 976);
+
+  ctx.strokeStyle = '#FFFFFF';
+  ctx.lineWidth = 10;
+  ctx.setLineDash([28, 18]);
+  ctx.strokeRect(52, 52, 408, 920);
+  ctx.setLineDash([]);
+
+  // Painted Road Circle with Giant Bold "P" right in the center!
+  ctx.beginPath();
+  ctx.arc(256, 460, 148, 0, TAU);
+  ctx.fillStyle = '#1D4ED8';
+  ctx.fill();
+  ctx.lineWidth = 18;
+  ctx.strokeStyle = '#FFFFFF';
+  ctx.stroke();
+
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = '900 205px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('P', 256, 472);
+
+  // Painted "PARKING" & "പാർക്കിംഗ്" Road Markings above & below the circle
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = '900 66px system-ui, sans-serif';
+  ctx.fillText('PARKING', 256, 210, 400);
+  ctx.fillStyle = '#FEF08A';
+  ctx.font = '900 58px "Noto Sans Malayalam", system-ui, sans-serif';
+  ctx.fillText('പാർക്കിംഗ്', 256, 720, 400);
+
+  // Subtle Entry Chevrons at both ends
+  ctx.fillStyle = 'rgba(255,255,255,0.85)';
+  ctx.font = '900 54px system-ui, sans-serif';
+  ctx.fillText('▲  ▲', 256, 860);
+  ctx.fillText('▼  ▼', 256, 118);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -872,11 +1018,11 @@ function createArchBannerTexture(maxAnisotropy: number): THREE.CanvasTexture {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#fef08a';
-  ctx.font = '900 66px "Noto Sans Malayalam", system-ui, sans-serif';
-  ctx.fillText('SKSSF സമ്മേളന നഗരി', 512, 96);
+  ctx.font = '900 62px "Noto Sans Malayalam", system-ui, sans-serif';
+  ctx.fillText('SKSSF സമ്മേളന നഗരി', 512, 96, 940);
   ctx.fillStyle = '#ffffff';
-  ctx.font = '800 42px "Noto Sans Malayalam", system-ui, sans-serif';
-  ctx.fillText('വിജ്ഞാനം · വിനയം · സേവനം', 512, 182);
+  ctx.font = '800 40px "Noto Sans Malayalam", system-ui, sans-serif';
+  ctx.fillText('വിജ്ഞാനം · വിനയം · സേവനം', 512, 182, 940);
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = maxAnisotropy;
@@ -942,10 +1088,14 @@ interface ModernJeepHandles {
   steeringWheel: THREE.Group;
   steerCol: THREE.Mesh;
   dashScreen: THREE.Mesh;
+  flagRigGroup: THREE.Group;
   flagModule: THREE.Group;
   flagGeo: THREE.PlaneGeometry;
   flagRestPos: Float32Array;
+  speakerRigGroup: THREE.Group;
   speakerModule: THREE.Group;
+  stickerRigGroup: THREE.Group;
+  ampRigGroup: THREE.Group;
   soundWaveRings: THREE.Mesh[];
   headlightLedMat: THREE.MeshStandardMaterial;
   headlightBeamsGroup: THREE.Group;
@@ -1024,7 +1174,6 @@ function buildModernSkssfJeep(
   const bannerTex = createSideBannerTexture(maxAnisotropy);
   const spareTex = createSpareWheelCoverTexture(maxAnisotropy);
   const dashTex = createModernDigitalDashTexture(maxAnisotropy);
-  const plateTex = createLicensePlateTexture('KL 10 S 1989', false, maxAnisotropy);
   const beamTex = createHeadlightBeamTexture();
   const roadPoolTex = createHeadlightRoadPoolTexture();
   const contactShadowTex = createContactShadowTexture();
@@ -1033,7 +1182,6 @@ function buildModernSkssfJeep(
     bannerTex,
     spareTex,
     dashTex,
-    plateTex,
     beamTex,
     roadPoolTex,
     contactShadowTex
@@ -1349,7 +1497,7 @@ function buildModernSkssfJeep(
   headlightPointLight.position.set(0, 1.15, -5.0);
   headlightBeamsGroup.add(headlightPointLight);
 
-  // Rugged Front Bumper + Skid Plate + Red Tow Hooks + Front License Plate
+  // Rugged Front Bumper + Skid Plate + Red Tow Hooks (no vehicle number plate)
   const frontBumper = new THREE.Mesh(new THREE.BoxGeometry(2.04, 0.22, 0.34), matteFenderMat);
   frontBumper.position.set(0, 0.56, -2.18);
   bodyGroup.add(frontBumper);
@@ -1362,22 +1510,14 @@ function buildModernSkssfJeep(
     hook.position.set(tx, 0.62, -2.35);
     bodyGroup.add(hook);
   }
-  const plateMat = new THREE.MeshStandardMaterial({ map: plateTex, roughness: 0.35 });
-  const frontPlate = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.14), plateMat);
-  frontPlate.position.set(0, 0.56, -2.355);
-  frontPlate.rotation.y = Math.PI;
-  bodyGroup.add(frontPlate);
 
-  // Rear Bumper + Solid Tailgate + Rear Plate + Spare Wheel Bracket
+  // Rear Bumper + Solid Tailgate + Spare Wheel Bracket (no vehicle number plate)
   const rearBumper = new THREE.Mesh(new THREE.BoxGeometry(2.04, 0.24, 0.28), matteFenderMat);
   rearBumper.position.set(0, 0.56, 2.06);
   bodyGroup.add(rearBumper);
   const tailgate = new THREE.Mesh(new THREE.BoxGeometry(1.94, 0.78, 0.16), pearlWhiteMat);
   tailgate.position.set(0, 0.96, 1.94);
   bodyGroup.add(tailgate);
-  const rearPlate = new THREE.Mesh(new THREE.PlaneGeometry(0.52, 0.13), plateMat);
-  rearPlate.position.set(-0.62, 0.74, 2.03);
-  bodyGroup.add(rearPlate);
 
   // Rear Tailgate Glass Window (so rear of Jeep is properly enclosed!)
   const rearGlass = new THREE.Mesh(new THREE.PlaneGeometry(1.66, 0.58), tintedSideGlassMat);
@@ -1555,20 +1695,22 @@ function buildModernSkssfJeep(
     wheels.push(spinGroup);
   }
 
-  // ---- 7. FENDER-MOUNTED FLAGPOLE & AUTHENTIC WAVING SKSSF FLAG (ZERO FLOATING!) ----
+  // ---- 7. FENDER-MOUNTED FLAGPOLE & AUTHENTIC WAVING SKSSF FLAG (TOGGLEABLE RIGGING PART!) ----
+  const flagRigGroup = new THREE.Group();
+  bodyGroup.add(flagRigGroup);
   const flagMount = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.1, 0.12), glossBlackTrimMat);
   flagMount.position.set(-0.82, 1.24, -1.84);
-  bodyGroup.add(flagMount);
+  flagRigGroup.add(flagMount);
   const flagpole = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.028, 1.18, 10), chromeMat);
   flagpole.position.set(-0.82, 1.84, -1.84);
-  bodyGroup.add(flagpole);
+  flagRigGroup.add(flagpole);
   const finial = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 12), goldAccentMat);
   finial.position.set(-0.82, 2.44, -1.84);
-  bodyGroup.add(finial);
+  flagRigGroup.add(finial);
 
   const flagModule = new THREE.Group();
   flagModule.position.set(-0.82, 2.15, -1.84);
-  bodyGroup.add(flagModule);
+  flagRigGroup.add(flagModule);
   const flagW = 0.84;
   const flagH = 0.52;
   const flagGeo = new THREE.PlaneGeometry(flagW, flagH, 14, 6);
@@ -1582,22 +1724,24 @@ function buildModernSkssfJeep(
     )
   );
 
-  // ---- 8. ROOF-RACK BOLTED PA HORN LOUDSPEAKERS (FLUSH ON ROOF, ZERO FLOATING!) ----
+  // ---- 8. ROOF-RACK BOLTED PA HORN LOUDSPEAKERS (TOGGLEABLE RIGGING PART!) ----
+  const speakerRigGroup = new THREE.Group();
+  bodyGroup.add(speakerRigGroup);
   // Two longitudinal roof rack rails + crossbars bolted to hardTopRoof (top at y = 2.10)
   for (const rx of [-0.76, 0.76]) {
     const rail = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 2.08), glossBlackTrimMat);
     rail.position.set(rx, 2.13, 0.68);
-    bodyGroup.add(rail);
+    speakerRigGroup.add(rail);
   }
   for (const rz of [0.16, 0.56]) {
     const crossbar = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.045, 0.07), glossBlackTrimMat);
     crossbar.position.set(0, 2.13, rz);
-    bodyGroup.add(crossbar);
+    speakerRigGroup.add(crossbar);
   }
 
   const speakerModule = new THREE.Group();
   speakerModule.position.set(0, 2.12, 0.36);
-  bodyGroup.add(speakerModule);
+  speakerRigGroup.add(speakerModule);
   const paConsole = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.16, 0.5), metallicEmeraldMat);
   paConsole.position.set(0, 0.08, 0);
   speakerModule.add(paConsole);
@@ -1666,7 +1810,9 @@ function buildModernSkssfJeep(
     soundWaveRings.push(ring);
   }
 
-  // ---- 9. FLUSH SIDE BANNERS (MOUNTED CLEANLY ON LOWER EMERALD DOOR PANEL, CLEAR OF DOOR HANDLES!) ----
+  // ---- 9. FLUSH SIDE BANNERS (TOGGLEABLE RIGGING PART!) ----
+  const stickerRigGroup = new THREE.Group();
+  bodyGroup.add(stickerRigGroup);
   const bannerMat = new THREE.MeshStandardMaterial({
     map: bannerTex,
     roughness: 0.32,
@@ -1677,16 +1823,18 @@ function buildModernSkssfJeep(
   const bannerL = new THREE.Mesh(new THREE.PlaneGeometry(1.36, 0.34), bannerMat);
   bannerL.position.set(-0.976, 0.8, -0.03);
   bannerL.rotation.y = -Math.PI / 2;
-  bodyGroup.add(bannerL);
+  stickerRigGroup.add(bannerL);
   const bannerR = new THREE.Mesh(new THREE.PlaneGeometry(1.36, 0.34), bannerMat);
   bannerR.position.set(0.976, 0.8, -0.03);
   bannerR.rotation.y = Math.PI / 2;
-  bodyGroup.add(bannerR);
+  stickerRigGroup.add(bannerR);
 
-  // Mounted Rear Amplifier Box + LED VU Meter (grounded cleanly on cabin floor!)
+  // Mounted Rear Amplifier Box + LED VU Meter (TOGGLEABLE RIGGING PART!)
+  const ampRigGroup = new THREE.Group();
+  bodyGroup.add(ampRigGroup);
   const ampBox = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.34, 0.44), glossBlackTrimMat);
   ampBox.position.set(0, 0.82, 1.24);
-  bodyGroup.add(ampBox);
+  ampRigGroup.add(ampBox);
   const ampLedMat = new THREE.MeshStandardMaterial({
     color: 0x34d399,
     emissive: 0x10b981,
@@ -1694,7 +1842,7 @@ function buildModernSkssfJeep(
   });
   const ampMeter = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.08, 0.04), ampLedMat);
   ampMeter.position.set(0, 0.88, 1.01);
-  bodyGroup.add(ampMeter);
+  ampRigGroup.add(ampMeter);
 
   return {
     root,
@@ -1704,10 +1852,14 @@ function buildModernSkssfJeep(
     steeringWheel,
     steerCol,
     dashScreen,
+    flagRigGroup,
     flagModule,
     flagGeo,
     flagRestPos,
+    speakerRigGroup,
     speakerModule,
+    stickerRigGroup,
+    ampRigGroup,
     soundWaveRings,
     headlightLedMat: ledWhiteMat,
     headlightBeamsGroup,
@@ -1779,11 +1931,15 @@ function buildAniconicTrafficMesh(
   const trimBlackMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.55, metalness: 0.25 });
   const alloyMat = new THREE.MeshStandardMaterial({ color: 0xdbeafe, roughness: 0.2, metalness: 0.9 });
   const chromeMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.14, metalness: 0.94 });
+  // Deep glossy jet-black tinted automotive glass for ALL other vehicles (front, side & rear windows!)
   const tintedGlassMat = new THREE.MeshPhysicalMaterial({
-    color: 0x0f172a,
-    roughness: 0.1,
-    metalness: 0.35,
-    clearcoat: 0.95,
+    color: 0x05070b,
+    roughness: 0.14,
+    metalness: 0.1,
+    clearcoat: 0.65,
+    clearcoatRoughness: 0.16,
+    envMapIntensity: 0.4,
+    side: THREE.DoubleSide,
   });
   const headlightMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
@@ -1825,9 +1981,8 @@ function buildAniconicTrafficMesh(
       metalness: 0.04,
     });
 
-    const autoPlateTex = createLicensePlateTexture('KL 10 A 4821', true, maxAnisotropy);
     const autoBadgeTex = createAutoFrontBadgeTexture(maxAnisotropy);
-    texturesToDispose.push(autoPlateTex, autoBadgeTex);
+    texturesToDispose.push(autoBadgeTex);
 
     // Contact shadow
     const sh = new THREE.Mesh(
@@ -1889,14 +2044,13 @@ function buildAniconicTrafficMesh(
     );
     g.add(new THREE.Mesh(roofGeo, canvasRexineMat));
 
-    // Windshield frame + glossy dark glass + single center wiper blade (all tilted +0.2 BACKWARD cleanly!)
-    const wsFrame = new THREE.Mesh(new THREE.BoxGeometry(1.14, 0.56, 0.06), autoYellowMat);
+    // Windshield frame + pure glossy black front windshield + single center wiper blade
+    const wsFrame = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.56, 0.06), autoYellowMat);
     wsFrame.position.set(0, 1.32, -0.76);
     wsFrame.rotation.x = 0.2;
     g.add(wsFrame);
-    const wsGlass = new THREE.Mesh(new THREE.PlaneGeometry(0.98, 0.44), tintedGlassMat);
-    wsGlass.position.set(0, 1.32, -0.795);
-    wsGlass.rotation.y = Math.PI;
+    const wsGlass = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.45, 0.03), tintedGlassMat);
+    wsGlass.position.set(0, 1.32, -0.79);
     wsGlass.rotation.x = 0.2;
     g.add(wsGlass);
     const wiper = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.26, 0.02), trimBlackMat);
@@ -1904,6 +2058,16 @@ function buildAniconicTrafficMesh(
     wiper.rotation.x = 0.2;
     wiper.rotation.z = -0.35;
     g.add(wiper);
+
+    // Pure black rear cabin window + black side cabin windows on the autorickshaw
+    const autoRearGlass = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.36, 0.03), tintedGlassMat);
+    autoRearGlass.position.set(0, 1.34, 1.165);
+    g.add(autoRearGlass);
+    for (const sx of [-0.66, 0.66]) {
+      const sideGlass = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.42, 0.68), tintedGlassMat);
+      sideGlass.position.set(sx, 1.34, 0.72);
+      g.add(sideGlass);
+    }
 
     // Chrome side grab rails & wing mirrors
     for (const sx of [-0.68, 0.68]) {
@@ -1945,12 +2109,6 @@ function buildAniconicTrafficMesh(
     frontGuard.position.set(0, 0.51, -1.04);
     g.add(frontGuard);
 
-    // Commercial yellow rear & front license plates
-    const plateMat = new THREE.MeshStandardMaterial({ map: autoPlateTex, roughness: 0.35 });
-    const rearPlate = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.12), plateMat);
-    rearPlate.position.set(0, 0.54, 1.285);
-    g.add(rearPlate);
-
     // 3 Detailed Wheels (1 front + 2 rear) with silver hubcaps
     for (const [wx, wz] of [
       [0, -1.0],
@@ -1976,11 +2134,8 @@ function buildAniconicTrafficMesh(
     clearcoatRoughness: 0.1,
   });
 
-  const plateCode =
-    kind === 'sedan' ? 'KL 10 M 7731' : kind === 'van' ? 'KL 11 K 5519' : 'KL 11 N 2048';
-  const plateTex = createLicensePlateTexture(plateCode, false, maxAnisotropy);
   const grilleTex = createCarGrilleTexture(kind === 'sedan' ? '#F8FAFC' : '#CBD5E1', maxAnisotropy);
-  texturesToDispose.push(plateTex, grilleTex);
+  texturesToDispose.push(grilleTex);
 
   const lengthZ = kind === 'sedan' ? 4.35 : kind === 'van' ? 4.2 : 3.85;
   const halfLen = lengthZ * 0.5;
@@ -2060,9 +2215,49 @@ function buildAniconicTrafficMesh(
   const shellGeo = createExtrudedSideProfile(bodyProfile, bodyWidth - 0.14, 0.08);
   g.add(new THREE.Mesh(shellGeo, paintMat));
 
-  // Glossy Dark Tinted Greenhouse Cabin Band (slightly wider than upper shell so windows sit flush & gleaming!)
-  const glassGeo = createExtrudedSideProfile(glassProfile, bodyWidth - 0.12, 0.03);
+  // Pure Jet-Black Tinted Side Windows extending cleanly proud of the upper cabin shell!
+  const glassGeo = createExtrudedSideProfile(glassProfile, bodyWidth - 0.05, 0.025);
   g.add(new THREE.Mesh(glassGeo, tintedGlassMat));
+
+  // Flush External Jet-Black Front & Rear Windshields (proud of beveled shell so NEVER hidden by paint!)
+  const addFlushBlackWindshield = (
+    width: number,
+    z0: number,
+    y0: number,
+    z1: number,
+    y1: number,
+    isFront: boolean
+  ) => {
+    const dz = z1 - z0;
+    const dy = y1 - y0;
+    const segLen = Math.hypot(dz, dy) || 0.5;
+    const mz = (z0 + z1) * 0.5;
+    const my = (y0 + y1) * 0.5;
+    // Outward normal pointing forward-up for front windshield, backward-up for rear windshield
+    const nz = isFront ? -dy / segLen : dy / segLen;
+    const ny = isFront ? dz / segLen : -dz / segLen;
+    const bevelOut = 0.086;
+    const panel = new THREE.Mesh(
+      new THREE.BoxGeometry(width, Math.max(0.24, segLen - 0.05), 0.024),
+      tintedGlassMat
+    );
+    panel.position.set(0, my + ny * bevelOut, mz + nz * bevelOut);
+    panel.rotation.x = Math.atan2(dz, dy);
+    g.add(panel);
+  };
+
+  const wsWidth = bodyWidth - 0.3;
+  if (kind === 'sedan') {
+    addFlushBlackWindshield(wsWidth, -0.98, 0.92, -0.42, 1.38, true);
+    addFlushBlackWindshield(wsWidth, 1.46, 0.98, 0.86, 1.38, false);
+  } else if (kind === 'van') {
+    addFlushBlackWindshield(wsWidth, -1.58, 1.06, -1.08, 1.66, true);
+    addFlushBlackWindshield(wsWidth, 2.04, 1.02, 1.98, 1.56, false);
+  } else {
+    // Compact hatchback
+    addFlushBlackWindshield(wsWidth, -0.86, 0.94, -0.36, 1.42, true);
+    addFlushBlackWindshield(wsWidth, 1.68, 1.02, 1.18, 1.42, false);
+  }
 
   // Lower matte-black rocker skirt recessed safely inside wheel inner track (zero wheel clipping!)
   const lowerSkirt = new THREE.Mesh(new THREE.BoxGeometry(bodyWidth - 0.36, 0.16, lengthZ - 0.08), trimBlackMat);
@@ -2080,15 +2275,6 @@ function buildAniconicTrafficMesh(
   grilleMesh.position.set(0, 0.64, frontFaceZ);
   grilleMesh.rotation.y = Math.PI;
   g.add(grilleMesh);
-
-  const plateMat = new THREE.MeshStandardMaterial({ map: plateTex, roughness: 0.35 });
-  const frontPlate = new THREE.Mesh(new THREE.PlaneGeometry(0.48, 0.12), plateMat);
-  frontPlate.position.set(0, 0.43, frontFaceZ);
-  frontPlate.rotation.y = Math.PI;
-  g.add(frontPlate);
-  const rearPlate = new THREE.Mesh(new THREE.PlaneGeometry(0.48, 0.12), plateMat);
-  rearPlate.position.set(0, 0.5, rearFaceZ);
-  g.add(rearPlate);
 
   for (const lx of [-0.6, 0.6]) {
     // Sleek angled headlight cluster
@@ -2495,24 +2681,74 @@ function buildVennCircleMahalluWorld(
     scene.add(apron);
   }
 
-  // ---- 3d. TWO EMERALD-GOLD SIDE ANNOUNCEMENT PULL-OVER BAYS ----
-  const bayAsphaltMat = new THREE.MeshStandardMaterial({ color: 0x064e3b, roughness: 0.72 });
-  const bayBorderMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
+  // ---- 3d. TWO HIGH-VISIBILITY PARKING & ANNOUNCEMENT BAYS (PAINTED "P" FLOOR + OVERHEAD "P ↓" SIGN!) ----
+  const parkingBayFloorTex = createParkingBayGroundTexture(maxAnisotropy);
+  const parkingOverheadTex = createParkingOverheadSignTexture(maxAnisotropy);
+  texturesToDispose.push(parkingBayFloorTex, parkingOverheadTex);
+
+  const bayFloorMat = new THREE.MeshStandardMaterial({
+    map: parkingBayFloorTex,
+    roughness: 0.72,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
+  const bayBorderMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+  const bayPoleMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.75, roughness: 0.28 });
+  const baySignBackingMat = new THREE.MeshStandardMaterial({ color: 0x1e3a8a, roughness: 0.35 });
+  const baySignFaceMat = new THREE.MeshStandardMaterial({
+    map: parkingOverheadTex,
+    emissiveMap: parkingOverheadTex,
+    emissive: 0xffffff,
+    emissiveIntensity: 0.48,
+    roughness: 0.24,
+  });
+
   for (const bay of ANNOUNCEMENT_BAYS) {
     const s0 = sampleEdgeAtT(bay.edgeId, bay.startT);
     const s1 = sampleEdgeAtT(bay.edgeId, bay.endT);
     const sm = sampleEdgeAtT(bay.edgeId, bay.centerT);
-    const bayLen = Math.hypot(s1.x - s0.x, s1.z - s0.z);
+    const bayLen = Math.max(12, Math.hypot(s1.x - s0.x, s1.z - s0.z));
 
-    const bayPad = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.04, bayLen), bayAsphaltMat);
-    bayPad.position.set(sm.x + sm.rx * bay.side * 6.8, 0.02, sm.z + sm.rz * bay.side * 6.8);
-    bayPad.rotation.y = sm.headingRad;
-    scene.add(bayPad);
+    const bayGroup = new THREE.Group();
+    bayGroup.position.set(sm.x + sm.rx * bay.side * 6.8, 0, sm.z + sm.rz * bay.side * 6.8);
+    bayGroup.rotation.y = sm.headingRad;
+    scene.add(bayGroup);
 
-    const borderOuter = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.05, bayLen), bayBorderMat);
-    borderOuter.position.set(sm.x + sm.rx * bay.side * 8.6, 0.03, sm.z + sm.rz * bay.side * 8.6);
-    borderOuter.rotation.y = sm.headingRad;
-    scene.add(borderOuter);
+    // Painted Bay Asphalt Floor with Giant White/Blue Circle "P" & "PARKING / പാർക്കിംഗ്"!
+    const bayPad = new THREE.Mesh(new THREE.PlaneGeometry(3.9, bayLen), bayFloorMat);
+    bayPad.rotation.x = -Math.PI / 2;
+    bayPad.position.set(0, 0.026, 0);
+    bayPad.receiveShadow = true;
+    bayGroup.add(bayPad);
+
+    // Raised Yellow Outer Kerb Edge
+    const borderOuter = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.07, bayLen), bayBorderMat);
+    borderOuter.position.set(bay.side * 1.95, 0.035, 0);
+    bayGroup.add(borderOuter);
+
+    // Overhead Cantilever Parking Signpost with Big Blue "P" + "പാർക്കിംഗ്" + Yellow "↓" Arrow!
+    const postX = bay.side * 2.2;
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.13, 5.1, 10), bayPoleMat);
+    pole.position.set(postX, 2.55, 0);
+    bayGroup.add(pole);
+
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.14, 0.14), bayPoleMat);
+    arm.position.set(bay.side * 1.05, 4.95, 0);
+    bayGroup.add(arm);
+
+    const signBox = new THREE.Mesh(new THREE.BoxGeometry(1.96, 1.96, 0.14), baySignBackingMat);
+    signBox.position.set(0, 4.05, 0);
+    bayGroup.add(signBox);
+
+    const faceF = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 1.9), baySignFaceMat);
+    faceF.position.set(0, 4.05, 0.08);
+    bayGroup.add(faceF);
+
+    const faceB = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 1.9), baySignFaceMat);
+    faceB.position.set(0, 4.05, -0.08);
+    faceB.rotation.y = Math.PI;
+    bayGroup.add(faceB);
   }
 
   // ---- 4. ZEBRA CROSSINGS & ULTRA-BRIGHT TRAFFIC LIGHT GANTRIES ----
@@ -2535,84 +2771,114 @@ function buildVennCircleMahalluWorld(
   const housingMat = new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 0.4 });
   const whiteTrimMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
 
+  const stopLineMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+
   for (const sig of TRAFFIC_SIGNALS) {
     const js = sampleEdgeAtT(sig.edgeId, sig.t);
+    // In Three.js local space for faceHeading:
+    //   local -Z = forward approach direction (into junction)
+    //   local +Z = backward toward approaching vehicles (WHERE LIGHTS MUST SHINE!)
+    //   local +X = RIGHT of approaching vehicle (inward from left curb across the left lane!)
+    //   local -X = LEFT of approaching vehicle
     const faceHeading = sig.approachDir === 1 ? js.headingRad : js.headingRad + Math.PI;
     const rightVecX = sig.approachDir === 1 ? js.rx : -js.rx;
     const rightVecZ = sig.approachDir === 1 ? js.rz : -js.rz;
+    // Indian Left-Hand Traffic (LHT): mount pole on the APPROACHING vehicle's LEFT curb!
+    const leftVecX = -rightVecX;
+    const leftVecZ = -rightVecZ;
 
     const postGroup = new THREE.Group();
-    postGroup.position.set(js.x + rightVecX * 5.8, 0, js.z + rightVecZ * 5.8);
+    postGroup.position.set(js.x + leftVecX * 5.55, 0, js.z + leftVecZ * 5.55);
     postGroup.rotation.y = faceHeading;
 
-    const vertPole = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.2, 6.4, 10), poleMat);
-    vertPole.position.set(0, 3.2, 0);
+    // Painted White Indian Left-Lane STOP LINE directly in front of the approaching left lane only!
+    const stopLine = new THREE.Mesh(new THREE.BoxGeometry(4.3, 0.022, 0.45), stopLineMat);
+    stopLine.position.set(3.15, 0.036, 1.8);
+    postGroup.add(stopLine);
+
+    const vertPole = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.19, 6.2, 10), poleMat);
+    vertPole.position.set(0, 3.1, 0);
     postGroup.add(vertPole);
 
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.22, 0.22), poleMat);
-    arm.position.set(-3.0, 5.9, 0);
+    // Cantilever arm extends INWARD (+X) strictly over the approaching LEFT lane (never overhangs oncoming lane!)
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(3.75, 0.2, 0.2), poleMat);
+    arm.position.set(1.85, 5.75, 0);
     postGroup.add(arm);
 
     const redMat = new THREE.MeshBasicMaterial({ color: 0x3b0a0a });
     const yellowMat = new THREE.MeshBasicMaterial({ color: 0x3b2f06 });
     const greenMat = new THREE.MeshBasicMaterial({ color: 0x00ff66 });
 
+    // Strictly FrontSide (+Z only!) so opposite-direction drivers NEVER see lights glowing through the back!
     const redHaloMat = new THREE.MeshBasicMaterial({
       map: haloTex,
       color: 0xff2222,
       transparent: true,
-      opacity: 0.88,
+      opacity: 0.9,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
-      side: THREE.DoubleSide,
+      side: THREE.FrontSide,
     });
     const yellowHaloMat = new THREE.MeshBasicMaterial({
       map: haloTex,
       color: 0xfacc15,
       transparent: true,
-      opacity: 0.88,
+      opacity: 0.9,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
-      side: THREE.DoubleSide,
+      side: THREE.FrontSide,
     });
     const greenHaloMat = new THREE.MeshBasicMaterial({
       map: haloTex,
       color: 0x22ff77,
       transparent: true,
-      opacity: 0.88,
+      opacity: 0.9,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
-      side: THREE.DoubleSide,
+      side: THREE.FrontSide,
     });
 
     const redHalos: THREE.Mesh[] = [];
     const yellowHalos: THREE.Mesh[] = [];
     const greenHalos: THREE.Mesh[] = [];
 
+    // Primary overhead signal centered over the approaching LEFT lane (+3.15) + secondary left-curb signal (+0.42)
     for (const [hx, hy] of [
-      [-4.8, 5.25],
-      [-0.35, 3.6],
+      [3.15, 5.1],
+      [0.42, 3.55],
     ]) {
-      const backing = new THREE.Mesh(new THREE.BoxGeometry(1.02, 2.38, 0.14), whiteTrimMat);
-      backing.position.set(hx, hy, -0.14);
+      // Opaque dark-slate housing + white visibility border on the front face only
+      const backing = new THREE.Mesh(new THREE.BoxGeometry(0.98, 2.34, 0.08), whiteTrimMat);
+      backing.position.set(hx, hy, -0.02);
       postGroup.add(backing);
 
-      const box = new THREE.Mesh(new THREE.BoxGeometry(0.88, 2.24, 0.48), housingMat);
-      box.position.set(hx, hy, 0);
+      const box = new THREE.Mesh(new THREE.BoxGeometry(0.84, 2.18, 0.44), housingMat);
+      box.position.set(hx, hy, -0.02);
       postGroup.add(box);
 
       const specs: [number, THREE.MeshBasicMaterial, THREE.MeshBasicMaterial, THREE.Mesh[]][] = [
-        [0.68, redMat, redHaloMat, redHalos],
+        [0.66, redMat, redHaloMat, redHalos],
         [0, yellowMat, yellowHaloMat, yellowHalos],
-        [-0.68, greenMat, greenHaloMat, greenHalos],
+        [-0.66, greenMat, greenHaloMat, greenHalos],
       ];
       for (const [ly, lMat, hMat, hArr] of specs) {
-        const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.28, 14, 14), lMat);
-        lamp.position.set(hx, hy + ly, 0.22);
+        // Directional sun-hood visor projecting toward +Z (approaching traffic!)
+        const visor = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.28, 0.28, 0.28, 12, 1, true, -Math.PI * 0.6, Math.PI * 1.2),
+          housingMat
+        );
+        visor.rotation.x = Math.PI / 2;
+        visor.rotation.z = Math.PI;
+        visor.position.set(hx, hy + ly + 0.02, 0.3);
+        postGroup.add(visor);
+
+        // Unidirectional (+Z FrontSide) glowing traffic lens disc — 100% invisible from behind!
+        const lamp = new THREE.Mesh(new THREE.CircleGeometry(0.25, 16), lMat);
+        lamp.position.set(hx, hy + ly, 0.215);
         postGroup.add(lamp);
 
-        const halo = new THREE.Mesh(new THREE.PlaneGeometry(1.48, 1.48), hMat);
-        halo.position.set(hx, hy + ly, 0.45);
+        const halo = new THREE.Mesh(new THREE.PlaneGeometry(1.36, 1.36), hMat);
+        halo.position.set(hx, hy + ly, 0.26);
         postGroup.add(halo);
         hArr.push(halo);
       }
@@ -3217,6 +3483,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
       lastTime = now;
 
       const {
+        placed: curPlaced,
         stagePhase: curPhase,
         cameraMode: curCamMode,
         gearMode: curGear,
@@ -3229,6 +3496,12 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         stagePaused: curPaused,
         failed: curFailed,
       } = propsRef.current;
+
+      // Sync interactive Jeep Rigging parts live (Flag, PA Horns, Side Sticker Banner, Amplifier!)
+      jeep.flagRigGroup.visible = curPlaced.flag;
+      jeep.speakerRigGroup.visible = curPlaced.speaker;
+      jeep.stickerRigGroup.visible = curPlaced.sticker;
+      jeep.ampRigGroup.visible = curPlaced.amp;
 
       const dt = curPaused ? 0 : rawDt;
       elapsed += dt;
@@ -3405,7 +3678,18 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
       let dampLambda = 8.5;
       let bankTilt = 0;
 
-      if (curPhase === 'done') {
+      if (curPhase === 'rigging') {
+        // Front-3/4 Showcase Angle so player clearly sees Flag, PA Horns, Side Sticker & Amp snap onto the 3D Jeep!
+        const gentleSway = Math.sin(elapsed * 0.45) * 0.45;
+        _camGoalPos.set(
+          jeepX - rightX * (4.1 + gentleSway) + fwdX * 3.6,
+          jeepY + 2.25,
+          jeepZ - rightZ * (4.1 + gentleSway) + fwdZ * 3.6
+        );
+        _camGoalLook.set(jeepX, jeepY + 1.28, jeepZ);
+        targetFov = 48;
+        dampLambda = 5.5;
+      } else if (curPhase === 'done') {
         const orbit = elapsed * 0.36;
         _camGoalPos.set(jeepX + Math.sin(orbit) * 6.0, jeepY + 2.55, jeepZ + Math.cos(orbit) * 6.0);
         _camGoalLook.set(jeepX, jeepY + 1.45, jeepZ);

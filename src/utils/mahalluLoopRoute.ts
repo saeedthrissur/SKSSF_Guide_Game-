@@ -115,7 +115,7 @@ export interface AdvanceDirectionSign {
   side: -1 | 1;
   titleMl: string;
   distanceMl: string;
-  icon: 'school' | 'hospital' | 'angadi' | 'masjid' | 'conference';
+  icon: 'school' | 'hospital' | 'angadi' | 'masjid' | 'conference' | 'parking';
 }
 
 export interface SpeedLimitSignSpec {
@@ -610,31 +610,91 @@ export const ANNOUNCEMENT_BAYS: AnnouncementBaySpec[] = [
   },
 ];
 
-// Timed 3D Traffic Lights at both T-Junctions (zero pedestrians!)
+// Timed 3D Traffic Lights at T-Junctions & Roundabout Approaches (Indian Left-Hand Traffic, zero pedestrians!)
 export const TRAFFIC_SIGNALS: TrafficSignalPoint[] = [
+  // ---- North T-Junction (TJ_N) — all 3 incoming left-hand lanes ----
   {
     id: 'sig_tj_n_chord',
     nameMl: 'വടക്കേ ടി-ജംഗ്ഷൻ',
     edgeId: 'chord_vert',
-    t: 0.08,
+    t: 0.075,
     approachDir: -1,
-    cycleOffsetSec: 2,
-  },
-  {
-    id: 'sig_tj_s_chord',
-    nameMl: 'തെക്കേ ടി-ജംഗ്ഷൻ',
-    edgeId: 'chord_vert',
-    t: 0.92,
-    approachDir: 1,
-    cycleOffsetSec: 10,
+    cycleOffsetSec: 0,
   },
   {
     id: 'sig_tj_n_top',
     nameMl: 'വടക്കേ ടി-ജംഗ്ഷൻ',
     edgeId: 'c2_top_mid',
+    t: 0.87,
+    approachDir: 1,
+    cycleOffsetSec: 8,
+  },
+  {
+    id: 'sig_tj_n_east',
+    nameMl: 'വടക്കേ ടി-ജംഗ്ഷൻ',
+    edgeId: 'c2_outer_right',
+    t: 0.055,
+    approachDir: -1,
+    cycleOffsetSec: 8,
+  },
+  // ---- South T-Junction (TJ_S) — all 3 incoming left-hand lanes ----
+  {
+    id: 'sig_tj_s_chord',
+    nameMl: 'തെക്കേ ടി-ജംഗ്ഷൻ',
+    edgeId: 'chord_vert',
+    t: 0.925,
+    approachDir: 1,
+    cycleOffsetSec: 4,
+  },
+  {
+    id: 'sig_tj_s_bot',
+    nameMl: 'തെക്കേ ടി-ജംഗ്ഷൻ',
+    edgeId: 'c2_bot_mid',
     t: 0.88,
     approachDir: 1,
+    cycleOffsetSec: 12,
+  },
+  {
+    id: 'sig_tj_s_east',
+    nameMl: 'തെക്കേ ടി-ജംഗ്ഷൻ',
+    edgeId: 'c2_outer_right',
+    t: 0.945,
+    approachDir: 1,
+    cycleOffsetSec: 12,
+  },
+  // ---- North Roundabout (RB_N) — left-hand entry approaches ----
+  {
+    id: 'sig_rb_n_top',
+    nameMl: 'വടക്കേ റൗണ്ട് എബൗട്ട്',
+    edgeId: 'c2_top_mid',
+    t: 0.14,
+    approachDir: -1,
     cycleOffsetSec: 2,
+  },
+  {
+    id: 'sig_rb_n_west',
+    nameMl: 'വടക്കേ റൗണ്ട് എബൗട്ട്',
+    edgeId: 'c1_outer',
+    t: 0.955,
+    approachDir: 1,
+    cycleOffsetSec: 10,
+  },
+  // ---- South Roundabout (RB_S) — left-hand entry approaches ----
+  {
+    id: 'sig_rb_s_bot',
+    nameMl: 'തെക്കേ റൗണ്ട് എബൗട്ട്',
+    edgeId: 'c2_bot_mid',
+    t: 0.14,
+    approachDir: -1,
+    cycleOffsetSec: 6,
+  },
+  {
+    id: 'sig_rb_s_west',
+    nameMl: 'തെക്കേ റൗണ്ട് എബൗട്ട്',
+    edgeId: 'c1_outer',
+    t: 0.045,
+    approachDir: -1,
+    cycleOffsetSec: 14,
   },
 ];
 
@@ -665,18 +725,31 @@ export const SPEED_LIMIT_ZONES: SpeedLimitZone[] = [
 ];
 
 export const ADVANCE_DIRECTION_SIGNS: AdvanceDirectionSign[] = [
-  { id: 'dir_conf', edgeId: 'c1_outer', t: 0.56, side: -1, titleMl: 'സമ്മേളന നഗരി', distanceMl: '100 m ↑', icon: 'conference' },
-  { id: 'dir_hosp', edgeId: 'c2_outer_right', t: 0.09, side: -1, titleMl: 'ആശുപത്രി', distanceMl: '80 m ↑', icon: 'hospital' },
-  { id: 'dir_masjid', edgeId: 'c2_outer_right', t: 0.64, side: -1, titleMl: 'പള്ളി', distanceMl: '80 m ↑', icon: 'masjid' },
-  { id: 'dir_school', edgeId: 'c2_bot_mid', t: 0.14, side: 1, titleMl: 'സ്കൂൾ', distanceMl: '60 m ↑', icon: 'school' },
-  { id: 'dir_tjn', edgeId: 'chord_vert', t: 0.26, side: -1, titleMl: 'വടക്കേ ടി-ജംഗ്ഷൻ', distanceMl: '70 m ↑', icon: 'angadi' },
-  { id: 'dir_rbn', edgeId: 'c2_top_mid', t: 0.30, side: -1, titleMl: 'റൗണ്ട് എബൗട്ട്', distanceMl: '60 m ↑', icon: 'angadi' },
+  // Place-name & advance symbol boards at all 4 iconic landmarks + both directions + junctions
+  { id: 'dir_conf_adv', edgeId: 'c1_outer', t: 0.56, side: -1, titleMl: 'സമ്മേളന നഗരി', distanceMl: '100 m ↑', icon: 'conference' },
+  { id: 'dir_conf_place', edgeId: 'c1_outer', t: 0.72, side: -1, titleMl: 'SKSSF സമ്മേളന നഗരി', distanceMl: 'വേദി & പാർക്കിംഗ്', icon: 'conference' },
+  { id: 'dir_hosp_adv', edgeId: 'c2_outer_right', t: 0.08, side: -1, titleMl: 'മഹല്ല് ആശുപത്രി', distanceMl: '80 m · 25 km/h', icon: 'hospital' },
+  { id: 'dir_hosp_place', edgeId: 'c2_outer_right', t: 0.22, side: -1, titleMl: 'ആശുപത്രി മേഖല', distanceMl: 'നിശ്ശബ്ദ മേഖല', icon: 'hospital' },
+  { id: 'dir_masjid_adv', edgeId: 'c2_outer_right', t: 0.64, side: -1, titleMl: 'മഹല്ല് പള്ളി', distanceMl: '80 m ↑', icon: 'masjid' },
+  { id: 'dir_masjid_place', edgeId: 'c2_outer_right', t: 0.80, side: -1, titleMl: 'മഹല്ല് ജുമാ മസ്ജിദ്', distanceMl: 'പള്ളി റോഡ്', icon: 'masjid' },
+  { id: 'dir_school_adv', edgeId: 'c2_bot_mid', t: 0.14, side: 1, titleMl: 'മഹല്ല് സ്കൂൾ', distanceMl: '60 m · 25 km/h', icon: 'school' },
+  { id: 'dir_school_place', edgeId: 'c2_bot_mid', t: 0.35, side: 1, titleMl: 'സ്കൂൾ മേഖല', distanceMl: 'നിശ്ശബ്ദ മേഖല', icon: 'school' },
+  { id: 'dir_school_e', edgeId: 'c2_bot_mid', t: 0.60, side: 1, titleMl: 'സ്കൂൾ മുന്നിൽ', distanceMl: '25 km/h', icon: 'school' },
+  { id: 'dir_tjn', edgeId: 'chord_vert', t: 0.22, side: -1, titleMl: 'വടക്കേ ടി-ജംഗ്ഷൻ', distanceMl: 'ആശുപത്രി / അങ്ങാടി', icon: 'angadi' },
+  { id: 'dir_tjs', edgeId: 'chord_vert', t: 0.78, side: -1, titleMl: 'തെക്കേ ടി-ജംഗ്ഷൻ', distanceMl: 'സ്കൂൾ / പള്ളി', icon: 'angadi' },
+  { id: 'dir_rbn', edgeId: 'c2_top_mid', t: 0.34, side: -1, titleMl: 'വടക്കേ റൗണ്ട് എബൗട്ട്', distanceMl: 'സമ്മേളന നഗരി →', icon: 'angadi' },
+  { id: 'dir_rbs', edgeId: 'lens_left', t: 0.50, side: -1, titleMl: 'പടിഞ്ഞാറൻ അങ്ങാടി', distanceMl: 'റൗണ്ട് എബൗട്ട്', icon: 'angadi' },
+  { id: 'dir_lens_r', edgeId: 'lens_right', t: 0.50, side: 1, titleMl: 'കിഴക്കൻ അങ്ങാടി', distanceMl: 'റൗണ്ട് എബൗട്ട്', icon: 'angadi' },
 ];
 
 export const SPEED_LIMIT_SIGNS: SpeedLimitSignSpec[] = [
-  { id: 'sls_school_l', edgeId: 'c2_bot_mid', t: 0.16, side: 1, limitKmh: 25 },
-  { id: 'sls_hosp_l', edgeId: 'c2_outer_right', t: 0.08, side: -1, limitKmh: 25 },
-  { id: 'sls_chord', edgeId: 'chord_vert', t: 0.72, side: 1, limitKmh: 40 },
+  // Red-circle white-text speed limit signs on BOTH sides/approaches of School, Hospital & main road!
+  { id: 'sls_school_w', edgeId: 'c2_bot_mid', t: 0.17, side: 1, limitKmh: 25 },
+  { id: 'sls_school_e', edgeId: 'c2_bot_mid', t: 0.55, side: -1, limitKmh: 25 },
+  { id: 'sls_hosp_n', edgeId: 'c2_outer_right', t: 0.10, side: -1, limitKmh: 25 },
+  { id: 'sls_hosp_s', edgeId: 'c2_outer_right', t: 0.36, side: 1, limitKmh: 25 },
+  { id: 'sls_chord_s', edgeId: 'chord_vert', t: 0.72, side: 1, limitKmh: 40 },
+  { id: 'sls_c1_conf', edgeId: 'c1_outer', t: 0.45, side: -1, limitKmh: 40 },
 ];
 
 // Timed Red / Yellow / Green Cycle
@@ -728,17 +801,16 @@ export function isParkingBayAt(edgeId: MahalluEdgeId, t: number): AnnouncementBa
  * ========================================================================== */
 
 export function getInitialJeepPose(): { x: number; z: number; headingRad: number } {
-  const s = sampleEdgeAtT('chord_vert', 0.68);
+  // Spawn neatly parked inside the starting Parking Slot (bay_masjid on chord_vert, side +1 = West/Left)
+  const s = sampleEdgeAtT('chord_vert', 0.50);
   // Facing North (decreasing t along chord_vert, so forward = -t = (-tx, -tz))
   const fx = -s.tx;
   const fz = -s.tz;
   const headingRad = Math.atan2(-fx, -fz);
-  // Left lane relative to forward direction (fx, fz): left vector = (fz, -fx)
-  const leftX = fz;
-  const leftZ = -fx;
+  // Park dead-center on the painted 3D Parking Slot (side = +1, lateral 6.65m -> road is on Jeep's RIGHT!)
   return {
-    x: s.x + leftX * 2.1,
-    z: s.z + leftZ * 2.1,
+    x: s.x + s.rx * 6.65,
+    z: s.z + s.rz * 6.65,
     headingRad,
   };
 }
@@ -835,9 +907,9 @@ export function queryRoadSurface(x: number, z: number): RoadSurfaceQuery {
   // 4. Determine exact On-Road vs Footpath status
   let onEdgeTarmac = distFromCenter <= ROAD_HALF_WIDTH + 0.35;
   if (!onEdgeTarmac && bay) {
-    // Allow smooth pull-over into the widened Announcement Bay shoulder!
+    // Allow smooth pull-over & pull-out from the widened Parking Bay slot!
     const onBaySide = bay.side > 0 ? signedLateral > 0 : signedLateral < 0;
-    if (onBaySide && Math.abs(signedLateral) <= ROAD_HALF_WIDTH + 3.8) {
+    if (onBaySide && Math.abs(signedLateral) <= ROAD_HALF_WIDTH + 4.2) {
       onEdgeTarmac = true;
     }
   }
@@ -957,26 +1029,39 @@ export function computeNavigationToUnvisited(
   const dotForward = jfx * q.sample.tx + jfz * q.sample.tz;
   const movingAlongPlusT = dotForward >= 0;
 
-  // 1. Check if current edge ITSELF has uncovered segments ahead of us in current direction!
+  // 1. Check if current edge ITSELF has uncovered segments STRICTLY AHEAD in user's current driving direction!
+  // (Never force a U-turn if the driver chose to drive the opposite way — keep routing forward seamlessly!)
   const localIdx = Math.min(curMeta.segmentCount - 1, Math.floor(curT * curMeta.segmentCount));
-  let bestSameEdgeLocal = -1;
-  let bestSameEdgeDelta = Infinity;
-  for (let i = 0; i < curMeta.segmentCount; i++) {
-    if (coveredBits[curMeta.segmentOffset + i]) continue;
-    const isAhead = movingAlongPlusT ? i > localIdx : i < localIdx;
-    const delta = Math.abs(i - localIdx);
-    const weighted = isAhead ? delta : delta + 8; // prefer continuing straight ahead
-    if (weighted < bestSameEdgeDelta) {
-      bestSameEdgeDelta = weighted;
-      bestSameEdgeLocal = i;
+  let firstAheadLocal = -1;
+  let farthestAheadLocal = -1;
+  if (movingAlongPlusT) {
+    for (let i = localIdx + 1; i < curMeta.segmentCount; i++) {
+      if (!coveredBits[curMeta.segmentOffset + i]) {
+        if (firstAheadLocal === -1) firstAheadLocal = i;
+        farthestAheadLocal = i;
+      }
+    }
+  } else {
+    for (let i = localIdx - 1; i >= 0; i--) {
+      if (!coveredBits[curMeta.segmentOffset + i]) {
+        if (firstAheadLocal === -1) firstAheadLocal = i;
+        farthestAheadLocal = i;
+      }
     }
   }
 
-  if (bestSameEdgeLocal !== -1 && bestSameEdgeDelta <= 10) {
-    const targetT = (bestSameEdgeLocal + 0.5) / curMeta.segmentCount;
+  if (firstAheadLocal !== -1) {
+    // Draw a crisp blue route stretching forward through the upcoming unannounced stretch on this road!
+    const targetLocal =
+      Math.abs(farthestAheadLocal - firstAheadLocal) <= 10
+        ? farthestAheadLocal
+        : movingAlongPlusT
+        ? Math.min(curMeta.segmentCount - 1, firstAheadLocal + 10)
+        : Math.max(0, firstAheadLocal - 10);
+    const targetT = (targetLocal + 0.5) / curMeta.segmentCount;
     const pathPoints = [
       { x: jeepX, z: jeepZ },
-      ...getEdgeSamplePolyline(curEdge, curT, targetT, 12),
+      ...getEdgeSamplePolyline(curEdge, curT, targetT, 14),
     ];
     return {
       allCovered: false,
@@ -990,6 +1075,8 @@ export function computeNavigationToUnvisited(
   }
 
   // 2. Dijkstra from Jeep's current position -> all 4 junction nodes
+  // Strongly favor continuing FORWARD in the direction the user is actually driving (+340m penalty for U-turn)
+  // so turning away from a prior suggestion immediately recalculates a smooth forward route!
   const distNode: Record<MahalluNodeId, number> = {
     RB_N: Infinity,
     RB_S: Infinity,
@@ -1004,9 +1091,8 @@ export function computeNavigationToUnvisited(
     { edgeId: MahalluEdgeId; fromT: number; toT: number; nodePath: MahalluNodeId[]; edgeSteps: GraphAdj[] }
   >;
 
-  // Seed the two endpoint nodes of the current edge (penalize U-turn slightly so navigation stays natural!)
-  const distToEnd = (1 - curT) * curMeta.length + (movingAlongPlusT ? 0 : 45);
-  const distToStart = curT * curMeta.length + (movingAlongPlusT ? 45 : 0);
+  const distToEnd = (1 - curT) * curMeta.length + (movingAlongPlusT ? 0 : 340);
+  const distToStart = curT * curMeta.length + (movingAlongPlusT ? 340 : 0);
 
   if (distToEnd < distNode[curMeta.endNode]) {
     distNode[curMeta.endNode] = distToEnd;
