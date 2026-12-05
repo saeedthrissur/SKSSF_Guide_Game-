@@ -3485,8 +3485,8 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
             )}
 
             {civicToast && (
-              <div className="inline-flex items-center gap-1 px-2 py-1 rounded-xl bg-emerald-600 text-white border border-emerald-200 text-[10px] font-black shadow-md">
-                <Check className="w-3 h-3 shrink-0" />
+              <div className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-slate-950/75 text-emerald-300 border border-emerald-400/40 text-[9px] font-black shadow-sm">
+                <Check className="w-2.5 h-2.5 shrink-0" />
                 <span>{civicToast}</span>
               </div>
             )}
@@ -3552,7 +3552,11 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
          * TOP-RIGHT: DIGITAL SPEED NUMBER (OR GAUGE) + SIDE BAR MENU BUTTON
          * ==================================================================== */}
         {stagePhase === 'driving' && !failed && (
-          <div className="pointer-events-none absolute top-2 right-2 z-30 flex flex-col items-end gap-1.5">
+          <div
+            className={`pointer-events-none absolute right-2 z-30 flex flex-col items-end gap-1.5 ${
+              isFullscreen ? 'top-[46px]' : 'top-2'
+            }`}
+          >
             <div className="pointer-events-auto flex items-start gap-1.5">
               {/* SPEED BLOCK: Default = Minimal Digital Number Only! Zero overlap with steering! */}
               {engineOn && speedDisplayMode !== 'sidebar_only' && (
@@ -3606,8 +3610,9 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                   }
                 }}
                 aria-expanded={sidebarOpen}
-                aria-label="സൈഡ് ബാർ"
-                className={`inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-xl border-2 shadow-xl transition-all cursor-pointer min-h-[34px] ${
+                aria-label="സെറ്റിംഗ്സ് / സൈഡ് ബാർ"
+                title="സെറ്റിംഗ്സ്"
+                className={`inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-xl border-2 shadow-xl transition-all cursor-pointer min-h-[34px] ${
                   highlightTarget === 'sidebar'
                     ? 'bg-amber-400 text-slate-950 border-white ring-4 ring-amber-300/80'
                     : sidebarOpen
@@ -3632,7 +3637,9 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                   exit={{ y: -10, opacity: 0, scale: 0.96 }}
                   transition={{ duration: 0.18, ease: 'easeOut' }}
                   aria-label="സൈഡ് ബാർ സ്വിച്ചുകൾ"
-                  className="pointer-events-auto w-[212px] sm:w-[228px] p-2.5 rounded-2xl bg-slate-950/96 border-2 border-emerald-400/70 shadow-2xl text-white flex flex-col gap-2 max-h-[74vh] overflow-y-auto"
+                  className={`pointer-events-auto w-[212px] sm:w-[228px] p-2.5 rounded-2xl bg-slate-950/96 border-2 border-emerald-400/70 shadow-2xl text-white flex flex-col gap-2 overflow-y-auto ${
+                    isFullscreen ? 'max-h-[66vh]' : 'max-h-[74vh]'
+                  }`}
                 >
                   {/* FULL SPEEDOMETER GAUGE RIGHT INSIDE THE SIDE BAR! */}
                   <div className="flex flex-col items-center gap-1.5 pb-1.5 border-b border-slate-800">

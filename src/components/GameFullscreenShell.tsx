@@ -20,6 +20,7 @@ import {
   GeometricOnboardingOverlay,
   OnboardingHintReplayButton,
 } from './VisualOnboardingHint';
+import { setGameplayRewardDeferral } from './CoinRewardAnimator';
 
 const GameFullscreenContext = createContext<boolean>(false);
 
@@ -324,6 +325,20 @@ export const GameFullscreenShell: React.FC<GameFullscreenShellProps> = ({
     }
     prevDoneRef.current = isGameDone;
   }, [isGameDone, activeLessonId, markGameDone, isExpanded, isFullscreen, scheduleWinOverlay]);
+
+  // Defer blocking Coin/XP wallet popups during active gameplay; flush ONE combined total card on completion!
+  const isActivelyPlayingGame = (isExpanded || isFullscreen) && !isGameDone && !showWinOverlay && !winGracePending;
+  const gameCompletedNow = isGameDone || showWinOverlay || winGracePending;
+  useEffect(() => {
+    if (isActivelyPlayingGame) {
+      setGameplayRewardDeferral(shellId, true);
+    } else {
+      setGameplayRewardDeferral(shellId, false, gameCompletedNow);
+    }
+    return () => {
+      setGameplayRewardDeferral(shellId, false, false);
+    };
+  }, [shellId, isActivelyPlayingGame, gameCompletedNow]);
 
   // Also trigger Victory overlay when explicit winTrigger increments (handles replays of completed games!)
   useEffect(() => {

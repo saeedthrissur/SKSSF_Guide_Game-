@@ -18,12 +18,40 @@ export interface CoinRewardBurstDetail {
 }
 
 const COIN_REWARD_EVENT = 'skssf:coin-reward';
+const GAMEPLAY_REWARD_FLUSH_EVENT = 'skssf:gameplay-reward-flush';
+const GAMEPLAY_REWARD_CLEAR_EVENT = 'skssf:gameplay-reward-clear';
 const HAPTICS_STORAGE_KEY = 'skssf_haptics_enabled_v1';
 export const WALLET_IMPACT_EVENT = 'skssf:wallet-impact';
 export const REWARD_OVERLAY_STATE_EVENT = 'skssf:reward-overlay-state';
 
 let lastCoinBurstAt = 0;
 let rewardOverlayCurrentlyOpen = false;
+const activeGameplayShells = new Set<string>();
+
+/**
+ * Registers or releases an active gameplay session so mid-game XP/Coin gains NEVER pop up
+ * a blocking "Add to Wallet" modal while playing. Instead, tiny unobtrusive micro-text appears
+ * at the top corner and all earned XP/coins combine into ONE final Wallet card when the game ends.
+ */
+export function setGameplayRewardDeferral(
+  shellId: string,
+  active: boolean,
+  flushOnRelease = false
+): void {
+  if (active) {
+    activeGameplayShells.add(shellId);
+    return;
+  }
+  const existed = activeGameplayShells.delete(shellId);
+  if (typeof window === 'undefined') return;
+  if (activeGameplayShells.size === 0) {
+    if (flushOnRelease) {
+      window.dispatchEvent(new CustomEvent(GAMEPLAY_REWARD_FLUSH_EVENT));
+    } else if (existed) {
+      window.dispatchEvent(new CustomEvent(GAMEPLAY_REWARD_CLEAR_EVENT));
+    }
+  }
+}
 
 export function getLastCoinBurstAt(): number {
   return lastCoinBurstAt;
@@ -228,8 +256,23 @@ export const CoinFlyGlobalOverlay: React.FC<{ currentXp?: number }> = ({ current
   const { state: ecoState } = useEcosystem();
   const [particles, setParticles] = useState<FlyingParticle[]>([]);
   const [banner, setBanner] = useState<CenterRewardBanner | null>(null);
+  const [miniChip, setMiniChip] = useState<{ id: string; text: string } | null>(null);
   const bannerRef = useRef<CenterRewardBanner | null>(null);
   bannerRef.current = banner;
+
+  const deferredRef = useRef<{
+    silver: number;
+    gold: number;
+    diamond: number;
+    xp: number;
+  }>({
+    silver: 0,
+    gold: 0,
+    diamond: 0,
+    xp: 0,
+  });
+  const miniChipTimerRef = useRef<number | null>(null);
+  const flushDeferredTimerRef = useRef<number | null>(null);
 
   const pendingRef = useRef<{
     silver: number;
@@ -367,23 +410,35 @@ export const CoinFlyGlobalOverlay: React.FC<{ currentXp?: number }> = ({ current
   }, [handleCollectIntoWallet]);
 
   useEffect(() => {
-    const flushBatch = () => {
-      const p = pendingRef.current;
-      p.timer = null;
-      const silver = p.silver;
-      const gold = p.gold;
-      const diamond = p.diamond;
-      const xp = p.xp;
-      const sourceX = p.sourceX;
-      const sourceY = p.sourceY;
+    const showMicroGainChip = (silver: number, gold: number, diamond: number, xp: number) => {
+      const parts: string[] = [];
+      if (xp > 0) parts.push(`+${xp} XP`);
+      if (silver > 0) parts.push(`+${silver} 🪙`);
+      if (gold > 0) parts.push(`+${gold} 🟡`);
+      if (diamond > 0) parts.push(`+${diamond} 💎`);
+      if (parts.length === 0) return;
 
-      p.silver = 0;
-      p.gold = 0;
-      p.diamond = 0;
-      p.xp = 0;
-      p.sourceX = undefined;
-      p.sourceY = undefined;
+      if (miniChipTimerRef.current !== null) {
+        window.clearTimeout(miniChipTimerRef.current);
+      }
+      setMiniChip({
+        id: `${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+        text: parts.join(' · '),
+      });
+      miniChipTimerRef.current = window.setTimeout(() => {
+        miniChipTimerRef.current = null;
+        setMiniChip(null);
+      }, 1450);
+    };
 
+    const openCelebrationCard = (
+      silver: number,
+      gold: number,
+      diamond: number,
+      xp: number,
+      sourceX?: number,
+      sourceY?: number
+    ) => {
       if (silver === 0 && gold === 0 && diamond === 0 && xp === 0) return;
       if (typeof window === 'undefined') return;
 
@@ -422,6 +477,48 @@ export const CoinFlyGlobalOverlay: React.FC<{ currentXp?: number }> = ({ current
       emitOverlayOpenState(true);
     };
 
+    const flushBatch = () => {
+      const p = pendingRef.current;
+      p.timer = null;
+      const silver = p.silver;
+      const gold = p.gold;
+      const diamond = p.diamond;
+      const xp = p.xp;
+      const sourceX = p.sourceX;
+      const sourceY = p.sourceY;
+
+      p.silver = 0;
+      p.gold = 0;
+      p.diamond = 0;
+      p.xp = 0;
+      p.sourceX = undefined;
+      p.sourceY = undefined;
+
+      if (silver === 0 && gold === 0 && diamond === 0 && xp === 0) return;
+      if (typeof window === 'undefined') return;
+
+      // During active gameplay: NEVER block the screen with a popup!
+      // Accumulate silently & display only an ultra-tiny non-blocking micro-text chip at top!
+      if (activeGameplayShells.size > 0) {
+        deferredRef.current.silver += silver;
+        deferredRef.current.gold += gold;
+        deferredRef.current.diamond += diamond;
+        deferredRef.current.xp += xp;
+        showMicroGainChip(silver, gold, diamond, xp);
+        return;
+      }
+
+      // Outside active gameplay (or on completion): combine any deferred mid-game totals into ONE card!
+      const totalSilver = silver + deferredRef.current.silver;
+      const totalGold = gold + deferredRef.current.gold;
+      const totalDiamond = diamond + deferredRef.current.diamond;
+      const totalXp = xp + deferredRef.current.xp;
+      deferredRef.current = { silver: 0, gold: 0, diamond: 0, xp: 0 };
+      setMiniChip(null);
+
+      openCelebrationCard(totalSilver, totalGold, totalDiamond, totalXp, sourceX, sourceY);
+    };
+
     const handleBurst = (ev: Event) => {
       const customEv = ev as CustomEvent<CoinRewardBurstDetail>;
       const detail = customEv.detail;
@@ -444,11 +541,58 @@ export const CoinFlyGlobalOverlay: React.FC<{ currentXp?: number }> = ({ current
       }
     };
 
+    const handleGameplayFlush = () => {
+      if (flushDeferredTimerRef.current !== null) {
+        window.clearTimeout(flushDeferredTimerRef.current);
+      }
+      // Small merge window so end-of-game bonus XP/coins combine cleanly with mid-game earnings!
+      flushDeferredTimerRef.current = window.setTimeout(() => {
+        flushDeferredTimerRef.current = null;
+        if (activeGameplayShells.size > 0) return;
+        const p = pendingRef.current;
+        const d = deferredRef.current;
+        const totalSilver = p.silver + d.silver;
+        const totalGold = p.gold + d.gold;
+        const totalDiamond = p.diamond + d.diamond;
+        const totalXp = p.xp + d.xp;
+        if (p.timer !== null) {
+          window.clearTimeout(p.timer);
+          p.timer = null;
+        }
+        p.silver = 0;
+        p.gold = 0;
+        p.diamond = 0;
+        p.xp = 0;
+        deferredRef.current = { silver: 0, gold: 0, diamond: 0, xp: 0 };
+        setMiniChip(null);
+        openCelebrationCard(totalSilver, totalGold, totalDiamond, totalXp);
+      }, 320);
+    };
+
+    const handleGameplayClear = () => {
+      deferredRef.current = { silver: 0, gold: 0, diamond: 0, xp: 0 };
+      setMiniChip(null);
+      if (flushDeferredTimerRef.current !== null) {
+        window.clearTimeout(flushDeferredTimerRef.current);
+        flushDeferredTimerRef.current = null;
+      }
+    };
+
     window.addEventListener(COIN_REWARD_EVENT, handleBurst);
+    window.addEventListener(GAMEPLAY_REWARD_FLUSH_EVENT, handleGameplayFlush);
+    window.addEventListener(GAMEPLAY_REWARD_CLEAR_EVENT, handleGameplayClear);
     return () => {
       window.removeEventListener(COIN_REWARD_EVENT, handleBurst);
+      window.removeEventListener(GAMEPLAY_REWARD_FLUSH_EVENT, handleGameplayFlush);
+      window.removeEventListener(GAMEPLAY_REWARD_CLEAR_EVENT, handleGameplayClear);
       if (pendingRef.current.timer !== null) {
         window.clearTimeout(pendingRef.current.timer);
+      }
+      if (miniChipTimerRef.current !== null) {
+        window.clearTimeout(miniChipTimerRef.current);
+      }
+      if (flushDeferredTimerRef.current !== null) {
+        window.clearTimeout(flushDeferredTimerRef.current);
       }
       emitOverlayOpenState(false);
     };
@@ -456,7 +600,26 @@ export const CoinFlyGlobalOverlay: React.FC<{ currentXp?: number }> = ({ current
 
   return (
     <>
-      {/* PHASE 1: INTERACTIVE GRAND CELEBRATION MODAL — STAYS UNTIL USER TAPS TO COLLECT INTO WALLET */}
+      {/* MID-GAME ULTRA-TINY NON-BLOCKING MICRO-CHIP (NEVER BLOCKS GAMEPLAY OR TOUCH!) */}
+      <AnimatePresence>
+        {miniChip && !banner && (
+          <motion.div
+            key={miniChip.id}
+            initial={{ opacity: 0, y: -6, scale: 0.92 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -6, scale: 0.92 }}
+            transition={{ duration: 0.18 }}
+            aria-live="polite"
+            className={`pointer-events-none fixed top-1.5 right-[104px] sm:right-[134px] ${Z_CLASS.COIN_PARTICLES} select-none`}
+          >
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-950/80 border border-emerald-400/50 text-[10px] font-black text-emerald-300 tabular-nums shadow-sm">
+              {miniChip.text}
+            </span>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* PHASE 1: INTERACTIVE GRAND CELEBRATION MODAL — SHOWN ONLY AFTER GAME COMPLETION / OUTSIDE GAMEPLAY */}
       <AnimatePresence>
         {banner && (
           <motion.div
