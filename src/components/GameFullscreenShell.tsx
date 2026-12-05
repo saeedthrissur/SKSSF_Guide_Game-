@@ -150,6 +150,10 @@ export interface GameFullscreenShellProps {
   allowSkip?: boolean;
   defaultExpanded?: boolean;
   preferLandscape?: boolean;
+  /** Automatically launch directly into Fullscreen + Landscape when Play is tapped (like mobile racing games) */
+  autoFullscreenOnPlay?: boolean;
+  /** Edge-to-edge 100dvw x 100dvh full-bleed viewport in fullscreen with floating minimal controls */
+  immersiveFullscreen?: boolean;
 }
 
 export const GameFullscreenShell: React.FC<GameFullscreenShellProps> = ({
@@ -163,6 +167,8 @@ export const GameFullscreenShell: React.FC<GameFullscreenShellProps> = ({
   allowSkip = true,
   defaultExpanded = false,
   preferLandscape = false,
+  autoFullscreenOnPlay = false,
+  immersiveFullscreen = false,
 }) => {
   const shellId = useId();
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -567,14 +573,20 @@ export const GameFullscreenShell: React.FC<GameFullscreenShellProps> = ({
   };
 
   // Shared game viewport with 1-line inline Malayalam instruction strip + smooth Victory / Defeat overlays
-  const renderGameViewport = (fullscreenLayout: boolean) => (
+  const renderGameViewport = (fullscreenLayout: boolean) => {
+    const isImmersiveFs = fullscreenLayout && immersiveFullscreen;
+    return (
     <div
-      className={`relative rounded-2xl overflow-hidden flex flex-col gap-1.5 ${
-        fullscreenLayout ? 'w-full flex-1 min-h-0 justify-center' : ''
+      className={`relative overflow-hidden flex flex-col ${
+        isImmersiveFs
+          ? 'w-full h-full flex-1 min-h-0 rounded-none gap-0'
+          : fullscreenLayout
+          ? 'w-full flex-1 min-h-0 justify-center rounded-2xl gap-1.5'
+          : 'rounded-2xl gap-1.5'
       }`}
     >
-      {/* Crisp 1-line Malayalam "How to Play" Strip — replaces blocking blurred Mission Brief modal */}
-      {!showWinOverlay && !portalOverlayActive && (
+      {/* Crisp 1-line Malayalam "How to Play" Strip — omitted in immersive full-bleed mode to maximize 3D stage */}
+      {!isImmersiveFs && !showWinOverlay && !portalOverlayActive && (
         <div
           className={`flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold leading-snug shrink-0 ${
             winGracePending
@@ -595,11 +607,19 @@ export const GameFullscreenShell: React.FC<GameFullscreenShellProps> = ({
       <div
         onPointerDown={dismissGeoHint}
         onKeyDown={dismissGeoHint}
-        className={`relative w-full max-w-full rounded-2xl overflow-hidden ${fullscreenLayout ? 'flex-1 min-h-0' : ''}`}
+        className={`relative w-full max-w-full overflow-hidden ${
+          isImmersiveFs
+            ? 'h-full flex-1 min-h-0 rounded-none'
+            : fullscreenLayout
+            ? 'flex-1 min-h-0 rounded-2xl'
+            : 'rounded-2xl'
+        }`}
       >
         {/* Underlying live game screen (blurs smoothly behind Victory / Defeat overlays) */}
         <div
           className={`w-full max-w-full overflow-x-hidden transition-all duration-300 ${
+            isImmersiveFs ? 'h-full' : ''
+          } ${
             shouldBlurGame ? 'blur-[6px] scale-[0.99] pointer-events-none select-none opacity-85' : ''
           }`}
         >
@@ -704,7 +724,8 @@ export const GameFullscreenShell: React.FC<GameFullscreenShellProps> = ({
       </AnimatePresence>
       </div>
     </div>
-  );
+    );
+  };
 
   // Hide Game entirely on Screen 2 ('study': Lesson + Quiz) so max 2 focused items render per screen
   if (lessonViewStep !== 'play') {
@@ -714,6 +735,10 @@ export const GameFullscreenShell: React.FC<GameFullscreenShellProps> = ({
   // COLLAPSED LAUNCHER CARD (1-Click Direct Launch — Natural Kerala Malayalam)
   if (!isExpanded && !isFullscreen) {
     const openGameCard = () => {
+      if (autoFullscreenOnPlay) {
+        enterFullscreen();
+        return;
+      }
       sound.unlockAudio();
       sound.playPop();
       lastActiveGameShellId = shellId;
@@ -847,6 +872,76 @@ export const GameFullscreenShell: React.FC<GameFullscreenShellProps> = ({
 
   // FULLSCREEN MODE
   if (isFullscreen) {
+    if (immersiveFullscreen) {
+      return (
+        <GameFullscreenContext.Provider value={true}>
+          <GameStagePortalContext.Provider value={portalContextValue}>
+            <div
+              className="fixed inset-0 z-[90] h-[100dvh] w-[100dvw] bg-slate-950 flex flex-col overflow-hidden"
+              role="dialog"
+              aria-modal="true"
+              aria-label={`${title} — ഫുൾ സ്ക്രീൻ`}
+              onPointerDown={() => {
+                lastActiveGameShellId = shellId;
+              }}
+            >
+              {/* Slim Top-Right Floating Exit / Lesson / Replay Bar over full-bleed viewport */}
+              <div className="absolute top-1.5 right-1.5 z-50 flex items-center gap-1">
+                {hasLessonDrawerOnPage && (
+                  <button
+                    type="button"
+                    onClick={handleOpenLessonFromGame}
+                    aria-label="പാഠം തുറക്കാം"
+                    title="പാഠം തുറക്കാം"
+                    className={`inline-flex items-center justify-center gap-1 px-2.5 min-h-[34px] rounded-lg text-[11px] font-black transition-colors cursor-pointer ${
+                      isGameDone && !lessonAlreadyRead
+                        ? 'bg-amber-400 hover:bg-amber-300 text-slate-950 border border-amber-200'
+                        : 'bg-slate-950/85 hover:bg-emerald-900 border border-emerald-400/50 text-emerald-200'
+                    }`}
+                  >
+                    <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                    <span className="hidden sm:inline">പാഠം</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={exitFullscreen}
+                  title="ചെറുതാക്കാം"
+                  aria-label="വലിയ സ്ക്രീനിൽ നിന്ന് പുറത്തുകടക്കാം"
+                  className="inline-flex items-center justify-center min-w-[34px] min-h-[34px] rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 shadow-md transition-transform active:scale-95 cursor-pointer"
+                >
+                  <VideoFullscreenExitIcon className="w-4 h-4" />
+                </button>
+              </div>
+
+              {preferLandscape && isNarrowPortrait && !dismissedRotateHint && (
+                <div className="flex items-center justify-between gap-2 px-3 py-1.5 bg-amber-400 text-slate-950 text-[11px] font-black shrink-0 z-50">
+                  <span className="truncate">
+                    ലാൻഡ്‌സ്‌കേപ്പ് (Landscape) മോഡിൽ ഫോൺ തിരിച്ചു പിടിക്കൂ — പൂർണ്ണ സ്ക്രീൻ അനുഭവം!
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      tryLockLandscapeOrientation();
+                      setDismissedRotateHint(true);
+                    }}
+                    aria-label="സൂചന അടയ്ക്കാം"
+                    className="px-2 py-0.5 rounded-md bg-slate-950 text-amber-300 text-[10px] font-black cursor-pointer shrink-0"
+                  >
+                    ശരി
+                  </button>
+                </div>
+              )}
+
+              <div className="relative flex-1 min-h-0 w-full h-full">
+                {renderGameViewport(true)}
+              </div>
+            </div>
+          </GameStagePortalContext.Provider>
+        </GameFullscreenContext.Provider>
+      );
+    }
+
     return (
       <GameFullscreenContext.Provider value={true}>
         <GameStagePortalContext.Provider value={portalContextValue}>

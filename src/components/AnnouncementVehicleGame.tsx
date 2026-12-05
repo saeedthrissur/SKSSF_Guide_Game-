@@ -2,9 +2,11 @@ import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Award,
+  Camera,
   Check,
   ChevronLeft,
   ChevronRight,
+  Eye,
   Mic,
   MicOff,
   RotateCcw,
@@ -13,6 +15,12 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
+import {
+  AnnouncementJeep3DScene,
+  Jeep3DCameraMode,
+  JeepGearMode,
+  ProjectedMountPoints,
+} from './AnnouncementJeep3DScene';
 import { sound } from '../utils/sound';
 import { narrator } from '../utils/narrator';
 import { useEcosystem } from '../utils/ecosystemStore';
@@ -58,7 +66,7 @@ const JEEP_PARTS: JeepPart[] = [
     title: 'SKSSF പതാക',
     targetName: 'മുൻഭാഗത്തെ കൊടിമരം',
     placedSpeech:
-      'നീലയും വെള്ളയും പച്ചയും ചേർന്ന SKSSF ഔദ്യോഗിക പതാക മുൻഭാഗത്തെ കൊടിമരത്തിൽ ഉറപ്പിച്ചു. വാഹനം നീങ്ങുമ്പോൾ പതാക കാറ്റിൽ പാറും.',
+      'നീലയിൽ ചന്ദ്രക്കലയും നക്ഷത്രവും, വെള്ളയിൽ പള്ളിയും മിനാരവും, താഴെ പച്ചയിൽ SKSSF എന്നുമുള്ള യഥാർത്ഥ ഔദ്യോഗിക പതാക കൊടിമരത്തിൽ ഉറപ്പിച്ചു. വാഹനം നീങ്ങുമ്പോൾ പതാക കാറ്റിൽ പാറും.',
     mountPos: { left: '76%', top: '22%' },
   },
   {
@@ -212,114 +220,244 @@ function triggerHaptic(pattern: number | number[]): void {
  * SUB-COMPONENTS: SPEEDOMETER, 5-BAR AUDIO EQUALIZER, INTERACTIVE STEERING WHEEL
  * ========================================================================== */
 
-const SpeedometerGauge: React.FC<{ speedKmh: number; compact?: boolean }> = ({
-  speedKmh,
-  compact = false,
-}) => {
-  const clamped = Math.max(0, Math.min(60, speedKmh));
-  const rounded = Math.round(clamped);
-  // Arc spans from -115deg (0 km/h) to +115deg (60 km/h)
-  const needleAngle = -115 + (clamped / 60) * 230;
-  const statusText =
-    rounded < 3 ? 'നിർത്തി' : rounded <= 35 ? 'മിതവേഗം' : rounded <= 50 ? 'വേഗം' : 'ഉയർന്ന വേഗം';
-  const statusColor =
-    rounded < 3
-      ? 'text-slate-300'
-      : rounded <= 35
-      ? 'text-emerald-300'
-      : rounded <= 50
-      ? 'text-amber-300'
-      : 'text-rose-300';
+const GEAR_ORDER: JeepGearMode[] = ['P', 'R', 'N', 'D', 'S'];
+
+const CAMERA_OPTIONS: { id: Jeep3DCameraMode; label: string; shortLabel: string }[] = [
+  { id: 'chase', label: 'പിൻകാഴ്ച', shortLabel: 'പിൻകാഴ്ച' },
+  { id: 'side', label: 'സൈഡ് വ്യൂ', shortLabel: 'സൈഡ്' },
+  { id: 'pov', label: 'സ്റ്റിയറിംഗ് POV', shortLabel: 'POV' },
+];
+
+function computeDisplayGearLabel(gear: JeepGearMode, speedKmh: number): string {
+  const abs = Math.abs(speedKmh);
+  if (gear === 'P' || gear === 'R' || gear === 'N') return gear;
+  if (gear === 'S') {
+    const step = abs < 14 ? 1 : abs < 30 ? 2 : abs < 48 ? 3 : abs < 64 ? 4 : 5;
+    return `S${step}`;
+  }
+  const step = abs < 12 ? 1 : abs < 26 ? 2 : abs < 42 ? 3 : 4;
+  return `D${step}`;
+}
+
+const SpeedometerGauge: React.FC<{
+  speedKmh: number;
+  rpm: number;
+  gearMode: JeepGearMode;
+  handbrakeOn: boolean;
+  compact?: boolean;
+}> = ({ speedKmh, rpm, gearMode, handbrakeOn, compact = false }) => {
+  const absSpeed = Math.min(75, Math.abs(speedKmh));
+  const rounded = Math.round(absSpeed);
+  const needleAngle = -115 + (absSpeed / 75) * 230;
+  const rpmPct = Math.max(8, Math.min(100, ((rpm - 800) / 6400) * 100));
+  const gearLabel = computeDisplayGearLabel(gearMode, speedKmh);
+  const isSport = gearMode === 'S';
+  const isReverse = gearMode === 'R';
 
   return (
     <div
-      className={`flex flex-col items-center justify-center rounded-xl bg-slate-900/95 border border-slate-700/90 px-2 py-1.5 select-none ${
-        compact ? 'min-w-[82px]' : 'min-w-[96px]'
-      }`}
-      aria-label={`വേഗത മണിക്കൂറിൽ ${rounded} കിലോമീറ്റർ`}
+      className={`flex flex-col items-center justify-center rounded-xl bg-slate-950/92 border ${
+        handbrakeOn
+          ? 'border-rose-500/80'
+          : isSport
+          ? 'border-amber-400/80'
+          : 'border-emerald-500/50'
+      } px-2 py-1 select-none ${compact ? 'min-w-[92px]' : 'min-w-[104px]'}`}
+      aria-label={`വേഗത മണിക്കൂറിൽ ${rounded} കിലോമീറ്റർ, ഗിയർ ${gearLabel}`}
     >
-      <svg
-        viewBox="0 0 100 62"
-        className={compact ? 'w-[74px] h-[44px]' : 'w-[86px] h-[50px]'}
-        aria-hidden="true"
-      >
-        {/* Background Track Arc */}
-        <path
-          d="M 14 54 A 38 38 0 1 1 86 54"
-          fill="none"
-          stroke="#1E293B"
-          strokeWidth="7"
-          strokeLinecap="round"
-        />
-        {/* Safe Emerald Zone (0–35 km/h) */}
-        <path
-          d="M 14 54 A 38 38 0 0 1 60 13.5"
-          fill="none"
-          stroke="#10B981"
-          strokeWidth="5.5"
-          strokeLinecap="round"
-          opacity="0.85"
-        />
-        {/* Amber Caution Zone (35–50 km/h) */}
-        <path
-          d="M 61 13.8 A 38 38 0 0 1 83 34"
-          fill="none"
-          stroke="#F59E0B"
-          strokeWidth="5.5"
-          strokeLinecap="round"
-          opacity="0.85"
-        />
-        {/* High Speed Zone (50–60 km/h) */}
-        <path
-          d="M 84 36 A 38 38 0 0 1 86 54"
-          fill="none"
-          stroke="#F43F5E"
-          strokeWidth="5.5"
-          strokeLinecap="round"
-          opacity="0.9"
-        />
-        {/* Tick Marks */}
-        {[-115, -69, -23, 23, 69, 115].map((deg) => (
-          <line
-            key={deg}
-            x1="50"
-            y1="14"
-            x2="50"
-            y2="19"
-            stroke="#CBD5E1"
-            strokeWidth="1.6"
-            transform={`rotate(${deg} 50 50)`}
-          />
-        ))}
-        {/* Rotating Needle */}
-        <g transform={`rotate(${needleAngle} 50 50)`}>
-          <line
-            x1="50"
-            y1="50"
-            x2="50"
-            y2="18"
-            stroke="#FDE047"
-            strokeWidth="2.6"
+      <div className="relative flex items-center justify-center">
+        <svg
+          viewBox="0 0 100 64"
+          className={compact ? 'w-[80px] h-[48px]' : 'w-[92px] h-[54px]'}
+          aria-hidden="true"
+        >
+          {/* Background Track Arc */}
+          <path
+            d="M 14 54 A 38 38 0 1 1 86 54"
+            fill="none"
+            stroke="#1E293B"
+            strokeWidth="7"
             strokeLinecap="round"
           />
-          <circle cx="50" cy="50" r="4.5" fill="#F8FAFC" stroke="#0F172A" strokeWidth="1.5" />
-        </g>
-        {/* Numeric Readout */}
-        <text
-          x="50"
-          y="60"
-          textAnchor="middle"
-          fill="#FFFFFF"
-          fontSize="11.5"
-          fontWeight="800"
-          style={{ fontVariantNumeric: 'tabular-nums' }}
+          {/* Safe Emerald Zone */}
+          <path
+            d="M 14 54 A 38 38 0 0 1 60 13.5"
+            fill="none"
+            stroke="#10B981"
+            strokeWidth="5.5"
+            strokeLinecap="round"
+            opacity="0.9"
+          />
+          {/* Amber Sport Zone */}
+          <path
+            d="M 61 13.8 A 38 38 0 0 1 83 34"
+            fill="none"
+            stroke="#F59E0B"
+            strokeWidth="5.5"
+            strokeLinecap="round"
+            opacity="0.9"
+          />
+          {/* Redline Zone */}
+          <path
+            d="M 84 36 A 38 38 0 0 1 86 54"
+            fill="none"
+            stroke="#F43F5E"
+            strokeWidth="5.5"
+            strokeLinecap="round"
+            opacity="0.95"
+          />
+          {/* Rotating Speed Needle */}
+          <g transform={`rotate(${needleAngle} 50 50)`}>
+            <line
+              x1="50"
+              y1="50"
+              x2="50"
+              y2="17"
+              stroke={isSport ? '#FBBF24' : '#34D399'}
+              strokeWidth="2.8"
+              strokeLinecap="round"
+            />
+            <circle cx="50" cy="50" r="4.5" fill="#F8FAFC" stroke="#0F172A" strokeWidth="1.5" />
+          </g>
+          {/* Digital Speed Number */}
+          <text
+            x="50"
+            y="61"
+            textAnchor="middle"
+            fill="#FFFFFF"
+            fontSize="12.5"
+            fontWeight="900"
+            style={{ fontVariantNumeric: 'tabular-nums' }}
+          >
+            {isReverse && rounded > 0 ? `-${rounded}` : rounded} km/h
+          </text>
+        </svg>
+
+        {/* Active Gear Digital Badge */}
+        <span
+          className={`absolute -top-0.5 -right-1 px-1.5 py-0.5 rounded-md text-[9.5px] font-black leading-none border tabular-nums ${
+            handbrakeOn
+              ? 'bg-rose-600 text-white border-rose-300'
+              : gearMode === 'S'
+              ? 'bg-amber-400 text-slate-950 border-amber-100'
+              : gearMode === 'R'
+              ? 'bg-rose-500 text-white border-rose-200'
+              : gearMode === 'D'
+              ? 'bg-emerald-500 text-slate-950 border-emerald-200'
+              : 'bg-slate-700 text-slate-100 border-slate-500'
+          }`}
         >
-          {rounded} km/h
-        </text>
-      </svg>
-      <span className={`text-[9px] font-extrabold leading-none mt-0.5 whitespace-nowrap ${statusColor}`}>
-        {statusText}
-      </span>
+          {handbrakeOn ? 'H-P' : gearLabel}
+        </span>
+      </div>
+
+      {/* Live RPM Tachometer Bar */}
+      <div className="w-full h-1.5 rounded-full bg-slate-800 overflow-hidden mt-0.5">
+        <div
+          className={`h-full transition-all duration-75 ${
+            rpmPct > 82
+              ? 'bg-rose-500'
+              : rpmPct > 60
+              ? 'bg-amber-400'
+              : 'bg-emerald-400'
+          }`}
+          style={{ width: `${rpmPct}%` }}
+        />
+      </div>
+    </div>
+  );
+};
+
+const ModernGearShifter: React.FC<{
+  gearMode: JeepGearMode;
+  handbrakeOn: boolean;
+  disabled: boolean;
+  compact?: boolean;
+  onSelectGear: (g: JeepGearMode) => void;
+  onToggleHandbrake: () => void;
+}> = ({ gearMode, handbrakeOn, disabled, compact = false, onSelectGear, onToggleHandbrake }) => {
+  return (
+    <div className="flex items-center gap-1.5 select-none">
+      {/* Modern P-R-N-D-S Electronic Shifter Rail */}
+      <div
+        role="radiogroup"
+        aria-label="ഗിയർ ഷിഫ്റ്റർ"
+        className="flex items-center gap-0.5 p-1 rounded-xl bg-slate-950/92 border border-slate-600/80 shadow-lg"
+      >
+        {GEAR_ORDER.map((g) => {
+          const active = gearMode === g;
+          const activeClasses =
+            g === 'S'
+              ? 'bg-amber-400 text-slate-950 border-amber-100 shadow-[0_0_12px_rgba(251,191,36,0.75)]'
+              : g === 'D'
+              ? 'bg-emerald-500 text-slate-950 border-emerald-200 shadow-[0_0_10px_rgba(16,185,129,0.65)]'
+              : g === 'R'
+              ? 'bg-rose-500 text-white border-rose-200 shadow-[0_0_10px_rgba(244,63,94,0.65)]'
+              : g === 'P'
+              ? 'bg-sky-500 text-slate-950 border-sky-200'
+              : 'bg-slate-300 text-slate-950 border-white';
+          return (
+            <button
+              key={g}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              disabled={disabled}
+              onClick={() => {
+                sound.unlockAudio();
+                sound.playClick();
+                triggerHaptic(14);
+                onSelectGear(g);
+              }}
+              title={
+                g === 'P'
+                  ? 'പാർക്ക് (P)'
+                  : g === 'R'
+                  ? 'റിവേഴ്സ് (R)'
+                  : g === 'N'
+                  ? 'ന്യൂട്രൽ (N)'
+                  : g === 'D'
+                  ? 'ഡ്രൈവ് (D)'
+                  : 'സ്പോർട്ട് ബൂസ്റ്റ് (S)'
+              }
+              className={`${
+                compact ? 'w-7 h-8 text-[11px]' : 'w-8 h-9 text-xs'
+              } rounded-lg font-black border transition-all cursor-pointer disabled:opacity-40 ${
+                active
+                  ? activeClasses
+                  : 'bg-slate-900 hover:bg-slate-800 text-slate-400 border-transparent'
+              }`}
+            >
+              {g}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Electronic Handbrake Toggle Button */}
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={() => {
+          sound.unlockAudio();
+          sound.playClick();
+          triggerHaptic(20);
+          onToggleHandbrake();
+        }}
+        aria-pressed={handbrakeOn}
+        aria-label="ഇലക്ട്രോണിക് ഹാൻഡ്‌ബ്രേക്ക്"
+        title="ഹാൻഡ്‌ബ്രേക്ക് (Space)"
+        className={`${
+          compact ? 'min-w-[40px] min-h-[38px] px-1.5' : 'min-w-[44px] min-h-[42px] px-2'
+        } rounded-xl border-2 font-black text-[10px] flex flex-col items-center justify-center leading-none transition-all cursor-pointer disabled:opacity-40 ${
+          handbrakeOn
+            ? 'bg-rose-600 text-white border-rose-200 shadow-[0_0_14px_rgba(244,63,94,0.8)]'
+            : 'bg-slate-950/92 hover:bg-slate-800 text-rose-300 border-rose-500/60'
+        }`}
+      >
+        <span className="text-[11px] font-black">(P)</span>
+        <span className="text-[8px] mt-0.5">ബ്രേക്ക്</span>
+      </button>
     </div>
   );
 };
@@ -731,10 +869,12 @@ export const AnnouncementVehicleActivity: React.FC<AnnouncementVehicleActivityPr
 
   return (
     <GameFullscreenShell
-      title="SKSSF പ്രചാരണ വാഹനം · ഡ്രൈവിംഗ് ദൗത്യം"
-      subtitle="വാഹനം സജ്ജീകരിച്ച്, മൈക്ക് കണക്ട് ചെയ്ത്, സ്കൂൾ-ആശുപത്രി നിശ്ശബ്ദ മേഖലകൾ മാനിച്ച് സമ്മേളന നഗരിയിൽ എത്താം!"
+      title="SKSSF പ്രചാരണ വാഹനം · 3D ഡ്രൈവിംഗ് ദൗത്യം"
+      subtitle="വാഹനം സജ്ജീകരിച്ച്, മൈക്ക് കണക്ട് ചെയ്ത്, 3 ക്യാമറ ആംഗിളിലും ആധുനിക ഗിയർ-ബ്രേക്ക് നിയന്ത്രണങ്ങളിലും സമ്മേളന നഗരിയിൽ എത്താം!"
       isGameDone={missionDone}
       preferLandscape
+      autoFullscreenOnPlay
+      immersiveFullscreen
     >
       <AnnouncementVehicleInner
         placed={placed}
@@ -851,23 +991,33 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
 
   // Live driving & audio states
   const [speedKmh, setSpeedKmh] = useState(0);
+  const [rpm, setRpm] = useState(900);
   const [distanceM, setDistanceM] = useState(0);
   const [steerAngle, setSteerAngle] = useState(0);
-  const [laneOffset, setLaneOffset] = useState(0); // -1 (upper lane) to +1 (lower lane)
+  const [laneOffset, setLaneOffset] = useState(0);
   const [wheelDeg, setWheelDeg] = useState(0);
   const [roadOffset, setRoadOffset] = useState(0);
   const [horizonOffset, setHorizonOffset] = useState(0);
 
   const [gasPressed, setGasPressed] = useState(false);
   const [brakePressed, setBrakePressed] = useState(false);
+  const [gearMode, setGearMode] = useState<JeepGearMode>('D');
+  const [handbrakeOn, setHandbrakeOn] = useState(false);
   const [announcementOn, setAnnouncementOn] = useState(false);
   const [micTestPulse, setMicTestPulse] = useState(false);
   const [civicToast, setCivicToast] = useState<string | null>(null);
   const [reachCount, setReachCount] = useState(0);
+  // Default to classic behind-the-Jeep car-game Chase View (#1 requested), switchable across 3 angles
+  const [cameraMode, setCameraMode] = useState<Jeep3DCameraMode>('chase');
+  const [webglFallback, setWebglFallback] = useState(false);
+  const [projectedMounts, setProjectedMounts] = useState<ProjectedMountPoints | null>(null);
 
   // Refs synced for the 60fps animation loop
   const gasRef = useRef(false);
   const brakeRef = useRef(false);
+  const gearRef = useRef<JeepGearMode>('D');
+  const handbrakeRef = useRef(false);
+  const rpmRef = useRef(900);
   const keySteerDirRef = useRef<-1 | 0 | 1>(0);
   const btnSteerDirRef = useRef<-1 | 0 | 1>(0);
   const manualSteerDraggingRef = useRef(false);
@@ -896,10 +1046,19 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     announcementRef.current = announcementOn;
   }, [announcementOn]);
 
+  useEffect(() => {
+    gearRef.current = gearMode;
+  }, [gearMode]);
+
+  useEffect(() => {
+    handbrakeRef.current = handbrakeOn;
+  }, [handbrakeOn]);
+
   // Reset driving physics cleanly when full reset occurs
   useEffect(() => {
     if (stagePhase === 'rigging' && placedCount === 0) {
       speedRef.current = 0;
+      rpmRef.current = 900;
       distRef.current = 0;
       steerAngleRef.current = 0;
       laneOffsetRef.current = 0;
@@ -908,6 +1067,8 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       horizonRef.current = 0;
       gasRef.current = false;
       brakeRef.current = false;
+      gearRef.current = 'D';
+      handbrakeRef.current = false;
       keySteerDirRef.current = 0;
       btnSteerDirRef.current = 0;
       quietViolationTimersRef.current = {};
@@ -916,6 +1077,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       reachAccumRef.current = 0;
       driveCompletedCalledRef.current = false;
       setSpeedKmh(0);
+      setRpm(900);
       setDistanceM(0);
       setSteerAngle(0);
       setLaneOffset(0);
@@ -924,15 +1086,21 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       setHorizonOffset(0);
       setGasPressed(false);
       setBrakePressed(false);
+      setGearMode('D');
+      setHandbrakeOn(false);
+      setCameraMode('chase');
       setAnnouncementOn(false);
       setCivicToast(null);
       setReachCount(0);
+      setProjectedMounts(null);
     }
   }, [stagePhase, placedCount]);
 
-  // Turn Announcement ON smoothly when mic first connects in Stage 2 -> Stage 3
+  // Turn Announcement ON & shift to Drive smoothly when mic connects in Stage 2 -> Stage 3
   useEffect(() => {
     if (micConnected && stagePhase === 'driving') {
+      setGearMode('D');
+      setHandbrakeOn(false);
       setAnnouncementOn(true);
       setMicTestPulse(true);
       const t = window.setTimeout(() => setMicTestPulse(false), 1100);
@@ -978,7 +1146,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     });
   }, [micConnected, stagePhase, failed]);
 
-  // Desktop keyboard controls: W/↑ Gas, S/↓/Space Brake, A/← & D/→ Steer, M Mic/Announcement
+  // Desktop keyboard controls: W/↑ Gas, S/↓ Brake, Space Handbrake, A/D Steer, M Mic, C Cycle 3 Cameras, 1-5/G Gears
   useEffect(() => {
     if (failed || missionDone || stagePaused) return;
 
@@ -1005,11 +1173,15 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         sound.unlockAudio();
         gasRef.current = true;
         setGasPressed(true);
-      } else if (key === 'arrowdown' || key === 's' || e.code === 'Space') {
+      } else if (key === 'arrowdown' || key === 's') {
         e.preventDefault();
         sound.unlockAudio();
         brakeRef.current = true;
         setBrakePressed(true);
+      } else if (e.code === 'Space' && !e.repeat) {
+        e.preventDefault();
+        sound.playClick();
+        setHandbrakeOn((v) => !v);
       } else if (key === 'arrowleft' || key === 'a') {
         e.preventDefault();
         keySteerDirRef.current = -1;
@@ -1019,6 +1191,26 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       } else if (key === 'm' && !e.repeat) {
         e.preventDefault();
         toggleAnnouncement();
+      } else if ((key === 'c' || key === 'v') && !e.repeat) {
+        e.preventDefault();
+        sound.playClick();
+        setCameraMode((prev) =>
+          prev === 'chase' ? 'side' : prev === 'side' ? 'pov' : 'chase'
+        );
+      } else if (key === 'g' && !e.repeat) {
+        e.preventDefault();
+        sound.playClick();
+        setGearMode((prev) => (prev === 'S' ? 'D' : 'S'));
+      } else if (key === '1') {
+        setGearMode('P');
+      } else if (key === '2') {
+        setGearMode('R');
+      } else if (key === '3') {
+        setGearMode('N');
+      } else if (key === '4') {
+        setGearMode('D');
+      } else if (key === '5') {
+        setGearMode('S');
       }
     };
 
@@ -1027,7 +1219,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       if (key === 'arrowup' || key === 'w') {
         gasRef.current = false;
         setGasPressed(false);
-      } else if (key === 'arrowdown' || key === 's' || e.code === 'Space') {
+      } else if (key === 'arrowdown' || key === 's') {
         brakeRef.current = false;
         setBrakePressed(false);
       } else if (key === 'arrowleft' || key === 'a') {
@@ -1056,7 +1248,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     };
   }, [stagePhase, failed, missionDone, stagePaused, onConnectMic, toggleAnnouncement]);
 
-  // Real-time vehicle physics, wheel spin, road scroll, quiet-zone awareness loop
+  // Real-time vehicle physics with P/R/N/D/S Gearbox, Handbrake, RPM Tachometer & Quiet-Zone Awareness
   useEffect(() => {
     if (stagePhase !== 'driving' || failed || stagePaused) {
       return;
@@ -1069,43 +1261,80 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
       lastTs = now;
 
-      // 1. Speed physics (km/h)
+      // 1. Modern Gearbox & Speed Physics (signed km/h: -18 .. +75)
       let spd = speedRef.current;
-      if (brakeRef.current) {
-        spd = Math.max(0, spd - 62 * dt);
+      const g = gearRef.current;
+      const hb = handbrakeRef.current;
+      const decelToZero = (rate: number) => {
+        if (spd > 0) return Math.max(0, spd - rate * dt);
+        if (spd < 0) return Math.min(0, spd + rate * dt);
+        return 0;
+      };
+
+      if (hb || g === 'P') {
+        spd = decelToZero(96);
+      } else if (brakeRef.current) {
+        spd = decelToZero(72);
       } else if (gasRef.current) {
-        spd = Math.min(60, spd + 36 * dt);
+        if (g === 'D') {
+          if (spd < 0) spd = Math.min(0, spd + 62 * dt);
+          else spd = Math.min(56, spd + 38 * dt);
+        } else if (g === 'S') {
+          if (spd < 0) spd = Math.min(0, spd + 74 * dt);
+          else spd = Math.min(75, spd + 56 * dt);
+        } else if (g === 'R') {
+          if (spd > 0) spd = Math.max(0, spd - 62 * dt);
+          else spd = Math.max(-18, spd - 28 * dt);
+        } else {
+          // Neutral coast
+          spd = decelToZero(10);
+        }
       } else {
-        spd = Math.max(0, spd - 12 * dt);
+        spd = decelToZero(14);
       }
       speedRef.current = spd;
+
+      // Live RPM Calculation (realistic multi-gear sawtooth curve + free revving in Neutral!)
+      const absSpd = Math.abs(spd);
+      let targetRpm = 900;
+      if (g === 'N' || g === 'P') {
+        targetRpm = gasRef.current ? 5400 : 900;
+      } else if (g === 'R') {
+        targetRpm = 1100 + (absSpd / 18) * 3200 + (gasRef.current ? 450 : 0);
+      } else {
+        const stepSize = g === 'S' ? 16 : 14;
+        const gearMod = (absSpd % stepSize) / stepSize;
+        targetRpm = 1200 + gearMod * 4200 + (gasRef.current ? 750 : 0) + (g === 'S' ? 600 : 0);
+        if (absSpd < 1.5 && !gasRef.current) targetRpm = 900;
+      }
+      rpmRef.current += (targetRpm - rpmRef.current) * Math.min(1, dt * 9);
 
       // 2. Steering & lane offset
       const steerInput = keySteerDirRef.current !== 0 ? keySteerDirRef.current : btnSteerDirRef.current;
       let sAngle = steerAngleRef.current;
       if (steerInput !== 0) {
-        sAngle = Math.max(-55, Math.min(55, sAngle + steerInput * 155 * dt));
+        sAngle = Math.max(-55, Math.min(55, sAngle + steerInput * 165 * dt));
       } else if (!manualSteerDraggingRef.current) {
-        // Gentle self-centering when wheel is released
-        const decay = Math.min(Math.abs(sAngle), 140 * dt);
+        const decay = Math.min(Math.abs(sAngle), 145 * dt);
         sAngle = sAngle > 0 ? sAngle - decay : sAngle + decay;
       }
       steerAngleRef.current = sAngle;
 
-      if (spd > 1.5) {
-        const nextLane = laneOffsetRef.current + (sAngle / 55) * (spd / 45) * 1.15 * dt;
+      if (absSpd > 1.2) {
+        const dirSign = spd >= 0 ? 1 : -1;
+        const nextLane = laneOffsetRef.current + (sAngle / 55) * (absSpd / 44) * 1.2 * dt * dirSign;
         laneOffsetRef.current = Math.max(-1, Math.min(1, nextLane));
       }
 
-      // 3. Distance, wheel spin & parallax offsets
+      // 3. Distance (supports forward + gentle reverse back down to 0m!), wheel spin & parallax
       const deltaM = spd * 0.44 * dt;
       const prevDist = distRef.current;
-      const nextDist = Math.min(TOTAL_ROUTE_M, prevDist + deltaM);
+      const nextDist = Math.max(0, Math.min(TOTAL_ROUTE_M, prevDist + deltaM));
       distRef.current = nextDist;
 
-      wheelRef.current = (wheelRef.current + spd * dt * 16.5) % 360;
-      roadRef.current = (roadRef.current + spd * dt * 7.2) % 88;
-      horizonRef.current = (horizonRef.current + spd * dt * 1.35) % 180;
+      wheelRef.current = (wheelRef.current + spd * dt * 16.5 + 360) % 360;
+      roadRef.current = (roadRef.current + spd * dt * 7.2 + 88) % 88;
+      horizonRef.current = (horizonRef.current + spd * dt * 1.35 + 180) % 180;
 
       // 4. Community Reach & Quiet-Zone Civic Rules
       const activeZone = getActiveZone(nextDist);
@@ -1113,7 +1342,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         activeZone.kind === 'quiet_school' || activeZone.kind === 'quiet_hospital';
 
       if (isQuietZone) {
-        if (announcementRef.current && spd > 1) {
+        if (announcementRef.current && absSpd > 1) {
           const prevSec = quietViolationTimersRef.current[activeZone.id] ?? 0;
           const nextSec = prevSec + dt;
           quietViolationTimersRef.current[activeZone.id] = nextSec;
@@ -1126,7 +1355,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
             );
           }
         }
-      } else if (announcementRef.current && spd >= 4) {
+      } else if (announcementRef.current && spd >= 4 && deltaM > 0) {
         reachAccumRef.current += deltaM * 1.4;
         if (reachAccumRef.current >= 3) {
           const add = Math.floor(reachAccumRef.current);
@@ -1157,6 +1386,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
 
       // 5. Commit visual state
       setSpeedKmh(spd);
+      setRpm(rpmRef.current);
       setDistanceM(nextDist);
       setSteerAngle(sAngle);
       setLaneOffset(laneOffsetRef.current);
@@ -1240,128 +1470,449 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       ? 2
       : 1;
 
-  return (
-    <div className="relative rounded-2xl sm:rounded-3xl overflow-hidden border-2 border-emerald-400/70 bg-slate-950 shadow-lg flex flex-col">
-      {/* Compact Header Strip */}
-      <div className="px-3.5 py-2 bg-gradient-to-r from-slate-900 via-emerald-950 to-teal-950 text-white flex items-center justify-between gap-2 border-b border-emerald-800/70 shrink-0">
-        <div className="min-w-0 flex items-center gap-2">
-          <div className="min-w-0">
-            <h2 className="text-xs sm:text-sm font-black leading-tight truncate">
-              SKSSF പ്രചാരണ വാഹനം
-            </h2>
-            <p className="text-[10px] font-bold text-emerald-200/90 tabular-nums truncate">
-              {stagePhase === 'rigging'
-                ? `ഘട്ടം 1 · ഉപകരണങ്ങൾ (${placedCount}/4)`
-                : stagePhase === 'mic_setup'
-                ? 'ഘട്ടം 2 · മൈക്ക് സജ്ജീകരണം'
-                : stagePhase === 'driving'
-                ? `ഘട്ടം 3 · ${activeZone.label} · ${Math.round(distanceM)}/${TOTAL_ROUTE_M}m`
-                : 'ദൗത്യം പൂർത്തിയായി · 400m'}
-            </p>
+  // Shared Modern 3-Angle Camera Switcher (Chase / Side View / Steering POV)
+  const renderCameraSwitcher = () => {
+    if (webglFallback || stagePhase !== 'driving' || failed) return null;
+    return (
+      <div
+        role="group"
+        aria-label="ക്യാമറ ആംഗിൾ"
+        className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-950/92 border border-emerald-400/50"
+      >
+        {CAMERA_OPTIONS.map((cam) => {
+          const active = cameraMode === cam.id;
+          return (
+            <button
+              key={cam.id}
+              type="button"
+              onClick={() => {
+                sound.unlockAudio();
+                sound.playClick();
+                setCameraMode(cam.id);
+              }}
+              aria-pressed={active}
+              title={`${cam.label} (C)`}
+              className={`inline-flex items-center gap-1 px-2 min-h-[28px] rounded-md text-[10px] sm:text-[11px] font-black transition-colors cursor-pointer whitespace-nowrap ${
+                active
+                  ? 'bg-emerald-500 text-slate-950 shadow-xs'
+                  : 'text-slate-200 hover:bg-slate-800'
+              }`}
+            >
+              {cam.id === 'pov' ? (
+                <Eye className="w-3 h-3 shrink-0" />
+              ) : (
+                <Camera className="w-3 h-3 shrink-0" />
+              )}
+              <span>{cam.shortLabel}</span>
+            </button>
+          );
+        })}
+      </div>
+    );
+  };
+
+  // Shared Modern Driving Controls Deck (Floats over 3D canvas in Fullscreen, sits cleanly below in inline mode)
+  const renderDrivingControls = (floatingOverlay: boolean) => (
+    <div
+      className={
+        floatingOverlay
+          ? 'pointer-events-none absolute inset-x-0 bottom-0 z-20 p-2 sm:p-3 flex flex-col gap-1.5'
+          : 'mt-2 rounded-2xl bg-slate-900 border border-slate-700/90 p-2 sm:p-2.5 text-white space-y-2'
+      }
+    >
+      {/* Active Announcement Status Ticker (inline mode or subtle top-line in fullscreen) */}
+      {!floatingOverlay && stagePhase === 'driving' && (
+        <div className="flex items-center justify-between gap-2 px-2.5 py-1 rounded-xl bg-slate-950/85 border border-slate-800 text-[10.5px] font-bold">
+          <span
+            className={`truncate ${
+              quietZoneViolating
+                ? 'text-rose-300'
+                : announcementOn
+                ? 'text-amber-200'
+                : 'text-slate-400'
+            }`}
+          >
+            {announcementOn
+              ? `അനൗൺസ്‌മെന്റ് ON · ${activePreset.script}`
+              : inQuietZone
+              ? `നിശ്ശബ്ദ മേഖല (${activeZone.shortLabel}) · മൈക്ക് OFF`
+              : 'അനൗൺസ്‌മെന്റ് OFF · ഓപ്പൺ റോഡിൽ ON ആക്കാം'}
+          </span>
+          <span className="hidden md:inline-flex items-center gap-1.5 text-[10px] font-bold text-slate-400 shrink-0 whitespace-nowrap">
+            W/↑ വേഗം · S/↓ ബ്രേക്ക് · Space ഹാൻഡ്‌ബ്രേക്ക് · A/D സ്റ്റിയറിംഗ് · M മൈക്ക് · C ക്യാമറ · 1-5 ഗിയർ
+          </span>
+        </div>
+      )}
+
+      {/* Main Modern Car-Game Controls Row */}
+      <div className="pointer-events-auto flex flex-wrap sm:flex-nowrap items-end justify-between gap-2">
+        {/* LEFT ZONE: Floating Modern Steering Wheel */}
+        <div
+          className={`flex items-center justify-center shrink-0 ${
+            floatingOverlay ? 'p-1.5 rounded-2xl bg-slate-950/80 border border-slate-700/70' : ''
+          }`}
+        >
+          <InteractiveSteeringWheel
+            angle={steerAngle}
+            disabled={stagePhase !== 'driving'}
+            compact={isFullscreen}
+            onSteerChange={(nextAngle) => {
+              manualSteerDraggingRef.current = true;
+              steerAngleRef.current = nextAngle;
+              setSteerAngle(nextAngle);
+            }}
+            onSteerRelease={() => {
+              manualSteerDraggingRef.current = false;
+            }}
+            onStepSteer={(dir) => {
+              btnSteerDirRef.current = dir;
+            }}
+          />
+        </div>
+
+        {/* CENTER ZONE: Modern Speed/RPM/Gear Gauge + Announcement Mic ON/OFF + 5-Bar Equalizer */}
+        <div className="flex flex-1 flex-wrap items-end justify-center gap-1.5 sm:gap-2 min-w-[200px]">
+          <SpeedometerGauge
+            speedKmh={speedKmh}
+            rpm={rpm}
+            gearMode={gearMode}
+            handbrakeOn={handbrakeOn}
+            compact={isFullscreen}
+          />
+
+          <div className="flex flex-col items-center gap-1 rounded-xl bg-slate-950/92 border border-slate-700/80 px-2 py-1.5 min-w-[118px]">
+            <motion.button
+              type="button"
+              disabled={stagePhase !== 'driving'}
+              onClick={toggleAnnouncement}
+              animate={
+                announcementOn && stagePhase === 'driving'
+                  ? { x: [-1.4, 1.4, -1.1, 1.1, 0], rotate: [-1.2, 1.2, -0.8, 0.8, 0] }
+                  : { x: 0, rotate: 0 }
+              }
+              transition={
+                announcementOn && stagePhase === 'driving'
+                  ? { duration: 0.24, repeat: Infinity, ease: 'easeInOut' }
+                  : { duration: 0.15 }
+              }
+              aria-pressed={announcementOn}
+              className={`w-full min-h-[36px] inline-flex items-center justify-center gap-1 px-2 py-1 rounded-lg text-[10.5px] font-black border transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50 ${
+                quietZoneViolating
+                  ? 'bg-rose-600 hover:bg-rose-500 text-white border-amber-300 shadow-[0_0_16px_rgba(244,63,94,0.75)]'
+                  : announcementOn
+                  ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 border-emerald-200 shadow-[0_0_12px_rgba(16,185,129,0.5)]'
+                  : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-600'
+              }`}
+            >
+              {announcementOn ? (
+                <Mic className="w-3.5 h-3.5 shrink-0" />
+              ) : (
+                <MicOff className="w-3.5 h-3.5 shrink-0" />
+              )}
+              <span>{announcementOn ? 'അനൗൺസ് ON' : 'അനൗൺസ് OFF'}</span>
+            </motion.button>
+
+            <AudioEqualizerBars
+              active={announcementOn && stagePhase === 'driving'}
+              mutedWarning={quietZoneViolating}
+            />
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
-          {!missionDone && (
-            <GameShatterLives
-              lives={Math.max(0, maxMistakes - mistakes)}
-              maxLives={maxMistakes}
-              dark
-              compact
-            />
-          )}
-          <button
-            type="button"
-            onClick={playVoiceIntro}
-            aria-label="നിർദ്ദേശം കേൾക്കാം"
-            title="നിർദ്ദേശം കേൾക്കാം"
-            className="inline-flex items-center justify-center min-w-[34px] min-h-[34px] rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 shadow-2xs transition-transform active:scale-95 cursor-pointer"
-          >
-            <Volume2 className="w-4 h-4" />
-          </button>
-          {(placedCount > 0 || mistakes > 0) && (
-            <button
-              type="button"
-              onClick={handleReset}
-              aria-label="വീണ്ടും തുടങ്ങാം"
-              title="വീണ്ടും തുടങ്ങാം"
-              className="inline-flex items-center justify-center min-w-[34px] min-h-[34px] rounded-lg bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer"
-            >
-              <RotateCcw className="w-4 h-4" />
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* MAIN 3D PERSPECTIVE ROAD & VEHICLE STAGE */}
-      <div className="relative p-2 sm:p-2.5 bg-slate-950">
-        <div
-          className={`relative rounded-2xl border border-emerald-500/40 bg-gradient-to-b from-sky-900 via-sky-700/80 to-amber-200/80 overflow-hidden flex items-end justify-center select-none transition-all shadow-inner ${
-            isFullscreen
-              ? 'min-h-[195px] sm:min-h-[245px]'
-              : 'min-h-[225px] sm:min-h-[275px]'
-          }`}
-          style={{ perspective: '680px' }}
-        >
-          {/* Warm Horizon Sun Glow */}
-          <div
-            className="absolute top-4 right-10 w-24 h-24 rounded-full pointer-events-none opacity-65 blur-xl"
-            style={{ background: 'radial-gradient(circle, #FEF08A 0%, rgba(251,191,36,0) 70%)' }}
+        {/* RIGHT ZONE: Modern P-R-N-D-S Gear Shifter + Handbrake + Metallic Brake & Accelerator Pedals */}
+        <div className="flex flex-col items-end gap-1.5 shrink-0 ml-auto sm:ml-0">
+          <ModernGearShifter
+            gearMode={gearMode}
+            handbrakeOn={handbrakeOn}
+            disabled={stagePhase !== 'driving'}
+            compact={isFullscreen}
+            onSelectGear={(g) => {
+              setGearMode(g);
+              if (g === 'D' || g === 'S' || g === 'R') {
+                setHandbrakeOn(false);
+              }
+            }}
+            onToggleHandbrake={() => setHandbrakeOn((v) => !v)}
           />
 
-          {/* Speed-Synchronized Parallax Kerala Horizon */}
-          <svg
-            viewBox="0 0 1080 220"
-            className="absolute left-0 bottom-[82px] sm:bottom-[94px] w-[145%] h-36 sm:h-40 pointer-events-none"
-            style={{ transform: `translateX(-${horizonOffset}px)` }}
-            aria-hidden="true"
-          >
-            <path
-              d="M0 220 Q160 135 340 180 Q540 115 740 175 Q920 125 1080 180 L1080 220 Z"
-              fill="#065F46"
-              opacity="0.45"
-            />
-            <path
-              d="M0 220 Q220 165 440 198 Q680 155 1080 200 L1080 220 Z"
-              fill="#047857"
-              opacity="0.7"
-            />
-            {[110, 470, 830].map((mx) => (
-              <g key={mx} transform={`translate(${mx}, 108)`} opacity="0.88">
-                <rect x="20" y="42" width="66" height="58" rx="3" fill="#064E3B" />
-                <path d="M24 42 Q53 6 82 42 Z" fill="#022C22" />
-                <rect x="8" y="20" width="10" height="80" fill="#064E3B" />
-                <path d="M8 20 Q13 8 18 20 Z" fill="#022C22" />
-                <rect x="88" y="20" width="10" height="80" fill="#064E3B" />
-                <path d="M88 20 Q93 8 98 20 Z" fill="#022C22" />
-                <path d="M44 100 L44 74 Q53 62 62 74 L62 100 Z" fill="#FDE68A" opacity="0.7" />
-              </g>
-            ))}
-            {[290, 650, 960].map((px) => (
-              <g key={px} transform={`translate(${px}, 96)`} opacity="0.88">
-                <path d="M35 124 Q43 72 47 30" stroke="#451A03" strokeWidth="6" fill="none" strokeLinecap="round" />
-                <path d="M47 30 Q18 18 4 38" stroke="#14532D" strokeWidth="5.5" fill="none" strokeLinecap="round" />
-                <path d="M47 30 Q74 16 90 36" stroke="#14532D" strokeWidth="5.5" fill="none" strokeLinecap="round" />
-                <path d="M47 30 Q26 4 10 14" stroke="#166534" strokeWidth="4.5" fill="none" strokeLinecap="round" />
-                <path d="M47 30 Q68 2 84 14" stroke="#166534" strokeWidth="4.5" fill="none" strokeLinecap="round" />
-              </g>
-            ))}
-          </svg>
+          <div className="flex items-end gap-2">
+            {/* Modern Wide Slotted Metallic Racing Brake Pedal */}
+            <button
+              type="button"
+              disabled={stagePhase !== 'driving'}
+              onPointerDown={(e) => {
+                e.preventDefault();
+                sound.unlockAudio();
+                brakeRef.current = true;
+                setBrakePressed(true);
+              }}
+              onPointerUp={() => {
+                brakeRef.current = false;
+                setBrakePressed(false);
+              }}
+              onPointerLeave={() => {
+                brakeRef.current = false;
+                setBrakePressed(false);
+              }}
+              onPointerCancel={() => {
+                brakeRef.current = false;
+                setBrakePressed(false);
+              }}
+              aria-label="ബ്രേക്ക് പെഡൽ"
+              className={`min-w-[70px] min-h-[54px] sm:min-w-[78px] sm:min-h-[60px] px-2.5 py-1.5 rounded-xl border-2 flex flex-col items-center justify-between text-[10.5px] font-black select-none touch-none transition-transform cursor-pointer disabled:opacity-45 ${
+                brakePressed
+                  ? 'bg-rose-600 border-rose-200 text-white scale-95 shadow-[0_0_20px_rgba(244,63,94,0.85)]'
+                  : 'bg-gradient-to-b from-slate-700 via-slate-800 to-rose-950 hover:from-slate-600 border-rose-400/80 text-rose-100 border-b-4 border-b-rose-800'
+              }`}
+            >
+              <span className="w-full flex flex-col gap-1" aria-hidden="true">
+                <span className="w-full h-1 rounded-full bg-rose-300/75" />
+                <span className="w-full h-1 rounded-full bg-rose-300/50" />
+              </span>
+              <span>ബ്രേക്ക്</span>
+            </button>
 
-          {/* Moving Roadside Landmarks (Madrasa, School Quiet Zone, Hospital Quiet Zone, Conference Arch) */}
-          {stagePhase !== 'rigging' &&
-            landmarkPositions.map((lm) => (
-              <RoadsideLandmarkSvg key={lm.id} kind={lm.kind} xPercent={lm.xPercent} />
-            ))}
+            {/* Modern Tall Brushed-Aluminum Racing Accelerator Pedal */}
+            <button
+              type="button"
+              disabled={stagePhase !== 'driving'}
+              onPointerDown={(e) => {
+                e.preventDefault();
+                sound.unlockAudio();
+                if (handbrakeRef.current) setHandbrakeOn(false);
+                if (gearRef.current === 'P') setGearMode('D');
+                gasRef.current = true;
+                setGasPressed(true);
+              }}
+              onPointerUp={() => {
+                gasRef.current = false;
+                setGasPressed(false);
+              }}
+              onPointerLeave={() => {
+                gasRef.current = false;
+                setGasPressed(false);
+              }}
+              onPointerCancel={() => {
+                gasRef.current = false;
+                setGasPressed(false);
+              }}
+              aria-label="ആക്സിലറേറ്റർ പെഡൽ"
+              className={`min-w-[66px] min-h-[70px] sm:min-w-[74px] sm:min-h-[78px] px-2 py-2 rounded-xl border-2 flex flex-col items-center justify-between text-[10.5px] font-black select-none touch-none transition-transform cursor-pointer disabled:opacity-45 ${
+                gasPressed
+                  ? gearMode === 'S'
+                    ? 'bg-amber-400 border-white text-slate-950 scale-95 shadow-[0_0_22px_rgba(251,191,36,0.9)]'
+                    : 'bg-emerald-400 border-white text-slate-950 scale-95 shadow-[0_0_22px_rgba(52,211,153,0.9)]'
+                  : gearMode === 'S'
+                  ? 'bg-gradient-to-b from-amber-400 via-amber-500 to-amber-700 border-amber-200 text-slate-950 border-b-4 border-b-amber-900'
+                  : 'bg-gradient-to-b from-emerald-400 via-emerald-600 to-emerald-800 border-emerald-200 text-slate-950 border-b-4 border-b-emerald-950'
+              }`}
+            >
+              <span className="w-full flex flex-col gap-1" aria-hidden="true">
+                <span className="w-full h-1 rounded-full bg-slate-950/45" />
+                <span className="w-full h-1 rounded-full bg-slate-950/35" />
+                <span className="w-full h-1 rounded-full bg-slate-950/25" />
+              </span>
+              <span>{gearMode === 'S' ? 'ബൂസ്റ്റ്' : 'വേഗം'}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+
+  return (
+    <div
+      className={`relative overflow-hidden bg-slate-950 flex flex-col ${
+        isFullscreen
+          ? 'w-full h-full flex-1 min-h-0 rounded-none border-0'
+          : 'rounded-2xl sm:rounded-3xl border-2 border-emerald-400/70 shadow-lg'
+      }`}
+    >
+      {/* Compact Header Strip (Inline mode only — in Fullscreen, HUD floats directly over full-bleed 3D stage!) */}
+      {!isFullscreen && (
+        <div className="px-3.5 py-2 bg-gradient-to-r from-slate-900 via-emerald-950 to-teal-950 text-white flex flex-wrap items-center justify-between gap-2 border-b border-emerald-800/70 shrink-0">
+          <div className="min-w-0 flex items-center gap-2">
+            <div className="min-w-0">
+              <h2 className="text-xs sm:text-sm font-black leading-tight truncate">
+                SKSSF പ്രചാരണ വാഹനം · 3D
+              </h2>
+              <p className="text-[10px] font-bold text-emerald-200/90 tabular-nums truncate">
+                {stagePhase === 'rigging'
+                  ? `ഘട്ടം 1 · ഉപകരണങ്ങൾ (${placedCount}/4)`
+                  : stagePhase === 'mic_setup'
+                  ? 'ഘട്ടം 2 · മൈക്ക് സജ്ജീകരണം'
+                  : stagePhase === 'driving'
+                  ? `ഘട്ടം 3 · ${activeZone.label} · ${Math.round(distanceM)}/${TOTAL_ROUTE_M}m`
+                  : 'ദൗത്യം പൂർത്തിയായി · 400m'}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+            {renderCameraSwitcher()}
+            {!missionDone && (
+              <GameShatterLives
+                lives={Math.max(0, maxMistakes - mistakes)}
+                maxLives={maxMistakes}
+                dark
+                compact
+              />
+            )}
+            <button
+              type="button"
+              onClick={playVoiceIntro}
+              aria-label="നിർദ്ദേശം കേൾക്കാം"
+              title="നിർദ്ദേശം കേൾക്കാം"
+              className="inline-flex items-center justify-center min-w-[34px] min-h-[34px] rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 shadow-2xs transition-transform active:scale-95 cursor-pointer"
+            >
+              <Volume2 className="w-4 h-4" />
+            </button>
+            {(placedCount > 0 || mistakes > 0) && (
+              <button
+                type="button"
+                onClick={handleReset}
+                aria-label="വീണ്ടും തുടങ്ങാം"
+                title="വീണ്ടും തുടങ്ങാം"
+                className="inline-flex items-center justify-center min-w-[34px] min-h-[34px] rounded-lg bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer"
+              >
+                <RotateCcw className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* MAIN 3D MODERN JEEP & MALABAR ROAD STAGE */}
+      <div
+        className={`relative bg-slate-950 flex flex-col ${
+          isFullscreen ? 'flex-1 min-h-0 h-full p-0' : 'p-2 sm:p-2.5'
+        }`}
+      >
+        <div
+          className={`relative bg-sky-900 overflow-hidden flex items-end justify-center select-none transition-all ${
+            isFullscreen
+              ? 'flex-1 min-h-0 w-full h-full rounded-none border-0'
+              : 'rounded-2xl border border-emerald-500/40 min-h-[260px] sm:min-h-[330px] shadow-inner'
+          }`}
+        >
+          {/* PRIMARY 3D THREE.JS MODERN JEEP SCENE (3 CAMERA ANGLES: CHASE / SIDE / POV) */}
+          {!webglFallback && (
+            <AnnouncementJeep3DScene
+              placed={placed}
+              stagePhase={stagePhase}
+              cameraMode={cameraMode}
+              gearMode={gearMode}
+              selectedPart={selectedPart}
+              inQuietZone={inQuietZone}
+              quietZoneViolating={quietZoneViolating}
+              micTestPulse={micTestPulse}
+              stagePaused={stagePaused}
+              failed={failed}
+              speedRef={speedRef}
+              distRef={distRef}
+              steerAngleRef={steerAngleRef}
+              laneOffsetRef={laneOffsetRef}
+              wheelRef={wheelRef}
+              announcementRef={announcementRef}
+              brakeRef={brakeRef}
+              gasRef={gasRef}
+              handbrakeRef={handbrakeRef}
+              onHotspotPositionsChange={setProjectedMounts}
+              onWebGLFallback={() => setWebglFallback(true)}
+            />
+          )}
+
+          {/* GRACEFUL 2D FALLBACK (ONLY WHEN WEBGL IS UNAVAILABLE) */}
+          {webglFallback && (
+            <>
+              <div
+                className="absolute inset-0 bg-gradient-to-b from-sky-900 via-sky-700/80 to-amber-200/80 pointer-events-none"
+                aria-hidden="true"
+              />
+              <svg
+                viewBox="0 0 1080 220"
+                className="absolute left-0 bottom-[82px] sm:bottom-[94px] w-[145%] h-36 sm:h-40 pointer-events-none"
+                style={{ transform: `translateX(-${horizonOffset}px)` }}
+                aria-hidden="true"
+              >
+                <path
+                  d="M0 220 Q160 135 340 180 Q540 115 740 175 Q920 125 1080 180 L1080 220 Z"
+                  fill="#065F46"
+                  opacity="0.45"
+                />
+                <path
+                  d="M0 220 Q220 165 440 198 Q680 155 1080 200 L1080 220 Z"
+                  fill="#047857"
+                  opacity="0.7"
+                />
+              </svg>
+              {stagePhase !== 'rigging' &&
+                landmarkPositions.map((lm) => (
+                  <RoadsideLandmarkSvg key={lm.id} kind={lm.kind} xPercent={lm.xPercent} />
+                ))}
+            </>
+          )}
+
+          {/* FULLSCREEN FLOATING TOP-LEFT RACING HUD BAR (Lives, Camera Switcher, Voice, Reset, Progress) */}
+          {isFullscreen && (
+            <div className="absolute top-1.5 left-1.5 right-24 sm:right-32 z-20 flex flex-wrap items-center gap-1.5 pointer-events-none">
+              <div className="pointer-events-auto inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-950/88 border border-emerald-400/50 text-white">
+                <span className="text-[11px] font-black text-amber-300 tabular-nums whitespace-nowrap">
+                  {stagePhase === 'rigging'
+                    ? `ഘട്ടം 1 · ${placedCount}/4`
+                    : stagePhase === 'mic_setup'
+                    ? 'ഘട്ടം 2 · മൈക്ക്'
+                    : `${Math.round(distanceM)}/${TOTAL_ROUTE_M}m · ${routePct}%`}
+                </span>
+                {!missionDone && (
+                  <GameShatterLives
+                    lives={Math.max(0, maxMistakes - mistakes)}
+                    maxLives={maxMistakes}
+                    dark
+                    compact
+                  />
+                )}
+              </div>
+
+              <div className="pointer-events-auto">{renderCameraSwitcher()}</div>
+
+              <div className="pointer-events-auto inline-flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={playVoiceIntro}
+                  aria-label="നിർദ്ദേശം കേൾക്കാം"
+                  title="നിർദ്ദേശം കേൾക്കാം"
+                  className="inline-flex items-center justify-center min-w-[32px] min-h-[32px] rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 transition-transform active:scale-95 cursor-pointer"
+                >
+                  <Volume2 className="w-3.5 h-3.5" />
+                </button>
+                {(placedCount > 0 || mistakes > 0) && (
+                  <button
+                    type="button"
+                    onClick={handleReset}
+                    aria-label="വീണ്ടും തുടങ്ങാം"
+                    title="വീണ്ടും തുടങ്ങാം"
+                    className="inline-flex items-center justify-center min-w-[32px] min-h-[32px] rounded-lg bg-slate-950/88 hover:bg-slate-800 border border-white/20 text-white transition-colors cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
 
           {/* Top-Center Live Quiet-Zone Alert / Upcoming Zone / Courtesy Toast */}
-          <div className="pointer-events-none absolute top-2 inset-x-2 z-20 flex flex-col items-center gap-1">
+          <div
+            className={`pointer-events-none absolute inset-x-2 z-20 flex flex-col items-center gap-1 ${
+              isFullscreen ? 'top-11 sm:top-12' : 'top-2'
+            }`}
+          >
             {inQuietZone && (
               <div
                 className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-xl border text-[11px] font-black shadow-lg ${
                   quietZoneViolating
                     ? 'bg-rose-600 text-white border-amber-200'
-                    : 'bg-emerald-950/90 text-emerald-200 border-emerald-400'
+                    : 'bg-emerald-950/92 text-emerald-200 border-emerald-400'
                 }`}
               >
                 <VolumeX className="w-3.5 h-3.5 shrink-0" />
@@ -1387,56 +1938,49 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                 <span>{civicToast}</span>
               </div>
             )}
+
+            {wrongMsg && !failed && isFullscreen && (
+              <div className="px-3 py-1 rounded-xl bg-amber-100 text-amber-950 border border-amber-400 text-[11px] font-black shadow-md">
+                {wrongMsg}
+              </div>
+            )}
           </div>
 
-          {/* Top-Right Clean Progress Readout */}
-          <div className="pointer-events-none absolute top-2 right-2 z-10 px-2.5 py-1 rounded-lg bg-slate-950/75 backdrop-blur-xs border border-white/20 text-[10px] sm:text-[11px] font-black text-white tabular-nums">
-            {stagePhase === 'rigging'
-              ? `${placedCount}/4 ഘടകങ്ങൾ`
-              : `${routePct}% · സന്ദേശം ${reachCount}`}
-          </div>
-
-          {/* Speed-Locked Asphalt Highway Deck */}
-          <div
-            className="absolute inset-x-0 bottom-0 h-[92px] sm:h-[104px] overflow-hidden border-t-4 border-emerald-400"
-            style={{
-              background: 'linear-gradient(180deg, #0F172A 0%, #1E293B 42%, #0F172A 100%)',
-              boxShadow: 'inset 0 10px 18px rgba(0,0,0,0.5), 0 -2px 14px rgba(16,185,129,0.45)',
-            }}
-          >
-            {/* Shoulder Beacons synced to roadOffset */}
-            <div
-              className="flex items-center gap-12 pt-1 px-2 w-[180%]"
-              style={{ transform: `translateX(-${roadOffset * 0.72}px)` }}
-            >
-              {Array.from({ length: 24 }).map((_, i) => (
-                <div
-                  key={i}
-                  className={`w-5 h-1.5 rounded-xs shrink-0 ${
-                    inQuietZone
-                      ? 'bg-amber-300 shadow-[0_0_8px_rgba(251,191,36,0.9)]'
-                      : 'bg-emerald-300 shadow-[0_0_8px_rgba(52,211,153,0.9)]'
-                  }`}
-                />
-              ))}
+          {/* Inline Mode Top-Right Progress Readout */}
+          {!isFullscreen && (
+            <div className="pointer-events-none absolute top-2 right-2 z-10 px-2.5 py-1 rounded-lg bg-slate-950/85 border border-white/25 text-[10px] sm:text-[11px] font-black text-white tabular-nums">
+              {stagePhase === 'rigging'
+                ? `3D സജ്ജീകരണം · ${placedCount}/4`
+                : `${routePct}% · സന്ദേശം ${reachCount}`}
             </div>
+          )}
 
-            {/* Center Gold Lane Stripes synced to roadOffset */}
+          {/* 2D Road Deck Fallback (only when WebGL unavailable) */}
+          {webglFallback && (
             <div
-              className="flex items-center gap-10 pt-5 sm:pt-6 px-4 w-[180%]"
-              style={{ transform: `translateX(-${roadOffset}px)` }}
+              className="absolute inset-x-0 bottom-0 h-[92px] sm:h-[104px] overflow-hidden border-t-4 border-emerald-400"
+              style={{
+                background: 'linear-gradient(180deg, #0F172A 0%, #1E293B 42%, #0F172A 100%)',
+              }}
             >
-              {Array.from({ length: 24 }).map((_, i) => (
-                <div
-                  key={i}
-                  className="w-12 h-2 rounded-xs bg-amber-300 shrink-0 shadow-[0_0_10px_rgba(251,191,36,0.85)]"
-                  style={{ transform: 'skewX(-28deg)' }}
-                />
-              ))}
+              <div
+                className="flex items-center gap-10 pt-5 sm:pt-6 px-4 w-[180%]"
+                style={{ transform: `translateX(-${roadOffset}px)` }}
+              >
+                {Array.from({ length: 24 }).map((_, i) => (
+                  <div
+                    key={i}
+                    className="w-12 h-2 rounded-xs bg-amber-300 shrink-0"
+                    style={{ transform: 'skewX(-28deg)' }}
+                  />
+                ))}
+              </div>
             </div>
+          )}
 
-            {/* Clean Route Waypoint Strip (5 Waypoints including School & Hospital Quiet Zones) */}
-            <div className="absolute inset-x-2 bottom-1.5 z-10 rounded-xl bg-slate-950/90 border border-emerald-400/45 px-2 py-1 flex items-center justify-between gap-1">
+          {/* Clean Route Waypoint Strip (Bottom in inline/rigging, slim top-center strip in fullscreen driving) */}
+          {(!isFullscreen || stagePhase === 'rigging') && (
+            <div className="pointer-events-none absolute inset-x-2 bottom-1.5 z-10 rounded-xl bg-slate-950/88 border border-emerald-400/50 px-2 py-1 flex items-center justify-between gap-1">
               {[
                 { idx: 0, isStartFlag: true, label: 'തുടക്കം' },
                 { idx: 1, isStartFlag: false, label: 'മദ്രസ' },
@@ -1477,7 +2021,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                 );
               })}
             </div>
-          </div>
+          )}
 
           {/* SPOTLIGHT FOCUS DIM OVERLAY (Rigging Phase Only) */}
           <SpotlightDimOverlay
@@ -1487,7 +2031,9 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
           {/* TOP-LEFT EQUIP DRAWER BUTTON & DOCK (Rigging Phase Only) */}
           {stagePhase === 'rigging' && !failed && (
             <div
-              className={`absolute top-2.5 left-2.5 flex flex-col items-start gap-2 ${
+              className={`absolute left-2.5 flex flex-col items-start gap-2 ${
+                isFullscreen ? 'top-12' : 'top-2.5'
+              } ${
                 spotlightPhase === 'open_drawer' || spotlightPhase === 'pick_item'
                   ? 'z-30'
                   : 'z-10'
@@ -1507,12 +2053,12 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                   }}
                   aria-label="ഉപകരണങ്ങൾ തുറക്കാം"
                   aria-expanded={drawerOpen}
-                  className={`relative inline-flex items-center gap-2 pr-3 pl-1 py-1 rounded-full backdrop-blur-md border transition-all cursor-pointer ${
+                  className={`relative inline-flex items-center gap-2 pr-3 pl-1 py-1 rounded-full border transition-all cursor-pointer ${
                     spotlightPhase === 'open_drawer'
-                      ? 'bg-slate-950/85 border-amber-300 ring-4 ring-amber-300/70 shadow-[0_0_24px_rgba(251,191,36,0.9)]'
+                      ? 'bg-slate-950/92 border-amber-300 ring-4 ring-amber-300/70 shadow-[0_0_24px_rgba(251,191,36,0.9)]'
                       : drawerOpen
-                      ? 'bg-emerald-900/90 border-emerald-300 text-white shadow-lg'
-                      : 'bg-black/55 hover:bg-black/75 border-white/25 text-white'
+                      ? 'bg-emerald-900/95 border-emerald-300 text-white shadow-lg'
+                      : 'bg-slate-950/85 hover:bg-slate-900 border-white/25 text-white'
                   }`}
                 >
                   <MinimalEquipCircleIcon
@@ -1530,7 +2076,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                   <motion.div
                     initial={{ scale: 0.85, opacity: 0 }}
                     animate={{ scale: 1, opacity: 1 }}
-                    className="inline-flex items-center gap-1.5 pr-2.5 pl-1 py-1 rounded-full bg-emerald-950/90 border border-amber-300 text-amber-200 text-[11px] font-black shadow-lg"
+                    className="inline-flex items-center gap-1.5 pr-2.5 pl-1 py-1 rounded-full bg-emerald-950/95 border border-amber-300 text-amber-200 text-[11px] font-black shadow-lg"
                   >
                     <MinimalEquipCircleIcon kind={selectedPart} size="xs" active />
                     <span>{activePartMeta.title}</span>
@@ -1551,7 +2097,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     exit={{ opacity: 0, y: -8, scale: 0.94 }}
                     transition={{ duration: 0.18 }}
-                    className="flex items-center gap-2 p-2 rounded-2xl bg-slate-950/85 backdrop-blur-md border border-white/25 shadow-2xl"
+                    className="flex items-center gap-2 p-2 rounded-2xl bg-slate-950/92 border border-white/25 shadow-2xl"
                   >
                     {JEEP_PARTS.map((part) => {
                       const isDone = placed[part.id];
@@ -1612,216 +2158,256 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
             </div>
           )}
 
-          {/* SKSSF ANNOUNCEMENT JEEP WITH REAL MOTION, BRAKE LIGHTS, FLAG PHYSICS & STEER LEAN */}
-          <div
-            className={`relative mb-5 sm:mb-6 ${
-              spotlightPhase === 'tap_mount' ? 'z-30' : 'z-10'
-            } ${
-              isFullscreen
-                ? 'w-[285px] sm:w-[395px] h-[165px] sm:h-[215px]'
-                : 'w-[285px] sm:w-[410px] h-[175px] sm:h-[225px]'
-            }`}
-            style={{
-              transform: `translateY(${laneOffset * 12}px) rotate(${steerAngle * 0.04}deg)`,
-              transition: 'transform 90ms linear',
-            }}
-          >
-            <svg
-              viewBox="0 0 460 235"
-              className="w-full h-full drop-shadow-[0_14px_18px_rgba(2,6,23,0.48)]"
-              aria-label="SKSSF പ്രചാരണ വാഹനം"
+          {/* 3D-PROJECTED SPOTLIGHT MOUNT TARGET ON THE 3D JEEP (Rigging Phase Only) */}
+          {!webglFallback && spotlightPhase === 'tap_mount' && selectedPart && activePartMeta && (
+            <motion.button
+              key={`3d-mount-${selectedPart}`}
+              type="button"
+              initial={{ scale: 0.7, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              whileTap={{ scale: 0.9 }}
+              onClick={() => placePart(selectedPart, selectedPart)}
+              aria-label={`${activePartMeta.targetName} — ഇവിടെ തൊടുക`}
+              style={{
+                left: projectedMounts
+                  ? `${projectedMounts[selectedPart].x}%`
+                  : activePartMeta.mountPos.left,
+                top: projectedMounts
+                  ? `${projectedMounts[selectedPart].y}%`
+                  : activePartMeta.mountPos.top,
+                transform: 'translate(-50%, -50%)',
+                boxShadow:
+                  '0 0 0 9999px rgba(2, 6, 23, 0.58), 0 0 28px rgba(251, 191, 36, 0.95)',
+              }}
+              className="absolute z-30 w-16 h-16 sm:w-20 sm:h-20 rounded-full border-2 border-amber-300 bg-amber-300/15 flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-white"
             >
-              <defs>
-                <linearGradient id={bodyGradId} x1="0%" y1="0%" x2="0%" y2="100%">
-                  <stop offset="0%" stopColor="#FFFFFF" />
-                  <stop offset="55%" stopColor="#F1F5F9" />
-                  <stop offset="100%" stopColor="#CBD5E1" />
-                </linearGradient>
-                <linearGradient id={glassGradId} x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stopColor="#0F172A" />
-                  <stop offset="48%" stopColor="#1E3A5F" />
-                  <stop offset="52%" stopColor="#38BDF8" stopOpacity="0.65" />
-                  <stop offset="100%" stopColor="#0F172A" />
-                </linearGradient>
-                <linearGradient id={roadGradId} x1="0%" y1="0%" x2="100%" y2="0%">
-                  <stop offset="0%" stopColor="#FEF08A" stopOpacity="0.72" />
-                  <stop offset="100%" stopColor="#FEF08A" stopOpacity="0" />
-                </linearGradient>
-              </defs>
+              <GeometricSpotlightPointer direction="center" />
+            </motion.button>
+          )}
 
-              {/* Ground Contact Shadow */}
-              <ellipse cx="230" cy="216" rx="175" ry="13" fill="#020617" opacity="0.48" />
-
-              {/* Headlight Projection Cone (shines brightly when engine active/driving) */}
-              {(stagePhase !== 'rigging' || speedKmh > 1) && (
-                <polygon
-                  points="402,140 460,115 460,185 402,164"
-                  fill={`url(#${roadGradId})`}
-                  opacity={speedKmh > 1 ? 0.95 : 0.5}
-                />
-              )}
-
-              {/* Heavy-Duty Metallic Roof Rack */}
-              <rect x="86" y="74" width="184" height="7" rx="3" fill="#1E293B" stroke="#475569" strokeWidth="1" />
-              <rect x="110" y="79" width="6" height="11" fill="#334155" />
-              <rect x="176" y="79" width="6" height="11" fill="#334155" />
-              <rect x="242" y="79" width="6" height="11" fill="#334155" />
-
-              {/* MODULE: DUAL PA HORN LOUDSPEAKERS */}
-              {placed.speaker && (
-                <g>
-                  <rect x="150" y="69" width="58" height="7" rx="2" fill="#0F172A" />
-                  <rect x="174" y="52" width="10" height="19" rx="2" fill="#475569" />
-                  <polygon
-                    points="182,48 232,33 232,69 182,59"
-                    fill="#F8FAFC"
-                    stroke="#0F766E"
-                    strokeWidth="2"
-                  />
-                  <polygon points="182,54 232,51 232,69 182,59" fill="#CBD5E1" opacity="0.65" />
-                  <ellipse cx="232" cy="51" rx="5" ry="18" fill="#0F172A" stroke="#0F766E" strokeWidth="2" />
-                  <ellipse cx="232" cy="51" rx="2.2" ry="6.5" fill="#F59E0B" />
-                  <polygon
-                    points="174,48 128,36 128,67 174,59"
-                    fill="#E2E8F0"
-                    stroke="#0F766E"
-                    strokeWidth="2"
-                  />
-                  <ellipse cx="128" cy="51.5" rx="4.5" ry="15" fill="#1E293B" stroke="#0F766E" strokeWidth="1.8" />
-                  <rect x="170" y="46" width="18" height="14" rx="3" fill="#047857" stroke="#022C22" strokeWidth="1.5" />
-                  {/* Dynamic PA Sound Waves ONLY when Announcement is ON or during mic test pulse */}
-                  {(announcementOn || micTestPulse) && (
-                    <motion.g
-                      stroke={quietZoneViolating ? '#FB7185' : '#FBBF24'}
-                      strokeWidth="2.6"
-                      fill="none"
-                      strokeLinecap="round"
-                      animate={{ opacity: [0.35, 1, 0.35], x: [0, 6, 0] }}
-                      transition={{ duration: 0.65, repeat: Infinity }}
-                    >
-                      <path d="M240 43 Q248 51 240 59" />
-                      <path d="M248 37 Q259 51 248 65" opacity="0.78" />
-                      <path d="M256 32 Q269 51 256 70" opacity="0.52" />
-                    </motion.g>
-                  )}
-                </g>
-              )}
-
-              {/* Sculpted SKSSF Propaganda Jeep Body */}
-              <path
-                d="M66 178 L66 98 Q66 86 80 86 L264 86 Q282 86 296 104 L322 128 L392 134 Q408 136 408 152 L408 178 Q408 190 394 190 L80 190 Q66 190 66 178 Z"
-                fill={`url(#${bodyGradId})`}
-                stroke="#0F172A"
-                strokeWidth="3.5"
-              />
-              <path d="M72 152 L404 152" stroke="#94A3B8" strokeWidth="1.2" />
-              <path d="M68 166 L406 166 L406 178 Q406 188 394 188 L80 188 Q68 188 68 178 Z" fill="#047857" />
-              <rect x="68" y="158" width="338" height="8" fill="#059669" />
-              <rect x="404" y="164" width="12" height="18" rx="4" fill="#1E293B" />
-              <rect x="58" y="164" width="10" height="18" rx="3" fill="#1E293B" />
-
-              {/* Tinted 3D Glass Windows */}
-              <rect x="84" y="97" width="70" height="36" rx="5" fill={`url(#${glassGradId})`} stroke="#334155" strokeWidth="2" />
-              <rect x="166" y="97" width="80" height="36" rx="5" fill={`url(#${glassGradId})`} stroke="#334155" strokeWidth="2" />
-              <path d="M258 97 L280 97 L308 129 L258 129 Z" fill={`url(#${glassGradId})`} stroke="#334155" strokeWidth="2" />
-              <rect x="292" y="124" width="12" height="9" rx="2.5" fill="#1E293B" stroke="#94A3B8" strokeWidth="1" />
-
-              {/* MODULE: MIC & AMPLIFIER CONSOLE INSIDE REAR CABIN */}
-              {placed.amp && (
-                <g>
-                  <rect x="92" y="106" width="52" height="22" rx="3" fill="#0F172A" stroke="#F59E0B" strokeWidth="1.5" />
-                  <circle cx="103" cy="117" r="4" fill={announcementOn ? '#34D399' : '#64748B'} />
-                  <rect x="112" y="112" width="26" height="4" rx="1" fill={announcementOn ? '#38BDF8' : '#475569'} />
-                  <rect x="112" y="119" width="18" height="3" rx="1" fill="#FBBF24" />
-                </g>
-              )}
-
-              {/* LED Headlight & Dynamic Brake Tail Light */}
-              <rect x="394" y="140" width="14" height="15" rx="3" fill="#FEF08A" stroke="#CA8A04" strokeWidth="1.8" />
-              <rect
-                x="62"
-                y="139"
-                width="10"
-                height="20"
-                rx="2.5"
-                fill={brakePressed ? '#FF1F4B' : '#DC2626'}
-                stroke={brakePressed ? '#FECDD3' : 'none'}
-                strokeWidth="1.5"
-              />
-              {brakePressed && (
-                <ellipse cx="55" cy="149" rx="14" ry="16" fill="#FB7185" opacity="0.45" />
-              )}
-
-              {/* Chrome Upright Flagpole Welded to Front Fender */}
-              <rect x="376" y="130" width="16" height="7" rx="2" fill="#1E293B" />
-              <line x1="384" y1="132" x2="384" y2="20" stroke="#E2E8F0" strokeWidth="4.5" strokeLinecap="round" />
-              <line x1="384" y1="132" x2="384" y2="20" stroke="#64748B" strokeWidth="1.5" strokeLinecap="round" />
-              <circle cx="384" cy="17" r="5" fill="#F59E0B" stroke="#92400E" strokeWidth="1.5" />
-
-              {/* MODULE: MOTION-RESPONSIVE SKSSF OFFICIAL SVG FLAG (HANGS AT REST, FLUTTERS WITH SPEED) */}
-              {placed.flag && <SkssfEmeraldWhiteFlagSvg speedKmh={speedKmh} />}
-
-              {/* Wheel Arches */}
-              <path d="M98 190 A36 36 0 0 1 170 190 Z" fill="#0F172A" />
-              <path d="M300 190 A36 36 0 0 1 372 190 Z" fill="#0F172A" />
-
-              {/* Rolling Alloy Wheels locked to actual vehicle speed */}
-              {[134, 336].map((cx) => (
-                <g key={cx} transform={`translate(${cx}, 190)`}>
-                  <circle cx="0" cy="0" r="29" fill="#0F172A" stroke="#334155" strokeWidth="3.5" />
-                  <circle cx="0" cy="0" r="21" fill="#1E293B" />
-                  <circle cx="0" cy="0" r="15" fill="#E2E8F0" stroke="#94A3B8" strokeWidth="2" />
-                  <g transform={`rotate(${wheelDeg})`}>
-                    <line x1="0" y1="-13" x2="0" y2="13" stroke="#334155" strokeWidth="3" />
-                    <line x1="-13" y1="0" x2="13" y2="0" stroke="#334155" strokeWidth="3" />
-                    <line x1="-9" y1="-9" x2="9" y2="9" stroke="#475569" strokeWidth="2" />
-                    <line x1="9" y1="-9" x2="-9" y2="9" stroke="#475569" strokeWidth="2" />
-                  </g>
-                  <circle cx="0" cy="0" r="5" fill="#047857" stroke="#FDE68A" strokeWidth="1.2" />
-                </g>
-              ))}
-            </svg>
-
-            {/* MOUNTED SIDE PANEL BANNER */}
-            {placed.sticker && (
-              <motion.div
-                initial={{ scale: 0.6, opacity: 0 }}
-                animate={{ scale: 1, opacity: 1 }}
-                className="pointer-events-none absolute left-[38%] top-[56%] w-[34%] h-[16%] flex items-center justify-center"
-              >
-                <div className="px-2 py-0.5 rounded bg-emerald-900 border border-amber-400 text-amber-100 text-[8.5px] sm:text-[10px] font-black tracking-wide shadow-xs text-center leading-tight">
-                  SKSSF · വിജ്ഞാനം · വിനയം · സേവനം
+          {/* FULLSCREEN FLOATING MIC SETUP OVERLAY (Stage 2 over live 3D Jeep!) */}
+          {isFullscreen && stagePhase === 'mic_setup' && !failed && (
+            <motion.div
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="absolute inset-x-3 bottom-3 z-20 max-w-2xl mx-auto rounded-2xl bg-slate-950/92 border-2 border-emerald-400/75 p-3 text-white space-y-2 shadow-2xl"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-xs sm:text-sm font-black text-amber-300">
+                    മൈക്ക് സജ്ജീകരണം · അറിയിപ്പ് തിരഞ്ഞെടുക്കാം
+                  </p>
+                  <p className="text-[11px] font-semibold text-emerald-100/85">
+                    അറിയിപ്പ് തിരഞ്ഞെടുത്ത് മൈക്ക് കണക്ട് ചെയ്താൽ പ്രചാരണ യാത്ര തുടങ്ങാം.
+                  </p>
                 </div>
-              </motion.div>
-            )}
+                <AudioEqualizerBars active={micTestPulse} />
+              </div>
 
-            {/* ACTIVE SPOTLIGHT MOUNT TARGET (Rigging Phase Only) */}
-            {spotlightPhase === 'tap_mount' && selectedPart && activePartMeta && (
-              <motion.button
-                key={selectedPart}
-                type="button"
-                initial={{ scale: 0.7, opacity: 0 }}
-                animate={{ scale: 1, opacity: 1 }}
-                whileTap={{ scale: 0.9 }}
-                onClick={() => placePart(selectedPart, selectedPart)}
-                aria-label={`${activePartMeta.targetName} — ഇവിടെ തൊടുക`}
-                style={{
-                  left: activePartMeta.mountPos.left,
-                  top: activePartMeta.mountPos.top,
-                  transform: 'translate(-50%, -50%)',
-                  boxShadow:
-                    '0 0 0 9999px rgba(2, 6, 23, 0.64), 0 0 28px rgba(251, 191, 36, 0.95)',
-                }}
-                className="absolute z-30 w-16 h-16 sm:w-20 sm:h-20 rounded-full border-2 border-amber-300 bg-amber-300/15 flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-white"
+              <div className="flex flex-wrap items-center gap-1.5">
+                {ANNOUNCEMENT_PRESETS.map((preset) => {
+                  const selected = preset.id === selectedPresetId;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => {
+                        sound.unlockAudio();
+                        sound.playClick();
+                        setSelectedPresetId(preset.id);
+                        setMicTestPulse(true);
+                        window.setTimeout(() => setMicTestPulse(false), 600);
+                      }}
+                      className={`min-h-[36px] px-3 py-1 rounded-xl text-xs font-extrabold transition-colors cursor-pointer whitespace-nowrap ${
+                        selected
+                          ? 'bg-emerald-500 text-slate-950 border border-emerald-200'
+                          : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700'
+                      }`}
+                    >
+                      {preset.label}
+                    </button>
+                  );
+                })}
+
+                <button
+                  type="button"
+                  onClick={onConnectMic}
+                  className="ml-auto min-h-[40px] inline-flex items-center justify-center gap-2 px-4 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs sm:text-sm font-black border-b-4 border-amber-700 active:scale-95 transition-transform cursor-pointer whitespace-nowrap"
+                >
+                  <Mic className="w-4 h-4 shrink-0" />
+                  <span>മൈക്ക് കണക്ട്</span>
+                </button>
+              </div>
+            </motion.div>
+          )}
+
+          {/* FULLSCREEN FLOATING MODERN DRIVING CONTROLS OVER 3D VIEWPORT */}
+          {isFullscreen && stagePhase === 'driving' && !failed && renderDrivingControls(true)}
+
+          {/* FULLSCREEN FLOATING DEFEAT OVERLAY */}
+          {isFullscreen && failed && (
+            <div className="absolute inset-x-3 bottom-3 z-30 max-w-lg mx-auto">
+              <GameDefeatBurstOverlay
+                title="ദൗത്യം വീണ്ടും ശ്രമിക്കാം"
+                reason={
+                  wrongMsg ||
+                  '3 തവണ തെറ്റ് സംഭവിച്ചു — കൃത്യതയോടെയും നിശ്ശബ്ദ മേഖല മര്യാദയോടെയും ഒരിക്കൽ കൂടി പൂർത്തിയാക്കാം.'
+                }
+                onRetry={handleReset}
+                overlay={false}
+              />
+            </div>
+          )}
+
+          {/* FULLSCREEN FLOATING VICTORY BAR */}
+          {isFullscreen && missionDone && (
+            <div className="absolute inset-x-3 bottom-3 z-30 max-w-2xl mx-auto p-3 rounded-2xl bg-emerald-950/95 text-white border-2 border-amber-300 shadow-2xl flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs sm:text-sm font-extrabold text-amber-300 inline-flex items-center gap-1.5">
+                <Sparkles className="w-4 h-4 shrink-0" /> പ്രചാരണ യാത്ര വിജയകരം · +50 XP
+              </span>
+              <div className="flex items-center gap-2">
+                {onOpenBadgeStudio && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sound.playSuccess();
+                      onOpenBadgeStudio('jeep_starter');
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold cursor-pointer"
+                  >
+                    <Award className="w-4 h-4 shrink-0" /> ബാഡ്ജ്
+                  </button>
+                )}
+                {onProceedNext && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sound.playClick();
+                      onProceedNext();
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white hover:bg-emerald-50 text-emerald-950 text-xs font-extrabold cursor-pointer"
+                  >
+                    അടുത്തത് →
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* 2D FALLBACK JEEP SVG (ONLY IF WEBGL IS UNAVAILABLE) */}
+          {webglFallback && (
+            <div
+              className={`relative mb-5 sm:mb-6 ${
+                spotlightPhase === 'tap_mount' ? 'z-30' : 'z-10'
+              } w-[285px] sm:w-[410px] h-[175px] sm:h-[225px]`}
+              style={{
+                transform: `translateY(${laneOffset * 12}px) rotate(${steerAngle * 0.04}deg)`,
+                transition: 'transform 90ms linear',
+              }}
+            >
+              <svg
+                viewBox="0 0 460 235"
+                className="w-full h-full drop-shadow-[0_14px_18px_rgba(2,6,23,0.48)]"
+                aria-label="SKSSF പ്രചാരണ വാഹനം"
               >
-                <GeometricSpotlightPointer direction="center" />
-              </motion.button>
-            )}
-          </div>
+                <defs>
+                  <linearGradient id={bodyGradId} x1="0%" y1="0%" x2="0%" y2="100%">
+                    <stop offset="0%" stopColor="#FFFFFF" />
+                    <stop offset="55%" stopColor="#F1F5F9" />
+                    <stop offset="100%" stopColor="#CBD5E1" />
+                  </linearGradient>
+                  <linearGradient id={glassGradId} x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stopColor="#0F172A" />
+                    <stop offset="48%" stopColor="#1E3A5F" />
+                    <stop offset="52%" stopColor="#38BDF8" stopOpacity="0.65" />
+                    <stop offset="100%" stopColor="#0F172A" />
+                  </linearGradient>
+                  <linearGradient id={roadGradId} x1="0%" y1="0%" x2="100%" y2="0%">
+                    <stop offset="0%" stopColor="#FEF08A" stopOpacity="0.72" />
+                    <stop offset="100%" stopColor="#FEF08A" stopOpacity="0" />
+                  </linearGradient>
+                </defs>
+                <ellipse cx="230" cy="216" rx="175" ry="13" fill="#020617" opacity="0.48" />
+                {(stagePhase !== 'rigging' || Math.abs(speedKmh) > 1) && (
+                  <polygon
+                    points="402,140 460,115 460,185 402,164"
+                    fill={`url(#${roadGradId})`}
+                    opacity={Math.abs(speedKmh) > 1 ? 0.95 : 0.5}
+                  />
+                )}
+                <rect x="86" y="74" width="184" height="7" rx="3" fill="#1E293B" stroke="#475569" strokeWidth="1" />
+                {placed.speaker && (
+                  <g>
+                    <rect x="150" y="69" width="58" height="7" rx="2" fill="#0F172A" />
+                    <polygon points="182,48 232,33 232,69 182,59" fill="#F8FAFC" stroke="#0F766E" strokeWidth="2" />
+                    <polygon points="174,48 128,36 128,67 174,59" fill="#E2E8F0" stroke="#0F766E" strokeWidth="2" />
+                    <rect x="170" y="46" width="18" height="14" rx="3" fill="#047857" stroke="#022C22" strokeWidth="1.5" />
+                  </g>
+                )}
+                <path
+                  d="M66 178 L66 98 Q66 86 80 86 L264 86 Q282 86 296 104 L322 128 L392 134 Q408 136 408 152 L408 178 Q408 190 394 190 L80 190 Q66 190 66 178 Z"
+                  fill={`url(#${bodyGradId})`}
+                  stroke="#0F172A"
+                  strokeWidth="3.5"
+                />
+                <path d="M68 166 L406 166 L406 178 Q406 188 394 188 L80 188 Q68 188 68 178 Z" fill="#047857" />
+                <rect x="84" y="97" width="70" height="36" rx="5" fill={`url(#${glassGradId})`} stroke="#334155" strokeWidth="2" />
+                <rect x="166" y="97" width="80" height="36" rx="5" fill={`url(#${glassGradId})`} stroke="#334155" strokeWidth="2" />
+                <path d="M258 97 L280 97 L308 129 L258 129 Z" fill={`url(#${glassGradId})`} stroke="#334155" strokeWidth="2" />
+                {placed.amp && (
+                  <rect x="92" y="106" width="52" height="22" rx="3" fill="#0F172A" stroke="#F59E0B" strokeWidth="1.5" />
+                )}
+                <rect x="394" y="140" width="14" height="15" rx="3" fill="#FEF08A" stroke="#CA8A04" strokeWidth="1.8" />
+                <rect x="62" y="139" width="10" height="20" rx="2.5" fill={brakePressed || handbrakeOn ? '#FF1F4B' : '#DC2626'} />
+                <line x1="384" y1="132" x2="384" y2="20" stroke="#E2E8F0" strokeWidth="4.5" strokeLinecap="round" />
+                <circle cx="384" cy="17" r="5" fill="#F59E0B" stroke="#92400E" strokeWidth="1.5" />
+                {placed.flag && <SkssfEmeraldWhiteFlagSvg speedKmh={Math.abs(speedKmh)} />}
+                {[134, 336].map((cx) => (
+                  <g key={cx} transform={`translate(${cx}, 190)`}>
+                    <circle cx="0" cy="0" r="29" fill="#0F172A" stroke="#334155" strokeWidth="3.5" />
+                    <circle cx="0" cy="0" r="15" fill="#E2E8F0" stroke="#94A3B8" strokeWidth="2" />
+                    <g transform={`rotate(${wheelDeg})`}>
+                      <line x1="0" y1="-13" x2="0" y2="13" stroke="#334155" strokeWidth="3" />
+                      <line x1="-13" y1="0" x2="13" y2="0" stroke="#334155" strokeWidth="3" />
+                    </g>
+                    <circle cx="0" cy="0" r="5" fill="#047857" stroke="#FDE68A" strokeWidth="1.2" />
+                  </g>
+                ))}
+              </svg>
+              {placed.sticker && (
+                <div className="pointer-events-none absolute left-[38%] top-[56%] w-[34%] h-[16%] flex items-center justify-center">
+                  <div className="px-2 py-0.5 rounded bg-emerald-900 border border-amber-400 text-amber-100 text-[8.5px] sm:text-[10px] font-black text-center leading-tight">
+                    SKSSF · വിജ്ഞാനം · വിനയം · സേവനം
+                  </div>
+                </div>
+              )}
+              {spotlightPhase === 'tap_mount' && selectedPart && activePartMeta && (
+                <motion.button
+                  key={selectedPart}
+                  type="button"
+                  initial={{ scale: 0.7, opacity: 0 }}
+                  animate={{ scale: 1, opacity: 1 }}
+                  whileTap={{ scale: 0.9 }}
+                  onClick={() => placePart(selectedPart, selectedPart)}
+                  aria-label={`${activePartMeta.targetName} — ഇവിടെ തൊടുക`}
+                  style={{
+                    left: activePartMeta.mountPos.left,
+                    top: activePartMeta.mountPos.top,
+                    transform: 'translate(-50%, -50%)',
+                    boxShadow:
+                      '0 0 0 9999px rgba(2, 6, 23, 0.64), 0 0 28px rgba(251, 191, 36, 0.95)',
+                  }}
+                  className="absolute z-30 w-16 h-16 sm:w-20 sm:h-20 rounded-full border-2 border-amber-300 bg-amber-300/15 flex items-center justify-center cursor-pointer"
+                >
+                  <GeometricSpotlightPointer direction="center" />
+                </motion.button>
+              )}
+            </div>
+          )}
         </div>
 
-        {/* STAGE 2: MICROPHONE SETUP PANEL (Right after 4/4 rigging, compact & zero-scroll) */}
-        {stagePhase === 'mic_setup' && !failed && (
+        {/* INLINE MODE ONLY: Stage 2 Mic Setup, Stage 3 Cockpit, Feedback, Defeat & Victory */}
+        {!isFullscreen && stagePhase === 'mic_setup' && !failed && (
           <motion.div
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
@@ -1876,178 +2462,16 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
           </motion.div>
         )}
 
-        {/* STAGE 3: INTERACTIVE VEHICLE COCKPIT (STEERING WHEEL + SPEEDOMETER + MIC/EQ + BRAKE/ACCELERATOR) */}
-        {(stagePhase === 'driving' || stagePhase === 'done') && !failed && (
-          <div className="mt-2 rounded-2xl bg-slate-900 border border-slate-700/90 p-2 sm:p-2.5 text-white space-y-2">
-            {/* Active Announcement Ticker Line */}
-            {stagePhase === 'driving' && (
-              <div className="flex items-center justify-between gap-2 px-2.5 py-1 rounded-xl bg-slate-950/85 border border-slate-800 text-[10.5px] font-bold">
-                <span
-                  className={`truncate ${
-                    quietZoneViolating
-                      ? 'text-rose-300'
-                      : announcementOn
-                      ? 'text-amber-200'
-                      : 'text-slate-400'
-                  }`}
-                >
-                  {announcementOn
-                    ? `അനൗൺസ്‌മെന്റ് ON · ${activePreset.script}`
-                    : inQuietZone
-                    ? `നിശ്ശബ്ദ മേഖല (${activeZone.shortLabel}) · മൈക്ക് OFF`
-                    : 'അനൗൺസ്‌മെന്റ് OFF · ഓപ്പൺ റോഡിൽ ON ആക്കാം'}
-                </span>
-                <span className="hidden sm:inline-flex items-center gap-1.5 text-[10px] font-bold text-slate-400 shrink-0 whitespace-nowrap">
-                  W/↑ വേഗം · S/↓ ബ്രേക്ക് · A/D സ്റ്റിയറിംഗ് · M മൈക്ക്
-                </span>
-              </div>
-            )}
+        {!isFullscreen && (stagePhase === 'driving' || stagePhase === 'done') && !failed &&
+          renderDrivingControls(false)}
 
-            {/* Main 3-Zone Driving Dashboard (Single horizontal row in landscape/desktop, compact wrap on narrow portrait) */}
-            <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2">
-              {/* LEFT ZONE: Interactive Steering Wheel */}
-              <div className="flex items-center justify-center shrink-0">
-                <InteractiveSteeringWheel
-                  angle={steerAngle}
-                  disabled={stagePhase !== 'driving'}
-                  compact={isFullscreen}
-                  onSteerChange={(nextAngle) => {
-                    manualSteerDraggingRef.current = true;
-                    steerAngleRef.current = nextAngle;
-                    setSteerAngle(nextAngle);
-                  }}
-                  onSteerRelease={() => {
-                    manualSteerDraggingRef.current = false;
-                  }}
-                  onStepSteer={(dir) => {
-                    btnSteerDirRef.current = dir;
-                  }}
-                />
-              </div>
-
-              {/* CENTER ZONE: Speedometer + Announcement ON/OFF + Mic Vibration + 5-Bar Audio Equalizer */}
-              <div className="flex flex-1 items-center justify-center gap-2 min-w-[190px]">
-                <SpeedometerGauge speedKmh={speedKmh} compact={isFullscreen} />
-
-                <div className="flex flex-col items-center gap-1.5 rounded-xl bg-slate-950/90 border border-slate-700/80 px-2.5 py-1.5 min-w-[126px]">
-                  <motion.button
-                    type="button"
-                    disabled={stagePhase !== 'driving'}
-                    onClick={toggleAnnouncement}
-                    animate={
-                      announcementOn && stagePhase === 'driving'
-                        ? { x: [-1.4, 1.4, -1.1, 1.1, 0], rotate: [-1.2, 1.2, -0.8, 0.8, 0] }
-                        : { x: 0, rotate: 0 }
-                    }
-                    transition={
-                      announcementOn && stagePhase === 'driving'
-                        ? { duration: 0.24, repeat: Infinity, ease: 'easeInOut' }
-                        : { duration: 0.15 }
-                    }
-                    aria-pressed={announcementOn}
-                    className={`w-full min-h-[40px] inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-black border transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50 ${
-                      quietZoneViolating
-                        ? 'bg-rose-600 hover:bg-rose-500 text-white border-amber-300 shadow-[0_0_16px_rgba(244,63,94,0.65)]'
-                        : announcementOn
-                        ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 border-emerald-200 shadow-[0_0_14px_rgba(16,185,129,0.45)]'
-                        : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-600'
-                    }`}
-                  >
-                    {announcementOn ? (
-                      <Mic className="w-4 h-4 shrink-0" />
-                    ) : (
-                      <MicOff className="w-4 h-4 shrink-0" />
-                    )}
-                    <span>{announcementOn ? 'അനൗൺസ് ON' : 'അനൗൺസ് OFF'}</span>
-                  </motion.button>
-
-                  <AudioEqualizerBars
-                    active={announcementOn && stagePhase === 'driving'}
-                    mutedWarning={quietZoneViolating}
-                  />
-                </div>
-              </div>
-
-              {/* RIGHT ZONE: Tactile Brake & Accelerator Pedals */}
-              <div className="flex items-center gap-2 shrink-0 ml-auto sm:ml-0">
-                <button
-                  type="button"
-                  disabled={stagePhase !== 'driving'}
-                  onPointerDown={(e) => {
-                    e.preventDefault();
-                    sound.unlockAudio();
-                    brakeRef.current = true;
-                    setBrakePressed(true);
-                  }}
-                  onPointerUp={() => {
-                    brakeRef.current = false;
-                    setBrakePressed(false);
-                  }}
-                  onPointerLeave={() => {
-                    brakeRef.current = false;
-                    setBrakePressed(false);
-                  }}
-                  onPointerCancel={() => {
-                    brakeRef.current = false;
-                    setBrakePressed(false);
-                  }}
-                  aria-label="ബ്രേക്ക്"
-                  className={`min-w-[66px] min-h-[62px] sm:min-w-[74px] sm:min-h-[68px] px-2.5 py-2 rounded-xl border-2 flex flex-col items-center justify-center gap-1 text-[11px] font-black select-none touch-none transition-transform cursor-pointer disabled:opacity-45 ${
-                    brakePressed
-                      ? 'bg-rose-600 border-rose-200 text-white scale-95 shadow-inner'
-                      : 'bg-rose-950/90 hover:bg-rose-900 border-rose-500/80 text-rose-100 border-b-4 border-b-rose-800'
-                  }`}
-                >
-                  <span className="w-7 h-1.5 rounded-full bg-rose-300/90" aria-hidden="true" />
-                  <span>ബ്രേക്ക്</span>
-                </button>
-
-                <button
-                  type="button"
-                  disabled={stagePhase !== 'driving'}
-                  onPointerDown={(e) => {
-                    e.preventDefault();
-                    sound.unlockAudio();
-                    gasRef.current = true;
-                    setGasPressed(true);
-                  }}
-                  onPointerUp={() => {
-                    gasRef.current = false;
-                    setGasPressed(false);
-                  }}
-                  onPointerLeave={() => {
-                    gasRef.current = false;
-                    setGasPressed(false);
-                  }}
-                  onPointerCancel={() => {
-                    gasRef.current = false;
-                    setGasPressed(false);
-                  }}
-                  aria-label="ആക്സിലറേറ്റർ"
-                  className={`min-w-[78px] min-h-[66px] sm:min-w-[86px] sm:min-h-[72px] px-2.5 py-2 rounded-xl border-2 flex flex-col items-center justify-center gap-1 text-[11px] font-black select-none touch-none transition-transform cursor-pointer disabled:opacity-45 ${
-                    gasPressed
-                      ? 'bg-emerald-400 border-white text-slate-950 scale-95 shadow-inner'
-                      : 'bg-emerald-600 hover:bg-emerald-500 border-emerald-300 text-slate-950 border-b-4 border-b-emerald-900'
-                  }`}
-                >
-                  <span className="w-8 h-1.5 rounded-full bg-slate-950/40" aria-hidden="true" />
-                  <span className="w-8 h-1.5 rounded-full bg-slate-950/40" aria-hidden="true" />
-                  <span>ആക്സിലറേറ്റർ</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Validation / Quiet-Zone Civic Feedback */}
-        {wrongMsg && !failed && (
+        {!isFullscreen && wrongMsg && !failed && (
           <p className="mt-2 text-xs font-extrabold text-amber-950 bg-amber-100 border border-amber-300 rounded-xl px-3 py-1.5 text-center">
             {wrongMsg}
           </p>
         )}
 
-        {/* Defeat Banner */}
-        {failed && (
+        {!isFullscreen && failed && (
           <div className="mt-2.5">
             <GameDefeatBurstOverlay
               title="ദൗത്യം വീണ്ടും ശ്രമിക്കാം"
@@ -2061,8 +2485,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
           </div>
         )}
 
-        {/* Victory Summary Bar */}
-        {missionDone && (
+        {!isFullscreen && missionDone && (
           <AnimatePresence>
             <motion.div
               initial={{ opacity: 0, y: 10 }}
