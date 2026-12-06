@@ -1926,6 +1926,8 @@ export interface EcosystemContextValue {
   grantVipJumpPass: () => void;
   consumeVipJumpPass: () => boolean;
   triggerCooldownNow: () => void;
+  clearCooldownNow: () => void;
+  resetGameProgressOnly: () => void;
   skipCooldown: (payWith: 'gold' | 'diamond') => EcosystemActionResult;
   markBossLevelComplete: (level: number) => void;
   recordSeasonalResult: (eventId: string, score: number, total: number, miniGameWon?: boolean) => void;
@@ -3475,8 +3477,9 @@ export const EcosystemProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           earnedRoyalTicket = true;
         }
 
+        // Keep continuous learning uninterrupted (no forced 1-hour lockout mid-playthrough)
         if (nextConsecutive >= ANTI_INFLATION_CAPS.COOLDOWN_AFTER_LESSONS) {
-          triggerCooldown = true;
+          triggerCooldown = false;
         }
 
         // Auto-unlock heritage cards by milestone count
@@ -3911,6 +3914,33 @@ export const EcosystemProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }));
   }, []);
 
+  const clearCooldownNow = useCallback(() => {
+    setState((prev) => ({
+      ...prev,
+      progression: {
+        ...prev.progression,
+        cooldownUntil: 0,
+        consecutiveLessonsSinceBreak: 0,
+      },
+    }));
+  }, []);
+
+  const resetGameProgressOnly = useCallback(() => {
+    setState((prev) => ({
+      ...prev,
+      progression: {
+        ...prev.progression,
+        lessonStars: {},
+        consecutiveLessonsSinceBreak: 0,
+        cooldownUntil: 0,
+        pendingPackReward: false,
+        completedBossLevels: [],
+        claimedPassTiers: [],
+        speedReplayCountToday: 0,
+      },
+    }));
+  }, []);
+
   const skipCooldown = useCallback(
     (payWith: 'gold' | 'diamond'): EcosystemActionResult => {
       return purchaseStoreItem(
@@ -4141,6 +4171,8 @@ export const EcosystemProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       grantVipJumpPass,
       consumeVipJumpPass,
       triggerCooldownNow,
+      clearCooldownNow,
+      resetGameProgressOnly,
       skipCooldown,
       markBossLevelComplete,
       recordSeasonalResult,
@@ -4193,6 +4225,8 @@ export const EcosystemProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       grantVipJumpPass,
       consumeVipJumpPass,
       triggerCooldownNow,
+      clearCooldownNow,
+      resetGameProgressOnly,
       skipCooldown,
       markBossLevelComplete,
       recordSeasonalResult,

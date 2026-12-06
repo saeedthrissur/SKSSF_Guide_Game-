@@ -2304,6 +2304,14 @@ const RoadVehicleDriveGame: React.FC<{
     sound.playSuccess(nextServed.length);
     setMsg(`🎉 ${activeStop.reward}`);
     narrator.speak(activeStop.reward, activeStop.label);
+    if (nextServed.length === config.stops.length && missedStops.length === 0) {
+      speedRef.current = 0;
+      setDriving(false);
+      setRouteEnded(true);
+      window.setTimeout(() => {
+        onWin();
+      }, 650);
+    }
   };
 
   const skyClass =
@@ -4333,7 +4341,6 @@ const SceneGameRunner: React.FC<{
       onAwardXp(25, `scene_game_${lessonKey}`);
       onComplete?.();
       narrator.speak(config.doneMessage, config.title);
-      window.setTimeout(() => scrollToActiveQuiz(), 850);
     }
   };
 
@@ -4489,11 +4496,12 @@ const SceneGameRunner: React.FC<{
                 onClick={() => {
                   sound.unlockAudio();
                   sound.playClick();
-                  scrollToActiveQuiz();
+                  window.dispatchEvent(new CustomEvent('skssf:go-to-study'));
+                  window.setTimeout(() => scrollToActiveQuiz(), 160);
                 }}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold cursor-pointer"
               >
-                <span>അടുത്തത് · ക്വിസ്</span>
+                <span>📖 പാഠത്തിലേക്ക് · ക്വിസ്</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             </div>

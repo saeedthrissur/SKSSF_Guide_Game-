@@ -255,6 +255,12 @@ import { useOnlineStatus, usePWAInstall } from './utils/usePWAInstall';
 import { sound } from './utils/sound';
 import { narrator } from './utils/narrator';
 import {
+  getGraphicsMode,
+  hasChosenGraphicsMode,
+  setGraphicsMode,
+  type AppGraphicsMode,
+} from './utils/graphicsModePrefs';
+import {
   GameLivesProvider,
   GameOverResetModal,
   HeartBreakEvent,
@@ -1319,7 +1325,8 @@ function AppInner() {
     redeemRecipientLockedGift,
     registerInvitedBy,
     addVerifiedFriend,
-    triggerCooldownNow,
+    clearCooldownNow,
+    resetGameProgressOnly,
     dismissTamperBanner,
     deleteProfileAndResetEcosystem,
     lockDisplayNamePermanently,
@@ -1430,6 +1437,7 @@ function AppInner() {
   const [grandFinaleOpen, setGrandFinaleOpen] = useState<boolean>(false);
   const [packRewardOpen, setPackRewardOpen] = useState<boolean>(false);
   const [cooldownOpen, setCooldownOpen] = useState<boolean>(false);
+  const [graphicsModePromptOpen, setGraphicsModePromptOpen] = useState<boolean>(false);
   const [lesson5BadgeModalOpen, setLesson5BadgeModalOpen] = useState<boolean>(false);
   const [lesson5BadgeDismissed, setLesson5BadgeDismissed] = useState<boolean>(false);
   const [lesson5NameInput, setLesson5NameInput] = useState<string>('');
@@ -1520,19 +1528,35 @@ function AppInner() {
     }
   }, [redeemRecipientLockedGift, registerInvitedBy]);
 
-  // Auto-open Every-3-Lessons PES-Style Pack Reward modal when triggered
+  // Auto-open Every-3-Lessons PES-Style Pack Reward modal ONLY on rising edge (never traps closing X!)
+  const prevPendingPackRef = React.useRef<boolean>(Boolean(ecoState.progression.pendingPackReward));
   useEffect(() => {
-    if (ecoState.progression.pendingPackReward && !packRewardOpen) {
+    const isPending = Boolean(ecoState.progression.pendingPackReward);
+    if (isPending && !prevPendingPackRef.current) {
       setPackRewardOpen(true);
     }
-  }, [ecoState.progression.pendingPackReward, packRewardOpen]);
+    prevPendingPackRef.current = isPending;
+  }, [ecoState.progression.pendingPackReward]);
 
-  // Auto-open Smart 1-Hour Cooldown gate when triggered after 5 consecutive lessons
+  // Clear any legacy stale cooldown timer silently on startup so players are never locked out of continuing
   useEffect(() => {
-    if (ecoState.progression.cooldownUntil > Date.now() && !cooldownOpen && !devUnlocked) {
-      setCooldownOpen(true);
+    if (ecoState.progression.cooldownUntil > Date.now() && !devUnlocked) {
+      clearCooldownNow();
     }
-  }, [ecoState.progression.cooldownUntil, cooldownOpen, devUnlocked]);
+  }, [ecoState.progression.cooldownUntil, devUnlocked, clearCooldownNow]);
+
+  // Ask 3D vs 2D graphics preference once before starting gameplay (for easy play & low-spec phones)
+  useEffect(() => {
+    if (
+      !showIntro &&
+      !showWelcomeGiftFlow &&
+      !hasChosenGraphicsMode() &&
+      !graphicsModePromptOpen &&
+      activeBottomTab === 'game'
+    ) {
+      setGraphicsModePromptOpen(true);
+    }
+  }, [showIntro, showWelcomeGiftFlow, graphicsModePromptOpen, activeBottomTab]);
 
   const isOnline = useOnlineStatus();
   const { isInstallable, isInstalled, install } = usePWAInstall();
@@ -1561,6 +1585,7 @@ function AppInner() {
     grandFinaleOpen ||
     packRewardOpen ||
     cooldownOpen ||
+    graphicsModePromptOpen ||
     lesson5BadgeModalOpen ||
     notificationsOpen ||
     Boolean(inspectedPeer) ||
@@ -1943,14 +1968,13 @@ function AppInner() {
       setHeartBreakEvent(ev);
       setActiveFlightEvent(ev);
       if (nextLives <= 0) {
-        triggerCooldownNow();
         window.setTimeout(() => {
           setGameOverOpen(true);
         }, 1300);
       }
       return nextLives;
     });
-  }, [devUnlocked, isPreviewMode, triggerCooldownNow]);
+  }, [devUnlocked, isPreviewMode]);
 
   const handleQuizAnswered = useCallback(
     (lessonId: string, selectedIdx: number, isCorrect: boolean) => {
@@ -2109,6 +2133,7 @@ function AppInner() {
   const handleResetCurrentGame = () => {
     clearSavedGameState();
     saveCompletedLessonIds([]);
+    resetGameProgressOnly();
     setStage('prologue');
     setCurrentLevel(1);
     setUnlockedLevels([1]);
@@ -2123,6 +2148,8 @@ function AppInner() {
     setHeartBreakEvent(null);
     setActiveFlightEvent(null);
     setGameOverOpen(false);
+    setCooldownOpen(false);
+    setPackRewardOpen(false);
     setActiveLessonId('prologue_curiosity');
     setPreviewLessonId(null);
     setPrologueInitialLessonId('prologue_curiosity');
@@ -2135,12 +2162,16 @@ function AppInner() {
     setLessonsMapOpen(false);
     setShowResumeToast(false);
     setActiveMilestone(null);
+    setShowIntro(false);
+    setActiveBottomTab('game');
+    setGameSubTab('lessons');
     try {
       localStorage.removeItem('skssf_milestones_seen_v1');
     } catch {
       // Ignore
     }
     setAttemptKey((k) => k + 1);
+    showEcoToast('പ്രൊഫൈൽ നിലനിർത്തി ഗെയിം ആദ്യം മുതൽ റീസെറ്റ് ചെയ്തു!');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -3855,8 +3886,14 @@ function AppInner() {
             completedLessonsCount={canonicalCompletedCount}
             dailyState={dailyState}
             onUpdateUnitProfile={handleUpdateUnitProfile}
+            onOpenProfileSettings={() => {
+              setSettingsOpen(false);
+              setProfileInitialTab('settings');
+              setProfileModalOpen(true);
+            }}
             onOpenLegalInfo={() => setLegalModalOpen(true)}
             onRestoredBackup={handleRestoreFromBackup}
+            onResetGameProgressOnly={handleResetCurrentGame}
             onDeleteAllProfileData={handleClearAllSavedData}
             onToast={showEcoToast}
           />
@@ -4129,6 +4166,87 @@ function AppInner() {
             onClose={() => setCooldownOpen(false)}
           />
         </Suspense>
+      )}
+
+      {/* PRE-GAME 3D vs 2D GRAPHICS MODE CHOICE MODAL */}
+      {graphicsModePromptOpen && (
+        <div
+          className="fixed inset-0 z-[135] bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto overscroll-contain"
+          role="dialog"
+          aria-modal="true"
+          aria-label="ഗെയിം മോഡ് തിരഞ്ഞെടുക്കൂ"
+        >
+          <div className="max-w-md w-full my-auto rounded-3xl border-2 border-amber-400 bg-white dark:bg-slate-900 shadow-2xl overflow-hidden">
+            <div className="bg-gradient-to-r from-emerald-950 via-emerald-900 to-teal-900 px-5 py-4 text-white border-b-2 border-amber-400">
+              <p className="text-[11px] font-black text-amber-300 tracking-wide">
+                കളി തുടങ്ങുന്നതിന് മുമ്പ് തിരഞ്ഞെടുക്കൂ
+              </p>
+              <h3 className="text-base sm:text-lg font-black mt-0.5 leading-snug">
+                ഏത് മോഡിൽ കളിക്കാൻ ഇഷ്ടപ്പെടുന്നു?
+              </h3>
+              <p className="text-xs font-semibold text-emerald-100 mt-1 leading-relaxed">
+                നിങ്ങളുടെ ഫോണിന്റെ വേഗതയ്ക്കും ഇഷ്ടത്തിനും അനുസരിച്ച് 3D അല്ലെങ്കിൽ എളുപ്പമുള്ള 2D ക്ലാസിക് മോഡ് തിരഞ്ഞെടുക്കാം. പിന്നീട് Settings-ൽ എപ്പോൾ വേണമെങ്കിലും മാറ്റാം!
+              </p>
+            </div>
+            <div className="p-4 sm:p-5 space-y-3">
+              <button
+                type="button"
+                onClick={() => {
+                  sound.unlockAudio();
+                  sound.playPop();
+                  setGraphicsMode('3d' as AppGraphicsMode);
+                  setGraphicsModePromptOpen(false);
+                  showEcoToast('3D മോഡ് തിരഞ്ഞെടുത്തു — ആശംസകൾ!');
+                }}
+                className={`w-full rounded-2xl border-2 p-4 text-left transition-all cursor-pointer flex items-start gap-3.5 ${
+                  getGraphicsMode() === '3d'
+                    ? 'border-emerald-500 bg-emerald-50/90 dark:bg-emerald-950/50 shadow-sm'
+                    : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:border-emerald-400'
+                }`}
+              >
+                <span className="w-12 h-12 rounded-2xl bg-emerald-700 text-amber-300 flex items-center justify-center text-2xl shrink-0 shadow-xs">
+                  🚗
+                </span>
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <p className="text-sm font-black text-emerald-950 dark:text-emerald-100">
+                    3D മോഡ് (ഉയർന്ന ഗ്രാഫിക്സ്)
+                  </p>
+                  <p className="text-xs font-semibold text-slate-600 dark:text-slate-300 leading-snug">
+                    പൂർണ്ണ 3D മഹല്ല് റോഡ്, മേൽപ്പാലം, അടിപ്പാത, 3D പള്ളി ഡ്രോൺ കാഴ്ച &amp; റിയലിസ്റ്റിക് ഡ്രൈവിംഗ്. നല്ല സ്പെക്ക് ഉള്ള ഫോണുകൾക്കും കമ്പ്യൂട്ടറിനും മികച്ചത്.
+                  </p>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  sound.unlockAudio();
+                  sound.playPop();
+                  setGraphicsMode('2d' as AppGraphicsMode);
+                  setGraphicsModePromptOpen(false);
+                  showEcoToast('2D ക്ലാസിക് മോഡ് തിരഞ്ഞെടുത്തു — എല്ലാ ഫോണിലും സ്മൂത്ത്!');
+                }}
+                className={`w-full rounded-2xl border-2 p-4 text-left transition-all cursor-pointer flex items-start gap-3.5 ${
+                  getGraphicsMode() === '2d'
+                    ? 'border-amber-500 bg-amber-50/90 dark:bg-amber-950/50 shadow-sm'
+                    : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:border-amber-400'
+                }`}
+              >
+                <span className="w-12 h-12 rounded-2xl bg-amber-400 text-slate-950 flex items-center justify-center text-2xl shrink-0 shadow-xs">
+                  🚐
+                </span>
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <p className="text-sm font-black text-slate-900 dark:text-amber-100">
+                    2D ക്ലാസിക് മോഡ് (എളുപ്പവും വേഗതയും)
+                  </p>
+                  <p className="text-xs font-semibold text-slate-600 dark:text-slate-300 leading-snug">
+                    3D പ്രയാസമുള്ളവർക്കും സാധാരണ ഫോണുകൾക്കും അനുയോജ്യം! പഴയ ക്ലാസിക് 2D പ്രചാരണ ജീപ്പും ലൈറ്റ്‌വെയ്റ്റ് ഗെയിമുകളും ഹാംഗ് ഇല്ലാതെ കളിക്കാം.
+                  </p>
+                </div>
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {grandFinaleOpen && (

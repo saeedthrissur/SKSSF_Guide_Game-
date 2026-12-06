@@ -101,6 +101,19 @@ function isMobileLandscapeViewport(): boolean {
   return isTouchOrSmall && w > h && h <= 560;
 }
 
+function isMobilePortraitPhone(): boolean {
+  if (typeof window === 'undefined') return false;
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  if (!(w < h && w <= 560)) return false;
+  const coarsePointer = Boolean(
+    window.matchMedia && window.matchMedia('(pointer: coarse)').matches
+  );
+  const hasTouch = (navigator.maxTouchPoints ?? 0) > 0 || 'ontouchstart' in window;
+  const mobileUa = /Android|iPhone|iPod|Mobile/i.test(navigator.userAgent || '');
+  return coarsePointer || (hasTouch && mobileUa);
+}
+
 function getBestAutoFullscreenShellId(): string | null {
   if (lastActiveGameShellId && (visibleShellRatios.get(lastActiveGameShellId) ?? 0) > 0.12) {
     return lastActiveGameShellId;
@@ -195,11 +208,7 @@ export const GameFullscreenShell: React.FC<GameFullscreenShellProps> = ({
   const [autoFullscreenActive, setAutoFullscreenActive] = useState(false);
   const [dismissedLandscapeFs, setDismissedLandscapeFs] = useState(false);
   const [dismissedRotateHint, setDismissedRotateHint] = useState(false);
-  const [isNarrowPortrait, setIsNarrowPortrait] = useState(() =>
-    typeof window !== 'undefined'
-      ? window.innerWidth < window.innerHeight && window.innerWidth <= 560
-      : false
-  );
+  const [isNarrowPortrait, setIsNarrowPortrait] = useState(() => isMobilePortraitPhone());
   const [showInfo, setShowInfo] = useState(false);
   const [replayKey, setReplayKey] = useState(0);
   const [showGeoHint, setShowGeoHint] = useState(false);
@@ -365,6 +374,22 @@ export const GameFullscreenShell: React.FC<GameFullscreenShellProps> = ({
     return () => registerFullscreen(false);
   }, [isFullscreen, registerFullscreen]);
 
+  // Safety guard: whenever lesson switches to 'study', exit fullscreen immediately so body scroll never stays locked
+  useEffect(() => {
+    if (lessonViewStep !== 'play' && isFullscreen) {
+      setIsFullscreen(false);
+      setAutoFullscreenActive(false);
+      if (preferLandscape) tryUnlockOrientation();
+      try {
+        if (document.fullscreenElement && document.exitFullscreen) {
+          document.exitFullscreen().catch(() => {});
+        }
+      } catch {
+        // Ignore
+      }
+    }
+  }, [lessonViewStep, isFullscreen, preferLandscape]);
+
   // Track visibility of this game shell when expanded
   useEffect(() => {
     const node = containerRef.current;
@@ -440,7 +465,7 @@ export const GameFullscreenShell: React.FC<GameFullscreenShellProps> = ({
     document.body.style.overflow = 'hidden';
 
     const updatePortrait = () => {
-      setIsNarrowPortrait(window.innerWidth < window.innerHeight && window.innerWidth <= 560);
+      setIsNarrowPortrait(isMobilePortraitPhone());
     };
     updatePortrait();
     window.addEventListener('resize', updatePortrait);
@@ -905,9 +930,9 @@ export const GameFullscreenShell: React.FC<GameFullscreenShellProps> = ({
               }}
             >
               {preferLandscape && isNarrowPortrait && !dismissedRotateHint && (
-                <div className="flex items-center justify-between gap-2 px-3 py-1.5 bg-amber-400 text-slate-950 text-[11px] font-black shrink-0 z-50">
-                  <span className="truncate">
-                    ലാൻഡ്‌സ്‌കേപ്പ് (Landscape) മോഡിൽ ഫോൺ തിരിച്ചു പിടിക്കൂ — പൂർണ്ണ സ്ക്രീൻ അനുഭവം!
+                <div className="flex items-center justify-between gap-2.5 px-3 py-2 bg-amber-400 text-slate-950 text-[11px] font-black shrink-0 z-50 shadow-md">
+                  <span className="flex-1 min-w-0 leading-snug whitespace-normal break-words">
+                    ലാൻഡ്‌സ്‌കേപ്പ് (Landscape) മോഡിൽ ഫോൺ തിരിച്ചു പിടിക്കൂ — പൂർണ്ണ സ്ക്രീൻ അനുഭവം ലഭിക്കും!
                   </span>
                   <button
                     type="button"
@@ -916,7 +941,7 @@ export const GameFullscreenShell: React.FC<GameFullscreenShellProps> = ({
                       setDismissedRotateHint(true);
                     }}
                     aria-label="സൂചന അടയ്ക്കാം"
-                    className="px-2 py-0.5 rounded-md bg-slate-950 text-amber-300 text-[10px] font-black cursor-pointer shrink-0"
+                    className="px-2.5 py-1 rounded-md bg-slate-950 text-amber-300 text-[10.5px] font-black cursor-pointer shrink-0 self-center"
                   >
                     ശരി
                   </button>
@@ -1031,15 +1056,15 @@ export const GameFullscreenShell: React.FC<GameFullscreenShellProps> = ({
               </div>
 
               {preferLandscape && isNarrowPortrait && !dismissedRotateHint && (
-                <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-amber-400/15 border border-amber-300/60 text-amber-200 text-[11px] font-bold shrink-0">
-                  <span className="truncate">
-                    മികച്ച ഡ്രൈവിംഗിന് ഫോൺ തിരശ്ചീനമായി (Landscape) തിരിക്കാം
+                <div className="flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl bg-amber-400/15 border border-amber-300/60 text-amber-200 text-[11px] font-bold shrink-0">
+                  <span className="flex-1 min-w-0 leading-snug whitespace-normal break-words">
+                    മികച്ച ഡ്രൈവിംഗിനും പൂർണ്ണ സ്ക്രീൻ അനുഭവത്തിനും ഫോൺ തിരശ്ചീനമായി (Landscape) തിരിച്ചു പിടിക്കാം.
                   </span>
                   <button
                     type="button"
                     onClick={() => setDismissedRotateHint(true)}
                     aria-label="സൂചന അടയ്ക്കാം"
-                    className="px-2 py-0.5 rounded-md bg-white/10 hover:bg-white/20 text-white text-[10px] font-black cursor-pointer shrink-0"
+                    className="px-2.5 py-1 rounded-md bg-white/10 hover:bg-white/20 text-white text-[10.5px] font-black cursor-pointer shrink-0 self-center"
                   >
                     ശരി
                   </button>

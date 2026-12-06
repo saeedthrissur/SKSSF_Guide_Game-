@@ -167,7 +167,7 @@ export interface NavigationGuidance {
   pathPoints: Array<{ x: number; z: number }>;
   targetEdgeNameMl: string;
   instructionMl: string;
-  turnIcon: 'straight' | 'left' | 'right' | 'roundabout' | 'done';
+  turnIcon: 'straight' | 'left' | 'right' | 'roundabout' | 'uturn' | 'done';
   distToNextTurnM: number;
   remainingSegments: number;
 }
@@ -820,14 +820,14 @@ export const MASJID_QUIET_EDGE: MahalluEdgeId = 'c2_outer_right';
 export const MASJID_QUIET_START_T = 0.65;
 export const MASJID_QUIET_END_T = 0.90;
 
-// Exactly 4 Dedicated Announcement Pull-Over Parking Areas (4 പാർക്കിംഗ് ഏരിയ — ZERO gate or junction obstruction!)
+// Exactly 4 Dedicated Announcement Pull-Over Parking Areas (4 പാർക്കിംഗ് ഏരിയ — cleanly offset AWAY from every institution gate & map icon!)
 export const ANNOUNCEMENT_BAYS: AnnouncementBaySpec[] = [
   {
     id: 'bay_start',
     nameMl: 'പാർക്കിംഗ് 1 · അങ്ങാടി മധ്യം',
     shortMl: 'P1 അങ്ങാടി',
     edgeId: 'chord_vert_s',
-    // Cleanly positioned just south of the new TJ_E T-junction so Jeep faces TJ_E & Overpass road straight ahead!
+    // Cleanly positioned just south of TJ_E T-junction so Jeep faces TJ_E & Overpass road straight ahead!
     startT: 0.15,
     endT: 0.37,
     centerT: 0.26,
@@ -835,35 +835,35 @@ export const ANNOUNCEMENT_BAYS: AnnouncementBaySpec[] = [
   },
   {
     id: 'bay_madrasa',
-    nameMl: 'പാർക്കിംഗ് 2 · മദ്രസ ജംഗ്ഷൻ',
+    nameMl: 'പാർക്കിംഗ് 2 · മദ്രസ റോഡ്',
     shortMl: 'P2 മദ്രസ',
     edgeId: 'c2_top_mid',
-    // Placed cleanly across the road from Madrasa (side: +1) so Madrasa gate on side: -1 is 100% open!
-    startT: 0.42,
-    endT: 0.58,
-    centerT: 0.50,
+    // Shifted cleanly ~55m East of Madrasa (t=0.48) on opposite side (+1) so neither Madrasa gate nor map icon overlaps!
+    startT: 0.65,
+    endT: 0.79,
+    centerT: 0.72,
     side: 1,
   },
   {
     id: 'bay_auditorium',
-    nameMl: 'പാർക്കിംഗ് 3 · ഓഡിറ്റോറിയം',
+    nameMl: 'പാർക്കിംഗ് 3 · ഓഡിറ്റോറിയം റോഡ്',
     shortMl: 'P3 ഓഡിറ്റോറിയം',
     edgeId: 'c1_outer_n',
-    // Shifted ~39m past Auditorium gate (t=0.44) so Auditorium gate & courtyard are 100% unobstructed!
-    startT: 0.56,
-    endT: 0.68,
-    centerT: 0.62,
+    // Shifted cleanly ~85m past Auditorium (t=0.44) so Auditorium gate & map icon are 100% separate!
+    startT: 0.66,
+    endT: 0.78,
+    centerT: 0.72,
     side: -1,
   },
   {
     id: 'bay_supermarket',
-    nameMl: 'പാർക്കിംഗ് 4 · സൂപ്പർമാർക്കറ്റ്',
+    nameMl: 'പാർക്കിംഗ് 4 · സൂപ്പർമാർക്കറ്റ് റോഡ്',
     shortMl: 'P4 മാർക്കറ്റ്',
     edgeId: 'c1_outer_s',
-    // Shifted ~39m past Supermarket gate (t=0.48) so Supermarket entrance is 100% unobstructed!
-    startT: 0.60,
-    endT: 0.72,
-    centerT: 0.66,
+    // Shifted cleanly ~80m past Supermarket (t=0.48) so Supermarket entrance & map icon are 100% separate!
+    startT: 0.68,
+    endT: 0.80,
+    centerT: 0.74,
     side: -1,
   },
 ];
@@ -1457,77 +1457,9 @@ export function computeNavigationToUnvisited(
     };
   }
 
-  // 2. Dijkstra from Jeep's current position -> all 6 junction nodes
-  // Strongly favor continuing FORWARD in the direction the user is actually driving (+340m penalty for U-turn)
-  // so turning away from a prior suggestion immediately recalculates a smooth forward route!
-  const distNode: Record<MahalluNodeId, number> = {
-    RB_N: Infinity,
-    RB_S: Infinity,
-    TJ_N: Infinity,
-    TJ_S: Infinity,
-    TJ_E: Infinity,
-    TJ_W: Infinity,
-  };
-  const firstStepFromJeep: Record<
-    MahalluNodeId,
-    { edgeId: MahalluEdgeId; fromT: number; toT: number; nodePath: MahalluNodeId[]; edgeSteps: GraphAdj[] }
-  > = {} as Record<
-    MahalluNodeId,
-    { edgeId: MahalluEdgeId; fromT: number; toT: number; nodePath: MahalluNodeId[]; edgeSteps: GraphAdj[] }
-  >;
-
-  const distToEnd = (1 - curT) * curMeta.length + (movingAlongPlusT ? 0 : 340);
-  const distToStart = curT * curMeta.length + (movingAlongPlusT ? 340 : 0);
-
-  if (distToEnd < distNode[curMeta.endNode]) {
-    distNode[curMeta.endNode] = distToEnd;
-    firstStepFromJeep[curMeta.endNode] = {
-      edgeId: curEdge,
-      fromT: curT,
-      toT: 1,
-      nodePath: [curMeta.endNode],
-      edgeSteps: [],
-    };
-  }
-  if (distToStart < distNode[curMeta.startNode]) {
-    distNode[curMeta.startNode] = distToStart;
-    firstStepFromJeep[curMeta.startNode] = {
-      edgeId: curEdge,
-      fromT: curT,
-      toT: 0,
-      nodePath: [curMeta.startNode],
-      edgeSteps: [],
-    };
-  }
-
-  const visited = new Set<MahalluNodeId>();
-  for (let step = 0; step < NODE_IDS.length; step++) {
-    let bestN: MahalluNodeId | null = null;
-    let bestD = Infinity;
-    for (const nid of NODE_IDS) {
-      if (!visited.has(nid) && distNode[nid] < bestD) {
-        bestD = distNode[nid];
-        bestN = nid;
-      }
-    }
-    if (!bestN) break;
-    visited.add(bestN);
-
-    for (const adj of NODE_ADJ[bestN]) {
-      const nd = bestD + adj.length;
-      if (nd < distNode[adj.to]) {
-        distNode[adj.to] = nd;
-        const prev = firstStepFromJeep[bestN];
-        firstStepFromJeep[adj.to] = {
-          edgeId: prev.edgeId,
-          fromT: prev.fromT,
-          toT: prev.toT,
-          nodePath: [...prev.nodePath, adj.to],
-          edgeSteps: [...prev.edgeSteps, adj],
-        };
-      }
-    }
-  }
+  // 2. Forward-First Dijkstra from Jeep's current heading -> all 6 junction nodes!
+  // Strictly routes FORWARD to the ahead Roundabout / T-junction first (NEVER draws a backward line behind the Jeep!).
+  const { distNode, firstStepFromJeep } = runForwardFirstDijkstra(curEdge, curT, movingAlongPlusT);
 
   // 3. Pick the closest uncovered road edge across the entire network!
   let bestTarget: {
@@ -1589,44 +1521,303 @@ export function computeNavigationToUnvisited(
     };
   }
 
-  // 4. Assemble smooth road-following navigation polyline!
+  // 4. Assemble smooth road-following navigation polyline (with clockwise roundabout arcs!)
   const plan = firstStepFromJeep[bestTarget.entryNode];
-  const pathPoints: Array<{ x: number; z: number }> = [{ x: jeepX, z: jeepZ }];
-
-  // First segment: Jeep along current edge to first junction node
-  pathPoints.push(...getEdgeSamplePolyline(plan.edgeId, plan.fromT, plan.toT, 12));
-
-  // Intermediate graph edges
-  for (const step of plan.edgeSteps) {
-    const fT = step.dir === 1 ? 0 : 1;
-    const tT = step.dir === 1 ? 1 : 0;
-    pathPoints.push(...getEdgeSamplePolyline(step.edgeId, fT, tT, 14));
-  }
-
-  // Final segment: along target uncovered edge!
-  pathPoints.push(...getEdgeSamplePolyline(bestTarget.edgeId, bestTarget.entryT, bestTarget.targetT, 14));
+  const pathPoints = assembleNavigationPolyline(
+    jeepX,
+    jeepZ,
+    plan,
+    bestTarget.edgeId,
+    bestTarget.entryT,
+    bestTarget.targetT
+  );
 
   // 5. Compute turn-by-turn instruction at the FIRST upcoming junction!
+  const turnInfo = computeFirstJunctionTurn(
+    plan,
+    curMeta,
+    bestTarget.edgeId,
+    bestTarget.entryT
+  );
+  const targetMeta = EDGE_TABLES[bestTarget.edgeId].meta;
+
+  return {
+    allCovered: false,
+    pathPoints,
+    targetEdgeNameMl: targetMeta.nameMl,
+    instructionMl: `${turnInfo.firstNode.nameMl} (${turnInfo.distToNode}m) · ${turnInfo.turnWord}`,
+    turnIcon: turnInfo.turnIcon,
+    distToNextTurnM: turnInfo.distToNode,
+    remainingSegments,
+  };
+}
+
+interface ForwardPlanStep {
+  edgeId: MahalluEdgeId;
+  fromT: number;
+  toT: number;
+  nodePath: MahalluNodeId[];
+  edgeSteps: GraphAdj[];
+}
+
+/**
+ * Forward-first Dijkstra:
+ * Strictly routes FORWARD along the vehicle's current facing direction to the ahead junction
+ * (Roundabout or T-junction) first — NEVER shoots a backward line behind the vehicle!
+ */
+function runForwardFirstDijkstra(
+  curEdge: MahalluEdgeId,
+  curT: number,
+  movingAlongPlusT: boolean
+): {
+  distNode: Record<MahalluNodeId, number>;
+  firstStepFromJeep: Record<MahalluNodeId, ForwardPlanStep>;
+} {
+  const curMeta = EDGE_TABLES[curEdge].meta;
+  const distNode: Record<MahalluNodeId, number> = {
+    RB_N: Infinity,
+    RB_S: Infinity,
+    TJ_N: Infinity,
+    TJ_S: Infinity,
+    TJ_E: Infinity,
+    TJ_W: Infinity,
+  };
+  const firstStepFromJeep = {} as Record<MahalluNodeId, ForwardPlanStep>;
+
+  // Huge backward penalty (3200m) ensures GPS ALWAYS routes forward to the ahead Roundabout / T-junction
+  // and loops around cleanly instead of pointing straight backward!
+  const BACKWARD_PENALTY_M = 3200;
+  const distToEnd = (1 - curT) * curMeta.length + (movingAlongPlusT ? 0 : BACKWARD_PENALTY_M);
+  const distToStart = curT * curMeta.length + (movingAlongPlusT ? BACKWARD_PENALTY_M : 0);
+
+  if (distToEnd < distNode[curMeta.endNode]) {
+    distNode[curMeta.endNode] = distToEnd;
+    firstStepFromJeep[curMeta.endNode] = {
+      edgeId: curEdge,
+      fromT: curT,
+      toT: 1,
+      nodePath: [curMeta.endNode],
+      edgeSteps: [],
+    };
+  }
+  if (distToStart < distNode[curMeta.startNode]) {
+    distNode[curMeta.startNode] = distToStart;
+    firstStepFromJeep[curMeta.startNode] = {
+      edgeId: curEdge,
+      fromT: curT,
+      toT: 0,
+      nodePath: [curMeta.startNode],
+      edgeSteps: [],
+    };
+  }
+
+  const visited = new Set<MahalluNodeId>();
+  for (let step = 0; step < NODE_IDS.length; step++) {
+    let bestN: MahalluNodeId | null = null;
+    let bestD = Infinity;
+    for (const nid of NODE_IDS) {
+      if (!visited.has(nid) && distNode[nid] < bestD) {
+        bestD = distNode[nid];
+        bestN = nid;
+      }
+    }
+    if (!bestN) break;
+    visited.add(bestN);
+
+    for (const adj of NODE_ADJ[bestN]) {
+      const nd = bestD + adj.length;
+      if (nd < distNode[adj.to]) {
+        distNode[adj.to] = nd;
+        const prev = firstStepFromJeep[bestN];
+        firstStepFromJeep[adj.to] = {
+          edgeId: prev.edgeId,
+          fromT: prev.fromT,
+          toT: prev.toT,
+          nodePath: [...prev.nodePath, adj.to],
+          edgeSteps: [...prev.edgeSteps, adj],
+        };
+      }
+    }
+  }
+
+  return { distNode, firstStepFromJeep };
+}
+
+/**
+ * Generates a smooth clockwise roundabout ring arc when a navigation route passes through
+ * or turns around at RB_N or RB_S (so the blue GPS route visually curves around the monument!).
+ */
+function buildClockwiseRoundaboutArc(
+  nodeId: MahalluNodeId,
+  inEdge: MahalluEdgeId,
+  inAtEnd: boolean,
+  outEdge: MahalluEdgeId,
+  outFromStart: boolean
+): Array<{ x: number; z: number }> {
+  const rb = ROAD_NODES[nodeId];
+  if (rb.kind !== 'roundabout') return [];
+  const ringR = 14.2;
+  const inMeta = EDGE_TABLES[inEdge].meta;
+  const outMeta = EDGE_TABLES[outEdge].meta;
+  const inTrimT = Math.min(0.45, 18.5 / Math.max(25, inMeta.length));
+  const outTrimT = Math.min(0.45, 18.5 / Math.max(25, outMeta.length));
+
+  const inPt = sampleEdgeAtT(inEdge, inAtEnd ? 1 - inTrimT : inTrimT);
+  const outPt = sampleEdgeAtT(outEdge, outFromStart ? outTrimT : 1 - outTrimT);
+
+  const TAU_NAV = Math.PI * 2;
+  const aStart = (Math.atan2(inPt.z - rb.z, inPt.x - rb.x) + TAU_NAV) % TAU_NAV;
+  const aEnd = (Math.atan2(outPt.z - rb.z, outPt.x - rb.x) + TAU_NAV) % TAU_NAV;
+  let sweep = (aEnd - aStart + TAU_NAV) % TAU_NAV;
+  // If turning around onto the exact same road, sweep a full 360° clockwise orbit!
+  if (inEdge === outEdge || sweep < 0.25) {
+    sweep = sweep < 0.25 ? sweep + TAU_NAV : sweep;
+  }
+
+  const steps = Math.max(6, Math.round((sweep / TAU_NAV) * 18));
+  const pts: Array<{ x: number; z: number }> = [];
+  for (let i = 0; i <= steps; i++) {
+    const a = aStart + (sweep * i) / steps;
+    pts.push({ x: rb.x + Math.cos(a) * ringR, z: rb.z + Math.sin(a) * ringR });
+  }
+  return pts;
+}
+
+function assembleNavigationPolyline(
+  jeepX: number,
+  jeepZ: number,
+  plan: ForwardPlanStep,
+  targetEdgeId: MahalluEdgeId,
+  targetEntryT: number,
+  targetT: number
+): Array<{ x: number; z: number }> {
+  const pathPoints: Array<{ x: number; z: number }> = [{ x: jeepX, z: jeepZ }];
+
+  // Helper to clip edge ends cleanly at roundabout outer radius so the clockwise arc connects smoothly
+  const clipTForNode = (edgeId: MahalluEdgeId, nodeId: MahalluNodeId, atEnd: boolean): number => {
+    const node = ROAD_NODES[nodeId];
+    if (node.kind !== 'roundabout') return atEnd ? 1 : 0;
+    const trim = Math.min(0.42, 18.5 / Math.max(25, EDGE_TABLES[edgeId].meta.length));
+    return atEnd ? 1 - trim : trim;
+  };
+
+  // Build ordered list of legs: first leg + intermediate steps + final target leg
+  const legs: Array<{
+    edgeId: MahalluEdgeId;
+    fromT: number;
+    toT: number;
+    startNode?: MahalluNodeId;
+    endNode?: MahalluNodeId;
+  }> = [];
+
+  const firstEndNode = plan.nodePath[0];
+  legs.push({
+    edgeId: plan.edgeId,
+    fromT: plan.fromT,
+    toT: plan.toT,
+    endNode: firstEndNode,
+  });
+
+  for (let i = 0; i < plan.edgeSteps.length; i++) {
+    const step = plan.edgeSteps[i];
+    const sNode = plan.nodePath[i];
+    const eNode = plan.nodePath[i + 1];
+    legs.push({
+      edgeId: step.edgeId,
+      fromT: step.dir === 1 ? 0 : 1,
+      toT: step.dir === 1 ? 1 : 0,
+      startNode: sNode,
+      endNode: eNode,
+    });
+  }
+
+  const lastNode = plan.nodePath[plan.nodePath.length - 1];
+  legs.push({
+    edgeId: targetEdgeId,
+    fromT: targetEntryT,
+    toT: targetT,
+    startNode: lastNode,
+  });
+
+  for (let i = 0; i < legs.length; i++) {
+    const leg = legs[i];
+    let fT = leg.fromT;
+    let tT = leg.toT;
+
+    // Trim start if leaving a roundabout
+    if (leg.startNode && ROAD_NODES[leg.startNode].kind === 'roundabout') {
+      const leavingStart = leg.fromT < 0.5;
+      const clipped = clipTForNode(leg.edgeId, leg.startNode, !leavingStart);
+      if (leavingStart ? clipped < tT : clipped > tT) {
+        fT = clipped;
+      }
+    }
+
+    // Trim end if arriving at a roundabout
+    if (leg.endNode && ROAD_NODES[leg.endNode].kind === 'roundabout') {
+      const arrivingEnd = leg.toT > 0.5;
+      const clipped = clipTForNode(leg.edgeId, leg.endNode, arrivingEnd);
+      if (arrivingEnd ? fT < clipped : fT > clipped) {
+        tT = clipped;
+      }
+    }
+
+    pathPoints.push(...getEdgeSamplePolyline(leg.edgeId, fT, tT, 12));
+
+    // If transitioning into the next leg through a Roundabout, insert smooth clockwise orbit arc!
+    if (i < legs.length - 1 && leg.endNode && ROAD_NODES[leg.endNode].kind === 'roundabout') {
+      const nextLeg = legs[i + 1];
+      const arc = buildClockwiseRoundaboutArc(
+        leg.endNode,
+        leg.edgeId,
+        leg.toT > 0.5,
+        nextLeg.edgeId,
+        nextLeg.fromT < 0.5
+      );
+      pathPoints.push(...arc);
+    }
+  }
+
+  return pathPoints;
+}
+
+function computeFirstJunctionTurn(
+  plan: ForwardPlanStep,
+  curMeta: RoadEdgeMeta,
+  targetEdgeId: MahalluEdgeId,
+  targetEntryT: number
+): {
+  firstNode: RoadNodeSpec;
+  distToNode: number;
+  turnIcon: NavigationGuidance['turnIcon'];
+  turnWord: string;
+} {
   const firstNodeId = plan.nodePath[0];
   const firstNode = ROAD_NODES[firstNodeId];
   const distToNode = Math.round(Math.abs(plan.toT - plan.fromT) * curMeta.length);
 
-  // Determine outgoing edge from firstNode
-  const nextEdgeId = plan.edgeSteps.length > 0 ? plan.edgeSteps[0].edgeId : bestTarget.edgeId;
+  const nextEdgeId = plan.edgeSteps.length > 0 ? plan.edgeSteps[0].edgeId : targetEdgeId;
   const nextEdgeDir =
-    plan.edgeSteps.length > 0
-      ? plan.edgeSteps[0].dir
-      : bestTarget.entryT === 0
-      ? 1
-      : -1;
+    plan.edgeSteps.length > 0 ? plan.edgeSteps[0].dir : targetEntryT === 0 ? 1 : -1;
 
-  // Incoming tangent at firstNode
+  // Detecting a U-turn / turnaround (re-entering the same edge from the ahead junction!)
+  if (nextEdgeId === plan.edgeId) {
+    return {
+      firstNode,
+      distToNode,
+      turnIcon: 'uturn',
+      turnWord:
+        firstNode.kind === 'roundabout'
+          ? 'റൗണ്ട് എബൗട്ട് ചുറ്റി തിരിയൂ'
+          : 'ജംഗ്ഷനിൽ തിരിയൂ (U-Turn)',
+    };
+  }
+
   const inSample = sampleEdgeAtT(plan.edgeId, plan.toT);
   const inDir = plan.toT >= plan.fromT ? 1 : -1;
   const ix = inSample.tx * inDir;
   const iz = inSample.tz * inDir;
 
-  // Outgoing tangent from firstNode
   const outSample = sampleEdgeAtT(nextEdgeId, nextEdgeDir === 1 ? 0.04 : 0.96);
   const ox = outSample.tx * nextEdgeDir;
   const oz = outSample.tz * nextEdgeDir;
@@ -1650,22 +1841,12 @@ export function computeNavigationToUnvisited(
     }
   }
 
-  const targetMeta = EDGE_TABLES[bestTarget.edgeId].meta;
-
-  return {
-    allCovered: false,
-    pathPoints,
-    targetEdgeNameMl: targetMeta.nameMl,
-    instructionMl: `${firstNode.nameMl} (${distToNode}m) · ${turnWord}`,
-    turnIcon,
-    distToNextTurnM: distToNode,
-    remainingSegments,
-  };
+  return { firstNode, distToNode, turnIcon, turnWord };
 }
 
 /**
  * Live GPS Navigation directly into the OPEN Al-Birr Madrasa Gate & Garden Parking Courtyard
- * once all 4 Announcement Parking Areas are completed!
+ * once all 4 Announcement Parking Areas are completed (strictly forward-first routing!).
  */
 export function computeNavigationToMadrasa(
   jeepX: number,
@@ -1698,32 +1879,6 @@ export function computeNavigationToMadrasa(
     };
   }
 
-  // Already on the Madrasa road (`c2_top_mid`)
-  if (q.edgeId === targetEdge) {
-    const pathPoints = [
-      { x: jeepX, z: jeepZ },
-      ...getEdgeSamplePolyline(targetEdge, q.t, targetT, 12),
-      { x: MADRASA_GARDEN_ZONE.gateX, z: MADRASA_GARDEN_ZONE.gateZ },
-      { x: MADRASA_GARDEN_ZONE.parkX, z: MADRASA_GARDEN_ZONE.parkZ },
-    ];
-    const distM = Math.round(
-      Math.abs(targetT - q.t) * EDGE_TABLES[targetEdge].meta.length
-    );
-    return {
-      allCovered: false,
-      pathPoints,
-      targetEdgeNameMl: 'അൽബിർ മദ്രസ ഗേറ്റ് (തുറന്നു!)',
-      instructionMl:
-        distM < 22
-          ? 'മദ്രസ ഗേറ്റ് തുറന്നിരിക്കുന്നു! അകത്തേക്ക് തിരിയൂ →'
-          : `മദ്രസ ഗേറ്റ് (${distM}m) · നേരെ പോയി അകത്ത് പാർക്ക് ചെയ്യൂ`,
-      turnIcon: distM < 22 ? 'left' : 'straight',
-      distToNextTurnM: distM,
-      remainingSegments: 1,
-    };
-  }
-
-  // Dijkstra shortest road path from Jeep's current edge -> Madrasa gate
   const curEdge = q.edgeId;
   const curT = q.t;
   const curMeta = EDGE_TABLES[curEdge].meta;
@@ -1731,75 +1886,32 @@ export function computeNavigationToMadrasa(
   const jfz = -Math.cos(jeepHeadingRad);
   const movingAlongPlusT = jfx * q.sample.tx + jfz * q.sample.tz >= 0;
 
-  const distNode: Record<MahalluNodeId, number> = {
-    RB_N: Infinity,
-    RB_S: Infinity,
-    TJ_N: Infinity,
-    TJ_S: Infinity,
-    TJ_E: Infinity,
-    TJ_W: Infinity,
-  };
-  const firstStepFromJeep: Record<
-    MahalluNodeId,
-    { edgeId: MahalluEdgeId; fromT: number; toT: number; nodePath: MahalluNodeId[]; edgeSteps: GraphAdj[] }
-  > = {} as Record<
-    MahalluNodeId,
-    { edgeId: MahalluEdgeId; fromT: number; toT: number; nodePath: MahalluNodeId[]; edgeSteps: GraphAdj[] }
-  >;
-
-  const distToEnd = (1 - curT) * curMeta.length + (movingAlongPlusT ? 0 : 120);
-  const distToStart = curT * curMeta.length + (movingAlongPlusT ? 120 : 0);
-
-  if (distToEnd < distNode[curMeta.endNode]) {
-    distNode[curMeta.endNode] = distToEnd;
-    firstStepFromJeep[curMeta.endNode] = {
-      edgeId: curEdge,
-      fromT: curT,
-      toT: 1,
-      nodePath: [curMeta.endNode],
-      edgeSteps: [],
-    };
-  }
-  if (distToStart < distNode[curMeta.startNode]) {
-    distNode[curMeta.startNode] = distToStart;
-    firstStepFromJeep[curMeta.startNode] = {
-      edgeId: curEdge,
-      fromT: curT,
-      toT: 0,
-      nodePath: [curMeta.startNode],
-      edgeSteps: [],
+  // Already on the Madrasa road (`c2_top_mid`) AND Madrasa gate is AHEAD of us!
+  const isAheadOnTarget = (targetT - curT) * (movingAlongPlusT ? 1 : -1) >= -0.025;
+  if (curEdge === targetEdge && isAheadOnTarget) {
+    const pathPoints = [
+      { x: jeepX, z: jeepZ },
+      ...getEdgeSamplePolyline(targetEdge, curT, targetT, 12),
+      { x: MADRASA_GARDEN_ZONE.gateX, z: MADRASA_GARDEN_ZONE.gateZ },
+      { x: MADRASA_GARDEN_ZONE.parkX, z: MADRASA_GARDEN_ZONE.parkZ },
+    ];
+    const distM = Math.round(Math.abs(targetT - curT) * curMeta.length);
+    return {
+      allCovered: false,
+      pathPoints,
+      targetEdgeNameMl: 'അൽബിർ മദ്രസ ഗേറ്റ് (തുറന്നു!)',
+      instructionMl:
+        distM < 24
+          ? 'മദ്രസ ഗേറ്റ് തുറന്നിരിക്കുന്നു! അകത്തേക്ക് തിരിയൂ →'
+          : `മദ്രസ ഗേറ്റ് (${distM}m) · നേരെ പോയി അകത്ത് പാർക്ക് ചെയ്യൂ`,
+      turnIcon: distM < 24 ? (movingAlongPlusT ? 'left' : 'right') : 'straight',
+      distToNextTurnM: distM,
+      remainingSegments: 1,
     };
   }
 
-  const visited = new Set<MahalluNodeId>();
-  for (let step = 0; step < NODE_IDS.length; step++) {
-    let bestN: MahalluNodeId | null = null;
-    let bestD = Infinity;
-    for (const nid of NODE_IDS) {
-      if (!visited.has(nid) && distNode[nid] < bestD) {
-        bestD = distNode[nid];
-        bestN = nid;
-      }
-    }
-    if (!bestN) break;
-    visited.add(bestN);
-
-    for (const adj of NODE_ADJ[bestN]) {
-      const nd = bestD + adj.length;
-      if (nd < distNode[adj.to]) {
-        distNode[adj.to] = nd;
-        const prev = firstStepFromJeep[bestN];
-        firstStepFromJeep[adj.to] = {
-          edgeId: prev.edgeId,
-          fromT: prev.fromT,
-          toT: prev.toT,
-          nodePath: [...prev.nodePath, adj.to],
-          edgeSteps: [...prev.edgeSteps, adj],
-        };
-      }
-    }
-  }
-
+  // Forward-first Dijkstra -> ahead Roundabout / T-junction -> Madrasa gate
+  const { distNode, firstStepFromJeep } = runForwardFirstDijkstra(curEdge, curT, movingAlongPlusT);
   const targetMeta = EDGE_TABLES[targetEdge].meta;
   const costStart = distNode[targetMeta.startNode] + targetT * targetMeta.length;
   const costEnd = distNode[targetMeta.endNode] + (1 - targetT) * targetMeta.length;
@@ -1807,62 +1919,33 @@ export function computeNavigationToMadrasa(
   const entryT = costStart <= costEnd ? 0 : 1;
 
   const plan = firstStepFromJeep[entryNode];
-  const pathPoints: Array<{ x: number; z: number }> = [{ x: jeepX, z: jeepZ }];
-  pathPoints.push(...getEdgeSamplePolyline(plan.edgeId, plan.fromT, plan.toT, 12));
-  for (const step of plan.edgeSteps) {
-    pathPoints.push(...getEdgeSamplePolyline(step.edgeId, step.dir === 1 ? 0 : 1, step.dir === 1 ? 1 : 0, 14));
-  }
-  pathPoints.push(...getEdgeSamplePolyline(targetEdge, entryT, targetT, 12));
+  const pathPoints = assembleNavigationPolyline(
+    jeepX,
+    jeepZ,
+    plan,
+    targetEdge,
+    entryT,
+    targetT
+  );
   pathPoints.push({ x: MADRASA_GARDEN_ZONE.gateX, z: MADRASA_GARDEN_ZONE.gateZ });
   pathPoints.push({ x: MADRASA_GARDEN_ZONE.parkX, z: MADRASA_GARDEN_ZONE.parkZ });
 
-  const firstNodeId = plan.nodePath[0];
-  const firstNode = ROAD_NODES[firstNodeId];
-  const distToNode = Math.round(Math.abs(plan.toT - plan.fromT) * curMeta.length);
-
-  const nextEdgeId = plan.edgeSteps.length > 0 ? plan.edgeSteps[0].edgeId : targetEdge;
-  const nextEdgeDir =
-    plan.edgeSteps.length > 0 ? plan.edgeSteps[0].dir : entryT === 0 ? 1 : -1;
-  const inSample = sampleEdgeAtT(plan.edgeId, plan.toT);
-  const inDir = plan.toT >= plan.fromT ? 1 : -1;
-  const ix = inSample.tx * inDir;
-  const iz = inSample.tz * inDir;
-  const outSample = sampleEdgeAtT(nextEdgeId, nextEdgeDir === 1 ? 0.04 : 0.96);
-  const ox = outSample.tx * nextEdgeDir;
-  const oz = outSample.tz * nextEdgeDir;
-  const cross = ix * oz - iz * ox;
-
-  let turnIcon: NavigationGuidance['turnIcon'] = 'straight';
-  let turnWord = 'നേരെ പോകാം';
-  if (firstNode.kind === 'roundabout') {
-    turnIcon = 'roundabout';
-    if (cross < -0.22) turnWord = 'ഇടത് റോഡിലേക്ക് തിരിയൂ';
-    else if (cross > 0.22) turnWord = 'വലത് റോഡിലേക്ക് തിരിയൂ';
-    else turnWord = 'നേരെ കടന്നുപോകാം';
-  } else {
-    if (cross < -0.25) {
-      turnIcon = 'left';
-      turnWord = 'ഇടത്തോട്ട് തിരിയൂ';
-    } else if (cross > 0.25) {
-      turnIcon = 'right';
-      turnWord = 'വലത്തോട്ട് തിരിയൂ';
-    }
-  }
+  const turnInfo = computeFirstJunctionTurn(plan, curMeta, targetEdge, entryT);
 
   return {
     allCovered: false,
     pathPoints,
     targetEdgeNameMl: 'അൽബിർ മദ്രസ ഗേറ്റ് (തുറന്നു!)',
-    instructionMl: `മദ്രസയിലേക്ക്: ${firstNode.nameMl} (${distToNode}m) · ${turnWord}`,
-    turnIcon,
-    distToNextTurnM: distToNode,
+    instructionMl: `മദ്രസയിലേക്ക്: ${turnInfo.firstNode.nameMl} (${turnInfo.distToNode}m) · ${turnInfo.turnWord}`,
+    turnIcon: turnInfo.turnIcon,
+    distToNextTurnM: turnInfo.distToNode,
     remainingSegments: 1,
   };
 }
 
 /**
  * Live GPS Navigation directly into the OPEN Masjid Compound Gate & Parking Ground
- * whenever Azan (ബാങ്ക്) is called so the driver can pause the mission and attend prayer!
+ * whenever Azan (ബാങ്ക്) is called (strictly forward-first routing!).
  */
 export function computeNavigationToMasjid(
   jeepX: number,
@@ -1894,14 +1977,23 @@ export function computeNavigationToMasjid(
     };
   }
 
-  if (q.edgeId === targetEdge) {
+  const curEdge = q.edgeId;
+  const curT = q.t;
+  const curMeta = EDGE_TABLES[curEdge].meta;
+  const jfx = -Math.sin(jeepHeadingRad);
+  const jfz = -Math.cos(jeepHeadingRad);
+  const movingAlongPlusT = jfx * q.sample.tx + jfz * q.sample.tz >= 0;
+
+  // Already on the Masjid road (`c2_outer_right`) AND Masjid gate is AHEAD of us!
+  const isAheadOnTarget = (targetT - curT) * (movingAlongPlusT ? 1 : -1) >= -0.025;
+  if (curEdge === targetEdge && isAheadOnTarget) {
     const pathPoints = [
       { x: jeepX, z: jeepZ },
-      ...getEdgeSamplePolyline(targetEdge, q.t, targetT, 12),
+      ...getEdgeSamplePolyline(targetEdge, curT, targetT, 12),
       { x: MASJID_COMPOUND_ZONE.gateX, z: MASJID_COMPOUND_ZONE.gateZ },
       { x: MASJID_COMPOUND_ZONE.parkX, z: MASJID_COMPOUND_ZONE.parkZ },
     ];
-    const distM = Math.round(Math.abs(targetT - q.t) * EDGE_TABLES[targetEdge].meta.length);
+    const distM = Math.round(Math.abs(targetT - curT) * curMeta.length);
     return {
       allCovered: false,
       pathPoints,
@@ -1910,89 +2002,14 @@ export function computeNavigationToMasjid(
         distM < 24
           ? 'പള്ളി ഗേറ്റ് തുറന്നിരിക്കുന്നു! അകത്തേക്ക് തിരിയൂ →'
           : `പള്ളിയിലേക്ക് (${distM}m) · തുറന്ന ഗേറ്റിൽ പാർക്ക് ചെയ്യൂ`,
-      turnIcon: distM < 24 ? 'left' : 'straight',
+      turnIcon: distM < 24 ? (movingAlongPlusT ? 'left' : 'right') : 'straight',
       distToNextTurnM: distM,
       remainingSegments: 1,
     };
   }
 
-  // Dijkstra shortest road path from Jeep's current edge -> Masjid gate
-  const curEdge = q.edgeId;
-  const curT = q.t;
-  const curMeta = EDGE_TABLES[curEdge].meta;
-  const jfx = -Math.sin(jeepHeadingRad);
-  const jfz = -Math.cos(jeepHeadingRad);
-  const movingAlongPlusT = jfx * q.sample.tx + jfz * q.sample.tz >= 0;
-
-  const distNode: Record<MahalluNodeId, number> = {
-    RB_N: Infinity,
-    RB_S: Infinity,
-    TJ_N: Infinity,
-    TJ_S: Infinity,
-    TJ_E: Infinity,
-    TJ_W: Infinity,
-  };
-  const firstStepFromJeep: Record<
-    MahalluNodeId,
-    { edgeId: MahalluEdgeId; fromT: number; toT: number; nodePath: MahalluNodeId[]; edgeSteps: GraphAdj[] }
-  > = {} as Record<
-    MahalluNodeId,
-    { edgeId: MahalluEdgeId; fromT: number; toT: number; nodePath: MahalluNodeId[]; edgeSteps: GraphAdj[] }
-  >;
-
-  const distToEnd = (1 - curT) * curMeta.length + (movingAlongPlusT ? 0 : 120);
-  const distToStart = curT * curMeta.length + (movingAlongPlusT ? 120 : 0);
-
-  if (distToEnd < distNode[curMeta.endNode]) {
-    distNode[curMeta.endNode] = distToEnd;
-    firstStepFromJeep[curMeta.endNode] = {
-      edgeId: curEdge,
-      fromT: curT,
-      toT: 1,
-      nodePath: [curMeta.endNode],
-      edgeSteps: [],
-    };
-  }
-  if (distToStart < distNode[curMeta.startNode]) {
-    distNode[curMeta.startNode] = distToStart;
-    firstStepFromJeep[curMeta.startNode] = {
-      edgeId: curEdge,
-      fromT: curT,
-      toT: 0,
-      nodePath: [curMeta.startNode],
-      edgeSteps: [],
-    };
-  }
-
-  const visited = new Set<MahalluNodeId>();
-  for (let step = 0; step < NODE_IDS.length; step++) {
-    let bestN: MahalluNodeId | null = null;
-    let bestD = Infinity;
-    for (const nid of NODE_IDS) {
-      if (!visited.has(nid) && distNode[nid] < bestD) {
-        bestD = distNode[nid];
-        bestN = nid;
-      }
-    }
-    if (!bestN) break;
-    visited.add(bestN);
-
-    for (const adj of NODE_ADJ[bestN]) {
-      const nd = bestD + adj.length;
-      if (nd < distNode[adj.to]) {
-        distNode[adj.to] = nd;
-        const prev = firstStepFromJeep[bestN];
-        firstStepFromJeep[adj.to] = {
-          edgeId: prev.edgeId,
-          fromT: prev.fromT,
-          toT: prev.toT,
-          nodePath: [...prev.nodePath, adj.to],
-          edgeSteps: [...prev.edgeSteps, adj],
-        };
-      }
-    }
-  }
-
+  // Forward-first Dijkstra -> ahead Roundabout / T-junction -> Masjid gate
+  const { distNode, firstStepFromJeep } = runForwardFirstDijkstra(curEdge, curT, movingAlongPlusT);
   const targetMeta = EDGE_TABLES[targetEdge].meta;
   const costStart = distNode[targetMeta.startNode] + targetT * targetMeta.length;
   const costEnd = distNode[targetMeta.endNode] + (1 - targetT) * targetMeta.length;
@@ -2000,55 +2017,26 @@ export function computeNavigationToMasjid(
   const entryT = costStart <= costEnd ? 0 : 1;
 
   const plan = firstStepFromJeep[entryNode];
-  const pathPoints: Array<{ x: number; z: number }> = [{ x: jeepX, z: jeepZ }];
-  pathPoints.push(...getEdgeSamplePolyline(plan.edgeId, plan.fromT, plan.toT, 12));
-  for (const step of plan.edgeSteps) {
-    pathPoints.push(...getEdgeSamplePolyline(step.edgeId, step.dir === 1 ? 0 : 1, step.dir === 1 ? 1 : 0, 14));
-  }
-  pathPoints.push(...getEdgeSamplePolyline(targetEdge, entryT, targetT, 12));
+  const pathPoints = assembleNavigationPolyline(
+    jeepX,
+    jeepZ,
+    plan,
+    targetEdge,
+    entryT,
+    targetT
+  );
   pathPoints.push({ x: MASJID_COMPOUND_ZONE.gateX, z: MASJID_COMPOUND_ZONE.gateZ });
   pathPoints.push({ x: MASJID_COMPOUND_ZONE.parkX, z: MASJID_COMPOUND_ZONE.parkZ });
 
-  const firstNodeId = plan.nodePath[0];
-  const firstNode = ROAD_NODES[firstNodeId];
-  const distToNode = Math.round(Math.abs(plan.toT - plan.fromT) * curMeta.length);
-
-  const nextEdgeId = plan.edgeSteps.length > 0 ? plan.edgeSteps[0].edgeId : targetEdge;
-  const nextEdgeDir =
-    plan.edgeSteps.length > 0 ? plan.edgeSteps[0].dir : entryT === 0 ? 1 : -1;
-  const inSample = sampleEdgeAtT(plan.edgeId, plan.toT);
-  const inDir = plan.toT >= plan.fromT ? 1 : -1;
-  const ix = inSample.tx * inDir;
-  const iz = inSample.tz * inDir;
-  const outSample = sampleEdgeAtT(nextEdgeId, nextEdgeDir === 1 ? 0.04 : 0.96);
-  const ox = outSample.tx * nextEdgeDir;
-  const oz = outSample.tz * nextEdgeDir;
-  const cross = ix * oz - iz * ox;
-
-  let turnIcon: NavigationGuidance['turnIcon'] = 'straight';
-  let turnWord = 'നേരെ പോകാം';
-  if (firstNode.kind === 'roundabout') {
-    turnIcon = 'roundabout';
-    if (cross < -0.22) turnWord = 'ഇടത് റോഡിലേക്ക് തിരിയൂ';
-    else if (cross > 0.22) turnWord = 'വലത് റോഡിലേക്ക് തിരിയൂ';
-    else turnWord = 'നേരെ കടന്നുപോകാം';
-  } else {
-    if (cross < -0.25) {
-      turnIcon = 'left';
-      turnWord = 'ഇടത്തോട്ട് തിരിയൂ';
-    } else if (cross > 0.25) {
-      turnIcon = 'right';
-      turnWord = 'വലത്തോട്ട് തിരിയൂ';
-    }
-  }
+  const turnInfo = computeFirstJunctionTurn(plan, curMeta, targetEdge, entryT);
 
   return {
     allCovered: false,
     pathPoints,
     targetEdgeNameMl: 'മഹല്ല് ജുമാ മസ്ജിദ് (നിസ്കാരം)',
-    instructionMl: `പള്ളിയിലേക്ക്: ${firstNode.nameMl} (${distToNode}m) · ${turnWord}`,
-    turnIcon,
-    distToNextTurnM: distToNode,
+    instructionMl: `പള്ളിയിലേക്ക്: ${turnInfo.firstNode.nameMl} (${turnInfo.distToNode}m) · ${turnInfo.turnWord}`,
+    turnIcon: turnInfo.turnIcon,
+    distToNextTurnM: turnInfo.distToNode,
     remainingSegments: 1,
   };
 }

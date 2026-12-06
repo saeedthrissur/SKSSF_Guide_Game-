@@ -89,6 +89,17 @@ export interface TrafficVehicleState {
   wheelTravelM?: number;
 }
 
+export interface BayCelebrationCameraState {
+  active: boolean;
+  bayX: number;
+  bayZ: number;
+  bayHeadingRad: number;
+  baySide: 1 | -1;
+  nextX: number;
+  nextZ: number;
+  progress: number;
+}
+
 export interface AnnouncementJeep3DSceneProps {
   placed: Record<Jeep3DPartId, boolean>;
   stagePhase: 'rigging' | 'mic_setup' | 'driving' | 'done';
@@ -106,6 +117,8 @@ export interface AnnouncementJeep3DSceneProps {
   masjidGateOpen?: boolean;
   masjidPrayerDroneActive?: boolean;
   masjidPrayerDroneProgressRef?: React.MutableRefObject<number>;
+  completedBays?: string[];
+  bayCelebrationRef?: React.MutableRefObject<BayCelebrationCameraState | null>;
   stagePaused: boolean;
   failed: boolean;
   jeepPoseRef: React.MutableRefObject<Jeep2DPose>;
@@ -323,61 +336,192 @@ function createOfficialSkssfFlagTexture(
   ctx.fill();
   ctx.restore();
 
-  // Mosque Dome & Tall Left Minaret on White Field
+  // Refined Architectural Mosque Qubba (Dome) & Ornate Minaret on White Field
   ctx.save();
-  ctx.translate(cantonW + 39, 23);
-  ctx.scale(5.3, 5.3);
-  ctx.strokeStyle = '#1E293B';
-  ctx.lineWidth = 1.5;
+  const fieldX = cantonW + 18;
+  const fieldW = w - cantonW - 36;
+  const baseLineY = upperH - 18;
+  const ink = '#0F2942';
+  const softFill = '#EFF6FF';
+
+  ctx.strokeStyle = ink;
+  ctx.fillStyle = ink;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
+  // ---- 1. Tall Ornate Left Minaret ----
+  const minX = fieldX + fieldW * 0.17;
+  const minW = 24;
+  // Stepped minaret pedestal
   ctx.fillStyle = '#FFFFFF';
-  ctx.fillRect(3, 7, 4.2, 21.5);
-  ctx.strokeRect(3, 7, 4.2, 21.5);
+  ctx.lineWidth = 3.2;
+  ctx.fillRect(minX - minW * 0.65, baseLineY - 20, minW * 1.3, 20);
+  ctx.strokeRect(minX - minW * 0.65, baseLineY - 20, minW * 1.3, 20);
+  // Main minaret shaft
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(minX - minW * 0.45, baseLineY - 122, minW * 0.9, 102);
+  ctx.strokeRect(minX - minW * 0.45, baseLineY - 122, minW * 0.9, 102);
+  // Subtle vertical flute line + arched window
   ctx.beginPath();
-  ctx.moveTo(3, 13.5);
-  ctx.lineTo(7.2, 13.5);
-  ctx.moveTo(3, 20);
-  ctx.lineTo(7.2, 20);
+  ctx.moveTo(minX, baseLineY - 114);
+  ctx.lineTo(minX, baseLineY - 24);
+  ctx.lineWidth = 1.6;
+  ctx.strokeStyle = '#64748B';
   ctx.stroke();
-
-  ctx.fillStyle = '#1E293B';
+  ctx.strokeStyle = ink;
+  // Lower & Upper Protruding Minaret Balconies (Shurfa)
+  for (const balY of [baseLineY - 58, baseLineY - 96]) {
+    ctx.fillStyle = ink;
+    ctx.fillRect(minX - minW * 0.72, balY, minW * 1.44, 6.5);
+    ctx.fillStyle = softFill;
+    ctx.lineWidth = 2.4;
+    ctx.fillRect(minX - minW * 0.62, balY - 6, minW * 1.24, 6);
+    ctx.strokeRect(minX - minW * 0.62, balY - 6, minW * 1.24, 6);
+  }
+  // Minaret Lantern Arched Top + Bulbous Cap + Finial
+  ctx.fillStyle = '#FFFFFF';
+  ctx.lineWidth = 2.6;
+  ctx.fillRect(minX - minW * 0.36, baseLineY - 138, minW * 0.72, 16);
+  ctx.strokeRect(minX - minW * 0.36, baseLineY - 138, minW * 0.72, 16);
+  ctx.fillStyle = ink;
   ctx.beginPath();
-  ctx.moveTo(2.2, 7);
-  ctx.bezierCurveTo(2.2, 3.5, 8.0, 3.5, 8.0, 7);
+  ctx.moveTo(minX - minW * 0.48, baseLineY - 138);
+  ctx.bezierCurveTo(minX - minW * 0.48, baseLineY - 154, minX - 4, baseLineY - 158, minX, baseLineY - 166);
+  ctx.bezierCurveTo(minX + 4, baseLineY - 158, minX + minW * 0.48, baseLineY - 154, minX + minW * 0.48, baseLineY - 138);
   ctx.closePath();
   ctx.fill();
+  // Minaret Spire & Miniature Crescent
+  ctx.lineWidth = 2.5;
   ctx.beginPath();
-  ctx.moveTo(5.1, 1.8);
-  ctx.lineTo(5.1, 4.6);
+  ctx.moveTo(minX, baseLineY - 165);
+  ctx.lineTo(minX, baseLineY - 177);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(minX, baseLineY - 181, 4.4, 0.35, Math.PI * 2 - 0.35);
   ctx.stroke();
 
+  // ---- 2. Graceful Central Mosque Qubba (Ogee Onion Dome) ----
+  const domeX = fieldX + fieldW * 0.58;
+  const drumTopY = baseLineY - 56;
+  const drumW = 104;
+
+  // Dome Ogee Silhouette (clean swelling curve tapering to an elegant Islamic point)
   ctx.fillStyle = '#FFFFFF';
+  ctx.lineWidth = 3.8;
   ctx.beginPath();
-  ctx.moveTo(9.4, 24.8);
-  ctx.bezierCurveTo(10.5, 13.5, 20.5, 10.0, 22.8, 6.0);
-  ctx.bezierCurveTo(25.1, 10.0, 35.1, 13.5, 36.2, 24.8);
+  ctx.moveTo(domeX - drumW * 0.52, drumTopY);
+  ctx.bezierCurveTo(
+    domeX - drumW * 0.74,
+    drumTopY - 34,
+    domeX - drumW * 0.52,
+    drumTopY - 78,
+    domeX,
+    drumTopY - 96
+  );
+  ctx.bezierCurveTo(
+    domeX + drumW * 0.52,
+    drumTopY - 78,
+    domeX + drumW * 0.74,
+    drumTopY - 34,
+    domeX + drumW * 0.52,
+    drumTopY
+  );
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
 
+  // Subtle Architectural Ribs Inside the Qubba
+  ctx.strokeStyle = '#334155';
+  ctx.lineWidth = 1.9;
+  for (const ribFactor of [-0.26, 0, 0.26]) {
+    ctx.beginPath();
+    ctx.moveTo(domeX + drumW * ribFactor, drumTopY);
+    ctx.quadraticCurveTo(
+      domeX + drumW * ribFactor * 1.25,
+      drumTopY - 50,
+      domeX,
+      drumTopY - 95
+    );
+    ctx.stroke();
+  }
+
+  // Prominent Qubba Spire (Alam) + Crisp Crescent Finial
+  ctx.strokeStyle = ink;
+  ctx.fillStyle = ink;
+  ctx.lineWidth = 3.2;
   ctx.beginPath();
-  ctx.moveTo(22.8, 6.0);
-  ctx.lineTo(22.8, 24.8);
-  ctx.moveTo(22.8, 2.8);
-  ctx.lineTo(22.8, 6.0);
+  ctx.moveTo(domeX, drumTopY - 95);
+  ctx.lineTo(domeX, drumTopY - 115);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(domeX, drumTopY - 103, 3.6, 0, TAU);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(domeX, drumTopY - 121, 7.2, 0.42, Math.PI * 2 - 0.42);
+  ctx.lineWidth = 2.8;
   ctx.stroke();
 
+  // Cylindrical Dome Drum Collar with Clerestory Mini-Arches
+  ctx.fillStyle = softFill;
+  ctx.lineWidth = 3.2;
+  ctx.fillRect(domeX - drumW * 0.54, drumTopY, drumW * 1.08, 16);
+  ctx.strokeRect(domeX - drumW * 0.54, drumTopY, drumW * 1.08, 16);
+  ctx.fillStyle = ink;
+  for (let wi = -2; wi <= 2; wi++) {
+    const wx = domeX + wi * 18;
+    ctx.beginPath();
+    ctx.arc(wx, drumTopY + 8, 3.3, Math.PI, 0);
+    ctx.lineTo(wx + 3.3, drumTopY + 13);
+    ctx.lineTo(wx - 3.3, drumTopY + 13);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // ---- 3. Sanctuary Lower Facade with Triple Pointed Arches ----
+  const facadeW = drumW * 1.36;
+  const facadeTopY = drumTopY + 16;
+  const facadeH = baseLineY - facadeTopY;
   ctx.fillStyle = '#FFFFFF';
+  ctx.lineWidth = 3.4;
+  ctx.fillRect(domeX - facadeW * 0.5, facadeTopY, facadeW, facadeH);
+  ctx.strokeRect(domeX - facadeW * 0.5, facadeTopY, facadeW, facadeH);
+
+  // Decorative Parapet Cornice
+  ctx.fillStyle = ink;
+  ctx.fillRect(domeX - facadeW * 0.53, facadeTopY - 2, facadeW * 1.06, 5);
+
+  // Central Pointed Archway + Two Flanking Side Arches
+  const drawPointedArch = (cx: number, bottomY: number, aw: number, ah: number) => {
+    ctx.fillStyle = ink;
+    ctx.beginPath();
+    ctx.moveTo(cx - aw * 0.5, bottomY);
+    ctx.lineTo(cx - aw * 0.5, bottomY - ah * 0.55);
+    ctx.quadraticCurveTo(cx - aw * 0.45, bottomY - ah * 0.88, cx, bottomY - ah);
+    ctx.quadraticCurveTo(cx + aw * 0.45, bottomY - ah * 0.88, cx + aw * 0.5, bottomY - ah * 0.55);
+    ctx.lineTo(cx + aw * 0.5, bottomY);
+    ctx.closePath();
+    ctx.fill();
+  };
+  drawPointedArch(domeX, baseLineY, 24, 30);
+  drawPointedArch(domeX - 40, baseLineY, 17, 23);
+  drawPointedArch(domeX + 40, baseLineY, 17, 23);
+
+  // Subtle Right-Side Mini Turret Cap for Architectural Balance
+  const turX = domeX + facadeW * 0.5;
+  ctx.fillStyle = '#FFFFFF';
+  ctx.lineWidth = 2.6;
+  ctx.fillRect(turX - 6, facadeTopY - 18, 12, 18);
+  ctx.strokeRect(turX - 6, facadeTopY - 18, 12, 18);
+  ctx.fillStyle = ink;
   ctx.beginPath();
-  ctx.moveTo(7.2, 24.8);
-  ctx.lineTo(38.2, 24.8);
-  ctx.lineTo(39.8, 30.2);
-  ctx.lineTo(5.6, 30.2);
+  ctx.moveTo(turX - 7, facadeTopY - 18);
+  ctx.quadraticCurveTo(turX, facadeTopY - 32, turX + 7, facadeTopY - 18);
   ctx.closePath();
   ctx.fill();
-  ctx.stroke();
+
+  // Unified Ground Plinth Step
+  ctx.fillStyle = ink;
+  ctx.fillRect(fieldX + 4, baseLineY, fieldW - 8, 6.5);
   ctx.restore();
   ctx.restore();
 
@@ -390,6 +534,88 @@ function createOfficialSkssfFlagTexture(
     fontWeight: '800',
     fontFamily: 'Georgia, "Noto Serif", serif',
     fillStyle: '#FFFFFF',
+  });
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = maxAnisotropy;
+  return tex;
+}
+
+function createOfficialSamasthaFlagTexture(
+  maxAnisotropy: number,
+  hoistOnRight = false
+): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 320;
+  const ctx = canvas.getContext('2d')!;
+  const w = 512;
+  const h = 320;
+  const upperH = Math.round(h * 0.64);
+  const lowerH = h - upperH;
+
+  // Upper Rich Samastha Emerald Green Field
+  ctx.fillStyle = '#007A33';
+  ctx.fillRect(0, 0, w, upperH);
+
+  // Subtle inner gold ceremonial stripe separating green & white bands
+  ctx.fillStyle = '#FACC15';
+  ctx.fillRect(0, upperH - 5, w, 5);
+
+  // Lower Pure White Field
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, upperH, w, lowerH);
+
+  // Crescent & 5-pointed Star on Hoist Side (mirrored cleanly on reverse face)
+  ctx.save();
+  if (hoistOnRight) {
+    ctx.translate(w, 0);
+    ctx.scale(-1, 1);
+  }
+  const cX = w * 0.34;
+  const cY = upperH * 0.5;
+  const cR = 62;
+  ctx.fillStyle = '#FFFFFF';
+  ctx.beginPath();
+  ctx.arc(cX, cY, cR, 0, TAU);
+  ctx.fill();
+
+  ctx.fillStyle = '#007A33';
+  ctx.beginPath();
+  ctx.arc(cX + 22, cY - 7, cR * 0.84, 0, TAU);
+  ctx.fill();
+
+  const starX = cX + 34;
+  const starY = cY - 9;
+  ctx.fillStyle = '#FFFFFF';
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const rad = i % 2 === 0 ? 22 : 9.2;
+    const ang = -Math.PI / 2 + (i * Math.PI) / 5;
+    const px = starX + Math.cos(ang) * rad;
+    const py = starY + Math.sin(ang) * rad;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  ctx.fill();
+
+  // Subtle decorative golden arc crest on fly side
+  ctx.strokeStyle = 'rgba(254, 240, 138, 0.55)';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.arc(w * 0.72, upperH * 0.5, 48, 0, TAU);
+  ctx.stroke();
+  ctx.restore();
+
+  // "സമസ്ത" text reads forward left-to-right on BOTH faces!
+  drawCenteredCanvasText(ctx, 'സമസ്ത', 36, w - 36, upperH + lowerH * 0.54, {
+    maxFontSize: 64,
+    minFontSize: 38,
+    fontWeight: '900',
+    fontFamily: '"Noto Sans Malayalam", system-ui, sans-serif',
+    fillStyle: '#006B2D',
   });
 
   const tex = new THREE.CanvasTexture(canvas);
@@ -2811,6 +3037,20 @@ interface BrightTrafficSignalHandle {
   greenHalos: THREE.Mesh[];
 }
 
+interface BayWallVisualHandle {
+  bayId: string;
+  beaconArrow: THREE.Group;
+  beaconRing: THREE.Mesh;
+  doneRing: THREE.Mesh;
+  flagsGroup: THREE.Group;
+  flagScale: number;
+  flagCloths: Array<{
+    geo: THREE.PlaneGeometry;
+    rest: Float32Array;
+    phase: number;
+  }>;
+}
+
 interface MalabarWorldHandles {
   skyDome: THREE.Mesh;
   sunDisc: THREE.Mesh;
@@ -2822,6 +3062,7 @@ interface MalabarWorldHandles {
   masjidGateLeft: THREE.Group;
   masjidGateRight: THREE.Group;
   masjidParkBeacon: THREE.Group;
+  bayVisuals: BayWallVisualHandle[];
 }
 
 function buildEdgeRibbonGeometry(
@@ -3684,6 +3925,49 @@ function buildVennCircleMahalluWorld(
     roughness: 0.24,
   });
 
+  // Shared textures & materials for the 6 alternating SKSSF + Samastha completion flags & 3D Bay Beacons
+  const baySkssfFrontTex = createOfficialSkssfFlagTexture(maxAnisotropy, false);
+  const baySkssfBackTex = createOfficialSkssfFlagTexture(maxAnisotropy, true);
+  const baySamasthaFrontTex = createOfficialSamasthaFlagTexture(maxAnisotropy, false);
+  const baySamasthaBackTex = createOfficialSamasthaFlagTexture(maxAnisotropy, true);
+  texturesToDispose.push(
+    baySkssfFrontTex,
+    baySkssfBackTex,
+    baySamasthaFrontTex,
+    baySamasthaBackTex
+  );
+  const baySkssfFrontMat = new THREE.MeshStandardMaterial({
+    map: baySkssfFrontTex,
+    roughness: 0.52,
+    side: THREE.FrontSide,
+  });
+  const baySkssfBackMat = new THREE.MeshStandardMaterial({
+    map: baySkssfBackTex,
+    roughness: 0.52,
+    side: THREE.FrontSide,
+  });
+  const baySamasthaFrontMat = new THREE.MeshStandardMaterial({
+    map: baySamasthaFrontTex,
+    roughness: 0.52,
+    side: THREE.FrontSide,
+  });
+  const baySamasthaBackMat = new THREE.MeshStandardMaterial({
+    map: baySamasthaBackTex,
+    roughness: 0.52,
+    side: THREE.FrontSide,
+  });
+  const wallFlagPoleMat = new THREE.MeshStandardMaterial({
+    color: 0xe2e8f0,
+    metalness: 0.82,
+    roughness: 0.22,
+  });
+  const wallFlagFinialMat = new THREE.MeshStandardMaterial({
+    color: 0xfacc15,
+    metalness: 0.7,
+    roughness: 0.25,
+  });
+  const bayVisuals: BayWallVisualHandle[] = [];
+
   for (const bay of ANNOUNCEMENT_BAYS) {
     const s0 = sampleEdgeAtT(bay.edgeId, bay.startT);
     const s1 = sampleEdgeAtT(bay.edgeId, bay.endT);
@@ -3763,6 +4047,133 @@ function buildVennCircleMahalluWorld(
     faceB.position.set(0, 4.05, -0.08);
     faceB.rotation.y = Math.PI;
     bayGroup.add(faceB);
+
+    // ---- 3D PULSING GROUND ENTRY BEACON INSIDE EVERY PENDING ANNOUNCEMENT SLOT ----
+    const beaconArrow = new THREE.Group();
+    const arrowCone = new THREE.Mesh(
+      new THREE.ConeGeometry(0.62, 1.28, 6),
+      new THREE.MeshStandardMaterial({
+        color: 0x38bdf8,
+        emissive: 0x0284c7,
+        emissiveIntensity: 0.95,
+        roughness: 0.22,
+      })
+    );
+    arrowCone.rotation.x = Math.PI;
+    beaconArrow.add(arrowCone);
+    const arrowCollar = new THREE.Mesh(
+      new THREE.TorusGeometry(0.46, 0.08, 8, 18),
+      new THREE.MeshBasicMaterial({ color: 0xfacc15 })
+    );
+    arrowCollar.rotation.x = Math.PI / 2;
+    arrowCollar.position.y = 0.65;
+    beaconArrow.add(arrowCollar);
+    beaconArrow.position.set(0, 2.45, 0);
+    bayGroup.add(beaconArrow);
+
+    const beaconRing = new THREE.Mesh(
+      new THREE.RingGeometry(1.22, 1.72, 28),
+      new THREE.MeshBasicMaterial({
+        color: 0x38bdf8,
+        transparent: true,
+        opacity: 0.84,
+        side: THREE.DoubleSide,
+      })
+    );
+    beaconRing.rotation.x = -Math.PI / 2;
+    beaconRing.position.set(0, 0.088, 0);
+    beaconRing.renderOrder = 5;
+    bayGroup.add(beaconRing);
+
+    // Calm Emerald Completion Ring on Asphalt once Bay Announcement Finishes
+    const doneRing = new THREE.Mesh(
+      new THREE.RingGeometry(1.32, 1.72, 28),
+      new THREE.MeshBasicMaterial({
+        color: 0x10b981,
+        transparent: true,
+        opacity: 0.72,
+        side: THREE.DoubleSide,
+      })
+    );
+    doneRing.rotation.x = -Math.PI / 2;
+    doneRing.position.set(0, 0.086, 0);
+    doneRing.renderOrder = 5;
+    doneRing.visible = false;
+    bayGroup.add(doneRing);
+
+    // ---- 6 ALTERNATING SKSSF & SAMASTHA FLAGS ON THE BACK WALL (RISE AFTER COMPLETION!) ----
+    const flagsGroup = new THREE.Group();
+    flagsGroup.position.set(bay.side * 2.38, 1.84, 0);
+    flagsGroup.visible = false;
+    bayGroup.add(flagsGroup);
+
+    const flagCloths: BayWallVisualHandle['flagCloths'] = [];
+    const flagCount = 6;
+    const spanZ = Math.max(10.5, bayLen * 0.84);
+    for (let fi = 0; fi < flagCount; fi++) {
+      const zPos = -spanZ * 0.5 + (fi / (flagCount - 1)) * spanZ;
+      const isSkssf = fi % 2 === 0; // Alternating: SKSSF, Samastha, SKSSF, Samastha, SKSSF, Samastha!
+
+      const flagMount = new THREE.Group();
+      flagMount.position.set(0, 0, zPos);
+      // Slight festive forward angle toward the road so all 6 flags catch the eye cleanly!
+      flagMount.rotation.z = bay.side * 0.12;
+      flagsGroup.add(flagMount);
+
+      const poleH = 2.65;
+      const fpole = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.032, 0.042, poleH, 8),
+        wallFlagPoleMat
+      );
+      fpole.position.y = poleH * 0.5;
+      flagMount.add(fpole);
+
+      const finial = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 8), wallFlagFinialMat);
+      finial.position.y = poleH + 0.05;
+      flagMount.add(finial);
+
+      // Dual single-sided readable cloths waving in exact sync (hoist touches pole at x = 0!)
+      const flagW = 1.28;
+      const flagH = 0.82;
+      const clothPivot = new THREE.Group();
+      clothPivot.position.set(0, poleH - flagH * 0.5 - 0.06, 0);
+      // Orient flag plane slightly angled into the breeze along the wall
+      clothPivot.rotation.y = bay.side > 0 ? Math.PI * 0.44 : -Math.PI * 0.44;
+      flagMount.add(clothPivot);
+
+      const frontGeo = new THREE.PlaneGeometry(flagW, flagH, 8, 3);
+      frontGeo.translate(flagW * 0.5, 0, 0.004);
+      const frontRest = new Float32Array((frontGeo.attributes.position as THREE.BufferAttribute).array);
+      const frontMesh = new THREE.Mesh(
+        frontGeo,
+        isSkssf ? baySkssfFrontMat : baySamasthaFrontMat
+      );
+      clothPivot.add(frontMesh);
+
+      const backGeo = new THREE.PlaneGeometry(flagW, flagH, 8, 3);
+      backGeo.rotateY(Math.PI);
+      backGeo.translate(flagW * 0.5, 0, -0.004);
+      const backRest = new Float32Array((backGeo.attributes.position as THREE.BufferAttribute).array);
+      const backMesh = new THREE.Mesh(
+        backGeo,
+        isSkssf ? baySkssfBackMat : baySamasthaBackMat
+      );
+      clothPivot.add(backMesh);
+
+      const phase = fi * 0.95 + bay.centerT * 4;
+      flagCloths.push({ geo: frontGeo, rest: frontRest, phase });
+      flagCloths.push({ geo: backGeo, rest: backRest, phase });
+    }
+
+    bayVisuals.push({
+      bayId: bay.id,
+      beaconArrow,
+      beaconRing,
+      doneRing,
+      flagsGroup,
+      flagScale: 0,
+      flagCloths,
+    });
   }
 
   // ---- 4. ZEBRA CROSSINGS & ULTRA-BRIGHT TRAFFIC LIGHT GANTRIES ----
@@ -5226,6 +5637,7 @@ function buildVennCircleMahalluWorld(
     masjidGateLeft,
     masjidGateRight,
     masjidParkBeacon,
+    bayVisuals,
   };
 }
 
@@ -5250,6 +5662,8 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
   masjidGateOpen = false,
   masjidPrayerDroneActive = false,
   masjidPrayerDroneProgressRef,
+  completedBays = [],
+  bayCelebrationRef,
   stagePaused,
   failed,
   jeepPoseRef,
@@ -5283,6 +5697,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     madrasaGateOpen,
     masjidGateOpen,
     masjidPrayerDroneActive,
+    completedBays,
     stagePaused,
     failed,
   });
@@ -5302,6 +5717,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     madrasaGateOpen,
     masjidGateOpen,
     masjidPrayerDroneActive,
+    completedBays,
     stagePaused,
     failed,
   };
@@ -5466,7 +5882,9 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
 
     let lastTime = performance.now();
     let elapsed = 0;
+    let visualElapsed = 0;
     let firstFrame = true;
+    const trafficInitialized = new Set<string>();
     let prevCamMode = propsRef.current.cameraMode;
     let smoothZoom = propsRef.current.cameraZoom ?? 1;
     let smoothHeading = jeepPoseRef.current.headingRad;
@@ -5498,9 +5916,13 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         madrasaGateOpen: curMadrasaGateOpen = false,
         masjidGateOpen: curMasjidGateOpen = false,
         masjidPrayerDroneActive: curMasjidDrone = false,
+        completedBays: curCompletedBays = [],
         stagePaused: curPaused,
         failed: curFailed,
       } = propsRef.current;
+
+      const bayCel = bayCelebrationRef?.current ?? null;
+      const bayCelActive = Boolean(bayCel && bayCel.active);
 
       // Sync interactive Jeep Rigging parts live (Flag, PA Horns, Side Sticker Banner, Amplifier!)
       jeep.flagRigGroup.visible = curPlaced.flag;
@@ -5510,6 +5932,9 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
 
       const dt = curPaused ? 0 : rawDt;
       elapsed += dt;
+      if (!curPaused || curMasjidDrone || bayCelActive) {
+        visualElapsed += rawDt;
+      }
 
       const signedSpeed = speedRef.current;
       const absSpeed = Math.abs(signedSpeed);
@@ -5596,24 +6021,53 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         }
       }
 
-      // ---- C. DETAILED 3D KERALA TRAFFIC VEHICLES (SINGLE-SOURCE POSE, SMOOTH ROUNDABOUT ORBIT & ZERO POP-IN!) ----
+      // ---- C. DETAILED 3D KERALA TRAFFIC VEHICLES (SMOOTH DAMPED POSE & HEADING, ZERO JERKY SNAPPING!) ----
       for (const tv of trafficVehiclesRef.current) {
         const bundle = trafficMeshMap.get(tv.id);
         if (!bundle) continue;
+        let goalX: number;
+        let goalY: number;
+        let goalZ: number;
+        let goalHeading: number;
+        let goalPitch: number;
         if (
           typeof tv.worldX === 'number' &&
           typeof tv.worldZ === 'number' &&
           typeof tv.worldHeadingRad === 'number'
         ) {
-          bundle.group.position.set(tv.worldX, tv.worldY ?? 0, tv.worldZ);
-          bundle.group.rotation.y = tv.worldHeadingRad;
-          bundle.group.rotation.x = tv.worldPitchRad ?? 0;
+          goalX = tv.worldX;
+          goalY = tv.worldY ?? 0;
+          goalZ = tv.worldZ;
+          goalHeading = tv.worldHeadingRad;
+          goalPitch = tv.worldPitchRad ?? 0;
         } else {
           const ts = sampleEdgeAtDistance(tv.edgeId, tv.distM);
-          bundle.group.position.set(ts.x + ts.rx * tv.laneOffsetM, ts.y, ts.z + ts.rz * tv.laneOffsetM);
-          bundle.group.rotation.y = tv.dir === 1 ? ts.headingRad : ts.headingRad + Math.PI;
-          bundle.group.rotation.x = ts.slopeRad * tv.dir;
+          goalX = ts.x + ts.rx * tv.laneOffsetM;
+          goalY = ts.y;
+          goalZ = ts.z + ts.rz * tv.laneOffsetM;
+          goalHeading = tv.dir === 1 ? ts.headingRad : ts.headingRad + Math.PI;
+          goalPitch = ts.slopeRad * tv.dir;
         }
+
+        const isInit = trafficInitialized.has(tv.id);
+        const jumpDist = isInit
+          ? Math.hypot(goalX - bundle.group.position.x, goalZ - bundle.group.position.z)
+          : 999;
+
+        if (!isInit || jumpDist > 16) {
+          bundle.group.position.set(goalX, goalY, goalZ);
+          bundle.group.rotation.y = goalHeading;
+          bundle.group.rotation.x = goalPitch;
+          trafficInitialized.add(tv.id);
+        } else {
+          // Natural spring-damped motion removes any abrupt turn or lane-yield twitching
+          bundle.group.position.x = THREE.MathUtils.damp(bundle.group.position.x, goalX, 8.2, rawDt);
+          bundle.group.position.y = THREE.MathUtils.damp(bundle.group.position.y, goalY, 8.2, rawDt);
+          bundle.group.position.z = THREE.MathUtils.damp(bundle.group.position.z, goalZ, 8.2, rawDt);
+          bundle.group.rotation.y = dampAngle(bundle.group.rotation.y, goalHeading, 5.4, rawDt);
+          bundle.group.rotation.x = THREE.MathUtils.damp(bundle.group.rotation.x, goalPitch, 6.2, rawDt);
+        }
+
         const travelM = tv.wheelTravelM ?? tv.distM * tv.dir;
         const spinRad = -travelM / Math.max(0.2, bundle.wheelRadius);
         for (const w of bundle.wheels) w.rotation.x = spinRad;
@@ -5626,8 +6080,8 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
       world.madrasaGateRight.rotation.y = -smoothMadrasaGateRad;
       world.madrasaParkBeacon.visible = curMadrasaGateOpen && curPhase === 'driving' && !curMasjidDrone;
       if (world.madrasaParkBeacon.visible) {
-        world.madrasaParkBeacon.position.y = 3.25 + Math.sin(elapsed * 4.2) * 0.42;
-        world.madrasaParkBeacon.rotation.y = elapsed * 1.4;
+        world.madrasaParkBeacon.position.y = 3.25 + Math.sin(visualElapsed * 4.2) * 0.42;
+        world.madrasaParkBeacon.rotation.y = visualElapsed * 1.4;
       }
 
       const targetMasjidGateRad = curMasjidGateOpen ? Math.PI * 0.56 : 0;
@@ -5636,8 +6090,51 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
       world.masjidGateRight.rotation.y = -smoothMasjidGateRad;
       world.masjidParkBeacon.visible = curMasjidGateOpen && curPhase === 'driving' && !curMasjidDrone;
       if (world.masjidParkBeacon.visible) {
-        world.masjidParkBeacon.position.y = 3.3 + Math.sin(elapsed * 4.4) * 0.45;
-        world.masjidParkBeacon.rotation.y = -elapsed * 1.5;
+        world.masjidParkBeacon.position.y = 3.3 + Math.sin(visualElapsed * 4.4) * 0.45;
+        world.masjidParkBeacon.rotation.y = -visualElapsed * 1.5;
+      }
+
+      // ---- C3. PARKING BAY 3D ENTRY BEACONS & 6 ALTERNATING SKSSF/SAMASTHA COMPLETION FLAGS ----
+      for (const bv of world.bayVisuals) {
+        const isDone = curCompletedBays.includes(bv.bayId);
+        const showBeacon = !isDone && curPhase === 'driving' && !curMasjidDrone;
+        bv.beaconArrow.visible = showBeacon;
+        bv.beaconRing.visible = showBeacon;
+        bv.doneRing.visible = isDone;
+
+        if (showBeacon) {
+          bv.beaconArrow.position.y = 2.42 + Math.sin(visualElapsed * 4.3 + bv.bayId.length) * 0.34;
+          bv.beaconArrow.rotation.y = visualElapsed * 1.65;
+          const ringPulse = 0.94 + Math.sin(visualElapsed * 4.3) * 0.12;
+          bv.beaconRing.scale.setScalar(ringPulse);
+        }
+
+        if (isDone) {
+          bv.flagsGroup.visible = true;
+          bv.flagScale = THREE.MathUtils.damp(bv.flagScale, 1, 5.2, rawDt);
+          const sY = Math.max(0.05, bv.flagScale);
+          bv.flagsGroup.scale.set(1, sY, 1);
+
+          // Lush lively breeze flutter on all 6 alternating flags!
+          for (const fc of bv.flagCloths) {
+            const posAttr = fc.geo.attributes.position as THREE.BufferAttribute;
+            for (let i = 0; i < posAttr.count; i++) {
+              const rx = fc.rest[i * 3];
+              const ry = fc.rest[i * 3 + 1];
+              const rz = fc.rest[i * 3 + 2];
+              const u = Math.max(0, rx / 1.28);
+              const waveZ =
+                Math.sin(visualElapsed * 6.4 - u * 5.2 + fc.phase) * 0.14 * u +
+                Math.cos(visualElapsed * 10.2 - u * 8.4 + fc.phase) * 0.035 * u;
+              const waveY = Math.sin(visualElapsed * 4.2 - u * 3.6 + fc.phase) * 0.03 * u;
+              posAttr.setXYZ(i, rx, ry + waveY, rz + waveZ);
+            }
+            posAttr.needsUpdate = true;
+          }
+        } else {
+          bv.flagsGroup.visible = false;
+          bv.flagScale = 0;
+        }
       }
 
       // ---- D. HEADLIGHTS, BRAKE LIGHTS & BRIGHT BLINKING TURN SIGNALS ----
@@ -5735,23 +6232,72 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
       let useTopUpVec = false;
 
       if (curMasjidDrone) {
-        // CINEMATIC 360° AERIAL DRONE ORBIT SHOT OVER THE MASJID DURING PRAYER (ANICONIC, ZERO HUMANS!)
-        const p = THREE.MathUtils.clamp(masjidPrayerDroneProgressRef?.current ?? 0, 0, 1);
-        // Smooth ease-in-out full 360° circle around Masjid Dome & Minaret!
-        const easeP = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+        // CINEMATIC CONTINUOUS 360° AERIAL DRONE ORBIT OVER THE MASJID (SUPPORTS AZAN LISTEN + JAMA'AT PRAYER!)
+        const pRaw = Math.max(0, masjidPrayerDroneProgressRef?.current ?? 0);
         const startAng = Math.atan2(jeepZ - MASJID_LANDMARK.z, jeepX - MASJID_LANDMARK.x);
-        const orbitAng = startAng + easeP * TAU;
-        const altitudeArc = Math.sin(p * Math.PI); // smoothly rises to peak aerial height and descends back!
-        const droneRadius = 21.5 + altitudeArc * 5.0;
-        const droneHeight = 11.5 + altitudeArc * 9.5;
+        const orbitAng = startAng + pRaw * TAU;
+        const gentleBob = 0.5 - 0.5 * Math.cos(pRaw * TAU);
+        const droneRadius = 21.5 + gentleBob * 4.5;
+        const droneHeight = 13.0 + gentleBob * 7.5;
         _camGoalPos.set(
           MASJID_LANDMARK.x + Math.cos(orbitAng) * droneRadius,
           droneHeight,
           MASJID_LANDMARK.z + Math.sin(orbitAng) * droneRadius
         );
-        _camGoalLook.set(MASJID_LANDMARK.x, 5.2, MASJID_LANDMARK.z);
+        _camGoalLook.set(MASJID_LANDMARK.x, 5.4, MASJID_LANDMARK.z);
         targetFov = 50;
-        dampLambda = 4.6;
+        dampLambda = 4.2;
+      } else if (bayCelActive && bayCel) {
+        // POST-ANNOUNCEMENT 2-PHASE CINEMATIC:
+        // Phase 1 (0..0.55): 360° Celebratory Orbit showcasing the 6 fluttering SKSSF & Samastha flags!
+        // Phase 2 (0.55..1.0): Smooth Aerial Lift & Pan toward Next Parking Bay / Madrasa, then swoop back!
+        const p = THREE.MathUtils.clamp(bayCel.progress, 0, 1);
+        const wallAngleBase = bayCel.bayHeadingRad + (bayCel.baySide > 0 ? Math.PI * 0.5 : -Math.PI * 0.5);
+        if (p < 0.55) {
+          const u = p / 0.55;
+          const easeU = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
+          const orbitAng = wallAngleBase + Math.PI * 0.8 + easeU * TAU;
+          const rad = 11.2 + Math.sin(u * Math.PI) * 2.2;
+          const h = 4.6 + Math.sin(u * Math.PI) * 2.4;
+          _camGoalPos.set(
+            bayCel.bayX + Math.cos(orbitAng) * rad,
+            h,
+            bayCel.bayZ + Math.sin(orbitAng) * rad
+          );
+          _camGoalLook.set(bayCel.bayX, 2.55, bayCel.bayZ);
+          targetFov = 52;
+          dampLambda = 5.4;
+        } else {
+          const v = (p - 0.55) / 0.45; // 0 -> 1
+          // Smooth aerial arc up to sky looking toward next target, then swoop back behind Jeep
+          const lift = Math.sin(v * Math.PI); // 0 -> 1 -> 0
+          const focusNext = v < 0.68 ? Math.sin((v / 0.68) * Math.PI * 0.5) : 1 - (v - 0.68) / 0.32;
+          const easeFocus = THREE.MathUtils.clamp(focusNext, 0, 1);
+          const midX = THREE.MathUtils.lerp(bayCel.bayX, bayCel.nextX, easeFocus * 0.55);
+          const midZ = THREE.MathUtils.lerp(bayCel.bayZ, bayCel.nextZ, easeFocus * 0.55);
+          const dxN = bayCel.nextX - bayCel.bayX;
+          const dzN = bayCel.nextZ - bayCel.bayZ;
+          const distN = Math.max(1, Math.hypot(dxN, dzN));
+          const dirX = dxN / distN;
+          const dirZ = dzN / distN;
+          const chaseBackX = jeepX - fwdX * 7.2;
+          const chaseBackZ = jeepZ - fwdZ * 7.2;
+          const aerialX = midX - dirX * 26;
+          const aerialZ = midZ - dirZ * 26;
+          const camBlend = Math.pow(lift, 0.72);
+          _camGoalPos.set(
+            THREE.MathUtils.lerp(chaseBackX, aerialX, camBlend),
+            THREE.MathUtils.lerp(jeepY + 3.85, 38 + Math.min(20, distN * 0.14), camBlend),
+            THREE.MathUtils.lerp(chaseBackZ, aerialZ, camBlend)
+          );
+          _camGoalLook.set(
+            THREE.MathUtils.lerp(jeepX + fwdX * 8, bayCel.nextX, easeFocus),
+            THREE.MathUtils.lerp(jeepY + 1.4, 2.0, easeFocus),
+            THREE.MathUtils.lerp(jeepZ + fwdZ * 8, bayCel.nextZ, easeFocus)
+          );
+          targetFov = THREE.MathUtils.lerp(56, 54, camBlend);
+          dampLambda = 4.6;
+        }
       } else if (curPhase === 'rigging') {
         // Open-Road Side 3/4 Showcase Angle (+rightX = opposite the parking bay compound wall!)
         // Guarantees 100% unobstructed view of the ENTIRE Jeep so Flag, PA Horns, Sticker & Amp are clearly visible!

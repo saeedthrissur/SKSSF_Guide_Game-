@@ -12,14 +12,17 @@ import {
   HelpCircle,
   Info,
   KeyRound,
+  Layers,
   Moon,
   RefreshCw,
+  RotateCcw,
   Search,
   Smartphone,
   Sun,
   Trash2,
   Type,
   Upload,
+  User,
   Vibrate,
   Volume2,
   VolumeX,
@@ -52,6 +55,12 @@ import {
 import { resetAllCoachMarks } from '../utils/onboardingHints';
 import { copyTextToClipboard } from '../utils/shareLink';
 import { sound, SOUND_PACKS, type SoundStateSnapshot } from '../utils/sound';
+import {
+  getGraphicsMode,
+  setGraphicsMode,
+  subscribeGraphicsMode,
+  type AppGraphicsMode,
+} from '../utils/graphicsModePrefs';
 
 export type SettingsHubSection =
   | 'all'
@@ -71,8 +80,10 @@ export interface SettingsHubModalProps {
   completedLessonsCount: number;
   dailyState: DailyAndProfileState;
   onUpdateUnitProfile: (patch: Partial<UnitProfile>) => void;
+  onOpenProfileSettings?: () => void;
   onOpenLegalInfo: () => void;
   onRestoredBackup?: () => void;
+  onResetGameProgressOnly?: () => void;
   onDeleteAllProfileData?: () => void;
   onToast: (msg: string) => void;
 }
@@ -149,8 +160,10 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
   onClose,
   dailyState,
   onUpdateUnitProfile,
+  onOpenProfileSettings,
   onOpenLegalInfo,
   onRestoredBackup,
+  onResetGameProgressOnly,
   onDeleteAllProfileData,
   onToast,
 }) => {
@@ -164,8 +177,9 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
   );
   const [searchQuery, setSearchQuery] = useState('');
 
-  // Display prefs (Language, Font Size, Dark Mode)
+  // Display prefs (Language, Font Size, Dark Mode, 3D/2D Mode)
   const [prefs, setPrefs] = useState<DisplayPrefsSnapshot>(() => displayPrefs.getSnapshot());
+  const [graphicsMode, setGraphicsModeState] = useState<AppGraphicsMode>(() => getGraphicsMode());
   const [soundSnap, setSoundSnap] = useState<SoundStateSnapshot>(() => sound.getSnapshot());
   const [hapticsOn, setHapticsOn] = useState<boolean>(() => loadHapticsEnabled());
 
@@ -181,20 +195,23 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
   );
   const iosSafariNeedsPwa = useMemo(() => isIosSafariWithoutPwa(), []);
 
-  // Backup state
+  // Backup & Reset state
   const [backupPwd, setBackupPwd] = useState(() => generateCryptoBackupPassword(10));
   const [copiedPwd, setCopiedPwd] = useState(false);
   const [restorePwd, setRestorePwd] = useState('');
   const [backupBusy, setBackupBusy] = useState(false);
   const [backupNotice, setBackupNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  const [confirmResetGame, setConfirmResetGame] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   useEffect(() => {
     const unsubDisp = displayPrefs.subscribe(setPrefs);
     const unsubSound = sound.subscribe(setSoundSnap);
+    const unsubGfx = subscribeGraphicsMode(setGraphicsModeState);
     return () => {
       unsubDisp();
       unsubSound();
+      unsubGfx();
     };
   }, []);
 
@@ -203,6 +220,7 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
     setActiveSection(normalizeInitialSection(initialSection));
     setSearchQuery('');
     setBackupNotice(null);
+    setConfirmResetGame(false);
     setConfirmDelete(false);
     setNotifPerm(getNotificationPermissionState());
   }, [isOpen, initialSection]);
@@ -273,8 +291,8 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
     },
     {
       id: 'backup',
-      title: '.skbkp ബാക്കപ്പ് & അക്കൗണ്ട്',
-      subtitle: '10-അക്ക എൻക്രിപ്റ്റഡ് ബാക്കപ്പ്, റീസ്റ്റോർ, ഡിലീറ്റ്',
+      title: 'ബാക്കപ്പ്, റീസെറ്റ് & ബ്രൗസർ ഡാറ്റ',
+      subtitle: '.skbkp ബാക്കപ്പ്, ഗെയിം റീസെറ്റ്, ഡാറ്റ ക്ലിയർ',
       Icon: KeyRound,
     },
   ];
@@ -286,6 +304,10 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
     'dark',
     'mode',
     'theme',
+    '3d',
+    '2d',
+    'graphics',
+    'classic',
     'malayalam',
     'english',
     'arabic',
@@ -294,6 +316,7 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
     'സൈസ്',
     'ഡാർക്ക്',
     'മോഡ്',
+    'ഗ്രാഫിക്സ്',
   ]);
   const showAudioSec = showSection('audio', [
     'sound',
@@ -341,11 +364,18 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
     'restore',
     'password',
     'delete',
+    'reset',
+    'clear',
+    'browser',
+    'data',
     'account',
     'ബാക്കപ്പ്',
     'പാസ്വേർഡ്',
     'ഡിലീറ്റ്',
     'റീസ്റ്റോർ',
+    'റീസെറ്റ്',
+    'ബ്രൗസർ',
+    'ഡാറ്റ',
   ]);
 
   const anyVisible =
@@ -435,43 +465,199 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
         <div className="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-5 space-y-4">
           {/* Quick Hierarchical Sub-Menu Index (when viewing 'all' and not searching) */}
           {activeSection === 'all' && !isSearching && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {SECTION_CARDS.map(({ id, title, subtitle, Icon }) => (
+            <div className="space-y-3">
+              {/* Direct Link to Profile Settings */}
+              {onOpenProfileSettings && (
                 <button
-                  key={id}
                   type="button"
                   onClick={() => {
                     sound.playClick();
-                    setActiveSection(id);
+                    onOpenProfileSettings();
                   }}
-                  className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-emerald-400 p-3 text-left flex items-center gap-3 cursor-pointer transition-colors"
+                  className="w-full rounded-2xl border-2 border-emerald-300 dark:border-emerald-700 bg-gradient-to-r from-emerald-50 via-white to-amber-50/70 dark:from-emerald-950/60 dark:via-slate-900 dark:to-slate-900 hover:border-emerald-500 p-3.5 text-left flex items-center gap-3 cursor-pointer transition-colors shadow-2xs"
                 >
-                  <span className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
-                    <Icon className="w-5 h-5" />
+                  <span className="w-11 h-11 rounded-xl bg-emerald-700 text-amber-300 flex items-center justify-center shrink-0 shadow-xs">
+                    <User className="w-5 h-5" />
                   </span>
                   <div className="min-w-0 flex-1">
-                    <p className="text-xs sm:text-sm font-black text-slate-900 dark:text-slate-100 truncate">
-                      {title}
+                    <p className="text-xs sm:text-sm font-black text-emerald-950 dark:text-emerald-100 truncate">
+                      പ്രൊഫൈൽ സെറ്റിംഗ്സ് · {displayName}
                     </p>
-                    <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 truncate">
-                      {subtitle}
+                    <p className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 leading-snug">
+                      പേര്, യൂണിറ്റ്, ജില്ല, പ്രൈവസി &amp; പ്രൊഫൈൽ വിവരങ്ങൾ മാറ്റാൻ ഇവിടെ അമർത്തൂ
                     </p>
                   </div>
-                  <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+                  <ChevronRight className="w-5 h-5 text-emerald-700 dark:text-emerald-300 shrink-0" />
                 </button>
-              ))}
+              )}
+
+              {/* Quick 3D vs 2D Graphics Mode Selector */}
+              <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Layers className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
+                    <p className="text-xs sm:text-sm font-black text-slate-900 dark:text-slate-100">
+                      ഗെയിം ഗ്രാഫിക്സ് മോഡ് (3D / 2D)
+                    </p>
+                  </div>
+                  <span className="text-[11px] font-black text-emerald-700 dark:text-emerald-300 shrink-0">
+                    {graphicsMode === '3d' ? '3D മോഡ്' : '2D ക്ലാസിക്'}
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sound.playClick();
+                      setGraphicsMode('3d');
+                      onToast('3D ഗ്രാഫിക്സ് മോഡ് തിരഞ്ഞെടുത്തു.');
+                    }}
+                    className={`min-h-[44px] px-3 py-2 rounded-xl border text-left transition-colors cursor-pointer ${
+                      graphicsMode === '3d'
+                        ? 'bg-emerald-700 text-white border-emerald-700 shadow-xs'
+                        : 'bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-emerald-400'
+                    }`}
+                  >
+                    <span className="block text-xs font-black">🚗 3D മോഡ്</span>
+                    <span className={`block text-[10px] font-semibold mt-0.5 ${graphicsMode === '3d' ? 'text-emerald-100' : 'text-slate-500 dark:text-slate-400'}`}>
+                      3D ജീപ്പ് &amp; മഹല്ല് കാഴ്ച
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sound.playClick();
+                      setGraphicsMode('2d');
+                      onToast('2D ക്ലാസിക് മോഡ് തിരഞ്ഞെടുത്തു — സാധാരണ ഫോണുകളിൽ സ്മൂത്ത്!');
+                    }}
+                    className={`min-h-[44px] px-3 py-2 rounded-xl border text-left transition-colors cursor-pointer ${
+                      graphicsMode === '2d'
+                        ? 'bg-amber-400 text-slate-950 border-amber-500 shadow-xs'
+                        : 'bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-amber-400'
+                    }`}
+                  >
+                    <span className="block text-xs font-black">🚐 2D ക്ലാസിക്</span>
+                    <span className={`block text-[10px] font-semibold mt-0.5 ${graphicsMode === '2d' ? 'text-amber-950' : 'text-slate-500 dark:text-slate-400'}`}>
+                      എളുപ്പവും വേഗതയും (ലൈറ്റ്)
+                    </span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {SECTION_CARDS.map(({ id, title, subtitle, Icon }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => {
+                      sound.playClick();
+                      setActiveSection(id);
+                    }}
+                    className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-emerald-400 p-3 text-left flex items-center gap-3 cursor-pointer transition-colors"
+                  >
+                    <span className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
+                      <Icon className="w-5 h-5" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs sm:text-sm font-black text-slate-900 dark:text-slate-100 truncate">
+                        {title}
+                      </p>
+                      <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 truncate">
+                        {subtitle}
+                      </p>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+                  </button>
+                ))}
+              </div>
+
+              {/* Direct Quick Access: Reset Game Progress (Keep Profile) & Clear All Browser Data */}
+              {(onResetGameProgressOnly || onDeleteAllProfileData) && (
+                <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-3.5 space-y-2.5">
+                  <p className="text-xs font-black text-slate-800 dark:text-slate-200">
+                    ഗെയിം റീസെറ്റ് &amp; ബ്രൗസർ ഡാറ്റ നിയന്ത്രണം
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {onResetGameProgressOnly && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          sound.playClick();
+                          setActiveSection('backup');
+                          setConfirmResetGame(true);
+                        }}
+                        className="min-h-[42px] px-3 py-2 rounded-xl bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 border border-amber-300 dark:border-amber-800 text-amber-950 dark:text-amber-200 text-xs font-black inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <RotateCcw className="w-4 h-4 shrink-0" />
+                        <span>ഗെയിം മാത്രം റീസെറ്റ് (പ്രൊഫൈൽ നിലനിൽക്കും)</span>
+                      </button>
+                    )}
+                    {onDeleteAllProfileData && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          sound.playClick();
+                          setActiveSection('backup');
+                          setConfirmDelete(true);
+                        }}
+                        className="min-h-[42px] px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 border border-rose-300 dark:border-rose-800 text-rose-800 dark:text-rose-200 text-xs font-black inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <Trash2 className="w-4 h-4 shrink-0" />
+                        <span>ബ്രൗസർ ഡാറ്റ മുഴുവൻ മായ്ക്കൂ</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
           )}
-
-          {/* Profile Info & Granular Privacy live strictly inside Profile -> Profile Settings */}
 
           {/* ==================== 2. LANGUAGE, FONT SIZE & DARK MODE ==================== */}
           {showDisplaySec && (activeSection === 'display' || isSearching) && (
             <section className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 space-y-3.5">
               <h3 className="text-sm font-black text-slate-900 dark:text-slate-100 flex items-center gap-2">
                 <Globe className="w-4 h-4 text-emerald-700 shrink-0" />
-                <span>ഭാഷ, ഫോണ്ട് സൈസ് &amp; ഡാർക്ക് മോഡ്</span>
+                <span>ഭാഷ, ഫോണ്ട് സൈസ്, ഗ്രാഫിക്സ് &amp; ഡാർക്ക് മോഡ്</span>
               </h3>
+
+              {/* 3D vs 2D Graphics Mode Toggle */}
+              <div className="space-y-1.5">
+                <p className="text-xs font-black text-slate-700 dark:text-slate-300">
+                  ഗെയിം മോഡ് (3D / 2D ക്ലാസിക്)
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sound.playClick();
+                      setGraphicsMode('3d');
+                      onToast('3D മോഡ് സജീവമാക്കി.');
+                    }}
+                    className={`min-h-[42px] px-3 rounded-xl border text-xs font-black cursor-pointer transition-colors ${
+                      graphicsMode === '3d'
+                        ? 'bg-emerald-700 text-white border-emerald-700'
+                        : 'bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200 border-slate-200 dark:border-slate-700'
+                    }`}
+                  >
+                    🚗 3D മോഡ്
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sound.playClick();
+                      setGraphicsMode('2d');
+                      onToast('2D ക്ലാസിക് മോഡ് സജീവമാക്കി (ലൈറ്റ്‌വെയ്റ്റ്).');
+                    }}
+                    className={`min-h-[42px] px-3 rounded-xl border text-xs font-black cursor-pointer transition-colors ${
+                      graphicsMode === '2d'
+                        ? 'bg-amber-400 text-slate-950 border-amber-500'
+                        : 'bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200 border-slate-200 dark:border-slate-700'
+                    }`}
+                  >
+                    🚐 2D ക്ലാസിക് (ലൈറ്റ്)
+                  </button>
+                </div>
+              </div>
 
               {/* Language Selector */}
               <div className="space-y-1.5">
@@ -973,13 +1159,71 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
                 </p>
               )}
 
-              {/* Permanent Delete Profile */}
+              {/* Reset Game Progress Only (Keep Profile Intact) */}
+              {onResetGameProgressOnly && (
+                <div className="rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50/80 dark:bg-amber-950/30 p-3.5 space-y-2.5">
+                  <div className="space-y-0.5">
+                    <p className="text-xs font-black text-amber-950 dark:text-amber-200 flex items-center gap-1.5">
+                      <RotateCcw className="w-4 h-4 shrink-0" />
+                      <span>ഗെയിം പുരോഗതി മാത്രം റീസെറ്റ് ചെയ്യൂ (പ്രൊഫൈൽ നിലനിൽക്കും)</span>
+                    </p>
+                    <p className="text-[11px] font-semibold text-amber-900/90 dark:text-amber-300/90 leading-snug">
+                      നിങ്ങളുടെ പേരും പ്രൊഫൈലും ഡിലീറ്റ് ആകാതെ എല്ലാ പാഠങ്ങളും ഗെയിമുകളും ആദ്യം മുതൽ വീണ്ടും കളിക്കാം.
+                    </p>
+                  </div>
+                  {!confirmResetGame ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sound.playClick();
+                        setConfirmResetGame(true);
+                      }}
+                      className="min-h-[40px] px-4 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black cursor-pointer"
+                    >
+                      ഗെയിം മാത്രം റീസെറ്റ് ചെയ്യാം
+                    </button>
+                  ) : (
+                    <div className="space-y-2">
+                      <p className="text-[11px] font-bold text-amber-950 dark:text-amber-200">
+                        ഉറപ്പാണോ? നിങ്ങളുടെ പ്രൊഫൈൽ നിലനിൽക്കും, പക്ഷേ പാഠങ്ങളും XP-യും ആദ്യം മുതൽ തുടങ്ങും.
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            sound.playPop();
+                            onResetGameProgressOnly();
+                            onClose();
+                          }}
+                          className="min-h-[38px] px-3.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-black cursor-pointer"
+                        >
+                          അതെ, ഗെയിം റീസെറ്റ് ചെയ്യാം
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmResetGame(false)}
+                          className="min-h-[38px] px-3.5 rounded-xl bg-slate-200 text-slate-800 text-xs font-black cursor-pointer"
+                        >
+                          റദ്ദാക്കാം
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Clear All Browser Data & Delete Profile */}
               {onDeleteAllProfileData && (
                 <div className="rounded-xl border border-rose-200 dark:border-rose-900 bg-rose-50/70 dark:bg-rose-950/30 p-3.5 space-y-2.5">
-                  <p className="text-xs font-black text-rose-900 dark:text-rose-200 flex items-center gap-1.5">
-                    <Trash2 className="w-4 h-4 shrink-0" />
-                    <span>Delete Profile</span>
-                  </p>
+                  <div className="space-y-0.5">
+                    <p className="text-xs font-black text-rose-900 dark:text-rose-200 flex items-center gap-1.5">
+                      <Trash2 className="w-4 h-4 shrink-0" />
+                      <span>ബ്രൗസർ ഡാറ്റ മുഴുവൻ മായ്ക്കൂ (Clear Browser Data &amp; Profile)</span>
+                    </p>
+                    <p className="text-[11px] font-semibold text-rose-800/90 dark:text-rose-300/90 leading-snug">
+                      ബ്രൗസറിൽ സേവ് ചെയ്ത പ്രൊഫൈൽ, പുരോഗതി, സെറ്റിംഗ്സ്, വോയ്സ് കാഷ് എന്നിവ പൂർണ്ണമായും മായ്ച്ച് ആപ്പ് പുതിയതുപോലെ തുടങ്ങാം.
+                    </p>
+                  </div>
                   {!confirmDelete ? (
                     <button
                       type="button"
@@ -989,12 +1233,12 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
                       }}
                       className="min-h-[40px] px-4 rounded-xl bg-white dark:bg-slate-900 border border-rose-300 text-rose-700 text-xs font-black cursor-pointer"
                     >
-                      Delete Profile
+                      ബ്രൗസർ ഡാറ്റ മുഴുവൻ മായ്ക്കൂ
                     </button>
                   ) : (
                     <div className="space-y-2">
                       <p className="text-[11px] font-bold text-rose-800 dark:text-rose-200">
-                        ഉറപ്പാണോ? .skbkp ബാക്കപ്പ് ഇല്ലാതെ ഡാറ്റ തിരികെ ലഭിക്കില്ല.
+                        ഉറപ്പാണോ? .skbkp ബാക്കപ്പ് ഇല്ലാതെ പ്രൊഫൈലും ബ്രൗസർ ഡാറ്റയും തിരികെ ലഭിക്കില്ല.
                       </p>
                       <div className="flex flex-wrap gap-2">
                         <button
@@ -1006,7 +1250,7 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
                           }}
                           className="min-h-[38px] px-3.5 rounded-xl bg-rose-700 hover:bg-rose-800 text-white text-xs font-black cursor-pointer"
                         >
-                          അതെ, Delete
+                          അതെ, മുഴുവൻ മായ്ക്കൂ
                         </button>
                         <button
                           type="button"

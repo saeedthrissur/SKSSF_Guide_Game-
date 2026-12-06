@@ -487,7 +487,7 @@ export const SmartCooldownGateModal: React.FC<{
   isOpen: boolean;
   onClose: () => void;
 }> = ({ isOpen, onClose }) => {
-  const { state, skipCooldown } = useEcosystem();
+  const { state, skipCooldown, clearCooldownNow } = useEcosystem();
   const [now, setNow] = useState(() => Date.now());
   const [msg, setMsg] = useState<string | null>(null);
 
@@ -515,7 +515,10 @@ export const SmartCooldownGateModal: React.FC<{
           <span className="text-xs font-black text-emerald-800">സ്മാർട്ട് പഠന വിശ്രമം</span>
           <button
             type="button"
-            onClick={onClose}
+            onClick={() => {
+              clearCooldownNow();
+              onClose();
+            }}
             aria-label="അടയ്ക്കുക"
             className="w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center cursor-pointer"
           >
@@ -526,21 +529,34 @@ export const SmartCooldownGateModal: React.FC<{
         <Clock className="w-10 h-10 text-amber-500 mx-auto" />
         <div className="space-y-1">
           <h3 className="text-lg font-black text-slate-900">
-            തുടർച്ചയായി 5 പാഠങ്ങൾ പൂർത്തിയാക്കി!
+            മികച്ച പഠന പുരോഗതി!
           </h3>
           <p className="text-xs font-semibold text-slate-600 leading-relaxed">
-            പഠിച്ച കാര്യങ്ങൾ മനസ്സിൽ ഉറയ്ക്കാൻ ചെറിയൊരു വിശ്രമം എടുക്കാം — അല്ലെങ്കിൽ സ്വർണ്ണ/വജ്രം ഉപയോഗിച്ച് ഇപ്പോൾ തന്നെ തുടരാം!
+            ചെറിയൊരു വിശ്രമം എടുക്കാം — അല്ലെങ്കിൽ തടസ്സമില്ലാതെ ഇപ്പോൾ തന്നെ അടുത്ത പാഠത്തിലേക്ക് തുടരാം!
           </p>
         </div>
 
         <div className="rounded-2xl bg-emerald-50 border border-emerald-200 py-3">
-          <p className="text-[11px] font-bold text-emerald-800">ബാക്കി സമയം</p>
+          <p className="text-[11px] font-bold text-emerald-800">വിശ്രമ സമയം</p>
           <p className="text-2xl font-black font-mono text-emerald-950 tabular-nums">
             {String(mins).padStart(2, '0')}:{String(secs).padStart(2, '0')}
           </p>
         </div>
 
         {msg && <p className="text-xs font-extrabold text-rose-700">{msg}</p>}
+
+        <button
+          type="button"
+          onClick={() => {
+            sound.unlockAudio();
+            sound.playUnlock();
+            clearCooldownNow();
+            onClose();
+          }}
+          className="w-full min-h-[48px] px-4 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-black shadow-sm cursor-pointer"
+        >
+          ▶ ഇപ്പോൾ തന്നെ ഗെയിം തുടരാം
+        </button>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
           <button
@@ -555,7 +571,7 @@ export const SmartCooldownGateModal: React.FC<{
                 setMsg(res.message);
               }
             }}
-            className="min-h-[46px] px-3 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black inline-flex items-center justify-center gap-1.5 cursor-pointer"
+            className="min-h-[42px] px-3 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black inline-flex items-center justify-center gap-1.5 cursor-pointer"
           >
             <GoldCoinSvg className="w-4 h-4 shrink-0" />
             <span>
@@ -574,7 +590,7 @@ export const SmartCooldownGateModal: React.FC<{
                 setMsg(res.message);
               }
             }}
-            className="min-h-[46px] px-3 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-black inline-flex items-center justify-center gap-1.5 cursor-pointer"
+            className="min-h-[42px] px-3 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-black inline-flex items-center justify-center gap-1.5 cursor-pointer"
           >
             <DiamondGemSvg className="w-4 h-4 shrink-0" />
             <span>

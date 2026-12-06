@@ -48,6 +48,7 @@ import {
 } from 'lucide-react';
 import {
   AnnouncementJeep3DScene,
+  BayCelebrationCameraState,
   DriverSideMode,
   Jeep2DPose,
   Jeep3DCameraMode,
@@ -55,6 +56,13 @@ import {
   JeepTurnSignal,
   TrafficVehicleState,
 } from './AnnouncementJeep3DScene';
+import { Classic2DAnnouncementJeepGame } from './Classic2DAnnouncementJeepGame';
+import {
+  getGraphicsMode,
+  setGraphicsMode,
+  subscribeGraphicsMode,
+  type AppGraphicsMode,
+} from '../utils/graphicsModePrefs';
 import {
   ANNOUNCEMENT_BAYS,
   AnnouncementBaySpec,
@@ -804,8 +812,86 @@ function TurnIconBadge({ icon }: { icon: NavigationGuidance['turnIcon'] }) {
   if (icon === 'left') return <CornerUpLeft className="w-3 h-3 text-blue-300 shrink-0" />;
   if (icon === 'right') return <CornerUpRight className="w-3 h-3 text-blue-300 shrink-0" />;
   if (icon === 'roundabout') return <Compass className="w-3 h-3 text-amber-300 shrink-0" />;
+  if (icon === 'uturn') return <RefreshCw className="w-3 h-3 text-amber-300 shrink-0" />;
   if (icon === 'done') return <Check className="w-3 h-3 text-emerald-300 shrink-0" />;
   return <ArrowUp className="w-3 h-3 text-blue-300 shrink-0" />;
+}
+
+/** Crisp recognizable Masjid Dome + Twin Minarets + Crescent SVG badge for Minimap & Full Map */
+function MasjidMapIconSvg({
+  cx,
+  cy,
+  r,
+}: {
+  cx: number;
+  cy: number;
+  r: number;
+}) {
+  const s = r / 10;
+  return (
+    <g transform={`translate(${cx.toFixed(1)}, ${cy.toFixed(1)}) scale(${s.toFixed(3)})`}>
+      <circle cx="0" cy="0" r="10.8" fill="#047857" stroke="#FFFFFF" strokeWidth="1.9" />
+      {/* Left & Right Minarets */}
+      <rect x="-7.2" y="-3.2" width="2.2" height="8.4" rx="0.6" fill="#FFFFFF" />
+      <polygon points="-7.4,-3.2 -6.1,-6.0 -4.8,-3.2" fill="#FDE047" />
+      <rect x="5.0" y="-3.2" width="2.2" height="8.4" rx="0.6" fill="#FFFFFF" />
+      <polygon points="4.8,-3.2 6.1,-6.0 7.4,-3.2" fill="#FDE047" />
+      {/* Central Qubba (Dome) & Base */}
+      <path d="M-4.8,1.0 C-4.8,-3.6 -2.4,-5.4 0,-7.0 C2.4,-5.4 4.8,-3.6 4.8,1.0 Z" fill="#FFFFFF" />
+      <rect x="-5.4" y="0.8" width="10.8" height="4.6" rx="0.8" fill="#FFFFFF" />
+      {/* Central Arch Portal */}
+      <path d="M-1.8,5.4 L-1.8,3.0 C-1.8,1.8 1.8,1.8 1.8,3.0 L1.8,5.4 Z" fill="#065F46" />
+      {/* Golden Crescent Finial */}
+      <circle cx="0" cy="-8.2" r="1.3" fill="#FDE047" />
+    </g>
+  );
+}
+
+/** Directional forward chevron arrowheads along a screen-space GPS polyline */
+function NavRouteChevrons({
+  points,
+  spacingPx,
+  sizePx,
+}: {
+  points: Array<{ mx: number; my: number }>;
+  spacingPx: number;
+  sizePx: number;
+}) {
+  if (points.length < 2) return null;
+  const chevrons: Array<{ x: number; y: number; deg: number }> = [];
+  let accum = spacingPx * 0.55;
+  for (let i = 0; i < points.length - 1; i++) {
+    const a = points[i];
+    const b = points[i + 1];
+    const segLen = Math.hypot(b.mx - a.mx, b.my - a.my);
+    if (segLen < 0.5) continue;
+    const deg = (Math.atan2(b.my - a.my, b.mx - a.mx) * 180) / Math.PI;
+    let dist = accum;
+    while (dist < segLen) {
+      const f = dist / segLen;
+      chevrons.push({
+        x: a.mx + (b.mx - a.mx) * f,
+        y: a.my + (b.my - a.my) * f,
+        deg,
+      });
+      dist += spacingPx;
+    }
+    accum = dist - segLen;
+  }
+  return (
+    <>
+      {chevrons.map((c, idx) => (
+        <polygon
+          key={`nav_chv_${idx}`}
+          points={`${sizePx},0 ${-sizePx * 0.72},${-sizePx * 0.65} ${-sizePx * 0.28},0 ${-sizePx * 0.72},${sizePx * 0.65}`}
+          fill="#FFFFFF"
+          stroke="#1D4ED8"
+          strokeWidth="0.6"
+          transform={`translate(${c.x.toFixed(1)}, ${c.y.toFixed(1)}) rotate(${c.deg.toFixed(1)})`}
+        />
+      ))}
+    </>
+  );
 }
 
 /* ============================================================================
@@ -849,13 +935,13 @@ const CompactNavigationMinimap: React.FC<{
 }) => {
   const edgePolylines = useMemo(() => getMapEdgePolylines(), []);
 
-  // Heading-up local coordinate transform centered on Jeep (compact & crisp)
+  // Exact Heading-Up local coordinate transform centered on Jeep (UP = straight ahead, RIGHT = jeep right!)
   const vb = 136;
   const cx = vb * 0.5;
-  const cy = vb * 0.62;
+  const cy = vb * 0.64;
   const scale = 0.58;
-  const cosH = Math.cos(-jeepPose.headingRad);
-  const sinH = Math.sin(-jeepPose.headingRad);
+  const cosH = Math.cos(jeepPose.headingRad);
+  const sinH = Math.sin(jeepPose.headingRad);
 
   const toLocal = (wx: number, wz: number) => {
     const dx = wx - jeepPose.x;
@@ -867,6 +953,11 @@ const CompactNavigationMinimap: React.FC<{
       my: cy + lz * scale,
     };
   };
+
+  const navLocalPts =
+    navigationOn && navGuidance.pathPoints.length > 1
+      ? navGuidance.pathPoints.map((pt) => toLocal(pt.x, pt.z))
+      : [];
 
   return (
     <div
@@ -995,86 +1086,31 @@ const CompactNavigationMinimap: React.FC<{
             );
           })}
 
-          {/* Vivid BLUE Dynamic GPS Rerouting Line toward Unannounced Areas */}
-          {navigationOn && navGuidance.pathPoints.length > 1 && (
+          {/* Vivid BLUE Dynamic GPS Rerouting Line + Forward Chevrons */}
+          {navLocalPts.length > 1 && (
             <>
               <polyline
-                points={navGuidance.pathPoints
-                  .map((pt) => {
-                    const lp = toLocal(pt.x, pt.z);
-                    return `${lp.mx.toFixed(1)},${lp.my.toFixed(1)}`;
-                  })
-                  .join(' ')}
+                points={navLocalPts.map((lp) => `${lp.mx.toFixed(1)},${lp.my.toFixed(1)}`).join(' ')}
                 fill="none"
                 stroke="#2563EB"
-                strokeWidth="7.2"
+                strokeWidth="7.4"
                 strokeLinecap="round"
                 strokeLinejoin="round"
-                opacity="0.72"
+                opacity="0.78"
               />
               <polyline
-                points={navGuidance.pathPoints
-                  .map((pt) => {
-                    const lp = toLocal(pt.x, pt.z);
-                    return `${lp.mx.toFixed(1)},${lp.my.toFixed(1)}`;
-                  })
-                  .join(' ')}
+                points={navLocalPts.map((lp) => `${lp.mx.toFixed(1)},${lp.my.toFixed(1)}`).join(' ')}
                 fill="none"
                 stroke="#60A5FA"
-                strokeWidth="3.6"
+                strokeWidth="3.8"
                 strokeLinecap="round"
                 strokeLinejoin="round"
               />
-              <polyline
-                points={navGuidance.pathPoints
-                  .map((pt) => {
-                    const lp = toLocal(pt.x, pt.z);
-                    return `${lp.mx.toFixed(1)},${lp.my.toFixed(1)}`;
-                  })
-                  .join(' ')}
-                fill="none"
-                stroke="#FFFFFF"
-                strokeWidth="1.6"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeDasharray="4 4"
-              />
+              <NavRouteChevrons points={navLocalPts} spacingPx={14} sizePx={3.4} />
             </>
           )}
 
-          {/* 4 Announcement Parking Bays on Minimap */}
-          {ANNOUNCEMENT_BAYS.map((bay) => {
-            const s = sampleEdgeAtT(bay.edgeId, bay.centerT);
-            const lp = toLocal(s.x + s.rx * bay.side * 9, s.z + s.rz * bay.side * 9);
-            if (lp.mx < -12 || lp.mx > vb + 12 || lp.my < -12 || lp.my > vb + 12) return null;
-            const done = completedBays.includes(bay.id);
-            return (
-              <g key={`mm_bay_${bay.id}`}>
-                <rect
-                  x={lp.mx - 5}
-                  y={lp.my - 5}
-                  width="10"
-                  height="10"
-                  rx="2.5"
-                  fill={done ? '#10B981' : '#1D4ED8'}
-                  stroke="#FFFFFF"
-                  strokeWidth="1.1"
-                />
-                <text
-                  x={lp.mx}
-                  y={lp.my + 2.6}
-                  textAnchor="middle"
-                  fill="#FFFFFF"
-                  fontSize="7"
-                  fontWeight="900"
-                >
-                  P
-                </text>
-              </g>
-            );
-          })}
-
-          {/* All 6 Landmarks (School, Madrasa, Hospital, Masjid, Supermarket, Auditorium) on Minimap */}
+          {/* All 6 Landmarks (rendered BEFORE Parking Bays so P/✓ markers are always crisp on top!) */}
           {MAHALLU_LANDMARKS.map((lm) => {
             const lp = toLocal(lm.x, lm.z);
             if (lp.mx < -16 || lp.mx > vb + 16 || lp.my < -16 || lp.my > vb + 16) return null;
@@ -1093,19 +1129,23 @@ const CompactNavigationMinimap: React.FC<{
                     opacity="0.92"
                   />
                 )}
-                <circle
-                  cx={lp.mx}
-                  cy={lp.my}
-                  r="4.5"
-                  fill={lm.color}
-                  stroke="#FFFFFF"
-                  strokeWidth="1.2"
-                />
+                {lm.id === 'masjid' ? (
+                  <MasjidMapIconSvg cx={lp.mx} cy={lp.my} r={6.4} />
+                ) : (
+                  <circle
+                    cx={lp.mx}
+                    cy={lp.my}
+                    r="4.5"
+                    fill={lm.color}
+                    stroke="#FFFFFF"
+                    strokeWidth="1.2"
+                  />
+                )}
                 <text
                   x={lp.mx}
-                  y={lp.my - 6.5}
+                  y={lp.my - (lm.id === 'masjid' ? 8.2 : 6.5)}
                   textAnchor="middle"
-                  fill="#FFFFFF"
+                  fill={isAzanMasjid ? '#FDE047' : '#FFFFFF'}
                   fontSize="6.5"
                   fontWeight="900"
                   stroke="#0F172A"
@@ -1113,6 +1153,49 @@ const CompactNavigationMinimap: React.FC<{
                   paintOrder="stroke"
                 >
                   {lm.shortMl}
+                </text>
+              </g>
+            );
+          })}
+
+          {/* 4 Announcement Parking Bays on Minimap (Blue P1-P4 pending, Emerald ✓ completed!) */}
+          {ANNOUNCEMENT_BAYS.map((bay, bIdx) => {
+            const s = sampleEdgeAtT(bay.edgeId, bay.centerT);
+            const lp = toLocal(s.x + s.rx * bay.side * 10.5, s.z + s.rz * bay.side * 10.5);
+            if (lp.mx < -12 || lp.mx > vb + 12 || lp.my < -12 || lp.my > vb + 12) return null;
+            const done = completedBays.includes(bay.id);
+            return (
+              <g key={`mm_bay_${bay.id}`}>
+                {!done && (
+                  <circle
+                    cx={lp.mx}
+                    cy={lp.my}
+                    r="8.4"
+                    fill="none"
+                    stroke="#38BDF8"
+                    strokeWidth="1.2"
+                    opacity="0.72"
+                  />
+                )}
+                <rect
+                  x={lp.mx - 6.2}
+                  y={lp.my - 5.5}
+                  width="12.4"
+                  height="11"
+                  rx="2.8"
+                  fill={done ? '#10B981' : '#1D4ED8'}
+                  stroke="#FFFFFF"
+                  strokeWidth="1.2"
+                />
+                <text
+                  x={lp.mx}
+                  y={lp.my + 2.7}
+                  textAnchor="middle"
+                  fill="#FFFFFF"
+                  fontSize={done ? '8' : '6.6'}
+                  fontWeight="900"
+                >
+                  {done ? '✓' : `P${bIdx + 1}`}
                 </text>
               </g>
             );
@@ -1475,83 +1558,33 @@ const FullMainMapModal: React.FC<{
               );
             })}
 
-            {/* Vivid BLUE Dynamic Navigation Route to Unannounced Roads */}
-            {navigationOn && navGuidance.pathPoints.length > 1 && (
-              <>
-                <polyline
-                  points={navGuidance.pathPoints
-                    .map((pt) => {
-                      const pp = proj(pt.x, pt.z);
-                      return `${pp.mx.toFixed(1)},${pp.my.toFixed(1)}`;
-                    })
-                    .join(' ')}
-                  fill="none"
-                  stroke="#2563EB"
-                  strokeWidth="8.5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  opacity="0.72"
-                />
-                <polyline
-                  points={navGuidance.pathPoints
-                    .map((pt) => {
-                      const pp = proj(pt.x, pt.z);
-                      return `${pp.mx.toFixed(1)},${pp.my.toFixed(1)}`;
-                    })
-                    .join(' ')}
-                  fill="none"
-                  stroke="#60A5FA"
-                  strokeWidth="4.2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-                <polyline
-                  points={navGuidance.pathPoints
-                    .map((pt) => {
-                      const pp = proj(pt.x, pt.z);
-                      return `${pp.mx.toFixed(1)},${pp.my.toFixed(1)}`;
-                    })
-                    .join(' ')}
-                  fill="none"
-                  stroke="#FFFFFF"
-                  strokeWidth="2.2"
-                  strokeDasharray="7 5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </>
-            )}
-
-            {/* All 4 Dedicated Announcement Pull-Over Parking Bays (P1 - P4) */}
-            {ANNOUNCEMENT_BAYS.map((bay, bIdx) => {
-              const s = sampleEdgeAtT(bay.edgeId, bay.centerT);
-              const pt = proj(s.x + s.rx * bay.side * 12, s.z + s.rz * bay.side * 12);
-              const done = completedBays.includes(bay.id);
+            {/* Vivid BLUE Dynamic Navigation Route + Directional Forward Chevrons */}
+            {navigationOn && navGuidance.pathPoints.length > 1 && (() => {
+              const projectedNav = navGuidance.pathPoints.map((pt) => proj(pt.x, pt.z));
+              const polyStr = projectedNav.map((pp) => `${pp.mx.toFixed(1)},${pp.my.toFixed(1)}`).join(' ');
               return (
-                <g key={bay.id}>
-                  <rect
-                    x={pt.mx - 10}
-                    y={pt.my - 8.5}
-                    width="20"
-                    height="17"
-                    rx="4"
-                    fill={done ? '#10B981' : '#1D4ED8'}
-                    stroke="#FFFFFF"
-                    strokeWidth="1.8"
+                <>
+                  <polyline
+                    points={polyStr}
+                    fill="none"
+                    stroke="#2563EB"
+                    strokeWidth="8.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    opacity="0.76"
                   />
-                  <text
-                    x={pt.mx}
-                    y={pt.my + 3.5}
-                    textAnchor="middle"
-                    fill="#FFFFFF"
-                    fontSize="9"
-                    fontWeight="900"
-                  >
-                    {done ? '✓' : `P${bIdx + 1}`}
-                  </text>
-                </g>
+                  <polyline
+                    points={polyStr}
+                    fill="none"
+                    stroke="#60A5FA"
+                    strokeWidth="4.2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                  <NavRouteChevrons points={projectedNav} spacingPx={26} sizePx={4.8} />
+                </>
               );
-            })}
+            })()}
 
             {/* Live Traffic Light Dots */}
             {TRAFFIC_SIGNALS.map((sig) => {
@@ -1573,11 +1606,11 @@ const FullMainMapModal: React.FC<{
               );
             })}
 
-            {/* All 6 Iconic Landmarks (School, Madrasa, Hospital, Masjid, Supermarket, Auditorium) */}
+            {/* All 6 Iconic Landmarks (Masjid has dedicated Mosque Dome + Minarets icon!) */}
             {MAHALLU_LANDMARKS.map((lm) => {
               const pt = proj(lm.x, lm.z);
               const labelDy =
-                lm.id === 'school' || lm.id === 'masjid' || lm.id === 'supermarket' ? 23 : -15;
+                lm.id === 'school' || lm.id === 'masjid' || lm.id === 'supermarket' ? 25 : -16;
               const clampedX = Math.max(66, Math.min(vbW - 66, pt.mx));
               const clampedY = Math.max(20, Math.min(vbH - 12, pt.my + labelDy));
               const isAzanMasjid = (azanActive || masjidGateOpen) && lm.id === 'masjid';
@@ -1588,21 +1621,25 @@ const FullMainMapModal: React.FC<{
                     <circle
                       cx={pt.mx}
                       cy={pt.my}
-                      r="17"
+                      r="19"
                       fill={isOpenMadrasa ? '#34D399' : '#FBBF24'}
                       opacity="0.28"
                       stroke={isOpenMadrasa ? '#34D399' : '#FBBF24'}
                       strokeWidth="2.2"
                     />
                   )}
-                  <circle
-                    cx={pt.mx}
-                    cy={pt.my}
-                    r="9"
-                    fill={lm.color}
-                    stroke="#FFFFFF"
-                    strokeWidth="2.2"
-                  />
+                  {lm.id === 'masjid' ? (
+                    <MasjidMapIconSvg cx={pt.mx} cy={pt.my} r={12.5} />
+                  ) : (
+                    <circle
+                      cx={pt.mx}
+                      cy={pt.my}
+                      r="9"
+                      fill={lm.color}
+                      stroke="#FFFFFF"
+                      strokeWidth="2.2"
+                    />
+                  )}
                   <text
                     x={clampedX}
                     y={clampedY}
@@ -1619,6 +1656,48 @@ const FullMainMapModal: React.FC<{
                       : isOpenMadrasa
                       ? `${lm.shortMl} (പൂന്തോട്ടം തുറന്നു!)`
                       : lm.shortMl}
+                  </text>
+                </g>
+              );
+            })}
+
+            {/* All 4 Dedicated Announcement Pull-Over Parking Bays (Rendered ABOVE landmarks, Blue P1-P4 / Emerald ✓!) */}
+            {ANNOUNCEMENT_BAYS.map((bay, bIdx) => {
+              const s = sampleEdgeAtT(bay.edgeId, bay.centerT);
+              const pt = proj(s.x + s.rx * bay.side * 13.5, s.z + s.rz * bay.side * 13.5);
+              const done = completedBays.includes(bay.id);
+              return (
+                <g key={bay.id}>
+                  {!done && (
+                    <circle
+                      cx={pt.mx}
+                      cy={pt.my}
+                      r="14.5"
+                      fill="#38BDF8"
+                      opacity="0.22"
+                      stroke="#38BDF8"
+                      strokeWidth="1.5"
+                    />
+                  )}
+                  <rect
+                    x={pt.mx - 11.5}
+                    y={pt.my - 9.5}
+                    width="23"
+                    height="19"
+                    rx="4.5"
+                    fill={done ? '#10B981' : '#1D4ED8'}
+                    stroke="#FFFFFF"
+                    strokeWidth="2"
+                  />
+                  <text
+                    x={pt.mx}
+                    y={pt.my + 4}
+                    textAnchor="middle"
+                    fill="#FFFFFF"
+                    fontSize={done ? '12' : '9.5'}
+                    fontWeight="900"
+                  >
+                    {done ? '✓' : `P${bIdx + 1}`}
                   </text>
                 </g>
               );
@@ -1650,7 +1729,10 @@ const FullMainMapModal: React.FC<{
               <span className="w-3 h-2 rounded-full bg-[#F59E0B]" /> മൈക്ക് OFF
             </span>
             <span className="inline-flex items-center gap-1">
-              <span className="px-1 rounded bg-[#1D4ED8] text-white text-[8px]">P</span> 4 പാർക്കിംഗ് ({completedBays.length}/{ANNOUNCEMENT_BAYS.length})
+              <span className="px-1 rounded bg-[#1D4ED8] text-white text-[8px]">P</span> ബാക്കി
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="px-1 rounded bg-[#10B981] text-white text-[8px]">✓</span> പൂർത്തിയായി ({completedBays.length}/{ANNOUNCEMENT_BAYS.length})
             </span>
             <span className="inline-flex items-center gap-1">
               <span className="w-3 h-2 rounded-full bg-[#2563EB] border border-blue-200" /> നാവിഗേഷൻ റൂട്ട്
@@ -1659,9 +1741,15 @@ const FullMainMapModal: React.FC<{
           <div className="flex flex-wrap items-center gap-2 border-t border-slate-800/80 pt-1 text-[8.5px] text-slate-300">
             {MAHALLU_LANDMARKS.map((lm) => (
               <span key={`leg_${lm.id}`} className="inline-flex items-center gap-1">
-                <svg viewBox="0 0 10 10" className="w-2.5 h-2.5 shrink-0" aria-hidden="true">
-                  <circle cx="5" cy="5" r="4" fill={lm.color} stroke="#FFFFFF" strokeWidth="1.2" />
-                </svg>
+                {lm.id === 'masjid' ? (
+                  <svg viewBox="0 0 24 24" className="w-3.5 h-3.5 shrink-0" aria-hidden="true">
+                    <MasjidMapIconSvg cx={12} cy={12} r={10} />
+                  </svg>
+                ) : (
+                  <svg viewBox="0 0 10 10" className="w-2.5 h-2.5 shrink-0" aria-hidden="true">
+                    <circle cx="5" cy="5" r="4" fill={lm.color} stroke="#FFFFFF" strokeWidth="1.2" />
+                  </svg>
+                )}
                 <span>{lm.shortMl}</span>
               </span>
             ))}
@@ -2328,7 +2416,66 @@ export interface AnnouncementVehicleActivityProps {
   onProceedNext?: () => void;
 }
 
-export const AnnouncementVehicleActivity: React.FC<AnnouncementVehicleActivityProps> = ({
+export const AnnouncementVehicleActivity: React.FC<AnnouncementVehicleActivityProps> = (props) => {
+  const [mode, setMode] = useState<AppGraphicsMode>(() => getGraphicsMode());
+
+  useEffect(() => {
+    return subscribeGraphicsMode(setMode);
+  }, []);
+
+  return (
+    <div className="space-y-2">
+      {/* Compact 3D vs Classic 2D Switcher Bar */}
+      <div className="rounded-xl border border-emerald-200 dark:border-emerald-800 bg-white dark:bg-slate-900 px-3 py-2 flex flex-wrap items-center justify-between gap-2 shadow-2xs">
+        <span className="text-[11px] font-black text-slate-700 dark:text-slate-200">
+          🎮 ഗെയിം മോഡ്: {mode === '3d' ? '3D മഹല്ല് ജീപ്പ്' : '2D ക്ലാസിക് (എളുപ്പം & വേഗത)'}
+        </span>
+        <div className="inline-flex items-center gap-1 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+          <button
+            type="button"
+            onClick={() => {
+              sound.playClick();
+              setGraphicsMode('3d');
+            }}
+            className={`px-2.5 py-1 rounded-md text-[11px] font-black transition-colors cursor-pointer ${
+              mode === '3d'
+                ? 'bg-emerald-700 text-white shadow-2xs'
+                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
+            }`}
+          >
+            🚗 3D മോഡ്
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              sound.playClick();
+              setGraphicsMode('2d');
+            }}
+            className={`px-2.5 py-1 rounded-md text-[11px] font-black transition-colors cursor-pointer ${
+              mode === '2d'
+                ? 'bg-amber-400 text-slate-950 shadow-2xs'
+                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
+            }`}
+          >
+            🚐 2D ക്ലാസിക്
+          </button>
+        </div>
+      </div>
+
+      {mode === '2d' ? (
+        <Classic2DAnnouncementJeepGame
+          onComplete={props.onComplete}
+          onAwardXp={props.onAwardXp}
+          onOpenBadgeStudio={props.onOpenBadgeStudio}
+        />
+      ) : (
+        <AnnouncementVehicle3DActivity {...props} />
+      )}
+    </div>
+  );
+};
+
+const AnnouncementVehicle3DActivity: React.FC<AnnouncementVehicleActivityProps> = ({
   onComplete,
   onAwardXp,
   onOpenBadgeStudio,
@@ -2638,13 +2785,30 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   const [openSettingSection, setOpenSettingSection] = useState<SettingsSectionId | null>('driving');
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(false);
 
-  // Masjid Prayer Pause State Machine + 360° Aerial Drone Orbit Shot
+  // Masjid Prayer Pause State Machine + 360° Aerial Drone Orbit Shot (waits for Azan to finish first!)
   const [prayerState, setPrayerState] = useState<MasjidPrayerState>('idle');
   const [prayerDronePct, setPrayerDronePct] = useState<number>(0);
+  const [prayerDroneWaitingAzan, setPrayerDroneWaitingAzan] = useState<boolean>(false);
 
-  // Pause 3D driving physics gently while inspecting Full Main Map, editing HUD layout, or during Masjid prayer drone shot!
+  // Post-Bay 360° Flag Flutter + Next-Target Aerial Flyover Celebration!
+  const [bayCelebration, setBayCelebration] = useState<{
+    bayId: string;
+    bayNameMl: string;
+    nextTargetNameMl: string;
+    phase: 'flags' | 'next_overview';
+  } | null>(null);
+  const bayCelebrationRef = useRef<BayCelebrationCameraState | null>(null);
+  const cinematicActive = prayerState === 'praying_drone' || Boolean(bayCelebration);
+
+  // Pause 3D driving physics during Full Map, HUD Layout Edit, Masjid Drone, or Bay Celebration
+  // (IMPORTANT: azanPaused NEVER pauses Azan during praying_drone or bayCelebration!)
   const stagePaused =
-    shellPaused || fullMapOpen || layoutEditMode || prayerState === 'praying_drone';
+    shellPaused ||
+    fullMapOpen ||
+    layoutEditMode ||
+    prayerState === 'praying_drone' ||
+    Boolean(bayCelebration);
+  const azanPaused = shellPaused || fullMapOpen || layoutEditMode;
 
   // Core vehicle & driving state
   const [engineOn, setEngineOn] = useState<boolean>(false);
@@ -3133,20 +3297,32 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     }
   }, [stagePhase, selectedPresetId]);
 
-  // Sync Pre-recorded PA Loudspeaker Echo broadcast with Mic ON/OFF, Engine, Pause & Preset selection
+  // Sync Pre-recorded PA Loudspeaker Echo broadcast with Mic ON/OFF (also works on inverter in Start Bay before engine start!)
+  const canAnnounceWithoutEngine = !hasPulledOutOfStartBay;
   useEffect(() => {
-    const shouldBroadcast =
-      stagePhase === 'driving' && engineOn && announcementOn && !failed && !stagePaused;
-    if (shouldBroadcast) {
+    const canBroadcastNow =
+      stagePhase === 'driving' &&
+      (engineOn || canAnnounceWithoutEngine) &&
+      !failed &&
+      !stagePaused;
+    if (canBroadcastNow && announcementOn) {
       const preset =
         ANNOUNCEMENT_PRESETS.find((p) => p.id === selectedPresetId) ?? ANNOUNCEMENT_PRESETS[0];
       jeepAudio.startAnnouncement(preset.audioUrls);
     } else {
-      jeepAudio.stopAnnouncement(stagePhase === 'driving' && engineOn && !failed && !stagePaused);
+      jeepAudio.stopAnnouncement(canBroadcastNow);
     }
-  }, [stagePhase, engineOn, announcementOn, failed, stagePaused, selectedPresetId]);
+  }, [
+    stagePhase,
+    engineOn,
+    canAnnounceWithoutEngine,
+    announcementOn,
+    failed,
+    stagePaused,
+    selectedPresetId,
+  ]);
 
-  // Pause/resume or stop Masjid Azan cleanly with game lifecycle
+  // Pause/resume or stop Masjid Azan cleanly with game lifecycle (NEVER pause Azan while praying_drone orbits!)
   useEffect(() => {
     if (stagePhase !== 'driving' || failed) {
       jeepAudio.stopMasjidAzan();
@@ -3154,8 +3330,8 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       setAzanActive(false);
       return;
     }
-    jeepAudio.pauseMasjidAzan(stagePaused);
-  }, [stagePhase, failed, stagePaused]);
+    jeepAudio.pauseMasjidAzan(azanPaused);
+  }, [stagePhase, failed, azanPaused]);
 
   // Silence continuous engine & horn audio immediately when paused, failed, or leaving driving stage
   useEffect(() => {
@@ -3325,26 +3501,136 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     });
   }, []);
 
-  // Serene 8.5s 360° Aerial Drone Orbit Shot around the Masjid during Congregational Prayer (aniconic — zero humans!)
+  const triggerBayCelebration = useCallback((bay: AnnouncementBaySpec) => {
+    const sm = sampleEdgeAtT(bay.edgeId, bay.centerT);
+    const bayX = sm.x + sm.rx * bay.side * 6.8;
+    const bayZ = sm.z + sm.rz * bay.side * 6.8;
+
+    // Pick next uncompleted Parking Bay (or Madrasa Garden once all 4 bays are done!)
+    const nextBay = ANNOUNCEMENT_BAYS.find(
+      (b) => b.id !== bay.id && !completedBaysRef.current.has(b.id)
+    );
+    let nextX = MADRASA_GARDEN_ZONE.parkX;
+    let nextZ = MADRASA_GARDEN_ZONE.parkZ;
+    let nextTargetNameMl = 'അൽബിർ മദ്രസ പൂന്തോട്ടം';
+    if (nextBay) {
+      const ns = sampleEdgeAtT(nextBay.edgeId, nextBay.centerT);
+      nextX = ns.x + ns.rx * nextBay.side * 6.8;
+      nextZ = ns.z + ns.rz * nextBay.side * 6.8;
+      nextTargetNameMl = nextBay.shortMl;
+    }
+
+    bayCelebrationRef.current = {
+      active: true,
+      bayX,
+      bayZ,
+      bayHeadingRad: sm.headingRad,
+      baySide: bay.side,
+      nextX,
+      nextZ,
+      progress: 0,
+    };
+    setBayCelebration({
+      bayId: bay.id,
+      bayNameMl: bay.shortMl,
+      nextTargetNameMl,
+      phase: 'flags',
+    });
+  }, []);
+
+  const triggerBayCelebrationRef = useRef(triggerBayCelebration);
+  triggerBayCelebrationRef.current = triggerBayCelebration;
+
+  const skipBayCelebration = useCallback(() => {
+    sound.playClick();
+    bayCelebrationRef.current = null;
+    setBayCelebration(null);
+  }, []);
+
+  // 5.5s Post-Bay 360° Flag Flutter + Next-Target Aerial Flyover Animation
   useEffect(() => {
-    if (prayerState !== 'praying_drone') return;
+    if (!bayCelebration) {
+      bayCelebrationRef.current = null;
+      return;
+    }
+    const CEL_DURATION_SEC = 5.5;
+    let rafId = 0;
+    const startTs = performance.now();
+    let switchedPhase = false;
+
+    const stepCel = (now: number) => {
+      const p = Math.min(1, (now - startTs) / 1000 / CEL_DURATION_SEC);
+      if (bayCelebrationRef.current) {
+        bayCelebrationRef.current.progress = p;
+      }
+      if (!switchedPhase && p >= 0.55) {
+        switchedPhase = true;
+        setBayCelebration((cur) => (cur ? { ...cur, phase: 'next_overview' } : null));
+      }
+      if (p < 1) {
+        rafId = window.requestAnimationFrame(stepCel);
+      } else {
+        bayCelebrationRef.current = null;
+        setBayCelebration(null);
+      }
+    };
+
+    rafId = window.requestAnimationFrame(stepCel);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [bayCelebration?.bayId]);
+
+  // Serene 360° Aerial Drone Orbit around the Masjid:
+  // If Azan is still playing when parked, keep smoothly orbiting while listening to full Azan,
+  // and ONLY AFTER Azan finishes run the 8.5s Jama'at prayer completion orbit!
+  useEffect(() => {
+    if (prayerState !== 'praying_drone') {
+      setPrayerDroneWaitingAzan(false);
+      return;
+    }
     const DRONE_DURATION_SEC = 8.5;
     masjidPrayerDroneProgressRef.current = 0;
     setPrayerDronePct(0);
     let rafId = 0;
-    const startTs = performance.now();
+    let lastTs = performance.now();
+    let prayerElapsedSec = 0;
+    let lastWaitingAzan: boolean | null = null;
 
     const stepDrone = (now: number) => {
-      const elapsedSec = (now - startTs) / 1000;
-      const p = Math.min(1, elapsedSec / DRONE_DURATION_SEC);
-      masjidPrayerDroneProgressRef.current = p;
+      const dtSec = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
+      lastTs = now;
+
+      const azanStillPlaying = azanActiveRef.current || jeepAudio.isMasjidAzanPlaying();
+      if (azanStillPlaying) {
+        jeepAudio.updateMasjidAzanDistance(10);
+        if (lastWaitingAzan !== true) {
+          lastWaitingAzan = true;
+          setPrayerDroneWaitingAzan(true);
+        }
+        // Slow serene continuous 360° orbit while full Azan concludes
+        masjidPrayerDroneProgressRef.current += dtSec / 18.0;
+        rafId = window.requestAnimationFrame(stepDrone);
+        return;
+      }
+
+      if (lastWaitingAzan !== false) {
+        lastWaitingAzan = false;
+        setPrayerDroneWaitingAzan(false);
+        azanActiveRef.current = false;
+        setAzanActive(false);
+      }
+
+      prayerElapsedSec += dtSec;
+      const p = Math.min(1, prayerElapsedSec / DRONE_DURATION_SEC);
+      masjidPrayerDroneProgressRef.current += dtSec / DRONE_DURATION_SEC;
       setPrayerDronePct(Math.round(p * 100));
+
       if (p < 1) {
         rafId = window.requestAnimationFrame(stepDrone);
       } else {
         prayerStateRef.current = 'exiting';
         masjidGateOpenRef.current = true;
         setPrayerState('exiting');
+        setPrayerDroneWaitingAzan(false);
         sound.playSuccess(2);
         onAwardPrayerBonusRef.current();
         showToast('🕌 നിസ്കാരം പൂർത്തിയായി! ഇനി പള്ളിയിൽ നിന്ന് ഇറങ്ങി അനൗൺസ്‌മെന്റ് തുടരാം (+25 XP)');
@@ -3904,13 +4190,13 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
           let targetSpeed = baseSpd;
 
           if ((v.yieldTimer ?? 0) > 0) {
-            targetLane = baseLane + (v.dir === 1 ? -1.35 : 1.35);
-            targetSpeed = Math.min(44, baseSpd + 16);
+            targetLane = baseLane + (v.dir === 1 ? -1.15 : 1.15);
+            targetSpeed = Math.min(36, baseSpd + 7);
             v.blockedTimer = 0;
           } else if ((v.overtakeTimer ?? 0) > 0) {
             const passSign = playerLatFromAi <= 0 ? 1 : -1;
-            targetLane = Math.max(-3.6, Math.min(3.6, baseLane + v.dir * passSign * 3.1));
-            targetSpeed = Math.min(36, baseSpd + 8);
+            targetLane = Math.max(-3.4, Math.min(3.4, baseLane + v.dir * passSign * 2.85));
+            targetSpeed = Math.min(34, baseSpd + 6);
             if (playerAheadOfAi < -7.5) {
               v.overtakeTimer = Math.min(v.overtakeTimer ?? 0, 0.45);
             }
@@ -3947,16 +4233,19 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                 }
               }
             } else {
-              targetLane = baseLane + (v.dir === 1 ? -1.15 : 1.15);
+              targetLane = baseLane + (v.dir === 1 ? -1.1 : 1.1);
               targetSpeed = Math.max(8, baseSpd * 0.55);
             }
           } else {
             v.blockedTimer = Math.max(0, (v.blockedTimer ?? 0) - dt * 1.5);
           }
 
-          v.laneOffsetM += (targetLane - v.laneOffsetM) * Math.min(1, dt * 3.8);
+          // Smooth, natural lateral lane gliding & calm acceleration (zero sudden jerks!)
+          const maxLatStep = 1.55 * dt;
+          const desiredLatStep = (targetLane - v.laneOffsetM) * Math.min(1, dt * 1.65);
+          v.laneOffsetM += Math.max(-maxLatStep, Math.min(maxLatStep, desiredLatStep));
           const curSpd = v.currentSpeedKmh ?? baseSpd;
-          const nextSpd = curSpd + (targetSpeed - curSpd) * Math.min(1, dt * 5.2);
+          const nextSpd = curSpd + (targetSpeed - curSpd) * Math.min(1, dt * 2.25);
           v.currentSpeedKmh = nextSpd;
 
           const eLen = getEdgeLength(v.edgeId);
@@ -4219,11 +4508,10 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         setDrivenWithoutMicBits([...drivenWithoutMicRef.current]);
       }
 
-      // 8. All 4 Dedicated Announcement Parking Areas (Start Bay 4s + 3 Route Bays 5s each!)
+      // 8. All 4 Dedicated Announcement Parking Areas (Start Bay 4s works BEFORE Engine Start! + 3 Route Bays 5s each!)
       if (
         !pulledOutStartBayRef.current &&
         !startBayAnnouncedRef.current &&
-        eng &&
         announcementRef.current &&
         !azanActiveRef.current
       ) {
@@ -4238,7 +4526,15 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
           setCompletedBays(Array.from(completedBaysRef.current));
           sound.playSuccess(2);
           onAwardCivicBonusRef.current('bay_start', 15);
-          showToast('✓ പാർക്കിംഗ് 1 പൂർത്തിയായി! ഇനി ⇨ ഇൻഡിക്കേറ്റർ ഇട്ട് റോഡിലേക്ക് എടുക്കൂ!');
+          const startBaySpec = ANNOUNCEMENT_BAYS.find((b) => b.id === 'bay_start');
+          if (startBaySpec) {
+            triggerBayCelebrationRef.current(startBaySpec);
+          }
+          showToast(
+            eng
+              ? '✓ പാർക്കിംഗ് 1 പൂർത്തിയായി! കൊടികൾ ഉയർന്നു 🚩 ഇനി ⇨ ഇൻഡിക്കേറ്റർ ഇട്ട് റോഡിലേക്ക് എടുക്കൂ!'
+              : '✓ പാർക്കിംഗ് 1 അനൗൺസ്‌മെന്റ് പൂർത്തിയായി! കൊടികൾ ഉയർന്നു 🚩 ഇനി വാഹനം START ചെയ്യൂ!'
+          );
         }
       }
 
@@ -4259,12 +4555,18 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
           setBayProgressPct(Math.min(100, Math.round((nextSec / requiredSec) * 100)));
           setBaySecLeft(Math.max(1, Math.ceil(requiredSec - nextSec)));
           if (nextSec >= requiredSec) {
-            completedBaysRef.current.add(surf.inParkingBay.id);
+            const finishedBay = surf.inParkingBay;
+            completedBaysRef.current.add(finishedBay.id);
             setCompletedBays(Array.from(completedBaysRef.current));
             setBayProgressPct(0);
+            speedRef.current = 0;
+            gasRef.current = false;
+            setSpeedKmh(0);
+            setGasPressed(false);
             sound.playSuccess(2);
-            onAwardCivicBonusRef.current(`bay_${surf.inParkingBay.id}`, 20);
-            showToast(`✓ ${surf.inParkingBay.shortMl} പൂർത്തിയായി! അടുത്ത സ്ഥലത്തേക്ക് പോകാം →`);
+            onAwardCivicBonusRef.current(`bay_${finishedBay.id}`, 20);
+            triggerBayCelebrationRef.current(finishedBay);
+            showToast(`✓ ${finishedBay.shortMl} പൂർത്തിയായി! കൊടികൾ ഉയർന്നു 🚩`);
           }
         } else {
           const held = bayHoldSecRef.current[surf.inParkingBay.id] ?? 0;
@@ -4774,6 +5076,8 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
             masjidGateOpen={masjidGateOpen}
             masjidPrayerDroneActive={prayerState === 'praying_drone'}
             masjidPrayerDroneProgressRef={masjidPrayerDroneProgressRef}
+            completedBays={completedBays}
+            bayCelebrationRef={bayCelebrationRef}
             stagePaused={stagePaused}
             failed={failed}
             jeepPoseRef={jeepPoseRef}
@@ -4846,7 +5150,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
          * TOP-LEFT: COMPACT STATUS (SHIELDS + SCORE) & SHRUNK NAVIGATION MINIMAP
          * (Hidden cleanly during 360° Masjid prayer aerial drone shot!)
          * ==================================================================== */}
-        {prayerState !== 'praying_drone' && (
+        {!cinematicActive && (
           <div className="pointer-events-none absolute top-2 left-2 z-20 flex flex-col items-start gap-1.5">
             <HudDraggableBlock
               blockId="status"
@@ -4935,7 +5239,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         )}
 
         {/* ====================================================================
-         * SERENE 360° MASJID PRAYER AERIAL DRONE SHOT OVERLAY (ZERO HUMANS!)
+         * SERENE 360° MASJID PRAYER AERIAL DRONE SHOT OVERLAY (WAITS FOR FULL AZAN FIRST!)
          * ==================================================================== */}
         {prayerState === 'praying_drone' && (
           <div className="pointer-events-none absolute inset-x-0 top-4 z-30 flex justify-center px-3">
@@ -4944,22 +5248,67 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
               animate={{ opacity: 1, y: 0 }}
               className="w-full max-w-sm rounded-2xl bg-emerald-950/92 border-2 border-amber-300/90 shadow-2xl px-4 py-2.5 text-white flex flex-col items-center gap-1.5 backdrop-blur-sm"
             >
-              <span className="text-xs sm:text-sm font-black text-amber-300 text-center">
-                {prayerDronePct >= 88
+              <span className="text-xs sm:text-sm font-black text-amber-300 text-center leading-snug">
+                {prayerDroneWaitingAzan
+                  ? '🕌 ബാങ്ക് വിളിക്കുന്നു... (ബാങ്ക് കഴിഞ്ഞാൽ നിസ്കാരം ആരംഭിക്കും)'
+                  : prayerDronePct >= 88
                   ? '✨ നിസ്കാരം പൂർത്തിയായി! ഇനി യാത്ര തുടരാം'
                   : '🕌 ജമാഅത്ത് നിസ്കാരം നടക്കുന്നു...'}
               </span>
               <div className="w-full h-2 rounded-full bg-slate-900/90 overflow-hidden border border-emerald-500/50">
-                <div
-                  className="h-full rounded-full bg-gradient-to-r from-emerald-400 via-amber-300 to-amber-400 transition-all duration-150"
-                  style={{ width: `${Math.min(100, Math.max(4, prayerDronePct))}%` }}
-                />
+                {prayerDroneWaitingAzan ? (
+                  <motion.div
+                    animate={{ x: ['-40%', '100%'] }}
+                    transition={{ duration: 1.8, repeat: Infinity, ease: 'easeInOut' }}
+                    className="h-full w-1/2 rounded-full bg-gradient-to-r from-amber-400 via-emerald-300 to-amber-400"
+                  />
+                ) : (
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-emerald-400 via-amber-300 to-amber-400 transition-all duration-150"
+                    style={{ width: `${Math.min(100, Math.max(4, prayerDronePct))}%` }}
+                  />
+                )}
               </div>
-              <span className="text-[9.5px] font-bold text-emerald-200 tabular-nums">
-                {prayerDronePct >= 88
+              <span className="text-[9.5px] font-bold text-emerald-200 tabular-nums text-center">
+                {prayerDroneWaitingAzan
+                  ? 'മഹല്ല് മസ്ജിദ് · ബാങ്ക് കേട്ടുകൊണ്ടിരിക്കുന്നു'
+                  : prayerDronePct >= 88
                   ? 'പള്ളിയുടെ ഗേറ്റ് തുറന്നിരിക്കുന്നു · +25 XP'
                   : `മഹല്ല് മസ്ജിദ് · ${prayerDronePct}%`}
               </span>
+            </motion.div>
+          </div>
+        )}
+
+        {/* ====================================================================
+         * POST-BAY 360° FLAG FLUTTER + NEXT TARGET AERIAL FLYOVER BANNER
+         * ==================================================================== */}
+        {bayCelebration && prayerState !== 'praying_drone' && (
+          <div className="pointer-events-none absolute inset-x-0 top-4 z-30 flex justify-center px-3">
+            <motion.div
+              initial={{ opacity: 0, y: -12 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="pointer-events-auto w-full max-w-md rounded-2xl bg-slate-950/92 border-2 border-emerald-400/90 shadow-2xl px-3.5 py-2.5 text-white flex items-center justify-between gap-2.5 backdrop-blur-sm"
+            >
+              <div className="flex flex-col min-w-0">
+                <span className="text-[11px] sm:text-xs font-black text-amber-300 leading-snug">
+                  {bayCelebration.phase === 'flags'
+                    ? `✨ ${bayCelebration.bayNameMl} പൂർത്തിയായി! കൊടികൾ ഉയർന്നു 🚩`
+                    : `🎯 അടുത്ത ലക്ഷ്യം: ${bayCelebration.nextTargetNameMl} →`}
+                </span>
+                <span className="text-[9.5px] font-bold text-emerald-200 leading-snug">
+                  {bayCelebration.phase === 'flags'
+                    ? 'സമസ്തയുടെയും SKSSF-ന്റെയും കൊടികൾ മതിലിൽ പാറുന്നു!'
+                    : 'നീല നാവിഗേഷൻ പാത പിന്തുടർന്ന് അവിടേക്ക് പോകാം'}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={skipBayCelebration}
+                className="px-2.5 py-1 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-[10px] font-black cursor-pointer shrink-0"
+              >
+                സ്കിപ്പ് →
+              </button>
             </motion.div>
           </div>
         )}
@@ -4969,7 +5318,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
          * - Portrait (<640px): sits cleanly in the open band above bottom controls
          * - Landscape/Desktop (>=640px): sits cleanly centered at top between left & right columns
          * ==================================================================== */}
-        {!layoutEditMode && prayerState !== 'praying_drone' && (
+        {!layoutEditMode && !cinematicActive && (
           <div
             className={`pointer-events-none absolute z-20 flex flex-wrap items-center justify-center gap-1 left-2 right-2 sm:top-2 sm:bottom-auto sm:left-[184px] sm:right-[184px] ${
               stagePhase === 'rigging'
@@ -5345,7 +5694,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
          * Row 2: Camera Angle + Zoom In/Out (when drawer closed)
          * Row 3: Announcement Mic + Equalizer + Horn + Headlight (when engine ON & drawer closed)
          * ==================================================================== */}
-        {stagePhase === 'driving' && !failed && prayerState !== 'praying_drone' && (
+        {stagePhase === 'driving' && !failed && !cinematicActive && (
           <div
             className={`pointer-events-none absolute right-2 z-30 flex flex-col items-end gap-1.5 ${
               isFullscreen ? 'top-[44px]' : 'top-2'
@@ -6373,33 +6722,71 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         )}
 
         {/* ====================================================================
-         * PROGRESSIVE BOTTOM DRIVING COCKPIT (BOTTOM-CENTER 100% OPEN & DRAGGABLE!)
+         * PROGRESSIVE BOTTOM DRIVING COCKPIT (ANNOUNCE FIRST IN START BAY -> THEN START ENGINE!)
          * ==================================================================== */}
-        {stagePhase === 'driving' && !failed && !engineOn && prayerState !== 'praying_drone' && (
+        {stagePhase === 'driving' && !failed && !engineOn && !cinematicActive && (
           <div className="pointer-events-none absolute inset-x-0 bottom-4 z-20 flex flex-col items-center gap-2 px-3">
-            <motion.div
-              animate={{ y: [-5, 1, -5] }}
-              transition={{ duration: 0.85, repeat: Infinity, ease: 'easeInOut' }}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-amber-400 text-slate-950 border-2 border-white text-[10px] font-black shadow-xl"
-            >
-              <span>1. വാഹനം സ്റ്റാർട്ട് ചെയ്യൂ</span>
-              <ArrowDown className="w-3.5 h-3.5 shrink-0" />
-            </motion.div>
-            <motion.button
-              type="button"
-              onClick={toggleEngine}
-              initial={{ scale: 0.92, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              whileTap={{ scale: 0.95 }}
-              className="pointer-events-auto inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-gradient-to-b from-emerald-400 via-emerald-500 to-emerald-700 text-slate-950 border-2 border-white font-black text-sm shadow-[0_0_32px_rgba(16,185,129,0.85)] ring-4 ring-amber-300/80 cursor-pointer"
-            >
-              <Power className="w-5 h-5 shrink-0" />
-              <span>START</span>
-            </motion.button>
+            {!startBayAnnounced ? (
+              <>
+                <motion.div
+                  animate={{ y: [-5, 1, -5] }}
+                  transition={{ duration: 0.85, repeat: Infinity, ease: 'easeInOut' }}
+                  className="inline-flex items-center gap-1 px-3 py-1 rounded-xl bg-amber-400 text-slate-950 border-2 border-white text-[10px] font-black shadow-xl text-center"
+                >
+                  <span>
+                    {announcementOn
+                      ? `🎙️ പാർക്കിംഗ് 1 അനൗൺസ്‌മെന്റ് നടക്കുന്നു... (${startBaySecLeft}s)`
+                      : '1. ആദ്യം മൈക്ക് ON ആക്കി അനൗൺസ്‌മെന്റ് തുടങ്ങൂ'}
+                  </span>
+                  {!announcementOn && <ArrowDown className="w-3.5 h-3.5 shrink-0" />}
+                </motion.div>
+                <motion.button
+                  type="button"
+                  onClick={toggleAnnouncement}
+                  initial={{ scale: 0.92, opacity: 0 }}
+                  animate={{ scale: 1, opacity: 1 }}
+                  whileTap={{ scale: 0.95 }}
+                  className={`pointer-events-auto inline-flex items-center gap-2 px-6 py-3 rounded-2xl border-2 border-white font-black text-sm shadow-2xl cursor-pointer ${
+                    announcementOn
+                      ? 'bg-gradient-to-b from-emerald-500 via-emerald-600 to-emerald-800 text-white ring-4 ring-emerald-300/75'
+                      : 'bg-gradient-to-b from-amber-300 via-amber-400 to-amber-500 text-slate-950 shadow-[0_0_32px_rgba(251,191,36,0.85)] ring-4 ring-white/80'
+                  }`}
+                >
+                  <Mic className="w-5 h-5 shrink-0" />
+                  <span>
+                    {announcementOn
+                      ? `അനൗൺസ്‌മെന്റ് ON · ${startBaySecLeft}s`
+                      : 'മൈക്ക് ON ആക്കൂ'}
+                  </span>
+                </motion.button>
+              </>
+            ) : (
+              <>
+                <motion.div
+                  animate={{ y: [-5, 1, -5] }}
+                  transition={{ duration: 0.85, repeat: Infinity, ease: 'easeInOut' }}
+                  className="inline-flex items-center gap-1 px-3 py-1 rounded-xl bg-amber-400 text-slate-950 border-2 border-white text-[10px] font-black shadow-xl"
+                >
+                  <span>2. ഇനി വാഹനം START ചെയ്യൂ</span>
+                  <ArrowDown className="w-3.5 h-3.5 shrink-0" />
+                </motion.div>
+                <motion.button
+                  type="button"
+                  onClick={toggleEngine}
+                  initial={{ scale: 0.92, opacity: 0 }}
+                  animate={{ scale: 1, opacity: 1 }}
+                  whileTap={{ scale: 0.95 }}
+                  className="pointer-events-auto inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-gradient-to-b from-emerald-400 via-emerald-500 to-emerald-700 text-slate-950 border-2 border-white font-black text-sm shadow-[0_0_32px_rgba(16,185,129,0.85)] ring-4 ring-amber-300/80 cursor-pointer"
+                >
+                  <Power className="w-5 h-5 shrink-0" />
+                  <span>START</span>
+                </motion.button>
+              </>
+            )}
           </div>
         )}
 
-        {stagePhase === 'driving' && !failed && engineOn && prayerState !== 'praying_drone' && (
+        {stagePhase === 'driving' && !failed && engineOn && !cinematicActive && (
           <motion.div
             initial={{ opacity: 0, y: 18 }}
             animate={{ opacity: 1, y: 0 }}
