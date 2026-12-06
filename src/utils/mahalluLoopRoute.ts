@@ -73,8 +73,9 @@ export interface RoadSurfaceQuery {
 }
 
 export interface AnnouncementBaySpec {
-  id: 'bay_conference' | 'bay_masjid';
+  id: 'bay_start' | 'bay_auditorium' | 'bay_supermarket' | 'bay_madrasa';
   nameMl: string;
+  shortMl: string;
   edgeId: MahalluEdgeId;
   startT: number;
   endT: number;
@@ -115,7 +116,16 @@ export interface AdvanceDirectionSign {
   side: -1 | 1;
   titleMl: string;
   distanceMl: string;
-  icon: 'school' | 'hospital' | 'angadi' | 'masjid' | 'conference' | 'parking';
+  icon:
+    | 'school'
+    | 'madrasa'
+    | 'hospital'
+    | 'masjid'
+    | 'supermarket'
+    | 'auditorium'
+    | 'angadi'
+    | 'conference'
+    | 'parking';
 }
 
 export interface SpeedLimitSignSpec {
@@ -127,7 +137,7 @@ export interface SpeedLimitSignSpec {
 }
 
 export interface MahalluLandmarkSpec {
-  id: 'conference' | 'hospital' | 'school' | 'masjid';
+  id: 'auditorium' | 'hospital' | 'school' | 'masjid' | 'madrasa' | 'supermarket';
   nameMl: string;
   shortMl: string;
   edgeId: MahalluEdgeId;
@@ -569,17 +579,25 @@ function createLandmark(
 }
 
 export const MAHALLU_LANDMARKS: MahalluLandmarkSpec[] = [
-  // Top-Left outer rim of Left Circle: c1_outer t=0.72 (around upper-left!) -> outer side is -1 (since tangent goes CW)
-  createLandmark('conference', 'SKSSF സമ്മേളന നഗരി', 'സമ്മേളന നഗരി', 'c1_outer', 0.72, -1, 21, '#10b981'),
-  // Top-Right outer rim of Right Circle: c2_outer_right t=0.22 -> outer side is -1
+  // 1. ഓഡിറ്റോറിയം (Top-Left outer rim of West Circle)
+  createLandmark('auditorium', 'മഹല്ല് ഓഡിറ്റോറിയം', 'ഓഡിറ്റോറിയം', 'c1_outer', 0.72, -1, 21, '#8b5cf6'),
+  // 2. സൂപ്പർമാർക്കറ്റ് (Bottom-Left outer rim of West Circle)
+  createLandmark('supermarket', 'മഹല്ല് സൂപ്പർമാർക്കറ്റ്', 'സൂപ്പർമാർക്കറ്റ്', 'c1_outer', 0.24, -1, 21, '#ec4899'),
+  // 3. മദ്രസ (Top outer rim of East Circle between RB_N & TJ_N)
+  createLandmark('madrasa', 'മഹല്ല് മദ്രസ', 'മദ്രസ', 'c2_top_mid', 0.48, -1, 21, '#0ea5e9'),
+  // 4. ആശുപത്രി (Top-Right outer rim of East Circle)
   createLandmark('hospital', 'മഹല്ല് ആശുപത്രി', 'ആശുപത്രി', 'c2_outer_right', 0.22, -1, 22, '#ef4444'),
-  // Bottom outer rim of Right Circle: c2_bot_mid t=0.35 -> outer side (south) is +1 (tangent goes West->East!)
+  // 5. സ്കൂൾ (Bottom outer rim of East Circle between RB_S & TJ_S)
   createLandmark('school', 'മഹല്ല് സ്കൂൾ', 'സ്കൂൾ', 'c2_bot_mid', 0.35, 1, 20, '#f59e0b'),
-  // Bottom-Right outer rim of Right Circle: c2_outer_right t=0.80 -> outer side is -1
-  createLandmark('masjid', 'മഹല്ല് പള്ളി', 'പള്ളി', 'c2_outer_right', 0.80, -1, 21, '#059669'),
+  // 6. പള്ളി (Bottom-Right outer rim of East Circle)
+  createLandmark('masjid', 'മഹല്ല് ജുമാ മസ്ജിദ്', 'പള്ളി', 'c2_outer_right', 0.78, -1, 21, '#059669'),
 ];
 
-// Quiet Zones (School & Hospital — Mic OFF + 25 km/h limit!)
+export const MASJID_LANDMARK: MahalluLandmarkSpec = MAHALLU_LANDMARKS.find(
+  (lm) => lm.id === 'masjid'
+)!;
+
+// Quiet Zones (School, Hospital & Masjid Front — Mic OFF!)
 export const SCHOOL_QUIET_EDGE: MahalluEdgeId = 'c2_bot_mid';
 export const SCHOOL_QUIET_START_T = 0.18;
 export const SCHOOL_QUIET_END_T = 0.56;
@@ -588,11 +606,36 @@ export const HOSPITAL_QUIET_EDGE: MahalluEdgeId = 'c2_outer_right';
 export const HOSPITAL_QUIET_START_T = 0.10;
 export const HOSPITAL_QUIET_END_T = 0.36;
 
-// Side Announcement Pull-Over Bays (പാർക്കിംഗ് ബേ)
+export const MASJID_QUIET_EDGE: MahalluEdgeId = 'c2_outer_right';
+export const MASJID_QUIET_START_T = 0.65;
+export const MASJID_QUIET_END_T = 0.90;
+
+// Exactly 4 Dedicated Announcement Pull-Over Parking Areas (4 പാർക്കിംഗ് ഏരിയ)
 export const ANNOUNCEMENT_BAYS: AnnouncementBaySpec[] = [
   {
-    id: 'bay_conference',
-    nameMl: 'സമ്മേളന നഗരി അനൗൺസ്‌മെന്റ് സ്റ്റോപ്പ്',
+    id: 'bay_start',
+    nameMl: 'പാർക്കിംഗ് 1 · അങ്ങാടി മധ്യം',
+    shortMl: 'P1 അങ്ങാടി',
+    edgeId: 'chord_vert',
+    startT: 0.42,
+    endT: 0.58,
+    centerT: 0.50,
+    side: 1,
+  },
+  {
+    id: 'bay_madrasa',
+    nameMl: 'പാർക്കിംഗ് 2 · മദ്രസ ജംഗ്ഷൻ',
+    shortMl: 'P2 മദ്രസ',
+    edgeId: 'c2_top_mid',
+    startT: 0.40,
+    endT: 0.56,
+    centerT: 0.48,
+    side: -1,
+  },
+  {
+    id: 'bay_auditorium',
+    nameMl: 'പാർക്കിംഗ് 3 · ഓഡിറ്റോറിയം',
+    shortMl: 'P3 ഓഡിറ്റോറിയം',
     edgeId: 'c1_outer',
     startT: 0.67,
     endT: 0.77,
@@ -600,13 +643,14 @@ export const ANNOUNCEMENT_BAYS: AnnouncementBaySpec[] = [
     side: -1,
   },
   {
-    id: 'bay_masjid',
-    nameMl: 'അങ്ങാടി മധ്യ അനൗൺസ്‌മെന്റ് സ്റ്റോപ്പ്',
-    edgeId: 'chord_vert',
-    startT: 0.42,
-    endT: 0.58,
-    centerT: 0.50,
-    side: 1,
+    id: 'bay_supermarket',
+    nameMl: 'പാർക്കിംഗ് 4 · സൂപ്പർമാർക്കറ്റ്',
+    shortMl: 'P4 മാർക്കറ്റ്',
+    edgeId: 'c1_outer',
+    startT: 0.19,
+    endT: 0.29,
+    centerT: 0.24,
+    side: -1,
   },
 ];
 
@@ -725,19 +769,22 @@ export const SPEED_LIMIT_ZONES: SpeedLimitZone[] = [
 ];
 
 export const ADVANCE_DIRECTION_SIGNS: AdvanceDirectionSign[] = [
-  // Place-name & advance symbol boards at all 4 iconic landmarks + both directions + junctions
-  { id: 'dir_conf_adv', edgeId: 'c1_outer', t: 0.56, side: -1, titleMl: 'സമ്മേളന നഗരി', distanceMl: '100 m ↑', icon: 'conference' },
-  { id: 'dir_conf_place', edgeId: 'c1_outer', t: 0.72, side: -1, titleMl: 'SKSSF സമ്മേളന നഗരി', distanceMl: 'വേദി & പാർക്കിംഗ്', icon: 'conference' },
+  // Place-name & advance symbol boards at all 6 iconic landmarks + parking bays + junctions
+  { id: 'dir_aud_adv', edgeId: 'c1_outer', t: 0.56, side: -1, titleMl: 'മഹല്ല് ഓഡിറ്റോറിയം', distanceMl: '100 m · പാർക്കിംഗ്', icon: 'auditorium' },
+  { id: 'dir_aud_place', edgeId: 'c1_outer', t: 0.72, side: -1, titleMl: 'മഹല്ല് ഓഡിറ്റോറിയം', distanceMl: 'P3 അനൗൺസ്‌മെന്റ്', icon: 'auditorium' },
+  { id: 'dir_sup_adv', edgeId: 'c1_outer', t: 0.11, side: -1, titleMl: 'സൂപ്പർമാർക്കറ്റ്', distanceMl: '90 m · പാർക്കിംഗ്', icon: 'supermarket' },
+  { id: 'dir_sup_place', edgeId: 'c1_outer', t: 0.24, side: -1, titleMl: 'മഹല്ല് സൂപ്പർമാർക്കറ്റ്', distanceMl: 'P4 അനൗൺസ്‌മെന്റ്', icon: 'supermarket' },
+  { id: 'dir_mad_place', edgeId: 'c2_top_mid', t: 0.48, side: -1, titleMl: 'മഹല്ല് മദ്രസ', distanceMl: 'P2 പാർക്കിംഗ്', icon: 'madrasa' },
   { id: 'dir_hosp_adv', edgeId: 'c2_outer_right', t: 0.08, side: -1, titleMl: 'മഹല്ല് ആശുപത്രി', distanceMl: '80 m · 25 km/h', icon: 'hospital' },
   { id: 'dir_hosp_place', edgeId: 'c2_outer_right', t: 0.22, side: -1, titleMl: 'ആശുപത്രി മേഖല', distanceMl: 'നിശ്ശബ്ദ മേഖല', icon: 'hospital' },
-  { id: 'dir_masjid_adv', edgeId: 'c2_outer_right', t: 0.64, side: -1, titleMl: 'മഹല്ല് പള്ളി', distanceMl: '80 m ↑', icon: 'masjid' },
-  { id: 'dir_masjid_place', edgeId: 'c2_outer_right', t: 0.80, side: -1, titleMl: 'മഹല്ല് ജുമാ മസ്ജിദ്', distanceMl: 'പള്ളി റോഡ്', icon: 'masjid' },
+  { id: 'dir_masjid_adv', edgeId: 'c2_outer_right', t: 0.62, side: -1, titleMl: 'മഹല്ല് പള്ളി', distanceMl: 'മൈക്ക് OFF മേഖല', icon: 'masjid' },
+  { id: 'dir_masjid_place', edgeId: 'c2_outer_right', t: 0.78, side: -1, titleMl: 'മഹല്ല് ജുമാ മസ്ജിദ്', distanceMl: 'നിശ്ശബ്ദ മേഖല', icon: 'masjid' },
   { id: 'dir_school_adv', edgeId: 'c2_bot_mid', t: 0.14, side: 1, titleMl: 'മഹല്ല് സ്കൂൾ', distanceMl: '60 m · 25 km/h', icon: 'school' },
   { id: 'dir_school_place', edgeId: 'c2_bot_mid', t: 0.35, side: 1, titleMl: 'സ്കൂൾ മേഖല', distanceMl: 'നിശ്ശബ്ദ മേഖല', icon: 'school' },
   { id: 'dir_school_e', edgeId: 'c2_bot_mid', t: 0.60, side: 1, titleMl: 'സ്കൂൾ മുന്നിൽ', distanceMl: '25 km/h', icon: 'school' },
-  { id: 'dir_tjn', edgeId: 'chord_vert', t: 0.22, side: -1, titleMl: 'വടക്കേ ടി-ജംഗ്ഷൻ', distanceMl: 'ആശുപത്രി / അങ്ങാടി', icon: 'angadi' },
+  { id: 'dir_tjn', edgeId: 'chord_vert', t: 0.22, side: -1, titleMl: 'വടക്കേ ടി-ജംഗ്ഷൻ', distanceMl: 'ആശുപത്രി / മദ്രസ', icon: 'angadi' },
   { id: 'dir_tjs', edgeId: 'chord_vert', t: 0.78, side: -1, titleMl: 'തെക്കേ ടി-ജംഗ്ഷൻ', distanceMl: 'സ്കൂൾ / പള്ളി', icon: 'angadi' },
-  { id: 'dir_rbn', edgeId: 'c2_top_mid', t: 0.34, side: -1, titleMl: 'വടക്കേ റൗണ്ട് എബൗട്ട്', distanceMl: 'സമ്മേളന നഗരി →', icon: 'angadi' },
+  { id: 'dir_rbn', edgeId: 'c2_top_mid', t: 0.24, side: -1, titleMl: 'വടക്കേ റൗണ്ട് എബൗട്ട്', distanceMl: 'ഓഡിറ്റോറിയം →', icon: 'angadi' },
   { id: 'dir_rbs', edgeId: 'lens_left', t: 0.50, side: -1, titleMl: 'പടിഞ്ഞാറൻ അങ്ങാടി', distanceMl: 'റൗണ്ട് എബൗട്ട്', icon: 'angadi' },
   { id: 'dir_lens_r', edgeId: 'lens_right', t: 0.50, side: 1, titleMl: 'കിഴക്കൻ അങ്ങാടി', distanceMl: 'റൗണ്ട് എബൗട്ട്', icon: 'angadi' },
 ];
@@ -772,12 +819,18 @@ export function getTrafficLightState(
   return { color: 'red', remainingSec: Math.ceil(CYCLE_TOTAL_SEC - phase) };
 }
 
-export function getQuietZoneAt(edgeId: MahalluEdgeId, t: number): 'school' | 'hospital' | null {
+export function getQuietZoneAt(
+  edgeId: MahalluEdgeId,
+  t: number
+): 'school' | 'hospital' | 'masjid' | null {
   if (edgeId === SCHOOL_QUIET_EDGE && t >= SCHOOL_QUIET_START_T && t <= SCHOOL_QUIET_END_T) {
     return 'school';
   }
   if (edgeId === HOSPITAL_QUIET_EDGE && t >= HOSPITAL_QUIET_START_T && t <= HOSPITAL_QUIET_END_T) {
     return 'hospital';
+  }
+  if (edgeId === MASJID_QUIET_EDGE && t >= MASJID_QUIET_START_T && t <= MASJID_QUIET_END_T) {
+    return 'masjid';
   }
   return null;
 }
@@ -801,7 +854,7 @@ export function isParkingBayAt(edgeId: MahalluEdgeId, t: number): AnnouncementBa
  * ========================================================================== */
 
 export function getInitialJeepPose(): { x: number; z: number; headingRad: number } {
-  // Spawn neatly parked inside the starting Parking Slot (bay_masjid on chord_vert, side +1 = West/Left)
+  // Spawn neatly parked inside the starting Parking Slot (bay_start on chord_vert, side +1 = West/Left)
   const s = sampleEdgeAtT('chord_vert', 0.50);
   // Facing North (decreasing t along chord_vert, so forward = -t = (-tx, -tz))
   const fx = -s.tx;

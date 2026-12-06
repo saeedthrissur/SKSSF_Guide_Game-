@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { motion, AnimatePresence } from 'motion/react';
 import {
   AlertTriangle,
+  ArrowDown,
   ArrowLeft,
   ArrowLeftRight,
   ArrowRight,
@@ -56,6 +57,7 @@ import {
   EDGE_IDS,
   MAHALLU_BOUNDS,
   MAHALLU_LANDMARKS,
+  MASJID_LANDMARK,
   MahalluEdgeId,
   NavigationGuidance,
   ROAD_NODES,
@@ -116,6 +118,7 @@ interface AnnouncementPreset {
   label: string;
   script: string;
   paragraphs: string[];
+  audioUrls: string[];
 }
 
 const SAMASTHA_MAIN_PARAGRAPHS: string[] = [
@@ -132,6 +135,13 @@ const ANNOUNCEMENT_PRESETS: AnnouncementPreset[] = [
     label: 'സമസ്ത പ്രചരണം',
     script: SAMASTHA_MAIN_PARAGRAPHS[0],
     paragraphs: SAMASTHA_MAIN_PARAGRAPHS,
+    audioUrls: [
+      './assets/audio/samastha_ann_1.mp3',
+      './assets/audio/samastha_ann_2.mp3',
+      './assets/audio/samastha_ann_3.mp3',
+      './assets/audio/samastha_ann_4.mp3',
+      './assets/audio/samastha_ann_5.mp3',
+    ],
   },
   {
     id: 'conference',
@@ -141,6 +151,7 @@ const ANNOUNCEMENT_PRESETS: AnnouncementPreset[] = [
     paragraphs: [
       'പ്രിയ നാട്ടുകാരേ, അറിവിന്റെയും സേവനത്തിന്റെയും SKSSF വിജ്ഞാന സമ്മേളനത്തിലേക്ക് ഏവർക്കും സ്നേഹപൂർവ്വം സ്വാഗതം!',
     ],
+    audioUrls: ['./assets/audio/preset_conference.mp3'],
   },
   {
     id: 'study_camp',
@@ -150,6 +161,7 @@ const ANNOUNCEMENT_PRESETS: AnnouncementPreset[] = [
     paragraphs: [
       'വിദ്യാർത്ഥി യുവജനങ്ങൾക്കായി ഒരുക്കുന്ന SKSSF പഠന ക്യാമ്പിലേക്ക് ഏവരെയും ആദരവോടെ ക്ഷണിക്കുന്നു!',
     ],
+    audioUrls: ['./assets/audio/preset_study_camp.mp3'],
   },
   {
     id: 'viqaya',
@@ -159,6 +171,7 @@ const ANNOUNCEMENT_PRESETS: AnnouncementPreset[] = [
     paragraphs: [
       'വിജ്ഞാനം, വിനയം, സേവനം — വിഖായ സന്നദ്ധ സേവന കൂട്ടായ്മയുടെ സാമൂഹിക സേവന ദിനത്തിൽ പങ്കാളികളാകൂ!',
     ],
+    audioUrls: ['./assets/audio/preset_viqaya.mp3'],
   },
 ];
 
@@ -441,7 +454,7 @@ const DigitalSpeedNumberChip: React.FC<{
 
 // 6 detailed aniconic Kerala traffic vehicles (Autorickshaws, Hatchback, Sedan, Utility Van — ZERO humans!)
 function createInitialTrafficVehicles(): TrafficVehicleState[] {
-  return [
+  const base: TrafficVehicleState[] = [
     {
       id: 'tv_auto_c1',
       kind: 'auto',
@@ -497,12 +510,22 @@ function createInitialTrafficVehicles(): TrafficVehicleState[] {
       kind: 'sedan',
       colorHex: 0x991b1b,
       edgeId: 'chord_vert',
-      distM: 120,
-      dir: 1,
-      laneOffsetM: -2.25,
+      distM: 265,
+      dir: -1,
+      laneOffsetM: 2.25,
       speedKmh: 24,
     },
   ];
+  return base.map((v) => ({
+    ...v,
+    baseLaneOffsetM: v.laneOffsetM,
+    baseSpeedKmh: v.speedKmh,
+    currentSpeedKmh: v.speedKmh,
+    blockedTimer: 0,
+    overtakeTimer: 0,
+    yieldTimer: 0,
+    hornCooldown: 0,
+  }));
 }
 
 // Smooth transition map for AI traffic vehicles between connected road edges
@@ -619,6 +642,8 @@ const CompactNavigationMinimap: React.FC<{
   jeepPose: Jeep2DPose;
   coveredBits: boolean[];
   drivenWithoutMicBits: boolean[];
+  completedBays: string[];
+  azanActive: boolean;
   coveragePct: number;
   navigationOn: boolean;
   navGuidance: NavigationGuidance;
@@ -630,6 +655,8 @@ const CompactNavigationMinimap: React.FC<{
   jeepPose,
   coveredBits,
   drivenWithoutMicBits,
+  completedBays,
+  azanActive,
   coveragePct,
   navigationOn,
   navGuidance,
@@ -810,6 +837,81 @@ const CompactNavigationMinimap: React.FC<{
             </>
           )}
 
+          {/* 4 Announcement Parking Bays on Minimap */}
+          {ANNOUNCEMENT_BAYS.map((bay) => {
+            const s = sampleEdgeAtT(bay.edgeId, bay.centerT);
+            const lp = toLocal(s.x + s.rx * bay.side * 9, s.z + s.rz * bay.side * 9);
+            if (lp.mx < -12 || lp.mx > vb + 12 || lp.my < -12 || lp.my > vb + 12) return null;
+            const done = completedBays.includes(bay.id);
+            return (
+              <g key={`mm_bay_${bay.id}`}>
+                <rect
+                  x={lp.mx - 5}
+                  y={lp.my - 5}
+                  width="10"
+                  height="10"
+                  rx="2.5"
+                  fill={done ? '#10B981' : '#1D4ED8'}
+                  stroke="#FFFFFF"
+                  strokeWidth="1.1"
+                />
+                <text
+                  x={lp.mx}
+                  y={lp.my + 2.6}
+                  textAnchor="middle"
+                  fill="#FFFFFF"
+                  fontSize="7"
+                  fontWeight="900"
+                >
+                  P
+                </text>
+              </g>
+            );
+          })}
+
+          {/* All 6 Landmarks (School, Madrasa, Hospital, Masjid, Supermarket, Auditorium) on Minimap */}
+          {MAHALLU_LANDMARKS.map((lm) => {
+            const lp = toLocal(lm.x, lm.z);
+            if (lp.mx < -16 || lp.mx > vb + 16 || lp.my < -16 || lp.my > vb + 16) return null;
+            const isAzanMasjid = azanActive && lm.id === 'masjid';
+            return (
+              <g key={`mm_lm_${lm.id}`}>
+                {isAzanMasjid && (
+                  <circle
+                    cx={lp.mx}
+                    cy={lp.my}
+                    r="11"
+                    fill="none"
+                    stroke="#FBBF24"
+                    strokeWidth="2"
+                    opacity="0.9"
+                  />
+                )}
+                <circle
+                  cx={lp.mx}
+                  cy={lp.my}
+                  r="4.5"
+                  fill={lm.color}
+                  stroke="#FFFFFF"
+                  strokeWidth="1.2"
+                />
+                <text
+                  x={lp.mx}
+                  y={lp.my - 6.5}
+                  textAnchor="middle"
+                  fill="#FFFFFF"
+                  fontSize="6.5"
+                  fontWeight="900"
+                  stroke="#0F172A"
+                  strokeWidth="2"
+                  paintOrder="stroke"
+                >
+                  {lm.shortMl}
+                </text>
+              </g>
+            );
+          })}
+
           {/* Fixed Upward-Pointing GPS Navigation Arrow for Jeep */}
           <g transform={`translate(${cx}, ${cy})`}>
             <circle cx="0" cy="0" r="8.5" fill="#3B82F6" opacity="0.28" />
@@ -862,6 +964,7 @@ const FullMainMapModal: React.FC<{
   drivenWithoutMicBits: boolean[];
   missedMicCount: number;
   completedBays: string[];
+  azanActive: boolean;
   coveragePct: number;
   navigationOn: boolean;
   navGuidance: NavigationGuidance;
@@ -874,6 +977,7 @@ const FullMainMapModal: React.FC<{
   drivenWithoutMicBits,
   missedMicCount,
   completedBays,
+  azanActive,
   coveragePct,
   navigationOn,
   navGuidance,
@@ -1113,32 +1217,32 @@ const FullMainMapModal: React.FC<{
               </>
             )}
 
-            {/* 2 Side Announcement Pull-Over Parking Bays */}
-            {ANNOUNCEMENT_BAYS.map((bay) => {
+            {/* All 4 Dedicated Announcement Pull-Over Parking Bays (P1 - P4) */}
+            {ANNOUNCEMENT_BAYS.map((bay, bIdx) => {
               const s = sampleEdgeAtT(bay.edgeId, bay.centerT);
-              const pt = proj(s.x + s.rx * bay.side * 10, s.z + s.rz * bay.side * 10);
+              const pt = proj(s.x + s.rx * bay.side * 12, s.z + s.rz * bay.side * 12);
               const done = completedBays.includes(bay.id);
               return (
                 <g key={bay.id}>
                   <rect
-                    x={pt.mx - 7.5}
-                    y={pt.my - 7.5}
-                    width="15"
-                    height="15"
-                    rx="3.5"
+                    x={pt.mx - 10}
+                    y={pt.my - 8.5}
+                    width="20"
+                    height="17"
+                    rx="4"
                     fill={done ? '#10B981' : '#1D4ED8'}
                     stroke="#FFFFFF"
-                    strokeWidth="1.6"
+                    strokeWidth="1.8"
                   />
                   <text
                     x={pt.mx}
                     y={pt.my + 3.5}
                     textAnchor="middle"
                     fill="#FFFFFF"
-                    fontSize="9.5"
+                    fontSize="9"
                     fontWeight="900"
                   >
-                    P
+                    {done ? '✓' : `P${bIdx + 1}`}
                   </text>
                 </g>
               );
@@ -1156,26 +1260,39 @@ const FullMainMapModal: React.FC<{
                   key={sig.id}
                   cx={pt.mx}
                   cy={pt.my}
-                  r="5"
+                  r="4.5"
                   fill={fill}
                   stroke="#0F172A"
-                  strokeWidth="1.6"
+                  strokeWidth="1.5"
                 />
               );
             })}
 
-            {/* All 4 Landmarks with Edge-Safe Clamped Malayalam Labels */}
+            {/* All 6 Iconic Landmarks (School, Madrasa, Hospital, Masjid, Supermarket, Auditorium) */}
             {MAHALLU_LANDMARKS.map((lm) => {
               const pt = proj(lm.x, lm.z);
-              const labelDy = lm.id === 'school' ? 22 : lm.id === 'masjid' ? 22 : -15;
+              const labelDy =
+                lm.id === 'school' || lm.id === 'masjid' || lm.id === 'supermarket' ? 23 : -15;
               const clampedX = Math.max(66, Math.min(vbW - 66, pt.mx));
-              const clampedY = Math.max(20, Math.min(vbH - 14, pt.my + labelDy));
+              const clampedY = Math.max(20, Math.min(vbH - 12, pt.my + labelDy));
+              const isAzanMasjid = azanActive && lm.id === 'masjid';
               return (
                 <g key={lm.id}>
+                  {isAzanMasjid && (
+                    <circle
+                      cx={pt.mx}
+                      cy={pt.my}
+                      r="17"
+                      fill="#FBBF24"
+                      opacity="0.28"
+                      stroke="#FBBF24"
+                      strokeWidth="2.2"
+                    />
+                  )}
                   <circle
                     cx={pt.mx}
                     cy={pt.my}
-                    r="8.5"
+                    r="9"
                     fill={lm.color}
                     stroke="#FFFFFF"
                     strokeWidth="2.2"
@@ -1184,14 +1301,14 @@ const FullMainMapModal: React.FC<{
                     x={clampedX}
                     y={clampedY}
                     textAnchor="middle"
-                    fill="#FFFFFF"
+                    fill={isAzanMasjid ? '#FDE047' : '#FFFFFF'}
                     fontSize="12"
                     fontWeight="900"
                     stroke="#0F172A"
-                    strokeWidth="3.2"
+                    strokeWidth="3.4"
                     paintOrder="stroke"
                   >
-                    {lm.shortMl}
+                    {isAzanMasjid ? `${lm.shortMl} (ബാങ്ക്)` : lm.shortMl}
                   </text>
                 </g>
               );
@@ -1213,21 +1330,31 @@ const FullMainMapModal: React.FC<{
           </svg>
         </div>
 
-        {/* Bottom Legend Strip */}
-        <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 bg-slate-950 border-t border-slate-800 text-[9.5px] font-black text-slate-200">
+        {/* Bottom Legend Strip (Roads + 4 Parking Areas + All 6 Landmarks) */}
+        <div className="flex flex-col gap-1.5 px-3.5 py-2 bg-slate-950 border-t border-slate-800 text-[9px] sm:text-[9.5px] font-black text-slate-200">
           <div className="flex flex-wrap items-center gap-2.5">
             <span className="inline-flex items-center gap-1">
-              <span className="w-3 h-2 rounded-full bg-[#10B981]" /> മൈക്ക് ON (പ്രചരണം)
+              <span className="w-3 h-2 rounded-full bg-[#10B981]" /> മൈക്ക് ON
             </span>
             <span className="inline-flex items-center gap-1">
-              <span className="w-3 h-2 rounded-full bg-[#F59E0B]" /> മൈക്ക് OFF (വീണ്ടും പോകണം)
+              <span className="w-3 h-2 rounded-full bg-[#F59E0B]" /> മൈക്ക് OFF
             </span>
             <span className="inline-flex items-center gap-1">
-              <span className="w-3 h-2 rounded-full bg-[#475569]" /> പോകാത്ത ഭാഗം
+              <span className="px-1 rounded bg-[#1D4ED8] text-white text-[8px]">P</span> 4 പാർക്കിംഗ് ({completedBays.length}/{ANNOUNCEMENT_BAYS.length})
             </span>
             <span className="inline-flex items-center gap-1">
-              <span className="w-3 h-2 rounded-full bg-[#2563EB] border border-blue-200" /> നീല: നാവിഗേഷൻ റൂട്ട്
+              <span className="w-3 h-2 rounded-full bg-[#2563EB] border border-blue-200" /> നാവിഗേഷൻ റൂട്ട്
             </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 border-t border-slate-800/80 pt-1 text-[8.5px] text-slate-300">
+            {MAHALLU_LANDMARKS.map((lm) => (
+              <span key={`leg_${lm.id}`} className="inline-flex items-center gap-1">
+                <svg viewBox="0 0 10 10" className="w-2.5 h-2.5 shrink-0" aria-hidden="true">
+                  <circle cx="5" cy="5" r="4" fill={lm.color} stroke="#FFFFFF" strokeWidth="1.2" />
+                </svg>
+                <span>{lm.shortMl}</span>
+              </span>
+            ))}
           </div>
         </div>
       </motion.div>
@@ -1745,6 +1872,18 @@ export const AnnouncementVehicleActivity: React.FC<AnnouncementVehicleActivityPr
     [freeRoam, driveCompleted, maxMistakes]
   );
 
+  // Instant Game Over on vehicle collision (മറ്റു വാഹനങ്ങളുമായി കൂട്ടിയിടിച്ചാൽ ഉടൻ കളി ഔട്ട്!)
+  const handleInstantGameOver = useCallback(
+    (reason: string) => {
+      if (freeRoam || driveCompleted) return;
+      triggerHaptic([90, 40, 120]);
+      setDriveScore(0);
+      setWrongMsg(reason);
+      setMistakes(maxMistakes);
+    },
+    [freeRoam, driveCompleted, maxMistakes]
+  );
+
   const handleAwardCivicBonus = useCallback(
     (bonusId: string, amount = 10) => {
       setDriveScore((s) => s + amount);
@@ -1818,6 +1957,7 @@ export const AnnouncementVehicleActivity: React.FC<AnnouncementVehicleActivityPr
         onDriveComplete={() => setDriveCompleted(true)}
         onAwardCivicBonus={handleAwardCivicBonus}
         onRecordMistake={handleRecordMistake}
+        onInstantGameOver={handleInstantGameOver}
         wrongMsg={wrongMsg}
         clearWrongMsg={() => setWrongMsg(null)}
         handleRetryDrive={handleRetryDrive}
@@ -1854,6 +1994,7 @@ interface AnnouncementVehicleInnerProps {
   onDriveComplete: () => void;
   onAwardCivicBonus: (bonusId: string, amount?: number) => void;
   onRecordMistake: (reason: string) => void;
+  onInstantGameOver: (reason: string) => void;
   wrongMsg: string | null;
   clearWrongMsg: () => void;
   handleRetryDrive: () => void;
@@ -1883,6 +2024,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   onDriveComplete,
   onAwardCivicBonus,
   onRecordMistake,
+  onInstantGameOver,
   wrongMsg,
   clearWrongMsg,
   handleRetryDrive,
@@ -1945,10 +2087,16 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   const [cameraZoom, setCameraZoom] = useState<number>(1.0);
   const [webglFallback, setWebglFallback] = useState(false);
 
-  // Driving etiquette UI states (Parking pull-out indicator, Indicator OFF, Roundabout left-side)
+  // Driving etiquette, startup tutorial, Azan & traffic horn UI states
   const [hasPulledOutOfStartBay, setHasPulledOutOfStartBay] = useState<boolean>(false);
+  const [startBayAnnounced, setStartBayAnnounced] = useState<boolean>(false);
+  const [startBaySecLeft, setStartBaySecLeft] = useState<number>(4);
+  const [baySecLeft, setBaySecLeft] = useState<number>(5);
   const [needsIndicatorOffPrompt, setNeedsIndicatorOffPrompt] = useState<boolean>(false);
   const [roundaboutWrongWay, setRoundaboutWrongWay] = useState<boolean>(false);
+  const [azanActive, setAzanActive] = useState<boolean>(false);
+  const [justFinishedAzan, setJustFinishedAzan] = useState<boolean>(false);
+  const [rearHornAlert, setRearHornAlert] = useState<boolean>(false);
 
   // Full network announcement coverage bits:
   // coveredBits[idx] = true ONLY where Mic was ON (or Quiet Zone respected with Mic OFF)
@@ -1983,10 +2131,11 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   const speedRef = useRef(0);
   const wheelRef = useRef(0);
   const announcementRef = useRef(false);
+  const hornActiveRef = useRef(false);
   const trafficClockRef = useRef(0);
   const trafficVehiclesRef = useRef<TrafficVehicleState[]>(createInitialTrafficVehicles());
 
-  // Civic & etiquette rule refs
+  // Civic, Azan & traffic AI refs
   const quietViolationTimersRef = useRef<Record<string, number>>({});
   const quietPenalizedZonesRef = useRef<Set<string>>(new Set());
   const speedLimitTimersRef = useRef<Record<string, number>>({});
@@ -1995,6 +2144,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   const zebraCooldownRef = useRef<Record<string, number>>({});
   const bayHoldSecRef = useRef<Record<string, number>>({});
   const completedBaysRef = useRef<Set<string>>(new Set());
+  const startBayAnnouncedRef = useRef(false);
   const trafficAlertCooldownRef = useRef(0);
   const footpathCooldownRef = useRef(0);
   const pulledOutStartBayRef = useRef(false);
@@ -2004,6 +2154,13 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   const roundaboutWrongCooldownRef = useRef(0);
   const totalTravelledRef = useRef(0);
   const driveCompletedCalledRef = useRef(false);
+  const azanActiveRef = useRef(false);
+  const azanCooldownRef = useRef(0);
+  const azanViolationTimerRef = useRef(0);
+  const azanPenalizedRef = useRef(false);
+  const drivingElapsedRef = useRef(0);
+  const nextPeriodicAzanSecRef = useRef(65);
+  const rearHornTimerRef = useRef<number | null>(null);
 
   const onDriveCompleteRef = useRef(onDriveComplete);
   onDriveCompleteRef.current = onDriveComplete;
@@ -2011,6 +2168,8 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   onAwardCivicBonusRef.current = onAwardCivicBonus;
   const onRecordMistakeRef = useRef(onRecordMistake);
   onRecordMistakeRef.current = onRecordMistake;
+  const onInstantGameOverRef = useRef(onInstantGameOver);
+  onInstantGameOverRef.current = onInstantGameOver;
 
   useEffect(() => {
     engineOnRef.current = engineOn;
@@ -2271,6 +2430,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     zebraCooldownRef.current = {};
     bayHoldSecRef.current = {};
     completedBaysRef.current.clear();
+    startBayAnnouncedRef.current = false;
     trafficAlertCooldownRef.current = 0;
     footpathCooldownRef.current = 0;
     pulledOutStartBayRef.current = false;
@@ -2280,6 +2440,13 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     roundaboutWrongCooldownRef.current = 0;
     totalTravelledRef.current = 0;
     driveCompletedCalledRef.current = false;
+    hornActiveRef.current = false;
+    azanActiveRef.current = false;
+    azanCooldownRef.current = 0;
+    azanViolationTimerRef.current = 0;
+    azanPenalizedRef.current = false;
+    drivingElapsedRef.current = 0;
+    nextPeriodicAzanSecRef.current = 65;
 
     const freshBits = Array.from({ length: TOTAL_COVERAGE_SEGMENTS }, () => false);
     const freshMissedBits = Array.from({ length: TOTAL_COVERAGE_SEGMENTS }, () => false);
@@ -2289,6 +2456,12 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     wasInQuietZoneRef.current = false;
     setJustLeftQuietZone(false);
     setHasPulledOutOfStartBay(false);
+    setStartBayAnnounced(false);
+    setStartBaySecLeft(4);
+    setBaySecLeft(5);
+    setAzanActive(false);
+    setJustFinishedAzan(false);
+    setRearHornAlert(false);
     setNeedsIndicatorOffPrompt(false);
     setRoundaboutWrongWay(false);
     setCoveredBits(freshBits);
@@ -2321,41 +2494,55 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     if (tutorialEnabled) setTutorialStepIdx(0);
   }, [resetEpoch, tutorialEnabled]);
 
-  // Subscribe to Gemini PA Echo announcement playback status + clean up all Jeep audio on unmount
+  // Subscribe to pre-recorded PA Echo announcement playback status + clean up all Jeep audio on unmount
   useEffect(() => {
     const unsub = jeepAudio.subscribe(setPaAudioSnap);
     return () => {
       unsub();
+      if (rearHornTimerRef.current !== null) {
+        window.clearTimeout(rearHornTimerRef.current);
+      }
       jeepAudio.stopAll();
     };
   }, []);
 
-  // Pre-warm the first Samastha Gemini announcement paragraph as soon as driving phase begins
+  // Pre-warm the static pre-recorded announcement MP3 as soon as rigging/driving begins (0ms instant start!)
   useEffect(() => {
-    if (stagePhase !== 'driving') return;
     const preset =
       ANNOUNCEMENT_PRESETS.find((p) => p.id === selectedPresetId) ?? ANNOUNCEMENT_PRESETS[0];
-    if (preset.paragraphs[0]) {
-      jeepAudio.prefetchParagraph(preset.paragraphs[0]);
+    if (preset.audioUrls[0]) {
+      jeepAudio.prefetchAudioUrl(preset.audioUrls[0]);
     }
   }, [stagePhase, selectedPresetId]);
 
-  // Sync Gemini PA Loudspeaker Echo broadcast with Mic ON/OFF, Engine, Pause & Preset selection
+  // Sync Pre-recorded PA Loudspeaker Echo broadcast with Mic ON/OFF, Engine, Pause & Preset selection
   useEffect(() => {
     const shouldBroadcast =
       stagePhase === 'driving' && engineOn && announcementOn && !failed && !stagePaused;
     if (shouldBroadcast) {
       const preset =
         ANNOUNCEMENT_PRESETS.find((p) => p.id === selectedPresetId) ?? ANNOUNCEMENT_PRESETS[0];
-      jeepAudio.startAnnouncement(preset.paragraphs);
+      jeepAudio.startAnnouncement(preset.audioUrls);
     } else {
       jeepAudio.stopAnnouncement(stagePhase === 'driving' && engineOn && !failed && !stagePaused);
     }
   }, [stagePhase, engineOn, announcementOn, failed, stagePaused, selectedPresetId]);
 
+  // Pause/resume or stop Masjid Azan cleanly with game lifecycle
+  useEffect(() => {
+    if (stagePhase !== 'driving' || failed) {
+      jeepAudio.stopMasjidAzan();
+      azanActiveRef.current = false;
+      setAzanActive(false);
+      return;
+    }
+    jeepAudio.pauseMasjidAzan(stagePaused);
+  }, [stagePhase, failed, stagePaused]);
+
   // Silence continuous engine & horn audio immediately when paused, failed, or leaving driving stage
   useEffect(() => {
     if (stagePhase !== 'driving' || failed || stagePaused || !engineOn) {
+      hornActiveRef.current = false;
       jeepAudio.stopHorn();
       setHornPressed(false);
       if (stagePhase !== 'driving' || failed || stagePaused) {
@@ -2399,16 +2586,18 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   const handleHornStart = useCallback(() => {
     if (stagePhase !== 'driving' || failed || stagePaused) return;
     sound.unlockAudio();
+    hornActiveRef.current = true;
     setHornPressed(true);
     jeepAudio.startHorn();
     triggerHaptic(14);
     const surf = queryRoadSurface(jeepPoseRef.current.x, jeepPoseRef.current.z);
-    if (getQuietZoneAt(surf.edgeId, surf.t) !== null) {
+    if (getQuietZoneAt(surf.edgeId, surf.t) !== null || azanActiveRef.current) {
       showToast('🔇 നിശ്ശബ്ദ മേഖല · ഹോൺ ഒഴിവാക്കൂ');
     }
   }, [stagePhase, failed, stagePaused, showToast]);
 
   const handleHornStop = useCallback(() => {
+    hornActiveRef.current = false;
     setHornPressed(false);
     jeepAudio.stopHorn();
   }, []);
@@ -2859,31 +3048,208 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         setRoundaboutWrongWay(false);
       }
 
-      // 6. Move Light Aniconic Traffic Vehicles Around Connected Roads
+      // 6. Smart AI Traffic Vehicles: Brake/Stop, Safe Overtake, Horn Yielding, Rear Honk & Collision Game Over!
       const vehicles = trafficVehiclesRef.current;
+      let activeWarn: string | null = null;
+
       for (let i = 0; i < vehicles.length; i++) {
         const v = vehicles[i];
+        const baseLane = v.baseLaneOffsetM ?? (v.dir === 1 ? -2.25 : 2.25);
+        const baseSpd = v.baseSpeedKmh ?? v.speedKmh;
+        v.baseLaneOffsetM = baseLane;
+        v.baseSpeedKmh = baseSpd;
+        v.hornCooldown = Math.max(0, (v.hornCooldown ?? 0) - dt);
+        v.yieldTimer = Math.max(0, (v.yieldTimer ?? 0) - dt);
+        v.overtakeTimer = Math.max(0, (v.overtakeTimer ?? 0) - dt);
+
+        const ts = sampleEdgeAtDistance(v.edgeId, v.distM);
+        const vx = ts.x + ts.rx * v.laneOffsetM;
+        const vz = ts.z + ts.rz * v.laneOffsetM;
+        const vfx = ts.tx * v.dir;
+        const vfz = ts.tz * v.dir;
+        const vrx = ts.rx * v.dir;
+        const vrz = ts.rz * v.dir;
+
+        // Player position relative to this AI vehicle's local forward/right frame
+        const dxToPlayer = pose.x - vx;
+        const dzToPlayer = pose.z - vz;
+        const distToPlayer = Math.hypot(dxToPlayer, dzToPlayer);
+        const playerAheadOfAi = dxToPlayer * vfx + dzToPlayer * vfz;
+        const playerLatFromAi = dxToPlayer * vrx + dzToPlayer * vrz;
+        const dotSameDir = jfx * vfx + jfz * vfz;
+
+        // Player horn response: AI ahead of the player yields toward left outer shoulder & speeds up!
+        const aiAheadOfPlayer = -dxToPlayer * jfx + -dzToPlayer * jfz;
+        if (
+          hornActiveRef.current &&
+          distToPlayer < 44 &&
+          aiAheadOfPlayer > 2 &&
+          dotSameDir > 0.2
+        ) {
+          v.yieldTimer = 3.2;
+        }
+
+        let targetLane = baseLane;
+        let targetSpeed = baseSpd;
+
+        if ((v.yieldTimer ?? 0) > 0) {
+          // Pull smoothly toward left shoulder and accelerate out of player's way!
+          targetLane = baseLane + (v.dir === 1 ? -1.35 : 1.35);
+          targetSpeed = Math.min(44, baseSpd + 16);
+          v.blockedTimer = 0;
+        } else if ((v.overtakeTimer ?? 0) > 0) {
+          // Smoothly overtake around the player's Jeep on the passing side without colliding!
+          const passSign = playerLatFromAi <= 0 ? 1 : -1;
+          targetLane = Math.max(-3.6, Math.min(3.6, baseLane + v.dir * passSign * 3.1));
+          targetSpeed = Math.min(36, baseSpd + 8);
+          if (playerAheadOfAi < -7.5) {
+            // Safely past the Jeep -> glide back into left lane!
+            v.overtakeTimer = Math.min(v.overtakeTimer ?? 0, 0.45);
+          }
+        } else if (playerAheadOfAi > 1.5 && playerAheadOfAi < 28 && Math.abs(playerLatFromAi) < 2.55) {
+          if (dotSameDir > 0.25) {
+            // Approaching player from behind on same lane -> smoothly brake to avoid hitting player!
+            if (playerAheadOfAi < 9.5) {
+              targetSpeed = 0;
+            } else {
+              const gapRatio = Math.max(0, (playerAheadOfAi - 9.5) / 18.5);
+              targetSpeed = Math.min(baseSpd, Math.max(0, absSpd * 0.85 + gapRatio * baseSpd));
+            }
+            // If player is stopped/slow blocking the main road, rear vehicle honks & prepares safe overtake!
+            if (!surf.inParkingBay && absSpd < 14 && playerAheadOfAi < 19) {
+              v.blockedTimer = (v.blockedTimer ?? 0) + dt;
+              if ((v.hornCooldown ?? 0) <= 0) {
+                v.hornCooldown = 3.5;
+                jeepAudio.playTrafficHorn(v.kind);
+                setRearHornAlert(true);
+                if (rearHornTimerRef.current !== null) {
+                  window.clearTimeout(rearHornTimerRef.current);
+                }
+                rearHornTimerRef.current = window.setTimeout(() => {
+                  setRearHornAlert(false);
+                  rearHornTimerRef.current = null;
+                }, 2200);
+              }
+              if ((v.blockedTimer ?? 0) >= 1.35) {
+                v.overtakeTimer = 4.6;
+                v.blockedTimer = 0;
+              }
+            }
+          } else {
+            // Oncoming vehicle: gently slow & hug outer left curb to give maximum room!
+            targetLane = baseLane + (v.dir === 1 ? -1.15 : 1.15);
+            targetSpeed = Math.max(8, baseSpd * 0.55);
+          }
+        } else {
+          v.blockedTimer = Math.max(0, (v.blockedTimer ?? 0) - dt * 1.5);
+        }
+
+        // Smooth lateral lane gliding & speed damping
+        v.laneOffsetM += (targetLane - v.laneOffsetM) * Math.min(1, dt * 3.8);
+        const curSpd = v.currentSpeedKmh ?? baseSpd;
+        const nextSpd = curSpd + (targetSpeed - curSpd) * Math.min(1, dt * 5.2);
+        v.currentSpeedKmh = nextSpd;
+
         const eLen = getEdgeLength(v.edgeId);
-        v.distM += v.dir * v.speedKmh * 0.38 * dt;
+        v.distM += v.dir * nextSpd * 0.38 * dt;
         if (v.dir === 1 && v.distM >= eLen) {
           v.edgeId = TRAFFIC_NEXT_EDGE[v.edgeId].forward;
           v.distM = 2;
+          v.overtakeTimer = 0;
+          v.blockedTimer = 0;
         } else if (v.dir === -1 && v.distM <= 0) {
           v.edgeId = TRAFFIC_NEXT_EDGE[v.edgeId].backward;
           v.distM = getEdgeLength(v.edgeId) - 2;
+          v.overtakeTimer = 0;
+          v.blockedTimer = 0;
+        }
+
+        // Physical Collision Check (Instant Game Over on crash with another vehicle!)
+        const tsNow = sampleEdgeAtDistance(v.edgeId, v.distM);
+        const nvx = tsNow.x + tsNow.rx * v.laneOffsetM;
+        const nvz = tsNow.z + tsNow.rz * v.laneOffsetM;
+        const dCol = Math.hypot(pose.x - nvx, pose.z - nvz);
+        if (dCol < 16) {
+          const dotAhead = (nvx - pose.x) * jfx + (nvz - pose.z) * jfz;
+          if (dotAhead > 0 && dCol < 13) {
+            activeWarn = '🚗 അകലം!';
+          }
+          if (!freeRoamRef.current && pulledOutStartBayRef.current && dCol < 3.8) {
+            const jrx = Math.cos(pose.headingRad);
+            const jrz = -Math.sin(pose.headingRad);
+            const relX = nvx - pose.x;
+            const relZ = nvz - pose.z;
+            const longOverlap = Math.abs(relX * jfx + relZ * jfz);
+            const latOverlap = Math.abs(relX * jrx + relZ * jrz);
+            if (longOverlap < 3.05 && latOverlap < 1.72) {
+              jeepAudio.playCrash();
+              jeepAudio.stopAll();
+              speedRef.current = 0;
+              gasRef.current = false;
+              brakeRef.current = false;
+              setSpeedKmh(0);
+              setGasPressed(false);
+              setBrakePressed(false);
+              onInstantGameOverRef.current('💥 മറ്റൊരു വാഹനവുമായി കൂട്ടിയിടിച്ചു! കളി ഔട്ട് ആയി.');
+              return;
+            }
+          }
         }
       }
+      setLaneAlertMsg(activeWarn);
 
       // 7. Track EXACT Mic-ON Announced Roads (Green) vs Mic-OFF Driven Roads (Orange -> revisit!)
       const segQuietKind = getQuietZoneAt(surf.edgeId, surf.t);
       const isQuietNow = segQuietKind !== null;
-      if (wasInQuietZoneRef.current && !isQuietNow && !announcementRef.current && absSpd > 0.5) {
+
+      // 7b. Masjid Azan (ബാങ്ക്) Trigger, Distance-Attenuated Volume & Mic-OFF Etiquette
+      if (pulledOutStartBayRef.current) {
+        drivingElapsedRef.current += dt;
+      }
+      if (azanCooldownRef.current > 0) {
+        azanCooldownRef.current = Math.max(0, azanCooldownRef.current - dt);
+      }
+      const distToMasjid = Math.hypot(pose.x - MASJID_LANDMARK.x, pose.z - MASJID_LANDMARK.z);
+      if (azanActiveRef.current) {
+        jeepAudio.updateMasjidAzanDistance(distToMasjid);
+        if (!jeepAudio.isMasjidAzanPlaying()) {
+          azanActiveRef.current = false;
+          setAzanActive(false);
+          azanCooldownRef.current = 55;
+          nextPeriodicAzanSecRef.current = drivingElapsedRef.current + 90;
+          if (!announcementRef.current && !isQuietNow) {
+            setJustFinishedAzan(true);
+            sound.playPop();
+          }
+        }
+      } else if (
+        pulledOutStartBayRef.current &&
+        eng &&
+        azanCooldownRef.current <= 0 &&
+        (distToMasjid < 98 || drivingElapsedRef.current >= nextPeriodicAzanSecRef.current)
+      ) {
+        azanActiveRef.current = true;
+        azanViolationTimerRef.current = 0;
+        azanPenalizedRef.current = false;
+        setAzanActive(true);
+        setJustFinishedAzan(false);
+        jeepAudio.startMasjidAzan(distToMasjid, () => {
+          azanActiveRef.current = false;
+          setAzanActive(false);
+          azanCooldownRef.current = 55;
+          nextPeriodicAzanSecRef.current = drivingElapsedRef.current + 90;
+          setJustFinishedAzan(true);
+        });
+      }
+
+      const mustSilenceNow = isQuietNow || azanActiveRef.current;
+      if (wasInQuietZoneRef.current && !mustSilenceNow && !announcementRef.current && absSpd > 0.5) {
         setJustLeftQuietZone(true);
         sound.playPop();
       }
-      wasInQuietZoneRef.current = isQuietNow;
+      wasInQuietZoneRef.current = mustSilenceNow;
 
-      if (isQuietNow) {
+      if (mustSilenceNow) {
         if (!announcementRef.current && !coveredRef.current[surf.segIdx]) {
           coveredRef.current[surf.segIdx] = true;
           coveredCountRef.current += 1;
@@ -2891,6 +3257,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         }
       } else if (announcementRef.current) {
         setJustLeftQuietZone(false);
+        setJustFinishedAzan(false);
         if (!coveredRef.current[surf.segIdx]) {
           coveredRef.current[surf.segIdx] = true;
           coveredCountRef.current += 1;
@@ -2910,38 +3277,62 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         setDrivenWithoutMicBits([...drivenWithoutMicRef.current]);
       }
 
-      // 8. Side Announcement Pull-Over Bay Progress (skip starting bay until after pulling out!)
-      const isStartingBayBeforePullout =
-        !pulledOutStartBayRef.current && surf.inParkingBay?.id === 'bay_masjid';
+      // 8. All 4 Dedicated Announcement Parking Areas (Start Bay 4s + 3 Route Bays 5s each!)
+      if (
+        !pulledOutStartBayRef.current &&
+        !startBayAnnouncedRef.current &&
+        eng &&
+        announcementRef.current &&
+        !azanActiveRef.current
+      ) {
+        const nextStartSec = (bayHoldSecRef.current['bay_start'] ?? 0) + dt;
+        bayHoldSecRef.current['bay_start'] = nextStartSec;
+        const left = Math.max(1, Math.ceil(4.0 - nextStartSec));
+        setStartBaySecLeft(left);
+        if (nextStartSec >= 4.0) {
+          startBayAnnouncedRef.current = true;
+          setStartBayAnnounced(true);
+          completedBaysRef.current.add('bay_start');
+          setCompletedBays(Array.from(completedBaysRef.current));
+          sound.playSuccess(2);
+          onAwardCivicBonusRef.current('bay_start', 15);
+          showToast('✓ പാർക്കിംഗ് 1 പൂർത്തിയായി! ഇനി ⇨ ഇൻഡിക്കേറ്റർ ഇട്ട് റോഡിലേക്ക് എടുക്കൂ!');
+        }
+      }
+
+      const isStartBayLocked =
+        !pulledOutStartBayRef.current && surf.inParkingBay?.id === 'bay_start';
       if (
         surf.inParkingBay &&
-        !isStartingBayBeforePullout &&
+        !isStartBayLocked &&
         !completedBaysRef.current.has(surf.inParkingBay.id)
       ) {
-        const pulledIn = Math.abs(surf.signedLateral) >= 4.2;
-        if (pulledIn && absSpd < 3.5 && announcementRef.current) {
+        const pulledIn = Math.abs(surf.signedLateral) >= 4.1;
+        const requiredSec = 5.0;
+        if (pulledIn && absSpd < 3.5 && announcementRef.current && !azanActiveRef.current) {
           const prevSec = bayHoldSecRef.current[surf.inParkingBay.id] ?? 0;
           const nextSec = prevSec + dt;
           bayHoldSecRef.current[surf.inParkingBay.id] = nextSec;
-          setBayProgressPct(Math.min(100, Math.round((nextSec / 2.2) * 100)));
-          if (nextSec >= 2.2) {
+          setBayProgressPct(Math.min(100, Math.round((nextSec / requiredSec) * 100)));
+          setBaySecLeft(Math.max(1, Math.ceil(requiredSec - nextSec)));
+          if (nextSec >= requiredSec) {
             completedBaysRef.current.add(surf.inParkingBay.id);
             setCompletedBays(Array.from(completedBaysRef.current));
             setBayProgressPct(0);
             sound.playSuccess(2);
-            onAwardCivicBonusRef.current(`bay_${surf.inParkingBay.id}`, 15);
-            showToast('+15 ★ 🅿️ ✓');
+            onAwardCivicBonusRef.current(`bay_${surf.inParkingBay.id}`, 20);
+            showToast(`✓ ${surf.inParkingBay.shortMl} പൂർത്തിയായി! അടുത്ത സ്ഥലത്തേക്ക് പോകാം →`);
           }
         } else {
-          setBayProgressPct(
-            Math.min(99, Math.round(((bayHoldSecRef.current[surf.inParkingBay.id] ?? 0) / 2.2) * 100))
-          );
+          const held = bayHoldSecRef.current[surf.inParkingBay.id] ?? 0;
+          setBayProgressPct(Math.min(99, Math.round((held / requiredSec) * 100)));
+          setBaySecLeft(Math.max(1, Math.ceil(requiredSec - held)));
         }
       } else {
         setBayProgressPct(0);
       }
 
-      // 9. Traffic Lights, Zebra Crossings, Speed Limits, Quiet Zones & Traffic Vehicle Safety
+      // 9. Traffic Lights, Zebra Crossings, Speed Limits, Quiet Zones & Azan Enforcement
       if (!freeRoamRef.current) {
         // 9a. Red Traffic Lights
         for (const sig of TRAFFIC_SIGNALS) {
@@ -2982,37 +3373,29 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
           speedLimitTimersRef.current[slZone.id] = 0;
         }
 
-        // 9d. School & Hospital Quiet Zones (Mic OFF!)
+        // 9d. School, Hospital & Masjid Front Quiet Zones (Mic OFF!)
         const quietKind = getQuietZoneAt(surf.edgeId, surf.t);
-        if (quietKind && announcementRef.current && absSpd > 1) {
+        if (quietKind && announcementRef.current && absSpd > 0.8) {
           const nextQ = (quietViolationTimersRef.current[quietKind] ?? 0) + dt;
           quietViolationTimersRef.current[quietKind] = nextQ;
-          if (nextQ >= 1.6 && !quietPenalizedZonesRef.current.has(quietKind)) {
+          if (nextQ >= 1.8 && !quietPenalizedZonesRef.current.has(quietKind)) {
             quietPenalizedZonesRef.current.add(quietKind);
-            onRecordMistakeRef.current('🔇 മൈക്ക് OFF!');
+            onRecordMistakeRef.current(
+              quietKind === 'masjid' ? '🕌 പള്ളിയുടെ മുന്നിൽ മൈക്ക് OFF ആക്കൂ!' : '🔇 മൈക്ക് OFF!'
+            );
           }
         }
 
-        // 9e. Light Traffic Vehicle Proximity / Safe Overtaking Check
-        let activeWarn: string | null = null;
-        for (let i = 0; i < vehicles.length; i++) {
-          const v = vehicles[i];
-          const ts = sampleEdgeAtDistance(v.edgeId, v.distM);
-          const vx = ts.x + ts.rx * v.laneOffsetM;
-          const vz = ts.z + ts.rz * v.laneOffsetM;
-          const dVeh = Math.hypot(pose.x - vx, pose.z - vz);
-          if (dVeh < 20) {
-            const dotAhead = (vx - pose.x) * jfx + (vz - pose.z) * jfz;
-            if (dotAhead > 0) {
-              activeWarn = '🚗 അകലം!';
-              if (dVeh < 4.2 && absSpd > 8 && trafficAlertCooldownRef.current <= 0) {
-                trafficAlertCooldownRef.current = 4.5;
-                onRecordMistakeRef.current('🚗 അകലം!');
-              }
-            }
+        // 9e. Masjid Azan Call (ബാങ്ക് സമയത്ത് അനൗൺസ്‌മെന്റ് OFF ആക്കണം!)
+        if (azanActiveRef.current && announcementRef.current) {
+          azanViolationTimerRef.current += dt;
+          if (azanViolationTimerRef.current >= 2.6 && !azanPenalizedRef.current) {
+            azanPenalizedRef.current = true;
+            onRecordMistakeRef.current('🕌 ബാങ്ക് വിളിക്കുമ്പോൾ മൈക്ക് OFF ആക്കൂ!');
           }
+        } else {
+          azanViolationTimerRef.current = 0;
         }
-        setLaneAlertMsg(activeWarn);
 
         // 9f. Full Main Map Coverage Completion Check (>= 90% of all road segments!)
         const coverageRatio = coveredCountRef.current / TOTAL_COVERAGE_SEGMENTS;
@@ -3055,15 +3438,38 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   );
   const quietZoneKind =
     stagePhase === 'driving' ? getQuietZoneAt(currentSurface.edgeId, currentSurface.t) : null;
-  const inQuietZone = quietZoneKind !== null;
+  const inQuietZone = quietZoneKind !== null || azanActive;
   const quietZoneViolating = inQuietZone && announcementOn;
   const activeSpeedZone =
     stagePhase === 'driving' ? getSpeedLimitAt(currentSurface.edgeId, currentSurface.t) : null;
   const activeBayRaw: AnnouncementBaySpec | null =
     stagePhase === 'driving' ? currentSurface.inParkingBay : null;
   const activeBay: AnnouncementBaySpec | null =
-    !hasPulledOutOfStartBay && activeBayRaw?.id === 'bay_masjid' ? null : activeBayRaw;
+    !hasPulledOutOfStartBay && activeBayRaw?.id === 'bay_start' ? null : activeBayRaw;
   const activeBayDone = activeBay ? completedBays.includes(activeBay.id) : false;
+
+  // Detect nearest approaching uncompleted Announcement Parking Bay within 60m!
+  const approachingBay = useMemo(() => {
+    if (stagePhase !== 'driving' || !hasPulledOutOfStartBay || activeBay) return null;
+    let best: { bay: AnnouncementBaySpec; dist: number } | null = null;
+    for (const bay of ANNOUNCEMENT_BAYS) {
+      if (completedBays.includes(bay.id)) continue;
+      const s = sampleEdgeAtT(bay.edgeId, bay.centerT);
+      const d = Math.hypot(jeepPoseUi.x - s.x, jeepPoseUi.z - s.z);
+      if (d <= 60 && (!best || d < best.dist)) {
+        best = { bay, dist: d };
+      }
+    }
+    return best;
+  }, [stagePhase, hasPulledOutOfStartBay, activeBay, completedBays, jeepPoseUi.x, jeepPoseUi.z]);
+
+  // First unplaced rigging part for the bouncing arrow tutorial!
+  const nextRigPartId: JeepPartId | null = useMemo(() => {
+    for (const part of JEEP_RIG_PARTS) {
+      if (!placed[part.id]) return part.id;
+    }
+    return null;
+  }, [placed]);
 
   const approachingRoundabout = useMemo(() => {
     for (const nid of ['RB_N', 'RB_S'] as const) {
@@ -3083,16 +3489,19 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     [drivenWithoutMicBits, coveredBits]
   );
   const currentSegCovered = coveredBits[currentSurface.segIdx] === true;
+  const shouldPromptStartBayMic =
+    stagePhase === 'driving' && engineOn && !failed && !hasPulledOutOfStartBay && !startBayAnnounced;
   const shouldPromptPulloutIndicator =
-    stagePhase === 'driving' && engineOn && !failed && !hasPulledOutOfStartBay;
+    stagePhase === 'driving' && engineOn && !failed && !hasPulledOutOfStartBay && startBayAnnounced;
   const shouldPromptMicOn =
     stagePhase === 'driving' &&
     engineOn &&
     !failed &&
     hasPulledOutOfStartBay &&
     !inQuietZone &&
+    !azanActive &&
     !announcementOn &&
-    (justLeftQuietZone || !currentSegCovered);
+    (justLeftQuietZone || justFinishedAzan || !currentSegCovered);
   const shouldEncourageRevisit =
     stagePhase === 'driving' &&
     engineOn &&
@@ -3474,6 +3883,8 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                 jeepPose={jeepPoseUi}
                 coveredBits={coveredBits}
                 drivenWithoutMicBits={drivenWithoutMicBits}
+                completedBays={completedBays}
+                azanActive={azanActive}
                 coveragePct={coveragePct}
                 navigationOn={navigationOn}
                 navGuidance={navGuidance}
@@ -3535,7 +3946,51 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
               </div>
             )}
 
-            {/* PARKING PULL-OUT INDICATOR PROMPT */}
+            {/* MASJID AZAN LIVE CALL BANNER (പള്ളിയിൽ നിന്ന് ബാങ്ക് വിളിക്കുമ്പോൾ മൈക്ക് OFF!) */}
+            {stagePhase === 'driving' && azanActive && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (announcementOn) toggleAnnouncement();
+                }}
+                className={`pointer-events-auto inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border-2 text-[10px] font-black shadow-xl cursor-pointer ${
+                  announcementOn
+                    ? 'bg-rose-600 text-white border-amber-200'
+                    : 'bg-emerald-950/95 text-amber-200 border-amber-400'
+                }`}
+              >
+                <VolumeX className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  {announcementOn
+                    ? '🕌 ബാങ്ക് വിളിക്കുന്നു · മൈക്ക് OFF ആക്കൂ!'
+                    : '🕌 പള്ളിയിൽ നിന്ന് ബാങ്ക് · മൈക്ക് OFF ✓'}
+                </span>
+              </button>
+            )}
+
+            {/* STEP 2 IN START BAY: PLAY INITIAL ANNOUNCEMENT FOR 4s BEFORE PULLING OUT */}
+            {shouldPromptStartBayMic && !azanActive && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (!announcementOn) toggleAnnouncement();
+                }}
+                className={`pointer-events-auto inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border-2 text-[10px] font-black shadow-xl cursor-pointer ${
+                  announcementOn
+                    ? 'bg-emerald-700/95 text-white border-emerald-200'
+                    : 'bg-amber-400 text-slate-950 border-white'
+                }`}
+              >
+                <Mic className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  {announcementOn
+                    ? `പാർക്കിംഗിൽ അനൗൺസ്‌മെന്റ്... ${startBaySecLeft}s`
+                    : '2. മൈക്ക് ON ആക്കി അനൗൺസ്‌മെന്റ് തുടങ്ങൂ →'}
+                </span>
+              </button>
+            )}
+
+            {/* STEP 3 IN START BAY: TURN ON RIGHT INDICATOR & PULL ONTO MAIN ROAD */}
             {shouldPromptPulloutIndicator && (
               <button
                 type="button"
@@ -3545,11 +4000,15 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                 className={`pointer-events-auto inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border-2 text-[10px] font-black shadow-lg cursor-pointer ${
                   turnSignal === 'right'
                     ? 'bg-emerald-600/95 text-white border-emerald-200'
-                    : 'bg-amber-400 text-slate-950 border-white animate-pulse'
+                    : 'bg-amber-400 text-slate-950 border-white'
                 }`}
               >
                 <ArrowRight className="w-3.5 h-3.5 shrink-0" />
-                <span>{turnSignal === 'right' ? 'റോഡിലേക്ക് ↑' : 'ഇൻഡിക്കേറ്റർ'}</span>
+                <span>
+                  {turnSignal === 'right'
+                    ? 'ഇനി റോഡിലേക്ക് എടുക്കൂ ↑'
+                    : '3. ⇨ ഇൻഡിക്കേറ്റർ ഇട്ട് റോഡിലേക്ക് എടുക്കൂ!'}
+                </span>
               </button>
             )}
 
@@ -3572,8 +4031,8 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                 </button>
               )}
 
-            {/* QUIET ZONE ICON CHIP (TURN MIC OFF!) */}
-            {stagePhase === 'driving' && inQuietZone && (
+            {/* QUIET ZONE ICON CHIP (SCHOOL / HOSPITAL / MASJID FRONT — TURN MIC OFF!) */}
+            {stagePhase === 'driving' && quietZoneKind !== null && !azanActive && (
               <button
                 type="button"
                 onClick={() => {
@@ -3581,12 +4040,20 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                 }}
                 className={`pointer-events-auto inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border-2 text-[10px] font-black shadow-lg cursor-pointer ${
                   quietZoneViolating
-                    ? 'bg-rose-600 text-white border-amber-200 animate-pulse'
+                    ? 'bg-rose-600 text-white border-amber-200'
                     : 'bg-emerald-950/92 text-emerald-200 border-emerald-400'
                 }`}
               >
                 <VolumeX className="w-3.5 h-3.5 shrink-0" />
-                <span>{quietZoneViolating ? 'മൈക്ക് OFF!' : 'നിശ്ശബ്ദം ✓'}</span>
+                <span>
+                  {quietZoneViolating
+                    ? quietZoneKind === 'masjid'
+                      ? '🕌 പള്ളിയുടെ മുന്നിൽ മൈക്ക് OFF!'
+                      : 'മൈക്ക് OFF!'
+                    : quietZoneKind === 'masjid'
+                    ? '🕌 പള്ളി · നിശ്ശബ്ദം ✓'
+                    : 'നിശ്ശബ്ദം ✓'}
+                </span>
               </button>
             )}
 
@@ -3596,13 +4063,28 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                 type="button"
                 onClick={() => {
                   setJustLeftQuietZone(false);
+                  setJustFinishedAzan(false);
                   toggleAnnouncement();
                 }}
-                className="pointer-events-auto inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 border-2 border-white text-[10px] font-black shadow-lg cursor-pointer animate-pulse"
+                className="pointer-events-auto inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 border-2 border-white text-[10px] font-black shadow-lg cursor-pointer"
               >
                 <Mic className="w-3.5 h-3.5 shrink-0" />
-                <span>{justLeftQuietZone ? 'ഇപ്പോൾ മൈക്ക് ON' : 'മൈക്ക് ON'}</span>
+                <span>
+                  {justFinishedAzan
+                    ? 'ബാങ്ക് കഴിഞ്ഞു · മൈക്ക് ON'
+                    : justLeftQuietZone
+                    ? 'ഇപ്പോൾ മൈക്ക് ON'
+                    : 'മൈക്ക് ON'}
+                </span>
               </button>
+            )}
+
+            {/* APPROACHING ANNOUNCEMENT PARKING BAY PROMPT */}
+            {approachingBay && !azanActive && !upcomingSignal && !laneAlertMsg && (
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-blue-950/95 border-2 border-sky-300 text-sky-100 text-[10px] font-black shadow-xl">
+                <span className="px-1 rounded bg-blue-600 text-white text-[9px]">P</span>
+                <span>{approachingBay.bay.shortMl} · പാർക്കിംഗിൽ ഒതുക്കൂ!</span>
+              </div>
             )}
 
             {/* ROUNDABOUT LEFT-SIDE ETIQUETTE ICON CHIP */}
@@ -3613,7 +4095,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                 <div
                   className={`inline-flex items-center gap-1 px-2 py-1 rounded-xl border-2 text-[10px] font-black shadow-lg ${
                     roundaboutWrongWay
-                      ? 'bg-rose-600 text-white border-amber-200 animate-pulse'
+                      ? 'bg-rose-600 text-white border-amber-200'
                       : 'bg-slate-950/92 text-amber-300 border-amber-400/80'
                   }`}
                 >
@@ -3623,7 +4105,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
               )}
 
             {/* MISSED (MIC-OFF) ROADS REVISIT ICON CHIP -> TAPS OPEN FULL MAP! */}
-            {shouldEncourageRevisit && !upcomingSignal && !laneAlertMsg && !activeBay && (
+            {shouldEncourageRevisit && !upcomingSignal && !laneAlertMsg && !activeBay && !approachingBay && (
               <button
                 type="button"
                 onClick={handleTapNavigationMinimap}
@@ -3635,19 +4117,29 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
               </button>
             )}
 
-            {/* SIDE PARKING BAY ANNOUNCEMENT PROGRESS */}
+            {/* ACTIVE PARKING BAY TIMED ANNOUNCEMENT PROGRESS (4 PARKING AREAS) */}
             {stagePhase === 'driving' && engineOn && activeBay && !activeBayDone && (
               <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-emerald-950/95 border-2 border-amber-300 text-amber-300 text-[10px] font-black shadow-xl">
                 <span className="px-1 rounded bg-blue-600 text-white text-[9px]">P</span>
                 <span>
-                  {Math.abs(currentSurface.signedLateral) < 4.2
-                    ? 'ഒതുക്കൂ'
+                  {azanActive
+                    ? 'ബാങ്ക് കഴിയട്ടെ...'
+                    : Math.abs(currentSurface.signedLateral) < 4.1
+                    ? `${activeBay.shortMl} · ഒതുക്കൂ`
                     : Math.abs(speedKmh) >= 3.5
-                    ? 'നിൽക്കൂ'
+                    ? 'വണ്ടി നിർത്തൂ'
                     : !announcementOn
-                    ? 'മൈക്ക് ON'
-                    : `${bayProgressPct}%`}
+                    ? 'മൈക്ക് ON ആക്കൂ'
+                    : `അനൗൺസ്‌മെന്റ് ${baySecLeft}s (${bayProgressPct}%)`}
                 </span>
+              </div>
+            )}
+
+            {/* REAR TRAFFIC VEHICLE HONKING ALERT */}
+            {stagePhase === 'driving' && engineOn && rearHornAlert && (
+              <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-amber-400 text-slate-950 border-2 border-white text-[10px] font-black shadow-lg">
+                <Megaphone className="w-3.5 h-3.5 shrink-0" />
+                <span>പിന്നിലെ വാഹനം ഹോൺ അടിക്കുന്നു! വഴി കൊടുക്കൂ</span>
               </div>
             )}
 
@@ -3655,7 +4147,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
             {stagePhase === 'driving' && engineOn && laneAlertMsg && (
               <div className="inline-flex items-center gap-1 px-2 py-1 rounded-xl bg-rose-600 text-white border-2 border-amber-200 text-[10px] font-black shadow-lg">
                 <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                <span>അകലം!</span>
+                <span>അകലം! ഇടിച്ചാൽ ഔട്ട്</span>
               </div>
             )}
 
@@ -3663,7 +4155,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
               <div
                 className={`inline-flex items-center gap-1 px-2 py-1 rounded-xl border-2 text-[10px] font-black shadow-lg ${
                   Math.abs(speedKmh) > 28
-                    ? 'bg-rose-600 text-white border-amber-200 animate-pulse'
+                    ? 'bg-rose-600 text-white border-amber-200'
                     : 'bg-amber-400 text-slate-950 border-slate-950'
                 }`}
               >
@@ -4199,20 +4691,33 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
               className="pointer-events-auto flex flex-col items-end gap-1.5"
             >
               <div
-                className={`flex flex-col items-center gap-1 rounded-xl bg-slate-950/92 border p-1 shadow-xl transition-all ${
+                className={`relative flex flex-col items-center gap-1 rounded-xl bg-slate-950/92 border p-1 shadow-xl transition-all ${
                   quietZoneViolating
                     ? 'border-rose-400 ring-2 ring-rose-400/90'
-                    : shouldPromptMicOn
-                    ? 'border-emerald-300 ring-2 ring-emerald-400/85'
+                    : shouldPromptMicOn || (shouldPromptStartBayMic && !announcementOn)
+                    ? 'border-amber-300 ring-2 ring-amber-400/90'
                     : announcementOn
                     ? 'border-emerald-400/85 w-[96px]'
                     : 'border-slate-700/85'
                 }`}
               >
+                {/* Bouncing Arrow Guide pointing right at Mic button during Step 2 in start bay */}
+                {shouldPromptStartBayMic && !announcementOn && (
+                  <motion.div
+                    animate={{ x: [-4, 2, -4] }}
+                    transition={{ duration: 0.9, repeat: Infinity, ease: 'easeInOut' }}
+                    className="pointer-events-none absolute right-[calc(100%+6px)] top-1 inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-400 text-slate-950 border border-white text-[9.5px] font-black shadow-xl whitespace-nowrap"
+                  >
+                    <span>മൈക്ക് ON</span>
+                    <ArrowRight className="w-3.5 h-3.5 shrink-0" />
+                  </motion.div>
+                )}
+
                 <motion.button
                   type="button"
                   onClick={() => {
                     setJustLeftQuietZone(false);
+                    setJustFinishedAzan(false);
                     toggleAnnouncement();
                   }}
                   animate={announcementOn ? { x: [-0.8, 0.8, -0.6, 0.6, 0] } : { x: 0 }}
@@ -4228,8 +4733,8 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                       ? 'bg-rose-600 hover:bg-rose-500 text-white border-amber-300'
                       : announcementOn
                       ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 border-emerald-200'
-                      : shouldPromptMicOn
-                      ? 'bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-200 animate-pulse'
+                      : shouldPromptMicOn || shouldPromptStartBayMic
+                      ? 'bg-emerald-600 hover:bg-emerald-500 text-white border-amber-200'
                       : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-600'
                   }`}
                 >
@@ -4246,9 +4751,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                     <AudioEqualizerBars active={announcementOn} mutedWarning={quietZoneViolating} />
                     <span className="w-full text-center text-[7.5px] font-black text-emerald-300 leading-tight truncate">
                       {paAudioSnap.status === 'loading'
-                        ? 'എക്കോ തയ്യാറാകുന്നു...'
-                        : paAudioSnap.status === 'error'
-                        ? 'വീണ്ടും ശ്രമിക്കുന്നു...'
+                        ? 'എക്കോ തുടങ്ങുന്നു...'
                         : `എക്കോ ${Math.min(paAudioSnap.paragraphIndex + 1, Math.max(1, paAudioSnap.paragraphCount))}/${Math.max(1, paAudioSnap.paragraphCount)}`}
                     </span>
                     <button
@@ -4341,9 +4844,10 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                 </button>
               </div>
 
-              <div className="grid grid-cols-4 gap-1.5">
+              <div className="grid grid-cols-4 gap-1.5 pt-1">
                 {JEEP_RIG_PARTS.map((part) => {
                   const done = placed[part.id];
+                  const isNextTarget = !done && nextRigPartId === part.id;
                   const Icon =
                     part.id === 'flag'
                       ? Flag
@@ -4353,24 +4857,37 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                       ? Tag
                       : Radio;
                   return (
-                    <button
-                      key={part.id}
-                      type="button"
-                      onClick={() => onTogglePart(part.id)}
-                      disabled={done}
-                      className={`flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-xl border-2 text-[9.5px] font-black transition-all cursor-pointer ${
-                        done
-                          ? 'bg-emerald-600/90 border-emerald-200 text-white'
-                          : 'bg-slate-900 hover:bg-slate-800 border-amber-400/80 text-amber-200 active:scale-95'
-                      }`}
-                    >
-                      {done ? (
-                        <Check className="w-4 h-4 text-white shrink-0" />
-                      ) : (
-                        <Icon className="w-4 h-4 text-amber-300 shrink-0" />
+                    <div key={part.id} className="relative flex flex-col items-center">
+                      {isNextTarget && (
+                        <motion.div
+                          animate={{ y: [-5, 1, -5] }}
+                          transition={{ duration: 0.85, repeat: Infinity, ease: 'easeInOut' }}
+                          className="pointer-events-none absolute -top-7 left-1/2 -translate-x-1/2 z-30 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-amber-400 text-slate-950 border border-white text-[8.5px] font-black shadow-lg whitespace-nowrap"
+                        >
+                          <span>തൊടൂ</span>
+                          <ArrowDown className="w-3 h-3 shrink-0" />
+                        </motion.div>
                       )}
-                      <span className="leading-tight text-center">{part.shortLabel}</span>
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => onTogglePart(part.id)}
+                        disabled={done}
+                        className={`w-full flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-xl border-2 text-[9.5px] font-black transition-all cursor-pointer ${
+                          done
+                            ? 'bg-emerald-600/90 border-emerald-200 text-white'
+                            : isNextTarget
+                            ? 'bg-amber-400/20 hover:bg-amber-400/30 border-amber-300 ring-2 ring-amber-300/80 text-amber-200 active:scale-95'
+                            : 'bg-slate-900 hover:bg-slate-800 border-amber-400/60 text-amber-200 active:scale-95'
+                        }`}
+                      >
+                        {done ? (
+                          <Check className="w-4 h-4 text-white shrink-0" />
+                        ) : (
+                          <Icon className="w-4 h-4 text-amber-300 shrink-0" />
+                        )}
+                        <span className="leading-tight text-center">{part.shortLabel}</span>
+                      </button>
+                    </div>
                   );
                 })}
               </div>
@@ -4382,16 +4899,22 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
          * PROGRESSIVE BOTTOM DRIVING COCKPIT (BOTTOM-CENTER 100% OPEN & DRAGGABLE!)
          * ==================================================================== */}
         {stagePhase === 'driving' && !failed && !engineOn && (
-          <div className="pointer-events-none absolute inset-x-0 bottom-4 z-20 flex justify-center px-3">
+          <div className="pointer-events-none absolute inset-x-0 bottom-4 z-20 flex flex-col items-center gap-2 px-3">
+            <motion.div
+              animate={{ y: [-5, 1, -5] }}
+              transition={{ duration: 0.85, repeat: Infinity, ease: 'easeInOut' }}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-amber-400 text-slate-950 border-2 border-white text-[10px] font-black shadow-xl"
+            >
+              <span>1. വാഹനം സ്റ്റാർട്ട് ചെയ്യൂ</span>
+              <ArrowDown className="w-3.5 h-3.5 shrink-0" />
+            </motion.div>
             <motion.button
               type="button"
               onClick={toggleEngine}
               initial={{ scale: 0.92, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               whileTap={{ scale: 0.95 }}
-              className={`pointer-events-auto inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-gradient-to-b from-emerald-400 via-emerald-500 to-emerald-700 text-slate-950 border-2 border-white font-black text-sm shadow-[0_0_32px_rgba(16,185,129,0.85)] cursor-pointer ${
-                highlightTarget === 'engine' ? 'ring-4 ring-amber-300' : ''
-              }`}
+              className="pointer-events-auto inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-gradient-to-b from-emerald-400 via-emerald-500 to-emerald-700 text-slate-950 border-2 border-white font-black text-sm shadow-[0_0_32px_rgba(16,185,129,0.85)] ring-4 ring-amber-300/80 cursor-pointer"
             >
               <Power className="w-5 h-5 shrink-0" />
               <span>START</span>
@@ -4465,6 +4988,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
               drivenWithoutMicBits={drivenWithoutMicBits}
               missedMicCount={missedMicCount}
               completedBays={completedBays}
+              azanActive={azanActive}
               coveragePct={coveragePct}
               navigationOn={navigationOn}
               navGuidance={navGuidance}

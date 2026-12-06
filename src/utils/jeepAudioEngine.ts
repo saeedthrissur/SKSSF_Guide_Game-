@@ -627,9 +627,100 @@ class JeepAudioEngine {
     }, durationMs);
   }
 
+  /** Distinct Kerala traffic horns when OTHER vehicles behind the player honk! */
+  public playTrafficHorn(kind: 'auto' | 'car' | 'sedan' | 'van'): void {
+    const ctx = this.ensureContext();
+    const scale = this.getSfxScale();
+    if (!ctx || scale <= 0) return;
+    const now = ctx.currentTime;
+    const freqs =
+      kind === 'auto'
+        ? [620, 760]
+        : kind === 'van'
+        ? [295, 370]
+        : [435, 545];
+    // Autorickshaws & cars give a classic Kerala double-beep ("peep-peep!"); vans give one deeper honk
+    const bursts = kind === 'van' ? [[0, 0.36]] : [[0, 0.14], [0.21, 0.18]];
+    try {
+      for (const [startOff, dur] of bursts) {
+        const t0 = now + startOff;
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.setValueAtTime(kind === 'auto' ? 1450 : 980, t0);
+        filter.Q.setValueAtTime(1.3, t0);
+
+        const gain = ctx.createGain();
+        gain.gain.setValueAtTime(0.0001, t0);
+        gain.gain.linearRampToValueAtTime(0.14 * scale, t0 + 0.018);
+        gain.gain.setValueAtTime(0.13 * scale, t0 + Math.max(0.02, dur - 0.03));
+        gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+
+        filter.connect(gain);
+        gain.connect(ctx.destination);
+
+        for (const f of freqs) {
+          const osc = ctx.createOscillator();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(f, t0);
+          osc.connect(filter);
+          osc.start(t0);
+          osc.stop(t0 + dur + 0.02);
+        }
+      }
+    } catch {
+      // Ignore
+    }
+  }
+
+  /** Metallic crash crunch + bass impact when colliding with another vehicle */
+  public playCrash(): void {
+    const ctx = this.ensureContext();
+    const scale = this.getSfxScale();
+    if (!ctx || scale <= 0) return;
+    const now = ctx.currentTime;
+    try {
+      // Low chassis impact thud
+      const osc = ctx.createOscillator();
+      const thudGain = ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(145, now);
+      osc.frequency.exponentialRampToValueAtTime(28, now + 0.38);
+      thudGain.gain.setValueAtTime(0.32 * scale, now);
+      thudGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.42);
+      osc.connect(thudGain);
+      thudGain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.44);
+
+      // Metallic crunch noise burst
+      const noise = ctx.createBufferSource();
+      noise.buffer = this.getNoiseBuffer(ctx);
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(1350, now);
+      bp.frequency.exponentialRampToValueAtTime(420, now + 0.45);
+      bp.Q.setValueAtTime(0.9, now);
+      const nGain = ctx.createGain();
+      nGain.gain.setValueAtTime(0.36 * scale, now);
+      nGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.48);
+      noise.connect(bp);
+      bp.connect(nGain);
+      nGain.connect(ctx.destination);
+      noise.start(now);
+      noise.stop(now + 0.5);
+    } catch {
+      // Ignore
+    }
+  }
+
   /* ==========================================================================
-   * 3. GEMINI MALAYALAM PA LOUDSPEAKER ANNOUNCEMENT WITH STREET ECHO!
+   * 3. PRE-RECORDED PA LOUDSPEAKER ANNOUNCEMENT WITH AUTHENTIC STREET ECHO!
    * ======================================================================== */
+
+  private paAudioUrls: string[] = [];
+  private paPausedOffsetSec = 0;
+  private paStartedAtCtxTime = 0;
+  private paFallbackAudio: HTMLAudioElement | null = null;
 
   private makeSoftClipCurve(amount = 14): Float32Array<ArrayBuffer> {
     const samples = 1024;
@@ -644,7 +735,7 @@ class JeepAudioEngine {
 
   /**
    * Builds the authentic Kerala Jeep Conical Horn Loudspeaker + Multi-Tap Street Echo DSP chain:
-   *  Dry PA Voice + 215ms Slapback Echo (with damped feedback) + 440ms Street Reflection Echo
+   *  Dry PA Voice + 225ms Slapback Echo (with damped feedback) + 455ms Street Reflection Echo
    */
   private ensurePaEchoBus(ctx: AudioContext): GainNode {
     if (this.paBusInput && this.paBusOutput) {
@@ -785,8 +876,9 @@ class JeepAudioEngine {
     }
   }
 
-  private async fetchGeminiAnnouncementBuffer(text: string): Promise<AudioBuffer | null> {
-    const key = text.trim();
+  /** Load and decode a pre-recorded local announcement MP3 file into Web Audio AudioBuffer */
+  private async fetchStaticAnnouncementBuffer(url: string): Promise<AudioBuffer | null> {
+    const key = url.trim();
     if (!key) return null;
 
     const cached = this.bufferCache.get(key);
@@ -797,26 +889,15 @@ class JeepAudioEngine {
 
     const task = (async (): Promise<AudioBuffer | null> => {
       try {
-        const res = await fetch('/api/tts', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ text: key, mode: 'announcement' }),
-        });
-        if (!res.ok) {
-          return null;
-        }
-        const data = (await res.json()) as { audioBase64?: string };
-        if (!data?.audioBase64) return null;
+        const res = await fetch(key);
+        if (!res.ok) return null;
+        const arrBuf = await res.arrayBuffer();
+        if (!arrBuf || arrBuf.byteLength < 256) return null;
 
         const ctx = this.ensureContext();
         if (!ctx) return null;
 
-        const binary = window.atob(data.audioBase64);
-        const bytes = new Uint8Array(binary.length);
-        for (let i = 0; i < binary.length; i++) {
-          bytes[i] = binary.charCodeAt(i);
-        }
-        const decoded = await ctx.decodeAudioData(bytes.buffer.slice(0));
+        const decoded = await ctx.decodeAudioData(arrBuf.slice(0));
         this.bufferCache.set(key, decoded);
         return decoded;
       } catch {
@@ -830,25 +911,27 @@ class JeepAudioEngine {
     return task;
   }
 
-  /** Pre-warm the first announcement paragraph in the background */
-  public prefetchParagraph(text: string): void {
-    if (!text.trim() || this.bufferCache.has(text.trim())) return;
-    void this.fetchGeminiAnnouncementBuffer(text);
+  /** Pre-warm a static announcement audio file in memory so playback is 0ms instant */
+  public prefetchAudioUrl(url: string): void {
+    if (!url.trim() || this.bufferCache.has(url.trim())) return;
+    void this.fetchStaticAnnouncementBuffer(url);
   }
 
-  /** Start (or resume) Gemini TTS PA Loudspeaker announcement with real street echo */
-  public startAnnouncement(paragraphs: string[], resetIndex = false): void {
-    if (!paragraphs.length) return;
+  /** Start (or resume) pre-recorded PA Loudspeaker announcement with real street echo */
+  public startAnnouncement(audioUrls: string[], resetIndex = false): void {
+    if (!audioUrls.length) return;
     const sameScript =
-      this.paParagraphs.length === paragraphs.length &&
-      this.paParagraphs[0] === paragraphs[0];
+      this.paAudioUrls.length === audioUrls.length &&
+      this.paAudioUrls[0] === audioUrls[0];
 
-    this.paParagraphs = paragraphs;
-    if (resetIndex || !sameScript || this.paCurrentIdx >= paragraphs.length) {
+    this.paAudioUrls = audioUrls;
+    this.paParagraphs = audioUrls;
+    if (resetIndex || !sameScript || this.paCurrentIdx >= audioUrls.length) {
       this.paCurrentIdx = 0;
+      this.paPausedOffsetSec = 0;
     }
 
-    this.stopCurrentPaSource();
+    this.stopCurrentPaSource(false);
     if (this.paRetryTimer !== null) {
       window.clearTimeout(this.paRetryTimer);
       this.paRetryTimer = null;
@@ -859,10 +942,10 @@ class JeepAudioEngine {
     const session = ++this.paSessionId;
 
     this.playPaMicSwitch(true);
-    void this.playParagraphAt(this.paCurrentIdx, session);
+    void this.playTrackAt(this.paCurrentIdx, session);
   }
 
-  private async playParagraphAt(idx: number, session: number): Promise<void> {
+  private async playTrackAt(idx: number, session: number): Promise<void> {
     if (!this.paActive || session !== this.paSessionId) return;
     if (sound.isMuted()) {
       this.paStatus = 'idle';
@@ -870,76 +953,105 @@ class JeepAudioEngine {
       return;
     }
 
-    const safeIdx = idx % this.paParagraphs.length;
+    const safeIdx = idx % this.paAudioUrls.length;
     this.paCurrentIdx = safeIdx;
-    const text = this.paParagraphs[safeIdx];
+    const url = this.paAudioUrls[safeIdx];
 
     this.paStatus = 'loading';
     this.paErrorMsg = null;
     this.emit();
 
-    const buffer = await this.fetchGeminiAnnouncementBuffer(text);
+    const buffer = await this.fetchStaticAnnouncementBuffer(url);
     if (!this.paActive || session !== this.paSessionId) return;
 
-    if (!buffer) {
-      this.paStatus = 'error';
-      this.paErrorMsg = 'ജെമിനി ശബ്ദം ലഭ്യമാകുന്നില്ല — വീണ്ടും ശ്രമിക്കുന്നു...';
-      this.emit();
-      // Gentle retry after 4.5s if user still has mic ON
-      this.paRetryTimer = window.setTimeout(() => {
-        this.paRetryTimer = null;
-        if (this.paActive && session === this.paSessionId) {
-          void this.playParagraphAt(safeIdx, session);
-        }
-      }, 4500);
-      return;
+    // Pre-fetch NEXT clip in the background for 0ms gapless transition!
+    if (this.paAudioUrls.length > 1) {
+      const nextIdx = (safeIdx + 1) % this.paAudioUrls.length;
+      void this.fetchStaticAnnouncementBuffer(this.paAudioUrls[nextIdx]);
     }
 
-    const ctx = this.ensureContext();
-    if (!ctx || !this.paActive || session !== this.paSessionId) return;
+    if (buffer) {
+      const ctx = this.ensureContext();
+      if (!ctx || !this.paActive || session !== this.paSessionId) return;
 
-    // Pre-fetch the NEXT paragraph immediately while this one plays for 0-gap playback!
-    if (this.paParagraphs.length > 1) {
-      const nextIdx = (safeIdx + 1) % this.paParagraphs.length;
-      void this.fetchGeminiAnnouncementBuffer(this.paParagraphs[nextIdx]);
+      try {
+        const busInput = this.ensurePaEchoBus(ctx);
+        const src = ctx.createBufferSource();
+        src.buffer = buffer;
+        src.connect(busInput);
+
+        const startOffset =
+          this.paPausedOffsetSec > 0 && this.paPausedOffsetSec < buffer.duration - 0.5
+            ? this.paPausedOffsetSec
+            : 0;
+
+        this.paSource = src;
+        this.paStartedAtCtxTime = ctx.currentTime - startOffset;
+        this.paStatus = 'playing';
+        this.paErrorMsg = null;
+        this.emit();
+
+        src.onended = () => {
+          if (this.paSource === src) {
+            this.paSource = null;
+          }
+          if (!this.paActive || session !== this.paSessionId) return;
+          // Natural 0.7s echo tail before next paragraph!
+          this.paPausedOffsetSec = 0;
+          const nextIdx = (safeIdx + 1) % this.paAudioUrls.length;
+          this.paCurrentIdx = nextIdx;
+          this.paRetryTimer = window.setTimeout(() => {
+            this.paRetryTimer = null;
+            if (this.paActive && session === this.paSessionId) {
+              void this.playTrackAt(nextIdx, session);
+            }
+          }, 700);
+        };
+
+        src.start(0, startOffset);
+        return;
+      } catch {
+        // Fall through to HTMLAudioElement direct fallback below
+      }
     }
 
+    // Rock-solid HTMLAudioElement fallback if Web Audio decode failed for any reason
     try {
-      const busInput = this.ensurePaEchoBus(ctx);
-      const src = ctx.createBufferSource();
-      src.buffer = buffer;
-      src.connect(busInput);
-
-      this.paSource = src;
+      const el = new Audio(url);
+      el.volume = Math.min(1, this.getVoiceScale());
+      if (this.paPausedOffsetSec > 0) {
+        el.currentTime = this.paPausedOffsetSec;
+      }
+      this.paFallbackAudio = el;
       this.paStatus = 'playing';
       this.paErrorMsg = null;
       this.emit();
 
-      src.onended = () => {
-        if (this.paSource === src) {
-          this.paSource = null;
+      el.onended = () => {
+        if (this.paFallbackAudio === el) {
+          this.paFallbackAudio = null;
         }
         if (!this.paActive || session !== this.paSessionId) return;
-        // Brief natural 0.9s breath/echo tail between paragraphs before continuing!
-        const nextIdx = (safeIdx + 1) % this.paParagraphs.length;
+        this.paPausedOffsetSec = 0;
+        const nextIdx = (safeIdx + 1) % this.paAudioUrls.length;
         this.paCurrentIdx = nextIdx;
-        this.paRetryTimer = window.setTimeout(() => {
-          this.paRetryTimer = null;
-          if (this.paActive && session === this.paSessionId) {
-            void this.playParagraphAt(nextIdx, session);
-          }
-        }, 900);
+        void this.playTrackAt(nextIdx, session);
       };
-
-      src.start(0);
+      await el.play();
     } catch {
       this.paStatus = 'error';
-      this.paErrorMsg = 'ശബ്ദം പ്ലേ ചെയ്യാൻ കഴിഞ്ഞില്ല';
+      this.paErrorMsg = 'ശബ്ദം പ്ലേ ചെയ്യാൻ ടാപ്പ് ചെയ്യൂ';
       this.emit();
     }
   }
 
-  private stopCurrentPaSource(): void {
+  private stopCurrentPaSource(captureOffset = true): void {
+    if (captureOffset && this.paSource && this.ctx) {
+      const elapsed = this.ctx.currentTime - this.paStartedAtCtxTime;
+      if (Number.isFinite(elapsed) && elapsed > 0) {
+        this.paPausedOffsetSec = elapsed;
+      }
+    }
     if (this.paSource) {
       try {
         this.paSource.onended = null;
@@ -950,9 +1062,22 @@ class JeepAudioEngine {
       }
       this.paSource = null;
     }
+    if (this.paFallbackAudio) {
+      try {
+        if (captureOffset) {
+          this.paPausedOffsetSec = this.paFallbackAudio.currentTime || 0;
+        }
+        this.paFallbackAudio.onended = null;
+        this.paFallbackAudio.pause();
+        this.paFallbackAudio.src = '';
+      } catch {
+        // Ignore
+      }
+      this.paFallbackAudio = null;
+    }
   }
 
-  /** Pause/stop PA announcement cleanly (echo tail fades naturally!) */
+  /** Pause/stop PA announcement cleanly while preserving exact resume position! */
   public stopAnnouncement(playSwitchClick = true): void {
     const wasActive = this.paActive;
     this.paActive = false;
@@ -961,7 +1086,7 @@ class JeepAudioEngine {
       window.clearTimeout(this.paRetryTimer);
       this.paRetryTimer = null;
     }
-    this.stopCurrentPaSource();
+    this.stopCurrentPaSource(true);
     if (wasActive && playSwitchClick) {
       this.playPaMicSwitch(false);
     }
@@ -970,9 +1095,115 @@ class JeepAudioEngine {
     this.emit();
   }
 
+  /* ==========================================================================
+   * 4. MASJID AZAN (ബാങ്ക്) SPATIAL AUDIO FROM ./assets/audio/adhan_full.mp3
+   * ======================================================================== */
+
+  private azanAudio: HTMLAudioElement | null = null;
+  private azanActive = false;
+  private azanEndedCallback: (() => void) | null = null;
+
+  public isMasjidAzanPlaying(): boolean {
+    return this.azanActive;
+  }
+
+  private computeAzanVolume(distanceM: number): number {
+    if (sound.isMuted()) return 0;
+    const snap = sound.getSnapshot();
+    const base = Math.max(0.28, Math.min(1.0, (snap.spiritualPct || 80) / 100));
+    // Loudest right outside the Masjid (< 45m), softly audible from across the Mahallu minaret!
+    const distFactor = Math.max(0.26, Math.min(1.0, 1.0 - Math.max(0, distanceM - 38) / 260));
+    return Math.max(0, Math.min(1, base * distFactor * 0.92));
+  }
+
+  public startMasjidAzan(distanceM: number, onEnded?: () => void): void {
+    if (this.azanActive && this.azanAudio) {
+      this.updateMasjidAzanDistance(distanceM);
+      return;
+    }
+    this.stopMasjidAzan();
+    this.azanEndedCallback = onEnded ?? null;
+    try {
+      const audio = new Audio('./assets/audio/adhan_full.mp3');
+      audio.volume = this.computeAzanVolume(distanceM);
+      audio.onended = () => {
+        if (this.azanAudio === audio) {
+          this.azanActive = false;
+          this.azanAudio = null;
+          const cb = this.azanEndedCallback;
+          this.azanEndedCallback = null;
+          cb?.();
+        }
+      };
+      audio.onerror = () => {
+        if (this.azanAudio === audio) {
+          this.azanActive = false;
+          this.azanAudio = null;
+          const cb = this.azanEndedCallback;
+          this.azanEndedCallback = null;
+          cb?.();
+        }
+      };
+      this.azanAudio = audio;
+      this.azanActive = true;
+      audio.play().catch(() => {
+        // If browser autoplay blocks before user gesture, clear active state gracefully
+        if (this.azanAudio === audio) {
+          this.azanActive = false;
+          this.azanAudio = null;
+        }
+      });
+    } catch {
+      this.azanActive = false;
+      this.azanAudio = null;
+    }
+  }
+
+  public updateMasjidAzanDistance(distanceM: number): void {
+    if (!this.azanActive || !this.azanAudio) return;
+    try {
+      this.azanAudio.volume = this.computeAzanVolume(distanceM);
+    } catch {
+      // Ignore
+    }
+  }
+
+  public pauseMasjidAzan(paused: boolean): void {
+    if (!this.azanActive || !this.azanAudio) return;
+    try {
+      if (paused) {
+        this.azanAudio.pause();
+      } else {
+        this.azanAudio.play().catch(() => {});
+      }
+    } catch {
+      // Ignore
+    }
+  }
+
+  public stopMasjidAzan(): void {
+    this.azanActive = false;
+    this.azanEndedCallback = null;
+    if (this.azanAudio) {
+      try {
+        this.azanAudio.onended = null;
+        this.azanAudio.onerror = null;
+        this.azanAudio.pause();
+        this.azanAudio.currentTime = 0;
+        this.azanAudio.src = '';
+      } catch {
+        // Ignore
+      }
+      this.azanAudio = null;
+    }
+  }
+
   /** Immediate cleanup when unmounting, pausing, or resetting the game */
   public stopAll(): void {
     this.stopAnnouncement(false);
+    this.stopMasjidAzan();
+    this.paPausedOffsetSec = 0;
+    this.paCurrentIdx = 0;
     this.stopHorn();
     this.teardownEngineGraph();
     this.prevSpeedAbs = 0;

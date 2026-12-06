@@ -54,6 +54,14 @@ export interface TrafficVehicleState {
   dir: 1 | -1; // +1 = along edge tangent, -1 = reverse along edge tangent
   laneOffsetM: number; // meters lateral offset from edge center (left lane relative to travel dir!)
   speedKmh: number;
+  // Smart AI avoidance, overtaking, horn yield & rear-honk fields
+  baseLaneOffsetM?: number;
+  baseSpeedKmh?: number;
+  currentSpeedKmh?: number;
+  blockedTimer?: number;
+  overtakeTimer?: number;
+  yieldTimer?: number;
+  hornCooldown?: number;
 }
 
 export interface AnnouncementJeep3DSceneProps {
@@ -862,7 +870,16 @@ function createModernDigitalDashTexture(maxAnisotropy: number): THREE.CanvasText
 function createGreenHighwaySignTexture(
   titleMl: string,
   distanceMl: string,
-  icon: 'school' | 'hospital' | 'angadi' | 'masjid' | 'conference' | 'parking',
+  icon:
+    | 'school'
+    | 'madrasa'
+    | 'hospital'
+    | 'masjid'
+    | 'supermarket'
+    | 'auditorium'
+    | 'angadi'
+    | 'conference'
+    | 'parking',
   maxAnisotropy: number
 ): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
@@ -872,12 +889,18 @@ function createGreenHighwaySignTexture(
   const w = 1024;
   const h = 320;
 
-  // Color-coded Indian road signage: Hospital/Parking = Royal Blue, School = Deep Amber/Emerald, Highway Place = Emerald Green
+  // Color-coded Indian road signage
   const bgColor =
     icon === 'hospital' || icon === 'parking'
       ? '#1D4ED8'
       : icon === 'school'
       ? '#B45309'
+      : icon === 'madrasa'
+      ? '#0369A1'
+      : icon === 'supermarket'
+      ? '#BE185D'
+      : icon === 'auditorium'
+      ? '#6D28D9'
       : '#006B3F';
   ctx.fillStyle = bgColor;
   ctx.fillRect(0, 0, w, h);
@@ -916,7 +939,7 @@ function createGreenHighwaySignTexture(
     ctx.textBaseline = 'middle';
     ctx.fillText('P', cx, cy + 6);
   } else if (icon === 'school') {
-    // Classic Schoolhouse & Open Book Symbol (strictly aniconic!)
+    // Classic Schoolhouse Symbol (strictly aniconic!)
     ctx.fillStyle = '#B91C1C';
     ctx.beginPath();
     ctx.moveTo(cx - 68, cy + 4);
@@ -931,11 +954,41 @@ function createGreenHighwaySignTexture(
     ctx.strokeRect(cx - 54, cy + 4, 108, 62);
     ctx.fillStyle = '#0F172A';
     ctx.fillRect(cx - 16, cy + 26, 32, 40);
-    // Roof bell
     ctx.fillStyle = '#F59E0B';
     ctx.beginPath();
     ctx.arc(cx, cy - 26, 12, 0, TAU);
     ctx.fill();
+  } else if (icon === 'madrasa') {
+    // Open Book & Crescent Madrasa Emblem
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - 10);
+    ctx.lineTo(cx - 66, cy - 24);
+    ctx.lineTo(cx - 66, cy + 50);
+    ctx.lineTo(cx, cy + 62);
+    ctx.lineTo(cx + 66, cy + 50);
+    ctx.lineTo(cx + 66, cy - 24);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#0369A1';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - 10);
+    ctx.lineTo(cx, cy + 62);
+    ctx.stroke();
+    ctx.fillStyle = '#FEF08A';
+    ctx.beginPath();
+    ctx.arc(cx, cy - 42, 20, 0, TAU);
+    ctx.fill();
+  } else if (icon === 'supermarket') {
+    // Stylized Storefront Awning & Shopping Basket
+    ctx.fillStyle = '#FEF08A';
+    ctx.fillRect(cx - 66, cy - 52, 132, 30);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(cx - 58, cy - 22, 116, 78);
+    ctx.fillStyle = '#BE185D';
+    ctx.fillRect(cx - 42, cy - 6, 36, 40);
+    ctx.fillRect(cx + 8, cy - 6, 36, 40);
   } else if (icon === 'masjid') {
     ctx.fillStyle = '#FEF08A';
     ctx.beginPath();
@@ -943,26 +996,24 @@ function createGreenHighwaySignTexture(
     ctx.fill();
     ctx.fillStyle = '#FFFFFF';
     ctx.fillRect(cx - 44, cy + 12, 108, 52);
-    // Slender left minaret
     ctx.fillRect(cx - 66, cy - 54, 18, 118);
     ctx.fillStyle = '#FEF08A';
     ctx.beginPath();
     ctx.arc(cx - 57, cy - 54, 11, Math.PI, 0);
     ctx.fill();
-  } else if (icon === 'conference') {
-    // SKSSF Star & Pavilion Symbol
+  } else if (icon === 'conference' || icon === 'auditorium') {
+    // Auditorium Arch Hall & Star Symbol
     ctx.fillStyle = '#FEF08A';
     ctx.beginPath();
-    for (let i = 0; i < 10; i++) {
-      const rad = i % 2 === 0 ? 64 : 28;
-      const ang = -Math.PI / 2 + (i * Math.PI) / 5;
-      const px = cx + Math.cos(ang) * rad;
-      const py = cy + Math.sin(ang) * rad;
-      if (i === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
-    }
+    ctx.moveTo(cx - 70, cy - 12);
+    ctx.lineTo(cx, cy - 64);
+    ctx.lineTo(cx + 70, cy - 12);
     ctx.closePath();
     ctx.fill();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(cx - 62, cy - 12, 124, 72);
+    ctx.fillStyle = '#6D28D9';
+    ctx.fillRect(cx - 24, cy + 12, 48, 48);
   } else {
     // Highway Direction Arrow
     ctx.fillStyle = '#FEF08A';
@@ -2896,8 +2947,16 @@ function buildVennCircleMahalluWorld(
     bayGroup.add(borderOuter);
 
     // Solid U-shaped Compound Boundary Wall sealing the back & both ends of every Parking Bay (ZERO open grass!)
+    const bayWallIdx =
+      bay.id === 'bay_auditorium'
+        ? 1
+        : bay.id === 'bay_supermarket'
+        ? 3
+        : bay.id === 'bay_madrasa'
+        ? 2
+        : 4;
     const bayWallMat = new THREE.MeshStandardMaterial({
-      map: bay.id === 'bay_conference' ? wallTexs[1] : wallTexs[4],
+      map: wallTexs[bayWallIdx],
       roughness: 0.8,
     });
     const bayBackWall = new THREE.Mesh(new THREE.BoxGeometry(0.36, 1.85, bayLen + 2.4), bayWallMat);
@@ -3172,14 +3231,14 @@ function buildVennCircleMahalluWorld(
         let wallIdx = (plotGroup * 5 + (side > 0 ? 2 : 0) + eid.length) % wallTexs.length;
         let gateIdx = (plotGroup * 3 + (side > 0 ? 1 : 0)) % gateTexs.length;
         if (lm) {
-          if (lm.id === 'conference' || lm.id === 'masjid') {
+          if (lm.id === 'auditorium' || lm.id === 'masjid') {
             wallIdx = 1; // cream_emerald institutional wall
             gateIdx = 2; // grand emerald-gold arch gate
-          } else if (lm.id === 'hospital') {
-            wallIdx = 3; // crisp modern white hospital compound wall
+          } else if (lm.id === 'hospital' || lm.id === 'supermarket') {
+            wallIdx = 3; // crisp modern white compound wall
             gateIdx = 4; // modern steel sliding gate
-          } else if (lm.id === 'school') {
-            wallIdx = 4; // classic Kerala terracotta-tiled school compound wall
+          } else if (lm.id === 'school' || lm.id === 'madrasa') {
+            wallIdx = 4; // classic Kerala terracotta-tiled institutional wall
             gateIdx = 3; // traditional padippura tiled gate
           }
         }
@@ -3497,23 +3556,59 @@ function buildVennCircleMahalluWorld(
     base.position.y = 0.175;
     g.add(base);
 
-    if (lm.id === 'conference') {
-      // 1. സമ്മേളന നഗരി — Modern White & Glass SKSSF Convention Pavilion
-      const hall = new THREE.Mesh(new THREE.BoxGeometry(15.5, 5.4, 11.2), whiteStuccoMat);
-      hall.position.set(0, 2.9, -1);
+    if (lm.id === 'auditorium') {
+      // 1. ഓഡിറ്റോറിയം — Grand Kerala Convention Auditorium with Glass Portico & SKSSF Banner
+      const hall = new THREE.Mesh(new THREE.BoxGeometry(16.2, 5.8, 11.4), whiteStuccoMat);
+      hall.position.set(0, 3.05, -1);
       g.add(hall);
-      const roofWing = new THREE.Mesh(new THREE.BoxGeometry(17.2, 0.65, 13.4), glassBlueMat);
-      roofWing.position.set(0, 5.9, -0.4);
-      roofWing.rotation.x = 0.1;
+      const roofWing = new THREE.Mesh(new THREE.BoxGeometry(17.8, 0.75, 13.6), glassBlueMat);
+      roofWing.position.set(0, 6.25, -0.4);
+      roofWing.rotation.x = 0.09;
       g.add(roofWing);
-      const glassFront = new THREE.Mesh(new THREE.BoxGeometry(13.0, 3.6, 0.25), glassBlueMat);
-      glassFront.position.set(0, 2.5, 4.7);
+      const glassFront = new THREE.Mesh(new THREE.BoxGeometry(13.4, 3.8, 0.25), glassBlueMat);
+      glassFront.position.set(0, 2.55, 4.75);
       g.add(glassFront);
-      const banner = new THREE.Mesh(new THREE.PlaneGeometry(11.4, 2.2), archBannerMat);
-      banner.position.set(0, 4.9, 5.1);
+      const banner = new THREE.Mesh(new THREE.PlaneGeometry(11.6, 2.2), archBannerMat);
+      banner.position.set(0, 5.05, 5.1);
       g.add(banner);
+    } else if (lm.id === 'supermarket') {
+      // 2. സൂപ്പർമാർക്കറ്റ് — Vibrant Modern Kerala Supermarket with Wide Glass Front & Striped Canopy
+      const shopBody = new THREE.Mesh(new THREE.BoxGeometry(15.6, 5.4, 10.6), whiteStuccoMat);
+      shopBody.position.set(0, 2.85, -1.0);
+      g.add(shopBody);
+      const fasciaMat = new THREE.MeshStandardMaterial({ color: 0xbe185d, roughness: 0.35 });
+      const fascia = new THREE.Mesh(new THREE.BoxGeometry(16.2, 1.35, 11.1), fasciaMat);
+      fascia.position.set(0, 5.6, -0.9);
+      g.add(fascia);
+      const awningMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.45 });
+      const awning = new THREE.Mesh(new THREE.BoxGeometry(14.8, 0.35, 2.4), awningMat);
+      awning.position.set(0, 3.7, 5.1);
+      awning.rotation.x = 0.22;
+      g.add(awning);
+      const showWindow = new THREE.Mesh(new THREE.BoxGeometry(13.2, 2.9, 0.25), glassBlueMat);
+      showWindow.position.set(0, 1.85, 4.35);
+      g.add(showWindow);
+    } else if (lm.id === 'madrasa') {
+      // 3. മദ്രസ — Dignified Two-Story Kerala Sunni Madrasa with Sky-Blue Accent & Terracotta Roof
+      const madBody = new THREE.Mesh(new THREE.BoxGeometry(14.8, 6.2, 9.6), warmCreamMat);
+      madBody.position.set(0, 3.25, -1.1);
+      g.add(madBody);
+      const skyTrimMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.4 });
+      const trimBand = new THREE.Mesh(new THREE.BoxGeometry(15.3, 0.72, 10.1), skyTrimMat);
+      trimBand.position.set(0, 3.3, -1.1);
+      g.add(trimBand);
+      const madRoof = new THREE.Mesh(new THREE.ConeGeometry(10.8, 2.8, 4), terracottaMat);
+      madRoof.position.set(0, 7.6, -1.1);
+      madRoof.rotation.y = Math.PI / 4;
+      g.add(madRoof);
+      const winBand = new THREE.Mesh(new THREE.BoxGeometry(12.2, 1.3, 0.25), glassBlueMat);
+      winBand.position.set(0, 4.9, 3.75);
+      g.add(winBand);
+      const porch = new THREE.Mesh(new THREE.BoxGeometry(4.8, 3.4, 2.8), whiteStuccoMat);
+      porch.position.set(0, 1.85, 4.4);
+      g.add(porch);
     } else if (lm.id === 'hospital') {
-      // 2. ആശുപത്രി — Multi-Wing White Kerala Hospital with Red Cross
+      // 4. ആശുപത്രി — Multi-Wing White Kerala Hospital with Red Cross
       const mainBlock = new THREE.Mesh(new THREE.BoxGeometry(15.0, 7.6, 9.5), whiteStuccoMat);
       mainBlock.position.set(0, 4.0, -1.2);
       g.add(mainBlock);
@@ -3531,7 +3626,7 @@ function buildVennCircleMahalluWorld(
       ch.position.set(0, 6.2, 3.7);
       g.add(ch);
     } else if (lm.id === 'school') {
-      // 3. സ്കൂൾ — Traditional Kerala Courtyard School with Terracotta Roof
+      // 5. സ്കൂൾ — Traditional Kerala Courtyard School with Terracotta Roof
       const wingL = new THREE.Mesh(new THREE.BoxGeometry(15.2, 4.4, 8.8), warmCreamMat);
       wingL.position.set(0, 2.4, -1.2);
       g.add(wingL);
@@ -3543,7 +3638,7 @@ function buildVennCircleMahalluWorld(
       porch.position.set(0, 2.0, 4.2);
       g.add(porch);
     } else if (lm.id === 'masjid') {
-      // 4. പള്ളി — Dignified Kerala Masjid with Tiered Roof, Dome Accent & Slender Minaret
+      // 6. പള്ളി — Dignified Kerala Masjid with Tiered Roof, Dome Accent, Minaret & Azan Loudspeakers
       const hall = new THREE.Mesh(new THREE.BoxGeometry(12.8, 5.0, 11.2), whiteStuccoMat);
       hall.position.set(-1.0, 2.7, -0.8);
       g.add(hall);
@@ -3557,10 +3652,13 @@ function buildVennCircleMahalluWorld(
       );
       dome.position.set(-1.0, 7.6, -0.8);
       g.add(dome);
-      // Tall White Minaret
+      // Tall White Minaret with Azan Speaker Balcony
       const minaret = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.2, 12.2, 14), whiteStuccoMat);
       minaret.position.set(6.4, 6.3, 2.6);
       g.add(minaret);
+      const balcony = new THREE.Mesh(new THREE.CylinderGeometry(1.45, 1.35, 0.55, 14), rbEmeraldMat);
+      balcony.position.set(6.4, 11.1, 2.6);
+      g.add(balcony);
       const minDome = new THREE.Mesh(new THREE.ConeGeometry(1.15, 2.2, 14), rbGoldMat);
       minDome.position.set(6.4, 13.4, 2.6);
       g.add(minDome);
@@ -4029,15 +4127,16 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
       let useTopUpVec = false;
 
       if (curPhase === 'rigging') {
-        // Front-3/4 Showcase Angle so player clearly sees Flag, PA Horns, Side Sticker & Amp snap onto the 3D Jeep!
-        const gentleSway = Math.sin(elapsed * 0.45) * 0.45;
+        // Open-Road Side 3/4 Showcase Angle (+rightX = opposite the parking bay compound wall!)
+        // Guarantees 100% unobstructed view of the ENTIRE Jeep so Flag, PA Horns, Sticker & Amp are clearly visible!
+        const gentleSway = Math.sin(elapsed * 0.45) * 0.42;
         _camGoalPos.set(
-          jeepX - rightX * ((4.1 + gentleSway) * distScale) + fwdX * (3.6 * distScale),
-          jeepY + 2.35 * heightScale,
-          jeepZ - rightZ * ((4.1 + gentleSway) * distScale) + fwdZ * (3.6 * distScale)
+          jeepX + rightX * ((5.6 + gentleSway * 0.35) * distScale) + fwdX * ((2.6 + gentleSway) * distScale),
+          jeepY + 2.45 * heightScale,
+          jeepZ + rightZ * ((5.6 + gentleSway * 0.35) * distScale) + fwdZ * ((2.6 + gentleSway) * distScale)
         );
-        _camGoalLook.set(jeepX, jeepY + 1.28, jeepZ);
-        targetFov = THREE.MathUtils.clamp(48 * (0.9 + 0.1 * distScale), 34, 72);
+        _camGoalLook.set(jeepX, jeepY + 1.18, jeepZ);
+        targetFov = THREE.MathUtils.clamp(47 * (0.9 + 0.1 * distScale), 34, 70);
         dampLambda = 5.5;
       } else if (curPhase === 'done') {
         const orbit = elapsed * 0.36;
