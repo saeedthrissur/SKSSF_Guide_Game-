@@ -37,6 +37,7 @@ import {
   sendCuratedQuickMessage,
   toggleProfileLike,
 } from '../utils/ilmAndIbadahStore';
+import { SafeChatPhraseKeyboard } from './SafeChatKeyboard';
 import { ProfileAvatarBadge } from '../utils/profileAvatar';
 import { GoldCoinSvg, SilverCoinSvg } from './CurrencyIcons';
 import {
@@ -575,27 +576,15 @@ export const PublicProfileShowcaseModal: React.FC<PublicProfileShowcaseModalProp
             </div>
           )}
 
-          {/* Friends-Only Curated Salam Picker Fallback */}
+          {/* Friends-Only Curated Salam & Greeting Keyboard */}
           {isFriend && greetOpen && (
-            <div className="rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 p-3.5 space-y-2">
-              <p className="text-xs font-black text-emerald-950 dark:text-emerald-100">
-                ആശംസാ വാചകം തിരഞ്ഞെടുക്കാം:
-              </p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                {CURATED_QUICK_MESSAGES.slice(0, 6).map((preset) => (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    onClick={() => handleQuickGreeting(preset.id)}
-                    className="rounded-xl bg-white dark:bg-slate-900 hover:bg-amber-50 border border-emerald-200 dark:border-emerald-800 px-3 py-2 text-left cursor-pointer"
-                  >
-                    <p className="text-xs font-black text-slate-900 dark:text-white">{preset.labelMl}</p>
-                    <p className="text-[11px] font-bold text-emerald-800 dark:text-emerald-300">
-                      <bdi dir="rtl" lang="ar">{preset.arabicScript}</bdi>
-                    </p>
-                  </button>
-                ))}
-              </div>
+            <div className="rounded-2xl overflow-hidden border border-emerald-200 dark:border-emerald-800">
+              <SafeChatPhraseKeyboard
+                mode="quick_greeting"
+                headerLabelMl="ആശംസാ വാചകം / സലാം തിരഞ്ഞെടുക്കാം:"
+                headerHintMl="1-ടാപ്പ് സന്ദേശം"
+                onSelectPhrase={(item) => handleQuickGreeting(item.id)}
+              />
             </div>
           )}
 

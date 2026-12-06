@@ -33,6 +33,7 @@ import {
   type IlmWallReply,
   type WallReactionEmoji,
 } from '../utils/ilmAndIbadahStore';
+import { SafePostCommentKeyboard } from './SafeChatKeyboard';
 import {
   buildDeterministicPeerFromSummary,
   type CommunityPeerProfile,
@@ -1264,23 +1265,9 @@ export const IlmCommunityWallTab: React.FC<IlmWallTabProps> = ({
                 </div>
               </form>
             ) : (
-              /* Preset 1-Tap Dua / Encouragement Picker Dock (Zero Free-Text Abuse) */
-              <div className="p-3 border-t border-slate-200 bg-slate-50 space-y-2 shrink-0">
-                <p className="text-[11px] font-black text-emerald-900">
-                  ദുആ / ആശംസാ മറുപടി തിരഞ്ഞെടുക്കുക:
-                </p>
-                <div className="flex gap-1.5 overflow-x-auto pb-1">
-                  {WALL_PRESET_DUA_REPLIES.map((txt) => (
-                    <button
-                      key={txt}
-                      type="button"
-                      onClick={() => handleTapPresetReply(txt)}
-                      className="shrink-0 min-h-[36px] px-3 py-1.5 rounded-xl bg-white hover:bg-emerald-50 border border-emerald-200 text-[11px] font-bold text-slate-900 cursor-pointer"
-                    >
-                      {txt}
-                    </button>
-                  ))}
-                </div>
+              /* Tap-to-Open Custom Categorized Comment Keyboard (Zero OS Keyboard / Zero Cursor!) */
+              <div className="p-3 border-t border-slate-200 bg-slate-50 shrink-0">
+                <SafePostCommentKeyboard collapsible onSelectComment={handleTapPresetReply} />
               </div>
             )}
           </div>

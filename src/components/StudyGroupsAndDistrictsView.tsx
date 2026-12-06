@@ -77,6 +77,7 @@ import {
   type StudyCircleRole,
   type StudyCirclesStoreState,
 } from '../utils/studyCirclesStore';
+import { SafeChatPhraseKeyboard } from './SafeChatKeyboard';
 import { Z_CLASS } from '../utils/zIndexScale';
 import { GoldCoinSvg, SilverCoinSvg } from './CurrencyIcons';
 
@@ -108,6 +109,7 @@ export const StudyGroupsAndDistrictsView: React.FC<StudyGroupsAndDistrictsViewPr
   const [viewMode, setViewMode] = useState<'groups' | 'district_ranks' | 'inter_district'>('groups');
   const [selectedCircleId, setSelectedCircleId] = useState<string | null>(null);
   const [circleTab, setCircleTab] = useState<'members' | 'chat' | 'applications'>('members');
+  const [groupKeyboardOpen, setGroupKeyboardOpen] = useState(false);
 
   // Create Study Group modal state
   const [createOpen, setCreateOpen] = useState(false);
@@ -787,45 +789,63 @@ export const StudyGroupsAndDistrictsView: React.FC<StudyGroupsAndDistrictsViewPr
               )}
             </div>
 
-            {/* Docked Custom Tap-to-Select Phrase Keyboard (Zero <input> — OS Keyboard NEVER Opens) */}
-            <div className="border-t border-slate-200 bg-white p-3 space-y-2">
-              <p className="text-[11px] font-black text-emerald-900 flex items-center gap-1.5">
-                <Send className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
-                <span>
+            {/* Zero-OS-Keyboard Tap-to-Open Group Chat Bar + Slide-Up Categorized Safe Keyboard */}
+            <div className="border-t border-slate-200 bg-white px-3 py-2 flex items-center gap-2 shrink-0 select-none">
+              <button
+                type="button"
+                disabled={!myMembership}
+                onClick={() => {
+                  sound.playClick();
+                  setGroupKeyboardOpen((prev) => !prev);
+                }}
+                className="flex-1 min-h-[40px] px-3.5 rounded-full bg-slate-100 hover:bg-emerald-50 disabled:opacity-50 border border-slate-300 text-left flex items-center justify-between gap-2 cursor-pointer transition-colors"
+              >
+                <span className="text-xs font-bold text-slate-600 truncate">
                   {myMembership
-                    ? 'സുരക്ഷിത സന്ദേശ കീബോർഡ് — അയക്കാൻ ഒരു സന്ദേശം തൊടുക:'
-                    : 'Chat അയക്കാൻ ആദ്യം ഈ പഠന കൂട്ടായ്മയിൽ അംഗമാകുക.'}
+                    ? groupKeyboardOpen
+                      ? 'താഴെ നിന്ന് കൂട്ടായ്മ സന്ദേശം തൊട്ട് അയക്കുക...'
+                      : 'കൂട്ടായ്മയിൽ സന്ദേശം അയക്കാൻ ഇവിടെ തൊടുക...'
+                    : 'Chat അയക്കാൻ ആദ്യം ഈ പഠന കൂട്ടായ്മയിൽ അംഗമാകുക'}
                 </span>
-              </p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                {STUDY_GROUP_CHAT_PHRASES.map((phrase) => (
-                  <button
-                    key={phrase.id}
-                    type="button"
-                    disabled={!myMembership}
-                    onClick={() => {
-                      if (!myMembership) return;
-                      sound.playPop();
-                      const res = sendStudyGroupPhraseMessage(openCircle.id, phrase.id, {
-                        userId: myUserId,
-                        displayName: playerDisplayName,
-                        avatarId: playerAvatarId,
-                        role: myMembership.role,
-                      });
-                      if (res.ok) setCirclesState(res.state);
-                    }}
-                    className="min-h-[40px] px-3 py-2 rounded-xl border border-emerald-200 bg-emerald-50/60 hover:bg-emerald-100 disabled:opacity-45 text-left text-xs font-bold text-emerald-950 transition-colors cursor-pointer space-y-0.5"
-                  >
-                    <span className="block">{phrase.labelMl}</span>
-                    {phrase.arabicScript && (
-                      <span className="block text-[11px] font-bold text-emerald-800 text-right">
-                        <bdi dir="rtl" lang="ar">{phrase.arabicScript}</bdi>
-                      </span>
-                    )}
-                  </button>
-                ))}
-              </div>
+                <span className="px-2.5 py-1 rounded-full bg-emerald-700 text-white text-[10px] font-black shrink-0">
+                  കീബോർഡ്
+                </span>
+              </button>
             </div>
+
+            {groupKeyboardOpen && myMembership && (
+              <SafeChatPhraseKeyboard
+                mode="study_group"
+                disabled={!myMembership}
+                lastIncomingPresetId={(() => {
+                  const last = openCircle.chatMessages[openCircle.chatMessages.length - 1];
+                  if (!last || last.authorUserId === myUserId) return undefined;
+                  const txt = `${last.arabicScript || ''} ${last.phraseLabelMl || ''}`;
+                  if (txt.includes('السَّلَامُ عَلَيْكُمْ') || txt.includes('ٱلسَّلَامُ عَلَيْكُمْ')) {
+                    return 'greet_salam_q';
+                  }
+                  const matched = STUDY_GROUP_CHAT_PHRASES.find(
+                    (p) =>
+                      p.labelMl === last.phraseLabelMl ||
+                      (p.arabicScript && p.arabicScript === last.arabicScript)
+                  );
+                  return matched?.id;
+                })()}
+                headerLabelMl="സുരക്ഷിത കൂട്ടായ്മ കീബോർഡ് — അയക്കാൻ തൊടുക"
+                headerHintMl="പഠന കൂട്ടായ്മ"
+                onClose={() => setGroupKeyboardOpen(false)}
+                onSelectPhrase={(item) => {
+                  if (!myMembership) return;
+                  const res = sendStudyGroupPhraseMessage(openCircle.id, item.id, {
+                    userId: myUserId,
+                    displayName: playerDisplayName,
+                    avatarId: playerAvatarId,
+                    role: myMembership.role,
+                  });
+                  if (res.ok) setCirclesState(res.state);
+                }}
+              />
+            )}
           </div>
         )}
 

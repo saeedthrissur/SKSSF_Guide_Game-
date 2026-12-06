@@ -103,10 +103,10 @@ export function renderVisualQuizEmblemToCanvas(
     ctx.fillStyle = '#0B62B5';
     ctx.fillRect(fx, fy, cantonW, upperH);
 
-    // White crescent & 5-pointed star inside Royal Blue canton
-    const cx = fx + cantonW * 0.48;
-    const cy = fy + upperH * 0.52;
-    const cr = Math.min(cantonW, upperH) * 0.30;
+    // White crescent opening toward upper-left & 5-pointed star inside Royal Blue canton
+    const cx = fx + cantonW * 0.52;
+    const cy = fy + upperH * 0.53;
+    const cr = Math.min(cantonW, upperH) * 0.29;
     ctx.save();
     ctx.fillStyle = '#FFFFFF';
     ctx.beginPath();
@@ -114,12 +114,12 @@ export function renderVisualQuizEmblemToCanvas(
     ctx.fill();
     ctx.fillStyle = '#0B62B5';
     ctx.beginPath();
-    ctx.arc(cx + cr * 0.34, cy - cr * 0.12, cr * 0.84, 0, Math.PI * 2);
+    ctx.arc(cx - cr * 0.29, cy - cr * 0.23, cr * 0.84, 0, Math.PI * 2);
     ctx.fill();
-    // 5-pointed star
-    const sx = cx + cr * 0.46;
-    const sy = cy - cr * 0.14;
-    const sr = cr * 0.34;
+    // 5-pointed star inside upper-left opening
+    const sx = cx - cr * 0.28;
+    const sy = cy - cr * 0.21;
+    const sr = cr * 0.37;
     ctx.fillStyle = '#FFFFFF';
     ctx.beginPath();
     for (let i = 0; i < 10; i++) {
@@ -175,24 +175,78 @@ export function renderVisualQuizEmblemToCanvas(
     ctx.lineWidth = 1.6;
     ctx.strokeRect(fx, fy, fw, fh);
   } else if (opts.visualKind === 'flag_samastha') {
-    // Classic emerald & white banner motif (or official image if loaded)
+    // Authentic Official Samastha (SKJU) Flag: Maroon canton + White ribbed Mosque Qubba + Plain Deep Green band
     if (opts.img && opts.img.complete && opts.img.naturalWidth > 0) {
       drawCenteredContainImage(ctx, opts.img, w, h - 28);
     } else {
       const fx = w * 0.16;
-      const fy = h * 0.18;
+      const fy = h * 0.16;
       const fw = w * 0.68;
-      const fh = h * 0.54;
-      ctx.fillStyle = '#047857';
-      ctx.fillRect(fx, fy, fw, fh);
-      ctx.strokeStyle = '#F59E0B';
-      ctx.lineWidth = 3;
-      ctx.strokeRect(fx + 6, fy + 6, fw - 12, fh - 12);
-      ctx.fillStyle = '#FEF3C7';
-      ctx.font = '700 16px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('1926 · കേരള പണ്ഡിത സഭ', w / 2, fy + fh / 2);
+      const fh = h * 0.56;
+      const upperH = fh * 0.68;
+      const lowerH = fh - upperH;
+      const cantonW = fw * 0.40;
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(fx, fy, fw, upperH);
+      ctx.fillStyle = '#7A122E';
+      ctx.fillRect(fx, fy, cantonW, upperH);
+
+      const cx = fx + cantonW * 0.52;
+      const cy = fy + upperH * 0.53;
+      const cr = Math.min(cantonW, upperH) * 0.29;
+      ctx.save();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.arc(cx, cy, cr, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#7A122E';
+      ctx.beginPath();
+      ctx.arc(cx - cr * 0.29, cy - cr * 0.23, cr * 0.84, 0, Math.PI * 2);
+      ctx.fill();
+      const sx = cx - cr * 0.28;
+      const sy = cy - cr * 0.21;
+      const sr = cr * 0.37;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const r = i % 2 === 0 ? sr : sr * 0.42;
+        const a = -Math.PI / 2 + (i * Math.PI) / 5;
+        const px = sx + Math.cos(a) * r;
+        const py = sy + Math.sin(a) * r;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      // Navy-blue Mosque Qubba & Minaret on White field
+      const mx = fx + cantonW + (fw - cantonW) * 0.16;
+      const my = fy + upperH * 0.18;
+      const mw = (fw - cantonW) * 0.68;
+      const mh = upperH * 0.72;
+      ctx.save();
+      ctx.strokeStyle = '#2B4C8C';
+      ctx.fillStyle = '#FFFFFF';
+      ctx.lineWidth = 1.6;
+      ctx.fillRect(mx, my + mh * 0.22, mw * 0.14, mh * 0.64);
+      ctx.strokeRect(mx, my + mh * 0.22, mw * 0.14, mh * 0.64);
+      ctx.beginPath();
+      ctx.moveTo(mx + mw * 0.2, my + mh * 0.76);
+      ctx.quadraticCurveTo(mx + mw * 0.56, my + mh * 0.02, mx + mw * 0.92, my + mh * 0.76);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeRect(mx + mw * 0.06, my + mh * 0.76, mw * 0.88, mh * 0.14);
+      ctx.restore();
+
+      // Plain Deep Samastha Green bottom band
+      ctx.fillStyle = '#007A33';
+      ctx.fillRect(fx, fy + upperH, fw, lowerH);
+      ctx.strokeStyle = '#0F172A';
+      ctx.lineWidth = 1.6;
+      ctx.strokeRect(fx, fy, fw, fh);
     }
   } else if (opts.visualKind === 'flag_sksbv') {
     if (opts.img && opts.img.complete && opts.img.naturalWidth > 0) {

@@ -112,7 +112,9 @@ export function startLiveCommunityPulse(config: LiveCommunityPulseConfig): () =>
       id: `botmsg_${msg.id}`,
       category: 'chat_message',
       titleMl: `${peer.displayName} പുതിയ മെസ്സേജ് അയച്ചു`,
-      bodyMl: msg.replyText || msg.replyArabic || 'അസ്സലാമു അലൈക്കും!',
+      bodyMl: msg.replyArabic
+        ? `${msg.replyArabic} — ${msg.replyText || ''}`.trim()
+        : msg.replyText || 'ٱلسَّلَامُ عَلَيْكُمْ وَرَحْمَةُ ٱللّٰهِ تَعَالٰى وَبَرَكَاتُهُ',
       peer,
       route: { type: 'chat', peer },
     });
@@ -366,7 +368,9 @@ export function startLiveCommunityPulse(config: LiveCommunityPulseConfig): () =>
           id: `reply_${m.id}`,
           category: 'chat_message',
           titleMl: `${m.peerName} മറുപടി അയച്ചു`,
-          bodyMl: m.replyText || m.replyArabic || 'മറുപടി കാണാൻ തൊടുക',
+          bodyMl: m.replyArabic
+            ? `${m.replyArabic} — ${m.replyText || ''}`.trim()
+            : m.replyText || 'മറുപടി കാണാൻ തൊടുക',
           peer,
           route: { type: 'chat', peer },
         });

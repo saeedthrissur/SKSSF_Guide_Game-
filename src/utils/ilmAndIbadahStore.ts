@@ -21,154 +21,40 @@ import { proceduralAvatarIdFromString, type AvatarEmblemId } from './profileAvat
 import { type PostCardThemeId } from '../types/appContracts';
 import { type RankTierNumber } from './rankSystem';
 import { containsAbusiveLanguage, sanitizeFinalPlayerText } from './sanitize';
+import { getChatDisappearingTtlMs } from './chatPreferencesStore';
+
+import {
+  CURATED_QUICK_MESSAGES,
+  findCuratedQuickMessage,
+  getSuggestedUserRepliesForPreset,
+  pickBotInitiationMessage,
+  POST_COMMENT_CATEGORIES,
+  QUICK_MESSAGE_CATEGORIES,
+  WALL_PRESET_DUA_REPLIES_V2,
+  type CuratedQuickMessageItemDef,
+  type PostCommentCategoryGroup,
+  type QuickMessageCategory,
+} from '../data/islamicChatKeyboardData';
 
 export const WALL_REACTION_EMOJIS = ['👍', '🌟', '🤲', '👏', '✨'] as const;
 export type WallReactionEmoji = (typeof WALL_REACTION_EMOJIS)[number];
 
 export const WALL_UPDATED_EVENT = 'skssf_ilm_wall_updated';
 
-export const WALL_PRESET_DUA_REPLIES: string[] = [
-  'مَا شَاءَ اللّٰهُ — അല്ലാഹു ബറകത്ത് നൽകട്ടെ',
-  'بَارَكَ اللّٰهُ فِيكُمْ — അഭിനന്ദനങ്ങൾ!',
-  'جَزَاكُمُ اللّٰهُ خَيْرًا — വലിയ പ്രചോദനമാണ്',
-  'اللّٰهُمَّ زِدْهُ عِلْمًا — അറിവ് വർദ്ധിക്കട്ടെ',
-  'ആമീൻ, നിങ്ങളുടെ പഠന യാത്ര വിജയകരമാകട്ടെ!',
-  'സത്യധാരയുടെ പാതയിൽ മുന്നേറാൻ അല്ലാഹു തൗഫീഖ് നൽകട്ടെ',
-  'വളരെ മനോഹരമായ നേട്ടം — അല്ലാഹു അനുഗ്രഹിക്കട്ടെ',
-  'ആശംസകൾ! അടുത്ത പാഠത്തിലും വലിയ വിജയം നേടട്ടെ',
-];
+export const WALL_PRESET_DUA_REPLIES: string[] = WALL_PRESET_DUA_REPLIES_V2;
 
-export type QuickMessageCategory = 'salam' | 'dua' | 'study' | 'encourage';
-
-export const QUICK_MESSAGE_CATEGORIES: Array<{ id: QuickMessageCategory; labelMl: string }> = [
-  { id: 'salam', labelMl: 'സലാം' },
-  { id: 'dua', labelMl: 'ദുആ' },
-  { id: 'study', labelMl: 'പഠനം' },
-  { id: 'encourage', labelMl: 'ആശംസ' },
-];
+export {
+  CURATED_QUICK_MESSAGES,
+  findCuratedQuickMessage,
+  getSuggestedUserRepliesForPreset,
+  POST_COMMENT_CATEGORIES,
+  QUICK_MESSAGE_CATEGORIES,
+  type CuratedQuickMessageItemDef,
+  type PostCommentCategoryGroup,
+  type QuickMessageCategory,
+};
 
 export const FRIEND_CHAT_TTL_MS = 24 * 60 * 60 * 1000; // 24-hour auto-expire
-
-export const CURATED_QUICK_MESSAGES: Array<{
-  id: string;
-  category: QuickMessageCategory;
-  labelMl: string;
-  arabicScript: string;
-  replyPool: Array<{ arabicScript: string; labelMl: string }>;
-}> = [
-  {
-    id: 'salam',
-    category: 'salam',
-    labelMl: 'അസ്സലാമു അലൈക്കും — സുഖമല്ലേ?',
-    arabicScript: 'السَّلَامُ عَلَيْكُمْ',
-    replyPool: [
-      {
-        arabicScript: 'وَعَلَيْكُمُ السَّلَامُ وَرَحْمَةُ اللّٰهِ',
-        labelMl: 'അൽഹംദുലില്ലാഹ്, സുഖമാണ്! നിങ്ങൾക്ക് സുഖമല്ലേ?',
-      },
-      {
-        arabicScript: 'وَعَلَيْكُمُ السَّلَامُ وَرَحْمَةُ اللّٰهِ وَبَرَكَاتُهُ',
-        labelMl: 'വളരെ സന്തോഷം — അല്ലാഹു നിങ്ങളെ അനുഗ്രഹിക്കട്ടെ!',
-      },
-    ],
-  },
-  {
-    id: 'salam_full',
-    category: 'salam',
-    labelMl: 'അസ്സലാമു അലൈക്കും വറഹ്മത്തുല്ലാഹ്',
-    arabicScript: 'السَّلَامُ عَلَيْكُمْ وَرَحْمَةُ اللّٰهِ وَبَرَكَاتُهُ',
-    replyPool: [
-      {
-        arabicScript: 'وَعَلَيْكُمُ السَّلَامُ وَرَحْمَةُ اللّٰهِ',
-        labelMl: 'സലാം മടക്കുന്നു — പഠന യാത്ര നന്നായി പോകുന്നോ?',
-      },
-    ],
-  },
-  {
-    id: 'jummah_salam',
-    category: 'salam',
-    labelMl: 'ജുമുഅ മുബാറക് — സ്വലാത്ത് വർദ്ധിപ്പിക്കാം',
-    arabicScript: 'جُمُعَةٌ مُبَارَكَةٌ',
-    replyPool: [
-      {
-        arabicScript: 'اللّٰهُمَّ صَلِّ عَلَى سَيِّدِنَا مُحَمَّدٍ ﷺ',
-        labelMl: 'ജുമുഅ മുബാറക്! അല്ലാഹു നമ്മുടെ ദുആകൾ സ്വീകരിക്കട്ടെ.',
-      },
-    ],
-  },
-  {
-    id: 'dua_request',
-    category: 'dua',
-    labelMl: 'എന്നെയും ദുആയിൽ ഉൾപ്പെടുത്തണേ',
-    arabicScript: 'اللّٰهُمَّ زِدْنَا عِلْمًا نَافِعًا',
-    replyPool: [
-      {
-        arabicScript: 'اللّٰهُمَّ آمِينَ',
-        labelMl: 'തീർച്ചയായും! അല്ലാഹു നമുക്ക് ഉത്തമമായ ഇൽമ് നൽകട്ടെ.',
-      },
-    ],
-  },
-  {
-    id: 'salawat_reminder',
-    category: 'dua',
-    labelMl: 'സ്വലാത്ത് ഓർമ്മപ്പെടുത്തൽ',
-    arabicScript: 'اللّٰهُمَّ صَلِّ عَلَى سَيِّدِنَا مُحَمَّدٍ ﷺ',
-    replyPool: [
-      {
-        arabicScript: 'صَلَّى اللّٰهُ عَلَيْهِ وَسَلَّمَ',
-        labelMl: 'ജസാക്കല്ലാഹു ഖൈറൻ — മനോഹരമായ ഓർമ്മപ്പെടുത്തൽ!',
-      },
-    ],
-  },
-  {
-    id: 'study_together',
-    category: 'study',
-    labelMl: 'ഇന്നത്തെ പാഠങ്ങൾ പൂർത്തിയാക്കിയോ?',
-    arabicScript: 'الْحَمْدُ لِلّٰهِ',
-    replyPool: [
-      {
-        arabicScript: 'الْحَمْدُ لِلّٰهِ',
-        labelMl: 'ഇന്ന് 2 പാഠം പൂർത്തിയാക്കി! നമുക്ക് ഒന്നിച്ച് മുന്നേറാം.',
-      },
-    ],
-  },
-  {
-    id: 'match_invite',
-    category: 'study',
-    labelMl: 'വൈജ്ഞാനിക ക്വിസ് വേദിയിൽ കാണാമോ?',
-    arabicScript: 'إِنْ شَاءَ اللّٰهُ',
-    replyPool: [
-      {
-        arabicScript: 'إِنْ شَاءَ اللّٰهُ',
-        labelMl: 'തീർച്ചയായും! പഠന വേദിയിൽ കാണാം.',
-      },
-    ],
-  },
-  {
-    id: 'mubarak',
-    category: 'encourage',
-    labelMl: 'നിങ്ങളുടെ നേട്ടത്തിൽ ഹൃദ്യമായ ആശംസകൾ!',
-    arabicScript: 'مَا شَاءَ اللّٰهُ — بَارَكَ اللّٰهُ فِيكُمْ',
-    replyPool: [
-      {
-        arabicScript: 'جَزَاكُمُ اللّٰهُ خَيْرًا',
-        labelMl: 'വളരെ നന്ദി! നിങ്ങളുടെ പ്രോത്സാഹനത്തിന് ബറകത്ത് നേരുന്നു.',
-      },
-    ],
-  },
-  {
-    id: 'jazakallah',
-    category: 'encourage',
-    labelMl: 'വളരെ നന്ദി — അല്ലാഹു പ്രതിഫലം നൽകട്ടെ',
-    arabicScript: 'جَزَاكُمُ اللّٰهُ خَيْرًا',
-    replyPool: [
-      {
-        arabicScript: 'وَإِيَّاكُمْ — بَارَكَ اللّٰهُ فِيكُمْ',
-        labelMl: 'ആമീൻ! എപ്പോഴും സന്തോഷം.',
-      },
-    ],
-  },
-];
 
 export const QUIZ_HELP_TOPICS: Array<{ id: string; titleMl: string; questionHintMl: string; options: string[] }> = [
   {
@@ -269,6 +155,16 @@ export interface PostReactorEntry {
   isSelf?: boolean;
 }
 
+export type ChatActionAttachmentKind =
+  | 'coin_gift'
+  | 'coin_request'
+  | 'quiz_question'
+  | 'doubt'
+  | 'clan_invite'
+  | 'page_like'
+  | 'page_share'
+  | 'post_share';
+
 export interface CuratedQuickMessageItem {
   id: string;
   peerUserId: string;
@@ -278,7 +174,7 @@ export interface CuratedQuickMessageItem {
   sentLabelMl: string;
   sentArabic: string;
   sentAt: number;
-  /** 24-hour automatic expiration timestamp (ms) */
+  /** Automatic disappearing expiration timestamp (ms) based on user chat settings (default 30 days) */
   expiresAt: number;
   replyScheduledAt: number;
   /** Whether this peer will actually reply */
@@ -286,6 +182,10 @@ export interface CuratedQuickMessageItem {
   replyArabic?: string;
   replyText?: string;
   repliedAt?: number;
+  /** Optional rich Plus-button attachment metadata */
+  actionKind?: ChatActionAttachmentKind;
+  actionBadgeMl?: string;
+  customPlannedReply?: { arabicScript: string; labelMl: string };
 }
 
 const USER_POSTS_KEY = 'skssf_ilm_wall_user_posts_v2';
@@ -1223,9 +1123,11 @@ export function formatAutoExpireRemainingMl(
   const remMs = Math.max(0, expiresAt - now);
   if (remMs < 60_000) return 'ഉടൻ മായും';
   const remMins = Math.floor(remMs / 60_000);
-  if (remMins < 60) return `${remMins} മിനിറ്റിൽ മായും`;
+  if (remMins < 60) return `${remMins} മിനിറ്റ്`;
   const remHrs = Math.ceil(remMins / 60);
-  return `${remHrs} മണിക്കൂറിൽ മായും`;
+  if (remHrs <= 48) return `${remHrs} മണിക്കൂർ`;
+  const remDays = Math.ceil(remHrs / 24);
+  return `${remDays} ദിവസം`;
 }
 
 export function loadCuratedQuickMessages(): CuratedQuickMessageItem[] {
@@ -1279,20 +1181,29 @@ export function sendCuratedQuickMessage(
   peer: { userId: string; displayName: string; avatarEmblemId?: AvatarEmblemId },
   presetId: string
 ): CuratedQuickMessageItem[] {
-  const preset = CURATED_QUICK_MESSAGES.find((m) => m.id === presetId) || CURATED_QUICK_MESSAGES[0];
+  const preset = findCuratedQuickMessage(presetId);
   const now = clampToPostLaunchTimestamp(Date.now());
-  const willReply = Math.random() < 0.88;
+  // Diplomatic boundary / farewell replies still receive polite closure; openers almost always get replies
+  const willReply = Math.random() < 0.9;
   const replyDelayMs = sampleBotChatReplyDelayMs();
+
+  const formattedSentMl = preset.meaningMl
+    ? preset.arabicScript && !preset.labelMl.includes(preset.arabicScript)
+      ? `${preset.labelMl} — (അർത്ഥം: ${preset.meaningMl})`
+      : `${preset.labelMl} (അർത്ഥം: ${preset.meaningMl})`
+    : preset.labelMl;
+
+  const ttlMs = getChatDisappearingTtlMs();
   const item: CuratedQuickMessageItem = {
     id: `qm_${now}_${Math.floor(Math.random() * 999)}`,
     peerUserId: peer.userId,
     peerName: peer.displayName,
     peerAvatarId: peer.avatarEmblemId || proceduralAvatarIdFromString(peer.userId),
     presetId: preset.id,
-    sentLabelMl: preset.labelMl,
+    sentLabelMl: formattedSentMl,
     sentArabic: preset.arabicScript,
     sentAt: now,
-    expiresAt: now + FRIEND_CHAT_TTL_MS,
+    expiresAt: now + ttlMs,
     replyScheduledAt: now + replyDelayMs,
     willReply,
   };
@@ -1302,39 +1213,76 @@ export function sendCuratedQuickMessage(
 }
 
 /**
- * Records a bot-initiated friendly community message directly in the quick-message inbox
- * so bots actively engage the learner over time.
+ * Sends a rich Plus-menu attachment action inside a friend chat (Coin Gift/Request,
+ * Quiz Question, Study Doubt, Clan/Group Invite, Page Like Request, Page Share, Post Share).
+ */
+export function sendCustomActionChatMessage(
+  peer: { userId: string; displayName: string; avatarEmblemId?: AvatarEmblemId },
+  payload: {
+    actionKind: ChatActionAttachmentKind;
+    actionBadgeMl: string;
+    sentLabelMl: string;
+    sentArabic?: string;
+    plannedReply: { arabicScript: string; labelMl: string };
+  }
+): CuratedQuickMessageItem[] {
+  const now = clampToPostLaunchTimestamp(Date.now());
+  const ttlMs = getChatDisappearingTtlMs();
+  const replyDelayMs = sampleBotChatReplyDelayMs();
+
+  const item: CuratedQuickMessageItem = {
+    id: `qma_${now}_${Math.floor(Math.random() * 999)}`,
+    peerUserId: peer.userId,
+    peerName: peer.displayName,
+    peerAvatarId: peer.avatarEmblemId || proceduralAvatarIdFromString(peer.userId),
+    presetId: `action_${payload.actionKind}`,
+    sentLabelMl: payload.sentLabelMl,
+    sentArabic: payload.sentArabic || '',
+    sentAt: now,
+    expiresAt: now + ttlMs,
+    replyScheduledAt: now + replyDelayMs,
+    willReply: true,
+    actionKind: payload.actionKind,
+    actionBadgeMl: payload.actionBadgeMl,
+    customPlannedReply: payload.plannedReply,
+  };
+
+  const next = [...loadCuratedQuickMessages(), item].slice(-80);
+  saveCuratedQuickMessages(next);
+  return next;
+}
+
+/**
+ * Records a bot-initiated friendly community message directly in the quick-message inbox.
+ * STRICT ETIQUETTE: Uses ONLY valid openers (e.g. "Assalamu Alaikum...", "How are you?",
+ * time-aware Good Morning/Good Night, Duel/Group Invites, Dua requests) — NEVER initiates
+ * with a reply such as "Wa Alaikum Assalam"!
  */
 export function receiveIncomingBotQuickMessage(
   peer: { userId: string; displayName: string; avatarEmblemId?: AvatarEmblemId },
   presetIndex?: number
 ): CuratedQuickMessageItem {
-  const preset =
-    CURATED_QUICK_MESSAGES[
-      typeof presetIndex === 'number'
-        ? Math.abs(presetIndex) % CURATED_QUICK_MESSAGES.length
-        : Math.floor(Math.random() * CURATED_QUICK_MESSAGES.length)
-    ] || CURATED_QUICK_MESSAGES[0];
-  const picked =
-    preset.replyPool[Math.floor(Math.random() * preset.replyPool.length)] || {
-      arabicScript: preset.arabicScript,
-      labelMl: preset.labelMl,
-    };
+  const opener = pickBotInitiationMessage(presetIndex);
   const now = clampToPostLaunchTimestamp(Date.now());
+  const ttlMs = getChatDisappearingTtlMs();
+  const displayMl = opener.meaningMl
+    ? `അർത്ഥം: ${opener.meaningMl}`
+    : opener.labelMl;
+
   const item: CuratedQuickMessageItem = {
     id: `qmb_${now}_${Math.floor(Math.random() * 999)}`,
     peerUserId: peer.userId,
     peerName: peer.displayName,
     peerAvatarId: peer.avatarEmblemId || proceduralAvatarIdFromString(peer.userId),
-    presetId: preset.id,
+    presetId: opener.id,
     sentLabelMl: '',
     sentArabic: '',
     sentAt: now,
-    expiresAt: now + FRIEND_CHAT_TTL_MS,
+    expiresAt: now + ttlMs,
     replyScheduledAt: now,
     willReply: true,
-    replyArabic: picked.arabicScript || preset.arabicScript,
-    replyText: picked.labelMl || preset.labelMl,
+    replyArabic: opener.arabicScript,
+    replyText: displayMl,
     repliedAt: now,
   };
   const next = [...loadCuratedQuickMessages(), item].slice(-80);
@@ -1352,17 +1300,31 @@ export function pollCuratedQuickMessageRepliesWithDelta(): {
   const newlyReplied: CuratedQuickMessageItem[] = [];
   const next = list.map((m) => {
     if (m.replyText || m.willReply === false || now < m.replyScheduledAt) return m;
-    const preset = CURATED_QUICK_MESSAGES.find((p) => p.id === m.presetId) || CURATED_QUICK_MESSAGES[0];
+    if (m.customPlannedReply) {
+      changed = true;
+      const updated: CuratedQuickMessageItem = {
+        ...m,
+        replyArabic: m.customPlannedReply.arabicScript,
+        replyText: m.customPlannedReply.labelMl,
+        repliedAt: now,
+      };
+      newlyReplied.push(updated);
+      return updated;
+    }
+    const preset = findCuratedQuickMessage(m.presetId);
     const picked =
       preset.replyPool[Math.floor(Math.random() * preset.replyPool.length)] || {
-        arabicScript: 'وَعَلَيْكُمُ السَّلَامُ وَرَحْمَةُ اللّٰهِ',
-        labelMl: 'അല്ലാഹു ബറകത്ത് നൽകട്ടെ',
+        arabicScript: 'بَارَكَ ٱللّٰهُ فِيكَ',
+        labelMl: 'അല്ലാഹു നിങ്ങളിൽ അനുഗ്രഹം ചൊരിയട്ടെ.',
       };
+    const formattedReplyMl = picked.meaningMl
+      ? `${picked.labelMl} (അർത്ഥം: ${picked.meaningMl})`
+      : picked.labelMl;
     changed = true;
     const updated: CuratedQuickMessageItem = {
       ...m,
       replyArabic: picked.arabicScript,
-      replyText: picked.labelMl,
+      replyText: formattedReplyMl,
       repliedAt: now,
     };
     newlyReplied.push(updated);

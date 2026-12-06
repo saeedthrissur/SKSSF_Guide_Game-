@@ -25,6 +25,11 @@ import {
   type AvatarEmblemId,
 } from './profileAvatar';
 import { containsAbusiveLanguage, sanitizeFinalPlayerText } from './sanitize';
+import {
+  CURATED_QUICK_MESSAGES,
+  findCuratedQuickMessage,
+  type QuickMessageCategory,
+} from '../data/islamicChatKeyboardData';
 
 export const MIN_LESSONS_FOR_MULTIPLAYER = 10;
 export const MIN_LESSONS_TO_JOIN_STUDY_GROUP = 20;
@@ -269,49 +274,26 @@ export const STUDY_GROUP_PRIVACY_META: Record<
   },
 };
 
-/** Safe Group Chat Tap-to-Select Phrases (ZERO OS Text Keyboard!) */
-export const STUDY_GROUP_CHAT_PHRASES: Array<{
+/** Safe Group Chat Tap-to-Select Phrases (ZERO OS Text Keyboard!) — Full Categorized Islamic & Malayalam Set */
+export interface StudyGroupChatPhraseItem {
   id: string;
+  category: QuickMessageCategory;
   labelMl: string;
   arabicScript?: string;
-}> = [
-  {
-    id: 'sg_salam',
-    labelMl: 'അസ്സലാമു അലൈക്കും കൂട്ടുകാരെ!',
-    arabicScript: 'السَّلَامُ عَلَيْكُمْ وَرَحْمَةُ اللّٰهِ وَبَرَكَاتُهُ',
-  },
-  {
-    id: 'sg_study_now',
-    labelMl: 'നമുക്ക് ഇന്നത്തെ പാഠങ്ങൾ ഒന്നിച്ച് പൂർത്തിയാക്കാം',
-  },
-  {
-    id: 'sg_mubarak',
-    labelMl: 'കൂട്ടായ്മയിലെ എല്ലാവർക്കും ആശംസകൾ!',
-    arabicScript: 'مَا شَاءَ اللّٰهُ — بَارَكَ اللّٰهُ فِيكُمْ',
-  },
-  {
-    id: 'sg_district_push',
-    labelMl: 'നമ്മുടെ ഈ ആഴ്ചയിലെ കൂട്ടായ പഠന ലക്ഷ്യം ഒരുമിച്ച് പൂർത്തിയാക്കാം!',
-  },
-  {
-    id: 'sg_match_ready',
-    labelMl: 'ഇന്നത്തെ പാഠങ്ങൾ പൂർത്തിയാക്കി കൂട്ടായ്മയെ മുന്നോട്ട് നയിക്കാം!',
-  },
-  {
-    id: 'sg_dua',
-    labelMl: 'എല്ലാവരും പരസ്പരം ദുആയിൽ ഉൾപ്പെടുത്തണേ',
-    arabicScript: 'اللّٰهُمَّ زِدْنَا عِلْمًا نَافِعًا',
-  },
-  {
-    id: 'sg_welcome_new',
-    labelMl: 'പുതിയ അംഗത്തിന് കൂട്ടായ്മയിലേക്ക് ഹൃദ്യമായ സ്വാഗതം!',
-  },
-  {
-    id: 'sg_salawat',
-    labelMl: 'സ്വലാത്ത് ചൊല്ലി പഠനം തുടങ്ങാം',
-    arabicScript: 'اللّٰهُمَّ صَلِّ عَلَى سَيِّدِنَا مُحَمَّدٍ ﷺ',
-  },
-];
+  meaningMl?: string;
+  botCanInitiate?: boolean;
+}
+
+export const STUDY_GROUP_CHAT_PHRASES: StudyGroupChatPhraseItem[] = CURATED_QUICK_MESSAGES.filter(
+  (m) => m.showInStudyGroup
+).map((m) => ({
+  id: m.id,
+  category: m.category,
+  labelMl: m.labelMl,
+  arabicScript: m.arabicScript || undefined,
+  meaningMl: m.meaningMl,
+  botCanInitiate: m.botCanInitiate,
+}));
 
 export interface StudyCircleMember {
   userId: string;
@@ -552,7 +534,10 @@ function buildSeedCircles(): StudyCircle[] {
               authorName: coLeader.displayName,
               authorRole: 'co_leader' as StudyCircleRole,
               authorAvatarId: coLeader.avatarEmblemId,
-              phraseLabelMl: STUDY_GROUP_CHAT_PHRASES[3].labelMl,
+              phraseLabelMl: STUDY_GROUP_CHAT_PHRASES[1].meaningMl
+                ? `അർത്ഥം: ${STUDY_GROUP_CHAT_PHRASES[1].meaningMl}`
+                : STUDY_GROUP_CHAT_PHRASES[1].labelMl,
+              arabicScript: STUDY_GROUP_CHAT_PHRASES[1].arabicScript,
               sentAt: clampToPostLaunchTimestamp(Date.now() - 80 * 60_000),
             },
           ]
@@ -1239,13 +1224,19 @@ export function sendStudyGroupPhraseMessage(
   const state = loadStudyCirclesState();
   if (!phrase) return { ok: false, state };
 
+  const formattedLabelMl = phrase.meaningMl
+    ? phrase.arabicScript && !phrase.labelMl.includes(phrase.arabicScript)
+      ? `${phrase.labelMl} — (അർത്ഥം: ${phrase.meaningMl})`
+      : `${phrase.labelMl} (അർത്ഥം: ${phrase.meaningMl})`
+    : phrase.labelMl;
+
   const msg: StudyCircleChatMessage = {
     id: `sgm_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
     authorUserId: sender.userId,
     authorName: sender.displayName,
     authorRole: sender.role,
     authorAvatarId: sender.avatarId,
-    phraseLabelMl: phrase.labelMl,
+    phraseLabelMl: formattedLabelMl,
     arabicScript: phrase.arabicScript,
     sentAt: clampToPostLaunchTimestamp(Date.now()),
   };
@@ -1334,7 +1325,7 @@ export function joinStudyCircleByInvite(
   return { ok: true, circleNameMl: target.name, state: next };
 }
 
-/** Appends an organic bot member chat message inside an active Study Circle */
+/** Appends a context-aware organic bot member chat message inside an active Study Circle */
 export function appendBotStudyCircleMessage(
   circleId: string,
   author: Pick<StudyCircleMember, 'userId' | 'displayName' | 'avatarEmblemId' | 'role'>,
@@ -1344,9 +1335,54 @@ export function appendBotStudyCircleMessage(
   const target = state.circles.find((c) => c.id === circleId);
   if (!target) return { ok: false };
 
-  const chosen =
-    phrase ||
-    STUDY_GROUP_CHAT_PHRASES[Math.floor(Math.random() * STUDY_GROUP_CHAT_PHRASES.length)];
+  let chosen = phrase;
+  if (!chosen) {
+    // Check last message in circle: if another member greeted with Salam or asked a Q, reply properly!
+    const lastMsg = target.chatMessages[target.chatMessages.length - 1];
+    if (lastMsg && lastMsg.authorUserId !== author.userId) {
+      const lastFullText = `${lastMsg.arabicScript || ''} ${lastMsg.phraseLabelMl || ''}`;
+      if (lastFullText.includes('السَّلَامُ عَلَيْكُمْ') || lastFullText.includes('ٱلسَّلَامُ عَلَيْكُمْ')) {
+        const waSalam = findCuratedQuickMessage('greet_salam_a');
+        chosen = {
+          arabicScript: waSalam.arabicScript,
+          labelMl: waSalam.meaningMl ? `അർത്ഥം: ${waSalam.meaningMl}` : waSalam.labelMl,
+        };
+      } else {
+        const matchedOpener = CURATED_QUICK_MESSAGES.find(
+          (m) =>
+            m.role === 'opener' &&
+            (lastMsg.phraseLabelMl === m.labelMl ||
+              (m.arabicScript && lastMsg.arabicScript === m.arabicScript))
+        );
+        if (matchedOpener && matchedOpener.replyPool.length > 0) {
+          const reply =
+            matchedOpener.replyPool[Math.floor(Math.random() * matchedOpener.replyPool.length)];
+          chosen = {
+            arabicScript: reply.arabicScript || undefined,
+            labelMl: reply.meaningMl ? `${reply.labelMl} (${reply.meaningMl})` : reply.labelMl,
+          };
+        }
+      }
+    }
+
+    // Otherwise initiate strictly with a valid group opener (NEVER Wa Alaikum Assalam first!)
+    if (!chosen) {
+      const hour = new Date().getHours();
+      const validOpeners = CURATED_QUICK_MESSAGES.filter((m) => {
+        if (!m.showInStudyGroup || !m.botCanInitiate) return false;
+        if (m.botTimeWindow === 'morning') return hour >= 5 && hour < 12;
+        if (m.botTimeWindow === 'night') return hour >= 20 || hour < 4;
+        return true;
+      });
+      const picked =
+        validOpeners[Math.floor(Math.random() * validOpeners.length)] ||
+        findCuratedQuickMessage('greet_salam_q');
+      chosen = {
+        arabicScript: picked.arabicScript || undefined,
+        labelMl: picked.meaningMl ? `അർത്ഥം: ${picked.meaningMl}` : picked.labelMl,
+      };
+    }
+  }
 
   const msg: StudyCircleChatMessage = {
     id: `sgm_bot_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,

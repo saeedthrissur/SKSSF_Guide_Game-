@@ -1,0 +1,1305 @@
+/**
+ * Canonical Islamic & Malayalam Safe-Chat Keyboard + Bot Q&A Intelligence Engine
+ *
+ * Single source of truth for:
+ * 1. Categorized 1-tap safe keyboard across Direct Friend Chat, Study Circle Chat,
+ *    Profile Quick Greeting, and Community Wall / Quiz Comments.
+ * 2. Strict Etiquette Rules for Bots:
+ *    - Bots NEVER initiate a conversation with a reply (e.g. NEVER say "Wa Alaikum Assalam" first!).
+ *    - Bots ONLY initiate with valid openers (e.g. "Assalamu Alaikum...", "How are you?",
+ *      time-aware Good Morning/Good Night, Duel/Study Group invites, Dua requests, etc.).
+ *    - Bots match every user question/phrase to its exact proper Islamic/Malayalam reply.
+ *    - Contextual Smart-Reply suggestions highlight the right answer(s) on the user's keyboard
+ *      whenever a peer/bot sends a greeting, question, or request.
+ */
+
+export type QuickMessageCategory =
+  | 'greetings'
+  | 'chat'
+  | 'boundaries'
+  | 'gifts'
+  | 'challenge'
+  | 'farewells'
+  | 'community'
+  | 'quick_comments'
+  | 'duas';
+
+export interface QuickMessageCategoryMeta {
+  id: QuickMessageCategory;
+  labelMl: string;
+  shortMl: string;
+}
+
+export const QUICK_MESSAGE_CATEGORIES: QuickMessageCategoryMeta[] = [
+  { id: 'greetings', labelMl: 'അഭിവാദ്യങ്ങളും മറുപടികളും', shortMl: 'അഭിവാദ്യം' },
+  { id: 'chat', labelMl: 'ചാറ്റും മറുപടികളും', shortMl: 'ചാറ്റ്' },
+  { id: 'boundaries', labelMl: 'മാന്യമായ അതിർവരമ്പുകൾ', shortMl: 'അതിർവരമ്പ്' },
+  { id: 'gifts', labelMl: 'സമ്മാനങ്ങളും നാണയങ്ങളും', shortMl: 'സമ്മാനം' },
+  { id: 'challenge', labelMl: 'മത്സരവും പഠന കൂട്ടായ്മയും', shortMl: 'മത്സരം' },
+  { id: 'farewells', labelMl: 'യാത്രാമൊഴികളും മറുപടികളും', shortMl: 'യാത്രാമൊഴി' },
+  { id: 'community', labelMl: 'കമ്മ്യൂണിറ്റി & ക്വിസ് കമന്റുകൾ', shortMl: 'കമ്മ്യൂണിറ്റി' },
+  { id: 'quick_comments', labelMl: 'വേഗത്തിലുള്ള കമന്റ് മറുപടികൾ', shortMl: 'വേഗ മറുപടി' },
+  { id: 'duas', labelMl: 'ദുആകളും മര്യാദകളും', shortMl: 'ദുആ' },
+];
+
+export interface BotReplyPayload {
+  arabicScript: string;
+  labelMl: string;
+  meaningMl?: string;
+}
+
+export interface CuratedQuickMessageItemDef {
+  id: string;
+  category: QuickMessageCategory;
+  /** 'opener' = question/greeting that can start a conversation; 'reply' = answer to an opener; 'phrase' = standalone */
+  role: 'opener' | 'reply' | 'phrase';
+  /** Whether a bot is allowed to initiate an unsolicited DM/group chat with this item */
+  botCanInitiate: boolean;
+  /** Optional time window constraint for bot initiation (24h local hour) */
+  botTimeWindow?: 'morning' | 'night';
+  /** Main Malayalam display label (or meaning if primary text is Arabic) */
+  labelMl: string;
+  /** Arabic script with full Tashkeel vowels (empty string if pure Malayalam/English) */
+  arabicScript: string;
+  /** Optional Malayalam meaning shown neatly beneath Arabic script */
+  meaningMl?: string;
+  /** Suggested reply item IDs to highlight on the user's keyboard when a peer sends this item */
+  suggestedUserReplyIds?: string[];
+  /** Authentic bot replies when the USER sends this item */
+  replyPool: BotReplyPayload[];
+  /** Whether this item also belongs in the Community Post / Quiz Comment keyboard */
+  showInPostComments?: boolean;
+  /** Whether this item belongs in the Study Circle Group Chat keyboard */
+  showInStudyGroup?: boolean;
+}
+
+export const CURATED_QUICK_MESSAGES: CuratedQuickMessageItemDef[] = [
+  // ==================== 1. GREETINGS & REPLIES ====================
+  {
+    id: 'greet_salam_q',
+    category: 'greetings',
+    role: 'opener',
+    botCanInitiate: true,
+    arabicScript: 'ٱلسَّلَامُ عَلَيْكُمْ وَرَحْمَةُ ٱللّٰهِ تَعَالٰى وَبَرَكَاتُهُ',
+    labelMl: 'അസ്സലാമു അലൈക്കും വറഹ്മത്തുല്ലാഹി വബറകാത്തുഹു',
+    meaningMl: 'നിങ്ങളുടെ മേൽ അല്ലാഹുവിന്റെ സമാധാനവും കാരുണ്യവും അനുഗ്രഹങ്ങളും ഉണ്ടാകട്ടെ.',
+    suggestedUserReplyIds: ['greet_salam_a', 'boundary_private_chat_a'],
+    showInStudyGroup: true,
+    replyPool: [
+      {
+        arabicScript: 'وَعَلَيْكُمُ ٱلسَّلَامُ وَرَحْمَةُ ٱللّٰهِ تَعَالٰى وَبَرَكَاتُهُ',
+        labelMl: 'നിങ്ങളുടെ മേലും അല്ലാഹുവിന്റെ സമാധാനവും കാരുണ്യവും അനുഗ്രഹങ്ങളും ഉണ്ടാകട്ടെ.',
+      },
+    ],
+  },
+  {
+    id: 'greet_salam_a',
+    category: 'greetings',
+    role: 'reply',
+    botCanInitiate: false, // NEVER start a chat with Wa Alaikum Assalam!
+    arabicScript: 'وَعَلَيْكُمُ ٱلسَّلَامُ وَرَحْمَةُ ٱللّٰهِ تَعَالٰى وَبَرَكَاتُهُ',
+    labelMl: 'വഅലൈക്കുമുസ്സലാം വറഹ്മത്തുല്ലാഹി വബറകാത്തുഹു',
+    meaningMl: 'നിങ്ങളുടെ മേലും അല്ലാഹുവിന്റെ സമാധാനവും കാരുണ്യവും അനുഗ്രഹങ്ങളും ഉണ്ടാകട്ടെ.',
+    suggestedUserReplyIds: ['greet_how_are_you_q', 'greet_how_are_you_a'],
+    showInStudyGroup: true,
+    replyPool: [
+      {
+        arabicScript: '',
+        labelMl: 'എന്തൊക്കെയുണ്ട് വിശേഷങ്ങൾ?',
+      },
+      {
+        arabicScript: 'ٱلْحَمْدُ لِلّٰهِ',
+        labelMl: 'ٱلْحَمْدُ لِلّٰهِ, നല്ല വിശേഷങ്ങൾ. പഠന യാത്ര എങ്ങനെ പോകുന്നു?',
+      },
+    ],
+  },
+  {
+    id: 'greet_how_are_you_q',
+    category: 'greetings',
+    role: 'opener',
+    botCanInitiate: true,
+    arabicScript: '',
+    labelMl: 'എന്തൊക്കെയുണ്ട് വിശേഷങ്ങൾ?',
+    suggestedUserReplyIds: ['greet_how_are_you_a'],
+    showInStudyGroup: true,
+    replyPool: [
+      {
+        arabicScript: 'ٱلْحَمْدُ لِلّٰهِ',
+        labelMl: 'ٱلْحَمْدُ لِلّٰهِ, നല്ല വിശേഷങ്ങൾ.',
+        meaningMl: 'എല്ലാ സ്തുതിയും നന്ദിയും അല്ലാഹുവിനാണ്.',
+      },
+    ],
+  },
+  {
+    id: 'greet_how_are_you_a',
+    category: 'greetings',
+    role: 'reply',
+    botCanInitiate: false,
+    arabicScript: 'ٱلْحَمْدُ لِلّٰهِ',
+    labelMl: 'ٱلْحَمْدُ لِلّٰهِ, നല്ല വിശേഷങ്ങൾ.',
+    meaningMl: 'എല്ലാ സ്തുതിയും നന്ദിയും അല്ലാഹുവിനാണ്.',
+    showInStudyGroup: true,
+    replyPool: [
+      {
+        arabicScript: 'مَا شَاءَ ٱللّٰهُ',
+        labelMl: 'സന്തോഷം! അല്ലാഹു നിങ്ങൾക്ക് ആരോഗ്യവും സൗഖ്യവും നൽകട്ടെ.',
+      },
+    ],
+  },
+  {
+    id: 'greet_good_morning_q',
+    category: 'greetings',
+    role: 'opener',
+    botCanInitiate: true,
+    botTimeWindow: 'morning',
+    arabicScript: '',
+    labelMl: 'Good Morning 🌄',
+    suggestedUserReplyIds: ['greet_good_morning_a'],
+    showInStudyGroup: true,
+    replyPool: [
+      {
+        arabicScript: '',
+        labelMl: 'Good Morning 🌄 നല്ലൊരു ദിവസം ആശംസിക്കുന്നു.',
+      },
+    ],
+  },
+  {
+    id: 'greet_good_morning_a',
+    category: 'greetings',
+    role: 'reply',
+    botCanInitiate: false,
+    arabicScript: '',
+    labelMl: 'Good Morning 🌄 നല്ലൊരു ദിവസം ആശംസിക്കുന്നു.',
+    showInStudyGroup: true,
+    replyPool: [
+      {
+        arabicScript: 'جَزَاكَ ٱللّٰهُ خَيْرًا',
+        labelMl: 'വളരെ നന്ദി! നല്ലൊരു ദിവസം ആശംസിക്കുന്നു.',
+      },
+    ],
+  },
+  {
+    id: 'greet_good_night_q',
+    category: 'greetings',
+    role: 'opener',
+    botCanInitiate: true,
+    botTimeWindow: 'night',
+    arabicScript: '',
+    labelMl: 'Good Night 🌃',
+    suggestedUserReplyIds: ['greet_good_night_q'],
+    showInStudyGroup: true,
+    replyPool: [
+      {
+        arabicScript: '',
+        labelMl: 'Good Night 🌃',
+      },
+    ],
+  },
+  {
+    id: 'greet_free_now_q',
+    category: 'greetings',
+    role: 'opener',
+    botCanInitiate: true,
+    arabicScript: '',
+    labelMl: 'ഇപ്പോൾ ഫ്രീ ആണോ?',
+    suggestedUserReplyIds: ['greet_busy_a', 'chat_here_a'],
+    showInStudyGroup: true,
+    replyPool: [
+      {
+        arabicScript: '',
+        labelMl: 'കുറച്ച് തിരക്കിലാണ്.',
+      },
+      {
+        arabicScript: '',
+        labelMl: 'ഞാൻ ഇവിടെയുണ്ട്, എന്താണ് കാര്യം?',
+      },
+    ],
+  },
+  {
+    id: 'greet_busy_a',
+    category: 'greetings',
+    role: 'reply',
+    botCanInitiate: false,
+    arabicScript: '',
+    labelMl: 'കുറച്ച് തിരക്കിലാണ്.',
+    suggestedUserReplyIds: ['greet_talk_later_a'],
+    showInStudyGroup: true,
+    replyPool: [
+      {
+        arabicScript: '',
+        labelMl: 'ശരി, പിന്നീട് സംസാരിക്കാം.',
+      },
+    ],
+  },
+  {
+    id: 'greet_talk_later_a',
+    category: 'greetings',
+    role: 'reply',
+    botCanInitiate: false,
+    arabicScript: '',
+    labelMl: 'ശരി, പിന്നീട് സംസാരിക്കാം.',
+    showInStudyGroup: true,
+    replyPool: [
+      {
+        arabicScript: 'إِنْ شَاءَ ٱللّٰهُ',
+        labelMl: 'ശരി, പിന്നെ കാണാം.',
+      },
+    ],
+  },
+
+  // ==================== 2. CHAT & REPLY PROMPTS ====================
+  {
+    id: 'chat_anyone_here_q',
+    category: 'chat',
+    role: 'opener',
+    botCanInitiate: true,
+    arabicScript: '',
+    labelMl: 'ഇവിടെ ആരും ഇല്ലേ?',
+    suggestedUserReplyIds: ['chat_here_a'],
+    showInStudyGroup: true,
+    replyPool: [
+      {
+        arabicScript: '',
+        labelMl: 'ഞാൻ ഇവിടെയുണ്ട്, എന്താണ് കാര്യം?',
+      },
+    ],
+  },
+  {
+    id: 'chat_here_a',
+    category: 'chat',
+    role: 'reply',
+    botCanInitiate: false,
+    arabicScript: '',
+    labelMl: 'ഞാൻ ഇവിടെയുണ്ട്, എന്താണ് കാര്യം?',
+    showInStudyGroup: true,
+    replyPool: [
+      {
+        arabicScript: '',
+        labelMl: 'എന്തൊക്കെയുണ്ട് വിശേഷങ്ങൾ? ഇന്നത്തെ പാഠങ്ങൾ പഠിച്ചോ?',
+      },
+    ],
+  },
+  {
+    id: 'chat_please_reply_q',
+    category: 'chat',
+    role: 'opener',
+    botCanInitiate: true,
+    arabicScript: '',
+    labelMl: 'ആരെങ്കിലും ഒന്ന് റിപ്ലൈ തരൂ.',
+    suggestedUserReplyIds: ['chat_reply_here_a'],
+    showInStudyGroup: true,
+    replyPool: [
+      {
+        arabicScript: '',
+        labelMl: 'ഇതാ മറുപടി, എന്താണ് വേണ്ടത്?',
+      },
+    ],
+  },
+  {
+    id: 'chat_reply_here_a',
+    category: 'chat',
+    role: 'reply',
+    botCanInitiate: false,
+    arabicScript: '',
+    labelMl: 'ഇതാ മറുപടി, എന്താണ് വേണ്ടത്?',
+    showInStudyGroup: true,
+    replyPool: [
+      {
+        arabicScript: 'جَزَاكَ ٱللّٰهُ خَيْرًا',
+        labelMl: 'മറുപടിക്ക് നന്ദി! പഠന കാര്യങ്ങൾ സംസാരിക്കാനായിരുന്നു.',
+      },
+    ],
+  },
+
+  // ==================== 3. DIPLOMATIC BOUNDARIES & MODESTY ====================
+  {
+    id: 'boundary_private_chat_a',
+    category: 'boundaries',
+    role: 'reply',
+    botCanInitiate: false,
+    arabicScript: '',
+    labelMl: 'ക്ഷമിക്കണം, വ്യക്തിപരമായ ചാറ്റുകൾക്ക് താല്പര്യമില്ല. പഠന കാര്യങ്ങൾ കമ്മ്യൂണിറ്റിയിൽ പങ്കുവെക്കാം.',
+    replyPool: [
+      {
+        arabicScript: 'بَارَكَ ٱللّٰهُ فِيكَ',
+        labelMl: 'ശരി, തീർച്ചയായും! പഠന കാര്യങ്ങൾ കമ്മ്യൂണിറ്റിയിൽ പങ്കുവെക്കാം.',
+      },
+    ],
+  },
+  {
+    id: 'boundary_friend_req_q',
+    category: 'boundaries',
+    role: 'opener',
+    botCanInitiate: false,
+    arabicScript: '',
+    labelMl: 'Friend Request / Chat Request വന്നിട്ടുണ്ട്.',
+    suggestedUserReplyIds: ['boundary_private_chat_a', 'greet_salam_a'],
+    replyPool: [
+      {
+        arabicScript: '',
+        labelMl: 'ക്ഷമിക്കണം, വ്യക്തിപരമായ ചാറ്റുകൾക്ക് താല്പര്യമില്ല. പഠന കാര്യങ്ങൾ കമ്മ്യൂണിറ്റിയിൽ പങ്കുവെക്കാം.',
+      },
+    ],
+  },
+  {
+    id: 'boundary_help_doubt_q',
+    category: 'boundaries',
+    role: 'opener',
+    botCanInitiate: false,
+    arabicScript: '',
+    labelMl: 'സഹായം / സംശയം ചോദിക്കാനാണ്.',
+    suggestedUserReplyIds: ['boundary_private_chat_a', 'chat_here_a'],
+    replyPool: [
+      {
+        arabicScript: '',
+        labelMl: 'ക്ഷമിക്കണം, വ്യക്തിപരമായ ചാറ്റുകൾക്ക് താല്പര്യമില്ല. പഠന കാര്യങ്ങൾ കമ്മ്യൂണിറ്റിയിൽ പങ്കുവെക്കാം.',
+      },
+    ],
+  },
+
+  // ==================== 4. GIFTS, COINS & REQUESTS ====================
+  {
+    id: 'gift_liked_q',
+    category: 'gifts',
+    role: 'opener',
+    botCanInitiate: true,
+    arabicScript: '',
+    labelMl: 'ഞാൻ അയച്ച സമ്മാനങ്ങൾ ഇഷ്ടപ്പെട്ടോ?',
+    suggestedUserReplyIds: ['gift_liked_a'],
+    replyPool: [
+      {
+        arabicScript: 'جَزَاكَ ٱللّٰهُ خَيْرًا',
+        labelMl: 'വളരെ ഇഷ്ടപ്പെട്ടു! جَزَاكَ ٱللّٰهُ خَيْرًا, വലിയ സന്തോഷം.',
+        meaningMl: 'അല്ലാഹു നിങ്ങൾക്ക് നല്ല പ്രതിഫലം നൽകട്ടെ.',
+      },
+    ],
+  },
+  {
+    id: 'gift_liked_a',
+    category: 'gifts',
+    role: 'reply',
+    botCanInitiate: false,
+    arabicScript: 'جَزَاكَ ٱللّٰهُ خَيْرًا',
+    labelMl: 'വളരെ ഇഷ്ടപ്പെട്ടു! جَزَاكَ ٱللّٰهُ خَيْرًا, വലിയ സന്തോഷം.',
+    meaningMl: 'അല്ലാഹു നിങ്ങൾക്ക് നല്ല പ്രതിഫലം നൽകട്ടെ.',
+    replyPool: [
+      {
+        arabicScript: 'وَإِيَّاكُمْ, بَارَكَ ٱللّٰهُ فِيكَ',
+        labelMl: 'നിങ്ങൾക്കും അപ്രകാരമാകട്ടെ; അല്ലാഹു നിങ്ങളിൽ അനുഗ്രഹം ചൊരിയട്ടെ.',
+      },
+    ],
+  },
+  {
+    id: 'gift_ask_silver_q',
+    category: 'gifts',
+    role: 'opener',
+    botCanInitiate: true,
+    arabicScript: '',
+    labelMl: 'എനിക്ക് കുറച്ച് Silver Coin തരുമോ?',
+    suggestedUserReplyIds: ['gift_give_silver_a'],
+    replyPool: [
+      {
+        arabicScript: '',
+        labelMl: 'തീർച്ചയായും, അയച്ചു തരാം.',
+      },
+    ],
+  },
+  {
+    id: 'gift_give_silver_a',
+    category: 'gifts',
+    role: 'reply',
+    botCanInitiate: false,
+    arabicScript: '',
+    labelMl: 'തീർച്ചയായും, അയച്ചു തരാം.',
+    replyPool: [
+      {
+        arabicScript: 'جَزَاكَ ٱللّٰهُ خَيْرًا',
+        labelMl: 'വളരെ നന്ദി! വലിയ സഹായമായി.',
+      },
+    ],
+  },
+  {
+    id: 'gift_ask_gold_q',
+    category: 'gifts',
+    role: 'opener',
+    botCanInitiate: true,
+    arabicScript: '',
+    labelMl: 'എനിക്ക് കുറച്ച് Gold Coin തരുമോ?',
+    suggestedUserReplyIds: ['gift_give_gold_a', 'gift_decline_gold_a'],
+    replyPool: [
+      {
+        arabicScript: '',
+        labelMl: 'ഇപ്പോൾ കൈവശമുള്ളതിൽ നിന്ന് പങ്കുവെക്കാം.',
+      },
+      {
+        arabicScript: '',
+        labelMl: 'ക്ഷമിക്കണം, ഇപ്പോൾ കരുതിവെച്ചിരിക്കുകയാണ്.',
+      },
+    ],
+  },
+  {
+    id: 'gift_give_gold_a',
+    category: 'gifts',
+    role: 'reply',
+    botCanInitiate: false,
+    arabicScript: '',
+    labelMl: 'ഇപ്പോൾ കൈവശമുള്ളതിൽ നിന്ന് പങ്കുവെക്കാം.',
+    replyPool: [
+      {
+        arabicScript: 'جَزَاكَ ٱللّٰهُ خَيْرًا',
+        labelMl: 'വളരെ നന്ദി! അല്ലാഹു പ്രതിഫലം നൽകട്ടെ.',
+      },
+    ],
+  },
+  {
+    id: 'gift_decline_gold_a',
+    category: 'gifts',
+    role: 'reply',
+    botCanInitiate: false,
+    arabicScript: '',
+    labelMl: 'ക്ഷമിക്കണം, ഇപ്പോൾ കരുതിവെച്ചിരിക്കുകയാണ്.',
+    replyPool: [
+      {
+        arabicScript: '',
+        labelMl: 'കുഴപ്പമില്ല, നന്ദി!',
+      },
+    ],
+  },
+  {
+    id: 'gift_ask_diamond_q',
+    category: 'gifts',
+    role: 'opener',
+    botCanInitiate: true,
+    arabicScript: '',
+    labelMl: 'എനിക്ക് ഒരു Diamond തരുമോ?',
+    suggestedUserReplyIds: ['gift_decline_diamond_a', 'gift_try_diamond_a'],
+    replyPool: [
+      {
+        arabicScript: '',
+        labelMl: 'ക്ഷമിക്കണം, ഇപ്പോൾ Diamond ലഭ്യമല്ല.',
+      },
+      {
+        arabicScript: '',
+        labelMl: 'ഉള്ളതിൽ നിന്ന് നൽകാൻ ശ്രമിക്കാം.',
+      },
+    ],
+  },
+  {
+    id: 'gift_decline_diamond_a',
+    category: 'gifts',
+    role: 'reply',
+    botCanInitiate: false,
+    arabicScript: '',
+    labelMl: 'ക്ഷമിക്കണം, ഇപ്പോൾ Diamond ലഭ്യമല്ല.',
+    replyPool: [
+      {
+        arabicScript: '',
+        labelMl: 'കുഴപ്പമില്ല, ശരി!',
+      },
+    ],
+  },
+  {
+    id: 'gift_try_diamond_a',
+    category: 'gifts',
+    role: 'reply',
+    botCanInitiate: false,
+    arabicScript: '',
+    labelMl: 'ഉള്ളതിൽ നിന്ന് നൽകാൻ ശ്രമിക്കാം.',
+    replyPool: [
+      {
+        arabicScript: 'جَزَاكَ ٱللّٰهُ خَيْرًا',
+        labelMl: 'വളരെ നന്ദി!',
+      },
+    ],
+  },
+
+  // ==================== 5. CHALLENGE & STUDY GROUP ====================
+  {
+    id: 'challenge_ready_q',
+    category: 'challenge',
+    role: 'opener',
+    botCanInitiate: true,
+    arabicScript: '',
+    labelMl: 'മത്സരിക്കാൻ ഇപ്പോൾ തയ്യാറുണ്ടോ?',
+    suggestedUserReplyIds: ['challenge_ready_yes_a', 'challenge_ready_busy_a'],
+    showInStudyGroup: true,
+    replyPool: [
+      {
+        arabicScript: 'إِنْ شَاءَ ٱللّٰهُ',
+        labelMl: 'إِنْ شَاءَ ٱللّٰهُ, തയ്യാറാണ്! തുടങ്ങാം.',
+        meaningMl: 'അല്ലാഹു ഉദ്ദേശിച്ചാൽ.',
+      },
+      {
+        arabicScript: '',
+        labelMl: 'ക്ഷമിക്കണം, ഇപ്പോൾ തിരക്കിലാണ്. പിന്നീട് മത്സരിക്കാം.',
+      },
+    ],
+  },
+  {
+    id: 'challenge_ready_yes_a',
+    category: 'challenge',
+    role: 'reply',
+    botCanInitiate: false,
+    arabicScript: 'إِنْ شَاءَ ٱللّٰهُ',
+    labelMl: 'إِنْ شَاءَ ٱللّٰهُ, തയ്യാറാണ്! തുടങ്ങാം.',
+    meaningMl: 'അല്ലാഹു ഉദ്ദേശിച്ചാൽ.',
+    showInStudyGroup: true,
+    replyPool: [
+      {
+        arabicScript: 'بِسْمِ ٱللّٰهِ',
+        labelMl: 'വളരെ നല്ലത്! മത്സര വേദിയിൽ കാണാം.',
+      },
+    ],
+  },
+  {
+    id: 'challenge_ready_busy_a',
+    category: 'challenge',
+    role: 'reply',
+    botCanInitiate: false,
+    arabicScript: '',
+    labelMl: 'ക്ഷമിക്കണം, ഇപ്പോൾ തിരക്കിലാണ്. പിന്നീട് മത്സരിക്കാം.',
+    showInStudyGroup: true,
+    replyPool: [
+      {
+        arabicScript: 'إِنْ شَاءَ ٱللّٰهُ',
+        labelMl: 'ശരി, പിന്നീട് ഫ്രീ ആകുമ്പോൾ മത്സരിക്കാം!',
+      },
+    ],
+  },
+  {
+    id: 'group_invite_q',
+    category: 'challenge',
+    role: 'opener',
+    botCanInitiate: true,
+    arabicScript: '',
+    labelMl: 'ഞങ്ങളുടെ പഠന കൂട്ടായ്മയിൽ ചേരാൻ താല്പര്യമുണ്ടോ?',
+    suggestedUserReplyIds: ['group_invite_yes_a', 'group_invite_other_a'],
+    showInStudyGroup: true,
+    replyPool: [
+      {
+        arabicScript: '',
+        labelMl: 'തീർച്ചയായും, ക്ഷണത്തിന് നന്ദി! ജോയിൻ ചെയ്യാം.',
+      },
+      {
+        arabicScript: '',
+        labelMl: 'ക്ഷമിക്കണം, ക്ഷണത്തിന് നന്ദി! ഞാൻ നിലവിൽ മറ്റൊരു പഠന കൂട്ടായ്മയിലാണ്.',
+      },
+    ],
+  },
+  {
+    id: 'group_invite_yes_a',
+    category: 'challenge',
+    role: 'reply',
+    botCanInitiate: false,
+    arabicScript: '',
+    labelMl: 'തീർച്ചയായും, ക്ഷണത്തിന് നന്ദി! ജോയിൻ ചെയ്യാം.',
+    showInStudyGroup: true,
+    replyPool: [
+      {
+        arabicScript: 'مَا شَاءَ ٱللّٰهُ',
+        labelMl: 'കൂട്ടായ്മയിലേക്ക് ഹൃദ്യമായ സ്വാഗതം! ഒന്നിച്ച് മുന്നേറാം.',
+      },
+    ],
+  },
+  {
+    id: 'group_invite_other_a',
+    category: 'challenge',
+    role: 'reply',
+    botCanInitiate: false,
+    arabicScript: '',
+    labelMl: 'ക്ഷമിക്കണം, ക്ഷണത്തിന് നന്ദി! ഞാൻ നിലവിൽ മറ്റൊരു പഠന കൂട്ടായ്മയിലാണ്.',
+    showInStudyGroup: true,
+    replyPool: [
+      {
+        arabicScript: 'بَارَكَ ٱللّٰهُ فِيكَ',
+        labelMl: 'കുഴപ്പമില്ല! നിങ്ങളുടെ പഠന കൂട്ടായ്മയ്ക്ക് എല്ലാ ആശംസകളും.',
+      },
+    ],
+  },
+
+  // ==================== 6. FAREWELLS & REPLIES ====================
+  {
+    id: 'farewell_goodbye',
+    category: 'farewells',
+    role: 'phrase',
+    botCanInitiate: false,
+    arabicScript: '',
+    labelMl: 'Good Bye',
+    suggestedUserReplyIds: ['farewell_goodbye'],
+    showInStudyGroup: true,
+    replyPool: [
+      {
+        arabicScript: '',
+        labelMl: 'Good Bye',
+      },
+    ],
+  },
+  {
+    id: 'farewell_see_you',
+    category: 'farewells',
+    role: 'phrase',
+    botCanInitiate: false,
+    arabicScript: '',
+    labelMl: 'See you later',
+    suggestedUserReplyIds: ['farewell_see_you'],
+    showInStudyGroup: true,
+    replyPool: [
+      {
+        arabicScript: '',
+        labelMl: 'See you later',
+      },
+    ],
+  },
+  {
+    id: 'farewell_see_later_ml_q',
+    category: 'farewells',
+    role: 'phrase',
+    botCanInitiate: false,
+    arabicScript: '',
+    labelMl: 'ഇനി പിന്നെ കാണാം',
+    suggestedUserReplyIds: ['farewell_see_later_ml_a'],
+    showInStudyGroup: true,
+    replyPool: [
+      {
+        arabicScript: '',
+        labelMl: 'ശരി, പിന്നെ കാണാം.',
+      },
+    ],
+  },
+  {
+    id: 'farewell_see_later_ml_a',
+    category: 'farewells',
+    role: 'reply',
+    botCanInitiate: false,
+    arabicScript: '',
+    labelMl: 'ശരി, പിന്നെ കാണാം.',
+    showInStudyGroup: true,
+    replyPool: [
+      {
+        arabicScript: 'إِنْ شَاءَ ٱللّٰهُ',
+        labelMl: 'ശരി, അല്ലാഹു അനുഗ്രഹിക്കട്ടെ!',
+      },
+    ],
+  },
+
+  // ==================== 7. COMMUNITY, SCORES & QUIZ COMMENTS ====================
+  {
+    id: 'comm_good_score_q',
+    category: 'community',
+    role: 'opener',
+    botCanInitiate: true,
+    arabicScript: '',
+    labelMl: 'നല്ല സ്കോർ! എങ്ങനെ നേടി?',
+    suggestedUserReplyIds: ['comm_good_score_a'],
+    showInPostComments: true,
+    showInStudyGroup: true,
+    replyPool: [
+      {
+        arabicScript: '',
+        labelMl: 'തുടർച്ചയായി പരിശീലിച്ചതാണ്.',
+      },
+    ],
+  },
+  {
+    id: 'comm_good_score_a',
+    category: 'community',
+    role: 'reply',
+    botCanInitiate: false,
+    arabicScript: '',
+    labelMl: 'തുടർച്ചയായി പരിശീലിച്ചതാണ്.',
+    showInPostComments: true,
+    showInStudyGroup: true,
+    replyPool: [
+      {
+        arabicScript: 'مَا شَاءَ ٱللّٰهُ',
+        labelMl: 'അഭിനന്ദനങ്ങൾ! മുന്നോട്ട് പോകുക.',
+      },
+    ],
+  },
+  {
+    id: 'comm_congrats_q',
+    category: 'community',
+    role: 'opener',
+    botCanInitiate: true,
+    arabicScript: '',
+    labelMl: 'അഭിനന്ദനങ്ങൾ! മുന്നോട്ട് പോകുക.',
+    suggestedUserReplyIds: ['comm_congrats_a'],
+    showInPostComments: true,
+    showInStudyGroup: true,
+    replyPool: [
+      {
+        arabicScript: '',
+        labelMl: 'വളരെയധികം നന്ദി!',
+      },
+    ],
+  },
+  {
+    id: 'comm_congrats_a',
+    category: 'community',
+    role: 'reply',
+    botCanInitiate: false,
+    arabicScript: '',
+    labelMl: 'വളരെയധികം നന്ദി!',
+    showInPostComments: true,
+    showInStudyGroup: true,
+    replyPool: [
+      {
+        arabicScript: 'بَارَكَ ٱللّٰهُ فِيكَ',
+        labelMl: 'എപ്പോഴും സന്തോഷം! കൂടുതൽ വിജയങ്ങൾ ആശംസിക്കുന്നു.',
+      },
+    ],
+  },
+  {
+    id: 'comm_quiz_answer_q',
+    category: 'community',
+    role: 'opener',
+    botCanInitiate: true,
+    arabicScript: '',
+    labelMl: 'ഈ ക്വിസിന്റെ ഉത്തരം അറിയാമോ?',
+    suggestedUserReplyIds: ['comm_quiz_answer_a', 'comm_quiz_hint_a'],
+    showInPostComments: true,
+    showInStudyGroup: true,
+    replyPool: [
+      {
+        arabicScript: '',
+        labelMl: 'ഉത്തരം പങ്കുവെക്കാം, ശ്രമിച്ചു നോക്കൂ.',
+      },
+    ],
+  },
+  {
+    id: 'comm_quiz_answer_a',
+    category: 'community',
+    role: 'reply',
+    botCanInitiate: false,
+    arabicScript: '',
+    labelMl: 'ഉത്തരം പങ്കുവെക്കാം, ശ്രമിച്ചു നോക്കൂ.',
+    showInPostComments: true,
+    showInStudyGroup: true,
+    replyPool: [
+      {
+        arabicScript: '',
+        labelMl: 'നന്ദി! ഒരിക്കൽ കൂടി പരിശോധിക്കാം.',
+      },
+    ],
+  },
+  {
+    id: 'comm_quiz_hint_q',
+    category: 'community',
+    role: 'opener',
+    botCanInitiate: false,
+    arabicScript: '',
+    labelMl: 'ഒരു ചെറിയ സൂചന തരാമോ?',
+    suggestedUserReplyIds: ['comm_quiz_hint_a'],
+    showInPostComments: true,
+    showInStudyGroup: true,
+    replyPool: [
+      {
+        arabicScript: '',
+        labelMl: 'പാഠത്തിലെ പ്രധാന ആശയം ഓർത്തു നോക്കൂ.',
+      },
+    ],
+  },
+  {
+    id: 'comm_quiz_hint_a',
+    category: 'community',
+    role: 'reply',
+    botCanInitiate: false,
+    arabicScript: '',
+    labelMl: 'പാഠത്തിലെ പ്രധാന ആശയം ഓർത്തു നോക്കൂ.',
+    showInPostComments: true,
+    showInStudyGroup: true,
+    replyPool: [
+      {
+        arabicScript: '',
+        labelMl: 'വളരെ നല്ലത്! നന്ദി!',
+      },
+    ],
+  },
+  {
+    id: 'comm_nice_quiz_q',
+    category: 'community',
+    role: 'opener',
+    botCanInitiate: false,
+    arabicScript: '',
+    labelMl: 'നല്ലൊരു ക്വിസ് ചോദ്യം!',
+    suggestedUserReplyIds: ['comm_nice_quiz_a'],
+    showInPostComments: true,
+    showInStudyGroup: true,
+    replyPool: [
+      {
+        arabicScript: '',
+        labelMl: 'നന്ദി! ഉത്തരം താഴെ കമന്റ് ചെയ്യാം.',
+      },
+    ],
+  },
+  {
+    id: 'comm_nice_quiz_a',
+    category: 'community',
+    role: 'reply',
+    botCanInitiate: false,
+    arabicScript: '',
+    labelMl: 'നന്ദി! ഉത്തരം താഴെ കമന്റ് ചെയ്യാം.',
+    showInPostComments: true,
+    showInStudyGroup: true,
+    replyPool: [
+      {
+        arabicScript: '',
+        labelMl: 'വളരെ നല്ലത്!',
+      },
+    ],
+  },
+
+  // ==================== 8. QUICK COMMENT REPLIES ====================
+  {
+    id: 'qc_correct',
+    category: 'quick_comments',
+    role: 'phrase',
+    botCanInitiate: false,
+    arabicScript: '',
+    labelMl: 'ശരിയാണ്.',
+    showInPostComments: true,
+    showInStudyGroup: true,
+    replyPool: [{ arabicScript: '', labelMl: 'യോജിക്കുന്നു.' }],
+  },
+  {
+    id: 'qc_agree',
+    category: 'quick_comments',
+    role: 'phrase',
+    botCanInitiate: false,
+    arabicScript: '',
+    labelMl: 'യോജിക്കുന്നു.',
+    showInPostComments: true,
+    showInStudyGroup: true,
+    replyPool: [{ arabicScript: '', labelMl: 'വളരെ നല്ലത്!' }],
+  },
+  {
+    id: 'qc_very_good',
+    category: 'quick_comments',
+    role: 'phrase',
+    botCanInitiate: false,
+    arabicScript: '',
+    labelMl: 'വളരെ നല്ലത്!',
+    showInPostComments: true,
+    showInStudyGroup: true,
+    replyPool: [{ arabicScript: '', labelMl: 'നന്ദി!' }],
+  },
+  {
+    id: 'qc_thanks',
+    category: 'quick_comments',
+    role: 'phrase',
+    botCanInitiate: false,
+    arabicScript: '',
+    labelMl: 'നന്ദി!',
+    showInPostComments: true,
+    showInStudyGroup: true,
+    replyPool: [{ arabicScript: 'وَإِيَّاكُمْ, بَارَكَ ٱللّٰهُ فِيكَ', labelMl: 'എപ്പോഴും സന്തോഷം!' }],
+  },
+  {
+    id: 'qc_check_again',
+    category: 'quick_comments',
+    role: 'phrase',
+    botCanInitiate: false,
+    arabicScript: '',
+    labelMl: 'ഒരിക്കൽ കൂടി പരിശോധിക്കാം.',
+    showInPostComments: true,
+    showInStudyGroup: true,
+    replyPool: [{ arabicScript: 'إِنْ شَاءَ ٱللّٰهُ', labelMl: 'ശരിയാണ്, നന്നായി പരിശീലിക്കാം!' }],
+  },
+
+  // ==================== 9. DUAS, COURTESY & REPLIES ====================
+  {
+    id: 'dua_include_me_q',
+    category: 'duas',
+    role: 'opener',
+    botCanInitiate: true,
+    arabicScript: '',
+    labelMl: 'ദുആയിൽ ഉൾപ്പെടുത്തണേ.',
+    suggestedUserReplyIds: ['dua_include_me_a'],
+    showInStudyGroup: true,
+    replyPool: [
+      {
+        arabicScript: 'إِنْ شَاءَ ٱللّٰهُ',
+        labelMl: 'إِنْ شَاءَ ٱللّٰهُ, തീർച്ചയായും ദുആയിൽ ഉൾപ്പെടുത്താം.',
+        meaningMl: 'അല്ലാഹു ഉദ്ദേശിച്ചാൽ.',
+      },
+    ],
+  },
+  {
+    id: 'dua_include_me_a',
+    category: 'duas',
+    role: 'reply',
+    botCanInitiate: false,
+    arabicScript: 'إِنْ شَاءَ ٱللّٰهُ',
+    labelMl: 'إِنْ شَاءَ ٱللّٰهُ, തീർച്ചയായും ദുആയിൽ ഉൾപ്പെടുത്താം.',
+    meaningMl: 'അല്ലാഹു ഉദ്ദേശിച്ചാൽ.',
+    showInStudyGroup: true,
+    replyPool: [
+      {
+        arabicScript: 'جَزَاكَ ٱللّٰهُ خَيْرًا',
+        labelMl: 'വളരെ നന്ദി! അല്ലാഹു നിങ്ങൾക്കും നല്ല പ്രതിഫലം നൽകട്ടെ.',
+      },
+    ],
+  },
+  {
+    id: 'dua_pray_for_me_q',
+    category: 'duas',
+    role: 'opener',
+    botCanInitiate: true,
+    arabicScript: '',
+    labelMl: 'എനിക്ക് വേണ്ടി നിങ്ങളും ദുആ ചെയ്യണേ.',
+    suggestedUserReplyIds: ['dua_pray_for_me_a'],
+    showInStudyGroup: true,
+    replyPool: [
+      {
+        arabicScript: 'إِنْ شَاءَ ٱللّٰهُ',
+        labelMl: 'إِنْ شَاءَ ٱللّٰهُ, തീർച്ചയായും ദുആ ചെയ്യാം.',
+        meaningMl: 'അല്ലാഹു ഉദ്ദേശിച്ചാൽ.',
+      },
+    ],
+  },
+  {
+    id: 'dua_pray_for_me_a',
+    category: 'duas',
+    role: 'reply',
+    botCanInitiate: false,
+    arabicScript: 'إِنْ شَاءَ ٱللّٰهُ',
+    labelMl: 'إِنْ شَاءَ ٱللّٰهُ, തീർച്ചയായും ദുആ ചെയ്യാം.',
+    meaningMl: 'അല്ലാഹു ഉദ്ദേശിച്ചാൽ.',
+    showInStudyGroup: true,
+    replyPool: [
+      {
+        arabicScript: 'آمِينَ يَا رَبَّ ٱلْعَالَمِينَ',
+        labelMl: 'സർവ്വലോക പരിപാലകനായ അല്ലാഹുവേ, ഉത്തരം നൽകണേ.',
+      },
+    ],
+  },
+  {
+    id: 'dua_forgive_me_q',
+    category: 'duas',
+    role: 'opener',
+    botCanInitiate: true,
+    arabicScript: '',
+    labelMl: 'ഞാൻ ചെയ്തതോ പറഞ്ഞതോ ആയ എന്തെങ്കിലും കാര്യങ്ങൾ വിഷമിപ്പിച്ചിട്ടുണ്ടെങ്കിൽ പൊരുത്തപ്പെട്ട് തരണേ.',
+    suggestedUserReplyIds: ['dua_forgive_me_a'],
+    showInStudyGroup: true,
+    replyPool: [
+      {
+        arabicScript: 'عَفَا اللّٰهُ عَنَّا وَعَنْكُمْ',
+        labelMl: 'عَفَا اللّٰهُ عَنَّا وَعَنْكُمْ, യാതൊരു വിഷമവുമില്ല.',
+        meaningMl: 'അല്ലാഹു നമുക്കും നിങ്ങൾക്കും മാപ്പ് നൽകി പൊരുത്തപ്പെടട്ടെ.',
+      },
+    ],
+  },
+  {
+    id: 'dua_forgive_me_a',
+    category: 'duas',
+    role: 'reply',
+    botCanInitiate: false,
+    arabicScript: 'عَفَا اللّٰهُ عَنَّا وَعَنْكُمْ',
+    labelMl: 'عَفَا اللّٰهُ عَنَّا وَعَنْكُمْ, യാതൊരു വിഷമവുമില്ല.',
+    meaningMl: 'അല്ലാഹു നമുക്കും നിങ്ങൾക്കും മാപ്പ് നൽകി പൊരുത്തപ്പെടട്ടെ.',
+    showInStudyGroup: true,
+    replyPool: [
+      {
+        arabicScript: 'آمِينَ يَا رَبَّ ٱلْعَالَمِينَ',
+        labelMl: 'വളരെ നന്ദി! അല്ലാഹു നമ്മെ എല്ലാവരെയും അനുഗ്രഹിക്കട്ടെ.',
+      },
+    ],
+  },
+  {
+    id: 'dua_mutual_forgive_q',
+    category: 'duas',
+    role: 'opener',
+    botCanInitiate: false,
+    arabicScript: '',
+    labelMl: 'ഞാൻ പൊരുത്തപ്പെടുത്തിയാൽ എനിക്കും നിങ്ങളും പൊരുത്തപ്പെട്ടു തരണേ.',
+    suggestedUserReplyIds: ['dua_mutual_forgive_a'],
+    showInStudyGroup: true,
+    replyPool: [
+      {
+        arabicScript: 'إِنْ شَاءَ ٱللّٰهُ',
+        labelMl: 'إِنْ شَاءَ ٱللّٰهُ, തീർച്ചയായും പൊരുത്തപ്പെട്ടു തരാം.',
+        meaningMl: 'അല്ലാഹു ഉദ്ദേശിച്ചാൽ.',
+      },
+    ],
+  },
+  {
+    id: 'dua_mutual_forgive_a',
+    category: 'duas',
+    role: 'reply',
+    botCanInitiate: false,
+    arabicScript: 'إِنْ شَاءَ ٱللّٰهُ',
+    labelMl: 'إِنْ شَاءَ ٱللّٰهُ, തീർച്ചയായും പൊരുത്തപ്പെട്ടു തരാം.',
+    meaningMl: 'അല്ലാഹു ഉദ്ദേശിച്ചാൽ.',
+    showInStudyGroup: true,
+    replyPool: [
+      {
+        arabicScript: 'جَزَاكَ ٱللّٰهُ خَيْرًا',
+        labelMl: 'അല്ലാഹു നിങ്ങൾക്ക് നല്ല പ്രതിഫലം നൽകട്ടെ.',
+      },
+    ],
+  },
+  {
+    id: 'dua_mashallah',
+    category: 'duas',
+    role: 'phrase',
+    botCanInitiate: false,
+    arabicScript: 'مَا شَاءَ ٱللّٰهُ',
+    labelMl: 'മാഷാ അല്ലാഹ്',
+    meaningMl: 'അല്ലാഹു ഉദ്ദേശിച്ചത് / എത്ര മനോഹരം.',
+    showInPostComments: true,
+    showInStudyGroup: true,
+    replyPool: [
+      {
+        arabicScript: 'جَزَاكَ ٱللّٰهُ خَيْرًا',
+        labelMl: 'വളരെ നന്ദി! അല്ലാഹു നിങ്ങൾക്ക് നല്ല പ്രതിഫലം നൽകട്ടെ.',
+      },
+    ],
+  },
+  {
+    id: 'dua_alhamdulillah',
+    category: 'duas',
+    role: 'phrase',
+    botCanInitiate: false,
+    arabicScript: 'ٱلْحَمْدُ لِلّٰهِ',
+    labelMl: 'അൽഹംദുലില്ലാഹ്',
+    meaningMl: 'എല്ലാ സ്തുതിയും നന്ദിയും അല്ലാഹുവിനാണ്.',
+    showInPostComments: true,
+    showInStudyGroup: true,
+    replyPool: [
+      {
+        arabicScript: 'ٱلْحَمْدُ لِلّٰهِ',
+        labelMl: 'എല്ലാ സ്തുതിയും അല്ലാഹുവിനാണ്!',
+      },
+    ],
+  },
+  {
+    id: 'dua_inshallah',
+    category: 'duas',
+    role: 'phrase',
+    botCanInitiate: false,
+    arabicScript: 'إِنْ شَاءَ ٱللّٰهُ',
+    labelMl: 'ഇൻഷാ അല്ലാഹ്',
+    meaningMl: 'അല്ലാഹു ഉദ്ദേശിച്ചാൽ.',
+    showInPostComments: true,
+    showInStudyGroup: true,
+    replyPool: [
+      {
+        arabicScript: 'آمِينَ يَا رَبَّ ٱلْعَالَمِينَ',
+        labelMl: 'അല്ലാഹു ഉത്തരം നൽകട്ടെ.',
+      },
+    ],
+  },
+  {
+    id: 'dua_ameen',
+    category: 'duas',
+    role: 'phrase',
+    botCanInitiate: false,
+    arabicScript: 'آمِينَ يَا رَبَّ ٱلْعَالَمِينَ',
+    labelMl: 'ആമീൻ യാ റബ്ബൽ ആലമീൻ',
+    meaningMl: 'സർവ്വലോക പരിപാലകനായ അല്ലാഹുവേ, ഉത്തരം നൽകണേ.',
+    showInPostComments: true,
+    showInStudyGroup: true,
+    replyPool: [
+      {
+        arabicScript: 'تَقَبَّلَ ٱللّٰهُ مِنَّا وَمِنْكُمْ',
+        labelMl: 'നമ്മിൽ നിന്നും നിങ്ങളിൽ നിന്നും അല്ലാഹു സ്വീകരിക്കട്ടെ.',
+      },
+    ],
+  },
+  {
+    id: 'dua_jazakallah_q',
+    category: 'duas',
+    role: 'opener',
+    botCanInitiate: false,
+    arabicScript: 'جَزَاكَ ٱللّٰهُ خَيْرًا / جَزَاكُمُ ٱللّٰهُ خَيْرًا',
+    labelMl: 'ജസാക്കല്ലാഹു ഖൈറൻ',
+    meaningMl: 'അല്ലാഹു നിങ്ങൾക്ക് നല്ല പ്രതിഫലം നൽകട്ടെ.',
+    suggestedUserReplyIds: ['dua_waiyyakum_a'],
+    showInPostComments: true,
+    showInStudyGroup: true,
+    replyPool: [
+      {
+        arabicScript: 'وَإِيَّاكُمْ, بَارَكَ ٱللّٰهُ فِيكَ',
+        labelMl: 'നിങ്ങൾക്കും അപ്രകാരമാകട്ടെ; അല്ലാഹു നിങ്ങളിൽ അനുഗ്രഹം ചൊരിയട്ടെ.',
+      },
+    ],
+  },
+  {
+    id: 'dua_waiyyakum_a',
+    category: 'duas',
+    role: 'reply',
+    botCanInitiate: false,
+    arabicScript: 'وَإِيَّاكُمْ, بَارَكَ ٱللّٰهُ فِيكَ',
+    labelMl: 'വ ഇയ്യാക്കും, ബാറക്കല്ലാഹു ഫീക്ക',
+    meaningMl: 'നിങ്ങൾക്കും അപ്രകാരമാകട്ടെ; അല്ലാഹു നിങ്ങളിൽ അനുഗ്രഹം ചൊരിയട്ടെ.',
+    showInPostComments: true,
+    showInStudyGroup: true,
+    replyPool: [
+      {
+        arabicScript: 'آمِينَ يَا رَبَّ ٱلْعَالَمِينَ',
+        labelMl: 'സർവ്വലോക പരിപാലകനായ അല്ലാഹുവേ, ഉത്തരം നൽകണേ.',
+      },
+    ],
+  },
+  {
+    id: 'dua_taqabbalallah',
+    category: 'duas',
+    role: 'phrase',
+    botCanInitiate: false,
+    arabicScript: 'تَقَبَّلَ ٱللّٰهُ مِنَّا وَمِنْكُمْ',
+    labelMl: 'തഖബ്ബലല്ലാഹു മിന്നാ വമിൻക്കും',
+    meaningMl: 'നമ്മിൽ നിന്നും നിങ്ങളിൽ നിന്നും അല്ലാഹു സ്വീകരിക്കട്ടെ.',
+    showInPostComments: true,
+    showInStudyGroup: true,
+    replyPool: [
+      {
+        arabicScript: 'آمِينَ يَا رَبَّ ٱلْعَالَمِينَ',
+        labelMl: 'ആമീൻ! അല്ലാഹു നമ്മുടെ സൽകർമ്മങ്ങൾ സ്വീകരിക്കട്ടെ.',
+      },
+    ],
+  },
+  {
+    id: 'dua_afiyah',
+    category: 'duas',
+    role: 'phrase',
+    botCanInitiate: false,
+    arabicScript: 'اللَّهُ يُعْطِيكَ الْعَافِيَةَ',
+    labelMl: 'അല്ലാഹു യുഅ്തീക്കൽ ആഫിയ',
+    meaningMl: 'അല്ലാഹു നിങ്ങൾക്ക് ആരോഗ്യവും സൗഖ്യവും നൽകട്ടെ.',
+    showInPostComments: true,
+    showInStudyGroup: true,
+    replyPool: [
+      {
+        arabicScript: 'آمِينَ, وَإِيَّاكُمْ',
+        labelMl: 'ആമീൻ! നിങ്ങൾക്കും അല്ലാഹു ആരോഗ്യവും സൗഖ്യവും നൽകട്ടെ.',
+      },
+    ],
+  },
+];
+
+/**
+ * Legacy preset ID mapping so any old stored messages continue to resolve cleanly.
+ */
+const LEGACY_PRESET_MAP: Record<string, string> = {
+  salam: 'greet_salam_q',
+  salam_full: 'greet_salam_q',
+  jummah_salam: 'greet_salam_q',
+  dua_request: 'dua_include_me_q',
+  salawat_reminder: 'dua_ameen',
+  study_together: 'greet_how_are_you_q',
+  match_invite: 'challenge_ready_q',
+  mubarak: 'comm_congrats_q',
+  jazakallah: 'dua_jazakallah_q',
+};
+
+export function findCuratedQuickMessage(presetId?: string): CuratedQuickMessageItemDef {
+  if (!presetId) return CURATED_QUICK_MESSAGES[0];
+  const resolvedId = LEGACY_PRESET_MAP[presetId] || presetId;
+  return CURATED_QUICK_MESSAGES.find((m) => m.id === resolvedId) || CURATED_QUICK_MESSAGES[0];
+}
+
+/**
+ * Returns ONLY valid openers that a bot is allowed to send FIRST when initiating a conversation.
+ * Strictly filters out every reply (e.g. NEVER "Wa Alaikum Assalam" first!) and honors
+ * time-of-day windows for Good Morning / Good Night.
+ */
+export function getValidBotInitiationPool(nowDate = new Date()): CuratedQuickMessageItemDef[] {
+  const hour = nowDate.getHours();
+  return CURATED_QUICK_MESSAGES.filter((item) => {
+    if (!item.botCanInitiate) return false;
+    if (item.botTimeWindow === 'morning') return hour >= 5 && hour < 12;
+    if (item.botTimeWindow === 'night') return hour >= 20 || hour < 4;
+    return true;
+  });
+}
+
+/**
+ * Picks a natural, etiquette-correct opener for a bot initiating a chat.
+ * Weighted slightly toward authentic Islamic Salam first (~35% chance) so greetings feel genuinely warm!
+ */
+export function pickBotInitiationMessage(presetIndex?: number): CuratedQuickMessageItemDef {
+  const pool = getValidBotInitiationPool();
+  if (pool.length === 0) return CURATED_QUICK_MESSAGES[0];
+  if (typeof presetIndex === 'number') {
+    return pool[Math.abs(presetIndex) % pool.length];
+  }
+  if (Math.random() < 0.35) {
+    return findCuratedQuickMessage('greet_salam_q');
+  }
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
+/**
+ * Given the last bot/peer message's presetId, returns the exact curated reply items
+ * to surface in the "Smart Suggested Replies" bar right above the keyboard!
+ */
+export function getSuggestedUserRepliesForPreset(presetId?: string): CuratedQuickMessageItemDef[] {
+  if (!presetId) return [];
+  const item = findCuratedQuickMessage(presetId);
+  if (!item.suggestedUserReplyIds || item.suggestedUserReplyIds.length === 0) return [];
+  return item.suggestedUserReplyIds
+    .map((id) => CURATED_QUICK_MESSAGES.find((m) => m.id === id))
+    .filter((m): m is CuratedQuickMessageItemDef => Boolean(m));
+}
+
+/**
+ * Curated Community Post & Quiz Comment Presets (grouped cleanly for Post Comment Keyboards
+ * AND used by bots commenting on user-published posts).
+ */
+export interface PostCommentCategoryGroup {
+  id: 'quick_comments' | 'community' | 'duas';
+  labelMl: string;
+  items: Array<{
+    id: string;
+    text: string;
+    arabicScript?: string;
+    meaningMl?: string;
+  }>;
+}
+
+export const POST_COMMENT_CATEGORIES: PostCommentCategoryGroup[] = [
+  {
+    id: 'quick_comments',
+    labelMl: 'വേഗ മറുപടി',
+    items: CURATED_QUICK_MESSAGES.filter((m) => m.category === 'quick_comments').map((m) => ({
+      id: m.id,
+      text: m.labelMl,
+    })),
+  },
+  {
+    id: 'community',
+    labelMl: 'കമ്മ്യൂണിറ്റി & ക്വിസ്',
+    items: CURATED_QUICK_MESSAGES.filter((m) => m.category === 'community').map((m) => ({
+      id: m.id,
+      text: m.labelMl,
+    })),
+  },
+  {
+    id: 'duas',
+    labelMl: 'ദുആ & ആശംസ',
+    items: CURATED_QUICK_MESSAGES.filter(
+      (m) => m.category === 'duas' && m.showInPostComments
+    ).map((m) => ({
+      id: m.id,
+      text: m.arabicScript
+        ? `${m.arabicScript} (${m.meaningMl || m.labelMl})`
+        : m.labelMl,
+      arabicScript: m.arabicScript || undefined,
+      meaningMl: m.meaningMl || m.labelMl,
+    })),
+  },
+];
+
+/** Flat preset list used by organic bot post comments & legacy callers */
+export const WALL_PRESET_DUA_REPLIES_V2: string[] = [
+  'مَا شَاءَ ٱللّٰهُ — എത്ര മനോഹരം! അഭിനന്ദനങ്ങൾ! മുന്നോട്ട് പോകുക.',
+  'നല്ല സ്കോർ! എങ്ങനെ നേടി?',
+  'വളരെ നല്ലത്! جَزَاكَ ٱللّٰهُ خَيْرًا',
+  'ٱلْحَمْدُ لِلّٰهِ — തുടർച്ചയായി പരിശീലിച്ചതിന്റെ വിജയം!',
+  'നല്ലൊരു ക്വിസ് ചോദ്യം!',
+  'അഭിനന്ദനങ്ങൾ! മുന്നോട്ട് പോകുക.',
+  'تَقَبَّلَ ٱللّٰهُ مِنَّا وَمِنْكُمْ — അല്ലാഹു അനുഗ്രഹിക്കട്ടെ.',
+  'اللَّهُ يُعْطِيكَ الْعَافِيَةَ — വളരെ നല്ലത്!',
+  'آمِينَ يَا رَبَّ ٱلْعَالَمِينَ — ആശംസകൾ!',
+];

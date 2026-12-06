@@ -279,53 +279,59 @@ function drawCenteredCanvasText(
   );
 }
 
-function createOfficialSkssfFlagTexture(
-  maxAnisotropy: number,
+function drawAuthenticOfficialFlagCanvas(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  variant: 'skssf' | 'samastha',
   hoistOnRight = false
-): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 320;
-  const ctx = canvas.getContext('2d')!;
-  const w = 512;
-  const h = 320;
-  const upperH = Math.round(h * 0.64);
+): void {
+  const upperH = Math.round(h * 0.68);
   const lowerH = h - upperH;
-  const cantonW = Math.round(w * 0.415);
+  const cantonW = Math.round(w * 0.40);
+  const cantonColor = variant === 'samastha' ? '#7A122E' : '#0B62B5';
+  const mosqueInk = variant === 'samastha' ? '#2B4C8C' : '#1E293B';
 
+  // Upper Pure White Field
   ctx.fillStyle = '#FFFFFF';
   ctx.fillRect(0, 0, w, upperH);
 
-  // Upper field (mirrored horizontally for the reverse face so blue canton always touches the flagpole!)
+  // Upper section mirrored horizontally for reverse face so canton always touches the flagpole!
   ctx.save();
   if (hoistOnRight) {
     ctx.translate(w, 0);
     ctx.scale(-1, 1);
   }
 
-  ctx.fillStyle = '#0B62B5';
+  // Top-Left Official Canton (Maroon for Samastha, Royal Blue for SKSSF)
+  ctx.fillStyle = cantonColor;
   ctx.fillRect(0, 0, cantonW, upperH);
 
+  // Authentic White Crescent Opening Toward Upper-Left + Crisp 5-Pointed White Star
   ctx.save();
-  const cX = cantonW * 0.46;
-  const cY = upperH * 0.51;
-  const cR = 56;
+  const cX = cantonW * 0.52;
+  const cY = upperH * 0.53;
+  const cR = Math.min(cantonW, upperH) * 0.295;
   ctx.fillStyle = '#FFFFFF';
   ctx.beginPath();
   ctx.arc(cX, cY, cR, 0, TAU);
   ctx.fill();
 
-  ctx.fillStyle = '#0B62B5';
+  // Inner cutout shifted toward upper-left so crescent curves around bottom-right & opens upper-left
+  ctx.fillStyle = cantonColor;
   ctx.beginPath();
-  ctx.arc(cX + 19, cY - 7, cR * 0.84, 0, TAU);
+  ctx.arc(cX - cR * 0.29, cY - cR * 0.23, cR * 0.84, 0, TAU);
   ctx.fill();
 
-  const starX = cX + 27;
-  const starY = cY - 9;
+  // Crisp 5-Pointed White Star nested cleanly inside the upper-left crescent opening
+  const starX = cX - cR * 0.28;
+  const starY = cY - cR * 0.21;
+  const starOuterR = cR * 0.37;
+  const starInnerR = starOuterR * 0.41;
   ctx.fillStyle = '#FFFFFF';
   ctx.beginPath();
   for (let i = 0; i < 10; i++) {
-    const rad = i % 2 === 0 ? 20 : 8.2;
+    const rad = i % 2 === 0 ? starOuterR : starInnerR;
     const ang = -Math.PI / 2 + (i * Math.PI) / 5;
     const px = starX + Math.cos(ang) * rad;
     const py = starY + Math.sin(ang) * rad;
@@ -336,205 +342,211 @@ function createOfficialSkssfFlagTexture(
   ctx.fill();
   ctx.restore();
 
-  // Refined Architectural Mosque Qubba (Dome) & Ornate Minaret on White Field
+  // Authentic Architectural Ribbed Mosque Qubba Dome + Tall Left Minaret + 2-Tier Arched Base
   ctx.save();
-  const fieldX = cantonW + 18;
-  const fieldW = w - cantonW - 36;
-  const baseLineY = upperH - 18;
-  const ink = '#0F2942';
-  const softFill = '#EFF6FF';
+  const fieldX = cantonW + 22;
+  const fieldW = w - cantonW - 44;
+  const baseBottomY = upperH - 22;
+  const domeCenterX = fieldX + fieldW * 0.56;
+  const domeBaseY = baseBottomY - 40;
+  const domeHalfW = 58;
+  const domeTopY = domeBaseY - 68;
 
-  ctx.strokeStyle = ink;
-  ctx.fillStyle = ink;
+  ctx.strokeStyle = mosqueInk;
+  ctx.fillStyle = '#FFFFFF';
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
-  // ---- 1. Tall Ornate Left Minaret ----
-  const minX = fieldX + fieldW * 0.17;
+  // 1. Tall Ornate Left Minaret (matching official Samastha & SKSSF flag artwork)
+  const minX = domeCenterX - domeHalfW - 8;
   const minW = 24;
-  // Stepped minaret pedestal
-  ctx.fillStyle = '#FFFFFF';
   ctx.lineWidth = 3.2;
-  ctx.fillRect(minX - minW * 0.65, baseLineY - 20, minW * 1.3, 20);
-  ctx.strokeRect(minX - minW * 0.65, baseLineY - 20, minW * 1.3, 20);
   // Main minaret shaft
   ctx.fillStyle = '#FFFFFF';
-  ctx.fillRect(minX - minW * 0.45, baseLineY - 122, minW * 0.9, 102);
-  ctx.strokeRect(minX - minW * 0.45, baseLineY - 122, minW * 0.9, 102);
-  // Subtle vertical flute line + arched window
+  ctx.fillRect(minX - minW * 0.5, baseBottomY - 122, minW, 82);
+  ctx.strokeRect(minX - minW * 0.5, baseBottomY - 122, minW, 82);
+  // Protruding minaret balcony collar
+  ctx.fillRect(minX - minW * 0.68, baseBottomY - 102, minW * 1.36, 9);
+  ctx.strokeRect(minX - minW * 0.68, baseBottomY - 102, minW * 1.36, 9);
+  ctx.fillRect(minX - minW * 0.68, baseBottomY - 126, minW * 1.36, 9);
+  ctx.strokeRect(minX - minW * 0.68, baseBottomY - 126, minW * 1.36, 9);
+  // Upper lantern chamber
+  ctx.fillRect(minX - minW * 0.44, baseBottomY - 140, minW * 0.88, 14);
+  ctx.strokeRect(minX - minW * 0.44, baseBottomY - 140, minW * 0.88, 14);
+  // Bulbous minaret dome cap & spire
   ctx.beginPath();
-  ctx.moveTo(minX, baseLineY - 114);
-  ctx.lineTo(minX, baseLineY - 24);
-  ctx.lineWidth = 1.6;
-  ctx.strokeStyle = '#64748B';
-  ctx.stroke();
-  ctx.strokeStyle = ink;
-  // Lower & Upper Protruding Minaret Balconies (Shurfa)
-  for (const balY of [baseLineY - 58, baseLineY - 96]) {
-    ctx.fillStyle = ink;
-    ctx.fillRect(minX - minW * 0.72, balY, minW * 1.44, 6.5);
-    ctx.fillStyle = softFill;
-    ctx.lineWidth = 2.4;
-    ctx.fillRect(minX - minW * 0.62, balY - 6, minW * 1.24, 6);
-    ctx.strokeRect(minX - minW * 0.62, balY - 6, minW * 1.24, 6);
-  }
-  // Minaret Lantern Arched Top + Bulbous Cap + Finial
-  ctx.fillStyle = '#FFFFFF';
-  ctx.lineWidth = 2.6;
-  ctx.fillRect(minX - minW * 0.36, baseLineY - 138, minW * 0.72, 16);
-  ctx.strokeRect(minX - minW * 0.36, baseLineY - 138, minW * 0.72, 16);
-  ctx.fillStyle = ink;
-  ctx.beginPath();
-  ctx.moveTo(minX - minW * 0.48, baseLineY - 138);
-  ctx.bezierCurveTo(minX - minW * 0.48, baseLineY - 154, minX - 4, baseLineY - 158, minX, baseLineY - 166);
-  ctx.bezierCurveTo(minX + 4, baseLineY - 158, minX + minW * 0.48, baseLineY - 154, minX + minW * 0.48, baseLineY - 138);
-  ctx.closePath();
-  ctx.fill();
-  // Minaret Spire & Miniature Crescent
-  ctx.lineWidth = 2.5;
-  ctx.beginPath();
-  ctx.moveTo(minX, baseLineY - 165);
-  ctx.lineTo(minX, baseLineY - 177);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.arc(minX, baseLineY - 181, 4.4, 0.35, Math.PI * 2 - 0.35);
-  ctx.stroke();
-
-  // ---- 2. Graceful Central Mosque Qubba (Ogee Onion Dome) ----
-  const domeX = fieldX + fieldW * 0.58;
-  const drumTopY = baseLineY - 56;
-  const drumW = 104;
-
-  // Dome Ogee Silhouette (clean swelling curve tapering to an elegant Islamic point)
-  ctx.fillStyle = '#FFFFFF';
-  ctx.lineWidth = 3.8;
-  ctx.beginPath();
-  ctx.moveTo(domeX - drumW * 0.52, drumTopY);
+  ctx.moveTo(minX - minW * 0.46, baseBottomY - 140);
   ctx.bezierCurveTo(
-    domeX - drumW * 0.74,
-    drumTopY - 34,
-    domeX - drumW * 0.52,
-    drumTopY - 78,
-    domeX,
-    drumTopY - 96
+    minX - minW * 0.52,
+    baseBottomY - 156,
+    minX - 6,
+    baseBottomY - 160,
+    minX,
+    baseBottomY - 168
   );
   ctx.bezierCurveTo(
-    domeX + drumW * 0.52,
-    drumTopY - 78,
-    domeX + drumW * 0.74,
-    drumTopY - 34,
-    domeX + drumW * 0.52,
-    drumTopY
+    minX + 6,
+    baseBottomY - 160,
+    minX + minW * 0.52,
+    baseBottomY - 156,
+    minX + minW * 0.46,
+    baseBottomY - 140
+  );
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  // Minaret tip finial
+  ctx.beginPath();
+  ctx.moveTo(minX, baseBottomY - 168);
+  ctx.lineTo(minX, baseBottomY - 177);
+  ctx.stroke();
+
+  // 2. Ribbed Mosque Qubba (Classic Latticed Hemisphere/Ogee Dome)
+  ctx.fillStyle = '#FFFFFF';
+  ctx.lineWidth = 3.5;
+  ctx.beginPath();
+  ctx.moveTo(domeCenterX - domeHalfW, domeBaseY);
+  ctx.bezierCurveTo(
+    domeCenterX - domeHalfW * 1.08,
+    domeBaseY - 42,
+    domeCenterX - domeHalfW * 0.58,
+    domeTopY + 4,
+    domeCenterX,
+    domeTopY
+  );
+  ctx.bezierCurveTo(
+    domeCenterX + domeHalfW * 0.58,
+    domeTopY + 4,
+    domeCenterX + domeHalfW * 1.08,
+    domeBaseY - 42,
+    domeCenterX + domeHalfW,
+    domeBaseY
   );
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
 
-  // Subtle Architectural Ribs Inside the Qubba
-  ctx.strokeStyle = '#334155';
-  ctx.lineWidth = 1.9;
-  for (const ribFactor of [-0.26, 0, 0.26]) {
+  // Crisp Vertical Meridian Ribs & Horizontal Latitude Rings inside Qubba (signature lattice look!)
+  ctx.save();
+  ctx.clip();
+  ctx.lineWidth = 2.0;
+  for (const f of [-0.62, -0.32, 0, 0.32, 0.62]) {
     ctx.beginPath();
-    ctx.moveTo(domeX + drumW * ribFactor, drumTopY);
+    ctx.moveTo(domeCenterX + domeHalfW * f, domeBaseY + 2);
     ctx.quadraticCurveTo(
-      domeX + drumW * ribFactor * 1.25,
-      drumTopY - 50,
-      domeX,
-      drumTopY - 95
+      domeCenterX + domeHalfW * f * 1.16,
+      domeBaseY - 36,
+      domeCenterX,
+      domeTopY
     );
     ctx.stroke();
   }
-
-  // Prominent Qubba Spire (Alam) + Crisp Crescent Finial
-  ctx.strokeStyle = ink;
-  ctx.fillStyle = ink;
-  ctx.lineWidth = 3.2;
-  ctx.beginPath();
-  ctx.moveTo(domeX, drumTopY - 95);
-  ctx.lineTo(domeX, drumTopY - 115);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.arc(domeX, drumTopY - 103, 3.6, 0, TAU);
-  ctx.fill();
-  ctx.beginPath();
-  ctx.arc(domeX, drumTopY - 121, 7.2, 0.42, Math.PI * 2 - 0.42);
-  ctx.lineWidth = 2.8;
-  ctx.stroke();
-
-  // Cylindrical Dome Drum Collar with Clerestory Mini-Arches
-  ctx.fillStyle = softFill;
-  ctx.lineWidth = 3.2;
-  ctx.fillRect(domeX - drumW * 0.54, drumTopY, drumW * 1.08, 16);
-  ctx.strokeRect(domeX - drumW * 0.54, drumTopY, drumW * 1.08, 16);
-  ctx.fillStyle = ink;
-  for (let wi = -2; wi <= 2; wi++) {
-    const wx = domeX + wi * 18;
+  for (const rowY of [domeBaseY - 18, domeBaseY - 36, domeBaseY - 52]) {
     ctx.beginPath();
-    ctx.arc(wx, drumTopY + 8, 3.3, Math.PI, 0);
-    ctx.lineTo(wx + 3.3, drumTopY + 13);
-    ctx.lineTo(wx - 3.3, drumTopY + 13);
-    ctx.closePath();
-    ctx.fill();
+    ctx.moveTo(domeCenterX - domeHalfW, rowY);
+    ctx.quadraticCurveTo(domeCenterX, rowY + 6, domeCenterX + domeHalfW, rowY);
+    ctx.stroke();
   }
+  ctx.restore();
 
-  // ---- 3. Sanctuary Lower Facade with Triple Pointed Arches ----
-  const facadeW = drumW * 1.36;
-  const facadeTopY = drumTopY + 16;
-  const facadeH = baseLineY - facadeTopY;
-  ctx.fillStyle = '#FFFFFF';
-  ctx.lineWidth = 3.4;
-  ctx.fillRect(domeX - facadeW * 0.5, facadeTopY, facadeW, facadeH);
-  ctx.strokeRect(domeX - facadeW * 0.5, facadeTopY, facadeW, facadeH);
-
-  // Decorative Parapet Cornice
-  ctx.fillStyle = ink;
-  ctx.fillRect(domeX - facadeW * 0.53, facadeTopY - 2, facadeW * 1.06, 5);
-
-  // Central Pointed Archway + Two Flanking Side Arches
-  const drawPointedArch = (cx: number, bottomY: number, aw: number, ah: number) => {
-    ctx.fillStyle = ink;
-    ctx.beginPath();
-    ctx.moveTo(cx - aw * 0.5, bottomY);
-    ctx.lineTo(cx - aw * 0.5, bottomY - ah * 0.55);
-    ctx.quadraticCurveTo(cx - aw * 0.45, bottomY - ah * 0.88, cx, bottomY - ah);
-    ctx.quadraticCurveTo(cx + aw * 0.45, bottomY - ah * 0.88, cx + aw * 0.5, bottomY - ah * 0.55);
-    ctx.lineTo(cx + aw * 0.5, bottomY);
-    ctx.closePath();
-    ctx.fill();
-  };
-  drawPointedArch(domeX, baseLineY, 24, 30);
-  drawPointedArch(domeX - 40, baseLineY, 17, 23);
-  drawPointedArch(domeX + 40, baseLineY, 17, 23);
-
-  // Subtle Right-Side Mini Turret Cap for Architectural Balance
-  const turX = domeX + facadeW * 0.5;
-  ctx.fillStyle = '#FFFFFF';
-  ctx.lineWidth = 2.6;
-  ctx.fillRect(turX - 6, facadeTopY - 18, 12, 18);
-  ctx.strokeRect(turX - 6, facadeTopY - 18, 12, 18);
-  ctx.fillStyle = ink;
+  // Re-stroke dome outer contour cleanly
+  ctx.lineWidth = 3.5;
   ctx.beginPath();
-  ctx.moveTo(turX - 7, facadeTopY - 18);
-  ctx.quadraticCurveTo(turX, facadeTopY - 32, turX + 7, facadeTopY - 18);
+  ctx.moveTo(domeCenterX - domeHalfW, domeBaseY);
+  ctx.bezierCurveTo(
+    domeCenterX - domeHalfW * 1.08,
+    domeBaseY - 42,
+    domeCenterX - domeHalfW * 0.58,
+    domeTopY + 4,
+    domeCenterX,
+    domeTopY
+  );
+  ctx.bezierCurveTo(
+    domeCenterX + domeHalfW * 0.58,
+    domeTopY + 4,
+    domeCenterX + domeHalfW * 1.08,
+    domeBaseY - 42,
+    domeCenterX + domeHalfW,
+    domeBaseY
+  );
   ctx.closePath();
+  ctx.stroke();
+
+  // Dome Top Spire (Alam) + Finial Bead
+  ctx.lineWidth = 3.0;
+  ctx.beginPath();
+  ctx.moveTo(domeCenterX, domeTopY);
+  ctx.lineTo(domeCenterX, domeTopY - 18);
+  ctx.stroke();
+  ctx.fillStyle = mosqueInk;
+  ctx.beginPath();
+  ctx.arc(domeCenterX, domeTopY - 9, 3.6, 0, TAU);
   ctx.fill();
 
-  // Unified Ground Plinth Step
-  ctx.fillStyle = ink;
-  ctx.fillRect(fieldX + 4, baseLineY, fieldW - 8, 6.5);
+  // 3. Two-Tier Stepped Arched Sanctuary Base (matching official emblem proportions)
+  const tier1W = domeHalfW * 2.15;
+  const tier2W = domeHalfW * 2.48;
+  const tier1X = domeCenterX - tier1W * 0.52;
+  const tier2X = domeCenterX - tier2W * 0.52;
+
+  ctx.fillStyle = '#FFFFFF';
+  ctx.lineWidth = 3.0;
+  // Upper tier
+  ctx.fillRect(tier1X, domeBaseY, tier1W, 20);
+  ctx.strokeRect(tier1X, domeBaseY, tier1W, 20);
+  // Lower wider tier
+  ctx.fillRect(tier2X, domeBaseY + 20, tier2W, 20);
+  ctx.strokeRect(tier2X, domeBaseY + 20, tier2W, 20);
+
+  // Arched windows across both tiers
+  ctx.lineWidth = 2.1;
+  const drawTierArches = (startX: number, width: number, topY: number, count: number) => {
+    const step = width / count;
+    for (let i = 0; i < count; i++) {
+      const ax = startX + step * (i + 0.5);
+      const aw = Math.min(13, step * 0.46);
+      const ah = 12;
+      const ay = topY + 18;
+      ctx.beginPath();
+      ctx.moveTo(ax - aw * 0.5, ay);
+      ctx.lineTo(ax - aw * 0.5, ay - ah * 0.55);
+      ctx.arc(ax, ay - ah * 0.55, aw * 0.5, Math.PI, 0);
+      ctx.lineTo(ax + aw * 0.5, ay);
+      ctx.closePath();
+      ctx.stroke();
+    }
+  };
+  drawTierArches(tier1X + 4, tier1W - 8, domeBaseY, 5);
+  drawTierArches(tier2X + 4, tier2W - 8, domeBaseY + 20, 6);
+
   ctx.restore();
   ctx.restore();
 
-  // Lower Green Band — "S K S S F" always reads forward left-to-right on BOTH faces!
+  // Lower Deep Official Green Band (#007A33)
   ctx.fillStyle = '#007A33';
   ctx.fillRect(0, upperH, w, lowerH);
-  drawCenteredCanvasText(ctx, 'S  K  S  S  F', 34, w - 34, upperH + lowerH * 0.54, {
-    maxFontSize: 64,
-    minFontSize: 38,
-    fontWeight: '800',
-    fontFamily: 'Georgia, "Noto Serif", serif',
-    fillStyle: '#FFFFFF',
-  });
+
+  // SKSSF flag has bold white serif "SKSSF" on the green band; Samastha (SKJU) green band is pure plain green!
+  if (variant === 'skssf') {
+    drawCenteredCanvasText(ctx, 'S  K  S  S  F', 34, w - 34, upperH + lowerH * 0.54, {
+      maxFontSize: 62,
+      minFontSize: 38,
+      fontWeight: '800',
+      fontFamily: 'Georgia, "Noto Serif", serif',
+      fillStyle: '#FFFFFF',
+    });
+  }
+}
+
+function createOfficialSkssfFlagTexture(
+  maxAnisotropy: number,
+  hoistOnRight = false
+): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 320;
+  const ctx = canvas.getContext('2d')!;
+  drawAuthenticOfficialFlagCanvas(ctx, 512, 320, 'skssf', hoistOnRight);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -550,73 +562,7 @@ function createOfficialSamasthaFlagTexture(
   canvas.width = 512;
   canvas.height = 320;
   const ctx = canvas.getContext('2d')!;
-  const w = 512;
-  const h = 320;
-  const upperH = Math.round(h * 0.64);
-  const lowerH = h - upperH;
-
-  // Upper Rich Samastha Emerald Green Field
-  ctx.fillStyle = '#007A33';
-  ctx.fillRect(0, 0, w, upperH);
-
-  // Subtle inner gold ceremonial stripe separating green & white bands
-  ctx.fillStyle = '#FACC15';
-  ctx.fillRect(0, upperH - 5, w, 5);
-
-  // Lower Pure White Field
-  ctx.fillStyle = '#FFFFFF';
-  ctx.fillRect(0, upperH, w, lowerH);
-
-  // Crescent & 5-pointed Star on Hoist Side (mirrored cleanly on reverse face)
-  ctx.save();
-  if (hoistOnRight) {
-    ctx.translate(w, 0);
-    ctx.scale(-1, 1);
-  }
-  const cX = w * 0.34;
-  const cY = upperH * 0.5;
-  const cR = 62;
-  ctx.fillStyle = '#FFFFFF';
-  ctx.beginPath();
-  ctx.arc(cX, cY, cR, 0, TAU);
-  ctx.fill();
-
-  ctx.fillStyle = '#007A33';
-  ctx.beginPath();
-  ctx.arc(cX + 22, cY - 7, cR * 0.84, 0, TAU);
-  ctx.fill();
-
-  const starX = cX + 34;
-  const starY = cY - 9;
-  ctx.fillStyle = '#FFFFFF';
-  ctx.beginPath();
-  for (let i = 0; i < 10; i++) {
-    const rad = i % 2 === 0 ? 22 : 9.2;
-    const ang = -Math.PI / 2 + (i * Math.PI) / 5;
-    const px = starX + Math.cos(ang) * rad;
-    const py = starY + Math.sin(ang) * rad;
-    if (i === 0) ctx.moveTo(px, py);
-    else ctx.lineTo(px, py);
-  }
-  ctx.closePath();
-  ctx.fill();
-
-  // Subtle decorative golden arc crest on fly side
-  ctx.strokeStyle = 'rgba(254, 240, 138, 0.55)';
-  ctx.lineWidth = 4;
-  ctx.beginPath();
-  ctx.arc(w * 0.72, upperH * 0.5, 48, 0, TAU);
-  ctx.stroke();
-  ctx.restore();
-
-  // "സമസ്ത" text reads forward left-to-right on BOTH faces!
-  drawCenteredCanvasText(ctx, 'സമസ്ത', 36, w - 36, upperH + lowerH * 0.54, {
-    maxFontSize: 64,
-    minFontSize: 38,
-    fontWeight: '900',
-    fontFamily: '"Noto Sans Malayalam", system-ui, sans-serif',
-    fillStyle: '#006B2D',
-  });
+  drawAuthenticOfficialFlagCanvas(ctx, 512, 320, 'samastha', hoistOnRight);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
