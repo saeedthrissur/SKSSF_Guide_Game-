@@ -9,6 +9,9 @@ import {
   EDGE_IDS,
   MAHALLU_BOUNDS,
   MAHALLU_LANDMARKS,
+  MADRASA_GARDEN_ZONE,
+  MASJID_COMPOUND_ZONE,
+  MASJID_LANDMARK,
   MahalluEdgeId,
   ROAD_HALF_WIDTH,
   ROAD_NODES,
@@ -67,6 +70,23 @@ export interface TrafficVehicleState {
   overtakeTimer?: number;
   yieldTimer?: number;
   hornCooldown?: number;
+  // Smooth clockwise roundabout ring orbit state (prevents cutting across central monument island or popping!)
+  orbit?: {
+    nodeId: 'RB_N' | 'RB_S';
+    angleRad: number;
+    remainingRad: number;
+    radiusM: number;
+    nextEdgeId: MahalluEdgeId;
+    nextDir: 1 | -1;
+    nextEntryDistM: number;
+  };
+  // Authoritative world pose shared identically between physics & 3D renderer (zero teleporting!)
+  worldX?: number;
+  worldY?: number;
+  worldZ?: number;
+  worldHeadingRad?: number;
+  worldPitchRad?: number;
+  wheelTravelM?: number;
 }
 
 export interface AnnouncementJeep3DSceneProps {
@@ -82,6 +102,10 @@ export interface AnnouncementJeep3DSceneProps {
   inQuietZone: boolean;
   quietZoneViolating: boolean;
   micTestPulse: boolean;
+  madrasaGateOpen?: boolean;
+  masjidGateOpen?: boolean;
+  masjidPrayerDroneActive?: boolean;
+  masjidPrayerDroneProgressRef?: React.MutableRefObject<number>;
   stagePaused: boolean;
   failed: boolean;
   jeepPoseRef: React.MutableRefObject<Jeep2DPose>;
@@ -92,6 +116,7 @@ export interface AnnouncementJeep3DSceneProps {
   brakeRef: React.MutableRefObject<boolean>;
   gasRef: React.MutableRefObject<boolean>;
   handbrakeRef: React.MutableRefObject<boolean>;
+  tiltRollRadRef?: React.MutableRefObject<number>;
   trafficClockRef: React.MutableRefObject<number>;
   trafficVehiclesRef: React.MutableRefObject<TrafficVehicleState[]>;
   onWebGLFallback?: () => void;
@@ -2791,6 +2816,12 @@ interface MalabarWorldHandles {
   sunDisc: THREE.Mesh;
   treeMeshes: { mesh: THREE.InstancedMesh; seeds: { x: number; y: number; z: number; scale: number; rot: number }[] }[];
   trafficSignals: BrightTrafficSignalHandle[];
+  madrasaGateLeft: THREE.Group;
+  madrasaGateRight: THREE.Group;
+  madrasaParkBeacon: THREE.Group;
+  masjidGateLeft: THREE.Group;
+  masjidGateRight: THREE.Group;
+  masjidParkBeacon: THREE.Group;
 }
 
 function buildEdgeRibbonGeometry(
@@ -3480,62 +3511,97 @@ function buildVennCircleMahalluWorld(
     // ---- B. UNDERPASS TUNNEL (x ∈ [-146, -22], floor -5.4m cleanly under `lens_left` at x = -80) ----
     const unX0 = CROSS_WEST_ZONES.underpassWestRampEndX; // -146
     const unX1 = CROSS_WEST_ZONES.underpassEastRampStartX; // -22
-    const unSteps = 64;
     const trenchZ = CROSS_WEST_ZONES.trenchHalfWidthZ; // 5.35
+    const tunnelCenterX = CROSS_WEST_ZONES.lensLeftX; // -80
+    const bridgeHalfX = 5.65; // lens_left road half-width (5.0m) + parapet thickness (0.65m)
+    const bridgeWestX = tunnelCenterX - bridgeHalfX; // -85.65
+    const bridgeEastX = tunnelCenterX + bridgeHalfX; // -74.35
+    const tunnelSpanX = bridgeHalfX * 2 + 0.4; // 11.7m roof slab directly supporting lens_left deck!
 
     for (const sgn of [-1, 1] as const) {
-      // Inner concrete retaining wall descending from y = +0.92m above ground all the way down to y(x) - 0.2m
+      // 1. Open West Ramp (-146..-85.65) & Open East Ramp (-74.35..-22):
+      //    Retaining walls rise cleanly up to y = +0.92m with outer parapet face, top coping & brushed-steel rail!
+      //    They STOP flush at bridgeWestX & bridgeEastX so `lens_left` roadway is 100% OPEN & UNOBSTRUCTED!
+      for (const [rx0, rx1, rSteps] of [
+        [unX0, bridgeWestX, 32],
+        [bridgeEastX, unX1, 28],
+      ] as const) {
+        // Inner sloped retaining wall
+        scene.add(
+          new THREE.Mesh(
+            buildSlopedWallStrip(
+              rx0,
+              rx1,
+              rSteps,
+              sgn * (trenchZ - 0.14),
+              (x) => getCrossWestElevation(x).y - 0.25,
+              () => 0.92,
+              sgn > 0
+            ),
+            tunnelWallMat
+          )
+        );
+        // Outer above-ground parapet face sealing trench rim cleanly into the grass
+        scene.add(
+          new THREE.Mesh(
+            buildSlopedWallStrip(
+              rx0,
+              rx1,
+              rSteps,
+              sgn * (trenchZ + 0.24),
+              () => -0.22,
+              () => 0.92,
+              sgn < 0
+            ),
+            concreteMat
+          )
+        );
+        // Top horizontal concrete coping along the open trench rim
+        scene.add(
+          new THREE.Mesh(
+            buildSlopedHorizontalStrip(
+              rx0,
+              rx1,
+              rSteps,
+              Math.min(sgn * (trenchZ - 0.14), sgn * (trenchZ + 0.24)),
+              Math.max(sgn * (trenchZ - 0.14), sgn * (trenchZ + 0.24)),
+              () => 0.92,
+              false
+            ),
+            concreteMat
+          )
+        );
+        // Above-ground brushed-steel safety rail atop the open ramp parapet ONLY
+        const railLen = rx1 - rx0;
+        const railBar = new THREE.Mesh(new THREE.BoxGeometry(railLen, 0.08, 0.08), steelRailMat);
+        railBar.position.set((rx0 + rx1) * 0.5, 1.24, sgn * (trenchZ + 0.05));
+        scene.add(railBar);
+      }
+
+      // 2. Under-Bridge Subterranean Tunnel Side Wall (-85.65..-74.35):
+      //    Stops strictly at y = -0.35m (flush underneath the tunnel roof slab — ZERO protrusion onto `lens_left`!)
       scene.add(
         new THREE.Mesh(
           buildSlopedWallStrip(
-            unX0,
-            unX1,
-            unSteps,
+            bridgeWestX,
+            bridgeEastX,
+            8,
             sgn * (trenchZ - 0.14),
             (x) => getCrossWestElevation(x).y - 0.25,
-            () => 0.92,
+            () => -0.35,
             sgn > 0
           ),
           tunnelWallMat
         )
       );
-      // Outer above-ground parapet face sealing the trench edge cleanly into the grass
+
+      // 3. Continuous bright yellow reflective safety guide stripe running along the deep tunnel wall at bumper height
       scene.add(
         new THREE.Mesh(
           buildSlopedWallStrip(
             unX0,
             unX1,
-            unSteps,
-            sgn * (trenchZ + 0.24),
-            () => -0.22,
-            () => 0.92,
-            sgn < 0
-          ),
-          concreteMat
-        )
-      );
-      // Top horizontal concrete coping along the entire trench rim
-      scene.add(
-        new THREE.Mesh(
-          buildSlopedHorizontalStrip(
-            unX0,
-            unX1,
-            unSteps,
-            Math.min(sgn * (trenchZ - 0.14), sgn * (trenchZ + 0.24)),
-            Math.max(sgn * (trenchZ - 0.14), sgn * (trenchZ + 0.24)),
-            () => 0.92,
-            false
-          ),
-          concreteMat
-        )
-      );
-      // Bright yellow reflective safety guide stripe running along the tunnel wall at bumper height
-      scene.add(
-        new THREE.Mesh(
-          buildSlopedWallStrip(
-            unX0,
-            unX1,
-            unSteps,
+            64,
             sgn * (trenchZ - 0.19),
             (x) => getCrossWestElevation(x).y + 0.65,
             (x) => getCrossWestElevation(x).y + 0.92,
@@ -3544,22 +3610,16 @@ function buildVennCircleMahalluWorld(
           safetyStripeMat
         )
       );
-      // Above-ground brushed-steel safety rail atop the trench parapet
-      const railBar = new THREE.Mesh(new THREE.BoxGeometry(unX1 - unX0, 0.08, 0.08), steelRailMat);
-      railBar.position.set((unX0 + unX1) * 0.5, 1.24, sgn * (trenchZ + 0.05));
-      scene.add(railBar);
     }
 
-    // Structural Concrete Tunnel Roof Deck Slab underneath `lens_left` (x ∈ [-87.8, -72.2], bottom at y = -0.68m -> 4.72m headroom!)
-    const tunnelCenterX = CROSS_WEST_ZONES.lensLeftX; // -80
-    const tunnelSpanX = 15.6; // covers full 10m lens_left road + bridge curbs!
+    // Structural Concrete Tunnel Roof Deck Slab underneath `lens_left` (top at y = -0.02m, bottom at y = -0.68m -> 4.72m headroom!)
     const roofSlab = new THREE.Mesh(new THREE.BoxGeometry(tunnelSpanX, 0.66, trenchZ * 2 + 1.2), concreteDarkMat);
     roofSlab.position.set(tunnelCenterX, -0.35, 0);
     scene.add(roofSlab);
 
     // Warm-White Emissive LED Tunnel Strip Lights recessed along ceiling underside (y = -0.71m)
     for (const lz of [-3.1, 0, 3.1]) {
-      const strip = new THREE.Mesh(new THREE.BoxGeometry(tunnelSpanX - 1.2, 0.06, 0.26), ledStripMat);
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(tunnelSpanX - 1.0, 0.06, 0.26), ledStripMat);
       strip.position.set(tunnelCenterX, -0.71, lz);
       scene.add(strip);
     }
@@ -3568,7 +3628,7 @@ function buildVennCircleMahalluWorld(
     tunnelLight.position.set(tunnelCenterX, -1.5, 0);
     scene.add(tunnelLight);
 
-    // Underpass Portal Header Beams & Clearance Signboards ("4.8m · അടിപ്പാത") facing East & West `cross_west` traffic!
+    // Underpass Portal Header Beams & Clearance Signboards ("4.8m · അടിപ്പാത") mounted flush on the bridge outer faces!
     const unSignTex = createStructureSignTex('അടിപ്പാത · UNDERPASS', '▼ 4.8m CLEARANCE ▼', '#1e3a8a', '#fde047');
     const unSignMat = new THREE.MeshStandardMaterial({
       map: unSignTex,
@@ -3578,25 +3638,26 @@ function buildVennCircleMahalluWorld(
       roughness: 0.24,
     });
     for (const dirSign of [-1, 1] as const) {
-      const portalX = tunnelCenterX + dirSign * (tunnelSpanX * 0.5);
-      // Heavy portal header beam spanning across the trench mouth
-      const header = new THREE.Mesh(new THREE.BoxGeometry(0.65, 1.35, trenchZ * 2 + 1.0), concreteMat);
-      header.position.set(portalX, -0.1, 0);
-      scene.add(header);
+      const parapetX = tunnelCenterX + dirSign * bridgeHalfX;
 
-      const portalSign = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 1.35), unSignMat);
-      portalSign.position.set(portalX + dirSign * 0.38, -0.05, 0);
-      portalSign.rotation.y = dirSign > 0 ? Math.PI / 2 : -Math.PI / 2;
-      scene.add(portalSign);
-
-      // Matching bridge safety parapets along `lens_left` (x = -80 ± 5.75m) crossing OVER the underpass!
-      const bridgeWall = new THREE.Mesh(new THREE.BoxGeometry(0.46, 1.15, trenchZ * 2 + 2.4), concreteMat);
-      bridgeWall.position.set(tunnelCenterX + dirSign * 5.65, 0.56, 0);
+      // Matching bridge safety parapets along LEFT & RIGHT edges of `lens_left` crossing OVER the underpass!
+      const bridgeWall = new THREE.Mesh(new THREE.BoxGeometry(0.48, 1.15, trenchZ * 2 + 4.1), concreteMat);
+      bridgeWall.position.set(parapetX, 0.56, 0);
       scene.add(bridgeWall);
 
-      const bridgeRail = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.09, trenchZ * 2 + 2.4), steelRailMat);
-      bridgeRail.position.set(tunnelCenterX + dirSign * 5.65, 1.32, 0);
+      const bridgeRail = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.09, trenchZ * 2 + 4.1), steelRailMat);
+      bridgeRail.position.set(parapetX, 1.28, 0);
       scene.add(bridgeRail);
+
+      // Flush underpass portal fascia beam directly below the bridge parapet (never intrudes on `lens_left` road!)
+      const header = new THREE.Mesh(new THREE.BoxGeometry(0.55, 1.1, trenchZ * 2 + 0.8), concreteMat);
+      header.position.set(parapetX + dirSign * 0.16, -0.18, 0);
+      scene.add(header);
+
+      const portalSign = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 1.28), unSignMat);
+      portalSign.position.set(parapetX + dirSign * 0.48, -0.12, 0);
+      portalSign.rotation.y = dirSign > 0 ? Math.PI / 2 : -Math.PI / 2;
+      scene.add(portalSign);
     }
   }
 
@@ -3972,6 +4033,23 @@ function buildVennCircleMahalluWorld(
           }
         }
 
+        // Keep a wide clean gateway opening at the Madrasa entrance (dedicated hinged animated gate built below!)
+        if (
+          eid === MADRASA_GARDEN_ZONE.edgeId &&
+          side === MADRASA_GARDEN_ZONE.side &&
+          Math.hypot(wx - MADRASA_GARDEN_ZONE.gateX, wz - MADRASA_GARDEN_ZONE.gateZ) < 4.1
+        ) {
+          continue;
+        }
+        // Keep a wide clean gateway opening at the Masjid entrance (dedicated Islamic Archway + auto-gate built below!)
+        if (
+          eid === MASJID_COMPOUND_ZONE.edgeId &&
+          side === MASJID_COMPOUND_ZONE.side &&
+          Math.hypot(wx - MASJID_COMPOUND_ZONE.gateX, wz - MASJID_COMPOUND_ZONE.gateZ) < 4.5
+        ) {
+          continue;
+        }
+
         const isRegularGate = !lm && i % 4 === 2 && i > 1 && i < segCount - 2 && !nearAnyDirSign(wx, wz, 5.5);
 
         if (isLandmarkGate || isRegularGate) {
@@ -4327,24 +4405,92 @@ function buildVennCircleMahalluWorld(
       showWindow.position.set(0, 1.85, 4.35);
       g.add(showWindow);
     } else if (lm.id === 'madrasa') {
-      // 3. മദ്രസ — Dignified Two-Story Kerala Sunni Madrasa with Sky-Blue Accent & Terracotta Roof
-      const madBody = new THREE.Mesh(new THREE.BoxGeometry(14.8, 6.2, 9.6), warmCreamMat);
-      madBody.position.set(0, 3.25, -1.1);
+      // 3. മദ്രസ — Detailed Two-Story Kerala Sunni Madrasa (അൽബിർ) for close-up compound arrival!
+      const madBody = new THREE.Mesh(new THREE.BoxGeometry(15.6, 6.8, 10.2), warmCreamMat);
+      madBody.position.set(0, 3.55, -0.8);
       g.add(madBody);
-      const skyTrimMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.4 });
-      const trimBand = new THREE.Mesh(new THREE.BoxGeometry(15.3, 0.72, 10.1), skyTrimMat);
-      trimBand.position.set(0, 3.3, -1.1);
+      const skyTrimMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.36 });
+      const darkWoodMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.65 });
+      const warmWindowMat = new THREE.MeshStandardMaterial({
+        color: 0xe0f2fe,
+        emissive: 0x38bdf8,
+        emissiveIntensity: 0.18,
+        roughness: 0.18,
+        metalness: 0.25,
+      });
+      // Floor cornice & upper parapet trim
+      const trimBand = new THREE.Mesh(new THREE.BoxGeometry(16.2, 0.52, 10.8), skyTrimMat);
+      trimBand.position.set(0, 3.45, -0.8);
       g.add(trimBand);
-      const madRoof = new THREE.Mesh(new THREE.ConeGeometry(10.8, 2.8, 4), terracottaMat);
-      madRoof.position.set(0, 7.6, -1.1);
+      const topCornice = new THREE.Mesh(new THREE.BoxGeometry(16.4, 0.45, 11.0), skyTrimMat);
+      topCornice.position.set(0, 6.85, -0.8);
+      g.add(topCornice);
+      // Traditional pitched Kerala terracotta roof + ornamental ridge
+      const madRoof = new THREE.Mesh(new THREE.ConeGeometry(11.6, 3.1, 4), terracottaMat);
+      madRoof.position.set(0, 8.5, -0.8);
       madRoof.rotation.y = Math.PI / 4;
       g.add(madRoof);
-      const winBand = new THREE.Mesh(new THREE.BoxGeometry(12.2, 1.3, 0.25), glassBlueMat);
-      winBand.position.set(0, 4.9, 3.75);
-      g.add(winBand);
-      const porch = new THREE.Mesh(new THREE.BoxGeometry(4.8, 3.4, 2.8), whiteStuccoMat);
-      porch.position.set(0, 1.85, 4.4);
-      g.add(porch);
+      const ridgeCrown = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.25, 0.85, 10), rbGoldMat);
+      ridgeCrown.position.set(0, 10.25, -0.8);
+      g.add(ridgeCrown);
+      // Two-story pillared front verandah (വരാന്ത) with graceful columns & balcony rail!
+      const verandahFloor = new THREE.Mesh(new THREE.BoxGeometry(15.2, 0.35, 2.5), whiteStuccoMat);
+      verandahFloor.position.set(0, 0.32, 5.15);
+      g.add(verandahFloor);
+      const upperBalcony = new THREE.Mesh(new THREE.BoxGeometry(15.2, 0.3, 2.4), whiteStuccoMat);
+      upperBalcony.position.set(0, 3.45, 5.1);
+      g.add(upperBalcony);
+      const balconyRail = new THREE.Mesh(new THREE.BoxGeometry(15.0, 0.78, 0.14), skyTrimMat);
+      balconyRail.position.set(0, 3.98, 6.18);
+      g.add(balconyRail);
+      for (const cx of [-6.8, -4.1, -1.7, 1.7, 4.1, 6.8]) {
+        const col1 = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.23, 3.1, 10), whiteStuccoMat);
+        col1.position.set(cx, 1.9, 6.0);
+        g.add(col1);
+        const col2 = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.2, 3.2, 10), whiteStuccoMat);
+        col2.position.set(cx, 5.2, 6.0);
+        g.add(col2);
+      }
+      // Classroom windows on both floors with timber frames & crisp central main doorway
+      for (const wx of [-5.4, -2.9, 2.9, 5.4]) {
+        for (const wy of [1.95, 5.15]) {
+          const frame = new THREE.Mesh(new THREE.BoxGeometry(1.55, 1.45, 0.2), darkWoodMat);
+          frame.position.set(wx, wy, 4.35);
+          g.add(frame);
+          const pane = new THREE.Mesh(new THREE.BoxGeometry(1.3, 1.2, 0.24), warmWindowMat);
+          pane.position.set(wx, wy, 4.37);
+          g.add(pane);
+        }
+      }
+      // Central grand double wooden classroom door + ornamental entrance gable
+      const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(2.5, 2.85, 0.25), darkWoodMat);
+      doorFrame.position.set(0, 1.65, 4.38);
+      g.add(doorFrame);
+      const doorArch = new THREE.Mesh(
+        new THREE.TorusGeometry(1.35, 0.18, 8, 20, Math.PI),
+        skyTrimMat
+      );
+      doorArch.position.set(0, 2.75, 6.15);
+      g.add(doorArch);
+      // Readable building fascia signboard ("മഹല്ല് മദ്രസ · അൽബിർ")
+      const madNameTex = createGreenHighwaySignTexture(
+        'മഹല്ല് മദ്രസ · അൽബിർ',
+        'SKIMVB മതവിദ്യാഭ്യാസ കേന്ദ്രം',
+        'madrasa',
+        maxAnisotropy
+      );
+      texturesToDispose.push(madNameTex);
+      const madSign = new THREE.Mesh(
+        new THREE.PlaneGeometry(5.6, 1.2),
+        new THREE.MeshStandardMaterial({
+          map: madNameTex,
+          emissiveMap: madNameTex,
+          emissive: 0xffffff,
+          emissiveIntensity: 0.4,
+        })
+      );
+      madSign.position.set(0, 6.15, 6.32);
+      g.add(madSign);
     } else if (lm.id === 'hospital') {
       // 4. ആശുപത്രി — Multi-Wing White Kerala Hospital with Red Cross
       const mainBlock = new THREE.Mesh(new THREE.BoxGeometry(15.0, 7.6, 9.5), whiteStuccoMat);
@@ -4376,34 +4522,683 @@ function buildVennCircleMahalluWorld(
       porch.position.set(0, 2.0, 4.2);
       g.add(porch);
     } else if (lm.id === 'masjid') {
-      // 6. പള്ളി — Dignified Kerala Masjid with Tiered Roof, Dome Accent, Minaret & Azan Loudspeakers
-      const hall = new THREE.Mesh(new THREE.BoxGeometry(12.8, 5.0, 11.2), whiteStuccoMat);
-      hall.position.set(-1.0, 2.7, -0.8);
+      // 6. പള്ളി — High-Detail Traditional-Modern Kerala Juma Masjid for close-up arrival & 360° Drone Orbit!
+      const warmGlowWinMat = new THREE.MeshStandardMaterial({
+        color: 0xfef9c3,
+        emissive: 0xfde047,
+        emissiveIntensity: 0.32,
+        roughness: 0.22,
+      });
+      const darkTeakMat = new THREE.MeshStandardMaterial({ color: 0x5c2d0c, roughness: 0.62 });
+
+      // Main two-level sanctuary prayer hall
+      const hall = new THREE.Mesh(new THREE.BoxGeometry(13.6, 5.6, 11.4), whiteStuccoMat);
+      hall.position.set(-0.6, 3.0, -0.8);
       g.add(hall);
-      const roof = new THREE.Mesh(new THREE.ConeGeometry(9.6, 3.2, 4), terracottaMat);
-      roof.position.set(-1.0, 6.7, -0.8);
+      // Decorative emerald parapet frieze & upper gallery balustrade
+      const frieze = new THREE.Mesh(new THREE.BoxGeometry(14.2, 0.55, 12.0), rbEmeraldMat);
+      frieze.position.set(-0.6, 5.85, -0.8);
+      g.add(frieze);
+      const upperParapet = new THREE.Mesh(new THREE.BoxGeometry(13.8, 0.85, 11.6), whiteStuccoMat);
+      upperParapet.position.set(-0.6, 6.45, -0.8);
+      g.add(upperParapet);
+
+      // Pillared Arched Front Portico (വരാന്ത) welcoming worshippers from the steps
+      const porticoFloor = new THREE.Mesh(new THREE.BoxGeometry(13.4, 0.45, 3.0), whiteStuccoMat);
+      porticoFloor.position.set(-0.6, 0.42, 6.15);
+      g.add(porticoFloor);
+      const porticoRoof = new THREE.Mesh(new THREE.BoxGeometry(13.8, 0.48, 3.2), rbEmeraldMat);
+      porticoRoof.position.set(-0.6, 4.2, 6.15);
+      g.add(porticoRoof);
+      for (const px of [-6.4, -3.5, -0.6, 2.3, 5.2]) {
+        const col = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 3.6, 12), whiteStuccoMat);
+        col.position.set(px, 2.35, 7.35);
+        g.add(col);
+      }
+      // Graceful emerald arches spanning between portico columns
+      for (const ax of [-4.95, -2.05, 0.85, 3.75]) {
+        const arc = new THREE.Mesh(
+          new THREE.TorusGeometry(1.38, 0.16, 8, 18, Math.PI),
+          rbEmeraldMat
+        );
+        arc.position.set(ax, 3.05, 7.35);
+        g.add(arc);
+      }
+
+      // Carved teak entrance doors & warm illuminated arched prayer hall windows
+      const mainDoor = new THREE.Mesh(new THREE.BoxGeometry(2.6, 3.1, 0.24), darkTeakMat);
+      mainDoor.position.set(-0.6, 2.0, 4.92);
+      g.add(mainDoor);
+      for (const wx of [-4.8, -2.8, 1.6, 3.6]) {
+        const winBg = new THREE.Mesh(new THREE.BoxGeometry(1.35, 2.1, 0.18), rbEmeraldMat);
+        winBg.position.set(wx, 2.45, 4.92);
+        g.add(winBg);
+        const winGlass = new THREE.Mesh(new THREE.BoxGeometry(1.05, 1.8, 0.22), warmGlowWinMat);
+        winGlass.position.set(wx, 2.45, 4.95);
+        g.add(winGlass);
+      }
+      // Side facade windows (visible during the 360° aerial drone orbit!)
+      for (const sideX of [-7.42, 6.22]) {
+        for (const wz of [-4.0, -1.2, 1.6]) {
+          const sw = new THREE.Mesh(new THREE.BoxGeometry(0.2, 2.0, 1.35), warmGlowWinMat);
+          sw.position.set(sideX, 2.6, wz);
+          g.add(sw);
+        }
+      }
+
+      // Traditional Tiered Kerala Terracotta Slope + Grand Ribbed Emerald Main Dome & Twin Side Mini-Domes!
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(9.8, 2.8, 4), terracottaMat);
+      roof.position.set(-0.6, 7.55, -0.8);
       roof.rotation.y = Math.PI / 4;
       g.add(roof);
+      const domeDrum = new THREE.Mesh(new THREE.CylinderGeometry(2.75, 2.9, 1.35, 20), whiteStuccoMat);
+      domeDrum.position.set(-0.6, 8.2, -0.8);
+      g.add(domeDrum);
       const dome = new THREE.Mesh(
-        new THREE.SphereGeometry(2.2, 18, 12, 0, TAU, 0, Math.PI / 2),
+        new THREE.SphereGeometry(2.85, 24, 16, 0, TAU, 0, Math.PI / 2),
         rbEmeraldMat
       );
-      dome.position.set(-1.0, 7.6, -0.8);
+      dome.position.set(-0.6, 8.85, -0.8);
       g.add(dome);
-      // Tall White Minaret with Azan Speaker Balcony
-      const minaret = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.2, 12.2, 14), whiteStuccoMat);
-      minaret.position.set(6.4, 6.3, 2.6);
+      const domeSpire = new THREE.Mesh(new THREE.ConeGeometry(0.22, 1.45, 10), rbGoldMat);
+      domeSpire.position.set(-0.6, 12.25, -0.8);
+      g.add(domeSpire);
+      // Twin decorative corner domes on front parapet
+      for (const dx of [-5.8, 4.6]) {
+        const smDrum = new THREE.Mesh(new THREE.CylinderGeometry(0.92, 0.98, 0.7, 14), whiteStuccoMat);
+        smDrum.position.set(dx, 7.1, 4.1);
+        g.add(smDrum);
+        const smDome = new THREE.Mesh(
+          new THREE.SphereGeometry(0.95, 16, 12, 0, TAU, 0, Math.PI / 2),
+          rbEmeraldMat
+        );
+        smDome.position.set(dx, 7.45, 4.1);
+        g.add(smDome);
+        const smFin = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.55, 8), rbGoldMat);
+        smFin.position.set(dx, 8.65, 4.1);
+        g.add(smFin);
+      }
+
+      // Tall Detailed White & Emerald Minaret with Azan Speaker Balcony & Crown!
+      const minBase = new THREE.Mesh(new THREE.BoxGeometry(2.5, 2.4, 2.5), whiteStuccoMat);
+      minBase.position.set(6.9, 1.3, 3.1);
+      g.add(minBase);
+      const minaret = new THREE.Mesh(new THREE.CylinderGeometry(0.92, 1.18, 12.8, 16), whiteStuccoMat);
+      minaret.position.set(6.9, 7.4, 3.1);
       g.add(minaret);
-      const balcony = new THREE.Mesh(new THREE.CylinderGeometry(1.45, 1.35, 0.55, 14), rbEmeraldMat);
-      balcony.position.set(6.4, 11.1, 2.6);
+      for (const my of [5.4, 9.2]) {
+        const mRing = new THREE.Mesh(new THREE.CylinderGeometry(1.16, 1.16, 0.32, 16), rbEmeraldMat);
+        mRing.position.set(6.9, my, 3.1);
+        g.add(mRing);
+      }
+      const balcony = new THREE.Mesh(new THREE.CylinderGeometry(1.62, 1.38, 0.72, 16), rbEmeraldMat);
+      balcony.position.set(6.9, 12.1, 3.1);
       g.add(balcony);
-      const minDome = new THREE.Mesh(new THREE.ConeGeometry(1.15, 2.2, 14), rbGoldMat);
-      minDome.position.set(6.4, 13.4, 2.6);
+      const balconyTop = new THREE.Mesh(new THREE.CylinderGeometry(0.88, 0.92, 2.1, 14), whiteStuccoMat);
+      balconyTop.position.set(6.9, 13.4, 3.1);
+      g.add(balconyTop);
+      const minDome = new THREE.Mesh(new THREE.ConeGeometry(1.18, 2.4, 16), rbGoldMat);
+      minDome.position.set(6.9, 15.5, 3.1);
       g.add(minDome);
+      // 4 Azan Loudspeaker Cones facing all 4 Mahallu directions from Minaret balcony!
+      for (let h = 0; h < 4; h++) {
+        const ang = (h / 4) * TAU;
+        const horn = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.55, 10), whiteStuccoMat);
+        horn.position.set(6.9 + Math.cos(ang) * 1.45, 12.6, 3.1 + Math.sin(ang) * 1.45);
+        horn.rotation.z = -Math.PI / 2;
+        horn.rotation.y = -ang;
+        g.add(horn);
+      }
     }
 
     scene.add(g);
   }
+
+  // ---- 8b. SPACIOUS ENCLOSED MADRASA COMPOUND: GRAND ARCHWAY (കമാനം), TWIN GATE, PERIMETER WALLS,
+  //           PROTECTIVE HALF-WALL WITH CHILDREN'S STEPS, AL-BIRR GARDEN & SIDE-PARKED VEHICLES! ----
+  const madrasaPortalGroup = new THREE.Group();
+  madrasaPortalGroup.position.set(MADRASA_GARDEN_ZONE.gateX, 0, MADRASA_GARDEN_ZONE.gateZ);
+  // Local +Z faces OUT toward road, Local -Z goes INTO the Madrasa Al-Birr Garden courtyard!
+  const inwardDirX = MADRASA_GARDEN_ZONE.rx * MADRASA_GARDEN_ZONE.side;
+  const inwardDirZ = MADRASA_GARDEN_ZONE.rz * MADRASA_GARDEN_ZONE.side;
+  madrasaPortalGroup.rotation.y = Math.atan2(-inwardDirX, -inwardDirZ);
+
+  const gatePillarMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.5 });
+  const madSkyMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.35 });
+  const gateLeafMat = new THREE.MeshStandardMaterial({
+    color: 0x0369a1,
+    roughness: 0.32,
+    metalness: 0.45,
+  });
+  const gateGoldBarMat = new THREE.MeshStandardMaterial({
+    color: 0xfbbf24,
+    roughness: 0.25,
+    metalness: 0.72,
+  });
+  const interlockMat = new THREE.MeshStandardMaterial({
+    color: 0x94a3b8,
+    roughness: 0.82,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  });
+  const madMarbleMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.42 });
+  const lawnMat = new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.88 });
+  const soilMat = new THREE.MeshStandardMaterial({ color: 0x713f12, roughness: 0.94 });
+
+  // 1) Wide Grand Madrasa Archway (കമാനം — 7.0m clear drive-through width for Jeep!)
+  const gateHalfSpan = 3.5;
+  for (const sx of [-gateHalfSpan, gateHalfSpan]) {
+    const pil = new THREE.Mesh(new THREE.BoxGeometry(0.92, 4.2, 0.92), gatePillarMat);
+    pil.position.set(sx, 2.1, 0);
+    madrasaPortalGroup.add(pil);
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.34, 1.06), madSkyMat);
+    cap.position.set(sx, 3.85, 0);
+    madrasaPortalGroup.add(cap);
+    const lamp = new THREE.Mesh(
+      new THREE.SphereGeometry(0.26, 10, 8),
+      new THREE.MeshBasicMaterial({ color: 0xfef08a })
+    );
+    lamp.position.set(sx, 4.35, 0);
+    madrasaPortalGroup.add(lamp);
+  }
+  const madArchCurve = new THREE.Mesh(
+    new THREE.TorusGeometry(gateHalfSpan, 0.32, 10, 28, Math.PI),
+    madSkyMat
+  );
+  madArchCurve.position.set(0, 3.65, 0);
+  madrasaPortalGroup.add(madArchCurve);
+  const madArchGold = new THREE.Mesh(
+    new THREE.TorusGeometry(gateHalfSpan - 0.26, 0.08, 8, 28, Math.PI),
+    gateGoldBarMat
+  );
+  madArchGold.position.set(0, 3.65, 0);
+  madrasaPortalGroup.add(madArchGold);
+
+  // Welcome signboard on top of Madrasa Arch ("മഹല്ല് മദ്രസ · അൽബിർ പൂന്തോട്ടം")
+  const madArchTex = createGreenHighwaySignTexture(
+    'അൽബിർ മദ്രസ · പൂന്തോട്ടം',
+    'മഹല്ല് മദ്രസ കവാടം · പാർക്കിംഗ്',
+    'madrasa',
+    maxAnisotropy
+  );
+  texturesToDispose.push(madArchTex);
+  const madArchFaceMat = new THREE.MeshStandardMaterial({
+    map: madArchTex,
+    emissiveMap: madArchTex,
+    emissive: 0xffffff,
+    emissiveIntensity: 0.48,
+    roughness: 0.25,
+  });
+  const madSignBack = new THREE.Mesh(new THREE.BoxGeometry(6.1, 1.38, 0.22), madSkyMat);
+  madSignBack.position.set(0, 5.42, 0);
+  madrasaPortalGroup.add(madSignBack);
+  const madArchFront = new THREE.Mesh(new THREE.PlaneGeometry(5.9, 1.28), madArchFaceMat);
+  madArchFront.position.set(0, 5.42, 0.13);
+  madrasaPortalGroup.add(madArchFront);
+  const madArchBack = new THREE.Mesh(new THREE.PlaneGeometry(5.9, 1.28), madArchFaceMat);
+  madArchBack.position.set(0, 5.42, -0.13);
+  madArchBack.rotation.y = Math.PI;
+  madrasaPortalGroup.add(madArchBack);
+
+  // 2) Hinged Twin Gate Leaves (Swings open INWARD when all 4 Parking Bays are complete!)
+  const buildGateLeaf = (sideSign: -1 | 1): THREE.Group => {
+    const pivot = new THREE.Group();
+    pivot.position.set(sideSign * (gateHalfSpan - 0.45), 0, 0);
+    const leafW = gateHalfSpan - 0.48;
+    const panel = new THREE.Mesh(new THREE.BoxGeometry(leafW, 2.2, 0.14), gateLeafMat);
+    panel.position.set(-sideSign * (leafW * 0.5), 1.15, 0);
+    pivot.add(panel);
+    for (const ry of [0.55, 1.2, 2.1]) {
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(leafW - 0.14, 0.09, 0.18), gateGoldBarMat);
+      bar.position.set(-sideSign * (leafW * 0.5), ry, 0);
+      pivot.add(bar);
+    }
+    return pivot;
+  };
+  const madrasaGateLeft = buildGateLeaf(-1);
+  const madrasaGateRight = buildGateLeaf(1);
+  madrasaPortalGroup.add(madrasaGateLeft, madrasaGateRight);
+
+  // 3) Full 4-Sided Perimeter Compound Wall enclosing Madrasa Parking, Al-Birr Garden & Building (ZERO escape gaps!)
+  const addMadWallSeg = (x: number, z: number, w: number, d: number) => {
+    const body = new THREE.Mesh(new THREE.BoxGeometry(w, 2.0, d), gatePillarMat);
+    body.position.set(x, 1.0, z);
+    madrasaPortalGroup.add(body);
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(w + 0.14, 0.22, d + 0.14), madSkyMat);
+    cap.position.set(x, 2.11, z);
+    madrasaPortalGroup.add(cap);
+  };
+  addMadWallSeg(-6.55, 0, 5.4, 0.46);
+  addMadWallSeg(6.55, 0, 5.4, 0.46);
+  addMadWallSeg(-9.2, -15.8, 0.46, 32.0);
+  addMadWallSeg(9.2, -15.8, 0.46, 32.0);
+  addMadWallSeg(0, -31.8, 18.8, 0.46);
+  for (const [px, pz] of [
+    [-9.2, 0],
+    [9.2, 0],
+    [-9.2, -11.15],
+    [9.2, -11.15],
+    [-9.2, -21.5],
+    [9.2, -21.5],
+    [-9.2, -31.8],
+    [9.2, -31.8],
+  ]) {
+    const pil = new THREE.Mesh(new THREE.BoxGeometry(0.75, 2.5, 0.75), gatePillarMat);
+    pil.position.set(px, 1.25, pz);
+    madrasaPortalGroup.add(pil);
+    const pCap = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.2, 0.92), madSkyMat);
+    pCap.position.set(px, 2.6, pz);
+    madrasaPortalGroup.add(pCap);
+  }
+
+  // 4) Spacious Interlock Driveway & Central Parking Courtyard (unobstructed center x ∈ [-5.2, +5.2]!)
+  const drivewayMesh = new THREE.Mesh(new THREE.PlaneGeometry(7.0, 4.8), interlockMat);
+  drivewayMesh.rotation.x = -Math.PI / 2;
+  drivewayMesh.position.set(0, 0.058, 0.3);
+  drivewayMesh.renderOrder = 2;
+  madrasaPortalGroup.add(drivewayMesh);
+
+  const courtyardPad = new THREE.Mesh(new THREE.PlaneGeometry(17.8, 11.2), interlockMat);
+  courtyardPad.rotation.x = -Math.PI / 2;
+  courtyardPad.position.set(0, 0.056, -5.65);
+  courtyardPad.renderOrder = 2;
+  madrasaPortalGroup.add(courtyardPad);
+
+  // Painted Emerald-Gold Final Parking Box right at parkCenter (local z = -6.15 => 13.6m from road)
+  const parkHighlightMat = new THREE.MeshBasicMaterial({
+    color: 0x10b981,
+    transparent: true,
+    opacity: 0.38,
+  });
+  const parkPadGlow = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 6.2), parkHighlightMat);
+  parkPadGlow.rotation.x = -Math.PI / 2;
+  parkPadGlow.position.set(0, 0.072, -6.15);
+  parkPadGlow.renderOrder = 4;
+  madrasaPortalGroup.add(parkPadGlow);
+
+  const parkLineMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+  for (const lx of [-2.85, 2.85]) {
+    const ln = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.02, 6.3), parkLineMat);
+    ln.position.set(lx, 0.08, -6.15);
+    madrasaPortalGroup.add(ln);
+  }
+  const backLn = new THREE.Mesh(new THREE.BoxGeometry(5.88, 0.02, 0.18), parkLineMat);
+  backLn.position.set(0, 0.08, -9.25);
+  madrasaPortalGroup.add(backLn);
+
+  // 5) PROTECTIVE HALF-WALL & CHILDREN'S MARBLE STEPS (അരമതിൽ & സ്റ്റെപ്പുകൾ) at local z = -11.15
+  //    Strictly protects the Madrasa building from vehicles while letting children walk up cleanly!
+  const madHalfWallZ = -(MADRASA_GARDEN_ZONE.halfWallInwardM - 7.45); // -11.15m
+  for (const sideSign of [-1, 1] as const) {
+    const hw = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.88, 0.42), gatePillarMat);
+    hw.position.set(sideSign * 5.6, 0.44, madHalfWallZ);
+    madrasaPortalGroup.add(hw);
+    const hwCap = new THREE.Mesh(new THREE.BoxGeometry(6.92, 0.16, 0.54), madSkyMat);
+    hwCap.position.set(sideSign * 5.6, 0.94, madHalfWallZ);
+    madrasaPortalGroup.add(hwCap);
+    const stepPillar = new THREE.Mesh(new THREE.BoxGeometry(0.55, 1.32, 0.55), gatePillarMat);
+    stepPillar.position.set(sideSign * 2.25, 0.66, madHalfWallZ);
+    madrasaPortalGroup.add(stepPillar);
+    const stepCap = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 8), gateGoldBarMat);
+    stepCap.position.set(sideSign * 2.25, 1.42, madHalfWallZ);
+    madrasaPortalGroup.add(stepCap);
+  }
+  for (let st = 0; st < 3; st++) {
+    const stepMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(4.1, 0.24 * (st + 1), 0.72),
+      madMarbleMat
+    );
+    stepMesh.position.set(0, 0.12 * (st + 1), madHalfWallZ - st * 0.58);
+    madrasaPortalGroup.add(stepMesh);
+  }
+  for (const bx of [-1.25, 0, 1.25]) {
+    const bollard = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.78, 10), madSkyMat);
+    bollard.position.set(bx, 0.39, madHalfWallZ + 0.32);
+    madrasaPortalGroup.add(bollard);
+    const bTop = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 6), gateGoldBarMat);
+    bTop.position.set(bx, 0.8, madHalfWallZ + 0.32);
+    madrasaPortalGroup.add(bTop);
+  }
+  const madSanctuaryPlaza = new THREE.Mesh(new THREE.BoxGeometry(17.8, 0.6, 19.6), madMarbleMat);
+  madSanctuaryPlaza.position.set(0, 0.3, madHalfWallZ - 10.6);
+  madrasaPortalGroup.add(madSanctuaryPlaza);
+
+  // 6) LUSH AL-BIRR MADRASA GARDEN (പൂന്തോട്ടം — visible right beside parking for the next watering mission!)
+  const flowerColors = [0xf59e0b, 0xf43f5e, 0xfef08a, 0xec4899, 0x38bdf8];
+  const flowerMats = flowerColors.map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.55 }));
+  const bushLeafMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.78 });
+  const potMat = new THREE.MeshStandardMaterial({ color: 0xc2410c, roughness: 0.75 });
+
+  // Dedicated Al-Birr Flower Garden Bed on the LEFT side of the courtyard (x = -7.0, clearly visible!)
+  // plus a decorative front flowerbed right behind the half-wall!
+  const leftGardenLawn = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.26, 9.2), lawnMat);
+  leftGardenLawn.position.set(-7.1, 0.13, -5.8);
+  madrasaPortalGroup.add(leftGardenLawn);
+  const leftGardenSoil = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.3, 8.2), soilMat);
+  leftGardenSoil.position.set(-7.1, 0.15, -5.8);
+  madrasaPortalGroup.add(leftGardenSoil);
+  for (let f = 0; f < 6; f++) {
+    const fz = -2.2 - f * 1.48;
+    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.26, 0.38, 8), potMat);
+    pot.position.set(-7.1, 0.44, fz);
+    madrasaPortalGroup.add(pot);
+    const bush = new THREE.Mesh(new THREE.SphereGeometry(0.58, 10, 8), bushLeafMat);
+    bush.position.set(-7.1, 0.9, fz);
+    bush.scale.set(1.05, 0.85, 1.05);
+    madrasaPortalGroup.add(bush);
+    const bloom = new THREE.Mesh(
+      new THREE.SphereGeometry(0.26, 8, 6),
+      flowerMats[f % flowerMats.length]
+    );
+    bloom.position.set(-6.75, 1.24, fz);
+    madrasaPortalGroup.add(bloom);
+  }
+  // Additional blooming flower strips along the Madrasa veranda behind the half-wall
+  for (const fx of [-5.8, 5.8]) {
+    const backBed = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.28, 1.6), lawnMat);
+    backBed.position.set(fx, 0.72, madHalfWallZ - 1.5);
+    madrasaPortalGroup.add(backBed);
+    for (let k = -1; k <= 1; k++) {
+      const bsh = new THREE.Mesh(new THREE.SphereGeometry(0.52, 8, 8), bushLeafMat);
+      bsh.position.set(fx + k * 1.45, 1.15, madHalfWallZ - 1.5);
+      madrasaPortalGroup.add(bsh);
+      const flw = new THREE.Mesh(
+        new THREE.SphereGeometry(0.24, 8, 6),
+        flowerMats[(k + 2 + (fx > 0 ? 1 : 0)) % flowerMats.length]
+      );
+      flw.position.set(fx + k * 1.45, 1.55, madHalfWallZ - 1.35);
+      madrasaPortalGroup.add(flw);
+    }
+  }
+
+  // 7) Pre-Parked Local Vehicles neatly on the OUTER RIGHT bay of Madrasa Compound (ZERO obstruction to center lane!)
+  const madParkedCar1 = buildAniconicTrafficMesh('car', 0xe2e8f0, maxAnisotropy, texturesToDispose);
+  madParkedCar1.group.position.set(7.1, 0.06, -4.4);
+  madParkedCar1.group.rotation.y = Math.PI / 2; // neatly nose-in toward right wall
+  madrasaPortalGroup.add(madParkedCar1.group);
+
+  const madParkedAuto = buildAniconicTrafficMesh('auto', 0xfacc15, maxAnisotropy, texturesToDispose);
+  madParkedAuto.group.position.set(7.1, 0.06, -8.3);
+  madParkedAuto.group.rotation.y = Math.PI / 2;
+  madrasaPortalGroup.add(madParkedAuto.group);
+
+  // Pulsing Floating Golden-Emerald Finish Beacon (visible ONLY when madrasaGateOpen === true!)
+  const madrasaParkBeacon = new THREE.Group();
+  madrasaParkBeacon.position.set(0, 3.25, -6.15);
+  madrasaParkBeacon.visible = false;
+  const beaconCone = new THREE.Mesh(
+    new THREE.ConeGeometry(0.9, 1.7, 14),
+    new THREE.MeshBasicMaterial({ color: 0xfacc15 })
+  );
+  beaconCone.rotation.x = Math.PI;
+  madrasaParkBeacon.add(beaconCone);
+  const beaconRing = new THREE.Mesh(
+    new THREE.TorusGeometry(2.1, 0.14, 10, 28),
+    new THREE.MeshBasicMaterial({ color: 0x34d399 })
+  );
+  beaconRing.rotation.x = Math.PI / 2;
+  beaconRing.position.y = -2.8;
+  madrasaParkBeacon.add(beaconRing);
+  madrasaPortalGroup.add(madrasaParkBeacon);
+
+  scene.add(madrasaPortalGroup);
+
+  // ---- 8c. SPACIOUS 3D MASJID COMPOUND: GRAND ARCHWAY (കമാനം), AUTO-GATE, PERIMETER WALLS,
+  //           COURTYARD PARKING GROUND & PROTECTIVE HALF-WALL WITH MARBLE STEPS! ----
+  const masjidPortalGroup = new THREE.Group();
+  masjidPortalGroup.position.set(MASJID_COMPOUND_ZONE.gateX, 0, MASJID_COMPOUND_ZONE.gateZ);
+  // Local +Z faces OUT toward road; Local -Z goes INTO the Masjid parking ground & Masjid building!
+  const mInX = MASJID_COMPOUND_ZONE.rx * MASJID_COMPOUND_ZONE.side;
+  const mInZ = MASJID_COMPOUND_ZONE.rz * MASJID_COMPOUND_ZONE.side;
+  masjidPortalGroup.rotation.y = Math.atan2(-mInX, -mInZ);
+
+  const mWallWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.52 });
+  const mEmeraldMat = new THREE.MeshStandardMaterial({ color: 0x047857, roughness: 0.35 });
+  const mGoldMat = new THREE.MeshStandardMaterial({
+    color: 0xfbbf24,
+    roughness: 0.25,
+    metalness: 0.72,
+  });
+  const mStepMarbleMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.4 });
+  const mParkGroundMat = new THREE.MeshStandardMaterial({
+    color: 0x94a3b8,
+    roughness: 0.82,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  });
+
+  // 1) Wide Grand Masjid Archway (കമാനം — 7.0m clear drive-through width for Jeep!)
+  const mGateHalfSpan = 3.5;
+  for (const sx of [-mGateHalfSpan, mGateHalfSpan]) {
+    // Tall dignified twin archway columns
+    const col = new THREE.Mesh(new THREE.BoxGeometry(0.95, 4.3, 0.95), mWallWhiteMat);
+    col.position.set(sx, 2.15, 0);
+    masjidPortalGroup.add(col);
+    const band = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.36, 1.06), mEmeraldMat);
+    band.position.set(sx, 3.85, 0);
+    masjidPortalGroup.add(band);
+    const domeTop = new THREE.Mesh(
+      new THREE.SphereGeometry(0.42, 12, 10, 0, TAU, 0, Math.PI / 2),
+      mEmeraldMat
+    );
+    domeTop.position.set(sx, 4.3, 0);
+    masjidPortalGroup.add(domeTop);
+    const finial = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.45, 8), mGoldMat);
+    finial.position.set(sx, 4.88, 0);
+    masjidPortalGroup.add(finial);
+  }
+  // Curved Ornamental Arch (കമാനം) spanning overhead between columns
+  const archSpan = new THREE.Mesh(
+    new THREE.TorusGeometry(mGateHalfSpan, 0.34, 10, 28, Math.PI),
+    mEmeraldMat
+  );
+  archSpan.position.set(0, 3.65, 0);
+  masjidPortalGroup.add(archSpan);
+  const archTrimGold = new THREE.Mesh(
+    new THREE.TorusGeometry(mGateHalfSpan - 0.28, 0.08, 8, 28, Math.PI),
+    mGoldMat
+  );
+  archTrimGold.position.set(0, 3.65, 0);
+  masjidPortalGroup.add(archTrimGold);
+
+  // Overhead Masjid Signboard on Archway ("മഹല്ല് ജുമാ മസ്ജിദ് · നിസ്കാര പാർക്കിംഗ്")
+  const masjidArchTex = createGreenHighwaySignTexture(
+    'മഹല്ല് ജുമാ മസ്ജിദ്',
+    'നിസ്കാര പാർക്കിംഗ് · കമാനം',
+    'masjid',
+    maxAnisotropy
+  );
+  texturesToDispose.push(masjidArchTex);
+  const masjidArchMat = new THREE.MeshStandardMaterial({
+    map: masjidArchTex,
+    emissiveMap: masjidArchTex,
+    emissive: 0xffffff,
+    emissiveIntensity: 0.48,
+    roughness: 0.25,
+  });
+  const mSignBack = new THREE.Mesh(new THREE.BoxGeometry(6.1, 1.38, 0.22), mEmeraldMat);
+  mSignBack.position.set(0, 5.45, 0);
+  masjidPortalGroup.add(mSignBack);
+  const mSignFront = new THREE.Mesh(new THREE.PlaneGeometry(5.9, 1.28), masjidArchMat);
+  mSignFront.position.set(0, 5.45, 0.13);
+  masjidPortalGroup.add(mSignFront);
+  const mSignRear = new THREE.Mesh(new THREE.PlaneGeometry(5.9, 1.28), masjidArchMat);
+  mSignRear.position.set(0, 5.45, -0.13);
+  mSignRear.rotation.y = Math.PI;
+  masjidPortalGroup.add(mSignRear);
+
+  // 2) Automatic Hinged Twin Masjid Gate Leaves (Closed normally; swings open automatically on Azan!)
+  const buildMasjidGateLeaf = (sideSign: -1 | 1): THREE.Group => {
+    const pivot = new THREE.Group();
+    pivot.position.set(sideSign * (mGateHalfSpan - 0.45), 0, 0);
+    const leafW = mGateHalfSpan - 0.48;
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(leafW, 2.25, 0.14), mEmeraldMat);
+    frame.position.set(-sideSign * (leafW * 0.5), 1.18, 0);
+    pivot.add(frame);
+    for (const ry of [0.55, 1.22, 2.15]) {
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(leafW - 0.14, 0.09, 0.18), mGoldMat);
+      bar.position.set(-sideSign * (leafW * 0.5), ry, 0);
+      pivot.add(bar);
+    }
+    return pivot;
+  };
+  const masjidGateLeft = buildMasjidGateLeaf(-1);
+  const masjidGateRight = buildMasjidGateLeaf(1);
+  masjidPortalGroup.add(masjidGateLeft, masjidGateRight);
+
+  // 3) Full Perimeter Compound Wall Surrounding the ENTIRE Masjid Courtyard & Building!
+  //    Courtyard spans X: [-9.2, +9.2] (18.4m wide), Z: [0 (gate line) to -31.5 (behind Masjid)!]
+  const wallH = 2.05;
+  const wallCapH = 0.22;
+  const addCompoundWallSeg = (x: number, z: number, w: number, d: number) => {
+    const body = new THREE.Mesh(new THREE.BoxGeometry(w, wallH, d), mWallWhiteMat);
+    body.position.set(x, wallH * 0.5, z);
+    masjidPortalGroup.add(body);
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(w + 0.14, wallCapH, d + 0.14), mEmeraldMat);
+    cap.position.set(x, wallH + wallCapH * 0.5, z);
+    masjidPortalGroup.add(cap);
+  };
+  // Front wing walls flanking the wide archway
+  addCompoundWallSeg(-6.55, 0, 5.4, 0.46);
+  addCompoundWallSeg(6.55, 0, 5.4, 0.46);
+  // Left & Right full perimeter walls enclosing parking ground AND Masjid sanctuary
+  addCompoundWallSeg(-9.2, -15.8, 0.46, 32.0);
+  addCompoundWallSeg(9.2, -15.8, 0.46, 32.0);
+  // Back wall cleanly closing the rear of the Masjid compound
+  addCompoundWallSeg(0, -31.8, 18.8, 0.46);
+
+  // Decorative corner & mid compound wall pillars
+  for (const [px, pz] of [
+    [-9.2, 0],
+    [9.2, 0],
+    [-9.2, -11.15],
+    [9.2, -11.15],
+    [-9.2, -21.5],
+    [9.2, -21.5],
+    [-9.2, -31.8],
+    [9.2, -31.8],
+  ]) {
+    const pil = new THREE.Mesh(new THREE.BoxGeometry(0.75, 2.55, 0.75), mWallWhiteMat);
+    pil.position.set(px, 1.28, pz);
+    masjidPortalGroup.add(pil);
+    const pCap = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.2, 0.92), mEmeraldMat);
+    pCap.position.set(px, 2.65, pz);
+    masjidPortalGroup.add(pCap);
+  }
+
+  // 4) Spacious Paved Masjid Parking Ground (local z = +1.8 road mouth -> z = -11.15 protective half-wall!)
+  const mDriveApron = new THREE.Mesh(new THREE.PlaneGeometry(7.0, 4.6), mParkGroundMat);
+  mDriveApron.rotation.x = -Math.PI / 2;
+  mDriveApron.position.set(0, 0.058, 0.3);
+  mDriveApron.renderOrder = 2;
+  masjidPortalGroup.add(mDriveApron);
+
+  const mParkGround = new THREE.Mesh(new THREE.PlaneGeometry(17.8, 11.2), mParkGroundMat);
+  mParkGround.rotation.x = -Math.PI / 2;
+  mParkGround.position.set(0, 0.056, -5.65);
+  mParkGround.renderOrder = 2;
+  masjidPortalGroup.add(mParkGround);
+
+  // Crisp Painted Parking Bays inside Masjid Compound (3 bays side-by-side!)
+  const mLineMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+  for (const lx of [-5.4, -1.8, 1.8, 5.4]) {
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.02, 5.8), mLineMat);
+    stripe.position.set(lx, 0.075, -6.2);
+    masjidPortalGroup.add(stripe);
+  }
+  const mFrontParkGlow = new THREE.Mesh(
+    new THREE.PlaneGeometry(10.6, 5.8),
+    new THREE.MeshBasicMaterial({ color: 0x10b981, transparent: true, opacity: 0.28 })
+  );
+  mFrontParkGlow.rotation.x = -Math.PI / 2;
+  mFrontParkGlow.position.set(0, 0.07, -6.2);
+  mFrontParkGlow.renderOrder = 3;
+  masjidPortalGroup.add(mFrontParkGlow);
+
+  // 5) PROTECTIVE HALF-WALL & MARBLE PEDESTRIAN STEPS (അരമതിൽ & സ്റ്റെപ്പുകൾ) at local z = -11.15
+  //    Strictly blocks vehicles from driving right up to the Masjid walls while welcoming worshippers on foot!
+  const halfWallZ = -(MASJID_COMPOUND_ZONE.halfWallInwardM - 7.45); // -11.15m
+  // Left & Right decorative low half-wall wings (width 6.8m each, height 0.92m)
+  for (const sideSign of [-1, 1] as const) {
+    const hw = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.88, 0.42), mWallWhiteMat);
+    hw.position.set(sideSign * 5.6, 0.44, halfWallZ);
+    masjidPortalGroup.add(hw);
+    const hwCap = new THREE.Mesh(new THREE.BoxGeometry(6.92, 0.16, 0.54), mEmeraldMat);
+    hwCap.position.set(sideSign * 5.6, 0.94, halfWallZ);
+    masjidPortalGroup.add(hwCap);
+    // Corner bollard pillars flanking the pedestrian steps
+    const stepPillar = new THREE.Mesh(new THREE.BoxGeometry(0.55, 1.32, 0.55), mWallWhiteMat);
+    stepPillar.position.set(sideSign * 2.25, 0.66, halfWallZ);
+    masjidPortalGroup.add(stepPillar);
+    const stepCap = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 8), mGoldMat);
+    stepCap.position.set(sideSign * 2.25, 1.42, halfWallZ);
+    masjidPortalGroup.add(stepCap);
+  }
+  // Central 3-Tier Marble Pedestrian Steps + Low Bollards (walkable for worshippers, impassable for cars!)
+  for (let st = 0; st < 3; st++) {
+    const stepMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(4.1, 0.24 * (st + 1), 0.72),
+      mStepMarbleMat
+    );
+    stepMesh.position.set(0, 0.12 * (st + 1), halfWallZ - st * 0.58);
+    masjidPortalGroup.add(stepMesh);
+  }
+  for (const bx of [-1.25, 0, 1.25]) {
+    const bollard = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.78, 10), mEmeraldMat);
+    bollard.position.set(bx, 0.39, halfWallZ + 0.32);
+    masjidPortalGroup.add(bollard);
+    const bTop = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 6), mGoldMat);
+    bTop.position.set(bx, 0.8, halfWallZ + 0.32);
+    masjidPortalGroup.add(bTop);
+  }
+  // Raised clean white marble Masjid sanctuary plaza behind the half-wall & steps
+  const sanctuaryPlaza = new THREE.Mesh(new THREE.BoxGeometry(17.8, 0.65, 19.6), mStepMarbleMat);
+  sanctuaryPlaza.position.set(0, 0.32, halfWallZ - 10.6);
+  masjidPortalGroup.add(sanctuaryPlaza);
+
+  // 6) Pre-Parked Local Worshippers' Vehicles neatly along the OUTER LEFT & RIGHT bays of Masjid Compound
+  //    (Leaves the entire wide central parking area x ∈ [-5.2, +5.2] 100% open & effortless for our Jeep!)
+  const masjidParkedList: Array<{
+    kind: 'sedan' | 'car' | 'auto' | 'van';
+    color: number;
+    x: number;
+    z: number;
+    rotY: number;
+  }> = [
+    { kind: 'sedan', color: 0xf8fafc, x: -7.1, z: -4.2, rotY: -Math.PI / 2 },
+    { kind: 'car', color: 0x0284c7, x: -7.1, z: -8.1, rotY: -Math.PI / 2 },
+    { kind: 'van', color: 0xe2e8f0, x: 7.1, z: -4.2, rotY: Math.PI / 2 },
+    { kind: 'auto', color: 0xfacc15, x: 7.1, z: -8.1, rotY: Math.PI / 2 },
+  ];
+  for (const pv of masjidParkedList) {
+    const mesh = buildAniconicTrafficMesh(pv.kind, pv.color, maxAnisotropy, texturesToDispose);
+    mesh.group.position.set(pv.x, 0.06, pv.z);
+    mesh.group.rotation.y = pv.rotY;
+    masjidPortalGroup.add(mesh.group);
+  }
+
+  // 7) Pulsing Floating Prayer Parking Beacon (visible ONLY when Azan calls driver to Masjid!)
+  const masjidParkBeacon = new THREE.Group();
+  masjidParkBeacon.position.set(0, 3.3, -6.15);
+  masjidParkBeacon.visible = false;
+  const mBeaconCone = new THREE.Mesh(
+    new THREE.ConeGeometry(0.95, 1.75, 14),
+    new THREE.MeshBasicMaterial({ color: 0x34d399 })
+  );
+  mBeaconCone.rotation.x = Math.PI;
+  masjidParkBeacon.add(mBeaconCone);
+  const mBeaconRing = new THREE.Mesh(
+    new THREE.TorusGeometry(2.3, 0.16, 10, 28),
+    new THREE.MeshBasicMaterial({ color: 0xfacc15 })
+  );
+  mBeaconRing.rotation.x = Math.PI / 2;
+  mBeaconRing.position.y = -2.9;
+  masjidParkBeacon.add(mBeaconRing);
+  masjidPortalGroup.add(masjidParkBeacon);
+
+  scene.add(masjidPortalGroup);
 
   // ---- 9. DISTANT WESTERN GHATS HILLS (STRICTLY OUTSIDE ALL ROADS!) ----
   const hillMat = new THREE.MeshStandardMaterial({ color: 0x0f5a3a, roughness: 0.96 });
@@ -4420,7 +5215,18 @@ function buildVennCircleMahalluWorld(
     scene.add(hill);
   }
 
-  return { skyDome, sunDisc, treeMeshes, trafficSignals };
+  return {
+    skyDome,
+    sunDisc,
+    treeMeshes,
+    trafficSignals,
+    madrasaGateLeft,
+    madrasaGateRight,
+    madrasaParkBeacon,
+    masjidGateLeft,
+    masjidGateRight,
+    masjidParkBeacon,
+  };
 }
 
 /* ============================================================================
@@ -4440,6 +5246,10 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
   inQuietZone,
   quietZoneViolating,
   micTestPulse,
+  madrasaGateOpen = false,
+  masjidGateOpen = false,
+  masjidPrayerDroneActive = false,
+  masjidPrayerDroneProgressRef,
   stagePaused,
   failed,
   jeepPoseRef,
@@ -4450,6 +5260,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
   brakeRef,
   gasRef,
   handbrakeRef,
+  tiltRollRadRef,
   trafficClockRef,
   trafficVehiclesRef,
   onWebGLFallback,
@@ -4469,6 +5280,9 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     inQuietZone,
     quietZoneViolating,
     micTestPulse,
+    madrasaGateOpen,
+    masjidGateOpen,
+    masjidPrayerDroneActive,
     stagePaused,
     failed,
   });
@@ -4485,6 +5299,9 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     inQuietZone,
     quietZoneViolating,
     micTestPulse,
+    madrasaGateOpen,
+    masjidGateOpen,
+    masjidPrayerDroneActive,
     stagePaused,
     failed,
   };
@@ -4577,10 +5394,14 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     const world = buildVennCircleMahalluWorld(scene, maxAnisotropy, texturesToDispose);
 
     // Build detailed beveled 3D Kerala traffic vehicle meshes synced to trafficVehiclesRef
+    // Disable frustum culling on traffic vehicle parts so no moving car EVER flickers or vanishes!
     const trafficMeshMap = new Map<string, TrafficMeshBundle>();
     for (const tv of trafficVehiclesRef.current) {
       const bundle = buildAniconicTrafficMesh(tv.kind, tv.colorHex, maxAnisotropy, texturesToDispose);
       bundle.group.rotation.order = 'YXZ';
+      bundle.group.traverse((obj) => {
+        obj.frustumCulled = false;
+      });
       scene.add(bundle.group);
       trafficMeshMap.set(tv.id, bundle);
     }
@@ -4652,6 +5473,9 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     let smoothRoadPitch = jeepPoseRef.current.pitchRad ?? 0;
     let smoothFrontSteerRad = 0;
     let smoothWheelTurnRad = 0;
+    let smoothMadrasaGateRad = 0;
+    let smoothMasjidGateRad = 0;
+    let smoothTiltRoll = 0;
 
     const tick = () => {
       if (disposed) return;
@@ -4671,6 +5495,9 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         driverSide: curDriverSide,
         quietZoneViolating: curViolating,
         micTestPulse: curMicPulse,
+        madrasaGateOpen: curMadrasaGateOpen = false,
+        masjidGateOpen: curMasjidGateOpen = false,
+        masjidPrayerDroneActive: curMasjidDrone = false,
         stagePaused: curPaused,
         failed: curFailed,
       } = propsRef.current;
@@ -4769,16 +5596,48 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         }
       }
 
-      // ---- C. DETAILED 3D KERALA TRAFFIC VEHICLES (WITH ELEVATION, SLOPE PITCH & SPINNING WHEELS!) ----
+      // ---- C. DETAILED 3D KERALA TRAFFIC VEHICLES (SINGLE-SOURCE POSE, SMOOTH ROUNDABOUT ORBIT & ZERO POP-IN!) ----
       for (const tv of trafficVehiclesRef.current) {
         const bundle = trafficMeshMap.get(tv.id);
         if (!bundle) continue;
-        const ts = sampleEdgeAtDistance(tv.edgeId, tv.distM);
-        bundle.group.position.set(ts.x + ts.rx * tv.laneOffsetM, ts.y, ts.z + ts.rz * tv.laneOffsetM);
-        bundle.group.rotation.y = tv.dir === 1 ? ts.headingRad : ts.headingRad + Math.PI;
-        bundle.group.rotation.x = ts.slopeRad * tv.dir;
-        const spinRad = -tv.dir * (tv.distM / Math.max(0.2, bundle.wheelRadius));
+        if (
+          typeof tv.worldX === 'number' &&
+          typeof tv.worldZ === 'number' &&
+          typeof tv.worldHeadingRad === 'number'
+        ) {
+          bundle.group.position.set(tv.worldX, tv.worldY ?? 0, tv.worldZ);
+          bundle.group.rotation.y = tv.worldHeadingRad;
+          bundle.group.rotation.x = tv.worldPitchRad ?? 0;
+        } else {
+          const ts = sampleEdgeAtDistance(tv.edgeId, tv.distM);
+          bundle.group.position.set(ts.x + ts.rx * tv.laneOffsetM, ts.y, ts.z + ts.rz * tv.laneOffsetM);
+          bundle.group.rotation.y = tv.dir === 1 ? ts.headingRad : ts.headingRad + Math.PI;
+          bundle.group.rotation.x = ts.slopeRad * tv.dir;
+        }
+        const travelM = tv.wheelTravelM ?? tv.distM * tv.dir;
+        const spinRad = -travelM / Math.max(0.2, bundle.wheelRadius);
         for (const w of bundle.wheels) w.rotation.x = spinRad;
+      }
+
+      // ---- C2. ANIMATED MADRASA & MASJID AUTOMATIC GATES + PULSING BEACONS ----
+      const targetMadrasaGateRad = curMadrasaGateOpen ? Math.PI * 0.56 : 0;
+      smoothMadrasaGateRad = THREE.MathUtils.damp(smoothMadrasaGateRad, targetMadrasaGateRad, 4.2, rawDt);
+      world.madrasaGateLeft.rotation.y = smoothMadrasaGateRad;
+      world.madrasaGateRight.rotation.y = -smoothMadrasaGateRad;
+      world.madrasaParkBeacon.visible = curMadrasaGateOpen && curPhase === 'driving' && !curMasjidDrone;
+      if (world.madrasaParkBeacon.visible) {
+        world.madrasaParkBeacon.position.y = 3.25 + Math.sin(elapsed * 4.2) * 0.42;
+        world.madrasaParkBeacon.rotation.y = elapsed * 1.4;
+      }
+
+      const targetMasjidGateRad = curMasjidGateOpen ? Math.PI * 0.56 : 0;
+      smoothMasjidGateRad = THREE.MathUtils.damp(smoothMasjidGateRad, targetMasjidGateRad, 4.2, rawDt);
+      world.masjidGateLeft.rotation.y = smoothMasjidGateRad;
+      world.masjidGateRight.rotation.y = -smoothMasjidGateRad;
+      world.masjidParkBeacon.visible = curMasjidGateOpen && curPhase === 'driving' && !curMasjidDrone;
+      if (world.masjidParkBeacon.visible) {
+        world.masjidParkBeacon.position.y = 3.3 + Math.sin(elapsed * 4.4) * 0.45;
+        world.masjidParkBeacon.rotation.y = -elapsed * 1.5;
       }
 
       // ---- D. HEADLIGHTS, BRAKE LIGHTS & BRIGHT BLINKING TURN SIGNALS ----
@@ -4875,7 +5734,25 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
       let bankTilt = 0;
       let useTopUpVec = false;
 
-      if (curPhase === 'rigging') {
+      if (curMasjidDrone) {
+        // CINEMATIC 360° AERIAL DRONE ORBIT SHOT OVER THE MASJID DURING PRAYER (ANICONIC, ZERO HUMANS!)
+        const p = THREE.MathUtils.clamp(masjidPrayerDroneProgressRef?.current ?? 0, 0, 1);
+        // Smooth ease-in-out full 360° circle around Masjid Dome & Minaret!
+        const easeP = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+        const startAng = Math.atan2(jeepZ - MASJID_LANDMARK.z, jeepX - MASJID_LANDMARK.x);
+        const orbitAng = startAng + easeP * TAU;
+        const altitudeArc = Math.sin(p * Math.PI); // smoothly rises to peak aerial height and descends back!
+        const droneRadius = 21.5 + altitudeArc * 5.0;
+        const droneHeight = 11.5 + altitudeArc * 9.5;
+        _camGoalPos.set(
+          MASJID_LANDMARK.x + Math.cos(orbitAng) * droneRadius,
+          droneHeight,
+          MASJID_LANDMARK.z + Math.sin(orbitAng) * droneRadius
+        );
+        _camGoalLook.set(MASJID_LANDMARK.x, 5.2, MASJID_LANDMARK.z);
+        targetFov = 50;
+        dampLambda = 4.6;
+      } else if (curPhase === 'rigging') {
         // Open-Road Side 3/4 Showcase Angle (+rightX = opposite the parking bay compound wall!)
         // Guarantees 100% unobstructed view of the ENTIRE Jeep so Flag, PA Horns, Sticker & Amp are clearly visible!
         const gentleSway = Math.sin(elapsed * 0.45) * 0.42;
@@ -5032,10 +5909,21 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
       }
 
       // Safe Quaternion-Space Roll via camera.up BEFORE lookAt — mathematically ZERO upside-down flips!
+      // When mobile Tilt Steering is active, counter-rotate the camera horizon smoothly by (-tiltRoll) so the world stays level!
+      const rawTiltRoll = tiltRollRadRef ? tiltRollRadRef.current : 0;
+      smoothTiltRoll = THREE.MathUtils.damp(
+        smoothTiltRoll,
+        THREE.MathUtils.clamp(rawTiltRoll, -0.52, 0.52),
+        10,
+        rawDt
+      );
+      const netRollRad = bankTilt - smoothTiltRoll;
       if (useTopUpVec) {
         camera.up.set(fwdX * 0.25, 1, fwdZ * 0.25).normalize();
       } else {
-        camera.up.set(rightX * bankTilt, 1, rightZ * bankTilt).normalize();
+        camera.up
+          .set(rightX * Math.sin(netRollRad), Math.cos(netRollRad), rightZ * Math.sin(netRollRad))
+          .normalize();
       }
       camera.lookAt(_camCurrentLook);
 

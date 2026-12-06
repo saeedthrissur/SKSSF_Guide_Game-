@@ -66,6 +66,13 @@ export interface RoadEdgeMeta {
 
 export interface RoadSurfaceQuery {
   onRoad: boolean;
+  hitRoundaboutIsland: boolean;
+  hitMasjidWall: boolean;
+  hitMadrasaWall: boolean;
+  inMadrasaCourtyard: boolean;
+  inMadrasaParkZone: boolean;
+  inMasjidCourtyard: boolean;
+  inMasjidParkZone: boolean;
   inRoundabout: MahalluNodeId | null;
   nearJunction: MahalluNodeId | null;
   edgeId: MahalluEdgeId;
@@ -739,19 +746,66 @@ export const MAHALLU_LANDMARKS: MahalluLandmarkSpec[] = [
   createLandmark('auditorium', 'മഹല്ല് ഓഡിറ്റോറിയം', 'ഓഡിറ്റോറിയം', 'c1_outer_n', 0.44, -1, 21, '#8b5cf6'),
   // 2. സൂപ്പർമാർക്കറ്റ് (Bottom-Left outer rim of West Circle)
   createLandmark('supermarket', 'മഹല്ല് സൂപ്പർമാർക്കറ്റ്', 'സൂപ്പർമാർക്കറ്റ്', 'c1_outer_s', 0.48, -1, 21, '#ec4899'),
-  // 3. മദ്രസ (Top outer rim of East Circle between RB_N & TJ_N)
-  createLandmark('madrasa', 'മഹല്ല് മദ്രസ', 'മദ്രസ', 'c2_top_mid', 0.48, -1, 21, '#0ea5e9'),
+  // 3. മദ്രസ (Top outer rim of East Circle between RB_N & TJ_N — spacious compound with Al-Birr Garden & parking!)
+  createLandmark('madrasa', 'മഹല്ല് മദ്രസ', 'മദ്രസ', 'c2_top_mid', 0.48, -1, 29.0, '#0ea5e9'),
   // 4. ആശുപത്രി (Top-Right outer rim of East Circle)
   createLandmark('hospital', 'മഹല്ല് ആശുപത്രി', 'ആശുപത്രി', 'c2_outer_right', 0.22, -1, 22, '#ef4444'),
   // 5. സ്കൂൾ (Bottom outer rim of East Circle between RB_S & TJ_S)
   createLandmark('school', 'മഹല്ല് സ്കൂൾ', 'സ്കൂൾ', 'c2_bot_mid', 0.35, 1, 20, '#f59e0b'),
-  // 6. പള്ളി (Bottom-Right outer rim of East Circle)
-  createLandmark('masjid', 'മഹല്ല് ജുമാ മസ്ജിദ്', 'പള്ളി', 'c2_outer_right', 0.78, -1, 21, '#059669'),
+  // 6. പള്ളി (Bottom-Right outer rim of East Circle — set back cleanly for spacious Masjid compound & parking!)
+  createLandmark('masjid', 'മഹല്ല് ജുമാ മസ്ജിദ്', 'പള്ളി', 'c2_outer_right', 0.78, -1, 29.0, '#059669'),
 ];
 
 export const MASJID_LANDMARK: MahalluLandmarkSpec = MAHALLU_LANDMARKS.find(
   (lm) => lm.id === 'masjid'
 )!;
+
+const _masjidEdgeSample = sampleEdgeAtT(MASJID_LANDMARK.edgeId, MASJID_LANDMARK.t);
+export const MASJID_COMPOUND_ZONE = {
+  edgeId: MASJID_LANDMARK.edgeId,
+  t: MASJID_LANDMARK.t,
+  side: MASJID_LANDMARK.side,
+  roadX: _masjidEdgeSample.x,
+  roadZ: _masjidEdgeSample.z,
+  tx: _masjidEdgeSample.tx,
+  tz: _masjidEdgeSample.tz,
+  rx: _masjidEdgeSample.rx,
+  rz: _masjidEdgeSample.rz,
+  headingRad: _masjidEdgeSample.headingRad,
+  // Wide arched gate sits cleanly at the compound wall line (7.45m from road centerline on side = -1)
+  gateX: _masjidEdgeSample.x + _masjidEdgeSample.rx * MASJID_LANDMARK.side * 7.45,
+  gateZ: _masjidEdgeSample.z + _masjidEdgeSample.rz * MASJID_LANDMARK.side * 7.45,
+  // Spacious Masjid Compound Parking Ground center (13.6m from road centerline; half-wall barrier at 18.6m!)
+  parkX: _masjidEdgeSample.x + _masjidEdgeSample.rx * MASJID_LANDMARK.side * 13.6,
+  parkZ: _masjidEdgeSample.z + _masjidEdgeSample.rz * MASJID_LANDMARK.side * 13.6,
+  // Protective half-wall + pedestrian steps distance from road centerline (blocks vehicles from Masjid walls!)
+  halfWallInwardM: 18.6,
+} as const;
+
+export const MADRASA_LANDMARK: MahalluLandmarkSpec = MAHALLU_LANDMARKS.find(
+  (lm) => lm.id === 'madrasa'
+)!;
+
+const _madrasaEdgeSample = sampleEdgeAtT(MADRASA_LANDMARK.edgeId, MADRASA_LANDMARK.t);
+export const MADRASA_GARDEN_ZONE = {
+  edgeId: MADRASA_LANDMARK.edgeId,
+  t: MADRASA_LANDMARK.t,
+  side: MADRASA_LANDMARK.side,
+  roadX: _madrasaEdgeSample.x,
+  roadZ: _madrasaEdgeSample.z,
+  tx: _madrasaEdgeSample.tx,
+  tz: _madrasaEdgeSample.tz,
+  rx: _madrasaEdgeSample.rx,
+  rz: _madrasaEdgeSample.rz,
+  headingRad: _madrasaEdgeSample.headingRad,
+  // Wide arched gate sits cleanly at the compound wall line (7.45m from road centerline on side = -1)
+  gateX: _madrasaEdgeSample.x + _madrasaEdgeSample.rx * MADRASA_LANDMARK.side * 7.45,
+  gateZ: _madrasaEdgeSample.z + _madrasaEdgeSample.rz * MADRASA_LANDMARK.side * 7.45,
+  // Al-Birr Madrasa Garden parking pad center inside courtyard (13.6m from road centerline; half-wall at 18.6m!)
+  parkX: _madrasaEdgeSample.x + _madrasaEdgeSample.rx * MADRASA_LANDMARK.side * 13.6,
+  parkZ: _madrasaEdgeSample.z + _madrasaEdgeSample.rz * MADRASA_LANDMARK.side * 13.6,
+  halfWallInwardM: 18.6,
+} as const;
 
 // Quiet Zones (School, Hospital & Masjid Front — Mic OFF!)
 export const SCHOOL_QUIET_EDGE: MahalluEdgeId = 'c2_bot_mid';
@@ -1059,7 +1113,13 @@ export function minDistanceToAnyRoad(x: number, z: number): number {
   return minD;
 }
 
-export function queryRoadSurface(x: number, z: number, currentY = 0): RoadSurfaceQuery {
+export function queryRoadSurface(
+  x: number,
+  z: number,
+  currentY = 0,
+  madrasaGateOpen = false,
+  masjidGateOpen = false
+): RoadSurfaceQuery {
   // 1. Find nearest edge point across all 10 road edges — strictly honoring vertical grade separation!
   //    (Prevents snapping between `cross_west` Overpass/Underpass and `lens_right`/`lens_left`!)
   let bestEdge: MahalluEdgeId = 'chord_vert_s';
@@ -1124,6 +1184,7 @@ export function queryRoadSurface(x: number, z: number, currentY = 0): RoadSurfac
   const bay = isParkingBayAt(bestEdge, bestT);
 
   // 2. Check Roundabout Tarmac Rings (RB_N & RB_S — strictly ground level!)
+  //    Central Monument Island is 100% SOLID (radius + 1.05m bumper margin) — no vehicle may ever mount it!
   let inRoundabout: MahalluNodeId | null = null;
   let onRoundaboutTarmac = false;
   let hitRoundaboutIsland = false;
@@ -1131,7 +1192,7 @@ export function queryRoadSurface(x: number, z: number, currentY = 0): RoadSurfac
     for (const nid of ['RB_N', 'RB_S'] as MahalluNodeId[]) {
       const rb = ROAD_NODES[nid];
       const dRB = Math.hypot(x - rb.x, z - rb.z);
-      if (dRB < rb.islandRadius - 0.5) {
+      if (dRB < rb.islandRadius + 1.05) {
         inRoundabout = nid;
         hitRoundaboutIsland = true;
       } else if (dRB <= rb.outerRadius + 0.6) {
@@ -1155,6 +1216,65 @@ export function queryRoadSurface(x: number, z: number, currentY = 0): RoadSurfac
     }
   }
 
+  // 3b. Check Open Madrasa Compound Gate, Spacious Al-Birr Courtyard & Solid Protective Half-Wall/Steps!
+  //     (Leaves plenty of room in center while keeping side pre-parked cars, garden & Madrasa walls 100% protected!)
+  let inMadrasaCourtyard = false;
+  let inMadrasaParkZone = false;
+  let hitMadrasaWall = false;
+  if (madrasaGateOpen && Math.abs(currentY) < 1.5) {
+    const dxM = x - MADRASA_GARDEN_ZONE.roadX;
+    const dzM = z - MADRASA_GARDEN_ZONE.roadZ;
+    const alongM = dxM * MADRASA_GARDEN_ZONE.tx + dzM * MADRASA_GARDEN_ZONE.tz;
+    const inwardM =
+      (dxM * MADRASA_GARDEN_ZONE.rx + dzM * MADRASA_GARDEN_ZONE.rz) * MADRASA_GARDEN_ZONE.side;
+    const onDriveway = inwardM >= 4.0 && inwardM <= 9.8 && Math.abs(alongM) <= 3.3;
+    const onCourtyard = inwardM > 9.8 && inwardM <= 17.55 && Math.abs(alongM) <= 5.2;
+    if (onDriveway || onCourtyard) {
+      inMadrasaCourtyard = true;
+    }
+    if (inwardM >= 10.4 && inwardM <= 16.9 && Math.abs(alongM) <= 4.6) {
+      inMadrasaParkZone = true;
+    }
+    // Protective half-wall & children's steps + perimeter walls/parked cars guard
+    if (
+      (inwardM > 17.55 && inwardM < 24.5 && Math.abs(alongM) <= 9.5) ||
+      (inwardM >= 9.0 && inwardM <= 17.8 && Math.abs(alongM) > 5.2 && Math.abs(alongM) <= 10.5)
+    ) {
+      hitMadrasaWall = true;
+    }
+  }
+
+  // 3c. Check Open Masjid Compound Gate, Spacious Parking Ground & Solid Protective Half-Wall/Steps!
+  //     (Masjid gate opens automatically ONLY during Azan/Prayer; protective half-wall at inwardM >= 17.55m
+  //      blocks the Jeep from approaching the Masjid walls and deducts 1 Shield Point if bumped!)
+  let inMasjidCourtyard = false;
+  let inMasjidParkZone = false;
+  let hitMasjidWall = false;
+  if (masjidGateOpen && Math.abs(currentY) < 1.5) {
+    const dxP = x - MASJID_COMPOUND_ZONE.roadX;
+    const dzP = z - MASJID_COMPOUND_ZONE.roadZ;
+    const alongP = dxP * MASJID_COMPOUND_ZONE.tx + dzP * MASJID_COMPOUND_ZONE.tz;
+    const inwardP =
+      (dxP * MASJID_COMPOUND_ZONE.rx + dzP * MASJID_COMPOUND_ZONE.rz) * MASJID_COMPOUND_ZONE.side;
+
+    const onGateMouth = inwardP >= 4.0 && inwardP <= 9.8 && Math.abs(alongP) <= 3.3;
+    const onParkGround = inwardP > 9.8 && inwardP <= 17.55 && Math.abs(alongP) <= 5.2;
+
+    if (onGateMouth || onParkGround) {
+      inMasjidCourtyard = true;
+    }
+    if (inwardP >= 10.3 && inwardP <= 16.9 && Math.abs(alongP) <= 4.6) {
+      inMasjidParkZone = true;
+    }
+    // Check if Jeep tried to drive into the Masjid protective half-wall/steps OR side perimeter compound walls/parked cars!
+    if (
+      (inwardP > 17.55 && inwardP < 24.5 && Math.abs(alongP) <= 9.5) ||
+      (inwardP >= 9.0 && inwardP <= 17.8 && Math.abs(alongP) > 5.2 && Math.abs(alongP) <= 10.5)
+    ) {
+      hitMasjidWall = true;
+    }
+  }
+
   // 4. Determine exact On-Road vs Footpath / Bridge Barrier status
   const allowHalfWidth = bestEdge === 'cross_west' && Math.abs(sample.y) > 0.25 ? ROAD_HALF_WIDTH - 0.15 : ROAD_HALF_WIDTH + 0.35;
   let onEdgeTarmac = distFromCenter <= allowHalfWidth;
@@ -1166,12 +1286,20 @@ export function queryRoadSurface(x: number, z: number, currentY = 0): RoadSurfac
     }
   }
 
-  const onRoad = hitRoundaboutIsland
-    ? false
-    : onRoundaboutTarmac || onTJunctionPad || onEdgeTarmac;
+  const onRoad =
+    hitRoundaboutIsland || hitMasjidWall || hitMadrasaWall
+      ? false
+      : inMadrasaCourtyard || inMasjidCourtyard || onRoundaboutTarmac || onTJunctionPad || onEdgeTarmac;
 
   return {
     onRoad,
+    hitRoundaboutIsland,
+    hitMasjidWall,
+    hitMadrasaWall,
+    inMadrasaCourtyard,
+    inMadrasaParkZone,
+    inMasjidCourtyard,
+    inMasjidParkZone,
     inRoundabout,
     nearJunction,
     edgeId: bestEdge,
@@ -1532,5 +1660,395 @@ export function computeNavigationToUnvisited(
     turnIcon,
     distToNextTurnM: distToNode,
     remainingSegments,
+  };
+}
+
+/**
+ * Live GPS Navigation directly into the OPEN Al-Birr Madrasa Gate & Garden Parking Courtyard
+ * once all 4 Announcement Parking Areas are completed!
+ */
+export function computeNavigationToMadrasa(
+  jeepX: number,
+  jeepZ: number,
+  jeepHeadingRad: number,
+  jeepY = 0
+): NavigationGuidance {
+  const q = queryRoadSurface(jeepX, jeepZ, jeepY, true);
+  const targetEdge = MADRASA_GARDEN_ZONE.edgeId;
+  const targetT = MADRASA_GARDEN_ZONE.t;
+  const distToPark = Math.round(
+    Math.hypot(jeepX - MADRASA_GARDEN_ZONE.parkX, jeepZ - MADRASA_GARDEN_ZONE.parkZ)
+  );
+
+  // Already inside the open Madrasa courtyard!
+  if (q.inMadrasaCourtyard || distToPark < 18) {
+    return {
+      allCovered: false,
+      pathPoints: [
+        { x: jeepX, z: jeepZ },
+        { x: MADRASA_GARDEN_ZONE.parkX, z: MADRASA_GARDEN_ZONE.parkZ },
+      ],
+      targetEdgeNameMl: 'അൽബിർ മദ്രസ പൂന്തോട്ടം',
+      instructionMl: q.inMadrasaParkZone
+        ? 'അൽബിർ പൂന്തോട്ടത്തിൽ എത്തി! വണ്ടി നിർത്തൂ ✓'
+        : `തുറന്ന മദ്രസ ഗേറ്റിലൂടെ അകത്ത് പാർക്ക് ചെയ്യൂ (${distToPark}m)`,
+      turnIcon: q.inMadrasaParkZone ? 'done' : 'straight',
+      distToNextTurnM: distToPark,
+      remainingSegments: 1,
+    };
+  }
+
+  // Already on the Madrasa road (`c2_top_mid`)
+  if (q.edgeId === targetEdge) {
+    const pathPoints = [
+      { x: jeepX, z: jeepZ },
+      ...getEdgeSamplePolyline(targetEdge, q.t, targetT, 12),
+      { x: MADRASA_GARDEN_ZONE.gateX, z: MADRASA_GARDEN_ZONE.gateZ },
+      { x: MADRASA_GARDEN_ZONE.parkX, z: MADRASA_GARDEN_ZONE.parkZ },
+    ];
+    const distM = Math.round(
+      Math.abs(targetT - q.t) * EDGE_TABLES[targetEdge].meta.length
+    );
+    return {
+      allCovered: false,
+      pathPoints,
+      targetEdgeNameMl: 'അൽബിർ മദ്രസ ഗേറ്റ് (തുറന്നു!)',
+      instructionMl:
+        distM < 22
+          ? 'മദ്രസ ഗേറ്റ് തുറന്നിരിക്കുന്നു! അകത്തേക്ക് തിരിയൂ →'
+          : `മദ്രസ ഗേറ്റ് (${distM}m) · നേരെ പോയി അകത്ത് പാർക്ക് ചെയ്യൂ`,
+      turnIcon: distM < 22 ? 'left' : 'straight',
+      distToNextTurnM: distM,
+      remainingSegments: 1,
+    };
+  }
+
+  // Dijkstra shortest road path from Jeep's current edge -> Madrasa gate
+  const curEdge = q.edgeId;
+  const curT = q.t;
+  const curMeta = EDGE_TABLES[curEdge].meta;
+  const jfx = -Math.sin(jeepHeadingRad);
+  const jfz = -Math.cos(jeepHeadingRad);
+  const movingAlongPlusT = jfx * q.sample.tx + jfz * q.sample.tz >= 0;
+
+  const distNode: Record<MahalluNodeId, number> = {
+    RB_N: Infinity,
+    RB_S: Infinity,
+    TJ_N: Infinity,
+    TJ_S: Infinity,
+    TJ_E: Infinity,
+    TJ_W: Infinity,
+  };
+  const firstStepFromJeep: Record<
+    MahalluNodeId,
+    { edgeId: MahalluEdgeId; fromT: number; toT: number; nodePath: MahalluNodeId[]; edgeSteps: GraphAdj[] }
+  > = {} as Record<
+    MahalluNodeId,
+    { edgeId: MahalluEdgeId; fromT: number; toT: number; nodePath: MahalluNodeId[]; edgeSteps: GraphAdj[] }
+  >;
+
+  const distToEnd = (1 - curT) * curMeta.length + (movingAlongPlusT ? 0 : 120);
+  const distToStart = curT * curMeta.length + (movingAlongPlusT ? 120 : 0);
+
+  if (distToEnd < distNode[curMeta.endNode]) {
+    distNode[curMeta.endNode] = distToEnd;
+    firstStepFromJeep[curMeta.endNode] = {
+      edgeId: curEdge,
+      fromT: curT,
+      toT: 1,
+      nodePath: [curMeta.endNode],
+      edgeSteps: [],
+    };
+  }
+  if (distToStart < distNode[curMeta.startNode]) {
+    distNode[curMeta.startNode] = distToStart;
+    firstStepFromJeep[curMeta.startNode] = {
+      edgeId: curEdge,
+      fromT: curT,
+      toT: 0,
+      nodePath: [curMeta.startNode],
+      edgeSteps: [],
+    };
+  }
+
+  const visited = new Set<MahalluNodeId>();
+  for (let step = 0; step < NODE_IDS.length; step++) {
+    let bestN: MahalluNodeId | null = null;
+    let bestD = Infinity;
+    for (const nid of NODE_IDS) {
+      if (!visited.has(nid) && distNode[nid] < bestD) {
+        bestD = distNode[nid];
+        bestN = nid;
+      }
+    }
+    if (!bestN) break;
+    visited.add(bestN);
+
+    for (const adj of NODE_ADJ[bestN]) {
+      const nd = bestD + adj.length;
+      if (nd < distNode[adj.to]) {
+        distNode[adj.to] = nd;
+        const prev = firstStepFromJeep[bestN];
+        firstStepFromJeep[adj.to] = {
+          edgeId: prev.edgeId,
+          fromT: prev.fromT,
+          toT: prev.toT,
+          nodePath: [...prev.nodePath, adj.to],
+          edgeSteps: [...prev.edgeSteps, adj],
+        };
+      }
+    }
+  }
+
+  const targetMeta = EDGE_TABLES[targetEdge].meta;
+  const costStart = distNode[targetMeta.startNode] + targetT * targetMeta.length;
+  const costEnd = distNode[targetMeta.endNode] + (1 - targetT) * targetMeta.length;
+  const entryNode = costStart <= costEnd ? targetMeta.startNode : targetMeta.endNode;
+  const entryT = costStart <= costEnd ? 0 : 1;
+
+  const plan = firstStepFromJeep[entryNode];
+  const pathPoints: Array<{ x: number; z: number }> = [{ x: jeepX, z: jeepZ }];
+  pathPoints.push(...getEdgeSamplePolyline(plan.edgeId, plan.fromT, plan.toT, 12));
+  for (const step of plan.edgeSteps) {
+    pathPoints.push(...getEdgeSamplePolyline(step.edgeId, step.dir === 1 ? 0 : 1, step.dir === 1 ? 1 : 0, 14));
+  }
+  pathPoints.push(...getEdgeSamplePolyline(targetEdge, entryT, targetT, 12));
+  pathPoints.push({ x: MADRASA_GARDEN_ZONE.gateX, z: MADRASA_GARDEN_ZONE.gateZ });
+  pathPoints.push({ x: MADRASA_GARDEN_ZONE.parkX, z: MADRASA_GARDEN_ZONE.parkZ });
+
+  const firstNodeId = plan.nodePath[0];
+  const firstNode = ROAD_NODES[firstNodeId];
+  const distToNode = Math.round(Math.abs(plan.toT - plan.fromT) * curMeta.length);
+
+  const nextEdgeId = plan.edgeSteps.length > 0 ? plan.edgeSteps[0].edgeId : targetEdge;
+  const nextEdgeDir =
+    plan.edgeSteps.length > 0 ? plan.edgeSteps[0].dir : entryT === 0 ? 1 : -1;
+  const inSample = sampleEdgeAtT(plan.edgeId, plan.toT);
+  const inDir = plan.toT >= plan.fromT ? 1 : -1;
+  const ix = inSample.tx * inDir;
+  const iz = inSample.tz * inDir;
+  const outSample = sampleEdgeAtT(nextEdgeId, nextEdgeDir === 1 ? 0.04 : 0.96);
+  const ox = outSample.tx * nextEdgeDir;
+  const oz = outSample.tz * nextEdgeDir;
+  const cross = ix * oz - iz * ox;
+
+  let turnIcon: NavigationGuidance['turnIcon'] = 'straight';
+  let turnWord = 'നേരെ പോകാം';
+  if (firstNode.kind === 'roundabout') {
+    turnIcon = 'roundabout';
+    if (cross < -0.22) turnWord = 'ഇടത് റോഡിലേക്ക് തിരിയൂ';
+    else if (cross > 0.22) turnWord = 'വലത് റോഡിലേക്ക് തിരിയൂ';
+    else turnWord = 'നേരെ കടന്നുപോകാം';
+  } else {
+    if (cross < -0.25) {
+      turnIcon = 'left';
+      turnWord = 'ഇടത്തോട്ട് തിരിയൂ';
+    } else if (cross > 0.25) {
+      turnIcon = 'right';
+      turnWord = 'വലത്തോട്ട് തിരിയൂ';
+    }
+  }
+
+  return {
+    allCovered: false,
+    pathPoints,
+    targetEdgeNameMl: 'അൽബിർ മദ്രസ ഗേറ്റ് (തുറന്നു!)',
+    instructionMl: `മദ്രസയിലേക്ക്: ${firstNode.nameMl} (${distToNode}m) · ${turnWord}`,
+    turnIcon,
+    distToNextTurnM: distToNode,
+    remainingSegments: 1,
+  };
+}
+
+/**
+ * Live GPS Navigation directly into the OPEN Masjid Compound Gate & Parking Ground
+ * whenever Azan (ബാങ്ക്) is called so the driver can pause the mission and attend prayer!
+ */
+export function computeNavigationToMasjid(
+  jeepX: number,
+  jeepZ: number,
+  jeepHeadingRad: number,
+  jeepY = 0
+): NavigationGuidance {
+  const q = queryRoadSurface(jeepX, jeepZ, jeepY, false, true);
+  const targetEdge = MASJID_COMPOUND_ZONE.edgeId;
+  const targetT = MASJID_COMPOUND_ZONE.t;
+  const distToPark = Math.round(
+    Math.hypot(jeepX - MASJID_COMPOUND_ZONE.parkX, jeepZ - MASJID_COMPOUND_ZONE.parkZ)
+  );
+
+  if (q.inMasjidCourtyard || distToPark < 18) {
+    return {
+      allCovered: false,
+      pathPoints: [
+        { x: jeepX, z: jeepZ },
+        { x: MASJID_COMPOUND_ZONE.parkX, z: MASJID_COMPOUND_ZONE.parkZ },
+      ],
+      targetEdgeNameMl: 'മഹല്ല് ജുമാ മസ്ജിദ് · പാർക്കിംഗ്',
+      instructionMl: q.inMasjidParkZone
+        ? 'പള്ളി പാർക്കിംഗിൽ എത്തി! വണ്ടി നിർത്തൂ (നിസ്കാരം) ✓'
+        : `തുറന്ന പള്ളി ഗേറ്റിലൂടെ അകത്ത് പാർക്ക് ചെയ്യൂ (${distToPark}m)`,
+      turnIcon: q.inMasjidParkZone ? 'done' : 'straight',
+      distToNextTurnM: distToPark,
+      remainingSegments: 1,
+    };
+  }
+
+  if (q.edgeId === targetEdge) {
+    const pathPoints = [
+      { x: jeepX, z: jeepZ },
+      ...getEdgeSamplePolyline(targetEdge, q.t, targetT, 12),
+      { x: MASJID_COMPOUND_ZONE.gateX, z: MASJID_COMPOUND_ZONE.gateZ },
+      { x: MASJID_COMPOUND_ZONE.parkX, z: MASJID_COMPOUND_ZONE.parkZ },
+    ];
+    const distM = Math.round(Math.abs(targetT - q.t) * EDGE_TABLES[targetEdge].meta.length);
+    return {
+      allCovered: false,
+      pathPoints,
+      targetEdgeNameMl: 'മഹല്ല് ജുമാ മസ്ജിദ് (ഗേറ്റ് തുറന്നു!)',
+      instructionMl:
+        distM < 24
+          ? 'പള്ളി ഗേറ്റ് തുറന്നിരിക്കുന്നു! അകത്തേക്ക് തിരിയൂ →'
+          : `പള്ളിയിലേക്ക് (${distM}m) · തുറന്ന ഗേറ്റിൽ പാർക്ക് ചെയ്യൂ`,
+      turnIcon: distM < 24 ? 'left' : 'straight',
+      distToNextTurnM: distM,
+      remainingSegments: 1,
+    };
+  }
+
+  // Dijkstra shortest road path from Jeep's current edge -> Masjid gate
+  const curEdge = q.edgeId;
+  const curT = q.t;
+  const curMeta = EDGE_TABLES[curEdge].meta;
+  const jfx = -Math.sin(jeepHeadingRad);
+  const jfz = -Math.cos(jeepHeadingRad);
+  const movingAlongPlusT = jfx * q.sample.tx + jfz * q.sample.tz >= 0;
+
+  const distNode: Record<MahalluNodeId, number> = {
+    RB_N: Infinity,
+    RB_S: Infinity,
+    TJ_N: Infinity,
+    TJ_S: Infinity,
+    TJ_E: Infinity,
+    TJ_W: Infinity,
+  };
+  const firstStepFromJeep: Record<
+    MahalluNodeId,
+    { edgeId: MahalluEdgeId; fromT: number; toT: number; nodePath: MahalluNodeId[]; edgeSteps: GraphAdj[] }
+  > = {} as Record<
+    MahalluNodeId,
+    { edgeId: MahalluEdgeId; fromT: number; toT: number; nodePath: MahalluNodeId[]; edgeSteps: GraphAdj[] }
+  >;
+
+  const distToEnd = (1 - curT) * curMeta.length + (movingAlongPlusT ? 0 : 120);
+  const distToStart = curT * curMeta.length + (movingAlongPlusT ? 120 : 0);
+
+  if (distToEnd < distNode[curMeta.endNode]) {
+    distNode[curMeta.endNode] = distToEnd;
+    firstStepFromJeep[curMeta.endNode] = {
+      edgeId: curEdge,
+      fromT: curT,
+      toT: 1,
+      nodePath: [curMeta.endNode],
+      edgeSteps: [],
+    };
+  }
+  if (distToStart < distNode[curMeta.startNode]) {
+    distNode[curMeta.startNode] = distToStart;
+    firstStepFromJeep[curMeta.startNode] = {
+      edgeId: curEdge,
+      fromT: curT,
+      toT: 0,
+      nodePath: [curMeta.startNode],
+      edgeSteps: [],
+    };
+  }
+
+  const visited = new Set<MahalluNodeId>();
+  for (let step = 0; step < NODE_IDS.length; step++) {
+    let bestN: MahalluNodeId | null = null;
+    let bestD = Infinity;
+    for (const nid of NODE_IDS) {
+      if (!visited.has(nid) && distNode[nid] < bestD) {
+        bestD = distNode[nid];
+        bestN = nid;
+      }
+    }
+    if (!bestN) break;
+    visited.add(bestN);
+
+    for (const adj of NODE_ADJ[bestN]) {
+      const nd = bestD + adj.length;
+      if (nd < distNode[adj.to]) {
+        distNode[adj.to] = nd;
+        const prev = firstStepFromJeep[bestN];
+        firstStepFromJeep[adj.to] = {
+          edgeId: prev.edgeId,
+          fromT: prev.fromT,
+          toT: prev.toT,
+          nodePath: [...prev.nodePath, adj.to],
+          edgeSteps: [...prev.edgeSteps, adj],
+        };
+      }
+    }
+  }
+
+  const targetMeta = EDGE_TABLES[targetEdge].meta;
+  const costStart = distNode[targetMeta.startNode] + targetT * targetMeta.length;
+  const costEnd = distNode[targetMeta.endNode] + (1 - targetT) * targetMeta.length;
+  const entryNode = costStart <= costEnd ? targetMeta.startNode : targetMeta.endNode;
+  const entryT = costStart <= costEnd ? 0 : 1;
+
+  const plan = firstStepFromJeep[entryNode];
+  const pathPoints: Array<{ x: number; z: number }> = [{ x: jeepX, z: jeepZ }];
+  pathPoints.push(...getEdgeSamplePolyline(plan.edgeId, plan.fromT, plan.toT, 12));
+  for (const step of plan.edgeSteps) {
+    pathPoints.push(...getEdgeSamplePolyline(step.edgeId, step.dir === 1 ? 0 : 1, step.dir === 1 ? 1 : 0, 14));
+  }
+  pathPoints.push(...getEdgeSamplePolyline(targetEdge, entryT, targetT, 12));
+  pathPoints.push({ x: MASJID_COMPOUND_ZONE.gateX, z: MASJID_COMPOUND_ZONE.gateZ });
+  pathPoints.push({ x: MASJID_COMPOUND_ZONE.parkX, z: MASJID_COMPOUND_ZONE.parkZ });
+
+  const firstNodeId = plan.nodePath[0];
+  const firstNode = ROAD_NODES[firstNodeId];
+  const distToNode = Math.round(Math.abs(plan.toT - plan.fromT) * curMeta.length);
+
+  const nextEdgeId = plan.edgeSteps.length > 0 ? plan.edgeSteps[0].edgeId : targetEdge;
+  const nextEdgeDir =
+    plan.edgeSteps.length > 0 ? plan.edgeSteps[0].dir : entryT === 0 ? 1 : -1;
+  const inSample = sampleEdgeAtT(plan.edgeId, plan.toT);
+  const inDir = plan.toT >= plan.fromT ? 1 : -1;
+  const ix = inSample.tx * inDir;
+  const iz = inSample.tz * inDir;
+  const outSample = sampleEdgeAtT(nextEdgeId, nextEdgeDir === 1 ? 0.04 : 0.96);
+  const ox = outSample.tx * nextEdgeDir;
+  const oz = outSample.tz * nextEdgeDir;
+  const cross = ix * oz - iz * ox;
+
+  let turnIcon: NavigationGuidance['turnIcon'] = 'straight';
+  let turnWord = 'നേരെ പോകാം';
+  if (firstNode.kind === 'roundabout') {
+    turnIcon = 'roundabout';
+    if (cross < -0.22) turnWord = 'ഇടത് റോഡിലേക്ക് തിരിയൂ';
+    else if (cross > 0.22) turnWord = 'വലത് റോഡിലേക്ക് തിരിയൂ';
+    else turnWord = 'നേരെ കടന്നുപോകാം';
+  } else {
+    if (cross < -0.25) {
+      turnIcon = 'left';
+      turnWord = 'ഇടത്തോട്ട് തിരിയൂ';
+    } else if (cross > 0.25) {
+      turnIcon = 'right';
+      turnWord = 'വലത്തോട്ട് തിരിയൂ';
+    }
+  }
+
+  return {
+    allCovered: false,
+    pathPoints,
+    targetEdgeNameMl: 'മഹല്ല് ജുമാ മസ്ജിദ് (നിസ്കാരം)',
+    instructionMl: `പള്ളിയിലേക്ക്: ${firstNode.nameMl} (${distToNode}m) · ${turnWord}`,
+    turnIcon,
+    distToNextTurnM: distToNode,
+    remainingSegments: 1,
   };
 }
