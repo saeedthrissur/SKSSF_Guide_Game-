@@ -38,6 +38,8 @@ import {
   Volume2,
   VolumeX,
   X,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import {
   AnnouncementJeep3DScene,
@@ -77,6 +79,7 @@ import {
 } from '../utils/mahalluLoopRoute';
 import { sound } from '../utils/sound';
 import { narrator } from '../utils/narrator';
+import { jeepAudio, JeepAnnouncementSnapshot } from '../utils/jeepAudioEngine';
 import { useEcosystem } from '../utils/ecosystemStore';
 import {
   GameFullscreenShell,
@@ -109,29 +112,53 @@ const JEEP_RIG_PARTS: {
 ];
 
 interface AnnouncementPreset {
-  id: 'conference' | 'study_camp' | 'viqaya';
+  id: 'samastha_main' | 'conference' | 'study_camp' | 'viqaya';
   label: string;
   script: string;
+  paragraphs: string[];
 }
 
+const SAMASTHA_MAIN_PARAGRAPHS: string[] = [
+  'പ്രിയപ്പെട്ട സംഘടനാപ്രവർത്തകരെ, പ്രളയങ്ങളെയും പ്രതിസന്ധികളെയും പിന്നിട്ട്, പ്രകാശത്തിന്റെ പ്രവാഹമായി, പ്രതീക്ഷയുടെ പ്രഭാതമായി, പ്രവാചകൻ നബി ﷺ യുടെയും സ്വഹാബത്ത് رضي الله عنهم, താബിഉകൾ رضي الله عنهم, പൂർവ്വസൂരികളായ മഹത്തുക്കൾ نَوَّرَ اللَّهُ مَرْقَدَهُ എന്നിവരുടെയും പ്രശോഭിക്കുന്ന പാതയിൽ പ്രയാണമാരംഭിച്ച പ്രൗഢഗംഭീരമായ പ്രസ്ഥാനം ഏതെന്നറിയാമോ? പ്രബോധനത്തിന്റെയും പഠനത്തിന്റെയും പ്രാണവായുവായി, പ്രാമാണികതയുടെ പ്രതീകമായി, പ്രദേശങ്ങളിലെ പ്രതീക്ഷയായി നിലകൊള്ളുന്ന ആ മഹത്തായ സംഘടനയാണ് സമസ്ത കേരള ജംഇയ്യത്തുൽ ഉലമ!',
+  'കാലത്തിന്റെ കാലച്ചുവടുകൾ കാലേക്കൂട്ടി കണ്ടറിഞ്ഞ കാരണവന്മാരുടെ കർമ്മക്കളരിയാണിത്. കറകളഞ്ഞ ആദർശവും കരുത്തുറ്റ വിശ്വാസസംരക്ഷണവും കാത്തുസൂക്ഷിക്കുന്നതിനൊപ്പം, കൈരളിയുടെ കലാ-വിദ്യാഭ്യാസ-മത മുന്നേറ്റത്തിന് കരുത്തേകി; കോളേജ്-ദർസ്-മദ്രസ കലാലയങ്ങളിലൂടെ അറിവിന്റെ കതിർമണികൾ വിതച്ചു. കപടതകളെയും കള്ളപ്രചരണങ്ങളെയും കനത്ത വിവേകത്താൽ കടപുഴക്കിയും, കരുണയും കാരുണ്യവും കൈമുതലാക്കി കഷ്ടപ്പെടുന്നവർക്ക് കരംകൊടുത്തും, കൗമാര-യൗവനങ്ങളുടെ കർമ്മശേഷിയും കരുത്തും വളർത്തി കരംകോർത്ത് മുന്നേറുന്ന കാവൽക്കോട്ടയാണിത്!',
+  'സത്യത്തിന്റെ സഞ്ചാരപഥത്തിൽ സമുദായത്തെ സജ്ജമാക്കുന്ന, സന്മാർഗ്ഗത്തിന്റെ സന്ദേശം സദാസമയവും സമൂഹത്തിലേക്ക് സന്നിവേശിപ്പിക്കുന്ന, സാംസ്കാരികവും സാമൂഹികവുമായ സജീവസാന്നിധ്യമായി സമസ്ത നിലകൊള്ളുന്നു. സുന്നി മഹല്ല് ഫെഡറേഷൻ (SMF) വഴി മഹല്ലുകളുടെ സമഗ്ര ഏകോപനവും, സുന്നി യുവജന സംഘം (SYS), സമസ്ത കേരള സുന്നി സ്റ്റുഡന്റ്സ് ഫെഡറേഷൻ (SKSSF), സമസ്ത കേരള സുന്നി ബാല വേദി (SKSBV) എന്നിവയിലൂടെ തലമുറകളുടെ സർഗ്ഗശേഷിയും സേവനമനോഭാവവും സമ്പുഷ്ടമാക്കുന്ന സുവർണ്ണപ്രയാണമാണിത്!',
+  'മതപഠനത്തിന്റെയും ധാർമ്മിക മൂല്യങ്ങളുടെയും മഹാപ്രസ്ഥാനമായി, മദ്രസ-ദർസ് വിദ്യാഭ്യാസത്തിന്റെ മഹത്വം ഉയർത്തിപ്പിടിക്കുന്ന സമസ്ത കേരള ഇസ്ലാം മത വിദ്യാഭ്യാസ ബോർഡ് (SKIMVB) ഉൾപ്പെടെയുള്ള മഹത്തായ സംവിധാനങ്ങൾ ഇതിന്റെ കരുത്താണ്. മുഅല്ലിമീങ്ങൾ (SKJMCC), മുദരിസീങ്ങൾ (SKJM), മുഫത്തിഷീങ്ങൾ (SKJMF), മദ്രസ മാനേജ്മെന്റുകൾ (SKMMA), കൂടാതെ വിഖായ, ട്രെൻഡ്, ഇബാദ്, ഇസ്തിഖാമ, മനീഷ, ഓർഗാനെറ്റ്, സർഗലയം, മീഡിയ & സൈബർ വിംഗ്, ത്വലബ, ക്യാമ്പസ്, ഐ.എഫ്.സി, സഹചാരി റിലീഫ് സെൽ, മീം, ഇസ്ലാമിക് സാഹിത്യ അക്കാദമി, സത്യധാര, എസ്.കെ.ഐ.സി.ആർ (SKICR), ഖുത്വബാഅ് (SKJQ), എംപ്ലോയീസ് അസോസിയേഷൻ (SEA), ലീഗൽ സെൽ (SLC), പ്രവാസി സെൽ (SPC), ഇസ്ലാമിക് സെന്റർ (SIC) തുടങ്ങിയ മഹനീയമായ ഉപവിഭാഗങ്ങളും സെല്ലുകളും സമസ്തയുടെ കർമ്മമണ്ഡലത്തെ കൂടുതൽ മഹത്തരമാക്കുന്നു!',
+  'വിശ്വാസത്തിന്റെയും വിവേകത്തിന്റെയും വിളക്കുമരമായി, വിദ്യാഭ്യാസത്തിന്റെയും വികസനത്തിന്റെയും വിശാലമായ വഴികൾ വെട്ടിത്തുറന്ന്, വേദനിക്കുന്നവരുടെ വിലാപങ്ങൾക്ക് വിരാമമേകി, കാലത്തിന്റെ ഏത് കൊടുങ്കാറ്റിലും കരിങ്കൽക്കോടപോലെ ഉറച്ചുനിന്ന്, ആദർശത്തിന്റെ വെളിച്ചം തലമുറകളിലേക്ക് കൈമാറാൻ നമുക്ക് ഒന്നായി അണിനിരക്കാം!',
+];
+
 const ANNOUNCEMENT_PRESETS: AnnouncementPreset[] = [
+  {
+    id: 'samastha_main',
+    label: 'സമസ്ത പ്രചരണം',
+    script: SAMASTHA_MAIN_PARAGRAPHS[0],
+    paragraphs: SAMASTHA_MAIN_PARAGRAPHS,
+  },
   {
     id: 'conference',
     label: 'വിജ്ഞാന സമ്മേളനം',
     script:
       'പ്രിയ നാട്ടുകാരേ, അറിവിന്റെയും സേവനത്തിന്റെയും SKSSF വിജ്ഞാന സമ്മേളനത്തിലേക്ക് ഏവർക്കും സ്നേഹപൂർവ്വം സ്വാഗതം!',
+    paragraphs: [
+      'പ്രിയ നാട്ടുകാരേ, അറിവിന്റെയും സേവനത്തിന്റെയും SKSSF വിജ്ഞാന സമ്മേളനത്തിലേക്ക് ഏവർക്കും സ്നേഹപൂർവ്വം സ്വാഗതം!',
+    ],
   },
   {
     id: 'study_camp',
     label: 'പഠന ക്യാമ്പ്',
     script:
       'വിദ്യാർത്ഥി യുവജനങ്ങൾക്കായി ഒരുക്കുന്ന SKSSF പഠന ക്യാമ്പിലേക്ക് ഏവരെയും ആദരവോടെ ക്ഷണിക്കുന്നു!',
+    paragraphs: [
+      'വിദ്യാർത്ഥി യുവജനങ്ങൾക്കായി ഒരുക്കുന്ന SKSSF പഠന ക്യാമ്പിലേക്ക് ഏവരെയും ആദരവോടെ ക്ഷണിക്കുന്നു!',
+    ],
   },
   {
     id: 'viqaya',
     label: 'വിഖായ സേവന ദിനം',
     script:
       'വിജ്ഞാനം, വിനയം, സേവനം — വിഖായ സന്നദ്ധ സേവന കൂട്ടായ്മയുടെ സാമൂഹിക സേവന ദിനത്തിൽ പങ്കാളികളാകൂ!',
+    paragraphs: [
+      'വിജ്ഞാനം, വിനയം, സേവനം — വിഖായ സന്നദ്ധ സേവന കൂട്ടായ്മയുടെ സാമൂഹിക സേവന ദിനത്തിൽ പങ്കാളികളാകൂ!',
+    ],
   },
 ];
 
@@ -531,10 +558,35 @@ const DRIVING_TUTORIAL_STEPS: {
 const GEAR_ORDER: JeepGearMode[] = ['P', 'R', 'N', 'D', 'S'];
 
 const CAMERA_OPTIONS: { id: Jeep3DCameraMode; label: string; shortLabel: string }[] = [
-  { id: 'chase', label: 'പിൻകാഴ്ച', shortLabel: 'പിൻകാഴ്ച' },
+  { id: 'chase', label: 'പിൻകാഴ്ച (ഉയർന്ന്)', shortLabel: 'പിന്നിൽ' },
+  { id: 'front', label: 'മുൻഭാഗം → പുറകിലേക്ക്', shortLabel: 'മുന്നിൽ' },
+  { id: 'top', label: 'മുകളിൽ (എല്ലാ വശവും)', shortLabel: 'മുകളിൽ' },
   { id: 'side', label: 'സൈഡ് വ്യൂ', shortLabel: 'സൈഡ്' },
   { id: 'pov', label: 'സ്റ്റിയറിംഗ് POV', shortLabel: 'POV' },
 ];
+
+const CORNER_CAMERA_OPTIONS: { id: Jeep3DCameraMode; label: string; shortLabel: string }[] = [
+  { id: 'corner_fl', label: 'മുൻ-ഇടത് മൂല', shortLabel: '↖ മുൻ-ഇടത്' },
+  { id: 'corner_fr', label: 'മുൻ-വലത് മൂല', shortLabel: '↗ മുൻ-വലത്' },
+  { id: 'corner_rl', label: 'പിൻ-ഇടത് മൂല', shortLabel: '↙ പിൻ-ഇടത്' },
+  { id: 'corner_rr', label: 'പിൻ-വലത് മൂല', shortLabel: '↘ പിൻ-വലത്' },
+];
+
+const ALL_CAMERA_CYCLE: Jeep3DCameraMode[] = [
+  'chase',
+  'front',
+  'top',
+  'corner_rl',
+  'corner_rr',
+  'corner_fl',
+  'corner_fr',
+  'side',
+  'pov',
+];
+
+const MIN_CAMERA_ZOOM = 0.55;
+const MAX_CAMERA_ZOOM = 1.85;
+const CAMERA_ZOOM_STEP = 0.15;
 
 function computeDisplayGearLabel(gear: JeepGearMode, speedKmh: number): string {
   const abs = Math.abs(speedKmh);
@@ -1612,7 +1664,7 @@ export const AnnouncementVehicleActivity: React.FC<AnnouncementVehicleActivityPr
     amp: false,
   });
   const [selectedPresetId, setSelectedPresetId] =
-    useState<AnnouncementPreset['id']>('conference');
+    useState<AnnouncementPreset['id']>('samastha_main');
   const [driveCompleted, setDriveCompleted] = useState(false);
   const [freeRoam, setFreeRoam] = useState(false);
   const [celebrated, setCelebrated] = useState(false);
@@ -1880,12 +1932,17 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   const [gearMode, setGearMode] = useState<JeepGearMode>('D');
   const [handbrakeOn, setHandbrakeOn] = useState(false);
   const [announcementOn, setAnnouncementOn] = useState(false);
+  const [hornPressed, setHornPressed] = useState(false);
+  const [paAudioSnap, setPaAudioSnap] = useState<JeepAnnouncementSnapshot>(() =>
+    jeepAudio.getAnnouncementSnapshot()
+  );
   const [micTestPulse, setMicTestPulse] = useState(false);
   const [civicToast, setCivicToast] = useState<string | null>(null);
   const [laneAlertMsg, setLaneAlertMsg] = useState<string | null>(null);
   const [bayProgressPct, setBayProgressPct] = useState(0);
   const [completedBays, setCompletedBays] = useState<string[]>([]);
   const [cameraMode, setCameraMode] = useState<Jeep3DCameraMode>('chase');
+  const [cameraZoom, setCameraZoom] = useState<number>(1.0);
   const [webglFallback, setWebglFallback] = useState(false);
 
   // Driving etiquette UI states (Parking pull-out indicator, Indicator OFF, Roundabout left-side)
@@ -2256,10 +2313,64 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     setGearMode('D');
     setHandbrakeOn(false);
     setCameraMode('chase');
+    setCameraZoom(1.0);
     setAnnouncementOn(false);
+    setHornPressed(false);
     setCivicToast(null);
+    jeepAudio.stopAll();
     if (tutorialEnabled) setTutorialStepIdx(0);
   }, [resetEpoch, tutorialEnabled]);
+
+  // Subscribe to Gemini PA Echo announcement playback status + clean up all Jeep audio on unmount
+  useEffect(() => {
+    const unsub = jeepAudio.subscribe(setPaAudioSnap);
+    return () => {
+      unsub();
+      jeepAudio.stopAll();
+    };
+  }, []);
+
+  // Pre-warm the first Samastha Gemini announcement paragraph as soon as driving phase begins
+  useEffect(() => {
+    if (stagePhase !== 'driving') return;
+    const preset =
+      ANNOUNCEMENT_PRESETS.find((p) => p.id === selectedPresetId) ?? ANNOUNCEMENT_PRESETS[0];
+    if (preset.paragraphs[0]) {
+      jeepAudio.prefetchParagraph(preset.paragraphs[0]);
+    }
+  }, [stagePhase, selectedPresetId]);
+
+  // Sync Gemini PA Loudspeaker Echo broadcast with Mic ON/OFF, Engine, Pause & Preset selection
+  useEffect(() => {
+    const shouldBroadcast =
+      stagePhase === 'driving' && engineOn && announcementOn && !failed && !stagePaused;
+    if (shouldBroadcast) {
+      const preset =
+        ANNOUNCEMENT_PRESETS.find((p) => p.id === selectedPresetId) ?? ANNOUNCEMENT_PRESETS[0];
+      jeepAudio.startAnnouncement(preset.paragraphs);
+    } else {
+      jeepAudio.stopAnnouncement(stagePhase === 'driving' && engineOn && !failed && !stagePaused);
+    }
+  }, [stagePhase, engineOn, announcementOn, failed, stagePaused, selectedPresetId]);
+
+  // Silence continuous engine & horn audio immediately when paused, failed, or leaving driving stage
+  useEffect(() => {
+    if (stagePhase !== 'driving' || failed || stagePaused || !engineOn) {
+      jeepAudio.stopHorn();
+      setHornPressed(false);
+      if (stagePhase !== 'driving' || failed || stagePaused) {
+        jeepAudio.updateEngine({
+          engineOn: false,
+          speedKmh: 0,
+          rpm: 0,
+          gasPressed: false,
+          brakePressed: false,
+          handbrakeOn: false,
+          gearMode: 'P',
+        });
+      }
+    }
+  }, [stagePhase, failed, stagePaused, engineOn]);
 
   const toggleEngine = useCallback(() => {
     if (stagePhase !== 'driving' || failed) return;
@@ -2267,7 +2378,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     setEngineOn((prev) => {
       const next = !prev;
       if (next) {
-        sound.playUnlock();
+        jeepAudio.playEngineStart();
         triggerHaptic([22, 20, 30]);
         setHandbrakeOn(false);
         if (gearRef.current === 'P') setGearMode('D');
@@ -2276,7 +2387,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         setSidebarOpen(false);
         advanceTutorialFrom('start_engine');
       } else {
-        sound.playClick();
+        jeepAudio.playEngineStop();
         triggerHaptic(14);
         gasRef.current = false;
         setGasPressed(false);
@@ -2284,6 +2395,23 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       return next;
     });
   }, [stagePhase, failed, advanceTutorialFrom]);
+
+  const handleHornStart = useCallback(() => {
+    if (stagePhase !== 'driving' || failed || stagePaused) return;
+    sound.unlockAudio();
+    setHornPressed(true);
+    jeepAudio.startHorn();
+    triggerHaptic(14);
+    const surf = queryRoadSurface(jeepPoseRef.current.x, jeepPoseRef.current.z);
+    if (getQuietZoneAt(surf.edgeId, surf.t) !== null) {
+      showToast('🔇 നിശ്ശബ്ദ മേഖല · ഹോൺ ഒഴിവാക്കൂ');
+    }
+  }, [stagePhase, failed, stagePaused, showToast]);
+
+  const handleHornStop = useCallback(() => {
+    setHornPressed(false);
+    jeepAudio.stopHorn();
+  }, []);
 
   const toggleHeadlights = useCallback(() => {
     if (stagePhase !== 'driving' || failed) return;
@@ -2306,12 +2434,10 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     setAnnouncementOn((prev) => {
       const next = !prev;
       if (next) {
-        sound.playPop();
         triggerHaptic([16, 22, 16]);
         setMicTestPulse(true);
         window.setTimeout(() => setMicTestPulse(false), 650);
       } else {
-        sound.playClick();
         triggerHaptic(12);
       }
       return next;
@@ -2323,6 +2449,37 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     sound.playClick();
     triggerHaptic(10);
     setCameraMode(camId);
+  }, []);
+
+  const cycleCameraMode = useCallback(() => {
+    sound.unlockAudio();
+    sound.playClick();
+    triggerHaptic(10);
+    setCameraMode((prev) => {
+      const idx = ALL_CAMERA_CYCLE.indexOf(prev);
+      return ALL_CAMERA_CYCLE[(idx + 1) % ALL_CAMERA_CYCLE.length];
+    });
+  }, []);
+
+  const handleZoomIn = useCallback(() => {
+    sound.unlockAudio();
+    sound.playClick();
+    triggerHaptic(8);
+    setCameraZoom((z) => Math.min(MAX_CAMERA_ZOOM, Math.round((z + CAMERA_ZOOM_STEP) * 100) / 100));
+  }, []);
+
+  const handleZoomOut = useCallback(() => {
+    sound.unlockAudio();
+    sound.playClick();
+    triggerHaptic(8);
+    setCameraZoom((z) => Math.max(MIN_CAMERA_ZOOM, Math.round((z - CAMERA_ZOOM_STEP) * 100) / 100));
+  }, []);
+
+  const handleZoomReset = useCallback(() => {
+    sound.unlockAudio();
+    sound.playClick();
+    triggerHaptic(8);
+    setCameraZoom(1.0);
   }, []);
 
   const cycleAnnouncementPreset = useCallback(() => {
@@ -2423,12 +2580,25 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       } else if (key === 'm' && !e.repeat) {
         e.preventDefault();
         toggleAnnouncement();
+      } else if (key === 'h' && !e.repeat) {
+        e.preventDefault();
+        handleHornStart();
       } else if ((key === 'c' || key === 'v') && !e.repeat) {
         e.preventDefault();
         setCameraMode((prev) => {
           sound.playClick();
-          return prev === 'chase' ? 'side' : prev === 'side' ? 'pov' : 'chase';
+          const idx = ALL_CAMERA_CYCLE.indexOf(prev);
+          return ALL_CAMERA_CYCLE[(idx + 1) % ALL_CAMERA_CYCLE.length];
         });
+      } else if (key === '=' || key === '+') {
+        e.preventDefault();
+        setCameraZoom((z) => Math.min(MAX_CAMERA_ZOOM, Math.round((z + CAMERA_ZOOM_STEP) * 100) / 100));
+      } else if (key === '-' || key === '_') {
+        e.preventDefault();
+        setCameraZoom((z) => Math.max(MIN_CAMERA_ZOOM, Math.round((z - CAMERA_ZOOM_STEP) * 100) / 100));
+      } else if (key === '0' && !e.repeat) {
+        e.preventDefault();
+        setCameraZoom(1.0);
       } else if (key === 'g' && !e.repeat) {
         e.preventDefault();
         sound.playClick();
@@ -2448,6 +2618,8 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         if (keySteerDirRef.current === -1) keySteerDirRef.current = 0;
       } else if (key === 'arrowright' || key === 'd') {
         if (keySteerDirRef.current === 1) keySteerDirRef.current = 0;
+      } else if (key === 'h') {
+        handleHornStop();
       }
     };
 
@@ -2458,6 +2630,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       btnSteerDirRef.current = 0;
       setGasPressed(false);
       setBrakePressed(false);
+      handleHornStop();
     };
 
     window.addEventListener('keydown', onKeyDown);
@@ -2478,6 +2651,8 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     toggleHeadlights,
     toggleTurnSignal,
     toggleAnnouncement,
+    handleHornStart,
+    handleHornStop,
   ]);
 
   // REAL-TIME FREE 2D BICYCLE-MODEL CAR PHYSICS (ZERO AUTO-TURN ON CURVES!)
@@ -2560,6 +2735,17 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       }
       rpmRef.current += (targetRpm - rpmRef.current) * Math.min(1, dt * 9);
 
+      // Live Diesel Engine, Acceleration, Coasting & Braking Audio Sync!
+      jeepAudio.updateEngine({
+        engineOn: eng,
+        speedKmh: spd,
+        rpm: rpmRef.current,
+        gasPressed: gasRef.current,
+        brakePressed: brakeRef.current,
+        handbrakeOn: hb,
+        gearMode: g,
+      });
+
       // 3. Smooth Steering Input
       const steerInput =
         keySteerDirRef.current !== 0 ? keySteerDirRef.current : btnSteerDirRef.current;
@@ -2593,12 +2779,15 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         totalTravelledRef.current += Math.abs(speedMps * dt);
       }
 
-      // 5. Query Exact 2D Road Surface & Forgiving Footpath Bounce (1 Strike instead of instant out!)
+      // 5. Query Exact 2D Road Surface & Solid Compound Wall / Kerb Stop!
       const surf = queryRoadSurface(pose.x, pose.z);
       if (!surf.onRoad) {
-        // Gently nudge back onto the tarmac so player keeps driving smoothly!
+        // Solid wall/kerb stop so Jeep can never enter off-road ground!
         pose.x = prevX;
         pose.z = prevZ;
+        if (Math.abs(speedRef.current) > 3) {
+          jeepAudio.playWallBump();
+        }
         speedRef.current *= 0.25;
         if (!freeRoamRef.current && footpathCooldownRef.current <= 0) {
           footpathCooldownRef.current = 2.4;
@@ -3136,6 +3325,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
             placed={placed}
             stagePhase={stagePhase}
             cameraMode={cameraMode}
+            cameraZoom={cameraZoom}
             gearMode={gearMode}
             engineOn={engineOn}
             headlightsOn={headlightsOn}
@@ -3628,6 +3818,55 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
               </button>
             </div>
 
+            {/* QUICK COMPACT CAMERA CYCLE + ZOOM IN/OUT SWITCHES (ALWAYS 1-TAP ACCESSIBLE!) */}
+            {!sidebarOpen && !layoutEditMode && (
+              <div className="pointer-events-auto inline-flex items-center gap-0.5 px-1 py-0.5 rounded-xl bg-slate-950/88 border border-slate-700/80 shadow-lg text-white">
+                <button
+                  type="button"
+                  onClick={cycleCameraMode}
+                  title="ക്യാമറ ആംഗിൾ മാറ്റാം"
+                  aria-label="ക്യാമറ ആംഗിൾ മാറ്റാം"
+                  className="inline-flex items-center gap-1 px-1.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-emerald-300 text-[9px] font-black cursor-pointer min-h-[26px]"
+                >
+                  <Camera className="w-3 h-3 shrink-0" />
+                  <span className="max-w-[54px] truncate">
+                    {[...CAMERA_OPTIONS, ...CORNER_CAMERA_OPTIONS].find((c) => c.id === cameraMode)?.shortLabel ??
+                      'ക്യാമറ'}
+                  </span>
+                </button>
+                <span className="w-px h-3.5 bg-slate-700" aria-hidden="true" />
+                <button
+                  type="button"
+                  onClick={handleZoomOut}
+                  disabled={cameraZoom <= MIN_CAMERA_ZOOM + 0.01}
+                  title="സൂം ഔട്ട് (-)"
+                  aria-label="ക്യാമറ സൂം ഔട്ട്"
+                  className="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-35 text-slate-200 cursor-pointer"
+                >
+                  <ZoomOut className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={handleZoomReset}
+                  title="സൂം റീസെറ്റ് (1.0×)"
+                  aria-label="സൂം റീസെറ്റ്"
+                  className="px-1 py-0.5 rounded text-[8.5px] font-black text-amber-300 hover:bg-slate-800 tabular-nums cursor-pointer"
+                >
+                  {cameraZoom.toFixed(1)}×
+                </button>
+                <button
+                  type="button"
+                  onClick={handleZoomIn}
+                  disabled={cameraZoom >= MAX_CAMERA_ZOOM - 0.01}
+                  title="സൂം ഇൻ (+)"
+                  aria-label="ക്യാമറ സൂം ഇൻ"
+                  className="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-35 text-emerald-300 cursor-pointer"
+                >
+                  <ZoomIn className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+
             {/* COLLAPSIBLE SIDE BAR DRAWER (WITH FULL SPEEDOMETER + LAYOUT EDITOR!) */}
             <AnimatePresence>
               {sidebarOpen && !layoutEditMode && (
@@ -3713,31 +3952,94 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                     </div>
                   </div>
 
-                  {/* 3 Camera Angles */}
-                  <div className="grid grid-cols-3 gap-1">
-                    {CAMERA_OPTIONS.map((cam) => {
-                      const active = cameraMode === cam.id;
-                      return (
-                        <button
-                          key={cam.id}
-                          type="button"
-                          onClick={() => selectCameraMode(cam.id)}
-                          aria-pressed={active}
-                          className={`flex flex-col items-center justify-center py-1 px-1 rounded-lg text-[9px] font-black border cursor-pointer transition-colors ${
-                            active
-                              ? 'bg-emerald-400 text-slate-950 border-white'
-                              : 'bg-slate-900 hover:bg-slate-800 text-slate-200 border-slate-700'
-                          }`}
-                        >
-                          {cam.id === 'pov' ? (
-                            <Eye className="w-3 h-3 mb-0.5" />
-                          ) : (
-                            <Camera className="w-3 h-3 mb-0.5" />
-                          )}
-                          <span>{cam.shortLabel}</span>
-                        </button>
-                      );
-                    })}
+                  {/* All Camera Angles: Rear, Front->Back, Top 360, Side, POV + 4 Elevated Corners + Zoom */}
+                  <div className="flex flex-col gap-1.5 pt-1 border-t border-slate-800">
+                    <div className="flex items-center justify-between text-[9px] font-black text-emerald-300">
+                      <span className="inline-flex items-center gap-1">
+                        <Camera className="w-3 h-3" /> ക്യാമറ ആംഗിളുകൾ
+                      </span>
+                      <span className="text-amber-300 tabular-nums">{cameraZoom.toFixed(1)}×</span>
+                    </div>
+
+                    {/* Primary 5 Camera Views */}
+                    <div className="grid grid-cols-3 gap-1">
+                      {CAMERA_OPTIONS.map((cam) => {
+                        const active = cameraMode === cam.id;
+                        return (
+                          <button
+                            key={cam.id}
+                            type="button"
+                            onClick={() => selectCameraMode(cam.id)}
+                            aria-pressed={active}
+                            title={cam.label}
+                            className={`flex flex-col items-center justify-center py-1 px-1 rounded-lg text-[8.5px] font-black border cursor-pointer transition-colors ${
+                              active
+                                ? 'bg-emerald-400 text-slate-950 border-white'
+                                : 'bg-slate-900 hover:bg-slate-800 text-slate-200 border-slate-700'
+                            }`}
+                          >
+                            {cam.id === 'pov' ? (
+                              <Eye className="w-3 h-3 mb-0.5" />
+                            ) : (
+                              <Camera className="w-3 h-3 mb-0.5" />
+                            )}
+                            <span>{cam.shortLabel}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {/* 4 Elevated Corner Camera Views (നാല് മൂലകളിൽ നിന്നും ഉയർന്ന്) */}
+                    <div className="grid grid-cols-2 gap-1">
+                      {CORNER_CAMERA_OPTIONS.map((cam) => {
+                        const active = cameraMode === cam.id;
+                        return (
+                          <button
+                            key={cam.id}
+                            type="button"
+                            onClick={() => selectCameraMode(cam.id)}
+                            aria-pressed={active}
+                            title={cam.label}
+                            className={`inline-flex items-center justify-center py-1 px-1.5 rounded-lg text-[8.5px] font-black border cursor-pointer transition-colors ${
+                              active
+                                ? 'bg-amber-400 text-slate-950 border-white'
+                                : 'bg-slate-900 hover:bg-slate-800 text-slate-200 border-slate-700'
+                            }`}
+                          >
+                            <span>{cam.shortLabel}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {/* Camera Zoom In / Reset / Zoom Out Controls */}
+                    <div className="grid grid-cols-3 gap-1">
+                      <button
+                        type="button"
+                        onClick={handleZoomOut}
+                        disabled={cameraZoom <= MIN_CAMERA_ZOOM + 0.01}
+                        className="inline-flex items-center justify-center gap-0.5 py-1 px-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-40 border border-slate-700 text-[9px] font-black text-slate-200 cursor-pointer"
+                      >
+                        <ZoomOut className="w-3 h-3 shrink-0" />
+                        <span>ഔട്ട്</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleZoomReset}
+                        className="inline-flex items-center justify-center py-1 px-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-amber-400/50 text-[9px] font-black text-amber-300 tabular-nums cursor-pointer"
+                      >
+                        {cameraZoom.toFixed(1)}×
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleZoomIn}
+                        disabled={cameraZoom >= MAX_CAMERA_ZOOM - 0.01}
+                        className="inline-flex items-center justify-center gap-0.5 py-1 px-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-40 border border-emerald-500/50 text-[9px] font-black text-emerald-300 cursor-pointer"
+                      >
+                        <ZoomIn className="w-3 h-3 shrink-0" />
+                        <span>ഇൻ</span>
+                      </button>
+                    </div>
                   </div>
 
                   {/* Steering Mode & Side Swap */}
@@ -3942,6 +4244,13 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                 {announcementOn && (
                   <>
                     <AudioEqualizerBars active={announcementOn} mutedWarning={quietZoneViolating} />
+                    <span className="w-full text-center text-[7.5px] font-black text-emerald-300 leading-tight truncate">
+                      {paAudioSnap.status === 'loading'
+                        ? 'എക്കോ തയ്യാറാകുന്നു...'
+                        : paAudioSnap.status === 'error'
+                        ? 'വീണ്ടും ശ്രമിക്കുന്നു...'
+                        : `എക്കോ ${Math.min(paAudioSnap.paragraphIndex + 1, Math.max(1, paAudioSnap.paragraphCount))}/${Math.max(1, paAudioSnap.paragraphCount)}`}
+                    </span>
                     <button
                       type="button"
                       onClick={cycleAnnouncementPreset}
@@ -3954,19 +4263,55 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                 )}
               </div>
 
-              <button
-                type="button"
-                onClick={toggleHeadlights}
-                aria-pressed={headlightsOn}
-                title="ലൈറ്റ് (L)"
-                className={`inline-flex items-center justify-center p-2 rounded-xl border shadow-lg cursor-pointer transition-colors ${
-                  headlightsOn
-                    ? 'bg-amber-400 text-slate-950 border-white'
-                    : 'bg-slate-950/90 hover:bg-slate-800 text-slate-200 border-slate-700'
-                }`}
-              >
-                <Lightbulb className="w-4 h-4 shrink-0" />
-              </button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onContextMenu={(e) => e.preventDefault()}
+                  onDoubleClick={(e) => e.preventDefault()}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onPointerDown={(e) => {
+                    e.preventDefault();
+                    clearBrowserSelection();
+                    try {
+                      e.currentTarget.setPointerCapture(e.pointerId);
+                    } catch {
+                      // Ignore
+                    }
+                    handleHornStart();
+                  }}
+                  onPointerUp={(e) => {
+                    e.preventDefault();
+                    handleHornStop();
+                  }}
+                  onPointerLeave={handleHornStop}
+                  onPointerCancel={handleHornStop}
+                  aria-label="ഹോൺ (H)"
+                  aria-pressed={hornPressed}
+                  title="ഹോൺ (H)"
+                  className={`game-no-select inline-flex items-center justify-center gap-1 px-2.5 py-2 rounded-xl border text-[9.5px] font-black shadow-lg cursor-pointer select-none touch-none transition-transform ${
+                    hornPressed
+                      ? 'bg-amber-400 text-slate-950 border-white scale-95 shadow-[0_0_16px_rgba(251,191,36,0.85)]'
+                      : 'bg-slate-950/90 hover:bg-slate-800 text-amber-300 border-amber-400/70'
+                  }`}
+                >
+                  <Megaphone className="w-3.5 h-3.5 shrink-0 pointer-events-none" />
+                  <span className="pointer-events-none">ഹോൺ</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={toggleHeadlights}
+                  aria-pressed={headlightsOn}
+                  title="ലൈറ്റ് (L)"
+                  className={`inline-flex items-center justify-center p-2 rounded-xl border shadow-lg cursor-pointer transition-colors ${
+                    headlightsOn
+                      ? 'bg-amber-400 text-slate-950 border-white'
+                      : 'bg-slate-950/90 hover:bg-slate-800 text-slate-200 border-slate-700'
+                  }`}
+                >
+                  <Lightbulb className="w-4 h-4 shrink-0" />
+                </button>
+              </div>
             </HudDraggableBlock>
           </div>
         )}

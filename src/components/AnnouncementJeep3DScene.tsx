@@ -25,7 +25,16 @@ import {
 } from '../utils/mahalluLoopRoute';
 
 export type Jeep3DPartId = 'flag' | 'speaker' | 'sticker' | 'amp';
-export type Jeep3DCameraMode = 'chase' | 'side' | 'pov';
+export type Jeep3DCameraMode =
+  | 'chase'
+  | 'front'
+  | 'top'
+  | 'corner_fl'
+  | 'corner_fr'
+  | 'corner_rl'
+  | 'corner_rr'
+  | 'side'
+  | 'pov';
 export type JeepGearMode = 'P' | 'R' | 'N' | 'D' | 'S';
 export type JeepTurnSignal = 'none' | 'left' | 'right';
 export type DriverSideMode = 'left' | 'right';
@@ -51,6 +60,7 @@ export interface AnnouncementJeep3DSceneProps {
   placed: Record<Jeep3DPartId, boolean>;
   stagePhase: 'rigging' | 'mic_setup' | 'driving' | 'done';
   cameraMode: Jeep3DCameraMode;
+  cameraZoom?: number;
   gearMode: JeepGearMode;
   engineOn: boolean;
   headlightsOn: boolean;
@@ -365,7 +375,13 @@ function createAutoFrontBadgeTexture(maxAnisotropy: number): THREE.CanvasTexture
 }
 
 function createCompoundWallTexture(
-  variant: 'laterite' | 'cream_emerald' | 'sandstone' | 'modern_white',
+  variant:
+    | 'laterite'
+    | 'cream_emerald'
+    | 'sandstone'
+    | 'modern_white'
+    | 'terracotta_tiled'
+    | 'brick_grill',
   maxAnisotropy: number
 ): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
@@ -374,30 +390,44 @@ function createCompoundWallTexture(
   const ctx = canvas.getContext('2d')!;
 
   if (variant === 'laterite') {
+    // Classic Kerala red laterite stone (വെട്ടുകല്ല് മതിൽ)
     ctx.fillStyle = '#9a3412';
     ctx.fillRect(0, 0, 256, 128);
     for (let row = 0; row < 6; row++) {
-      const y = row * 18 + 12;
+      const y = row * 18 + 14;
       const off = (row % 2) * 18;
       for (let x = -18; x < 270; x += 36) {
         ctx.fillStyle = (row + Math.floor(x / 36)) % 2 === 0 ? '#b45309' : '#7c2d12';
         ctx.fillRect(x + off + 2, y + 2, 32, 14);
       }
     }
-    ctx.fillStyle = '#cbd5e1';
-    ctx.fillRect(0, 0, 256, 12);
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillRect(0, 0, 256, 13);
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillRect(0, 12, 256, 3);
   } else if (variant === 'cream_emerald') {
+    // Dignified Mahallu cream & emerald paneled compound wall
     ctx.fillStyle = '#fef3c7';
     ctx.fillRect(0, 0, 256, 128);
-    ctx.fillStyle = '#047857';
-    ctx.fillRect(0, 0, 256, 14);
+    ctx.fillStyle = '#065f46';
+    ctx.fillRect(0, 0, 256, 15);
     ctx.fillStyle = '#10b981';
-    ctx.fillRect(0, 14, 256, 5);
+    ctx.fillRect(0, 15, 256, 5);
+    ctx.fillStyle = '#064e3b';
+    ctx.fillRect(0, 114, 256, 14);
     ctx.strokeStyle = '#d6c29f';
     ctx.lineWidth = 3;
-    ctx.strokeRect(14, 28, 102, 78);
-    ctx.strokeRect(140, 28, 102, 78);
+    ctx.strokeRect(14, 28, 102, 76);
+    ctx.strokeRect(140, 28, 102, 76);
+    // Subtle decorative arch top inside each panel
+    ctx.strokeStyle = '#059669';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(65, 52, 24, Math.PI, 0);
+    ctx.arc(191, 52, 24, Math.PI, 0);
+    ctx.stroke();
   } else if (variant === 'sandstone') {
+    // Carved warm Malabar sandstone block wall
     ctx.fillStyle = '#d6b48a';
     ctx.fillRect(0, 0, 256, 128);
     for (let y = 14; y < 118; y += 22) {
@@ -407,16 +437,67 @@ function createCompoundWallTexture(
       }
     }
     ctx.fillStyle = '#78350f';
-    ctx.fillRect(0, 0, 256, 12);
+    ctx.fillRect(0, 0, 256, 13);
+    ctx.fillStyle = '#f59e0b';
+    ctx.fillRect(0, 13, 256, 3);
+  } else if (variant === 'terracotta_tiled') {
+    // Traditional Kerala cream wall topped with Mangalore clay roof tiles (ഓട് മേഞ്ഞ മതിൽ)
+    ctx.fillStyle = '#fffbeb';
+    ctx.fillRect(0, 0, 256, 128);
+    // Terracotta sloped tile coping band along top
+    ctx.fillStyle = '#b91c1c';
+    ctx.fillRect(0, 0, 256, 26);
+    for (let x = 0; x < 256; x += 16) {
+      ctx.fillStyle = x % 32 === 0 ? '#dc2626' : '#991b1b';
+      ctx.fillRect(x + 1, 2, 13, 22);
+      ctx.fillStyle = '#7f1d1d';
+      ctx.fillRect(x, 23, 16, 4);
+    }
+    // Lower dark-grey weather plinth
+    ctx.fillStyle = '#475569';
+    ctx.fillRect(0, 108, 256, 20);
+    // Warm traditional trim stripe
+    ctx.fillStyle = '#d97706';
+    ctx.fillRect(0, 32, 256, 4);
+  } else if (variant === 'brick_grill') {
+    // Red-brick lower masonry + ornamental dark-iron vertical grill upper wall
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(0, 0, 256, 52);
+    // Sky-tinted subtle backing behind vertical iron grill bars
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(0, 8, 256, 40);
+    for (let x = 8; x < 256; x += 14) {
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(x, 6, 4, 46);
+      ctx.fillStyle = '#fbbf24';
+      ctx.fillRect(x, 2, 4, 5);
+    }
+    // White cement coping ledge
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(0, 48, 256, 10);
+    // Exposed red-brick base
+    ctx.fillStyle = '#991b1b';
+    ctx.fillRect(0, 58, 256, 70);
+    for (let row = 0; row < 5; row++) {
+      const y = 60 + row * 14;
+      const off = (row % 2) * 16;
+      for (let x = -16; x < 272; x += 32) {
+        ctx.fillStyle = (row + Math.floor(x / 32)) % 2 === 0 ? '#b91c1c' : '#7f1d1d';
+        ctx.fillRect(x + off + 2, y + 1, 28, 11);
+      }
+    }
   } else {
+    // Modern white & slate architectural groove wall
     ctx.fillStyle = '#f1f5f9';
     ctx.fillRect(0, 0, 256, 128);
     ctx.fillStyle = '#334155';
-    ctx.fillRect(0, 0, 256, 12);
+    ctx.fillRect(0, 0, 256, 13);
     ctx.fillStyle = '#cbd5e1';
     for (let y = 30; y < 108; y += 20) ctx.fillRect(0, y, 256, 3);
     ctx.fillStyle = '#475569';
     for (let x = 22; x < 240; x += 38) ctx.fillRect(x, 20, 20, 14);
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(0, 112, 256, 16);
   }
 
   const tex = new THREE.CanvasTexture(canvas);
@@ -425,7 +506,10 @@ function createCompoundWallTexture(
   return tex;
 }
 
-function createGateTexture(style: 'emerald_iron' | 'wood_steel', maxAnisotropy: number): THREE.CanvasTexture {
+function createGateTexture(
+  style: 'emerald_iron' | 'wood_steel' | 'arch_masjid' | 'padippura_tile' | 'modern_grill',
+  maxAnisotropy: number
+): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
   canvas.height = 160;
@@ -433,6 +517,7 @@ function createGateTexture(style: 'emerald_iron' | 'wood_steel', maxAnisotropy: 
   ctx.clearRect(0, 0, 256, 160);
 
   if (style === 'emerald_iron') {
+    // Ornate Kerala emerald-panel & black wrought-iron double gate with golden spearheads
     ctx.fillStyle = '#064e3b';
     ctx.fillRect(6, 92, 118, 64);
     ctx.fillRect(132, 92, 118, 64);
@@ -447,15 +532,93 @@ function createGateTexture(style: 'emerald_iron' | 'wood_steel', maxAnisotropy: 
       ctx.fillStyle = '#1e293b';
       ctx.fillRect(x, 20, 4, 72);
       ctx.fillStyle = '#fbbf24';
-      ctx.fillRect(x, 14, 4, 6);
+      ctx.fillRect(x, 12, 4, 8);
     }
     for (let x = 150; x < 240; x += 16) {
       ctx.fillStyle = '#1e293b';
       ctx.fillRect(x, 20, 4, 72);
       ctx.fillStyle = '#fbbf24';
-      ctx.fillRect(x, 14, 4, 6);
+      ctx.fillRect(x, 12, 4, 8);
     }
+  } else if (style === 'arch_masjid') {
+    // Grand institutional emerald & gold arched double gate
+    ctx.fillStyle = '#065f46';
+    ctx.fillRect(4, 34, 120, 122);
+    ctx.fillRect(132, 34, 120, 122);
+    // Decorative arched header rail
+    ctx.fillStyle = '#047857';
+    ctx.beginPath();
+    ctx.moveTo(4, 38);
+    ctx.quadraticCurveTo(128, 2, 252, 38);
+    ctx.lineTo(252, 54);
+    ctx.quadraticCurveTo(128, 18, 4, 54);
+    ctx.closePath();
+    ctx.fill();
+    // Gold geometric lattice accents
+    ctx.strokeStyle = '#fbbf24';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(12, 46, 104, 102);
+    ctx.strokeRect(140, 46, 104, 102);
+    for (let x = 26; x <= 104; x += 18) {
+      ctx.fillStyle = '#fbbf24';
+      ctx.fillRect(x, 54, 3, 86);
+    }
+    for (let x = 154; x <= 232; x += 18) {
+      ctx.fillStyle = '#fbbf24';
+      ctx.fillRect(x, 54, 3, 86);
+    }
+  } else if (style === 'padippura_tile') {
+    // Traditional Kerala Padippura tiled roof overhang + carved teakwood double gate
+    // Sloped Mangalore terracotta roof canopy along top
+    ctx.fillStyle = '#991b1b';
+    ctx.beginPath();
+    ctx.moveTo(0, 34);
+    ctx.lineTo(18, 4);
+    ctx.lineTo(238, 4);
+    ctx.lineTo(256, 34);
+    ctx.closePath();
+    ctx.fill();
+    for (let x = 16; x < 240; x += 14) {
+      ctx.fillStyle = x % 28 === 0 ? '#dc2626' : '#b91c1c';
+      ctx.fillRect(x, 8, 10, 24);
+    }
+    ctx.fillStyle = '#451a03';
+    ctx.fillRect(4, 34, 248, 8);
+    // Teak wooden double gate doors with brass studs
+    ctx.fillStyle = '#78350f';
+    ctx.fillRect(10, 42, 114, 114);
+    ctx.fillRect(132, 42, 114, 114);
+    ctx.strokeStyle = '#451a03';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(16, 48, 102, 102);
+    ctx.strokeRect(138, 48, 102, 102);
+    ctx.fillStyle = '#fbbf24';
+    for (let y = 62; y <= 132; y += 34) {
+      ctx.fillRect(36, y, 8, 8);
+      ctx.fillRect(82, y, 8, 8);
+      ctx.fillRect(158, y, 8, 8);
+      ctx.fillRect(204, y, 8, 8);
+    }
+  } else if (style === 'modern_grill') {
+    // Contemporary dark-slate & silver sliding residential gate with accent strip
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(4, 22, 248, 134);
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(12, 30, 232, 118);
+    // Vertical brushed steel bars
+    for (let x = 18; x < 240; x += 14) {
+      ctx.fillStyle = x % 28 === 0 ? '#cbd5e1' : '#64748b';
+      ctx.fillRect(x, 34, 5, 110);
+    }
+    // Crisp horizontal accent bands
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(4, 22, 248, 10);
+    ctx.fillRect(4, 84, 248, 10);
+    ctx.fillRect(4, 146, 248, 10);
+    ctx.fillStyle = '#f59e0b';
+    ctx.fillRect(12, 87, 232, 4);
   } else {
+    // Warm horizontal teak-wood slats inside dark steel frame
     ctx.fillStyle = '#1e293b';
     ctx.fillRect(4, 18, 120, 138);
     ctx.fillRect(132, 18, 120, 138);
@@ -2469,10 +2632,15 @@ function buildVennCircleMahalluWorld(
     createCompoundWallTexture('cream_emerald', maxAnisotropy),
     createCompoundWallTexture('sandstone', maxAnisotropy),
     createCompoundWallTexture('modern_white', maxAnisotropy),
+    createCompoundWallTexture('terracotta_tiled', maxAnisotropy),
+    createCompoundWallTexture('brick_grill', maxAnisotropy),
   ];
   const gateTexs = [
     createGateTexture('emerald_iron', maxAnisotropy),
     createGateTexture('wood_steel', maxAnisotropy),
+    createGateTexture('arch_masjid', maxAnisotropy),
+    createGateTexture('padippura_tile', maxAnisotropy),
+    createGateTexture('modern_grill', maxAnisotropy),
   ];
   const houseTexs = [
     createKeralaHouseFacadeTexture('malabar_tile', maxAnisotropy),
@@ -2727,6 +2895,29 @@ function buildVennCircleMahalluWorld(
     borderOuter.position.set(bay.side * 1.95, 0.035, 0);
     bayGroup.add(borderOuter);
 
+    // Solid U-shaped Compound Boundary Wall sealing the back & both ends of every Parking Bay (ZERO open grass!)
+    const bayWallMat = new THREE.MeshStandardMaterial({
+      map: bay.id === 'bay_conference' ? wallTexs[1] : wallTexs[4],
+      roughness: 0.8,
+    });
+    const bayBackWall = new THREE.Mesh(new THREE.BoxGeometry(0.36, 1.85, bayLen + 2.4), bayWallMat);
+    bayBackWall.position.set(bay.side * 2.45, 0.92, 0);
+    bayGroup.add(bayBackWall);
+
+    // Short end wing walls connecting parking bay back wall smoothly to roadside compound wall
+    for (const endSign of [-1, 1] as const) {
+      const wingWall = new THREE.Mesh(new THREE.BoxGeometry(2.1, 1.85, 0.36), bayWallMat);
+      wingWall.position.set(bay.side * 1.55, 0.92, endSign * (bayLen * 0.5 + 1.05));
+      bayGroup.add(wingWall);
+
+      const endPillar = new THREE.Mesh(
+        new THREE.BoxGeometry(0.56, 2.2, 0.56),
+        new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.6 })
+      );
+      endPillar.position.set(bay.side * 2.45, 1.1, endSign * (bayLen * 0.5 + 1.05));
+      bayGroup.add(endPillar);
+    }
+
     // Overhead Cantilever Parking Signpost with Big Blue "P" + "പാർക്കിംഗ്" + Yellow "↓" Arrow!
     const postX = bay.side * 2.2;
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.13, 5.1, 10), bayPoleMat);
@@ -2896,63 +3087,135 @@ function buildVennCircleMahalluWorld(
     });
   }
 
-  // ---- 5. INSTANCED COMPOUND WALLS, GATES, PILLARS & KERALA HOUSES (FAST!) ----
-  const wallBuckets: { x: number; y: number; z: number; rotY: number }[][] = [[], [], [], []];
+  // ---- 5. ZERO-GAP CONTINUOUS VARIED COMPOUND WALLS, CLOSED GATES, PILLARS & KERALA HOUSES ----
+  const wallBuckets: { x: number; y: number; z: number; rotY: number }[][] = [[], [], [], [], [], []];
   const pillarList: { x: number; y: number; z: number; rotY: number }[] = [];
-  const gateBuckets: { x: number; y: number; z: number; rotY: number }[][] = [[], []];
+  const pillarCapList: { x: number; y: number; z: number; rotY: number }[] = [];
+  const pillarLampList: { x: number; y: number; z: number; rotY: number }[] = [];
+  const gateBuckets: { x: number; y: number; z: number; rotY: number }[][] = [[], [], [], [], []];
   const houseBuckets: { x: number; y: number; z: number; rotY: number }[][] = [[], [], []];
   const houseBackList: { x: number; y: number; z: number; rotY: number }[] = [];
 
   const nearAnyLandmark = (x: number, z: number, distM: number) =>
     MAHALLU_LANDMARKS.some((lm) => Math.hypot(x - lm.x, z - lm.z) < distM);
 
+  const findClosestLandmark = (x: number, z: number, distM: number) => {
+    for (const lm of MAHALLU_LANDMARKS) {
+      if (Math.hypot(x - lm.x, z - lm.z) < distM) return lm;
+    }
+    return null;
+  };
+
+  // Pre-sample all 7 edge centerlines for ultra-accurate road-mouth clearance checks around roundabouts & T-junctions
+  const edgeCenterPts: { x: number; z: number }[] = [];
   for (const eid of EDGE_IDS) {
-    const plotCount = Math.max(10, Math.round(getEdgeLength(eid) / 19));
-    for (let i = 0; i < plotCount; i++) {
-      const t = (i + 0.5) / plotCount;
+    const steps = Math.max(40, Math.round(getEdgeLength(eid) / 3.5));
+    for (let i = 0; i <= steps; i++) {
+      const sp = sampleEdgeAtT(eid, i / steps);
+      edgeCenterPts.push({ x: sp.x, z: sp.z });
+    }
+  }
+  const distToAnyEdgeCenterline = (x: number, z: number): number => {
+    let minD = Infinity;
+    for (let i = 0; i < edgeCenterPts.length; i++) {
+      const d = Math.hypot(x - edgeCenterPts[i].x, z - edgeCenterPts[i].z);
+      if (d < minD) minD = d;
+    }
+    return minD;
+  };
+
+  const pushPillarWithCap = (px: number, pz: number, rotY: number, withLamp: boolean) => {
+    pillarList.push({ x: px, y: 1.08, z: pz, rotY });
+    pillarCapList.push({ x: px, y: 2.22, z: pz, rotY });
+    if (withLamp) {
+      pillarLampList.push({ x: px, y: 2.42, z: pz, rotY });
+    }
+  };
+
+  // 5a. Continuous 4.6m-step walls & varied closed gates along BOTH sides of ALL 7 road edges (ZERO gaps!)
+  for (const eid of EDGE_IDS) {
+    const edgeLen = getEdgeLength(eid);
+    const segCount = Math.max(18, Math.ceil(edgeLen / 4.6));
+
+    for (let i = 0; i < segCount; i++) {
+      const t = (i + 0.5) / segCount;
       const s = sampleEdgeAtT(eid, t);
-      if (nearAnyRoundabout(s.x, s.z, 6) || nearAnyTJunction(s.x, s.z, 6)) continue;
+      const cosH = Math.cos(s.headingRad);
+      const sinH = Math.sin(s.headingRad);
 
       for (const side of [-1, 1] as const) {
+        // Parking Bays have their own U-shaped enclosure built in section 3d
         const bay = isParkingBayAt(eid, t);
         if (bay && bay.side === side) continue;
 
-        const wx = s.x + s.rx * side * 7.6;
-        const wz = s.z + s.rz * side * 7.6;
-        if (minDistanceToAnyRoad(wx, wz) < 6.8 || nearAnyLandmark(wx, wz, 22)) continue;
+        const wx = s.x + s.rx * side * 7.45;
+        const wz = s.z + s.rz * side * 7.45;
 
-        const wallIdx = (i * 3 + (side > 0 ? 1 : 0)) % 4;
-        const cosH = Math.cos(s.headingRad);
-        const sinH = Math.sin(s.headingRad);
-
-        for (const dz of [-4.4, 4.4]) {
-          wallBuckets[wallIdx].push({
-            x: wx + dz * sinH,
-            y: 0.88,
-            z: wz + dz * cosH,
-            rotY: s.headingRad,
-          });
+        // Only skip segments that would physically land inside a roundabout tarmac, T-junction apron, or another road's tarmac!
+        if (
+          nearAnyRoundabout(wx, wz, 1.8) ||
+          nearAnyTJunction(wx, wz, 1.5) ||
+          distToAnyEdgeCenterline(wx, wz) < ROAD_HALF_WIDTH + 1.55
+        ) {
+          continue;
         }
-        for (const pz of [-1.72, 1.72]) {
-          pillarList.push({
-            x: wx + pz * sinH,
+
+        const lm = findClosestLandmark(wx, wz, 22);
+        const plotGroup = Math.floor(i / 4);
+        const isLandmarkGate =
+          lm !== null &&
+          lm.edgeId === eid &&
+          lm.side === side &&
+          Math.abs(t - lm.t) < 0.55 / segCount;
+
+        // Pick varied wall & gate styles per property plot (or institutional style in front of landmarks!)
+        let wallIdx = (plotGroup * 5 + (side > 0 ? 2 : 0) + eid.length) % wallTexs.length;
+        let gateIdx = (plotGroup * 3 + (side > 0 ? 1 : 0)) % gateTexs.length;
+        if (lm) {
+          if (lm.id === 'conference' || lm.id === 'masjid') {
+            wallIdx = 1; // cream_emerald institutional wall
+            gateIdx = 2; // grand emerald-gold arch gate
+          } else if (lm.id === 'hospital') {
+            wallIdx = 3; // crisp modern white hospital compound wall
+            gateIdx = 4; // modern steel sliding gate
+          } else if (lm.id === 'school') {
+            wallIdx = 4; // classic Kerala terracotta-tiled school compound wall
+            gateIdx = 3; // traditional padippura tiled gate
+          }
+        }
+
+        const isRegularGate = !lm && i % 4 === 2 && i > 1 && i < segCount - 2;
+
+        if (isLandmarkGate || isRegularGate) {
+          // Closed decorative gate spanning the full 4.6m bay between two heavy capped stone pillars (ZERO gap!)
+          for (const pz of [-2.3, 2.3]) {
+            pushPillarWithCap(wx + pz * sinH, wz + pz * cosH, s.headingRad, true);
+          }
+          gateBuckets[gateIdx].push({
+            x: wx,
             y: 1.04,
-            z: wz + pz * cosH,
+            z: wz,
+            rotY: s.headingRad + (side < 0 ? Math.PI / 2 : -Math.PI / 2),
+          });
+        } else {
+          // Solid overlapping 5.35m compound wall block so even curved roads have ZERO crack!
+          wallBuckets[wallIdx].push({
+            x: wx,
+            y: 0.92,
+            z: wz,
             rotY: s.headingRad,
           });
+          if (i % 4 === 0) {
+            pushPillarWithCap(wx - 2.3 * sinH, wz - 2.3 * cosH, s.headingRad, false);
+          }
         }
-        gateBuckets[(i + (side > 0 ? 1 : 0)) % 2].push({
-          x: wx,
-          y: 0.96,
-          z: wz,
-          rotY: s.headingRad + (side < 0 ? Math.PI / 2 : -Math.PI / 2),
-        });
 
-        if ((i + (side > 0 ? 1 : 0)) % 2 === 0) {
-          const hx = s.x + s.rx * side * 14.5;
-          const hz = s.z + s.rz * side * 14.5;
+        // Place authentic Kerala houses & village shops cleanly behind the compound walls
+        if (!lm && i % 4 === 2 && (plotGroup + (side > 0 ? 1 : 0)) % 2 === 0) {
+          const hx = s.x + s.rx * side * 14.8;
+          const hz = s.z + s.rz * side * 14.8;
           if (minDistanceToAnyRoad(hx, hz) >= 11.5 && !nearAnyLandmark(hx, hz, 24)) {
-            houseBuckets[(i * 5 + (side > 0 ? 2 : 0)) % 3].push({
+            houseBuckets[(plotGroup * 5 + (side > 0 ? 2 : 0)) % 3].push({
               x: hx,
               y: 3.6,
               z: hz,
@@ -2966,6 +3229,62 @@ function buildVennCircleMahalluWorld(
             });
           }
         }
+      }
+    }
+  }
+
+  // 5b. Seal ALL non-road outer perimeter quadrants around BOTH Roundabouts (RB_N & RB_S) with curved walls & gates!
+  const rbWallRadius = ROUNDABOUT_OUTER_RADIUS + 2.35;
+  const rbSteps = 34;
+  for (const nid of ['RB_N', 'RB_S'] as const) {
+    const rb = ROAD_NODES[nid];
+    for (let k = 0; k < rbSteps; k++) {
+      const ang = (k / rbSteps) * TAU;
+      const wx = rb.x + Math.cos(ang) * rbWallRadius;
+      const wz = rb.z + Math.sin(ang) * rbWallRadius;
+      // Leave road mouths open where edges connect; seal every meter of non-road ground around the roundabout!
+      if (distToAnyEdgeCenterline(wx, wz) < ROAD_HALF_WIDTH + 1.85) continue;
+
+      const tangentX = -Math.sin(ang);
+      const tangentZ = Math.cos(ang);
+      const rotY = Math.atan2(-tangentX, -tangentZ);
+      const wallIdx = (Math.floor(k / 3) + (nid === 'RB_N' ? 1 : 4)) % wallTexs.length;
+
+      if (k % 6 === 3) {
+        const sinH = Math.sin(rotY);
+        const cosH = Math.cos(rotY);
+        pushPillarWithCap(wx - 2.2 * sinH, wz - 2.2 * cosH, rotY, true);
+        pushPillarWithCap(wx + 2.2 * sinH, wz + 2.2 * cosH, rotY, true);
+        gateBuckets[(k + (nid === 'RB_N' ? 0 : 2)) % gateTexs.length].push({
+          x: wx,
+          y: 1.04,
+          z: wz,
+          rotY: rotY + Math.PI / 2,
+        });
+      } else {
+        wallBuckets[wallIdx].push({ x: wx, y: 0.92, z: wz, rotY });
+      }
+    }
+  }
+
+  // 5c. Seal the outer back & shoulder perimeter of BOTH T-Junctions (TJ_N & TJ_S) where roads flare!
+  const tjSteps = 22;
+  for (const nid of ['TJ_N', 'TJ_S'] as const) {
+    const tj = ROAD_NODES[nid];
+    const tjWallRadius = tj.outerRadius + 2.1;
+    for (let k = 0; k < tjSteps; k++) {
+      const ang = (k / tjSteps) * TAU;
+      const wx = tj.x + Math.cos(ang) * tjWallRadius;
+      const wz = tj.z + Math.sin(ang) * tjWallRadius;
+      if (distToAnyEdgeCenterline(wx, wz) < ROAD_HALF_WIDTH + 1.75) continue;
+
+      const tangentX = -Math.sin(ang);
+      const tangentZ = Math.cos(ang);
+      const rotY = Math.atan2(-tangentX, -tangentZ);
+      const wallIdx = (Math.floor(k / 2) + (nid === 'TJ_N' ? 2 : 5)) % wallTexs.length;
+      wallBuckets[wallIdx].push({ x: wx, y: 0.92, z: wz, rotY });
+      if (k % 3 === 0) {
+        pushPillarWithCap(wx, wz, rotY, false);
       }
     }
   }
@@ -2992,20 +3311,35 @@ function buildVennCircleMahalluWorld(
 
   wallTexs.forEach((tex, idx) =>
     addInstancedBatch(
-      new THREE.BoxGeometry(0.32, 1.75, 5.2),
-      new THREE.MeshStandardMaterial({ map: tex, roughness: 0.82 }),
+      new THREE.BoxGeometry(0.36, 1.84, 5.35),
+      new THREE.MeshStandardMaterial({ map: tex, roughness: 0.8 }),
       wallBuckets[idx]
     )
   );
   addInstancedBatch(
-    new THREE.BoxGeometry(0.52, 2.08, 0.52),
-    new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.65 }),
+    new THREE.BoxGeometry(0.56, 2.16, 0.56),
+    new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.62 }),
     pillarList
+  );
+  addInstancedBatch(
+    new THREE.BoxGeometry(0.72, 0.14, 0.72),
+    new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.5 }),
+    pillarCapList
+  );
+  addInstancedBatch(
+    new THREE.SphereGeometry(0.16, 10, 8),
+    new THREE.MeshStandardMaterial({
+      color: 0xfef08a,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 0.55,
+      roughness: 0.25,
+    }),
+    pillarLampList
   );
   gateTexs.forEach((tex, idx) =>
     addInstancedBatch(
-      new THREE.PlaneGeometry(3.4, 1.85),
-      new THREE.MeshStandardMaterial({ map: tex, transparent: true, alphaTest: 0.25, side: THREE.DoubleSide }),
+      new THREE.PlaneGeometry(4.5, 2.04),
+      new THREE.MeshStandardMaterial({ map: tex, transparent: true, alphaTest: 0.2, side: THREE.DoubleSide }),
       gateBuckets[idx]
     )
   );
@@ -3261,6 +3595,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
   placed,
   stagePhase,
   cameraMode,
+  cameraZoom = 1,
   gearMode,
   engineOn,
   headlightsOn,
@@ -3289,6 +3624,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     placed,
     stagePhase,
     cameraMode,
+    cameraZoom,
     gearMode,
     engineOn,
     headlightsOn,
@@ -3304,6 +3640,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     placed,
     stagePhase,
     cameraMode,
+    cameraZoom,
     gearMode,
     engineOn,
     headlightsOn,
@@ -3472,6 +3809,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     let elapsed = 0;
     let firstFrame = true;
     let prevCamMode = propsRef.current.cameraMode;
+    let smoothZoom = propsRef.current.cameraZoom ?? 1;
     let smoothHeading = jeepPoseRef.current.headingRad;
     let smoothFrontSteerRad = 0;
     let smoothWheelTurnRad = 0;
@@ -3486,6 +3824,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         placed: curPlaced,
         stagePhase: curPhase,
         cameraMode: curCamMode,
+        cameraZoom: curZoom = 1,
         gearMode: curGear,
         engineOn: curEngineOn,
         headlightsOn: curLightsOn,
@@ -3668,62 +4007,134 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         }
       }
 
-      // ---- E. BULLETPROOF FLIP-FREE 3-ANGLE CAMERA (NEVER OVERWRITES camera.rotation.z!) ----
+      // ---- E. BULLETPROOF FLIP-FREE MULTI-ANGLE CAMERA + SMOOTH ZOOM IN/OUT ----
       const fwdX = -Math.sin(smoothHeading);
       const fwdZ = -Math.cos(smoothHeading);
       const rightX = Math.cos(smoothHeading);
       const rightZ = -Math.sin(smoothHeading);
 
+      smoothZoom = THREE.MathUtils.damp(
+        smoothZoom,
+        Math.max(0.55, Math.min(1.85, curZoom)),
+        10,
+        rawDt
+      );
+      // Higher zoom = closer camera (smaller distScale); lower zoom = wider/further camera
+      const distScale = 1 / smoothZoom;
+      const heightScale = Math.pow(distScale, 0.72);
+
       let targetFov = 56;
       let dampLambda = 8.5;
       let bankTilt = 0;
+      let useTopUpVec = false;
 
       if (curPhase === 'rigging') {
         // Front-3/4 Showcase Angle so player clearly sees Flag, PA Horns, Side Sticker & Amp snap onto the 3D Jeep!
         const gentleSway = Math.sin(elapsed * 0.45) * 0.45;
         _camGoalPos.set(
-          jeepX - rightX * (4.1 + gentleSway) + fwdX * 3.6,
-          jeepY + 2.25,
-          jeepZ - rightZ * (4.1 + gentleSway) + fwdZ * 3.6
+          jeepX - rightX * ((4.1 + gentleSway) * distScale) + fwdX * (3.6 * distScale),
+          jeepY + 2.35 * heightScale,
+          jeepZ - rightZ * ((4.1 + gentleSway) * distScale) + fwdZ * (3.6 * distScale)
         );
         _camGoalLook.set(jeepX, jeepY + 1.28, jeepZ);
-        targetFov = 48;
+        targetFov = THREE.MathUtils.clamp(48 * (0.9 + 0.1 * distScale), 34, 72);
         dampLambda = 5.5;
       } else if (curPhase === 'done') {
         const orbit = elapsed * 0.36;
-        _camGoalPos.set(jeepX + Math.sin(orbit) * 6.0, jeepY + 2.55, jeepZ + Math.cos(orbit) * 6.0);
+        _camGoalPos.set(
+          jeepX + Math.sin(orbit) * 6.0 * distScale,
+          jeepY + 2.75 * heightScale,
+          jeepZ + Math.cos(orbit) * 6.0 * distScale
+        );
         _camGoalLook.set(jeepX, jeepY + 1.45, jeepZ);
         targetFov = 50;
         dampLambda = 4.2;
       } else if (curCamMode === 'chase') {
-        const backDist = 6.3 + (absSpeed / 75) * 1.05;
+        // Elevated Rear Follow Camera (raised higher for clear road & PA roof visibility!)
+        const backDist = (6.8 + (absSpeed / 75) * 1.1) * distScale;
         const steerLag = -(steerDeg / 55) * 0.45;
         _camGoalPos.set(
           jeepX - fwdX * backDist + rightX * steerLag,
-          jeepY + 2.68 + roadBounce * 0.3,
+          jeepY + (3.55 + (absSpeed / 75) * 0.22) * heightScale + roadBounce * 0.25,
           jeepZ - fwdZ * backDist + rightZ * steerLag
         );
         const steerLook = (steerDeg / 55) * 1.25;
         _camGoalLook.set(
-          jeepX + fwdX * 14.5 + rightX * steerLook,
+          jeepX + fwdX * 13.5 + rightX * steerLook,
           jeepY + 1.32,
-          jeepZ + fwdZ * 14.5 + rightZ * steerLook
+          jeepZ + fwdZ * 13.5 + rightZ * steerLook
         );
-        targetFov = 54 + (absSpeed / 75) * 12;
+        targetFov = THREE.MathUtils.clamp((54 + (absSpeed / 75) * 10) * (0.9 + 0.1 * distScale), 36, 76);
         dampLambda = prevCamMode !== 'chase' ? 6.5 : 10.5;
-        bankTilt = THREE.MathUtils.degToRad(steerDeg * 0.022) * Math.min(1, absSpeed / 25);
+        bankTilt = THREE.MathUtils.degToRad(steerDeg * 0.02) * Math.min(1, absSpeed / 25);
+      } else if (curCamMode === 'front') {
+        // Front-Looking-Back Camera (view from in front of the Jeep looking backward!)
+        const frontDist = 6.2 * distScale;
+        _camGoalPos.set(
+          jeepX + fwdX * frontDist,
+          jeepY + 2.45 * heightScale + roadBounce * 0.2,
+          jeepZ + fwdZ * frontDist
+        );
+        _camGoalLook.set(
+          jeepX - fwdX * 1.8,
+          jeepY + 1.25,
+          jeepZ - fwdZ * 1.8
+        );
+        targetFov = THREE.MathUtils.clamp(52 * (0.9 + 0.1 * distScale), 34, 74);
+        dampLambda = prevCamMode !== 'front' ? 6.5 : 11.5;
+      } else if (curCamMode === 'top') {
+        // Overhead All-Sides Top-Down Camera showing front, rear, left & right clearly!
+        const topHeight = 14.8 * distScale;
+        const rearPull = 3.2 * distScale;
+        _camGoalPos.set(
+          jeepX - fwdX * rearPull,
+          jeepY + topHeight,
+          jeepZ - fwdZ * rearPull
+        );
+        _camGoalLook.set(
+          jeepX + fwdX * 1.6,
+          jeepY + 0.6,
+          jeepZ + fwdZ * 1.6
+        );
+        targetFov = THREE.MathUtils.clamp(50 * (0.92 + 0.08 * distScale), 34, 72);
+        dampLambda = prevCamMode !== 'top' ? 6.2 : 11.0;
+        useTopUpVec = true;
+      } else if (
+        curCamMode === 'corner_fl' ||
+        curCamMode === 'corner_fr' ||
+        curCamMode === 'corner_rl' ||
+        curCamMode === 'corner_rr'
+      ) {
+        // 4 Elevated Corner Cameras (Front-Left, Front-Right, Rear-Left, Rear-Right!)
+        const fwdSign = curCamMode === 'corner_fl' || curCamMode === 'corner_fr' ? 1 : -1;
+        const sideSign = curCamMode === 'corner_fr' || curCamMode === 'corner_rr' ? 1 : -1;
+        const longDist = (fwdSign > 0 ? 4.65 : 5.25) * distScale;
+        const latDist = 4.35 * distScale;
+        _camGoalPos.set(
+          jeepX + fwdX * (fwdSign * longDist) + rightX * (sideSign * latDist),
+          jeepY + 3.45 * heightScale + roadBounce * 0.22,
+          jeepZ + fwdZ * (fwdSign * longDist) + rightZ * (sideSign * latDist)
+        );
+        const lookFwd = fwdSign < 0 ? 1.5 : -0.35;
+        _camGoalLook.set(
+          jeepX + fwdX * lookFwd,
+          jeepY + 1.25,
+          jeepZ + fwdZ * lookFwd
+        );
+        targetFov = THREE.MathUtils.clamp(50 * (0.9 + 0.1 * distScale), 34, 74);
+        dampLambda = prevCamMode !== curCamMode ? 6.5 : 11.5;
       } else if (curCamMode === 'side') {
         const leadDist = signedSpeed >= 0 ? 0.6 : -0.6;
         _camGoalPos.set(
-          jeepX + rightX * 5.8 + fwdX * leadDist,
-          jeepY + 1.78 + roadBounce * 0.2,
-          jeepZ + rightZ * 5.8 + fwdZ * leadDist
+          jeepX + rightX * (5.8 * distScale) + fwdX * leadDist,
+          jeepY + 1.98 * heightScale + roadBounce * 0.2,
+          jeepZ + rightZ * (5.8 * distScale) + fwdZ * leadDist
         );
         _camGoalLook.set(jeepX + fwdX * 0.35, jeepY + 1.22, jeepZ + fwdZ * 0.35);
-        targetFov = 48 + (absSpeed / 75) * 5;
+        targetFov = THREE.MathUtils.clamp((48 + (absSpeed / 75) * 5) * (0.9 + 0.1 * distScale), 34, 74);
         dampLambda = prevCamMode !== 'side' ? 6.5 : 12.5;
       } else {
-        // Steering Cockpit Driver POV (adapts to Left or Right Driver Seat!)
+        // Steering Cockpit Driver POV (optical FOV zoom in/out!)
         _camGoalPos.set(
           jeepX + rightX * seatX + fwdX * -0.24,
           jeepY + 1.62 + roadBounce * 0.65,
@@ -3735,7 +4146,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
           jeepY + 1.38,
           jeepZ + rightZ * (seatX * 0.65 + turnLook) + fwdZ * 20
         );
-        targetFov = 62 + (absSpeed / 75) * 9;
+        targetFov = THREE.MathUtils.clamp((62 + (absSpeed / 75) * 8) * distScale, 36, 78);
         dampLambda = prevCamMode !== 'pov' ? 6.5 : 15;
         bankTilt = THREE.MathUtils.degToRad(steerDeg * 0.036) * Math.min(1, absSpeed / 25);
       }
@@ -3762,7 +4173,11 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
       }
 
       // Safe Quaternion-Space Roll via camera.up BEFORE lookAt — mathematically ZERO upside-down flips!
-      camera.up.set(rightX * bankTilt, 1, rightZ * bankTilt).normalize();
+      if (useTopUpVec) {
+        camera.up.set(fwdX * 0.25, 1, fwdZ * 0.25).normalize();
+      } else {
+        camera.up.set(rightX * bankTilt, 1, rightZ * bankTilt).normalize();
+      }
       camera.lookAt(_camCurrentLook);
 
       prevCamMode = curCamMode;

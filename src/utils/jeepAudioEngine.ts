@@ -1,0 +1,982 @@
+import { sound } from './sound';
+
+export type JeepAnnouncementStatus = 'idle' | 'loading' | 'playing' | 'error';
+
+export interface JeepAnnouncementSnapshot {
+  status: JeepAnnouncementStatus;
+  paragraphIndex: number;
+  paragraphCount: number;
+  errorMsg: string | null;
+}
+
+type AnnouncementListener = (snap: JeepAnnouncementSnapshot) => void;
+
+/**
+ * Dedicated Web Audio API Engine for the 3D Announcement Jeep:
+ *  1. Realistic Diesel Jeep Engine: starter crank, warm chugging idle, dynamic RPM acceleration,
+ *     deceleration coasting, brake pad hiss + stop thud, and engine shutoff shudder.
+ *  2. Authentic Dual-Tone Indian Jeep Horn (sustained press-and-hold or short tap).
+ *  3. Gemini Voice Public Announcement routed through a real Conical Horn PA Loudspeaker
+ *     EQ + Multi-Tap Damped Street Echo Delay network with seamless paragraph pre-fetching.
+ */
+class JeepAudioEngine {
+  private ctx: AudioContext | null = null;
+  private noiseBuffer: AudioBuffer | null = null;
+
+  // --- Continuous Diesel Engine Nodes ---
+  private engineRunning = false;
+  private engMasterGain: GainNode | null = null;
+  private engFilter: BiquadFilterNode | null = null;
+  private engOscMain: OscillatorNode | null = null;
+  private engOscSub: OscillatorNode | null = null;
+  private engOscHarm: OscillatorNode | null = null;
+  private engChugLfo: OscillatorNode | null = null;
+  private engChugGain: GainNode | null = null;
+  private engNoiseSrc: AudioBufferSourceNode | null = null;
+  private engNoiseGain: GainNode | null = null;
+  private brakeHissGain: GainNode | null = null;
+  private brakeHissFilter: BiquadFilterNode | null = null;
+  private prevSpeedAbs = 0;
+  private prevBrakePressed = false;
+  private lastBumpAt = 0;
+
+  // --- Dual-Tone Jeep Horn Nodes ---
+  private hornActive = false;
+  private hornGain: GainNode | null = null;
+  private hornOscA: OscillatorNode | null = null;
+  private hornOscB: OscillatorNode | null = null;
+  private hornFilter: BiquadFilterNode | null = null;
+  private hornStopTimer: number | null = null;
+
+  // --- Gemini PA Announcement + Echo Nodes ---
+  private paBusInput: GainNode | null = null;
+  private paBusOutput: GainNode | null = null;
+  private paEchoDelay1: DelayNode | null = null;
+  private paEchoDelay2: DelayNode | null = null;
+  private paSource: AudioBufferSourceNode | null = null;
+  private paActive = false;
+  private paSessionId = 0;
+  private paParagraphs: string[] = [];
+  private paCurrentIdx = 0;
+  private paStatus: JeepAnnouncementStatus = 'idle';
+  private paErrorMsg: string | null = null;
+  private paRetryTimer: number | null = null;
+  private bufferCache = new Map<string, AudioBuffer>();
+  private inFlightFetch = new Map<string, Promise<AudioBuffer | null>>();
+  private listeners = new Set<AnnouncementListener>();
+
+  private ensureContext(): AudioContext | null {
+    if (typeof window === 'undefined') return null;
+    if (!this.ctx) {
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtx) return null;
+      this.ctx = new AudioCtx();
+    }
+    if (this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
+    }
+    return this.ctx;
+  }
+
+  private getNoiseBuffer(ctx: AudioContext): AudioBuffer {
+    if (this.noiseBuffer && this.noiseBuffer.sampleRate === ctx.sampleRate) {
+      return this.noiseBuffer;
+    }
+    const len = ctx.sampleRate * 2;
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const ch = buf.getChannelData(0);
+    let last = 0;
+    for (let i = 0; i < len; i++) {
+      const white = Math.random() * 2 - 1;
+      // Slightly brown/pink weighted noise for realistic diesel & brake hiss
+      last = (last + 0.08 * white) / 1.08;
+      ch[i] = Math.max(-1, Math.min(1, last * 2.6 + white * 0.25));
+    }
+    this.noiseBuffer = buf;
+    return buf;
+  }
+
+  private getSfxScale(): number {
+    if (sound.isMuted()) return 0;
+    const snap = sound.getSnapshot();
+    if (!snap.sfxEnabled || snap.sfxPct <= 0) return 0;
+    return Math.pow(snap.sfxPct / 100, 1.15);
+  }
+
+  private getVoiceScale(): number {
+    if (sound.isMuted()) return 0;
+    const snap = sound.getSnapshot();
+    const pct = Math.max(snap.narratorPct, 35);
+    return Math.min(1.15, Math.pow(pct / 100, 1.1) * 1.05);
+  }
+
+  public subscribe(fn: AnnouncementListener): () => void {
+    this.listeners.add(fn);
+    fn(this.getAnnouncementSnapshot());
+    return () => {
+      this.listeners.delete(fn);
+    };
+  }
+
+  public getAnnouncementSnapshot(): JeepAnnouncementSnapshot {
+    return {
+      status: this.paStatus,
+      paragraphIndex: this.paCurrentIdx,
+      paragraphCount: this.paParagraphs.length,
+      errorMsg: this.paErrorMsg,
+    };
+  }
+
+  private emit() {
+    const snap = this.getAnnouncementSnapshot();
+    this.listeners.forEach((fn) => fn(snap));
+  }
+
+  /* ==========================================================================
+   * 1. REALISTIC DIESEL JEEP ENGINE (START / IDLE / ACCEL / BRAKE / STOP)
+   * ======================================================================== */
+
+  private buildEngineGraph(ctx: AudioContext): void {
+    if (this.engineRunning) return;
+
+    const master = ctx.createGain();
+    master.gain.setValueAtTime(0.0001, ctx.currentTime);
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(220, ctx.currentTime);
+    filter.Q.setValueAtTime(2.4, ctx.currentTime);
+
+    // Subtle diesel body resonance around 95Hz
+    const bodyPeak = ctx.createBiquadFilter();
+    bodyPeak.type = 'peaking';
+    bodyPeak.frequency.setValueAtTime(92, ctx.currentTime);
+    bodyPeak.Q.setValueAtTime(1.4, ctx.currentTime);
+    bodyPeak.gain.setValueAtTime(5.5, ctx.currentTime);
+
+    // Cylinder oscillators (classic 4-cylinder Indian diesel Jeep firing)
+    const oscMain = ctx.createOscillator();
+    oscMain.type = 'sawtooth';
+    oscMain.frequency.setValueAtTime(34, ctx.currentTime);
+
+    const oscSub = ctx.createOscillator();
+    oscSub.type = 'triangle';
+    oscSub.frequency.setValueAtTime(17, ctx.currentTime);
+
+    const oscHarm = ctx.createOscillator();
+    oscHarm.type = 'sawtooth';
+    oscHarm.frequency.setValueAtTime(68, ctx.currentTime);
+
+    const mainMix = ctx.createGain();
+    mainMix.gain.setValueAtTime(0.42, ctx.currentTime);
+    const subMix = ctx.createGain();
+    subMix.gain.setValueAtTime(0.52, ctx.currentTime);
+    const harmMix = ctx.createGain();
+    harmMix.gain.setValueAtTime(0.18, ctx.currentTime);
+
+    // Diesel rhythmic "thug-thug-thug" firing pulse LFO modulating filter & amplitude
+    const chugLfo = ctx.createOscillator();
+    chugLfo.type = 'sine';
+    chugLfo.frequency.setValueAtTime(11.5, ctx.currentTime);
+    const chugDepth = ctx.createGain();
+    chugDepth.gain.setValueAtTime(55, ctx.currentTime);
+    chugLfo.connect(chugDepth);
+    chugDepth.connect(filter.frequency);
+
+    // Mechanical exhaust & combustion noise
+    const noiseSrc = ctx.createBufferSource();
+    noiseSrc.buffer = this.getNoiseBuffer(ctx);
+    noiseSrc.loop = true;
+
+    const noiseFilter = ctx.createBiquadFilter();
+    noiseFilter.type = 'bandpass';
+    noiseFilter.frequency.setValueAtTime(165, ctx.currentTime);
+    noiseFilter.Q.setValueAtTime(1.1, ctx.currentTime);
+
+    const noiseGain = ctx.createGain();
+    noiseGain.gain.setValueAtTime(0.22, ctx.currentTime);
+
+    // Brake pad / air-hiss channel (reuses the same noise source!)
+    const brakeFilter = ctx.createBiquadFilter();
+    brakeFilter.type = 'bandpass';
+    brakeFilter.frequency.setValueAtTime(1750, ctx.currentTime);
+    brakeFilter.Q.setValueAtTime(2.6, ctx.currentTime);
+    const brakeGain = ctx.createGain();
+    brakeGain.gain.setValueAtTime(0.0001, ctx.currentTime);
+
+    oscMain.connect(mainMix);
+    oscSub.connect(subMix);
+    oscHarm.connect(harmMix);
+    mainMix.connect(filter);
+    subMix.connect(filter);
+    harmMix.connect(filter);
+
+    noiseSrc.connect(noiseFilter);
+    noiseFilter.connect(noiseGain);
+    noiseGain.connect(filter);
+
+    filter.connect(bodyPeak);
+    bodyPeak.connect(master);
+    master.connect(ctx.destination);
+
+    noiseSrc.connect(brakeFilter);
+    brakeFilter.connect(brakeGain);
+    brakeGain.connect(ctx.destination);
+
+    oscMain.start();
+    oscSub.start();
+    oscHarm.start();
+    chugLfo.start();
+    noiseSrc.start();
+
+    this.engMasterGain = master;
+    this.engFilter = filter;
+    this.engOscMain = oscMain;
+    this.engOscSub = oscSub;
+    this.engOscHarm = oscHarm;
+    this.engChugLfo = chugLfo;
+    this.engChugGain = chugDepth;
+    this.engNoiseSrc = noiseSrc;
+    this.engNoiseGain = noiseGain;
+    this.brakeHissFilter = brakeFilter;
+    this.brakeHissGain = brakeGain;
+    this.engineRunning = true;
+  }
+
+  private teardownEngineGraph(): void {
+    if (!this.engineRunning) return;
+    const stopNode = (n: AudioScheduledSourceNode | null) => {
+      if (!n) return;
+      try {
+        n.stop();
+        n.disconnect();
+      } catch {
+        // Ignore already stopped
+      }
+    };
+    stopNode(this.engOscMain);
+    stopNode(this.engOscSub);
+    stopNode(this.engOscHarm);
+    stopNode(this.engChugLfo);
+    stopNode(this.engNoiseSrc);
+    try {
+      this.engMasterGain?.disconnect();
+      this.brakeHissGain?.disconnect();
+    } catch {
+      // Ignore
+    }
+    this.engMasterGain = null;
+    this.engFilter = null;
+    this.engOscMain = null;
+    this.engOscSub = null;
+    this.engOscHarm = null;
+    this.engChugLfo = null;
+    this.engChugGain = null;
+    this.engNoiseSrc = null;
+    this.engNoiseGain = null;
+    this.brakeHissFilter = null;
+    this.brakeHissGain = null;
+    this.engineRunning = false;
+  }
+
+  /** Realistic diesel ignition crank + exhaust catch ("chug-chug-VROOM -> idle") */
+  public playEngineStart(): void {
+    const ctx = this.ensureContext();
+    const scale = this.getSfxScale();
+    if (!ctx || scale <= 0) return;
+
+    this.buildEngineGraph(ctx);
+    const now = ctx.currentTime;
+
+    // 1. Starter motor solenoid + 3 compression cranks (0.00s -> 0.56s)
+    try {
+      const crankOsc = ctx.createOscillator();
+      const crankMod = ctx.createOscillator();
+      const crankModGain = ctx.createGain();
+      const crankFilter = ctx.createBiquadFilter();
+      const crankGain = ctx.createGain();
+
+      crankOsc.type = 'sawtooth';
+      crankOsc.frequency.setValueAtTime(92, now);
+      crankOsc.frequency.linearRampToValueAtTime(118, now + 0.54);
+
+      crankMod.type = 'sine';
+      crankMod.frequency.setValueAtTime(6.2, now);
+      crankModGain.gain.setValueAtTime(34, now);
+      crankMod.connect(crankModGain);
+      crankModGain.connect(crankOsc.frequency);
+
+      crankFilter.type = 'bandpass';
+      crankFilter.frequency.setValueAtTime(360, now);
+      crankFilter.Q.setValueAtTime(1.6, now);
+
+      crankGain.gain.setValueAtTime(0.0001, now);
+      crankGain.gain.linearRampToValueAtTime(0.16 * scale, now + 0.04);
+      crankGain.gain.setValueAtTime(0.14 * scale, now + 0.48);
+      crankGain.gain.exponentialRampToValueAtTime(0.0005, now + 0.62);
+
+      crankOsc.connect(crankFilter);
+      crankFilter.connect(crankGain);
+      crankGain.connect(ctx.destination);
+
+      crankOsc.start(now);
+      crankMod.start(now);
+      crankOsc.stop(now + 0.65);
+      crankMod.stop(now + 0.65);
+
+      // 2. Ignition catch bark (0.50s -> 0.92s)
+      if (this.engMasterGain && this.engOscMain && this.engOscSub && this.engOscHarm && this.engFilter) {
+        const gBase = 0.16 * scale;
+        this.engMasterGain.gain.cancelScheduledValues(now);
+        this.engMasterGain.gain.setValueAtTime(0.0001, now);
+        this.engMasterGain.gain.setValueAtTime(0.0001, now + 0.46);
+        this.engMasterGain.gain.linearRampToValueAtTime(gBase * 1.45, now + 0.62);
+        this.engMasterGain.gain.exponentialRampToValueAtTime(gBase * 0.85, now + 1.05);
+
+        this.engOscMain.frequency.cancelScheduledValues(now);
+        this.engOscMain.frequency.setValueAtTime(24, now + 0.46);
+        this.engOscMain.frequency.exponentialRampToValueAtTime(62, now + 0.68);
+        this.engOscMain.frequency.exponentialRampToValueAtTime(35, now + 1.08);
+
+        this.engOscSub.frequency.cancelScheduledValues(now);
+        this.engOscSub.frequency.setValueAtTime(12, now + 0.46);
+        this.engOscSub.frequency.exponentialRampToValueAtTime(31, now + 0.68);
+        this.engOscSub.frequency.exponentialRampToValueAtTime(17.5, now + 1.08);
+
+        this.engOscHarm.frequency.cancelScheduledValues(now);
+        this.engOscHarm.frequency.setValueAtTime(48, now + 0.46);
+        this.engOscHarm.frequency.exponentialRampToValueAtTime(124, now + 0.68);
+        this.engOscHarm.frequency.exponentialRampToValueAtTime(70, now + 1.08);
+
+        this.engFilter.frequency.cancelScheduledValues(now);
+        this.engFilter.frequency.setValueAtTime(180, now + 0.46);
+        this.engFilter.frequency.linearRampToValueAtTime(640, now + 0.66);
+        this.engFilter.frequency.exponentialRampToValueAtTime(260, now + 1.08);
+      }
+    } catch {
+      // Ignore Web Audio scheduling errors
+    }
+  }
+
+  /** Realistic diesel ignition shutoff wind-down + cylinder shudder */
+  public playEngineStop(): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.engineRunning) return;
+    const now = ctx.currentTime;
+    try {
+      if (this.engOscMain && this.engOscSub && this.engOscHarm && this.engMasterGain && this.engFilter) {
+        this.engOscMain.frequency.cancelScheduledValues(now);
+        this.engOscMain.frequency.exponentialRampToValueAtTime(14, now + 0.36);
+        this.engOscSub.frequency.cancelScheduledValues(now);
+        this.engOscSub.frequency.exponentialRampToValueAtTime(8, now + 0.36);
+        this.engOscHarm.frequency.cancelScheduledValues(now);
+        this.engOscHarm.frequency.exponentialRampToValueAtTime(28, now + 0.36);
+        this.engFilter.frequency.cancelScheduledValues(now);
+        this.engFilter.frequency.exponentialRampToValueAtTime(90, now + 0.36);
+        this.engMasterGain.gain.cancelScheduledValues(now);
+        this.engMasterGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.4);
+      }
+      if (this.brakeHissGain) {
+        this.brakeHissGain.gain.setTargetAtTime(0.0001, now, 0.04);
+      }
+    } catch {
+      // Ignore
+    }
+    window.setTimeout(() => {
+      this.teardownEngineGraph();
+    }, 450);
+  }
+
+  /** Subtle mechanical brake-halt thud when Jeep comes to a full stop */
+  private playBrakeHaltThud(): void {
+    const ctx = this.ctx;
+    const scale = this.getSfxScale();
+    if (!ctx || scale <= 0) return;
+    const now = ctx.currentTime;
+    try {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(96, now);
+      osc.frequency.exponentialRampToValueAtTime(38, now + 0.14);
+      gain.gain.setValueAtTime(0.11 * scale, now);
+      gain.gain.exponentialRampToValueAtTime(0.0005, now + 0.16);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.17);
+    } catch {
+      // Ignore
+    }
+  }
+
+  /** Soft muffled rubber-kerb/wall bump sound */
+  public playWallBump(): void {
+    const nowMs = performance.now();
+    if (nowMs - this.lastBumpAt < 420) return;
+    this.lastBumpAt = nowMs;
+    const ctx = this.ensureContext();
+    const scale = this.getSfxScale();
+    if (!ctx || scale <= 0) return;
+    const now = ctx.currentTime;
+    try {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(118, now);
+      osc.frequency.exponentialRampToValueAtTime(42, now + 0.13);
+      gain.gain.setValueAtTime(0.16 * scale, now);
+      gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.15);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.16);
+    } catch {
+      // Ignore
+    }
+  }
+
+  /** Called every animation frame from the driving physics loop */
+  public updateEngine(params: {
+    engineOn: boolean;
+    speedKmh: number;
+    rpm: number;
+    gasPressed: boolean;
+    brakePressed: boolean;
+    handbrakeOn: boolean;
+    gearMode: string;
+  }): void {
+    const scale = this.getSfxScale();
+    if (!params.engineOn || scale <= 0) {
+      if (this.engineRunning && this.engMasterGain && this.ctx) {
+        this.engMasterGain.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.08);
+      }
+      if (this.brakeHissGain && this.ctx) {
+        this.brakeHissGain.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.05);
+      }
+      this.prevSpeedAbs = 0;
+      return;
+    }
+
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    if (!this.engineRunning) {
+      this.buildEngineGraph(ctx);
+    }
+    if (
+      !this.engMasterGain ||
+      !this.engOscMain ||
+      !this.engOscSub ||
+      !this.engOscHarm ||
+      !this.engFilter ||
+      !this.engChugLfo ||
+      !this.engNoiseGain ||
+      !this.brakeHissGain ||
+      !this.brakeHissFilter
+    ) {
+      return;
+    }
+
+    const now = ctx.currentTime;
+    const absSpd = Math.abs(params.speedKmh);
+    const rpmNorm = Math.max(0, Math.min(1, (params.rpm - 800) / 5400));
+    const speedNorm = Math.max(0, Math.min(1, absSpd / 68));
+    const throttleBoost = params.gasPressed ? 1 : 0;
+
+    // Lower engine volume gracefully while live PA announcement is broadcasting so speech stays clear
+    const paDuck = this.paActive ? 0.56 : 1.0;
+
+    // Base diesel cylinder firing frequency (34Hz idle -> 108Hz full load)
+    const baseFreq = 34 + rpmNorm * 58 + speedNorm * 18 + (params.gearMode === 'R' ? 6 : 0);
+    this.engOscMain.frequency.setTargetAtTime(baseFreq, now, 0.065);
+    this.engOscSub.frequency.setTargetAtTime(baseFreq * 0.5, now, 0.065);
+    this.engOscHarm.frequency.setTargetAtTime(baseFreq * 2.02, now, 0.065);
+
+    // Diesel chug rhythm speeds up with RPM
+    this.engChugLfo.frequency.setTargetAtTime(10.5 + rpmNorm * 24, now, 0.07);
+    if (this.engChugGain) {
+      this.engChugGain.gain.setTargetAtTime(65 - speedNorm * 25, now, 0.08);
+    }
+
+    // Filter opens on acceleration and closes smoothly when coasting/stopping
+    const cutoff = 230 + rpmNorm * 480 + throttleBoost * 320 + speedNorm * 160;
+    this.engFilter.frequency.setTargetAtTime(cutoff, now, 0.08);
+
+    // Exhaust noise rises with speed & throttle
+    this.engNoiseGain.gain.setTargetAtTime(0.18 + speedNorm * 0.28 + throttleBoost * 0.14, now, 0.09);
+
+    // Master engine loudness
+    const targetGain = (0.105 + rpmNorm * 0.065 + throttleBoost * 0.038 + speedNorm * 0.025) * scale * paDuck;
+    this.engMasterGain.gain.setTargetAtTime(targetGain, now, 0.09);
+
+    // Braking friction hiss + stopping thud
+    const activelyBraking = (params.brakePressed || params.handbrakeOn) && absSpd > 2.2;
+    if (activelyBraking) {
+      const hissGain = Math.min(0.08, (absSpd / 45) * 0.07) * scale;
+      this.brakeHissFilter.frequency.setTargetAtTime(1250 + speedNorm * 1100, now, 0.06);
+      this.brakeHissGain.gain.setTargetAtTime(hissGain, now, 0.05);
+    } else {
+      this.brakeHissGain.gain.setTargetAtTime(0.0001, now, 0.06);
+    }
+
+    // Play subtle suspension/brake halt thud right when stopping from motion
+    if (this.prevSpeedAbs >= 3.2 && absSpd < 1.4 && (params.brakePressed || params.handbrakeOn || this.prevBrakePressed)) {
+      this.playBrakeHaltThud();
+    }
+    this.prevSpeedAbs = absSpd;
+    this.prevBrakePressed = params.brakePressed || params.handbrakeOn;
+  }
+
+  /* ==========================================================================
+   * 2. AUTHENTIC DUAL-TONE INDIAN JEEP HORN (HOLD OR TAP)
+   * ======================================================================== */
+
+  public startHorn(): void {
+    const ctx = this.ensureContext();
+    const scale = this.getSfxScale();
+    if (!ctx || scale <= 0) return;
+
+    if (this.hornStopTimer !== null) {
+      window.clearTimeout(this.hornStopTimer);
+      this.hornStopTimer = null;
+    }
+    if (this.hornActive) return;
+
+    try {
+      const now = ctx.currentTime;
+      const oscA = ctx.createOscillator();
+      const oscB = ctx.createOscillator();
+      const filter = ctx.createBiquadFilter();
+      const gain = ctx.createGain();
+
+      // Classic Indian dual-tone brassy Jeep horn (392Hz G4 + 494Hz B4)
+      oscA.type = 'sawtooth';
+      oscB.type = 'sawtooth';
+      oscA.frequency.setValueAtTime(392, now);
+      oscB.frequency.setValueAtTime(493.88, now);
+
+      // Slight nasal brass formant
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(1120, now);
+      filter.Q.setValueAtTime(1.15, now);
+
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(0.22 * scale, now + 0.022);
+
+      oscA.connect(filter);
+      oscB.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+
+      oscA.start(now);
+      oscB.start(now);
+
+      this.hornOscA = oscA;
+      this.hornOscB = oscB;
+      this.hornFilter = filter;
+      this.hornGain = gain;
+      this.hornActive = true;
+    } catch {
+      // Ignore
+    }
+  }
+
+  public stopHorn(): void {
+    if (!this.hornActive || !this.ctx) return;
+    this.hornActive = false;
+    const now = this.ctx.currentTime;
+    const oscA = this.hornOscA;
+    const oscB = this.hornOscB;
+    const gain = this.hornGain;
+    const filter = this.hornFilter;
+    this.hornOscA = null;
+    this.hornOscB = null;
+    this.hornGain = null;
+    this.hornFilter = null;
+
+    try {
+      if (gain) {
+        gain.gain.cancelScheduledValues(now);
+        gain.gain.setValueAtTime(Math.max(0.0001, gain.gain.value), now);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.055);
+      }
+      oscA?.stop(now + 0.065);
+      oscB?.stop(now + 0.065);
+      window.setTimeout(() => {
+        try {
+          oscA?.disconnect();
+          oscB?.disconnect();
+          filter?.disconnect();
+          gain?.disconnect();
+        } catch {
+          // Ignore
+        }
+      }, 90);
+    } catch {
+      // Ignore
+    }
+  }
+
+  public tapHorn(durationMs = 240): void {
+    this.startHorn();
+    this.hornStopTimer = window.setTimeout(() => {
+      this.hornStopTimer = null;
+      this.stopHorn();
+    }, durationMs);
+  }
+
+  /* ==========================================================================
+   * 3. GEMINI MALAYALAM PA LOUDSPEAKER ANNOUNCEMENT WITH STREET ECHO!
+   * ======================================================================== */
+
+  private makeSoftClipCurve(amount = 14): Float32Array<ArrayBuffer> {
+    const samples = 1024;
+    const buffer = new ArrayBuffer(samples * 4);
+    const curve = new Float32Array(buffer);
+    for (let i = 0; i < samples; i++) {
+      const x = (i * 2) / samples - 1;
+      curve[i] = ((Math.PI + amount) * x) / (Math.PI + amount * Math.abs(x));
+    }
+    return curve;
+  }
+
+  /**
+   * Builds the authentic Kerala Jeep Conical Horn Loudspeaker + Multi-Tap Street Echo DSP chain:
+   *  Dry PA Voice + 215ms Slapback Echo (with damped feedback) + 440ms Street Reflection Echo
+   */
+  private ensurePaEchoBus(ctx: AudioContext): GainNode {
+    if (this.paBusInput && this.paBusOutput) {
+      this.paBusOutput.gain.setTargetAtTime(this.getVoiceScale(), ctx.currentTime, 0.04);
+      return this.paBusInput;
+    }
+
+    const input = ctx.createGain();
+    input.gain.setValueAtTime(1.0, ctx.currentTime);
+
+    // 1. Conical PA Horn Speaker EQ (removes muddy sub-bass, boosts crisp outdoor speech projection)
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.setValueAtTime(240, ctx.currentTime);
+    hp.Q.setValueAtTime(0.7, ctx.currentTime);
+
+    const presence = ctx.createBiquadFilter();
+    presence.type = 'peaking';
+    presence.frequency.setValueAtTime(2050, ctx.currentTime);
+    presence.Q.setValueAtTime(1.15, ctx.currentTime);
+    presence.gain.setValueAtTime(6.2, ctx.currentTime);
+
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(5400, ctx.currentTime);
+
+    // Gentle PA amplifier warmth
+    const shaper = ctx.createWaveShaper();
+    shaper.curve = this.makeSoftClipCurve(9);
+    shaper.oversample = '2x';
+
+    // Master PA compressor so voice & echoes stay crisp and never clip
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.setValueAtTime(-16, ctx.currentTime);
+    comp.knee.setValueAtTime(18, ctx.currentTime);
+    comp.ratio.setValueAtTime(4, ctx.currentTime);
+    comp.attack.setValueAtTime(0.008, ctx.currentTime);
+    comp.release.setValueAtTime(0.18, ctx.currentTime);
+
+    const output = ctx.createGain();
+    output.gain.setValueAtTime(this.getVoiceScale(), ctx.currentTime);
+
+    // Dry horn path (crisp intelligibility)
+    const dryGain = ctx.createGain();
+    dryGain.gain.setValueAtTime(0.95, ctx.currentTime);
+
+    // Echo Tap 1: Classic Kerala PA Loudspeaker Echo (225ms delay + damped feedback loop)
+    const delay1 = ctx.createDelay(1.0);
+    delay1.delayTime.setValueAtTime(0.225, ctx.currentTime);
+
+    const echoFilter1 = ctx.createBiquadFilter();
+    echoFilter1.type = 'lowpass';
+    echoFilter1.frequency.setValueAtTime(2350, ctx.currentTime);
+
+    const echoFeedback = ctx.createGain();
+    echoFeedback.gain.setValueAtTime(0.36, ctx.currentTime);
+
+    const echoWet1 = ctx.createGain();
+    echoWet1.gain.setValueAtTime(0.42, ctx.currentTime);
+
+    // Echo Tap 2: Distant Street Reflection (455ms)
+    const delay2 = ctx.createDelay(1.0);
+    delay2.delayTime.setValueAtTime(0.455, ctx.currentTime);
+
+    const echoFilter2 = ctx.createBiquadFilter();
+    echoFilter2.type = 'lowpass';
+    echoFilter2.frequency.setValueAtTime(1650, ctx.currentTime);
+
+    const echoWet2 = ctx.createGain();
+    echoWet2.gain.setValueAtTime(0.22, ctx.currentTime);
+
+    // Wire Horn EQ chain
+    input.connect(hp);
+    hp.connect(presence);
+    presence.connect(lp);
+    lp.connect(shaper);
+
+    // Dry branch
+    shaper.connect(dryGain);
+    dryGain.connect(comp);
+
+    // Echo 1 branch with damped feedback
+    shaper.connect(delay1);
+    delay1.connect(echoFilter1);
+    echoFilter1.connect(echoWet1);
+    echoWet1.connect(comp);
+    echoFilter1.connect(echoFeedback);
+    echoFeedback.connect(delay1);
+
+    // Echo 2 branch
+    shaper.connect(delay2);
+    delay2.connect(echoFilter2);
+    echoFilter2.connect(echoWet2);
+    echoWet2.connect(comp);
+
+    comp.connect(output);
+    output.connect(ctx.destination);
+
+    this.paBusInput = input;
+    this.paBusOutput = output;
+    this.paEchoDelay1 = delay1;
+    this.paEchoDelay2 = delay2;
+    return input;
+  }
+
+  /** Crisp PA amplifier mic switch click + tiny megaphone chime through the echo bus */
+  public playPaMicSwitch(turningOn: boolean): void {
+    const ctx = this.ensureContext();
+    const scale = this.getSfxScale();
+    if (!ctx || scale <= 0) return;
+    try {
+      const bus = this.ensurePaEchoBus(ctx);
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      if (turningOn) {
+        osc.frequency.setValueAtTime(740, now);
+        osc.frequency.setValueAtTime(1046.5, now + 0.06);
+        gain.gain.setValueAtTime(0.09 * scale, now);
+        gain.gain.exponentialRampToValueAtTime(0.0005, now + 0.16);
+        osc.connect(gain);
+        gain.connect(bus);
+        osc.start(now);
+        osc.stop(now + 0.18);
+      } else {
+        osc.frequency.setValueAtTime(520, now);
+        osc.frequency.exponentialRampToValueAtTime(240, now + 0.07);
+        gain.gain.setValueAtTime(0.07 * scale, now);
+        gain.gain.exponentialRampToValueAtTime(0.0005, now + 0.09);
+        osc.connect(gain);
+        gain.connect(bus);
+        osc.start(now);
+        osc.stop(now + 0.1);
+      }
+    } catch {
+      // Ignore
+    }
+  }
+
+  private async fetchGeminiAnnouncementBuffer(text: string): Promise<AudioBuffer | null> {
+    const key = text.trim();
+    if (!key) return null;
+
+    const cached = this.bufferCache.get(key);
+    if (cached) return cached;
+
+    const pending = this.inFlightFetch.get(key);
+    if (pending) return pending;
+
+    const task = (async (): Promise<AudioBuffer | null> => {
+      try {
+        const res = await fetch('/api/tts', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text: key, mode: 'announcement' }),
+        });
+        if (!res.ok) {
+          return null;
+        }
+        const data = (await res.json()) as { audioBase64?: string };
+        if (!data?.audioBase64) return null;
+
+        const ctx = this.ensureContext();
+        if (!ctx) return null;
+
+        const binary = window.atob(data.audioBase64);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) {
+          bytes[i] = binary.charCodeAt(i);
+        }
+        const decoded = await ctx.decodeAudioData(bytes.buffer.slice(0));
+        this.bufferCache.set(key, decoded);
+        return decoded;
+      } catch {
+        return null;
+      } finally {
+        this.inFlightFetch.delete(key);
+      }
+    })();
+
+    this.inFlightFetch.set(key, task);
+    return task;
+  }
+
+  /** Pre-warm the first announcement paragraph in the background */
+  public prefetchParagraph(text: string): void {
+    if (!text.trim() || this.bufferCache.has(text.trim())) return;
+    void this.fetchGeminiAnnouncementBuffer(text);
+  }
+
+  /** Start (or resume) Gemini TTS PA Loudspeaker announcement with real street echo */
+  public startAnnouncement(paragraphs: string[], resetIndex = false): void {
+    if (!paragraphs.length) return;
+    const sameScript =
+      this.paParagraphs.length === paragraphs.length &&
+      this.paParagraphs[0] === paragraphs[0];
+
+    this.paParagraphs = paragraphs;
+    if (resetIndex || !sameScript || this.paCurrentIdx >= paragraphs.length) {
+      this.paCurrentIdx = 0;
+    }
+
+    this.stopCurrentPaSource();
+    if (this.paRetryTimer !== null) {
+      window.clearTimeout(this.paRetryTimer);
+      this.paRetryTimer = null;
+    }
+
+    this.paActive = true;
+    this.paErrorMsg = null;
+    const session = ++this.paSessionId;
+
+    this.playPaMicSwitch(true);
+    void this.playParagraphAt(this.paCurrentIdx, session);
+  }
+
+  private async playParagraphAt(idx: number, session: number): Promise<void> {
+    if (!this.paActive || session !== this.paSessionId) return;
+    if (sound.isMuted()) {
+      this.paStatus = 'idle';
+      this.emit();
+      return;
+    }
+
+    const safeIdx = idx % this.paParagraphs.length;
+    this.paCurrentIdx = safeIdx;
+    const text = this.paParagraphs[safeIdx];
+
+    this.paStatus = 'loading';
+    this.paErrorMsg = null;
+    this.emit();
+
+    const buffer = await this.fetchGeminiAnnouncementBuffer(text);
+    if (!this.paActive || session !== this.paSessionId) return;
+
+    if (!buffer) {
+      this.paStatus = 'error';
+      this.paErrorMsg = 'ജെമിനി ശബ്ദം ലഭ്യമാകുന്നില്ല — വീണ്ടും ശ്രമിക്കുന്നു...';
+      this.emit();
+      // Gentle retry after 4.5s if user still has mic ON
+      this.paRetryTimer = window.setTimeout(() => {
+        this.paRetryTimer = null;
+        if (this.paActive && session === this.paSessionId) {
+          void this.playParagraphAt(safeIdx, session);
+        }
+      }, 4500);
+      return;
+    }
+
+    const ctx = this.ensureContext();
+    if (!ctx || !this.paActive || session !== this.paSessionId) return;
+
+    // Pre-fetch the NEXT paragraph immediately while this one plays for 0-gap playback!
+    if (this.paParagraphs.length > 1) {
+      const nextIdx = (safeIdx + 1) % this.paParagraphs.length;
+      void this.fetchGeminiAnnouncementBuffer(this.paParagraphs[nextIdx]);
+    }
+
+    try {
+      const busInput = this.ensurePaEchoBus(ctx);
+      const src = ctx.createBufferSource();
+      src.buffer = buffer;
+      src.connect(busInput);
+
+      this.paSource = src;
+      this.paStatus = 'playing';
+      this.paErrorMsg = null;
+      this.emit();
+
+      src.onended = () => {
+        if (this.paSource === src) {
+          this.paSource = null;
+        }
+        if (!this.paActive || session !== this.paSessionId) return;
+        // Brief natural 0.9s breath/echo tail between paragraphs before continuing!
+        const nextIdx = (safeIdx + 1) % this.paParagraphs.length;
+        this.paCurrentIdx = nextIdx;
+        this.paRetryTimer = window.setTimeout(() => {
+          this.paRetryTimer = null;
+          if (this.paActive && session === this.paSessionId) {
+            void this.playParagraphAt(nextIdx, session);
+          }
+        }, 900);
+      };
+
+      src.start(0);
+    } catch {
+      this.paStatus = 'error';
+      this.paErrorMsg = 'ശബ്ദം പ്ലേ ചെയ്യാൻ കഴിഞ്ഞില്ല';
+      this.emit();
+    }
+  }
+
+  private stopCurrentPaSource(): void {
+    if (this.paSource) {
+      try {
+        this.paSource.onended = null;
+        this.paSource.stop();
+        this.paSource.disconnect();
+      } catch {
+        // Ignore
+      }
+      this.paSource = null;
+    }
+  }
+
+  /** Pause/stop PA announcement cleanly (echo tail fades naturally!) */
+  public stopAnnouncement(playSwitchClick = true): void {
+    const wasActive = this.paActive;
+    this.paActive = false;
+    this.paSessionId++;
+    if (this.paRetryTimer !== null) {
+      window.clearTimeout(this.paRetryTimer);
+      this.paRetryTimer = null;
+    }
+    this.stopCurrentPaSource();
+    if (wasActive && playSwitchClick) {
+      this.playPaMicSwitch(false);
+    }
+    this.paStatus = 'idle';
+    this.paErrorMsg = null;
+    this.emit();
+  }
+
+  /** Immediate cleanup when unmounting, pausing, or resetting the game */
+  public stopAll(): void {
+    this.stopAnnouncement(false);
+    this.stopHorn();
+    this.teardownEngineGraph();
+    this.prevSpeedAbs = 0;
+  }
+}
+
+export const jeepAudio = new JeepAudioEngine();

@@ -47,12 +47,26 @@ const MAX_CACHE_ENTRIES = 300;
 // Cooldown circuit-breakers if Gemini TTS models hit temporary RPM/RPD limits
 const modelCooldownUntil: Record<string, number> = {};
 
-function makeCacheKey(text: string): string {
-  return crypto.createHash('sha256').update(`v5_gemini_charon_male:${text}`).digest('hex').slice(0, 24);
+type TtsVoiceMode = 'narrator' | 'announcement';
+
+function makeCacheKey(text: string, mode: TtsVoiceMode = 'narrator'): string {
+  const prefix = mode === 'announcement' ? 'v6_gemini_charon_announcement' : 'v5_gemini_charon_male';
+  return crypto.createHash('sha256').update(`${prefix}:${text}`).digest('hex').slice(0, 24);
 }
 
-function normalizeMalayalamSpeechText(raw: string): string {
-  return raw
+function normalizeMalayalamSpeechText(raw: string, mode: TtsVoiceMode = 'narrator'): string {
+  let processed = raw;
+  if (mode === 'announcement') {
+    // Convert reverent Arabic honorifics into fluent Kerala Malayalam pronunciation before cleanup
+    processed = processed
+      .replace(/ﷺ/g, ' സ്വല്ലല്ലാഹു അലൈഹി വസല്ലം ')
+      .replace(/رضي\s+الله\s+عنهم/g, ' റളിയള്ളാഹു അൻഹും ')
+      .replace(/رضي\s+الله\s+عنه/g, ' റളിയള്ളാഹു അൻഹു ')
+      .replace(/نَوَّرَ\s+اللَّهُ\s+مَرْقَدَهُ/g, ' നവ്വറള്ളാഹു മർഖദഹു ')
+      .replace(/رحمه\s+الله/g, ' റഹിമഹുള്ളാഹ് ');
+  }
+  const maxLen = mode === 'announcement' ? 950 : 650;
+  return processed
     .replace(/[\u{1F300}-\u{1FAFF}]/gu, '')
     .replace(/[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]+/g, '')
     .replace(/[()·→✓✦⚠️✅🔄📖⛵🔥🎙️🔊🔇🏆✨🎪🎒📱🗺️🌱🌿⚛️📐♾️🕌📜]+/g, ' ')
@@ -61,7 +75,7 @@ function normalizeMalayalamSpeechText(raw: string): string {
     .replace(/[—:;]+/g, ', ')
     .replace(/\s+/g, ' ')
     .trim()
-    .slice(0, 650);
+    .slice(0, maxLen);
 }
 
 function readDiskCache(key: string): CachedAudio | null {
@@ -95,13 +109,19 @@ type GeminiTtsModel = 'gemini-3.8-flash-lite-tts' | 'gemini-3.8-flash-tts';
 const MALAYALAM_MALE_STYLE =
   'Speak in a warm, deep, natural, fluent native Malayalam male conversational voice — relaxed, expressive, friendly storytelling style just like Gemini Live natural Malayalam voice, with clear native Kerala pronunciation.';
 
+const MALAYALAM_ANNOUNCEMENT_STYLE =
+  'Speak in a powerful, resonant, inspiring, dignified native Kerala Malayalam male public announcement orator voice — energetic, proud, clear articulation with dramatic cadence like an authentic Kerala organisation announcement vehicle loudspeaker broadcast.';
+
 async function callGeminiTtsModel(
   modelName: GeminiTtsModel,
-  cleanText: string
+  cleanText: string,
+  mode: TtsVoiceMode = 'narrator'
 ): Promise<CachedAudio | null> {
   if (!ai) return null;
   const now = Date.now();
   if (now < (modelCooldownUntil[modelName] || 0)) return null;
+
+  const stylePrompt = mode === 'announcement' ? MALAYALAM_ANNOUNCEMENT_STYLE : MALAYALAM_MALE_STYLE;
 
   try {
     let response;
@@ -115,7 +135,7 @@ async function callGeminiTtsModel(
               {
                 text: cleanText,
                 speechMetadata: {
-                  style: MALAYALAM_MALE_STYLE,
+                  style: stylePrompt,
                 },
               },
             ],
@@ -146,7 +166,10 @@ async function callGeminiTtsModel(
               role: 'user',
               parts: [
                 {
-                  text: `Speak the following Malayalam text naturally in a warm, fluent native Malayalam male conversational tone (do not read this instruction aloud):\n${cleanText}`,
+                  text:
+                    mode === 'announcement'
+                      ? `Deliver the following Kerala Malayalam public vehicle announcement in a powerful, inspiring, resonant male orator voice (do not read this instruction aloud):\n${cleanText}`
+                      : `Speak the following Malayalam text naturally in a warm, fluent native Malayalam male conversational tone (do not read this instruction aloud):\n${cleanText}`,
                 },
               ],
             },
@@ -227,17 +250,23 @@ async function callGeminiTtsModel(
   }
 }
 
-async function generateWithGeminiCharonMale(cleanText: string): Promise<CachedAudio | null> {
+async function generateWithGeminiCharonMale(
+  cleanText: string,
+  mode: TtsVoiceMode = 'narrator'
+): Promise<CachedAudio | null> {
   const models: GeminiTtsModel[] = ['gemini-3.8-flash-lite-tts', 'gemini-3.8-flash-tts'];
   for (const model of models) {
-    const res = await callGeminiTtsModel(model, cleanText);
+    const res = await callGeminiTtsModel(model, cleanText, mode);
     if (res) return res;
   }
   return null;
 }
 
-async function resolveGeminiMalayalamMaleTts(cleanText: string): Promise<CachedAudio | null> {
-  const key = makeCacheKey(cleanText);
+async function resolveGeminiMalayalamMaleTts(
+  cleanText: string,
+  mode: TtsVoiceMode = 'narrator'
+): Promise<CachedAudio | null> {
+  const key = makeCacheKey(cleanText, mode);
 
   const memHit = ttsCache.get(key);
   if (memHit) return memHit;
@@ -253,7 +282,7 @@ async function resolveGeminiMalayalamMaleTts(cleanText: string): Promise<CachedA
 
   const task = (async () => {
     try {
-      const result = await generateWithGeminiCharonMale(cleanText);
+      const result = await generateWithGeminiCharonMale(cleanText, mode);
 
       if (result) {
         if (ttsCache.size >= MAX_CACHE_ENTRIES) {
@@ -303,14 +332,15 @@ async function startServer() {
     }
 
     const rawText = typeof req.body?.text === 'string' ? req.body.text : '';
-    const cleanText = normalizeMalayalamSpeechText(rawText);
+    const mode: TtsVoiceMode = req.body?.mode === 'announcement' ? 'announcement' : 'narrator';
+    const cleanText = normalizeMalayalamSpeechText(rawText, mode);
     if (!cleanText) {
       res.status(400).json({ error: 'Malayalam text is required' });
       return;
     }
 
     try {
-      const audio = await resolveGeminiMalayalamMaleTts(cleanText);
+      const audio = await resolveGeminiMalayalamMaleTts(cleanText, mode);
       if (!audio) {
         res.status(502).json({
           error: 'Gemini Malayalam male TTS is unavailable at the moment',
