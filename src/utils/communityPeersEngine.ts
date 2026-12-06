@@ -233,13 +233,15 @@ export interface OutgoingAsyncSocialItem {
 
 export interface IncomingDiscoveryInvite {
   id: string;
-  kind: 'friend_request' | 'duel_invite' | 'gift_received';
+  kind: 'friend_request' | 'duel_invite' | 'gift_received' | 'clan_invite';
   peer: CommunityPeerProfile;
   createdAt: number;
   status: 'pending' | 'accepted' | 'dismissed';
   messageMl: string;
   giftCurrency?: 'silver' | 'gold';
   giftAmount?: number;
+  clanId?: string;
+  clanNameMl?: string;
 }
 
 export interface AsyncSocialQueueState {
@@ -1293,28 +1295,62 @@ export function enqueueOutgoingSocialRequest(
 }
 
 /**
- * Human-like asynchronous delay schedule:
- * - ~25%: 2–8 minutes
- * - ~45%: 30 min – 3 hours
- * - ~25%: 12–24 hours
- * - ~5%: decline / expire (4–14 hours)
+ * Lively human-like asynchronous delay schedule (never instant, never sluggish):
+ * - ~45%: 35 seconds – 3 minutes
+ * - ~35%: 3 – 10 minutes
+ * - ~15%: 10 – 25 minutes
+ * - ~5%: decline / busy (2 – 12 minutes)
  */
 function sampleHumanResponseSchedule(): { delayMs: number; outcome: 'accept' | 'decline' | 'expire' } {
   const r = Math.random();
-  if (r < 0.25) {
-    const mins = 2 + Math.random() * 6;
-    return { delayMs: Math.round(mins * 60_000), outcome: 'accept' };
+  if (r < 0.45) {
+    const secs = 35 + Math.random() * 145; // 35s .. 3m
+    return { delayMs: Math.round(secs * 1000), outcome: 'accept' };
   }
-  if (r < 0.7) {
-    const mins = 30 + Math.random() * 150;
+  if (r < 0.8) {
+    const mins = 3 + Math.random() * 7; // 3m .. 10m
     return { delayMs: Math.round(mins * 60_000), outcome: 'accept' };
   }
   if (r < 0.95) {
-    const hrs = 12 + Math.random() * 12;
-    return { delayMs: Math.round(hrs * 3_600_000), outcome: 'accept' };
+    const mins = 10 + Math.random() * 15; // 10m .. 25m
+    return { delayMs: Math.round(mins * 60_000), outcome: 'accept' };
   }
-  const hrs = 4 + Math.random() * 10;
-  return { delayMs: Math.round(hrs * 3_600_000), outcome: Math.random() < 0.5 ? 'decline' : 'expire' };
+  const mins = 2 + Math.random() * 10;
+  return { delayMs: Math.round(mins * 60_000), outcome: Math.random() < 0.6 ? 'decline' : 'expire' };
+}
+
+/**
+ * Enqueues an incoming community invite (gift, friend request, duel invite, or bot clan invite)
+ * into the persistent async social queue so it appears in the Bell Drawer and Friends Inbox.
+ */
+export function createIncomingSocialInvite(input: {
+  kind: IncomingDiscoveryInvite['kind'];
+  peer: CommunityPeerProfile;
+  messageMl: string;
+  giftCurrency?: 'silver' | 'gold';
+  giftAmount?: number;
+  clanId?: string;
+  clanNameMl?: string;
+}): IncomingDiscoveryInvite {
+  const q = loadAsyncSocialQueue();
+  const now = Date.now();
+  const invite: IncomingDiscoveryInvite = {
+    id: `inc_${now}_${Math.random().toString(36).slice(2, 6)}`,
+    kind: input.kind,
+    peer: input.peer,
+    createdAt: now,
+    status: 'pending',
+    messageMl: input.messageMl,
+    ...(input.giftCurrency ? { giftCurrency: input.giftCurrency } : {}),
+    ...(typeof input.giftAmount === 'number' ? { giftAmount: input.giftAmount } : {}),
+    ...(input.clanId ? { clanId: input.clanId } : {}),
+    ...(input.clanNameMl ? { clanNameMl: input.clanNameMl } : {}),
+  };
+  q.incoming = [invite, ...q.incoming].slice(0, 28);
+  q.unreadNotifications += 1;
+  q.lastIncomingGeneratedAt = now;
+  saveAsyncSocialQueue(q);
+  return invite;
 }
 
 export function enqueueOutgoingSocialAction(

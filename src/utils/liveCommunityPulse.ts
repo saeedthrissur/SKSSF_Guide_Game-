@@ -1,0 +1,415 @@
+/**
+ * Lively Organic Community Pulse Engine
+ *
+ * Strictly enforces natural, active community pacing:
+ * 1. First 10 seconds after opening the app: ZERO incoming bot messages or notifications.
+ * 2. User-published posts: ZERO likes/comments for the first 10 seconds; after >= 10s,
+ *    fires authentic post_like and post_comment live notifications.
+ * 3. User-sent chat messages: bot replies arrive strictly between 30 seconds and 30 minutes
+ *    (handled by ilmAndIbadahStore + polled here to fire chat_message notifications).
+ * 4. First 2 minutes (0:14 – 2:00): randomly delivers incoming bot message, incoming gift,
+ *    friend request (if allowed), and a bot clan/study-circle invitation.
+ * 5. Ongoing 2–10+ minutes: steady randomized stream of bot chat messages, study circle
+ *    conversations, gifts, friend requests, clan invites, and duel challenges so the
+ *    community always feels alive and welcoming.
+ */
+
+import {
+  buildDeterministicPeerFromSummary,
+  createIncomingSocialInvite,
+  getCommunityPeerPool,
+  loadAsyncSocialQueue,
+  type CommunityPeerProfile,
+} from './communityPeersEngine';
+import {
+  loadUserWallPosts,
+  pollCuratedQuickMessageRepliesWithDelta,
+  receiveIncomingBotQuickMessage,
+  WALL_PRESET_DUA_REPLIES,
+  WALL_UPDATED_EVENT,
+} from './ilmAndIbadahStore';
+import { pushLiveNotification } from './liveNotificationBus';
+import {
+  appendBotStudyCircleMessage,
+  getUserActiveStudyCircle,
+  loadStudyCirclesState,
+} from './studyCirclesStore';
+
+export interface LiveCommunityPulseConfig {
+  getPlayerUserId: () => string;
+  getAllowFriendRequests: () => boolean;
+  getExistingFriendIds: () => string[];
+  onSocialQueueUpdated: () => void;
+}
+
+const STARTUP_QUIET_MS = 10_000;
+const NOTIFIED_POST_LIKES_KEY = 'skssf_notified_post_likes_v1';
+const NOTIFIED_POST_COMMENTS_KEY = 'skssf_notified_post_comments_v1';
+
+function loadStringSet(key: string): Set<string> {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw);
+    return new Set(Array.isArray(parsed) ? parsed.slice(-50) : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function saveStringSet(key: string, set: Set<string>): void {
+  try {
+    localStorage.setItem(key, JSON.stringify(Array.from(set).slice(-50)));
+  } catch {
+    // Ignore storage quota issues
+  }
+}
+
+function randRange(minMs: number, maxMs: number): number {
+  return Math.round(minMs + Math.random() * Math.max(0, maxMs - minMs));
+}
+
+function pickRandomPeer(excludeIds: Set<string>, seedOffset: number): CommunityPeerProfile {
+  const pool = getCommunityPeerPool(64, (seedOffset % 37) + 1);
+  const candidates = pool.filter(
+    (p) => !excludeIds.has(p.userId) && p.displayName !== 'പഠിതാവ്' && p.displayName !== 'Learner'
+  );
+  const list = candidates.length > 0 ? candidates : pool;
+  return list[Math.floor(Math.random() * list.length)];
+}
+
+export function startLiveCommunityPulse(config: LiveCommunityPulseConfig): () => void {
+  if (typeof window === 'undefined') return () => {};
+
+  const sessionStartMs = Date.now();
+  const notifiedLikes = loadStringSet(NOTIFIED_POST_LIKES_KEY);
+  const notifiedComments = loadStringSet(NOTIFIED_POST_COMMENTS_KEY);
+  const usedPeersThisSession = new Set<string>();
+  let eventCounter = 0;
+
+  // Randomized 4-event schedule inside the first 2 minutes (strictly >= 14s after app open)
+  const earlySchedule: Array<{
+    atMs: number;
+    kind: 'bot_chat' | 'gift' | 'friend_request' | 'clan_invite';
+    fired: boolean;
+  }> = [
+    { atMs: sessionStartMs + randRange(15_000, 27_000), kind: 'bot_chat', fired: false },
+    { atMs: sessionStartMs + randRange(36_000, 56_000), kind: 'gift', fired: false },
+    { atMs: sessionStartMs + randRange(64_000, 86_000), kind: 'friend_request', fired: false },
+    { atMs: sessionStartMs + randRange(92_000, 116_000), kind: 'clan_invite', fired: false },
+  ];
+
+  // Ongoing lively cadence after 2 minutes (every ~42s – 78s) so a 10-minute session feels vibrant
+  let nextOngoingEventAtMs = sessionStartMs + randRange(132_000, 160_000);
+
+  const fireBotChatMessage = () => {
+    eventCounter += 1;
+    const peer = pickRandomPeer(usedPeersThisSession, eventCounter + 11);
+    usedPeersThisSession.add(peer.userId);
+
+    const msg = receiveIncomingBotQuickMessage(peer);
+    pushLiveNotification({
+      id: `botmsg_${msg.id}`,
+      category: 'chat_message',
+      titleMl: `${peer.displayName} പുതിയ മെസ്സേജ് അയച്ചു`,
+      bodyMl: msg.replyText || msg.replyArabic || 'അസ്സലാമു അലൈക്കും!',
+      peer,
+      route: { type: 'chat', peer },
+    });
+    config.onSocialQueueUpdated();
+  };
+
+  const fireIncomingGift = () => {
+    eventCounter += 1;
+    const peer = pickRandomPeer(usedPeersThisSession, eventCounter + 23);
+    usedPeersThisSession.add(peer.userId);
+    const isGold = Math.random() < 0.3;
+    const giftCurrency: 'silver' | 'gold' = isGold ? 'gold' : 'silver';
+    const giftAmount = isGold ? 5 : 20;
+    const unitLabel = isGold ? 'സ്വർണ്ണം' : 'വെള്ളി';
+    const msgMl = `${peer.displayName} നിങ്ങൾക്ക് +${giftAmount} ${unitLabel} സമ്മാനമായി അയച്ചിട്ടുണ്ട്!`;
+
+    const inv = createIncomingSocialInvite({
+      kind: 'gift_received',
+      peer,
+      messageMl: msgMl,
+      giftCurrency,
+      giftAmount,
+    });
+    pushLiveNotification({
+      id: `inc_${inv.id}`,
+      category: 'gift',
+      titleMl: `${peer.displayName} സമ്മാനം അയച്ചു! 🎁`,
+      bodyMl: `+${giftAmount} ${unitLabel} — സ്വീകരിക്കാൻ തൊടുക`,
+      peer,
+      inviteId: inv.id,
+      route: { type: 'bell_drawer' },
+    });
+    config.onSocialQueueUpdated();
+  };
+
+  const fireIncomingFriendRequest = () => {
+    if (!config.getAllowFriendRequests()) {
+      fireBotChatMessage();
+      return;
+    }
+    eventCounter += 1;
+    const q = loadAsyncSocialQueue();
+    const exclude = new Set<string>([
+      ...config.getExistingFriendIds(),
+      ...Array.from(usedPeersThisSession),
+      ...q.incoming.map((i) => i.peer.userId),
+    ]);
+    const peer = pickRandomPeer(exclude, eventCounter + 31);
+    usedPeersThisSession.add(peer.userId);
+    const msgMl = `${peer.displayName} (${peer.regionLabel}) നിങ്ങളുമായി സൗഹൃദം ചേരാൻ ആഗ്രഹിക്കുന്നു.`;
+
+    const inv = createIncomingSocialInvite({
+      kind: 'friend_request',
+      peer,
+      messageMl: msgMl,
+    });
+    pushLiveNotification({
+      id: `inc_${inv.id}`,
+      category: 'friend_request',
+      titleMl: `${peer.displayName} സൗഹൃദ ക്ഷണം അയച്ചു`,
+      bodyMl: msgMl,
+      peer,
+      inviteId: inv.id,
+      route: { type: 'bell_drawer' },
+    });
+    config.onSocialQueueUpdated();
+  };
+
+  const fireBotClanInvite = () => {
+    eventCounter += 1;
+    const circlesState = loadStudyCirclesState();
+    const selfId = config.getPlayerUserId();
+    const activeCircle = getUserActiveStudyCircle(circlesState, selfId);
+    const candidateCircles = circlesState.circles.filter(
+      (c) => !activeCircle || c.id !== activeCircle.id
+    );
+    if (candidateCircles.length === 0) {
+      fireBotChatMessage();
+      return;
+    }
+    const circle = candidateCircles[Math.floor(Math.random() * candidateCircles.length)];
+    const leaderMember = circle.members.find((m) => m.role === 'leader') || circle.members[0];
+    const peer = leaderMember
+      ? buildDeterministicPeerFromSummary({
+          userId: leaderMember.userId,
+          displayName: leaderMember.displayName,
+          avatarEmblemId: leaderMember.avatarEmblemId,
+          regionLabel: leaderMember.regionLabel,
+          xp: leaderMember.xp,
+          completedLessons: leaderMember.completedLessons,
+        })
+      : pickRandomPeer(usedPeersThisSession, eventCounter + 41);
+
+    const msgMl = `${peer.displayName} നിങ്ങളെ "${circle.name}" പഠന കൂട്ടായ്മയിലേക്ക് (ക്ലാൻ) ക്ഷണിക്കുന്നു!`;
+    const inv = createIncomingSocialInvite({
+      kind: 'clan_invite',
+      peer,
+      messageMl: msgMl,
+      clanId: circle.id,
+      clanNameMl: circle.name,
+    });
+    pushLiveNotification({
+      id: `inc_${inv.id}`,
+      category: 'clan_invite',
+      titleMl: `"${circle.name}" കൂട്ടായ്മയിലേക്ക് ക്ഷണം!`,
+      bodyMl: `${peer.displayName} നിങ്ങളെ ക്ലാനിൽ ചേരാൻ ക്ഷണിക്കുന്നു.`,
+      peer,
+      inviteId: inv.id,
+      circleId: circle.id,
+      circleNameMl: circle.name,
+      route: { type: 'bell_drawer' },
+    });
+    config.onSocialQueueUpdated();
+  };
+
+  const fireClanBotChatOrDuel = () => {
+    eventCounter += 1;
+    const circlesState = loadStudyCirclesState();
+    const selfId = config.getPlayerUserId();
+    const activeCircle = getUserActiveStudyCircle(circlesState, selfId);
+
+    if (activeCircle) {
+      const botMembers = activeCircle.members.filter((m) => !m.isSelf && m.userId !== selfId);
+      if (botMembers.length > 0) {
+        const sender = botMembers[Math.floor(Math.random() * botMembers.length)];
+        const appended = appendBotStudyCircleMessage(activeCircle.id, sender);
+        if (appended.ok && appended.message) {
+          const peer = buildDeterministicPeerFromSummary({
+            userId: sender.userId,
+            displayName: sender.displayName,
+            avatarEmblemId: sender.avatarEmblemId,
+            regionLabel: sender.regionLabel,
+            xp: sender.xp,
+            completedLessons: sender.completedLessons,
+          });
+          pushLiveNotification({
+            id: `clanchat_${appended.message.id}`,
+            category: 'clan_chat',
+            titleMl: `${sender.displayName} (${activeCircle.name})`,
+            bodyMl: appended.message.phraseLabelMl,
+            peer,
+            circleId: activeCircle.id,
+            circleNameMl: activeCircle.name,
+            route: { type: 'clan', circleId: activeCircle.id },
+          });
+          config.onSocialQueueUpdated();
+          return;
+        }
+      }
+    }
+
+    // Fallback: friendly duel invite or bot chat
+    if (Math.random() < 0.45) {
+      const peer = pickRandomPeer(usedPeersThisSession, eventCounter + 53);
+      usedPeersThisSession.add(peer.userId);
+      const msgMl = `${peer.displayName} നിങ്ങളെ 1v1 വിജ്ഞാന മത്സരത്തിലേക്ക് ക്ഷണിക്കുന്നു!`;
+      const inv = createIncomingSocialInvite({
+        kind: 'duel_invite',
+        peer,
+        messageMl: msgMl,
+      });
+      pushLiveNotification({
+        id: `inc_${inv.id}`,
+        category: 'duel_invite',
+        titleMl: `${peer.displayName} മത്സരത്തിലേക്ക് ക്ഷണിക്കുന്നു 🏆`,
+        bodyMl: msgMl,
+        peer,
+        inviteId: inv.id,
+        route: { type: 'arena', peer },
+      });
+      config.onSocialQueueUpdated();
+    } else {
+      fireBotChatMessage();
+    }
+  };
+
+  const checkUserPostDelayedEngagement = (now: number) => {
+    const userPosts = loadUserWallPosts();
+    let updatedWall = false;
+
+    for (const post of userPosts.slice(0, 8)) {
+      const ageSec = (now - post.createdAt) / 1000;
+      // Strict >= 10s rule before ANY like/comment notification fires
+      if (ageSec < 10) continue;
+
+      // Only notify for posts created within the last 10 minutes (don't spam old historical posts)
+      if (ageSec > 600) continue;
+
+      if (!notifiedLikes.has(post.id)) {
+        notifiedLikes.add(post.id);
+        saveStringSet(NOTIFIED_POST_LIKES_KEY, notifiedLikes);
+        const peer = pickRandomPeer(usedPeersThisSession, post.id.length + 7);
+        pushLiveNotification({
+          id: `post_like_${post.id}`,
+          category: 'post_like',
+          titleMl: `${peer.displayName} നിങ്ങളുടെ പോസ്റ്റ് ലൈക്ക് ചെയ്തു`,
+          bodyMl: post.headlineMl.slice(0, 72),
+          peer,
+          postId: post.id,
+          route: { type: 'profile_posts', postId: post.id },
+        });
+        updatedWall = true;
+      }
+
+      if (ageSec >= 17 && !notifiedComments.has(post.id)) {
+        notifiedComments.add(post.id);
+        saveStringSet(NOTIFIED_POST_COMMENTS_KEY, notifiedComments);
+        const peer = pickRandomPeer(usedPeersThisSession, post.id.length + 19);
+        const dua =
+          WALL_PRESET_DUA_REPLIES[
+            Math.floor(Math.random() * WALL_PRESET_DUA_REPLIES.length)
+          ];
+        pushLiveNotification({
+          id: `post_comment_${post.id}`,
+          category: 'post_comment',
+          titleMl: `${peer.displayName} നിങ്ങളുടെ പോസ്റ്റിൽ കമന്റ് ചെയ്തു`,
+          bodyMl: dua || 'മാഷാ അല്ലാഹ്! അഭിനന്ദനങ്ങൾ!',
+          peer,
+          postId: post.id,
+          route: { type: 'profile_posts', postId: post.id },
+        });
+        updatedWall = true;
+      }
+    }
+
+    if (updatedWall) {
+      window.dispatchEvent(new CustomEvent(WALL_UPDATED_EVENT));
+      config.onSocialQueueUpdated();
+    }
+  };
+
+  const tick = () => {
+    const now = Date.now();
+    const elapsedSinceOpen = now - sessionStartMs;
+
+    // 1. Always enforce strict 10-second quiet window on app open
+    if (elapsedSinceOpen < STARTUP_QUIET_MS) {
+      return;
+    }
+
+    // 2. Check matured bot chat replies (strictly >= 30s to 30m after user sent a message)
+    const { newlyReplied } = pollCuratedQuickMessageRepliesWithDelta();
+    if (newlyReplied.length > 0) {
+      newlyReplied.forEach((m) => {
+        const peer = buildDeterministicPeerFromSummary({
+          userId: m.peerUserId,
+          displayName: m.peerName,
+          avatarEmblemId: m.peerAvatarId,
+        });
+        pushLiveNotification({
+          id: `reply_${m.id}`,
+          category: 'chat_message',
+          titleMl: `${m.peerName} മറുപടി അയച്ചു`,
+          bodyMl: m.replyText || m.replyArabic || 'മറുപടി കാണാൻ തൊടുക',
+          peer,
+          route: { type: 'chat', peer },
+        });
+      });
+      config.onSocialQueueUpdated();
+    }
+
+    // 3. Check user-published posts crossing >= 10s for likes and >= 17s for comments
+    checkUserPostDelayedEngagement(now);
+
+    // 4. First 2 minutes: fire each randomized milestone once (bot chat, gift, friend req, clan invite)
+    for (const slot of earlySchedule) {
+      if (!slot.fired && now >= slot.atMs) {
+        slot.fired = true;
+        if (slot.kind === 'bot_chat') fireBotChatMessage();
+        else if (slot.kind === 'gift') fireIncomingGift();
+        else if (slot.kind === 'friend_request') fireIncomingFriendRequest();
+        else if (slot.kind === 'clan_invite') fireBotClanInvite();
+        return; // Max 1 generated community event per 5s tick for smooth rhythm
+      }
+    }
+
+    // 5. Ongoing lively 2–10+ minute randomized community stream
+    if (now >= nextOngoingEventAtMs) {
+      nextOngoingEventAtMs = now + randRange(42_000, 78_000);
+      const roll = Math.random();
+      if (roll < 0.34) {
+        fireBotChatMessage();
+      } else if (roll < 0.56) {
+        fireClanBotChatOrDuel();
+      } else if (roll < 0.74) {
+        fireIncomingGift();
+      } else if (roll < 0.88) {
+        fireIncomingFriendRequest();
+      } else {
+        fireBotClanInvite();
+      }
+    }
+  };
+
+  const intervalId = window.setInterval(tick, 5000);
+
+  return () => {
+    window.clearInterval(intervalId);
+  };
+}

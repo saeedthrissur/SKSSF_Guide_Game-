@@ -118,6 +118,7 @@ import {
   COVER_BANNER_THEMES,
   CoverBannerPickerModal,
   ProceduralCoverBanner,
+  ProceduralCoverBannerStudio,
   sanitizeCoverBannerThemeId,
 } from './ProceduralCoverBanner';
 import { Leaderboard4TierView } from './Leaderboard4TierView';
@@ -1591,12 +1592,12 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
                 </div>
               </div>
 
-              {/* Cover Banner Quick Switcher */}
+              {/* Cover Banner Generator Studio (with Corner/Side Emoji Placement) */}
               <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 p-3.5 space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-xs font-black text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
                     <ImageIcon className="w-4 h-4 text-emerald-700 shrink-0" />
-                    <span>Profile കവർ ബാനർ ({COVER_BANNER_THEMES.length} പൈതൃക പാറ്റേണുകൾ)</span>
+                    <span>Profile കവർ ബാനർ സ്റ്റുഡിയോ ({COVER_BANNER_THEMES.length} പാറ്റേണുകൾ)</span>
                   </p>
                   <button
                     type="button"
@@ -1604,14 +1605,15 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
                       sound.playClick();
                       setCoverPickerOpen(true);
                     }}
-                    className="min-h-[32px] px-3 rounded-lg bg-emerald-700 text-white text-[11px] font-black cursor-pointer"
+                    className="min-h-[32px] px-3 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-black cursor-pointer shrink-0"
                   >
-                    എല്ലാം കാണാം
+                    വലുതാക്കി കാണാം
                   </button>
                 </div>
-                <ProceduralCoverBanner
-                  themeId={currentCoverThemeId}
-                  className="h-24 w-full rounded-xl"
+                <ProceduralCoverBannerStudio
+                  currentThemeId={currentCoverThemeId}
+                  onSelectTheme={handleSelectCoverBanner}
+                  compact
                 />
               </div>
             </div>

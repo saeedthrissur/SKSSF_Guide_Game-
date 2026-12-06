@@ -236,17 +236,21 @@ function sanitizeCoverBannerId(raw: unknown): CoverBannerConfigId | undefined {
   if (VALID_COVER_BANNER_IDS.has(trimmed as CoverBannerThemeId)) {
     return trimmed as CoverBannerThemeId;
   }
-  if (trimmed.startsWith('custom:') && trimmed.length <= 96) {
+  if (trimmed.startsWith('custom:') && trimmed.length <= 200) {
     const parts = trimmed.split(':');
-    if (
-      parts.length === 7 &&
+    const validCore =
+      (parts.length === 7 || parts.length === 8) &&
       VALID_COVER_BANNER_IDS.has(parts[1] as CoverBannerThemeId) &&
       (parts[2] === '' || /^[0-9a-fA-F]{6}$/.test(parts[2])) &&
       (parts[3] === '' || /^[0-9a-fA-F]{6}$/.test(parts[3])) &&
       /^\d{1,2}$/.test(parts[4]) &&
       /^-?\d{1,3}$/.test(parts[5]) &&
-      /^-?\d{1,3}$/.test(parts[6])
-    ) {
+      /^-?\d{1,3}$/.test(parts[6]);
+    const validStickers =
+      parts.length === 7 ||
+      parts[7] === '' ||
+      /^(tl|tc|tr|ml|mr|bl|bc|br)=\d{1,3}(,(tl|tc|tr|ml|mr|bl|bc|br)=\d{1,3}){0,7}$/.test(parts[7]);
+    if (validCore && validStickers) {
       return trimmed as CoverBannerConfigId;
     }
   }

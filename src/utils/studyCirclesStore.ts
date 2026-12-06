@@ -1262,6 +1262,110 @@ export function sendStudyGroupPhraseMessage(
   return { ok: true, state: next };
 }
 
+/**
+ * Accepts a direct Clan / Study Circle invitation from a peer or bot leader.
+ * Safely joins the invited circle (bypassing closed/apply gates since the player was directly invited)
+ * while respecting the 1-group rule by cleanly switching if needed.
+ */
+export function joinStudyCircleByInvite(
+  circleId: string,
+  selfMember: Omit<StudyCircleMember, 'role' | 'joinedAt' | 'isSelf'>
+): { ok: boolean; circleNameMl?: string; errorMl?: string; state: StudyCirclesStoreState } {
+  const state = loadStudyCirclesState();
+  const target = state.circles.find((c) => c.id === circleId);
+  if (!target) {
+    return { ok: false, errorMl: 'ക്ഷണിച്ച പഠന കൂട്ടായ്മ കണ്ടെത്താനായില്ല.', state };
+  }
+
+  // If already in this circle, just ensure it's active
+  if (target.members.some((m) => m.userId === selfMember.userId)) {
+    const next: StudyCirclesStoreState = { ...state, activeCircleId: circleId };
+    saveStudyCirclesState(next);
+    return { ok: true, circleNameMl: target.name, state: next };
+  }
+
+  // Leave any previous circle cleanly to uphold the 1-group rule
+  const nextCircles = state.circles.map((c) => {
+    if (c.id === circleId) {
+      return {
+        ...c,
+        pendingApplications: c.pendingApplications.filter((a) => a.userId !== selfMember.userId),
+        members: [
+          ...c.members,
+          {
+            ...selfMember,
+            role: 'member' as StudyCircleRole,
+            joinedAt: clampToPostLaunchTimestamp(Date.now()),
+            isSelf: true,
+          },
+        ],
+        chatMessages: [
+          ...c.chatMessages,
+          {
+            id: `sgm_wel_${Date.now()}`,
+            authorUserId: c.members[0]?.userId || c.createdByUserId,
+            authorName: c.members[0]?.displayName || 'കൂട്ടായ്മ നേതാവ്',
+            authorRole: 'leader' as StudyCircleRole,
+            authorAvatarId: c.members[0]?.avatarEmblemId || c.emblemId,
+            phraseLabelMl: `${selfMember.displayName} കൂട്ടായ്മയിലേക്ക് ഹൃദ്യമായ സ്വാഗതം!`,
+            sentAt: clampToPostLaunchTimestamp(Date.now()),
+          },
+        ].slice(-40),
+      };
+    }
+    if (c.members.some((m) => m.userId === selfMember.userId)) {
+      const remaining = c.members.filter((m) => m.userId !== selfMember.userId);
+      const hasLeader = remaining.some((m) => m.role === 'leader');
+      const promoted =
+        !hasLeader && remaining.length > 0
+          ? remaining.map((m, idx) => (idx === 0 ? { ...m, role: 'leader' as StudyCircleRole } : m))
+          : remaining;
+      return { ...c, members: promoted };
+    }
+    return c;
+  });
+
+  const next: StudyCirclesStoreState = {
+    ...state,
+    circles: nextCircles,
+    activeCircleId: circleId,
+  };
+  saveStudyCirclesState(next);
+  return { ok: true, circleNameMl: target.name, state: next };
+}
+
+/** Appends an organic bot member chat message inside an active Study Circle */
+export function appendBotStudyCircleMessage(
+  circleId: string,
+  author: Pick<StudyCircleMember, 'userId' | 'displayName' | 'avatarEmblemId' | 'role'>,
+  phrase?: { labelMl: string; arabicScript?: string }
+): { ok: boolean; message?: StudyCircleChatMessage; circleNameMl?: string } {
+  const state = loadStudyCirclesState();
+  const target = state.circles.find((c) => c.id === circleId);
+  if (!target) return { ok: false };
+
+  const chosen =
+    phrase ||
+    STUDY_GROUP_CHAT_PHRASES[Math.floor(Math.random() * STUDY_GROUP_CHAT_PHRASES.length)];
+
+  const msg: StudyCircleChatMessage = {
+    id: `sgm_bot_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    authorUserId: author.userId,
+    authorName: author.displayName,
+    authorRole: author.role,
+    authorAvatarId: author.avatarEmblemId,
+    phraseLabelMl: chosen.labelMl,
+    arabicScript: chosen.arabicScript,
+    sentAt: clampToPostLaunchTimestamp(Date.now()),
+  };
+
+  const nextCircles = state.circles.map((c) =>
+    c.id === circleId ? { ...c, chatMessages: [...c.chatMessages, msg].slice(-40) } : c
+  );
+  saveStudyCirclesState({ ...state, circles: nextCircles });
+  return { ok: true, message: msg, circleNameMl: target.name };
+}
+
 // ==================== EXEMPLARY STUDY CIRCLES LEADERBOARD & DISTRICT STANDINGS ====================
 
 export interface ExemplaryStudyCircleStanding {

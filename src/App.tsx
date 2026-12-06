@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MotionConfig } from 'motion/react';
 import {
   AlertTriangle,
@@ -35,7 +35,15 @@ import {
 import { AppSpotlightWalkthrough } from './components/GentleCoachMark';
 import { AppSideDrawer, type SideDrawerActionId } from './components/AppSideDrawer';
 import { NextMilestonePullBanner } from './components/NextMilestonePullBanner';
+import { PhoneNotificationBanner } from './components/PhoneNotificationBanner';
 import { WhatsAppBrandSvg } from './components/WhatsAppBrandSvg';
+import {
+  getUnreadLiveNotificationCount,
+  pushLiveNotification,
+  subscribeLiveNotifications,
+  type LiveNotificationRoute,
+} from './utils/liveNotificationBus';
+import { startLiveCommunityPulse } from './utils/liveCommunityPulse';
 import { ModalHistoryStackProvider, useRegisterModal } from './utils/modalStack';
 import { Z_CLASS } from './utils/zIndexScale';
 import { resetAllCoachMarks } from './utils/onboardingHints';
@@ -2281,6 +2289,8 @@ function AppInner() {
       const lockedCert = prev.profile.lockedCertificateName?.trim();
       const nextAvatarEmblem =
         patch.avatarEmblemId !== undefined ? patch.avatarEmblemId : prev.profile.avatarEmblemId;
+      const nextCoverBannerId =
+        patch.coverBannerId !== undefined ? patch.coverBannerId : prev.profile.coverBannerId;
       const nextPrivacy =
         patch.privacy !== undefined
           ? { ...(prev.profile.privacy || {}), ...patch.privacy }
@@ -2315,6 +2325,7 @@ function AppInner() {
           ...(lockedCert ? { lockedCertificateName: lockedCert } : {}),
           avatarDataUrl: undefined,
           ...(nextAvatarEmblem ? { avatarEmblemId: nextAvatarEmblem } : {}),
+          ...(nextCoverBannerId ? { coverBannerId: nextCoverBannerId } : {}),
           ...(nextPrivacy ? { privacy: nextPrivacy } : {}),
         },
       };
@@ -2510,14 +2521,46 @@ function AppInner() {
     prevLessonCountRef.current = count;
   }, [completedLessonIds.length, showWelcomeGiftFlow, lesson5BadgeModalOpen]);
 
-  // Background Asynchronous Social Poller (Strictly gated: NO instant friend requests before custom name + >= 2 solo lessons, and OFF when allowFriendRequests is disabled)
+  const [unreadLiveCount, setUnreadLiveCount] = useState<number>(() =>
+    getUnreadLiveNotificationCount()
+  );
+
+  // Background Asynchronous Social Poller & Live Community Pulse
   const refreshSocialUnreadState = useCallback(() => {
     const q = loadAsyncSocialQueue();
-    const pendingVisible = q.incoming.some(
+    const pendingVisible = q.incoming.filter(
       (i) => i.status === 'pending' && (allowFriendRequestsSetting || i.kind !== 'friend_request')
-    );
-    setHasSocialUnreadDot(q.unreadNotifications > 0 || pendingVisible);
+    ).length;
+    const liveUnread = getUnreadLiveNotificationCount();
+    setUnreadLiveCount(Math.max(liveUnread, pendingVisible));
+    setHasSocialUnreadDot(q.unreadNotifications > 0 || pendingVisible > 0 || liveUnread > 0);
   }, [allowFriendRequestsSetting]);
+
+  useEffect(() => {
+    return subscribeLiveNotifications(refreshSocialUnreadState);
+  }, [refreshSocialUnreadState]);
+
+  const pulseStateRef = useRef({
+    userId: ecoState.identity.userId,
+    allowFriendRequests: allowFriendRequestsSetting,
+    friendIds: ecoState.social.friends.map((f) => f.userId),
+    refresh: refreshSocialUnreadState,
+  });
+  pulseStateRef.current = {
+    userId: ecoState.identity.userId,
+    allowFriendRequests: allowFriendRequestsSetting,
+    friendIds: ecoState.social.friends.map((f) => f.userId),
+    refresh: refreshSocialUnreadState,
+  };
+
+  useEffect(() => {
+    return startLiveCommunityPulse({
+      getPlayerUserId: () => pulseStateRef.current.userId,
+      getAllowFriendRequests: () => pulseStateRef.current.allowFriendRequests,
+      getExistingFriendIds: () => pulseStateRef.current.friendIds,
+      onSocialQueueUpdated: () => pulseStateRef.current.refresh(),
+    });
+  }, []);
 
   useEffect(() => {
     const runPoll = () => {
@@ -2527,7 +2570,6 @@ function AppInner() {
         allowFriendRequestsSetting,
         isEligibleForIncomingRequests
       );
-      setHasSocialUnreadDot(res.hasUnreadBadge);
       if (res.newlyAcceptedPeers.length > 0) {
         res.newlyAcceptedPeers.forEach((peer) => {
           addVerifiedFriend({
@@ -2538,6 +2580,14 @@ function AppInner() {
             completedLessons: peer.completedLessons,
             rank: peer.rankTitleMl,
           });
+          pushLiveNotification({
+            id: `accepted_friend_${peer.userId}_${Date.now()}`,
+            category: 'friend_accepted',
+            titleMl: `${peer.displayName} സൗഹൃദം സ്വീകരിച്ചു!`,
+            bodyMl: 'ഇനി ചാറ്റ് ചെയ്യാനും സലാം അയക്കാനും കഴിയും.',
+            peer,
+            route: { type: 'chat', peer },
+          });
         });
       }
       if (res.newlyReceivedGiftSilver > 0 || res.newlyReceivedGiftGold > 0) {
@@ -2547,14 +2597,32 @@ function AppInner() {
           deltaGold: res.newlyReceivedGiftGold,
           meta: 'social_poll',
         });
+        const label =
+          res.newlyReceivedGiftGold > 0
+            ? `+${res.newlyReceivedGiftGold} സ്വർണ്ണം`
+            : `+${res.newlyReceivedGiftSilver} വെള്ളി`;
+        pushLiveNotification({
+          id: `fulfilled_gift_${Date.now()}`,
+          category: 'gift',
+          titleMl: 'പുതിയ സമ്മാനം വാലറ്റിൽ ചേർന്നു! 🎁',
+          bodyMl: `${label} നിങ്ങളുടെ അക്കൗണ്ടിൽ ലഭിച്ചു.`,
+          route: { type: 'bell_drawer' },
+        });
       }
-      if (res.newlyResolvedMessages.length > 0) {
-        showEcoToast(res.newlyResolvedMessages[0]);
+      if (res.newlyResolvedMessages.length > 0 && res.newlyAcceptedPeers.length === 0 && res.newlyReceivedGiftSilver === 0 && res.newlyReceivedGiftGold === 0) {
+        pushLiveNotification({
+          id: `resolved_social_${Date.now()}`,
+          category: 'system',
+          titleMl: 'സോഷ്യൽ അപ്‌ഡേറ്റ്',
+          bodyMl: res.newlyResolvedMessages[0],
+          route: { type: 'bell_drawer' },
+        });
       }
+      refreshSocialUnreadState();
     };
 
-    runPoll();
-    const intervalId = window.setInterval(runPoll, 20000);
+    const startDelay = window.setTimeout(runPoll, 11000);
+    const intervalId = window.setInterval(runPoll, 15000);
     const onVisible = () => {
       if (document.visibilityState === 'visible') runPoll();
     };
@@ -2570,6 +2638,7 @@ function AppInner() {
     }
 
     return () => {
+      window.clearTimeout(startDelay);
       window.clearInterval(intervalId);
       document.removeEventListener('visibilitychange', onVisible);
       if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
@@ -2582,7 +2651,7 @@ function AppInner() {
     isEligibleForIncomingRequests,
     addVerifiedFriend,
     transactCurrency,
-    showEcoToast,
+    refreshSocialUnreadState,
   ]);
 
   // Auto-popup Lesson 5 Official Starter Badge & Permanent Name Lock modal
@@ -2816,6 +2885,61 @@ function AppInner() {
     [ecoState.identity.userId]
   );
 
+  const handleNavigateNotificationRoute = useCallback(
+    (route: LiveNotificationRoute) => {
+      if (route.type === 'bell_drawer') {
+        setNotificationsOpen(true);
+        return;
+      }
+      if (route.type === 'chat') {
+        setNotificationsOpen(false);
+        setSelectedChatPeer(route.peer);
+        setActiveBottomTab('community');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+      if (route.type === 'friends_inbox') {
+        setNotificationsOpen(false);
+        setActiveBottomTab('community');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+      if (route.type === 'clan') {
+        setNotificationsOpen(false);
+        setGameSubTab('arena');
+        setActiveBottomTab('game');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+      if (route.type === 'profile_posts') {
+        setNotificationsOpen(false);
+        setProfileInitialTab('profile');
+        setActiveBottomTab('profile');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+      if (route.type === 'community_feed') {
+        setNotificationsOpen(false);
+        setActiveBottomTab('home');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+      if (route.type === 'arena') {
+        setNotificationsOpen(false);
+        if (route.peer) setSelectedBattleOpponent(route.peer);
+        setGameSubTab('arena');
+        setActiveBottomTab('game');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+      if (route.type === 'peer_profile') {
+        setNotificationsOpen(false);
+        handleInspectPeerOrSelf(route.peer, false);
+      }
+    },
+    [handleInspectPeerOrSelf]
+  );
+
   const handleSideDrawerAction = useCallback(
     (action: SideDrawerActionId) => {
       switch (action) {
@@ -2892,6 +3016,9 @@ function AppInner() {
       }}
     >
     <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
+      {/* Mobile-Style Top Drop-Down Notification Toast Banner (Auto-suppressed during Fullscreen Games & Batched on Exit) */}
+      <PhoneNotificationBanner onNavigate={handleNavigateNotificationRoute} />
+
       {/* Universal Minimal Top Header — Left: App Logo (Side Drawer Trigger) · Right: Notification Bell + Settings */}
       <header
         className={`sticky top-0 ${Z_CLASS.STICKY_HEADER} bg-white/95 dark:bg-slate-900/95 backdrop-blur-md [transform:translateZ(0)] border-b border-slate-200 dark:border-slate-800 shadow-2xs`}
@@ -2918,7 +3045,7 @@ function AppInner() {
           </button>
 
           <div className="flex flex-nowrap items-center justify-end gap-2 shrink-0">
-            {/* Top-Right Notification Bell with Red Unread Dot */}
+            {/* Top-Right Notification Bell with Live Unread Badge */}
             <button
               type="button"
               data-tour-target="bell"
@@ -2932,12 +3059,19 @@ function AppInner() {
               className="relative inline-flex items-center justify-center w-11 h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-100 hover:bg-emerald-50 hover:border-emerald-300 shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
             >
               <Bell className="w-5 h-5 text-emerald-800 dark:text-emerald-300" />
-              {(hasSocialUnreadDot || isFridayDoubleXp) && (
+              {unreadLiveCount > 0 ? (
+                <span
+                  aria-hidden="true"
+                  className="absolute -top-1 -right-1 min-w-[19px] h-[19px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-black leading-none flex items-center justify-center ring-2 ring-white dark:ring-slate-800 tabular-nums"
+                >
+                  {unreadLiveCount > 9 ? '9+' : unreadLiveCount}
+                </span>
+              ) : (hasSocialUnreadDot || isFridayDoubleXp) ? (
                 <span
                   aria-hidden="true"
                   className="absolute top-2 right-2 w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-white dark:ring-slate-800"
                 />
-              )}
+              ) : null}
             </button>
 
             {/* Top-Right Settings Gear */}
@@ -4345,6 +4479,7 @@ function AppInner() {
               setSettingsInitialSection('notifications');
               setSettingsOpen(true);
             }}
+            onNavigateRoute={handleNavigateNotificationRoute}
             onToast={showEcoToast}
             playerUserId={ecoState.identity.userId}
             playerDisplayName={effectivePlayerName || 'പഠിതാവ്'}
@@ -4352,6 +4487,8 @@ function AppInner() {
             playerAvatarId={sanitizeAvatarEmblemId(dailyState.profile.avatarEmblemId)}
             playerRankTier={computedPlayerRank.current.tier}
             playerRankTitleMl={currentRank}
+            playerXp={xp}
+            playerCompletedLessons={canonicalCompletedCount}
           />
         </Suspense>
       )}

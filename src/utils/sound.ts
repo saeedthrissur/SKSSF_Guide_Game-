@@ -1177,6 +1177,85 @@ class SoundEngine {
       // Ignore
     }
   }
+
+  /**
+   * Distinct crystalline 2-note notification bell chime for gifts, friend requests,
+   * clan invites, post likes/comments, and general community notifications.
+   */
+  public playNotificationChime() {
+    const ctx = this.getContext(true);
+    const g = this.getToneGain(0.135);
+    if (!ctx || g <= 0) return;
+    try {
+      const now = ctx.currentTime;
+      const notes = [880.0, 1318.51]; // A5 -> E6 crisp sparkling bell interval
+      notes.forEach((freq, idx) => {
+        const t = now + idx * 0.085;
+        const osc1 = ctx.createOscillator();
+        const osc2 = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc1.type = 'sine';
+        osc2.type = 'triangle';
+        osc1.frequency.setValueAtTime(freq, t);
+        osc2.frequency.setValueAtTime(freq * 2, t);
+        const peak = idx === 1 ? g * 0.95 : g * 0.78;
+        gain.gain.setValueAtTime(0.0008, t);
+        gain.gain.linearRampToValueAtTime(peak, t + 0.012);
+        gain.gain.exponentialRampToValueAtTime(0.0008, t + (idx === 1 ? 0.34 : 0.2));
+        osc1.connect(gain);
+        osc2.connect(gain);
+        gain.connect(ctx.destination);
+        osc1.start(t);
+        osc2.start(t);
+        osc1.stop(t + 0.36);
+        osc2.stop(t + 0.36);
+      });
+    } catch {
+      // Ignore
+    }
+  }
+
+  /**
+   * Distinct warm bubbly pop-ping specifically for incoming chat messages & bot replies
+   * (clearly different timbre and pitch contour from general notifications).
+   */
+  public playChatMessagePing() {
+    const ctx = this.getContext(true);
+    const g = this.getToneGain(0.145);
+    if (!ctx || g <= 0) return;
+    try {
+      const now = ctx.currentTime;
+      // Warm upward chat bubble "bloop-ting" (C5 -> G5 soft percussive glide)
+      const oscA = ctx.createOscillator();
+      const gainA = ctx.createGain();
+      oscA.type = 'triangle';
+      oscA.frequency.setValueAtTime(523.25, now);
+      oscA.frequency.exponentialRampToValueAtTime(698.46, now + 0.075);
+      gainA.gain.setValueAtTime(0.0008, now);
+      gainA.gain.linearRampToValueAtTime(g * 0.9, now + 0.01);
+      gainA.gain.exponentialRampToValueAtTime(0.0008, now + 0.12);
+      oscA.connect(gainA);
+      gainA.connect(ctx.destination);
+      oscA.start(now);
+      oscA.stop(now + 0.13);
+
+      const t2 = now + 0.075;
+      const oscB = ctx.createOscillator();
+      const gainB = ctx.createGain();
+      oscB.type = 'sine';
+      oscB.frequency.setValueAtTime(783.99, t2);
+      oscB.frequency.exponentialRampToValueAtTime(1046.5, t2 + 0.06);
+      gainB.gain.setValueAtTime(0.0008, t2);
+      gainB.gain.linearRampToValueAtTime(g, t2 + 0.01);
+      gainB.gain.exponentialRampToValueAtTime(0.0008, t2 + 0.22);
+      oscB.connect(gainB);
+      gainB.connect(ctx.destination);
+      oscB.start(t2);
+      oscB.stop(t2 + 0.24);
+    } catch {
+      // Ignore
+    }
+  }
 }
 
 export const sound = new SoundEngine();

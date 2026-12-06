@@ -63,6 +63,7 @@ import {
   type QuickMessageCategory,
 } from '../utils/ilmAndIbadahStore';
 import { clampToPostLaunchTimestamp, formatSingleFeedTimestamp } from '../utils/malayalamDate';
+import { LIVE_NOTIFICATIONS_UPDATED_EVENT } from '../utils/liveNotificationBus';
 import { useRegisterModal } from '../utils/modalStack';
 import { Z_CLASS } from '../utils/zIndexScale';
 import { GoldCoinSvg, SilverCoinSvg } from './CurrencyIcons';
@@ -127,6 +128,15 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
   const [quickMessages, setQuickMessages] = useState<CuratedQuickMessageItem[]>(() =>
     loadCuratedQuickMessages()
   );
+
+  useEffect(() => {
+    const syncLive = () => {
+      setQuickMessages(loadCuratedQuickMessages());
+      setQueue(loadAsyncSocialQueue());
+    };
+    window.addEventListener(LIVE_NOTIFICATIONS_UPDATED_EVENT, syncLive);
+    return () => window.removeEventListener(LIVE_NOTIFICATIONS_UPDATED_EVENT, syncLive);
+  }, []);
   const [statusMsg, setStatusMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   // Add Friend Drawer (+ പുതിയ സുഹൃത്തിനെ ചേർക്കുക) housing Search + QR
@@ -1489,20 +1499,26 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
                   ) : (
                     activeThreadMessages.map((msg) => (
                       <div key={msg.id} className="space-y-2">
-                        {/* Sent Bubble */}
-                        <div className="flex justify-end">
-                          <div className="max-w-[85%] rounded-2xl rounded-br-sm bg-emerald-700 text-white px-3.5 py-2.5 shadow-2xs space-y-1">
-                            <p className="text-sm font-black leading-relaxed text-right text-amber-100">
-                              <bdi dir="rtl" lang="ar">{msg.sentArabic}</bdi>
-                            </p>
-                            <p className="text-[11px] font-semibold text-emerald-50">
-                              {msg.sentLabelMl}
-                            </p>
-                            <p className="text-[9px] font-bold text-emerald-200 text-right pt-0.5 tabular-nums">
-                              {formatSingleFeedTimestamp(msg.sentAt)} · {formatAutoExpireRemainingMl(msg.expiresAt)}
-                            </p>
+                        {/* Sent Bubble (only when user initiated this message) */}
+                        {(msg.sentLabelMl || msg.sentArabic) && (
+                          <div className="flex justify-end">
+                            <div className="max-w-[85%] rounded-2xl rounded-br-sm bg-emerald-700 text-white px-3.5 py-2.5 shadow-2xs space-y-1">
+                              {msg.sentArabic && (
+                                <p className="text-sm font-black leading-relaxed text-right text-amber-100">
+                                  <bdi dir="rtl" lang="ar">{msg.sentArabic}</bdi>
+                                </p>
+                              )}
+                              {msg.sentLabelMl && (
+                                <p className="text-[11px] font-semibold text-emerald-50">
+                                  {msg.sentLabelMl}
+                                </p>
+                              )}
+                              <p className="text-[9px] font-bold text-emerald-200 text-right pt-0.5 tabular-nums">
+                                {formatSingleFeedTimestamp(msg.sentAt)} · {formatAutoExpireRemainingMl(msg.expiresAt)}
+                              </p>
+                            </div>
                           </div>
-                        </div>
+                        )}
 
                         {/* Warm Arabic + Malayalam Reply Bubble */}
                         {msg.replyText && (

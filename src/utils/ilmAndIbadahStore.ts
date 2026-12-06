@@ -422,14 +422,30 @@ export function computeAgeConsistentStats(postId: string, createdAt: number, isU
   reactions: Record<WallReactionEmoji, number>;
   commentCount: number;
 } {
-  const ageMin = Math.max(0, (Date.now() - createdAt) / 60_000);
+  const ageSec = Math.max(0, (Date.now() - createdAt) / 1000);
+  const ageMin = ageSec / 60;
   const h = hashStr(postId);
 
-  if (isUserPost && ageMin < 2) {
-    return {
-      reactions: { '👍': 1, '🌟': 0, '🤲': 1, '👏': 0, '✨': 0 },
-      commentCount: ageMin >= 0.5 ? 1 : 0,
-    };
+  if (isUserPost) {
+    // STRICT RULE: Zero likes and zero comments for the first 10 seconds after publishing
+    if (ageSec < 10) {
+      return {
+        reactions: { '👍': 0, '🌟': 0, '🤲': 0, '👏': 0, '✨': 0 },
+        commentCount: 0,
+      };
+    }
+    if (ageSec < 22) {
+      return {
+        reactions: { '👍': 1, '🌟': 0, '🤲': h % 2, '👏': 0, '✨': 0 },
+        commentCount: ageSec >= 16 ? 1 : 0,
+      };
+    }
+    if (ageMin < 2) {
+      return {
+        reactions: { '👍': 1 + (h % 2), '🌟': h % 2, '🤲': 1, '👏': 0, '✨': 0 },
+        commentCount: 1 + (ageSec >= 45 ? 1 : 0),
+      };
+    }
   }
 
   let totalReact = 2;
@@ -860,8 +876,8 @@ export function publishPlayerWallPost(input: {
     metricBadge: input.metricBadge,
     geometricSeed: `${input.userId}_${now}`,
     createdAt: now,
-    reactions: { '👍': 1, '🌟': 0, '🤲': 1, '👏': 0, '✨': 0 },
-    myReactions: ['👍'],
+    reactions: { '👍': 0, '🌟': 0, '🤲': 0, '👏': 0, '✨': 0 },
+    myReactions: [],
     replies: [],
     quizOptions: input.quizOptions,
     pollOptions: input.pollOptions,
@@ -1237,7 +1253,26 @@ export function saveCuratedQuickMessages(list: CuratedQuickMessageItem[]): void 
 }
 
 /**
+ * Samples an authentic bot reply delay strictly between 30 seconds and 30 minutes:
+ * - Zero replies in the first 30 seconds
+ * - ~55%: 32 seconds – 4 minutes
+ * - ~30%: 4 – 14 minutes
+ * - ~15%: 14 – 29.5 minutes
+ */
+function sampleBotChatReplyDelayMs(): number {
+  const r = Math.random();
+  if (r < 0.55) {
+    return Math.round((32 + Math.random() * 208) * 1000); // 32s .. 4m
+  }
+  if (r < 0.85) {
+    return Math.round((240 + Math.random() * 600) * 1000); // 4m .. 14m
+  }
+  return Math.round((840 + Math.random() * 930) * 1000); // 14m .. 29.5m
+}
+
+/**
  * Sends a safe 1-tap phrase-keyboard message to a verified friend.
+ * Bot replies are strictly delayed >= 30 seconds and arrive randomly within 30s – 30m.
  * Automatically expires after 24 hours (FRIEND_CHAT_TTL_MS).
  */
 export function sendCuratedQuickMessage(
@@ -1246,9 +1281,8 @@ export function sendCuratedQuickMessage(
 ): CuratedQuickMessageItem[] {
   const preset = CURATED_QUICK_MESSAGES.find((m) => m.id === presetId) || CURATED_QUICK_MESSAGES[0];
   const now = clampToPostLaunchTimestamp(Date.now());
-  const willReply = Math.random() < 0.65;
-  // Async friendly reply within 15s–90s so learners can experience warm Arabic replies before 24h expiry
-  const replyDelayMs = Math.round((15 + Math.random() * 75) * 1000);
+  const willReply = Math.random() < 0.88;
+  const replyDelayMs = sampleBotChatReplyDelayMs();
   const item: CuratedQuickMessageItem = {
     id: `qm_${now}_${Math.floor(Math.random() * 999)}`,
     peerUserId: peer.userId,
@@ -1267,10 +1301,55 @@ export function sendCuratedQuickMessage(
   return next;
 }
 
-export function pollCuratedQuickMessageReplies(): CuratedQuickMessageItem[] {
+/**
+ * Records a bot-initiated friendly community message directly in the quick-message inbox
+ * so bots actively engage the learner over time.
+ */
+export function receiveIncomingBotQuickMessage(
+  peer: { userId: string; displayName: string; avatarEmblemId?: AvatarEmblemId },
+  presetIndex?: number
+): CuratedQuickMessageItem {
+  const preset =
+    CURATED_QUICK_MESSAGES[
+      typeof presetIndex === 'number'
+        ? Math.abs(presetIndex) % CURATED_QUICK_MESSAGES.length
+        : Math.floor(Math.random() * CURATED_QUICK_MESSAGES.length)
+    ] || CURATED_QUICK_MESSAGES[0];
+  const picked =
+    preset.replyPool[Math.floor(Math.random() * preset.replyPool.length)] || {
+      arabicScript: preset.arabicScript,
+      labelMl: preset.labelMl,
+    };
+  const now = clampToPostLaunchTimestamp(Date.now());
+  const item: CuratedQuickMessageItem = {
+    id: `qmb_${now}_${Math.floor(Math.random() * 999)}`,
+    peerUserId: peer.userId,
+    peerName: peer.displayName,
+    peerAvatarId: peer.avatarEmblemId || proceduralAvatarIdFromString(peer.userId),
+    presetId: preset.id,
+    sentLabelMl: '',
+    sentArabic: '',
+    sentAt: now,
+    expiresAt: now + FRIEND_CHAT_TTL_MS,
+    replyScheduledAt: now,
+    willReply: true,
+    replyArabic: picked.arabicScript || preset.arabicScript,
+    replyText: picked.labelMl || preset.labelMl,
+    repliedAt: now,
+  };
+  const next = [...loadCuratedQuickMessages(), item].slice(-80);
+  saveCuratedQuickMessages(next);
+  return item;
+}
+
+export function pollCuratedQuickMessageRepliesWithDelta(): {
+  items: CuratedQuickMessageItem[];
+  newlyReplied: CuratedQuickMessageItem[];
+} {
   const now = clampToPostLaunchTimestamp(Date.now());
   const { items: list, prunedCount } = pruneExpiredQuickMessages(loadCuratedQuickMessages(), now);
   let changed = prunedCount > 0;
+  const newlyReplied: CuratedQuickMessageItem[] = [];
   const next = list.map((m) => {
     if (m.replyText || m.willReply === false || now < m.replyScheduledAt) return m;
     const preset = CURATED_QUICK_MESSAGES.find((p) => p.id === m.presetId) || CURATED_QUICK_MESSAGES[0];
@@ -1280,14 +1359,20 @@ export function pollCuratedQuickMessageReplies(): CuratedQuickMessageItem[] {
         labelMl: 'അല്ലാഹു ബറകത്ത് നൽകട്ടെ',
       };
     changed = true;
-    return {
+    const updated: CuratedQuickMessageItem = {
       ...m,
       replyArabic: picked.arabicScript,
       replyText: picked.labelMl,
       repliedAt: now,
     };
+    newlyReplied.push(updated);
+    return updated;
   });
   if (changed) saveCuratedQuickMessages(next);
-  return next;
+  return { items: next, newlyReplied };
+}
+
+export function pollCuratedQuickMessageReplies(): CuratedQuickMessageItem[] {
+  return pollCuratedQuickMessageRepliesWithDelta().items;
 }
 

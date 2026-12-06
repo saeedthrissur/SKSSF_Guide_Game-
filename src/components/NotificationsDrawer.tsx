@@ -4,12 +4,14 @@ import {
   Bell,
   Check,
   Gift,
+  Heart,
   MessageCircle,
   Settings,
   Share2,
   Sparkles,
   Trophy,
   UserPlus,
+  Users,
   X,
 } from 'lucide-react';
 import {
@@ -28,9 +30,19 @@ import {
   pollCuratedQuickMessageReplies,
   publishGiftCelebrationToWall,
 } from '../utils/ilmAndIbadahStore';
+import {
+  dismissLiveNotification,
+  loadLiveNotifications,
+  markAllLiveNotificationsRead,
+  subscribeLiveNotifications,
+  type LiveNotificationItem,
+  type LiveNotificationRoute,
+} from '../utils/liveNotificationBus';
 import { ProfileAvatarBadge, type AvatarEmblemId } from '../utils/profileAvatar';
 import { type RankTierNumber } from '../utils/rankSystem';
 import { sound } from '../utils/sound';
+import { joinStudyCircleByInvite } from '../utils/studyCirclesStore';
+import { Z_CLASS } from '../utils/zIndexScale';
 
 export interface NotificationsDrawerProps {
   isOpen: boolean;
@@ -38,18 +50,21 @@ export interface NotificationsDrawerProps {
   onInspectPeer: (peer: CommunityPeerProfile, isNewRegistration?: boolean) => void;
   onOpenArenaMatch: (opponent?: CommunityPeerProfile) => void;
   onOpenNotificationSettings?: () => void;
+  onNavigateRoute?: (route: LiveNotificationRoute) => void;
   onSocialQueueChange: () => void;
   onToast: (msg: string) => void;
-  /** Optional player identity for celebratory wall sharing upon accepting a gift */
+  /** Optional player identity for celebratory wall sharing & joining invited study circles */
   playerUserId?: string;
   playerDisplayName?: string;
   playerRegionLabel?: string;
   playerAvatarId?: AvatarEmblemId;
   playerRankTier?: RankTierNumber;
   playerRankTitleMl?: string;
+  playerXp?: number;
+  playerCompletedLessons?: number;
 }
 
-type NotifFilter = 'all' | 'friends' | 'gifts' | 'comments';
+type NotifFilter = 'all' | 'messages' | 'friends' | 'gifts' | 'comments';
 
 interface UnifiedNotifItem {
   id: string;
@@ -58,14 +73,19 @@ interface UnifiedNotifItem {
     | 'incoming_friend'
     | 'incoming_gift'
     | 'incoming_duel'
+    | 'incoming_clan'
     | 'new_member'
     | 'chat_reply'
-    | 'wall_reaction';
+    | 'wall_reaction'
+    | 'live_event';
   createdAt: number;
   titleMl: string;
   bodyMl: string;
-  peer: CommunityPeerProfile;
+  peer?: CommunityPeerProfile;
   invite?: IncomingDiscoveryInvite;
+  liveItem?: LiveNotificationItem;
+  route?: LiveNotificationRoute;
+  unread?: boolean;
 }
 
 const DISMISSED_NOTIF_KEY = 'skssf_dismissed_notifs_v1';
@@ -90,12 +110,22 @@ function saveDismissedIds(ids: string[]): void {
 }
 
 function formatNotifTimeMl(ts: number): string {
-  const mins = Math.max(0, Math.floor((Date.now() - ts) / 60_000));
-  if (mins < 1) return 'ഇപ്പോൾ';
+  const secs = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  if (secs < 45) return 'ഇപ്പോൾ';
+  const mins = Math.floor(secs / 60);
   if (mins < 60) return `${mins} മിനിറ്റ് മുമ്പ്`;
   const hrs = Math.floor(mins / 60);
   if (hrs < 24) return `${hrs} മണിക്കൂർ മുമ്പ്`;
   return `${Math.floor(hrs / 24)} ദിവസം മുമ്പ്`;
+}
+
+function mapLiveCategoryToFilter(
+  cat: LiveNotificationItem['category']
+): Exclude<NotifFilter, 'all'> {
+  if (cat === 'chat_message' || cat === 'clan_chat') return 'messages';
+  if (cat === 'gift') return 'gifts';
+  if (cat === 'post_like' || cat === 'post_comment') return 'comments';
+  return 'friends';
 }
 
 export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
@@ -104,6 +134,7 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
   onInspectPeer,
   onOpenArenaMatch,
   onOpenNotificationSettings,
+  onNavigateRoute,
   onSocialQueueChange,
   onToast,
   playerUserId,
@@ -112,10 +143,15 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
   playerAvatarId = 'monogram',
   playerRankTier = 1,
   playerRankTitleMl = 'അന്വേഷി',
+  playerXp = 0,
+  playerCompletedLessons = 0,
 }) => {
   const { state, addVerifiedFriend, transactCurrency } = useEcosystem();
   const [queue, setQueue] = useState(() => loadAsyncSocialQueue());
   const [quickMsgs, setQuickMsgs] = useState(() => loadCuratedQuickMessages());
+  const [liveItems, setLiveItems] = useState<LiveNotificationItem[]>(() =>
+    loadLiveNotifications()
+  );
   const [filter, setFilter] = useState<NotifFilter>('all');
   const [dismissedIds, setDismissedIds] = useState<string[]>(() => loadDismissedIds());
   const [acceptedGiftCelebration, setAcceptedGiftCelebration] = useState<{
@@ -127,16 +163,34 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
     if (!isOpen) return;
     pollAndProcessScheduledSocialEvents(state.social.friends.map((f) => f.userId));
     markAllSocialNotificationsSeen();
+    setLiveItems(loadLiveNotifications());
+    markAllLiveNotificationsRead();
     setQueue(loadAsyncSocialQueue());
     setQuickMsgs(pollCuratedQuickMessageReplies());
     setAcceptedGiftCelebration(null);
     onSocialQueueChange();
   }, [isOpen, onSocialQueueChange, state.social.friends]);
 
-  const dismissItem = (id: string) => {
+  // Live refresh while drawer is open
+  useEffect(() => {
+    if (!isOpen) return;
+    return subscribeLiveNotifications(() => {
+      setLiveItems(loadLiveNotifications());
+      setQueue(loadAsyncSocialQueue());
+      setQuickMsgs(loadCuratedQuickMessages());
+    });
+  }, [isOpen]);
+
+  const dismissItem = (item: UnifiedNotifItem) => {
     sound.playClick();
+    if (item.liveItem) {
+      dismissLiveNotification(item.liveItem.id);
+      setLiveItems(loadLiveNotifications());
+      onSocialQueueChange();
+      return;
+    }
     setDismissedIds((prev) => {
-      const next = prev.includes(id) ? prev : [...prev, id];
+      const next = prev.includes(item.id) ? prev : [...prev, item.id];
       saveDismissedIds(next);
       return next;
     });
@@ -145,12 +199,14 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
   // Build ONE unified chronological stream (newest on top, older below)
   const unifiedStream = useMemo<UnifiedNotifItem[]>(() => {
     const items: UnifiedNotifItem[] = [];
+    const seenInviteIds = new Set<string>();
     const now = Date.now();
 
-    // 1) Incoming pending invites (friend requests, received gifts, duel invites)
+    // 1) Incoming pending actionable invites (friend requests, received gifts, clan invites, duel invites)
     queue.incoming
       .filter((i) => i.status === 'pending')
       .forEach((inv) => {
+        seenInviteIds.add(inv.id);
         if (inv.kind === 'friend_request') {
           items.push({
             id: `inv_${inv.id}`,
@@ -161,6 +217,8 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
             bodyMl: inv.messageMl || 'സൗഹൃദ പട്ടികയിൽ ചേരാൻ ആഗ്രഹിക്കുന്നു.',
             peer: inv.peer,
             invite: inv,
+            route: { type: 'peer_profile', peer: inv.peer },
+            unread: true,
           });
         } else if (inv.kind === 'gift_received') {
           const gLabel =
@@ -176,6 +234,23 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
             bodyMl: `സ്നേഹോപഹാരം: ${gLabel}`,
             peer: inv.peer,
             invite: inv,
+            route: { type: 'friends_inbox' },
+            unread: true,
+          });
+        } else if (inv.kind === 'clan_invite') {
+          items.push({
+            id: `inv_${inv.id}`,
+            category: 'friends',
+            kind: 'incoming_clan',
+            createdAt: inv.createdAt,
+            titleMl: `${inv.peer.displayName} കൂട്ടായ്മയിലേക്ക് ക്ഷണിക്കുന്നു`,
+            bodyMl:
+              inv.messageMl ||
+              `"${inv.clanNameMl || 'പഠന കൂട്ടായ്മ'}" ക്ലാനിൽ ചേരാൻ ക്ഷണം.`,
+            peer: inv.peer,
+            invite: inv,
+            route: { type: 'clan', circleId: inv.clanId },
+            unread: true,
           });
         } else {
           items.push({
@@ -187,27 +262,34 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
             bodyMl: inv.messageMl || 'നേർക്കുനേർ മത്സരത്തിന് തയ്യാറാണോ?',
             peer: inv.peer,
             invite: inv,
+            route: { type: 'arena', peer: inv.peer },
+            unread: true,
           });
         }
       });
 
-    // 2) Newly registered community members (tap opens profile naturally)
-    [0, 1, 2].forEach((offset) => {
-      const ev = sampleRegistrationTickerEvent(Math.floor(now / 180_000) + offset);
+    // 2) Persistent Live Notifications (chat messages, clan chats, post likes/comments, acceptances, etc.)
+    liveItems.forEach((ln) => {
+      // Avoid duplicating a still-pending invite already rendered with inline Accept/Decline buttons above
+      if (ln.inviteId && seenInviteIds.has(ln.inviteId)) return;
       items.push({
-        id: `newreg_${offset}_${ev.peer.userId}`,
-        category: 'friends',
-        kind: 'new_member',
-        createdAt: now - (offset * 14 + 3) * 60_000,
-        titleMl: ev.textMl,
-        bodyMl: 'Profile സന്ദർശിച്ച് സ്വാഗതം ചെയ്യാം.',
-        peer: ev.peer,
+        id: `live_${ln.id}`,
+        category: mapLiveCategoryToFilter(ln.category),
+        kind: 'live_event',
+        createdAt: ln.createdAt,
+        titleMl: ln.titleMl,
+        bodyMl: ln.bodyMl,
+        peer: ln.peer,
+        liveItem: ln,
+        route: ln.route,
+        unread: !ln.read,
       });
     });
 
-    // 3) Replied friend messages
+    // 3) Replied quick messages not already listed via liveItems
+    const liveIds = new Set(liveItems.map((l) => l.id));
     quickMsgs
-      .filter((m) => Boolean(m.replyText))
+      .filter((m) => Boolean(m.replyText) && !liveIds.has(`reply_${m.id}`) && !liveIds.has(`botmsg_${m.id}`))
       .forEach((m) => {
         const peer = buildDeterministicPeerFromSummary({
           userId: m.peerUserId,
@@ -216,31 +298,37 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
         });
         items.push({
           id: `reply_${m.id}`,
-          category: 'comments',
+          category: 'messages',
           kind: 'chat_reply',
           createdAt: m.repliedAt || m.sentAt,
           titleMl: `${m.peerName} മറുപടി അയച്ചു`,
           bodyMl: m.replyText || '',
           peer,
+          route: { type: 'chat', peer },
         });
       });
 
-    // 4) Wall likes & Dua comment alerts
-    const wallPeer1 = sampleRegistrationTickerEvent(Math.floor(now / 240_000) + 5).peer;
-    items.push({
-      id: `wall_dua_${wallPeer1.userId}`,
-      category: 'comments',
-      kind: 'wall_reaction',
-      createdAt: now - 38 * 60_000,
-      titleMl: `${wallPeer1.displayName} നിങ്ങളുടെ പോസ്റ്റിന് ദുആ കമന്റ് ചെയ്തു`,
-      bodyMl: 'مَا شَاءَ اللّٰهُ — അല്ലാഹു ബറകത്ത് നൽകട്ടെ',
-      peer: wallPeer1,
-    });
+    // 4) Ambient community welcome highlights (only if drawer would otherwise look sparse)
+    if (items.length < 4) {
+      [0, 1].forEach((offset) => {
+        const ev = sampleRegistrationTickerEvent(Math.floor(now / 180_000) + offset);
+        items.push({
+          id: `newreg_${offset}_${ev.peer.userId}`,
+          category: 'friends',
+          kind: 'new_member',
+          createdAt: now - (offset * 18 + 6) * 60_000,
+          titleMl: ev.textMl,
+          bodyMl: 'Profile സന്ദർശിച്ച് സ്വാഗതം ചെയ്യാം.',
+          peer: ev.peer,
+          route: { type: 'peer_profile', peer: ev.peer },
+        });
+      });
+    }
 
     return items
       .filter((item) => !dismissedIds.includes(item.id))
       .sort((a, b) => b.createdAt - a.createdAt);
-  }, [queue.incoming, quickMsgs, dismissedIds]);
+  }, [queue.incoming, liveItems, quickMsgs, dismissedIds]);
 
   const filteredStream = useMemo(
     () => (filter === 'all' ? unifiedStream : unifiedStream.filter((i) => i.category === filter)),
@@ -248,6 +336,18 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
   );
 
   if (!isOpen) return null;
+
+  const handleOpenItemDestination = (item: UnifiedNotifItem) => {
+    sound.playClick();
+    onClose();
+    if (item.route && onNavigateRoute) {
+      onNavigateRoute(item.route);
+      return;
+    }
+    if (item.peer) {
+      onInspectPeer(item.peer, item.kind === 'new_member');
+    }
+  };
 
   const handleAcceptInvite = (inv: IncomingDiscoveryInvite) => {
     sound.unlockAudio();
@@ -282,6 +382,25 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
         giftLabelMl,
       });
       onToast(`${inv.peer.displayName} നൽകിയ ${giftLabelMl} സ്വീകരിച്ചു.`);
+    } else if (inv.kind === 'clan_invite' && inv.clanId) {
+      const res = joinStudyCircleByInvite(inv.clanId, {
+        userId: playerUserId || state.identity.userId,
+        displayName: playerDisplayName,
+        avatarEmblemId: playerAvatarId,
+        regionLabel: playerRegionLabel,
+        xp: playerXp,
+        completedLessons: playerCompletedLessons,
+      });
+      if (res.ok) {
+        sound.playUnlock();
+        onToast(`"${res.circleNameMl || inv.clanNameMl || 'പഠന കൂട്ടായ്മ'}" കൂട്ടായ്മയിൽ ചേർന്നു!`);
+        if (onNavigateRoute) {
+          onClose();
+          onNavigateRoute({ type: 'clan', circleId: inv.clanId });
+        }
+      } else {
+        onToast(res.errorMl || 'കൂട്ടായ്മയിൽ ചേരാനായില്ല.');
+      }
     } else {
       sound.playClick();
       onClose();
@@ -316,14 +435,42 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
 
   const FILTER_CHIPS: Array<{ id: NotifFilter; labelMl: string }> = [
     { id: 'all', labelMl: 'എല്ലാം' },
+    { id: 'messages', labelMl: 'മെസ്സേജ്' },
     { id: 'friends', labelMl: 'സൗഹൃദം' },
     { id: 'gifts', labelMl: 'സമ്മാനം' },
-    { id: 'comments', labelMl: 'കമന്റ്' },
+    { id: 'comments', labelMl: 'പോസ്റ്റ്' },
   ];
+
+  const renderItemIcon = (item: UnifiedNotifItem) => {
+    if (item.kind === 'incoming_gift' || item.liveItem?.category === 'gift') {
+      return <Gift className="w-3 h-3 text-amber-600" />;
+    }
+    if (item.kind === 'incoming_clan' || item.liveItem?.category === 'clan_invite') {
+      return <Users className="w-3 h-3 text-indigo-600" />;
+    }
+    if (
+      item.kind === 'incoming_friend' ||
+      item.kind === 'new_member' ||
+      item.liveItem?.category === 'friend_request' ||
+      item.liveItem?.category === 'friend_accepted'
+    ) {
+      return <UserPlus className="w-3 h-3 text-emerald-700" />;
+    }
+    if (item.kind === 'incoming_duel' || item.liveItem?.category === 'duel_invite') {
+      return <Trophy className="w-3 h-3 text-amber-700" />;
+    }
+    if (item.liveItem?.category === 'post_like') {
+      return <Heart className="w-3 h-3 text-rose-500" />;
+    }
+    if (item.kind === 'wall_reaction' || item.liveItem?.category === 'post_comment') {
+      return <Sparkles className="w-3 h-3 text-amber-500" />;
+    }
+    return <MessageCircle className="w-3 h-3 text-sky-600" />;
+  };
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex justify-end"
+      className={`fixed inset-0 ${Z_CLASS.MODAL_BACKDROP} bg-slate-950/70 backdrop-blur-xs flex justify-end`}
       onClick={onClose}
       role="dialog"
       aria-modal="true"
@@ -370,7 +517,7 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
           )}
         </div>
 
-        {/* Filter Chips: എല്ലാം | സൗഹൃദം | സമ്മാനം | കമന്റ് */}
+        {/* Filter Chips */}
         <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center gap-1.5 overflow-x-auto shrink-0">
           {FILTER_CHIPS.map((chip) => {
             const active = filter === chip.id;
@@ -382,7 +529,7 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
                   sound.playClick();
                   setFilter(chip.id);
                 }}
-                className={`min-h-[34px] px-3.5 rounded-xl text-xs font-black whitespace-nowrap cursor-pointer transition-colors ${
+                className={`min-h-[34px] px-3 rounded-xl text-xs font-black whitespace-nowrap cursor-pointer transition-colors ${
                   active
                     ? 'bg-emerald-700 text-white shadow-2xs'
                     : 'bg-white border border-slate-200 text-slate-700 hover:bg-emerald-50'
@@ -435,41 +582,47 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
               <Bell className="w-6 h-6 text-slate-400 mx-auto" />
               <p className="text-sm font-black text-slate-700">പുതിയ അറിയിപ്പുകൾ ഒന്നുമില്ല</p>
               <p className="text-xs font-semibold text-slate-500">
-                സൗഹൃദ ക്ഷണങ്ങളും സമ്മാനങ്ങളും കമന്റുകളും ഇവിടെ കാണാം.
+                മെസ്സേജുകളും സമ്മാനങ്ങളും സൗഹൃദ ക്ഷണങ്ങളും കൂട്ടായ്മ ക്ഷണങ്ങളും ഇവിടെ കാണാം.
               </p>
             </div>
           ) : (
             filteredStream.map((item) => (
               <div
                 key={item.id}
-                className="rounded-2xl border border-slate-200 bg-white p-3.5 space-y-2.5 shadow-2xs relative"
+                className={`rounded-2xl border p-3.5 space-y-2.5 shadow-2xs relative transition-colors ${
+                  item.unread
+                    ? 'border-emerald-300 bg-emerald-50/40'
+                    : 'border-slate-200 bg-white'
+                }`}
               >
                 <div className="flex items-start gap-2.5 pr-7">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      sound.playClick();
-                      onClose();
-                      onInspectPeer(item.peer, item.kind === 'new_member');
-                    }}
-                    className="shrink-0 cursor-pointer"
-                  >
-                    <ProfileAvatarBadge
-                      avatarEmblemId={item.peer.avatarEmblemId}
-                      displayName={item.peer.displayName}
-                      rankTier={item.peer.rankTier}
-                      size="sm"
-                    />
-                  </button>
-
-                  <div className="min-w-0 flex-1 space-y-0.5">
+                  {item.peer ? (
                     <button
                       type="button"
                       onClick={() => {
                         sound.playClick();
                         onClose();
-                        onInspectPeer(item.peer, item.kind === 'new_member');
+                        onInspectPeer(item.peer!, item.kind === 'new_member');
                       }}
+                      className="shrink-0 cursor-pointer"
+                    >
+                      <ProfileAvatarBadge
+                        avatarEmblemId={item.peer.avatarEmblemId}
+                        displayName={item.peer.displayName}
+                        rankTier={item.peer.rankTier}
+                        size="sm"
+                      />
+                    </button>
+                  ) : (
+                    <div className="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-800 flex items-center justify-center shrink-0">
+                      <Bell className="w-4 h-4" />
+                    </div>
+                  )}
+
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <button
+                      type="button"
+                      onClick={() => handleOpenItemDestination(item)}
                       className="text-left block w-full cursor-pointer group"
                     >
                       <p className="text-xs font-black text-slate-900 group-hover:text-emerald-700 leading-snug">
@@ -480,18 +633,11 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
                       </p>
                     </button>
                     <p className="text-[10px] font-bold text-slate-400 flex items-center gap-1 pt-0.5">
-                      {item.kind === 'incoming_gift' ? (
-                        <Gift className="w-3 h-3 text-amber-600" />
-                      ) : item.kind === 'incoming_friend' || item.kind === 'new_member' ? (
-                        <UserPlus className="w-3 h-3 text-emerald-700" />
-                      ) : item.kind === 'incoming_duel' ? (
-                        <Trophy className="w-3 h-3 text-amber-700" />
-                      ) : item.kind === 'wall_reaction' ? (
-                        <Sparkles className="w-3 h-3 text-amber-500" />
-                      ) : (
-                        <MessageCircle className="w-3 h-3 text-emerald-700" />
-                      )}
+                      {renderItemIcon(item)}
                       <span>{formatNotifTimeMl(item.createdAt)}</span>
+                      {item.unread && (
+                        <span className="ml-1 w-1.5 h-1.5 rounded-full bg-emerald-600 inline-block" />
+                      )}
                     </p>
                   </div>
                 </div>
@@ -500,7 +646,7 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
                 <button
                   type="button"
                   onClick={() =>
-                    item.invite ? handleDeclineInvite(item.invite) : dismissItem(item.id)
+                    item.invite ? handleDeclineInvite(item.invite) : dismissItem(item)
                   }
                   aria-label="അറിയിപ്പ് നീക്കം"
                   className="absolute top-2.5 right-2.5 w-7 h-7 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 inline-flex items-center justify-center cursor-pointer"
@@ -508,7 +654,7 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
                   <X className="w-3.5 h-3.5" />
                 </button>
 
-                {/* Inline Action Buttons for Invites & Gifts */}
+                {/* Inline Action Buttons for Invites, Gifts, and Bot Clan Invites */}
                 {item.invite && (
                   <div className="flex items-center gap-2 pt-1 border-t border-slate-100">
                     <button
@@ -519,7 +665,9 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
                       <Check className="w-3.5 h-3.5 shrink-0" />
                       <span>
                         {item.kind === 'incoming_gift'
-                          ? 'സ്വീകരിക്കാം'
+                          ? 'സമ്മാനം സ്വീകരിക്കാം'
+                          : item.kind === 'incoming_clan'
+                          ? 'കൂട്ടായ്മയിൽ ചേരാം'
                           : item.kind === 'incoming_duel'
                           ? 'മത്സരിക്കാം'
                           : 'സ്വീകരിക്കാം'}

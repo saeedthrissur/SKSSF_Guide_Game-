@@ -46,6 +46,23 @@ export interface LessonFlowContextValue {
 const CONFIRMED_STORAGE_KEY = 'skssf_confirmed_lessons_v1';
 const LEARNING_MODE_STORAGE_KEY = 'skssf_learning_mode_v1';
 
+export const GAME_FULLSCREEN_CHANGED_EVENT = 'skssf:game-fullscreen-changed';
+let _globalGameFullscreenActive = false;
+
+export function isGameFullscreenActive(): boolean {
+  return _globalGameFullscreenActive;
+}
+
+function setGlobalGameFullscreenActive(active: boolean): void {
+  if (_globalGameFullscreenActive === active) return;
+  _globalGameFullscreenActive = active;
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(
+      new CustomEvent(GAME_FULLSCREEN_CHANGED_EVENT, { detail: { active } })
+    );
+  }
+}
+
 const defaultContext: LessonFlowContextValue = {
   activeLessonId: '',
   learningMode: 'game',
@@ -267,6 +284,13 @@ export const LessonFlowProvider: React.FC<{
   const registerFullscreen = useCallback((active: boolean) => {
     setFullscreenCount((c) => Math.max(0, c + (active ? 1 : -1)));
   }, []);
+
+  useEffect(() => {
+    setGlobalGameFullscreenActive(fullscreenCount > 0);
+    return () => {
+      if (fullscreenCount > 0) setGlobalGameFullscreenActive(false);
+    };
+  }, [fullscreenCount]);
 
   const registerLessonDrawer = useCallback((mounted: boolean) => {
     setDrawerCount((c) => Math.max(0, c + (mounted ? 1 : -1)));

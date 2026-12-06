@@ -2,11 +2,9 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowLeft,
   BadgeCheck,
-  BarChart3,
   Check,
   Copy,
   Gift,
-  HelpCircle,
   MessageCircle,
   Plus,
   RefreshCw,
@@ -23,10 +21,8 @@ import {
   generateInfiniteWallBatch,
   getCanonicalPostCommentCount,
   loadUserWallPosts,
-  publishCommunityPollPost,
   publishGiftCelebrationToWall,
   publishPlayerWallPost,
-  QUIZ_HELP_TOPICS,
   resharePostToMyWall,
   toggleWallReaction,
   voteOnWallPoll,
@@ -65,8 +61,6 @@ import {
 import { type PostCardThemeId } from '../types/appContracts';
 import { EngagementBreakdownModal } from './EngagementBreakdownModal';
 import { WhatsAppBrandSvg } from './WhatsAppBrandSvg';
-
-const POLL_DRAFT_SESSION_KEY = 'skssf_draft_composer_v1';
 
 /** Procedural Category-Specific Geometric SVG Achievement Card Banner (ZERO human photos) */
 const GeometricAchievementBannerSvg: React.FC<{
@@ -194,34 +188,9 @@ export const IlmCommunityWallTab: React.FC<IlmWallTabProps> = ({
   const [loadedPages, setLoadedPages] = useState(1);
   const [loadingMore, setLoadingMore] = useState(false);
 
-  // Composer Modal (+ പോസ്റ്റ് ചെയ്യാം: milestones | quiz | poll)
+  // Composer Modal (+ പോസ്റ്റ് ചെയ്യാം: earned milestones only; in-game quizzes publish from LessonCheckQuiz)
   const [composerOpen, setComposerOpen] = useState(false);
-  const [composerMode, setComposerMode] = useState<'main' | 'quiz' | 'poll'>('main');
   const [photoNoticeExpanded, setPhotoNoticeExpanded] = useState(false);
-
-  // Interactive Poll Creator Draft (ephemeral in sessionStorage)
-  const [pollQuestion, setPollQuestion] = useState<string>(() => {
-    try {
-      const saved = sessionStorage.getItem(POLL_DRAFT_SESSION_KEY);
-      if (saved) return (JSON.parse(saved) as { q?: string }).q || '';
-    } catch {
-      // ignore
-    }
-    return '';
-  });
-  const [pollOptionsDraft, setPollOptionsDraft] = useState<string[]>(() => {
-    try {
-      const saved = sessionStorage.getItem(POLL_DRAFT_SESSION_KEY);
-      if (saved) {
-        const opts = (JSON.parse(saved) as { opts?: string[] }).opts;
-        if (Array.isArray(opts) && opts.length >= 2) return opts.slice(0, 4);
-      }
-    } catch {
-      // ignore
-    }
-    return ['', ''];
-  });
-  const [pollError, setPollError] = useState<string | null>(null);
 
   // Press-and-hold / accessible tap 5-Reaction Picker
   const [reactionPickerPostId, setReactionPickerPostId] = useState<string | null>(null);
@@ -249,26 +218,20 @@ export const IlmCommunityWallTab: React.FC<IlmWallTabProps> = ({
 
   useRegisterModal('feed-composer', composerOpen, () => {
     setComposerOpen(false);
-    setComposerMode('main');
   });
   useRegisterModal('feed-comments', Boolean(commentsPost), () => setCommentsPost(null));
   useRegisterModal('feed-share', Boolean(sharePost), () => setSharePost(null));
 
-  // Persist unsent poll draft strictly in sessionStorage
+  // Refresh fresh user posts periodically so >=10s likes/comments appear automatically
   useEffect(() => {
-    try {
-      if (pollQuestion.trim() || pollOptionsDraft.some((o) => o.trim())) {
-        sessionStorage.setItem(
-          POLL_DRAFT_SESSION_KEY,
-          JSON.stringify({ q: pollQuestion, opts: pollOptionsDraft })
-        );
-      } else {
-        sessionStorage.removeItem(POLL_DRAFT_SESSION_KEY);
-      }
-    } catch {
-      // ignore
-    }
-  }, [pollQuestion, pollOptionsDraft]);
+    const hasFreshPost = userPosts.some((p) => Date.now() - p.createdAt < 95_000);
+    if (!hasFreshPost) return;
+    const timer = window.setInterval(() => {
+      setUserPosts(loadUserWallPosts());
+      setCommentVersion((v) => v + 1);
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [userPosts]);
 
   // Infinite scroll sentinel ref
   const sentinelRef = useRef<HTMLDivElement | null>(null);
@@ -614,61 +577,6 @@ export const IlmCommunityWallTab: React.FC<IlmWallTabProps> = ({
     xp,
   ]);
 
-  const handlePublishQuizTopic = (topic: (typeof QUIZ_HELP_TOPICS)[number]) => {
-    sound.unlockAudio();
-    sound.playPop();
-    publishPlayerWallPost({
-      kind: 'quiz_help',
-      userId,
-      displayName,
-      regionLabel,
-      avatarId,
-      rankTier,
-      rankTitleMl,
-      headlineMl: topic.questionHintMl,
-      sublineMl: `${topic.titleMl} — ശരിയായ ഉത്തരം കമന്റിൽ പറയാമോ?`,
-      metricBadge: 'ക്വിസ് സഹായം',
-      quizOptions: topic.options,
-    });
-    setUserPosts(loadUserWallPosts());
-    setComposerMode('main');
-    setComposerOpen(false);
-    onStatusMessage({ ok: true, text: 'ക്വിസ് ചോദ്യം കമ്മ്യൂണിറ്റി ഫീഡിൽ പങ്കുവെച്ചു.' });
-  };
-
-  const handlePublishPoll = (e: React.FormEvent) => {
-    e.preventDefault();
-    setPollError(null);
-    sound.unlockAudio();
-    const res = publishCommunityPollPost({
-      userId,
-      displayName,
-      regionLabel,
-      avatarId,
-      rankTier,
-      rankTitleMl,
-      questionMl: pollQuestion,
-      optionsMl: pollOptionsDraft,
-    });
-    if (!res.ok) {
-      sound.playError();
-      setPollError(res.errorMl || 'വോട്ടെടുപ്പ് പോസ്റ്റ് ചെയ്യാൻ കഴിഞ്ഞില്ല.');
-      return;
-    }
-    sound.playUnlock();
-    setPollQuestion('');
-    setPollOptionsDraft(['', '']);
-    try {
-      sessionStorage.removeItem(POLL_DRAFT_SESSION_KEY);
-    } catch {
-      // ignore
-    }
-    setUserPosts(loadUserWallPosts());
-    setComposerMode('main');
-    setComposerOpen(false);
-    onStatusMessage({ ok: true, text: '📊 പുതിയ വോട്ടെടുപ്പ് കമ്മ്യൂണിറ്റി ഫീഡിൽ പങ്കുവെച്ചു!' });
-  };
-
   const handleVoteOnPoll = (postId: string, optionId: string) => {
     sound.unlockAudio();
     sound.playPop();
@@ -777,7 +685,7 @@ export const IlmCommunityWallTab: React.FC<IlmWallTabProps> = ({
         )}
       </div>
 
-      {/* Top Feed Header Bar: + പോസ്റ്റ് ചെയ്യാം + 📊 വോട്ടെടുപ്പ് + പുതിയ പോസ്റ്റുകൾ */}
+      {/* Top Feed Header Bar: + പോസ്റ്റ് ചെയ്യാം + പുതിയ പോസ്റ്റുകൾ */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 flex-1 sm:flex-none">
           <button
@@ -785,28 +693,12 @@ export const IlmCommunityWallTab: React.FC<IlmWallTabProps> = ({
             onClick={() => {
               sound.unlockAudio();
               sound.playClick();
-              setComposerMode('main');
               setComposerOpen(true);
             }}
             className="flex-1 sm:flex-none min-h-[44px] px-4 py-2 rounded-2xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs sm:text-sm font-black inline-flex items-center justify-center gap-1.5 shadow-xs cursor-pointer whitespace-nowrap"
           >
             <Plus className="w-4 h-4 shrink-0" />
             <span>പോസ്റ്റ് ചെയ്യാം</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              sound.unlockAudio();
-              sound.playClick();
-              setPollError(null);
-              setComposerMode('poll');
-              setComposerOpen(true);
-            }}
-            className="min-h-[44px] px-3.5 py-2 rounded-2xl border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-950 text-xs font-black inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
-          >
-            <BarChart3 className="w-4 h-4 text-emerald-700 shrink-0" />
-            <span>വോട്ടെടുപ്പ്</span>
           </button>
         </div>
 
@@ -1152,7 +1044,7 @@ export const IlmCommunityWallTab: React.FC<IlmWallTabProps> = ({
         </div>
       </div>
 
-      {/* ==================== + പോസ്റ്റ് ചെയ്യാം GATED COMPOSER & POLL MODAL ==================== */}
+      {/* ==================== + പോസ്റ്റ് ചെയ്യാം EARNED MILESTONE COMPOSER MODAL ==================== */}
       {composerOpen && (
         <div
           className={`fixed inset-0 ${Z_CLASS.MODAL_BACKDROP} bg-slate-950/70 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4`}
@@ -1170,11 +1062,7 @@ export const IlmCommunityWallTab: React.FC<IlmWallTabProps> = ({
                 type="button"
                 onClick={() => {
                   sound.playClick();
-                  if (composerMode !== 'main') {
-                    setComposerMode('main');
-                  } else {
-                    setComposerOpen(false);
-                  }
+                  setComposerOpen(false);
                 }}
                 className="min-h-[40px] px-3 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-black inline-flex items-center gap-1 cursor-pointer"
               >
@@ -1182,195 +1070,54 @@ export const IlmCommunityWallTab: React.FC<IlmWallTabProps> = ({
                 <span>തിരികെ</span>
               </button>
               <h3 className="text-sm font-black truncate">
-                {composerMode === 'quiz'
-                  ? 'ക്വിസ് സംശയം ചോദിക്കാം'
-                  : composerMode === 'poll'
-                  ? '📊 വോട്ടെടുപ്പ് തുടങ്ങാം'
-                  : 'കമ്മ്യൂണിറ്റി ഫീഡിൽ പോസ്റ്റ് ചെയ്യാം'}
+                കമ്മ്യൂണിറ്റി ഫീഡിൽ പോസ്റ്റ് ചെയ്യാം
               </h3>
               <span className="w-16" aria-hidden="true" />
             </div>
 
             <div className="p-4 space-y-3">
-              {composerMode === 'main' ? (
-                <>
-                  <p className="text-xs font-semibold text-slate-600 leading-relaxed">
-                    നിങ്ങൾ യഥാർത്ഥത്തിൽ നേടിയ ബാഡ്ജുകൾ, സർട്ടിഫിക്കറ്റുകൾ, നാണയ നേട്ടങ്ങൾ, അല്ലെങ്കിൽ വോട്ടെടുപ്പ് എന്നിവ ഇവിടെ പങ്കുവെക്കാം.
-                  </p>
+              <p className="text-xs font-semibold text-slate-600 leading-relaxed">
+                നിങ്ങൾ യഥാർത്ഥത്തിൽ നേടിയ ബാഡ്ജുകൾ, സർട്ടിഫിക്കറ്റുകൾ, നാണയ നേട്ടങ്ങൾ എന്നിവ ഇവിടെ പങ്കുവെക്കാം. പാഠത്തിലെ ക്വിസ് ചോദ്യങ്ങൾ ഗെയിമിൽ നിന്ന് നേരിട്ട് പോസ്റ്റ് ചെയ്യാം.
+              </p>
 
-                  <div className="space-y-2">
-                    {earnedComposerOptions.map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        disabled={!opt.unlocked}
-                        onClick={() => {
-                          sound.unlockAudio();
-                          sound.playUnlock();
-                          opt.publish();
-                          setUserPosts(loadUserWallPosts());
-                          setComposerOpen(false);
-                          onStatusMessage({ ok: true, text: 'നിങ്ങളുടെ പോസ്റ്റ് കമ്മ്യൂണിറ്റി ഫീഡിലും എന്റെ പേജിലും ചേർത്തു.' });
-                        }}
-                        className={`w-full rounded-2xl border p-3.5 text-left flex items-center justify-between gap-3 transition-colors ${
-                          opt.unlocked
-                            ? 'border-emerald-200 bg-white hover:bg-emerald-50 cursor-pointer'
-                            : 'border-slate-200 bg-slate-50 opacity-60 cursor-not-allowed'
-                        }`}
-                      >
-                        <div className="min-w-0">
-                          <p className="text-xs sm:text-sm font-black text-slate-900">{opt.titleMl}</p>
-                          <p className="text-[11px] font-semibold text-slate-600 mt-0.5">
-                            {opt.unlocked ? opt.subtitleMl : opt.lockReasonMl}
-                          </p>
-                        </div>
-                        <span
-                          className={`px-3 py-1.5 rounded-xl text-[11px] font-black shrink-0 ${
-                            opt.unlocked
-                              ? 'bg-emerald-700 text-white'
-                              : 'bg-slate-200 text-slate-600'
-                          }`}
-                        >
-                          {opt.unlocked ? 'പോസ്റ്റ്' : 'ലോക്ക്'}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        sound.playClick();
-                        setPollError(null);
-                        setComposerMode('poll');
-                      }}
-                      className="w-full min-h-[44px] px-4 rounded-2xl border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-950 text-xs font-black inline-flex items-center justify-center gap-2 cursor-pointer"
-                    >
-                      <BarChart3 className="w-4 h-4 text-emerald-700 shrink-0" />
-                      <span>വോട്ടെടുപ്പ് തുടങ്ങാം</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        sound.playClick();
-                        setComposerMode('quiz');
-                      }}
-                      className="w-full min-h-[44px] px-4 rounded-2xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-950 text-xs font-black inline-flex items-center justify-center gap-2 cursor-pointer"
-                    >
-                      <HelpCircle className="w-4 h-4 shrink-0" />
-                      <span>ക്വിസ് സംശയം ചോദിക്കാം</span>
-                    </button>
-                  </div>
-                </>
-              ) : composerMode === 'poll' ? (
-                <form onSubmit={handlePublishPoll} className="space-y-3">
-                  <div className="space-y-1">
-                    <label
-                      htmlFor="community-poll-question"
-                      className="block text-xs font-black text-slate-800"
-                    >
-                      വോട്ടെടുപ്പ് ചോദ്യം
-                    </label>
-                    <input
-                      id="community-poll-question"
-                      type="text"
-                      value={pollQuestion}
-                      onChange={(e) => setPollQuestion(e.target.value)}
-                      maxLength={120}
-                      placeholder="ഉദാ: നിങ്ങൾക്ക് ഏറ്റവും ഇഷ്ടപ്പെട്ട പഠന സമയം ഏതാണ്?"
-                      className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-300 bg-white text-sm font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600"
-                    />
-                  </div>
-
-                  <div className="space-y-2">
-                    <p className="text-xs font-black text-slate-800">
-                      വോട്ട് ഓപ്ഷനുകൾ (2 മുതൽ 4 വരെ)
-                    </p>
-                    {pollOptionsDraft.map((optVal, idx) => (
-                      <div key={`poll_draft_${idx}`} className="flex items-center gap-2">
-                        <label htmlFor={`poll-opt-${idx}`} className="sr-only">
-                          ഓപ്ഷൻ {idx + 1}
-                        </label>
-                        <input
-                          id={`poll-opt-${idx}`}
-                          type="text"
-                          value={optVal}
-                          onChange={(e) => {
-                            const next = [...pollOptionsDraft];
-                            next[idx] = e.target.value;
-                            setPollOptionsDraft(next);
-                          }}
-                          maxLength={56}
-                          placeholder={`ഓപ്ഷൻ ${idx + 1}`}
-                          className="flex-1 min-h-[44px] px-3.5 rounded-xl border border-slate-300 bg-white text-sm font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600"
-                        />
-                        {pollOptionsDraft.length > 2 && (
-                          <button
-                            type="button"
-                            aria-label={`ഓപ്ഷൻ ${idx + 1} നീക്കം ചെയ്യുക`}
-                            onClick={() => {
-                              sound.playClick();
-                              setPollOptionsDraft(pollOptionsDraft.filter((_, i) => i !== idx));
-                            }}
-                            className="min-w-[44px] min-h-[44px] rounded-xl bg-slate-100 hover:bg-rose-50 text-slate-600 hover:text-rose-700 inline-flex items-center justify-center cursor-pointer"
-                          >
-                            <X className="w-4 h-4" />
-                          </button>
-                        )}
-                      </div>
-                    ))}
-
-                    {pollOptionsDraft.length < 4 && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          sound.playClick();
-                          setPollOptionsDraft([...pollOptionsDraft, '']);
-                        }}
-                        className="min-h-[40px] px-3.5 rounded-xl border border-dashed border-emerald-400 bg-emerald-50/50 hover:bg-emerald-50 text-emerald-900 text-xs font-black inline-flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <Plus className="w-3.5 h-3.5 shrink-0" />
-                        <span>മറ്റൊരു ഓപ്ഷൻ ചേർക്കാം</span>
-                      </button>
-                    )}
-                  </div>
-
-                  {pollError && (
-                    <p className="rounded-xl bg-rose-50 border border-rose-300 px-3 py-2 text-xs font-bold text-rose-900">
-                      {pollError}
-                    </p>
-                  )}
-
+              <div className="space-y-2">
+                {earnedComposerOptions.map((opt) => (
                   <button
-                    type="submit"
-                    className="w-full min-h-[46px] rounded-2xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs sm:text-sm font-black inline-flex items-center justify-center gap-2 cursor-pointer"
+                    key={opt.id}
+                    type="button"
+                    disabled={!opt.unlocked}
+                    onClick={() => {
+                      sound.unlockAudio();
+                      sound.playUnlock();
+                      opt.publish();
+                      setUserPosts(loadUserWallPosts());
+                      setComposerOpen(false);
+                      onStatusMessage({ ok: true, text: 'നിങ്ങളുടെ പോസ്റ്റ് കമ്മ്യൂണിറ്റി ഫീഡിലും എന്റെ പേജിലും ചേർത്തു.' });
+                    }}
+                    className={`w-full rounded-2xl border p-3.5 text-left flex items-center justify-between gap-3 transition-colors ${
+                      opt.unlocked
+                        ? 'border-emerald-200 bg-white hover:bg-emerald-50 cursor-pointer'
+                        : 'border-slate-200 bg-slate-50 opacity-60 cursor-not-allowed'
+                    }`}
                   >
-                    <BarChart3 className="w-4 h-4 shrink-0" />
-                    <span>വോട്ടെടുപ്പ് പ്രസിദ്ധീകരിക്കാം</span>
-                  </button>
-                </form>
-              ) : (
-                <div className="space-y-2">
-                  <p className="text-xs font-semibold text-slate-600">
-                    സംശയം ചോദിക്കേണ്ട പാഠഭാഗം തിരഞ്ഞെടുക്കുക:
-                  </p>
-                  {QUIZ_HELP_TOPICS.map((topic) => (
-                    <button
-                      key={topic.id}
-                      type="button"
-                      onClick={() => handlePublishQuizTopic(topic)}
-                      className="w-full rounded-2xl border border-slate-200 bg-white hover:bg-emerald-50 hover:border-emerald-300 p-3.5 text-left space-y-1 cursor-pointer"
-                    >
-                      <p className="text-xs font-black text-emerald-900">{topic.titleMl}</p>
-                      <p className="text-xs font-semibold text-slate-700 leading-snug">
-                        {topic.questionHintMl}
+                    <div className="min-w-0">
+                      <p className="text-xs sm:text-sm font-black text-slate-900">{opt.titleMl}</p>
+                      <p className="text-[11px] font-semibold text-slate-600 mt-0.5">
+                        {opt.unlocked ? opt.subtitleMl : opt.lockReasonMl}
                       </p>
-                    </button>
-                  ))}
-                </div>
-              )}
+                    </div>
+                    <span
+                      className={`px-3 py-1.5 rounded-xl text-[11px] font-black shrink-0 ${
+                        opt.unlocked
+                          ? 'bg-emerald-700 text-white'
+                          : 'bg-slate-200 text-slate-600'
+                      }`}
+                    >
+                      {opt.unlocked ? 'പോസ്റ്റ്' : 'ലോക്ക്'}
+                    </span>
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
         </div>
