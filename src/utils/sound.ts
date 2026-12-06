@@ -840,7 +840,7 @@ class SoundEngine {
   }
 
   public playAdhan() {
-    this.playRealSfx('./assets/audio/adhan_call.mp3', 0.75, 4200);
+    this.playAdhanFull();
   }
 
   // ==================== TACTILE UI SOUND EFFECTS ====================

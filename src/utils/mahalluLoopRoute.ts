@@ -13,16 +13,19 @@
  *  - Live Dijkstra Shortest-Path Navigation toward unvisited road segments!
  */
 
-export type MahalluNodeId = 'RB_N' | 'RB_S' | 'TJ_N' | 'TJ_S';
+export type MahalluNodeId = 'RB_N' | 'RB_S' | 'TJ_N' | 'TJ_S' | 'TJ_E' | 'TJ_W';
 
 export type MahalluEdgeId =
-  | 'c1_outer'
+  | 'c1_outer_s'
+  | 'c1_outer_n'
   | 'lens_left'
   | 'lens_right'
   | 'c2_top_mid'
   | 'c2_bot_mid'
-  | 'chord_vert'
-  | 'c2_outer_right';
+  | 'chord_vert_n'
+  | 'chord_vert_s'
+  | 'c2_outer_right'
+  | 'cross_west';
 
 export type TrafficLightColor = 'green' | 'yellow' | 'red';
 
@@ -41,12 +44,14 @@ export interface RoadEdgeSample {
   t: number; // [0, 1] along edge from startNode -> endNode
   distance: number;
   x: number;
+  y: number; // road surface elevation (0 = ground, >0 = overpass, <0 = underpass)
   z: number;
   tx: number; // unit tangent along increasing t
   tz: number;
   rx: number; // unit right vector (-tz, tx)
   rz: number;
   headingRad: number; // atan2(-tx, -tz) since Jeep faces -Z locally
+  slopeRad: number; // longitudinal road slope angle (atan2(dy, ds) along +t; >0 = climbing)
 }
 
 export interface RoadEdgeMeta {
@@ -189,6 +194,89 @@ const TJ_N_Z = CIRCLE2.cz + CIRCLE2.r * Math.sin(ANG_TJ_N); // ~-157.09
 const TJ_S_X = CIRCLE2.cx + CIRCLE2.r * Math.cos(ANG_TJ_S); // ~147.88
 const TJ_S_Z = CIRCLE2.cz + CIRCLE2.r * Math.sin(ANG_TJ_S); // ~+152.57
 
+// New Center-East T-Junction (TJ_E) at z = 0 on the vertical chord & Far-West T-Junction (TJ_W) at far-left apex of Circle 1!
+const _chordZeroT = -TJ_N_Z / (TJ_S_Z - TJ_N_Z); // ~0.5073
+const TJ_E_X = TJ_N_X + (TJ_S_X - TJ_N_X) * _chordZeroT; // ~141.77
+const TJ_E_Z = 0;
+const TJ_W_X = CIRCLE1.cx - CIRCLE1.r; // -260.0 (far-left apex of West Circle!)
+const TJ_W_Z = 0;
+
+/**
+ * Exact Grade-Separated Elevation Zones for `cross_west` (z = 0, running straight West from TJ_E to TJ_W):
+ *  - Crosses `lens_right` (x = +40) as an OVERPASS FLYOVER BRIDGE (y = +5.8m)
+ *  - Crosses `lens_left`  (x = -80) as an UNDERPASS TUNNEL        (y = -5.4m)
+ *  - NEVER touches lens_right or lens_left at grade!
+ */
+export const CROSS_WEST_ZONES = {
+  eastNodeX: TJ_E_X, // ~141.77
+  westNodeX: TJ_W_X, // -260.0
+  lensRightX: CIRCLE1.cx + CIRCLE1.r, // +40.0 (Overpass center!)
+  lensLeftX: CIRCLE2.cx - CIRCLE2.r, // -80.0 (Underpass center!)
+  overpassPeakY: 5.8,
+  overpassEastRampStartX: 106,
+  overpassDeckEastX: 58,
+  overpassDeckWestX: 22,
+  overpassWestRampEndX: -18,
+  underpassDepthY: -5.4,
+  underpassEastRampStartX: -22,
+  underpassFloorEastX: -62,
+  underpassFloorWestX: -98,
+  underpassWestRampEndX: -146,
+  trenchHalfWidthZ: 5.35,
+} as const;
+
+function cosRampEval(x: number, xA: number, xB: number, yA: number, yB: number): { y: number; dydx: number } {
+  const span = xB - xA;
+  const u = Math.max(0, Math.min(1, (x - xA) / span));
+  const y = yA + (yB - yA) * 0.5 * (1 - Math.cos(Math.PI * u));
+  const dydx = ((yB - yA) * 0.5 * Math.PI * Math.sin(Math.PI * u)) / span;
+  return { y, dydx };
+}
+
+/** Exact C1-smooth elevation y(x) and longitudinal slope (along +t = moving West, -X) on `cross_west` */
+export function getCrossWestElevation(x: number): { y: number; slopeRad: number } {
+  const z = CROSS_WEST_ZONES;
+  let y = 0;
+  let dydx = 0;
+
+  if (x >= z.overpassEastRampStartX) {
+    y = 0;
+    dydx = 0;
+  } else if (x > z.overpassDeckEastX) {
+    const r = cosRampEval(x, z.overpassEastRampStartX, z.overpassDeckEastX, 0, z.overpassPeakY);
+    y = r.y;
+    dydx = r.dydx;
+  } else if (x >= z.overpassDeckWestX) {
+    y = z.overpassPeakY;
+    dydx = 0;
+  } else if (x > z.overpassWestRampEndX) {
+    const r = cosRampEval(x, z.overpassDeckWestX, z.overpassWestRampEndX, z.overpassPeakY, 0);
+    y = r.y;
+    dydx = r.dydx;
+  } else if (x >= z.underpassEastRampStartX) {
+    y = 0;
+    dydx = 0;
+  } else if (x > z.underpassFloorEastX) {
+    const r = cosRampEval(x, z.underpassEastRampStartX, z.underpassFloorEastX, 0, z.underpassDepthY);
+    y = r.y;
+    dydx = r.dydx;
+  } else if (x >= z.underpassFloorWestX) {
+    y = z.underpassDepthY;
+    dydx = 0;
+  } else if (x > z.underpassWestRampEndX) {
+    const r = cosRampEval(x, z.underpassFloorWestX, z.underpassWestRampEndX, z.underpassDepthY, 0);
+    y = r.y;
+    dydx = r.dydx;
+  } else {
+    y = 0;
+    dydx = 0;
+  }
+
+  // +t on cross_west runs West (dx/ds = -1), so dy/ds = -dydx
+  const dyds = -dydx;
+  return { y, slopeRad: Math.atan(dyds) };
+}
+
 export const ROAD_NODES: Record<MahalluNodeId, RoadNodeSpec> = {
   RB_N: {
     id: 'RB_N',
@@ -226,18 +314,40 @@ export const ROAD_NODES: Record<MahalluNodeId, RoadNodeSpec> = {
     islandRadius: 0,
     outerRadius: 11.5,
   },
+  TJ_E: {
+    id: 'TJ_E',
+    kind: 'tjunction',
+    nameMl: 'അങ്ങാടി ടി-ജംഗ്ഷൻ',
+    x: TJ_E_X,
+    z: TJ_E_Z,
+    islandRadius: 0,
+    outerRadius: 11.5,
+  },
+  TJ_W: {
+    id: 'TJ_W',
+    kind: 'tjunction',
+    nameMl: 'പടിഞ്ഞാറൻ ടി-ജംഗ്ഷൻ',
+    x: TJ_W_X,
+    z: TJ_W_Z,
+    islandRadius: 0,
+    outerRadius: 11.5,
+  },
 };
 
-export const NODE_IDS: MahalluNodeId[] = ['RB_N', 'RB_S', 'TJ_N', 'TJ_S'];
+export const NODE_IDS: MahalluNodeId[] = ['RB_N', 'RB_S', 'TJ_N', 'TJ_S', 'TJ_E', 'TJ_W'];
+export const TJUNCTION_NODE_IDS: MahalluNodeId[] = ['TJ_N', 'TJ_S', 'TJ_E', 'TJ_W'];
 
 export const EDGE_IDS: MahalluEdgeId[] = [
-  'c1_outer',
+  'c1_outer_s',
+  'c1_outer_n',
   'lens_left',
   'lens_right',
   'c2_top_mid',
   'c2_bot_mid',
-  'chord_vert',
+  'chord_vert_n',
+  'chord_vert_s',
   'c2_outer_right',
+  'cross_west',
 ];
 
 // Angles at circle intersections
@@ -352,15 +462,18 @@ function buildLineEdge(
   };
 }
 
-// Allocate coverage cells proportionally to each road's length (~140 total coverage segments!)
+// Allocate coverage cells proportionally to each road's length (~158 total coverage segments!)
 const EDGE_SEG_COUNTS: Record<MahalluEdgeId, number> = {
-  c1_outer: 36,
+  c1_outer_s: 18,
+  c1_outer_n: 18,
   lens_left: 16,
   lens_right: 16,
   c2_top_mid: 12,
   c2_bot_mid: 12,
-  chord_vert: 18,
+  chord_vert_n: 9,
+  chord_vert_s: 9,
   c2_outer_right: 26,
+  cross_west: 22,
 };
 
 let _offsetCursor = 0;
@@ -369,24 +482,38 @@ for (const eid of EDGE_IDS) {
   _segOffsets[eid] = _offsetCursor;
   _offsetCursor += EDGE_SEG_COUNTS[eid];
 }
-export const TOTAL_COVERAGE_SEGMENTS = _offsetCursor; // 136 cells
+export const TOTAL_COVERAGE_SEGMENTS = _offsetCursor; // 158 cells
 
 const EDGE_TABLES: Record<MahalluEdgeId, EdgeTable> = {
-  // 1. Far-West outer arc of Circle 1: RB_S -> West (സമ്മേളന നഗരി) -> RB_N
-  c1_outer: buildArcEdge(
-    'c1_outer',
-    'സമ്മേളന നഗരി റോഡ്',
+  // 1a. South-West outer arc of Circle 1: RB_S -> സൂപ്പർമാർക്കറ്റ് -> TJ_W
+  c1_outer_s: buildArcEdge(
+    'c1_outer_s',
+    'സൂപ്പർമാർക്കറ്റ് റോഡ്',
     'RB_S',
-    'RB_N',
+    'TJ_W',
     CIRCLE1.cx,
     CIRCLE1.cz,
     CIRCLE1.r,
     C1_ANG_S,
-    Math.PI * 2 + C1_ANG_N,
-    EDGE_SEG_COUNTS.c1_outer,
-    _segOffsets.c1_outer
+    Math.PI,
+    EDGE_SEG_COUNTS.c1_outer_s,
+    _segOffsets.c1_outer_s
   ),
-  // 2. Inner-left arc of the central lens (part of C2): RB_S -> West-Center -> RB_N
+  // 1b. North-West outer arc of Circle 1: TJ_W -> ഓഡിറ്റോറിയം -> RB_N
+  c1_outer_n: buildArcEdge(
+    'c1_outer_n',
+    'ഓഡിറ്റോറിയം റോഡ്',
+    'TJ_W',
+    'RB_N',
+    CIRCLE1.cx,
+    CIRCLE1.cz,
+    CIRCLE1.r,
+    Math.PI,
+    Math.PI * 2 + C1_ANG_N,
+    EDGE_SEG_COUNTS.c1_outer_n,
+    _segOffsets.c1_outer_n
+  ),
+  // 2. Inner-left arc of the central lens (part of C2): RB_S -> Over Underpass -> RB_N
   lens_left: buildArcEdge(
     'lens_left',
     'പടിഞ്ഞാറൻ ഇടറോഡ്',
@@ -400,7 +527,7 @@ const EDGE_TABLES: Record<MahalluEdgeId, EdgeTable> = {
     EDGE_SEG_COUNTS.lens_left,
     _segOffsets.lens_left
   ),
-  // 3. Inner-right arc of the central lens (part of C1): RB_N -> East-Center -> RB_S
+  // 3. Inner-right arc of the central lens (part of C1): RB_N -> Under Overpass -> RB_S
   lens_right: buildArcEdge(
     'lens_right',
     'കിഴക്കൻ ഇടറോഡ്',
@@ -414,7 +541,7 @@ const EDGE_TABLES: Record<MahalluEdgeId, EdgeTable> = {
     EDGE_SEG_COUNTS.lens_right,
     _segOffsets.lens_right
   ),
-  // 4. Top connector of Circle 2: RB_N -> TJ_N
+  // 4. Top connector of Circle 2: RB_N -> മദ്രസ -> TJ_N
   c2_top_mid: buildArcEdge(
     'c2_top_mid',
     'വടക്കേ അങ്ങാടി റോഡ്',
@@ -442,18 +569,31 @@ const EDGE_TABLES: Record<MahalluEdgeId, EdgeTable> = {
     EDGE_SEG_COUNTS.c2_bot_mid,
     _segOffsets.c2_bot_mid
   ),
-  // 6. Vertical T-Junction Chord: TJ_N -> TJ_S
-  chord_vert: buildLineEdge(
-    'chord_vert',
-    'അങ്ങാടി മധ്യ റോഡ്',
+  // 6a. North half of Vertical Chord: TJ_N -> TJ_E
+  chord_vert_n: buildLineEdge(
+    'chord_vert_n',
+    'വടക്കേ അങ്ങാടി മധ്യ റോഡ്',
     'TJ_N',
-    'TJ_S',
+    'TJ_E',
     TJ_N_X,
     TJ_N_Z,
+    TJ_E_X,
+    TJ_E_Z,
+    EDGE_SEG_COUNTS.chord_vert_n,
+    _segOffsets.chord_vert_n
+  ),
+  // 6b. South half of Vertical Chord: TJ_E -> TJ_S
+  chord_vert_s: buildLineEdge(
+    'chord_vert_s',
+    'തെക്കേ അങ്ങാടി മധ്യ റോഡ്',
+    'TJ_E',
+    'TJ_S',
+    TJ_E_X,
+    TJ_E_Z,
     TJ_S_X,
     TJ_S_Z,
-    EDGE_SEG_COUNTS.chord_vert,
-    _segOffsets.chord_vert
+    EDGE_SEG_COUNTS.chord_vert_s,
+    _segOffsets.chord_vert_s
   ),
   // 7. Far-East outer arc of Circle 2: TJ_N -> ആശുപത്രി -> പള്ളി -> TJ_S
   c2_outer_right: buildArcEdge(
@@ -468,6 +608,19 @@ const EDGE_TABLES: Record<MahalluEdgeId, EdgeTable> = {
     ANG_TJ_S,
     EDGE_SEG_COUNTS.c2_outer_right,
     _segOffsets.c2_outer_right
+  ),
+  // 8. Straight Horizontal Express Cross-Road: TJ_E -> Overpass (lens_right) -> Underpass (lens_left) -> TJ_W!
+  cross_west: buildLineEdge(
+    'cross_west',
+    'മേൽപ്പാലം - അടിപ്പാത റോഡ്',
+    'TJ_E',
+    'TJ_W',
+    TJ_E_X,
+    TJ_E_Z,
+    TJ_W_X,
+    TJ_W_Z,
+    EDGE_SEG_COUNTS.cross_west,
+    _segOffsets.cross_west
   ),
 };
 
@@ -498,18 +651,21 @@ export function sampleEdgeAtT(edgeId: MahalluEdgeId, rawT: number): RoadEdgeSamp
   const rx = -tz;
   const rz = tx;
   const headingRad = Math.atan2(-tx, -tz);
+  const elev = edgeId === 'cross_west' ? getCrossWestElevation(x) : { y: 0, slopeRad: 0 };
 
   return {
     edgeId,
     t,
     distance: t * tb.meta.length,
     x,
+    y: elev.y,
     z,
     tx,
     tz,
     rx,
     rz,
     headingRad,
+    slopeRad: elev.slopeRad,
   };
 }
 
@@ -580,9 +736,9 @@ function createLandmark(
 
 export const MAHALLU_LANDMARKS: MahalluLandmarkSpec[] = [
   // 1. ഓഡിറ്റോറിയം (Top-Left outer rim of West Circle)
-  createLandmark('auditorium', 'മഹല്ല് ഓഡിറ്റോറിയം', 'ഓഡിറ്റോറിയം', 'c1_outer', 0.72, -1, 21, '#8b5cf6'),
+  createLandmark('auditorium', 'മഹല്ല് ഓഡിറ്റോറിയം', 'ഓഡിറ്റോറിയം', 'c1_outer_n', 0.44, -1, 21, '#8b5cf6'),
   // 2. സൂപ്പർമാർക്കറ്റ് (Bottom-Left outer rim of West Circle)
-  createLandmark('supermarket', 'മഹല്ല് സൂപ്പർമാർക്കറ്റ്', 'സൂപ്പർമാർക്കറ്റ്', 'c1_outer', 0.24, -1, 21, '#ec4899'),
+  createLandmark('supermarket', 'മഹല്ല് സൂപ്പർമാർക്കറ്റ്', 'സൂപ്പർമാർക്കറ്റ്', 'c1_outer_s', 0.48, -1, 21, '#ec4899'),
   // 3. മദ്രസ (Top outer rim of East Circle between RB_N & TJ_N)
   createLandmark('madrasa', 'മഹല്ല് മദ്രസ', 'മദ്രസ', 'c2_top_mid', 0.48, -1, 21, '#0ea5e9'),
   // 4. ആശുപത്രി (Top-Right outer rim of East Circle)
@@ -610,16 +766,17 @@ export const MASJID_QUIET_EDGE: MahalluEdgeId = 'c2_outer_right';
 export const MASJID_QUIET_START_T = 0.65;
 export const MASJID_QUIET_END_T = 0.90;
 
-// Exactly 4 Dedicated Announcement Pull-Over Parking Areas (4 പാർക്കിംഗ് ഏരിയ)
+// Exactly 4 Dedicated Announcement Pull-Over Parking Areas (4 പാർക്കിംഗ് ഏരിയ — ZERO gate or junction obstruction!)
 export const ANNOUNCEMENT_BAYS: AnnouncementBaySpec[] = [
   {
     id: 'bay_start',
     nameMl: 'പാർക്കിംഗ് 1 · അങ്ങാടി മധ്യം',
     shortMl: 'P1 അങ്ങാടി',
-    edgeId: 'chord_vert',
-    startT: 0.42,
-    endT: 0.58,
-    centerT: 0.50,
+    edgeId: 'chord_vert_s',
+    // Cleanly positioned just south of the new TJ_E T-junction so Jeep faces TJ_E & Overpass road straight ahead!
+    startT: 0.15,
+    endT: 0.37,
+    centerT: 0.26,
     side: 1,
   },
   {
@@ -627,29 +784,32 @@ export const ANNOUNCEMENT_BAYS: AnnouncementBaySpec[] = [
     nameMl: 'പാർക്കിംഗ് 2 · മദ്രസ ജംഗ്ഷൻ',
     shortMl: 'P2 മദ്രസ',
     edgeId: 'c2_top_mid',
-    startT: 0.40,
-    endT: 0.56,
-    centerT: 0.48,
-    side: -1,
+    // Placed cleanly across the road from Madrasa (side: +1) so Madrasa gate on side: -1 is 100% open!
+    startT: 0.42,
+    endT: 0.58,
+    centerT: 0.50,
+    side: 1,
   },
   {
     id: 'bay_auditorium',
     nameMl: 'പാർക്കിംഗ് 3 · ഓഡിറ്റോറിയം',
     shortMl: 'P3 ഓഡിറ്റോറിയം',
-    edgeId: 'c1_outer',
-    startT: 0.67,
-    endT: 0.77,
-    centerT: 0.72,
+    edgeId: 'c1_outer_n',
+    // Shifted ~39m past Auditorium gate (t=0.44) so Auditorium gate & courtyard are 100% unobstructed!
+    startT: 0.56,
+    endT: 0.68,
+    centerT: 0.62,
     side: -1,
   },
   {
     id: 'bay_supermarket',
     nameMl: 'പാർക്കിംഗ് 4 · സൂപ്പർമാർക്കറ്റ്',
     shortMl: 'P4 മാർക്കറ്റ്',
-    edgeId: 'c1_outer',
-    startT: 0.19,
-    endT: 0.29,
-    centerT: 0.24,
+    edgeId: 'c1_outer_s',
+    // Shifted ~39m past Supermarket gate (t=0.48) so Supermarket entrance is 100% unobstructed!
+    startT: 0.60,
+    endT: 0.72,
+    centerT: 0.66,
     side: -1,
   },
 ];
@@ -660,8 +820,8 @@ export const TRAFFIC_SIGNALS: TrafficSignalPoint[] = [
   {
     id: 'sig_tj_n_chord',
     nameMl: 'വടക്കേ ടി-ജംഗ്ഷൻ',
-    edgeId: 'chord_vert',
-    t: 0.075,
+    edgeId: 'chord_vert_n',
+    t: 0.14,
     approachDir: -1,
     cycleOffsetSec: 0,
   },
@@ -685,8 +845,8 @@ export const TRAFFIC_SIGNALS: TrafficSignalPoint[] = [
   {
     id: 'sig_tj_s_chord',
     nameMl: 'തെക്കേ ടി-ജംഗ്ഷൻ',
-    edgeId: 'chord_vert',
-    t: 0.925,
+    edgeId: 'chord_vert_s',
+    t: 0.85,
     approachDir: 1,
     cycleOffsetSec: 4,
   },
@@ -718,8 +878,8 @@ export const TRAFFIC_SIGNALS: TrafficSignalPoint[] = [
   {
     id: 'sig_rb_n_west',
     nameMl: 'വടക്കേ റൗണ്ട് എബൗട്ട്',
-    edgeId: 'c1_outer',
-    t: 0.955,
+    edgeId: 'c1_outer_n',
+    t: 0.91,
     approachDir: 1,
     cycleOffsetSec: 10,
   },
@@ -735,8 +895,8 @@ export const TRAFFIC_SIGNALS: TrafficSignalPoint[] = [
   {
     id: 'sig_rb_s_west',
     nameMl: 'തെക്കേ റൗണ്ട് എബൗട്ട്',
-    edgeId: 'c1_outer',
-    t: 0.045,
+    edgeId: 'c1_outer_s',
+    t: 0.09,
     approachDir: -1,
     cycleOffsetSec: 14,
   },
@@ -745,8 +905,8 @@ export const TRAFFIC_SIGNALS: TrafficSignalPoint[] = [
 export const ZEBRA_CROSSINGS: ZebraCrossingPoint[] = [
   { id: 'zb_school', labelMl: 'സ്കൂൾ സീബ്ര ക്രോസിംഗ്', edgeId: 'c2_bot_mid', t: 0.36, maxSafeKmh: 28 },
   { id: 'zb_hospital', labelMl: 'ആശുപത്രി സീബ്ര ക്രോസിംഗ്', edgeId: 'c2_outer_right', t: 0.22, maxSafeKmh: 28 },
-  { id: 'zb_tj_n', labelMl: 'വടക്കേ ടി-ജംഗ്ഷൻ സീബ്ര', edgeId: 'chord_vert', t: 0.06, maxSafeKmh: 28 },
-  { id: 'zb_tj_s', labelMl: 'തെക്കേ ടി-ജംഗ്ഷൻ സീബ്ര', edgeId: 'chord_vert', t: 0.94, maxSafeKmh: 28 },
+  { id: 'zb_tj_n', labelMl: 'വടക്കേ ടി-ജംഗ്ഷൻ സീബ്ര', edgeId: 'chord_vert_n', t: 0.11, maxSafeKmh: 28 },
+  { id: 'zb_tj_s', labelMl: 'തെക്കേ ടി-ജംഗ്ഷൻ സീബ്ര', edgeId: 'chord_vert_s', t: 0.88, maxSafeKmh: 28 },
 ];
 
 export const SPEED_LIMIT_ZONES: SpeedLimitZone[] = [
@@ -769,34 +929,36 @@ export const SPEED_LIMIT_ZONES: SpeedLimitZone[] = [
 ];
 
 export const ADVANCE_DIRECTION_SIGNS: AdvanceDirectionSign[] = [
-  // Place-name & advance symbol boards at all 6 iconic landmarks + parking bays + junctions
-  { id: 'dir_aud_adv', edgeId: 'c1_outer', t: 0.56, side: -1, titleMl: 'മഹല്ല് ഓഡിറ്റോറിയം', distanceMl: '100 m · പാർക്കിംഗ്', icon: 'auditorium' },
-  { id: 'dir_aud_place', edgeId: 'c1_outer', t: 0.72, side: -1, titleMl: 'മഹല്ല് ഓഡിറ്റോറിയം', distanceMl: 'P3 അനൗൺസ്‌മെന്റ്', icon: 'auditorium' },
-  { id: 'dir_sup_adv', edgeId: 'c1_outer', t: 0.11, side: -1, titleMl: 'സൂപ്പർമാർക്കറ്റ്', distanceMl: '90 m · പാർക്കിംഗ്', icon: 'supermarket' },
-  { id: 'dir_sup_place', edgeId: 'c1_outer', t: 0.24, side: -1, titleMl: 'മഹല്ല് സൂപ്പർമാർക്കറ്റ്', distanceMl: 'P4 അനൗൺസ്‌മെന്റ്', icon: 'supermarket' },
-  { id: 'dir_mad_place', edgeId: 'c2_top_mid', t: 0.48, side: -1, titleMl: 'മഹല്ല് മദ്രസ', distanceMl: 'P2 പാർക്കിംഗ്', icon: 'madrasa' },
+  // Place-name & advance symbol boards — well-separated from EVERY landmark gate & Parking "P" sign!
+  { id: 'dir_aud_adv', edgeId: 'c1_outer_n', t: 0.14, side: -1, titleMl: 'മഹല്ല് ഓഡിറ്റോറിയം', distanceMl: '100 m · പാർക്കിംഗ്', icon: 'auditorium' },
+  { id: 'dir_aud_place', edgeId: 'c1_outer_n', t: 0.35, side: -1, titleMl: 'മഹല്ല് ഓഡിറ്റോറിയം', distanceMl: 'P3 പാർക്കിംഗ് മുന്നിൽ →', icon: 'auditorium' },
+  { id: 'dir_sup_adv', edgeId: 'c1_outer_s', t: 0.22, side: -1, titleMl: 'സൂപ്പർമാർക്കറ്റ്', distanceMl: '90 m · പാർക്കിംഗ്', icon: 'supermarket' },
+  { id: 'dir_sup_place', edgeId: 'c1_outer_s', t: 0.39, side: -1, titleMl: 'മഹല്ല് സൂപ്പർമാർക്കറ്റ്', distanceMl: 'P4 പാർക്കിംഗ് മുന്നിൽ →', icon: 'supermarket' },
+  { id: 'dir_mad_place', edgeId: 'c2_top_mid', t: 0.65, side: -1, titleMl: 'മഹല്ല് മദ്രസ', distanceMl: 'P2 എതിർവശം പാർക്കിംഗ്', icon: 'madrasa' },
   { id: 'dir_hosp_adv', edgeId: 'c2_outer_right', t: 0.08, side: -1, titleMl: 'മഹല്ല് ആശുപത്രി', distanceMl: '80 m · 25 km/h', icon: 'hospital' },
-  { id: 'dir_hosp_place', edgeId: 'c2_outer_right', t: 0.22, side: -1, titleMl: 'ആശുപത്രി മേഖല', distanceMl: 'നിശ്ശബ്ദ മേഖല', icon: 'hospital' },
-  { id: 'dir_masjid_adv', edgeId: 'c2_outer_right', t: 0.62, side: -1, titleMl: 'മഹല്ല് പള്ളി', distanceMl: 'മൈക്ക് OFF മേഖല', icon: 'masjid' },
-  { id: 'dir_masjid_place', edgeId: 'c2_outer_right', t: 0.78, side: -1, titleMl: 'മഹല്ല് ജുമാ മസ്ജിദ്', distanceMl: 'നിശ്ശബ്ദ മേഖല', icon: 'masjid' },
+  { id: 'dir_hosp_place', edgeId: 'c2_outer_right', t: 0.17, side: -1, titleMl: 'ആശുപത്രി മേഖല', distanceMl: 'നിശ്ശബ്ദ മേഖല', icon: 'hospital' },
+  { id: 'dir_masjid_adv', edgeId: 'c2_outer_right', t: 0.60, side: -1, titleMl: 'മഹല്ല് പള്ളി', distanceMl: 'മൈക്ക് OFF മേഖല', icon: 'masjid' },
+  { id: 'dir_masjid_place', edgeId: 'c2_outer_right', t: 0.72, side: -1, titleMl: 'മഹല്ല് ജുമാ മസ്ജിദ്', distanceMl: 'നിശ്ശബ്ദ മേഖല', icon: 'masjid' },
   { id: 'dir_school_adv', edgeId: 'c2_bot_mid', t: 0.14, side: 1, titleMl: 'മഹല്ല് സ്കൂൾ', distanceMl: '60 m · 25 km/h', icon: 'school' },
-  { id: 'dir_school_place', edgeId: 'c2_bot_mid', t: 0.35, side: 1, titleMl: 'സ്കൂൾ മേഖല', distanceMl: 'നിശ്ശബ്ദ മേഖല', icon: 'school' },
-  { id: 'dir_school_e', edgeId: 'c2_bot_mid', t: 0.60, side: 1, titleMl: 'സ്കൂൾ മുന്നിൽ', distanceMl: '25 km/h', icon: 'school' },
-  { id: 'dir_tjn', edgeId: 'chord_vert', t: 0.22, side: -1, titleMl: 'വടക്കേ ടി-ജംഗ്ഷൻ', distanceMl: 'ആശുപത്രി / മദ്രസ', icon: 'angadi' },
-  { id: 'dir_tjs', edgeId: 'chord_vert', t: 0.78, side: -1, titleMl: 'തെക്കേ ടി-ജംഗ്ഷൻ', distanceMl: 'സ്കൂൾ / പള്ളി', icon: 'angadi' },
-  { id: 'dir_rbn', edgeId: 'c2_top_mid', t: 0.24, side: -1, titleMl: 'വടക്കേ റൗണ്ട് എബൗട്ട്', distanceMl: 'ഓഡിറ്റോറിയം →', icon: 'angadi' },
-  { id: 'dir_rbs', edgeId: 'lens_left', t: 0.50, side: -1, titleMl: 'പടിഞ്ഞാറൻ അങ്ങാടി', distanceMl: 'റൗണ്ട് എബൗട്ട്', icon: 'angadi' },
-  { id: 'dir_lens_r', edgeId: 'lens_right', t: 0.50, side: 1, titleMl: 'കിഴക്കൻ അങ്ങാടി', distanceMl: 'റൗണ്ട് എബൗട്ട്', icon: 'angadi' },
+  { id: 'dir_school_place', edgeId: 'c2_bot_mid', t: 0.275, side: 1, titleMl: 'സ്കൂൾ മേഖല', distanceMl: 'നിശ്ശബ്ദ മേഖല', icon: 'school' },
+  { id: 'dir_school_e', edgeId: 'c2_bot_mid', t: 0.66, side: 1, titleMl: 'സ്കൂൾ മുന്നിൽ', distanceMl: '25 km/h', icon: 'school' },
+  { id: 'dir_tjn', edgeId: 'chord_vert_n', t: 0.44, side: -1, titleMl: 'വടക്കേ ടി-ജംഗ്ഷൻ', distanceMl: 'ആശുപത്രി / മദ്രസ', icon: 'angadi' },
+  { id: 'dir_tje', edgeId: 'chord_vert_s', t: 0.54, side: -1, titleMl: 'മേൽപ്പാലം / അടിപ്പാത', distanceMl: '← പടിഞ്ഞാറൻ റോഡ്', icon: 'angadi' },
+  { id: 'dir_tjw', edgeId: 'cross_west', t: 0.90, side: -1, titleMl: 'പടിഞ്ഞാറൻ ടി-ജംഗ്ഷൻ', distanceMl: 'ഓഡിറ്റോറിയം / മാർക്കറ്റ്', icon: 'angadi' },
+  { id: 'dir_cross_e', edgeId: 'cross_west', t: 0.06, side: -1, titleMl: 'മേൽപ്പാലം & അടിപ്പാത', distanceMl: 'നേരെ മുന്നോട്ട് →', icon: 'angadi' },
+  { id: 'dir_rbn', edgeId: 'c2_top_mid', t: 0.22, side: -1, titleMl: 'വടക്കേ റൗണ്ട് എബൗട്ട്', distanceMl: 'ഓഡിറ്റോറിയം →', icon: 'angadi' },
+  { id: 'dir_rbs', edgeId: 'lens_left', t: 0.30, side: -1, titleMl: 'പടിഞ്ഞാറൻ ഇടറോഡ്', distanceMl: 'അടിപ്പാത പാലം', icon: 'angadi' },
+  { id: 'dir_lens_r', edgeId: 'lens_right', t: 0.30, side: 1, titleMl: 'കിഴക്കൻ ഇടറോഡ്', distanceMl: 'മേൽപ്പാലത്തിന് താഴെ', icon: 'angadi' },
 ];
 
 export const SPEED_LIMIT_SIGNS: SpeedLimitSignSpec[] = [
-  // Red-circle white-text speed limit signs on BOTH sides/approaches of School, Hospital & main road!
-  { id: 'sls_school_w', edgeId: 'c2_bot_mid', t: 0.17, side: 1, limitKmh: 25 },
+  // Red-circle white-text speed limit signs — cleanly separated from direction boards & gates!
+  { id: 'sls_school_w', edgeId: 'c2_bot_mid', t: 0.21, side: 1, limitKmh: 25 },
   { id: 'sls_school_e', edgeId: 'c2_bot_mid', t: 0.55, side: -1, limitKmh: 25 },
-  { id: 'sls_hosp_n', edgeId: 'c2_outer_right', t: 0.10, side: -1, limitKmh: 25 },
+  { id: 'sls_hosp_n', edgeId: 'c2_outer_right', t: 0.125, side: -1, limitKmh: 25 },
   { id: 'sls_hosp_s', edgeId: 'c2_outer_right', t: 0.36, side: 1, limitKmh: 25 },
-  { id: 'sls_chord_s', edgeId: 'chord_vert', t: 0.72, side: 1, limitKmh: 40 },
-  { id: 'sls_c1_conf', edgeId: 'c1_outer', t: 0.45, side: -1, limitKmh: 40 },
+  { id: 'sls_chord_s', edgeId: 'chord_vert_s', t: 0.68, side: 1, limitKmh: 40 },
+  { id: 'sls_c1_conf', edgeId: 'c1_outer_s', t: 0.86, side: -1, limitKmh: 40 },
 ];
 
 // Timed Red / Yellow / Green Cycle
@@ -853,10 +1015,10 @@ export function isParkingBayAt(edgeId: MahalluEdgeId, t: number): AnnouncementBa
  * INITIAL JEEP SPAWN POSE (On straight Central Chord heading North toward TJ_N!)
  * ========================================================================== */
 
-export function getInitialJeepPose(): { x: number; z: number; headingRad: number } {
-  // Spawn neatly parked inside the starting Parking Slot (bay_start on chord_vert, side +1 = West/Left)
-  const s = sampleEdgeAtT('chord_vert', 0.50);
-  // Facing North (decreasing t along chord_vert, so forward = -t = (-tx, -tz))
+export function getInitialJeepPose(): { x: number; z: number; headingRad: number; y: number; pitchRad: number } {
+  // Spawn neatly parked inside the starting Parking Slot (bay_start on chord_vert_s, just south of TJ_E!)
+  const s = sampleEdgeAtT('chord_vert_s', 0.26);
+  // Facing North (decreasing t along chord_vert_s toward the new TJ_E T-junction & Overpass road!)
   const fx = -s.tx;
   const fz = -s.tz;
   const headingRad = Math.atan2(-fx, -fz);
@@ -865,11 +1027,13 @@ export function getInitialJeepPose(): { x: number; z: number; headingRad: number
     x: s.x + s.rx * 6.65,
     z: s.z + s.rz * 6.65,
     headingRad,
+    y: 0,
+    pitchRad: 0,
   };
 }
 
 /* ============================================================================
- * EXACT 2D ROAD SURFACE QUERY (FOR FREE 2D CAR STEERING & FOOTPATH INSTANT OUT!)
+ * EXACT MULTI-LEVEL 3D ROAD SURFACE QUERY (OVERPASS + UNDERPASS GRADE SEPARATION!)
  * ========================================================================== */
 
 export function minDistanceToAnyRoad(x: number, z: number): number {
@@ -895,11 +1059,13 @@ export function minDistanceToAnyRoad(x: number, z: number): number {
   return minD;
 }
 
-export function queryRoadSurface(x: number, z: number): RoadSurfaceQuery {
-  // 1. Find nearest edge point across all 7 road edges
-  let bestEdge: MahalluEdgeId = 'chord_vert';
-  let bestT = 0.5;
+export function queryRoadSurface(x: number, z: number, currentY = 0): RoadSurfaceQuery {
+  // 1. Find nearest edge point across all 10 road edges — strictly honoring vertical grade separation!
+  //    (Prevents snapping between `cross_west` Overpass/Underpass and `lens_right`/`lens_left`!)
+  let bestEdge: MahalluEdgeId = 'chord_vert_s';
+  let bestT = 0.26;
   let bestDistSq = Infinity;
+  let foundElevationMatch = false;
 
   for (const eid of EDGE_IDS) {
     const tb = EDGE_TABLES[eid];
@@ -914,11 +1080,39 @@ export function queryRoadSurface(x: number, z: number): RoadSurfaceQuery {
       else if (u > 1) u = 1;
       const px = x0 + dx * u;
       const pz = z0 + dz * u;
+      const candY = eid === 'cross_west' ? getCrossWestElevation(px).y : 0;
+      const dy = Math.abs(candY - currentY);
+      // Reject candidate decks separated vertically by more than 2.1m (e.g. Overpass +5.8m or Underpass -5.4m vs ground 0m!)
+      if (dy > 2.1) continue;
       const dSq = (x - px) * (x - px) + (z - pz) * (z - pz);
       if (dSq < bestDistSq) {
         bestDistSq = dSq;
         bestEdge = eid;
         bestT = (i + u) / tb.count;
+        foundElevationMatch = true;
+      }
+    }
+  }
+
+  // Fallback if somehow no elevation matched (should never happen during normal driving)
+  if (!foundElevationMatch) {
+    for (const eid of EDGE_IDS) {
+      const tb = EDGE_TABLES[eid];
+      for (let i = 0; i < tb.count; i++) {
+        const x0 = tb.x[i];
+        const z0 = tb.z[i];
+        const dx = tb.x[i + 1] - x0;
+        const dz = tb.z[i + 1] - z0;
+        const segLenSq = dx * dx + dz * dz || 1;
+        const u = Math.max(0, Math.min(1, ((x - x0) * dx + (z - z0) * dz) / segLenSq));
+        const px = x0 + dx * u;
+        const pz = z0 + dz * u;
+        const dSq = (x - px) * (x - px) + (z - pz) * (z - pz);
+        if (dSq < bestDistSq) {
+          bestDistSq = dSq;
+          bestEdge = eid;
+          bestT = (i + u) / tb.count;
+        }
       }
     }
   }
@@ -929,36 +1123,41 @@ export function queryRoadSurface(x: number, z: number): RoadSurfaceQuery {
   const segIdx = getCoverageSegmentIndex(bestEdge, bestT);
   const bay = isParkingBayAt(bestEdge, bestT);
 
-  // 2. Check Roundabout Tarmac Rings (RB_N & RB_S)
+  // 2. Check Roundabout Tarmac Rings (RB_N & RB_S — strictly ground level!)
   let inRoundabout: MahalluNodeId | null = null;
   let onRoundaboutTarmac = false;
   let hitRoundaboutIsland = false;
-  for (const nid of ['RB_N', 'RB_S'] as MahalluNodeId[]) {
-    const rb = ROAD_NODES[nid];
-    const dRB = Math.hypot(x - rb.x, z - rb.z);
-    if (dRB < rb.islandRadius - 0.5) {
-      inRoundabout = nid;
-      hitRoundaboutIsland = true;
-    } else if (dRB <= rb.outerRadius + 0.6) {
-      inRoundabout = nid;
-      onRoundaboutTarmac = true;
+  if (Math.abs(currentY) < 1.8) {
+    for (const nid of ['RB_N', 'RB_S'] as MahalluNodeId[]) {
+      const rb = ROAD_NODES[nid];
+      const dRB = Math.hypot(x - rb.x, z - rb.z);
+      if (dRB < rb.islandRadius - 0.5) {
+        inRoundabout = nid;
+        hitRoundaboutIsland = true;
+      } else if (dRB <= rb.outerRadius + 0.6) {
+        inRoundabout = nid;
+        onRoundaboutTarmac = true;
+      }
     }
   }
 
-  // 3. Check T-Junction flared apron (generous smooth turning pad at TJ_N & TJ_S)
+  // 3. Check T-Junction flared aprons (TJ_N, TJ_S, TJ_E, TJ_W — all ground level!)
   let nearJunction: MahalluNodeId | null = inRoundabout;
   let onTJunctionPad = false;
-  for (const nid of ['TJ_N', 'TJ_S'] as MahalluNodeId[]) {
-    const tj = ROAD_NODES[nid];
-    const dTJ = Math.hypot(x - tj.x, z - tj.z);
-    if (dTJ <= tj.outerRadius) {
-      nearJunction = nid;
-      onTJunctionPad = true;
+  if (Math.abs(currentY) < 1.8) {
+    for (const nid of TJUNCTION_NODE_IDS) {
+      const tj = ROAD_NODES[nid];
+      const dTJ = Math.hypot(x - tj.x, z - tj.z);
+      if (dTJ <= tj.outerRadius) {
+        nearJunction = nid;
+        onTJunctionPad = true;
+      }
     }
   }
 
-  // 4. Determine exact On-Road vs Footpath status
-  let onEdgeTarmac = distFromCenter <= ROAD_HALF_WIDTH + 0.35;
+  // 4. Determine exact On-Road vs Footpath / Bridge Barrier status
+  const allowHalfWidth = bestEdge === 'cross_west' && Math.abs(sample.y) > 0.25 ? ROAD_HALF_WIDTH - 0.15 : ROAD_HALF_WIDTH + 0.35;
+  let onEdgeTarmac = distFromCenter <= allowHalfWidth;
   if (!onEdgeTarmac && bay) {
     // Allow smooth pull-over & pull-out from the widened Parking Bay slot!
     const onBaySide = bay.side > 0 ? signedLateral > 0 : signedLateral < 0;
@@ -1029,6 +1228,8 @@ const NODE_ADJ: Record<MahalluNodeId, GraphAdj[]> = {
   RB_S: [],
   TJ_N: [],
   TJ_S: [],
+  TJ_E: [],
+  TJ_W: [],
 };
 
 for (const eid of EDGE_IDS) {
@@ -1056,7 +1257,8 @@ export function computeNavigationToUnvisited(
   jeepX: number,
   jeepZ: number,
   jeepHeadingRad: number,
-  coveredBits: boolean[]
+  coveredBits: boolean[],
+  jeepY = 0
 ): NavigationGuidance {
   const remainingSegments = coveredBits.filter((b) => !b).length;
   if (remainingSegments === 0) {
@@ -1071,7 +1273,7 @@ export function computeNavigationToUnvisited(
     };
   }
 
-  const q = queryRoadSurface(jeepX, jeepZ);
+  const q = queryRoadSurface(jeepX, jeepZ, jeepY);
   const curEdge = q.edgeId;
   const curT = q.t;
   const curMeta = EDGE_TABLES[curEdge].meta;
@@ -1127,7 +1329,7 @@ export function computeNavigationToUnvisited(
     };
   }
 
-  // 2. Dijkstra from Jeep's current position -> all 4 junction nodes
+  // 2. Dijkstra from Jeep's current position -> all 6 junction nodes
   // Strongly favor continuing FORWARD in the direction the user is actually driving (+340m penalty for U-turn)
   // so turning away from a prior suggestion immediately recalculates a smooth forward route!
   const distNode: Record<MahalluNodeId, number> = {
@@ -1135,6 +1337,8 @@ export function computeNavigationToUnvisited(
     RB_S: Infinity,
     TJ_N: Infinity,
     TJ_S: Infinity,
+    TJ_E: Infinity,
+    TJ_W: Infinity,
   };
   const firstStepFromJeep: Record<
     MahalluNodeId,
@@ -1169,7 +1373,7 @@ export function computeNavigationToUnvisited(
   }
 
   const visited = new Set<MahalluNodeId>();
-  for (let step = 0; step < 4; step++) {
+  for (let step = 0; step < NODE_IDS.length; step++) {
     let bestN: MahalluNodeId | null = null;
     let bestD = Infinity;
     for (const nid of NODE_IDS) {

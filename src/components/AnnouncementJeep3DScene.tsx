@@ -5,6 +5,7 @@ import { PROTECTED_CANVAS_CLASS } from '../utils/canvasProtection';
 import {
   ADVANCE_DIRECTION_SIGNS,
   ANNOUNCEMENT_BAYS,
+  CROSS_WEST_ZONES,
   EDGE_IDS,
   MAHALLU_BOUNDS,
   MAHALLU_LANDMARKS,
@@ -14,8 +15,10 @@ import {
   ROUNDABOUT_ISLAND_RADIUS,
   ROUNDABOUT_OUTER_RADIUS,
   SPEED_LIMIT_SIGNS,
+  TJUNCTION_NODE_IDS,
   TRAFFIC_SIGNALS,
   ZEBRA_CROSSINGS,
+  getCrossWestElevation,
   getEdgeLength,
   getTrafficLightState,
   isParkingBayAt,
@@ -43,6 +46,8 @@ export interface Jeep2DPose {
   x: number;
   z: number;
   headingRad: number;
+  y?: number;
+  pitchRad?: number;
 }
 
 export interface TrafficVehicleState {
@@ -2817,16 +2822,16 @@ function buildEdgeRibbonGeometry(
 
     positions.push(
       s0.x + s0.rx * leftOffset,
-      yOffset,
+      s0.y + yOffset,
       s0.z + s0.rz * leftOffset,
       s0.x + s0.rx * rightOffset,
-      yOffset,
+      s0.y + yOffset,
       s0.z + s0.rz * rightOffset,
       s1.x + s1.rx * leftOffset,
-      yOffset,
+      s1.y + yOffset,
       s1.z + s1.rz * leftOffset,
       s1.x + s1.rx * rightOffset,
-      yOffset,
+      s1.y + yOffset,
       s1.z + s1.rz * rightOffset
     );
     uvs.push(0, v0, 1, v0, 0, v1, 1, v1);
@@ -2954,15 +2959,56 @@ function buildVennCircleMahalluWorld(
   );
   scene.add(sunDisc);
 
-  // ---- 2. LUSH KERALA GROUND ----
-  const ground = new THREE.Mesh(
-    new THREE.PlaneGeometry(1450, 1450),
-    new THREE.MeshStandardMaterial({ map: groundTex, roughness: 0.94 })
-  );
-  ground.rotation.x = -Math.PI / 2;
-  ground.position.set(MAHALLU_BOUNDS.centerX, -0.05, MAHALLU_BOUNDS.centerZ);
-  ground.receiveShadow = true;
-  scene.add(ground);
+  // ---- 2. LUSH KERALA GROUND WITH SEAMLESS 4-PANEL OPENING FOR UNDERPASS TRENCH ----
+  // Biased strictly behind all road surfaces to guarantee ZERO distant Z-fighting,
+  // with an exact rectangular opening across x ∈ [-146, -22], z ∈ [-5.35, +5.35] so the Underpass Tunnel dips cleanly below ground!
+  const groundMat = new THREE.MeshStandardMaterial({
+    map: groundTex,
+    roughness: 0.94,
+    polygonOffset: true,
+    polygonOffsetFactor: 3,
+    polygonOffsetUnits: 4,
+  });
+  const gHalf = 725;
+  const gSize = gHalf * 2;
+  const gMinX = MAHALLU_BOUNDS.centerX - gHalf;
+  const gMaxX = MAHALLU_BOUNDS.centerX + gHalf;
+  const gMinZ = MAHALLU_BOUNDS.centerZ - gHalf;
+  const gMaxZ = MAHALLU_BOUNDS.centerZ + gHalf;
+  const holeX0 = CROSS_WEST_ZONES.underpassWestRampEndX;
+  const holeX1 = CROSS_WEST_ZONES.underpassEastRampStartX;
+  const holeZ0 = -CROSS_WEST_ZONES.trenchHalfWidthZ;
+  const holeZ1 = CROSS_WEST_ZONES.trenchHalfWidthZ;
+
+  const addGroundPanel = (x0: number, x1: number, z0: number, z1: number) => {
+    const w = x1 - x0;
+    const h = z1 - z0;
+    if (w <= 0.01 || h <= 0.01) return;
+    const geo = new THREE.PlaneGeometry(w, h);
+    const uvAttr = geo.attributes.uv as THREE.BufferAttribute;
+    const u0 = (x0 - gMinX) / gSize;
+    const u1 = (x1 - gMinX) / gSize;
+    const vTop = (gMaxZ - z0) / gSize;
+    const vBot = (gMaxZ - z1) / gSize;
+    // PlaneGeometry vertex order: 0=top-left (x0,z0), 1=top-right (x1,z0), 2=bottom-left (x0,z1), 3=bottom-right (x1,z1)
+    uvAttr.setXY(0, u0, vTop);
+    uvAttr.setXY(1, u1, vTop);
+    uvAttr.setXY(2, u0, vBot);
+    uvAttr.setXY(3, u1, vBot);
+    uvAttr.needsUpdate = true;
+
+    const panel = new THREE.Mesh(geo, groundMat);
+    panel.rotation.x = -Math.PI / 2;
+    panel.position.set((x0 + x1) * 0.5, -0.14, (z0 + z1) * 0.5);
+    panel.receiveShadow = true;
+    panel.renderOrder = 0;
+    scene.add(panel);
+  };
+
+  addGroundPanel(gMinX, gMaxX, gMinZ, holeZ0); // North of underpass trench
+  addGroundPanel(gMinX, gMaxX, holeZ1, gMaxZ); // South of underpass trench
+  addGroundPanel(gMinX, holeX0, holeZ0, holeZ1); // West of underpass trench
+  addGroundPanel(holeX1, gMaxX, holeZ0, holeZ1); // East of underpass trench
 
   // Helper: check if world point (x, z) lies inside any roundabout/T-junction apron
   const nearAnyRoundabout = (x: number, z: number, margin: number) => {
@@ -2973,29 +3019,32 @@ function buildVennCircleMahalluWorld(
     return false;
   };
   const nearAnyTJunction = (x: number, z: number, margin: number) => {
-    for (const nid of ['TJ_N', 'TJ_S'] as const) {
+    for (const nid of TJUNCTION_NODE_IDS) {
       const tj = ROAD_NODES[nid];
       if (Math.hypot(x - tj.x, z - tj.z) < tj.outerRadius + margin) return true;
     }
     return false;
   };
 
-  // ---- 3. ALL 7 FLAT ROAD EDGES (ZERO BRIDGE, ZERO STEPS!), FOOTPATHS, 2 ROUNDABOUTS & 2 T-JUNCTIONS ----
+  // ---- 3. ALL 10 ROAD EDGES (INCLUDING GRADE-SEPARATED OVERPASS & UNDERPASS `cross_west`), FOOTPATHS, 2 ROUNDABOUTS & 4 T-JUNCTIONS ----
   const roadMat = new THREE.MeshStandardMaterial({
     map: asphaltTex,
     roughness: 0.8,
     metalness: 0.06,
     polygonOffset: true,
-    polygonOffsetFactor: 1,
-    polygonOffsetUnits: 1,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
   });
   const footpathMat = new THREE.MeshStandardMaterial({ map: footpathTex, roughness: 0.86 });
 
   for (const eid of EDGE_IDS) {
-    const segs = Math.max(36, Math.round(getEdgeLength(eid) / 4.5));
-    // Road asphalt stays 100% flat at y = 0.014 and stops cleanly inside roundabout centers so no seam/step occurs
+    const segs =
+      eid === 'cross_west'
+        ? Math.max(160, Math.round(getEdgeLength(eid) / 2.0))
+        : Math.max(36, Math.round(getEdgeLength(eid) / 4.5));
+    // Road asphalt sits cleanly at y(t) + 0.04 (0.18m above ground + negative polygonOffset = crystal-clear road to horizon!)
     const roadMesh = new THREE.Mesh(
-      buildEdgeRibbonGeometry(eid, segs, -ROAD_HALF_WIDTH, ROAD_HALF_WIDTH, 0.014, 11, (x, z) => {
+      buildEdgeRibbonGeometry(eid, segs, -ROAD_HALF_WIDTH, ROAD_HALF_WIDTH, 0.04, 11, (x, z) => {
         for (const nid of ['RB_N', 'RB_S'] as const) {
           const rb = ROAD_NODES[nid];
           if (Math.hypot(x - rb.x, z - rb.z) < ROUNDABOUT_ISLAND_RADIUS + 4.5) return true;
@@ -3005,32 +3054,49 @@ function buildVennCircleMahalluWorld(
       roadMat
     );
     roadMesh.receiveShadow = true;
+    roadMesh.renderOrder = 1;
+    roadMesh.frustumCulled = false;
     scene.add(roadMesh);
 
-    // Raised Left & Right Footpaths (automatically open at Roundabouts, T-Junctions & Announcement Bays!)
+    const shouldSkipFootpath = (x: number, z: number, t: number, side: -1 | 1) => {
+      if (nearAnyRoundabout(x, z, 3.2) || nearAnyTJunction(x, z, 2.8)) return true;
+      const bay = isParkingBayAt(eid, t);
+      if (bay && bay.side === side) return true;
+      // On cross_west, skip ground footpaths across Overpass Bridge & Underpass Tunnel (dedicated concrete parapets & retaining walls!)
+      if (eid === 'cross_west' && Math.abs(getCrossWestElevation(x).y) > 0.1) return true;
+      // On lens_left, skip standard footpath directly over the Underpass Trench (dedicated bridge deck curbs/parapets!)
+      if (eid === 'lens_left' && Math.abs(z) < CROSS_WEST_ZONES.trenchHalfWidthZ + 2.1) return true;
+      return false;
+    };
+
+    // Raised Left & Right Footpaths (automatically open at Roundabouts, T-Junctions, Announcement Bays & Grade-Separated Bridges!)
     const leftPath = new THREE.Mesh(
-      buildEdgeRibbonGeometry(eid, segs, -(ROAD_HALF_WIDTH + 2.2), -ROAD_HALF_WIDTH, 0.16, 5.5, (x, z, t) => {
-        if (nearAnyRoundabout(x, z, 3.2) || nearAnyTJunction(x, z, 2.8)) return true;
-        const bay = isParkingBayAt(eid, t);
-        if (bay && bay.side === -1) return true;
-        return false;
-      }),
+      buildEdgeRibbonGeometry(eid, segs, -(ROAD_HALF_WIDTH + 2.2), -ROAD_HALF_WIDTH, 0.17, 5.5, (x, z, t) =>
+        shouldSkipFootpath(x, z, t, -1)
+      ),
       footpathMat
     );
     const rightPath = new THREE.Mesh(
-      buildEdgeRibbonGeometry(eid, segs, ROAD_HALF_WIDTH, ROAD_HALF_WIDTH + 2.2, 0.16, 5.5, (x, z, t) => {
-        if (nearAnyRoundabout(x, z, 3.2) || nearAnyTJunction(x, z, 2.8)) return true;
-        const bay = isParkingBayAt(eid, t);
-        if (bay && bay.side === 1) return true;
-        return false;
-      }),
+      buildEdgeRibbonGeometry(eid, segs, ROAD_HALF_WIDTH, ROAD_HALF_WIDTH + 2.2, 0.17, 5.5, (x, z, t) =>
+        shouldSkipFootpath(x, z, t, 1)
+      ),
       footpathMat
     );
+    leftPath.renderOrder = 2;
+    rightPath.renderOrder = 2;
+    leftPath.frustumCulled = false;
+    rightPath.frustumCulled = false;
     scene.add(leftPath, rightPath);
   }
 
   // ---- 3b. TWO 3D ROUNDABOUTS (വടക്കേ & തെക്കേ റൗണ്ട് എബൗട്ട്) ----
-  const rbTarmacMat = new THREE.MeshStandardMaterial({ color: 0x222c3c, roughness: 0.78 });
+  const rbTarmacMat = new THREE.MeshStandardMaterial({
+    color: 0x222c3c,
+    roughness: 0.78,
+    polygonOffset: true,
+    polygonOffsetFactor: -3,
+    polygonOffsetUnits: -3,
+  });
   const rbDashMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
   const rbCurbMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.6 });
   const rbGrassMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.9 });
@@ -3042,14 +3108,16 @@ function buildVennCircleMahalluWorld(
     const g = new THREE.Group();
     g.position.set(rb.x, 0, rb.z);
 
-    // Wide Circular Roundabout Asphalt Ring (y = 0.028 cleanly over joining roads!)
+    // Wide Circular Roundabout Asphalt Ring (y = 0.052 cleanly over joining roads!)
     const tarmacRing = new THREE.Mesh(
       new THREE.RingGeometry(ROUNDABOUT_ISLAND_RADIUS - 0.3, ROUNDABOUT_OUTER_RADIUS, 48),
       rbTarmacMat
     );
     tarmacRing.rotation.x = -Math.PI / 2;
-    tarmacRing.position.y = 0.028;
+    tarmacRing.position.y = 0.052;
     tarmacRing.receiveShadow = true;
+    tarmacRing.renderOrder = 2;
+    tarmacRing.frustumCulled = false;
     g.add(tarmacRing);
 
     // Crisp Circular Dashed Lane Guide Ring inside the Roundabout
@@ -3057,8 +3125,9 @@ function buildVennCircleMahalluWorld(
     for (let i = 0; i < 24; i++) {
       const a = (i / 24) * TAU;
       const dash = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.02, 2.0), rbDashMat);
-      dash.position.set(Math.cos(a) * midR, 0.04, Math.sin(a) * midR);
+      dash.position.set(Math.cos(a) * midR, 0.068, Math.sin(a) * midR);
       dash.rotation.y = -a;
+      dash.renderOrder = 4;
       g.add(dash);
     }
 
@@ -3103,15 +3172,435 @@ function buildVennCircleMahalluWorld(
     scene.add(g);
   }
 
-  // ---- 3c. TWO FLARED T-JUNCTION APRONS (വടക്കേ & തെക്കേ ടി-ജംഗ്ഷൻ) ----
-  for (const nid of ['TJ_N', 'TJ_S'] as const) {
+  // ---- 3c. FOUR FLARED T-JUNCTION APRONS (TJ_N, TJ_S, TJ_E, TJ_W) ----
+  for (const nid of TJUNCTION_NODE_IDS) {
     const tj = ROAD_NODES[nid];
-    const apron = new THREE.Mesh(new THREE.CylinderGeometry(tj.outerRadius, tj.outerRadius, 0.04, 28), rbTarmacMat);
-    apron.position.set(tj.x, 0.008, tj.z);
+    const apron = new THREE.Mesh(new THREE.CircleGeometry(tj.outerRadius, 32), rbTarmacMat);
+    apron.rotation.x = -Math.PI / 2;
+    apron.position.set(tj.x, 0.05, tj.z);
+    apron.receiveShadow = true;
+    apron.renderOrder = 2;
+    apron.frustumCulled = false;
     scene.add(apron);
   }
 
-  // ---- 3d. TWO HIGH-VISIBILITY PARKING & ANNOUNCEMENT BAYS (PAINTED "P" FLOOR + OVERHEAD "P ↓" SIGN!) ----
+  // ---- 3e. GRADE-SEPARATED 3D OVERPASS FLYOVER BRIDGE (മേൽപ്പാലം at x=+40) & 3D UNDERPASS TUNNEL (അടിപ്പാത at x=-80) ----
+  {
+    const concreteMat = new THREE.MeshStandardMaterial({ color: 0xdbe2ea, roughness: 0.78, metalness: 0.05 });
+    const concreteDarkMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.82, metalness: 0.08 });
+    const tunnelWallMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.76, metalness: 0.04 });
+    const emeraldTrimMat = new THREE.MeshStandardMaterial({ color: 0x047857, roughness: 0.42, metalness: 0.12 });
+    const steelRailMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.82, roughness: 0.24 });
+    const safetyStripeMat = new THREE.MeshStandardMaterial({
+      color: 0xfacc15,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 0.25,
+      roughness: 0.45,
+    });
+    const ledStripMat = new THREE.MeshBasicMaterial({ color: 0xfffbeb });
+
+    // Helper: build a continuous sloped quad-strip geometry between two arbitrary elevation functions yBot(x) and yTop(x) at fixed z
+    const buildSlopedWallStrip = (
+      xStart: number,
+      xEnd: number,
+      steps: number,
+      zPos: number,
+      yBotFn: (x: number) => number,
+      yTopFn: (x: number) => number,
+      flipNormal: boolean
+    ): THREE.BufferGeometry => {
+      const pos: number[] = [];
+      const idx: number[] = [];
+      let v = 0;
+      for (let i = 0; i < steps; i++) {
+        const x0 = xStart + ((xEnd - xStart) * i) / steps;
+        const x1 = xStart + ((xEnd - xStart) * (i + 1)) / steps;
+        const yb0 = yBotFn(x0);
+        const yt0 = yTopFn(x0);
+        const yb1 = yBotFn(x1);
+        const yt1 = yTopFn(x1);
+        pos.push(x0, yb0, zPos, x1, yb1, zPos, x0, yt0, zPos, x1, yt1, zPos);
+        if (!flipNormal) idx.push(v, v + 1, v + 2, v + 1, v + 3, v + 2);
+        else idx.push(v, v + 2, v + 1, v + 1, v + 2, v + 3);
+        v += 4;
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setIndex(idx);
+      g.computeVertexNormals();
+      return g;
+    };
+
+    // Helper: horizontal/sloped ribbon across [zMin, zMax] following yFn(x)
+    const buildSlopedHorizontalStrip = (
+      xStart: number,
+      xEnd: number,
+      steps: number,
+      zMin: number,
+      zMax: number,
+      yFn: (x: number) => number,
+      faceDown: boolean
+    ): THREE.BufferGeometry => {
+      const pos: number[] = [];
+      const idx: number[] = [];
+      let v = 0;
+      for (let i = 0; i < steps; i++) {
+        const x0 = xStart + ((xEnd - xStart) * i) / steps;
+        const x1 = xStart + ((xEnd - xStart) * (i + 1)) / steps;
+        const y0 = yFn(x0);
+        const y1 = yFn(x1);
+        pos.push(x0, y0, zMin, x0, y0, zMax, x1, y1, zMin, x1, y1, zMax);
+        if (!faceDown) idx.push(v, v + 1, v + 2, v + 1, v + 3, v + 2);
+        else idx.push(v, v + 2, v + 1, v + 1, v + 2, v + 3);
+        v += 4;
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setIndex(idx);
+      g.computeVertexNormals();
+      return g;
+    };
+
+    // Helper: crisp Malayalam clearance / structure sign canvas texture
+    const createStructureSignTex = (titleMl: string, clearanceText: string, bgHex: string, borderHex: string) => {
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 144;
+      const ctx = c.getContext('2d')!;
+      ctx.fillStyle = bgHex;
+      ctx.fillRect(0, 0, 512, 144);
+      ctx.strokeStyle = borderHex;
+      ctx.lineWidth = 10;
+      ctx.strokeRect(8, 8, 496, 128);
+      ctx.fillStyle = '#fef08a';
+      ctx.font = 'bold 34px "Noto Sans Malayalam", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(clearanceText, 256, 46);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 42px "Noto Sans Malayalam", system-ui, sans-serif';
+      ctx.fillText(titleMl, 256, 102);
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = maxAnisotropy;
+      texturesToDispose.push(tex);
+      return tex;
+    };
+
+    // ---- A. OVERPASS FLYOVER BRIDGE (x ∈ [-18, +106], crest +5.8m over `lens_right` at x = +40) ----
+    const ovX0 = CROSS_WEST_ZONES.overpassWestRampEndX; // -18
+    const ovX1 = CROSS_WEST_ZONES.overpassEastRampStartX; // +106
+    const ovSteps = 64;
+    const deckHalfZ = 5.38;
+
+    // Concrete deck underside soffit & girder fascia beams
+    const soffitMesh = new THREE.Mesh(
+      buildSlopedHorizontalStrip(ovX0, ovX1, ovSteps, -deckHalfZ, deckHalfZ, (x) => getCrossWestElevation(x).y - 0.62, true),
+      concreteDarkMat
+    );
+    scene.add(soffitMesh);
+
+    for (const sgn of [-1, 1] as const) {
+      const zFace = sgn * deckHalfZ;
+      // Outer fascia girder beam
+      scene.add(
+        new THREE.Mesh(
+          buildSlopedWallStrip(
+            ovX0,
+            ovX1,
+            ovSteps,
+            zFace,
+            (x) => getCrossWestElevation(x).y - 0.62,
+            (x) => getCrossWestElevation(x).y + 0.08,
+            sgn < 0
+          ),
+          concreteMat
+        )
+      );
+      // Emerald green architectural highway stripe along bridge fascia
+      scene.add(
+        new THREE.Mesh(
+          buildSlopedWallStrip(
+            ovX0,
+            ovX1,
+            ovSteps,
+            zFace + sgn * 0.04,
+            (x) => getCrossWestElevation(x).y - 0.36,
+            (x) => getCrossWestElevation(x).y - 0.14,
+            sgn < 0
+          ),
+          emeraldTrimMat
+        )
+      );
+      // Continuous Concrete Jersey Crash Parapet Wall (inner & outer faces + top cap) along z = ±5.16m
+      const zIn = sgn * 4.98;
+      const zOut = sgn * 5.36;
+      scene.add(
+        new THREE.Mesh(
+          buildSlopedWallStrip(
+            ovX0,
+            ovX1,
+            ovSteps,
+            zIn,
+            (x) => getCrossWestElevation(x).y + 0.02,
+            (x) => getCrossWestElevation(x).y + 0.94,
+            sgn > 0
+          ),
+          concreteMat
+        )
+      );
+      scene.add(
+        new THREE.Mesh(
+          buildSlopedWallStrip(
+            ovX0,
+            ovX1,
+            ovSteps,
+            zOut,
+            (x) => getCrossWestElevation(x).y + 0.02,
+            (x) => getCrossWestElevation(x).y + 0.94,
+            sgn < 0
+          ),
+          concreteMat
+        )
+      );
+      scene.add(
+        new THREE.Mesh(
+          buildSlopedHorizontalStrip(
+            ovX0,
+            ovX1,
+            ovSteps,
+            Math.min(zIn, zOut),
+            Math.max(zIn, zOut),
+            (x) => getCrossWestElevation(x).y + 0.94,
+            false
+          ),
+          concreteMat
+        )
+      );
+      // Raised brushed-steel top safety handrail on the parapet
+      scene.add(
+        new THREE.Mesh(
+          buildSlopedHorizontalStrip(
+            ovX0,
+            ovX1,
+            ovSteps,
+            sgn * 5.12 - 0.05,
+            sgn * 5.12 + 0.05,
+            (x) => getCrossWestElevation(x).y + 1.24,
+            false
+          ),
+          steelRailMat
+        )
+      );
+    }
+
+    // Solid Concrete Approach Embankments on East Ramp (x ∈ [54, 106]) & West Ramp (x ∈ [-18, 26])
+    // Leaves a completely open 28m clear span (x ∈ [26, 54]) over `lens_right` (x = +40)!
+    for (const [rx0, rx1, rSteps] of [
+      [54, ovX1, 26],
+      [ovX0, 26, 22],
+    ] as const) {
+      for (const sgn of [-1, 1] as const) {
+        scene.add(
+          new THREE.Mesh(
+            buildSlopedWallStrip(
+              rx0,
+              rx1,
+              rSteps,
+              sgn * 5.22,
+              () => -0.22,
+              (x) => getCrossWestElevation(x).y - 0.56,
+              sgn < 0
+            ),
+            concreteDarkMat
+          )
+        );
+      }
+      // Solid concrete abutment bulkhead faces framing the open span at x = 54 and x = 26
+      const abX = rx0 === 54 ? 54 : 26;
+      const abH = getCrossWestElevation(abX).y - 0.52;
+      const abutment = new THREE.Mesh(new THREE.BoxGeometry(1.1, abH + 0.2, 10.6), concreteDarkMat);
+      abutment.position.set(abX, abH * 0.5 - 0.1, 0);
+      scene.add(abutment);
+    }
+
+    // Twin Heavy Concrete Bridge Piers + Pier Caps flanking `lens_right` cleanly at x = 51.5 and x = 28.5
+    for (const px of [51.5, 28.5]) {
+      const topY = getCrossWestElevation(px).y - 0.62;
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.72, 10.6), concreteMat);
+      cap.position.set(px, topY - 0.34, 0);
+      scene.add(cap);
+      for (const pz of [-3.6, 0, 3.6]) {
+        const col = new THREE.Mesh(new THREE.CylinderGeometry(0.54, 0.62, topY - 0.5, 14), concreteDarkMat);
+        col.position.set(px, (topY - 0.5) * 0.5 - 0.1, pz);
+        scene.add(col);
+      }
+    }
+
+    // Overpass Guardrail Posts & Warm-White Highway Streetlights along the Flyover
+    for (let x = ovX0 + 4; x <= ovX1 - 4; x += 6) {
+      const yBase = getCrossWestElevation(x).y;
+      for (const sgn of [-1, 1] as const) {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.34, 0.08), steelRailMat);
+        post.position.set(x, yBase + 1.09, sgn * 5.12);
+        scene.add(post);
+      }
+    }
+    for (const lx of [84, 58, 40, 22, -4]) {
+      const ly = getCrossWestElevation(lx).y;
+      for (const sgn of [-1, 1] as const) {
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.1, 4.4, 8), steelRailMat);
+        pole.position.set(lx, ly + 2.9, sgn * 5.16);
+        scene.add(pole);
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 1.3), steelRailMat);
+        arm.position.set(lx, ly + 5.05, sgn * 4.55);
+        scene.add(arm);
+        const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.08, 0.52), ledStripMat);
+        lamp.position.set(lx, ly + 4.98, sgn * 4.05);
+        scene.add(lamp);
+      }
+    }
+
+    // Overpass Clearance Signboards ("5.2m · മേൽപ്പാലം") facing `lens_right` Northbound & Southbound drivers!
+    const ovSignTex = createStructureSignTex('മേൽപ്പാലം · OVERPASS', '▲ 5.2m CLEARANCE ▲', '#065f46', '#fde047');
+    const ovSignMat = new THREE.MeshStandardMaterial({
+      map: ovSignTex,
+      emissiveMap: ovSignTex,
+      emissive: 0xffffff,
+      emissiveIntensity: 0.42,
+      roughness: 0.25,
+    });
+    for (const sgn of [-1, 1] as const) {
+      const signBoard = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 1.45), ovSignMat);
+      signBoard.position.set(CROSS_WEST_ZONES.lensRightX, CROSS_WEST_ZONES.overpassPeakY - 0.05, sgn * (deckHalfZ + 0.1));
+      if (sgn < 0) signBoard.rotation.y = Math.PI;
+      scene.add(signBoard);
+    }
+
+    // ---- B. UNDERPASS TUNNEL (x ∈ [-146, -22], floor -5.4m cleanly under `lens_left` at x = -80) ----
+    const unX0 = CROSS_WEST_ZONES.underpassWestRampEndX; // -146
+    const unX1 = CROSS_WEST_ZONES.underpassEastRampStartX; // -22
+    const unSteps = 64;
+    const trenchZ = CROSS_WEST_ZONES.trenchHalfWidthZ; // 5.35
+
+    for (const sgn of [-1, 1] as const) {
+      // Inner concrete retaining wall descending from y = +0.92m above ground all the way down to y(x) - 0.2m
+      scene.add(
+        new THREE.Mesh(
+          buildSlopedWallStrip(
+            unX0,
+            unX1,
+            unSteps,
+            sgn * (trenchZ - 0.14),
+            (x) => getCrossWestElevation(x).y - 0.25,
+            () => 0.92,
+            sgn > 0
+          ),
+          tunnelWallMat
+        )
+      );
+      // Outer above-ground parapet face sealing the trench edge cleanly into the grass
+      scene.add(
+        new THREE.Mesh(
+          buildSlopedWallStrip(
+            unX0,
+            unX1,
+            unSteps,
+            sgn * (trenchZ + 0.24),
+            () => -0.22,
+            () => 0.92,
+            sgn < 0
+          ),
+          concreteMat
+        )
+      );
+      // Top horizontal concrete coping along the entire trench rim
+      scene.add(
+        new THREE.Mesh(
+          buildSlopedHorizontalStrip(
+            unX0,
+            unX1,
+            unSteps,
+            Math.min(sgn * (trenchZ - 0.14), sgn * (trenchZ + 0.24)),
+            Math.max(sgn * (trenchZ - 0.14), sgn * (trenchZ + 0.24)),
+            () => 0.92,
+            false
+          ),
+          concreteMat
+        )
+      );
+      // Bright yellow reflective safety guide stripe running along the tunnel wall at bumper height
+      scene.add(
+        new THREE.Mesh(
+          buildSlopedWallStrip(
+            unX0,
+            unX1,
+            unSteps,
+            sgn * (trenchZ - 0.19),
+            (x) => getCrossWestElevation(x).y + 0.65,
+            (x) => getCrossWestElevation(x).y + 0.92,
+            sgn > 0
+          ),
+          safetyStripeMat
+        )
+      );
+      // Above-ground brushed-steel safety rail atop the trench parapet
+      const railBar = new THREE.Mesh(new THREE.BoxGeometry(unX1 - unX0, 0.08, 0.08), steelRailMat);
+      railBar.position.set((unX0 + unX1) * 0.5, 1.24, sgn * (trenchZ + 0.05));
+      scene.add(railBar);
+    }
+
+    // Structural Concrete Tunnel Roof Deck Slab underneath `lens_left` (x ∈ [-87.8, -72.2], bottom at y = -0.68m -> 4.72m headroom!)
+    const tunnelCenterX = CROSS_WEST_ZONES.lensLeftX; // -80
+    const tunnelSpanX = 15.6; // covers full 10m lens_left road + bridge curbs!
+    const roofSlab = new THREE.Mesh(new THREE.BoxGeometry(tunnelSpanX, 0.66, trenchZ * 2 + 1.2), concreteDarkMat);
+    roofSlab.position.set(tunnelCenterX, -0.35, 0);
+    scene.add(roofSlab);
+
+    // Warm-White Emissive LED Tunnel Strip Lights recessed along ceiling underside (y = -0.71m)
+    for (const lz of [-3.1, 0, 3.1]) {
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(tunnelSpanX - 1.2, 0.06, 0.26), ledStripMat);
+      strip.position.set(tunnelCenterX, -0.71, lz);
+      scene.add(strip);
+    }
+    // Subtle warm point light illuminating the tunnel interior so the Jeep gleams inside the underpass!
+    const tunnelLight = new THREE.PointLight(0xfff7ed, 22, 34, 1.5);
+    tunnelLight.position.set(tunnelCenterX, -1.5, 0);
+    scene.add(tunnelLight);
+
+    // Underpass Portal Header Beams & Clearance Signboards ("4.8m · അടിപ്പാത") facing East & West `cross_west` traffic!
+    const unSignTex = createStructureSignTex('അടിപ്പാത · UNDERPASS', '▼ 4.8m CLEARANCE ▼', '#1e3a8a', '#fde047');
+    const unSignMat = new THREE.MeshStandardMaterial({
+      map: unSignTex,
+      emissiveMap: unSignTex,
+      emissive: 0xffffff,
+      emissiveIntensity: 0.48,
+      roughness: 0.24,
+    });
+    for (const dirSign of [-1, 1] as const) {
+      const portalX = tunnelCenterX + dirSign * (tunnelSpanX * 0.5);
+      // Heavy portal header beam spanning across the trench mouth
+      const header = new THREE.Mesh(new THREE.BoxGeometry(0.65, 1.35, trenchZ * 2 + 1.0), concreteMat);
+      header.position.set(portalX, -0.1, 0);
+      scene.add(header);
+
+      const portalSign = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 1.35), unSignMat);
+      portalSign.position.set(portalX + dirSign * 0.38, -0.05, 0);
+      portalSign.rotation.y = dirSign > 0 ? Math.PI / 2 : -Math.PI / 2;
+      scene.add(portalSign);
+
+      // Matching bridge safety parapets along `lens_left` (x = -80 ± 5.75m) crossing OVER the underpass!
+      const bridgeWall = new THREE.Mesh(new THREE.BoxGeometry(0.46, 1.15, trenchZ * 2 + 2.4), concreteMat);
+      bridgeWall.position.set(tunnelCenterX + dirSign * 5.65, 0.56, 0);
+      scene.add(bridgeWall);
+
+      const bridgeRail = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.09, trenchZ * 2 + 2.4), steelRailMat);
+      bridgeRail.position.set(tunnelCenterX + dirSign * 5.65, 1.32, 0);
+      scene.add(bridgeRail);
+    }
+  }
+
+  // ---- 3d. FOUR HIGH-VISIBILITY PARKING & ANNOUNCEMENT BAYS (PAINTED "P" FLOOR + OVERHEAD "P ↓" SIGN!) ----
   const parkingBayFloorTex = createParkingBayGroundTexture(maxAnisotropy);
   const parkingOverheadTex = createParkingOverheadSignTexture(maxAnisotropy);
   texturesToDispose.push(parkingBayFloorTex, parkingOverheadTex);
@@ -3120,8 +3609,8 @@ function buildVennCircleMahalluWorld(
     map: parkingBayFloorTex,
     roughness: 0.72,
     polygonOffset: true,
-    polygonOffsetFactor: -1,
-    polygonOffsetUnits: -1,
+    polygonOffsetFactor: -4,
+    polygonOffsetUnits: -4,
   });
   const bayBorderMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
   const bayPoleMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.75, roughness: 0.28 });
@@ -3148,16 +3637,19 @@ function buildVennCircleMahalluWorld(
     // Painted Bay Asphalt Floor with Giant White/Blue Circle "P" & "PARKING / പാർക്കിംഗ്"!
     const bayPad = new THREE.Mesh(new THREE.PlaneGeometry(3.9, bayLen), bayFloorMat);
     bayPad.rotation.x = -Math.PI / 2;
-    bayPad.position.set(0, 0.026, 0);
+    bayPad.position.set(0, 0.058, 0);
     bayPad.receiveShadow = true;
+    bayPad.renderOrder = 3;
+    bayPad.frustumCulled = false;
     bayGroup.add(bayPad);
 
     // Raised Yellow Outer Kerb Edge
-    const borderOuter = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.07, bayLen), bayBorderMat);
-    borderOuter.position.set(bay.side * 1.95, 0.035, 0);
+    const borderOuter = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.08, bayLen), bayBorderMat);
+    borderOuter.position.set(bay.side * 1.95, 0.05, 0);
+    borderOuter.renderOrder = 4;
     bayGroup.add(borderOuter);
 
-    // Solid U-shaped Compound Boundary Wall sealing the back & both ends of every Parking Bay (ZERO open grass!)
+    // Solid U-shaped Compound Boundary Wall sealing the back & both ends of every Parking Bay (anchored into grass!)
     const bayWallIdx =
       bay.id === 'bay_auditorium'
         ? 1
@@ -3170,21 +3662,21 @@ function buildVennCircleMahalluWorld(
       map: wallTexs[bayWallIdx],
       roughness: 0.8,
     });
-    const bayBackWall = new THREE.Mesh(new THREE.BoxGeometry(0.36, 1.85, bayLen + 2.4), bayWallMat);
-    bayBackWall.position.set(bay.side * 2.45, 0.92, 0);
+    const bayBackWall = new THREE.Mesh(new THREE.BoxGeometry(0.36, 2.04, bayLen + 2.4), bayWallMat);
+    bayBackWall.position.set(bay.side * 2.45, 0.86, 0);
     bayGroup.add(bayBackWall);
 
     // Short end wing walls connecting parking bay back wall smoothly to roadside compound wall
     for (const endSign of [-1, 1] as const) {
-      const wingWall = new THREE.Mesh(new THREE.BoxGeometry(2.1, 1.85, 0.36), bayWallMat);
-      wingWall.position.set(bay.side * 1.55, 0.92, endSign * (bayLen * 0.5 + 1.05));
+      const wingWall = new THREE.Mesh(new THREE.BoxGeometry(2.1, 2.04, 0.36), bayWallMat);
+      wingWall.position.set(bay.side * 1.55, 0.86, endSign * (bayLen * 0.5 + 1.05));
       bayGroup.add(wingWall);
 
       const endPillar = new THREE.Mesh(
-        new THREE.BoxGeometry(0.56, 2.2, 0.56),
+        new THREE.BoxGeometry(0.56, 2.36, 0.56),
         new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.6 })
       );
-      endPillar.position.set(bay.side * 2.45, 1.1, endSign * (bayLen * 0.5 + 1.05));
+      endPillar.position.set(bay.side * 2.45, 1.02, endSign * (bayLen * 0.5 + 1.05));
       bayGroup.add(endPillar);
     }
 
@@ -3217,11 +3709,12 @@ function buildVennCircleMahalluWorld(
   for (const zb of ZEBRA_CROSSINGS) {
     const zs = sampleEdgeAtT(zb.edgeId, zb.t);
     const grp = new THREE.Group();
-    grp.position.set(zs.x, 0.035, zs.z);
+    grp.position.set(zs.x, 0.064, zs.z);
     grp.rotation.y = zs.headingRad;
     for (let sx = -3.8; sx <= 3.8; sx += 1.08) {
       const bar = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.02, 2.3), zebraMat);
       bar.position.x = sx;
+      bar.renderOrder = 4;
       grp.add(bar);
     }
     scene.add(grp);
@@ -3254,7 +3747,8 @@ function buildVennCircleMahalluWorld(
 
     // Painted White Indian Left-Lane STOP LINE directly in front of the approaching left lane only!
     const stopLine = new THREE.Mesh(new THREE.BoxGeometry(4.3, 0.022, 0.45), stopLineMat);
-    stopLine.position.set(3.15, 0.036, 1.8);
+    stopLine.position.set(3.15, 0.064, 1.8);
+    stopLine.renderOrder = 4;
     postGroup.add(stopLine);
 
     const vertPole = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.19, 6.2, 10), poleMat);
@@ -3376,12 +3870,14 @@ function buildVennCircleMahalluWorld(
     return null;
   };
 
-  // Pre-sample all 7 edge centerlines for ultra-accurate road-mouth clearance checks around roundabouts & T-junctions
+  // Pre-sample ground-level edge centerlines for accurate road-mouth clearance checks around roundabouts & T-junctions
+  // (Skip elevated Overpass / subterranean Underpass segments of `cross_west` so `lens_right` keeps its ground-level walls!)
   const edgeCenterPts: { x: number; z: number }[] = [];
   for (const eid of EDGE_IDS) {
     const steps = Math.max(40, Math.round(getEdgeLength(eid) / 3.5));
     for (let i = 0; i <= steps; i++) {
       const sp = sampleEdgeAtT(eid, i / steps);
+      if (eid === 'cross_west' && Math.abs(sp.y) > 0.35) continue;
       edgeCenterPts.push({ x: sp.x, z: sp.z });
     }
   }
@@ -3393,16 +3889,29 @@ function buildVennCircleMahalluWorld(
     }
     return minD;
   };
+  // Corridor box covering both Overpass Bridge & Underpass Trench so no house/tree ever pokes through them
+  const inGradeSeparatedCorridor = (x: number, z: number, zPad = 10.8): boolean =>
+    Math.abs(z) < zPad &&
+    x > CROSS_WEST_ZONES.underpassWestRampEndX - 6 &&
+    x < CROSS_WEST_ZONES.overpassEastRampStartX + 6;
 
   const pushPillarWithCap = (px: number, pz: number, rotY: number, withLamp: boolean) => {
-    pillarList.push({ x: px, y: 1.08, z: pz, rotY });
+    pillarList.push({ x: px, y: 1.02, z: pz, rotY });
     pillarCapList.push({ x: px, y: 2.22, z: pz, rotY });
     if (withLamp) {
       pillarLampList.push({ x: px, y: 2.42, z: pz, rotY });
     }
   };
 
-  // 5a. Continuous 4.6m-step walls & varied closed gates along BOTH sides of ALL 7 road edges (ZERO gaps!)
+  // Pre-compute direction board world positions so no residential gate spawns directly behind a signboard
+  const dirSignPts = ADVANCE_DIRECTION_SIGNS.map((ds) => {
+    const sp = sampleEdgeAtT(ds.edgeId, ds.t);
+    return { x: sp.x + sp.rx * ds.side * 6.8, z: sp.z + sp.rz * ds.side * 6.8 };
+  });
+  const nearAnyDirSign = (x: number, z: number, distM: number) =>
+    dirSignPts.some((p) => Math.hypot(x - p.x, z - p.z) < distM);
+
+  // 5a. Continuous 4.6m-step walls & varied closed gates along BOTH sides of ALL road edges (ZERO gaps!)
   for (const eid of EDGE_IDS) {
     const edgeLen = getEdgeLength(eid);
     const segCount = Math.max(18, Math.ceil(edgeLen / 4.6));
@@ -3410,6 +3919,11 @@ function buildVennCircleMahalluWorld(
     for (let i = 0; i < segCount; i++) {
       const t = (i + 0.5) / segCount;
       const s = sampleEdgeAtT(eid, t);
+      // Skip ground compound walls along the elevated Overpass & subterranean Underpass stretches of `cross_west`
+      if (eid === 'cross_west' && Math.abs(s.y) > 0.12) continue;
+      // Skip ground compound walls on `lens_left` directly above the Underpass Trench (dedicated bridge parapets built in 3e!)
+      if (eid === 'lens_left' && Math.abs(s.z) < CROSS_WEST_ZONES.trenchHalfWidthZ + 2.4) continue;
+
       const cosH = Math.cos(s.headingRad);
       const sinH = Math.sin(s.headingRad);
 
@@ -3421,11 +3935,15 @@ function buildVennCircleMahalluWorld(
         const wx = s.x + s.rx * side * 7.45;
         const wz = s.z + s.rz * side * 7.45;
 
-        // Only skip segments that would physically land inside a roundabout tarmac, T-junction apron, or another road's tarmac!
+        // Only skip segments that would physically land inside a roundabout tarmac, T-junction apron, underpass trench, or another ground road's tarmac!
         if (
           nearAnyRoundabout(wx, wz, 1.8) ||
           nearAnyTJunction(wx, wz, 1.5) ||
-          distToAnyEdgeCenterline(wx, wz) < ROAD_HALF_WIDTH + 1.55
+          distToAnyEdgeCenterline(wx, wz) < ROAD_HALF_WIDTH + 1.55 ||
+          (eid !== 'cross_west' &&
+            wx > CROSS_WEST_ZONES.underpassWestRampEndX - 1 &&
+            wx < CROSS_WEST_ZONES.underpassEastRampStartX + 1 &&
+            Math.abs(wz) < CROSS_WEST_ZONES.trenchHalfWidthZ + 1.8)
         ) {
           continue;
         }
@@ -3454,7 +3972,7 @@ function buildVennCircleMahalluWorld(
           }
         }
 
-        const isRegularGate = !lm && i % 4 === 2 && i > 1 && i < segCount - 2;
+        const isRegularGate = !lm && i % 4 === 2 && i > 1 && i < segCount - 2 && !nearAnyDirSign(wx, wz, 5.5);
 
         if (isLandmarkGate || isRegularGate) {
           // Closed decorative gate spanning the full 4.6m bay between two heavy capped stone pillars (ZERO gap!)
@@ -3463,15 +3981,15 @@ function buildVennCircleMahalluWorld(
           }
           gateBuckets[gateIdx].push({
             x: wx,
-            y: 1.04,
+            y: 0.96,
             z: wz,
             rotY: s.headingRad + (side < 0 ? Math.PI / 2 : -Math.PI / 2),
           });
         } else {
-          // Solid overlapping 5.35m compound wall block so even curved roads have ZERO crack!
+          // Solid overlapping 5.35m compound wall block anchored cleanly into grass (ZERO gap!)
           wallBuckets[wallIdx].push({
             x: wx,
-            y: 0.92,
+            y: 0.86,
             z: wz,
             rotY: s.headingRad,
           });
@@ -3484,7 +4002,11 @@ function buildVennCircleMahalluWorld(
         if (!lm && i % 4 === 2 && (plotGroup + (side > 0 ? 1 : 0)) % 2 === 0) {
           const hx = s.x + s.rx * side * 14.8;
           const hz = s.z + s.rz * side * 14.8;
-          if (minDistanceToAnyRoad(hx, hz) >= 11.5 && !nearAnyLandmark(hx, hz, 24)) {
+          if (
+            minDistanceToAnyRoad(hx, hz) >= 11.5 &&
+            !nearAnyLandmark(hx, hz, 24) &&
+            !inGradeSeparatedCorridor(hx, hz, 12.2)
+          ) {
             houseBuckets[(plotGroup * 5 + (side > 0 ? 2 : 0)) % 3].push({
               x: hx,
               y: 3.6,
@@ -3527,19 +4049,19 @@ function buildVennCircleMahalluWorld(
         pushPillarWithCap(wx + 2.2 * sinH, wz + 2.2 * cosH, rotY, true);
         gateBuckets[(k + (nid === 'RB_N' ? 0 : 2)) % gateTexs.length].push({
           x: wx,
-          y: 1.04,
+          y: 0.96,
           z: wz,
           rotY: rotY + Math.PI / 2,
         });
       } else {
-        wallBuckets[wallIdx].push({ x: wx, y: 0.92, z: wz, rotY });
+        wallBuckets[wallIdx].push({ x: wx, y: 0.86, z: wz, rotY });
       }
     }
   }
 
-  // 5c. Seal the outer back & shoulder perimeter of BOTH T-Junctions (TJ_N & TJ_S) where roads flare!
+  // 5c. Seal the outer back & shoulder perimeter of ALL FOUR T-Junctions (TJ_N, TJ_S, TJ_E, TJ_W) where roads flare!
   const tjSteps = 22;
-  for (const nid of ['TJ_N', 'TJ_S'] as const) {
+  for (const nid of TJUNCTION_NODE_IDS) {
     const tj = ROAD_NODES[nid];
     const tjWallRadius = tj.outerRadius + 2.1;
     for (let k = 0; k < tjSteps; k++) {
@@ -3551,8 +4073,8 @@ function buildVennCircleMahalluWorld(
       const tangentX = -Math.sin(ang);
       const tangentZ = Math.cos(ang);
       const rotY = Math.atan2(-tangentX, -tangentZ);
-      const wallIdx = (Math.floor(k / 2) + (nid === 'TJ_N' ? 2 : 5)) % wallTexs.length;
-      wallBuckets[wallIdx].push({ x: wx, y: 0.92, z: wz, rotY });
+      const wallIdx = (Math.floor(k / 2) + nid.charCodeAt(3)) % wallTexs.length;
+      wallBuckets[wallIdx].push({ x: wx, y: 0.86, z: wz, rotY });
       if (k % 3 === 0) {
         pushPillarWithCap(wx, wz, rotY, false);
       }
@@ -3581,13 +4103,13 @@ function buildVennCircleMahalluWorld(
 
   wallTexs.forEach((tex, idx) =>
     addInstancedBatch(
-      new THREE.BoxGeometry(0.36, 1.84, 5.35),
+      new THREE.BoxGeometry(0.36, 2.04, 5.35),
       new THREE.MeshStandardMaterial({ map: tex, roughness: 0.8 }),
       wallBuckets[idx]
     )
   );
   addInstancedBatch(
-    new THREE.BoxGeometry(0.56, 2.16, 0.56),
+    new THREE.BoxGeometry(0.56, 2.36, 0.56),
     new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.62 }),
     pillarList
   );
@@ -3608,7 +4130,7 @@ function buildVennCircleMahalluWorld(
   );
   gateTexs.forEach((tex, idx) =>
     addInstancedBatch(
-      new THREE.PlaneGeometry(4.5, 2.04),
+      new THREE.PlaneGeometry(4.5, 2.2),
       new THREE.MeshStandardMaterial({ map: tex, transparent: true, alphaTest: 0.2, side: THREE.DoubleSide }),
       gateBuckets[idx]
     )
@@ -3640,7 +4162,12 @@ function buildVennCircleMahalluWorld(
         const dist = 12.2 + ((i * 13 + (side > 0 ? 5 : 0)) % 18);
         const tx = s.x + s.rx * side * dist;
         const tz = s.z + s.rz * side * dist;
-        if (minDistanceToAnyRoad(tx, tz) < 10.5 || nearAnyLandmark(tx, tz, 20)) continue;
+        if (
+          minDistanceToAnyRoad(tx, tz) < 10.5 ||
+          nearAnyLandmark(tx, tz, 20) ||
+          inGradeSeparatedCorridor(tx, tz, 11.2)
+        )
+          continue;
         const seed = { x: tx, y: 0, z: tz, scale: 0.88 + ((i * 7) % 4) * 0.14, rot: (i * 1.4) % TAU };
         if ((i + (side > 0 ? 1 : 0)) % 3 === 0) mangoSeeds.push(seed);
         else coconutSeeds.push(seed);
@@ -3762,9 +4289,9 @@ function buildVennCircleMahalluWorld(
     g.position.set(lm.x, 0, lm.z);
     g.rotation.y = lm.headingRad;
 
-    // Clean courtyard plinth
-    const base = new THREE.Mesh(new THREE.BoxGeometry(20, 0.35, 16), rbCurbMat);
-    base.position.y = 0.175;
+    // Clean courtyard plinth anchored cleanly into grass
+    const base = new THREE.Mesh(new THREE.BoxGeometry(20, 0.54, 16), rbCurbMat);
+    base.position.y = 0.08;
     g.add(base);
 
     if (lm.id === 'auditorium') {
@@ -4012,7 +4539,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
 
     const maxAnisotropy = Math.min(8, activeRenderer.capabilities.getMaxAnisotropy());
     const scene = new THREE.Scene();
-    scene.fog = new THREE.FogExp2(0xd9f0f7, 0.0038);
+    scene.fog = new THREE.FogExp2(0xd9f0f7, 0.0021);
 
     const pmremGenerator = new THREE.PMREMGenerator(activeRenderer);
     const envTarget = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
@@ -4023,7 +4550,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     const initH = Math.max(2, container.clientHeight);
     activeRenderer.setSize(initW, initH, false);
 
-    const camera = new THREE.PerspectiveCamera(56, initW / initH, 0.12, 580);
+    const camera = new THREE.PerspectiveCamera(56, initW / initH, 0.28, 760);
     scene.add(new THREE.HemisphereLight(0xc2e9ff, 0x164e33, 0.98));
 
     const sunLight = new THREE.DirectionalLight(0xfff4d6, 2.35);
@@ -4044,6 +4571,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
 
     const texturesToDispose: THREE.Texture[] = [];
     const jeep = buildModernSkssfJeep(maxAnisotropy, texturesToDispose);
+    jeep.root.rotation.order = 'YXZ';
     scene.add(jeep.root);
 
     const world = buildVennCircleMahalluWorld(scene, maxAnisotropy, texturesToDispose);
@@ -4052,6 +4580,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     const trafficMeshMap = new Map<string, TrafficMeshBundle>();
     for (const tv of trafficVehiclesRef.current) {
       const bundle = buildAniconicTrafficMesh(tv.kind, tv.colorHex, maxAnisotropy, texturesToDispose);
+      bundle.group.rotation.order = 'YXZ';
       scene.add(bundle.group);
       trafficMeshMap.set(tv.id, bundle);
     }
@@ -4120,6 +4649,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     let prevCamMode = propsRef.current.cameraMode;
     let smoothZoom = propsRef.current.cameraZoom ?? 1;
     let smoothHeading = jeepPoseRef.current.headingRad;
+    let smoothRoadPitch = jeepPoseRef.current.pitchRad ?? 0;
     let smoothFrontSteerRad = 0;
     let smoothWheelTurnRad = 0;
 
@@ -4168,10 +4698,10 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
       jeep.steerCol.position.x = seatX;
       jeep.dashScreen.position.x = curDriverSide === 'left' ? -0.32 : 0.32;
 
-      // ---- A. TRUE FREE-2D JEEP POSE (ZERO AUTO-TURN ON CURVES!) ----
+      // ---- A. TRUE FREE-2D + MULTI-LEVEL ELEVATION JEEP POSE (OVERPASS & UNDERPASS READY!) ----
       const pose = jeepPoseRef.current;
       const jeepX = pose.x;
-      const jeepY = 0;
+      const jeepY = pose.y ?? 0;
       const jeepZ = pose.z;
       jeep.root.position.set(jeepX, jeepY, jeepZ);
 
@@ -4179,8 +4709,11 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
       smoothHeading = firstFrame
         ? pose.headingRad
         : dampAngle(smoothHeading, pose.headingRad, 18, rawDt);
+      smoothRoadPitch = firstFrame
+        ? (pose.pitchRad ?? 0)
+        : THREE.MathUtils.damp(smoothRoadPitch, pose.pitchRad ?? 0, 12, rawDt);
       jeep.root.rotation.y = smoothHeading;
-      jeep.root.rotation.x = 0;
+      jeep.root.rotation.x = smoothRoadPitch;
 
       const idleVib = curEngineOn ? Math.sin(elapsed * 22) * (gassing ? 0.006 : 0.0025) : 0;
       const roadBounce =
@@ -4236,13 +4769,14 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         }
       }
 
-      // ---- C. DETAILED 3D KERALA TRAFFIC VEHICLES (WITH SPINNING ALLOY WHEELS!) ----
+      // ---- C. DETAILED 3D KERALA TRAFFIC VEHICLES (WITH ELEVATION, SLOPE PITCH & SPINNING WHEELS!) ----
       for (const tv of trafficVehiclesRef.current) {
         const bundle = trafficMeshMap.get(tv.id);
         if (!bundle) continue;
         const ts = sampleEdgeAtDistance(tv.edgeId, tv.distM);
-        bundle.group.position.set(ts.x + ts.rx * tv.laneOffsetM, 0, ts.z + ts.rz * tv.laneOffsetM);
+        bundle.group.position.set(ts.x + ts.rx * tv.laneOffsetM, ts.y, ts.z + ts.rz * tv.laneOffsetM);
         bundle.group.rotation.y = tv.dir === 1 ? ts.headingRad : ts.headingRad + Math.PI;
+        bundle.group.rotation.x = ts.slopeRad * tv.dir;
         const spinRad = -tv.dir * (tv.distM / Math.max(0.2, bundle.wheelRadius));
         for (const w of bundle.wheels) w.rotation.x = spinRad;
       }
@@ -4463,6 +4997,17 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         targetFov = THREE.MathUtils.clamp((62 + (absSpeed / 75) * 8) * distScale, 36, 78);
         dampLambda = prevCamMode !== 'pov' ? 6.5 : 15;
         bankTilt = THREE.MathUtils.degToRad(steerDeg * 0.036) * Math.min(1, absSpeed / 25);
+      }
+
+      // Tunnel ceiling clearance guard: when driving through the Underpass Tunnel, keep camera smoothly below ceiling slab!
+      if (
+        jeepY < -1.8 &&
+        curCamMode !== 'top' &&
+        _camGoalPos.x > CROSS_WEST_ZONES.lensLeftX - 14 &&
+        _camGoalPos.x < CROSS_WEST_ZONES.lensLeftX + 14 &&
+        Math.abs(_camGoalPos.z) < CROSS_WEST_ZONES.trenchHalfWidthZ + 1.5
+      ) {
+        _camGoalPos.y = Math.min(_camGoalPos.y, -1.05);
       }
 
       if (firstFrame) {

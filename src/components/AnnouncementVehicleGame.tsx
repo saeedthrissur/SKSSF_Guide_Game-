@@ -54,6 +54,7 @@ import {
 import {
   ANNOUNCEMENT_BAYS,
   AnnouncementBaySpec,
+  CROSS_WEST_ZONES,
   EDGE_IDS,
   MAHALLU_BOUNDS,
   MAHALLU_LANDMARKS,
@@ -68,6 +69,7 @@ import {
   TrafficLightColor,
   ZEBRA_CROSSINGS,
   computeNavigationToUnvisited,
+  getCrossWestElevation,
   getEdgeLength,
   getEdgeMeta,
   getInitialJeepPose,
@@ -452,15 +454,15 @@ const DigitalSpeedNumberChip: React.FC<{
   );
 };
 
-// 6 detailed aniconic Kerala traffic vehicles (Autorickshaws, Hatchback, Sedan, Utility Van — ZERO humans!)
+// 7 detailed aniconic Kerala traffic vehicles (Autorickshaws, Hatchback, Sedan, Utility Van — ZERO humans!)
 function createInitialTrafficVehicles(): TrafficVehicleState[] {
   const base: TrafficVehicleState[] = [
     {
       id: 'tv_auto_c1',
       kind: 'auto',
       colorHex: 0xfacc15,
-      edgeId: 'c1_outer',
-      distM: 180,
+      edgeId: 'c1_outer_s',
+      distM: 130,
       dir: 1,
       laneOffsetM: -2.25,
       speedKmh: 22,
@@ -469,8 +471,8 @@ function createInitialTrafficVehicles(): TrafficVehicleState[] {
       id: 'tv_sedan_c1',
       kind: 'sedan',
       colorHex: 0xe2e8f0,
-      edgeId: 'c1_outer',
-      distM: 460,
+      edgeId: 'c1_outer_n',
+      distM: 185,
       dir: -1,
       laneOffsetM: 2.25,
       speedKmh: 26,
@@ -509,11 +511,21 @@ function createInitialTrafficVehicles(): TrafficVehicleState[] {
       id: 'tv_car_chord',
       kind: 'sedan',
       colorHex: 0x991b1b,
-      edgeId: 'chord_vert',
-      distM: 265,
-      dir: -1,
-      laneOffsetM: 2.25,
+      edgeId: 'chord_vert_n',
+      distM: 75,
+      dir: 1,
+      laneOffsetM: -2.25,
       speedKmh: 24,
+    },
+    {
+      id: 'tv_van_cross',
+      kind: 'car',
+      colorHex: 0x10b981,
+      edgeId: 'cross_west',
+      distM: 95,
+      dir: 1,
+      laneOffsetM: -2.25,
+      speedKmh: 27,
     },
   ];
   return base.map((v) => ({
@@ -528,15 +540,18 @@ function createInitialTrafficVehicles(): TrafficVehicleState[] {
   }));
 }
 
-// Smooth transition map for AI traffic vehicles between connected road edges
+// Smooth zero-teleport transition map for AI traffic vehicles across all 10 connected road edges
 const TRAFFIC_NEXT_EDGE: Record<MahalluEdgeId, { forward: MahalluEdgeId; backward: MahalluEdgeId }> = {
-  c1_outer: { forward: 'c2_top_mid', backward: 'c2_bot_mid' },
-  c2_top_mid: { forward: 'c2_outer_right', backward: 'c1_outer' },
+  c1_outer_s: { forward: 'c1_outer_n', backward: 'c2_bot_mid' },
+  c1_outer_n: { forward: 'c2_top_mid', backward: 'c1_outer_s' },
+  c2_top_mid: { forward: 'c2_outer_right', backward: 'c1_outer_n' },
   c2_outer_right: { forward: 'c2_bot_mid', backward: 'c2_top_mid' },
-  c2_bot_mid: { forward: 'c2_outer_right', backward: 'c1_outer' },
-  lens_right: { forward: 'c1_outer', backward: 'lens_left' },
-  lens_left: { forward: 'lens_right', backward: 'c2_bot_mid' },
-  chord_vert: { forward: 'c2_bot_mid', backward: 'c2_top_mid' },
+  c2_bot_mid: { forward: 'c2_outer_right', backward: 'c1_outer_s' },
+  lens_right: { forward: 'lens_left', backward: 'lens_left' },
+  lens_left: { forward: 'lens_right', backward: 'lens_right' },
+  chord_vert_n: { forward: 'cross_west', backward: 'c2_top_mid' },
+  chord_vert_s: { forward: 'c2_bot_mid', backward: 'chord_vert_n' },
+  cross_west: { forward: 'c1_outer_n', backward: 'chord_vert_n' },
 };
 
 type DrivingTutorialStepId = 'start_engine' | 'free_steer' | 'nav_map' | 'rules_sidebar';
@@ -731,37 +746,60 @@ const CompactNavigationMinimap: React.FC<{
         <svg viewBox={`0 0 ${vb} ${vb * 0.72}`} className="w-full h-[64px] sm:h-[76px] block">
           <rect x="0" y="0" width={vb} height={vb * 0.72} fill="#0F172A" />
 
-          {/* Road segments: Green = Mic ON announced, Orange = Driven Mic OFF, Slate = Unvisited */}
-          {EDGE_IDS.map((eid) => {
-            const pts = edgePolylines[eid];
-            return pts.slice(0, pts.length - 1).map((p0, i) => {
-              const p1 = pts[i + 1];
-              const a = toLocal(p0.x, p0.z);
-              const b = toLocal(p1.x, p1.z);
-              if (
-                Math.max(a.mx, b.mx) < -20 ||
-                Math.min(a.mx, b.mx) > vb + 20 ||
-                Math.max(a.my, b.my) < -20 ||
-                Math.min(a.my, b.my) > vb + 20
-              ) {
-                return null;
-              }
-              const announced = coveredBits[p0.segIdx];
-              const missedMic = !announced && drivenWithoutMicBits[p0.segIdx];
-              return (
-                <line
-                  key={`${eid}_${i}`}
-                  x1={a.mx}
-                  y1={a.my}
-                  x2={b.mx}
-                  y2={b.my}
-                  stroke={announced ? '#10B981' : missedMic ? '#F59E0B' : '#334155'}
-                  strokeWidth="6.4"
-                  strokeLinecap="round"
-                />
-              );
-            });
-          })}
+          {/* 3-Layer Grade-Separated Roads: Underpass UNDER lens_left, Ground Roads, Overpass OVER lens_right */}
+          {(['underpass', 'ground', 'overpass'] as const).map((layer) =>
+            EDGE_IDS.map((eid) => {
+              const pts = edgePolylines[eid];
+              if (layer !== 'ground' && eid !== 'cross_west') return null;
+              return pts.slice(0, pts.length - 1).map((p0, i) => {
+                const p1 = pts[i + 1];
+                if (eid === 'cross_west') {
+                  const elev = getCrossWestElevation((p0.x + p1.x) * 0.5).y;
+                  const segLayer = elev < -0.25 ? 'underpass' : elev > 0.25 ? 'overpass' : 'ground';
+                  if (segLayer !== layer) return null;
+                }
+                const a = toLocal(p0.x, p0.z);
+                const b = toLocal(p1.x, p1.z);
+                if (
+                  Math.max(a.mx, b.mx) < -20 ||
+                  Math.min(a.mx, b.mx) > vb + 20 ||
+                  Math.max(a.my, b.my) < -20 ||
+                  Math.min(a.my, b.my) > vb + 20
+                ) {
+                  return null;
+                }
+                const announced = coveredBits[p0.segIdx];
+                const missedMic = !announced && drivenWithoutMicBits[p0.segIdx];
+                const baseColor = announced ? '#10B981' : missedMic ? '#F59E0B' : '#334155';
+                return (
+                  <g key={`${layer}_${eid}_${i}`}>
+                    {(layer === 'overpass' || eid === 'lens_left') && (
+                      <line
+                        x1={a.mx}
+                        y1={a.my}
+                        x2={b.mx}
+                        y2={b.my}
+                        stroke="#020617"
+                        strokeWidth={layer === 'overpass' ? '9.6' : '8.8'}
+                        strokeLinecap="round"
+                      />
+                    )}
+                    <line
+                      x1={a.mx}
+                      y1={a.my}
+                      x2={b.mx}
+                      y2={b.my}
+                      stroke={baseColor}
+                      strokeWidth={layer === 'underpass' ? '5.4' : '6.4'}
+                      strokeDasharray={layer === 'underpass' ? '3 2.5' : undefined}
+                      strokeLinecap="round"
+                      opacity={layer === 'underpass' ? 0.8 : 1}
+                    />
+                  </g>
+                );
+              });
+            })
+          )}
 
           {/* Roundabout Rings in zoomed view */}
           {(['RB_N', 'RB_S'] as const).map((nid) => {
@@ -1074,75 +1112,148 @@ const FullMainMapModal: React.FC<{
           >
             <rect x="0" y="0" width={vbW} height={vbH} fill="#1E293B" />
 
-            {/* Subtle Road Outer Casing */}
-            {EDGE_IDS.map((eid) => {
-              const pts = edgePolylines[eid];
-              return (
-                <polyline
-                  key={`casing_${eid}`}
-                  points={pts
-                    .map((p) => {
-                      const pp = proj(p.x, p.z);
-                      return `${pp.mx.toFixed(1)},${pp.my.toFixed(1)}`;
-                    })
-                    .join(' ')}
-                  fill="none"
-                  stroke="#0F172A"
-                  strokeWidth="15"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              );
-            })}
+            {/* 3-Layer Grade-Separated Main Map Roads:
+                Layer 0 = Underpass (drawn BELOW lens_left with tunnel dashes!)
+                Layer 1 = All Ground-Level Roads (lens_left bridges cleanly OVER the underpass!)
+                Layer 2 = Overpass Flyover (drawn ON TOP of lens_right with dark bridge shadow!) */}
+            {(['underpass', 'ground', 'overpass'] as const).map((layer) => (
+              <g key={`map_layer_${layer}`}>
+                {/* Dark Outer Casing for this elevation layer */}
+                {EDGE_IDS.map((eid) => {
+                  if (layer !== 'ground' && eid !== 'cross_west') return null;
+                  const pts = edgePolylines[eid];
+                  return pts.slice(0, pts.length - 1).map((p0, i) => {
+                    const p1 = pts[i + 1];
+                    if (eid === 'cross_west') {
+                      const elev = getCrossWestElevation((p0.x + p1.x) * 0.5).y;
+                      const segLayer = elev < -0.25 ? 'underpass' : elev > 0.25 ? 'overpass' : 'ground';
+                      if (segLayer !== layer) return null;
+                    }
+                    const a = proj(p0.x, p0.z);
+                    const b = proj(p1.x, p1.z);
+                    return (
+                      <line
+                        key={`casing_${layer}_${eid}_${i}`}
+                        x1={a.mx}
+                        y1={a.my}
+                        x2={b.mx}
+                        y2={b.my}
+                        stroke={layer === 'overpass' ? '#020617' : '#0F172A'}
+                        strokeWidth={layer === 'overpass' ? '17.5' : layer === 'underpass' ? '13.5' : '15'}
+                        strokeLinecap="round"
+                      />
+                    );
+                  });
+                })}
 
-            {/* Road Coverage Colors: Green = Mic ON announced, Orange = Driven Mic OFF, Slate = Unvisited */}
-            {EDGE_IDS.map((eid) => {
-              const pts = edgePolylines[eid];
-              return pts.slice(0, pts.length - 1).map((p0, i) => {
-                const p1 = pts[i + 1];
-                const a = proj(p0.x, p0.z);
-                const b = proj(p1.x, p1.z);
-                const announced = coveredBits[p0.segIdx];
-                const missedMic = !announced && drivenWithoutMicBits[p0.segIdx];
-                return (
-                  <g key={`seg_${eid}_${i}`}>
-                    <line
-                      x1={a.mx}
-                      y1={a.my}
-                      x2={b.mx}
-                      y2={b.my}
-                      stroke={announced ? '#10B981' : missedMic ? '#F59E0B' : '#475569'}
-                      strokeWidth="10"
-                      strokeLinecap="round"
-                    />
-                    {missedMic && (
-                      <line
-                        x1={a.mx}
-                        y1={a.my}
-                        x2={b.mx}
-                        y2={b.my}
-                        stroke="#FEF08A"
-                        strokeWidth="2.4"
-                        strokeDasharray="4 4"
-                        strokeLinecap="round"
-                      />
-                    )}
-                    {!announced && !missedMic && (
-                      <line
-                        x1={a.mx}
-                        y1={a.my}
-                        x2={b.mx}
-                        y2={b.my}
-                        stroke="#94A3B8"
-                        strokeWidth="1.8"
-                        strokeDasharray="3 5"
-                        strokeLinecap="round"
-                      />
-                    )}
-                  </g>
-                );
-              });
-            })}
+                {/* Road Asphalt & Coverage Fill for this elevation layer */}
+                {EDGE_IDS.map((eid) => {
+                  if (layer !== 'ground' && eid !== 'cross_west') return null;
+                  const pts = edgePolylines[eid];
+                  return pts.slice(0, pts.length - 1).map((p0, i) => {
+                    const p1 = pts[i + 1];
+                    const midX = (p0.x + p1.x) * 0.5;
+                    if (eid === 'cross_west') {
+                      const elev = getCrossWestElevation(midX).y;
+                      const segLayer = elev < -0.25 ? 'underpass' : elev > 0.25 ? 'overpass' : 'ground';
+                      if (segLayer !== layer) return null;
+                    }
+                    const a = proj(p0.x, p0.z);
+                    const b = proj(p1.x, p1.z);
+                    const announced = coveredBits[p0.segIdx];
+                    const missedMic = !announced && drivenWithoutMicBits[p0.segIdx];
+                    const underBridgeCore =
+                      layer === 'underpass' && Math.abs(midX - CROSS_WEST_ZONES.lensLeftX) < 22;
+                    return (
+                      <g key={`seg_${layer}_${eid}_${i}`}>
+                        {layer === 'overpass' && (
+                          <line
+                            x1={a.mx}
+                            y1={a.my}
+                            x2={b.mx}
+                            y2={b.my}
+                            stroke="#E2E8F0"
+                            strokeWidth="12.4"
+                            strokeLinecap="round"
+                          />
+                        )}
+                        <line
+                          x1={a.mx}
+                          y1={a.my}
+                          x2={b.mx}
+                          y2={b.my}
+                          stroke={announced ? '#10B981' : missedMic ? '#F59E0B' : '#475569'}
+                          strokeWidth={layer === 'underpass' ? '8.5' : '10'}
+                          strokeDasharray={underBridgeCore ? '4 4' : undefined}
+                          strokeLinecap="round"
+                          opacity={layer === 'underpass' ? 0.85 : 1}
+                        />
+                        {missedMic && (
+                          <line
+                            x1={a.mx}
+                            y1={a.my}
+                            x2={b.mx}
+                            y2={b.my}
+                            stroke="#FEF08A"
+                            strokeWidth="2.4"
+                            strokeDasharray="4 4"
+                            strokeLinecap="round"
+                          />
+                        )}
+                        {!announced && !missedMic && (
+                          <line
+                            x1={a.mx}
+                            y1={a.my}
+                            x2={b.mx}
+                            y2={b.my}
+                            stroke={layer === 'underpass' ? '#60A5FA' : '#94A3B8'}
+                            strokeWidth="1.8"
+                            strokeDasharray="3 5"
+                            strokeLinecap="round"
+                          />
+                        )}
+                      </g>
+                    );
+                  });
+                })}
+              </g>
+            ))}
+
+            {/* Clean Cartographic Labels for Overpass (മേൽപ്പാലം) & Underpass (അടിപ്പാത) */}
+            {(() => {
+              const ovPt = proj(CROSS_WEST_ZONES.lensRightX, -20);
+              const unPt = proj(CROSS_WEST_ZONES.lensLeftX, 24);
+              return (
+                <g>
+                  <text
+                    x={ovPt.mx}
+                    y={ovPt.my}
+                    textAnchor="middle"
+                    fill="#6EE7B7"
+                    fontSize="10"
+                    fontWeight="900"
+                    stroke="#0F172A"
+                    strokeWidth="3.2"
+                    paintOrder="stroke"
+                  >
+                    ▲ മേൽപ്പാലം
+                  </text>
+                  <text
+                    x={unPt.mx}
+                    y={unPt.my}
+                    textAnchor="middle"
+                    fill="#93C5FD"
+                    fontSize="10"
+                    fontWeight="900"
+                    stroke="#0F172A"
+                    strokeWidth="3.2"
+                    paintOrder="stroke"
+                  >
+                    ▼ അടിപ്പാത
+                  </text>
+                </g>
+              );
+            })()}
 
             {/* Two Realistic Roundabouts (RB_N & RB_S) */}
             {(['RB_N', 'RB_S'] as const).map((nid) => {
@@ -2590,7 +2701,11 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     setHornPressed(true);
     jeepAudio.startHorn();
     triggerHaptic(14);
-    const surf = queryRoadSurface(jeepPoseRef.current.x, jeepPoseRef.current.z);
+    const surf = queryRoadSurface(
+      jeepPoseRef.current.x,
+      jeepPoseRef.current.z,
+      jeepPoseRef.current.y ?? 0
+    );
     if (getQuietZoneAt(surf.edgeId, surf.t) !== null || azanActiveRef.current) {
       showToast('🔇 നിശ്ശബ്ദ മേഖല · ഹോൺ ഒഴിവാക്കൂ');
     }
@@ -2951,6 +3066,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       const pose = jeepPoseRef.current;
       const prevX = pose.x;
       const prevZ = pose.z;
+      const prevY = pose.y ?? 0;
       const speedMps = spd * 0.44; // Brisk realistic driving pace across ~2.2km network
       wheelRef.current = (wheelRef.current + spd * dt * 16.5 + 360) % 360;
 
@@ -2968,12 +3084,13 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         totalTravelledRef.current += Math.abs(speedMps * dt);
       }
 
-      // 5. Query Exact 2D Road Surface & Solid Compound Wall / Kerb Stop!
-      const surf = queryRoadSurface(pose.x, pose.z);
+      // 5. Query Exact Multi-Level Road Surface (respecting Overpass/Underpass deck height!) & Solid Wall/Parapet Stop!
+      const surf = queryRoadSurface(pose.x, pose.z, prevY);
       if (!surf.onRoad) {
-        // Solid wall/kerb stop so Jeep can never enter off-road ground!
+        // Solid wall/parapet/kerb stop so Jeep can never leave the road or fall off the overpass!
         pose.x = prevX;
         pose.z = prevZ;
+        pose.y = prevY;
         if (Math.abs(speedRef.current) > 3) {
           jeepAudio.playWallBump();
         }
@@ -2982,6 +3099,13 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
           footpathCooldownRef.current = 2.4;
           onRecordMistakeRef.current('⚠️ റോഡിലേക്ക്!');
         }
+      } else {
+        // Smoothly follow road deck elevation & ramp slope pitch!
+        pose.y = surf.sample.y;
+        const fxNow = -Math.sin(pose.headingRad);
+        const fzNow = -Math.cos(pose.headingRad);
+        const dirAlongEdge = fxNow * surf.sample.tx + fzNow * surf.sample.tz;
+        pose.pitchRad = surf.sample.slopeRad * dirAlongEdge;
       }
 
       // 5b. Starting Parking Slot Pull-Out & Indicator Etiquette + Turn Signal Bonuses
@@ -3073,14 +3197,16 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         // Player position relative to this AI vehicle's local forward/right frame
         const dxToPlayer = pose.x - vx;
         const dzToPlayer = pose.z - vz;
-        const distToPlayer = Math.hypot(dxToPlayer, dzToPlayer);
+        const sameDeckAsAi = Math.abs((pose.y ?? 0) - ts.y) < 2.2;
+        const distToPlayer = sameDeckAsAi ? Math.hypot(dxToPlayer, dzToPlayer) : 9999;
         const playerAheadOfAi = dxToPlayer * vfx + dzToPlayer * vfz;
         const playerLatFromAi = dxToPlayer * vrx + dzToPlayer * vrz;
         const dotSameDir = jfx * vfx + jfz * vfz;
 
-        // Player horn response: AI ahead of the player yields toward left outer shoulder & speeds up!
+        // Player horn response: AI ahead of the player on the SAME road level yields toward left outer shoulder!
         const aiAheadOfPlayer = -dxToPlayer * jfx + -dzToPlayer * jfz;
         if (
+          sameDeckAsAi &&
           hornActiveRef.current &&
           distToPlayer < 44 &&
           aiAheadOfPlayer > 2 &&
@@ -3106,7 +3232,12 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
             // Safely past the Jeep -> glide back into left lane!
             v.overtakeTimer = Math.min(v.overtakeTimer ?? 0, 0.45);
           }
-        } else if (playerAheadOfAi > 1.5 && playerAheadOfAi < 28 && Math.abs(playerLatFromAi) < 2.55) {
+        } else if (
+          sameDeckAsAi &&
+          playerAheadOfAi > 1.5 &&
+          playerAheadOfAi < 28 &&
+          Math.abs(playerLatFromAi) < 2.55
+        ) {
           if (dotSameDir > 0.25) {
             // Approaching player from behind on same lane -> smoothly brake to avoid hitting player!
             if (playerAheadOfAi < 9.5) {
@@ -3152,20 +3283,31 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
 
         const eLen = getEdgeLength(v.edgeId);
         v.distM += v.dir * nextSpd * 0.38 * dt;
-        if (v.dir === 1 && v.distM >= eLen) {
-          v.edgeId = TRAFFIC_NEXT_EDGE[v.edgeId].forward;
-          v.distM = 2;
-          v.overtakeTimer = 0;
-          v.blockedTimer = 0;
-        } else if (v.dir === -1 && v.distM <= 0) {
-          v.edgeId = TRAFFIC_NEXT_EDGE[v.edgeId].backward;
-          v.distM = getEdgeLength(v.edgeId) - 2;
+        if ((v.dir === 1 && v.distM >= eLen) || (v.dir === -1 && v.distM <= 0)) {
+          const curMeta = getEdgeMeta(v.edgeId);
+          const arrivedNode = v.dir === 1 ? curMeta.endNode : curMeta.startNode;
+          const nextEdge =
+            v.dir === 1 ? TRAFFIC_NEXT_EDGE[v.edgeId].forward : TRAFFIC_NEXT_EDGE[v.edgeId].backward;
+          const nextMeta = getEdgeMeta(nextEdge);
+          v.edgeId = nextEdge;
+          if (nextMeta.startNode === arrivedNode) {
+            v.dir = 1;
+            v.distM = 2;
+            v.baseLaneOffsetM = -2.25;
+            v.laneOffsetM = -2.25;
+          } else {
+            v.dir = -1;
+            v.distM = nextMeta.length - 2;
+            v.baseLaneOffsetM = 2.25;
+            v.laneOffsetM = 2.25;
+          }
           v.overtakeTimer = 0;
           v.blockedTimer = 0;
         }
 
-        // Physical Collision Check (Instant Game Over on crash with another vehicle!)
+        // Physical Collision Check (Strictly same elevation deck — Overpass & Underpass NEVER collide with ground traffic!)
         const tsNow = sampleEdgeAtDistance(v.edgeId, v.distM);
+        if (Math.abs((pose.y ?? 0) - tsNow.y) > 2.2) continue;
         const nvx = tsNow.x + tsNow.rx * v.laneOffsetM;
         const nvz = tsNow.z + tsNow.rz * v.laneOffsetM;
         const dCol = Math.hypot(pose.x - nvx, pose.z - nvz);
@@ -3215,8 +3357,8 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         if (!jeepAudio.isMasjidAzanPlaying()) {
           azanActiveRef.current = false;
           setAzanActive(false);
-          azanCooldownRef.current = 55;
-          nextPeriodicAzanSecRef.current = drivingElapsedRef.current + 90;
+          azanCooldownRef.current = 95;
+          nextPeriodicAzanSecRef.current = drivingElapsedRef.current + 190;
           if (!announcementRef.current && !isQuietNow) {
             setJustFinishedAzan(true);
             sound.playPop();
@@ -3236,8 +3378,8 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         jeepAudio.startMasjidAzan(distToMasjid, () => {
           azanActiveRef.current = false;
           setAzanActive(false);
-          azanCooldownRef.current = 55;
-          nextPeriodicAzanSecRef.current = drivingElapsedRef.current + 90;
+          azanCooldownRef.current = 95;
+          nextPeriodicAzanSecRef.current = drivingElapsedRef.current + 190;
           setJustFinishedAzan(true);
         });
       }
@@ -3420,7 +3562,13 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       uiSyncAccum += dt;
       if (uiSyncAccum >= 0.1) {
         uiSyncAccum = 0;
-        setJeepPoseUi({ x: pose.x, z: pose.z, headingRad: pose.headingRad });
+        setJeepPoseUi({
+          x: pose.x,
+          z: pose.z,
+          headingRad: pose.headingRad,
+          y: pose.y ?? 0,
+          pitchRad: pose.pitchRad ?? 0,
+        });
         setTrafficClockSec(tClock);
       }
 
@@ -3433,8 +3581,8 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
 
   // Derived surface & live shortest-path navigation toward unvisited roads!
   const currentSurface = useMemo(
-    () => queryRoadSurface(jeepPoseUi.x, jeepPoseUi.z),
-    [jeepPoseUi.x, jeepPoseUi.z]
+    () => queryRoadSurface(jeepPoseUi.x, jeepPoseUi.z, jeepPoseUi.y ?? 0),
+    [jeepPoseUi.x, jeepPoseUi.z, jeepPoseUi.y]
   );
   const quietZoneKind =
     stagePhase === 'driving' ? getQuietZoneAt(currentSurface.edgeId, currentSurface.t) : null;
@@ -3520,9 +3668,10 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         jeepPoseUi.x,
         jeepPoseUi.z,
         jeepPoseUi.headingRad,
-        coveredBits
+        coveredBits,
+        jeepPoseUi.y ?? 0
       ),
-    [jeepPoseUi.x, jeepPoseUi.z, jeepPoseUi.headingRad, coveredBits]
+    [jeepPoseUi.x, jeepPoseUi.z, jeepPoseUi.headingRad, jeepPoseUi.y, coveredBits]
   );
 
   // Upcoming Traffic Light Alert (strictly for the player's own approaching lane direction!)
