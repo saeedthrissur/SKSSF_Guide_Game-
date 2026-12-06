@@ -110,7 +110,136 @@ function dampAngle(current: number, target: number, lambda: number, dt: number):
  * FAST PROCEDURAL HIGH-CONTRAST TEXTURES (OPTIMIZED FOR INSTANT STARTUP!)
  * ========================================================================== */
 
-function createOfficialSkssfFlagTexture(maxAnisotropy: number): THREE.CanvasTexture {
+/* ============================================================================
+ * PIXEL-EXACT CENTERED CANVAS TEXT RENDERER
+ * (100% immune to iOS Safari/WebKit CoreText bugs where textAlign='center' or
+ *  fillText(..., maxWidth) shifts Malayalam/Indic text right and clips it!)
+ * ========================================================================== */
+
+let _textMeasureCanvas: HTMLCanvasElement | null = null;
+let _textMeasureCtx: CanvasRenderingContext2D | null = null;
+
+function drawCenteredCanvasText(
+  destCtx: CanvasRenderingContext2D,
+  text: string,
+  leftBound: number,
+  rightBound: number,
+  centerY: number,
+  options: {
+    maxFontSize: number;
+    minFontSize?: number;
+    fontWeight?: string;
+    fontFamily: string;
+    fillStyle: string;
+  }
+): void {
+  const availW = Math.max(20, rightBound - leftBound);
+  const centerX = (leftBound + rightBound) * 0.5;
+  const weight = options.fontWeight ?? '900';
+  const minSize = options.minFontSize ?? 16;
+
+  if (!_textMeasureCanvas) {
+    _textMeasureCanvas = document.createElement('canvas');
+    _textMeasureCanvas.width = 1800;
+    _textMeasureCanvas.height = 280;
+    _textMeasureCtx = _textMeasureCanvas.getContext('2d', { willReadFrequently: true });
+  }
+  const sCanvas = _textMeasureCanvas;
+  const sCtx = _textMeasureCtx;
+  if (!sCtx) {
+    destCtx.save();
+    destCtx.textAlign = 'left';
+    destCtx.textBaseline = 'middle';
+    destCtx.fillStyle = options.fillStyle;
+    destCtx.font = `${weight} ${options.maxFontSize}px ${options.fontFamily}`;
+    destCtx.fillText(text, leftBound, centerY);
+    destCtx.restore();
+    return;
+  }
+
+  const renderAndMeasurePixels = (fontSize: number) => {
+    const sw = sCanvas.width;
+    const sh = sCanvas.height;
+    sCtx.clearRect(0, 0, sw, sh);
+    sCtx.textAlign = 'left';
+    sCtx.textBaseline = 'middle';
+    sCtx.fillStyle = options.fillStyle;
+    sCtx.font = `${weight} ${fontSize}px ${options.fontFamily}`;
+    const padX = 56;
+    const midY = Math.floor(sh * 0.5);
+    sCtx.fillText(text, padX, midY);
+
+    const img = sCtx.getImageData(0, 0, sw, sh).data;
+    let minX = sw;
+    let maxX = -1;
+    let minY = sh;
+    let maxY = -1;
+    const yStart = Math.max(0, Math.floor(midY - fontSize * 1.25));
+    const yEnd = Math.min(sh - 1, Math.ceil(midY + fontSize * 1.25));
+    for (let y = yStart; y <= yEnd; y++) {
+      const rowOff = y * sw * 4;
+      for (let x = 0; x < sw; x++) {
+        if (img[rowOff + x * 4 + 3] > 18) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+    if (maxX < minX || maxY < minY) {
+      return { minX: padX, maxX: padX + 1, minY: midY - 1, maxY: midY + 1, width: 1, height: 2 };
+    }
+    const bx0 = Math.max(0, minX - 2);
+    const bx1 = Math.min(sw - 1, maxX + 2);
+    const by0 = Math.max(0, minY - 2);
+    const by1 = Math.min(sh - 1, maxY + 2);
+    return {
+      minX: bx0,
+      maxX: bx1,
+      minY: by0,
+      maxY: by1,
+      width: bx1 - bx0 + 1,
+      height: by1 - by0 + 1,
+    };
+  };
+
+  let fontSize = options.maxFontSize;
+  let box = renderAndMeasurePixels(fontSize);
+
+  if (box.width > availW && fontSize > minSize) {
+    const ratio = (availW * 0.94) / box.width;
+    fontSize = Math.max(minSize, Math.floor(fontSize * ratio));
+    box = renderAndMeasurePixels(fontSize);
+    while (box.width > availW && fontSize > minSize) {
+      fontSize = Math.max(minSize, fontSize - 2);
+      box = renderAndMeasurePixels(fontSize);
+    }
+  }
+
+  const drawScale = box.width > availW ? availW / box.width : 1;
+  const destW = box.width * drawScale;
+  const destH = box.height * drawScale;
+  const destX = centerX - destW * 0.5;
+  const destY = centerY - destH * 0.5;
+
+  destCtx.drawImage(
+    sCanvas,
+    box.minX,
+    box.minY,
+    box.width,
+    box.height,
+    destX,
+    destY,
+    destW,
+    destH
+  );
+}
+
+function createOfficialSkssfFlagTexture(
+  maxAnisotropy: number,
+  hoistOnRight = false
+): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 320;
@@ -123,6 +252,13 @@ function createOfficialSkssfFlagTexture(maxAnisotropy: number): THREE.CanvasText
 
   ctx.fillStyle = '#FFFFFF';
   ctx.fillRect(0, 0, w, upperH);
+
+  // Upper field (mirrored horizontally for the reverse face so blue canton always touches the flagpole!)
+  ctx.save();
+  if (hoistOnRight) {
+    ctx.translate(w, 0);
+    ctx.scale(-1, 1);
+  }
 
   ctx.fillStyle = '#0B62B5';
   ctx.fillRect(0, 0, cantonW, upperH);
@@ -213,17 +349,18 @@ function createOfficialSkssfFlagTexture(maxAnisotropy: number): THREE.CanvasText
   ctx.fill();
   ctx.stroke();
   ctx.restore();
+  ctx.restore();
 
+  // Lower Green Band — "S K S S F" always reads forward left-to-right on BOTH faces!
   ctx.fillStyle = '#007A33';
   ctx.fillRect(0, upperH, w, lowerH);
-  ctx.fillStyle = '#FFFFFF';
-  ctx.font = '800 66px Georgia, "Noto Serif", serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  const letters = ['S', 'K', 'S', 'S', 'F'];
-  const spacing = 64;
-  const startX = w / 2 - ((letters.length - 1) * spacing) / 2;
-  letters.forEach((ch, idx) => ctx.fillText(ch, startX + idx * spacing, upperH + lowerH * 0.54));
+  drawCenteredCanvasText(ctx, 'S  K  S  S  F', 34, w - 34, upperH + lowerH * 0.54, {
+    maxFontSize: 64,
+    minFontSize: 38,
+    fontWeight: '800',
+    fontFamily: 'Georgia, "Noto Serif", serif',
+    fillStyle: '#FFFFFF',
+  });
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -786,26 +923,34 @@ function createIllustratedTreeTexture(kind: 'coconut' | 'mango', maxAnisotropy: 
 
 function createSideBannerTexture(maxAnisotropy: number): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 128;
+  canvas.width = 1024;
+  canvas.height = 256;
   const ctx = canvas.getContext('2d')!;
-  const grad = ctx.createLinearGradient(0, 0, 512, 0);
+  const grad = ctx.createLinearGradient(0, 0, 1024, 0);
   grad.addColorStop(0, '#022c22');
   grad.addColorStop(0.5, '#007a33');
   grad.addColorStop(1, '#022c22');
   ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 512, 128);
+  ctx.fillRect(0, 0, 1024, 256);
   ctx.strokeStyle = '#fbbf24';
-  ctx.lineWidth = 8;
-  ctx.strokeRect(6, 6, 500, 116);
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#fef08a';
-  ctx.font = '900 38px Georgia, serif';
-  ctx.fillText('S K S S F', 256, 44, 460);
-  ctx.fillStyle = '#ffffff';
-  ctx.font = '800 24px "Noto Sans Malayalam", sans-serif';
-  ctx.fillText('വിജ്ഞാനം · വിനയം · സേവനം', 256, 90, 460);
+  ctx.lineWidth = 14;
+  ctx.strokeRect(12, 12, 1000, 232);
+
+  drawCenteredCanvasText(ctx, 'S K S S F', 56, 968, 88, {
+    maxFontSize: 74,
+    minFontSize: 42,
+    fontWeight: '900',
+    fontFamily: 'Georgia, serif',
+    fillStyle: '#fef08a',
+  });
+  drawCenteredCanvasText(ctx, 'വിജ്ഞാനം · വിനയം · സേവനം', 56, 968, 178, {
+    maxFontSize: 50,
+    minFontSize: 26,
+    fontWeight: '800',
+    fontFamily: '"Noto Sans Malayalam", system-ui, sans-serif',
+    fillStyle: '#ffffff',
+  });
+
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = maxAnisotropy;
@@ -824,14 +969,20 @@ function createSpareWheelCoverTexture(maxAnisotropy: number): THREE.CanvasTextur
   ctx.strokeStyle = '#fbbf24';
   ctx.lineWidth = 8;
   ctx.stroke();
-  ctx.fillStyle = '#fef08a';
-  ctx.font = '900 38px Georgia, serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('SKSSF', 128, 116);
-  ctx.fillStyle = '#ffffff';
-  ctx.font = '700 18px sans-serif';
-  ctx.fillText('4×4 EDITION', 128, 156);
+  drawCenteredCanvasText(ctx, 'SKSSF', 36, 220, 114, {
+    maxFontSize: 38,
+    minFontSize: 22,
+    fontWeight: '900',
+    fontFamily: 'Georgia, serif',
+    fillStyle: '#fef08a',
+  });
+  drawCenteredCanvasText(ctx, '4×4 EDITION', 40, 216, 156, {
+    maxFontSize: 18,
+    minFontSize: 12,
+    fontWeight: '700',
+    fontFamily: 'system-ui, sans-serif',
+    fillStyle: '#ffffff',
+  });
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = maxAnisotropy;
@@ -849,14 +1000,21 @@ function createModernDigitalDashTexture(maxAnisotropy: number): THREE.CanvasText
   ctx.lineWidth = 3;
   ctx.strokeRect(3, 3, 250, 90);
   ctx.fillStyle = '#064e3b';
-  ctx.fillRect(88, 14, 80, 68);
-  ctx.fillStyle = '#fef08a';
-  ctx.font = '900 16px Georgia, serif';
-  ctx.textAlign = 'center';
-  ctx.fillText('SKSSF', 128, 44);
-  ctx.fillStyle = '#6ee7b7';
-  ctx.font = '700 10px sans-serif';
-  ctx.fillText('3D COCKPIT', 128, 66);
+  ctx.fillRect(82, 14, 92, 68);
+  drawCenteredCanvasText(ctx, 'SKSSF', 86, 170, 38, {
+    maxFontSize: 17,
+    minFontSize: 12,
+    fontWeight: '900',
+    fontFamily: 'Georgia, serif',
+    fillStyle: '#fef08a',
+  });
+  drawCenteredCanvasText(ctx, '3D COCKPIT', 86, 170, 62, {
+    maxFontSize: 11,
+    minFontSize: 8,
+    fontWeight: '700',
+    fontFamily: 'system-ui, sans-serif',
+    fillStyle: '#6ee7b7',
+  });
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = maxAnisotropy;
@@ -1029,31 +1187,25 @@ function createGreenHighwaySignTexture(
     ctx.fill();
   }
 
-  // Right Side Bold Malayalam Place Name + Subtitle (exact centered safe bounds — ZERO edge clipping!)
-  const leftBound = bx + bs + 30;
-  const rightBound = w - 40;
-  const availW = rightBound - leftBound;
-  const textX = (leftBound + rightBound) * 0.5;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
+  // Right Side Bold Malayalam Place Name + Subtitle (pixel-measured exact centering — ZERO iOS shift or clipping!)
+  const leftBound = bx + bs + 34;
+  const rightBound = w - 44;
 
-  let titleSize = 62;
-  ctx.font = `900 ${titleSize}px "Noto Sans Malayalam", system-ui, sans-serif`;
-  while (titleSize > 28 && ctx.measureText(titleMl).width > availW * 0.9) {
-    titleSize -= 2;
-    ctx.font = `900 ${titleSize}px "Noto Sans Malayalam", system-ui, sans-serif`;
-  }
-  ctx.fillStyle = '#FFFFFF';
-  ctx.fillText(titleMl, textX, 118, availW * 0.94);
+  drawCenteredCanvasText(ctx, titleMl, leftBound, rightBound, 114, {
+    maxFontSize: 64,
+    minFontSize: 28,
+    fontWeight: '900',
+    fontFamily: '"Noto Sans Malayalam", system-ui, sans-serif',
+    fillStyle: '#FFFFFF',
+  });
 
-  let subSize = 42;
-  ctx.font = `900 ${subSize}px "Noto Sans Malayalam", system-ui, sans-serif`;
-  while (subSize > 24 && ctx.measureText(distanceMl).width > availW * 0.88) {
-    subSize -= 2;
-    ctx.font = `900 ${subSize}px "Noto Sans Malayalam", system-ui, sans-serif`;
-  }
-  ctx.fillStyle = '#FEF08A';
-  ctx.fillText(distanceMl, textX, 214, availW * 0.92);
+  drawCenteredCanvasText(ctx, distanceMl, leftBound, rightBound, 214, {
+    maxFontSize: 42,
+    minFontSize: 22,
+    fontWeight: '900',
+    fontFamily: '"Noto Sans Malayalam", system-ui, sans-serif',
+    fillStyle: '#FEF08A',
+  });
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -1085,15 +1237,20 @@ function createSpeedLimitSignTexture(limitKmh: number, maxAnisotropy: number): T
   ctx.stroke();
 
   // Bold WHITE Speed Limit Number + KM/H
-  ctx.fillStyle = '#FFFFFF';
-  ctx.font = '900 98px system-ui, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(String(limitKmh), 128, 116, 180);
-
-  ctx.fillStyle = '#FEF08A';
-  ctx.font = '900 24px system-ui, sans-serif';
-  ctx.fillText('KM/H', 128, 182, 160);
+  drawCenteredCanvasText(ctx, String(limitKmh), 36, 220, 112, {
+    maxFontSize: 96,
+    minFontSize: 54,
+    fontWeight: '900',
+    fontFamily: 'system-ui, sans-serif',
+    fillStyle: '#FFFFFF',
+  });
+  drawCenteredCanvasText(ctx, 'KM/H', 48, 208, 182, {
+    maxFontSize: 24,
+    minFontSize: 16,
+    fontWeight: '900',
+    fontFamily: 'system-ui, sans-serif',
+    fillStyle: '#FEF08A',
+  });
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -1124,16 +1281,22 @@ function createParkingOverheadSignTexture(maxAnisotropy: number): THREE.CanvasTe
   ctx.arc(256, 168, 106, 0, TAU);
   ctx.fillStyle = '#FFFFFF';
   ctx.fill();
-  ctx.fillStyle = '#1D4ED8';
-  ctx.font = '900 156px system-ui, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('P', 256, 176);
+  drawCenteredCanvasText(ctx, 'P', 166, 346, 170, {
+    maxFontSize: 152,
+    minFontSize: 90,
+    fontWeight: '900',
+    fontFamily: 'system-ui, sans-serif',
+    fillStyle: '#1D4ED8',
+  });
 
-  // Crisp Malayalam "പാർക്കിംഗ്" Label
-  ctx.fillStyle = '#FFFFFF';
-  ctx.font = '900 48px "Noto Sans Malayalam", system-ui, sans-serif';
-  ctx.fillText('പാർക്കിംഗ്', 256, 326, 430);
+  // Crisp Malayalam "പാർക്കിംഗ്" Label (pixel-centered, zero right shift!)
+  drawCenteredCanvasText(ctx, 'പാർക്കിംഗ്', 46, 466, 326, {
+    maxFontSize: 48,
+    minFontSize: 26,
+    fontWeight: '900',
+    fontFamily: '"Noto Sans Malayalam", system-ui, sans-serif',
+    fillStyle: '#FFFFFF',
+  });
 
   // Bold Golden-Yellow Downward Arrow pointing directly into the Parking Bay!
   ctx.fillStyle = '#FACC15';
@@ -1193,25 +1356,45 @@ function createParkingBayGroundTexture(maxAnisotropy: number): THREE.CanvasTextu
   ctx.strokeStyle = '#FFFFFF';
   ctx.stroke();
 
-  ctx.fillStyle = '#FFFFFF';
-  ctx.font = '900 205px system-ui, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('P', 256, 472);
+  drawCenteredCanvasText(ctx, 'P', 126, 386, 464, {
+    maxFontSize: 196,
+    minFontSize: 110,
+    fontWeight: '900',
+    fontFamily: 'system-ui, sans-serif',
+    fillStyle: '#FFFFFF',
+  });
 
   // Painted "PARKING" & "പാർക്കിംഗ്" Road Markings above & below the circle
-  ctx.fillStyle = '#FFFFFF';
-  ctx.font = '900 66px system-ui, sans-serif';
-  ctx.fillText('PARKING', 256, 210, 400);
-  ctx.fillStyle = '#FEF08A';
-  ctx.font = '900 58px "Noto Sans Malayalam", system-ui, sans-serif';
-  ctx.fillText('പാർക്കിംഗ്', 256, 720, 400);
+  drawCenteredCanvasText(ctx, 'PARKING', 66, 446, 210, {
+    maxFontSize: 64,
+    minFontSize: 34,
+    fontWeight: '900',
+    fontFamily: 'system-ui, sans-serif',
+    fillStyle: '#FFFFFF',
+  });
+  drawCenteredCanvasText(ctx, 'പാർക്കിംഗ്', 66, 446, 720, {
+    maxFontSize: 56,
+    minFontSize: 28,
+    fontWeight: '900',
+    fontFamily: '"Noto Sans Malayalam", system-ui, sans-serif',
+    fillStyle: '#FEF08A',
+  });
 
   // Subtle Entry Chevrons at both ends
-  ctx.fillStyle = 'rgba(255,255,255,0.85)';
-  ctx.font = '900 54px system-ui, sans-serif';
-  ctx.fillText('▲  ▲', 256, 860);
-  ctx.fillText('▼  ▼', 256, 118);
+  drawCenteredCanvasText(ctx, '▲  ▲', 90, 422, 860, {
+    maxFontSize: 52,
+    minFontSize: 30,
+    fontWeight: '900',
+    fontFamily: 'system-ui, sans-serif',
+    fillStyle: 'rgba(255,255,255,0.85)',
+  });
+  drawCenteredCanvasText(ctx, '▼  ▼', 90, 422, 118, {
+    maxFontSize: 52,
+    minFontSize: 30,
+    fontWeight: '900',
+    fontFamily: 'system-ui, sans-serif',
+    fillStyle: 'rgba(255,255,255,0.85)',
+  });
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -1229,14 +1412,22 @@ function createArchBannerTexture(maxAnisotropy: number): THREE.CanvasTexture {
   ctx.strokeStyle = '#fbbf24';
   ctx.lineWidth = 16;
   ctx.strokeRect(12, 12, 1000, 232);
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#fef08a';
-  ctx.font = '900 62px "Noto Sans Malayalam", system-ui, sans-serif';
-  ctx.fillText('SKSSF സമ്മേളന നഗരി', 512, 96, 940);
-  ctx.fillStyle = '#ffffff';
-  ctx.font = '800 40px "Noto Sans Malayalam", system-ui, sans-serif';
-  ctx.fillText('വിജ്ഞാനം · വിനയം · സേവനം', 512, 182, 940);
+
+  drawCenteredCanvasText(ctx, 'SKSSF സമ്മേളന നഗരി', 48, 976, 94, {
+    maxFontSize: 64,
+    minFontSize: 32,
+    fontWeight: '900',
+    fontFamily: '"Noto Sans Malayalam", system-ui, sans-serif',
+    fillStyle: '#fef08a',
+  });
+  drawCenteredCanvasText(ctx, 'വിജ്ഞാനം · വിനയം · സേവനം', 48, 976, 182, {
+    maxFontSize: 42,
+    minFontSize: 24,
+    fontWeight: '800',
+    fontFamily: '"Noto Sans Malayalam", system-ui, sans-serif',
+    fillStyle: '#ffffff',
+  });
+
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = maxAnisotropy;
@@ -1306,6 +1497,8 @@ interface ModernJeepHandles {
   flagModule: THREE.Group;
   flagGeo: THREE.PlaneGeometry;
   flagRestPos: Float32Array;
+  flagGeoBack: THREE.PlaneGeometry;
+  flagRestPosBack: Float32Array;
   speakerRigGroup: THREE.Group;
   speakerModule: THREE.Group;
   stickerRigGroup: THREE.Group;
@@ -1384,7 +1577,8 @@ function buildModernSkssfJeep(
   const bodyGroup = new THREE.Group();
   root.add(bodyGroup);
 
-  const flagTex = createOfficialSkssfFlagTexture(maxAnisotropy);
+  const flagTex = createOfficialSkssfFlagTexture(maxAnisotropy, false);
+  const flagTexBack = createOfficialSkssfFlagTexture(maxAnisotropy, true);
   const bannerTex = createSideBannerTexture(maxAnisotropy);
   const spareTex = createSpareWheelCoverTexture(maxAnisotropy);
   const dashTex = createModernDigitalDashTexture(maxAnisotropy);
@@ -1393,6 +1587,7 @@ function buildModernSkssfJeep(
   const contactShadowTex = createContactShadowTexture();
   texturesToDispose.push(
     flagTex,
+    flagTexBack,
     bannerTex,
     spareTex,
     dashTex,
@@ -1927,14 +2122,28 @@ function buildModernSkssfJeep(
   flagRigGroup.add(flagModule);
   const flagW = 0.84;
   const flagH = 0.52;
+  // Left-facing side (-X): blue canton at flagpole (left), "SKSSF" reads left-to-right
   const flagGeo = new THREE.PlaneGeometry(flagW, flagH, 14, 6);
   flagGeo.translate(flagW / 2, 0, 0);
   flagGeo.rotateY(-Math.PI / 2);
+  flagGeo.translate(-0.0025, 0, 0);
   const flagRestPos = new Float32Array(flagGeo.attributes.position.array);
   flagModule.add(
     new THREE.Mesh(
       flagGeo,
-      new THREE.MeshStandardMaterial({ map: flagTex, roughness: 0.45, side: THREE.DoubleSide })
+      new THREE.MeshStandardMaterial({ map: flagTex, roughness: 0.45, side: THREE.FrontSide })
+    )
+  );
+  // Right-facing side (+X): blue canton at flagpole (right), "SKSSF" ALSO reads forward left-to-right!
+  const flagGeoBack = new THREE.PlaneGeometry(flagW, flagH, 14, 6);
+  flagGeoBack.translate(-flagW / 2, 0, 0);
+  flagGeoBack.rotateY(Math.PI / 2);
+  flagGeoBack.translate(0.0025, 0, 0);
+  const flagRestPosBack = new Float32Array(flagGeoBack.attributes.position.array);
+  flagModule.add(
+    new THREE.Mesh(
+      flagGeoBack,
+      new THREE.MeshStandardMaterial({ map: flagTexBack, roughness: 0.45, side: THREE.FrontSide })
     )
   );
 
@@ -2070,6 +2279,8 @@ function buildModernSkssfJeep(
     flagModule,
     flagGeo,
     flagRestPos,
+    flagGeoBack,
+    flagRestPosBack,
     speakerRigGroup,
     speakerModule,
     stickerRigGroup,
@@ -4059,22 +4270,26 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
       sunLight.target.position.set(jeepX, jeepY, jeepZ);
       sunLight.target.updateMatrixWorld();
 
-      // Official SKSSF Cloth Wave
+      // Official SKSSF Cloth Wave (both single-sided readable faces wave in exact sync!)
       const speedNorm = Math.min(1, absSpeed / 46);
-      const posAttr = jeep.flagGeo.attributes.position as THREE.BufferAttribute;
-      const rest = jeep.flagRestPos;
       const waveFreq = 5.2 + speedNorm * 16.5;
       const waveAmp = 0.024 + speedNorm * 0.11;
       const droopAmount = (1 - speedNorm) * 0.27;
-      for (let i = 0; i < posAttr.count; i++) {
-        const rx = rest[i * 3];
-        const ry = rest[i * 3 + 1];
-        const rz = rest[i * 3 + 2];
-        const u = Math.max(0, rz / 0.84);
-        const w1 = Math.sin(elapsed * waveFreq - u * 6.8) * waveAmp * u;
-        posAttr.setXYZ(i, rx + w1, ry - droopAmount * u * u, rz * (1 - droopAmount * 0.3 * u));
+      for (const [geo, rest] of [
+        [jeep.flagGeo, jeep.flagRestPos],
+        [jeep.flagGeoBack, jeep.flagRestPosBack],
+      ] as const) {
+        const posAttr = geo.attributes.position as THREE.BufferAttribute;
+        for (let i = 0; i < posAttr.count; i++) {
+          const rx = rest[i * 3];
+          const ry = rest[i * 3 + 1];
+          const rz = rest[i * 3 + 2];
+          const u = Math.max(0, rz / 0.84);
+          const w1 = Math.sin(elapsed * waveFreq - u * 6.8) * waveAmp * u;
+          posAttr.setXYZ(i, rx + w1, ry - droopAmount * u * u, rz * (1 - droopAmount * 0.3 * u));
+        }
+        posAttr.needsUpdate = true;
       }
-      posAttr.needsUpdate = true;
 
       // Gentle breeze on layered trees (throttled every 2nd frame for ultra-smooth FPS!)
       for (const tm of world.treeMeshes) {

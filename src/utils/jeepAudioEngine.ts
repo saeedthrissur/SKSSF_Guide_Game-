@@ -7,6 +7,35 @@ export interface JeepAnnouncementSnapshot {
   paragraphIndex: number;
   paragraphCount: number;
   errorMsg: string | null;
+  volumePct: number;
+  echoPct: number;
+}
+
+const PA_VOLUME_STORAGE_KEY = 'skssf_jeep_pa_vol_v1';
+const PA_ECHO_STORAGE_KEY = 'skssf_jeep_pa_echo_v1';
+
+function loadSavedPct(key: string, fallback: number): number {
+  try {
+    if (typeof window === 'undefined') return fallback;
+    const raw = window.localStorage.getItem(key);
+    if (raw !== null) {
+      const n = Number(raw);
+      if (Number.isFinite(n)) return Math.max(0, Math.min(100, Math.round(n)));
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return fallback;
+}
+
+function savePct(key: string, value: number): void {
+  try {
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem(key, String(Math.max(0, Math.min(100, Math.round(value)))));
+    }
+  } catch {
+    // Ignore storage errors
+  }
 }
 
 type AnnouncementListener = (snap: JeepAnnouncementSnapshot) => void;
@@ -48,11 +77,17 @@ class JeepAudioEngine {
   private hornFilter: BiquadFilterNode | null = null;
   private hornStopTimer: number | null = null;
 
-  // --- Gemini PA Announcement + Echo Nodes ---
+  // --- PA Announcement + Configurable Echo & Volume Nodes ---
   private paBusInput: GainNode | null = null;
   private paBusOutput: GainNode | null = null;
+  private paDryGain: GainNode | null = null;
   private paEchoDelay1: DelayNode | null = null;
   private paEchoDelay2: DelayNode | null = null;
+  private paEchoWet1: GainNode | null = null;
+  private paEchoWet2: GainNode | null = null;
+  private paEchoFeedback: GainNode | null = null;
+  private paVolumePct = loadSavedPct(PA_VOLUME_STORAGE_KEY, 78);
+  private paEchoPct = loadSavedPct(PA_ECHO_STORAGE_KEY, 30);
   private paSource: AudioBufferSourceNode | null = null;
   private paActive = false;
   private paSessionId = 0;
@@ -106,10 +141,65 @@ class JeepAudioEngine {
   }
 
   private getVoiceScale(): number {
-    if (sound.isMuted()) return 0;
+    if (sound.isMuted() || this.paVolumePct <= 0) return 0;
     const snap = sound.getSnapshot();
-    const pct = Math.max(snap.narratorPct, 35);
-    return Math.min(1.15, Math.pow(pct / 100, 1.1) * 1.05);
+    const globalFactor = Math.max(0.45, Math.min(1.1, (snap.narratorPct || 85) / 100));
+    const micFactor = Math.pow(this.paVolumePct / 100, 1.15);
+    return Math.min(1.18, micFactor * globalFactor * 1.12);
+  }
+
+  public getPaVolumePct(): number {
+    return this.paVolumePct;
+  }
+
+  public getPaEchoPct(): number {
+    return this.paEchoPct;
+  }
+
+  public setPaVolumePct(pct: number): void {
+    const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+    this.paVolumePct = clamped;
+    savePct(PA_VOLUME_STORAGE_KEY, clamped);
+    this.applyPaMixParams();
+    this.emit();
+  }
+
+  public setPaEchoPct(pct: number): void {
+    const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+    this.paEchoPct = clamped;
+    savePct(PA_ECHO_STORAGE_KEY, clamped);
+    this.applyPaMixParams();
+    this.emit();
+  }
+
+  private applyPaMixParams(): void {
+    const outVol = this.getVoiceScale();
+    if (this.paFallbackAudio) {
+      try {
+        this.paFallbackAudio.volume = Math.max(0, Math.min(1, outVol));
+      } catch {
+        // Ignore
+      }
+    }
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    if (this.paBusOutput) {
+      this.paBusOutput.gain.setTargetAtTime(Math.max(0.0001, outVol), now, 0.035);
+    }
+    const e = Math.max(0, Math.min(1, this.paEchoPct / 100));
+    if (this.paDryGain) {
+      this.paDryGain.gain.setTargetAtTime(1.0 - e * 0.08, now, 0.035);
+    }
+    if (this.paEchoWet1) {
+      this.paEchoWet1.gain.setTargetAtTime(e > 0 ? e * 0.42 : 0.0001, now, 0.035);
+    }
+    if (this.paEchoFeedback) {
+      this.paEchoFeedback.gain.setTargetAtTime(e > 0 ? e * 0.36 : 0.0001, now, 0.035);
+    }
+    if (this.paEchoWet2) {
+      this.paEchoWet2.gain.setTargetAtTime(e > 0 ? e * 0.22 : 0.0001, now, 0.035);
+    }
   }
 
   public subscribe(fn: AnnouncementListener): () => void {
@@ -126,6 +216,8 @@ class JeepAudioEngine {
       paragraphIndex: this.paCurrentIdx,
       paragraphCount: this.paParagraphs.length,
       errorMsg: this.paErrorMsg,
+      volumePct: this.paVolumePct,
+      echoPct: this.paEchoPct,
     };
   }
 
@@ -734,67 +826,70 @@ class JeepAudioEngine {
   }
 
   /**
-   * Builds the authentic Kerala Jeep Conical Horn Loudspeaker + Multi-Tap Street Echo DSP chain:
-   *  Dry PA Voice + 225ms Slapback Echo (with damped feedback) + 455ms Street Reflection Echo
+   * Builds a clean Kerala Jeep Conical Horn PA Loudspeaker + Adjustable Street Echo DSP chain:
+   *  Preserves crisp Malayalam & Classical Arabic consonant articulation (ح، ص، ض، ع، ق، خ)
+   *  while allowing live Volume (0-100%) and Echo (0-100%) adjustment!
    */
   private ensurePaEchoBus(ctx: AudioContext): GainNode {
     if (this.paBusInput && this.paBusOutput) {
-      this.paBusOutput.gain.setTargetAtTime(this.getVoiceScale(), ctx.currentTime, 0.04);
+      this.applyPaMixParams();
       return this.paBusInput;
     }
 
     const input = ctx.createGain();
     input.gain.setValueAtTime(1.0, ctx.currentTime);
 
-    // 1. Conical PA Horn Speaker EQ (removes muddy sub-bass, boosts crisp outdoor speech projection)
+    // 1. Clean PA Horn EQ (preserves clear Arabic fricatives & pharyngeal consonants without muddiness)
     const hp = ctx.createBiquadFilter();
     hp.type = 'highpass';
-    hp.frequency.setValueAtTime(240, ctx.currentTime);
+    hp.frequency.setValueAtTime(170, ctx.currentTime);
     hp.Q.setValueAtTime(0.7, ctx.currentTime);
 
     const presence = ctx.createBiquadFilter();
     presence.type = 'peaking';
-    presence.frequency.setValueAtTime(2050, ctx.currentTime);
-    presence.Q.setValueAtTime(1.15, ctx.currentTime);
-    presence.gain.setValueAtTime(6.2, ctx.currentTime);
+    presence.frequency.setValueAtTime(2100, ctx.currentTime);
+    presence.Q.setValueAtTime(1.0, ctx.currentTime);
+    presence.gain.setValueAtTime(3.2, ctx.currentTime);
 
     const lp = ctx.createBiquadFilter();
     lp.type = 'lowpass';
-    lp.frequency.setValueAtTime(5400, ctx.currentTime);
+    lp.frequency.setValueAtTime(7200, ctx.currentTime);
 
-    // Gentle PA amplifier warmth
+    // Very subtle PA warmth (no harsh distortion that blurs Arabic letters)
     const shaper = ctx.createWaveShaper();
-    shaper.curve = this.makeSoftClipCurve(9);
+    shaper.curve = this.makeSoftClipCurve(3.5);
     shaper.oversample = '2x';
 
-    // Master PA compressor so voice & echoes stay crisp and never clip
+    // Master PA compressor so voice & echoes stay balanced and never clip
     const comp = ctx.createDynamicsCompressor();
     comp.threshold.setValueAtTime(-16, ctx.currentTime);
     comp.knee.setValueAtTime(18, ctx.currentTime);
-    comp.ratio.setValueAtTime(4, ctx.currentTime);
+    comp.ratio.setValueAtTime(3.2, ctx.currentTime);
     comp.attack.setValueAtTime(0.008, ctx.currentTime);
     comp.release.setValueAtTime(0.18, ctx.currentTime);
 
     const output = ctx.createGain();
-    output.gain.setValueAtTime(this.getVoiceScale(), ctx.currentTime);
+    output.gain.setValueAtTime(Math.max(0.0001, this.getVoiceScale()), ctx.currentTime);
 
-    // Dry horn path (crisp intelligibility)
+    const e = Math.max(0, Math.min(1, this.paEchoPct / 100));
+
+    // Dry horn path (maximum clarity)
     const dryGain = ctx.createGain();
-    dryGain.gain.setValueAtTime(0.95, ctx.currentTime);
+    dryGain.gain.setValueAtTime(1.0 - e * 0.08, ctx.currentTime);
 
-    // Echo Tap 1: Classic Kerala PA Loudspeaker Echo (225ms delay + damped feedback loop)
+    // Echo Tap 1: Kerala PA Loudspeaker Echo (225ms delay + damped feedback loop)
     const delay1 = ctx.createDelay(1.0);
     delay1.delayTime.setValueAtTime(0.225, ctx.currentTime);
 
     const echoFilter1 = ctx.createBiquadFilter();
     echoFilter1.type = 'lowpass';
-    echoFilter1.frequency.setValueAtTime(2350, ctx.currentTime);
+    echoFilter1.frequency.setValueAtTime(2200, ctx.currentTime);
 
     const echoFeedback = ctx.createGain();
-    echoFeedback.gain.setValueAtTime(0.36, ctx.currentTime);
+    echoFeedback.gain.setValueAtTime(e > 0 ? e * 0.36 : 0.0001, ctx.currentTime);
 
     const echoWet1 = ctx.createGain();
-    echoWet1.gain.setValueAtTime(0.42, ctx.currentTime);
+    echoWet1.gain.setValueAtTime(e > 0 ? e * 0.42 : 0.0001, ctx.currentTime);
 
     // Echo Tap 2: Distant Street Reflection (455ms)
     const delay2 = ctx.createDelay(1.0);
@@ -802,10 +897,10 @@ class JeepAudioEngine {
 
     const echoFilter2 = ctx.createBiquadFilter();
     echoFilter2.type = 'lowpass';
-    echoFilter2.frequency.setValueAtTime(1650, ctx.currentTime);
+    echoFilter2.frequency.setValueAtTime(1550, ctx.currentTime);
 
     const echoWet2 = ctx.createGain();
-    echoWet2.gain.setValueAtTime(0.22, ctx.currentTime);
+    echoWet2.gain.setValueAtTime(e > 0 ? e * 0.22 : 0.0001, ctx.currentTime);
 
     // Wire Horn EQ chain
     input.connect(hp);
@@ -836,8 +931,12 @@ class JeepAudioEngine {
 
     this.paBusInput = input;
     this.paBusOutput = output;
+    this.paDryGain = dryGain;
     this.paEchoDelay1 = delay1;
     this.paEchoDelay2 = delay2;
+    this.paEchoWet1 = echoWet1;
+    this.paEchoWet2 = echoWet2;
+    this.paEchoFeedback = echoFeedback;
     return input;
   }
 

@@ -904,35 +904,6 @@ export const GameFullscreenShell: React.FC<GameFullscreenShellProps> = ({
                 lastActiveGameShellId = shellId;
               }}
             >
-              {/* Slim Top-Right Floating Exit / Lesson / Replay Bar over full-bleed viewport */}
-              <div className="absolute top-1.5 right-1.5 z-50 flex items-center gap-1">
-                {hasLessonDrawerOnPage && (
-                  <button
-                    type="button"
-                    onClick={handleOpenLessonFromGame}
-                    aria-label="പാഠം തുറക്കാം"
-                    title="പാഠം തുറക്കാം"
-                    className={`inline-flex items-center justify-center gap-1 px-2.5 min-h-[34px] rounded-lg text-[11px] font-black transition-colors cursor-pointer ${
-                      isGameDone && !lessonAlreadyRead
-                        ? 'bg-amber-400 hover:bg-amber-300 text-slate-950 border border-amber-200'
-                        : 'bg-slate-950/85 hover:bg-emerald-900 border border-emerald-400/50 text-emerald-200'
-                    }`}
-                  >
-                    <BookOpen className="w-3.5 h-3.5 shrink-0" />
-                    <span className="hidden sm:inline">പാഠം</span>
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={exitFullscreen}
-                  title="ചെറുതാക്കാം"
-                  aria-label="വലിയ സ്ക്രീനിൽ നിന്ന് പുറത്തുകടക്കാം"
-                  className="inline-flex items-center justify-center min-w-[34px] min-h-[34px] rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 shadow-md transition-transform active:scale-95 cursor-pointer"
-                >
-                  <VideoFullscreenExitIcon className="w-4 h-4" />
-                </button>
-              </div>
-
               {preferLandscape && isNarrowPortrait && !dismissedRotateHint && (
                 <div className="flex items-center justify-between gap-2 px-3 py-1.5 bg-amber-400 text-slate-950 text-[11px] font-black shrink-0 z-50">
                   <span className="truncate">
@@ -953,6 +924,34 @@ export const GameFullscreenShell: React.FC<GameFullscreenShellProps> = ({
               )}
 
               <div className="relative flex-1 min-h-0 w-full h-full">
+                {/* Slim Top-Right Floating Exit / Lesson Bar cleanly inside viewport below any top banner */}
+                <div className="absolute top-1.5 right-1.5 z-50 flex items-center gap-1">
+                  {hasLessonDrawerOnPage && (
+                    <button
+                      type="button"
+                      onClick={handleOpenLessonFromGame}
+                      aria-label="പാഠം തുറക്കാം"
+                      title="പാഠം തുറക്കാം"
+                      className={`inline-flex items-center justify-center gap-1 px-2.5 min-h-[34px] rounded-lg text-[11px] font-black transition-colors cursor-pointer ${
+                        isGameDone && !lessonAlreadyRead
+                          ? 'bg-amber-400 hover:bg-amber-300 text-slate-950 border border-amber-200'
+                          : 'bg-slate-950/85 hover:bg-emerald-900 border border-emerald-400/50 text-emerald-200'
+                      }`}
+                    >
+                      <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                      <span className="hidden sm:inline">പാഠം</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={exitFullscreen}
+                    title="ചെറുതാക്കാം"
+                    aria-label="വലിയ സ്ക്രീനിൽ നിന്ന് പുറത്തുകടക്കാം"
+                    className="inline-flex items-center justify-center min-w-[34px] min-h-[34px] rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 shadow-md transition-transform active:scale-95 cursor-pointer"
+                  >
+                    <VideoFullscreenExitIcon className="w-4 h-4" />
+                  </button>
+                </div>
                 {renderGameViewport(true)}
               </div>
             </div>

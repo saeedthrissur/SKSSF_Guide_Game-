@@ -122,11 +122,11 @@ interface AnnouncementPreset {
 }
 
 const SAMASTHA_MAIN_PARAGRAPHS: string[] = [
-  'പ്രിയപ്പെട്ട സംഘടനാപ്രവർത്തകരെ, പ്രളയങ്ങളെയും പ്രതിസന്ധികളെയും പിന്നിട്ട്, പ്രകാശത്തിന്റെ പ്രവാഹമായി, പ്രതീക്ഷയുടെ പ്രഭാതമായി, പ്രവാചകൻ നബി ﷺ യുടെയും സ്വഹാബത്ത് رضي الله عنهم, താബിഉകൾ رضي الله عنهم, പൂർവ്വസൂരികളായ മഹത്തുക്കൾ نَوَّرَ اللَّهُ مَرْقَدَهُ എന്നിവരുടെയും പ്രശോഭിക്കുന്ന പാതയിൽ പ്രയാണമാരംഭിച്ച പ്രൗഢഗംഭീരമായ പ്രസ്ഥാനം ഏതെന്നറിയാമോ? പ്രബോധനത്തിന്റെയും പഠനത്തിന്റെയും പ്രാണവായുവായി, പ്രാമാണികതയുടെ പ്രതീകമായി, പ്രദേശങ്ങളിലെ പ്രതീക്ഷയായി നിലകൊള്ളുന്ന ആ മഹത്തായ സംഘടനയാണ് സമസ്ത കേരള ജംഇയ്യത്തുൽ ഉലമ!',
+  'പ്രിയപ്പെട്ട സംഘടനാപ്രവർത്തകരെ, പ്രളയങ്ങളെയും പ്രതിസന്ധികളെയും പിന്നിട്ട്, പ്രകാശത്തിന്റെ പ്രവാഹമായി, പ്രതീക്ഷയുടെ പ്രഭാതമായി, പ്രവാചകൻ മുഹമ്മദ് നബി ﷺ യുടെയും സ്വഹാബത്ത് رضي الله عنهم, താബിഉകൾ رضي الله عنهم, പൂർവ്വസൂരികളായ മഹത്തുക്കൾ نَوَّرَ اللَّهُ مَرْقَدَهُ എന്നിവരുടെയും പ്രശോഭിക്കുന്ന പാതയിൽ പ്രയാണമാരംഭിച്ച പ്രൗഢഗംഭീരമായ പ്രസ്ഥാനം ഏതെന്നറിയാമോ? പ്രബോധനത്തിന്റെയും പഠനത്തിന്റെയും പ്രാണവായുവായി, പ്രാമാണികതയുടെ പ്രതീകമായി, പ്രദേശങ്ങളിലെ പ്രതീക്ഷയായി നിലകൊള്ളുന്ന ആ മഹത്തായ സംഘടനയാണ് സമസ്ത കേരള ജംഇയ്യത്തുൽ ഉലമ!',
   'കാലത്തിന്റെ കാലച്ചുവടുകൾ കാലേക്കൂട്ടി കണ്ടറിഞ്ഞ കാരണവന്മാരുടെ കർമ്മക്കളരിയാണിത്. കറകളഞ്ഞ ആദർശവും കരുത്തുറ്റ വിശ്വാസസംരക്ഷണവും കാത്തുസൂക്ഷിക്കുന്നതിനൊപ്പം, കൈരളിയുടെ കലാ-വിദ്യാഭ്യാസ-മത മുന്നേറ്റത്തിന് കരുത്തേകി; കോളേജ്-ദർസ്-മദ്രസ കലാലയങ്ങളിലൂടെ അറിവിന്റെ കതിർമണികൾ വിതച്ചു. കപടതകളെയും കള്ളപ്രചരണങ്ങളെയും കനത്ത വിവേകത്താൽ കടപുഴക്കിയും, കരുണയും കാരുണ്യവും കൈമുതലാക്കി കഷ്ടപ്പെടുന്നവർക്ക് കരംകൊടുത്തും, കൗമാര-യൗവനങ്ങളുടെ കർമ്മശേഷിയും കരുത്തും വളർത്തി കരംകോർത്ത് മുന്നേറുന്ന കാവൽക്കോട്ടയാണിത്!',
   'സത്യത്തിന്റെ സഞ്ചാരപഥത്തിൽ സമുദായത്തെ സജ്ജമാക്കുന്ന, സന്മാർഗ്ഗത്തിന്റെ സന്ദേശം സദാസമയവും സമൂഹത്തിലേക്ക് സന്നിവേശിപ്പിക്കുന്ന, സാംസ്കാരികവും സാമൂഹികവുമായ സജീവസാന്നിധ്യമായി സമസ്ത നിലകൊള്ളുന്നു. സുന്നി മഹല്ല് ഫെഡറേഷൻ (SMF) വഴി മഹല്ലുകളുടെ സമഗ്ര ഏകോപനവും, സുന്നി യുവജന സംഘം (SYS), സമസ്ത കേരള സുന്നി സ്റ്റുഡന്റ്സ് ഫെഡറേഷൻ (SKSSF), സമസ്ത കേരള സുന്നി ബാല വേദി (SKSBV) എന്നിവയിലൂടെ തലമുറകളുടെ സർഗ്ഗശേഷിയും സേവനമനോഭാവവും സമ്പുഷ്ടമാക്കുന്ന സുവർണ്ണപ്രയാണമാണിത്!',
   'മതപഠനത്തിന്റെയും ധാർമ്മിക മൂല്യങ്ങളുടെയും മഹാപ്രസ്ഥാനമായി, മദ്രസ-ദർസ് വിദ്യാഭ്യാസത്തിന്റെ മഹത്വം ഉയർത്തിപ്പിടിക്കുന്ന സമസ്ത കേരള ഇസ്ലാം മത വിദ്യാഭ്യാസ ബോർഡ് (SKIMVB) ഉൾപ്പെടെയുള്ള മഹത്തായ സംവിധാനങ്ങൾ ഇതിന്റെ കരുത്താണ്. മുഅല്ലിമീങ്ങൾ (SKJMCC), മുദരിസീങ്ങൾ (SKJM), മുഫത്തിഷീങ്ങൾ (SKJMF), മദ്രസ മാനേജ്മെന്റുകൾ (SKMMA), കൂടാതെ വിഖായ, ട്രെൻഡ്, ഇബാദ്, ഇസ്തിഖാമ, മനീഷ, ഓർഗാനെറ്റ്, സർഗലയം, മീഡിയ & സൈബർ വിംഗ്, ത്വലബ, ക്യാമ്പസ്, ഐ.എഫ്.സി, സഹചാരി റിലീഫ് സെൽ, മീം, ഇസ്ലാമിക് സാഹിത്യ അക്കാദമി, സത്യധാര, എസ്.കെ.ഐ.സി.ആർ (SKICR), ഖുത്വബാഅ് (SKJQ), എംപ്ലോയീസ് അസോസിയേഷൻ (SEA), ലീഗൽ സെൽ (SLC), പ്രവാസി സെൽ (SPC), ഇസ്ലാമിക് സെന്റർ (SIC) തുടങ്ങിയ മഹനീയമായ ഉപവിഭാഗങ്ങളും സെല്ലുകളും സമസ്തയുടെ കർമ്മമണ്ഡലത്തെ കൂടുതൽ മഹത്തരമാക്കുന്നു!',
-  'വിശ്വാസത്തിന്റെയും വിവേകത്തിന്റെയും വിളക്കുമരമായി, വിദ്യാഭ്യാസത്തിന്റെയും വികസനത്തിന്റെയും വിശാലമായ വഴികൾ വെട്ടിത്തുറന്ന്, വേദനിക്കുന്നവരുടെ വിലാപങ്ങൾക്ക് വിരാമമേകി, കാലത്തിന്റെ ഏത് കൊടുങ്കാറ്റിലും കരിങ്കൽക്കോടപോലെ ഉറച്ചുനിന്ന്, ആദർശത്തിന്റെ വെളിച്ചം തലമുറകളിലേക്ക് കൈമാറാൻ നമുക്ക് ഒന്നായി അണിനിരക്കാം!',
+  'വിശ്വാസത്തിന്റെയും വിവേകത്തിന്റെയും വിളക്കുമരമായി, വിദ്യാഭ്യാസത്തിന്റെയും വികസനത്തിന്റെയും വിശാലമായ വഴികൾ വെട്ടിത്തുറന്ന്, വേദനിക്കുന്നവരുടെ വിലാപങ്ങൾക്ക് വിരാമമേകി, കാലത്തിന്റെ ഏത് കൊടുങ്കാറ്റിലും കരിങ്കൽക്കോട്ടപോലെ ഉറച്ചുനിന്ന്, ആദർശത്തിന്റെ വെളിച്ചം തലമുറകളിലേക്ക് കൈമാറാൻ നമുക്ക് ഒന്നായി അണിനിരക്കാം!',
 ];
 
 const ANNOUNCEMENT_PRESETS: AnnouncementPreset[] = [
@@ -136,11 +136,11 @@ const ANNOUNCEMENT_PRESETS: AnnouncementPreset[] = [
     script: SAMASTHA_MAIN_PARAGRAPHS[0],
     paragraphs: SAMASTHA_MAIN_PARAGRAPHS,
     audioUrls: [
-      './assets/audio/samastha_ann_1.mp3',
-      './assets/audio/samastha_ann_2.mp3',
-      './assets/audio/samastha_ann_3.mp3',
-      './assets/audio/samastha_ann_4.mp3',
-      './assets/audio/samastha_ann_5.mp3',
+      './assets/audio/samastha_ann_1.mp3?v=2',
+      './assets/audio/samastha_ann_2.mp3?v=2',
+      './assets/audio/samastha_ann_3.mp3?v=2',
+      './assets/audio/samastha_ann_4.mp3?v=2',
+      './assets/audio/samastha_ann_5.mp3?v=2',
     ],
   },
   {
@@ -151,7 +151,7 @@ const ANNOUNCEMENT_PRESETS: AnnouncementPreset[] = [
     paragraphs: [
       'പ്രിയ നാട്ടുകാരേ, അറിവിന്റെയും സേവനത്തിന്റെയും SKSSF വിജ്ഞാന സമ്മേളനത്തിലേക്ക് ഏവർക്കും സ്നേഹപൂർവ്വം സ്വാഗതം!',
     ],
-    audioUrls: ['./assets/audio/preset_conference.mp3'],
+    audioUrls: ['./assets/audio/preset_conference.mp3?v=2'],
   },
   {
     id: 'study_camp',
@@ -161,7 +161,7 @@ const ANNOUNCEMENT_PRESETS: AnnouncementPreset[] = [
     paragraphs: [
       'വിദ്യാർത്ഥി യുവജനങ്ങൾക്കായി ഒരുക്കുന്ന SKSSF പഠന ക്യാമ്പിലേക്ക് ഏവരെയും ആദരവോടെ ക്ഷണിക്കുന്നു!',
     ],
-    audioUrls: ['./assets/audio/preset_study_camp.mp3'],
+    audioUrls: ['./assets/audio/preset_study_camp.mp3?v=2'],
   },
   {
     id: 'viqaya',
@@ -171,7 +171,7 @@ const ANNOUNCEMENT_PRESETS: AnnouncementPreset[] = [
     paragraphs: [
       'വിജ്ഞാനം, വിനയം, സേവനം — വിഖായ സന്നദ്ധ സേവന കൂട്ടായ്മയുടെ സാമൂഹിക സേവന ദിനത്തിൽ പങ്കാളികളാകൂ!',
     ],
-    audioUrls: ['./assets/audio/preset_viqaya.mp3'],
+    audioUrls: ['./assets/audio/preset_viqaya.mp3?v=2'],
   },
 ];
 
@@ -197,7 +197,7 @@ const TUTORIAL_STORAGE_KEY = 'skssf_jeep_tutorial_enabled_v5';
 const STEERING_MODE_STORAGE_KEY = 'skssf_jeep_steer_mode_v1';
 const DRIVER_SIDE_STORAGE_KEY = 'skssf_jeep_driver_side_v1';
 const SPEED_DISPLAY_MODE_KEY = 'skssf_jeep_speed_display_v1';
-const HUD_LAYOUT_STORAGE_KEY = 'skssf_jeep_hud_layout_v1';
+const HUD_LAYOUT_STORAGE_KEY = 'skssf_jeep_hud_layout_v2';
 
 type SpeedDisplayMode = 'number' | 'gauge' | 'sidebar_only';
 type HudBlockId = 'status' | 'minimap' | 'speed' | 'mic' | 'steering' | 'pedals';
@@ -3898,10 +3898,20 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         </div>
 
         {/* ====================================================================
-         * TOP-CENTER FLOATING ICON-FIRST CHIPS (MINIMAL TEXT, ZERO CLIPPING!)
+         * CENTER FLOATING ALERTS (ZERO OVERLAP ON PORTRAIT MOBILE & LANDSCAPE!)
+         * - Portrait (<640px): sits cleanly in the open band above bottom controls
+         * - Landscape/Desktop (>=640px): sits cleanly centered at top between left & right columns
          * ==================================================================== */}
         {!layoutEditMode && (
-          <div className="pointer-events-none absolute top-2 left-[118px] sm:left-[138px] right-[126px] sm:right-[150px] z-20 flex flex-wrap items-center justify-center gap-1">
+          <div
+            className={`pointer-events-none absolute z-20 flex flex-wrap items-center justify-center gap-1 left-2 right-2 sm:top-2 sm:bottom-auto sm:left-[184px] sm:right-[184px] ${
+              stagePhase === 'rigging'
+                ? 'top-[48px]'
+                : engineOn
+                ? 'bottom-[168px]'
+                : 'bottom-[124px]'
+            }`}
+          >
             {/* LIVE 3-LAMP TRAFFIC LIGHT ICON CHIP */}
             {stagePhase === 'driving' && engineOn && upcomingSignal && (
               <div
@@ -4231,12 +4241,15 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         )}
 
         {/* ====================================================================
-         * TOP-RIGHT: DIGITAL SPEED NUMBER (OR GAUGE) + SIDE BAR MENU BUTTON
+         * UNIFIED RIGHT-SIDE VERTICAL STACK (ZERO OVERLAP GUARANTEED!)
+         * Row 1: Digital Speed + Settings Toggle
+         * Row 2: Camera Angle + Zoom In/Out (when drawer closed)
+         * Row 3: Announcement Mic + Equalizer + Horn + Headlight (when engine ON & drawer closed)
          * ==================================================================== */}
         {stagePhase === 'driving' && !failed && (
           <div
             className={`pointer-events-none absolute right-2 z-30 flex flex-col items-end gap-1.5 ${
-              isFullscreen ? 'top-[46px]' : 'top-2'
+              isFullscreen ? 'top-[44px]' : 'top-2'
             }`}
           >
             <div className="pointer-events-auto flex items-start gap-1.5">
@@ -4406,6 +4419,136 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                           <span>{opt.label}</span>
                         </button>
                       ))}
+                    </div>
+                  </div>
+
+                  {/* MIC VOLUME & ECHO CONTROLS (മൈക്ക് സെറ്റിംഗ്സ്: ശബ്ദവും എക്കോയും കുറയ്ക്കാം/കൂട്ടാം!) */}
+                  <div className="flex flex-col gap-1.5 pb-1.5 border-b border-slate-800">
+                    <div className="flex items-center justify-between text-[9.5px] font-black text-emerald-300">
+                      <span className="inline-flex items-center gap-1">
+                        <Mic className="w-3 h-3 shrink-0" /> മൈക്ക് സെറ്റിംഗ്സ്
+                      </span>
+                    </div>
+
+                    {/* Mic Volume Control */}
+                    <div className="flex flex-col gap-1">
+                      <div className="flex items-center justify-between text-[9px] font-bold text-slate-200">
+                        <span className="inline-flex items-center gap-1">
+                          <Volume2 className="w-3 h-3 text-emerald-300 shrink-0" /> ശബ്ദം
+                        </span>
+                        <span className="text-amber-300 font-black tabular-nums">
+                          {paAudioSnap.volumePct}%
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          aria-label="മൈക്ക് ശബ്ദം കുറയ്ക്കാം"
+                          onClick={() => {
+                            sound.playClick();
+                            jeepAudio.setPaVolumePct(paAudioSnap.volumePct - 10);
+                          }}
+                          className="w-6 h-6 rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-black text-slate-200 cursor-pointer shrink-0"
+                        >
+                          −
+                        </button>
+                        <input
+                          type="range"
+                          min={0}
+                          max={100}
+                          step={5}
+                          value={paAudioSnap.volumePct}
+                          aria-label="മൈക്ക് ശബ്ദം"
+                          onChange={(e) => jeepAudio.setPaVolumePct(Number(e.target.value))}
+                          className="flex-1 min-w-0 h-1.5 accent-emerald-400 cursor-pointer"
+                        />
+                        <button
+                          type="button"
+                          aria-label="മൈക്ക് ശബ്ദം കൂട്ടാം"
+                          onClick={() => {
+                            sound.playClick();
+                            jeepAudio.setPaVolumePct(paAudioSnap.volumePct + 10);
+                          }}
+                          className="w-6 h-6 rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-black text-emerald-300 cursor-pointer shrink-0"
+                        >
+                          +
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* PA Echo Control + Quick 1-Tap Presets */}
+                    <div className="flex flex-col gap-1 pt-0.5">
+                      <div className="flex items-center justify-between text-[9px] font-bold text-slate-200">
+                        <span className="inline-flex items-center gap-1">
+                          <Radio className="w-3 h-3 text-sky-300 shrink-0" /> എക്കോ
+                        </span>
+                        <span className="text-sky-300 font-black tabular-nums">
+                          {paAudioSnap.echoPct === 0 ? 'OFF' : `${paAudioSnap.echoPct}%`}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          aria-label="എക്കോ കുറയ്ക്കാം"
+                          onClick={() => {
+                            sound.playClick();
+                            jeepAudio.setPaEchoPct(paAudioSnap.echoPct - 10);
+                          }}
+                          className="w-6 h-6 rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-black text-slate-200 cursor-pointer shrink-0"
+                        >
+                          −
+                        </button>
+                        <input
+                          type="range"
+                          min={0}
+                          max={100}
+                          step={5}
+                          value={paAudioSnap.echoPct}
+                          aria-label="മൈക്ക് എക്കോ"
+                          onChange={(e) => jeepAudio.setPaEchoPct(Number(e.target.value))}
+                          className="flex-1 min-w-0 h-1.5 accent-sky-400 cursor-pointer"
+                        />
+                        <button
+                          type="button"
+                          aria-label="എക്കോ കൂട്ടാം"
+                          onClick={() => {
+                            sound.playClick();
+                            jeepAudio.setPaEchoPct(paAudioSnap.echoPct + 10);
+                          }}
+                          className="w-6 h-6 rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-black text-sky-300 cursor-pointer shrink-0"
+                        >
+                          +
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-4 gap-1">
+                        {(
+                          [
+                            { pct: 0, label: 'OFF' },
+                            { pct: 25, label: 'കുറവ്' },
+                            { pct: 50, label: 'മീഡിയം' },
+                            { pct: 85, label: 'കൂടുതൽ' },
+                          ] as const
+                        ).map((preset) => {
+                          const active = Math.abs(paAudioSnap.echoPct - preset.pct) <= 5;
+                          return (
+                            <button
+                              key={preset.pct}
+                              type="button"
+                              onClick={() => {
+                                sound.playClick();
+                                jeepAudio.setPaEchoPct(preset.pct);
+                              }}
+                              className={`py-0.5 px-1 rounded-md text-[8px] font-black border cursor-pointer ${
+                                active
+                                  ? 'bg-sky-400 text-slate-950 border-white'
+                                  : 'bg-slate-900 hover:bg-slate-800 text-slate-300 border-slate-700'
+                              }`}
+                            >
+                              {preset.label}
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
                   </div>
 
@@ -4673,149 +4816,172 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                 </motion.aside>
               )}
             </AnimatePresence>
-          </div>
-        )}
-
-        {/* ====================================================================
-         * RIGHT-SIDE STACK: ANNOUNCEMENT MIC + HEADLIGHT (COMPACT & DRAGGABLE!)
-         * ==================================================================== */}
-        {stagePhase === 'driving' && !failed && engineOn && !sidebarOpen && (
-          <div className="pointer-events-none absolute right-2 top-[52px] z-20 flex flex-col items-end gap-1.5">
-            <HudDraggableBlock
-              blockId="mic"
-              label="മൈക്ക്"
-              editMode={layoutEditMode}
-              offset={hudOffsets.mic}
-              onDragDelta={handleHudDragDelta}
-              onDragEnd={handleHudDragEnd}
-              className="pointer-events-auto flex flex-col items-end gap-1.5"
-            >
-              <div
-                className={`relative flex flex-col items-center gap-1 rounded-xl bg-slate-950/92 border p-1 shadow-xl transition-all ${
-                  quietZoneViolating
-                    ? 'border-rose-400 ring-2 ring-rose-400/90'
-                    : shouldPromptMicOn || (shouldPromptStartBayMic && !announcementOn)
-                    ? 'border-amber-300 ring-2 ring-amber-400/90'
-                    : announcementOn
-                    ? 'border-emerald-400/85 w-[96px]'
-                    : 'border-slate-700/85'
-                }`}
+            {/* ROW 3 INSIDE UNIFIED RIGHT COLUMN: MIC + HORN + LIGHT (ZERO OVERLAP WITH SPEED/CAMERA!) */}
+            {engineOn && !sidebarOpen && (
+              <HudDraggableBlock
+                blockId="mic"
+                label="മൈക്ക്"
+                editMode={layoutEditMode}
+                offset={hudOffsets.mic}
+                onDragDelta={handleHudDragDelta}
+                onDragEnd={handleHudDragEnd}
+                className="pointer-events-auto flex flex-col items-end gap-1.5"
               >
-                {/* Bouncing Arrow Guide pointing right at Mic button during Step 2 in start bay */}
-                {shouldPromptStartBayMic && !announcementOn && (
-                  <motion.div
-                    animate={{ x: [-4, 2, -4] }}
-                    transition={{ duration: 0.9, repeat: Infinity, ease: 'easeInOut' }}
-                    className="pointer-events-none absolute right-[calc(100%+6px)] top-1 inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-400 text-slate-950 border border-white text-[9.5px] font-black shadow-xl whitespace-nowrap"
-                  >
-                    <span>മൈക്ക് ON</span>
-                    <ArrowRight className="w-3.5 h-3.5 shrink-0" />
-                  </motion.div>
-                )}
-
-                <motion.button
-                  type="button"
-                  onClick={() => {
-                    setJustLeftQuietZone(false);
-                    setJustFinishedAzan(false);
-                    toggleAnnouncement();
-                  }}
-                  animate={announcementOn ? { x: [-0.8, 0.8, -0.6, 0.6, 0] } : { x: 0 }}
-                  transition={
-                    announcementOn
-                      ? { duration: 0.24, repeat: Infinity, ease: 'easeInOut' }
-                      : { duration: 0.15 }
-                  }
-                  aria-pressed={announcementOn}
-                  title="മൈക്ക് (M)"
-                  className={`min-h-[32px] inline-flex items-center justify-center gap-1 px-2 py-1 rounded-lg text-[9.5px] font-black border transition-colors cursor-pointer whitespace-nowrap w-full ${
+                <div
+                  className={`relative flex flex-col items-center gap-1 rounded-xl bg-slate-950/92 border p-1 shadow-xl transition-all ${
                     quietZoneViolating
-                      ? 'bg-rose-600 hover:bg-rose-500 text-white border-amber-300'
+                      ? 'border-rose-400 ring-2 ring-rose-400/90'
+                      : shouldPromptMicOn || (shouldPromptStartBayMic && !announcementOn)
+                      ? 'border-amber-300 ring-2 ring-amber-400/90'
                       : announcementOn
-                      ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 border-emerald-200'
-                      : shouldPromptMicOn || shouldPromptStartBayMic
-                      ? 'bg-emerald-600 hover:bg-emerald-500 text-white border-amber-200'
-                      : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-600'
+                      ? 'border-emerald-400/85 w-[104px]'
+                      : 'border-slate-700/85'
                   }`}
                 >
-                  {announcementOn ? (
-                    <Mic className="w-3.5 h-3.5 shrink-0" />
-                  ) : (
-                    <MicOff className="w-3.5 h-3.5 shrink-0" />
-                  )}
-                  <span>{announcementOn ? 'ON' : 'മൈക്ക്'}</span>
-                </motion.button>
-
-                {announcementOn && (
-                  <>
-                    <AudioEqualizerBars active={announcementOn} mutedWarning={quietZoneViolating} />
-                    <span className="w-full text-center text-[7.5px] font-black text-emerald-300 leading-tight truncate">
-                      {paAudioSnap.status === 'loading'
-                        ? 'എക്കോ തുടങ്ങുന്നു...'
-                        : `എക്കോ ${Math.min(paAudioSnap.paragraphIndex + 1, Math.max(1, paAudioSnap.paragraphCount))}/${Math.max(1, paAudioSnap.paragraphCount)}`}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={cycleAnnouncementPreset}
-                      title="അറിയിപ്പ് മാറ്റാം"
-                      className="w-full px-1 py-0.5 rounded bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[8px] font-bold text-amber-200 truncate cursor-pointer"
+                  {/* Bouncing Arrow Guide pointing right at Mic button during Step 2 in start bay */}
+                  {shouldPromptStartBayMic && !announcementOn && (
+                    <motion.div
+                      animate={{ x: [-4, 2, -4] }}
+                      transition={{ duration: 0.9, repeat: Infinity, ease: 'easeInOut' }}
+                      className="pointer-events-none absolute right-[calc(100%+6px)] top-1 inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-400 text-slate-950 border border-white text-[9.5px] font-black shadow-xl whitespace-nowrap"
                     >
-                      {activePreset.label}
-                    </button>
-                  </>
-                )}
-              </div>
+                      <span>മൈക്ക് ON</span>
+                      <ArrowRight className="w-3.5 h-3.5 shrink-0" />
+                    </motion.div>
+                  )}
 
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onContextMenu={(e) => e.preventDefault()}
-                  onDoubleClick={(e) => e.preventDefault()}
-                  onMouseDown={(e) => e.preventDefault()}
-                  onPointerDown={(e) => {
-                    e.preventDefault();
-                    clearBrowserSelection();
-                    try {
-                      e.currentTarget.setPointerCapture(e.pointerId);
-                    } catch {
-                      // Ignore
+                  <motion.button
+                    type="button"
+                    onClick={() => {
+                      setJustLeftQuietZone(false);
+                      setJustFinishedAzan(false);
+                      toggleAnnouncement();
+                    }}
+                    animate={announcementOn ? { x: [-0.8, 0.8, -0.6, 0.6, 0] } : { x: 0 }}
+                    transition={
+                      announcementOn
+                        ? { duration: 0.24, repeat: Infinity, ease: 'easeInOut' }
+                        : { duration: 0.15 }
                     }
-                    handleHornStart();
-                  }}
-                  onPointerUp={(e) => {
-                    e.preventDefault();
-                    handleHornStop();
-                  }}
-                  onPointerLeave={handleHornStop}
-                  onPointerCancel={handleHornStop}
-                  aria-label="ഹോൺ (H)"
-                  aria-pressed={hornPressed}
-                  title="ഹോൺ (H)"
-                  className={`game-no-select inline-flex items-center justify-center gap-1 px-2.5 py-2 rounded-xl border text-[9.5px] font-black shadow-lg cursor-pointer select-none touch-none transition-transform ${
-                    hornPressed
-                      ? 'bg-amber-400 text-slate-950 border-white scale-95 shadow-[0_0_16px_rgba(251,191,36,0.85)]'
-                      : 'bg-slate-950/90 hover:bg-slate-800 text-amber-300 border-amber-400/70'
-                  }`}
-                >
-                  <Megaphone className="w-3.5 h-3.5 shrink-0 pointer-events-none" />
-                  <span className="pointer-events-none">ഹോൺ</span>
-                </button>
+                    aria-pressed={announcementOn}
+                    title="മൈക്ക് (M)"
+                    className={`min-h-[32px] inline-flex items-center justify-center gap-1 px-2.5 py-1 rounded-lg text-[9.5px] font-black border transition-colors cursor-pointer whitespace-nowrap w-full ${
+                      quietZoneViolating
+                        ? 'bg-rose-600 hover:bg-rose-500 text-white border-amber-300'
+                        : announcementOn
+                        ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 border-emerald-200'
+                        : shouldPromptMicOn || shouldPromptStartBayMic
+                        ? 'bg-emerald-600 hover:bg-emerald-500 text-white border-amber-200'
+                        : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-600'
+                    }`}
+                  >
+                    {announcementOn ? (
+                      <Mic className="w-3.5 h-3.5 shrink-0" />
+                    ) : (
+                      <MicOff className="w-3.5 h-3.5 shrink-0" />
+                    )}
+                    <span>{announcementOn ? 'ON' : 'മൈക്ക്'}</span>
+                  </motion.button>
 
-                <button
-                  type="button"
-                  onClick={toggleHeadlights}
-                  aria-pressed={headlightsOn}
-                  title="ലൈറ്റ് (L)"
-                  className={`inline-flex items-center justify-center p-2 rounded-xl border shadow-lg cursor-pointer transition-colors ${
-                    headlightsOn
-                      ? 'bg-amber-400 text-slate-950 border-white'
-                      : 'bg-slate-950/90 hover:bg-slate-800 text-slate-200 border-slate-700'
-                  }`}
-                >
-                  <Lightbulb className="w-4 h-4 shrink-0" />
-                </button>
-              </div>
-            </HudDraggableBlock>
+                  {announcementOn && (
+                    <>
+                      <AudioEqualizerBars active={announcementOn} mutedWarning={quietZoneViolating} />
+                      <div className="w-full flex items-center justify-between gap-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            sound.playClick();
+                            const nextEcho =
+                              paAudioSnap.echoPct === 0
+                                ? 25
+                                : paAudioSnap.echoPct <= 35
+                                ? 55
+                                : paAudioSnap.echoPct <= 65
+                                ? 85
+                                : 0;
+                            jeepAudio.setPaEchoPct(nextEcho);
+                          }}
+                          title="എക്കോ ലെവൽ മാറ്റാം"
+                          className="flex-1 px-1 py-0.5 rounded bg-slate-900 hover:bg-slate-800 border border-sky-400/50 text-[7.5px] font-black text-sky-300 truncate cursor-pointer tabular-nums"
+                        >
+                          {paAudioSnap.echoPct === 0 ? 'എക്കോ OFF' : `എക്കോ ${paAudioSnap.echoPct}%`}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            sound.playClick();
+                            setSidebarOpen(true);
+                          }}
+                          title="മൈക്ക് ശബ്ദവും എക്കോയും ക്രമീകരിക്കാം"
+                          aria-label="മൈക്ക് സെറ്റിംഗ്സ് തുറക്കാം"
+                          className="p-0.5 rounded bg-slate-900 hover:bg-slate-800 border border-emerald-400/50 text-emerald-300 cursor-pointer shrink-0"
+                        >
+                          <SlidersHorizontal className="w-2.5 h-2.5" />
+                        </button>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={cycleAnnouncementPreset}
+                        title="അറിയിപ്പ് മാറ്റാം"
+                        className="w-full px-1 py-0.5 rounded bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[8px] font-bold text-amber-200 truncate cursor-pointer"
+                      >
+                        {activePreset.label}
+                      </button>
+                    </>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onContextMenu={(e) => e.preventDefault()}
+                    onDoubleClick={(e) => e.preventDefault()}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onPointerDown={(e) => {
+                      e.preventDefault();
+                      clearBrowserSelection();
+                      try {
+                        e.currentTarget.setPointerCapture(e.pointerId);
+                      } catch {
+                        // Ignore
+                      }
+                      handleHornStart();
+                    }}
+                    onPointerUp={(e) => {
+                      e.preventDefault();
+                      handleHornStop();
+                    }}
+                    onPointerLeave={handleHornStop}
+                    onPointerCancel={handleHornStop}
+                    aria-label="ഹോൺ (H)"
+                    aria-pressed={hornPressed}
+                    title="ഹോൺ (H)"
+                    className={`game-no-select inline-flex items-center justify-center gap-1 px-2.5 py-2 rounded-xl border text-[9.5px] font-black shadow-lg cursor-pointer select-none touch-none transition-transform ${
+                      hornPressed
+                        ? 'bg-amber-400 text-slate-950 border-white scale-95 shadow-[0_0_16px_rgba(251,191,36,0.85)]'
+                        : 'bg-slate-950/90 hover:bg-slate-800 text-amber-300 border-amber-400/70'
+                    }`}
+                  >
+                    <Megaphone className="w-3.5 h-3.5 shrink-0 pointer-events-none" />
+                    <span className="pointer-events-none">ഹോൺ</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={toggleHeadlights}
+                    aria-pressed={headlightsOn}
+                    title="ലൈറ്റ് (L)"
+                    className={`inline-flex items-center justify-center p-2 rounded-xl border shadow-lg cursor-pointer transition-colors ${
+                      headlightsOn
+                        ? 'bg-amber-400 text-slate-950 border-white'
+                        : 'bg-slate-950/90 hover:bg-slate-800 text-slate-200 border-slate-700'
+                    }`}
+                  >
+                    <Lightbulb className="w-4 h-4 shrink-0" />
+                  </button>
+                </div>
+              </HudDraggableBlock>
+            )}
           </div>
         )}
 
