@@ -71,6 +71,7 @@ import {
   ProfileAvatarBadge,
   sanitizeAvatarEmblemId,
 } from '../utils/profileAvatar';
+import { SKSSF_SUB_WINGS, SkssfSubWingEmblemSvg } from '../utils/skssfSubWings';
 import { computePlayerRank, RankCrestSvg, RankProgressBar } from '../utils/rankSystem';
 import {
   buildDeterministicPeerFromSummary,
@@ -1591,6 +1592,46 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
                       </span>
                     </button>
                   ))}
+                </div>
+              </div>
+
+              {/* SKSSF Sub-Wing Official Emblems as Profile Photo */}
+              <div className="rounded-2xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/60 dark:bg-emerald-950/30 p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-black text-emerald-950 dark:text-emerald-100">
+                    SKSSF സബ്‌വിംഗ് ചിഹ്നങ്ങൾ (പ്രൊഫൈൽ ഫോട്ടോ)
+                  </p>
+                  <span className="text-[10px] font-black text-emerald-700 dark:text-emerald-300 bg-white/80 dark:bg-emerald-900/60 px-2 py-0.5 rounded-lg border border-emerald-200 dark:border-emerald-700">
+                    {SKSSF_SUB_WINGS.length} വിംഗുകൾ
+                  </span>
+                </div>
+                <div className="grid grid-cols-4 gap-2">
+                  {SKSSF_SUB_WINGS.map((wing) => {
+                    const selected = currentEmblemId === wing.avatarId;
+                    return (
+                      <button
+                        key={wing.id}
+                        type="button"
+                        onClick={() => handleSelectEmblem(wing.avatarId)}
+                        className={`rounded-xl p-2 border flex flex-col items-center gap-1 cursor-pointer transition-all ${
+                          selected
+                            ? 'border-emerald-600 bg-emerald-100/80 ring-2 ring-emerald-400'
+                            : 'border-emerald-200/80 bg-white hover:bg-emerald-50'
+                        }`}
+                      >
+                        <SkssfSubWingEmblemSvg
+                          wingId={wing.id}
+                          className="w-10 h-10 rounded-full shadow-xs"
+                        />
+                        <span className="text-[10px] font-black text-slate-800 truncate w-full text-center">
+                          {wing.nameMl}
+                        </span>
+                        <span className="text-[8.5px] font-bold text-slate-500 truncate w-full text-center">
+                          {wing.shortEn}
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 

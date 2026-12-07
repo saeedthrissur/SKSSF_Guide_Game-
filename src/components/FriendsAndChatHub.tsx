@@ -124,9 +124,11 @@ import {
 } from './ChatPlusAndSettingsDrawers';
 import {
   GroupsAndCommunitiesPanel,
+  QuickStickerPickerDrawer,
   RichChatCardRenderer,
   StoriesAndChannelsPanel,
 } from './MessengerHubPanels';
+import { NewLearnersSpotlightCard } from './NewLearnersSpotlightCard';
 import { clampToPostLaunchTimestamp, formatSingleFeedTimestamp } from '../utils/malayalamDate';
 import { LIVE_NOTIFICATIONS_UPDATED_EVENT } from '../utils/liveNotificationBus';
 import { useRegisterModal } from '../utils/modalStack';
@@ -152,6 +154,8 @@ export interface FriendsAndChatHubModalProps {
   onInspectPeer?: (peer: CommunityPeerProfile) => void;
   initialChatPeer?: CommunityPeerProfile | null;
   onClearInitialChatPeer?: () => void;
+  initialOpenChatInbox?: boolean;
+  onClearInitialOpenChatInbox?: () => void;
 }
 
 type HubTab = 'friends' | 'leaderboard' | 'inbox';
@@ -177,6 +181,8 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
   onInspectPeer,
   initialChatPeer,
   onClearInitialChatPeer,
+  initialOpenChatInbox,
+  onClearInitialOpenChatInbox,
 }) => {
   const {
     state,
@@ -214,7 +220,7 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
   const [activeChatFriend, setActiveChatFriend] = useState<CommunityPeerProfile | null>(null);
   const [chatPrefs, setChatPrefs] = useState<ChatPreferences>(() => loadChatPreferences());
   const [chatSettingsOpen, setChatSettingsOpen] = useState(false);
-  const [chatBottomDrawer, setChatBottomDrawer] = useState<'none' | 'keyboard' | 'plus'>('none');
+  const [chatBottomDrawer, setChatBottomDrawer] = useState<'none' | 'keyboard' | 'plus' | 'stickers'>('none');
   const [tickNowMs, setTickNowMs] = useState<number>(() => Date.now());
   const chatScrollRef = useRef<HTMLDivElement | null>(null);
   const [reactionTarget, setReactionTarget] = useState<{
@@ -363,7 +369,7 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
     return () => window.clearInterval(timer);
   }, [chatInboxOpen]);
 
-  // Auto-open friend chat thread when launched directly from a member's Profile Chat button
+  // Auto-open friend chat thread when launched directly from a member's Profile Chat button or Notification
   useEffect(() => {
     if (!isOpen || !initialChatPeer) return;
     setTab('friends');
@@ -372,6 +378,16 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
     setChatInboxOpen(true);
     onClearInitialChatPeer?.();
   }, [isOpen, initialChatPeer, onClearInitialChatPeer]);
+
+  // Auto-open full-screen Chat Hub when launched directly from the top header Chat icon
+  useEffect(() => {
+    if (!isOpen || !initialOpenChatInbox) return;
+    setQuickMessages(pollCuratedQuickMessageReplies());
+    setMessengerTab('chats');
+    setActiveChatFriend(null);
+    setChatInboxOpen(true);
+    onClearInitialOpenChatInbox?.();
+  }, [isOpen, initialOpenChatInbox, onClearInitialOpenChatInbox]);
 
   useEffect(() => {
     if (!isOpen) {
@@ -1040,6 +1056,16 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
         </div>
       )}
 
+      {/* NEW LEARNERS & REGISTERED LEARNERS SPOTLIGHT INSIDE FRIENDS TAB */}
+      {tab === 'friends' && (
+        <NewLearnersSpotlightCard
+          compact
+          onOpenChatWithPeer={(peer) => openFriendChat(peer)}
+          onInspectPeer={onInspectPeer}
+          onSocialActionNotice={setStatusMsg}
+        />
+      )}
+
       {/* ==================== TAB 2: 4-TIER CENTERED LEADERBOARD (15 -> 35 -> 62 -> 62+25) ==================== */}
       {tab === 'leaderboard' && (
         <Leaderboard4TierView
@@ -1677,17 +1703,16 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
         </div>
       )}
 
-      {/* ==================== FRIENDS-ONLY RECENT CHATS INBOX & CUSTOM PHRASE-PICKER KEYBOARD ==================== */}
+      {/* ==================== FULL-SCREEN MESSENGER HUB & CUSTOM PHRASE-PICKER KEYBOARD ==================== */}
       {chatInboxOpen && (
         <div
-          className={`fixed inset-0 ${Z_CLASS.MODAL_BACKDROP} bg-slate-950/75 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4`}
-          onClick={handleCloseChatInbox}
+          className={`fixed inset-0 ${Z_CLASS.MODAL_BACKDROP} w-screen h-[100dvh] bg-slate-50 flex flex-col p-0 overflow-hidden`}
           role="dialog"
           aria-modal="true"
           aria-label="സുരക്ഷിത സൗഹൃദ Chat"
         >
           <div
-            className="relative w-full sm:max-w-lg h-[90vh] sm:h-[86vh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-slate-50 border-2 border-slate-300 shadow-2xl overflow-hidden"
+            className="relative w-full h-full max-w-2xl mx-auto flex flex-col rounded-none bg-slate-50 sm:border-x sm:border-slate-200 overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Theme-Adaptive Chat Header (ഗ്രീൻ / പിങ്ക് / നീല) + Direct Profile Link + Chat Settings Gear */}
@@ -2529,7 +2554,7 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
                     <div
                       ref={chatScrollRef}
                       style={getChatWallpaperStyle(chatPrefs)}
-                      className="flex-1 min-h-[150px] overflow-y-auto p-3.5 space-y-2.5"
+                      className="flex-1 min-h-[150px] overflow-y-auto overflow-x-hidden p-3.5 space-y-2.5"
                       onClick={() => {
                         if (chatBottomDrawer !== 'none') setChatBottomDrawer('none');
                         if (reactionTarget) setReactionTarget(null);
@@ -2618,10 +2643,10 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
                           );
 
                           return (
-                            <div key={msg.id} className="space-y-2">
+                            <div key={msg.id} className="space-y-2 w-full min-w-0">
                               {/* Sent Bubble */}
                               {(msg.sentLabelMl || msg.sentArabic || hasRichCard) && (
-                                <div className="flex flex-col items-end">
+                                <div className="flex flex-col items-end w-full min-w-0">
                                   {reactionTarget?.msgId === msg.id && reactionTarget.side === 'sent' && (
                                     <div
                                       onClick={(e) => e.stopPropagation()}
@@ -2641,7 +2666,7 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
                                       ))}
                                     </div>
                                   )}
-                                  <div className="relative flex items-end gap-1 max-w-[90%]">
+                                  <div className="relative flex items-end justify-end gap-1 w-full max-w-[92%] min-w-0">
                                     <div className="flex flex-col gap-1 mb-1 shrink-0">
                                       <button
                                         type="button"
@@ -2694,19 +2719,23 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
                                         e.preventDefault();
                                         setReactionTarget({ msgId: msg.id, side: 'sent' });
                                       }}
-                                      className={`relative px-3.5 py-2.5 shadow-2xs space-y-1.5 select-none ${sentBubbleCls}`}
+                                      className={`relative min-w-0 max-w-full overflow-hidden break-words space-y-1.5 select-none ${
+                                        msg.stickerId
+                                          ? 'px-1.5 py-1 bg-transparent shadow-none'
+                                          : `px-3.5 py-2.5 shadow-2xs ${sentBubbleCls}`
+                                      }`}
                                     >
                                       {/* Quoted Reply Header */}
                                       {msg.replyTo && (
                                         <div
-                                          className={`rounded-xl border-l-4 px-2 py-1 text-[10px] ${
+                                          className={`rounded-xl border-l-4 px-2 py-1 text-[10px] min-w-0 overflow-hidden ${
                                             theme === 'green'
                                               ? 'bg-emerald-900/10 border-emerald-700 text-slate-800'
                                               : 'bg-black/20 border-white text-white/95'
                                           }`}
                                         >
                                           <p className="font-black truncate">{msg.replyTo.senderName}</p>
-                                          <p className="font-semibold opacity-85 truncate">
+                                          <p className="font-semibold opacity-85 line-clamp-2 break-words">
                                             {msg.replyTo.previewMl}
                                           </p>
                                         </div>
@@ -2725,7 +2754,7 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
                                       )}
                                       {msg.sentArabic && (
                                         <p
-                                          className={`text-sm font-black leading-relaxed text-right ${
+                                          className={`text-sm font-black leading-relaxed text-right break-words ${
                                             theme === 'green' ? 'text-emerald-950' : 'text-amber-100'
                                           }`}
                                         >
@@ -2734,7 +2763,7 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
                                       )}
                                       {msg.sentLabelMl && !msg.stickerId && !msg.pollCard && (
                                         <p
-                                          className={`text-xs font-semibold leading-snug ${
+                                          className={`text-xs font-semibold leading-snug break-words ${
                                             theme === 'green' ? 'text-slate-900' : 'text-white'
                                           }`}
                                         >
@@ -2854,7 +2883,7 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
                                       ))}
                                     </div>
                                   )}
-                                  <div className="relative flex items-end gap-1 max-w-[90%]">
+                                  <div className="relative flex items-end gap-1 w-full max-w-[92%] min-w-0">
                                     <div
                                       onPointerDown={(e) => {
                                         dmSwipeStartRef.current = { x: e.clientX, y: e.clientY };
@@ -2877,7 +2906,7 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
                                         e.preventDefault();
                                         setReactionTarget({ msgId: msg.id, side: 'reply' });
                                       }}
-                                      className={`relative px-3.5 py-2.5 shadow-2xs space-y-1 select-none ${recvBubbleCls}`}
+                                      className={`relative min-w-0 max-w-full overflow-hidden break-words px-3.5 py-2.5 shadow-2xs space-y-1 select-none ${recvBubbleCls}`}
                                     >
                                       <button
                                         type="button"
@@ -2904,12 +2933,12 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
                                         </span>
                                       )}
                                       {msg.replyArabic && (
-                                        <p className="text-sm font-black leading-relaxed text-right text-emerald-950">
+                                        <p className="text-sm font-black leading-relaxed text-right text-emerald-950 break-words">
                                           <bdi dir="rtl" lang="ar">{msg.replyArabic}</bdi>
                                         </p>
                                       )}
                                       {msg.replyText && (
-                                        <p className="text-xs font-bold leading-snug text-slate-800">
+                                        <p className="text-xs font-bold leading-snug text-slate-800 break-words">
                                           {msg.replyText}
                                         </p>
                                       )}
@@ -2995,8 +3024,8 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
                   </div>
                 )}
 
-                {/* ZERO-OS-KEYBOARD BOTTOM COMPOSER BAR (STRICTLY <button> — NO <input>, NO TEXT CURSOR!) */}
-                <div className="bg-white border-t border-slate-200 px-2.5 py-2 flex items-center gap-2 shrink-0 select-none">
+                {/* ZERO-OS-KEYBOARD BOTTOM COMPOSER BAR (STRICTLY <button> — WITH WHATSAPP-STYLE STICKER BUTTON!) */}
+                <div className="bg-white border-t border-slate-200 px-2.5 py-2 flex items-center gap-1.5 shrink-0 select-none">
                   {/* PLUS (+) ATTACHMENT ACTION BUTTON */}
                   <button
                     type="button"
@@ -3019,6 +3048,24 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
                     <Plus className="w-5 h-5 stroke-[2.6]" />
                   </button>
 
+                  {/* WHATSAPP-STYLE INLINE STICKER BUTTON */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sound.playClick();
+                      setChatBottomDrawer((prev) => (prev === 'stickers' ? 'none' : 'stickers'));
+                    }}
+                    aria-label="സ്റ്റിക്കറുകൾ"
+                    title="സ്റ്റിക്കറുകൾ & ആനിമേറ്റഡ് പതാകകൾ"
+                    className={`w-10 h-10 rounded-full inline-flex items-center justify-center shrink-0 transition-colors cursor-pointer active:scale-95 ${
+                      chatBottomDrawer === 'stickers'
+                        ? 'bg-amber-500 text-white'
+                        : 'bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200'
+                    }`}
+                  >
+                    <SmilePlus className="w-5 h-5" />
+                  </button>
+
                   {/* TAPPABLE MESSAGE COMPOSER PILL — OPENS OUR SLIDE-UP CUSTOM KEYBOARD (ZERO TEXT CURSOR!) */}
                   <button
                     type="button"
@@ -3026,14 +3073,14 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
                       sound.playClick();
                       setChatBottomDrawer((prev) => (prev === 'keyboard' ? 'none' : 'keyboard'));
                     }}
-                    className="flex-1 min-h-[40px] px-3.5 rounded-full bg-slate-100 hover:bg-slate-200/80 border border-slate-300/80 text-left flex items-center justify-between gap-2 cursor-pointer transition-colors"
+                    className="flex-1 min-w-0 min-h-[40px] px-3.5 rounded-full bg-slate-100 hover:bg-slate-200/80 border border-slate-300/80 text-left flex items-center justify-between gap-2 cursor-pointer transition-colors"
                   >
                     <span className="text-xs font-bold text-slate-600 truncate">
                       {replyToMsg
-                        ? 'ടാഗ് ചെയ്ത സന്ദേശത്തിന് മറുപടി തിരഞ്ഞെടുക്കാം...'
+                        ? 'ടാഗ് ചെയ്ത സന്ദേശത്തിന് മറുപടി...'
                         : chatBottomDrawer === 'keyboard'
                         ? 'താഴെ നിന്ന് സന്ദേശം തൊട്ട് അയക്കുക...'
-                        : 'സന്ദേശം തിരഞ്ഞെടുക്കാൻ ഇവിടെ തൊടുക...'}
+                        : 'സന്ദേശം തിരഞ്ഞെടുക്കാൻ തൊടുക...'}
                     </span>
                     <Keyboard
                       className={`w-4 h-4 shrink-0 ${
@@ -3044,6 +3091,27 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
                     />
                   </button>
                 </div>
+
+                {/* SLIDE-UP INLINE STICKER PICKER & CUSTOM STICKER CREATOR */}
+                {chatBottomDrawer === 'stickers' && (
+                  <QuickStickerPickerDrawer
+                    onClose={() => setChatBottomDrawer('none')}
+                    onSelectSticker={(stk) => {
+                      sound.playPop();
+                      handleSendActionToFriend(activeChatFriend, {
+                        actionKind: 'sticker',
+                        actionBadgeMl: '🎨 സ്റ്റിക്കർ',
+                        sentLabelMl: stk.titleMl,
+                        stickerId: stk.id,
+                        plannedReply: {
+                          arabicScript: 'مَا شَاءَ ٱللّٰهُ',
+                          labelMl: 'മനോഹരമായ സ്റ്റിക്കർ! വലിയ സന്തോഷം.',
+                        },
+                      });
+                      setChatBottomDrawer('none');
+                    }}
+                  />
+                )}
 
                 {/* SLIDE-UP PLUS ACTION SHEET (+) */}
                 {chatBottomDrawer === 'plus' && (

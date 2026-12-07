@@ -1,9 +1,10 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   BarChart3,
   BookOpen,
   Check,
+  ChevronDown,
   ChevronRight,
   Coins,
   Gem,
@@ -11,10 +12,13 @@ import {
   MapPin,
   Megaphone,
   Palette,
+  Pause,
+  Play,
   Plus,
   Send,
   Settings,
   Shield,
+  SmilePlus,
   Sparkles,
   Trash2,
   User,
@@ -26,16 +30,19 @@ import {
   CHAT_POLL_TEMPLATES,
   createCustomChatGroup,
   createMessengerChannel,
+  deleteCustomUserSticker,
   findGameStickerById,
   GAME_STICKER_PACKS,
   joinOrOpenCommunityGroup,
   KERALA_DISTRICT_COMMUNITIES,
   leaveCustomChatGroup,
+  loadCustomUserStickers,
   markStoryViewed,
   postPresetStory,
   PRESET_EMOJI_STORIES,
   publishPresetChannelPost,
   reactToStory,
+  saveCustomUserSticker,
   sendCustomGroupMessage,
   toggleFollowChannel,
   updateChannelSettings,
@@ -47,6 +54,7 @@ import {
   type GameStickerItem,
   type MessengerChannel,
   type MessengerStory,
+  type StickerSilhouetteShape,
 } from '../utils/messengerEcosystemStore';
 import {
   getChatWallpaperStyle,
@@ -55,6 +63,7 @@ import {
   type ChatPreferences,
   type ChatWallpaperMode,
 } from '../utils/chatPreferencesStore';
+import { CURATED_QUICK_MESSAGES } from '../data/islamicChatKeyboardData';
 import type {
   ChatChannelCardPayload,
   ChatContactCardPayload,
@@ -78,84 +87,562 @@ import {
   ProfileAvatarBadge,
   type AvatarEmblemId,
 } from '../utils/profileAvatar';
+import {
+  AnimatedBloomingFlowerSvg,
+  AnimatedMashaAllahSvg,
+  AnimatedSamasthaFlagSvg,
+  AnimatedSkssfFlagSvg,
+  AnimatedSpinningStarSvg,
+  FlexibleIconBadge,
+  SKSSF_SUB_WINGS,
+  SkssfSubWingEmblemSvg,
+  type SkssfSubWingId,
+} from '../utils/skssfSubWings';
 import { formatSingleFeedTimestamp } from '../utils/malayalamDate';
 import { sound } from '../utils/sound';
 import { SafeChatPhraseKeyboard } from './SafeChatKeyboard';
 import { GoldCoinSvg, SilverCoinSvg } from './CurrencyIcons';
 
-// ==================== 1. ANICONIC GAME STICKER RENDERER ====================
-
-const StickerWatermarkSvg: React.FC<{ shape: GameStickerItem['shape'] }> = ({ shape }) => {
-  switch (shape) {
-    case 'crescent':
-      return (
-        <svg viewBox="0 0 64 64" className="w-16 h-16 opacity-20 absolute -right-2 -bottom-2 pointer-events-none" fill="none" stroke="white" strokeWidth="2.5">
-          <path d="M38 12a20 20 0 1 0 14 34A16 16 0 0 1 38 12z" />
-        </svg>
-      );
-    case 'book':
-      return (
-        <svg viewBox="0 0 64 64" className="w-16 h-16 opacity-20 absolute -right-2 -bottom-2 pointer-events-none" fill="none" stroke="white" strokeWidth="2.5">
-          <path d="M32 16c8-3 16-3 22 1v30c-6-3-14-3-22 0m0-31c-8-3-16-3-22 1v30c6-3 14-3 22 0m0-31v31" />
-        </svg>
-      );
-    case 'lantern':
-      return (
-        <svg viewBox="0 0 64 64" className="w-16 h-16 opacity-20 absolute -right-2 -bottom-2 pointer-events-none" fill="none" stroke="white" strokeWidth="2.5">
-          <path d="M22 20h20l4 28H18l4-28zm10-10v10m-6 28v6m12-6v6" />
-        </svg>
-      );
-    case 'compass':
-      return (
-        <svg viewBox="0 0 64 64" className="w-16 h-16 opacity-20 absolute -right-2 -bottom-2 pointer-events-none" fill="none" stroke="white" strokeWidth="2.5">
-          <circle cx="32" cy="32" r="22" />
-          <path d="M32 14l6 18-6 18-6-18z" />
-        </svg>
-      );
-    case 'shield':
-      return (
-        <svg viewBox="0 0 64 64" className="w-16 h-16 opacity-20 absolute -right-2 -bottom-2 pointer-events-none" fill="none" stroke="white" strokeWidth="2.5">
-          <path d="M32 8l20 8v16c0 14-9 22-20 26-11-4-20-12-20-26V16l20-8z" />
-        </svg>
-      );
-    default:
-      return (
-        <svg viewBox="0 0 64 64" className="w-16 h-16 opacity-20 absolute -right-2 -bottom-2 pointer-events-none" fill="none" stroke="white" strokeWidth="2.5">
-          <path d="M32 8l6 14 14 6-14 6-6 14-6-14-14-6 14-6z" />
-        </svg>
-      );
-  }
-};
+// ==================== 1. ORGANIC & ANIMATED ANICONIC GAME STICKER RENDERER ====================
 
 export const GameStickerGraphic: React.FC<{
   sticker: GameStickerItem;
   compact?: boolean;
-}> = ({ sticker, compact = false }) => (
-  <div
-    className={`relative overflow-hidden rounded-2xl border-2 text-white shadow-md select-none ${
-      compact ? 'px-2.5 py-2 min-w-[104px]' : 'px-3.5 py-3 min-w-[152px] max-w-[205px]'
-    }`}
-    style={{
-      backgroundImage: sticker.bgGradient,
-      borderColor: sticker.borderHex,
-    }}
-  >
-    <StickerWatermarkSvg shape={sticker.shape} />
-    <div className="relative z-10 flex flex-col items-center text-center gap-1">
-      <span className={compact ? 'text-2xl leading-none' : 'text-3xl leading-none drop-shadow'}>
-        {sticker.badgeEmoji}
+}> = ({ sticker, compact = false }) => {
+  const sizePx = compact ? 52 : 84;
+
+  // 1) Animated SVG Stickers (SKSSF Flag, Samastha Flag, Blooming Flower, Spinning Star, Masha Allah)
+  if (sticker.shape === 'animated_svg' && sticker.animatedKind) {
+    return (
+      <div
+        className={`relative inline-flex flex-col items-center justify-center select-none ${
+          compact ? 'px-1.5 py-1 min-w-[78px]' : 'px-2 py-1 min-w-[118px]'
+        }`}
+      >
+        <div className="drop-shadow-md">
+          {sticker.animatedKind === 'skssf_flag' && <AnimatedSkssfFlagSvg size={sizePx} />}
+          {sticker.animatedKind === 'samastha_flag' && <AnimatedSamasthaFlagSvg size={sizePx} />}
+          {sticker.animatedKind === 'blooming_flower' && <AnimatedBloomingFlowerSvg size={sizePx} />}
+          {sticker.animatedKind === 'spinning_star' && <AnimatedSpinningStarSvg size={sizePx} />}
+          {sticker.animatedKind === 'masha_allah' && <AnimatedMashaAllahSvg size={sizePx} />}
+        </div>
+        <span
+          className={`mt-1 px-2.5 py-0.5 rounded-full bg-white/95 text-slate-900 border border-slate-200/90 shadow-xs font-black text-center leading-tight ${
+            compact ? 'text-[9px] max-w-[84px] truncate' : 'text-[11px]'
+          }`}
+        >
+          {sticker.titleMl}
+        </span>
+      </div>
+    );
+  }
+
+  // 2) Big Floating Positive Emoji Sticker (no boxy card!)
+  if (sticker.shape === 'floating_emoji') {
+    return (
+      <div
+        className={`relative inline-flex flex-col items-center justify-center select-none ${
+          compact ? 'px-1.5 py-1 min-w-[72px]' : 'px-2 py-1 min-w-[104px]'
+        }`}
+      >
+        <span
+          className={`leading-none drop-shadow-md transition-transform hover:scale-110 ${
+            compact ? 'text-4xl' : 'text-6xl'
+          }`}
+        >
+          {sticker.badgeEmoji}
+        </span>
+        <span
+          className={`mt-1 px-2.5 py-0.5 rounded-full text-white shadow-xs font-black text-center leading-tight ${
+            compact ? 'text-[9px] max-w-[82px] truncate' : 'text-[11px]'
+          }`}
+          style={{ backgroundImage: sticker.bgGradient }}
+        >
+          {sticker.titleMl}
+        </span>
+      </div>
+    );
+  }
+
+  // 3) SKSSF Sub-Wing Emblem Medallion Sticker
+  if (sticker.shape === 'wing_badge' && sticker.wingId) {
+    return (
+      <div
+        className={`relative inline-flex flex-col items-center justify-center select-none ${
+          compact ? 'px-1 py-1 min-w-[76px]' : 'px-2 py-1.5 min-w-[116px]'
+        }`}
+      >
+        <div
+          className="rounded-full p-1 shadow-md border-2 bg-white"
+          style={{ borderColor: sticker.borderHex }}
+        >
+          <SkssfSubWingEmblemSvg wingId={sticker.wingId} size={compact ? 48 : 78} />
+        </div>
+        <span
+          className={`-mt-2 relative z-10 px-2.5 py-0.5 rounded-full text-white shadow-sm font-black text-center leading-tight border border-white/60 ${
+            compact ? 'text-[9px] max-w-[84px] truncate' : 'text-[11px]'
+          }`}
+          style={{ backgroundImage: sticker.bgGradient }}
+        >
+          {sticker.titleMl}
+        </span>
+      </div>
+    );
+  }
+
+  // 4) Organic Non-Square Silhouettes (pill / circle / shield / scallop / starburst)
+  const shapeCls =
+    sticker.shape === 'circle'
+      ? compact
+        ? 'rounded-full w-[86px] h-[86px] p-2 justify-center'
+        : 'rounded-full w-[132px] h-[132px] p-3 justify-center'
+      : sticker.shape === 'shield'
+      ? compact
+        ? 'rounded-t-[16px] rounded-b-[42px] px-2.5 py-2 min-w-[88px]'
+        : 'rounded-t-[20px] rounded-b-[56px] px-4 py-3 min-w-[144px] max-w-[195px]'
+      : sticker.shape === 'scallop'
+      ? compact
+        ? 'rounded-[28px] px-2.5 py-2 min-w-[88px]'
+        : 'rounded-[36px] px-4 py-3 min-w-[148px] max-w-[200px]'
+      : sticker.shape === 'starburst'
+      ? compact
+        ? 'rounded-[24px] px-2.5 py-2 min-w-[88px] ring-2 ring-amber-300/80'
+        : 'rounded-[32px] px-4 py-3 min-w-[148px] max-w-[200px] ring-2 ring-amber-300/80'
+      : compact
+      ? 'rounded-full px-3 py-2 min-w-[92px]'
+      : 'rounded-full px-4 py-2.5 min-w-[152px] max-w-[215px]';
+
+  return (
+    <div
+      className={`relative overflow-hidden border-2 text-white shadow-md select-none inline-flex flex-col items-center text-center gap-0.5 ${shapeCls}`}
+      style={{
+        backgroundImage: sticker.bgGradient,
+        borderColor: sticker.borderHex,
+      }}
+    >
+      <div className="pointer-events-none absolute -top-4 -right-4 w-12 h-12 rounded-full bg-white/15" />
+      <span className={compact ? 'text-xl leading-none' : 'text-3xl leading-none drop-shadow'}>
+        {sticker.wingId ? (
+          <SkssfSubWingEmblemSvg wingId={sticker.wingId} size={compact ? 26 : 38} />
+        ) : (
+          sticker.badgeEmoji
+        )}
       </span>
       {sticker.arabic && (
-        <p className={`${compact ? 'text-[11px]' : 'text-sm'} font-black leading-snug text-amber-100`}>
+        <p className={`${compact ? 'text-[10px]' : 'text-sm'} font-black leading-snug text-amber-100`}>
           <bdi dir="rtl" lang="ar">{sticker.arabic}</bdi>
         </p>
       )}
-      <p className={`${compact ? 'text-[10px]' : 'text-xs'} font-black leading-tight ${sticker.accentTextCls}`}>
+      <p className={`${compact ? 'text-[9px]' : 'text-[11px]'} font-black leading-tight ${sticker.accentTextCls}`}>
         {sticker.titleMl}
       </p>
     </div>
-  </div>
-);
+  );
+};
+
+// ==================== 1B. QUICK STICKER PICKER DRAWER + CUSTOM STICKER CREATOR ====================
+
+const CUSTOM_STICKER_GRADIENTS = [
+  { id: 'emerald', label: 'പച്ച', css: 'linear-gradient(135deg, #065F46 0%, #0D9488 100%)', border: '#6EE7B7' },
+  { id: 'royal', label: 'നീല', css: 'linear-gradient(135deg, #1E3A8A 0%, #2563EB 100%)', border: '#93C5FD' },
+  { id: 'amber', label: 'സ്വർണ്ണം', css: 'linear-gradient(135deg, #B45309 0%, #F59E0B 100%)', border: '#FDE68A' },
+  { id: 'purple', label: 'വയലറ്റ്', css: 'linear-gradient(135deg, #581C87 0%, #9333EA 100%)', border: '#E9D5FF' },
+  { id: 'rose', label: 'റോസ്', css: 'linear-gradient(135deg, #BE123C 0%, #F43F5E 100%)', border: '#FECDD3' },
+];
+
+const CUSTOM_STICKER_EMOJIS = ['🌙', '🤲', '✨', '🌺', '🏆', '🕌', '💚', '⭐', '📚', '🎁', '👍', '🌟'];
+
+const CUSTOM_STICKER_SHAPES: Array<{ id: StickerSilhouetteShape; labelMl: string }> = [
+  { id: 'pill', labelMl: 'ക്യാപ്സ്യൂൾ' },
+  { id: 'circle', labelMl: 'വട്ടം' },
+  { id: 'shield', labelMl: 'ഷീൽഡ്' },
+  { id: 'scallop', labelMl: 'പൂവിതൾ' },
+];
+
+export const QuickStickerPickerDrawer: React.FC<{
+  onSelectSticker: (sticker: GameStickerItem) => void;
+  onClose?: () => void;
+  embedded?: boolean;
+}> = ({ onSelectSticker, onClose, embedded = false }) => {
+  const [activePackId, setActivePackId] = useState<string>(GAME_STICKER_PACKS[0].id);
+  const [customStickers, setCustomStickers] = useState<GameStickerItem[]>(() => loadCustomUserStickers());
+
+  // Custom Sticker Creator state (strictly zero OS keyboard!)
+  const creatorPhrases = useMemo(
+    () =>
+      CURATED_QUICK_MESSAGES.filter((m) =>
+        ['greetings', 'duas', 'gifts', 'challenge', 'community'].includes(m.category)
+      ).slice(0, 18),
+    []
+  );
+  const [pickedPhraseId, setPickedPhraseId] = useState<string>(creatorPhrases[0]?.id || 'greet_salam_q');
+  const [pickedEmoji, setPickedEmoji] = useState<string>('🌙');
+  const [pickedWingId, setPickedWingId] = useState<SkssfSubWingId | null>(null);
+  const [pickedShape, setPickedShape] = useState<StickerSilhouetteShape>('pill');
+  const [pickedGradId, setPickedGradId] = useState<string>('emerald');
+
+  const pickedPhrase = useMemo(
+    () => creatorPhrases.find((p) => p.id === pickedPhraseId) || creatorPhrases[0],
+    [creatorPhrases, pickedPhraseId]
+  );
+  const pickedGrad =
+    CUSTOM_STICKER_GRADIENTS.find((g) => g.id === pickedGradId) || CUSTOM_STICKER_GRADIENTS[0];
+
+  const previewSticker: GameStickerItem = useMemo(
+    () => ({
+      id: 'preview_custom',
+      packId: 'custom_mine',
+      titleMl: pickedPhrase?.labelMl.slice(0, 32) || 'അസ്സലാമു അലൈക്കും',
+      arabic: pickedPhrase?.arabicScript || undefined,
+      badgeEmoji: pickedEmoji,
+      wingId: pickedWingId || undefined,
+      bgGradient: pickedGrad.css,
+      borderHex: pickedGrad.border,
+      accentTextCls: 'text-white',
+      shape: pickedWingId ? 'wing_badge' : pickedShape,
+      isCustom: true,
+    }),
+    [pickedPhrase, pickedEmoji, pickedWingId, pickedShape, pickedGrad]
+  );
+
+  const activePack = GAME_STICKER_PACKS.find((p) => p.id === activePackId);
+
+  return (
+    <div
+      className={
+        embedded
+          ? 'space-y-2.5'
+          : 'bg-white border-t-2 border-slate-200 flex flex-col max-h-[54vh] shrink-0 overflow-hidden'
+      }
+    >
+      {/* Top Pack Tabs */}
+      <div className="px-2.5 py-2 bg-slate-50 border-b border-slate-200 flex items-center gap-1.5 overflow-x-auto shrink-0">
+        {GAME_STICKER_PACKS.map((pack) => (
+          <button
+            key={pack.id}
+            type="button"
+            onClick={() => {
+              sound.playClick();
+              setActivePackId(pack.id);
+            }}
+            className={`px-2.5 py-1.5 rounded-full text-[11px] font-black whitespace-nowrap inline-flex items-center gap-1 cursor-pointer transition-colors ${
+              activePackId === pack.id
+                ? 'bg-emerald-700 text-white shadow-xs'
+                : 'bg-white border border-slate-200 text-slate-700 hover:bg-emerald-50'
+            }`}
+          >
+            <span>{pack.coverEmoji}</span>
+            <span>{pack.nameMl.split(' ')[0]}</span>
+          </button>
+        ))}
+        <button
+          type="button"
+          onClick={() => {
+            sound.playClick();
+            setActivePackId('custom_mine');
+            setCustomStickers(loadCustomUserStickers());
+          }}
+          className={`px-2.5 py-1.5 rounded-full text-[11px] font-black whitespace-nowrap inline-flex items-center gap-1 cursor-pointer ${
+            activePackId === 'custom_mine'
+              ? 'bg-indigo-700 text-white shadow-xs'
+              : 'bg-white border border-slate-200 text-indigo-800 hover:bg-indigo-50'
+          }`}
+        >
+          <span>✨ എന്റേത് ({customStickers.length})</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            sound.playClick();
+            setActivePackId('creator');
+          }}
+          className={`px-2.5 py-1.5 rounded-full text-[11px] font-black whitespace-nowrap inline-flex items-center gap-1 cursor-pointer ${
+            activePackId === 'creator'
+              ? 'bg-amber-600 text-white shadow-xs'
+              : 'bg-amber-50 border border-amber-300 text-amber-900 hover:bg-amber-100'
+          }`}
+        >
+          <Plus className="w-3 h-3" />
+          <span>ഉണ്ടാക്കാം</span>
+        </button>
+        {onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="സ്റ്റിക്കർ ബോക്സ് അടയ്ക്കുക"
+            className="ml-auto w-7 h-7 rounded-full bg-slate-200 text-slate-700 inline-flex items-center justify-center shrink-0 cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        )}
+      </div>
+
+      {/* Content Area */}
+      <div className={embedded ? 'space-y-2.5' : 'p-3 overflow-y-auto flex-1 space-y-2.5'}>
+        {activePackId === 'creator' ? (
+          <div className="space-y-3">
+            <div className="flex flex-col items-center justify-center rounded-2xl bg-slate-50 border border-slate-200 p-3">
+              <p className="text-[10px] font-black text-slate-500 mb-1.5">
+                🎨 സ്റ്റിക്കർ പ്രിവ്യൂ (ടൈപ്പിംഗ് ഇല്ലാതെ സ്വന്തം സ്റ്റിക്കർ!)
+              </p>
+              <GameStickerGraphic sticker={previewSticker} />
+            </div>
+
+            {/* 1. Pick Safe Phrase */}
+            <div className="space-y-1">
+              <p className="text-[10px] font-black text-slate-700">1. സന്ദേശം തിരഞ്ഞെടുക്കുക:</p>
+              <div className="flex gap-1.5 overflow-x-auto pb-1">
+                {creatorPhrases.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => {
+                      sound.playClick();
+                      setPickedPhraseId(p.id);
+                    }}
+                    className={`px-2.5 py-1.5 rounded-xl text-[10px] font-black whitespace-nowrap border cursor-pointer ${
+                      pickedPhraseId === p.id
+                        ? 'bg-emerald-700 text-white border-emerald-700'
+                        : 'bg-white text-slate-700 border-slate-200'
+                    }`}
+                  >
+                    {p.labelMl.slice(0, 22)}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* 2. Pick Emoji OR SKSSF Sub-Wing Emblem */}
+            <div className="space-y-1">
+              <p className="text-[10px] font-black text-slate-700">2. ഇമോജി / SKSSF സബ്‌വിംഗ് ചിഹ്നം:</p>
+              <div className="flex flex-wrap gap-1.5">
+                {CUSTOM_STICKER_EMOJIS.map((em) => (
+                  <button
+                    key={em}
+                    type="button"
+                    onClick={() => {
+                      sound.playClick();
+                      setPickedWingId(null);
+                      setPickedEmoji(em);
+                    }}
+                    className={`w-8 h-8 rounded-full text-base border-2 inline-flex items-center justify-center cursor-pointer ${
+                      !pickedWingId && pickedEmoji === em
+                        ? 'border-emerald-600 bg-emerald-50'
+                        : 'border-slate-200 bg-white'
+                    }`}
+                  >
+                    {em}
+                  </button>
+                ))}
+                {SKSSF_SUB_WINGS.map((w) => (
+                  <button
+                    key={w.id}
+                    type="button"
+                    onClick={() => {
+                      sound.playClick();
+                      setPickedWingId(w.id);
+                    }}
+                    title={w.nameMl}
+                    className={`w-8 h-8 rounded-full border-2 inline-flex items-center justify-center cursor-pointer p-0.5 ${
+                      pickedWingId === w.id
+                        ? 'border-emerald-600 bg-emerald-50'
+                        : 'border-slate-200 bg-white'
+                    }`}
+                  >
+                    <SkssfSubWingEmblemSvg wingId={w.id} size={24} />
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* 3. Shape & Color */}
+            <div className="grid grid-cols-2 gap-2">
+              <div className="space-y-1">
+                <p className="text-[10px] font-black text-slate-700">3. ആകൃതി:</p>
+                <div className="flex flex-wrap gap-1">
+                  {CUSTOM_STICKER_SHAPES.map((sh) => (
+                    <button
+                      key={sh.id}
+                      type="button"
+                      disabled={Boolean(pickedWingId)}
+                      onClick={() => {
+                        sound.playClick();
+                        setPickedShape(sh.id);
+                      }}
+                      className={`px-2 py-1 rounded-lg text-[10px] font-black border cursor-pointer ${
+                        !pickedWingId && pickedShape === sh.id
+                          ? 'bg-emerald-700 text-white border-emerald-700'
+                          : 'bg-white text-slate-700 border-slate-200 disabled:opacity-40'
+                      }`}
+                    >
+                      {sh.labelMl}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="space-y-1">
+                <p className="text-[10px] font-black text-slate-700">4. നിറം:</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {CUSTOM_STICKER_GRADIENTS.map((gr) => (
+                    <button
+                      key={gr.id}
+                      type="button"
+                      onClick={() => {
+                        sound.playClick();
+                        setPickedGradId(gr.id);
+                      }}
+                      className={`w-7 h-7 rounded-full border-2 cursor-pointer ${
+                        pickedGradId === gr.id ? 'border-slate-900 scale-110' : 'border-white shadow-xs'
+                      }`}
+                      style={{ backgroundImage: gr.css }}
+                      title={gr.label}
+                    />
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                sound.playSuccess();
+                const { list, created } = saveCustomUserSticker({
+                  titleMl: previewSticker.titleMl,
+                  arabic: previewSticker.arabic,
+                  badgeEmoji: previewSticker.badgeEmoji,
+                  wingId: previewSticker.wingId,
+                  bgGradient: previewSticker.bgGradient,
+                  borderHex: previewSticker.borderHex,
+                  accentTextCls: previewSticker.accentTextCls,
+                  shape: previewSticker.shape,
+                });
+                setCustomStickers(list);
+                onSelectSticker(created);
+              }}
+              className="w-full min-h-[40px] rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-black inline-flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <Send className="w-3.5 h-3.5" />
+              <span>സേവ് ചെയ്ത് ചാറ്റിൽ അയക്കാം</span>
+            </button>
+          </div>
+        ) : activePackId === 'custom_mine' ? (
+          customStickers.length === 0 ? (
+            <div className="rounded-2xl bg-slate-50 border border-dashed border-slate-300 p-5 text-center space-y-2">
+              <p className="text-xs font-black text-slate-800">
+                നിങ്ങൾ ഇതുവരെ സ്വന്തം സ്റ്റിക്കറുകൾ ഉണ്ടാക്കിയിട്ടില്ല
+              </p>
+              <button
+                type="button"
+                onClick={() => setActivePackId('creator')}
+                className="px-3.5 py-2 rounded-xl bg-amber-600 text-white text-xs font-black cursor-pointer"
+              >
+                + പുതിയ സ്റ്റിക്കർ ഉണ്ടാക്കാം
+              </button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-3 gap-2">
+              {customStickers.map((stk) => (
+                <div key={stk.id} className="relative flex flex-col items-center">
+                  <button
+                    type="button"
+                    onClick={() => onSelectSticker(stk)}
+                    className="p-1 cursor-pointer active:scale-95 transition-transform"
+                  >
+                    <GameStickerGraphic sticker={stk} compact />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCustomStickers(deleteCustomUserSticker(stk.id))}
+                    aria-label="സ്റ്റിക്കർ നീക്കം ചെയ്യുക"
+                    className="absolute top-0 right-0 w-5 h-5 rounded-full bg-rose-600 text-white text-[10px] font-black inline-flex items-center justify-center cursor-pointer"
+                  >
+                    ×
+                  </button>
+                </div>
+              ))}
+            </div>
+          )
+        ) : activePack ? (
+          <div className="space-y-2">
+            <p className="text-[11px] font-black text-slate-700 flex items-center justify-between">
+              <span>{activePack.coverEmoji} {activePack.nameMl}</span>
+              <span className="text-[10px] font-semibold text-slate-500">{activePack.stickers.length} എണ്ണം</span>
+            </p>
+            <div className="grid grid-cols-3 gap-2.5 place-items-center">
+              {activePack.stickers.map((stk) => (
+                <button
+                  key={stk.id}
+                  type="button"
+                  onClick={() => onSelectSticker(stk)}
+                  className="p-1 cursor-pointer hover:scale-105 active:scale-95 transition-transform"
+                >
+                  <GameStickerGraphic sticker={stk} compact />
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
+};
+
+// ==================== 1C. COLLAPSIBLE STICKER PACKS ACCORDION (FOR SETTINGS) ====================
+
+export const StickerPacksAccordionList: React.FC = () => {
+  const [expandedPackId, setExpandedPackId] = useState<string | null>(null);
+
+  return (
+    <div className="space-y-1.5">
+      {GAME_STICKER_PACKS.map((pack) => {
+        const cover = pack.stickers.find((s) => s.id === pack.coverStickerId) || pack.stickers[0];
+        const expanded = expandedPackId === pack.id;
+        return (
+          <div key={pack.id} className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+            <button
+              type="button"
+              onClick={() => {
+                sound.playClick();
+                setExpandedPackId(expanded ? null : pack.id);
+              }}
+              className="w-full px-3 py-2 flex items-center justify-between gap-2.5 text-left hover:bg-slate-50 cursor-pointer"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-lg shrink-0 overflow-hidden">
+                  {cover?.wingId ? (
+                    <SkssfSubWingEmblemSvg wingId={cover.wingId} size={28} />
+                  ) : cover?.animatedKind === 'skssf_flag' ? (
+                    <AnimatedSkssfFlagSvg size={28} />
+                  ) : (
+                    <span>{pack.coverEmoji}</span>
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs font-black text-slate-900 truncate">{pack.nameMl}</p>
+                  <p className="text-[10px] font-semibold text-slate-500 truncate">
+                    {pack.stickers.length} സ്റ്റിക്കറുകൾ · {pack.descMl}
+                  </p>
+                </div>
+              </div>
+              <ChevronDown
+                className={`w-4 h-4 text-slate-400 shrink-0 transition-transform ${
+                  expanded ? 'rotate-180' : ''
+                }`}
+              />
+            </button>
+            {expanded && (
+              <div className="px-2.5 pb-3 pt-1 border-t border-slate-100 bg-slate-50 grid grid-cols-3 gap-2 place-items-center">
+                {pack.stickers.map((stk) => (
+                  <GameStickerGraphic key={stk.id} sticker={stk} compact />
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+};
 
 // ==================== 2. RICH CHAT CARD RENDERER (CONTACT / GROUP LINK / PAYMENT / LESSON / POLL / STICKER) ====================
 
@@ -238,8 +725,8 @@ export const RichChatCardRenderer: React.FC<RichChatCardRendererProps> = ({
       {channelCard && (
         <div className="rounded-2xl bg-white text-slate-900 border border-indigo-200 shadow-xs p-2.5 space-y-2 min-w-[210px]">
           <div className="flex items-start gap-2">
-            <div className="w-9 h-9 rounded-xl bg-indigo-100 text-indigo-800 flex items-center justify-center text-lg shrink-0">
-              {channelCard.iconEmoji}
+            <div className="w-9 h-9 rounded-xl bg-indigo-100 text-indigo-800 flex items-center justify-center text-lg shrink-0 overflow-hidden">
+              <FlexibleIconBadge icon={channelCard.iconEmoji} size={28} />
             </div>
             <div className="min-w-0 flex-1">
               <p className="text-[9px] font-black text-indigo-700">
@@ -529,182 +1016,148 @@ export const WallpaperPickerSection: React.FC<{
   prefs: ChatPreferences;
   onChangePrefs: (next: ChatPreferences) => void;
 }> = ({ prefs, onChangePrefs }) => {
-  const [showStickers, setShowStickers] = useState(false);
-
   const setMode = (wallpaperMode: ChatWallpaperMode) => {
     sound.playClick();
     onChangePrefs({ ...prefs, wallpaperMode });
   };
 
   return (
-    <div className="space-y-3">
-      <div className="space-y-2">
-        <p className="text-xs font-black text-slate-900 dark:text-white flex items-center gap-1.5">
-          <Palette className="w-3.5 h-3.5 text-emerald-700" />
-          <span>ചാറ്റ് ബാക്ക്ഗ്രൗണ്ട് / വാൾപേപ്പർ</span>
-        </p>
-
-        {/* Live Wallpaper Preview Strip */}
-        <div
-          className="h-20 rounded-2xl border-2 border-slate-200 p-2.5 flex flex-col justify-between overflow-hidden shadow-inner"
-          style={getChatWallpaperStyle(prefs)}
-        >
-          <div className="self-start rounded-xl bg-white/95 px-2.5 py-1 text-[10px] font-bold text-slate-800 shadow-2xs">
-            അസ്സലാമു അലൈക്കും!
-          </div>
-          <div className="self-end rounded-xl bg-emerald-600 px-2.5 py-1 text-[10px] font-bold text-white shadow-2xs">
-            വ അലൈക്കും അസ്സലാം ✓✓
-          </div>
+    <div className="space-y-2.5">
+      {/* Live Wallpaper Preview Strip */}
+      <div
+        className="h-20 rounded-2xl border-2 border-slate-200 p-2.5 flex flex-col justify-between overflow-hidden shadow-inner"
+        style={getChatWallpaperStyle(prefs)}
+      >
+        <div className="self-start rounded-xl bg-white/95 px-2.5 py-1 text-[10px] font-bold text-slate-800 shadow-2xs">
+          അസ്സലാമു അലൈക്കും!
         </div>
-
-        {/* 3 Mode Switcher: Game Doodle (Default) / Solid Color / Gradient */}
-        <div className="grid grid-cols-3 gap-1.5">
-          {(
-            [
-              { id: 'doodle' as const, labelMl: '🎨 ഗെയിം ഡൂഡിൽ' },
-              { id: 'solid' as const, labelMl: '🟦 സോളിഡ് നിറം' },
-              { id: 'gradient' as const, labelMl: '🌈 ഗ്രേഡിയന്റ്' },
-            ] as const
-          ).map((m) => (
-            <button
-              key={m.id}
-              type="button"
-              onClick={() => setMode(m.id)}
-              className={`min-h-[38px] px-2 rounded-xl border-2 text-[11px] font-black cursor-pointer transition-all ${
-                prefs.wallpaperMode === m.id
-                  ? 'border-emerald-600 bg-emerald-600 text-white'
-                  : 'border-slate-200 bg-slate-50 text-slate-800 hover:bg-emerald-50'
-              }`}
-            >
-              {m.labelMl}
-            </button>
-          ))}
+        <div className="self-end rounded-xl bg-emerald-600 px-2.5 py-1 text-[10px] font-bold text-white shadow-2xs">
+          വ അലൈക്കും അസ്സലാം ✓✓
         </div>
+      </div>
 
-        {/* Solid Color Swatches + Custom Color Picker */}
-        {prefs.wallpaperMode === 'solid' && (
-          <div className="rounded-2xl border border-slate-200 bg-slate-50 p-2.5 space-y-2">
-            <div className="grid grid-cols-5 gap-2">
-              {SIGNAL_SOLID_COLORS.map((sw) => {
-                const active = prefs.wallpaperColor.toLowerCase() === sw.hex.toLowerCase();
-                return (
-                  <button
-                    key={sw.id}
-                    type="button"
-                    onClick={() => {
-                      sound.playClick();
-                      onChangePrefs({ ...prefs, wallpaperMode: 'solid', wallpaperColor: sw.hex });
-                    }}
-                    className={`rounded-xl p-1 border-2 flex flex-col items-center gap-1 cursor-pointer ${
-                      active ? 'border-emerald-600 bg-white shadow-xs' : 'border-transparent hover:border-slate-300'
-                    }`}
-                  >
-                    <span
-                      className="w-7 h-7 rounded-full border border-black/15"
-                      style={{ backgroundColor: sw.hex }}
-                    />
-                    <span className="text-[9px] font-bold text-slate-700 truncate max-w-full">
-                      {sw.labelMl}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-            <label className="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-200 text-[11px] font-bold text-slate-700 cursor-pointer">
-              <span>ഇഷ്ടമുള്ള നിറം തിരഞ്ഞെടുക്കാം:</span>
-              <input
-                type="color"
-                value={prefs.wallpaperColor}
-                onChange={(e) =>
-                  onChangePrefs({
-                    ...prefs,
-                    wallpaperMode: 'solid',
-                    wallpaperColor: e.target.value,
-                  })
-                }
-                className="w-9 h-7 rounded-lg border border-slate-300 cursor-pointer"
-              />
-            </label>
-          </div>
-        )}
+      {/* 3 Mode Switcher: Game Doodle (Default) / Solid Color / Gradient */}
+      <div className="grid grid-cols-3 gap-1.5">
+        {(
+          [
+            { id: 'doodle' as const, labelMl: '🎨 ഗെയിം ഡൂഡിൽ' },
+            { id: 'solid' as const, labelMl: '🟦 സോളിഡ് നിറം' },
+            { id: 'gradient' as const, labelMl: '🌈 ഗ്രേഡിയന്റ്' },
+          ] as const
+        ).map((m) => (
+          <button
+            key={m.id}
+            type="button"
+            onClick={() => setMode(m.id)}
+            className={`min-h-[38px] px-2 rounded-xl border-2 text-[11px] font-black cursor-pointer transition-all ${
+              prefs.wallpaperMode === m.id
+                ? 'border-emerald-600 bg-emerald-600 text-white'
+                : 'border-slate-200 bg-slate-50 text-slate-800 hover:bg-emerald-50'
+            }`}
+          >
+            {m.labelMl}
+          </button>
+        ))}
+      </div>
 
-        {/* Instagram-style Gradients */}
-        {prefs.wallpaperMode === 'gradient' && (
-          <div className="grid grid-cols-3 gap-2">
-            {INSTAGRAM_GRADIENTS.map((gr) => {
-              const active = prefs.wallpaperGradientId === gr.id;
+      {/* Solid Color Swatches + Custom Color Picker */}
+      {prefs.wallpaperMode === 'solid' && (
+        <div className="rounded-2xl border border-slate-200 bg-slate-50 p-2.5 space-y-2">
+          <div className="grid grid-cols-5 gap-2">
+            {SIGNAL_SOLID_COLORS.map((sw) => {
+              const active = prefs.wallpaperColor.toLowerCase() === sw.hex.toLowerCase();
               return (
                 <button
-                  key={gr.id}
+                  key={sw.id}
                   type="button"
                   onClick={() => {
                     sound.playClick();
-                    onChangePrefs({
-                      ...prefs,
-                      wallpaperMode: 'gradient',
-                      wallpaperGradientId: gr.id,
-                    });
+                    onChangePrefs({ ...prefs, wallpaperMode: 'solid', wallpaperColor: sw.hex });
                   }}
-                  className={`rounded-xl p-1.5 border-2 text-center space-y-1 cursor-pointer ${
-                    active ? 'border-emerald-600 bg-emerald-50' : 'border-slate-200 bg-white'
+                  className={`rounded-xl p-1 border-2 flex flex-col items-center gap-1 cursor-pointer ${
+                    active ? 'border-emerald-600 bg-white shadow-xs' : 'border-transparent hover:border-slate-300'
                   }`}
                 >
-                  <div
-                    className="h-9 rounded-lg border border-black/10"
-                    style={{ backgroundImage: gr.css }}
+                  <span
+                    className="w-7 h-7 rounded-full border border-black/15"
+                    style={{ backgroundColor: sw.hex }}
                   />
-                  <span className="block text-[10px] font-black text-slate-800 truncate">
-                    {gr.labelMl}
+                  <span className="text-[9px] font-bold text-slate-700 truncate max-w-full">
+                    {sw.labelMl}
                   </span>
                 </button>
               );
             })}
           </div>
-        )}
-      </div>
+          <label className="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-200 text-[11px] font-bold text-slate-700 cursor-pointer">
+            <span>ഇഷ്ടമുള്ള നിറം തിരഞ്ഞെടുക്കാം:</span>
+            <input
+              type="color"
+              value={prefs.wallpaperColor}
+              onChange={(e) =>
+                onChangePrefs({
+                  ...prefs,
+                  wallpaperMode: 'solid',
+                  wallpaperColor: e.target.value,
+                })
+              }
+              className="w-9 h-7 rounded-lg border border-slate-300 cursor-pointer"
+            />
+          </label>
+        </div>
+      )}
 
-      {/* Collapsible 3 Game Sticker Packs Showcase */}
-      <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3 space-y-2">
-        <button
-          type="button"
-          onClick={() => {
-            sound.playClick();
-            setShowStickers((v) => !v);
-          }}
-          className="w-full flex items-center justify-between gap-2 text-left cursor-pointer"
-        >
-          <span className="text-xs font-black text-slate-900 flex items-center gap-1.5">
-            <Sparkles className="w-3.5 h-3.5 text-amber-600" />
-            <span>ഗെയിം സ്റ്റിക്കർ പാക്കുകൾ (3 പാക്കുകൾ · 18 സ്റ്റിക്കറുകൾ)</span>
-          </span>
-          <span className="text-[10px] font-black text-emerald-700">
-            {showStickers ? 'മറയ്ക്കുക' : 'കാണുക'}
-          </span>
-        </button>
-        {showStickers && (
-          <div className="space-y-3 pt-1">
-            {GAME_STICKER_PACKS.map((pack) => (
-              <div key={pack.id} className="space-y-1.5">
-                <p className="text-[11px] font-black text-slate-800">
-                  {pack.coverEmoji} {pack.nameMl}
-                </p>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {pack.stickers.map((stk) => (
-                    <GameStickerGraphic key={stk.id} sticker={stk} compact />
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
+      {/* Instagram-style Gradients */}
+      {prefs.wallpaperMode === 'gradient' && (
+        <div className="grid grid-cols-3 gap-2">
+          {INSTAGRAM_GRADIENTS.map((gr) => {
+            const active = prefs.wallpaperGradientId === gr.id;
+            return (
+              <button
+                key={gr.id}
+                type="button"
+                onClick={() => {
+                  sound.playClick();
+                  onChangePrefs({
+                    ...prefs,
+                    wallpaperMode: 'gradient',
+                    wallpaperGradientId: gr.id,
+                  });
+                }}
+                className={`rounded-xl p-1.5 border-2 text-center space-y-1 cursor-pointer ${
+                  active ? 'border-emerald-600 bg-emerald-50' : 'border-slate-200 bg-white'
+                }`}
+              >
+                <div
+                  className="h-9 rounded-lg border border-black/10"
+                  style={{ backgroundImage: gr.css }}
+                />
+                <span className="block text-[10px] font-black text-slate-800 truncate">
+                  {gr.labelMl}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 };
 
 // ==================== 4. STORIES & CHANNELS PANEL (📢 അപ്ഡേറ്റ്സ് TAB) ====================
 
-const CHANNEL_ICON_CHOICES = ['📢', '🏛️', '📚', '🛡️', '🦺', '🌙', '🌺', '🏆', '🎓', '💚'];
+const CHANNEL_ICON_CHOICES: string[] = [
+  ...SKSSF_SUB_WINGS.map((w) => `wing:${w.id}`),
+  '📢',
+  '🏛️',
+  '📚',
+  '🛡️',
+  '🌙',
+  '🌺',
+  '🏆',
+  '🎓',
+  '💚',
+];
 
 export interface StoriesAndChannelsPanelProps {
   selfUserId: string;
@@ -733,7 +1186,9 @@ export const StoriesAndChannelsPanel: React.FC<StoriesAndChannelsPanelProps> = (
   onChannelsChange,
   friendsList,
 }) => {
-  const [viewingStory, setViewingStory] = useState<MessengerStory | null>(null);
+  const [viewingStoryIdx, setViewingStoryIdx] = useState<number | null>(null);
+  const [storyProgress, setStoryProgress] = useState<number>(0);
+  const [storyPaused, setStoryPaused] = useState<boolean>(false);
   const [storyComposerOpen, setStoryComposerOpen] = useState(false);
   const [storyComposerTab, setStoryComposerTab] = useState<'achievements' | 'emoji'>('achievements');
 
@@ -742,7 +1197,7 @@ export const StoriesAndChannelsPanel: React.FC<StoriesAndChannelsPanelProps> = (
   const [newChKind, setNewChKind] = useState<'channel' | 'page'>('channel');
   const [newChName, setNewChName] = useState('');
   const [newChDesc, setNewChDesc] = useState('');
-  const [newChIcon, setNewChIcon] = useState('📢');
+  const [newChIcon, setNewChIcon] = useState('wing:viqaya');
 
   const [channelSettingsOpen, setChannelSettingsOpen] = useState(false);
   const [editChName, setEditChName] = useState('');
@@ -753,6 +1208,53 @@ export const StoriesAndChannelsPanel: React.FC<StoriesAndChannelsPanelProps> = (
     () => channels.find((c) => c.id === activeChannelId) || null,
     [channels, activeChannelId]
   );
+
+  const viewingStory =
+    viewingStoryIdx !== null && viewingStoryIdx >= 0 && viewingStoryIdx < stories.length
+      ? stories[viewingStoryIdx]
+      : null;
+
+  // WhatsApp-style auto-advancing Story Progress Timer (5 seconds per story)
+  useEffect(() => {
+    if (viewingStoryIdx === null || storyPaused || !viewingStory) return;
+    const stepMs = 50;
+    const durationMs = 5000;
+    const delta = (stepMs / durationMs) * 100;
+    const timer = window.setInterval(() => {
+      setStoryProgress((prev) => {
+        if (prev + delta >= 100) {
+          const nextIdx = viewingStoryIdx + 1;
+          if (nextIdx < stories.length) {
+            const nextStory = stories[nextIdx];
+            if (nextStory) onStoriesChange(markStoryViewed(nextStory.id));
+            setViewingStoryIdx(nextIdx);
+            return 0;
+          }
+          setViewingStoryIdx(null);
+          return 0;
+        }
+        return prev + delta;
+      });
+    }, stepMs);
+    return () => window.clearInterval(timer);
+  }, [viewingStoryIdx, storyPaused, viewingStory, stories, onStoriesChange]);
+
+  const jumpToStoryIndex = (nextIdx: number) => {
+    if (nextIdx < 0) {
+      setStoryProgress(0);
+      return;
+    }
+    if (nextIdx >= stories.length) {
+      setViewingStoryIdx(null);
+      setStoryProgress(0);
+      return;
+    }
+    sound.playClick();
+    const target = stories[nextIdx];
+    if (target) onStoriesChange(markStoryViewed(target.id));
+    setViewingStoryIdx(nextIdx);
+    setStoryProgress(0);
+  };
 
   // Earned achievements ready for 1-tap Story sharing (STRICTLY zero free text!)
   const earnedAchievementCards = useMemo(
@@ -800,11 +1302,12 @@ export const StoriesAndChannelsPanel: React.FC<StoriesAndChannelsPanelProps> = (
             >
               <ArrowLeft className="w-4 h-4 text-slate-800" />
             </button>
-            <span className="text-xl shrink-0">{activeChannel.iconEmoji}</span>
+            <div className="w-9 h-9 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center shrink-0 overflow-hidden">
+              <FlexibleIconBadge icon={activeChannel.iconEmoji} size={28} />
+            </div>
             <div className="min-w-0">
               <p className="text-xs font-black text-slate-900 truncate">
                 {activeChannel.name}
-                {activeChannel.verified ? ' ✓' : ''}
               </p>
               <p className="text-[10px] font-bold text-slate-500 truncate">
                 {activeChannel.kind === 'page' ? 'പേജ്' : 'ചാനൽ'} · {activeChannel.followersCount} ഫോളോവേഴ്സ് · അഡ്മിൻ: {activeChannel.admins.length}
@@ -827,20 +1330,22 @@ export const StoriesAndChannelsPanel: React.FC<StoriesAndChannelsPanelProps> = (
             >
               {activeChannel.following ? 'ഫോളോ ചെയ്യുന്നു ✓' : '+ ഫോളോ'}
             </button>
-            <button
-              type="button"
-              onClick={() => {
-                sound.playClick();
-                setEditChName(activeChannel.name);
-                setEditChDesc(activeChannel.descriptionMl);
-                setEditChIcon(activeChannel.iconEmoji);
-                setChannelSettingsOpen(true);
-              }}
-              aria-label="ചാനൽ സെറ്റിംഗ്സ്"
-              className="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 inline-flex items-center justify-center cursor-pointer"
-            >
-              <Settings className="w-4 h-4" />
-            </button>
+            {activeChannel.isOwnedByUser && (
+              <button
+                type="button"
+                onClick={() => {
+                  sound.playClick();
+                  setEditChName(activeChannel.name);
+                  setEditChDesc(activeChannel.descriptionMl);
+                  setEditChIcon(activeChannel.iconEmoji);
+                  setChannelSettingsOpen(true);
+                }}
+                aria-label="ചാനൽ സെറ്റിംഗ്സ്"
+                className="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 inline-flex items-center justify-center cursor-pointer"
+              >
+                <Settings className="w-4 h-4" />
+              </button>
+            )}
           </div>
         </div>
 
@@ -914,8 +1419,8 @@ export const StoriesAndChannelsPanel: React.FC<StoriesAndChannelsPanelProps> = (
           ))}
         </div>
 
-        {/* Channel / Page Settings Modal (Edit Name, Description, Icon, Admins) */}
-        {channelSettingsOpen && (
+        {/* Channel / Page Settings Modal (STRICTLY Creator-Only!) */}
+        {channelSettingsOpen && activeChannel.isOwnedByUser && (
           <div
             className="absolute inset-0 z-40 bg-slate-950/60 flex items-end sm:items-center justify-center p-0 sm:p-4"
             onClick={() => setChannelSettingsOpen(false)}
@@ -936,18 +1441,18 @@ export const StoriesAndChannelsPanel: React.FC<StoriesAndChannelsPanelProps> = (
               </div>
               <div className="p-4 space-y-3 overflow-y-auto">
                 <div className="space-y-1">
-                  <label className="text-[11px] font-black text-slate-700">ഐക്കൺ</label>
+                  <label className="text-[11px] font-black text-slate-700">ഐക്കൺ / SKSSF സബ്‌വിംഗ്</label>
                   <div className="flex flex-wrap gap-1.5">
                     {CHANNEL_ICON_CHOICES.map((ic) => (
                       <button
                         key={ic}
                         type="button"
                         onClick={() => setEditChIcon(ic)}
-                        className={`w-9 h-9 rounded-xl text-lg inline-flex items-center justify-center border-2 cursor-pointer ${
+                        className={`w-9 h-9 rounded-xl text-lg inline-flex items-center justify-center border-2 cursor-pointer overflow-hidden ${
                           editChIcon === ic ? 'border-emerald-600 bg-emerald-50' : 'border-slate-200'
                         }`}
                       >
-                        {ic}
+                        <FlexibleIconBadge icon={ic} size={26} />
                       </button>
                     ))}
                   </div>
@@ -1086,14 +1591,16 @@ export const StoriesAndChannelsPanel: React.FC<StoriesAndChannelsPanelProps> = (
             </span>
           </button>
 
-          {stories.map((st) => (
+          {stories.map((st, idx) => (
             <button
               key={st.id}
               type="button"
               onClick={() => {
                 sound.playClick();
                 onStoriesChange(markStoryViewed(st.id));
-                setViewingStory({ ...st, viewed: true });
+                setViewingStoryIdx(idx);
+                setStoryProgress(0);
+                setStoryPaused(false);
               }}
               className="flex flex-col items-center gap-1 shrink-0 w-16 cursor-pointer"
             >
@@ -1150,18 +1657,22 @@ export const StoriesAndChannelsPanel: React.FC<StoriesAndChannelsPanelProps> = (
               }}
               className="w-full rounded-2xl bg-white border border-slate-200 hover:border-emerald-300 p-3 flex items-center gap-3 text-left cursor-pointer transition-colors"
             >
-              <div className="w-11 h-11 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-xl shrink-0">
-                {ch.iconEmoji}
+              <div className="w-11 h-11 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-xl shrink-0 overflow-hidden">
+                <FlexibleIconBadge icon={ch.iconEmoji} size={34} />
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5">
                   <p className="text-xs font-black text-slate-900 truncate">
                     {ch.name}
-                    {ch.verified ? ' ✓' : ''}
                   </p>
                   <span className="px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[9px] font-black shrink-0">
                     {ch.kind === 'page' ? 'പേജ്' : 'ചാനൽ'}
                   </span>
+                  {ch.isOwnedByUser && (
+                    <span className="px-1.5 py-0.5 rounded-md bg-emerald-100 text-emerald-900 text-[9px] font-black shrink-0">
+                      എന്റേത്
+                    </span>
+                  )}
                 </div>
                 <p className="text-[11px] font-semibold text-slate-500 truncate mt-0.5">
                   {ch.posts[0]?.headlineMl || ch.descriptionMl}
@@ -1176,45 +1687,83 @@ export const StoriesAndChannelsPanel: React.FC<StoriesAndChannelsPanelProps> = (
         </div>
       </div>
 
-      {/* STORY VIEWER OVERLAY */}
-      {viewingStory && (
+      {/* WHATSAPP-STYLE AUTO-PLAYING STORY VIEWER OVERLAY */}
+      {viewingStory && viewingStoryIdx !== null && (
         <div
-          className="absolute inset-0 z-40 flex flex-col justify-between p-5 text-white"
+          className="absolute inset-0 z-40 flex flex-col justify-between p-4 text-white select-none"
           style={{ backgroundImage: viewingStory.bgGradient }}
-          onClick={() => setViewingStory(null)}
+          onClick={(e) => {
+            const rect = e.currentTarget.getBoundingClientRect();
+            const relX = (e.clientX - rect.left) / Math.max(1, rect.width);
+            if (relX < 0.35) {
+              jumpToStoryIndex(viewingStoryIdx - 1);
+            } else {
+              jumpToStoryIndex(viewingStoryIdx + 1);
+            }
+          }}
         >
-          <div className="space-y-3" onClick={(e) => e.stopPropagation()}>
-            <div className="h-1 rounded-full bg-white/30 overflow-hidden">
-              <div className="h-full w-full bg-white rounded-full" />
+          {/* Top Segmented Progress Bars + Header */}
+          <div className="space-y-3 relative z-20" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center gap-1">
+              {stories.map((st, idx) => {
+                const fillPct =
+                  idx < viewingStoryIdx ? 100 : idx === viewingStoryIdx ? storyProgress : 0;
+                return (
+                  <div
+                    key={st.id}
+                    className="flex-1 h-1 rounded-full bg-white/30 overflow-hidden"
+                  >
+                    <div
+                      className="h-full bg-white rounded-full transition-[width] duration-75 ease-linear"
+                      style={{ width: `${fillPct}%` }}
+                    />
+                  </div>
+                );
+              })}
             </div>
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 min-w-0">
                 <ProfileAvatarBadge
                   avatarEmblemId={viewingStory.authorAvatarId}
                   displayName={viewingStory.authorName}
                   rankTier={3}
                   size="xs"
                 />
-                <div>
-                  <p className="text-xs font-black">{viewingStory.authorName}</p>
-                  <p className="text-[10px] font-bold text-white/80">
+                <div className="min-w-0">
+                  <p className="text-xs font-black truncate">{viewingStory.authorName}</p>
+                  <p className="text-[10px] font-bold text-white/80 truncate">
                     {formatSingleFeedTimestamp(viewingStory.createdAt)} ·{' '}
-                    {viewingStory.kind === 'achievement' ? '🏆 നേട്ടം' : '✨ സ്റ്റാറ്റസ്'}
+                    {viewingStory.kind === 'achievement' ? '🏆 നേട്ടം' : '✨ സ്റ്റാറ്റസ്'} ({viewingStoryIdx + 1}/{stories.length})
                   </p>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => setViewingStory(null)}
-                className="w-8 h-8 rounded-full bg-black/25 inline-flex items-center justify-center cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setStoryPaused((p) => !p)}
+                  aria-label={storyPaused ? 'തുടരുക' : 'താൽക്കാലികമായി നിർത്തുക'}
+                  className="w-8 h-8 rounded-full bg-black/25 hover:bg-black/40 inline-flex items-center justify-center cursor-pointer"
+                >
+                  {storyPaused ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setViewingStoryIdx(null);
+                    setStoryProgress(0);
+                  }}
+                  aria-label="സ്റ്റോറി അടയ്ക്കുക"
+                  className="w-8 h-8 rounded-full bg-black/25 hover:bg-black/40 inline-flex items-center justify-center cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
             </div>
           </div>
 
-          <div className="text-center space-y-3 my-auto px-2" onClick={(e) => e.stopPropagation()}>
-            <div className="text-5xl drop-shadow">{viewingStory.emoji}</div>
+          {/* Center Story Content (Tap Left = Prev, Tap Right = Next) */}
+          <div className="text-center space-y-3 my-auto px-3 pointer-events-none">
+            <div className="text-6xl drop-shadow">{viewingStory.emoji}</div>
             {viewingStory.arabic && (
               <p className="text-xl font-black text-amber-100">
                 <bdi dir="rtl" lang="ar">{viewingStory.arabic}</bdi>
@@ -1224,10 +1773,14 @@ export const StoriesAndChannelsPanel: React.FC<StoriesAndChannelsPanelProps> = (
             <p className="text-xs font-bold text-white/90 max-w-xs mx-auto">
               {viewingStory.sublineMl}
             </p>
+            <p className="text-[10px] font-bold text-white/60 pt-2">
+              ← ഇടത് തൊട്ടാൽ മുമ്പത്തേത് · വലത് തൊട്ടാൽ അടുത്തത് →
+            </p>
           </div>
 
+          {/* Bottom Positive Emoji Reactions */}
           <div
-            className="flex items-center justify-center gap-2 pb-1"
+            className="flex items-center justify-center gap-2 pb-1 relative z-20"
             onClick={(e) => e.stopPropagation()}
           >
             {['👏', '🤲', '🌟', '💯', '👍'].map((em) => (
@@ -1236,11 +1789,7 @@ export const StoriesAndChannelsPanel: React.FC<StoriesAndChannelsPanelProps> = (
                 type="button"
                 onClick={() => {
                   sound.playPop();
-                  const next = reactToStory(viewingStory.id, em);
-                  onStoriesChange(next);
-                  setViewingStory((prev) =>
-                    prev ? { ...prev, myReaction: prev.myReaction === em ? undefined : em } : null
-                  );
+                  onStoriesChange(reactToStory(viewingStory.id, em));
                 }}
                 className={`w-10 h-10 rounded-full text-lg inline-flex items-center justify-center cursor-pointer transition-transform active:scale-90 ${
                   viewingStory.myReaction === em ? 'bg-white text-slate-900 scale-110' : 'bg-white/20 hover:bg-white/30'
@@ -1388,11 +1937,11 @@ export const StoriesAndChannelsPanel: React.FC<StoriesAndChannelsPanelProps> = (
                     key={ic}
                     type="button"
                     onClick={() => setNewChIcon(ic)}
-                    className={`w-8 h-8 rounded-lg text-base border-2 cursor-pointer ${
+                    className={`w-9 h-9 rounded-lg text-base border-2 inline-flex items-center justify-center cursor-pointer overflow-hidden ${
                       newChIcon === ic ? 'border-emerald-600 bg-emerald-50' : 'border-slate-200'
                     }`}
                   >
-                    {ic}
+                    <FlexibleIconBadge icon={ic} size={26} />
                   </button>
                 ))}
               </div>
@@ -1472,10 +2021,10 @@ export const GroupsAndCommunitiesPanel: React.FC<GroupsAndCommunitiesPanelProps>
   const [createOpen, setCreateOpen] = useState(false);
   const [newName, setNewName] = useState('');
   const [newDesc, setNewDesc] = useState('');
-  const [newIcon, setNewIcon] = useState('📚');
+  const [newIcon, setNewIcon] = useState('wing:sargalaya');
   const [selectedInviteNames, setSelectedInviteNames] = useState<string[]>([]);
 
-  const [groupBottomDrawer, setGroupBottomDrawer] = useState<'none' | 'keyboard' | 'plus'>('none');
+  const [groupBottomDrawer, setGroupBottomDrawer] = useState<'none' | 'keyboard' | 'plus' | 'stickers'>('none');
   const [groupViewMode, setGroupViewMode] = useState<'chat' | 'page'>('chat');
   const [groupReplyTo, setGroupReplyTo] = useState<ChatReplyQuotePayload | null>(null);
   const [swipeStartX, setSwipeStartX] = useState<number | null>(null);
@@ -1525,7 +2074,9 @@ export const GroupsAndCommunitiesPanel: React.FC<GroupsAndCommunitiesPanelProps>
             >
               <ArrowLeft className="w-4 h-4" />
             </button>
-            <span className="text-xl shrink-0">{activeGroup.iconEmoji}</span>
+            <div className="w-8 h-8 rounded-xl bg-white/15 flex items-center justify-center shrink-0 overflow-hidden">
+              <FlexibleIconBadge icon={activeGroup.iconEmoji} size={24} />
+            </div>
             <div className="min-w-0">
               <p className="text-xs font-black truncate">{activeGroup.name}</p>
               <p className="text-[10px] font-bold text-emerald-200 truncate">
@@ -1568,7 +2119,9 @@ export const GroupsAndCommunitiesPanel: React.FC<GroupsAndCommunitiesPanelProps>
           <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-slate-50">
             <div className="rounded-2xl bg-white border border-slate-200 p-4 space-y-2">
               <div className="flex items-center gap-3">
-                <span className="text-3xl">{activeGroup.iconEmoji}</span>
+                <div className="w-12 h-12 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-center shrink-0 overflow-hidden">
+                  <FlexibleIconBadge icon={activeGroup.iconEmoji} size={36} />
+                </div>
                 <div>
                   <h4 className="text-sm font-black text-slate-900">{activeGroup.name}</h4>
                   <p className="text-xs font-semibold text-slate-500">{activeGroup.descriptionMl}</p>
@@ -1632,7 +2185,7 @@ export const GroupsAndCommunitiesPanel: React.FC<GroupsAndCommunitiesPanelProps>
           /* Group Chat Stream with Wallpaper + Rich Cards + Zero-OS-Keyboard Bottom Bar */
           <>
             <div
-              className="flex-1 overflow-y-auto p-3.5 space-y-2.5"
+              className="flex-1 overflow-y-auto overflow-x-hidden p-3.5 space-y-2.5"
               style={getChatWallpaperStyle(chatPrefs)}
               onClick={() => setGroupBottomDrawer('none')}
             >
@@ -1646,7 +2199,7 @@ export const GroupsAndCommunitiesPanel: React.FC<GroupsAndCommunitiesPanelProps>
                 activeGroup.messages.map((m) => (
                   <div
                     key={m.id}
-                    className={`flex flex-col ${m.isSelf ? 'items-end' : 'items-start'}`}
+                    className={`flex flex-col w-full min-w-0 ${m.isSelf ? 'items-end' : 'items-start'}`}
                   >
                     <div
                       onPointerDown={(e) => setSwipeStartX(e.clientX)}
@@ -1663,21 +2216,23 @@ export const GroupsAndCommunitiesPanel: React.FC<GroupsAndCommunitiesPanelProps>
                         }
                         setSwipeStartX(null);
                       }}
-                      className={`max-w-[86%] rounded-2xl px-3 py-2 shadow-2xs space-y-1 select-none ${
-                        m.isSelf
+                      className={`min-w-0 max-w-[85%] overflow-hidden break-words rounded-2xl px-3 py-2 shadow-2xs space-y-1 select-none ${
+                        m.stickerId
+                          ? 'bg-transparent shadow-none px-1 py-1'
+                          : m.isSelf
                           ? 'bg-[#D9FDD3] text-slate-900 border border-emerald-200'
                           : 'bg-white text-slate-900 border border-slate-200'
                       }`}
                     >
                       {m.replyTo && (
-                        <div className="rounded-xl bg-black/5 border-l-4 border-emerald-600 px-2 py-1 text-[10px]">
+                        <div className="rounded-xl bg-black/5 border-l-4 border-emerald-600 px-2 py-1 text-[10px] min-w-0 overflow-hidden">
                           <p className="font-black text-emerald-900 truncate">{m.replyTo.senderName}</p>
-                          <p className="font-semibold text-slate-600 truncate">{m.replyTo.previewMl}</p>
+                          <p className="font-semibold text-slate-600 line-clamp-2 break-words">{m.replyTo.previewMl}</p>
                         </div>
                       )}
                       <div className="flex items-center justify-between gap-2">
                         {!m.isSelf ? (
-                          <p className="text-[10px] font-black text-emerald-800">{m.senderName}</p>
+                          <p className="text-[10px] font-black text-emerald-800 truncate">{m.senderName}</p>
                         ) : (
                           <span />
                         )}
@@ -1694,23 +2249,23 @@ export const GroupsAndCommunitiesPanel: React.FC<GroupsAndCommunitiesPanelProps>
                             });
                             setGroupBottomDrawer('keyboard');
                           }}
-                          className="text-[9px] font-black text-slate-500 hover:text-emerald-700 cursor-pointer"
+                          className="text-[9px] font-black text-slate-500 hover:text-emerald-700 shrink-0 cursor-pointer"
                         >
                           ↩️ റിപ്ലൈ
                         </button>
                       </div>
-                      {m.actionBadgeMl && (
+                      {m.actionBadgeMl && !m.stickerId && (
                         <span className="inline-block px-2 py-0.5 rounded-md bg-emerald-700/10 text-emerald-950 text-[10px] font-black">
                           {m.actionBadgeMl}
                         </span>
                       )}
                       {m.arabic && (
-                        <p className="text-sm font-black text-emerald-950 text-right">
+                        <p className="text-sm font-black text-emerald-950 text-right break-words">
                           <bdi dir="rtl" lang="ar">{m.arabic}</bdi>
                         </p>
                       )}
                       {!m.stickerId && !m.pollCard && m.labelMl && (
-                        <p className="text-xs font-semibold leading-snug">{m.labelMl}</p>
+                        <p className="text-xs font-semibold leading-snug break-words">{m.labelMl}</p>
                       )}
                       <RichChatCardRenderer
                         contactCard={m.contactCard}
@@ -1724,7 +2279,13 @@ export const GroupsAndCommunitiesPanel: React.FC<GroupsAndCommunitiesPanelProps>
                           onGroupsChange(voteOnCustomGroupPoll(activeGroup.id, m.id, optId))
                         }
                       />
-                      <p className="text-[9px] font-bold text-slate-400 text-right tabular-nums">
+                      <p
+                        className={`text-[9px] font-bold text-right tabular-nums ${
+                          m.stickerId
+                            ? 'inline-block px-2 py-0.5 rounded-full bg-white/85 text-slate-600'
+                            : 'text-slate-400'
+                        }`}
+                      >
                         {formatSingleFeedTimestamp(m.sentAt)}
                       </p>
                     </div>
@@ -1753,15 +2314,15 @@ export const GroupsAndCommunitiesPanel: React.FC<GroupsAndCommunitiesPanelProps>
               </div>
             )}
 
-            {/* Zero-OS-Keyboard Group Composer */}
-            <div className="bg-white border-t border-slate-200 px-2.5 py-2 flex items-center gap-2 shrink-0">
+            {/* Zero-OS-Keyboard Group Composer (with WhatsApp-style Sticker Button!) */}
+            <div className="bg-white border-t border-slate-200 px-2.5 py-2 flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
                 onClick={() => {
                   sound.playClick();
                   setGroupBottomDrawer((v) => (v === 'plus' ? 'none' : 'plus'));
                 }}
-                className={`w-10 h-10 rounded-full inline-flex items-center justify-center cursor-pointer transition-transform ${
+                className={`w-10 h-10 rounded-full inline-flex items-center justify-center shrink-0 cursor-pointer transition-transform ${
                   groupBottomDrawer === 'plus'
                     ? 'bg-slate-900 text-white rotate-45'
                     : 'bg-emerald-100 text-emerald-800'
@@ -1774,12 +2335,28 @@ export const GroupsAndCommunitiesPanel: React.FC<GroupsAndCommunitiesPanelProps>
                 type="button"
                 onClick={() => {
                   sound.playClick();
+                  setGroupBottomDrawer((v) => (v === 'stickers' ? 'none' : 'stickers'));
+                }}
+                className={`w-10 h-10 rounded-full inline-flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
+                  groupBottomDrawer === 'stickers'
+                    ? 'bg-amber-500 text-white'
+                    : 'bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100'
+                }`}
+                aria-label="സ്റ്റിക്കറുകൾ"
+                title="സ്റ്റിക്കറുകൾ"
+              >
+                <SmilePlus className="w-5 h-5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  sound.playClick();
                   setGroupBottomDrawer((v) => (v === 'keyboard' ? 'none' : 'keyboard'));
                 }}
-                className="flex-1 min-h-[40px] px-3.5 rounded-full bg-slate-100 hover:bg-slate-200 border border-slate-300 text-left flex items-center justify-between gap-2 cursor-pointer"
+                className="flex-1 min-w-0 min-h-[40px] px-3.5 rounded-full bg-slate-100 hover:bg-slate-200 border border-slate-300 text-left flex items-center justify-between gap-2 cursor-pointer"
               >
                 <span className="text-xs font-bold text-slate-600 truncate">
-                  ഗ്രൂപ്പിലേക്ക് സന്ദേശം തിരഞ്ഞെടുക്കാൻ തൊടുക...
+                  സന്ദേശം തിരഞ്ഞെടുക്കാൻ തൊടുക...
                 </span>
                 <Keyboard className="w-4 h-4 text-slate-500 shrink-0" />
               </button>
@@ -1819,39 +2396,33 @@ export const GroupsAndCommunitiesPanel: React.FC<GroupsAndCommunitiesPanelProps>
               />
             )}
 
+            {groupBottomDrawer === 'stickers' && (
+              <QuickStickerPickerDrawer
+                onClose={() => setGroupBottomDrawer('none')}
+                onSelectSticker={(stk) => {
+                  sound.playPop();
+                  onGroupsChange(
+                    sendCustomGroupMessage(activeGroup.id, {
+                      senderUserId: selfUserId,
+                      senderName: selfDisplayName,
+                      senderAvatarId: selfAvatarId,
+                      isSelf: true,
+                      labelMl: stk.titleMl,
+                      actionKind: 'sticker',
+                      actionBadgeMl: '🎨 സ്റ്റിക്കർ',
+                      stickerId: stk.id,
+                    })
+                  );
+                  setGroupBottomDrawer('none');
+                }}
+              />
+            )}
+
             {groupBottomDrawer === 'plus' && (
               <div className="bg-white border-t-2 border-slate-200 p-3 space-y-2.5 max-h-60 overflow-y-auto shrink-0">
                 <p className="text-xs font-black text-slate-900">
-                  ഗ്രൂപ്പിലേക്ക് സ്റ്റിക്കർ / പോൾ / കോൺടാക്ട് അയക്കാം
+                  ഗ്രൂപ്പിലേക്ക് പോൾ / വോട്ടിംഗ് അയക്കാം
                 </p>
-                {/* Quick Stickers */}
-                <div className="flex gap-2 overflow-x-auto pb-1">
-                  {GAME_STICKER_PACKS.flatMap((p) => p.stickers.slice(0, 2)).map((stk) => (
-                    <button
-                      key={stk.id}
-                      type="button"
-                      onClick={() => {
-                        sound.playPop();
-                        onGroupsChange(
-                          sendCustomGroupMessage(activeGroup.id, {
-                            senderUserId: selfUserId,
-                            senderName: selfDisplayName,
-                            senderAvatarId: selfAvatarId,
-                            isSelf: true,
-                            labelMl: stk.titleMl,
-                            actionKind: 'sticker',
-                            actionBadgeMl: '🎨 സ്റ്റിക്കർ',
-                            stickerId: stk.id,
-                          })
-                        );
-                        setGroupBottomDrawer('none');
-                      }}
-                      className="shrink-0 cursor-pointer"
-                    >
-                      <GameStickerGraphic sticker={stk} compact />
-                    </button>
-                  ))}
-                </div>
                 {/* Quick Polls */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                   {CHAT_POLL_TEMPLATES.map((tpl) => (
@@ -1915,11 +2486,11 @@ export const GroupsAndCommunitiesPanel: React.FC<GroupsAndCommunitiesPanelProps>
                       key={ic}
                       type="button"
                       onClick={() => setEditGrpIcon(ic)}
-                      className={`w-8 h-8 rounded-lg text-base border-2 cursor-pointer ${
+                      className={`w-9 h-9 rounded-lg text-base border-2 inline-flex items-center justify-center cursor-pointer overflow-hidden ${
                         editGrpIcon === ic ? 'border-emerald-600 bg-emerald-50' : 'border-slate-200'
                       }`}
                     >
-                      {ic}
+                      <FlexibleIconBadge icon={ic} size={26} />
                     </button>
                   ))}
                 </div>
@@ -2022,8 +2593,8 @@ export const GroupsAndCommunitiesPanel: React.FC<GroupsAndCommunitiesPanelProps>
                   }}
                   className="w-full rounded-2xl bg-white border border-slate-200 hover:border-emerald-300 p-3 flex items-center gap-3 text-left cursor-pointer"
                 >
-                  <div className="w-11 h-11 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-xl shrink-0">
-                    {grp.iconEmoji}
+                  <div className="w-11 h-11 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-xl shrink-0 overflow-hidden">
+                    <FlexibleIconBadge icon={grp.iconEmoji} size={34} />
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-2">
@@ -2215,11 +2786,11 @@ export const GroupsAndCommunitiesPanel: React.FC<GroupsAndCommunitiesPanelProps>
                     key={ic}
                     type="button"
                     onClick={() => setNewIcon(ic)}
-                    className={`w-8 h-8 rounded-lg text-base border-2 cursor-pointer ${
+                    className={`w-9 h-9 rounded-lg text-base border-2 inline-flex items-center justify-center cursor-pointer overflow-hidden ${
                       newIcon === ic ? 'border-emerald-600 bg-emerald-50' : 'border-slate-200'
                     }`}
                   >
-                    {ic}
+                    <FlexibleIconBadge icon={ic} size={26} />
                   </button>
                 ))}
               </div>

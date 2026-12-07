@@ -22,7 +22,24 @@ import type {
   ChatPollCardPayload,
 } from './ilmAndIbadahStore';
 
-// ==================== 1. CUSTOM ANICONIC GAME STICKER PACKS ====================
+// ==================== 1. CUSTOM ANICONIC GAME STICKER PACKS & USER STICKER CREATOR ====================
+
+export type AnimatedStickerKind =
+  | 'skssf_flag'
+  | 'samastha_flag'
+  | 'blooming_flower'
+  | 'spinning_star'
+  | 'masha_allah';
+
+export type StickerSilhouetteShape =
+  | 'pill'
+  | 'circle'
+  | 'shield'
+  | 'scallop'
+  | 'starburst'
+  | 'floating_emoji'
+  | 'animated_svg'
+  | 'wing_badge';
 
 export interface GameStickerItem {
   id: string;
@@ -30,10 +47,13 @@ export interface GameStickerItem {
   titleMl: string;
   arabic?: string;
   badgeEmoji: string;
+  wingId?: 'viqaya' | 'sahachari' | 'ibad' | 'trend' | 'cyber_wing' | 'twalaba' | 'sargalaya' | 'campus_wing';
+  animatedKind?: AnimatedStickerKind;
   bgGradient: string;
   borderHex: string;
   accentTextCls: string;
-  shape: 'shield' | 'crescent' | 'lantern' | 'book' | 'star' | 'compass';
+  shape: StickerSilhouetteShape;
+  isCustom?: boolean;
 }
 
 export interface GameStickerPack {
@@ -41,225 +61,451 @@ export interface GameStickerPack {
   nameMl: string;
   descMl: string;
   coverEmoji: string;
+  coverStickerId: string;
   stickers: GameStickerItem[];
 }
 
 export const GAME_STICKER_PACKS: GameStickerPack[] = [
   {
-    id: 'skssf_ideals',
-    nameMl: 'SKSSF ആദർശ പാക്ക്',
-    descMl: 'വിജ്ഞാനം · വിനയം · സേവനം · ഇസ്‌ലാമിക സലാം',
-    coverEmoji: '☪️',
+    id: 'arabic_greetings',
+    nameMl: 'ആശംസകൾ & അറബിക് സലാം',
+    descMl: 'അസ്സലാമു അലൈക്കും · വഅലൈക്കുമുസ്സലാം · ദുആകൾ',
+    coverEmoji: '🌙',
+    coverStickerId: 'stk_salam',
     stickers: [
       {
         id: 'stk_salam',
-        packId: 'skssf_ideals',
+        packId: 'arabic_greetings',
         titleMl: 'അസ്സലാമു അലൈക്കും',
         arabic: 'السَّلَامُ عَلَيْكُمْ',
         badgeEmoji: '🌙',
-        bgGradient: 'linear-gradient(135deg, #065F46 0%, #0F766E 100%)',
-        borderHex: '#34D399',
-        accentTextCls: 'text-emerald-100',
-        shape: 'crescent',
+        bgGradient: 'linear-gradient(135deg, #065F46 0%, #0D9488 100%)',
+        borderHex: '#6EE7B7',
+        accentTextCls: 'text-emerald-50',
+        shape: 'pill',
       },
       {
-        id: 'stk_vijnyanam',
-        packId: 'skssf_ideals',
-        titleMl: 'വിജ്ഞാനം വെളിച്ചം',
-        arabic: 'الْعِلْمُ نُورٌ',
-        badgeEmoji: '📖',
-        bgGradient: 'linear-gradient(135deg, #1E3A8A 0%, #2563EB 100%)',
-        borderHex: '#93C5FD',
-        accentTextCls: 'text-sky-100',
-        shape: 'book',
-      },
-      {
-        id: 'stk_vinayam',
-        packId: 'skssf_ideals',
-        titleMl: 'വിനയം അലങ്കാരം',
-        arabic: 'التَّوَاضُعُ',
-        badgeEmoji: '🌿',
-        bgGradient: 'linear-gradient(135deg, #14532D 0%, #15803D 100%)',
-        borderHex: '#86EFAC',
-        accentTextCls: 'text-green-100',
-        shape: 'shield',
-      },
-      {
-        id: 'stk_sevanam',
-        packId: 'skssf_ideals',
-        titleMl: 'സേവനം സദാസമയം',
-        arabic: 'الْخِدْمَةُ',
-        badgeEmoji: '🛡️',
-        bgGradient: 'linear-gradient(135deg, #0F766E 0%, #0284C7 100%)',
-        borderHex: '#67E8F9',
-        accentTextCls: 'text-cyan-100',
-        shape: 'shield',
-      },
-      {
-        id: 'stk_mashallah',
-        packId: 'skssf_ideals',
-        titleMl: 'മാഷാ അല്ലാഹ്!',
-        arabic: 'مَا شَاءَ ٱللّٰهُ',
+        id: 'stk_walaykum',
+        packId: 'arabic_greetings',
+        titleMl: 'വഅലൈക്കുമുസ്സലാം',
+        arabic: 'وَعَلَيْكُمُ السَّلَامُ',
         badgeEmoji: '✨',
-        bgGradient: 'linear-gradient(135deg, #7C2D12 0%, #D97706 100%)',
-        borderHex: '#FDE68A',
-        accentTextCls: 'text-amber-100',
-        shape: 'star',
+        bgGradient: 'linear-gradient(135deg, #0F766E 0%, #0284C7 100%)',
+        borderHex: '#7DD3FC',
+        accentTextCls: 'text-sky-50',
+        shape: 'pill',
       },
       {
         id: 'stk_jazakallah',
-        packId: 'skssf_ideals',
+        packId: 'arabic_greetings',
         titleMl: 'ജസാക്കല്ലാഹു ഖൈർ',
         arabic: 'جَزَاكَ ٱللّٰهُ خَيْرًا',
         badgeEmoji: '🤲',
         bgGradient: 'linear-gradient(135deg, #581C87 0%, #9333EA 100%)',
         borderHex: '#E9D5FF',
-        accentTextCls: 'text-purple-100',
-        shape: 'lantern',
-      },
-    ],
-  },
-  {
-    id: 'mahallu_journey',
-    nameMl: 'മഹല്ല് & യാത്ര പാക്ക്',
-    descMl: 'ജീപ്പ് പ്രചാരണം · അൽബിർ പൂന്തോട്ടം · ജുമുഅ',
-    coverEmoji: '🚙',
-    stickers: [
-      {
-        id: 'stk_jeep',
-        packId: 'mahallu_journey',
-        titleMl: 'പ്രചാരണ ജീപ്പ് റെഡി!',
-        badgeEmoji: '🚙',
-        bgGradient: 'linear-gradient(135deg, #064E3B 0%, #047857 100%)',
-        borderHex: '#6EE7B7',
-        accentTextCls: 'text-emerald-100',
-        shape: 'compass',
-      },
-      {
-        id: 'stk_albirr',
-        packId: 'mahallu_journey',
-        titleMl: 'അൽബിർ പൂന്തോട്ടം',
-        badgeEmoji: '🌺',
-        bgGradient: 'linear-gradient(135deg, #9D174D 0%, #DB2777 100%)',
-        borderHex: '#FBCFE8',
-        accentTextCls: 'text-pink-100',
-        shape: 'star',
-      },
-      {
-        id: 'stk_jumuah',
-        packId: 'mahallu_journey',
-        titleMl: 'ജുമുഅ മുബാറക്',
-        arabic: 'جُمُعَة مُبَارَكَة',
-        badgeEmoji: '🕌',
-        bgGradient: 'linear-gradient(135deg, #115E59 0%, #0D9488 100%)',
-        borderHex: '#99F6E4',
-        accentTextCls: 'text-teal-100',
-        shape: 'crescent',
-      },
-      {
-        id: 'stk_viqaya',
-        packId: 'mahallu_journey',
-        titleMl: 'വിഖായ ടീം സജ്ജം',
-        badgeEmoji: '🦺',
-        bgGradient: 'linear-gradient(135deg, #9A3412 0%, #EA580C 100%)',
-        borderHex: '#FDBA74',
-        accentTextCls: 'text-orange-100',
-        shape: 'shield',
-      },
-      {
-        id: 'stk_madrasa',
-        packId: 'mahallu_journey',
-        titleMl: 'മദ്രസ ക്ലാസ് സമയം',
-        badgeEmoji: '📚',
-        bgGradient: 'linear-gradient(135deg, #312E81 0%, #4F46E5 100%)',
-        borderHex: '#C7D2FE',
-        accentTextCls: 'text-indigo-100',
-        shape: 'book',
-      },
-      {
-        id: 'stk_compass',
-        packId: 'mahallu_journey',
-        titleMl: 'ഇൽമ് യാത്ര തുടരാം',
-        badgeEmoji: '🧭',
-        bgGradient: 'linear-gradient(135deg, #1E293B 0%, #334155 100%)',
-        borderHex: '#CBD5E1',
-        accentTextCls: 'text-slate-100',
-        shape: 'compass',
-      },
-    ],
-  },
-  {
-    id: 'victory_dua',
-    nameMl: 'വിജയ & ദുആ പാക്ക്',
-    descMl: 'ക്വിസ് ചാമ്പ്യൻ · 100% സ്കോർ · ബറക്കത്ത്',
-    coverEmoji: '🏆',
-    stickers: [
-      {
-        id: 'stk_perfect',
-        packId: 'victory_dua',
-        titleMl: '100% പെർഫെക്റ്റ്!',
-        badgeEmoji: '💯',
-        bgGradient: 'linear-gradient(135deg, #B45309 0%, #F59E0B 100%)',
-        borderHex: '#FEF08A',
-        accentTextCls: 'text-amber-50',
-        shape: 'star',
-      },
-      {
-        id: 'stk_champion',
-        packId: 'victory_dua',
-        titleMl: 'ക്വിസ് ചാമ്പ്യൻ!',
-        badgeEmoji: '🏆',
-        bgGradient: 'linear-gradient(135deg, #78350F 0%, #D97706 100%)',
-        borderHex: '#FDE047',
-        accentTextCls: 'text-yellow-100',
-        shape: 'shield',
+        accentTextCls: 'text-purple-50',
+        shape: 'scallop',
       },
       {
         id: 'stk_barakah',
-        packId: 'victory_dua',
+        packId: 'arabic_greetings',
         titleMl: 'ബറക്കത്ത് ഉണ്ടാകട്ടെ',
         arabic: 'بَارَكَ ٱللّٰهُ فِيكَ',
-        badgeEmoji: '🌟',
-        bgGradient: 'linear-gradient(135deg, #065F46 0%, #059669 100%)',
-        borderHex: '#A7F3D0',
-        accentTextCls: 'text-emerald-100',
-        shape: 'lantern',
+        badgeEmoji: '🌿',
+        bgGradient: 'linear-gradient(135deg, #14532D 0%, #16A34A 100%)',
+        borderHex: '#86EFAC',
+        accentTextCls: 'text-green-50',
+        shape: 'circle',
+      },
+      {
+        id: 'stk_jumuah',
+        packId: 'arabic_greetings',
+        titleMl: 'ജുമുഅ മുബാറക്',
+        arabic: 'جُمُعَة مُبَارَكَة',
+        badgeEmoji: '🕌',
+        bgGradient: 'linear-gradient(135deg, #115E59 0%, #059669 100%)',
+        borderHex: '#99F6E4',
+        accentTextCls: 'text-teal-50',
+        shape: 'shield',
       },
       {
         id: 'stk_ameen',
-        packId: 'victory_dua',
+        packId: 'arabic_greetings',
         titleMl: 'ആമീൻ യാ റബ്ബ്',
         arabic: 'آمِينَ يَا رَبَّ الْعَالَمِينَ',
-        badgeEmoji: '🤲',
-        bgGradient: 'linear-gradient(135deg, #4C1D95 0%, #7C3AED 100%)',
-        borderHex: '#DDD6FE',
-        accentTextCls: 'text-violet-100',
-        shape: 'crescent',
+        badgeEmoji: '🌟',
+        bgGradient: 'linear-gradient(135deg, #1E3A8A 0%, #4F46E5 100%)',
+        borderHex: '#C7D2FE',
+        accentTextCls: 'text-indigo-50',
+        shape: 'scallop',
+      },
+    ],
+  },
+  {
+    id: 'flags_animated',
+    nameMl: 'പതാകകൾ & ആനിമേറ്റഡ്',
+    descMl: 'SKSSF & സമസ്ത കൊടി · വിരിയുന്ന പൂവ് · മാഷാ അള്ളാ · നക്ഷത്രം',
+    coverEmoji: '🏴',
+    coverStickerId: 'stk_skssf_flag',
+    stickers: [
+      {
+        id: 'stk_skssf_flag',
+        packId: 'flags_animated',
+        titleMl: 'SKSSF പതാക',
+        badgeEmoji: '🟦',
+        animatedKind: 'skssf_flag',
+        bgGradient: 'linear-gradient(135deg, #1D4ED8 0%, #15803D 100%)',
+        borderHex: '#93C5FD',
+        accentTextCls: 'text-slate-900',
+        shape: 'animated_svg',
       },
       {
-        id: 'stk_salah',
-        packId: 'victory_dua',
-        titleMl: 'നിസ്കാര സമയം!',
-        arabic: 'حَيَّ عَلَى الصَّلَاةِ',
+        id: 'stk_samastha_flag',
+        packId: 'flags_animated',
+        titleMl: 'സമസ്ത പതാക',
+        badgeEmoji: '🟩',
+        animatedKind: 'samastha_flag',
+        bgGradient: 'linear-gradient(135deg, #047857 0%, #065F46 100%)',
+        borderHex: '#6EE7B7',
+        accentTextCls: 'text-slate-900',
+        shape: 'animated_svg',
+      },
+      {
+        id: 'stk_anim_flower',
+        packId: 'flags_animated',
+        titleMl: 'വിരിയുന്ന പൂവ്',
+        badgeEmoji: '🌸',
+        animatedKind: 'blooming_flower',
+        bgGradient: 'linear-gradient(135deg, #DB2777 0%, #EC4899 100%)',
+        borderHex: '#FBCFE8',
+        accentTextCls: 'text-pink-900',
+        shape: 'animated_svg',
+      },
+      {
+        id: 'stk_anim_masha',
+        packId: 'flags_animated',
+        titleMl: 'മാഷാ അള്ളാ!',
+        arabic: 'مَا شَاءَ ٱللّٰهُ',
+        badgeEmoji: '✨',
+        animatedKind: 'masha_allah',
+        bgGradient: 'linear-gradient(135deg, #065F46 0%, #047857 100%)',
+        borderHex: '#FDE047',
+        accentTextCls: 'text-emerald-950',
+        shape: 'animated_svg',
+      },
+      {
+        id: 'stk_anim_star',
+        packId: 'flags_animated',
+        titleMl: 'കറങ്ങുന്ന നക്ഷത്രം',
+        badgeEmoji: '⭐',
+        animatedKind: 'spinning_star',
+        bgGradient: 'linear-gradient(135deg, #B45309 0%, #F59E0B 100%)',
+        borderHex: '#FEF08A',
+        accentTextCls: 'text-amber-950',
+        shape: 'animated_svg',
+      },
+    ],
+  },
+  {
+    id: 'skssf_subwings',
+    nameMl: 'SKSSF സബ്‌വിംഗ് പാക്ക്',
+    descMl: 'വിഖായ · സഹചാരി · ഇബാദ് · ട്രെൻഡ് · സൈബർ · ത്വലബ · സർഗ്ഗലയ · ക്യാമ്പസ്',
+    coverEmoji: '🛡️',
+    coverStickerId: 'stk_wing_viqaya',
+    stickers: [
+      {
+        id: 'stk_wing_viqaya',
+        packId: 'skssf_subwings',
+        titleMl: 'വിഖായ',
+        badgeEmoji: '🦺',
+        wingId: 'viqaya',
+        bgGradient: 'linear-gradient(135deg, #065F46 0%, #022C22 100%)',
+        borderHex: '#F97316',
+        accentTextCls: 'text-emerald-50',
+        shape: 'wing_badge',
+      },
+      {
+        id: 'stk_wing_sahachari',
+        packId: 'skssf_subwings',
+        titleMl: 'സഹചാരി',
+        badgeEmoji: '💚',
+        wingId: 'sahachari',
+        bgGradient: 'linear-gradient(135deg, #0F766E 0%, #134E4A 100%)',
+        borderHex: '#FB7185',
+        accentTextCls: 'text-teal-50',
+        shape: 'wing_badge',
+      },
+      {
+        id: 'stk_wing_ibad',
+        packId: 'skssf_subwings',
+        titleMl: 'ഇബാദ്',
         badgeEmoji: '🕌',
-        bgGradient: 'linear-gradient(135deg, #0E7490 0%, #0891B2 100%)',
-        borderHex: '#A5F3FC',
-        accentTextCls: 'text-cyan-100',
-        shape: 'lantern',
+        wingId: 'ibad',
+        bgGradient: 'linear-gradient(135deg, #14532D 0%, #052E16 100%)',
+        borderHex: '#FBBF24',
+        accentTextCls: 'text-amber-50',
+        shape: 'wing_badge',
+      },
+      {
+        id: 'stk_wing_trend',
+        packId: 'skssf_subwings',
+        titleMl: 'ട്രെൻഡ് (TREND)',
+        badgeEmoji: '🎓',
+        wingId: 'trend',
+        bgGradient: 'linear-gradient(135deg, #1E3A8A 0%, #0F172A 100%)',
+        borderHex: '#38BDF8',
+        accentTextCls: 'text-sky-50',
+        shape: 'wing_badge',
+      },
+      {
+        id: 'stk_wing_cyber',
+        packId: 'skssf_subwings',
+        titleMl: 'സൈബർ വിംഗ്',
+        badgeEmoji: '💻',
+        wingId: 'cyber_wing',
+        bgGradient: 'linear-gradient(135deg, #312E81 0%, #1E1B4B 100%)',
+        borderHex: '#22D3EE',
+        accentTextCls: 'text-cyan-50',
+        shape: 'wing_badge',
+      },
+      {
+        id: 'stk_wing_twalaba',
+        packId: 'skssf_subwings',
+        titleMl: 'ത്വലബ',
+        badgeEmoji: '📖',
+        wingId: 'twalaba',
+        bgGradient: 'linear-gradient(135deg, #047857 0%, #064E3B 100%)',
+        borderHex: '#FDE047',
+        accentTextCls: 'text-emerald-50',
+        shape: 'wing_badge',
+      },
+      {
+        id: 'stk_wing_sargalaya',
+        packId: 'skssf_subwings',
+        titleMl: 'സർഗ്ഗലയ',
+        badgeEmoji: '✒️',
+        wingId: 'sargalaya',
+        bgGradient: 'linear-gradient(135deg, #6B21A8 0%, #3B0764 100%)',
+        borderHex: '#F59E0B',
+        accentTextCls: 'text-purple-50',
+        shape: 'wing_badge',
+      },
+      {
+        id: 'stk_wing_campus',
+        packId: 'skssf_subwings',
+        titleMl: 'ക്യാമ്പസ് വിംഗ്',
+        badgeEmoji: '🏛️',
+        wingId: 'campus_wing',
+        bgGradient: 'linear-gradient(135deg, #0369A1 0%, #0C4A6E 100%)',
+        borderHex: '#34D399',
+        accentTextCls: 'text-sky-50',
+        shape: 'wing_badge',
+      },
+    ],
+  },
+  {
+    id: 'positive_likes',
+    nameMl: 'പോസിറ്റീവ് ലൈക്ക് & വലിയ ഇമോജി',
+    descMl: 'ഗ്രൂപ്പിലും ചാറ്റിലും ഒറ്റ ടാപ്പിൽ അയക്കാവുന്ന വലിയ പോസിറ്റീവ് ഇമോജികൾ',
+    coverEmoji: '👍',
+    coverStickerId: 'stk_big_like',
+    stickers: [
+      {
+        id: 'stk_big_like',
+        packId: 'positive_likes',
+        titleMl: 'സൂപ്പർ ലൈക്ക്!',
+        badgeEmoji: '👍',
+        bgGradient: 'linear-gradient(135deg, #059669 0%, #10B981 100%)',
+        borderHex: '#A7F3D0',
+        accentTextCls: 'text-emerald-950',
+        shape: 'floating_emoji',
+      },
+      {
+        id: 'stk_big_clap',
+        packId: 'positive_likes',
+        titleMl: 'അഭിനന്ദനങ്ങൾ!',
+        badgeEmoji: '👏',
+        bgGradient: 'linear-gradient(135deg, #D97706 0%, #F59E0B 100%)',
+        borderHex: '#FDE68A',
+        accentTextCls: 'text-amber-950',
+        shape: 'floating_emoji',
+      },
+      {
+        id: 'stk_big_dua',
+        packId: 'positive_likes',
+        titleMl: 'ദുആയുണ്ട്',
+        badgeEmoji: '🤲',
+        bgGradient: 'linear-gradient(135deg, #0F766E 0%, #14B8A6 100%)',
+        borderHex: '#99F6E4',
+        accentTextCls: 'text-teal-950',
+        shape: 'floating_emoji',
+      },
+      {
+        id: 'stk_big_star',
+        packId: 'positive_likes',
+        titleMl: 'മികച്ചത്!',
+        badgeEmoji: '🌟',
+        bgGradient: 'linear-gradient(135deg, #CA8A04 0%, #EAB308 100%)',
+        borderHex: '#FEF08A',
+        accentTextCls: 'text-amber-950',
+        shape: 'floating_emoji',
+      },
+      {
+        id: 'stk_big_greenheart',
+        packId: 'positive_likes',
+        titleMl: 'സ്നേഹം & നന്മ',
+        badgeEmoji: '💚',
+        bgGradient: 'linear-gradient(135deg, #15803D 0%, #22C55E 100%)',
+        borderHex: '#BBF7D0',
+        accentTextCls: 'text-emerald-950',
+        shape: 'floating_emoji',
+      },
+      {
+        id: 'stk_big_party',
+        packId: 'positive_likes',
+        titleMl: 'വലിയ വിജയം!',
+        badgeEmoji: '🎉',
+        bgGradient: 'linear-gradient(135deg, #7C3AED 0%, #EC4899 100%)',
+        borderHex: '#FBCFE8',
+        accentTextCls: 'text-purple-950',
+        shape: 'floating_emoji',
+      },
+      {
+        id: 'stk_big_hundred',
+        packId: 'positive_likes',
+        titleMl: '100% കിടിലൻ!',
+        badgeEmoji: '💯',
+        bgGradient: 'linear-gradient(135deg, #B91C1C 0%, #EF4444 100%)',
+        borderHex: '#FECACA',
+        accentTextCls: 'text-rose-950',
+        shape: 'floating_emoji',
+      },
+      {
+        id: 'stk_big_trophy',
+        packId: 'positive_likes',
+        titleMl: 'ചാമ്പ്യൻ!',
+        badgeEmoji: '🏆',
+        bgGradient: 'linear-gradient(135deg, #B45309 0%, #F59E0B 100%)',
+        borderHex: '#FEF08A',
+        accentTextCls: 'text-amber-950',
+        shape: 'floating_emoji',
+      },
+    ],
+  },
+  {
+    id: 'gifts_and_lessons',
+    nameMl: 'സമ്മാനങ്ങളും പാഠ നേട്ടങ്ങളും',
+    descMl: 'സമ്മാനം കിട്ടി · പാഠങ്ങൾ പൂർത്തിയാക്കി · 62/62 ഫുൾ നേട്ടം',
+    coverEmoji: '🎁',
+    coverStickerId: 'stk_gift_received',
+    stickers: [
+      {
+        id: 'stk_gift_received',
+        packId: 'gifts_and_lessons',
+        titleMl: 'സമ്മാനം കിട്ടി! നന്ദി!',
+        arabic: 'جَزَاكَ ٱللّٰهُ خَيْرًا',
+        badgeEmoji: '🎁',
+        bgGradient: 'linear-gradient(135deg, #B45309 0%, #F59E0B 100%)',
+        borderHex: '#FEF08A',
+        accentTextCls: 'text-amber-50',
+        shape: 'scallop',
+      },
+      {
+        id: 'stk_lesson_done',
+        packId: 'gifts_and_lessons',
+        titleMl: 'പുതിയ പാഠം പൂർത്തിയാക്കി!',
+        badgeEmoji: '📚',
+        bgGradient: 'linear-gradient(135deg, #065F46 0%, #059669 100%)',
+        borderHex: '#6EE7B7',
+        accentTextCls: 'text-emerald-50',
+        shape: 'shield',
+      },
+      {
+        id: 'stk_lessons_10',
+        packId: 'gifts_and_lessons',
+        titleMl: '10+ പാഠങ്ങൾ ഫുൾ ആക്കി!',
+        badgeEmoji: '🏅',
+        bgGradient: 'linear-gradient(135deg, #1E3A8A 0%, #2563EB 100%)',
+        borderHex: '#93C5FD',
+        accentTextCls: 'text-sky-50',
+        shape: 'circle',
+      },
+      {
+        id: 'stk_lessons_30',
+        packId: 'gifts_and_lessons',
+        titleMl: 'പകുതി പാഠങ്ങൾ പിന്നിട്ടു!',
+        badgeEmoji: '🌟',
+        bgGradient: 'linear-gradient(135deg, #6B21A8 0%, #9333EA 100%)',
+        borderHex: '#E9D5FF',
+        accentTextCls: 'text-purple-50',
+        shape: 'starburst',
+      },
+      {
+        id: 'stk_lessons_all62',
+        packId: 'gifts_and_lessons',
+        titleMl: '62 പാഠങ്ങളും ഫുൾ ആക്കി!',
+        arabic: 'الْحَمْدُ لِلّٰهِ',
+        badgeEmoji: '🎓',
+        bgGradient: 'linear-gradient(135deg, #78350F 0%, #D97706 100%)',
+        borderHex: '#FDE047',
+        accentTextCls: 'text-amber-50',
+        shape: 'starburst',
       },
       {
         id: 'stk_ready_duel',
-        packId: 'victory_dua',
+        packId: 'gifts_and_lessons',
         titleMl: 'ക്വിസ് പോരാട്ടത്തിന് തയ്യാർ!',
         badgeEmoji: '⚡',
         bgGradient: 'linear-gradient(135deg, #BE123C 0%, #E11D48 100%)',
         borderHex: '#FECDD3',
-        accentTextCls: 'text-rose-100',
-        shape: 'star',
+        accentTextCls: 'text-rose-50',
+        shape: 'pill',
       },
     ],
   },
 ];
+
+const CUSTOM_STICKERS_KEY = 'skssf_custom_user_stickers_v1';
+
+export function loadCustomUserStickers(): GameStickerItem[] {
+  try {
+    const raw = localStorage.getItem(CUSTOM_STICKERS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as GameStickerItem[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveCustomUserSticker(item: Omit<GameStickerItem, 'id' | 'packId' | 'isCustom'>): {
+  list: GameStickerItem[];
+  created: GameStickerItem;
+} {
+  const created: GameStickerItem = {
+    ...item,
+    id: `cust_stk_${Date.now()}_${Math.floor(Math.random() * 999)}`,
+    packId: 'custom_mine',
+    isCustom: true,
+  };
+  const next = [created, ...loadCustomUserStickers()].slice(0, 24);
+  try {
+    localStorage.setItem(CUSTOM_STICKERS_KEY, JSON.stringify(next));
+  } catch {
+    // ignore
+  }
+  return { list: next, created };
+}
+
+export function deleteCustomUserSticker(stickerId: string): GameStickerItem[] {
+  const next = loadCustomUserStickers().filter((s) => s.id !== stickerId);
+  try {
+    localStorage.setItem(CUSTOM_STICKERS_KEY, JSON.stringify(next));
+  } catch {
+    // ignore
+  }
+  return next;
+}
 
 export function findGameStickerById(stickerId?: string): GameStickerItem | undefined {
   if (!stickerId) return undefined;
@@ -267,6 +513,8 @@ export function findGameStickerById(stickerId?: string): GameStickerItem | undef
     const hit = pack.stickers.find((s) => s.id === stickerId);
     if (hit) return hit;
   }
+  const customHit = loadCustomUserStickers().find((s) => s.id === stickerId);
+  if (customHit) return customHit;
   return undefined;
 }
 
@@ -837,12 +1085,28 @@ export interface PresetEmojiStoryCard {
 
 export const PRESET_EMOJI_STORIES: PresetEmojiStoryCard[] = [
   {
+    id: 'st_salam',
+    emoji: '🌙🤲',
+    headlineMl: 'അസ്സലാമു അലൈക്കും',
+    arabic: 'السَّلَامُ عَلَيْكُمْ',
+    sublineMl: 'എല്ലാവർക്കും സമാധാനവും ബറക്കത്തും ഉണ്ടാകട്ടെ',
+    bgGradient: 'linear-gradient(155deg, #065F46 0%, #0F766E 100%)',
+  },
+  {
     id: 'st_jumuah',
     emoji: '🕌✨',
     headlineMl: 'ജുമുഅ മുബാറക്',
     arabic: 'جُمُعَة مُبَارَكَة',
     sublineMl: 'എല്ലാ സുഹൃത്തുക്കൾക്കും അനുഗ്രഹീതമായ ദിനം നേരുന്നു',
-    bgGradient: 'linear-gradient(155deg, #065F46 0%, #0D9488 100%)',
+    bgGradient: 'linear-gradient(155deg, #047857 0%, #0D9488 100%)',
+  },
+  {
+    id: 'st_mashallah',
+    emoji: '✨🌟',
+    headlineMl: 'മാഷാ അള്ളാ!',
+    arabic: 'مَا شَاءَ ٱللّٰهُ',
+    sublineMl: 'എല്ലാ വിജയങ്ങളും അല്ലാഹുവിന്റെ അനുഗ്രഹമാണ്',
+    bgGradient: 'linear-gradient(155deg, #B45309 0%, #D97706 100%)',
   },
   {
     id: 'st_ilm',
@@ -861,18 +1125,12 @@ export const PRESET_EMOJI_STORIES: PresetEmojiStoryCard[] = [
     bgGradient: 'linear-gradient(155deg, #581C87 0%, #9333EA 100%)',
   },
   {
-    id: 'st_albirr',
-    emoji: '🌺💧',
-    headlineMl: 'അൽബിർ പൂന്തോട്ട മിഷൻ',
-    sublineMl: 'മദ്രസ പൂന്തോട്ടം നനച്ച് സേവനം പൂർത്തിയാക്കി!',
+    id: 'st_gift',
+    emoji: '🎁🎉',
+    headlineMl: 'സ്നേഹസമ്മാനം കിട്ടി!',
+    arabic: 'جَزَاكَ ٱللّٰهُ خَيْرًا',
+    sublineMl: 'സുഹൃത്തുക്കളുടെ സ്നേഹത്തിനും പ്രോത്സാഹനത്തിനും നന്ദി!',
     bgGradient: 'linear-gradient(155deg, #9D174D 0%, #EC4899 100%)',
-  },
-  {
-    id: 'st_jeep',
-    emoji: '🚙📢',
-    headlineMl: 'പ്രചാരണ യാത്ര വിജയം!',
-    sublineMl: 'കേരള സിറ്റിയിലൂടെ അനൗൺസ്‌മെന്റ് പൂർത്തിയാക്കി',
-    bgGradient: 'linear-gradient(155deg, #9A3412 0%, #F59E0B 100%)',
   },
   {
     id: 'st_alhamdulillah',
@@ -884,49 +1142,59 @@ export const PRESET_EMOJI_STORIES: PresetEmojiStoryCard[] = [
   },
 ];
 
-const STORIES_KEY = 'skssf_messenger_stories_v1';
+const STORIES_KEY = 'skssf_messenger_stories_v2';
 
+/** Strictly mirrors the EXACT same status cards & earned achievement templates available to real users */
 function buildSeededStories(): MessengerStory[] {
   const now = Date.now();
   const peers = getCommunityPeerPool(6, 29);
-  const templates = [
+  const templates: Array<{
+    kind: 'achievement' | 'emoji_dua';
+    emoji: string;
+    headlineMl: string;
+    arabic?: string;
+    sublineMl: string;
+    bgGradient: string;
+  }> = [
     {
-      kind: 'achievement' as const,
-      emoji: '🏆📚',
-      headlineMl: '100% ക്വിസ് വിജയം!',
+      kind: 'emoji_dua',
+      emoji: PRESET_EMOJI_STORIES[0].emoji,
+      headlineMl: PRESET_EMOJI_STORIES[0].headlineMl,
+      arabic: PRESET_EMOJI_STORIES[0].arabic,
+      sublineMl: PRESET_EMOJI_STORIES[0].sublineMl,
+      bgGradient: PRESET_EMOJI_STORIES[0].bgGradient,
+    },
+    {
+      kind: 'achievement',
+      emoji: '📚🏆',
+      headlineMl: '12 പാഠങ്ങൾ പൂർത്തിയാക്കി!',
       arabic: 'الْحَمْدُ لِلّٰهِ',
-      sublineMl: 'തുടർച്ചയായി 5 പാഠങ്ങൾ 100% മാർക്കോടെ പൂർത്തിയാക്കി',
-      bgGradient: 'linear-gradient(155deg, #B45309 0%, #D97706 100%)',
+      sublineMl: 'നിലവിലെ റാങ്ക്: ഇൽമ് സേവകൻ · ആകെ XP: 1240',
+      bgGradient: 'linear-gradient(155deg, #065F46 0%, #059669 100%)',
     },
     {
-      kind: 'emoji_dua' as const,
-      emoji: '🌙🤲',
-      headlineMl: 'അസ്സലാമു അലൈക്കും',
-      arabic: 'السَّلَامُ عَلَيْكُمْ',
-      sublineMl: 'എല്ലാവർക്കും സമാധാനവും ബറക്കത്തും ഉണ്ടാകട്ടെ',
-      bgGradient: 'linear-gradient(155deg, #065F46 0%, #0F766E 100%)',
+      kind: 'emoji_dua',
+      emoji: PRESET_EMOJI_STORIES[2].emoji,
+      headlineMl: PRESET_EMOJI_STORIES[2].headlineMl,
+      arabic: PRESET_EMOJI_STORIES[2].arabic,
+      sublineMl: PRESET_EMOJI_STORIES[2].sublineMl,
+      bgGradient: PRESET_EMOJI_STORIES[2].bgGradient,
     },
     {
-      kind: 'achievement' as const,
-      emoji: '🌺💧',
-      headlineMl: 'അൽബിർ പൂന്തോട്ട സേവനം!',
-      sublineMl: '3D മദ്രസ ഗാർഡൻ മിഷൻ 3 സ്റ്റാറോടെ ജയിച്ചു',
-      bgGradient: 'linear-gradient(155deg, #831843 0%, #DB2777 100%)',
+      kind: 'emoji_dua',
+      emoji: PRESET_EMOJI_STORIES[3].emoji,
+      headlineMl: PRESET_EMOJI_STORIES[3].headlineMl,
+      arabic: PRESET_EMOJI_STORIES[3].arabic,
+      sublineMl: PRESET_EMOJI_STORIES[3].sublineMl,
+      bgGradient: PRESET_EMOJI_STORIES[3].bgGradient,
     },
     {
-      kind: 'achievement' as const,
-      emoji: '🚙📢',
-      headlineMl: 'പ്രചാരണ ജീപ്പ് ചാമ്പ്യൻ',
-      sublineMl: 'എല്ലാ മഹല്ലുകളിലും സമ്മേളന അനൗൺസ്‌മെന്റ് എത്തിച്ചു',
-      bgGradient: 'linear-gradient(155deg, #1E3A8A 0%, #2563EB 100%)',
-    },
-    {
-      kind: 'emoji_dua' as const,
-      emoji: '📖✨',
-      headlineMl: 'വിജ്ഞാനം വെളിച്ചമാണ്',
-      arabic: 'رَبِّ زِدْنِي عِلْمًا',
-      sublineMl: 'ഇന്നത്തെ ഇൽമ് ടാർഗെറ്റ് പൂർത്തിയാക്കി!',
-      bgGradient: 'linear-gradient(155deg, #4C1D95 0%, #7C3AED 100%)',
+      kind: 'emoji_dua',
+      emoji: PRESET_EMOJI_STORIES[6].emoji,
+      headlineMl: PRESET_EMOJI_STORIES[6].headlineMl,
+      arabic: PRESET_EMOJI_STORIES[6].arabic,
+      sublineMl: PRESET_EMOJI_STORIES[6].sublineMl,
+      bgGradient: PRESET_EMOJI_STORIES[6].bgGradient,
     },
   ];
 
@@ -936,7 +1204,7 @@ function buildSeededStories(): MessengerStory[] {
       id: `story_seed_${idx}`,
       authorUserId: p?.userId || `story_peer_${idx}`,
       authorName: p?.displayName || 'സഹപാഠി',
-      authorAvatarId: p?.avatarEmblemId || 'crescent_emerald',
+      authorAvatarId: p?.avatarEmblemId || 'crescent_star',
       kind: t.kind,
       emoji: t.emoji,
       headlineMl: t.headlineMl,
@@ -1058,11 +1326,10 @@ export interface MessengerChannel {
   following: boolean;
   isOwnedByUser?: boolean;
   admins: string[];
-  verified?: boolean;
   posts: ChannelPostItem[];
 }
 
-const CHANNELS_KEY = 'skssf_messenger_channels_v1';
+const CHANNELS_KEY = 'skssf_messenger_channels_v2';
 
 function buildSeededChannels(): MessengerChannel[] {
   const now = Date.now();
@@ -1071,19 +1338,19 @@ function buildSeededChannels(): MessengerChannel[] {
       id: 'ch_skssf_state',
       kind: 'channel',
       name: 'SKSSF വിജ്ഞാന ചാനൽ',
-      descriptionMl: 'ഔദ്യോഗിക പാഠ്യ അപ്ഡേറ്റുകളും ആഴ്ചതോറുമുള്ള വോട്ടിംഗ് പോളുകളും.',
-      iconEmoji: '📢',
+      descriptionMl: 'പാഠ്യ അപ്ഡേറ്റുകളും ആഴ്ചതോറുമുള്ള വോട്ടിംഗ് പോളുകളും (ഗെയിം കമ്മ്യൂണിറ്റി ചാനൽ).',
+      iconEmoji: 'wing:trend',
       followersCount: 1420,
       following: true,
-      verified: true,
+      isOwnedByUser: false,
       admins: ['സ്റ്റേറ്റ് കോർഡിനേറ്റർ', 'വിജ്ഞാന ഡെസ്ക്'],
       posts: [
         {
           id: 'chp_1',
           postedAt: now - 3600_000,
           badgeMl: '🗺️ 3D സിറ്റി അപ്ഡേറ്റ്',
-          headlineMl: 'അൽബിർ പൂന്തോട്ടം 3D മിഷൻ ലൈവായി!',
-          bodyMl: 'എല്ലാ പഠിതാക്കൾക്കും ഇപ്പോൾ മദ്രസ പൂന്തോട്ടം നനയ്ക്കുന്ന പുതിയ 3D വാക്കിംഗ് മിഷൻ കളിക്കാം.',
+          headlineMl: 'അൽബിർ പൂന്തോട്ടം 3D ഘട്ടം 3 ലൈവായി!',
+          bodyMl: 'എല്ലാ പഠിതാക്കൾക്കും ഇപ്പോൾ ശുചീകരണം, തൈ നനയ്ക്കൽ, ഫൗണ്ടൻ & സോളാർ വിളക്കുകൾ എന്നിവയോടെ പുതിയ 3D മിഷൻ കളിക്കാം.',
           poll: {
             questionMl: 'അടുത്തതായി ഏത് വാഹനം 3D സിറ്റിയിൽ ആദ്യം വരണം?',
             options: [
@@ -1107,10 +1374,10 @@ function buildSeededChannels(): MessengerChannel[] {
       kind: 'page',
       name: 'തൃശ്ശൂർ ജില്ലാ പഠന പേജ്',
       descriptionMl: 'തൃശ്ശൂർ ജില്ലയിലെ മേഖലാ ക്വിസ് വിജയികളും ടീം നേട്ടങ്ങളും.',
-      iconEmoji: '🏛️',
+      iconEmoji: 'wing:campus_wing',
       followersCount: 685,
       following: true,
-      verified: true,
+      isOwnedByUser: false,
       admins: ['തൃശ്ശൂർ ജില്ലാ അഡ്മിൻ'],
       posts: [
         {
@@ -1133,19 +1400,19 @@ function buildSeededChannels(): MessengerChannel[] {
     {
       id: 'ch_viqaya_seva',
       kind: 'channel',
-      name: 'വിഖായ & സഹചാരി ചാനൽ',
+      name: 'വിഖായ & സഹചാരി പഠന ചാനൽ',
       descriptionMl: 'സേവന സന്ദേശങ്ങളും സന്നദ്ധ പ്രവർത്തനങ്ങളുടെ പ്രതിവാര പോളുകളും.',
-      iconEmoji: '🦺',
+      iconEmoji: 'wing:viqaya',
       followersCount: 940,
       following: false,
-      verified: true,
-      admins: ['വിഖായ സ്റ്റേറ്റ് ഡെസ്ക്'],
+      isOwnedByUser: false,
+      admins: ['സേവന ഡെസ്ക്'],
       posts: [
         {
           id: 'chp_4',
           postedAt: now - 7200_000,
           badgeMl: '💚 സേവന പോൾ',
-          headlineMl: 'സഹചാരി സേവന ക്യാമ്പ് മുൻഗണന',
+          headlineMl: 'സഹചാരി സേവന മിഷൻ മുൻഗണന',
           bodyMl: 'ഏത് സേവന മിഷനാണ് അടുത്തതായി ഗെയിമിൽ ഉൾപ്പെടുത്തേണ്ടത് എന്ന് വോട്ട് ചെയ്യൂ.',
           poll: {
             questionMl: 'നിങ്ങളുടെ വോട്ട് ഏത് വിഖായ മിഷന്?',
@@ -1202,8 +1469,8 @@ export function createMessengerChannel(params: {
     name: params.name.trim().slice(0, 44) || (params.kind === 'page' ? 'പുതിയ പഠന പേജ്' : 'പുതിയ ചാനൽ'),
     descriptionMl:
       params.descriptionMl.trim().slice(0, 150) ||
-      'അറിവും നേട്ടങ്ങളും പോളുകളും പങ്കുവെക്കുന്ന ഔദ്യോഗിക പേജ്.',
-    iconEmoji: params.iconEmoji || (params.kind === 'page' ? '🛡️' : '📢'),
+      'അറിവും നേട്ടങ്ങളും പോളുകളും പങ്കുവെക്കുന്ന പഠന പേജ്.',
+    iconEmoji: params.iconEmoji || (params.kind === 'page' ? 'wing:twalaba' : 'wing:trend'),
     followersCount: 1,
     following: true,
     isOwnedByUser: true,
@@ -1223,12 +1490,13 @@ export function createMessengerChannel(params: {
   return { channels: next, created };
 }
 
+/** STRICT OWNERSHIP GUARD: Only the channel creator (isOwnedByUser) can edit settings or admins */
 export function updateChannelSettings(
   channelId: string,
   patch: { name?: string; descriptionMl?: string; iconEmoji?: string; admins?: string[] }
 ): MessengerChannel[] {
   const next = loadMessengerChannels().map((ch) => {
-    if (ch.id !== channelId) return ch;
+    if (ch.id !== channelId || !ch.isOwnedByUser) return ch;
     return {
       ...ch,
       name: patch.name !== undefined ? patch.name.trim().slice(0, 44) || ch.name : ch.name,

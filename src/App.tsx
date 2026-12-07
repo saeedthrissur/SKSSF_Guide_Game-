@@ -19,6 +19,7 @@ import {
   Home,
   Lock,
   Menu,
+  MessageCircle,
   Scale,
   Settings,
   Share2,
@@ -1469,6 +1470,8 @@ function AppInner() {
     useState<CommunityPeerProfile | null>(null);
   const [selectedChatPeer, setSelectedChatPeer] =
     useState<CommunityPeerProfile | null>(null);
+  const [openDirectChatInbox, setOpenDirectChatInbox] = useState<boolean>(false);
+  const [focusedWallPostId, setFocusedWallPostId] = useState<string | null>(null);
   const [hasSocialUnreadDot, setHasSocialUnreadDot] = useState<boolean>(() => {
     const q = loadAsyncSocialQueue();
     return q.unreadNotifications > 0 || q.incoming.some((i) => i.status === 'pending');
@@ -2917,15 +2920,23 @@ function AppInner() {
       }
       if (route.type === 'profile_posts') {
         setNotificationsOpen(false);
-        setProfileInitialTab('profile');
-        setActiveBottomTab('profile');
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        if (route.postId) {
+          setFocusedWallPostId(route.postId);
+          setActiveBottomTab('home');
+        } else {
+          setProfileInitialTab('profile');
+          setActiveBottomTab('profile');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
         return;
       }
       if (route.type === 'community_feed') {
         setNotificationsOpen(false);
+        setFocusedWallPostId(route.postId || null);
         setActiveBottomTab('home');
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        if (!route.postId) {
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
         return;
       }
       if (route.type === 'arena') {
@@ -3048,7 +3059,30 @@ function AppInner() {
             <GuideGameBrandLogo size="sm" />
           </button>
 
-          <div className="flex flex-nowrap items-center justify-end gap-2 shrink-0">
+          <div className="flex flex-nowrap items-center justify-end gap-1.5 sm:gap-2 shrink-0">
+            {/* Top-Right Direct Full-Screen Chat Icon */}
+            <button
+              type="button"
+              onClick={() => {
+                sound.unlockAudio();
+                sound.playClick();
+                setSelectedChatPeer(null);
+                setOpenDirectChatInbox(true);
+                setActiveBottomTab('community');
+              }}
+              aria-label="നേരിട്ട് ചാറ്റ് തുറക്കുക"
+              title="ചാറ്റ് & സന്ദേശങ്ങൾ"
+              className="relative inline-flex items-center justify-center w-11 h-11 rounded-xl border border-emerald-200 dark:border-emerald-700 bg-white dark:bg-slate-800 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-50 hover:border-emerald-400 shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+            >
+              <MessageCircle className="w-5 h-5" />
+              {hasSocialUnreadDot && (
+                <span
+                  aria-hidden="true"
+                  className="absolute top-2 right-2 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-slate-800"
+                />
+              )}
+            </button>
+
             {/* Top-Right Notification Bell with Live Unread Badge */}
             <button
               type="button"
@@ -3274,6 +3308,12 @@ function AppInner() {
                     onUpdateProfile={handleUpdateUnitProfile}
                     onStatusMessage={(m) => showEcoToast(m.text)}
                     onInspectPeer={(peer) => handleInspectPeerOrSelf(peer, false)}
+                    onOpenChatWithPeer={(peer) => {
+                      setSelectedChatPeer(peer);
+                      setActiveBottomTab('community');
+                    }}
+                    focusPostId={focusedWallPostId}
+                    onClearFocusPostId={() => setFocusedWallPostId(null)}
                   />
                 </div>
               </Suspense>
@@ -3304,6 +3344,8 @@ function AppInner() {
                   onInspectPeer={(peer) => handleInspectPeerOrSelf(peer, false)}
                   initialChatPeer={selectedChatPeer}
                   onClearInitialChatPeer={() => setSelectedChatPeer(null)}
+                  initialOpenChatInbox={openDirectChatInbox}
+                  onClearInitialOpenChatInbox={() => setOpenDirectChatInbox(false)}
                   onDeleteAllProfileData={handleClearAllSavedData}
                   onSyncExternalProfileName={(newName) =>
                     handleUpdateUnitProfile({ playerName: newName })
@@ -3686,18 +3728,6 @@ function AppInner() {
             <AppErrorBoundary
               resetKey={`${stage}_${currentLevel}_${activeLessonId}_${attemptKey}_${lessonJumpSeq}`}
               onReset={() => setAttemptKey((k) => k + 1)}
-              onSkipToNext={() => {
-                const currIdx = ALL_LESSONS.findIndex((l) => l.id === activeLessonId);
-                const nextLesson = currIdx >= 0 && currIdx + 1 < ALL_LESSONS.length
-                  ? ALL_LESSONS[currIdx + 1]
-                  : null;
-                if (nextLesson) {
-                  handleMarkLessonCompleted(activeLessonId);
-                  handleJumpToLesson(nextLesson.id, { isDirectLink: true });
-                } else {
-                  setAttemptKey((k) => k + 1);
-                }
-              }}
             >
             <Suspense fallback={<StageLoadingFallback />}>
             {stage === 'prologue' && (
@@ -4254,6 +4284,8 @@ function AppInner() {
             onInspectPeer={(peer) => handleInspectPeerOrSelf(peer, false)}
             initialChatPeer={selectedChatPeer}
             onClearInitialChatPeer={() => setSelectedChatPeer(null)}
+            initialOpenChatInbox={openDirectChatInbox}
+            onClearInitialOpenChatInbox={() => setOpenDirectChatInbox(false)}
             onDeleteAllProfileData={handleClearAllSavedData}
             onSyncExternalProfileName={(newName) =>
               handleUpdateUnitProfile({ playerName: newName })

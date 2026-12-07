@@ -4,6 +4,12 @@ import {
   isStudioAvatarId,
   StudioAvatarSvg,
 } from '../components/GeometricAvatar';
+import {
+  extractSubWingId,
+  isSubWingEmblemId,
+  SkssfSubWingEmblemSvg,
+  type SkssfSubWingId,
+} from './skssfSubWings';
 
 export type StaticAvatarEmblemId =
   | 'monogram'
@@ -14,7 +20,11 @@ export type StaticAvatarEmblemId =
   | 'rub_el_hizb'
   | 'lantern_noor';
 
-export type AvatarEmblemId = StaticAvatarEmblemId | `proc:${string}` | `studio:${string}`;
+export type AvatarEmblemId =
+  | StaticAvatarEmblemId
+  | `proc:${string}`
+  | `studio:${string}`
+  | `wing:${SkssfSubWingId}`;
 
 export interface GeometricEmblemOption {
   id: AvatarEmblemId;
@@ -58,6 +68,7 @@ export function sanitizeAvatarEmblemId(raw: unknown): AvatarEmblemId {
     if (VALID_STATIC_IDS.has(clean)) return clean as StaticAvatarEmblemId;
     if (isProceduralAvatarId(clean)) return clean.toLowerCase() as `proc:${string}`;
     if (isStudioAvatarId(clean)) return clean as `studio:${string}`;
+    if (isSubWingEmblemId(clean)) return clean;
   }
   return 'monogram';
 }
@@ -350,6 +361,10 @@ export const GeometricEmblemSvg: React.FC<{
   if (isStudioAvatarId(emblemId)) {
     return <StudioAvatarSvg avatarId={emblemId} className={className} />;
   }
+  const subWingId = extractSubWingId(emblemId);
+  if (subWingId) {
+    return <SkssfSubWingEmblemSvg wingId={subWingId} className={className} />;
+  }
   const seed = isProceduralAvatarId(emblemId)
     ? emblemId.slice(5)
     : LEGACY_TO_PROC_SEED[emblemId] || 'a7k9m2';
@@ -373,7 +388,7 @@ const SIZE_MAP: Record<NonNullable<ProfileAvatarBadgeProps['size']>, { box: stri
   xl: { box: 'w-16 h-16', icon: 'w-16 h-16', text: 'text-2xl' },
 };
 
-/** Pure geometric / monogram / live-rank-crest profile avatar (100% zero saved human photos) */
+/** Pure geometric / monogram / live-rank-crest / SKSSF sub-wing profile avatar (100% zero saved human photos) */
 export const ProfileAvatarBadge: React.FC<ProfileAvatarBadgeProps> = ({
   avatarEmblemId,
   displayName,
@@ -392,6 +407,7 @@ export const ProfileAvatarBadge: React.FC<ProfileAvatarBadgeProps> = ({
   const isProcedural =
     isProceduralAvatarId(safeId) ||
     isStudioAvatarId(safeId) ||
+    isSubWingEmblemId(safeId) ||
     (safeId !== 'monogram' && safeId !== 'rank_crest');
 
   return (

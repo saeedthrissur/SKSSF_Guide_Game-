@@ -41,6 +41,7 @@ import {
   getUserActiveStudyCircle,
   loadStudyCirclesState,
 } from './studyCirclesStore';
+import { generateLiveNewLearnerEvent } from './newLearnersStore';
 
 export interface LiveCommunityPulseConfig {
   getPlayerUserId: () => string;
@@ -94,20 +95,41 @@ export function startLiveCommunityPulse(config: LiveCommunityPulseConfig): () =>
   const usedPeersThisSession = new Set<string>();
   let eventCounter = 0;
 
-  // Randomized 4-event schedule inside the first 2 minutes (strictly >= 14s after app open)
+  // Randomized 5-event schedule inside the first 2 minutes (strictly >= 14s after app open)
   const earlySchedule: Array<{
     atMs: number;
-    kind: 'bot_chat' | 'gift' | 'friend_request' | 'clan_invite';
+    kind: 'bot_chat' | 'new_learner' | 'gift' | 'new_registered' | 'friend_request' | 'clan_invite';
     fired: boolean;
   }> = [
-    { atMs: sessionStartMs + randRange(15_000, 27_000), kind: 'bot_chat', fired: false },
-    { atMs: sessionStartMs + randRange(36_000, 56_000), kind: 'gift', fired: false },
-    { atMs: sessionStartMs + randRange(64_000, 86_000), kind: 'friend_request', fired: false },
-    { atMs: sessionStartMs + randRange(92_000, 116_000), kind: 'clan_invite', fired: false },
+    { atMs: sessionStartMs + randRange(15_000, 24_000), kind: 'new_learner', fired: false },
+    { atMs: sessionStartMs + randRange(30_000, 44_000), kind: 'bot_chat', fired: false },
+    { atMs: sessionStartMs + randRange(50_000, 68_000), kind: 'gift', fired: false },
+    { atMs: sessionStartMs + randRange(74_000, 92_000), kind: 'new_registered', fired: false },
+    { atMs: sessionStartMs + randRange(98_000, 118_000), kind: 'friend_request', fired: false },
+    { atMs: sessionStartMs + randRange(124_000, 142_000), kind: 'clan_invite', fired: false },
   ];
 
   // Ongoing lively cadence after 2 minutes (every ~42s – 78s) so a 10-minute session feels vibrant
-  let nextOngoingEventAtMs = sessionStartMs + randRange(132_000, 160_000);
+  let nextOngoingEventAtMs = sessionStartMs + randRange(148_000, 175_000);
+
+  const fireNewLearnerNotification = (kind: 'new_learner' | 'registered') => {
+    eventCounter += 1;
+    const entry = generateLiveNewLearnerEvent(kind, eventCounter + Math.floor(Date.now() / 1000));
+    const isReg = kind === 'registered';
+    pushLiveNotification({
+      id: `nl_notif_${entry.id}`,
+      category: 'system',
+      titleMl: isReg
+        ? `🪪 ${entry.peer.displayName} പുതിയതായി രജിസ്റ്റർ ചെയ്തു!`
+        : `🌱 ${entry.peer.displayName} പഠനം ആരംഭിച്ചു!`,
+      bodyMl: isReg
+        ? 'സമ്മാനം അയക്കാനും ആശംസ നേരാനും നേരെ ചാറ്റിലേക്ക് തൊടൂ'
+        : 'പുതിയ പഠിതാവിനെ സ്വാഗതം ചെയ്യാനും സമ്മാനം നൽകാനും ചാറ്റ് തുറക്കൂ',
+      peer: entry.peer,
+      route: { type: 'chat', peer: entry.peer },
+    });
+    config.onSocialQueueUpdated();
+  };
 
   const fireBotChatMessage = () => {
     eventCounter += 1;
@@ -157,10 +179,10 @@ export function startLiveCommunityPulse(config: LiveCommunityPulseConfig): () =>
       id: `inc_${inv.id}`,
       category: 'gift',
       titleMl: `${peer.displayName} സമ്മാനം അയച്ചു! 🎁`,
-      bodyMl: `+${giftAmount} ${unitLabel} — സ്വീകരിക്കാൻ തൊടുക`,
+      bodyMl: `+${giftAmount} ${unitLabel} — ചാറ്റിൽ പോയി സ്വീകരിക്കൂ`,
       peer,
       inviteId: inv.id,
-      route: { type: 'bell_drawer' },
+      route: { type: 'chat', peer },
     });
     config.onSocialQueueUpdated();
   };
@@ -358,7 +380,7 @@ export function startLiveCommunityPulse(config: LiveCommunityPulseConfig): () =>
             bodyMl: post.headlineMl.slice(0, 72),
             peer,
             postId: post.id,
-            route: { type: 'profile_posts', postId: post.id },
+            route: { type: 'community_feed', postId: post.id },
           });
           updatedWall = true;
         }
@@ -389,7 +411,7 @@ export function startLiveCommunityPulse(config: LiveCommunityPulseConfig): () =>
             bodyMl: dua,
             peer,
             postId: post.id,
-            route: { type: 'profile_posts', postId: post.id },
+            route: { type: 'community_feed', postId: post.id },
           });
           updatedWall = true;
         }
@@ -437,11 +459,13 @@ export function startLiveCommunityPulse(config: LiveCommunityPulseConfig): () =>
     // 3. Check user-published posts crossing >= 10s for likes and >= 17s for comments
     checkUserPostDelayedEngagement(now);
 
-    // 4. First 2 minutes: fire each randomized milestone once (bot chat, gift, friend req, clan invite)
+    // 4. First 2 minutes: fire each randomized milestone once
     for (const slot of earlySchedule) {
       if (!slot.fired && now >= slot.atMs) {
         slot.fired = true;
         if (slot.kind === 'bot_chat') fireBotChatMessage();
+        else if (slot.kind === 'new_learner') fireNewLearnerNotification('new_learner');
+        else if (slot.kind === 'new_registered') fireNewLearnerNotification('registered');
         else if (slot.kind === 'gift') fireIncomingGift();
         else if (slot.kind === 'friend_request') fireIncomingFriendRequest();
         else if (slot.kind === 'clan_invite') fireBotClanInvite();
@@ -453,13 +477,15 @@ export function startLiveCommunityPulse(config: LiveCommunityPulseConfig): () =>
     if (now >= nextOngoingEventAtMs) {
       nextOngoingEventAtMs = now + randRange(42_000, 78_000);
       const roll = Math.random();
-      if (roll < 0.34) {
+      if (roll < 0.24) {
         fireBotChatMessage();
-      } else if (roll < 0.56) {
+      } else if (roll < 0.40) {
+        fireNewLearnerNotification(Math.random() < 0.5 ? 'new_learner' : 'registered');
+      } else if (roll < 0.58) {
         fireClanBotChatOrDuel();
-      } else if (roll < 0.74) {
+      } else if (roll < 0.76) {
         fireIncomingGift();
-      } else if (roll < 0.88) {
+      } else if (roll < 0.89) {
         fireIncomingFriendRequest();
       } else {
         fireBotClanInvite();

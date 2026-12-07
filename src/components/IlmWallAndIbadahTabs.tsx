@@ -23,6 +23,7 @@ import {
   loadUserWallPosts,
   publishGiftCelebrationToWall,
   publishPlayerWallPost,
+  publishQuizQuestionToWall,
   resharePostToMyWall,
   toggleWallReaction,
   voteOnWallPoll,
@@ -33,6 +34,8 @@ import {
   type IlmWallReply,
   type WallReactionEmoji,
 } from '../utils/ilmAndIbadahStore';
+import { LESSON_QUIZZES } from '../data/lessonQuizzes';
+import { NewLearnersSpotlightCard } from './NewLearnersSpotlightCard';
 import { SafePostCommentKeyboard } from './SafeChatKeyboard';
 import { detectPostCommentContext } from '../data/islamicChatKeyboardData';
 import {
@@ -156,6 +159,9 @@ export interface IlmWallTabProps {
   onUpdateProfile?: (patch: Partial<UnitProfile>) => void;
   onStatusMessage: (msg: { ok: boolean; text: string }) => void;
   onInspectPeer?: (peer: CommunityPeerProfile) => void;
+  onOpenChatWithPeer?: (peer: CommunityPeerProfile) => void;
+  focusPostId?: string | null;
+  onClearFocusPostId?: () => void;
 }
 
 export const IlmCommunityWallTab: React.FC<IlmWallTabProps> = ({
@@ -175,6 +181,9 @@ export const IlmCommunityWallTab: React.FC<IlmWallTabProps> = ({
   onUpdateProfile,
   onStatusMessage,
   onInspectPeer,
+  onOpenChatWithPeer,
+  focusPostId,
+  onClearFocusPostId,
 }) => {
   const [selectedChannelId, setSelectedChannelId] = useState<DistrictChannelId>(() =>
     loadSelectedDistrictChannelId(regionLabel)
@@ -190,9 +199,11 @@ export const IlmCommunityWallTab: React.FC<IlmWallTabProps> = ({
   const [loadedPages, setLoadedPages] = useState(1);
   const [loadingMore, setLoadingMore] = useState(false);
 
-  // Composer Modal (+ പോസ്റ്റ് ചെയ്യാം: earned milestones only; in-game quizzes publish from LessonCheckQuiz)
+  // Composer Modal (+ പോസ്റ്റ് ചെയ്യാം: earned milestones & suggested in-game quizzes)
   const [composerOpen, setComposerOpen] = useState(false);
+  const [composerTab, setComposerTab] = useState<'achievements' | 'suggested_quiz'>('achievements');
   const [photoNoticeExpanded, setPhotoNoticeExpanded] = useState(false);
+  const [highlightedPostId, setHighlightedPostId] = useState<string | null>(null);
 
   // Press-and-hold / accessible tap 5-Reaction Picker
   const [reactionPickerPostId, setReactionPickerPostId] = useState<string | null>(null);
@@ -247,6 +258,39 @@ export const IlmCommunityWallTab: React.FC<IlmWallTabProps> = ({
     window.addEventListener(WALL_UPDATED_EVENT, onWallUpdated);
     return () => window.removeEventListener(WALL_UPDATED_EVENT, onWallUpdated);
   }, []);
+
+  // Notification Deep-Link: Scroll directly to the specific post on the Community Wall & highlight it
+  useEffect(() => {
+    if (!focusPostId) return;
+    setUserPosts(loadUserWallPosts());
+    setHighlightedPostId(focusPostId);
+    const scrollTimer = window.setTimeout(() => {
+      const targetEl = document.getElementById(`wall-post-${focusPostId}`);
+      if (targetEl) {
+        targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+      onClearFocusPostId?.();
+    }, 180);
+    const clearHighlightTimer = window.setTimeout(() => {
+      setHighlightedPostId((prev) => (prev === focusPostId ? null : prev));
+    }, 4500);
+    return () => {
+      window.clearTimeout(scrollTimer);
+      window.clearTimeout(clearHighlightTimer);
+    };
+  }, [focusPostId, onClearFocusPostId]);
+
+  // Curated suggested quiz questions strictly from in-game lessons (ZERO free-text)
+  const suggestedQuizItems = useMemo(() => {
+    const all = Object.values(LESSON_QUIZZES);
+    const limit = Math.min(all.length, Math.max(8, completedLessonsCount + 5));
+    return all.slice(0, limit).map((q, idx) => ({
+      lessonId: q.lessonId,
+      lessonTitle: `പാഠം ${idx + 1}`,
+      question: q.question,
+      options: q.options,
+    }));
+  }, [completedLessonsCount]);
 
   // Load more batches infinitely via IntersectionObserver
   const appendNextBatch = useCallback(() => {
@@ -734,6 +778,13 @@ export const IlmCommunityWallTab: React.FC<IlmWallTabProps> = ({
         </p>
       )}
 
+      {/* New Learners & Registered Learners Welcome/Gift Spotlight Card */}
+      <NewLearnersSpotlightCard
+        onOpenChatWithPeer={onOpenChatWithPeer}
+        onInspectPeer={onInspectPeer}
+        onSocialActionNotice={onStatusMessage}
+      />
+
       {/* ==================== NEVER-ENDING FACEBOOK-STYLE FEED CARDS ==================== */}
       <div className="space-y-3.5">
         {allPosts.map((post) => {
@@ -746,11 +797,17 @@ export const IlmCommunityWallTab: React.FC<IlmWallTabProps> = ({
           const myPrimaryEmoji = post.myReactions[0] || null;
           const topActiveEmojis = WALL_REACTION_EMOJIS.filter((e) => (post.reactions[e] || 0) > 0).slice(0, 3);
           const pickerOpen = reactionPickerPostId === post.id;
+          const isFocusedPost = highlightedPostId === post.id;
 
           return (
             <article
               key={post.id}
-              className="rounded-2xl border border-slate-200 bg-white p-3.5 sm:p-4 space-y-3 shadow-2xs relative"
+              id={`wall-post-${post.id}`}
+              className={`rounded-2xl border bg-white p-3.5 sm:p-4 space-y-3 shadow-2xs relative transition-all duration-300 ${
+                isFocusedPost
+                  ? 'border-amber-400 ring-2 ring-amber-300/90 bg-amber-50/30'
+                  : 'border-slate-200'
+              }`}
             >
               {/* Author Row (Tap opens full-screen profile) */}
               <div className="flex items-center justify-between gap-2">
@@ -1108,48 +1165,150 @@ export const IlmCommunityWallTab: React.FC<IlmWallTabProps> = ({
             </div>
 
             <div className="p-4 space-y-3">
-              <p className="text-xs font-semibold text-slate-600 leading-relaxed">
-                നിങ്ങൾ യഥാർത്ഥത്തിൽ നേടിയ ബാഡ്ജുകൾ, സർട്ടിഫിക്കറ്റുകൾ, നാണയ നേട്ടങ്ങൾ എന്നിവ ഇവിടെ പങ്കുവെക്കാം. പാഠത്തിലെ ക്വിസ് ചോദ്യങ്ങൾ ഗെയിമിൽ നിന്ന് നേരിട്ട് പോസ്റ്റ് ചെയ്യാം.
-              </p>
-
-              <div className="space-y-2">
-                {earnedComposerOptions.map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    disabled={!opt.unlocked}
-                    onClick={() => {
-                      sound.unlockAudio();
-                      sound.playUnlock();
-                      opt.publish();
-                      setUserPosts(loadUserWallPosts());
-                      setComposerOpen(false);
-                      onStatusMessage({ ok: true, text: 'നിങ്ങളുടെ പോസ്റ്റ് കമ്മ്യൂണിറ്റി ഫീഡിലും എന്റെ പേജിലും ചേർത്തു.' });
-                    }}
-                    className={`w-full rounded-2xl border p-3.5 text-left flex items-center justify-between gap-3 transition-colors ${
-                      opt.unlocked
-                        ? 'border-emerald-200 bg-white hover:bg-emerald-50 cursor-pointer'
-                        : 'border-slate-200 bg-slate-50 opacity-60 cursor-not-allowed'
-                    }`}
-                  >
-                    <div className="min-w-0">
-                      <p className="text-xs sm:text-sm font-black text-slate-900">{opt.titleMl}</p>
-                      <p className="text-[11px] font-semibold text-slate-600 mt-0.5">
-                        {opt.unlocked ? opt.subtitleMl : opt.lockReasonMl}
-                      </p>
-                    </div>
-                    <span
-                      className={`px-3 py-1.5 rounded-xl text-[11px] font-black shrink-0 ${
-                        opt.unlocked
-                          ? 'bg-emerald-700 text-white'
-                          : 'bg-slate-200 text-slate-600'
-                      }`}
-                    >
-                      {opt.unlocked ? 'പോസ്റ്റ്' : 'ലോക്ക്'}
-                    </span>
-                  </button>
-                ))}
+              {/* 2-Tab Switcher: Achievements vs Suggested Quizzes */}
+              <div className="grid grid-cols-2 gap-1.5 rounded-2xl bg-slate-100 p-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playClick();
+                    setComposerTab('achievements');
+                  }}
+                  className={`min-h-[38px] rounded-xl text-xs font-black cursor-pointer transition-colors ${
+                    composerTab === 'achievements'
+                      ? 'bg-emerald-700 text-white shadow-xs'
+                      : 'text-slate-700 hover:bg-white'
+                  }`}
+                >
+                  🏆 എന്റെ നേട്ടങ്ങൾ
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playClick();
+                    setComposerTab('suggested_quiz');
+                  }}
+                  className={`min-h-[38px] rounded-xl text-xs font-black cursor-pointer transition-colors ${
+                    composerTab === 'suggested_quiz'
+                      ? 'bg-emerald-700 text-white shadow-xs'
+                      : 'text-slate-700 hover:bg-white'
+                  }`}
+                >
+                  🧠 സജസ്റ്റ് ചെയ്ത ക്വിസ്
+                </button>
               </div>
+
+              {composerTab === 'achievements' ? (
+                <>
+                  <p className="text-xs font-semibold text-slate-600 leading-relaxed">
+                    നിങ്ങൾ യഥാർത്ഥത്തിൽ നേടിയ ബാഡ്ജുകൾ, സർട്ടിഫിക്കറ്റുകൾ, നാണയ നേട്ടങ്ങൾ എന്നിവ ഇവിടെ പങ്കുവെക്കാം.
+                  </p>
+
+                  <div className="space-y-2">
+                    {earnedComposerOptions.map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        disabled={!opt.unlocked}
+                        onClick={() => {
+                          sound.unlockAudio();
+                          sound.playUnlock();
+                          opt.publish();
+                          setUserPosts(loadUserWallPosts());
+                          setComposerOpen(false);
+                          onStatusMessage({ ok: true, text: 'നിങ്ങളുടെ പോസ്റ്റ് കമ്മ്യൂണിറ്റി ഫീഡിലും എന്റെ പേജിലും ചേർത്തു.' });
+                        }}
+                        className={`w-full rounded-2xl border p-3.5 text-left flex items-center justify-between gap-3 transition-colors ${
+                          opt.unlocked
+                            ? 'border-emerald-200 bg-white hover:bg-emerald-50 cursor-pointer'
+                            : 'border-slate-200 bg-slate-50 opacity-60 cursor-not-allowed'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <p className="text-xs sm:text-sm font-black text-slate-900">{opt.titleMl}</p>
+                          <p className="text-[11px] font-semibold text-slate-600 mt-0.5">
+                            {opt.unlocked ? opt.subtitleMl : opt.lockReasonMl}
+                          </p>
+                        </div>
+                        <span
+                          className={`px-3 py-1.5 rounded-xl text-[11px] font-black shrink-0 ${
+                            opt.unlocked
+                              ? 'bg-emerald-700 text-white'
+                              : 'bg-slate-200 text-slate-600'
+                          }`}
+                        >
+                          {opt.unlocked ? 'പോസ്റ്റ്' : 'ലോക്ക്'}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </>
+              ) : (
+                <>
+                  <p className="text-xs font-semibold text-slate-600 leading-relaxed">
+                    പാഠഭാഗങ്ങളിൽ നിന്നുള്ള തിരഞ്ഞെടുത്ത ക്വിസ് ചോദ്യങ്ങൾ കമ്മ്യൂണിറ്റി ഫീഡിൽ പങ്കുവെക്കാം — കൂട്ടുകാർക്ക് ഉത്തരം തിരഞ്ഞെടുത്ത് പ്രതികരിക്കാം!
+                  </p>
+
+                  <div className="space-y-2.5">
+                    {suggestedQuizItems.map((item) => (
+                      <div
+                        key={item.lessonId}
+                        className="rounded-2xl border border-emerald-200 bg-emerald-50/40 p-3 space-y-2"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0 space-y-0.5">
+                            <span className="inline-block px-2 py-0.5 rounded-md bg-emerald-700 text-white text-[10px] font-black">
+                              {item.lessonTitle}
+                            </span>
+                            <p className="text-xs font-black text-slate-900 leading-snug">
+                              {item.question}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="space-y-1">
+                          {item.options.map((optText, oi) => (
+                            <p
+                              key={`${item.lessonId}_qopt_${oi}`}
+                              className="text-[11px] font-semibold text-slate-700 bg-white/90 border border-slate-200/80 rounded-lg px-2.5 py-1.5 leading-snug"
+                            >
+                              <span className="font-black text-emerald-700 mr-1.5">
+                                {String.fromCharCode(65 + oi)}.
+                              </span>
+                              {optText}
+                            </p>
+                          ))}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            sound.unlockAudio();
+                            sound.playUnlock();
+                            publishQuizQuestionToWall({
+                              userId,
+                              displayName,
+                              regionLabel,
+                              avatarId,
+                              rankTier,
+                              rankTitleMl,
+                              lessonTitle: item.lessonTitle,
+                              questionText: item.question,
+                              options: [...item.options],
+                            });
+                            setUserPosts(loadUserWallPosts());
+                            setComposerOpen(false);
+                            onStatusMessage({
+                              ok: true,
+                              text: 'സജസ്റ്റ് ചെയ്ത ക്വിസ് കമ്മ്യൂണിറ്റി ഫീഡിൽ പോസ്റ്റ് ചെയ്തു!',
+                            });
+                          }}
+                          className="w-full min-h-[38px] rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-black cursor-pointer"
+                        >
+                          🧠 ഈ ക്വിസ് പോസ്റ്റ് ചെയ്യാം
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
             </div>
           </div>
         </div>

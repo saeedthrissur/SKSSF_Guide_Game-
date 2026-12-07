@@ -7,6 +7,7 @@ import {
   ArrowRight,
   ArrowUp,
   Calendar,
+  Camera,
   CheckCircle2,
   Droplets,
   FastForward,
@@ -15,6 +16,7 @@ import {
   RotateCcw,
   Sparkles,
   Sun,
+  Trash2,
   Unlock,
   X,
 } from 'lucide-react';
@@ -52,6 +54,15 @@ interface GardenPlotSpec {
   flowerCss: string;
 }
 
+interface GardenLitterSpec {
+  id: string;
+  labelMl: string;
+  x: number;
+  z: number;
+}
+
+type GardenCameraPreset = 'follow' | 'aerial' | 'madrasa';
+
 const GARDEN_PLOTS: GardenPlotSpec[] = [
   { id: 'p1', nameMl: 'മുല്ലച്ചെടി', x: -7.5, z: -5.2, flowerHex: 0xfef9c3, flowerCss: '#fef08a' },
   { id: 'p2', nameMl: 'റോസാപ്പൂവ്', x: -3.2, z: -5.2, flowerHex: 0xf43f5e, flowerCss: '#fb7185' },
@@ -63,7 +74,17 @@ const GARDEN_PLOTS: GardenPlotSpec[] = [
   { id: 'p8', nameMl: 'തെങ്ങിൻ തൈ', x: 7.5, z: 2.4, flowerHex: 0x4ade80, flowerCss: '#4ade80' },
 ];
 
+const GARDEN_LITTER: GardenLitterSpec[] = [
+  { id: 'l1', labelMl: 'കരിയിലക്കൂട്ടം', x: -5.2, z: -1.4 },
+  { id: 'l2', labelMl: 'ഉണങ്ങിയ ഇലകൾ', x: 5.4, z: -1.4 },
+  { id: 'l3', labelMl: 'കടലാസ് കഷ്ണങ്ങൾ', x: -1.3, z: 4.5 },
+  { id: 'l4', labelMl: 'കരിയിലകൾ', x: 1.5, z: -6.4 },
+  { id: 'l5', labelMl: 'ഉണങ്ങിയ ചില്ലകൾ', x: 4.2, z: 5.1 },
+];
+
 const WATER_TAP_POS = { x: 0, z: -1.4 };
+const RECYCLE_BIN_POS = { x: 3.6, z: 6.7 };
+const PARKED_CYCLE_POS = { x: 4.1, z: 10.6 };
 const MAX_WATER_CAN = 4;
 const COURTYARD_HALF_X = 11.2;
 const COURTYARD_MIN_Z = -8.6;
@@ -75,9 +96,17 @@ interface PlayerWalkState {
   z: number;
   yaw: number;
   pouringTimer: number;
+  targetX: number | null;
+  targetZ: number | null;
 }
 
-function createSignboardTexture(title: string, subtitle: string): THREE.CanvasTexture {
+const CAMERA_PRESETS: Array<{ id: GardenCameraPreset; labelMl: string }> = [
+  { id: 'follow', labelMl: 'പിന്തുടർച്ച' },
+  { id: 'aerial', labelMl: 'ഉയർന്ന കാഴ്ച' },
+  { id: 'madrasa', labelMl: 'മദ്രസ ക്ലോസ്' },
+];
+
+function createSignboardTexture(title: string, subtitle: string, maxAniso: number): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 1024;
   canvas.height = 256;
@@ -99,11 +128,12 @@ function createSignboardTexture(title: string, subtitle: string): THREE.CanvasTe
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = maxAniso;
   tex.needsUpdate = true;
   return tex;
 }
 
-function createGrassTexture(): THREE.CanvasTexture {
+function createGrassTexture(maxAniso: number): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
   canvas.height = 256;
@@ -123,45 +153,194 @@ function createGrassTexture(): THREE.CanvasTexture {
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(14, 14);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = maxAniso;
   tex.needsUpdate = true;
   return tex;
 }
 
+function createFlagTexture(variant: 'skssf' | 'samastha', maxAniso: number): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 320;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    if (variant === 'skssf') {
+      // SKSSF Blue - White - Green horizontal tricolor with crisp centered monogram
+      ctx.fillStyle = '#0284c7';
+      ctx.fillRect(0, 0, 512, 108);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 108, 512, 104);
+      ctx.fillStyle = '#15803d';
+      ctx.fillRect(0, 212, 512, 108);
+      ctx.fillStyle = '#064e3b';
+      ctx.font = 'bold 54px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('SKSSF', 256, 160);
+    } else {
+      // Samastha Green & White banner with crescent + 8-point star emblem
+      ctx.fillStyle = '#15803d';
+      ctx.fillRect(0, 0, 512, 160);
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(0, 160, 512, 160);
+      ctx.fillStyle = '#fef3c7';
+      ctx.beginPath();
+      ctx.arc(170, 82, 34, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#15803d';
+      ctx.beginPath();
+      ctx.arc(184, 76, 28, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#064e3b';
+      ctx.font = 'bold 42px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('SAMASTHA', 256, 240);
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = maxAniso;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/** Build a composite 10-part 3D SKSSF Cycle (Phase 4 teaser parked outside south gate) */
+function buildCompositeSkssfCycle(): THREE.Group {
+  const cycle = new THREE.Group();
+  const tireMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85, metalness: 0.1 });
+  const rimMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.25, metalness: 0.85 });
+  const frameMat = new THREE.MeshStandardMaterial({ color: 0x059669, roughness: 0.3, metalness: 0.5 });
+  const goldMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.28, metalness: 0.72 });
+  const seatMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.75 });
+
+  const makeWheel = (wx: number) => {
+    const wGrp = new THREE.Group();
+    wGrp.position.set(wx, 0.42, 0);
+    const tire = new THREE.Mesh(new THREE.TorusGeometry(0.4, 0.055, 10, 22), tireMat);
+    wGrp.add(tire);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.025, 8, 20), rimMat);
+    wGrp.add(rim);
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.14, 10), goldMat);
+    hub.rotation.x = Math.PI / 2;
+    wGrp.add(hub);
+    for (let s = 0; s < 4; s++) {
+      const spoke = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.64, 6), rimMat);
+      spoke.rotation.z = (s * Math.PI) / 4;
+      wGrp.add(spoke);
+    }
+    return wGrp;
+  };
+
+  cycle.add(makeWheel(-0.68));
+  cycle.add(makeWheel(0.68));
+
+  // Main diamond tubular frame
+  const bottomTube = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 1.05, 8), frameMat);
+  bottomTube.position.set(0.04, 0.62, 0);
+  bottomTube.rotation.z = Math.PI / 2.6;
+  cycle.add(bottomTube);
+
+  const topTube = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.96, 8), frameMat);
+  topTube.position.set(-0.02, 0.95, 0);
+  topTube.rotation.z = Math.PI / 2.05;
+  cycle.add(topTube);
+
+  const seatTube = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.034, 0.72, 8), frameMat);
+  seatTube.position.set(-0.34, 0.78, 0);
+  seatTube.rotation.z = 0.22;
+  cycle.add(seatTube);
+
+  const fork = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.85, 8), frameMat);
+  fork.position.set(0.56, 0.78, 0);
+  fork.rotation.z = 0.28;
+  cycle.add(fork);
+
+  const handlebar = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.56, 8), rimMat);
+  handlebar.rotation.x = Math.PI / 2;
+  handlebar.position.set(0.45, 1.18, 0);
+  cycle.add(handlebar);
+
+  const saddle = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.08, 0.16), seatMat);
+  saddle.position.set(-0.42, 1.15, 0);
+  cycle.add(saddle);
+
+  const headlamp = new THREE.Mesh(
+    new THREE.SphereGeometry(0.075, 10, 8),
+    new THREE.MeshStandardMaterial({
+      color: 0xfef3c7,
+      emissive: 0xfbbf24,
+      emissiveIntensity: 0.7,
+      roughness: 0.2,
+    })
+  );
+  headlamp.position.set(0.58, 1.04, 0);
+  cycle.add(headlamp);
+
+  const carrier = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.05, 0.22), goldMat);
+  carrier.position.set(-0.72, 0.88, 0);
+  cycle.add(carrier);
+
+  return cycle;
+}
+
 /* ============================================================================
- * 3D WALK SCENE (THREE.JS — STRICTLY ANICONIC, SOFTWARE-WEBGL SAFE)
+ * 3D WALK SCENE (THREE.JS — PHASE 3 EXPANSION, ANICONIC, SOFTWARE-WEBGL SAFE)
  * ========================================================================== */
 
 interface AlbirrGarden3DViewportProps {
   playerRef: React.MutableRefObject<PlayerWalkState>;
   wateredIds: string[];
+  cleanedIds: string[];
   waterLevel: number;
   gateOpen: boolean;
   isNight: boolean;
+  cameraPreset: GardenCameraPreset;
   nearestPlotId: string | null;
+  nearestLitterId: string | null;
+  onTapGround: (x: number, z: number) => void;
   onWebGLFallback: () => void;
 }
 
 const AlbirrGarden3DViewport: React.FC<AlbirrGarden3DViewportProps> = ({
   playerRef,
   wateredIds,
+  cleanedIds,
   waterLevel,
   gateOpen,
   isNight,
+  cameraPreset,
   nearestPlotId,
+  nearestLitterId,
+  onTapGround,
   onWebGLFallback,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const stateRef = useRef({
     wateredIds,
+    cleanedIds,
     waterLevel,
     gateOpen,
     isNight,
+    cameraPreset,
     nearestPlotId,
+    nearestLitterId,
   });
-  stateRef.current = { wateredIds, waterLevel, gateOpen, isNight, nearestPlotId };
+  stateRef.current = {
+    wateredIds,
+    cleanedIds,
+    waterLevel,
+    gateOpen,
+    isNight,
+    cameraPreset,
+    nearestPlotId,
+    nearestLitterId,
+  };
 
   const fallbackRef = useRef(onWebGLFallback);
   fallbackRef.current = onWebGLFallback;
+  const tapGroundRef = useRef(onTapGround);
+  tapGroundRef.current = onTapGround;
 
   useEffect(() => {
     const container = mountRef.current;
@@ -180,6 +359,7 @@ const AlbirrGarden3DViewport: React.FC<AlbirrGarden3DViewportProps> = ({
       const unmasked = debugInfo
         ? String(probeGl.getParameter(debugInfo.UNMASKED_RENDERER_WEBGL) || '')
         : '';
+      probeGl.getExtension('WEBGL_lose_context')?.loseContext();
       isSoftwareGl = /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(unmasked);
 
       renderer = new THREE.WebGLRenderer({
@@ -200,8 +380,10 @@ const AlbirrGarden3DViewport: React.FC<AlbirrGarden3DViewportProps> = ({
     activeRenderer.shadowMap.enabled = !isSoftwareGl;
     activeRenderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
+    const maxAniso = Math.min(8, activeRenderer.capabilities.getMaxAnisotropy());
+
     const canvasEl = activeRenderer.domElement;
-    canvasEl.className = 'block w-full h-full';
+    canvasEl.className = 'block w-full h-full cursor-pointer';
     container.appendChild(canvasEl);
 
     const initW = Math.max(2, container.clientWidth);
@@ -212,7 +394,7 @@ const AlbirrGarden3DViewport: React.FC<AlbirrGarden3DViewportProps> = ({
     const daySkyColor = new THREE.Color(0xbce8f5);
     const nightSkyColor = new THREE.Color(0x0b1630);
     scene.background = daySkyColor.clone();
-    const fog = new THREE.FogExp2(0xbce8f5, 0.016);
+    const fog = new THREE.FogExp2(0xbce8f5, 0.015);
     scene.fog = fog;
 
     const pmrem = new THREE.PMREMGenerator(activeRenderer);
@@ -221,6 +403,7 @@ const AlbirrGarden3DViewport: React.FC<AlbirrGarden3DViewportProps> = ({
     pmrem.dispose();
 
     const camera = new THREE.PerspectiveCamera(50, initW / initH, 0.25, 160);
+    camera.position.set(0, 10.2, 16.0);
 
     const hemiLight = new THREE.HemisphereLight(0xd8f3ff, 0x1b4332, 0.95);
     scene.add(hemiLight);
@@ -232,22 +415,29 @@ const AlbirrGarden3DViewport: React.FC<AlbirrGarden3DViewportProps> = ({
       sunLight.shadow.mapSize.set(1024, 1024);
       sunLight.shadow.camera.near = 2;
       sunLight.shadow.camera.far = 70;
-      sunLight.shadow.camera.left = -20;
-      sunLight.shadow.camera.right = 20;
-      sunLight.shadow.camera.top = 20;
-      sunLight.shadow.camera.bottom = -20;
+      sunLight.shadow.camera.left = -22;
+      sunLight.shadow.camera.right = 22;
+      sunLight.shadow.camera.top = 22;
+      sunLight.shadow.camera.bottom = -22;
       sunLight.shadow.bias = -0.0005;
+      sunLight.shadow.normalBias = 0.02;
     }
     scene.add(sunLight);
 
     const texturesToDispose: THREE.Texture[] = [];
-    const grassTex = createGrassTexture();
-    const signTex = createSignboardTexture('അൽബിർ മദ്രസ പൂന്തോട്ടം', 'ALBIRR ISLAMIC PRE-SCHOOL · MAHALLU');
-    texturesToDispose.push(grassTex, signTex);
+    const grassTex = createGrassTexture(maxAniso);
+    const signTex = createSignboardTexture(
+      'അൽബിർ മദ്രസ പൂന്തോട്ടം',
+      'ALBIRR ISLAMIC PRE-SCHOOL · MAHALLU',
+      maxAniso
+    );
+    const skssfFlagTex = createFlagTexture('skssf', maxAniso);
+    const samasthaFlagTex = createFlagTexture('samastha', maxAniso);
+    texturesToDispose.push(grassTex, signTex, skssfFlagTex, samasthaFlagTex);
 
     // 1. Ground & Courtyard Paving
     const lawn = new THREE.Mesh(
-      new THREE.PlaneGeometry(76, 76),
+      new THREE.PlaneGeometry(88, 88),
       new THREE.MeshStandardMaterial({ map: grassTex, roughness: 0.92 })
     );
     lawn.rotation.x = -Math.PI / 2;
@@ -267,11 +457,34 @@ const AlbirrGarden3DViewport: React.FC<AlbirrGarden3DViewportProps> = ({
 
     // Road outside south gate
     const roadMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(46, 0.06, 5.5),
+      new THREE.BoxGeometry(52, 0.06, 5.5),
       new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.9 })
     );
     roadMesh.position.set(0, 0.03, 12.2);
     scene.add(roadMesh);
+
+    // Road center lane stripes
+    const stripeMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.7 });
+    for (let sx = -18; sx <= 18; sx += 4.5) {
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.02, 0.22), stripeMat);
+      stripe.position.set(sx, 0.075, 12.2);
+      scene.add(stripe);
+    }
+
+    // Tap-to-walk destination indicator ring
+    const walkTargetRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.32, 0.48, 24),
+      new THREE.MeshBasicMaterial({
+        color: 0xfbbf24,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.9,
+      })
+    );
+    walkTargetRing.rotation.x = -Math.PI / 2;
+    walkTargetRing.position.y = 0.11;
+    walkTargetRing.visible = false;
+    scene.add(walkTargetRing);
 
     // 2. Albirr Madrasa Building (North Side — Composite Multi-Part Group)
     const madrasaGroup = new THREE.Group();
@@ -308,10 +521,13 @@ const AlbirrGarden3DViewport: React.FC<AlbirrGarden3DViewportProps> = ({
     dome.position.y = 6.2;
     madrasaGroup.add(dome);
 
-    const finial = new THREE.Mesh(
-      new THREE.ConeGeometry(0.18, 0.9, 10),
-      new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.25, metalness: 0.75 })
-    );
+    const goldAccentMat = new THREE.MeshStandardMaterial({
+      color: 0xfbbf24,
+      roughness: 0.28,
+      metalness: 0.75,
+    });
+
+    const finial = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.9, 10), goldAccentMat);
     finial.position.y = 8.65;
     madrasaGroup.add(finial);
 
@@ -343,6 +559,52 @@ const AlbirrGarden3DViewport: React.FC<AlbirrGarden3DViewportProps> = ({
     madrasaGroup.add(signBoard);
     scene.add(madrasaGroup);
 
+    // 2B. Phase 3: Two Waving 3D Flagpoles Flanking Albirr Madrasa Entrance (SKSSF & Samastha)
+    const poleMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.25, metalness: 0.82 });
+    const flagMeshes: Array<{ geom: THREE.PlaneGeometry; baseX: Float32Array; phase: number }> = [];
+
+    const buildFlagpole = (fx: number, fz: number, tex: THREE.CanvasTexture, phase: number) => {
+      const grp = new THREE.Group();
+      grp.position.set(fx, 0, fz);
+      const base = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.32, 0.42, 0.36, 10),
+        new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.82 })
+      );
+      base.position.y = 0.18;
+      grp.add(base);
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.075, 5.4, 10), poleMat);
+      pole.position.y = 2.85;
+      pole.castShadow = true;
+      grp.add(pole);
+      const topOrb = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8), goldAccentMat);
+      topOrb.position.y = 5.62;
+      grp.add(topOrb);
+
+      const flagGeom = new THREE.PlaneGeometry(2.15, 1.28, 10, 4);
+      const posAttr = flagGeom.attributes.position as THREE.BufferAttribute;
+      const baseX = new Float32Array(posAttr.count);
+      for (let i = 0; i < posAttr.count; i++) {
+        // Shift plane so x=0 is attached to flagpole
+        const origX = posAttr.getX(i) + 1.075;
+        posAttr.setX(i, origX);
+        baseX[i] = origX;
+      }
+      flagGeom.computeVertexNormals();
+      const flagMat = new THREE.MeshStandardMaterial({
+        map: tex,
+        side: THREE.DoubleSide,
+        roughness: 0.55,
+      });
+      const flagMesh = new THREE.Mesh(flagGeom, flagMat);
+      flagMesh.position.set(0.05, 4.82, 0);
+      grp.add(flagMesh);
+      scene.add(grp);
+      flagMeshes.push({ geom: flagGeom, baseX, phase });
+    };
+
+    buildFlagpole(-5.1, -8.35, skssfFlagTex, 0);
+    buildFlagpole(5.1, -8.35, samasthaFlagTex, 1.4);
+
     // 3. Compound Wall & Animated Permission Gate (South Entrance at z = 8.4)
     const wallMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.78 });
     const copingMat = new THREE.MeshStandardMaterial({ color: 0x059669, roughness: 0.5 });
@@ -358,10 +620,8 @@ const AlbirrGarden3DViewport: React.FC<AlbirrGarden3DViewportProps> = ({
       scene.add(top);
     };
 
-    // Left & Right perimeter walls
     addWallSegment(0.55, 19.5, -12.4, -1.2);
     addWallSegment(0.55, 19.5, 12.4, -1.2);
-    // South wall split around gate gap x in [-2.6, +2.6]
     addWallSegment(9.8, 0.55, -7.5, 8.4);
     addWallSegment(9.8, 0.55, 7.5, 8.4);
 
@@ -386,16 +646,46 @@ const AlbirrGarden3DViewport: React.FC<AlbirrGarden3DViewportProps> = ({
       gateLights.push(pt);
     }
 
+    // 3B. Phase 3: 4 Corner Solar Garden Lamps
+    const solarPoleMat = new THREE.MeshStandardMaterial({ color: 0x064e3b, roughness: 0.4, metalness: 0.55 });
+    const solarBulbMat = new THREE.MeshStandardMaterial({
+      color: 0xfef9c3,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 0.35,
+      roughness: 0.2,
+    });
+    const solarCorners: Array<[number, number]> = [
+      [-10.9, -7.4],
+      [10.9, -7.4],
+      [-10.9, 6.4],
+      [10.9, 6.4],
+    ];
+    for (const [lx, lz] of solarCorners) {
+      const lamp = new THREE.Group();
+      lamp.position.set(lx, 0, lz);
+      const pedestal = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.22, 0.28, 0.32, 8),
+        new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.82 })
+      );
+      pedestal.position.y = 0.16;
+      lamp.add(pedestal);
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 2.25, 8), solarPoleMat);
+      shaft.position.y = 1.42;
+      lamp.add(shaft);
+      const bulb = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.14, 0.34, 8), solarBulbMat);
+      bulb.position.y = 2.66;
+      lamp.add(bulb);
+      const cap = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.18, 8), solarPoleMat);
+      cap.position.y = 2.92;
+      lamp.add(cap);
+      scene.add(lamp);
+    }
+
     // Hinged iron gate leaves
     const gateMat = new THREE.MeshStandardMaterial({
       color: 0x064e3b,
       roughness: 0.38,
       metalness: 0.55,
-    });
-    const goldAccentMat = new THREE.MeshStandardMaterial({
-      color: 0xfbbf24,
-      roughness: 0.3,
-      metalness: 0.7,
     });
     const buildGateLeaf = (sign: 1 | -1) => {
       const pivot = new THREE.Group();
@@ -413,7 +703,41 @@ const AlbirrGarden3DViewport: React.FC<AlbirrGarden3DViewportProps> = ({
     const gateLeft = buildGateLeaf(1);
     const gateRight = buildGateLeaf(-1);
 
-    // 4. Courtyard Stone Water Tap / Cistern Refill Station (Center-North)
+    // 3C. Phase 3: Parked 3D Composite SKSSF Cycle outside South Gate (Phase 4 Preview!)
+    const parkedCycle = buildCompositeSkssfCycle();
+    parkedCycle.position.set(PARKED_CYCLE_POS.x, 0, PARKED_CYCLE_POS.z);
+    parkedCycle.rotation.y = -0.35;
+    scene.add(parkedCycle);
+
+    // 3D. Phase 3: Composite 3D Green Recycling Bin (മാലിന്യക്കൂട) near Courtyard Entrance
+    const binGroup = new THREE.Group();
+    binGroup.position.set(RECYCLE_BIN_POS.x, 0, RECYCLE_BIN_POS.z);
+    const binPad = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.55, 0.62, 0.14, 12),
+      new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.85 })
+    );
+    binPad.position.y = 0.07;
+    binGroup.add(binPad);
+    const binBody = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.44, 0.36, 0.95, 12),
+      new THREE.MeshStandardMaterial({ color: 0x059669, roughness: 0.45, metalness: 0.2 })
+    );
+    binBody.position.y = 0.6;
+    binBody.castShadow = true;
+    binGroup.add(binBody);
+    const binRim = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.05, 8, 16), goldAccentMat);
+    binRim.rotation.x = Math.PI / 2;
+    binRim.position.y = 1.08;
+    binGroup.add(binRim);
+    const binBadge = new THREE.Mesh(
+      new THREE.BoxGeometry(0.28, 0.28, 0.08),
+      new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.4 })
+    );
+    binBadge.position.set(0, 0.64, 0.42);
+    binGroup.add(binBadge);
+    scene.add(binGroup);
+
+    // 4. Courtyard Stone Water Tap / Cistern Refill Station + Phase 3 Fountain Jet
     const tapGroup = new THREE.Group();
     tapGroup.position.set(WATER_TAP_POS.x, 0, WATER_TAP_POS.z);
     const wellBase = new THREE.Mesh(
@@ -448,6 +772,20 @@ const AlbirrGarden3DViewport: React.FC<AlbirrGarden3DViewportProps> = ({
     tapSpout.position.set(0, 1.82, -0.52);
     tapGroup.add(tapSpout);
 
+    // Animated Courtyard Fountain Droplets (Pre-allocated, zero GC!)
+    const fountainDropMat = new THREE.MeshStandardMaterial({
+      color: 0x7dd3fc,
+      emissive: 0x0ea5e9,
+      emissiveIntensity: 0.55,
+      roughness: 0.12,
+    });
+    const fountainDrops: THREE.Mesh[] = [];
+    for (let i = 0; i < 8; i++) {
+      const fd = new THREE.Mesh(new THREE.SphereGeometry(0.065, 8, 6), fountainDropMat);
+      tapGroup.add(fd);
+      fountainDrops.push(fd);
+    }
+
     const refillBeacon = new THREE.Mesh(
       new THREE.OctahedronGeometry(0.32, 0),
       new THREE.MeshStandardMaterial({
@@ -463,6 +801,8 @@ const AlbirrGarden3DViewport: React.FC<AlbirrGarden3DViewportProps> = ({
     // 5. Eight Interactive Garden Plots (Dry -> Lush Blooming Trees/Flowers!)
     interface PlotMeshRefs {
       id: string;
+      x: number;
+      z: number;
       soilMat: THREE.MeshStandardMaterial;
       foliageGroup: THREE.Group;
       bloomGroup: THREE.Group;
@@ -509,7 +849,7 @@ const AlbirrGarden3DViewport: React.FC<AlbirrGarden3DViewportProps> = ({
       const flowerMat = new THREE.MeshStandardMaterial({
         color: p.flowerHex,
         emissive: p.flowerHex,
-        emissiveIntensity: 0.16,
+        emissiveIntensity: 0.18,
         roughness: 0.45,
       });
       for (let k = 0; k < 5; k++) {
@@ -535,12 +875,90 @@ const AlbirrGarden3DViewport: React.FC<AlbirrGarden3DViewportProps> = ({
       scene.add(grp);
       plotRefs.push({
         id: p.id,
+        x: p.x,
+        z: p.z,
         soilMat,
         foliageGroup,
         bloomGroup,
         ringMesh,
         growth: 0,
       });
+    }
+
+    // 5B. Phase 3: Five Interactive Dry-Leaf / Litter Clusters
+    interface LitterMeshRef {
+      id: string;
+      group: THREE.Group;
+      ring: THREE.Mesh;
+      scaleAnim: number;
+    }
+    const litterRefs: LitterMeshRef[] = [];
+    const dryLeafMatA = new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.9 });
+    const dryLeafMatB = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.88 });
+    const paperMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.8 });
+
+    for (let li = 0; li < GARDEN_LITTER.length; li++) {
+      const spec = GARDEN_LITTER[li];
+      const grp = new THREE.Group();
+      grp.position.set(spec.x, 0.08, spec.z);
+
+      for (let k = 0; k < 3; k++) {
+        const piece = new THREE.Mesh(
+          new THREE.ConeGeometry(0.22, 0.12, 5),
+          k === 0 ? dryLeafMatA : k === 1 ? dryLeafMatB : paperMat
+        );
+        piece.scale.set(1.2, 0.45, 0.8);
+        piece.position.set(Math.cos(k * 2.1) * 0.24, 0.06, Math.sin(k * 2.1) * 0.24);
+        piece.rotation.y = k * 1.1 + li;
+        grp.add(piece);
+      }
+
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(0.54, 0.68, 20),
+        new THREE.MeshBasicMaterial({
+          color: 0xf59e0b,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.85,
+        })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.03;
+      grp.add(ring);
+
+      scene.add(grp);
+      litterRefs.push({ id: spec.id, group: grp, ring, scaleAnim: 1 });
+    }
+
+    // 5C. Phase 3: Aniconic Geometric Twin-Wing Golden Butterflies (flutter above watered flowers!)
+    interface ButterflyRef {
+      group: THREE.Group;
+      leftWing: THREE.Mesh;
+      rightWing: THREE.Mesh;
+      plotIdx: number;
+      phase: number;
+    }
+    const butterflies: ButterflyRef[] = [];
+    const wingGeom = new THREE.PlaneGeometry(0.24, 0.18);
+    const wingColors = [0xfbbf24, 0x38bdf8, 0xfb7185, 0x34d399];
+    for (let b = 0; b < 4; b++) {
+      const bGrp = new THREE.Group();
+      const wMat = new THREE.MeshStandardMaterial({
+        color: wingColors[b % wingColors.length],
+        emissive: wingColors[b % wingColors.length],
+        emissiveIntensity: 0.35,
+        side: THREE.DoubleSide,
+        roughness: 0.3,
+      });
+      const leftWing = new THREE.Mesh(wingGeom, wMat);
+      leftWing.position.x = -0.12;
+      const rightWing = new THREE.Mesh(wingGeom, wMat);
+      rightWing.position.x = 0.12;
+      bGrp.add(leftWing);
+      bGrp.add(rightWing);
+      bGrp.visible = false;
+      scene.add(bGrp);
+      butterflies.push({ group: bGrp, leftWing, rightWing, plotIdx: b * 2, phase: b * 1.55 });
     }
 
     // 6. Aniconic Player Avatar: Floating Emerald Compass Pedestal + Brass Watering Can + Droplets
@@ -585,7 +1003,6 @@ const AlbirrGarden3DViewport: React.FC<AlbirrGarden3DViewportProps> = ({
     canPivot.add(handle);
     playerGroup.add(canPivot);
 
-    // Animated water droplets
     const dropletsGroup = new THREE.Group();
     const dropMat = new THREE.MeshStandardMaterial({
       color: 0x38bdf8,
@@ -611,6 +1028,8 @@ const AlbirrGarden3DViewport: React.FC<AlbirrGarden3DViewportProps> = ({
       [15.5, -10],
       [-15.5, 4],
       [15.5, 4],
+      [-15.2, 11.5],
+      [15.2, 11.5],
     ] as const) {
       const palm = new THREE.Group();
       palm.position.set(tx, 0, tz);
@@ -623,6 +1042,23 @@ const AlbirrGarden3DViewport: React.FC<AlbirrGarden3DViewportProps> = ({
       palm.add(crown);
       scene.add(palm);
     }
+
+    // 8. Click / Tap-to-Walk Raycaster on Courtyard Ground
+    const raycaster = new THREE.Raycaster();
+    const pointerNdc = new THREE.Vector2();
+    const handleCanvasPointerUp = (ev: PointerEvent) => {
+      const rect = canvasEl.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      pointerNdc.x = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
+      pointerNdc.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointerNdc, camera);
+      const hits = raycaster.intersectObject(lawn, false);
+      if (hits.length > 0) {
+        const pt = hits[0].point;
+        tapGroundRef.current(pt.x, pt.z);
+      }
+    };
+    canvasEl.addEventListener('pointerup', handleCanvasPointerUp);
 
     const resizeObserver = new ResizeObserver((entries) => {
       const entry = entries[0];
@@ -660,12 +1096,12 @@ const AlbirrGarden3DViewport: React.FC<AlbirrGarden3DViewportProps> = ({
               return;
             }
             gl.deleteSync(fence);
-            timerId = window.setTimeout(next, 60);
+            timerId = window.setTimeout(next, 65);
           };
           timerId = window.setTimeout(wait, 16);
           return;
         }
-        timerId = window.setTimeout(next, 60);
+        timerId = window.setTimeout(next, 65);
       } else {
         rafId = window.requestAnimationFrame(next);
       }
@@ -677,6 +1113,7 @@ const AlbirrGarden3DViewport: React.FC<AlbirrGarden3DViewportProps> = ({
     let nightBlend = stateRef.current.isNight ? 1 : 0;
     const camTargetPos = new THREE.Vector3();
     const camLookAt = new THREE.Vector3();
+    const smoothLookAt = new THREE.Vector3(0, 0.8, 0);
     const curSky = new THREE.Color();
 
     const tick = () => {
@@ -688,10 +1125,13 @@ const AlbirrGarden3DViewport: React.FC<AlbirrGarden3DViewportProps> = ({
 
       const {
         wateredIds: curWatered,
+        cleanedIds: curCleaned,
         waterLevel: curWater,
         gateOpen: curGateOpen,
         isNight: curNight,
-        nearestPlotId: curNearest,
+        cameraPreset: curCamPreset,
+        nearestPlotId: curNearestPlot,
+        nearestLitterId: curNearestLitter,
       } = stateRef.current;
       const p = playerRef.current;
 
@@ -705,8 +1145,39 @@ const AlbirrGarden3DViewport: React.FC<AlbirrGarden3DViewportProps> = ({
       hemiLight.intensity = THREE.MathUtils.lerp(0.95, 0.36, nightBlend);
       windowMat.emissiveIntensity = THREE.MathUtils.lerp(0.15, 1.25, nightBlend);
       lanternMat.emissiveIntensity = THREE.MathUtils.lerp(0.3, 1.9, nightBlend);
+      const gardenCleanBonus = curCleaned.length >= GARDEN_LITTER.length ? 0.5 : 0;
+      solarBulbMat.emissiveIntensity = THREE.MathUtils.lerp(0.25 + gardenCleanBonus, 2.0, nightBlend);
       for (const glt of gateLights) {
         glt.intensity = THREE.MathUtils.lerp(0.1, 4.5, nightBlend);
+      }
+
+      // Waving 3D Flagpoles (SKSSF & Samastha)
+      for (const fm of flagMeshes) {
+        const pos = fm.geom.attributes.position as THREE.BufferAttribute;
+        for (let i = 0; i < pos.count; i++) {
+          const xDist = fm.baseX[i];
+          const wave = Math.sin(xDist * 2.4 - elapsed * 4.2 + fm.phase) * 0.14 * (xDist / 2.15);
+          pos.setZ(i, wave);
+        }
+        pos.needsUpdate = true;
+      }
+
+      // Courtyard Well Fountain Jet animation
+      for (let i = 0; i < fountainDrops.length; i++) {
+        const ph = (elapsed * 1.9 + i / fountainDrops.length) % 1;
+        const arcY = 1.82 + ph * 0.35 - ph * ph * 1.15;
+        const arcZ = -0.25 + ph * 0.55;
+        const spreadX = Math.sin(i * 1.7 + elapsed * 2.0) * 0.08 * ph;
+        fountainDrops[i].position.set(spreadX, Math.max(0.95, arcY), arcZ);
+      }
+
+      // Tap-to-walk target marker
+      if (p.targetX !== null && p.targetZ !== null) {
+        walkTargetRing.visible = true;
+        walkTargetRing.position.set(p.targetX, 0.11, p.targetZ);
+        walkTargetRing.scale.setScalar(0.9 + Math.sin(elapsed * 6.0) * 0.12);
+      } else {
+        walkTargetRing.visible = false;
       }
 
       // Update player avatar pose & watering animation
@@ -719,7 +1190,7 @@ const AlbirrGarden3DViewport: React.FC<AlbirrGarden3DViewportProps> = ({
       dropletsGroup.visible = isPouring;
       if (isPouring) {
         for (let i = 0; i < drops.length; i++) {
-          const phase = ((elapsed * 3.8 + i / drops.length) % 1);
+          const phase = (elapsed * 3.8 + i / drops.length) % 1;
           drops[i].position.set(
             Math.sin(i * 2.1) * 0.14,
             1.15 - phase * 0.95,
@@ -741,9 +1212,39 @@ const AlbirrGarden3DViewport: React.FC<AlbirrGarden3DViewportProps> = ({
         const foliageScale = 0.52 + pr.growth * 0.62;
         pr.foliageGroup.scale.setScalar(foliageScale);
         pr.bloomGroup.scale.setScalar(Math.max(0.01, pr.growth));
-        pr.ringMesh.visible = !isDone && curNearest === pr.id;
+        pr.ringMesh.visible = !isDone && curNearestPlot === pr.id;
         if (pr.ringMesh.visible) {
           pr.ringMesh.scale.setScalar(0.95 + Math.sin(elapsed * 5.2) * 0.08);
+        }
+      }
+
+      // Update 5 dry-leaf / litter clusters
+      for (const lr of litterRefs) {
+        const isCleaned = curCleaned.includes(lr.id);
+        lr.scaleAnim = THREE.MathUtils.damp(lr.scaleAnim, isCleaned ? 0 : 1, 6.5, dt);
+        lr.group.visible = lr.scaleAnim > 0.03;
+        lr.group.scale.setScalar(Math.max(0.01, lr.scaleAnim));
+        const highlight = !isCleaned && curNearestLitter === lr.id;
+        lr.ring.scale.setScalar(highlight ? 1.15 + Math.sin(elapsed * 6.0) * 0.12 : 0.95);
+      }
+
+      // Update Golden Butterflies fluttering above bloomed flowers
+      for (const bf of butterflies) {
+        const targetPlot = plotRefs[bf.plotIdx];
+        const showBf = targetPlot && targetPlot.growth > 0.5;
+        bf.group.visible = showBf;
+        if (showBf) {
+          const ang = elapsed * 1.35 + bf.phase;
+          const r = 1.15 + Math.sin(elapsed * 0.9 + bf.phase) * 0.3;
+          bf.group.position.set(
+            targetPlot.x + Math.cos(ang) * r,
+            2.1 + Math.sin(elapsed * 3.1 + bf.phase) * 0.25,
+            targetPlot.z + Math.sin(ang) * r
+          );
+          bf.group.rotation.y = -ang + Math.PI / 2;
+          const flap = Math.sin(elapsed * 16 + bf.phase) * 0.72;
+          bf.leftWing.rotation.y = flap;
+          bf.rightWing.rotation.y = -flap;
         }
       }
 
@@ -752,11 +1253,24 @@ const AlbirrGarden3DViewport: React.FC<AlbirrGarden3DViewportProps> = ({
       gateLeft.rotation.y = smoothGateRad;
       gateRight.rotation.y = -smoothGateRad;
 
-      // Smooth third-person follow camera looking slightly north toward Albirr Madrasa
-      camTargetPos.set(p.x * 0.62, 10.2, p.z + 10.6);
-      camera.position.lerp(camTargetPos, 1 - Math.exp(-5.2 * dt));
-      camLookAt.set(p.x * 0.85, 0.8, p.z - 2.4);
-      camera.lookAt(camLookAt);
+      // 3 Smooth Damped Camera Presets (follow / aerial / madrasa)
+      if (curCamPreset === 'aerial') {
+        camTargetPos.set(p.x * 0.25, 22.5, 13.5);
+        camLookAt.set(0, 0.4, -1.2);
+      } else if (curCamPreset === 'madrasa') {
+        camTargetPos.set(0.5, 6.6, 2.2);
+        camLookAt.set(0, 3.6, -11.8);
+      } else {
+        camTargetPos.set(p.x * 0.62, 10.2, p.z + 10.6);
+        camLookAt.set(p.x * 0.85, 0.8, p.z - 2.4);
+      }
+      camera.position.x = THREE.MathUtils.damp(camera.position.x, camTargetPos.x, 4.8, dt);
+      camera.position.y = THREE.MathUtils.damp(camera.position.y, camTargetPos.y, 4.8, dt);
+      camera.position.z = THREE.MathUtils.damp(camera.position.z, camTargetPos.z, 4.8, dt);
+      smoothLookAt.x = THREE.MathUtils.damp(smoothLookAt.x, camLookAt.x, 5.2, dt);
+      smoothLookAt.y = THREE.MathUtils.damp(smoothLookAt.y, camLookAt.y, 5.2, dt);
+      smoothLookAt.z = THREE.MathUtils.damp(smoothLookAt.z, camLookAt.z, 5.2, dt);
+      camera.lookAt(smoothLookAt);
 
       activeRenderer.render(scene, camera);
       afterDraw(tick);
@@ -768,6 +1282,7 @@ const AlbirrGarden3DViewport: React.FC<AlbirrGarden3DViewportProps> = ({
       disposed = true;
       window.cancelAnimationFrame(rafId);
       window.clearTimeout(timerId);
+      canvasEl.removeEventListener('pointerup', handleCanvasPointerUp);
       resizeObserver.disconnect();
       texturesToDispose.forEach((t) => t.dispose());
       envTarget.dispose();
@@ -792,7 +1307,7 @@ const AlbirrGarden3DViewport: React.FC<AlbirrGarden3DViewportProps> = ({
 };
 
 /* ============================================================================
- * MAIN COMPONENT: 3D WALK MODE + CLASSIC 2D MODE + CALENDAR + DAY/NIGHT HUD
+ * MAIN COMPONENT: PHASE 3 3D WALK MODE + 2D MODE + CLEANUP + CAMERA PRESETS
  * ========================================================================== */
 
 export const AlbirrGardenWateringGame: React.FC<AlbirrGardenWateringGameProps> = ({
@@ -805,17 +1320,26 @@ export const AlbirrGardenWateringGame: React.FC<AlbirrGardenWateringGameProps> =
   const [graphicsMode, setLocalGraphicsMode] = useState<AppGraphicsMode>(() => getGraphicsMode());
   const [webglFallback, setWebglFallback] = useState(false);
   const [calendar, setCalendar] = useState<GameWorldCalendarState>(() => loadGameWorldCalendar());
+  const [cameraPreset, setCameraPreset] = useState<GardenCameraPreset>('follow');
 
   const [wateredIds, setWateredIds] = useState<string[]>([]);
+  const [cleanedIds, setCleanedIds] = useState<string[]>([]);
   const [waterLevel, setWaterLevel] = useState<number>(MAX_WATER_CAN);
   const [playerUiPos, setPlayerUiPos] = useState<{ x: number; z: number }>({ x: 0, z: 5.5 });
   const [missionDone, setMissionDone] = useState(false);
   const [freeWalkAfterDone, setFreeWalkAfterDone] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(
-    'അൽബിർ പൂന്തോട്ടത്തിലെ 8 ചെടികളും നനയ്ക്കാം! വെള്ളം തീർന്നാൽ നടുവിലെ കിണറിൽ നിന്ന് നിറയ്ക്കൂ.'
+    'അൽബിർ പൂന്തോട്ടം: 8 ചെടികൾ നനയ്ക്കൂ, 5 കരിയിലകൾ വൃത്തിയാക്കൂ! നിലത്ത് തൊട്ടും നടക്കാം.'
   );
 
-  const playerRef = useRef<PlayerWalkState>({ x: 0, z: 5.5, yaw: Math.PI, pouringTimer: 0 });
+  const playerRef = useRef<PlayerWalkState>({
+    x: 0,
+    z: 5.5,
+    yaw: Math.PI,
+    pouringTimer: 0,
+    targetX: null,
+    targetZ: null,
+  });
   const keysRef = useRef<{ up: boolean; down: boolean; left: boolean; right: boolean }>({
     up: false,
     down: false,
@@ -823,6 +1347,7 @@ export const AlbirrGardenWateringGame: React.FC<AlbirrGardenWateringGameProps> =
     right: false,
   });
   const rewardClaimedRef = useRef(false);
+  const cycleHintShownRef = useRef(false);
 
   useEffect(() => subscribeGraphicsMode(setLocalGraphicsMode), []);
   useEffect(() => subscribeGameWorldCalendar(setCalendar), []);
@@ -849,9 +1374,78 @@ export const AlbirrGardenWateringGame: React.FC<AlbirrGardenWateringGameProps> =
     return best?.plot ?? null;
   }, [playerUiPos.x, playerUiPos.z, wateredIds]);
 
+  const nearestLitter = useMemo(() => {
+    let best: { item: GardenLitterSpec; dist: number } | null = null;
+    for (const item of GARDEN_LITTER) {
+      if (cleanedIds.includes(item.id)) continue;
+      const d = Math.hypot(playerUiPos.x - item.x, playerUiPos.z - item.z);
+      if (d < 2.25 && (!best || d < best.dist)) {
+        best = { item, dist: d };
+      }
+    }
+    return best?.item ?? null;
+  }, [cleanedIds, playerUiPos.x, playerUiPos.z]);
+
   const nearTap = useMemo(() => {
     return Math.hypot(playerUiPos.x - WATER_TAP_POS.x, playerUiPos.z - WATER_TAP_POS.z) < 2.9;
   }, [playerUiPos.x, playerUiPos.z]);
+
+  const nearParkedCycle = useMemo(() => {
+    if (!gateOpen) return false;
+    return Math.hypot(playerUiPos.x - PARKED_CYCLE_POS.x, playerUiPos.z - PARKED_CYCLE_POS.z) < 3.4;
+  }, [gateOpen, playerUiPos.x, playerUiPos.z]);
+
+  useEffect(() => {
+    if (nearParkedCycle && !cycleHintShownRef.current) {
+      cycleHintShownRef.current = true;
+      sound.playSuccess();
+      showToast('🚲 SKSSF സൈക്കിൾ കണ്ടോ! അടുത്ത ഘട്ടത്തിൽ (Phase 4) കേരള സിറ്റിയിലൂടെ ഓടിക്കാം!');
+    }
+  }, [nearParkedCycle, showToast]);
+
+  const checkAndCompleteMission = useCallback(
+    (nextWateredCount: number, nextCleanedCount: number) => {
+      if (nextWateredCount >= GARDEN_PLOTS.length && nextCleanedCount >= GARDEN_LITTER.length) {
+        setMissionDone(true);
+        sound.playSuccess();
+        markWorldMissionCompleted('albirr_garden_watering');
+        if (!rewardClaimedRef.current) {
+          rewardClaimedRef.current = true;
+          onAwardXp?.(75, 'albirr_garden_watering_complete');
+          transactCurrency({
+            action: 'albirr_garden_watering_reward',
+            deltaSilver: 45,
+            deltaGold: 1,
+            meta: 'അൽബിർ പൂന്തോട്ടം നനയ്ക്കലും ശുചീകരണവും വിജയം',
+          });
+        }
+        showToast('🎉 മാഷാ അല്ലാഹ്! പൂന്തോട്ടം പൂത്തുലഞ്ഞ് വൃത്തിയായി — മദ്രസ ഗേറ്റ് തുറന്നു!');
+        onComplete?.();
+        return true;
+      }
+      return false;
+    },
+    [onAwardXp, onComplete, showToast, transactCurrency]
+  );
+
+  const handleCleanLitter = useCallback(
+    (item: GardenLitterSpec) => {
+      if (cleanedIds.includes(item.id)) return;
+      sound.playPop();
+      const nextCleaned = [...cleanedIds, item.id];
+      setCleanedIds(nextCleaned);
+      if (!checkAndCompleteMission(wateredIds.length, nextCleaned.length)) {
+        if (nextCleaned.length >= GARDEN_LITTER.length) {
+          showToast('♻️ എല്ലാ കരിയിലകളും മാലിന്യക്കൂടയിലാക്കി! സോളാർ വിളക്കുകൾ തെളിഞ്ഞു!');
+        } else {
+          showToast(
+            `🍃 ${item.labelMl} മാലിന്യക്കൂടയിലാക്കി (${nextCleaned.length}/${GARDEN_LITTER.length})`
+          );
+        }
+      }
+    },
+    [checkAndCompleteMission, cleanedIds, showToast, wateredIds.length]
+  );
 
   const handleWaterPlot = useCallback(
     (plot: GardenPlotSpec) => {
@@ -869,29 +1463,19 @@ export const AlbirrGardenWateringGame: React.FC<AlbirrGardenWateringGameProps> =
       setWateredIds(nextWatered);
       setWaterLevel(nextLevel);
 
-      if (nextWatered.length >= GARDEN_PLOTS.length) {
-        setMissionDone(true);
-        sound.playSuccess();
-        markWorldMissionCompleted('albirr_garden_watering');
-        if (!rewardClaimedRef.current) {
-          rewardClaimedRef.current = true;
-          onAwardXp?.(60, 'albirr_garden_watering_complete');
-          transactCurrency({
-            action: 'albirr_garden_watering_reward',
-            deltaSilver: 35,
-            deltaGold: 1,
-            meta: 'അൽബിർ പൂന്തോട്ടം നനയ്ക്കൽ മിഷൻ വിജയം',
-          });
+      if (!checkAndCompleteMission(nextWatered.length, cleanedIds.length)) {
+        if (nextWatered.length >= GARDEN_PLOTS.length) {
+          showToast(
+            `🌺 8 ചെടികളും പൂത്തുലഞ്ഞു! ബാക്കി ${GARDEN_LITTER.length - cleanedIds.length} കരിയിലകൾ കൂടി വൃത്തിയാക്കൂ.`
+          );
+        } else if (nextLevel === 0) {
+          showToast(`💧 ${plot.nameMl} നനച്ചു (${nextWatered.length}/8)! ഇനി കിണറിൽ നിന്ന് വെള്ളം നിറയ്ക്കൂ.`);
+        } else {
+          showToast(`🌿 ${plot.nameMl} തളിർത്തു! (${nextWatered.length}/${GARDEN_PLOTS.length})`);
         }
-        showToast('🎉 മാഷാ അല്ലാഹ്! 8 ചെടികളും പൂത്തുലഞ്ഞു — മദ്രസ ഗേറ്റ് തുറന്നു!');
-        onComplete?.();
-      } else if (nextLevel === 0) {
-        showToast(`💧 ${plot.nameMl} നനച്ചു (${nextWatered.length}/8)! ഇനി കിണറിൽ നിന്ന് വെള്ളം നിറയ്ക്കൂ.`);
-      } else {
-        showToast(`🌿 ${plot.nameMl} തളിർത്തു! (${nextWatered.length}/${GARDEN_PLOTS.length})`);
       }
     },
-    [onAwardXp, onComplete, showToast, transactCurrency, waterLevel, wateredIds]
+    [checkAndCompleteMission, cleanedIds.length, showToast, waterLevel, wateredIds]
   );
 
   const handleRefillCan = useCallback(() => {
@@ -905,6 +1489,10 @@ export const AlbirrGardenWateringGame: React.FC<AlbirrGardenWateringGameProps> =
   }, [showToast, waterLevel]);
 
   const handlePrimaryAction = useCallback(() => {
+    if (nearestLitter) {
+      handleCleanLitter(nearestLitter);
+      return;
+    }
     if (nearTap && waterLevel < MAX_WATER_CAN) {
       handleRefillCan();
       return;
@@ -921,15 +1509,32 @@ export const AlbirrGardenWateringGame: React.FC<AlbirrGardenWateringGameProps> =
     showToast(
       waterLevel === 0
         ? '🪣 നടുവിലെ കിണറിന്റെ അടുത്തേക്ക് നടന്ന് വെള്ളം നിറയ്ക്കൂ.'
-        : '🌱 നീല വളയം കാണുന്ന ചെടിയുടെ അടുത്തേക്ക് നടന്ന് വെള്ളമൊഴിക്കൂ.'
+        : '🌱 ചെടികൾ നനയ്ക്കാനോ കരിയിലകൾ വൃത്തിയാക്കാനോ അടുത്തേക്ക് നടക്കൂ (അല്ലെങ്കിൽ നിലത്ത് തൊടൂ).'
     );
-  }, [handleRefillCan, handleWaterPlot, nearTap, nearestPlot, showToast, waterLevel]);
+  }, [handleCleanLitter, handleRefillCan, handleWaterPlot, nearTap, nearestLitter, nearestPlot, showToast, waterLevel]);
 
-  // Continuous walk physics + keyboard controls
+  // Tap-to-Walk handler from 3D Raycaster
+  const handleTapGround = useCallback(
+    (gx: number, gz: number) => {
+      const clampedX = Math.max(-COURTYARD_HALF_X, Math.min(COURTYARD_HALF_X, gx));
+      const maxZ =
+        gateOpen && Math.abs(clampedX) < 2.6 ? COURTYARD_MAX_Z_OPEN : COURTYARD_MAX_Z_LOCKED;
+      const clampedZ = Math.max(COURTYARD_MIN_Z, Math.min(maxZ, gz));
+      playerRef.current.targetX = clampedX;
+      playerRef.current.targetZ = clampedZ;
+    },
+    [gateOpen]
+  );
+
+  // Continuous walk physics + keyboard controls + Tap-to-Walk auto-arrive
   const actionRef = useRef(handlePrimaryAction);
   actionRef.current = handlePrimaryAction;
   const gateOpenRef = useRef(gateOpen);
   gateOpenRef.current = gateOpen;
+  const cleanLitterRef = useRef(handleCleanLitter);
+  cleanLitterRef.current = handleCleanLitter;
+  const cleanedIdsRef = useRef(cleanedIds);
+  cleanedIdsRef.current = cleanedIds;
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -961,8 +1566,8 @@ export const AlbirrGardenWateringGame: React.FC<AlbirrGardenWateringGameProps> =
       last = now;
 
       const k = keysRef.current;
-      const vx = (k.right ? 1 : 0) - (k.left ? 1 : 0);
-      const vz = (k.down ? 1 : 0) - (k.up ? 1 : 0);
+      let vx = (k.right ? 1 : 0) - (k.left ? 1 : 0);
+      let vz = (k.down ? 1 : 0) - (k.up ? 1 : 0);
       const p = playerRef.current;
 
       if (p.pouringTimer > 0) {
@@ -970,15 +1575,42 @@ export const AlbirrGardenWateringGame: React.FC<AlbirrGardenWateringGameProps> =
       }
 
       if (vx !== 0 || vz !== 0) {
+        // Manual input cancels any tap-to-walk target
+        p.targetX = null;
+        p.targetZ = null;
+      } else if (p.targetX !== null && p.targetZ !== null) {
+        const dx = p.targetX - p.x;
+        const dz = p.targetZ - p.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist < 0.35) {
+          p.targetX = null;
+          p.targetZ = null;
+        } else {
+          vx = dx / dist;
+          vz = dz / dist;
+        }
+      }
+
+      if (vx !== 0 || vz !== 0) {
         const len = Math.hypot(vx, vz);
-        const speed = 6.2;
+        const speed = 6.4;
         const nx = p.x + (vx / len) * speed * dt;
         const nz = p.z + (vz / len) * speed * dt;
         const maxZ =
-          gateOpenRef.current && Math.abs(nx) < 2.0 ? COURTYARD_MAX_Z_OPEN : COURTYARD_MAX_Z_LOCKED;
+          gateOpenRef.current && Math.abs(nx) < 2.2 ? COURTYARD_MAX_Z_OPEN : COURTYARD_MAX_Z_LOCKED;
         p.x = Math.max(-COURTYARD_HALF_X, Math.min(COURTYARD_HALF_X, nx));
         p.z = Math.max(COURTYARD_MIN_Z, Math.min(maxZ, nz));
         p.yaw = Math.atan2(vx, vz);
+
+        // Smooth auto-collect litter on walk-over!
+        for (const item of GARDEN_LITTER) {
+          if (!cleanedIdsRef.current.includes(item.id)) {
+            if (Math.hypot(p.x - item.x, p.z - item.z) < 1.15) {
+              cleanLitterRef.current(item);
+              break;
+            }
+          }
+        }
       }
 
       uiSyncAccum += dt;
@@ -1004,12 +1636,21 @@ export const AlbirrGardenWateringGame: React.FC<AlbirrGardenWateringGameProps> =
   const handleRestart = () => {
     sound.playClick();
     setWateredIds([]);
+    setCleanedIds([]);
     setWaterLevel(MAX_WATER_CAN);
     setMissionDone(false);
     setFreeWalkAfterDone(false);
-    playerRef.current = { x: 0, z: 5.5, yaw: Math.PI, pouringTimer: 0 };
+    cycleHintShownRef.current = false;
+    playerRef.current = {
+      x: 0,
+      z: 5.5,
+      yaw: Math.PI,
+      pouringTimer: 0,
+      targetX: null,
+      targetZ: null,
+    };
     setPlayerUiPos({ x: 0, z: 5.5 });
-    showToast('പുതിയ തുടക്കം! അൽബിർ പൂന്തോട്ടത്തിലെ 8 ചെടികളും നനയ്ക്കാം.');
+    showToast('പുതിയ തുടക്കം! 8 ചെടികൾ നനയ്ക്കൂ, 5 കരിയിലകൾ വൃത്തിയാക്കൂ.');
   };
 
   const bindDpad = (dir: 'up' | 'down' | 'left' | 'right') => ({
@@ -1028,7 +1669,9 @@ export const AlbirrGardenWateringGame: React.FC<AlbirrGardenWateringGameProps> =
     },
   });
 
-  const actionLabel = nearTap && waterLevel < MAX_WATER_CAN
+  const actionLabel = nearestLitter
+    ? `♻️ ${nearestLitter.labelMl} നീക്കൂ`
+    : nearTap && waterLevel < MAX_WATER_CAN
     ? '🪣 വെള്ളം നിറയ്ക്കൂ'
     : nearestPlot
     ? `💧 ${nearestPlot.nameMl} നനയ്ക്കൂ`
@@ -1036,7 +1679,9 @@ export const AlbirrGardenWateringGame: React.FC<AlbirrGardenWateringGameProps> =
     ? '🪣 കിണറിലേക്ക് നടക്കൂ'
     : '💧 വെള്ളമൊഴിക്കൂ';
 
-  const actionReady = Boolean((nearTap && waterLevel < MAX_WATER_CAN) || (nearestPlot && waterLevel > 0));
+  const actionReady = Boolean(
+    nearestLitter || (nearTap && waterLevel < MAX_WATER_CAN) || (nearestPlot && waterLevel > 0)
+  );
 
   return (
     <div
@@ -1047,10 +1692,14 @@ export const AlbirrGardenWateringGame: React.FC<AlbirrGardenWateringGameProps> =
       } bg-slate-950 text-white`}
     >
       {/* TOP COMPACT HUD BAR (Zero backdrop-blur over WebGL, unobstructed viewport!) */}
-      <div className="relative z-20 flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-emerald-950 border-b border-emerald-700/80">
-        <div className="flex items-center gap-2 min-w-0">
-          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-emerald-800 text-amber-200 text-xs font-black">
-            🌿 അൽബിർ പൂന്തോട്ടം · {wateredIds.length}/{GARDEN_PLOTS.length}
+      <div className="relative z-20 flex flex-wrap items-center justify-between gap-1.5 px-3 py-2 bg-emerald-950 border-b border-emerald-700/80">
+        <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+          <span className="inline-flex items-center gap-1 px-2 py-1 rounded-xl bg-emerald-800 text-amber-200 text-[11px] font-black">
+            🌿 {wateredIds.length}/{GARDEN_PLOTS.length}
+          </span>
+          <span className="inline-flex items-center gap-1 px-2 py-1 rounded-xl bg-amber-900/90 text-amber-200 border border-amber-500/40 text-[11px] font-black">
+            <Trash2 className="w-3 h-3 shrink-0" />
+            {cleanedIds.length}/{GARDEN_LITTER.length}
           </span>
           <span
             className={`inline-flex items-center gap-1 px-2 py-1 rounded-xl text-[11px] font-black ${
@@ -1073,9 +1722,33 @@ export const AlbirrGardenWateringGame: React.FC<AlbirrGardenWateringGameProps> =
         </div>
 
         <div className="flex items-center gap-1.5 flex-wrap">
+          {/* 3 Smooth Camera Presets (3D only) */}
+          {use3D && (
+            <div className="inline-flex items-center rounded-xl bg-slate-900 border border-emerald-700/70 p-0.5">
+              <Camera className="w-3 h-3 text-emerald-300 mx-1.5 shrink-0 hidden sm:block" />
+              {CAMERA_PRESETS.map((cp) => (
+                <button
+                  key={cp.id}
+                  type="button"
+                  onClick={() => {
+                    sound.playClick();
+                    setCameraPreset(cp.id);
+                  }}
+                  className={`px-2 py-1 rounded-lg text-[10px] font-black cursor-pointer transition-colors ${
+                    cameraPreset === cp.id
+                      ? 'bg-emerald-600 text-white'
+                      : 'text-emerald-200 hover:bg-slate-800'
+                  }`}
+                >
+                  {cp.labelMl}
+                </button>
+              ))}
+            </div>
+          )}
+
           {/* In-Game Calendar + Friday Jumu'ah Badge */}
           <span
-            className={`inline-flex items-center gap-1 px-2 py-1 rounded-xl text-[10px] font-black ${
+            className={`hidden md:inline-flex items-center gap-1 px-2 py-1 rounded-xl text-[10px] font-black ${
               formattedDate.isFridayJumuah
                 ? 'bg-amber-400 text-slate-950'
                 : 'bg-slate-800 text-emerald-100 border border-emerald-700/70'
@@ -1103,7 +1776,6 @@ export const AlbirrGardenWateringGame: React.FC<AlbirrGardenWateringGameProps> =
             className="min-h-[30px] px-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-200 text-[10px] font-black inline-flex items-center gap-1 cursor-pointer"
           >
             <FastForward className="w-3 h-3" />
-            <span className="hidden md:inline">അടുത്ത ദിവസം</span>
           </button>
 
           {/* Day / Night Toggle */}
@@ -1113,10 +1785,10 @@ export const AlbirrGardenWateringGame: React.FC<AlbirrGardenWateringGameProps> =
               sound.playClick();
               setCalendar(toggleWorldDayNight());
             }}
-            className="min-h-[30px] px-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 text-[11px] font-black inline-flex items-center gap-1 cursor-pointer"
+            className="min-h-[30px] px-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 text-[11px] font-black inline-flex items-center gap-1 cursor-pointer"
           >
             {isNight ? <Moon className="w-3.5 h-3.5" /> : <Sun className="w-3.5 h-3.5" />}
-            <span>{isNight ? 'രാത്രി' : 'പകൽ'}</span>
+            <span className="hidden sm:inline">{isNight ? 'രാത്രി' : 'പകൽ'}</span>
           </button>
 
           {/* 3D / 2D Graphics Toggle */}
@@ -1129,9 +1801,9 @@ export const AlbirrGardenWateringGame: React.FC<AlbirrGardenWateringGameProps> =
               setGraphicsMode(nextMode);
               setLocalGraphicsMode(nextMode);
             }}
-            className="min-h-[30px] px-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-[11px] font-black cursor-pointer"
+            className="min-h-[30px] px-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-[11px] font-black cursor-pointer"
           >
-            {use3D ? '2D മോഡ്' : '3D മോഡ്'}
+            {use3D ? '2D' : '3D'}
           </button>
 
           <button
@@ -1151,7 +1823,7 @@ export const AlbirrGardenWateringGame: React.FC<AlbirrGardenWateringGameProps> =
                 onClose();
               }}
               aria-label="അടയ്ക്കുക"
-              className="min-h-[30px] px-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-black inline-flex items-center gap-1 cursor-pointer"
+              className="min-h-[30px] px-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-black inline-flex items-center gap-1 cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -1165,10 +1837,14 @@ export const AlbirrGardenWateringGame: React.FC<AlbirrGardenWateringGameProps> =
           <AlbirrGarden3DViewport
             playerRef={playerRef}
             wateredIds={wateredIds}
+            cleanedIds={cleanedIds}
             waterLevel={waterLevel}
             gateOpen={gateOpen}
             isNight={isNight}
+            cameraPreset={cameraPreset}
             nearestPlotId={nearestPlot?.id ?? null}
+            nearestLitterId={nearestLitter?.id ?? null}
+            onTapGround={handleTapGround}
             onWebGLFallback={() => setWebglFallback(true)}
           />
         ) : (
@@ -1186,10 +1862,12 @@ export const AlbirrGardenWateringGame: React.FC<AlbirrGardenWateringGameProps> =
               } overflow-hidden shadow-2xl`}
             >
               {/* Albirr Madrasa Header Wall */}
-              <div className="absolute top-0 inset-x-0 h-[18%] bg-emerald-950 border-b-2 border-amber-400 flex items-center justify-center">
+              <div className="absolute top-0 inset-x-0 h-[18%] bg-emerald-950 border-b-2 border-amber-400 flex items-center justify-center gap-3">
+                <span className="text-[10px] font-black text-sky-300">🚩 SKSSF</span>
                 <span className="text-xs sm:text-sm font-black text-amber-200">
                   🕌 അൽബിർ മദ്രസ കെട്ടിടം
                 </span>
+                <span className="text-[10px] font-black text-emerald-300">🚩 സമസ്ത</span>
               </div>
 
               {/* Courtyard Cross Paths */}
@@ -1242,6 +1920,38 @@ export const AlbirrGardenWateringGame: React.FC<AlbirrGardenWateringGameProps> =
                 );
               })}
 
+              {/* 5 Interactive Dry-Leaf / Litter Clusters */}
+              {GARDEN_LITTER.map((item) => {
+                if (cleanedIds.includes(item.id)) return null;
+                const leftPct = 50 + (item.x / 12.2) * 44;
+                const topPct = 52 + (item.z / 9.2) * 34;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      playerRef.current.x = item.x;
+                      playerRef.current.z = item.z;
+                      setPlayerUiPos({ x: item.x, z: item.z });
+                      handleCleanLitter(item);
+                    }}
+                    style={{ left: `${leftPct}%`, top: `${topPct}%` }}
+                    className="absolute -translate-x-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-amber-600/95 border-2 border-amber-200 text-white flex items-center justify-center text-sm shadow-md cursor-pointer hover:scale-110 transition-transform"
+                    title={item.labelMl}
+                  >
+                    🍂
+                  </button>
+                );
+              })}
+
+              {/* Recycling Bin */}
+              <div
+                style={{ left: '66%', top: '86%' }}
+                className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 px-2 py-0.5 rounded-lg bg-emerald-900 border border-amber-300 text-[9px] font-black text-amber-200"
+              >
+                ♻️ കൂട
+              </div>
+
               {/* Player Marker (Aniconic Watering Can) */}
               <div
                 style={{
@@ -1255,7 +1965,7 @@ export const AlbirrGardenWateringGame: React.FC<AlbirrGardenWateringGameProps> =
 
               {/* South Permission Gate */}
               <div className="absolute bottom-0 left-1/2 -translate-x-1/2 px-3 py-1 rounded-t-xl bg-slate-950/90 border-t-2 border-x-2 border-amber-400 text-[10px] font-black text-amber-300">
-                {gateOpen ? '🚪 ഗേറ്റ് തുറന്നു (സ്വാഗതം)' : '🔒 ഗേറ്റ് പൂട്ടിയിരിക്കുന്നു'}
+                {gateOpen ? '🚪 ഗേറ്റ് തുറന്നു (🚲 സൈക്കിൾ പുറത്തുണ്ട്)' : '🔒 ഗേറ്റ് പൂട്ടിയിരിക്കുന്നു'}
               </div>
             </div>
           </div>
@@ -1334,10 +2044,10 @@ export const AlbirrGardenWateringGame: React.FC<AlbirrGardenWateringGameProps> =
               <CheckCircle2 className="w-6 h-6 text-amber-300 shrink-0 mt-0.5" />
               <div className="space-y-0.5">
                 <h3 className="text-sm sm:text-base font-black text-amber-300 flex items-center gap-1.5">
-                  <Sparkles className="w-4 h-4" /> അൽബിർ പൂന്തോട്ടം പൂത്തുലഞ്ഞു!
+                  <Sparkles className="w-4 h-4" /> അൽബിർ പൂന്തോട്ടം പൂത്തുലഞ്ഞ് വൃത്തിയായി!
                 </h3>
                 <p className="text-xs font-bold text-emerald-100">
-                  +60 XP · +35 Silver · +1 Gold നേടി! മദ്രസ ഗേറ്റ് ഇപ്പോൾ തുറന്നിട്ടുണ്ട്.
+                  +75 XP · +45 Silver · +1 Gold നേടി! മദ്രസ ഗേറ്റ് തുറന്നു — പുറത്തുള്ള SKSSF സൈക്കിൾ കണ്ടുനോക്കാം.
                 </p>
               </div>
             </div>
@@ -1350,7 +2060,7 @@ export const AlbirrGardenWateringGame: React.FC<AlbirrGardenWateringGameProps> =
                 }}
                 className="min-h-[38px] px-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black cursor-pointer"
               >
-                🚶 തുറന്ന ഗേറ്റിലൂടെ നടന്ന് കാണാം
+                🚶 തുറന്ന ഗേറ്റിലൂടെ നടക്കാം
               </button>
               <button
                 type="button"

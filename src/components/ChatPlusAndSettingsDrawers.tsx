@@ -3,6 +3,8 @@ import {
   BarChart3,
   BookOpen,
   Check,
+  CheckCheck,
+  ChevronDown,
   Clock,
   Coins,
   FileText,
@@ -10,6 +12,7 @@ import {
   HelpCircle,
   Megaphone,
   MessageSquarePlus,
+  Palette,
   Share2,
   Shield,
   SlidersHorizontal,
@@ -22,6 +25,7 @@ import {
 import {
   CHAT_THEMES,
   DISAPPEARING_OPTIONS,
+  getDisappearingShortLabelMl,
   type ChatPreferences,
   type ChatThemeId,
   type DisappearingDurationId,
@@ -55,11 +59,16 @@ import {
 } from '../utils/studyCirclesStore';
 import type { CommunityPeerProfile, IncomingDiscoveryInvite } from '../utils/communityPeersEngine';
 import { ProfileAvatarBadge, type AvatarEmblemId } from '../utils/profileAvatar';
+import { FlexibleIconBadge } from '../utils/skssfSubWings';
 import { LESSON_QUIZZES } from '../data/lessonQuizzes';
 import { sound } from '../utils/sound';
 import { ChatTickReceipt } from './SafeChatKeyboard';
 import { GoldCoinSvg, SilverCoinSvg } from './CurrencyIcons';
-import { GameStickerGraphic, WallpaperPickerSection } from './MessengerHubPanels';
+import {
+  QuickStickerPickerDrawer,
+  StickerPacksAccordionList,
+  WallpaperPickerSection,
+} from './MessengerHubPanels';
 
 interface ChatSettingsSheetProps {
   prefs: ChatPreferences;
@@ -74,6 +83,14 @@ export const ChatSettingsSheet: React.FC<ChatSettingsSheetProps> = ({
   onClose,
   embedded = false,
 }) => {
+  type SettingsAccordionKey = 'theme' | 'wallpaper' | 'stickers' | 'timer' | 'ticks';
+  const [openSection, setOpenSection] = useState<SettingsAccordionKey | null>(null);
+
+  const toggleSection = (key: SettingsAccordionKey) => {
+    sound.playClick();
+    setOpenSection((prev) => (prev === key ? null : key));
+  };
+
   const setTheme = (theme: ChatThemeId) => {
     sound.playClick();
     onChangePrefs({ ...prefs, theme });
@@ -89,122 +106,246 @@ export const ChatSettingsSheet: React.FC<ChatSettingsSheetProps> = ({
     onChangePrefs({ ...prefs, readReceiptsEnabled: !prefs.readReceiptsEnabled });
   };
 
+  const currentThemeName =
+    CHAT_THEMES.find((t) => t.id === prefs.theme)?.nameMl || 'ഗ്രീൻ';
+  const currentWallpaperSummary =
+    prefs.wallpaperMode === 'solid'
+      ? 'സോളിഡ് നിറം'
+      : prefs.wallpaperMode === 'gradient'
+      ? 'ഗ്രേഡിയന്റ്'
+      : 'ഗെയിം ഡൂഡിൽ';
+
   const innerBody = (
-    <div className="p-4 space-y-4 overflow-y-auto">
-      {/* 1. 3 Chat Themes: ഗ്രീൻ / പിങ്ക് / നീല */}
-      <div className="space-y-2">
-        <p className="text-xs font-black text-slate-900 dark:text-white">
-          ചാറ്റ് തീം തിരഞ്ഞെടുക്കുക
-        </p>
-        <div className="grid grid-cols-3 gap-2">
-          {CHAT_THEMES.map((t) => {
-            const active = prefs.theme === t.id;
-            return (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => setTheme(t.id)}
-                className={`rounded-2xl p-2.5 border-2 text-left transition-all cursor-pointer space-y-2 ${
-                  active
-                    ? 'border-emerald-600 bg-emerald-50/70 dark:bg-emerald-950/40 shadow-sm'
-                    : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:border-slate-300'
-                }`}
-              >
-                <div
-                  className="h-12 rounded-xl p-1.5 flex flex-col justify-between overflow-hidden border border-black/10"
-                  style={{
-                    backgroundColor:
-                      t.id === 'green' ? '#ECE5DD' : t.id === 'pink' ? '#FFF5FA' : '#F1F5FB',
-                  }}
+    <div className="p-3.5 space-y-2.5 overflow-y-auto bg-slate-50 dark:bg-slate-900">
+      {/* ROW 1: CHAT THEME */}
+      <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 overflow-hidden">
+        <button
+          type="button"
+          onClick={() => toggleSection('theme')}
+          className="w-full px-3.5 py-3 flex items-center justify-between gap-2 text-left cursor-pointer hover:bg-slate-50"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-800 inline-flex items-center justify-center shrink-0">
+              <Palette className="w-4 h-4" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-xs font-black text-slate-900 dark:text-white">ചാറ്റ് തീം</p>
+              <p className="text-[10px] font-semibold text-slate-500">ബബിൾ & ഹെഡർ നിറം</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 text-[10px] font-black">
+              {currentThemeName}
+            </span>
+            <ChevronDown
+              className={`w-4 h-4 text-slate-400 transition-transform ${
+                openSection === 'theme' ? 'rotate-180' : ''
+              }`}
+            />
+          </div>
+        </button>
+        {openSection === 'theme' && (
+          <div className="px-3.5 pb-3.5 pt-1 border-t border-slate-100 grid grid-cols-3 gap-2">
+            {CHAT_THEMES.map((t) => {
+              const active = prefs.theme === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setTheme(t.id)}
+                  className={`rounded-2xl p-2 border-2 text-left transition-all cursor-pointer space-y-1.5 ${
+                    active
+                      ? 'border-emerald-600 bg-emerald-50/70 shadow-sm'
+                      : 'border-slate-200 bg-white hover:border-slate-300'
+                  }`}
                 >
-                  <div className="h-2.5 w-10 rounded-full" style={{ backgroundColor: t.swatchBg }} />
-                  <div className="flex justify-end">
-                    <div
-                      className="h-3.5 w-11 rounded-lg flex items-center justify-end px-1"
-                      style={{
-                        background:
-                          t.id === 'pink'
-                            ? 'linear-gradient(90deg, #EC4899, #9333EA)'
-                            : t.id === 'green'
-                            ? '#D9FDD3'
-                            : '#2C6BED',
-                      }}
-                    >
-                      <span
-                        className="w-2 h-1 rounded-full"
-                        style={{ backgroundColor: t.id === 'green' ? '#0EA5E9' : '#FFFFFF' }}
+                  <div
+                    className="h-10 rounded-xl p-1.5 flex flex-col justify-between overflow-hidden border border-black/10"
+                    style={{
+                      backgroundColor:
+                        t.id === 'green' ? '#ECE5DD' : t.id === 'pink' ? '#FFF5FA' : '#F1F5FB',
+                    }}
+                  >
+                    <div className="h-2 w-8 rounded-full" style={{ backgroundColor: t.swatchBg }} />
+                    <div className="flex justify-end">
+                      <div
+                        className="h-3 w-10 rounded-md"
+                        style={{
+                          background:
+                            t.id === 'pink'
+                              ? 'linear-gradient(90deg, #EC4899, #9333EA)'
+                              : t.id === 'green'
+                              ? '#D9FDD3'
+                              : '#2C6BED',
+                        }}
                       />
                     </div>
                   </div>
-                </div>
-
-                <div className="flex items-center justify-between gap-1">
-                  <span className="text-xs font-black text-slate-900 dark:text-white">{t.nameMl}</span>
-                  {active && (
-                    <span className="w-4 h-4 rounded-full bg-emerald-600 text-white inline-flex items-center justify-center">
-                      <Check className="w-3 h-3 stroke-[3]" />
-                    </span>
-                  )}
-                </div>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* 2. Chat Wallpaper Studio (Game Doodle Default / Signal Solid / Instagram Gradient + 3 Sticker Packs) */}
-      <WallpaperPickerSection prefs={prefs} onChangePrefs={onChangePrefs} />
-
-      {/* 3. Disappearing Messages Duration (Default 1 Month / 2 Weeks / 24 Hours) */}
-      <div className="space-y-2">
-        <p className="text-xs font-black text-slate-900 dark:text-white flex items-center gap-1.5">
-          <Clock className="w-3.5 h-3.5 text-emerald-700" />
-          <span>ഡിസപ്പിയറിംഗ് മെസ്സേജ് (തനിയെ മായുന്ന സമയം)</span>
-        </p>
-        <div className="grid grid-cols-3 gap-2">
-          {DISAPPEARING_OPTIONS.map((opt) => {
-            const active = prefs.disappearingDuration === opt.id;
-            return (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => setDuration(opt.id)}
-                className={`min-h-[44px] px-2 py-2 rounded-xl border-2 text-center transition-all cursor-pointer ${
-                  active
-                    ? 'border-emerald-600 bg-emerald-600 text-white shadow-xs'
-                    : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100 hover:bg-emerald-50'
-                }`}
-              >
-                <p className="text-xs font-black leading-tight">{opt.shortMl}</p>
-                {opt.id === '30d' && (
-                  <p className={`text-[9px] font-bold mt-0.5 ${active ? 'text-emerald-100' : 'text-slate-500'}`}>
-                    സാധാരണ
-                  </p>
-                )}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* 4. Read Receipts / Delivery Tick Marks Toggle + Live Legend */}
-      <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 p-3 space-y-2.5">
-        <div className="flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-xs font-black text-slate-900 dark:text-white">
-              ടിക്ക് മാർക്ക് (വായിച്ച വിവരം)
-            </p>
-            <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-              സന്ദേശം അയച്ചതും എത്തിയതും വായിച്ചതും കാണിക്കുക
-            </p>
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-[11px] font-black text-slate-900">{t.nameMl}</span>
+                    {active && <Check className="w-3.5 h-3.5 text-emerald-700 stroke-[3]" />}
+                  </div>
+                </button>
+              );
+            })}
           </div>
+        )}
+      </div>
+
+      {/* ROW 2: WALLPAPER */}
+      <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 overflow-hidden">
+        <button
+          type="button"
+          onClick={() => toggleSection('wallpaper')}
+          className="w-full px-3.5 py-3 flex items-center justify-between gap-2 text-left cursor-pointer hover:bg-slate-50"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="w-8 h-8 rounded-xl bg-indigo-100 text-indigo-800 inline-flex items-center justify-center shrink-0">
+              <Sparkles className="w-4 h-4" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-xs font-black text-slate-900 dark:text-white">ചാറ്റ് വാൾപേപ്പർ</p>
+              <p className="text-[10px] font-semibold text-slate-500">ഡൂഡിൽ / സോളിഡ് / ഗ്രേഡിയന്റ്</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-800 text-[10px] font-black">
+              {currentWallpaperSummary}
+            </span>
+            <ChevronDown
+              className={`w-4 h-4 text-slate-400 transition-transform ${
+                openSection === 'wallpaper' ? 'rotate-180' : ''
+              }`}
+            />
+          </div>
+        </button>
+        {openSection === 'wallpaper' && (
+          <div className="px-3.5 pb-3.5 pt-2 border-t border-slate-100">
+            <WallpaperPickerSection prefs={prefs} onChangePrefs={onChangePrefs} />
+          </div>
+        )}
+      </div>
+
+      {/* ROW 3: STICKER PACKS (COLLAPSED SINGLE-COVER ROWS) */}
+      <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 overflow-hidden">
+        <button
+          type="button"
+          onClick={() => toggleSection('stickers')}
+          className="w-full px-3.5 py-3 flex items-center justify-between gap-2 text-left cursor-pointer hover:bg-slate-50"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="w-8 h-8 rounded-xl bg-amber-100 text-amber-800 inline-flex items-center justify-center shrink-0 text-sm">
+              🎨
+            </span>
+            <div className="min-w-0">
+              <p className="text-xs font-black text-slate-900 dark:text-white">സ്റ്റിക്കർ പാക്കുകൾ</p>
+              <p className="text-[10px] font-semibold text-slate-500">
+                പതാകകൾ, ആനിമേറ്റഡ്, SKSSF സബ്‌വിംഗുകൾ
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 text-[10px] font-black">
+              {GAME_STICKER_PACKS.length} പാക്കുകൾ
+            </span>
+            <ChevronDown
+              className={`w-4 h-4 text-slate-400 transition-transform ${
+                openSection === 'stickers' ? 'rotate-180' : ''
+              }`}
+            />
+          </div>
+        </button>
+        {openSection === 'stickers' && (
+          <div className="px-3 pb-3 pt-2 border-t border-slate-100 bg-slate-50">
+            <StickerPacksAccordionList />
+          </div>
+        )}
+      </div>
+
+      {/* ROW 4: DISAPPEARING TIMER */}
+      <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 overflow-hidden">
+        <button
+          type="button"
+          onClick={() => toggleSection('timer')}
+          className="w-full px-3.5 py-3 flex items-center justify-between gap-2 text-left cursor-pointer hover:bg-slate-50"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="w-8 h-8 rounded-xl bg-teal-100 text-teal-800 inline-flex items-center justify-center shrink-0">
+              <Clock className="w-4 h-4" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-xs font-black text-slate-900 dark:text-white">
+                ഡിസപ്പിയറിംഗ് മെസ്സേജ്
+              </p>
+              <p className="text-[10px] font-semibold text-slate-500">തനിയെ മായുന്ന സമയം</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <span className="px-2 py-0.5 rounded-full bg-teal-50 text-teal-800 text-[10px] font-black">
+              {getDisappearingShortLabelMl(prefs.disappearingDuration)}
+            </span>
+            <ChevronDown
+              className={`w-4 h-4 text-slate-400 transition-transform ${
+                openSection === 'timer' ? 'rotate-180' : ''
+              }`}
+            />
+          </div>
+        </button>
+        {openSection === 'timer' && (
+          <div className="px-3.5 pb-3.5 pt-2 border-t border-slate-100 grid grid-cols-3 gap-2">
+            {DISAPPEARING_OPTIONS.map((opt) => {
+              const active = prefs.disappearingDuration === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setDuration(opt.id)}
+                  className={`min-h-[42px] px-2 py-2 rounded-xl border-2 text-center transition-all cursor-pointer ${
+                    active
+                      ? 'border-emerald-600 bg-emerald-600 text-white shadow-xs'
+                      : 'border-slate-200 bg-slate-50 text-slate-800 hover:bg-emerald-50'
+                  }`}
+                >
+                  <p className="text-xs font-black leading-tight">{opt.shortMl}</p>
+                  {opt.id === '30d' && (
+                    <p className={`text-[9px] font-bold mt-0.5 ${active ? 'text-emerald-100' : 'text-slate-500'}`}>
+                      സാധാരണ
+                    </p>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* ROW 5: READ RECEIPTS / TICKS */}
+      <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 overflow-hidden">
+        <div className="px-3.5 py-3 flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => toggleSection('ticks')}
+            className="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer"
+          >
+            <span className="w-8 h-8 rounded-xl bg-sky-100 text-sky-800 inline-flex items-center justify-center shrink-0">
+              <CheckCheck className="w-4 h-4" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-xs font-black text-slate-900 dark:text-white">
+                ടിക്ക് മാർക്ക് (വായിച്ച വിവരം)
+              </p>
+              <p className="text-[10px] font-semibold text-slate-500">
+                {prefs.readReceiptsEnabled ? 'ഓൺ · വായിച്ചത് കാണിക്കും' : 'ഓഫ്'}
+              </p>
+            </div>
+          </button>
           <button
             type="button"
             role="switch"
             aria-checked={prefs.readReceiptsEnabled}
             onClick={toggleReadReceipts}
             className={`w-12 h-7 rounded-full transition-colors p-1 shrink-0 cursor-pointer ${
-              prefs.readReceiptsEnabled ? 'bg-emerald-600' : 'bg-slate-300 dark:bg-slate-600'
+              prefs.readReceiptsEnabled ? 'bg-emerald-600' : 'bg-slate-300'
             }`}
           >
             <span
@@ -214,29 +355,30 @@ export const ChatSettingsSheet: React.FC<ChatSettingsSheetProps> = ({
             />
           </button>
         </div>
-
-        <div className="grid grid-cols-3 gap-1.5 pt-1 border-t border-slate-200 dark:border-slate-700">
-          <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-2 py-1.5 flex items-center justify-center gap-1">
-            <ChatTickReceipt theme={prefs.theme} state="sent" />
-            <span className="text-[10px] font-bold text-slate-700 dark:text-slate-200">അയച്ചു</span>
+        {openSection === 'ticks' && (
+          <div className="px-3.5 pb-3 pt-2 border-t border-slate-100 grid grid-cols-3 gap-1.5">
+            <div className="rounded-xl bg-slate-50 border border-slate-200 px-2 py-1.5 flex items-center justify-center gap-1">
+              <ChatTickReceipt theme={prefs.theme} state="sent" />
+              <span className="text-[10px] font-bold text-slate-700">അയച്ചു</span>
+            </div>
+            <div className="rounded-xl bg-slate-50 border border-slate-200 px-2 py-1.5 flex items-center justify-center gap-1">
+              <ChatTickReceipt theme={prefs.theme} state="delivered" />
+              <span className="text-[10px] font-bold text-slate-700">എത്തി</span>
+            </div>
+            <div
+              className={`rounded-xl border px-2 py-1.5 flex items-center justify-center gap-1 ${
+                prefs.theme === 'pink'
+                  ? 'bg-gradient-to-r from-pink-500 to-purple-600 border-pink-400 text-white'
+                  : 'bg-slate-50 border-slate-200'
+              }`}
+            >
+              <ChatTickReceipt theme={prefs.theme} state="read" />
+              {prefs.theme !== 'pink' && (
+                <span className="text-[10px] font-bold text-slate-700">വായിച്ചു</span>
+              )}
+            </div>
           </div>
-          <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-2 py-1.5 flex items-center justify-center gap-1">
-            <ChatTickReceipt theme={prefs.theme} state="delivered" />
-            <span className="text-[10px] font-bold text-slate-700 dark:text-slate-200">എത്തി</span>
-          </div>
-          <div
-            className={`rounded-xl border px-2 py-1.5 flex items-center justify-center gap-1 ${
-              prefs.theme === 'pink'
-                ? 'bg-gradient-to-r from-pink-500 to-purple-600 border-pink-400 text-white'
-                : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700'
-            }`}
-          >
-            <ChatTickReceipt theme={prefs.theme} state="read" />
-            {prefs.theme !== 'pink' && (
-              <span className="text-[10px] font-bold text-slate-700 dark:text-slate-200">വായിച്ചു</span>
-            )}
-          </div>
-        </div>
+        )}
       </div>
     </div>
   );
@@ -349,7 +491,6 @@ export const ChatPlusActionSheet: React.FC<ChatPlusActionSheetProps> = ({
   onClose,
 }) => {
   const [panel, setPanel] = useState<PlusSubPanel>('grid');
-  const [stickerPackIdx, setStickerPackIdx] = useState(0);
   const [selectedDoubt, setSelectedDoubt] = useState<TrackedLessonDoubtQuestion | null>(null);
 
   const userPosts = useMemo(() => loadUserWallPosts().slice(0, 6), []);
@@ -425,7 +566,7 @@ export const ChatPlusActionSheet: React.FC<ChatPlusActionSheetProps> = ({
               (selectedDoubt ? 'ആരോടാണ് സംശയം ചോദിക്കേണ്ടത്?' : '💡 ചോദ്യം ടാഗ് ചെയ്ത് സംശയം ചോദിക്കുക')}
             {panel === 'invites_pick' && '👥 ഗ്രൂപ്പ് / 🛡️ ക്ലാൻ / 📍 കമ്മ്യൂണിറ്റി ക്ഷണം'}
             {panel === 'channel_page_pick' && '📢 ചാനൽ / 📄 പേജ് ഫോളോ ക്ഷണം'}
-            {panel === 'stickers_pick' && '🎨 ഗെയിം സ്റ്റിക്കറുകൾ (3 പാക്കുകൾ)'}
+            {panel === 'stickers_pick' && '🎨 സ്റ്റിക്കറുകളും സ്വന്തം സ്റ്റിക്കർ ക്രിയേറ്ററും'}
             {panel === 'coins_send_claim' && '💎 പേയ്‌മെന്റ് (വെള്ളി / സ്വർണ്ണം / ഡയമണ്ട്)'}
             {panel === 'coins_ask' && '🪙 കോയിൻ / ഡയമണ്ട് ചോദിക്കുക'}
             {panel === 'poll_lesson_pick' && '📊 പോൾ & 📚 പാഠം ഷെയർ'}
@@ -892,10 +1033,11 @@ export const ChatPlusActionSheet: React.FC<ChatPlusActionSheetProps> = ({
                         },
                       })
                     }
-                    className="w-full rounded-xl bg-cyan-50/70 hover:bg-cyan-100 border border-cyan-200 px-3 py-2 flex items-center justify-between text-left cursor-pointer"
+                    className="w-full rounded-xl bg-cyan-50/70 hover:bg-cyan-100 border border-cyan-200 px-3 py-2 flex items-center justify-between gap-2 text-left cursor-pointer"
                   >
-                    <span className="text-xs font-black text-cyan-950 truncate">
-                      {grp.iconEmoji} {grp.name} ({grp.memberCount})
+                    <span className="text-xs font-black text-cyan-950 truncate inline-flex items-center gap-1.5 min-w-0">
+                      <FlexibleIconBadge icon={grp.iconEmoji} size={18} />
+                      <span className="truncate">{grp.name} ({grp.memberCount})</span>
                     </span>
                     <span className="text-[10px] font-black text-cyan-700 shrink-0">കാർഡ് അയക്കുക</span>
                   </button>
@@ -981,7 +1123,9 @@ export const ChatPlusActionSheet: React.FC<ChatPlusActionSheetProps> = ({
                 className="w-full rounded-xl bg-indigo-50/70 hover:bg-indigo-100 border border-indigo-200 px-3 py-2 flex items-center justify-between gap-2 text-left cursor-pointer"
               >
                 <div className="min-w-0 flex items-center gap-2">
-                  <span className="text-lg shrink-0">{ch.iconEmoji}</span>
+                  <div className="w-7 h-7 rounded-lg bg-white border border-indigo-200 flex items-center justify-center shrink-0 overflow-hidden">
+                    <FlexibleIconBadge icon={ch.iconEmoji} size={22} />
+                  </div>
                   <div className="min-w-0">
                     <p className="text-xs font-black text-indigo-950 truncate">{ch.name}</p>
                     <p className="text-[10px] font-semibold text-slate-500">
@@ -995,52 +1139,23 @@ export const ChatPlusActionSheet: React.FC<ChatPlusActionSheetProps> = ({
           </div>
         )}
 
-        {/* SUB-PANEL: 3 CUSTOM ANICONIC GAME STICKER PACKS */}
+        {/* SUB-PANEL: ORGANIC & ANIMATED STICKER PACKS + CUSTOM STICKER CREATOR */}
         {panel === 'stickers_pick' && (
-          <div className="space-y-2">
-            <div className="flex gap-1.5 overflow-x-auto pb-0.5">
-              {GAME_STICKER_PACKS.map((pk, idx) => (
-                <button
-                  key={pk.id}
-                  type="button"
-                  onClick={() => {
-                    sound.playClick();
-                    setStickerPackIdx(idx);
-                  }}
-                  className={`px-2.5 py-1.5 rounded-xl text-[10px] font-black shrink-0 cursor-pointer ${
-                    stickerPackIdx === idx
-                      ? 'bg-emerald-700 text-white'
-                      : 'bg-slate-100 text-slate-700 hover:bg-emerald-50'
-                  }`}
-                >
-                  {pk.coverEmoji} {pk.nameMl}
-                </button>
-              ))}
-            </div>
-            <div className="grid grid-cols-3 gap-2">
-              {GAME_STICKER_PACKS[stickerPackIdx].stickers.map((stk) => (
-                <button
-                  key={stk.id}
-                  type="button"
-                  onClick={() =>
-                    sendAndClose({
-                      actionKind: 'sticker',
-                      actionBadgeMl: `🎨 ${GAME_STICKER_PACKS[stickerPackIdx].nameMl}`,
-                      sentLabelMl: stk.titleMl,
-                      stickerId: stk.id,
-                      plannedReply: {
-                        arabicScript: 'مَا شَاءَ ٱللّٰهُ',
-                        labelMl: 'മനോഹരമായ സ്റ്റിക്കർ! വലിയ സന്തോഷം.',
-                      },
-                    })
-                  }
-                  className="cursor-pointer active:scale-95 transition-transform"
-                >
-                  <GameStickerGraphic sticker={stk} compact />
-                </button>
-              ))}
-            </div>
-          </div>
+          <QuickStickerPickerDrawer
+            embedded
+            onSelectSticker={(stk) =>
+              sendAndClose({
+                actionKind: 'sticker',
+                actionBadgeMl: '🎨 സ്റ്റിക്കർ',
+                sentLabelMl: stk.titleMl,
+                stickerId: stk.id,
+                plannedReply: {
+                  arabicScript: 'مَا شَاءَ ٱللّٰهُ',
+                  labelMl: 'മനോഹരമായ സ്റ്റിക്കർ! വലിയ സന്തോഷം.',
+                },
+              })
+            }
+          />
         )}
 
         {/* SUB-PANEL: PAYMENT SEND (SILVER / GOLD / DIAMOND) & CLAIM */}

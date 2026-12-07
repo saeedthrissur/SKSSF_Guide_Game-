@@ -388,6 +388,18 @@ export const LessonCheckQuiz: React.FC<LessonCheckQuizProps> = ({
     return () => window.clearInterval(id);
   }, [canTickTimer]);
 
+  // Automatically record every opened/pending lesson question so chat doubts can strictly tag real opened questions
+  useEffect(() => {
+    if (lessonViewStep !== 'study' || !lessonUnlocked || !activeQuestion?.question) return;
+    recordOpenedLessonQuestion({
+      lessonId,
+      lessonTitleMl: `പാഠം ${lessonId} (ചോദ്യം ${qIdx + 1}/5)`,
+      questionTextMl: activeQuestion.question,
+      optionsMl: (activeQuestion.options || []).slice(0, 4),
+      isPending: !currentFeedback,
+    });
+  }, [lessonViewStep, lessonUnlocked, lessonId, qIdx, activeQuestion?.question, activeQuestion?.options, currentFeedback]);
+
   // Show Quiz strictly on Screen 2 ('study': Lesson + Quiz)
   if (!baseQuiz || !activeQuestion || lessonViewStep !== 'study') return null;
 
@@ -496,18 +508,6 @@ export const LessonCheckQuiz: React.FC<LessonCheckQuizProps> = ({
     sound.playUnlock();
     setLifelineNotice('ഈ ചോദ്യവും 4 ഓപ്ഷനുകളും കമ്മ്യൂണിറ്റി വാളിൽ പങ്കുവെച്ചു! ടൈമർ താൽക്കാലികമായി നിർത്തി.');
   };
-
-  // Automatically record every opened/pending lesson question so chat doubts can strictly tag real opened questions
-  useEffect(() => {
-    if (!lessonUnlocked || !activeQuestion?.question) return;
-    recordOpenedLessonQuestion({
-      lessonId,
-      lessonTitleMl: `പാഠം ${lessonId} (ചോദ്യം ${qIdx + 1}/5)`,
-      questionTextMl: activeQuestion.question,
-      optionsMl: (activeQuestion.options || []).slice(0, 4),
-      isPending: !currentFeedback,
-    });
-  }, [lessonUnlocked, lessonId, qIdx, activeQuestion?.question, activeQuestion?.options, currentFeedback]);
 
   const handleSendPendingDoubtToFriend = (friend: { userId: string; displayName: string }) => {
     if (!activeQuestion?.question) return;
