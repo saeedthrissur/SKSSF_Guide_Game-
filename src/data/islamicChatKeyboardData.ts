@@ -15,6 +15,7 @@
 
 export type QuickMessageCategory =
   | 'greetings'
+  | 'group_chat'
   | 'chat'
   | 'boundaries'
   | 'gifts'
@@ -32,6 +33,7 @@ export interface QuickMessageCategoryMeta {
 
 export const QUICK_MESSAGE_CATEGORIES: QuickMessageCategoryMeta[] = [
   { id: 'greetings', labelMl: 'അഭിവാദ്യങ്ങളും മറുപടികളും', shortMl: 'അഭിവാദ്യം' },
+  { id: 'group_chat', labelMl: 'ഗ്രൂപ്പ് ചാറ്റ് സന്ദേശങ്ങൾ', shortMl: 'ഗ്രൂപ്പ് ചാറ്റ്' },
   { id: 'chat', labelMl: 'ചാറ്റും മറുപടികളും', shortMl: 'ചാറ്റ്' },
   { id: 'boundaries', labelMl: 'മാന്യമായ അതിർവരമ്പുകൾ', shortMl: 'അതിർവരമ്പ്' },
   { id: 'gifts', labelMl: 'സമ്മാനങ്ങളും നാണയങ്ങളും', shortMl: 'സമ്മാനം' },
@@ -1201,6 +1203,190 @@ export const CURATED_QUICK_MESSAGES: CuratedQuickMessageItemDef[] = [
       },
     ],
   },
+  // ==================== 10. GROUP CHAT SUGGESTIONS ====================
+  {
+    id: 'grp_salam_all',
+    category: 'group_chat',
+    role: 'opener',
+    botCanInitiate: false,
+    arabicScript: 'السَّلَامُ عَلَيْكُمْ وَرَحْمَةُ ٱللّٰهِ',
+    labelMl: 'ഗ്രൂപ്പിലെ എല്ലാവർക്കും അസ്സലാമു അലൈക്കും! സുഖമല്ലേ?',
+    suggestedUserReplyIds: ['greet_salam_a', 'grp_alhamdulillah_all'],
+    showInStudyGroup: true,
+    replyPool: [
+      {
+        arabicScript: 'وَعَلَيْكُمُ ٱلسَّلَامُ',
+        labelMl: 'വഅലൈക്കുമുസ്സലാം! എല്ലാവർക്കും സുഖം അൽഹംദുലില്ലാഹ്.',
+      },
+    ],
+  },
+  {
+    id: 'grp_alhamdulillah_all',
+    category: 'group_chat',
+    role: 'reply',
+    botCanInitiate: false,
+    arabicScript: 'ٱلْحَمْدُ لِلّٰهِ',
+    labelMl: 'അൽഹംദുലില്ലാഹ്, എല്ലാം നല്ലപോലെ പോകുന്നു!',
+    showInStudyGroup: true,
+    replyPool: [
+      {
+        arabicScript: 'مَا شَاءَ ٱللّٰهُ',
+        labelMl: 'മാഷാ അല്ലാഹ്! സന്തോഷം.',
+      },
+    ],
+  },
+  {
+    id: 'grp_today_lesson_check',
+    category: 'group_chat',
+    role: 'opener',
+    botCanInitiate: false,
+    arabicScript: '',
+    labelMl: 'ഇന്നത്തെ പാഠം ആരൊക്കെ പൂർത്തിയാക്കി? എത്ര സ്കോർ കിട്ടി?',
+    suggestedUserReplyIds: ['grp_done_today', 'grp_studying_now'],
+    showInStudyGroup: true,
+    replyPool: [
+      {
+        arabicScript: 'ٱلْحَمْدُ لِلّٰهِ',
+        labelMl: 'ഞാൻ ഇന്നത്തെ പാഠം 100% സ്കോറോടെ പൂർത്തിയാക്കി!',
+      },
+    ],
+  },
+  {
+    id: 'grp_done_today',
+    category: 'group_chat',
+    role: 'reply',
+    botCanInitiate: false,
+    arabicScript: 'ٱلْحَمْدُ لِلّٰهِ',
+    labelMl: 'ഞാൻ ഇന്നത്തെ പാഠം പൂർത്തിയാക്കി! അടുത്തത് ഉടനെ തുടങ്ങാം.',
+    showInStudyGroup: true,
+    replyPool: [
+      {
+        arabicScript: 'مَا شَاءَ ٱللّٰهُ',
+        labelMl: 'മാഷാ അല്ലാഹ്! മികച്ച മുന്നേറ്റം.',
+      },
+    ],
+  },
+  {
+    id: 'grp_studying_now',
+    category: 'group_chat',
+    role: 'reply',
+    botCanInitiate: false,
+    arabicScript: 'إِنْ شَاءَ ٱللّٰهُ',
+    labelMl: 'ഇപ്പോൾ പഠിച്ചുകൊണ്ടിരിക്കുകയാണ്, ഉടൻ പൂർത്തിയാക്കാം!',
+    showInStudyGroup: true,
+    replyPool: [
+      {
+        arabicScript: 'بَارَكَ ٱللّٰهُ فِيكَ',
+        labelMl: 'എല്ലാ ആശംസകളും! നന്നായി പഠിക്കൂ.',
+      },
+    ],
+  },
+  {
+    id: 'grp_quiz_together',
+    category: 'group_chat',
+    role: 'opener',
+    botCanInitiate: false,
+    arabicScript: '',
+    labelMl: 'നമുക്കൊരുമിച്ച് ഗ്രൂപ്പ് ക്വിസ് റിവിഷൻ തുടങ്ങിയാലോ?',
+    suggestedUserReplyIds: ['grp_count_me_in', 'grp_later_inshallah'],
+    showInStudyGroup: true,
+    replyPool: [
+      {
+        arabicScript: 'إِنْ شَاءَ ٱللّٰهُ',
+        labelMl: 'തീർച്ചയായും! ഞാനും തയ്യാറാണ്.',
+      },
+    ],
+  },
+  {
+    id: 'grp_count_me_in',
+    category: 'group_chat',
+    role: 'reply',
+    botCanInitiate: false,
+    arabicScript: 'إِنْ شَاءَ ٱللّٰهُ',
+    labelMl: 'തീർച്ചയായും! ഞാനും കൂടെയുണ്ട്, തുടങ്ങാം!',
+    showInStudyGroup: true,
+    replyPool: [
+      {
+        arabicScript: 'بَارَكَ ٱللّٰهُ فِيكُمْ',
+        labelMl: 'അടിപൊളി ടീം സ്പിരിറ്റ്!',
+      },
+    ],
+  },
+  {
+    id: 'grp_later_inshallah',
+    category: 'group_chat',
+    role: 'reply',
+    botCanInitiate: false,
+    arabicScript: 'إِنْ شَاءَ ٱللّٰهُ',
+    labelMl: 'കുറച്ച് കഴിഞ്ഞ് വരാം ഇൻഷാ അല്ലാഹ്.',
+    showInStudyGroup: true,
+    replyPool: [
+      {
+        arabicScript: '',
+        labelMl: 'ശരി, സൗകര്യം പോലെ വരൂ!',
+      },
+    ],
+  },
+  {
+    id: 'grp_voted_poll',
+    category: 'group_chat',
+    role: 'reply',
+    botCanInitiate: false,
+    arabicScript: '',
+    labelMl: 'പോളിന് വോട്ട് ചെയ്തു ✓ നല്ലൊരു നിർദ്ദേശം!',
+    showInStudyGroup: true,
+    replyPool: [
+      {
+        arabicScript: 'جَزَاكَ ٱللّٰهُ خَيْرًا',
+        labelMl: 'വോട്ട് ചെയ്തതിന് നന്ദി!',
+      },
+    ],
+  },
+  {
+    id: 'grp_team_mubarak',
+    category: 'group_chat',
+    role: 'phrase',
+    botCanInitiate: false,
+    arabicScript: 'مَا شَاءَ ٱللّٰهُ تَبَارَكَ ٱللّٰهُ',
+    labelMl: 'നമ്മുടെ ഗ്രൂപ്പിന് മികച്ച മുന്നേറ്റം! എല്ലാവർക്കും അഭിനന്ദനങ്ങൾ!',
+    showInStudyGroup: true,
+    replyPool: [
+      {
+        arabicScript: 'ٱلْحَمْدُ لِلّٰهِ',
+        labelMl: 'എല്ലാവരുടെയും സഹകരണം കൊണ്ടാണ് ഈ വിജയം!',
+      },
+    ],
+  },
+  {
+    id: 'grp_doubt_hint_reply',
+    category: 'group_chat',
+    role: 'reply',
+    botCanInitiate: false,
+    arabicScript: '',
+    labelMl: 'നല്ല സംശയം! പാഠത്തിലെ പ്രധാന ആശയം ഒരിക്കൽ കൂടി നോക്കൂ, ഉത്തരം എളുപ്പം കിട്ടും.',
+    showInStudyGroup: true,
+    replyPool: [
+      {
+        arabicScript: 'جَزَاكَ ٱللّٰهُ خَيْرًا',
+        labelMl: 'സഹായത്തിന് വളരെ നന്ദി!',
+      },
+    ],
+  },
+  {
+    id: 'grp_joined_happy',
+    category: 'group_chat',
+    role: 'reply',
+    botCanInitiate: false,
+    arabicScript: 'جَزَاكَ ٱللّٰهُ خَيْرًا',
+    labelMl: 'ക്ഷണത്തിന് നന്ദി! ഞാനും ഇപ്പോൾ ചേർന്നു / ഫോളോ ചെയ്തു ✓',
+    showInStudyGroup: true,
+    replyPool: [
+      {
+        arabicScript: 'أَهْلًا وَسَهْلًا',
+        labelMl: 'സ്വാഗതം! ഒരുമിച്ച് പഠിച്ചു മുന്നേറാം.',
+      },
+    ],
+  },
 ];
 
 /**
@@ -1256,13 +1442,72 @@ export function pickBotInitiationMessage(presetIndex?: number): CuratedQuickMess
 }
 
 /**
- * Given the last bot/peer message's presetId, returns the exact curated reply items
- * to surface in the "Smart Suggested Replies" bar right above the keyboard!
+ * Picks a natural 2–3 message conversational burst for a bot initiating a chat
+ * (e.g. Salam -> "How are you?" -> optional study check-in), strictly using valid openers!
+ */
+export function pickBotMultiMessageBurst(seedIndex?: number): CuratedQuickMessageItemDef[] {
+  const salam = findCuratedQuickMessage('greet_salam_q');
+  const howAreYou = findCuratedQuickMessage('greet_how_are_you_q');
+  const pool = getValidBotInitiationPool().filter(
+    (item) => item.id !== 'greet_salam_q' && item.id !== 'greet_how_are_you_q'
+  );
+  const pickFollowup = (offset: number) => {
+    if (pool.length === 0) return howAreYou;
+    const idx =
+      typeof seedIndex === 'number'
+        ? Math.abs(seedIndex + offset) % pool.length
+        : Math.floor(Math.random() * pool.length);
+    return pool[idx];
+  };
+
+  const roll = typeof seedIndex === 'number' ? (seedIndex % 10) / 10 : Math.random();
+  if (roll < 0.45) {
+    // 2 messages: Salam + How are you?
+    return [salam, howAreYou];
+  }
+  if (roll < 0.8) {
+    // 3 messages: Salam + How are you? + friendly study/dua follow-up
+    return [salam, howAreYou, pickFollowup(2)];
+  }
+  // 2 messages: Salam + direct topic opener
+  return [salam, pickFollowup(1)];
+}
+
+const ACTION_CONTEXT_REPLY_IDS: Record<string, string[]> = {
+  action_doubt: ['grp_doubt_hint_reply', 'dua_jazakallah_q', 'grp_studying_now'],
+  action_quiz_question: ['grp_doubt_hint_reply', 'grp_count_me_in', 'dua_jazakallah_q'],
+  action_clan_invite: ['grp_joined_happy', 'grp_count_me_in', 'grp_later_inshallah'],
+  action_group_link: ['grp_joined_happy', 'grp_count_me_in', 'dua_jazakallah_q'],
+  action_channel_follow: ['grp_joined_happy', 'dua_jazakallah_q', 'grp_team_mubarak'],
+  action_page_follow: ['grp_joined_happy', 'dua_jazakallah_q', 'grp_team_mubarak'],
+  action_page_like: ['grp_joined_happy', 'dua_jazakallah_q', 'grp_team_mubarak'],
+  action_page_share: ['grp_joined_happy', 'dua_jazakallah_q'],
+  action_contact_card: ['dua_jazakallah_q', 'greet_salam_q', 'grp_joined_happy'],
+  action_chat_poll: ['grp_voted_poll', 'grp_count_me_in', 'dua_jazakallah_q'],
+  action_payment: ['dua_jazakallah_q', 'dua_waiyyakum_a', 'grp_alhamdulillah_all'],
+  action_coin_gift: ['dua_jazakallah_q', 'dua_waiyyakum_a', 'grp_alhamdulillah_all'],
+  action_sticker: ['greet_salam_a', 'dua_jazakallah_q', 'grp_team_mubarak'],
+};
+
+/**
+ * Given a tagged or latest incoming message's presetId (or actionKind), returns the exact
+ * curated reply items to surface in the "Smart Suggested Replies" bar right above the keyboard!
  */
 export function getSuggestedUserRepliesForPreset(presetId?: string): CuratedQuickMessageItemDef[] {
   if (!presetId) return [];
+  const actionMapped = ACTION_CONTEXT_REPLY_IDS[presetId];
+  if (actionMapped) {
+    return actionMapped
+      .map((id) => CURATED_QUICK_MESSAGES.find((m) => m.id === id))
+      .filter((m): m is CuratedQuickMessageItemDef => Boolean(m));
+  }
   const item = findCuratedQuickMessage(presetId);
-  if (!item.suggestedUserReplyIds || item.suggestedUserReplyIds.length === 0) return [];
+  if (!item.suggestedUserReplyIds || item.suggestedUserReplyIds.length === 0) {
+    // Fallback sensible replies for general messages
+    return ['dua_jazakallah_q', 'grp_alhamdulillah_all', 'dua_inshallah']
+      .map((id) => CURATED_QUICK_MESSAGES.find((m) => m.id === id))
+      .filter((m): m is CuratedQuickMessageItemDef => Boolean(m));
+  }
   return item.suggestedUserReplyIds
     .map((id) => CURATED_QUICK_MESSAGES.find((m) => m.id === id))
     .filter((m): m is CuratedQuickMessageItemDef => Boolean(m));

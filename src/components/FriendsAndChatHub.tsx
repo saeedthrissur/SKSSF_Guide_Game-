@@ -1,17 +1,25 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import {
+  Archive,
   ArrowLeft,
   Ban,
+  BellOff,
   Camera,
   Check,
+  CheckCheck,
+  CheckSquare,
   Clock,
   Copy,
+  CornerUpLeft,
   Gift,
   Inbox,
   Keyboard,
   MapPin,
+  Megaphone,
   MessageCircle,
+  MoreVertical,
+  Pin,
   Plus,
   QrCode,
   RefreshCw,
@@ -19,6 +27,9 @@ import {
   Settings,
   Share2,
   SmilePlus,
+  Square,
+  Star,
+  Trash2,
   Trophy,
   User,
   UserMinus,
@@ -59,6 +70,8 @@ import {
 } from '../utils/communityPeersEngine';
 import {
   CHAT_POSITIVE_REACTIONS,
+  claimChatPaymentCard,
+  clearPeerChatHistory,
   formatAutoExpireRemainingMl,
   loadCuratedQuickMessages,
   logPeerTransactionInChat,
@@ -66,20 +79,54 @@ import {
   publishGiftCelebrationToWall,
   sendCuratedQuickMessage,
   sendCustomActionChatMessage,
+  toggleChatProfileCardLike,
   toggleQuickMessageReaction,
-  type ChatActionAttachmentKind,
+  voteOnChatPoll,
   type ChatPositiveReactionEmoji,
+  type ChatReplyQuotePayload,
   type CuratedQuickMessageItem,
 } from '../utils/ilmAndIbadahStore';
 import {
   computeMessageDeliveryState,
+  getChatWallpaperStyle,
   getDisappearingShortLabelMl,
   loadChatPreferences,
   saveChatPreferences,
   type ChatPreferences,
 } from '../utils/chatPreferencesStore';
+import {
+  computePeerUnreadCount,
+  createCustomChatList,
+  loadCustomChatGroups,
+  loadCustomChatLists,
+  loadMessengerChannels,
+  loadMessengerStories,
+  loadThreadMetaMap,
+  markAllThreadsRead,
+  markThreadRead,
+  toggleFollowChannel,
+  toggleThreadArchive,
+  toggleThreadFavorite,
+  toggleThreadInCustomList,
+  toggleThreadMarkedUnread,
+  toggleThreadMute,
+  toggleThreadPin,
+  type ChatThreadMeta,
+  type CustomChatGroup,
+  type MessengerChannel,
+  type MessengerStory,
+} from '../utils/messengerEcosystemStore';
 import { ChatTickReceipt, SafeChatPhraseKeyboard } from './SafeChatKeyboard';
-import { ChatPlusActionSheet, ChatSettingsSheet } from './ChatPlusAndSettingsDrawers';
+import {
+  ChatPlusActionSheet,
+  ChatSettingsSheet,
+  type ChatActionSendPayload,
+} from './ChatPlusAndSettingsDrawers';
+import {
+  GroupsAndCommunitiesPanel,
+  RichChatCardRenderer,
+  StoriesAndChannelsPanel,
+} from './MessengerHubPanels';
 import { clampToPostLaunchTimestamp, formatSingleFeedTimestamp } from '../utils/malayalamDate';
 import { LIVE_NOTIFICATIONS_UPDATED_EVENT } from '../utils/liveNotificationBus';
 import { useRegisterModal } from '../utils/modalStack';
@@ -161,8 +208,9 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
   const [addFriendOpen, setAddFriendOpen] = useState(false);
   const [addFriendSubTab, setAddFriendSubTab] = useState<AddFriendSubTab>('search');
 
-  // Floating Chat Inbox & Friends-Only Phrase-Keyboard Thread (Zero OS Keyboard!)
+  // Floating Chat Inbox & Full 4-Tab Messenger Hub (Zero OS Keyboard!)
   const [chatInboxOpen, setChatInboxOpen] = useState(false);
+  const [messengerTab, setMessengerTab] = useState<'chats' | 'updates' | 'groups' | 'settings'>('chats');
   const [activeChatFriend, setActiveChatFriend] = useState<CommunityPeerProfile | null>(null);
   const [chatPrefs, setChatPrefs] = useState<ChatPreferences>(() => loadChatPreferences());
   const [chatSettingsOpen, setChatSettingsOpen] = useState(false);
@@ -174,6 +222,25 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
     side: 'sent' | 'reply';
   } | null>(null);
   const bubblePressTimerRef = useRef<number | null>(null);
+
+  // WhatsApp/Signal/Instagram Messenger Ecosystem State
+  const [threadMetaMap, setThreadMetaMap] = useState<Record<string, ChatThreadMeta>>(() =>
+    loadThreadMetaMap()
+  );
+  const [customLists, setCustomLists] = useState<string[]>(() => loadCustomChatLists());
+  const [chatFilterChip, setChatFilterChip] = useState<string>('all');
+  const [chatSearchQuery, setChatSearchQuery] = useState('');
+  const [addingListOpen, setAddingListOpen] = useState(false);
+  const [newListName, setNewListName] = useState('');
+  const [multiSelectMode, setMultiSelectMode] = useState(false);
+  const [selectedThreadIds, setSelectedThreadIds] = useState<string[]>([]);
+  const [contextMenuPeer, setContextMenuPeer] = useState<CommunityPeerProfile | null>(null);
+  const [stories, setStories] = useState<MessengerStory[]>(() => loadMessengerStories());
+  const [channels, setChannels] = useState<MessengerChannel[]>(() => loadMessengerChannels());
+  const [customGroups, setCustomGroups] = useState<CustomChatGroup[]>(() => loadCustomChatGroups());
+  const [activeGroupId, setActiveGroupId] = useState<string | null>(null);
+  const [replyToMsg, setReplyToMsg] = useState<ChatReplyQuotePayload | null>(null);
+  const dmSwipeStartRef = useRef<{ x: number; y: number } | null>(null);
 
   const cancelBubbleLongPress = useCallback(() => {
     if (bubblePressTimerRef.current !== null) {
@@ -644,7 +711,6 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
   };
 
   const handleSendPhraseToFriend = (friend: CommunityPeerProfile, presetId: string) => {
-    // Allow sending to any non-blocked peer in an active chat thread (friends + peers who messaged/gifted you!)
     if (blockedSet.has(friend.userId)) return;
     sound.unlockAudio();
     sound.playPop();
@@ -654,10 +720,13 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
         displayName: friend.displayName,
         avatarEmblemId: friend.avatarEmblemId,
       },
-      presetId
+      presetId,
+      replyToMsg || undefined
     );
     setQuickMessages(next);
+    setReplyToMsg(null);
     setTickNowMs(Date.now());
+    setThreadMetaMap(markThreadRead(friend.userId));
     window.requestAnimationFrame(() => {
       if (chatScrollRef.current) {
         chatScrollRef.current.scrollTop = chatScrollRef.current.scrollHeight;
@@ -667,13 +736,7 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
 
   const handleSendActionToFriend = (
     friend: CommunityPeerProfile,
-    payload: {
-      actionKind: ChatActionAttachmentKind;
-      actionBadgeMl: string;
-      sentLabelMl: string;
-      sentArabic?: string;
-      plannedReply: { arabicScript: string; labelMl: string };
-    }
+    payload: ChatActionSendPayload
   ) => {
     if (blockedSet.has(friend.userId)) return;
     const next = sendCustomActionChatMessage(
@@ -682,10 +745,15 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
         displayName: friend.displayName,
         avatarEmblemId: friend.avatarEmblemId,
       },
-      payload
+      {
+        ...payload,
+        replyTo: replyToMsg || undefined,
+      }
     );
     setQuickMessages(next);
+    setReplyToMsg(null);
     setTickNowMs(Date.now());
+    setThreadMetaMap(markThreadRead(friend.userId));
     window.requestAnimationFrame(() => {
       if (chatScrollRef.current) {
         chatScrollRef.current.scrollTop = chatScrollRef.current.scrollHeight;
@@ -695,11 +763,17 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
 
   const handleSendCoinGiftInChat = (
     friend: CommunityPeerProfile,
-    currency: 'silver' | 'gold',
+    currency: 'silver' | 'gold' | 'diamond',
     amount: number
   ) => {
-    const unitMl = currency === 'gold' ? 'സ്വർണ്ണം' : 'വെള്ളി';
-    const currentBal = currency === 'gold' ? state.wallet.gold : state.wallet.silver;
+    const unitMl =
+      currency === 'diamond' ? 'ഡയമണ്ട്' : currency === 'gold' ? 'സ്വർണ്ണം' : 'വെള്ളി';
+    const currentBal =
+      currency === 'diamond'
+        ? state.wallet.diamond
+        : currency === 'gold'
+        ? state.wallet.gold
+        : state.wallet.silver;
     if (currentBal < amount) {
       sound.playError();
       setStatusMsg({
@@ -712,17 +786,23 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
       action: 'peer_gift_sent',
       deltaSilver: currency === 'silver' ? -amount : 0,
       deltaGold: currency === 'gold' ? -amount : 0,
+      deltaDiamond: currency === 'diamond' ? -amount : 0,
       meta: `chat_gift_${friend.userId}_${Date.now()}`,
     });
     if (!tx.ok) return;
     sound.playSuccess();
     handleSendActionToFriend(friend, {
-      actionKind: 'coin_gift',
-      actionBadgeMl: `🎁 സമ്മാനം അയച്ചു · +${amount} ${unitMl}`,
-      sentLabelMl: `നിങ്ങൾക്ക് +${amount} ${unitMl} സമ്മാനമായി അയച്ചിട്ടുണ്ട്! ഞാൻ അയച്ച സമ്മാനങ്ങൾ ഇഷ്ടപ്പെട്ടോ?`,
+      actionKind: 'payment',
+      actionBadgeMl: `💎 പേയ്‌മെന്റ് അയച്ചു · +${amount} ${unitMl}`,
+      sentLabelMl: `നിങ്ങൾക്ക് +${amount} ${unitMl} സ്നേഹസമ്മാനമായി അയച്ചിട്ടുണ്ട്!`,
+      paymentCard: {
+        currency,
+        amount,
+        direction: 'sent',
+      },
       plannedReply: {
         arabicScript: 'جَزَاكَ ٱللّٰهُ خَيْرًا',
-        labelMl: 'വളരെ ഇഷ്ടപ്പെട്ടു! جَزَاكَ ٱللّٰهُ خَيْرًا, വലിയ സന്തോഷം.',
+        labelMl: 'വളരെ സന്തോഷം! جَزَاكَ ٱللّٰهُ خَيْرًا, നന്ദി!',
       },
     });
     setStatusMsg({ ok: true, text: `${friend.displayName}-ലേക്ക് +${amount} ${unitMl} അയച്ചു!` });
@@ -733,7 +813,10 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
     sound.unlockAudio();
     sound.playClick();
     setQuickMessages(pollCuratedQuickMessageReplies());
+    setThreadMetaMap(markThreadRead(friend.userId));
+    setMessengerTab('chats');
     setActiveChatFriend(friend);
+    setReplyToMsg(null);
     setChatBottomDrawer('none');
     setChatSettingsOpen(false);
     setChatInboxOpen(true);
@@ -1728,114 +1811,687 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
             })()}
 
             {!activeChatFriend ? (
-              /* Unified Chat Inbox — ALL Friends + ALL Gift/Invite/Interaction Transaction Logs! */
-              <div className="flex-1 overflow-y-auto p-4 space-y-2.5">
-                <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 text-[11px] font-bold text-emerald-900 flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5">
-                    <Clock className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
-                    <span>
-                      ഡിസപ്പിയറിംഗ്: {getDisappearingShortLabelMl(chatPrefs.disappearingDuration)} · തീം:{' '}
-                      {chatPrefs.theme === 'green' ? 'ഗ്രീൻ' : chatPrefs.theme === 'pink' ? 'പിങ്ക്' : 'നീല'}
-                    </span>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      sound.playClick();
-                      setChatSettingsOpen(true);
-                    }}
-                    className="text-[10px] font-black text-emerald-800 underline shrink-0 cursor-pointer"
-                  >
-                    മാറ്റുക
-                  </button>
-                </div>
+              /* 4-TAB FULL MESSENGER HUB (Chats | Updates/Stories+Channels | Groups/Communities | Settings) */
+              <div className="flex-1 flex flex-col overflow-hidden">
+                {/* TAB 1: CHATS INBOX WITH SEARCH, FILTER LISTS, UNREAD COUNTER, READ ALL, MULTI-SELECT & CONTEXT MENU */}
+                {messengerTab === 'chats' && (() => {
+                  const getUnreadForPeer = (peerId: string): number => {
+                    const incomingTs = quickMessages
+                      .filter((m) => m.peerUserId === peerId && Boolean(m.repliedAt && (m.replyText || m.replyArabic)))
+                      .map((m) => m.repliedAt || m.sentAt);
+                    return computePeerUnreadCount(threadMetaMap[peerId], incomingTs);
+                  };
 
-                {chatInboxPeers.length === 0 ? (
-                  <div className="rounded-2xl border border-slate-200 bg-white p-6 text-center space-y-2">
-                    <MessageCircle className="w-7 h-7 text-slate-400 mx-auto" />
-                    <p className="text-sm font-black text-slate-800">ചാറ്റും ഇടപാടുകളും ഒന്നും തുടങ്ങിയിട്ടില്ല</p>
-                    <p className="text-xs font-semibold text-slate-500">
-                      സുഹൃത്തുക്കളുമായോ സമ്മാനം അയച്ചവരുമായോ നടത്തുന്ന എല്ലാ ഇടപാടുകളും ഇവിടെ 30 ദിവസത്തേക്ക് ലോഗ് ആയി സൂക്ഷിക്കും.
-                    </p>
-                  </div>
-                ) : (
-                  chatInboxPeers.map((friend) => {
-                    const lastMsg = [...quickMessages]
-                      .reverse()
-                      .find((m) => m.peerUserId === friend.userId);
-                    const isAcceptedFriend = friendIdSet.has(friend.userId);
-                    const hasPendingGift = queue.incoming.some(
-                      (i) =>
-                        i.status === 'pending' &&
-                        i.kind === 'gift_received' &&
-                        i.peer.userId === friend.userId
-                    );
-                    return (
-                      <button
-                        key={friend.userId}
-                        type="button"
-                        onClick={() => {
-                          sound.playClick();
-                          setActiveChatFriend(friend);
-                          setChatBottomDrawer('none');
-                        }}
-                        className="w-full rounded-2xl border border-slate-200 bg-white hover:bg-emerald-50/70 p-3 flex items-center gap-3 text-left cursor-pointer transition-colors"
-                      >
-                        <ProfileAvatarBadge
-                          avatarEmblemId={friend.avatarEmblemId}
-                          displayName={friend.displayName}
-                          rankTier={friend.rankTier}
-                          size="sm"
-                        />
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center justify-between gap-2">
-                            <div className="flex items-center gap-1.5 min-w-0">
-                              <p className="text-xs sm:text-sm font-black text-slate-900 truncate">
-                                {friend.displayName}
-                              </p>
-                              {!isAcceptedFriend && (
-                                <span className="px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-900 text-[9px] font-black shrink-0">
-                                  ഇടപാട്
-                                </span>
-                              )}
-                              {hasPendingGift && (
-                                <span className="px-1.5 py-0.5 rounded-md bg-emerald-100 text-emerald-900 text-[9px] font-black shrink-0">
-                                  🎁 സമ്മാനം
-                                </span>
-                              )}
-                            </div>
-                            {lastMsg && (
-                              <span className="text-[10px] font-bold text-slate-400 shrink-0 tabular-nums">
-                                {formatSingleFeedTimestamp(lastMsg.repliedAt || lastMsg.sentAt)} · {formatAutoExpireRemainingMl(lastMsg.expiresAt)}
+                  const totalUnreadCount = chatInboxPeers.reduce(
+                    (sum, p) => sum + (threadMetaMap[p.userId]?.archived ? 0 : getUnreadForPeer(p.userId)),
+                    0
+                  );
+
+                  const qLower = chatSearchQuery.trim().toLowerCase();
+                  const filteredPeers = chatInboxPeers
+                    .filter((peer) => {
+                      const meta = threadMetaMap[peer.userId] || {};
+                      if (chatFilterChip === 'archived') {
+                        if (!meta.archived) return false;
+                      } else if (meta.archived) {
+                        return false;
+                      }
+                      if (chatFilterChip === 'unread' && getUnreadForPeer(peer.userId) === 0) return false;
+                      if (chatFilterChip === 'favorites' && !meta.favorite) return false;
+                      if (
+                        chatFilterChip !== 'all' &&
+                        chatFilterChip !== 'unread' &&
+                        chatFilterChip !== 'favorites' &&
+                        chatFilterChip !== 'direct' &&
+                        chatFilterChip !== 'groups' &&
+                        chatFilterChip !== 'communities' &&
+                        chatFilterChip !== 'archived'
+                      ) {
+                        if (!(meta.customLists || []).includes(chatFilterChip)) return false;
+                      }
+                      if (qLower) {
+                        return (
+                          peer.displayName.toLowerCase().includes(qLower) ||
+                          peer.regionLabel.toLowerCase().includes(qLower)
+                        );
+                      }
+                      return true;
+                    })
+                    .sort((a, b) => {
+                      const aPin = threadMetaMap[a.userId]?.pinned ? 1 : 0;
+                      const bPin = threadMetaMap[b.userId]?.pinned ? 1 : 0;
+                      return bPin - aPin;
+                    });
+
+                  const showGroupsInList =
+                    chatFilterChip === 'all' ||
+                    chatFilterChip === 'groups' ||
+                    chatFilterChip === 'communities';
+
+                  const visibleGroupsInChats = showGroupsInList
+                    ? customGroups.filter((g) => {
+                        if (!g.joined) return false;
+                        if (chatFilterChip === 'groups' && g.kind !== 'chat_group') return false;
+                        if (chatFilterChip === 'communities' && g.kind !== 'community') return false;
+                        if (qLower && !g.name.toLowerCase().includes(qLower)) return false;
+                        return true;
+                      })
+                    : [];
+
+                  return (
+                    <div className="flex-1 flex flex-col overflow-hidden bg-slate-50">
+                      {/* Top Action Strip: Unread Counter + Read All + Multi-Select */}
+                      <div className="px-3 pt-2.5 pb-2 bg-white border-b border-slate-200 space-y-2 shrink-0">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-[11px] font-black text-slate-900">
+                              ചാറ്റുകൾ ({chatInboxPeers.length + customGroups.filter((g) => g.joined).length})
+                            </span>
+                            {totalUnreadCount > 0 && (
+                              <span className="px-2 py-0.5 rounded-full bg-emerald-500 text-white text-[10px] font-black tabular-nums">
+                                വായിക്കാത്തത്: {totalUnreadCount}
                               </span>
                             )}
                           </div>
-                          <p className="text-[11px] font-semibold text-slate-500 truncate mt-0.5">
-                            {lastMsg
-                              ? lastMsg.actionBadgeMl ||
-                                lastMsg.replyArabic ||
-                                lastMsg.replyText ||
-                                lastMsg.sentArabic ||
-                                lastMsg.sentLabelMl
-                              : 'സലാം അയക്കാൻ ഇവിടെ തൊടുക'}
-                          </p>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                sound.playSuccess();
+                                setThreadMetaMap(markAllThreadsRead(chatInboxPeers.map((p) => p.userId)));
+                              }}
+                              className="px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-[10px] font-black text-emerald-800 inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <CheckCheck className="w-3 h-3" />
+                              <span>എല്ലാം വായിച്ചു</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                sound.playClick();
+                                setMultiSelectMode((v) => {
+                                  if (v) setSelectedThreadIds([]);
+                                  return !v;
+                                });
+                              }}
+                              className={`px-2 py-1 rounded-lg border text-[10px] font-black inline-flex items-center gap-1 cursor-pointer ${
+                                multiSelectMode
+                                  ? 'bg-slate-900 text-white border-slate-900'
+                                  : 'bg-slate-100 text-slate-700 border-slate-200'
+                              }`}
+                            >
+                              <CheckSquare className="w-3 h-3" />
+                              <span>സെലക്ട്</span>
+                            </button>
+                          </div>
                         </div>
+
+                        {/* Multi-Select Bulk Action Bar */}
+                        {multiSelectMode && (
+                          <div className="rounded-xl bg-slate-900 text-white px-2.5 py-2 flex flex-wrap items-center justify-between gap-1.5 text-[10px] font-black">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                sound.playClick();
+                                if (selectedThreadIds.length === filteredPeers.length) {
+                                  setSelectedThreadIds([]);
+                                } else {
+                                  setSelectedThreadIds(filteredPeers.map((p) => p.userId));
+                                }
+                              }}
+                              className="px-2 py-1 rounded-lg bg-white/15 hover:bg-white/25 cursor-pointer"
+                            >
+                              {selectedThreadIds.length === filteredPeers.length
+                                ? 'ഒഴിവാക്കുക'
+                                : `എല്ലാം സെലക്ട് (${filteredPeers.length})`}
+                            </button>
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                disabled={selectedThreadIds.length === 0}
+                                onClick={() => {
+                                  sound.playSuccess();
+                                  setThreadMetaMap(markAllThreadsRead(selectedThreadIds));
+                                  setSelectedThreadIds([]);
+                                  setMultiSelectMode(false);
+                                }}
+                                className="px-2 py-1 rounded-lg bg-emerald-600 disabled:opacity-40 cursor-pointer"
+                              >
+                                വായിച്ചു
+                              </button>
+                              <button
+                                type="button"
+                                disabled={selectedThreadIds.length === 0}
+                                onClick={() => {
+                                  sound.playClick();
+                                  let next = threadMetaMap;
+                                  selectedThreadIds.forEach((id) => {
+                                    next = toggleThreadMute(id);
+                                  });
+                                  setThreadMetaMap(next);
+                                  setSelectedThreadIds([]);
+                                  setMultiSelectMode(false);
+                                }}
+                                className="px-2 py-1 rounded-lg bg-amber-600 disabled:opacity-40 cursor-pointer"
+                              >
+                                മ്യൂട്ട്
+                              </button>
+                              <button
+                                type="button"
+                                disabled={selectedThreadIds.length === 0}
+                                onClick={() => {
+                                  sound.playClick();
+                                  let next = threadMetaMap;
+                                  selectedThreadIds.forEach((id) => {
+                                    next = toggleThreadArchive(id);
+                                  });
+                                  setThreadMetaMap(next);
+                                  setSelectedThreadIds([]);
+                                  setMultiSelectMode(false);
+                                }}
+                                className="px-2 py-1 rounded-lg bg-slate-700 disabled:opacity-40 cursor-pointer"
+                              >
+                                ആർക്കൈവ്
+                              </button>
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Search Bar */}
+                        <div className="relative">
+                          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                          <input
+                            type="text"
+                            value={chatSearchQuery}
+                            onChange={(e) => setChatSearchQuery(e.target.value)}
+                            placeholder="ചാറ്റോ ഗ്രൂപ്പോ തിരയുക..."
+                            className="w-full min-h-[36px] pl-8 pr-8 rounded-xl bg-slate-100 border border-slate-200 text-xs font-bold text-slate-800 placeholder:text-slate-400"
+                          />
+                          {chatSearchQuery && (
+                            <button
+                              type="button"
+                              onClick={() => setChatSearchQuery('')}
+                              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+
+                        {/* Filter Chips: All / Unread / Favorites / Direct / Groups / Communities / Custom Lists / +List / Archived */}
+                        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                          {[
+                            { id: 'all', label: 'എല്ലാം' },
+                            { id: 'unread', label: `വായിക്കാത്തവ${totalUnreadCount > 0 ? ` (${totalUnreadCount})` : ''}` },
+                            { id: 'favorites', label: '⭐ പ്രിയപ്പെട്ടവ' },
+                            { id: 'direct', label: 'വൺ-ടു-വൺ' },
+                            { id: 'groups', label: 'ഗ്രൂപ്പുകൾ' },
+                            { id: 'communities', label: 'കമ്മ്യൂണിറ്റി' },
+                            ...customLists.map((l) => ({ id: l, label: `🏷️ ${l}` })),
+                            { id: 'archived', label: '📦 ആർക്കൈവ്' },
+                          ].map((chip) => (
+                            <button
+                              key={chip.id}
+                              type="button"
+                              onClick={() => {
+                                sound.playClick();
+                                setChatFilterChip(chip.id);
+                              }}
+                              className={`px-2.5 py-1 rounded-full text-[10px] font-black shrink-0 cursor-pointer transition-colors ${
+                                chatFilterChip === chip.id
+                                  ? 'bg-emerald-700 text-white'
+                                  : 'bg-slate-100 text-slate-700 hover:bg-emerald-50'
+                              }`}
+                            >
+                              {chip.label}
+                            </button>
+                          ))}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              sound.playClick();
+                              setAddingListOpen((v) => !v);
+                            }}
+                            className="px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-300 text-emerald-800 text-[10px] font-black shrink-0 cursor-pointer"
+                          >
+                            + ലിസ്റ്റ്
+                          </button>
+                        </div>
+
+                        {addingListOpen && (
+                          <div className="flex items-center gap-1.5">
+                            <input
+                              type="text"
+                              value={newListName}
+                              onChange={(e) => setNewListName(e.target.value)}
+                              placeholder="പുതിയ ലിസ്റ്റിന്റെ പേര്..."
+                              className="flex-1 min-h-[34px] px-2.5 rounded-xl border border-emerald-300 text-xs font-bold text-slate-900"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (!newListName.trim()) return;
+                                sound.playSuccess();
+                                setCustomLists(createCustomChatList(newListName));
+                                setNewListName('');
+                                setAddingListOpen(false);
+                              }}
+                              className="px-3 min-h-[34px] rounded-xl bg-emerald-700 text-white text-[11px] font-black cursor-pointer"
+                            >
+                              ചേർക്കുക
+                            </button>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Scrollable Chat Threads List */}
+                      <div className="flex-1 overflow-y-auto p-3 space-y-2">
+                        {/* Joined Groups / Communities preview rows when matching filter */}
+                        {visibleGroupsInChats.map((grp) => {
+                          const lastGrpMsg = grp.messages[grp.messages.length - 1];
+                          return (
+                            <button
+                              key={grp.id}
+                              type="button"
+                              onClick={() => {
+                                sound.playClick();
+                                setActiveGroupId(grp.id);
+                                setMessengerTab('groups');
+                              }}
+                              className="w-full rounded-2xl border border-emerald-200/80 bg-white hover:bg-emerald-50/60 p-2.5 flex items-center gap-3 text-left cursor-pointer"
+                            >
+                              <div className="w-10 h-10 rounded-2xl bg-emerald-100 border border-emerald-200 flex items-center justify-center text-lg shrink-0">
+                                {grp.iconEmoji}
+                              </div>
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center justify-between gap-2">
+                                  <p className="text-xs font-black text-slate-900 truncate">
+                                    {grp.name}
+                                  </p>
+                                  <span className="px-1.5 py-0.5 rounded-md bg-emerald-100 text-emerald-900 text-[9px] font-black shrink-0">
+                                    {grp.kind === 'community' ? 'കമ്മ്യൂണിറ്റി' : 'ഗ്രൂപ്പ്'}
+                                  </span>
+                                </div>
+                                <p className="text-[11px] font-semibold text-slate-500 truncate mt-0.5">
+                                  {lastGrpMsg
+                                    ? `${lastGrpMsg.senderName}: ${lastGrpMsg.labelMl}`
+                                    : grp.descriptionMl}
+                                </p>
+                              </div>
+                            </button>
+                          );
+                        })}
+
+                        {/* Direct 1-on-1 Peer Chat Rows */}
+                        {chatFilterChip !== 'groups' && chatFilterChip !== 'communities' && (
+                          filteredPeers.length === 0 && visibleGroupsInChats.length === 0 ? (
+                            <div className="rounded-2xl border border-slate-200 bg-white p-6 text-center space-y-2">
+                              <MessageCircle className="w-7 h-7 text-slate-400 mx-auto" />
+                              <p className="text-sm font-black text-slate-800">
+                                ഈ വിഭാഗത്തിൽ ചാറ്റുകൾ ഒന്നും ഇല്ല
+                              </p>
+                              <p className="text-xs font-semibold text-slate-500">
+                                സുഹൃത്തുക്കളുമായോ സമ്മാനം അയച്ചവരുമായോ നടത്തുന്ന എല്ലാ ഇടപാടുകളും ഇവിടെ രേഖപ്പെടുത്തും.
+                              </p>
+                            </div>
+                          ) : (
+                            filteredPeers.map((friend) => {
+                              const lastMsg = [...quickMessages]
+                                .reverse()
+                                .find((m) => m.peerUserId === friend.userId);
+                              const meta = threadMetaMap[friend.userId] || {};
+                              const unreadCount = getUnreadForPeer(friend.userId);
+                              const isSelected = selectedThreadIds.includes(friend.userId);
+                              const isAcceptedFriend = friendIdSet.has(friend.userId);
+                              const hasPendingGift = queue.incoming.some(
+                                (i) =>
+                                  i.status === 'pending' &&
+                                  i.kind === 'gift_received' &&
+                                  i.peer.userId === friend.userId
+                              );
+                              return (
+                                <div
+                                  key={friend.userId}
+                                  className={`w-full rounded-2xl border p-2.5 flex items-center gap-2.5 transition-colors ${
+                                    isSelected
+                                      ? 'border-emerald-600 bg-emerald-50'
+                                      : 'border-slate-200 bg-white hover:bg-emerald-50/50'
+                                  }`}
+                                >
+                                  {multiSelectMode && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        sound.playClick();
+                                        setSelectedThreadIds((prev) =>
+                                          isSelected
+                                            ? prev.filter((id) => id !== friend.userId)
+                                            : [...prev, friend.userId]
+                                        );
+                                      }}
+                                      className="text-emerald-700 shrink-0 cursor-pointer"
+                                    >
+                                      {isSelected ? (
+                                        <CheckSquare className="w-4 h-4" />
+                                      ) : (
+                                        <Square className="w-4 h-4 text-slate-400" />
+                                      )}
+                                    </button>
+                                  )}
+
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      if (multiSelectMode) {
+                                        setSelectedThreadIds((prev) =>
+                                          isSelected
+                                            ? prev.filter((id) => id !== friend.userId)
+                                            : [...prev, friend.userId]
+                                        );
+                                        return;
+                                      }
+                                      sound.playClick();
+                                      setThreadMetaMap(markThreadRead(friend.userId));
+                                      setActiveChatFriend(friend);
+                                      setReplyToMsg(null);
+                                      setChatBottomDrawer('none');
+                                    }}
+                                    className="flex items-center gap-2.5 flex-1 min-w-0 text-left cursor-pointer"
+                                  >
+                                    <ProfileAvatarBadge
+                                      avatarEmblemId={friend.avatarEmblemId}
+                                      displayName={friend.displayName}
+                                      rankTier={friend.rankTier}
+                                      size="sm"
+                                    />
+                                    <div className="min-w-0 flex-1">
+                                      <div className="flex items-center justify-between gap-1.5">
+                                        <div className="flex items-center gap-1 min-w-0">
+                                          <p className="text-xs sm:text-sm font-black text-slate-900 truncate">
+                                            {friend.displayName}
+                                          </p>
+                                          {meta.pinned && (
+                                            <Pin className="w-3 h-3 text-emerald-700 shrink-0" />
+                                          )}
+                                          {meta.favorite && (
+                                            <Star className="w-3 h-3 text-amber-500 fill-amber-400 shrink-0" />
+                                          )}
+                                          {meta.muted && (
+                                            <BellOff className="w-3 h-3 text-slate-400 shrink-0" />
+                                          )}
+                                          {!isAcceptedFriend && (
+                                            <span className="px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-900 text-[9px] font-black shrink-0">
+                                              ഇടപാട്
+                                            </span>
+                                          )}
+                                          {hasPendingGift && (
+                                            <span className="px-1.5 py-0.5 rounded-md bg-emerald-100 text-emerald-900 text-[9px] font-black shrink-0">
+                                              🎁
+                                            </span>
+                                          )}
+                                        </div>
+                                        <div className="flex items-center gap-1.5 shrink-0">
+                                          {lastMsg && (
+                                            <span className="text-[9px] font-bold text-slate-400 tabular-nums">
+                                              {formatSingleFeedTimestamp(lastMsg.repliedAt || lastMsg.sentAt)}
+                                            </span>
+                                          )}
+                                          {/* WhatsApp-style Green Circular Unread Count Badge */}
+                                          {unreadCount > 0 && (
+                                            <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-emerald-500 text-white text-[10px] font-black inline-flex items-center justify-center tabular-nums shadow-2xs">
+                                              {unreadCount}
+                                            </span>
+                                          )}
+                                        </div>
+                                      </div>
+                                      <p className="text-[11px] font-semibold text-slate-500 truncate mt-0.5">
+                                        {lastMsg
+                                          ? lastMsg.actionBadgeMl ||
+                                            lastMsg.replyArabic ||
+                                            lastMsg.replyText ||
+                                            lastMsg.sentArabic ||
+                                            lastMsg.sentLabelMl
+                                          : 'സലാം അയക്കാൻ ഇവിടെ തൊടുക'}
+                                      </p>
+                                    </div>
+                                  </button>
+
+                                  {/* Context Action Sheet Trigger (Pin, Favorite, Mute, Archive, Unread, List, Clear) */}
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      sound.playClick();
+                                      setContextMenuPeer(friend);
+                                    }}
+                                    aria-label="ചാറ്റ് ഓപ്ഷനുകൾ"
+                                    className="w-7 h-7 rounded-lg hover:bg-slate-100 text-slate-500 inline-flex items-center justify-center shrink-0 cursor-pointer"
+                                  >
+                                    <MoreVertical className="w-4 h-4" />
+                                  </button>
+                                </div>
+                              );
+                            })
+                          )
+                        )}
+                      </div>
+                    </div>
+                  );
+                })()}
+
+                {/* TAB 2: UPDATES (STORIES / STATUS + CHANNELS & GUILD PAGES WITH POLLS & SETTINGS) */}
+                {messengerTab === 'updates' && (
+                  <StoriesAndChannelsPanel
+                    selfUserId={state.identity.userId}
+                    selfDisplayName={playerDisplayName}
+                    selfAvatarId={playerAvatarId}
+                    xp={xp}
+                    rank={rank}
+                    completedLessonsCount={completedLessonsCount}
+                    stories={stories}
+                    onStoriesChange={setStories}
+                    channels={channels}
+                    onChannelsChange={setChannels}
+                    friendsList={acceptedFriendPeers}
+                  />
+                )}
+
+                {/* TAB 3: CHAT GROUPS + GUILD/CLAN PAGE + KERALA DISTRICT & MEKHALA COMMUNITIES */}
+                {messengerTab === 'groups' && (
+                  <GroupsAndCommunitiesPanel
+                    selfUserId={state.identity.userId}
+                    selfDisplayName={playerDisplayName}
+                    selfAvatarId={playerAvatarId}
+                    chatPrefs={chatPrefs}
+                    groups={customGroups}
+                    onGroupsChange={setCustomGroups}
+                    activeGroupId={activeGroupId}
+                    onSelectGroupId={setActiveGroupId}
+                    friendsList={acceptedFriendPeers}
+                    onInspectPeer={(peer) => {
+                      handleCloseChatInbox();
+                      onInspectPeer?.(peer);
+                    }}
+                  />
+                )}
+
+                {/* TAB 4: EMBEDDED CHAT SETTINGS (THEMES, WALLPAPERS, STICKER PACKS, TIMER, TICKS) */}
+                {messengerTab === 'settings' && (
+                  <ChatSettingsSheet
+                    prefs={chatPrefs}
+                    onChangePrefs={handleUpdateChatPrefs}
+                    onClose={() => setMessengerTab('chats')}
+                    embedded
+                  />
+                )}
+
+                {/* 4-TAB MESSENGER BOTTOM NAVIGATION BAR */}
+                <div className="bg-white border-t border-slate-200 px-2 py-1.5 grid grid-cols-4 gap-1 shrink-0 select-none">
+                  {(
+                    [
+                      { id: 'chats' as const, label: 'ചാറ്റ്', Icon: MessageCircle },
+                      { id: 'updates' as const, label: 'അപ്ഡേറ്റ്സ്', Icon: Megaphone },
+                      { id: 'groups' as const, label: 'ഗ്രൂപ്പുകൾ', Icon: Users },
+                      { id: 'settings' as const, label: 'സെറ്റിംഗ്സ്', Icon: Settings },
+                    ] as const
+                  ).map(({ id, label, Icon }) => {
+                    const active = messengerTab === id;
+                    const hasUnviewedStories =
+                      id === 'updates' && stories.some((s) => !s.viewed);
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        onClick={() => {
+                          sound.playClick();
+                          setMessengerTab(id);
+                          if (id !== 'groups') setActiveGroupId(null);
+                        }}
+                        className={`relative min-h-[44px] rounded-2xl flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors ${
+                          active
+                            ? 'bg-emerald-100 text-emerald-900'
+                            : 'text-slate-500 hover:bg-slate-100'
+                        }`}
+                      >
+                        <Icon className="w-4 h-4 shrink-0" />
+                        <span className="text-[10px] font-black leading-none">{label}</span>
+                        {hasUnviewedStories && (
+                          <span className="absolute top-1.5 right-4 w-2 h-2 rounded-full bg-emerald-500" />
+                        )}
                       </button>
                     );
-                  })
+                  })}
+                </div>
+
+                {/* CHAT ROW CONTEXT ACTION SHEET (Pin / Favorite / Mute / Archive / Unread / Custom List / Clear) */}
+                {contextMenuPeer && (
+                  <div
+                    className="absolute inset-0 z-40 bg-slate-950/60 flex items-end sm:items-center justify-center p-0 sm:p-4"
+                    onClick={() => setContextMenuPeer(null)}
+                  >
+                    <div
+                      className="w-full sm:max-w-sm rounded-t-3xl sm:rounded-3xl bg-white border-2 border-slate-200 shadow-2xl overflow-hidden"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <div className="px-4 py-3 bg-slate-900 text-white flex items-center justify-between">
+                        <span className="text-xs font-black truncate">{contextMenuPeer.displayName}</span>
+                        <button
+                          type="button"
+                          onClick={() => setContextMenuPeer(null)}
+                          className="w-7 h-7 rounded-lg bg-white/15 inline-flex items-center justify-center cursor-pointer"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+                      <div className="p-3 space-y-1.5">
+                        {[
+                          {
+                            label: threadMetaMap[contextMenuPeer.userId]?.pinned ? 'പിൻ ഒഴിവാക്കുക' : 'ചാറ്റ് പിൻ ചെയ്യുക',
+                            Icon: Pin,
+                            onClick: () => setThreadMetaMap(toggleThreadPin(contextMenuPeer.userId)),
+                          },
+                          {
+                            label: threadMetaMap[contextMenuPeer.userId]?.favorite
+                              ? 'പ്രിയപ്പെട്ടവയിൽ നിന്ന് മാറ്റുക'
+                              : 'പ്രിയപ്പെട്ടവയിലേക്ക് ചേർക്കുക',
+                            Icon: Star,
+                            onClick: () => setThreadMetaMap(toggleThreadFavorite(contextMenuPeer.userId)),
+                          },
+                          {
+                            label: threadMetaMap[contextMenuPeer.userId]?.muted ? 'അൺമ്യൂട്ട് ചെയ്യുക' : 'മ്യൂട്ട് ചെയ്യുക',
+                            Icon: BellOff,
+                            onClick: () => setThreadMetaMap(toggleThreadMute(contextMenuPeer.userId)),
+                          },
+                          {
+                            label: threadMetaMap[contextMenuPeer.userId]?.archived
+                              ? 'ആർക്കൈവിൽ നിന്ന് മാറ്റുക'
+                              : 'ആർക്കൈവ് ചെയ്യുക',
+                            Icon: Archive,
+                            onClick: () => setThreadMetaMap(toggleThreadArchive(contextMenuPeer.userId)),
+                          },
+                          {
+                            label: threadMetaMap[contextMenuPeer.userId]?.markedUnread
+                              ? 'വായിച്ചതായി അടയാളപ്പെടുത്തുക'
+                              : 'വായിക്കാത്തതായി അടയാളപ്പെടുത്തുക',
+                            Icon: CheckCheck,
+                            onClick: () => setThreadMetaMap(toggleThreadMarkedUnread(contextMenuPeer.userId)),
+                          },
+                        ].map(({ label, Icon, onClick }) => (
+                          <button
+                            key={label}
+                            type="button"
+                            onClick={() => {
+                              sound.playClick();
+                              onClick();
+                              setContextMenuPeer(null);
+                            }}
+                            className="w-full min-h-[40px] px-3 rounded-xl bg-slate-50 hover:bg-emerald-50 border border-slate-200 text-xs font-black text-slate-800 flex items-center gap-2.5 cursor-pointer"
+                          >
+                            <Icon className="w-4 h-4 text-emerald-700 shrink-0" />
+                            <span>{label}</span>
+                          </button>
+                        ))}
+
+                        {/* Add/Remove Custom Lists */}
+                        {customLists.length > 0 && (
+                          <div className="pt-1.5 border-t border-slate-200 space-y-1">
+                            <p className="text-[10px] font-black text-slate-500 px-1">ലിസ്റ്റിലേക്ക് ചേർക്കുക:</p>
+                            <div className="flex flex-wrap gap-1.5">
+                              {customLists.map((listName) => {
+                                const inList = (threadMetaMap[contextMenuPeer.userId]?.customLists || []).includes(
+                                  listName
+                                );
+                                return (
+                                  <button
+                                    key={listName}
+                                    type="button"
+                                    onClick={() => {
+                                      sound.playPop();
+                                      setThreadMetaMap(
+                                        toggleThreadInCustomList(contextMenuPeer.userId, listName)
+                                      );
+                                    }}
+                                    className={`px-2.5 py-1 rounded-full text-[10px] font-black border cursor-pointer ${
+                                      inList
+                                        ? 'bg-emerald-700 text-white border-emerald-700'
+                                        : 'bg-white text-slate-700 border-slate-300'
+                                    }`}
+                                  >
+                                    {inList ? '✓ ' : '+ '}
+                                    {listName}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Clear Chat History */}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            sound.playClick();
+                            setQuickMessages(clearPeerChatHistory(contextMenuPeer.userId));
+                            setContextMenuPeer(null);
+                            setStatusMsg({
+                              ok: true,
+                              text: `${contextMenuPeer.displayName}-ന്റെ ചാറ്റ് ക്ലിയർ ചെയ്തു.`,
+                            });
+                          }}
+                          className="w-full min-h-[40px] px-3 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-xs font-black text-rose-800 flex items-center gap-2.5 cursor-pointer mt-1"
+                        >
+                          <Trash2 className="w-4 h-4 text-rose-600 shrink-0" />
+                          <span>ചാറ്റ് ക്ലിയർ ചെയ്യുക</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
                 )}
               </div>
             ) : (
-              /* Active Friend Chat Thread styled dynamically for Green / Pink / Blue themes + ZERO-OS-Keyboard Bottom Bar */
+              /* Active Friend Chat Thread with Custom Wallpaper + Swipe-to-Reply + Rich Cards + Zero-OS-Keyboard Bottom Bar */
               <>
                 {(() => {
                   const theme = chatPrefs.theme;
-                  const wallCls =
-                    theme === 'green'
-                      ? 'bg-[#ECE5DD]'
-                      : theme === 'pink'
-                      ? 'bg-[#FFF9FC]'
-                      : 'bg-[#F4F7FB]';
                   const sentBubbleCls =
                     theme === 'green'
                       ? 'rounded-2xl rounded-tr-xs bg-[#D9FDD3] text-slate-900 border border-emerald-200/80'
@@ -1849,19 +2505,40 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
                       ? 'rounded-3xl rounded-bl-md bg-slate-100 text-slate-900 border border-slate-200/70'
                       : 'rounded-2xl rounded-bl-xs bg-slate-200/85 text-slate-900';
 
+                  const tagMessageForReply = (
+                    msg: CuratedQuickMessageItem,
+                    side: 'sent' | 'reply'
+                  ) => {
+                    sound.playPop();
+                    const preview =
+                      side === 'sent'
+                        ? (msg.sentArabic ? `${msg.sentArabic} · ` : '') +
+                          (msg.sentLabelMl || msg.actionBadgeMl || 'സന്ദേശം')
+                        : (msg.replyArabic ? `${msg.replyArabic} · ` : '') +
+                          (msg.replyText || msg.actionBadgeMl || 'സന്ദേശം');
+                    setReplyToMsg({
+                      msgId: msg.id,
+                      senderName: side === 'sent' ? playerDisplayName : activeChatFriend.displayName,
+                      previewMl: preview,
+                      presetId: msg.actionKind ? `action_${msg.actionKind}` : msg.presetId,
+                    });
+                    setChatBottomDrawer('keyboard');
+                  };
+
                   return (
                     <div
                       ref={chatScrollRef}
-                      className={`flex-1 min-h-[150px] overflow-y-auto p-3.5 space-y-2.5 ${wallCls}`}
+                      style={getChatWallpaperStyle(chatPrefs)}
+                      className="flex-1 min-h-[150px] overflow-y-auto p-3.5 space-y-2.5"
                       onClick={() => {
                         if (chatBottomDrawer !== 'none') setChatBottomDrawer('none');
                         if (reactionTarget) setReactionTarget(null);
                       }}
                     >
-                      <div className="mx-auto max-w-sm rounded-full bg-white/85 border border-slate-200/80 px-3 py-1 text-[10px] font-bold text-slate-600 flex items-center justify-center gap-1.5 shadow-2xs">
+                      <div className="mx-auto max-w-sm rounded-full bg-white/90 border border-slate-200/80 px-3 py-1 text-[10px] font-bold text-slate-600 flex items-center justify-center gap-1.5 shadow-2xs">
                         <Clock className="w-3 h-3 text-emerald-700 shrink-0" />
                         <span>
-                          ഡിസപ്പിയറിംഗ്: {getDisappearingShortLabelMl(chatPrefs.disappearingDuration)} · ഇടപാട് & സൗഹൃദ ചാറ്റ് ലോഗ്
+                          ഡിസപ്പിയറിംഗ്: {getDisappearingShortLabelMl(chatPrefs.disappearingDuration)} · വലത്തോട്ട് സ്വൈപ്പ് ചെയ്ത് റിപ്ലൈ ടാഗ് ചെയ്യാം
                         </span>
                       </div>
 
@@ -1885,27 +2562,29 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
 
                       {activeThreadMessages.length === 0 ? (
                         <div className="py-12 text-center space-y-2">
-                          <p className="text-xs font-bold text-slate-600">
+                          <p className="inline-block rounded-xl bg-white/90 px-3 py-1.5 text-xs font-bold text-slate-700 shadow-2xs">
                             {activeChatFriend.displayName}-ലേക്ക് ആദ്യ സലാം താഴെ തൊട്ട് അയക്കാം.
                           </p>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              sound.playClick();
-                              setChatBottomDrawer('keyboard');
-                            }}
-                            className="px-4 py-2 rounded-2xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-black shadow cursor-pointer"
-                          >
-                            ⌨️ സലാം കീബോർഡ് തുറക്കുക
-                          </button>
+                          <div>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                sound.playClick();
+                                setChatBottomDrawer('keyboard');
+                              }}
+                              className="px-4 py-2 rounded-2xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-black shadow cursor-pointer"
+                            >
+                              ⌨️ സലാം കീബോർഡ് തുറക്കുക
+                            </button>
+                          </div>
                         </div>
                       ) : (
                         activeThreadMessages.map((msg) => {
                           if (msg.isSystemLog) {
                             return (
                               <div key={msg.id} className="flex justify-center">
-                                <div className="max-w-[90%] rounded-2xl bg-white/90 border border-slate-200 px-3 py-2 text-center shadow-2xs space-y-0.5">
+                                <div className="max-w-[90%] rounded-2xl bg-white/92 border border-slate-200 px-3 py-2 text-center shadow-2xs space-y-0.5">
                                   {msg.actionBadgeMl && (
                                     <p className="text-[10px] font-black text-emerald-800">
                                       {msg.actionBadgeMl}
@@ -1926,10 +2605,22 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
                             tickNowMs,
                             chatPrefs.readReceiptsEnabled
                           );
+                          const hasRichCard = Boolean(
+                            msg.contactCard ||
+                              msg.groupLinkCard ||
+                              msg.channelCard ||
+                              msg.profileActionCard ||
+                              msg.doubtCard ||
+                              msg.lessonCard ||
+                              msg.pollCard ||
+                              msg.paymentCard ||
+                              msg.stickerId
+                          );
+
                           return (
                             <div key={msg.id} className="space-y-2">
                               {/* Sent Bubble */}
-                              {(msg.sentLabelMl || msg.sentArabic) && (
+                              {(msg.sentLabelMl || msg.sentArabic || hasRichCard) && (
                                 <div className="flex flex-col items-end">
                                   {reactionTarget?.msgId === msg.id && reactionTarget.side === 'sent' && (
                                     <div
@@ -1950,35 +2641,78 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
                                       ))}
                                     </div>
                                   )}
-                                  <div className="relative flex items-end gap-1 max-w-[88%]">
-                                    <button
-                                      type="button"
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        sound.playClick();
-                                        setReactionTarget((prev) =>
-                                          prev?.msgId === msg.id && prev.side === 'sent'
-                                            ? null
-                                            : { msgId: msg.id, side: 'sent' }
-                                        );
-                                      }}
-                                      aria-label="പോസിറ്റീവ് റിയാക്ഷൻ ചേർക്കുക"
-                                      className="w-6 h-6 rounded-full bg-white/80 hover:bg-white border border-slate-200 text-slate-500 hover:text-emerald-700 inline-flex items-center justify-center shrink-0 cursor-pointer mb-1"
-                                    >
-                                      <SmilePlus className="w-3.5 h-3.5" />
-                                    </button>
+                                  <div className="relative flex items-end gap-1 max-w-[90%]">
+                                    <div className="flex flex-col gap-1 mb-1 shrink-0">
+                                      <button
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          tagMessageForReply(msg, 'sent');
+                                        }}
+                                        aria-label="ഈ സന്ദേശത്തിന് മറുപടി ടാഗ് ചെയ്യുക"
+                                        title="മറുപടി ടാഗ് ചെയ്യുക"
+                                        className="w-6 h-6 rounded-full bg-white/85 hover:bg-white border border-slate-200 text-slate-500 hover:text-emerald-700 inline-flex items-center justify-center cursor-pointer"
+                                      >
+                                        <CornerUpLeft className="w-3 h-3" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          sound.playClick();
+                                          setReactionTarget((prev) =>
+                                            prev?.msgId === msg.id && prev.side === 'sent'
+                                              ? null
+                                              : { msgId: msg.id, side: 'sent' }
+                                          );
+                                        }}
+                                        aria-label="പോസിറ്റീവ് റിയാക്ഷൻ ചേർക്കുക"
+                                        className="w-6 h-6 rounded-full bg-white/85 hover:bg-white border border-slate-200 text-slate-500 hover:text-emerald-700 inline-flex items-center justify-center cursor-pointer"
+                                      >
+                                        <SmilePlus className="w-3.5 h-3.5" />
+                                      </button>
+                                    </div>
                                     <div
-                                      onPointerDown={() => startBubbleLongPress(msg.id, 'sent')}
-                                      onPointerUp={cancelBubbleLongPress}
+                                      onPointerDown={(e) => {
+                                        dmSwipeStartRef.current = { x: e.clientX, y: e.clientY };
+                                        startBubbleLongPress(msg.id, 'sent');
+                                      }}
+                                      onPointerUp={(e) => {
+                                        cancelBubbleLongPress();
+                                        if (dmSwipeStartRef.current) {
+                                          const dx = e.clientX - dmSwipeStartRef.current.x;
+                                          const dy = Math.abs(e.clientY - dmSwipeStartRef.current.y);
+                                          if (dx >= 38 && dy < 40) {
+                                            tagMessageForReply(msg, 'sent');
+                                          }
+                                          dmSwipeStartRef.current = null;
+                                        }
+                                      }}
                                       onPointerLeave={cancelBubbleLongPress}
                                       onPointerCancel={cancelBubbleLongPress}
                                       onContextMenu={(e) => {
                                         e.preventDefault();
                                         setReactionTarget({ msgId: msg.id, side: 'sent' });
                                       }}
-                                      className={`relative px-3.5 py-2.5 shadow-2xs space-y-1 select-none ${sentBubbleCls}`}
+                                      className={`relative px-3.5 py-2.5 shadow-2xs space-y-1.5 select-none ${sentBubbleCls}`}
                                     >
-                                      {msg.actionBadgeMl && (
+                                      {/* Quoted Reply Header */}
+                                      {msg.replyTo && (
+                                        <div
+                                          className={`rounded-xl border-l-4 px-2 py-1 text-[10px] ${
+                                            theme === 'green'
+                                              ? 'bg-emerald-900/10 border-emerald-700 text-slate-800'
+                                              : 'bg-black/20 border-white text-white/95'
+                                          }`}
+                                        >
+                                          <p className="font-black truncate">{msg.replyTo.senderName}</p>
+                                          <p className="font-semibold opacity-85 truncate">
+                                            {msg.replyTo.previewMl}
+                                          </p>
+                                        </div>
+                                      )}
+
+                                      {msg.actionBadgeMl && !msg.stickerId && (
                                         <span
                                           className={`inline-block text-[10px] font-black px-2 py-0.5 rounded-lg ${
                                             theme === 'green'
@@ -1998,7 +2732,7 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
                                           <bdi dir="rtl" lang="ar">{msg.sentArabic}</bdi>
                                         </p>
                                       )}
-                                      {msg.sentLabelMl && (
+                                      {msg.sentLabelMl && !msg.stickerId && !msg.pollCard && (
                                         <p
                                           className={`text-xs font-semibold leading-snug ${
                                             theme === 'green' ? 'text-slate-900' : 'text-white'
@@ -2007,6 +2741,65 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
                                           {msg.sentLabelMl}
                                         </p>
                                       )}
+
+                                      {/* Interactive Rich Attachment Cards */}
+                                      {hasRichCard && (
+                                        <RichChatCardRenderer
+                                          contactCard={msg.contactCard}
+                                          groupLinkCard={msg.groupLinkCard}
+                                          channelCard={msg.channelCard}
+                                          profileActionCard={msg.profileActionCard}
+                                          doubtCard={msg.doubtCard}
+                                          lessonCard={msg.lessonCard}
+                                          pollCard={msg.pollCard}
+                                          paymentCard={msg.paymentCard}
+                                          stickerId={msg.stickerId}
+                                          onInspectContact={(card) => {
+                                            const peer =
+                                              acceptedFriendPeers.find((f) => f.userId === card.userId) ||
+                                              buildDeterministicPeerFromSummary({
+                                                userId: card.userId,
+                                                displayName: card.displayName,
+                                                avatarEmblemId: card.avatarEmblemId,
+                                              });
+                                            handleCloseChatInbox();
+                                            onInspectPeer?.(peer);
+                                          }}
+                                          onOpenGroupLink={(card) => {
+                                            setActiveChatFriend(null);
+                                            setMessengerTab('groups');
+                                            if (card.kind !== 'guild') {
+                                              setActiveGroupId(card.groupId);
+                                            }
+                                          }}
+                                          onOpenChannelCard={(card) => {
+                                            setChannels(toggleFollowChannel(card.channelId));
+                                            setActiveChatFriend(null);
+                                            setMessengerTab('updates');
+                                          }}
+                                          onLikeProfileCard={() => {
+                                            setQuickMessages(toggleChatProfileCardLike(msg.id));
+                                          }}
+                                          onVotePoll={(optId) => {
+                                            setQuickMessages(voteOnChatPoll(msg.id, optId));
+                                          }}
+                                          onClaimPayment={(card) => {
+                                            transactCurrency({
+                                              action: 'chat_payment_claim',
+                                              deltaSilver: card.currency === 'silver' ? card.amount : 0,
+                                              deltaGold: card.currency === 'gold' ? card.amount : 0,
+                                              deltaDiamond: card.currency === 'diamond' ? card.amount : 0,
+                                              meta: `claim_card_${msg.id}`,
+                                            });
+                                            setQuickMessages(claimChatPaymentCard(msg.id));
+                                            setStatusMsg({
+                                              ok: true,
+                                              text: `+${card.amount} വാലറ്റിലേക്ക് സ്വീകരിച്ചു!`,
+                                            });
+                                          }}
+                                        />
+                                      )}
+
                                       <div className="flex items-center justify-end gap-1.5 pt-0.5">
                                         <span
                                           className={`text-[9px] font-bold tabular-nums ${
@@ -2061,10 +2854,23 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
                                       ))}
                                     </div>
                                   )}
-                                  <div className="relative flex items-end gap-1 max-w-[88%]">
+                                  <div className="relative flex items-end gap-1 max-w-[90%]">
                                     <div
-                                      onPointerDown={() => startBubbleLongPress(msg.id, 'reply')}
-                                      onPointerUp={cancelBubbleLongPress}
+                                      onPointerDown={(e) => {
+                                        dmSwipeStartRef.current = { x: e.clientX, y: e.clientY };
+                                        startBubbleLongPress(msg.id, 'reply');
+                                      }}
+                                      onPointerUp={(e) => {
+                                        cancelBubbleLongPress();
+                                        if (dmSwipeStartRef.current) {
+                                          const dx = e.clientX - dmSwipeStartRef.current.x;
+                                          const dy = Math.abs(e.clientY - dmSwipeStartRef.current.y);
+                                          if (dx >= 38 && dy < 40) {
+                                            tagMessageForReply(msg, 'reply');
+                                          }
+                                          dmSwipeStartRef.current = null;
+                                        }
+                                      }}
                                       onPointerLeave={cancelBubbleLongPress}
                                       onPointerCancel={cancelBubbleLongPress}
                                       onContextMenu={(e) => {
@@ -2126,22 +2932,36 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
                                         </button>
                                       )}
                                     </div>
-                                    <button
-                                      type="button"
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        sound.playClick();
-                                        setReactionTarget((prev) =>
-                                          prev?.msgId === msg.id && prev.side === 'reply'
-                                            ? null
-                                            : { msgId: msg.id, side: 'reply' }
-                                        );
-                                      }}
-                                      aria-label="പോസിറ്റീവ് റിയാക്ഷൻ ചേർക്കുക"
-                                      className="w-6 h-6 rounded-full bg-white/80 hover:bg-white border border-slate-200 text-slate-500 hover:text-emerald-700 inline-flex items-center justify-center shrink-0 cursor-pointer mb-1"
-                                    >
-                                      <SmilePlus className="w-3.5 h-3.5" />
-                                    </button>
+                                    <div className="flex flex-col gap-1 mb-1 shrink-0">
+                                      <button
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          tagMessageForReply(msg, 'reply');
+                                        }}
+                                        aria-label="ഈ സന്ദേശത്തിന് മറുപടി ടാഗ് ചെയ്യുക"
+                                        title="മറുപടി ടാഗ് ചെയ്യുക"
+                                        className="w-6 h-6 rounded-full bg-white/85 hover:bg-white border border-slate-200 text-slate-500 hover:text-emerald-700 inline-flex items-center justify-center cursor-pointer"
+                                      >
+                                        <CornerUpLeft className="w-3 h-3" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          sound.playClick();
+                                          setReactionTarget((prev) =>
+                                            prev?.msgId === msg.id && prev.side === 'reply'
+                                              ? null
+                                              : { msgId: msg.id, side: 'reply' }
+                                          );
+                                        }}
+                                        aria-label="പോസിറ്റീവ് റിയാക്ഷൻ ചേർക്കുക"
+                                        className="w-6 h-6 rounded-full bg-white/85 hover:bg-white border border-slate-200 text-slate-500 hover:text-emerald-700 inline-flex items-center justify-center cursor-pointer"
+                                      >
+                                        <SmilePlus className="w-3.5 h-3.5" />
+                                      </button>
+                                    </div>
                                   </div>
                                 </div>
                               )}
@@ -2153,6 +2973,28 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
                   );
                 })()}
 
+                {/* ACTIVE SWIPE-TAGGED REPLY PREVIEW BAR */}
+                {replyToMsg && (
+                  <div className="bg-emerald-50 border-t border-emerald-200 px-3 py-1.5 flex items-center justify-between gap-2 shrink-0">
+                    <div className="min-w-0 border-l-4 border-emerald-600 pl-2">
+                      <p className="text-[10px] font-black text-emerald-900 truncate">
+                        ↩️ {replyToMsg.senderName}-ന് ടാഗ് ചെയ്ത് മറുപടി
+                      </p>
+                      <p className="text-[10px] font-semibold text-slate-600 truncate">
+                        {replyToMsg.previewMl}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setReplyToMsg(null)}
+                      aria-label="ടാഗ് ഒഴിവാക്കുക"
+                      className="w-6 h-6 rounded-lg bg-white border border-slate-200 text-slate-600 inline-flex items-center justify-center shrink-0 cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
+
                 {/* ZERO-OS-KEYBOARD BOTTOM COMPOSER BAR (STRICTLY <button> — NO <input>, NO TEXT CURSOR!) */}
                 <div className="bg-white border-t border-slate-200 px-2.5 py-2 flex items-center gap-2 shrink-0 select-none">
                   {/* PLUS (+) ATTACHMENT ACTION BUTTON */}
@@ -2163,7 +3005,7 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
                       setChatBottomDrawer((prev) => (prev === 'plus' ? 'none' : 'plus'));
                     }}
                     aria-label="ചാറ്റ് ആക്ഷനുകൾ (+)"
-                    title="കോയിൻ, ക്വിസ്, സംശയം, ക്ലാൻ ക്ഷണം, പേജ്/പോസ്റ്റ് ഷെയർ"
+                    title="കോൺടാക്ട്, സംശയം, പേയ്‌മെന്റ്, സ്റ്റിക്കർ, ഗ്രൂപ്പ്/ക്ലാൻ/ചാനൽ ക്ഷണം, പോൾ"
                     className={`w-10 h-10 rounded-full inline-flex items-center justify-center shrink-0 transition-all cursor-pointer active:scale-95 ${
                       chatBottomDrawer === 'plus'
                         ? 'bg-slate-900 text-white rotate-45'
@@ -2187,7 +3029,9 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
                     className="flex-1 min-h-[40px] px-3.5 rounded-full bg-slate-100 hover:bg-slate-200/80 border border-slate-300/80 text-left flex items-center justify-between gap-2 cursor-pointer transition-colors"
                   >
                     <span className="text-xs font-bold text-slate-600 truncate">
-                      {chatBottomDrawer === 'keyboard'
+                      {replyToMsg
+                        ? 'ടാഗ് ചെയ്ത സന്ദേശത്തിന് മറുപടി തിരഞ്ഞെടുക്കാം...'
+                        : chatBottomDrawer === 'keyboard'
                         ? 'താഴെ നിന്ന് സന്ദേശം തൊട്ട് അയക്കുക...'
                         : 'സന്ദേശം തിരഞ്ഞെടുക്കാൻ ഇവിടെ തൊടുക...'}
                     </span>
@@ -2206,9 +3050,18 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
                   <ChatPlusActionSheet
                     friend={activeChatFriend}
                     selfUserId={state.identity.userId}
-                    selfDisplayName={state.identity.displayName}
+                    selfDisplayName={playerDisplayName}
+                    selfAvatarId={playerAvatarId}
+                    selfRegionLabel={playerDistrict}
+                    selfRankTier={computedRank.current.tier}
+                    selfRankTitleMl={computedRank.current.titleMl}
+                    completedLessonsCount={completedLessonsCount}
                     walletSilver={state.wallet.silver}
                     walletGold={state.wallet.gold}
+                    walletDiamond={state.wallet.diamond}
+                    friendsList={acceptedFriendPeers}
+                    customGroups={customGroups}
+                    channels={channels}
                     pendingGiftFromFriend={queue.incoming.find(
                       (inv) =>
                         inv.status === 'pending' &&
@@ -2250,26 +3103,42 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
                     onSendActionMessage={(payload) =>
                       handleSendActionToFriend(activeChatFriend, payload)
                     }
+                    onDoubtSharedExternally={(msgMl) => {
+                      setQuickMessages(loadCuratedQuickMessages());
+                      setStatusMsg({ ok: true, text: msgMl });
+                    }}
                     onClose={() => setChatBottomDrawer('none')}
                   />
                 )}
 
-                {/* SLIDE-UP CUSTOM 9-CATEGORY SAFE KEYBOARD WITH FILTERS & SEARCH */}
+                {/* SLIDE-UP CUSTOM SAFE KEYBOARD WITH CONTEXTUAL REPLIES FOR TAGGED MESSAGE */}
                 {chatBottomDrawer === 'keyboard' && (
                   <SafeChatPhraseKeyboard
                     mode="dm"
-                    lastIncomingPresetId={(() => {
-                      const last = activeThreadMessages[activeThreadMessages.length - 1];
-                      if (!last || last.isSystemLog) return undefined;
-                      if (
-                        !last.sentLabelMl &&
-                        !last.sentArabic &&
-                        (last.replyText || last.replyArabic)
-                      ) {
-                        return last.presetId;
-                      }
-                      return undefined;
-                    })()}
+                    lastIncomingPresetId={
+                      replyToMsg?.presetId ||
+                      (() => {
+                        const last = activeThreadMessages[activeThreadMessages.length - 1];
+                        if (!last || last.isSystemLog) return undefined;
+                        if (
+                          !last.sentLabelMl &&
+                          !last.sentArabic &&
+                          (last.replyText || last.replyArabic)
+                        ) {
+                          return last.presetId;
+                        }
+                        return undefined;
+                      })()
+                    }
+                    replyToBanner={
+                      replyToMsg
+                        ? {
+                            senderName: replyToMsg.senderName,
+                            previewMl: replyToMsg.previewMl,
+                            onCancel: () => setReplyToMsg(null),
+                          }
+                        : undefined
+                    }
                     headerLabelMl="സുരക്ഷിത സലാം & ചാറ്റ് കീബോർഡ്"
                     headerHintMl={getDisappearingShortLabelMl(chatPrefs.disappearingDuration)}
                     onClose={() => setChatBottomDrawer('none')}
@@ -2281,7 +3150,7 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
               </>
             )}
 
-            {/* CHAT SETTINGS OVERLAY (Themes: ഗ്രീൻ / പിങ്ക് / നീല, Disappearing: 1 മാസം / 2 ആഴ്ച / 24 മണിക്കൂർ, Tick Toggle) */}
+            {/* CHAT SETTINGS OVERLAY */}
             {chatSettingsOpen && (
               <ChatSettingsSheet
                 prefs={chatPrefs}

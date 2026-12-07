@@ -126,10 +126,16 @@ export const ChatTickReceipt: React.FC<{
 };
 
 interface SafeChatPhraseKeyboardProps {
-  /** 'dm' shows all 9 categories; 'study_group' filters to study-group-appropriate items; 'quick_greeting' shows openers only */
+  /** 'dm' shows all categories; 'study_group' filters to study-group-appropriate items; 'quick_greeting' shows openers only */
   mode?: 'dm' | 'study_group' | 'quick_greeting';
-  /** Optional presetId of the latest incoming peer message so we can highlight exact contextual reply suggestions */
+  /** Optional presetId of the tagged or latest incoming peer message so we can highlight exact contextual reply suggestions */
   lastIncomingPresetId?: string;
+  /** Optional active swipe-tagged message banner shown above smart replies */
+  replyToBanner?: {
+    senderName: string;
+    previewMl: string;
+    onCancel: () => void;
+  };
   /** Disables tapping keys (e.g. when not yet a member of a study group) */
   disabled?: boolean;
   /** Optional header caption on the left */
@@ -150,13 +156,16 @@ const ROLE_TAG_ML: Record<CuratedQuickMessageItemDef['role'], string> = {
 export const SafeChatPhraseKeyboard: React.FC<SafeChatPhraseKeyboardProps> = ({
   mode = 'dm',
   lastIncomingPresetId,
+  replyToBanner,
   disabled = false,
   headerLabelMl = '1-ടാപ്പ് സുരക്ഷിത കീബോർഡ്',
   headerHintMl,
   onClose,
   onSelectPhrase,
 }) => {
-  const [activeCategory, setActiveCategory] = useState<'all' | QuickMessageCategory>('greetings');
+  const [activeCategory, setActiveCategory] = useState<'all' | QuickMessageCategory>(
+    mode === 'study_group' ? 'group_chat' : 'greetings'
+  );
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -217,6 +226,26 @@ export const SafeChatPhraseKeyboard: React.FC<SafeChatPhraseKeyboardProps> = ({
   return (
     <div className="bg-slate-100 dark:bg-slate-900 border-t-2 border-slate-300 dark:border-slate-700 p-2.5 space-y-2 shrink-0 select-none max-h-[45dvh] sm:max-h-[340px] flex flex-col overflow-hidden">
       {/* Keyboard Header + Search Toggle + Collapse Button */}
+      {replyToBanner && (
+        <div className="rounded-xl bg-emerald-50 border-l-4 border-emerald-600 px-2.5 py-1.5 flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <p className="text-[10px] font-black text-emerald-900 truncate">
+              ↩️ {replyToBanner.senderName}-ന് ടാഗ് ചെയ്ത് മറുപടി
+            </p>
+            <p className="text-[10px] font-semibold text-slate-600 truncate">
+              {replyToBanner.previewMl}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={replyToBanner.onCancel}
+            aria-label="ടാഗ് ഒഴിവാക്കുക"
+            className="w-6 h-6 rounded-lg bg-white border border-slate-200 text-slate-600 inline-flex items-center justify-center shrink-0 cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
       <div className="flex items-center justify-between gap-2 px-1">
         <span className="text-[11px] font-black text-slate-800 dark:text-slate-100 inline-flex items-center gap-1.5 truncate">
           <Send className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400 shrink-0" />

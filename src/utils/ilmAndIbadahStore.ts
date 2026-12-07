@@ -31,6 +31,7 @@ import {
   getSuggestedUserRepliesForPreset,
   pickBotCommentForPostContext,
   pickBotInitiationMessage,
+  pickBotMultiMessageBurst,
   POST_COMMENT_CATEGORIES,
   QUICK_MESSAGE_CATEGORIES,
   WALL_PRESET_DUA_REPLIES_V2,
@@ -159,10 +160,87 @@ export type ChatActionAttachmentKind =
   | 'friend_request'
   | 'friend_accepted'
   | 'duel_invite'
-  | 'activity_log';
+  | 'activity_log'
+  | 'contact_card'
+  | 'group_link'
+  | 'lesson_share'
+  | 'chat_poll'
+  | 'payment'
+  | 'sticker'
+  | 'channel_follow'
+  | 'page_follow';
 
 export const CHAT_POSITIVE_REACTIONS = ['👍', '👌', '💯', '🤲', '🌟', '👏', '✨'] as const;
 export type ChatPositiveReactionEmoji = (typeof CHAT_POSITIVE_REACTIONS)[number];
+
+export interface ChatContactCardPayload {
+  userId: string;
+  displayName: string;
+  regionLabel: string;
+  avatarEmblemId: AvatarEmblemId;
+  rankTier: number;
+}
+
+export interface ChatGroupLinkCardPayload {
+  groupId: string;
+  name: string;
+  kind: 'chat_group' | 'guild' | 'community';
+  memberCount: number;
+  descriptionMl: string;
+}
+
+export interface ChatChannelCardPayload {
+  channelId: string;
+  name: string;
+  kind: 'channel' | 'page';
+  iconEmoji: string;
+  followersCount: number;
+  descriptionMl: string;
+}
+
+export interface ChatProfileActionCardPayload {
+  userId: string;
+  displayName: string;
+  regionLabel: string;
+  avatarEmblemId: AvatarEmblemId;
+  rankTier: number;
+  mode: 'like' | 'share';
+  liked?: boolean;
+}
+
+export interface ChatDoubtCardPayload {
+  lessonId: string;
+  lessonTitleMl: string;
+  questionTextMl: string;
+  optionsMl: string[];
+  isPendingQuestion?: boolean;
+}
+
+export interface ChatReplyQuotePayload {
+  msgId: string;
+  senderName: string;
+  previewMl: string;
+  presetId?: string;
+}
+
+export interface ChatLessonCardPayload {
+  lessonId: string;
+  titleMl: string;
+  levelLabelMl: string;
+}
+
+export interface ChatPollCardPayload {
+  questionMl: string;
+  options: Array<{ id: string; labelMl: string; votes: number }>;
+  myVoteOptionId?: string;
+}
+
+export interface ChatPaymentCardPayload {
+  currency: 'silver' | 'gold' | 'diamond';
+  amount: number;
+  claimed?: boolean;
+  direction: 'sent' | 'received';
+}
 
 export interface CuratedQuickMessageItem {
   id: string;
@@ -191,6 +269,18 @@ export interface CuratedQuickMessageItem {
   /** Strictly positive reaction attached by user on outgoing or incoming bubble */
   myReaction?: ChatPositiveReactionEmoji;
   replyReaction?: ChatPositiveReactionEmoji;
+  /** Quoted message when replying via swipe-right / reply-tag */
+  replyTo?: ChatReplyQuotePayload;
+  /** Structured interactive cards rendered inside chat bubbles */
+  contactCard?: ChatContactCardPayload;
+  groupLinkCard?: ChatGroupLinkCardPayload;
+  channelCard?: ChatChannelCardPayload;
+  profileActionCard?: ChatProfileActionCardPayload;
+  doubtCard?: ChatDoubtCardPayload;
+  lessonCard?: ChatLessonCardPayload;
+  pollCard?: ChatPollCardPayload;
+  paymentCard?: ChatPaymentCardPayload;
+  stickerId?: string;
 }
 
 const USER_POSTS_KEY = 'skssf_ilm_wall_user_posts_v2';
@@ -1227,11 +1317,11 @@ function sampleBotChatReplyDelayMs(): number {
  */
 export function sendCuratedQuickMessage(
   peer: { userId: string; displayName: string; avatarEmblemId?: AvatarEmblemId },
-  presetId: string
+  presetId: string,
+  replyTo?: ChatReplyQuotePayload
 ): CuratedQuickMessageItem[] {
   const preset = findCuratedQuickMessage(presetId);
   const now = clampToPostLaunchTimestamp(Date.now());
-  // Diplomatic boundary / farewell replies still receive polite closure; openers almost always get replies
   const willReply = Math.random() < 0.9;
   const replyDelayMs = sampleBotChatReplyDelayMs();
 
@@ -1254,6 +1344,7 @@ export function sendCuratedQuickMessage(
     expiresAt: now + ttlMs,
     replyScheduledAt: now + replyDelayMs,
     willReply,
+    replyTo,
   };
   const next = [...loadCuratedQuickMessages(), item].slice(-200);
   saveCuratedQuickMessages(next);
@@ -1261,8 +1352,9 @@ export function sendCuratedQuickMessage(
 }
 
 /**
- * Sends a rich Plus-menu attachment action inside a friend chat (Coin Gift/Request,
- * Quiz Question, Study Doubt, Clan/Group Invite, Page Like Request, Page Share, Post Share).
+ * Sends a rich Plus-menu attachment action inside a friend chat (Coin/Diamond Payment,
+ * Grounded Doubt Question Tag, Contact Card, Group/Clan/Community Invite Card,
+ * Channel/Page Follow Card, Profile Like/Share Card, Poll, Lesson, Sticker).
  */
 export function sendCustomActionChatMessage(
   peer: { userId: string; displayName: string; avatarEmblemId?: AvatarEmblemId },
@@ -1272,6 +1364,16 @@ export function sendCustomActionChatMessage(
     sentLabelMl: string;
     sentArabic?: string;
     plannedReply: { arabicScript: string; labelMl: string };
+    replyTo?: ChatReplyQuotePayload;
+    contactCard?: ChatContactCardPayload;
+    groupLinkCard?: ChatGroupLinkCardPayload;
+    channelCard?: ChatChannelCardPayload;
+    profileActionCard?: ChatProfileActionCardPayload;
+    doubtCard?: ChatDoubtCardPayload;
+    lessonCard?: ChatLessonCardPayload;
+    pollCard?: ChatPollCardPayload;
+    paymentCard?: ChatPaymentCardPayload;
+    stickerId?: string;
   }
 ): CuratedQuickMessageItem[] {
   const now = clampToPostLaunchTimestamp(Date.now());
@@ -1293,6 +1395,16 @@ export function sendCustomActionChatMessage(
     actionKind: payload.actionKind,
     actionBadgeMl: payload.actionBadgeMl,
     customPlannedReply: payload.plannedReply,
+    replyTo: payload.replyTo,
+    contactCard: payload.contactCard,
+    groupLinkCard: payload.groupLinkCard,
+    channelCard: payload.channelCard,
+    profileActionCard: payload.profileActionCard,
+    doubtCard: payload.doubtCard,
+    lessonCard: payload.lessonCard,
+    pollCard: payload.pollCard,
+    paymentCard: payload.paymentCard,
+    stickerId: payload.stickerId,
   };
 
   const next = [...loadCuratedQuickMessages(), item].slice(-200);
@@ -1366,32 +1478,38 @@ export function receiveIncomingBotQuickMessage(
   peer: { userId: string; displayName: string; avatarEmblemId?: AvatarEmblemId },
   presetIndex?: number
 ): CuratedQuickMessageItem {
-  const opener = pickBotInitiationMessage(presetIndex);
   const now = clampToPostLaunchTimestamp(Date.now());
   const ttlMs = getChatDisappearingTtlMs();
-  const displayMl = opener.meaningMl
-    ? `അർത്ഥം: ${opener.meaningMl}`
-    : opener.labelMl;
+  // Natural multi-message bot burst (2-3 messages: e.g., Salam + How are you? + study check-in)
+  const useBurst = typeof presetIndex === 'number' ? presetIndex % 3 !== 0 : Math.random() < 0.72;
+  const sequence = useBurst
+    ? pickBotMultiMessageBurst(presetIndex)
+    : [pickBotInitiationMessage(presetIndex)];
 
-  const item: CuratedQuickMessageItem = {
-    id: `qmb_${now}_${Math.floor(Math.random() * 999)}`,
-    peerUserId: peer.userId,
-    peerName: peer.displayName,
-    peerAvatarId: peer.avatarEmblemId || proceduralAvatarIdFromString(peer.userId),
-    presetId: opener.id,
-    sentLabelMl: '',
-    sentArabic: '',
-    sentAt: now,
-    expiresAt: now + ttlMs,
-    replyScheduledAt: now,
-    willReply: true,
-    replyArabic: opener.arabicScript,
-    replyText: displayMl,
-    repliedAt: now,
-  };
-  const next = [...loadCuratedQuickMessages(), item].slice(-200);
+  const createdItems: CuratedQuickMessageItem[] = sequence.map((opener, idx) => {
+    const ts = now + idx * 1200;
+    const displayMl = opener.meaningMl ? `അർത്ഥം: ${opener.meaningMl}` : opener.labelMl;
+    return {
+      id: `qmb_${ts}_${idx}_${Math.floor(Math.random() * 999)}`,
+      peerUserId: peer.userId,
+      peerName: peer.displayName,
+      peerAvatarId: peer.avatarEmblemId || proceduralAvatarIdFromString(peer.userId),
+      presetId: opener.id,
+      sentLabelMl: '',
+      sentArabic: '',
+      sentAt: ts,
+      expiresAt: ts + ttlMs,
+      replyScheduledAt: ts,
+      willReply: true,
+      replyArabic: opener.arabicScript,
+      replyText: displayMl,
+      repliedAt: ts,
+    };
+  });
+
+  const next = [...loadCuratedQuickMessages(), ...createdItems].slice(-200);
   saveCuratedQuickMessages(next);
-  return item;
+  return createdItems[createdItems.length - 1];
 }
 
 export function pollCuratedQuickMessageRepliesWithDelta(): {
@@ -1462,4 +1580,172 @@ export function toggleQuickMessageReaction(
   saveCuratedQuickMessages(next);
   return next;
 }
+
+/** Clears all messages in a single 1-on-1 peer chat thread */
+export function clearPeerChatHistory(peerUserId: string): CuratedQuickMessageItem[] {
+  const list = loadCuratedQuickMessages();
+  const next = list.filter((m) => m.peerUserId !== peerUserId);
+  saveCuratedQuickMessages(next);
+  return next;
+}
+
+/** Casts or updates the user's vote on an interactive chat poll card */
+export function voteOnChatPoll(msgId: string, optionId: string): CuratedQuickMessageItem[] {
+  const list = loadCuratedQuickMessages();
+  const next = list.map((m) => {
+    if (m.id !== msgId || !m.pollCard) return m;
+    const prevVote = m.pollCard.myVoteOptionId;
+    if (prevVote === optionId) return m;
+    const updatedOptions = m.pollCard.options.map((opt) => {
+      let votes = opt.votes;
+      if (opt.id === prevVote) votes = Math.max(0, votes - 1);
+      if (opt.id === optionId) votes += 1;
+      return { ...opt, votes };
+    });
+    return {
+      ...m,
+      pollCard: {
+        ...m.pollCard,
+        options: updatedOptions,
+        myVoteOptionId: optionId,
+      },
+    };
+  });
+  saveCuratedQuickMessages(next);
+  return next;
+}
+
+/** Marks an incoming chat payment card as claimed so it cannot be claimed twice */
+export function claimChatPaymentCard(msgId: string): CuratedQuickMessageItem[] {
+  const list = loadCuratedQuickMessages();
+  const next = list.map((m) => {
+    if (m.id !== msgId || !m.paymentCard || m.paymentCard.claimed) return m;
+    return {
+      ...m,
+      paymentCard: {
+        ...m.paymentCard,
+        claimed: true,
+      },
+    };
+  });
+  saveCuratedQuickMessages(next);
+  return next;
+}
+
+/** Toggles like on a profileActionCard inside a chat bubble */
+export function toggleChatProfileCardLike(msgId: string): CuratedQuickMessageItem[] {
+  const list = loadCuratedQuickMessages();
+  const next = list.map((m) => {
+    if (m.id !== msgId || !m.profileActionCard) return m;
+    return {
+      ...m,
+      profileActionCard: {
+        ...m.profileActionCard,
+        liked: !m.profileActionCard.liked,
+      },
+    };
+  });
+  saveCuratedQuickMessages(next);
+  return next;
+}
+
+// ==================== PENDING / OPENED LESSON QUESTION TRACKER FOR GROUNDED DOUBTS ====================
+
+export interface TrackedLessonDoubtQuestion {
+  id: string;
+  lessonId: string;
+  lessonTitleMl: string;
+  questionTextMl: string;
+  optionsMl: string[];
+  isPending: boolean;
+  openedAt: number;
+}
+
+const OPENED_QUESTIONS_KEY = 'skssf_opened_lesson_questions_v1';
+
+/**
+ * Records a real quiz question the learner has opened or is currently stuck on (pending).
+ * Ensures doubts in chat can ONLY tag real questions from opened/pending lessons — NEVER locked lessons or made-up text.
+ */
+export function recordOpenedLessonQuestion(entry: {
+  lessonId: string;
+  lessonTitleMl: string;
+  questionTextMl: string;
+  optionsMl: string[];
+  isPending: boolean;
+}): void {
+  try {
+    const raw = localStorage.getItem(OPENED_QUESTIONS_KEY);
+    const list: TrackedLessonDoubtQuestion[] = raw ? JSON.parse(raw) : [];
+    const key = `${entry.lessonId}::${entry.questionTextMl.slice(0, 60)}`;
+    const filtered = list.filter((x) => x.id !== key);
+    const updated: TrackedLessonDoubtQuestion[] = [
+      {
+        id: key,
+        lessonId: entry.lessonId,
+        lessonTitleMl: entry.lessonTitleMl,
+        questionTextMl: entry.questionTextMl,
+        optionsMl: entry.optionsMl.slice(0, 4),
+        isPending: entry.isPending,
+        openedAt: Date.now(),
+      },
+      ...filtered,
+    ].slice(0, 24);
+    localStorage.setItem(OPENED_QUESTIONS_KEY, JSON.stringify(updated));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+/**
+ * Returns ONLY real questions from lessons the learner has actually opened, is currently answering (pending),
+ * or has unlocked up to their current progress index. Never exposes locked future lessons.
+ */
+export function loadPendingAndOpenedDoubtQuestions(
+  completedLessonsCount = 0
+): TrackedLessonDoubtQuestion[] {
+  const result: TrackedLessonDoubtQuestion[] = [];
+  const seen = new Set<string>();
+
+  try {
+    const raw = localStorage.getItem(OPENED_QUESTIONS_KEY);
+    const saved: TrackedLessonDoubtQuestion[] = raw ? JSON.parse(raw) : [];
+    // Pending (unanswered) questions appear FIRST!
+    const sorted = [...saved].sort((a, b) => {
+      if (a.isPending !== b.isPending) return a.isPending ? -1 : 1;
+      return b.openedAt - a.openedAt;
+    });
+    for (const q of sorted) {
+      if (!seen.has(q.id)) {
+        seen.add(q.id);
+        result.push(q);
+      }
+    }
+  } catch {
+    // ignore
+  }
+
+  // Also include the learner's currently unlocked / active lessons (up to completedLessonsCount + 1)
+  const allEntries = Object.values(LESSON_QUIZZES);
+  const unlockedSlice = allEntries.slice(0, Math.max(1, Math.min(allEntries.length, completedLessonsCount + 1)));
+  for (let i = unlockedSlice.length - 1; i >= 0 && result.length < 10; i--) {
+    const lq = unlockedSlice[i];
+    const key = `${lq.lessonId}::${lq.question.slice(0, 60)}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push({
+      id: key,
+      lessonId: lq.lessonId,
+      lessonTitleMl: i === unlockedSlice.length - 1 ? `നിലവിലെ പാഠം (${lq.lessonId})` : `പഠിച്ച പാഠം (${lq.lessonId})`,
+      questionTextMl: lq.question,
+      optionsMl: [...lq.options],
+      isPending: i === unlockedSlice.length - 1,
+      openedAt: Date.now() - (unlockedSlice.length - i) * 1000,
+    });
+  }
+
+  return result;
+}
+
+
 

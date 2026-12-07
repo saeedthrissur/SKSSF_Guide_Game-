@@ -1,16 +1,22 @@
 import React, { useMemo, useState } from 'react';
 import {
+  BarChart3,
+  BookOpen,
   Check,
   Clock,
   Coins,
   FileText,
   Gem,
   HelpCircle,
+  Megaphone,
   MessageSquarePlus,
   Share2,
   Shield,
   SlidersHorizontal,
+  Sparkles,
   ThumbsUp,
+  User,
+  Users,
   X,
 } from 'lucide-react';
 import {
@@ -21,29 +27,52 @@ import {
   type DisappearingDurationId,
 } from '../utils/chatPreferencesStore';
 import {
+  loadPendingAndOpenedDoubtQuestions,
   loadUserWallPosts,
-  QUIZ_HELP_TOPICS,
+  publishQuizQuestionToWall,
+  sendCustomActionChatMessage,
   type ChatActionAttachmentKind,
+  type ChatChannelCardPayload,
+  type ChatContactCardPayload,
+  type ChatDoubtCardPayload,
+  type ChatGroupLinkCardPayload,
+  type ChatLessonCardPayload,
+  type ChatPaymentCardPayload,
+  type ChatPollCardPayload,
+  type ChatProfileActionCardPayload,
+  type TrackedLessonDoubtQuestion,
 } from '../utils/ilmAndIbadahStore';
+import {
+  CHAT_POLL_TEMPLATES,
+  GAME_STICKER_PACKS,
+  KERALA_DISTRICT_COMMUNITIES,
+  type CustomChatGroup,
+  type MessengerChannel,
+} from '../utils/messengerEcosystemStore';
 import {
   getUserActiveStudyCircle,
   loadStudyCirclesState,
 } from '../utils/studyCirclesStore';
 import type { CommunityPeerProfile, IncomingDiscoveryInvite } from '../utils/communityPeersEngine';
+import { ProfileAvatarBadge, type AvatarEmblemId } from '../utils/profileAvatar';
+import { LESSON_QUIZZES } from '../data/lessonQuizzes';
 import { sound } from '../utils/sound';
 import { ChatTickReceipt } from './SafeChatKeyboard';
 import { GoldCoinSvg, SilverCoinSvg } from './CurrencyIcons';
+import { GameStickerGraphic, WallpaperPickerSection } from './MessengerHubPanels';
 
 interface ChatSettingsSheetProps {
   prefs: ChatPreferences;
   onChangePrefs: (next: ChatPreferences) => void;
   onClose: () => void;
+  embedded?: boolean;
 }
 
 export const ChatSettingsSheet: React.FC<ChatSettingsSheetProps> = ({
   prefs,
   onChangePrefs,
   onClose,
+  embedded = false,
 }) => {
   const setTheme = (theme: ChatThemeId) => {
     sound.playClick();
@@ -60,6 +89,162 @@ export const ChatSettingsSheet: React.FC<ChatSettingsSheetProps> = ({
     onChangePrefs({ ...prefs, readReceiptsEnabled: !prefs.readReceiptsEnabled });
   };
 
+  const innerBody = (
+    <div className="p-4 space-y-4 overflow-y-auto">
+      {/* 1. 3 Chat Themes: ഗ്രീൻ / പിങ്ക് / നീല */}
+      <div className="space-y-2">
+        <p className="text-xs font-black text-slate-900 dark:text-white">
+          ചാറ്റ് തീം തിരഞ്ഞെടുക്കുക
+        </p>
+        <div className="grid grid-cols-3 gap-2">
+          {CHAT_THEMES.map((t) => {
+            const active = prefs.theme === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setTheme(t.id)}
+                className={`rounded-2xl p-2.5 border-2 text-left transition-all cursor-pointer space-y-2 ${
+                  active
+                    ? 'border-emerald-600 bg-emerald-50/70 dark:bg-emerald-950/40 shadow-sm'
+                    : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:border-slate-300'
+                }`}
+              >
+                <div
+                  className="h-12 rounded-xl p-1.5 flex flex-col justify-between overflow-hidden border border-black/10"
+                  style={{
+                    backgroundColor:
+                      t.id === 'green' ? '#ECE5DD' : t.id === 'pink' ? '#FFF5FA' : '#F1F5FB',
+                  }}
+                >
+                  <div className="h-2.5 w-10 rounded-full" style={{ backgroundColor: t.swatchBg }} />
+                  <div className="flex justify-end">
+                    <div
+                      className="h-3.5 w-11 rounded-lg flex items-center justify-end px-1"
+                      style={{
+                        background:
+                          t.id === 'pink'
+                            ? 'linear-gradient(90deg, #EC4899, #9333EA)'
+                            : t.id === 'green'
+                            ? '#D9FDD3'
+                            : '#2C6BED',
+                      }}
+                    >
+                      <span
+                        className="w-2 h-1 rounded-full"
+                        style={{ backgroundColor: t.id === 'green' ? '#0EA5E9' : '#FFFFFF' }}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-xs font-black text-slate-900 dark:text-white">{t.nameMl}</span>
+                  {active && (
+                    <span className="w-4 h-4 rounded-full bg-emerald-600 text-white inline-flex items-center justify-center">
+                      <Check className="w-3 h-3 stroke-[3]" />
+                    </span>
+                  )}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* 2. Chat Wallpaper Studio (Game Doodle Default / Signal Solid / Instagram Gradient + 3 Sticker Packs) */}
+      <WallpaperPickerSection prefs={prefs} onChangePrefs={onChangePrefs} />
+
+      {/* 3. Disappearing Messages Duration (Default 1 Month / 2 Weeks / 24 Hours) */}
+      <div className="space-y-2">
+        <p className="text-xs font-black text-slate-900 dark:text-white flex items-center gap-1.5">
+          <Clock className="w-3.5 h-3.5 text-emerald-700" />
+          <span>ഡിസപ്പിയറിംഗ് മെസ്സേജ് (തനിയെ മായുന്ന സമയം)</span>
+        </p>
+        <div className="grid grid-cols-3 gap-2">
+          {DISAPPEARING_OPTIONS.map((opt) => {
+            const active = prefs.disappearingDuration === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setDuration(opt.id)}
+                className={`min-h-[44px] px-2 py-2 rounded-xl border-2 text-center transition-all cursor-pointer ${
+                  active
+                    ? 'border-emerald-600 bg-emerald-600 text-white shadow-xs'
+                    : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100 hover:bg-emerald-50'
+                }`}
+              >
+                <p className="text-xs font-black leading-tight">{opt.shortMl}</p>
+                {opt.id === '30d' && (
+                  <p className={`text-[9px] font-bold mt-0.5 ${active ? 'text-emerald-100' : 'text-slate-500'}`}>
+                    സാധാരണ
+                  </p>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* 4. Read Receipts / Delivery Tick Marks Toggle + Live Legend */}
+      <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 p-3 space-y-2.5">
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-xs font-black text-slate-900 dark:text-white">
+              ടിക്ക് മാർക്ക് (വായിച്ച വിവരം)
+            </p>
+            <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+              സന്ദേശം അയച്ചതും എത്തിയതും വായിച്ചതും കാണിക്കുക
+            </p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={prefs.readReceiptsEnabled}
+            onClick={toggleReadReceipts}
+            className={`w-12 h-7 rounded-full transition-colors p-1 shrink-0 cursor-pointer ${
+              prefs.readReceiptsEnabled ? 'bg-emerald-600' : 'bg-slate-300 dark:bg-slate-600'
+            }`}
+          >
+            <span
+              className={`block w-5 h-5 rounded-full bg-white shadow transition-transform ${
+                prefs.readReceiptsEnabled ? 'translate-x-5' : 'translate-x-0'
+              }`}
+            />
+          </button>
+        </div>
+
+        <div className="grid grid-cols-3 gap-1.5 pt-1 border-t border-slate-200 dark:border-slate-700">
+          <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-2 py-1.5 flex items-center justify-center gap-1">
+            <ChatTickReceipt theme={prefs.theme} state="sent" />
+            <span className="text-[10px] font-bold text-slate-700 dark:text-slate-200">അയച്ചു</span>
+          </div>
+          <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-2 py-1.5 flex items-center justify-center gap-1">
+            <ChatTickReceipt theme={prefs.theme} state="delivered" />
+            <span className="text-[10px] font-bold text-slate-700 dark:text-slate-200">എത്തി</span>
+          </div>
+          <div
+            className={`rounded-xl border px-2 py-1.5 flex items-center justify-center gap-1 ${
+              prefs.theme === 'pink'
+                ? 'bg-gradient-to-r from-pink-500 to-purple-600 border-pink-400 text-white'
+                : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700'
+            }`}
+          >
+            <ChatTickReceipt theme={prefs.theme} state="read" />
+            {prefs.theme !== 'pink' && (
+              <span className="text-[10px] font-bold text-slate-700 dark:text-slate-200">വായിച്ചു</span>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+
+  if (embedded) {
+    return <div className="flex-1 overflow-y-auto bg-white">{innerBody}</div>;
+  }
+
   return (
     <div
       className="absolute inset-0 z-30 bg-slate-950/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
@@ -69,7 +254,7 @@ export const ChatSettingsSheet: React.FC<ChatSettingsSheetProps> = ({
         className="w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl bg-white dark:bg-slate-900 border-2 border-slate-200 dark:border-slate-700 shadow-2xl overflow-hidden max-h-[88%] flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-4 py-3 bg-slate-900 text-white flex items-center justify-between gap-2">
+        <div className="px-4 py-3 bg-slate-900 text-white flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2">
             <SlidersHorizontal className="w-4 h-4 text-amber-300 shrink-0" />
             <h3 className="text-sm font-black">ചാറ്റ് സെറ്റിംഗ്സ്</h3>
@@ -83,214 +268,89 @@ export const ChatSettingsSheet: React.FC<ChatSettingsSheetProps> = ({
             <X className="w-4 h-4" />
           </button>
         </div>
-
-        <div className="p-4 space-y-4 overflow-y-auto">
-          {/* 1. 3 Chat Themes: ഗ്രീൻ / പിങ്ക് / നീല */}
-          <div className="space-y-2">
-            <p className="text-xs font-black text-slate-900 dark:text-white">
-              ചാറ്റ് തീം തിരഞ്ഞെടുക്കുക
-            </p>
-            <div className="grid grid-cols-3 gap-2">
-              {CHAT_THEMES.map((t) => {
-                const active = prefs.theme === t.id;
-                return (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => setTheme(t.id)}
-                    className={`rounded-2xl p-2.5 border-2 text-left transition-all cursor-pointer space-y-2 ${
-                      active
-                        ? 'border-emerald-600 bg-emerald-50/70 dark:bg-emerald-950/40 shadow-sm'
-                        : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:border-slate-300'
-                    }`}
-                  >
-                    {/* Live Mini Chat Theme Preview */}
-                    <div
-                      className="h-14 rounded-xl p-1.5 flex flex-col justify-between overflow-hidden border border-black/10"
-                      style={{
-                        backgroundColor:
-                          t.id === 'green'
-                            ? '#ECE5DD'
-                            : t.id === 'pink'
-                            ? '#FFF5FA'
-                            : '#F1F5FB',
-                      }}
-                    >
-                      <div
-                        className="h-2.5 w-10 rounded-full"
-                        style={{ backgroundColor: t.swatchBg }}
-                      />
-                      <div className="flex justify-end">
-                        <div
-                          className="h-4 w-12 rounded-lg flex items-center justify-end px-1"
-                          style={{
-                            background:
-                              t.id === 'pink'
-                                ? 'linear-gradient(90deg, #EC4899, #9333EA)'
-                                : t.id === 'green'
-                                ? '#D9FDD3'
-                                : '#2C6BED',
-                          }}
-                        >
-                          <span
-                            className="w-2 h-1 rounded-full"
-                            style={{
-                              backgroundColor: t.id === 'green' ? '#0EA5E9' : '#FFFFFF',
-                            }}
-                          />
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center justify-between gap-1">
-                      <span className="text-xs font-black text-slate-900 dark:text-white">
-                        {t.nameMl}
-                      </span>
-                      {active && (
-                        <span className="w-4 h-4 rounded-full bg-emerald-600 text-white inline-flex items-center justify-center">
-                          <Check className="w-3 h-3 stroke-[3]" />
-                        </span>
-                      )}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* 2. Disappearing Messages Duration (Default 1 Month / 2 Weeks / 24 Hours) */}
-          <div className="space-y-2">
-            <p className="text-xs font-black text-slate-900 dark:text-white flex items-center gap-1.5">
-              <Clock className="w-3.5 h-3.5 text-emerald-700" />
-              <span>ഡിസപ്പിയറിംഗ് മെസ്സേജ് (തനിയെ മായുന്ന സമയം)</span>
-            </p>
-            <div className="grid grid-cols-3 gap-2">
-              {DISAPPEARING_OPTIONS.map((opt) => {
-                const active = prefs.disappearingDuration === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => setDuration(opt.id)}
-                    className={`min-h-[44px] px-2 py-2 rounded-xl border-2 text-center transition-all cursor-pointer ${
-                      active
-                        ? 'border-emerald-600 bg-emerald-600 text-white shadow-xs'
-                        : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100 hover:bg-emerald-50'
-                    }`}
-                  >
-                    <p className="text-xs font-black leading-tight">{opt.shortMl}</p>
-                    {opt.id === '30d' && (
-                      <p
-                        className={`text-[9px] font-bold mt-0.5 ${
-                          active ? 'text-emerald-100' : 'text-slate-500'
-                        }`}
-                      >
-                        സാധാരണ
-                      </p>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* 3. Read Receipts / Delivery Tick Marks Toggle + Live Legend */}
-          <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 p-3 space-y-2.5">
-            <div className="flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-xs font-black text-slate-900 dark:text-white">
-                  ടിക്ക് മാർക്ക് (വായിച്ച വിവരം)
-                </p>
-                <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                  സന്ദേശം അയച്ചതും എത്തിയതും വായിച്ചതും കാണിക്കുക
-                </p>
-              </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={prefs.readReceiptsEnabled}
-                onClick={toggleReadReceipts}
-                className={`w-12 h-7 rounded-full transition-colors p-1 shrink-0 cursor-pointer ${
-                  prefs.readReceiptsEnabled ? 'bg-emerald-600' : 'bg-slate-300 dark:bg-slate-600'
-                }`}
-              >
-                <span
-                  className={`block w-5 h-5 rounded-full bg-white shadow transition-transform ${
-                    prefs.readReceiptsEnabled ? 'translate-x-5' : 'translate-x-0'
-                  }`}
-                />
-              </button>
-            </div>
-
-            {/* Live Tick Legend for Selected Theme */}
-            <div className="grid grid-cols-3 gap-1.5 pt-1 border-t border-slate-200 dark:border-slate-700">
-              <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-2 py-1.5 flex items-center justify-center gap-1">
-                <ChatTickReceipt theme={prefs.theme} state="sent" />
-                <span className="text-[10px] font-bold text-slate-700 dark:text-slate-200">അയച്ചു</span>
-              </div>
-              <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-2 py-1.5 flex items-center justify-center gap-1">
-                <ChatTickReceipt theme={prefs.theme} state="delivered" />
-                <span className="text-[10px] font-bold text-slate-700 dark:text-slate-200">എത്തി</span>
-              </div>
-              <div
-                className={`rounded-xl border px-2 py-1.5 flex items-center justify-center gap-1 ${
-                  prefs.theme === 'pink'
-                    ? 'bg-gradient-to-r from-pink-500 to-purple-600 border-pink-400 text-white'
-                    : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700'
-                }`}
-              >
-                <ChatTickReceipt theme={prefs.theme} state="read" />
-                {prefs.theme !== 'pink' && (
-                  <span className="text-[10px] font-bold text-slate-700 dark:text-slate-200">വായിച്ചു</span>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
+        {innerBody}
       </div>
     </div>
   );
 };
 
+export interface ChatActionSendPayload {
+  actionKind: ChatActionAttachmentKind;
+  actionBadgeMl: string;
+  sentLabelMl: string;
+  sentArabic?: string;
+  plannedReply: { arabicScript: string; labelMl: string };
+  contactCard?: ChatContactCardPayload;
+  groupLinkCard?: ChatGroupLinkCardPayload;
+  channelCard?: ChatChannelCardPayload;
+  profileActionCard?: ChatProfileActionCardPayload;
+  doubtCard?: ChatDoubtCardPayload;
+  lessonCard?: ChatLessonCardPayload;
+  pollCard?: ChatPollCardPayload;
+  paymentCard?: ChatPaymentCardPayload;
+  stickerId?: string;
+}
+
 interface ChatPlusActionSheetProps {
   friend: CommunityPeerProfile;
   selfUserId: string;
   selfDisplayName: string;
+  selfAvatarId: AvatarEmblemId;
+  selfRegionLabel: string;
+  selfRankTier: number;
+  selfRankTitleMl: string;
+  completedLessonsCount: number;
   walletSilver: number;
   walletGold: number;
+  walletDiamond: number;
+  friendsList: CommunityPeerProfile[];
+  customGroups: CustomChatGroup[];
+  channels: MessengerChannel[];
   pendingGiftFromFriend?: IncomingDiscoveryInvite;
   onClaimPendingGift?: (invite: IncomingDiscoveryInvite) => void;
-  onSendRealCoinGift: (currency: 'silver' | 'gold', amount: number) => void;
-  onSendActionMessage: (payload: {
-    actionKind: ChatActionAttachmentKind;
-    actionBadgeMl: string;
-    sentLabelMl: string;
-    sentArabic?: string;
-    plannedReply: { arabicScript: string; labelMl: string };
-  }) => void;
+  onSendRealCoinGift: (currency: 'silver' | 'gold' | 'diamond', amount: number) => void;
+  onSendActionMessage: (payload: ChatActionSendPayload) => void;
+  onDoubtSharedExternally?: (messageMl: string) => void;
   onClose: () => void;
 }
 
 type PlusSubPanel =
   | 'grid'
+  | 'contact_pick'
+  | 'doubt_pick'
+  | 'invites_pick'
+  | 'channel_page_pick'
+  | 'stickers_pick'
   | 'coins_send_claim'
   | 'coins_ask'
-  | 'quiz_pick'
+  | 'poll_lesson_pick'
   | 'post_pick';
 
 export const ChatPlusActionSheet: React.FC<ChatPlusActionSheetProps> = ({
   friend,
   selfUserId,
   selfDisplayName,
+  selfAvatarId,
+  selfRegionLabel,
+  selfRankTier,
+  selfRankTitleMl,
+  completedLessonsCount,
   walletSilver,
   walletGold,
+  walletDiamond,
+  friendsList,
+  customGroups,
+  channels,
   pendingGiftFromFriend,
   onClaimPendingGift,
   onSendRealCoinGift,
   onSendActionMessage,
+  onDoubtSharedExternally,
   onClose,
 }) => {
   const [panel, setPanel] = useState<PlusSubPanel>('grid');
+  const [stickerPackIdx, setStickerPackIdx] = useState(0);
+  const [selectedDoubt, setSelectedDoubt] = useState<TrackedLessonDoubtQuestion | null>(null);
 
   const userPosts = useMemo(() => loadUserWallPosts().slice(0, 6), []);
   const activeCircle = useMemo(() => {
@@ -298,35 +358,78 @@ export const ChatPlusActionSheet: React.FC<ChatPlusActionSheetProps> = ({
     return getUserActiveStudyCircle(st, selfUserId);
   }, [selfUserId]);
 
-  const sendAndClose = (payload: Parameters<ChatPlusActionSheetProps['onSendActionMessage']>[0]) => {
+  // ONLY real pending/opened/unlocked lesson questions — never made-up or locked future lessons!
+  const openedDoubtQuestions = useMemo(
+    () => loadPendingAndOpenedDoubtQuestions(completedLessonsCount),
+    [completedLessonsCount]
+  );
+
+  // Shareable unlocked lessons list
+  const unlockedLessons = useMemo(
+    () =>
+      Object.values(LESSON_QUIZZES).slice(
+        0,
+        Math.max(1, Math.min(Object.keys(LESSON_QUIZZES).length, completedLessonsCount + 1))
+      ),
+    [completedLessonsCount]
+  );
+
+  const sendAndClose = (payload: ChatActionSendPayload) => {
     sound.unlockAudio();
     sound.playPop();
     onSendActionMessage(payload);
     onClose();
   };
 
+  const buildDoubtPayload = (q: TrackedLessonDoubtQuestion): ChatActionSendPayload => ({
+    actionKind: 'doubt',
+    actionBadgeMl: q.isPending ? '💡 പെൻഡിംഗ് ചോദ്യ സംശയം' : `💡 സംശയം · ${q.lessonTitleMl}`,
+    sentLabelMl: 'ഈ ചോദ്യത്തിൽ എനിക്കൊരു സംശയമുണ്ട് — ഒരു ചെറിയ സൂചന തരാമോ?',
+    doubtCard: {
+      lessonId: q.lessonId,
+      lessonTitleMl: q.lessonTitleMl,
+      questionTextMl: q.questionTextMl,
+      optionsMl: q.optionsMl,
+      isPendingQuestion: q.isPending,
+    },
+    plannedReply: {
+      arabicScript: '',
+      labelMl: 'നല്ല സംശയം! പാഠത്തിലെ പ്രധാന ആശയം ഒരിക്കൽ കൂടി ശ്രദ്ധിക്കൂ, ഉത്തരം വേഗം മനസ്സിലാകും.',
+    },
+  });
+
   return (
-    <div className="bg-white dark:bg-slate-900 border-t-2 border-slate-300 dark:border-slate-700 p-3 space-y-2.5 shrink-0 select-none">
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
+    <div className="bg-white dark:bg-slate-900 border-t-2 border-slate-300 dark:border-slate-700 p-3 space-y-2.5 shrink-0 select-none max-h-[52dvh] flex flex-col overflow-hidden">
+      <div className="flex items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center gap-2 min-w-0">
           {panel !== 'grid' && (
             <button
               type="button"
               onClick={() => {
                 sound.playClick();
-                setPanel('grid');
+                if (selectedDoubt) {
+                  setSelectedDoubt(null);
+                } else {
+                  setPanel('grid');
+                }
               }}
-              className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-[10px] font-black text-slate-700 dark:text-slate-200 cursor-pointer"
+              className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-[10px] font-black text-slate-700 dark:text-slate-200 cursor-pointer shrink-0"
             >
               ← തിരികെ
             </button>
           )}
-          <span className="text-xs font-black text-slate-900 dark:text-white">
+          <span className="text-xs font-black text-slate-900 dark:text-white truncate">
             {panel === 'grid' && 'ചാറ്റ് ആക്ഷനുകൾ (+)'}
-            {panel === 'coins_send_claim' && 'കോയിൻ സ്വീകരിക്കൽ / അയക്കുക'}
-            {panel === 'coins_ask' && 'കോയിൻ / ഡയമണ്ട് ചോദിക്കുക'}
-            {panel === 'quiz_pick' && 'ക്വിസ് / ചോദ്യം അയക്കുക'}
-            {panel === 'post_pick' && 'പോസ്റ്റ് ഷെയർ ചെയ്യുക'}
+            {panel === 'contact_pick' && '👤 കോൺടാക്ട് കാർഡ് അയക്കുക'}
+            {panel === 'doubt_pick' &&
+              (selectedDoubt ? 'ആരോടാണ് സംശയം ചോദിക്കേണ്ടത്?' : '💡 ചോദ്യം ടാഗ് ചെയ്ത് സംശയം ചോദിക്കുക')}
+            {panel === 'invites_pick' && '👥 ഗ്രൂപ്പ് / 🛡️ ക്ലാൻ / 📍 കമ്മ്യൂണിറ്റി ക്ഷണം'}
+            {panel === 'channel_page_pick' && '📢 ചാനൽ / 📄 പേജ് ഫോളോ ക്ഷണം'}
+            {panel === 'stickers_pick' && '🎨 ഗെയിം സ്റ്റിക്കറുകൾ (3 പാക്കുകൾ)'}
+            {panel === 'coins_send_claim' && '💎 പേയ്‌മെന്റ് (വെള്ളി / സ്വർണ്ണം / ഡയമണ്ട്)'}
+            {panel === 'coins_ask' && '🪙 കോയിൻ / ഡയമണ്ട് ചോദിക്കുക'}
+            {panel === 'poll_lesson_pick' && '📊 പോൾ & 📚 പാഠം ഷെയർ'}
+            {panel === 'post_pick' && '📝 പോസ്റ്റ് ഷെയർ'}
           </span>
         </div>
         <button
@@ -336,361 +439,838 @@ export const ChatPlusActionSheet: React.FC<ChatPlusActionSheetProps> = ({
             onClose();
           }}
           aria-label="അടയ്ക്കുക"
-          className="w-7 h-7 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-200 inline-flex items-center justify-center cursor-pointer"
+          className="w-7 h-7 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-200 inline-flex items-center justify-center cursor-pointer shrink-0"
         >
           <X className="w-4 h-4" />
         </button>
       </div>
 
-      {/* MAIN 8-ACTION GRID */}
-      {panel === 'grid' && (
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              sound.playClick();
-              setPanel('coins_send_claim');
-            }}
-            className="rounded-2xl border border-amber-200 bg-amber-50/80 hover:bg-amber-100 p-2.5 text-left space-y-1 cursor-pointer active:scale-[0.98] transition-all"
-          >
-            <div className="w-8 h-8 rounded-xl bg-amber-500 text-white flex items-center justify-center">
-              <Coins className="w-4 h-4" />
-            </div>
-            <p className="text-[11px] font-black text-amber-950 leading-tight">
-              കോയിൻ സ്വീകരിക്കൽ / അയക്കൽ
-            </p>
-            {pendingGiftFromFriend && (
-              <span className="inline-block text-[9px] font-black px-1.5 py-0.5 rounded-full bg-emerald-600 text-white">
-                സമ്മാനം വന്നിട്ടുണ്ട്!
-              </span>
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              sound.playClick();
-              setPanel('coins_ask');
-            }}
-            className="rounded-2xl border border-sky-200 bg-sky-50/80 hover:bg-sky-100 p-2.5 text-left space-y-1 cursor-pointer active:scale-[0.98] transition-all"
-          >
-            <div className="w-8 h-8 rounded-xl bg-sky-600 text-white flex items-center justify-center">
-              <Gem className="w-4 h-4" />
-            </div>
-            <p className="text-[11px] font-black text-sky-950 leading-tight">
-              കോയിൻ / ഡയമണ്ട് ചോദിക്കുക
-            </p>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              sound.playClick();
-              setPanel('quiz_pick');
-            }}
-            className="rounded-2xl border border-indigo-200 bg-indigo-50/80 hover:bg-indigo-100 p-2.5 text-left space-y-1 cursor-pointer active:scale-[0.98] transition-all"
-          >
-            <div className="w-8 h-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center">
-              <HelpCircle className="w-4 h-4" />
-            </div>
-            <p className="text-[11px] font-black text-indigo-950 leading-tight">
-              ക്വസ്റ്റ്യൻ / ക്വിസ് ചോദിക്കുക
-            </p>
-          </button>
-
-          <button
-            type="button"
-            onClick={() =>
-              sendAndClose({
-                actionKind: 'doubt',
-                actionBadgeMl: '💡 സംശയം ചോദിക്കൽ',
-                sentLabelMl: 'പാഠഭാഗത്തിലെ ഒരു സംശയം ചോദിക്കാനാണ് — ഒരു ചെറിയ സൂചന തരാമോ?',
-                plannedReply: {
-                  arabicScript: '',
-                  labelMl: 'തീർച്ചയായും! പാഠത്തിലെ പ്രധാന ആശയം ഓർത്തു നോക്കൂ, നമുക്ക് ഒന്നിച്ച് പരിശോധിക്കാം.',
-                },
-              })
-            }
-            className="rounded-2xl border border-teal-200 bg-teal-50/80 hover:bg-teal-100 p-2.5 text-left space-y-1 cursor-pointer active:scale-[0.98] transition-all"
-          >
-            <div className="w-8 h-8 rounded-xl bg-teal-600 text-white flex items-center justify-center">
-              <MessageSquarePlus className="w-4 h-4" />
-            </div>
-            <p className="text-[11px] font-black text-teal-950 leading-tight">
-              സംശയം ചോദിക്കുക
-            </p>
-          </button>
-
-          <button
-            type="button"
-            onClick={() =>
-              sendAndClose({
-                actionKind: 'clan_invite',
-                actionBadgeMl: activeCircle
-                  ? `🛡️ ക്ലാൻ ക്ഷണം · ${activeCircle.name}`
-                  : '🛡️ പഠന കൂട്ടായ്മ ക്ഷണം',
-                sentLabelMl: activeCircle
-                  ? `ഞങ്ങളുടെ "${activeCircle.name}" പഠന കൂട്ടായ്മയിൽ (ക്ലാൻ) ചേരാൻ താല്പര്യമുണ്ടോ?`
-                  : 'ഞങ്ങളുടെ പഠന കൂട്ടായ്മയിൽ ചേരാൻ താല്പര്യമുണ്ടോ?',
-                plannedReply: {
-                  arabicScript: 'إِنْ شَاءَ ٱللّٰهُ',
-                  labelMl: 'തീർച്ചയായും, ക്ഷണത്തിന് നന്ദി! ജോയിൻ ചെയ്യാം.',
-                },
-              })
-            }
-            className="rounded-2xl border border-emerald-200 bg-emerald-50/80 hover:bg-emerald-100 p-2.5 text-left space-y-1 cursor-pointer active:scale-[0.98] transition-all"
-          >
-            <div className="w-8 h-8 rounded-xl bg-emerald-700 text-white flex items-center justify-center">
-              <Shield className="w-4 h-4" />
-            </div>
-            <p className="text-[11px] font-black text-emerald-950 leading-tight">
-              ക്ലാൻ / ഗ്രൂപ്പ് ക്ഷണം
-            </p>
-          </button>
-
-          <button
-            type="button"
-            onClick={() =>
-              sendAndClose({
-                actionKind: 'page_like',
-                actionBadgeMl: '👍 പേജ് ലൈക്ക് അഭ്യർത്ഥന',
-                sentLabelMl: `${selfDisplayName}-ന്റെ പഠന പേജ് ഒന്ന് സന്ദർശിച്ച് ലൈക്ക് ചെയ്യാമോ?`,
-                plannedReply: {
-                  arabicScript: 'مَا شَاءَ ٱللّٰهُ',
-                  labelMl: 'തീർച്ചയായും! നിങ്ങളുടെ പേജ് സന്ദർശിച്ച് ലൈക്ക് ചെയ്തിട്ടുണ്ട്. അഭിനന്ദനങ്ങൾ!',
-                },
-              })
-            }
-            className="rounded-2xl border border-pink-200 bg-pink-50/80 hover:bg-pink-100 p-2.5 text-left space-y-1 cursor-pointer active:scale-[0.98] transition-all"
-          >
-            <div className="w-8 h-8 rounded-xl bg-pink-600 text-white flex items-center justify-center">
-              <ThumbsUp className="w-4 h-4" />
-            </div>
-            <p className="text-[11px] font-black text-pink-950 leading-tight">
-              പേജ് ലൈക്ക് ചെയ്യാൻ പറയുക
-            </p>
-          </button>
-
-          <button
-            type="button"
-            onClick={() =>
-              sendAndClose({
-                actionKind: 'page_share',
-                actionBadgeMl: '🔗 പ്രൊഫൈൽ പേജ് ഷെയർ',
-                sentLabelMl: `${selfDisplayName}-ന്റെ പഠന പ്രൊഫൈൽ പേജ് നിങ്ങളുമായി പങ്കുവെക്കുന്നു!`,
-                plannedReply: {
-                  arabicScript: 'جَزَاكَ ٱللّٰهُ خَيْرًا',
-                  labelMl: 'വളരെ നല്ല പ്രൊഫൈൽ! പങ്കുവെച്ചതിന് നന്ദി!',
-                },
-              })
-            }
-            className="rounded-2xl border border-purple-200 bg-purple-50/80 hover:bg-purple-100 p-2.5 text-left space-y-1 cursor-pointer active:scale-[0.98] transition-all"
-          >
-            <div className="w-8 h-8 rounded-xl bg-purple-600 text-white flex items-center justify-center">
-              <Share2 className="w-4 h-4" />
-            </div>
-            <p className="text-[11px] font-black text-purple-950 leading-tight">
-              പേജ് ഷെയർ ചെയ്യുക
-            </p>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              sound.playClick();
-              setPanel('post_pick');
-            }}
-            className="rounded-2xl border border-orange-200 bg-orange-50/80 hover:bg-orange-100 p-2.5 text-left space-y-1 cursor-pointer active:scale-[0.98] transition-all"
-          >
-            <div className="w-8 h-8 rounded-xl bg-orange-500 text-white flex items-center justify-center">
-              <FileText className="w-4 h-4" />
-            </div>
-            <p className="text-[11px] font-black text-orange-950 leading-tight">
-              പോസ്റ്റ് ഷെയർ ചെയ്യുക
-            </p>
-          </button>
-        </div>
-      )}
-
-      {/* SUB-PANEL: CLAIM OR SEND COINS */}
-      {panel === 'coins_send_claim' && (
-        <div className="space-y-2">
-          {pendingGiftFromFriend && onClaimPendingGift && (
+      <div className="overflow-y-auto space-y-2.5 pr-0.5">
+        {/* MAIN ACTION GRID */}
+        {panel === 'grid' && (
+          <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+            {/* 1. Contact Card Share */}
             <button
               type="button"
               onClick={() => {
-                onClaimPendingGift(pendingGiftFromFriend);
-                onClose();
+                sound.playClick();
+                setPanel('contact_pick');
               }}
-              className="w-full min-h-[44px] px-3.5 py-2 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black flex items-center justify-between gap-2 cursor-pointer"
+              className="rounded-2xl border border-emerald-200 bg-emerald-50/80 hover:bg-emerald-100 p-2.5 text-left space-y-1 cursor-pointer active:scale-[0.98]"
             >
-              <span>🎁 {friend.displayName} അയച്ച സമ്മാനം സ്വീകരിക്കൂ!</span>
-              <span className="px-2 py-0.5 rounded-lg bg-white/20">
-                +{pendingGiftFromFriend.giftAmount}{' '}
-                {pendingGiftFromFriend.giftCurrency === 'gold' ? 'സ്വർണ്ണം' : 'വെള്ളി'}
-              </span>
+              <div className="w-8 h-8 rounded-xl bg-emerald-600 text-white flex items-center justify-center">
+                <User className="w-4 h-4" />
+              </div>
+              <p className="text-[11px] font-black text-emerald-950 leading-tight">കോൺടാക്ട്</p>
             </button>
-          )}
-          <div className="grid grid-cols-2 gap-2">
+
+            {/* 2. Grounded Doubt Question Tagging */}
             <button
               type="button"
               onClick={() => {
-                onSendRealCoinGift('silver', 20);
-                onClose();
+                sound.playClick();
+                setSelectedDoubt(null);
+                setPanel('doubt_pick');
               }}
-              className="min-h-[44px] px-3 py-2 rounded-2xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-black text-slate-900 flex items-center justify-center gap-1.5 cursor-pointer"
+              className="rounded-2xl border border-teal-200 bg-teal-50/80 hover:bg-teal-100 p-2.5 text-left space-y-1 cursor-pointer active:scale-[0.98]"
             >
-              <SilverCoinSvg className="w-4 h-4 shrink-0" />
-              <span>20 വെള്ളി അയക്കാം ({walletSilver})</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                onSendRealCoinGift('gold', 5);
-                onClose();
-              }}
-              className="min-h-[44px] px-3 py-2 rounded-2xl bg-amber-300 hover:bg-amber-200 border border-amber-400 text-xs font-black text-slate-950 flex items-center justify-center gap-1.5 cursor-pointer"
-            >
-              <GoldCoinSvg className="w-4 h-4 shrink-0" />
-              <span>5 സ്വർണ്ണം അയക്കാം ({walletGold})</span>
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* SUB-PANEL: ASK SILVER / GOLD / DIAMOND */}
-      {panel === 'coins_ask' && (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-          <button
-            type="button"
-            onClick={() =>
-              sendAndClose({
-                actionKind: 'coin_request',
-                actionBadgeMl: '🪙 Silver Coin അഭ്യർത്ഥന',
-                sentLabelMl: 'എനിക്ക് കുറച്ച് Silver Coin തരുമോ?',
-                plannedReply: { arabicScript: '', labelMl: 'തീർച്ചയായും, അയച്ചു തരാം.' },
-              })
-            }
-            className="min-h-[44px] px-3 py-2 rounded-2xl bg-slate-100 hover:bg-emerald-50 border border-slate-300 text-xs font-black text-slate-900 cursor-pointer"
-          >
-            🪙 Silver Coin ചോദിക്കുക
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              sendAndClose({
-                actionKind: 'coin_request',
-                actionBadgeMl: '🥇 Gold Coin അഭ്യർത്ഥന',
-                sentLabelMl: 'എനിക്ക് കുറച്ച് Gold Coin തരുമോ?',
-                plannedReply: {
-                  arabicScript: '',
-                  labelMl: 'ഇപ്പോൾ കൈവശമുള്ളതിൽ നിന്ന് പങ്കുവെക്കാം.',
-                },
-              })
-            }
-            className="min-h-[44px] px-3 py-2 rounded-2xl bg-amber-100 hover:bg-amber-200 border border-amber-300 text-xs font-black text-amber-950 cursor-pointer"
-          >
-            🥇 Gold Coin ചോദിക്കുക
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              sendAndClose({
-                actionKind: 'coin_request',
-                actionBadgeMl: '💎 Diamond അഭ്യർത്ഥന',
-                sentLabelMl: 'എനിക്ക് ഒരു Diamond തരുമോ?',
-                plannedReply: {
-                  arabicScript: '',
-                  labelMl: 'ക്ഷമിക്കണം, ഇപ്പോൾ Diamond ലഭ്യമല്ല / ഉള്ളതിൽ നിന്ന് നൽകാൻ ശ്രമിക്കാം.',
-                },
-              })
-            }
-            className="min-h-[44px] px-3 py-2 rounded-2xl bg-sky-100 hover:bg-sky-200 border border-sky-300 text-xs font-black text-sky-950 cursor-pointer"
-          >
-            💎 Diamond ചോദിക്കുക
-          </button>
-        </div>
-      )}
-
-      {/* SUB-PANEL: PICK A REAL QUIZ QUESTION */}
-      {panel === 'quiz_pick' && (
-        <div className="space-y-1.5 max-h-44 overflow-y-auto">
-          {QUIZ_HELP_TOPICS.map((topic) => (
-            <button
-              key={topic.id}
-              type="button"
-              onClick={() =>
-                sendAndClose({
-                  actionKind: 'quiz_question',
-                  actionBadgeMl: `❓ ക്വിസ് · ${topic.titleMl}`,
-                  sentLabelMl: `${topic.questionHintMl}`,
-                  plannedReply: {
-                    arabicScript: '',
-                    labelMl: `നല്ലൊരു ക്വിസ് ചോദ്യം! "${topic.options[0]}" എന്നതല്ലേ ശരിയായ ഉത്തരം? ഒരിക്കൽ കൂടി പരിശോധിക്കാം.`,
-                  },
-                })
-              }
-              className="w-full rounded-xl bg-indigo-50/70 hover:bg-indigo-100 border border-indigo-200 px-3 py-2 text-left cursor-pointer space-y-0.5"
-            >
-              <p className="text-[11px] font-black text-indigo-950">{topic.titleMl}</p>
-              <p className="text-[10px] font-semibold text-slate-600 line-clamp-2">
-                {topic.questionHintMl}
+              <div className="w-8 h-8 rounded-xl bg-teal-600 text-white flex items-center justify-center">
+                <MessageSquarePlus className="w-4 h-4" />
+              </div>
+              <p className="text-[11px] font-black text-teal-950 leading-tight">
+                സംശയം / ചോദ്യം
               </p>
             </button>
-          ))}
-        </div>
-      )}
 
-      {/* SUB-PANEL: SHARE A USER POST */}
-      {panel === 'post_pick' && (
-        <div className="space-y-1.5 max-h-44 overflow-y-auto">
-          {userPosts.length === 0 ? (
+            {/* 3. Payment (Silver / Gold / Diamond) */}
+            <button
+              type="button"
+              onClick={() => {
+                sound.playClick();
+                setPanel('coins_send_claim');
+              }}
+              className="rounded-2xl border border-amber-200 bg-amber-50/80 hover:bg-amber-100 p-2.5 text-left space-y-1 cursor-pointer active:scale-[0.98]"
+            >
+              <div className="w-8 h-8 rounded-xl bg-amber-500 text-white flex items-center justify-center">
+                <Coins className="w-4 h-4" />
+              </div>
+              <p className="text-[11px] font-black text-amber-950 leading-tight">പേയ്‌മെന്റ്</p>
+              {pendingGiftFromFriend && (
+                <span className="inline-block text-[8px] font-black px-1.5 py-0.5 rounded-full bg-emerald-600 text-white">
+                  സമ്മാനം!
+                </span>
+              )}
+            </button>
+
+            {/* 4. Stickers (3 Game Packs) */}
+            <button
+              type="button"
+              onClick={() => {
+                sound.playClick();
+                setPanel('stickers_pick');
+              }}
+              className="rounded-2xl border border-fuchsia-200 bg-fuchsia-50/80 hover:bg-fuchsia-100 p-2.5 text-left space-y-1 cursor-pointer active:scale-[0.98]"
+            >
+              <div className="w-8 h-8 rounded-xl bg-fuchsia-600 text-white flex items-center justify-center">
+                <Sparkles className="w-4 h-4" />
+              </div>
+              <p className="text-[11px] font-black text-fuchsia-950 leading-tight">സ്റ്റിക്കറുകൾ</p>
+            </button>
+
+            {/* 5. Group / Clan / Community Invite Card */}
+            <button
+              type="button"
+              onClick={() => {
+                sound.playClick();
+                setPanel('invites_pick');
+              }}
+              className="rounded-2xl border border-cyan-200 bg-cyan-50/80 hover:bg-cyan-100 p-2.5 text-left space-y-1 cursor-pointer active:scale-[0.98]"
+            >
+              <div className="w-8 h-8 rounded-xl bg-cyan-700 text-white flex items-center justify-center">
+                <Users className="w-4 h-4" />
+              </div>
+              <p className="text-[11px] font-black text-cyan-950 leading-tight">
+                ഗ്രൂപ്പ് / ക്ലാൻ / കമ്മ്യൂണിറ്റി
+              </p>
+            </button>
+
+            {/* 6. Channel / Page Follow Invite Card */}
+            <button
+              type="button"
+              onClick={() => {
+                sound.playClick();
+                setPanel('channel_page_pick');
+              }}
+              className="rounded-2xl border border-indigo-200 bg-indigo-50/80 hover:bg-indigo-100 p-2.5 text-left space-y-1 cursor-pointer active:scale-[0.98]"
+            >
+              <div className="w-8 h-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center">
+                <Megaphone className="w-4 h-4" />
+              </div>
+              <p className="text-[11px] font-black text-indigo-950 leading-tight">
+                ചാനൽ / പേജ് ഫോളോ
+              </p>
+            </button>
+
+            {/* 7. Poll & Lesson Share */}
+            <button
+              type="button"
+              onClick={() => {
+                sound.playClick();
+                setPanel('poll_lesson_pick');
+              }}
+              className="rounded-2xl border border-blue-200 bg-blue-50/80 hover:bg-blue-100 p-2.5 text-left space-y-1 cursor-pointer active:scale-[0.98]"
+            >
+              <div className="w-8 h-8 rounded-xl bg-blue-600 text-white flex items-center justify-center">
+                <BarChart3 className="w-4 h-4" />
+              </div>
+              <p className="text-[11px] font-black text-blue-950 leading-tight">പോൾ / പാഠം</p>
+            </button>
+
+            {/* 8. Ask Coins / Diamond */}
+            <button
+              type="button"
+              onClick={() => {
+                sound.playClick();
+                setPanel('coins_ask');
+              }}
+              className="rounded-2xl border border-sky-200 bg-sky-50/80 hover:bg-sky-100 p-2.5 text-left space-y-1 cursor-pointer active:scale-[0.98]"
+            >
+              <div className="w-8 h-8 rounded-xl bg-sky-600 text-white flex items-center justify-center">
+                <Gem className="w-4 h-4" />
+              </div>
+              <p className="text-[11px] font-black text-sky-950 leading-tight">കോയിൻ ചോദിക്കുക</p>
+            </button>
+
+            {/* 9. Profile Like Invite Card */}
             <button
               type="button"
               onClick={() =>
                 sendAndClose({
-                  actionKind: 'post_share',
-                  actionBadgeMl: '📝 പോസ്റ്റ് ഷെയർ',
-                  sentLabelMl: `${selfDisplayName}-ന്റെ പുതിയ പഠന നേട്ടവും ക്വിസ് പോസ്റ്റും പങ്കുവെക്കുന്നു!`,
+                  actionKind: 'page_like',
+                  actionBadgeMl: '👍 പ്രൊഫൈൽ ലൈക്ക് ക്ഷണം',
+                  sentLabelMl: 'എന്റെ പ്രൊഫൈൽ ഒന്ന് സന്ദർശിച്ച് ലൈക്ക് ചെയ്യാമോ?',
+                  profileActionCard: {
+                    userId: selfUserId,
+                    displayName: selfDisplayName,
+                    regionLabel: selfRegionLabel,
+                    avatarEmblemId: selfAvatarId,
+                    rankTier: selfRankTier,
+                    mode: 'like',
+                  },
                   plannedReply: {
                     arabicScript: 'مَا شَاءَ ٱللّٰهُ',
-                    labelMl: 'വളരെ നല്ലത്! അഭിനന്ദനങ്ങൾ! മുന്നോട്ട് പോകുക.',
+                    labelMl: 'തീർച്ചയായും! പ്രൊഫൈൽ കണ്ട് ലൈക്ക് ചെയ്തിട്ടുണ്ട് ✓',
                   },
                 })
               }
-              className="w-full rounded-xl bg-orange-50 hover:bg-orange-100 border border-orange-200 px-3 py-2.5 text-left text-xs font-black text-orange-950 cursor-pointer"
+              className="rounded-2xl border border-pink-200 bg-pink-50/80 hover:bg-pink-100 p-2.5 text-left space-y-1 cursor-pointer active:scale-[0.98]"
             >
-              📝 എന്റെ പഠന നേട്ടം പോസ്റ്റ് കാർഡായി ഷെയർ ചെയ്യുക
+              <div className="w-8 h-8 rounded-xl bg-pink-600 text-white flex items-center justify-center">
+                <ThumbsUp className="w-4 h-4" />
+              </div>
+              <p className="text-[11px] font-black text-pink-950 leading-tight">പ്രൊഫൈൽ ലൈക്ക്</p>
             </button>
-          ) : (
-            userPosts.map((post) => (
+
+            {/* 10. Share My Profile Card */}
+            <button
+              type="button"
+              onClick={() =>
+                sendAndClose({
+                  actionKind: 'page_share',
+                  actionBadgeMl: '🔗 പ്രൊഫൈൽ കാർഡ് ഷെയർ',
+                  sentLabelMl: `${selfDisplayName}-ന്റെ പ്രൊഫൈൽ കാർഡ് പങ്കുവെക്കുന്നു!`,
+                  profileActionCard: {
+                    userId: selfUserId,
+                    displayName: selfDisplayName,
+                    regionLabel: selfRegionLabel,
+                    avatarEmblemId: selfAvatarId,
+                    rankTier: selfRankTier,
+                    mode: 'share',
+                  },
+                  plannedReply: {
+                    arabicScript: 'جَزَاكَ ٱللّٰهُ خَيْرًا',
+                    labelMl: 'വളരെ നല്ല പ്രൊഫൈൽ! പങ്കുവെച്ചതിന് നന്ദി!',
+                  },
+                })
+              }
+              className="rounded-2xl border border-purple-200 bg-purple-50/80 hover:bg-purple-100 p-2.5 text-left space-y-1 cursor-pointer active:scale-[0.98]"
+            >
+              <div className="w-8 h-8 rounded-xl bg-purple-600 text-white flex items-center justify-center">
+                <Share2 className="w-4 h-4" />
+              </div>
+              <p className="text-[11px] font-black text-purple-950 leading-tight">പ്രൊഫൈൽ ഷെയർ</p>
+            </button>
+
+            {/* 11. Share Community Post */}
+            <button
+              type="button"
+              onClick={() => {
+                sound.playClick();
+                setPanel('post_pick');
+              }}
+              className="rounded-2xl border border-orange-200 bg-orange-50/80 hover:bg-orange-100 p-2.5 text-left space-y-1 cursor-pointer active:scale-[0.98]"
+            >
+              <div className="w-8 h-8 rounded-xl bg-orange-500 text-white flex items-center justify-center">
+                <FileText className="w-4 h-4" />
+              </div>
+              <p className="text-[11px] font-black text-orange-950 leading-tight">പോസ്റ്റ് ഷെയർ</p>
+            </button>
+          </div>
+        )}
+
+        {/* SUB-PANEL: CONTACT CARD SHARE (FRIEND LIST PICKER) */}
+        {panel === 'contact_pick' && (
+          <div className="space-y-1.5">
+            {friendsList.length === 0 ? (
+              <p className="text-xs font-bold text-slate-500 text-center py-4">
+                ഷെയർ ചെയ്യാൻ ഫ്രണ്ട് ലിസ്റ്റിൽ സുഹൃത്തുക്കളെ ചേർക്കൂ.
+              </p>
+            ) : (
+              friendsList.map((f) => (
+                <button
+                  key={f.userId}
+                  type="button"
+                  onClick={() =>
+                    sendAndClose({
+                      actionKind: 'contact_card',
+                      actionBadgeMl: '👤 കോൺടാക്ട് കാർഡ്',
+                      sentLabelMl: `${f.displayName}-ന്റെ കോൺടാക്ട് കാർഡ് നിങ്ങളുമായി പങ്കുവെക്കുന്നു.`,
+                      contactCard: {
+                        userId: f.userId,
+                        displayName: f.displayName,
+                        regionLabel: f.regionLabel || 'കേരളം',
+                        avatarEmblemId: f.avatarEmblemId,
+                        rankTier: f.rankTier,
+                      },
+                      plannedReply: {
+                        arabicScript: 'جَزَاكَ ٱللّٰهُ خَيْرًا',
+                        labelMl: 'കോൺടാക്ട് കാർഡ് അയച്ചതിന് നന്ദി! പ്രൊഫൈൽ നോക്കാം.',
+                      },
+                    })
+                  }
+                  className="w-full rounded-xl bg-emerald-50/70 hover:bg-emerald-100 border border-emerald-200 px-3 py-2 flex items-center gap-2.5 text-left cursor-pointer"
+                >
+                  <ProfileAvatarBadge
+                    avatarEmblemId={f.avatarEmblemId}
+                    displayName={f.displayName}
+                    rankTier={f.rankTier}
+                    size="xs"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-black text-slate-900 truncate">{f.displayName}</p>
+                    <p className="text-[10px] font-semibold text-slate-500 truncate">{f.regionLabel}</p>
+                  </div>
+                  <span className="px-2 py-1 rounded-lg bg-emerald-700 text-white text-[10px] font-black shrink-0">
+                    അയക്കുക
+                  </span>
+                </button>
+              ))
+            )}
+          </div>
+        )}
+
+        {/* SUB-PANEL: GROUNDED LESSON DOUBT QUESTION TAGGING (ONLY OPENED / PENDING QUESTIONS!) */}
+        {panel === 'doubt_pick' && !selectedDoubt && (
+          <div className="space-y-2">
+            <div className="rounded-xl bg-teal-50 border border-teal-200 px-3 py-2 text-[10px] font-bold text-teal-950">
+              💡 നിങ്ങൾ ഇപ്പോൾ പഠിക്കുന്നതോ തുറന്നു നോക്കിയതോ ആയ പാഠങ്ങളിലെ ചോദ്യം ടാഗ് ചെയ്താൽ മാത്രമേ സംശയം അയക്കാൻ കഴിയൂ.
+            </div>
+            {openedDoubtQuestions.map((q) => (
               <button
-                key={post.id}
+                key={q.id}
+                type="button"
+                onClick={() => {
+                  sound.playClick();
+                  setSelectedDoubt(q);
+                }}
+                className="w-full rounded-xl bg-white hover:bg-teal-50 border border-teal-200 px-3 py-2 text-left space-y-1 cursor-pointer"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10px] font-black text-teal-800">{q.lessonTitleMl}</span>
+                  {q.isPending && (
+                    <span className="px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-900 text-[9px] font-black">
+                      പെൻഡിംഗ് ചോദ്യം
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs font-bold text-slate-900 line-clamp-2">{q.questionTextMl}</p>
+              </button>
+            ))}
+          </div>
+        )}
+
+        {/* STEP 2 OF DOUBT: SEND TO CURRENT FRIEND, PICK ANOTHER FRIEND, OR ASK ON COMMUNITY WALL */}
+        {panel === 'doubt_pick' && selectedDoubt && (
+          <div className="space-y-2.5">
+            <div className="rounded-xl bg-teal-50 border border-teal-300 p-2.5 space-y-1">
+              <p className="text-[10px] font-black text-teal-800">ടാഗ് ചെയ്ത ചോദ്യം:</p>
+              <p className="text-xs font-black text-slate-900">{selectedDoubt.questionTextMl}</p>
+            </div>
+
+            {/* Option A: Send right here in current chat */}
+            <button
+              type="button"
+              onClick={() => sendAndClose(buildDoubtPayload(selectedDoubt))}
+              className="w-full min-h-[40px] rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-black px-3 cursor-pointer"
+            >
+              💬 {friend.displayName}-നോട് ഈ ചോദ്യം ചോദിക്കുക
+            </button>
+
+            {/* Option B: Post to Community Wall */}
+            <button
+              type="button"
+              onClick={() => {
+                sound.playSuccess();
+                publishQuizQuestionToWall({
+                  userId: selfUserId,
+                  displayName: selfDisplayName,
+                  regionLabel: selfRegionLabel,
+                  avatarId: selfAvatarId,
+                  rankTier: Math.min(6, Math.max(1, selfRankTier)) as 1 | 2 | 3 | 4 | 5 | 6,
+                  rankTitleMl: selfRankTitleMl,
+                  lessonTitle: selectedDoubt.lessonTitleMl,
+                  questionText: selectedDoubt.questionTextMl,
+                  options: selectedDoubt.optionsMl,
+                });
+                onDoubtSharedExternally?.('ടാഗ് ചെയ്ത സംശയം കമ്മ്യൂണിറ്റി വാളിൽ പോസ്റ്റ് ചെയ്തു!');
+                onClose();
+              }}
+              className="w-full min-h-[40px] rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black px-3 cursor-pointer"
+            >
+              🏛️ കമ്മ്യൂണിറ്റി വാളിൽ എല്ലാവരോടും ചോദിക്കുക
+            </button>
+
+            {/* Option C: Pick another friend from Friend List */}
+            {friendsList.filter((f) => f.userId !== friend.userId).length > 0 && (
+              <div className="space-y-1 pt-1 border-t border-slate-200">
+                <p className="text-[10px] font-black text-slate-600">
+                  അല്ലെങ്കിൽ ഫ്രണ്ട് ലിസ്റ്റിലുള്ള മറ്റൊരാളോട് ചോദിക്കാം:
+                </p>
+                <div className="space-y-1 max-h-28 overflow-y-auto">
+                  {friendsList
+                    .filter((f) => f.userId !== friend.userId)
+                    .map((other) => (
+                      <button
+                        key={other.userId}
+                        type="button"
+                        onClick={() => {
+                          sound.playSuccess();
+                          sendCustomActionChatMessage(
+                            {
+                              userId: other.userId,
+                              displayName: other.displayName,
+                              avatarEmblemId: other.avatarEmblemId,
+                            },
+                            buildDoubtPayload(selectedDoubt)
+                          );
+                          onDoubtSharedExternally?.(
+                            `${other.displayName}-ന്റെ ചാറ്റിലേക്ക് സംശയ ചോദ്യം അയച്ചു!`
+                          );
+                          onClose();
+                        }}
+                        className="w-full rounded-xl bg-slate-50 hover:bg-emerald-50 border border-slate-200 px-2.5 py-1.5 flex items-center justify-between text-left cursor-pointer"
+                      >
+                        <span className="text-xs font-bold text-slate-900 truncate">
+                          {other.displayName}
+                        </span>
+                        <span className="text-[10px] font-black text-emerald-700 shrink-0">
+                          അയക്കുക →
+                        </span>
+                      </button>
+                    ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* SUB-PANEL: DISTINCT INVITE CARDS FOR GROUP / CLAN (GUILD) / COMMUNITY */}
+        {panel === 'invites_pick' && (
+          <div className="space-y-2.5">
+            {/* 1. Clan / Guild Invite */}
+            <div className="space-y-1">
+              <p className="text-[10px] font-black text-emerald-800">🛡️ ക്ലാൻ / ഗിൽഡ് ക്ഷണം</p>
+              <button
+                type="button"
+                onClick={() => {
+                  const guildName = activeCircle?.name || 'മലബാർ ഇൽമ് ക്ലാൻ';
+                  sendAndClose({
+                    actionKind: 'clan_invite',
+                    actionBadgeMl: `🛡️ ക്ലാൻ ക്ഷണം · ${guildName}`,
+                    sentLabelMl: `ഞങ്ങളുടെ "${guildName}" ക്ലാനിൽ (ഗിൽഡ്) ചേരാൻ പറ്റുമോ?`,
+                    groupLinkCard: {
+                      groupId: activeCircle?.id || 'guild_default',
+                      name: guildName,
+                      kind: 'guild',
+                      memberCount: activeCircle?.members.length || 12,
+                      descriptionMl: 'പ്രതിവാര പഠന ലക്ഷ്യങ്ങളും ക്ലാൻ പോയിന്റുകളും നേടുന്ന ടീം.',
+                    },
+                    plannedReply: {
+                      arabicScript: 'إِنْ شَاءَ ٱللّٰهُ',
+                      labelMl: 'തീർച്ചയായും! ക്ലാൻ കാർഡ് കണ്ടു, ഉടൻ ചേരാം.',
+                    },
+                  });
+                }}
+                className="w-full rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-3 py-2 flex items-center justify-between text-left cursor-pointer"
+              >
+                <div className="min-w-0">
+                  <p className="text-xs font-black text-emerald-950 truncate">
+                    🛡️ {activeCircle?.name || 'എന്റെ ക്ലാൻ / ഗിൽഡ്'}
+                  </p>
+                  <p className="text-[10px] font-semibold text-slate-600">
+                    ക്ലാൻ കാർഡും ലിങ്കും ഒപ്പം അയക്കും
+                  </p>
+                </div>
+                <span className="text-[10px] font-black text-emerald-700 shrink-0">ക്ഷണിക്കുക</span>
+              </button>
+            </div>
+
+            {/* 2. Chat Groups Invite */}
+            <div className="space-y-1">
+              <p className="text-[10px] font-black text-cyan-800">👥 ചാറ്റ് ഗ്രൂപ്പിലേക്ക് ക്ഷണിക്കുക</p>
+              {customGroups
+                .filter((g) => g.kind === 'chat_group')
+                .map((grp) => (
+                  <button
+                    key={grp.id}
+                    type="button"
+                    onClick={() =>
+                      sendAndClose({
+                        actionKind: 'group_link',
+                        actionBadgeMl: `👥 ഗ്രൂപ്പ് ക്ഷണം · ${grp.name}`,
+                        sentLabelMl: `ഞങ്ങളുടെ "${grp.name}" ചാറ്റ് ഗ്രൂപ്പിൽ ചേരാൻ താല്പര്യമുണ്ടോ?`,
+                        groupLinkCard: {
+                          groupId: grp.id,
+                          name: grp.name,
+                          kind: 'chat_group',
+                          memberCount: grp.memberCount,
+                          descriptionMl: grp.descriptionMl,
+                        },
+                        plannedReply: {
+                          arabicScript: 'إِنْ شَاءَ ٱللّٰهُ',
+                          labelMl: 'തീർച്ചയായും! ഗ്രൂപ്പ് ലിങ്കിൽ തൊട്ട് ഇപ്പോൾ ചേരാം.',
+                        },
+                      })
+                    }
+                    className="w-full rounded-xl bg-cyan-50/70 hover:bg-cyan-100 border border-cyan-200 px-3 py-2 flex items-center justify-between text-left cursor-pointer"
+                  >
+                    <span className="text-xs font-black text-cyan-950 truncate">
+                      {grp.iconEmoji} {grp.name} ({grp.memberCount})
+                    </span>
+                    <span className="text-[10px] font-black text-cyan-700 shrink-0">കാർഡ് അയക്കുക</span>
+                  </button>
+                ))}
+            </div>
+
+            {/* 3. District / Mekhala Community Invite */}
+            <div className="space-y-1">
+              <p className="text-[10px] font-black text-amber-800">
+                📍 ജില്ലാ & മേഖലാ കമ്മ്യൂണിറ്റിയിലേക്ക് ക്ഷണിക്കുക
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                {KERALA_DISTRICT_COMMUNITIES.slice(0, 4).map((dist) => {
+                  const firstMk = dist.mekhalas[0];
+                  return (
+                    <button
+                      key={dist.id}
+                      type="button"
+                      onClick={() =>
+                        sendAndClose({
+                          actionKind: 'group_link',
+                          actionBadgeMl: `📍 കമ്മ്യൂണിറ്റി ക്ഷണം · ${dist.districtMl}`,
+                          sentLabelMl: `ഞങ്ങളുടെ "${dist.districtMl} — ${firstMk.mekhalaMl}" കമ്മ്യൂണിറ്റിയിൽ ചേരാൻ പറ്റുമോ?`,
+                          groupLinkCard: {
+                            groupId: firstMk.id,
+                            name: `${dist.districtMl} — ${firstMk.mekhalaMl}`,
+                            kind: 'community',
+                            memberCount: firstMk.memberCount,
+                            descriptionMl: `${dist.districtMl} ജില്ലാ മേഖലാ പഠന കമ്മ്യൂണിറ്റി.`,
+                          },
+                          plannedReply: {
+                            arabicScript: 'إِنْ شَاءَ ٱللّٰهُ',
+                            labelMl: 'വളരെ സന്തോഷം! നമ്മുടെ മേഖലാ കമ്മ്യൂണിറ്റിയിൽ ചേരാം.',
+                          },
+                        })
+                      }
+                      className="rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 px-2.5 py-2 text-left cursor-pointer"
+                    >
+                      <p className="text-[11px] font-black text-amber-950 truncate">
+                        📍 {dist.districtMl} — {firstMk.mekhalaMl}
+                      </p>
+                      <p className="text-[9px] font-bold text-slate-600">{firstMk.memberCount} അംഗങ്ങൾ</p>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* SUB-PANEL: CHANNEL / PAGE FOLLOW INVITE CARDS */}
+        {panel === 'channel_page_pick' && (
+          <div className="space-y-1.5">
+            {channels.map((ch) => (
+              <button
+                key={ch.id}
+                type="button"
+                onClick={() =>
+                  sendAndClose({
+                    actionKind: ch.kind === 'page' ? 'page_follow' : 'channel_follow',
+                    actionBadgeMl:
+                      ch.kind === 'page'
+                        ? `📄 പേജ് ഫോളോ ക്ഷണം · ${ch.name}`
+                        : `📢 ചാനൽ ഫോളോ ക്ഷണം · ${ch.name}`,
+                    sentLabelMl:
+                      ch.kind === 'page'
+                        ? `ഞങ്ങളുടെ "${ch.name}" പേജ് ഒന്ന് ഫോളോ ചെയ്യാമോ?`
+                        : `ഞങ്ങളുടെ "${ch.name}" ചാനൽ ഒന്ന് ഫോളോ ചെയ്യാമോ?`,
+                    channelCard: {
+                      channelId: ch.id,
+                      name: ch.name,
+                      kind: ch.kind,
+                      iconEmoji: ch.iconEmoji,
+                      followersCount: ch.followersCount,
+                      descriptionMl: ch.descriptionMl,
+                    },
+                    plannedReply: {
+                      arabicScript: 'جَزَاكَ ٱللّٰهُ خَيْرًا',
+                      labelMl: 'തീർച്ചയായും! ഇപ്പോൾ തന്നെ ഫോളോ ചെയ്തിട്ടുണ്ട് ✓',
+                    },
+                  })
+                }
+                className="w-full rounded-xl bg-indigo-50/70 hover:bg-indigo-100 border border-indigo-200 px-3 py-2 flex items-center justify-between gap-2 text-left cursor-pointer"
+              >
+                <div className="min-w-0 flex items-center gap-2">
+                  <span className="text-lg shrink-0">{ch.iconEmoji}</span>
+                  <div className="min-w-0">
+                    <p className="text-xs font-black text-indigo-950 truncate">{ch.name}</p>
+                    <p className="text-[10px] font-semibold text-slate-500">
+                      {ch.kind === 'page' ? 'പേജ്' : 'ചാനൽ'} · {ch.followersCount} ഫോളോവേഴ്സ്
+                    </p>
+                  </div>
+                </div>
+                <span className="text-[10px] font-black text-indigo-700 shrink-0">ഫോളോ ക്ഷണം</span>
+              </button>
+            ))}
+          </div>
+        )}
+
+        {/* SUB-PANEL: 3 CUSTOM ANICONIC GAME STICKER PACKS */}
+        {panel === 'stickers_pick' && (
+          <div className="space-y-2">
+            <div className="flex gap-1.5 overflow-x-auto pb-0.5">
+              {GAME_STICKER_PACKS.map((pk, idx) => (
+                <button
+                  key={pk.id}
+                  type="button"
+                  onClick={() => {
+                    sound.playClick();
+                    setStickerPackIdx(idx);
+                  }}
+                  className={`px-2.5 py-1.5 rounded-xl text-[10px] font-black shrink-0 cursor-pointer ${
+                    stickerPackIdx === idx
+                      ? 'bg-emerald-700 text-white'
+                      : 'bg-slate-100 text-slate-700 hover:bg-emerald-50'
+                  }`}
+                >
+                  {pk.coverEmoji} {pk.nameMl}
+                </button>
+              ))}
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              {GAME_STICKER_PACKS[stickerPackIdx].stickers.map((stk) => (
+                <button
+                  key={stk.id}
+                  type="button"
+                  onClick={() =>
+                    sendAndClose({
+                      actionKind: 'sticker',
+                      actionBadgeMl: `🎨 ${GAME_STICKER_PACKS[stickerPackIdx].nameMl}`,
+                      sentLabelMl: stk.titleMl,
+                      stickerId: stk.id,
+                      plannedReply: {
+                        arabicScript: 'مَا شَاءَ ٱللّٰهُ',
+                        labelMl: 'മനോഹരമായ സ്റ്റിക്കർ! വലിയ സന്തോഷം.',
+                      },
+                    })
+                  }
+                  className="cursor-pointer active:scale-95 transition-transform"
+                >
+                  <GameStickerGraphic sticker={stk} compact />
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* SUB-PANEL: PAYMENT SEND (SILVER / GOLD / DIAMOND) & CLAIM */}
+        {panel === 'coins_send_claim' && (
+          <div className="space-y-2">
+            {pendingGiftFromFriend && onClaimPendingGift && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClaimPendingGift(pendingGiftFromFriend);
+                  onClose();
+                }}
+                className="w-full min-h-[44px] px-3.5 py-2 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black flex items-center justify-between gap-2 cursor-pointer"
+              >
+                <span>🎁 {friend.displayName} അയച്ച സമ്മാനം സ്വീകരിക്കൂ!</span>
+                <span className="px-2 py-0.5 rounded-lg bg-white/20">
+                  +{pendingGiftFromFriend.giftAmount}{' '}
+                  {pendingGiftFromFriend.giftCurrency === 'gold' ? 'സ്വർണ്ണം' : 'വെള്ളി'}
+                </span>
+              </button>
+            )}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  onSendRealCoinGift('silver', 20);
+                  onClose();
+                }}
+                className="min-h-[44px] px-3 py-2 rounded-2xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-black text-slate-900 flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <SilverCoinSvg className="w-4 h-4 shrink-0" />
+                <span>20 വെള്ളി ({walletSilver})</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onSendRealCoinGift('gold', 5);
+                  onClose();
+                }}
+                className="min-h-[44px] px-3 py-2 rounded-2xl bg-amber-300 hover:bg-amber-200 border border-amber-400 text-xs font-black text-slate-950 flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <GoldCoinSvg className="w-4 h-4 shrink-0" />
+                <span>5 സ്വർണ്ണം ({walletGold})</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onSendRealCoinGift('diamond', 1);
+                  onClose();
+                }}
+                className="min-h-[44px] px-3 py-2 rounded-2xl bg-sky-200 hover:bg-sky-300 border border-sky-400 text-xs font-black text-sky-950 flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Gem className="w-4 h-4 text-sky-700 shrink-0" />
+                <span>1 ഡയമണ്ട് ({walletDiamond})</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* SUB-PANEL: ASK SILVER / GOLD / DIAMOND */}
+        {panel === 'coins_ask' && (
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <button
+              type="button"
+              onClick={() =>
+                sendAndClose({
+                  actionKind: 'coin_request',
+                  actionBadgeMl: '🪙 Silver Coin അഭ്യർത്ഥന',
+                  sentLabelMl: 'എനിക്ക് കുറച്ച് Silver Coin തരുമോ?',
+                  plannedReply: { arabicScript: '', labelMl: 'തീർച്ചയായും, അയച്ചു തരാം.' },
+                })
+              }
+              className="min-h-[44px] px-3 py-2 rounded-2xl bg-slate-100 hover:bg-emerald-50 border border-slate-300 text-xs font-black text-slate-900 cursor-pointer"
+            >
+              🪙 Silver Coin ചോദിക്കുക
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                sendAndClose({
+                  actionKind: 'coin_request',
+                  actionBadgeMl: '🥇 Gold Coin അഭ്യർത്ഥന',
+                  sentLabelMl: 'എനിക്ക് കുറച്ച് Gold Coin തരുമോ?',
+                  plannedReply: {
+                    arabicScript: '',
+                    labelMl: 'ഇപ്പോൾ കൈവശമുള്ളതിൽ നിന്ന് പങ്കുവെക്കാം.',
+                  },
+                })
+              }
+              className="min-h-[44px] px-3 py-2 rounded-2xl bg-amber-100 hover:bg-amber-200 border border-amber-300 text-xs font-black text-amber-950 cursor-pointer"
+            >
+              🥇 Gold Coin ചോദിക്കുക
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                sendAndClose({
+                  actionKind: 'coin_request',
+                  actionBadgeMl: '💎 Diamond അഭ്യർത്ഥന',
+                  sentLabelMl: 'എനിക്ക് ഒരു Diamond തരുമോ?',
+                  plannedReply: {
+                    arabicScript: '',
+                    labelMl: 'ക്ഷമിക്കണം, ഇപ്പോൾ Diamond ലഭ്യമല്ല / ഉള്ളതിൽ നിന്ന് നൽകാൻ ശ്രമിക്കാം.',
+                  },
+                })
+              }
+              className="min-h-[44px] px-3 py-2 rounded-2xl bg-sky-100 hover:bg-sky-200 border border-sky-300 text-xs font-black text-sky-950 cursor-pointer"
+            >
+              💎 Diamond ചോദിക്കുക
+            </button>
+          </div>
+        )}
+
+        {/* SUB-PANEL: INTERACTIVE POLLS & UNLOCKED LESSON SHARE */}
+        {panel === 'poll_lesson_pick' && (
+          <div className="space-y-2.5">
+            <div className="space-y-1">
+              <p className="text-[10px] font-black text-blue-800">📊 വോട്ടിംഗ് പോൾ അയക്കുക</p>
+              {CHAT_POLL_TEMPLATES.map((tpl) => (
+                <button
+                  key={tpl.id}
+                  type="button"
+                  onClick={() =>
+                    sendAndClose({
+                      actionKind: 'chat_poll',
+                      actionBadgeMl: '📊 ചാറ്റ് പോൾ',
+                      sentLabelMl: tpl.questionMl,
+                      pollCard: {
+                        questionMl: tpl.questionMl,
+                        options: tpl.options.map((o) => ({ ...o, votes: 1 })),
+                      },
+                      plannedReply: {
+                        arabicScript: '',
+                        labelMl: 'നല്ലൊരു പോൾ! ഞാൻ എന്റെ വോട്ട് രേഖപ്പെടുത്തിയിട്ടുണ്ട് ✓',
+                      },
+                    })
+                  }
+                  className="w-full rounded-xl bg-blue-50/70 hover:bg-blue-100 border border-blue-200 px-3 py-2 text-left text-xs font-black text-blue-950 cursor-pointer"
+                >
+                  📊 {tpl.questionMl}
+                </button>
+              ))}
+            </div>
+
+            <div className="space-y-1 pt-1 border-t border-slate-200">
+              <p className="text-[10px] font-black text-indigo-800 flex items-center gap-1">
+                <BookOpen className="w-3 h-3" />
+                <span>📚 പഠിച്ച പാഠം ഷെയർ ചെയ്യുക</span>
+              </p>
+              {unlockedLessons.slice(-4).reverse().map((lsn) => (
+                <button
+                  key={lsn.lessonId}
+                  type="button"
+                  onClick={() =>
+                    sendAndClose({
+                      actionKind: 'lesson_share',
+                      actionBadgeMl: `📚 പാഠം · ${lsn.lessonId}`,
+                      sentLabelMl: 'ഈ പാഠഭാഗം വളരെ നല്ലതാണ് — നമുക്കൊന്നിച്ച് പഠിക്കാം!',
+                      lessonCard: {
+                        lessonId: lsn.lessonId,
+                        titleMl: lsn.question.slice(0, 68),
+                        levelLabelMl: lsn.lessonId,
+                      },
+                      plannedReply: {
+                        arabicScript: 'جَزَاكَ ٱللّٰهُ خَيْرًا',
+                        labelMl: 'പാഠം പങ്കുവെച്ചതിന് നന്ദി! ഞാനും ഇപ്പോൾ റിവിഷൻ ചെയ്യാം.',
+                      },
+                    })
+                  }
+                  className="w-full rounded-xl bg-indigo-50/70 hover:bg-indigo-100 border border-indigo-200 px-3 py-2 text-left cursor-pointer"
+                >
+                  <p className="text-[10px] font-black text-indigo-800">{lsn.lessonId}</p>
+                  <p className="text-xs font-semibold text-slate-800 line-clamp-1">{lsn.question}</p>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* SUB-PANEL: SHARE A USER POST */}
+        {panel === 'post_pick' && (
+          <div className="space-y-1.5">
+            {userPosts.length === 0 ? (
+              <button
                 type="button"
                 onClick={() =>
                   sendAndClose({
                     actionKind: 'post_share',
-                    actionBadgeMl: '📝 ഷെയർ ചെയ്ത പോസ്റ്റ്',
-                    sentLabelMl: `"${post.headlineMl}" — ${post.sublineMl}`,
+                    actionBadgeMl: '📝 പോസ്റ്റ് ഷെയർ',
+                    sentLabelMl: `${selfDisplayName}-ന്റെ പുതിയ പഠന നേട്ടവും ക്വിസ് പോസ്റ്റും പങ്കുവെക്കുന്നു!`,
                     plannedReply: {
                       arabicScript: 'مَا شَاءَ ٱللّٰهُ',
-                      labelMl: 'വളരെ നല്ല പോസ്റ്റ്! അഭിനന്ദനങ്ങൾ! മുന്നോട്ട് പോകുക.',
+                      labelMl: 'വളരെ നല്ലത്! അഭിനന്ദനങ്ങൾ! മുന്നോട്ട് പോകുക.',
                     },
                   })
                 }
-                className="w-full rounded-xl bg-orange-50/70 hover:bg-orange-100 border border-orange-200 px-3 py-2 text-left cursor-pointer space-y-0.5"
+                className="w-full rounded-xl bg-orange-50 hover:bg-orange-100 border border-orange-200 px-3 py-2.5 text-left text-xs font-black text-orange-950 cursor-pointer"
               >
-                <p className="text-[11px] font-black text-orange-950 line-clamp-1">
-                  {post.headlineMl}
-                </p>
-                <p className="text-[10px] font-semibold text-slate-600 line-clamp-1">
-                  {post.sublineMl}
-                </p>
+                📝 എന്റെ പഠന നേട്ടം പോസ്റ്റ് കാർഡായി ഷെയർ ചെയ്യുക
               </button>
-            ))
-          )}
-        </div>
-      )}
+            ) : (
+              userPosts.map((post) => (
+                <button
+                  key={post.id}
+                  type="button"
+                  onClick={() =>
+                    sendAndClose({
+                      actionKind: 'post_share',
+                      actionBadgeMl: '📝 ഷെയർ ചെയ്ത പോസ്റ്റ്',
+                      sentLabelMl: `"${post.headlineMl}" — ${post.sublineMl}`,
+                      plannedReply: {
+                        arabicScript: 'مَا شَاءَ ٱللّٰهُ',
+                        labelMl: 'വളരെ നല്ല പോസ്റ്റ്! അഭിനന്ദനങ്ങൾ! മുന്നോട്ട് പോകുക.',
+                      },
+                    })
+                  }
+                  className="w-full rounded-xl bg-orange-50/70 hover:bg-orange-100 border border-orange-200 px-3 py-2 text-left cursor-pointer space-y-0.5"
+                >
+                  <p className="text-[11px] font-black text-orange-950 line-clamp-1">
+                    {post.headlineMl}
+                  </p>
+                  <p className="text-[10px] font-semibold text-slate-600 line-clamp-1">
+                    {post.sublineMl}
+                  </p>
+                </button>
+              ))
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 };

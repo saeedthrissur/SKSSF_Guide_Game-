@@ -27,8 +27,12 @@ import { loadDailyAndProfileState, QuizAnswerRecord } from '../utils/gameStorage
 import { HeaderHeartsBar, useGameLives } from '../utils/gameLivesContext';
 import { useLessonFlow } from '../utils/lessonFlowContext';
 import { ANTI_INFLATION_CAPS, useEcosystem } from '../utils/ecosystemStore';
-import { publishQuizQuestionToWall } from '../utils/ilmAndIbadahStore';
-import { sanitizeAvatarEmblemId } from '../utils/profileAvatar';
+import {
+  publishQuizQuestionToWall,
+  recordOpenedLessonQuestion,
+  sendCustomActionChatMessage,
+} from '../utils/ilmAndIbadahStore';
+import { proceduralAvatarIdFromString, sanitizeAvatarEmblemId } from '../utils/profileAvatar';
 import { computePlayerRank } from '../utils/rankSystem';
 import { sound } from '../utils/sound';
 import { narrator } from '../utils/narrator';
@@ -276,6 +280,8 @@ export const LessonCheckQuiz: React.FC<LessonCheckQuizProps> = ({
   const [timeBoostBonusSec, setTimeBoostBonusSec] = useState(0);
   const [eliminatedIndices, setEliminatedIndices] = useState<number[]>([]);
   const [phoneFriendOpen, setPhoneFriendOpen] = useState(false);
+  const [askFriendPickerOpen, setAskFriendPickerOpen] = useState(false);
+  const [askedFriendNames, setAskedFriendNames] = useState<string[]>([]);
   const [flippedQuestion, setFlippedQuestion] = useState<(typeof FLIP_QUESTION_BANK)[number] | null>(
     null
   );
@@ -489,6 +495,52 @@ export const LessonCheckQuiz: React.FC<LessonCheckQuizProps> = ({
     setPhoneFriendOpen(true);
     sound.playUnlock();
     setLifelineNotice('ഈ ചോദ്യവും 4 ഓപ്ഷനുകളും കമ്മ്യൂണിറ്റി വാളിൽ പങ്കുവെച്ചു! ടൈമർ താൽക്കാലികമായി നിർത്തി.');
+  };
+
+  // Automatically record every opened/pending lesson question so chat doubts can strictly tag real opened questions
+  useEffect(() => {
+    if (!lessonUnlocked || !activeQuestion?.question) return;
+    recordOpenedLessonQuestion({
+      lessonId,
+      lessonTitleMl: `പാഠം ${lessonId} (ചോദ്യം ${qIdx + 1}/5)`,
+      questionTextMl: activeQuestion.question,
+      optionsMl: (activeQuestion.options || []).slice(0, 4),
+      isPending: !currentFeedback,
+    });
+  }, [lessonUnlocked, lessonId, qIdx, activeQuestion?.question, activeQuestion?.options, currentFeedback]);
+
+  const handleSendPendingDoubtToFriend = (friend: { userId: string; displayName: string }) => {
+    if (!activeQuestion?.question) return;
+    sound.unlockAudio();
+    sound.playSuccess();
+    sendCustomActionChatMessage(
+      {
+        userId: friend.userId,
+        displayName: friend.displayName,
+        avatarEmblemId: proceduralAvatarIdFromString(friend.userId),
+      },
+      {
+        actionKind: 'doubt',
+        actionBadgeMl: `💡 പെൻഡിംഗ് ചോദ്യം · പാഠം ${lessonId}`,
+        sentLabelMl: 'ഈ പാഠത്തിലെ ചോദ്യത്തിന് ഉത്തരം കണ്ടെത്താൻ ഒരു ചെറിയ സൂചന തരാമോ?',
+        doubtCard: {
+          lessonId,
+          lessonTitleMl: `പാഠം ${lessonId} (ചോദ്യം ${qIdx + 1}/5)`,
+          questionTextMl: activeQuestion.question,
+          optionsMl: (activeQuestion.options || []).slice(0, 4),
+          isPendingQuestion: true,
+        },
+        plannedReply: {
+          arabicScript: '',
+          labelMl: 'നല്ല ചോദ്യം! പാഠത്തിലെ പ്രധാന വരികൾ ഒരിക്കൽ കൂടി നോക്കൂ, ഉത്തരം വേഗം കിട്ടും.',
+        },
+      }
+    );
+    setAskedFriendNames((prev) =>
+      prev.includes(friend.displayName) ? prev : [...prev, friend.displayName]
+    );
+    setTimerPaused(true);
+    setLifelineNotice(`${friend.displayName}-ന്റെ ചാറ്റിലേക്ക് ഈ ചോദ്യം ടാഗ് ചെയ്ത് അയച്ചു!`);
   };
 
   const handleLifelineFlipQuestion = (currency: 'gold' | 'diamond') => {
@@ -1248,6 +1300,52 @@ export const LessonCheckQuiz: React.FC<LessonCheckQuizProps> = ({
                               {ANTI_INFLATION_CAPS.LIFELINE_PREM_DIAMOND} വജ്രം ({ecoState.wallet.diamond})
                             </span>
                           </button>
+                        </div>
+                        {/* Direct 1-tap Ask a Friend (Friend List Picker) for Pending Question */}
+                        <div className="pt-1 border-t border-emerald-200/80 space-y-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              sound.playClick();
+                              setAskFriendPickerOpen((v) => !v);
+                            }}
+                            className="w-full py-1.5 px-2 rounded-lg bg-white hover:bg-emerald-100 border border-emerald-300 text-[10px] font-black text-emerald-950 flex items-center justify-between cursor-pointer"
+                          >
+                            <span>💬 സുഹൃത്തിനോട് ഈ ചോദ്യം ചോദിക്കാം ({ecoState.social.friends.length})</span>
+                            <span>{askFriendPickerOpen ? '▲' : '▼'}</span>
+                          </button>
+                          {askFriendPickerOpen && (
+                            <div className="space-y-1 max-h-28 overflow-y-auto">
+                              {ecoState.social.friends.length === 0 ? (
+                                <p className="text-[10px] font-semibold text-slate-500 text-center py-1">
+                                  ഫ്രണ്ട് ലിസ്റ്റിൽ സുഹൃത്തുക്കളെ ചേർത്താൽ ഇവിടെ കാണാം.
+                                </p>
+                              ) : (
+                                ecoState.social.friends.map((fr) => {
+                                  const alreadySent = askedFriendNames.includes(fr.displayName);
+                                  return (
+                                    <button
+                                      key={fr.userId}
+                                      type="button"
+                                      disabled={alreadySent}
+                                      onClick={() =>
+                                        handleSendPendingDoubtToFriend({
+                                          userId: fr.userId,
+                                          displayName: fr.displayName,
+                                        })
+                                      }
+                                      className="w-full px-2.5 py-1.5 rounded-lg bg-white hover:bg-emerald-50 disabled:opacity-60 border border-slate-200 flex items-center justify-between text-[10px] font-black text-slate-900 cursor-pointer"
+                                    >
+                                      <span className="truncate">{fr.displayName}</span>
+                                      <span className="text-emerald-700 shrink-0">
+                                        {alreadySent ? 'അയച്ചു ✓' : 'ചോദ്യം അയക്കുക →'}
+                                      </span>
+                                    </button>
+                                  );
+                                })
+                              )}
+                            </div>
+                          )}
                         </div>
                       </div>
 

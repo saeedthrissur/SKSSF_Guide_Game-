@@ -317,6 +317,13 @@ const DISTRICT_TO_IDX: Record<string, number> = {
 
 let cachedDict: DecodedKeralaDict | null = null;
 
+const EXCLUDED_TITLE_RE = /വാഫി|വഫിയ്യ|ഹുദവി|wafy|wafi|wafiyya|hudawi|الْوَفِي|الْهُدَوِي/i;
+
+function sanitizeDegreePool(list: string[] | undefined, fallback: string[]): string[] {
+  const cleaned = (list || []).filter((item) => !EXCLUDED_TITLE_RE.test(item));
+  return cleaned.length > 0 ? cleaned : fallback;
+}
+
 function decodeKeralaDict(): DecodedKeralaDict {
   if (cachedDict) return cachedDict;
   try {
@@ -326,7 +333,16 @@ function decodeKeralaDict(): DecodedKeralaDict {
       bytes[i] = binStr.charCodeAt(i) ^ ((0x5a + i * 13) & 0xff);
     }
     const json = new TextDecoder().decode(bytes);
-    cachedDict = JSON.parse(json) as DecodedKeralaDict;
+    const parsed = JSON.parse(json) as DecodedKeralaDict;
+    cachedDict = {
+      ...parsed,
+      dm: sanitizeDegreePool(parsed.dm, ['ബാഖവി', 'ഫൈസി', 'ദാരിമി']),
+      de: sanitizeDegreePool(parsed.de, ['Baqavi', 'Faizy', 'Darimi']),
+      dfm: sanitizeDegreePool(parsed.dfm, ['ഫലീല', 'ഫാളില']),
+      dfe: sanitizeDegreePool(parsed.dfe, ['Faleela', 'Fadila']),
+      ardm: sanitizeDegreePool(parsed.ardm, ['الْبَاقَوِيُّ', 'الْفَيْضِيُّ']),
+      ardf: sanitizeDegreePool(parsed.ardf, ['الْفَضِيلَةُ', 'الْفَلِيلَةُ']),
+    };
     return cachedDict;
   } catch {
     return {
@@ -335,14 +351,14 @@ function decodeKeralaDict(): DecodedKeralaDict {
       pl: [['പാണ്ടിക്കാട്', 'Pandikkad', 0]],
       ie: ['PK', 'TS', 'K'],
       im: ['പി കെ', 'ടി എസ്', 'കെ'],
-      dm: ['ബാഖവി', 'ഫൈസി', 'ഹുദവി'],
-      de: ['Baqavi', 'Faizy', 'Hudawi'],
-      dfm: ['ഫലീല', 'ഫാളില', 'വഫിയ്യ'],
-      dfe: ['Faleela', 'Fadila', 'Wafiyya'],
+      dm: ['ബാഖവി', 'ഫൈസി', 'ദാരിമി'],
+      de: ['Baqavi', 'Faizy', 'Darimi'],
+      dfm: ['ഫലീല', 'ഫാളില'],
+      dfe: ['Faleela', 'Fadila'],
       arm: ['مُحَمَّدٌ', 'أَحْمَدُ'],
       ardm: ['الْبَاقَوِيُّ', 'الْفَيْضِيُّ'],
       arf: ['فَاطِمَةُ', 'عَائِشَةُ'],
-      ardf: ['الْوَفِيَّةُ', 'الْفَضِيلَةُ'],
+      ardf: ['الْفَضِيلَةُ', 'الْفَلِيلَةُ'],
     };
   }
 }
@@ -740,7 +756,7 @@ function composeAuthenticKeralaName(
   };
 
   // Authentic Kerala distribution: ~95% regular names + ~5% Sadath (Sayyid/Sayyidath/Thangal/Beevi)
-  // & Islamic scholarly titles (Faleela/Falila, Baqavi, Faizy, Hudawi, Darimi, Wafy, etc.),
+  // & Islamic scholarly titles (Faleela/Fadila, Baqavi, Faizy, Darimi, etc.),
   // strictly matching gender AND single script.
   const hasSpecialTitle = rng() < 0.05;
   const pickDegree = (): string => {
@@ -755,19 +771,64 @@ function composeAuthenticKeralaName(
 
   let raw = first;
   if (hasSpecialTitle) {
-    const isSadathTitle = rng() < 0.42;
+    const isSadathTitle = rng() < 0.45;
     if (isSadathTitle) {
+      const sadathVar = rng();
       if (isFemale) {
         if (script === 'ml') {
-          raw = rng() < 0.55 ? `സയ്യിദത്ത് ${first} ബീവി` : `${first} ബീവി ${village}`;
+          if (sadathVar < 0.24) {
+            raw = `സയ്യിദത്ത് ${first} ബീവി`;
+          } else if (sadathVar < 0.48) {
+            raw = `${first} ബീവി`;
+          } else if (sadathVar < 0.72) {
+            raw = `${first} ബീവി ${village}`;
+          } else if (sadathVar < 0.88) {
+            raw = `സയ്യിദത്ത് ${first}`;
+          } else {
+            raw = `സയ്യിദത്ത് ${first} ${village}`;
+          }
         } else {
-          raw = rng() < 0.55 ? `Sayyidath ${first} Beevi` : `${first} Beevi ${village}`;
+          if (sadathVar < 0.24) {
+            raw = `Sayyidath ${first} Beevi`;
+          } else if (sadathVar < 0.48) {
+            raw = `${first} Beevi`;
+          } else if (sadathVar < 0.72) {
+            raw = `${first} Beevi ${village}`;
+          } else if (sadathVar < 0.88) {
+            raw = `Sayyidath ${first}`;
+          } else {
+            raw = `Sayyidath ${first} ${village}`;
+          }
         }
       } else {
         if (script === 'ml') {
-          raw = rng() < 0.55 ? `സയ്യിദ് ${first} തങ്ങൾ` : `സയ്യിദ് ${first} ${village}`;
+          if (sadathVar < 0.18) {
+            raw = `സയ്യിദ് ${first}`;
+          } else if (sadathVar < 0.36) {
+            raw = `സയ്യിദ് ${first} ${pickSecond()}`;
+          } else if (sadathVar < 0.54) {
+            raw = `സയ്യിദ് ${first} തങ്ങൾ ${village}`;
+          } else if (sadathVar < 0.72) {
+            raw = `സയ്യിദ് ${first} ${pickSecond()} തങ്ങൾ ${pickInitial()} ${village}`;
+          } else if (sadathVar < 0.86) {
+            raw = `${first} തങ്ങൾ ${village}`;
+          } else {
+            raw = `${pickInitial()} ${first} ${pickSecond()} തങ്ങൾ`;
+          }
         } else {
-          raw = rng() < 0.55 ? `Sayyid ${first} Thangal` : `Sayyid ${first} ${village}`;
+          if (sadathVar < 0.18) {
+            raw = `Sayyid ${first}`;
+          } else if (sadathVar < 0.36) {
+            raw = `Sayyid ${first} ${pickSecond()}`;
+          } else if (sadathVar < 0.54) {
+            raw = `Sayyid ${first} Thangal ${village}`;
+          } else if (sadathVar < 0.72) {
+            raw = `Sayyid ${first} ${pickSecond()} Thangal ${pickInitial()} ${village}`;
+          } else if (sadathVar < 0.86) {
+            raw = `${first} Thangal ${village}`;
+          } else {
+            raw = `${pickInitial()} ${first} ${pickSecond()} Thangal`;
+          }
         }
       }
     } else {
