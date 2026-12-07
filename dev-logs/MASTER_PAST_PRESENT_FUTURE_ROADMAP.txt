@@ -1,0 +1,110 @@
+================================================================================
+SKSSF MALAYALAM KNOWLEDGE QUEST — MASTER PAST, PRESENT & FUTURE ROADMAP
+================================================================================
+Canonical Git-Tracked Developer Reference (.txt extension to stay git-tracked)
+Last Updated: Phase 1 Complete (Open-World Kerala Mahallu + Hybrid 2D/3D Engine)
+
+--------------------------------------------------------------------------------
+1. PAST (COMPLETED FOUNDATION & HARDENED CORE SYSTEMS)
+--------------------------------------------------------------------------------
+- Full 62-Lesson SKSSF & Samastha Malayalam Curriculum with Quizzes, XP, Badges,
+  Rank Tiers, and Audio Narration (`src/data/lessons*`, `src/data/lessonQuizzes.ts`).
+- Hybrid 3D + Classic 2D Graphics Mode Preference (`src/utils/graphicsModePrefs.ts`)
+  preserving lightweight 2D gameplay alongside Three.js 3D experiences.
+- 3D SKSSF Announcement Jeep & Mahallu Open-World Loop (`AnnouncementVehicleGame.tsx`,
+  `AnnouncementJeep3DScene.tsx`, `Classic2DAnnouncementJeepGame.tsx`,
+  `mahalluLoopRoute.ts`) with interactive rigging, turn signals, Azan quiet zone,
+  Masjid prayer pause, 6 announcement bays, and animated 3D gates.
+- Safe Islamic Chat & Post Comment Keyboard (`SafeChatKeyboard.tsx`,
+  `islamicChatKeyboardData.ts`) with ZERO OS keyboard / ZERO cursor popup,
+  Salam Q&A role pairing, Smart Suggested Replies, and Dua replies.
+- Complete Social Ecosystem: Direct Messages, Study Circles / Clan Group Messenger,
+  Unified Transaction Audit Log (30-day auto-disappearing messages), positive-only
+  emoji reactions, Community Wall, Profile Studio, Badge Studio, and Instant Play Hub.
+- Notification Center & Settings: Master Notification OFF switch, Mute/DND,
+  persisted organic bot likes/comments (100% reality rule), and React Error Boundaries
+  + Hook-order crash fixes across all modals and lessons.
+
+--------------------------------------------------------------------------------
+2. PRESENT (PHASE 1 — COMPLETED IN THIS RELEASE)
+--------------------------------------------------------------------------------
+A. Strict Context-Aware Post Comments (User Keyboard + All Bots)
+   - Added `PostCommentContext` (`gift` | `quiz` | `achievement` | `general`),
+     `detectPostCommentContext`, `getPostCommentCategoriesForContext`, and
+     `pickBotCommentForPostContext` in `src/data/islamicChatKeyboardData.ts`.
+   - Gift celebration posts now ONLY show gift praise & Dua comments — never
+     "തുടർച്ചയായി പരിശീലിച്ചതാണ്" or quiz questions!
+   - Wired into `SafePostCommentKeyboard`, `IlmWallAndIbadahTabs.tsx`,
+     `UnifiedProfileModal.tsx`, `liveCommunityPulse.ts`, and `ilmAndIbadahStore.ts`.
+
+B. In-Game Mahallu Calendar, Friday Jumu'ah Detector & Day/Night World Clock
+   - Created `src/utils/gameWorldCalendar.ts` persisting in-game days, Malayalam
+     weekdays (`ഞായർ`..`ശനി`), automatic Friday Jumu'ah indicator (`🕌 ജുമുഅ ദിനം`),
+     Day/Night lighting state, city access permissions, and completed world missions.
+
+C. Smart Madrasa Garden Gate + Open-Gate Free-Roam + Day/Night Lighting (3D Jeep)
+   - Fixed `madrasaGateOpen` in `AnnouncementVehicleGame.tsx` so entering Free-Roam
+     keeps the Albirr Madrasa iron gate wide open (`freeRoam || ...`) and allows
+     driving cleanly out onto the Mahallu roads.
+   - Added smooth Day/Night lighting transition (`isNightMode`) to
+     `AnnouncementJeep3DScene.tsx` (deep indigo sky & fog, cool moonlight, moon disc,
+     and automatic glowing Jeep headlights at night).
+   - Added Calendar HUD + 1-tap `☀️ പകൽ / 🌙 രാത്രി` toggle + direct
+     "🌿 അടുത്ത മിഷൻ: അൽബിർ പൂന്തോട്ടം നനയ്ക്കാം" launch button on Victory & Free-Roam.
+
+D. Brand-New Mission: Albirr Madrasa Garden Watering (`അൽബിർ പൂന്തോട്ടം നനയ്ക്കൽ`)
+   - Created `src/components/AlbirrGardenWateringGame.tsx` supporting BOTH:
+     * 3D Walk Mode (Three.js, strictly aniconic, software-WebGL safe): Albirr
+       Madrasa building, 8 thirsty-to-blooming flowerbeds/saplings, stone well/tap
+       refill station (`4/4` watering can), animated pouring water droplets,
+       Day/Night lanterns & lit windows, and a permission-locked South Gate that
+       swings wide open upon mission completion!
+     * Classic 2D Mode (top-down interactive garden with 1-tap `3D / 2D` toggle).
+   - Launchable both from Announcement Jeep Victory/Free-Roam AND directly from
+     `InstantPlayHub.tsx` (`albirr_garden` featured card).
+
+--------------------------------------------------------------------------------
+3. FUTURE (APPROVED PHASES 2–6 OPEN-WORLD KERALA CITY ROADMAP)
+--------------------------------------------------------------------------------
+All future phases maintain strictly aniconic visuals AND Hybrid 3D + Classic 2D parity:
+
+[PHASE 2] Civic Buildings, Interiors & Permission-Only Gates
+- SKSSF Office Fundraising & Construction Mission: Collect community contributions,
+  construct the SKSSF Unit Office, and unlock its permanently open door (`skssfOfficeUnlocked`).
+- Mahallu Public Library Building & Interior: Walk inside, organize Islamic & history
+  bookshelves, and unlock study boosts (`libraryUnlocked`).
+- Permission-Only Gate System across City: Gates only swing open when the player holds
+  mission/building access permission; locked gates explain how to earn access.
+- Masjid Interior Interaction: Visit the Masjid Usthad desk to submit community program
+  announcements -> Usthad announces them during Friday Jumu'ah!
+
+[PHASE 3] Living Calendar, Friday Jumu'ah & Mahallu Community Missions
+- Friday Jumu'ah Attendance Mission: On in-game Fridays (`വെള്ളിയാഴ്ച`), attend Jumu'ah
+  at the Masjid before Khutbah and hear the Usthad's announcement.
+- Friday Sahachari Relief Collection (`സഹചാരി പിരിവ്`): Organize transparent Friday
+  Masjid charity collection and record receipts in the unit ledger.
+- Majlisunnoor Invitations & Notice Delivery: Print notices, pin to the Masjid Notice
+  Board, and deliver invitations door-to-door across Mahallu houses.
+
+[PHASE 4] Drivable Light & City Vehicles Fleet (3D + 2D + Free-Roam Garage)
+- Unlockable Vehicle Garage inside the Mahallu City where players can switch vehicles:
+  1. Cycle (`സൈക്കിൾ`) — Paper/Notice delivery & eco-rally missions.
+  2. Scooter (`സ്കൂട്ടർ`) — Quick medicine & house-to-house Majlisunnoor invites.
+  3. Bike (`ബൈക്ക്`) — Fast inter-unit message dispatch.
+  4. Car (`കാർ`) — Guest/Scholar pickup & conference escort.
+
+[PHASE 5] Drivable Emergency, Heavy Machinery & Kerala Flood Relief Fleet (3D + 2D)
+- 5. Ambulance (`ആംബുലൻസ്` / Sahachari) — Emergency hospital transfer with traffic yield.
+- 6. Fire Force (`ഫയർ ഫോഴ്സ്`) — Rapid safety response & hazard extinguishing.
+- 7. Crane (`ക്രെയിൻ`) — Lifting SKSSF Office roof beams, stage arches & conference banners.
+- 8. JCB (`ജെസിബി`) — Clearing monsoon landslide debris & preparing Madrasa/Office grounds.
+- 9. Rescue Boat (`വിഖായ റെസ്ക്യൂ ബോട്ട്`) — Kerala monsoon backwater flood relief delivery.
+
+[PHASE 6] Aviation & Grand State Conference Finale (3D + 2D)
+- 10. Helicopter (`ഹെലികോപ്റ്റർ`) — Aerial flood-relief food kit drop & highway survey.
+- 11. Airplane (`വിമാനം` / Kerala Airport) — Pravasi SKSSF delegation welcome & state runway mission.
+- Grand 14-District Kerala Unity Rally Finale combining unlocked vehicles & civic landmarks.
+
+================================================================================
+END OF MASTER ROADMAP
+================================================================================

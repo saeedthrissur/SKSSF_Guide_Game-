@@ -2308,3 +2308,32 @@ Key Updates Applied:
   - Added `ഗ്രീൻ` / `പിങ്ക്` / `നീല` themes, `⚙️` `ChatSettingsSheet`, 30-day auto-disappearing TTL & pruning, `ChatTickReceipt`, `+` Group Action Drawer (strictly official `QUIZ_HELP_TOPICS`, study doubts, post sharing), 30-day Group Activity Log, positive-only bubble reactions, suggested-reply fallback, and auto-scroll.
 - **Codebase Audit & Documentation (`/dev-logs/COMPLETE_APP_DOCUMENTATION.txt`, `/dev-logs/FILE_INVENTORY_AND_AUDIT.txt`)**:
   - Audited all 116 `src/` files via static import-graph traversal from `src/main.tsx` (115 active, 1 unused legacy archive: `src/data/level1Data.ts`).
+
+================================================================================
+RELEASE LOG ENTRY — PHASE 1: OPEN-WORLD KERALA CITY + CONTEXT-AWARE COMMENTS
+================================================================================
+1. Strict Context-Aware Post Comments (Keyboard + Bots):
+   - Added `PostCommentContext` (`gift` | `quiz` | `achievement` | `general`),
+     `detectPostCommentContext`, `getPostCommentCategoriesForContext`, and
+     `pickBotCommentForPostContext` in `src/data/islamicChatKeyboardData.ts`.
+   - Wired into `SafePostCommentKeyboard`, `IlmWallAndIbadahTabs.tsx`,
+     `UnifiedProfileModal.tsx`, `liveCommunityPulse.ts`, and `ilmAndIbadahStore.ts`
+     so Gift posts strictly receive gift praise & Duas (never practice/quiz replies).
+2. In-Game Mahallu Calendar & Day/Night World Clock:
+   - Added `src/utils/gameWorldCalendar.ts` (persistent Malayalam weekday, Friday
+     Jumu'ah indicator, Day/Night toggle, city access permissions, mission tracker).
+3. Smart Madrasa Gate + Open-Gate Free-Roam + Day/Night Lighting (3D Jeep):
+   - Fixed `madrasaGateOpen` in `AnnouncementVehicleGame.tsx` to remain open in
+     `freeRoam`, added Day/Night lighting + auto-headlights in
+     `AnnouncementJeep3DScene.tsx`, and added Calendar HUD + direct Albirr Garden
+     next-mission launch button.
+4. Albirr Madrasa Garden Watering Mission (3D Walk + Classic 2D):
+   - Added `src/components/AlbirrGardenWateringGame.tsx` (Three.js 3D Walk + 2D
+     Courtyard toggle, 8 blooming plots, stone well refill, Day/Night lanterns,
+     permission-locked South Gate that opens upon completion).
+   - Wired directly into `AnnouncementVehicleGame.tsx` Victory/Free-Roam AND
+     `InstantPlayHub.tsx` (`albirr_garden`).
+5. Master Roadmap Created:
+   - See `/dev-logs/MASTER_PAST_PRESENT_FUTURE_ROADMAP.txt` for Past, Present,
+     and Phases 2–6 Future Plan.
+================================================================================

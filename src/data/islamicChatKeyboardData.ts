@@ -1272,59 +1272,221 @@ export function getSuggestedUserRepliesForPreset(presetId?: string): CuratedQuic
  * Curated Community Post & Quiz Comment Presets (grouped cleanly for Post Comment Keyboards
  * AND used by bots commenting on user-published posts).
  */
+export type PostCommentContext = 'gift' | 'quiz' | 'achievement' | 'general';
+
+export interface PostCommentItem {
+  id: string;
+  text: string;
+  arabicScript?: string;
+  meaningMl?: string;
+}
+
 export interface PostCommentCategoryGroup {
   id: 'quick_comments' | 'community' | 'duas';
   labelMl: string;
-  items: Array<{
-    id: string;
-    text: string;
-    arabicScript?: string;
-    meaningMl?: string;
-  }>;
+  items: PostCommentItem[];
 }
+
+const POST_DUA_ITEMS: PostCommentItem[] = CURATED_QUICK_MESSAGES.filter(
+  (m) => m.category === 'duas' && m.showInPostComments
+).map((m) => ({
+  id: m.id,
+  text: m.arabicScript
+    ? `${m.arabicScript} (${m.meaningMl || m.labelMl})`
+    : m.labelMl,
+  arabicScript: m.arabicScript || undefined,
+  meaningMl: m.meaningMl || m.labelMl,
+}));
+
+const GIFT_COMMENT_ITEMS: PostCommentItem[] = [
+  {
+    id: 'gift_c_barakah',
+    text: 'മനോഹരമായ സമ്മാനം! അല്ലാഹു നിങ്ങൾക്ക് ഹൈറും ബറക്കത്തും നൽകട്ടെ.',
+  },
+  {
+    id: 'gift_c_reward',
+    text: 'വലിയ സന്തോഷം! സ്നേഹസമ്മാനത്തിന് അല്ലാഹു നല്ല പ്രതിഫലം നൽകട്ടെ.',
+  },
+  {
+    id: 'gift_c_brotherhood',
+    text: 'മാഷാ അല്ലാഹ്! ഈ സൗഹൃദവും സ്നേഹവും എപ്പോഴും നിലനിൽക്കട്ടെ.',
+  },
+  {
+    id: 'gift_c_wish',
+    text: 'വളരെ നല്ല സമ്മാനം! നിങ്ങൾക്ക് ആശംസകൾ.',
+  },
+  {
+    id: 'gift_c_ameen',
+    text: 'ആമീൻ! എല്ലാവർക്കും സന്തോഷവും സമാധാനവും ഉണ്ടാകട്ടെ.',
+  },
+];
+
+const QUIZ_COMMENT_ITEMS: PostCommentItem[] = [
+  { id: 'quiz_c_nice', text: 'നല്ലൊരു ക്വിസ് ചോദ്യം!' },
+  { id: 'quiz_c_solved', text: 'ഞാൻ ശരിയായ ഉത്തരം കണ്ടെത്തി!' },
+  { id: 'quiz_c_ask', text: 'ഈ ക്വിസിന്റെ ഉത്തരം അറിയാമോ?' },
+  { id: 'quiz_c_knowledge', text: 'വളരെ ഉപകാരപ്രദമായ അറിവ് പങ്കുവെച്ചതിന് നന്ദി!' },
+  { id: 'quiz_c_more', text: 'ഇനിയും ഇതുപോലുള്ള നല്ല ക്വിസുകൾ ഇടാമോ?' },
+];
+
+const ACHIEVEMENT_COMMENT_ITEMS: PostCommentItem[] = [
+  { id: 'ach_c_great', text: 'വളരെ നല്ലത്! അഭിനന്ദനങ്ങൾ! മുന്നോട്ട് പോകുക.' },
+  { id: 'ach_c_score', text: 'നല്ല സ്കോർ! എങ്ങനെ നേടി?' },
+  { id: 'ach_c_practice', text: 'തുടർച്ചയായി പരിശീലിച്ചതിന്റെ വിജയം!' },
+  { id: 'ach_c_next', text: 'അടുത്ത ലെവലിൽ വേഗം എത്താൻ ആശംസകൾ!' },
+  { id: 'ach_c_proud', text: 'മാഷാ അല്ലാഹ്! വലിയ അഭിമാനം തോന്നുന്നു.' },
+];
+
+const GENERAL_COMMENT_ITEMS: PostCommentItem[] = [
+  { id: 'gen_c_nice', text: 'വളരെ നല്ലത്! സന്തോഷം.' },
+  { id: 'gen_c_welcome', text: 'സ്വാഗതം! എപ്പോഴും നന്മയിൽ മുന്നേറട്ടെ.' },
+  { id: 'gen_c_congrats', text: 'അഭിനന്ദനങ്ങൾ! മുന്നോട്ട് പോകുക.' },
+  { id: 'gen_c_thanks', text: 'നല്ല കാര്യം പങ്കുവെച്ചതിന് നന്ദി.' },
+  { id: 'gen_c_dua', text: 'അല്ലാഹു അനുഗ്രഹിക്കട്ടെ.' },
+];
 
 export const POST_COMMENT_CATEGORIES: PostCommentCategoryGroup[] = [
   {
     id: 'quick_comments',
     labelMl: 'വേഗ മറുപടി',
-    items: CURATED_QUICK_MESSAGES.filter((m) => m.category === 'quick_comments').map((m) => ({
-      id: m.id,
-      text: m.labelMl,
-    })),
+    items: GENERAL_COMMENT_ITEMS,
   },
   {
     id: 'community',
     labelMl: 'കമ്മ്യൂണിറ്റി & ക്വിസ്',
-    items: CURATED_QUICK_MESSAGES.filter((m) => m.category === 'community').map((m) => ({
-      id: m.id,
-      text: m.labelMl,
-    })),
+    items: QUIZ_COMMENT_ITEMS,
   },
   {
     id: 'duas',
     labelMl: 'ദുആ & ആശംസ',
-    items: CURATED_QUICK_MESSAGES.filter(
-      (m) => m.category === 'duas' && m.showInPostComments
-    ).map((m) => ({
-      id: m.id,
-      text: m.arabicScript
-        ? `${m.arabicScript} (${m.meaningMl || m.labelMl})`
-        : m.labelMl,
-      arabicScript: m.arabicScript || undefined,
-      meaningMl: m.meaningMl || m.labelMl,
-    })),
+    items: POST_DUA_ITEMS,
   },
 ];
 
-/** Flat preset list used by organic bot post comments & legacy callers */
+export function detectPostCommentContext(
+  post?: {
+    kind?: string;
+    headlineMl?: string;
+    detailMl?: string;
+    quizQuestion?: string;
+    quizId?: string;
+  } | null
+): PostCommentContext {
+  if (!post) return 'general';
+  const kind = (post.kind || '').toLowerCase();
+  const combined = `${post.headlineMl || ''} ${post.detailMl || ''}`.toLowerCase();
+
+  if (kind.includes('quiz') || Boolean(post.quizQuestion) || Boolean(post.quizId)) {
+    return 'quiz';
+  }
+  if (
+    kind === 'gift' ||
+    combined.includes('സമ്മാനം') ||
+    combined.includes('സമ്മാന') ||
+    combined.includes('ഗിഫ്റ്റ്') ||
+    combined.includes('ഹദിയ') ||
+    combined.includes('gift')
+  ) {
+    return 'gift';
+  }
+  if (
+    kind === 'achievement' ||
+    kind === 'badge' ||
+    combined.includes('സ്കോർ') ||
+    combined.includes('പൂർത്തിയാക്കി') ||
+    combined.includes('വിജയിച്ചു') ||
+    combined.includes('ബാഡ്ജ്') ||
+    combined.includes('ലെവൽ') ||
+    combined.includes('xp')
+  ) {
+    return 'achievement';
+  }
+  return 'general';
+}
+
+export function getPostCommentContextLabelMl(context: PostCommentContext): string {
+  switch (context) {
+    case 'gift':
+      return '🎁 സമ്മാന പോസ്റ്റിന് അനുയോജ്യമായ കമന്റുകൾ';
+    case 'quiz':
+      return '🧠 ക്വിസ് പോസ്റ്റിന് അനുയോജ്യമായ കമന്റുകൾ';
+    case 'achievement':
+      return '🏆 നേട്ട പോസ്റ്റിന് അനുയോജ്യമായ കമന്റുകൾ';
+    default:
+      return '💬 പോസ്റ്റിന് അനുയോജ്യമായ കമന്റുകൾ & ദുആ';
+  }
+}
+
+export function getPostCommentCategoriesForContext(
+  context: PostCommentContext
+): PostCommentCategoryGroup[] {
+  if (context === 'gift') {
+    return [
+      { id: 'quick_comments', labelMl: 'സമ്മാന ആശംസ', items: GIFT_COMMENT_ITEMS },
+      { id: 'duas', labelMl: 'ദുആ & നന്ദി', items: POST_DUA_ITEMS },
+    ];
+  }
+  if (context === 'quiz') {
+    return [
+      { id: 'community', labelMl: 'ക്വിസ് മറുപടി', items: QUIZ_COMMENT_ITEMS },
+      { id: 'quick_comments', labelMl: 'അഭിനന്ദനം', items: GENERAL_COMMENT_ITEMS },
+      { id: 'duas', labelMl: 'ദുആ & ആശംസ', items: POST_DUA_ITEMS },
+    ];
+  }
+  if (context === 'achievement') {
+    return [
+      { id: 'quick_comments', labelMl: 'അഭിനന്ദനം', items: ACHIEVEMENT_COMMENT_ITEMS },
+      { id: 'duas', labelMl: 'ദുആ & ആശംസ', items: POST_DUA_ITEMS },
+    ];
+  }
+  return [
+    { id: 'quick_comments', labelMl: 'വേഗ മറുപടി', items: GENERAL_COMMENT_ITEMS },
+    { id: 'duas', labelMl: 'ദുആ & ആശംസ', items: POST_DUA_ITEMS },
+  ];
+}
+
+const CONTEXTUAL_BOT_POST_COMMENTS: Record<PostCommentContext, string[]> = {
+  gift: [
+    'مَا شَاءَ ٱللّٰهُ — മനോഹരമായ സമ്മാനം! അല്ലാഹു നിങ്ങൾക്ക് ഹൈറും ബറക്കത്തും നൽകട്ടെ.',
+    'വലിയ സന്തോഷം! സ്നേഹസമ്മാനത്തിന് അല്ലാഹു നല്ല പ്രതിഫലം നൽകട്ടെ.',
+    'جَزَاكَ ٱللّٰهُ خَيْرًا — ഈ സൗഹൃദവും സ്നേഹവും എപ്പോഴും നിലനിൽക്കട്ടെ.',
+    'بَارَكَ ٱللّٰهُ فِيكَ — വളരെ നല്ല സമ്മാനം! ആശംസകൾ.',
+    'تَقَبَّلَ ٱللّٰهُ مِنَّا وَمِنْكُمْ — സന്തോഷവും സമാധാനവും ഉണ്ടാകട്ടെ.',
+  ],
+  quiz: [
+    'നല്ലൊരു ക്വിസ് ചോദ്യം! വളരെ ഉപകാരപ്രദമായ അറിവ്.',
+    'مَا شَاءَ ٱللّٰهُ — നല്ല അറിവ് പങ്കുവെച്ചതിന് നന്ദി!',
+    'جَزَاكَ ٱللّٰهُ خَيْرًا — ഇനിയും ഇതുപോലുള്ള ക്വിസുകൾ ഇടാമോ?',
+    'വളരെ നല്ല ക്വിസ്! ഞാൻ ഉത്തരം കണ്ടെത്തി.',
+  ],
+  achievement: [
+    'مَا شَاءَ ٱللّٰهُ — എത്ര മനോഹരം! അഭിനന്ദനങ്ങൾ! മുന്നോട്ട് പോകുക.',
+    'നല്ല സ്കോർ! എങ്ങനെ നേടി?',
+    'ٱلْحَمْدُ لِلّٰهِ — തുടർച്ചയായി പരിശീലിച്ചതിന്റെ വിജയം!',
+    'അഭിനന്ദനങ്ങൾ! അടുത്ത ലെവലിൽ വേഗം എത്താൻ ആശംസകൾ.',
+    'بَارَكَ ٱللّٰهُ فِيكَ — വലിയ അഭിമാനം തോന്നുന്നു!',
+  ],
+  general: [
+    'مَا شَاءَ ٱللّٰهُ — വളരെ നല്ലത്! സന്തോഷം.',
+    'جَزَاكَ ٱللّٰهُ خَيْرًا — നല്ല കാര്യം പങ്കുവെച്ചതിന് നന്ദി.',
+    'تَقَبَّلَ ٱللّٰهُ مِنَّا وَمِنْكُمْ — അല്ലാഹു അനുഗ്രഹിക്കട്ടെ.',
+    'അഭിനന്ദനങ്ങൾ! എപ്പോഴും നന്മയിൽ മുന്നേറട്ടെ.',
+  ],
+};
+
+export function pickBotCommentForPostContext(
+  context: PostCommentContext,
+  seed?: number
+): string {
+  const pool = CONTEXTUAL_BOT_POST_COMMENTS[context] || CONTEXTUAL_BOT_POST_COMMENTS.general;
+  if (typeof seed === 'number') {
+    return pool[Math.abs(seed) % pool.length];
+  }
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
+/** Flat preset list used by legacy callers */
 export const WALL_PRESET_DUA_REPLIES_V2: string[] = [
-  'مَا شَاءَ ٱللّٰهُ — എത്ര മനോഹരം! അഭിനന്ദനങ്ങൾ! മുന്നോട്ട് പോകുക.',
-  'നല്ല സ്കോർ! എങ്ങനെ നേടി?',
-  'വളരെ നല്ലത്! جَزَاكَ ٱللّٰهُ خَيْرًا',
-  'ٱلْحَمْدُ لِلّٰهِ — തുടർച്ചയായി പരിശീലിച്ചതിന്റെ വിജയം!',
-  'നല്ലൊരു ക്വിസ് ചോദ്യം!',
-  'അഭിനന്ദനങ്ങൾ! മുന്നോട്ട് പോകുക.',
-  'تَقَبَّلَ ٱللّٰهُ مِنَّا وَمِنْكُمْ — അല്ലാഹു അനുഗ്രഹിക്കട്ടെ.',
-  'اللَّهُ يُعْطِيكَ الْعَافِيَةَ — വളരെ നല്ലത്!',
-  'آمِينَ يَا رَبَّ ٱلْعَالَمِينَ — ആശംസകൾ!',
+  ...CONTEXTUAL_BOT_POST_COMMENTS.general,
+  ...CONTEXTUAL_BOT_POST_COMMENTS.achievement,
 ];

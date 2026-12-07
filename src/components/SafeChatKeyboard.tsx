@@ -1,12 +1,14 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Check, CheckCheck, ChevronDown, Search, Send, Sparkles, X } from 'lucide-react';
 import {
   CURATED_QUICK_MESSAGES,
+  getPostCommentCategoriesForContext,
+  getPostCommentContextLabelMl,
   getSuggestedUserRepliesForPreset,
-  POST_COMMENT_CATEGORIES,
   QUICK_MESSAGE_CATEGORIES,
   type CuratedQuickMessageItemDef,
   type PostCommentCategoryGroup,
+  type PostCommentContext,
   type QuickMessageCategory,
 } from '../data/islamicChatKeyboardData';
 import type { ChatThemeId, MessageDeliveryState } from '../utils/chatPreferencesStore';
@@ -462,21 +464,35 @@ interface SafePostCommentKeyboardProps {
   compact?: boolean;
   /** When true, displays a clean tap-to-open composer bar first (ZERO OS keyboard!) and slides up the categorized keyboard on click */
   collapsible?: boolean;
+  /** Strict post context so Gift posts never show practice/quiz comments and Quiz posts surface quiz replies */
+  postContext?: PostCommentContext;
 }
 
 export const SafePostCommentKeyboard: React.FC<SafePostCommentKeyboardProps> = ({
   onSelectComment,
   compact = false,
   collapsible = false,
+  postContext = 'general',
 }) => {
+  const categories = useMemo(
+    () => getPostCommentCategoriesForContext(postContext),
+    [postContext]
+  );
+  const defaultTabId = categories[0]?.id ?? 'quick_comments';
+
   const [expanded, setExpanded] = useState(!collapsible);
-  const [tab, setTab] = useState<'all' | PostCommentCategoryGroup['id']>('quick_comments');
+  const [tab, setTab] = useState<'all' | PostCommentCategoryGroup['id']>(defaultTabId);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
 
+  useEffect(() => {
+    setTab(defaultTabId);
+    setSearchQuery('');
+  }, [defaultTabId, postContext]);
+
   const allItems = useMemo(
-    () => POST_COMMENT_CATEGORIES.flatMap((g) => g.items),
-    []
+    () => categories.flatMap((g) => g.items),
+    [categories]
   );
 
   const visibleItems = useMemo(() => {
@@ -484,12 +500,12 @@ export const SafePostCommentKeyboard: React.FC<SafePostCommentKeyboardProps> = (
     const base =
       q || tab === 'all'
         ? allItems
-        : (POST_COMMENT_CATEGORIES.find((g) => g.id === tab)?.items ?? []);
+        : (categories.find((g) => g.id === tab)?.items ?? allItems);
     if (!q) return base;
     return base.filter((it) =>
       `${it.text} ${it.arabicScript || ''} ${it.meaningMl || ''}`.toLowerCase().includes(q)
     );
-  }, [allItems, searchQuery, tab]);
+  }, [allItems, categories, searchQuery, tab]);
 
   if (collapsible && !expanded) {
     return (
@@ -502,7 +518,11 @@ export const SafePostCommentKeyboard: React.FC<SafePostCommentKeyboardProps> = (
         className="w-full min-h-[42px] px-3.5 rounded-2xl bg-white dark:bg-slate-800 hover:bg-emerald-50 border border-emerald-300 dark:border-emerald-700 text-left flex items-center justify-between gap-2 cursor-pointer transition-colors"
       >
         <span className="text-xs font-bold text-slate-500 dark:text-slate-300">
-          കമന്റ് / ക്വിസ് മറുപടി / ദുആ തിരഞ്ഞെടുക്കാൻ തൊടുക...
+          {postContext === 'gift'
+            ? 'സമ്മാന ആശംസ / ദുആ തിരഞ്ഞെടുക്കാൻ തൊടുക...'
+            : postContext === 'quiz'
+            ? 'ക്വിസ് മറുപടി / കമന്റ് / ദുആ തിരഞ്ഞെടുക്കാൻ തൊടുക...'
+            : 'കമന്റ് / അഭിനന്ദനം / ദുആ തിരഞ്ഞെടുക്കാൻ തൊടുക...'}
         </span>
         <span className="px-2.5 py-1 rounded-xl bg-emerald-700 text-white text-[10px] font-black shrink-0">
           കീബോർഡ്
@@ -513,9 +533,12 @@ export const SafePostCommentKeyboard: React.FC<SafePostCommentKeyboardProps> = (
 
   return (
     <div className="space-y-2 select-none">
+      <p className="text-[10px] font-extrabold text-emerald-800 dark:text-emerald-300">
+        {getPostCommentContextLabelMl(postContext)}
+      </p>
       <div className="flex items-center justify-between gap-1.5">
         <div className="flex items-center gap-1 overflow-x-auto pb-0.5 flex-1">
-          {POST_COMMENT_CATEGORIES.map((group) => (
+          {categories.map((group) => (
             <button
               key={group.id}
               type="button"

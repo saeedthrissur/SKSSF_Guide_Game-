@@ -115,6 +115,7 @@ export interface AnnouncementJeep3DSceneProps {
   micTestPulse: boolean;
   madrasaGateOpen?: boolean;
   masjidGateOpen?: boolean;
+  isNightMode?: boolean;
   masjidPrayerDroneActive?: boolean;
   masjidPrayerDroneProgressRef?: React.MutableRefObject<number>;
   completedBays?: string[];
@@ -5606,6 +5607,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
   micTestPulse,
   madrasaGateOpen = false,
   masjidGateOpen = false,
+  isNightMode = false,
   masjidPrayerDroneActive = false,
   masjidPrayerDroneProgressRef,
   completedBays = [],
@@ -5642,6 +5644,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     micTestPulse,
     madrasaGateOpen,
     masjidGateOpen,
+    isNightMode,
     masjidPrayerDroneActive,
     completedBays,
     stagePaused,
@@ -5662,6 +5665,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     micTestPulse,
     madrasaGateOpen,
     masjidGateOpen,
+    isNightMode,
     masjidPrayerDroneActive,
     completedBays,
     stagePaused,
@@ -5730,7 +5734,8 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     activeRenderer.setSize(initW, initH, false);
 
     const camera = new THREE.PerspectiveCamera(56, initW / initH, 0.28, 760);
-    scene.add(new THREE.HemisphereLight(0xc2e9ff, 0x164e33, 0.98));
+    const hemiLight = new THREE.HemisphereLight(0xc2e9ff, 0x164e33, 0.98);
+    scene.add(hemiLight);
 
     const sunLight = new THREE.DirectionalLight(0xfff4d6, 2.35);
     if (!isSoftwareGl) {
@@ -5840,6 +5845,18 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     let smoothMadrasaGateRad = 0;
     let smoothMasjidGateRad = 0;
     let smoothTiltRoll = 0;
+    let smoothNightBlend = propsRef.current.isNightMode ? 1 : 0;
+    const dayFogColor = new THREE.Color(0xd9f0f7);
+    const nightFogColor = new THREE.Color(0x0b1630);
+    const daySkyTint = new THREE.Color(0xffffff);
+    const nightSkyTint = new THREE.Color(0x162447);
+    const daySunColor = new THREE.Color(0xfff4d6);
+    const nightMoonColor = new THREE.Color(0x93c5fd);
+    const dayDiscColor = new THREE.Color(0xfef08a);
+    const nightDiscColor = new THREE.Color(0xe2e8f0);
+    const skyDomeMat = world.skyDome.material as THREE.MeshBasicMaterial;
+    const sunDiscMat = world.sunDisc.material as THREE.MeshBasicMaterial;
+    const sceneFog = scene.fog as THREE.FogExp2;
 
     const tick = () => {
       if (disposed) return;
@@ -5861,6 +5878,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         micTestPulse: curMicPulse,
         madrasaGateOpen: curMadrasaGateOpen = false,
         masjidGateOpen: curMasjidGateOpen = false,
+        isNightMode: curNightMode = false,
         masjidPrayerDroneActive: curMasjidDrone = false,
         completedBays: curCompletedBays = [],
         stagePaused: curPaused,
@@ -6083,13 +6101,28 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         }
       }
 
-      // ---- D. HEADLIGHTS, BRAKE LIGHTS & BRIGHT BLINKING TURN SIGNALS ----
-      jeep.headlightBeamsGroup.visible = curLightsOn;
-      jeep.headlightPointLight.intensity = curLightsOn ? 5.0 : 0;
-      jeep.headlightLedMat.emissiveIntensity = curLightsOn ? 3.2 : curEngineOn ? 0.45 : 0.08;
+      // ---- D. DAY/NIGHT ATMOSPHERE + HEADLIGHTS, BRAKE LIGHTS & BRIGHT BLINKING TURN SIGNALS ----
+      smoothNightBlend = THREE.MathUtils.damp(smoothNightBlend, curNightMode ? 1 : 0, 3.8, rawDt);
+      sceneFog.color.copy(dayFogColor).lerp(nightFogColor, smoothNightBlend);
+      skyDomeMat.color.copy(daySkyTint).lerp(nightSkyTint, smoothNightBlend);
+      sunDiscMat.color.copy(dayDiscColor).lerp(nightDiscColor, smoothNightBlend);
+      sunLight.color.copy(daySunColor).lerp(nightMoonColor, smoothNightBlend);
+      sunLight.intensity = THREE.MathUtils.lerp(2.35, 0.56, smoothNightBlend);
+      hemiLight.intensity = THREE.MathUtils.lerp(0.98, 0.34, smoothNightBlend);
+
+      const effectiveHeadlights = curLightsOn || smoothNightBlend > 0.35;
+      jeep.headlightBeamsGroup.visible = effectiveHeadlights;
+      jeep.headlightPointLight.intensity = effectiveHeadlights
+        ? THREE.MathUtils.lerp(5.0, 9.5, smoothNightBlend)
+        : 0;
+      jeep.headlightLedMat.emissiveIntensity = effectiveHeadlights
+        ? 3.4
+        : curEngineOn
+        ? 0.45
+        : 0.08;
       jeep.dashScreenMat.emissiveIntensity = curEngineOn ? 0.65 : 0.04;
 
-      const brakeGlow = braking ? 3.4 : curLightsOn ? 1.15 : 0.14;
+      const brakeGlow = braking ? 3.4 : effectiveHeadlights ? 1.15 : 0.14;
       for (const bm of jeep.brakeLightMats) bm.emissiveIntensity = brakeGlow;
       const revGlow = curEngineOn && curGear === 'R' ? 2.6 : 0.06;
       for (const rm of jeep.reverseLightMats) rm.emissiveIntensity = revGlow;
@@ -6098,7 +6131,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
       jeep.leftTurnMat.color.setHex(curTurnSignal === 'left' && blinkOn ? 0xffb703 : 0x5c2d0c);
       jeep.rightTurnMat.color.setHex(curTurnSignal === 'right' && blinkOn ? 0xffb703 : 0x5c2d0c);
 
-      // Sky & Sun
+      // Sky & Sun / Moon
       world.skyDome.position.set(jeepX, 0, jeepZ);
       world.sunDisc.position.set(jeepX + 120, 96, jeepZ - 260);
       world.sunDisc.lookAt(jeepX, jeepY + 2, jeepZ);

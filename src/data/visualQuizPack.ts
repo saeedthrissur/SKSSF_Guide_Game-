@@ -576,7 +576,7 @@ export function buildFiveQuestionLessonQuiz(lessonId: string): RichQuizQuestion[
   const h = seedHash(lessonId);
 
   // Pick a lesson-relevant Emblem Match (Q2)
-  let emblemIdx = h % EMBLEM_MATCH_QUESTIONS.length;
+  let emblemIdx = (h >>> 0) % EMBLEM_MATCH_QUESTIONS.length;
   const idLower = lessonId.toLowerCase();
   if (idLower.includes('viqaya') || idLower.includes('crisis')) emblemIdx = 3;
   else if (idLower.includes('trend')) emblemIdx = 4;
@@ -588,31 +588,34 @@ export function buildFiveQuestionLessonQuiz(lessonId: string): RichQuizQuestion[
   else if (idLower.includes('prologue_ch3')) emblemIdx = 1;
   else if (idLower.includes('prologue_ch4')) emblemIdx = 2;
   else if (idLower.includes('prologue_curiosity')) emblemIdx = 0;
+  const emblemBase = EMBLEM_MATCH_QUESTIONS[emblemIdx] ?? EMBLEM_MATCH_QUESTIONS[0];
   const q2: RichQuizQuestion = {
-    ...EMBLEM_MATCH_QUESTIONS[emblemIdx],
+    ...emblemBase,
     id: `${lessonId}_q2_emblem`,
   };
 
-  // Pick a Timeline Ordering question (Q3)
-  let tlIdx = (h >> 2) % TIMELINE_ORDER_QUESTIONS.length;
+  // Pick a Timeline Ordering question (Q3) — MUST use unsigned >>> so bit-31 hashes never go negative!
+  let tlIdx = (h >>> 2) % TIMELINE_ORDER_QUESTIONS.length;
   if (idLower.includes('prologue') || idLower.includes('l1_era')) tlIdx = 0;
   else if (idLower.includes('storyboard_ch1')) tlIdx = 2;
   else if (idLower.includes('pov_5') || idLower.includes('l2_tiers') || idLower.includes('l3_')) tlIdx = 3;
   else if (idLower.includes('storyboard_ch2')) tlIdx = 4;
+  const timelineBase = TIMELINE_ORDER_QUESTIONS[tlIdx] ?? TIMELINE_ORDER_QUESTIONS[0];
   const q3: RichQuizQuestion = {
-    ...TIMELINE_ORDER_QUESTIONS[tlIdx],
+    ...timelineBase,
     id: `${lessonId}_q3_timeline`,
   };
 
-  // Pick a Story Context question (Q4)
-  let stIdx = (h >> 4) % STORY_CONTEXT_QUESTIONS.length;
+  // Pick a Story Context question (Q4) — MUST use unsigned >>> so bit-31 hashes never go negative!
+  let stIdx = (h >>> 4) % STORY_CONTEXT_QUESTIONS.length;
   if (idLower.includes('storyboard_ch3') || idLower.includes('sahachari')) stIdx = 0;
   else if (idLower.includes('cyber') || idLower === 'storyboard') stIdx = 1;
   else if (idLower.includes('pov_4') || idLower.includes('pov_5')) stIdx = 2;
   else if (idLower.includes('pov_6') || idLower.includes('pov_2')) stIdx = 3;
   else if (idLower.includes('pov_1')) stIdx = 4;
+  const storyBase = STORY_CONTEXT_QUESTIONS[stIdx] ?? STORY_CONTEXT_QUESTIONS[0];
   const q4: RichQuizQuestion = {
-    ...STORY_CONTEXT_QUESTIONS[stIdx],
+    ...storyBase,
     id: `${lessonId}_q4_story`,
   };
 
@@ -621,8 +624,11 @@ export function buildFiveQuestionLessonQuiz(lessonId: string): RichQuizQuestion[
   const prefix = lessonId.split('_')[0];
   const sameTrackKeys = allKeys.filter((k) => k !== lessonId && k.startsWith(prefix));
   const poolKeys = sameTrackKeys.length > 0 ? sameTrackKeys : allKeys.filter((k) => k !== lessonId);
-  const relatedKey = poolKeys[(h + 7) % poolKeys.length];
+  const relatedKey = poolKeys[((h + 7) >>> 0) % poolKeys.length];
   const relatedQ = upgradeLessonMcqToFourOptions(relatedKey, 5);
+  const fallbackStory =
+    STORY_CONTEXT_QUESTIONS[(Math.abs(stIdx) + 1) % STORY_CONTEXT_QUESTIONS.length] ??
+    STORY_CONTEXT_QUESTIONS[0];
   const q5: RichQuizQuestion = relatedQ
     ? {
         ...relatedQ,
@@ -630,7 +636,7 @@ export function buildFiveQuestionLessonQuiz(lessonId: string): RichQuizQuestion[
         badgeMl: 'തുടർ വിജ്ഞാന ചോദ്യം (5/5)',
       }
     : {
-        ...STORY_CONTEXT_QUESTIONS[(stIdx + 1) % STORY_CONTEXT_QUESTIONS.length],
+        ...fallbackStory,
         id: `${lessonId}_q5_review`,
       };
 

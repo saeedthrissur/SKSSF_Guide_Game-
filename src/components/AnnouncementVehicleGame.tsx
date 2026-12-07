@@ -9,6 +9,7 @@ import {
   ArrowUp,
   Award,
   BookOpen,
+  Calendar,
   Camera,
   Check,
   ChevronDown,
@@ -29,6 +30,7 @@ import {
   Megaphone,
   Mic,
   MicOff,
+  Moon,
   Move,
   Navigation,
   Power,
@@ -38,7 +40,9 @@ import {
   SlidersHorizontal,
   Smartphone,
   Sparkles,
+  Sprout,
   Star,
+  Sun,
   Tag,
   Volume2,
   VolumeX,
@@ -56,7 +60,15 @@ import {
   JeepTurnSignal,
   TrafficVehicleState,
 } from './AnnouncementJeep3DScene';
+import { AlbirrGardenWateringGame } from './AlbirrGardenWateringGame';
 import { Classic2DAnnouncementJeepGame } from './Classic2DAnnouncementJeepGame';
+import {
+  getFormattedGameDate,
+  loadGameWorldCalendar,
+  subscribeGameWorldCalendar,
+  toggleWorldDayNight,
+  type GameWorldCalendarState,
+} from '../utils/gameWorldCalendar';
 import {
   getGraphicsMode,
   setGraphicsMode,
@@ -2492,6 +2504,7 @@ const AnnouncementVehicle3DActivity: React.FC<AnnouncementVehicleActivityProps> 
     useState<AnnouncementPreset['id']>('samastha_main');
   const [driveCompleted, setDriveCompleted] = useState(false);
   const [freeRoam, setFreeRoam] = useState(false);
+  const [gardenMissionOpen, setGardenMissionOpen] = useState(false);
   const [celebrated, setCelebrated] = useState(false);
   const [wrongMsg, setWrongMsg] = useState<string | null>(null);
   const [mistakes, setMistakes] = useState(0);
@@ -2646,6 +2659,16 @@ const AnnouncementVehicle3DActivity: React.FC<AnnouncementVehicleActivityProps> 
     );
   };
 
+  if (gardenMissionOpen) {
+    return (
+      <AlbirrGardenWateringGame
+        embedded
+        onAwardXp={onAwardXp}
+        onClose={() => setGardenMissionOpen(false)}
+      />
+    );
+  }
+
   return (
     <GameFullscreenShell
       title="SKSSF പ്രചാരണ വാഹനം · 3D മഹല്ല് നാവിഗേഷൻ"
@@ -2665,6 +2688,10 @@ const AnnouncementVehicle3DActivity: React.FC<AnnouncementVehicleActivityProps> 
         onEnterFreeRoam={() => {
           sound.playClick();
           setFreeRoam(true);
+        }}
+        onLaunchGardenMission={() => {
+          sound.playClick();
+          setGardenMissionOpen(true);
         }}
         mistakes={mistakes}
         shieldsLeft={shieldsLeft}
@@ -2704,6 +2731,7 @@ interface AnnouncementVehicleInnerProps {
   missionDone: boolean;
   freeRoam: boolean;
   onEnterFreeRoam: () => void;
+  onLaunchGardenMission: () => void;
   mistakes: number;
   shieldsLeft: number;
   maxShields: number;
@@ -2735,6 +2763,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   missionDone,
   freeRoam,
   onEnterFreeRoam,
+  onLaunchGardenMission,
   mistakes,
   shieldsLeft,
   maxShields,
@@ -2761,6 +2790,15 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   const shellPaused = useGameStagePaused();
 
   const viewportRef = useRef<HTMLDivElement>(null);
+  const [worldCalendar, setWorldCalendar] = useState<GameWorldCalendarState>(() =>
+    loadGameWorldCalendar()
+  );
+  useEffect(() => subscribeGameWorldCalendar(setWorldCalendar), []);
+  const formattedWorldDate = useMemo(
+    () => getFormattedGameDate(worldCalendar),
+    [worldCalendar]
+  );
+  const isNightMode = worldCalendar.timeOfDay === 'night';
   const [tutorialEnabled, setTutorialEnabled] = useState<boolean>(() => loadTutorialPreference());
   const [tutorialStepIdx, setTutorialStepIdx] = useState<number>(0);
 
@@ -4707,10 +4745,11 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     100,
     Math.round((coveredBits.filter(Boolean).length / TOTAL_COVERAGE_SEGMENTS) * 100)
   );
+  // Smart Gate Rule: swings wide open in Free-Roam so players can exit the Madrasa garden and explore the city freely!
   const madrasaGateOpen =
-    !missionDone &&
-    !freeRoam &&
-    (completedBays.length >= ANNOUNCEMENT_BAYS.length || coveragePct >= 90);
+    freeRoam ||
+    (!missionDone &&
+      (completedBays.length >= ANNOUNCEMENT_BAYS.length || coveragePct >= 90));
   const masjidGateOpen = prayerState === 'called' || prayerState === 'exiting';
   madrasaGateOpenRef.current = madrasaGateOpen;
   masjidGateOpenRef.current = masjidGateOpen;
@@ -5074,6 +5113,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
             micTestPulse={micTestPulse}
             madrasaGateOpen={madrasaGateOpen}
             masjidGateOpen={masjidGateOpen}
+            isNightMode={isNightMode}
             masjidPrayerDroneActive={prayerState === 'praying_drone'}
             masjidPrayerDroneProgressRef={masjidPrayerDroneProgressRef}
             completedBays={completedBays}
@@ -5192,6 +5232,43 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                   </span>
                 )}
               </div>
+
+              {/* Compact In-Game Calendar + 1-Tap Day/Night Toggle */}
+              <div className="inline-flex items-center gap-1">
+                <span
+                  className={`hidden sm:inline-flex items-center gap-1 px-2 min-h-[28px] rounded-xl text-[9.5px] font-black shadow-md whitespace-nowrap ${
+                    formattedWorldDate.isFridayJumuah
+                      ? 'bg-amber-400 text-slate-950'
+                      : 'bg-slate-950/92 text-emerald-100 border border-emerald-500/45'
+                  }`}
+                >
+                  <Calendar className="w-3 h-3 shrink-0" />
+                  <span>{formattedWorldDate.badgeTextMl}</span>
+                </span>
+                <button
+                  type="button"
+                  title={isNightMode ? 'പകൽ ആക്കാം' : 'രാത്രി ആക്കാം'}
+                  onClick={() => {
+                    sound.playClick();
+                    setWorldCalendar(toggleWorldDayNight());
+                  }}
+                  className="inline-flex items-center gap-1 px-2 min-h-[28px] rounded-xl bg-slate-950/92 hover:bg-slate-900 border border-amber-400/55 text-amber-300 text-[9.5px] font-black shadow-md cursor-pointer whitespace-nowrap"
+                >
+                  {isNightMode ? <Moon className="w-3 h-3 shrink-0" /> : <Sun className="w-3 h-3 shrink-0" />}
+                  <span>{isNightMode ? 'രാത്രി' : 'പകൽ'}</span>
+                </button>
+              </div>
+
+              {freeRoam && (
+                <button
+                  type="button"
+                  onClick={onLaunchGardenMission}
+                  className="inline-flex items-center gap-1 px-2.5 min-h-[28px] rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-[10px] font-black shadow-lg cursor-pointer whitespace-nowrap"
+                >
+                  <Sprout className="w-3 h-3 shrink-0" />
+                  <span>അൽബിർ പൂന്തോട്ടം</span>
+                </button>
+              )}
 
               {freeRoam && onProceedNext && (
                 <button
@@ -6880,22 +6957,31 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
           </div>
         )}
 
-        {/* IN-SCREEN VICTORY OVERLAY WITH CLEAN-DRIVING BONUS & FREE-ROAM OPTION */}
+        {/* IN-SCREEN VICTORY OVERLAY WITH NEXT MISSION (ALBIRR GARDEN) & OPEN-GATE FREE-ROAM */}
         {missionDone && !freeRoam && (
-          <div className="absolute inset-x-3 bottom-3 z-30 max-w-2xl mx-auto p-3 rounded-2xl bg-emerald-950/95 text-white border-2 border-amber-300 shadow-2xl flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs sm:text-sm font-extrabold text-amber-300 inline-flex items-center gap-1.5">
-              <Sparkles className="w-4 h-4 shrink-0" />
-              {mistakes === 0
-                ? '✨ തെറ്റില്ലാത്ത ഡ്രൈവിംഗ് ബോണസ്! +75 XP · +40 Silver · +2 Gold'
-                : 'പ്രധാന മഹല്ല് പ്രചാരണം വിജയകരം · +50 XP'}
-            </span>
+          <div className="absolute inset-x-3 bottom-3 z-30 max-w-2xl mx-auto p-3.5 rounded-2xl bg-emerald-950 text-white border-2 border-amber-300 shadow-2xl space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs sm:text-sm font-extrabold text-amber-300 inline-flex items-center gap-1.5">
+                <Sparkles className="w-4 h-4 shrink-0" />
+                {mistakes === 0
+                  ? '✨ തെറ്റില്ലാത്ത ഡ്രൈവിംഗ് ബോണസ്! +75 XP · +40 Silver · +2 Gold'
+                  : 'പ്രധാന മഹല്ല് പ്രചാരണം വിജയകരം · +50 XP'}
+              </span>
+            </div>
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={onEnterFreeRoam}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold cursor-pointer"
+                onClick={onLaunchGardenMission}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black cursor-pointer shadow-md"
               >
-                <Compass className="w-3.5 h-3.5 shrink-0" /> അനൗൺസ്‌മെന്റ് തുടർന്നും ചെയ്യാം
+                <Sprout className="w-4 h-4 shrink-0" /> അടുത്ത മിഷൻ: അൽബിർ പൂന്തോട്ടം നനയ്ക്കാം
+              </button>
+              <button
+                type="button"
+                onClick={onEnterFreeRoam}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold cursor-pointer"
+              >
+                <Compass className="w-3.5 h-3.5 shrink-0" /> ഗേറ്റ് തുറന്ന് ഫ്രീ റോം (സിറ്റിയിൽ കറങ്ങാം)
               </button>
               {onOpenBadgeStudio && (
                 <button
@@ -6904,7 +6990,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                     sound.playSuccess();
                     onOpenBadgeStudio('jeep_starter');
                   }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-amber-400/60 text-amber-300 text-xs font-extrabold cursor-pointer"
                 >
                   <Award className="w-4 h-4 shrink-0" /> ബാഡ്ജ്
                 </button>
@@ -6916,7 +7002,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                     sound.playClick();
                     onProceedNext();
                   }}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white hover:bg-emerald-50 text-emerald-950 text-xs font-extrabold cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-emerald-50 text-emerald-950 text-xs font-extrabold cursor-pointer"
                 >
                   <span>അടുത്തത് →</span>
                 </button>

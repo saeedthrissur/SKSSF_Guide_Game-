@@ -28,10 +28,13 @@ import {
   logPeerTransactionInChat,
   pollCuratedQuickMessageRepliesWithDelta,
   receiveIncomingBotQuickMessage,
-  WALL_PRESET_DUA_REPLIES,
   WALL_UPDATED_EVENT,
   type WallReactionEmoji,
 } from './ilmAndIbadahStore';
+import {
+  detectPostCommentContext,
+  pickBotCommentForPostContext,
+} from '../data/islamicChatKeyboardData';
 import { pushLiveNotification } from './liveNotificationBus';
 import {
   appendBotStudyCircleMessage,
@@ -365,10 +368,8 @@ export function startLiveCommunityPulse(config: LiveCommunityPulseConfig): () =>
         notifiedComments.add(post.id);
         saveStringSet(NOTIFIED_POST_COMMENTS_KEY, notifiedComments);
         const peer = pickRandomPeer(usedPeersThisSession, post.id.length + 19);
-        const dua =
-          WALL_PRESET_DUA_REPLIES[
-            Math.floor(Math.random() * WALL_PRESET_DUA_REPLIES.length)
-          ] || 'മാഷാ അല്ലാഹ്! അഭിനന്ദനങ്ങൾ!';
+        const postCtx = detectPostCommentContext(post);
+        const dua = pickBotCommentForPostContext(postCtx, post.id.length + peer.displayName.length);
         // 100% Reality Rule: actually save the bot's real comment onto the post FIRST!
         const saved = appendBotReplyToUserPost(
           post.id,

@@ -386,11 +386,13 @@ export const LessonCheckQuiz: React.FC<LessonCheckQuizProps> = ({
   if (!baseQuiz || !activeQuestion || lessonViewStep !== 'study') return null;
 
   const totalQuestions = fiveQuestions.length; // Always 5
-  const correctOptionText = activeQuestion.options[activeQuestion.correctIdx] ?? '';
-  const finalNextLabel = nextLessonLabel.includes('സാക്ഷ്യപത്രം')
-    ? nextLessonLabel
+  const safeOptions = Array.isArray(activeQuestion.options) ? activeQuestion.options : [];
+  const correctOptionText = safeOptions[activeQuestion.correctIdx] ?? '';
+  const safeNextLabel = typeof nextLessonLabel === 'string' ? nextLessonLabel : 'അടുത്ത പാഠം';
+  const finalNextLabel = safeNextLabel.includes('സാക്ഷ്യപത്രം')
+    ? safeNextLabel
     : 'അടുത്ത പാഠത്തിലേക്ക്';
-  const savedStars = ecoState.progression.lessonStars[lessonId] ?? 0;
+  const savedStars = ecoState.progression?.lessonStars?.[lessonId] ?? 0;
 
   // ---- QUIZ LIFELINE HANDLERS (Strict 10:1 Dual-Currency Parity) ----
   const handleLifeline5050 = (currency?: 'silver' | 'gold') => {

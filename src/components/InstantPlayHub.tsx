@@ -14,12 +14,14 @@ import {
   RotateCcw,
   Search,
   Sparkles,
+  Sprout,
   Trophy,
   Users,
   Wifi,
   WifiOff,
   Zap,
 } from 'lucide-react';
+import { AlbirrGardenWateringGame } from './AlbirrGardenWateringGame';
 import { LESSON_QUIZZES } from '../data/lessonQuizzes';
 import {
   CRISIS_SCENARIOS,
@@ -35,6 +37,7 @@ import { sound } from '../utils/sound';
 
 export type InstantPlayModeId =
   | 'menu'
+  | 'albirr_garden'
   | 'quick_blitz'
   | 'arena_multi'
   | 'crisis'
@@ -455,6 +458,15 @@ export const InstantPlayHub: React.FC<InstantPlayHubProps> = ({
       onOpen: () => void;
     }[] = [
       {
+        id: 'albirr_garden',
+        title: '🌿 അൽബിർ പൂന്തോട്ടം നനയ്ക്കൽ (3D Walk + 2D)',
+        subtitle: 'മദ്രസ പൂന്തോട്ടത്തിൽ നടന്ന് 8 ചെടികളും നനയ്ക്കാം · പകൽ/രാത്രി & ഗേറ്റ് മിഷൻ',
+        duration: 'പുതിയ മിഷൻ',
+        accentClass: 'bg-emerald-600 text-amber-200',
+        Icon: Sprout,
+        onOpen: () => launchMode('albirr_garden'),
+      },
+      {
         id: 'story',
         title: 'സ്റ്റോറി മോഡ്',
         subtitle: `62 പാഠങ്ങൾ · അടുത്തത്: ${nextLessonTitle}`,
@@ -696,6 +708,36 @@ export const InstantPlayHub: React.FC<InstantPlayHubProps> = ({
             </button>
           </div>
         )}
+      </div>
+    );
+  }
+
+  /* ==================== ALBIRR GARDEN WATERING MISSION (3D WALK + 2D) ==================== */
+  if (activeMode === 'albirr_garden') {
+    return (
+      <div className="space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              sound.playClick();
+              setActiveMode('menu');
+            }}
+            className="min-h-[38px] px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-black inline-flex items-center gap-1 cursor-pointer"
+          >
+            <ArrowLeft className="w-4 h-4 shrink-0" />
+            <span>ഇൻസ്റ്റന്റ് പ്ലേ ഹബ്ബ്</span>
+          </button>
+          <span className="text-xs font-black text-emerald-800">
+            🌿 അൽബിർ പൂന്തോട്ടം നനയ്ക്കൽ · 3D / 2D
+          </span>
+        </div>
+        <AlbirrGardenWateringGame
+          embedded
+          onAwardXp={onAwardXp}
+          onComplete={() => onToast('🌿 അൽബിർ പൂന്തോട്ടം നനയ്ക്കൽ വിജയം! +60 XP · +35 Silver · +1 Gold')}
+          onClose={() => setActiveMode('menu')}
+        />
       </div>
     );
   }

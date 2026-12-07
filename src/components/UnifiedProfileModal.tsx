@@ -101,6 +101,7 @@ import {
   type WallReactionEmoji,
 } from '../utils/ilmAndIbadahStore';
 import { SafePostCommentKeyboard } from './SafeChatKeyboard';
+import { detectPostCommentContext } from '../data/islamicChatKeyboardData';
 import { getUserActiveStudyCircle, loadStudyCirclesState } from '../utils/studyCirclesStore';
 import { clampToPostLaunchTimestamp, formatSingleFeedTimestamp } from '../utils/malayalamDate';
 import { extractDistrictOnlyMl } from '../utils/keralaGeoEngine';
@@ -2518,6 +2519,7 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
                   </p>
                   <SafePostCommentKeyboard
                     compact
+                    postContext={detectPostCommentContext(activePost)}
                     onSelectComment={(preset) => handleAddCommentToPost(activePost.id, preset)}
                   />
                 </div>

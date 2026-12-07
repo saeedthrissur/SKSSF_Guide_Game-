@@ -85,10 +85,12 @@ COMPLETE FILE-BY-FILE INVENTORY (116 FILES IN src/)
 48. src/utils/unseenNotifier.tsx (141L) — [USED] Unread badge tracking for new sections and features.
 49. src/utils/usePWAInstall.ts (81L) — [USED] React hook for capturing `beforeinstallprompt` PWA installation flow.
 50. src/utils/zIndexScale.ts (49L) — [USED] Centralized z-index layer tokens preventing modal/banner overlap.
+51. src/utils/gameWorldCalendar.ts (206L) — [USED] Persistent in-game Mahallu calendar, Friday Jumu'ah detector, Day/Night world clock, and city building permissions.
 
-[E] UI COMPONENTS, GAMES & MODALS (67 Files)
+[E] UI COMPONENTS, GAMES & MODALS (68 Files)
 --------------------------------------------
-51.  src/components/AllLessonsMapPage.tsx (717L) — [USED] Interactive 62-lesson visual roadmap across Levels 1–4.
+51.  src/components/AlbirrGardenWateringGame.tsx (685L) — [USED] Hybrid 3D Walk + Classic 2D Albirr Madrasa Garden watering mission with Day/Night lamps, calendar HUD, and permission-locked gate.
+52.  src/components/AllLessonsMapPage.tsx (717L) — [USED] Interactive 62-lesson visual roadmap across Levels 1–4.
 52.  src/components/AnnouncementJeep3DScene.tsx (6475L) — [USED] Full Three.js 3D Kerala Mahallu world, SKSSF Jeep, PBR traffic vehicles, lighting, and signage.
 53.  src/components/AnnouncementVehicleGame.tsx (6931L) — [USED] 3D/2D Announcement Jeep HUD, kinematics, gearbox, steering wheel, minimap, and tutorial controller.
 54.  src/components/AppErrorBoundary.tsx (94L) — [USED] Auto-recovering React error boundary with `resetKey` and next-lesson escape hatch.

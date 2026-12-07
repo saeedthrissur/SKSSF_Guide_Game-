@@ -26,8 +26,10 @@ import { LESSON_QUIZZES } from '../data/lessonQuizzes';
 
 import {
   CURATED_QUICK_MESSAGES,
+  detectPostCommentContext,
   findCuratedQuickMessage,
   getSuggestedUserRepliesForPreset,
+  pickBotCommentForPostContext,
   pickBotInitiationMessage,
   POST_COMMENT_CATEGORIES,
   QUICK_MESSAGE_CATEGORIES,
@@ -627,10 +629,11 @@ export function generateAgeConsistentComments(
 
     for (let i = genStart; i < genEnd; i++) {
       const peer = pool[(h + i * 5) % pool.length];
+      const postCtx = detectPostCommentContext(post);
       const text =
         post.kind === 'quiz_help' && post.quizOptions && i % 3 === 0
           ? `എനിക്ക് തോന്നുന്നത് "${post.quizOptions[0]}" ആണ് ശരിയായ ഉത്തരം — പാഠം ഒന്നുകൂടി വായിച്ചു നോക്കാം!`
-          : WALL_PRESET_DUA_REPLIES[(h + i * 3) % WALL_PRESET_DUA_REPLIES.length];
+          : pickBotCommentForPostContext(postCtx, h + i * 3);
       const frac = (i + 1) / (generatedTotal + 1);
       const nowSafe = clampToPostLaunchTimestamp(Date.now());
       const createdAt = clampToPostLaunchTimestamp(

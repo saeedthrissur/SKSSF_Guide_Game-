@@ -34,6 +34,7 @@ import {
   type WallReactionEmoji,
 } from '../utils/ilmAndIbadahStore';
 import { SafePostCommentKeyboard } from './SafeChatKeyboard';
+import { detectPostCommentContext } from '../data/islamicChatKeyboardData';
 import {
   buildDeterministicPeerFromSummary,
   type CommunityPeerProfile,
@@ -1297,7 +1298,11 @@ export const IlmCommunityWallTab: React.FC<IlmWallTabProps> = ({
             ) : (
               /* Tap-to-Open Custom Categorized Comment Keyboard (Zero OS Keyboard / Zero Cursor!) */
               <div className="p-3 border-t border-slate-200 bg-slate-50 shrink-0">
-                <SafePostCommentKeyboard collapsible onSelectComment={handleTapPresetReply} />
+                <SafePostCommentKeyboard
+                  collapsible
+                  postContext={detectPostCommentContext(commentsPost)}
+                  onSelectComment={handleTapPresetReply}
+                />
               </div>
             )}
           </div>
