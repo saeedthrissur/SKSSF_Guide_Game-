@@ -22,6 +22,7 @@ import { type PostCardThemeId } from '../types/appContracts';
 import { type RankTierNumber } from './rankSystem';
 import { containsAbusiveLanguage, sanitizeFinalPlayerText } from './sanitize';
 import { getChatDisappearingTtlMs } from './chatPreferencesStore';
+import { LESSON_QUIZZES } from '../data/lessonQuizzes';
 
 import {
   CURATED_QUICK_MESSAGES,
@@ -56,32 +57,19 @@ export {
 
 export const FRIEND_CHAT_TTL_MS = 24 * 60 * 60 * 1000; // 24-hour auto-expire
 
-export const QUIZ_HELP_TOPICS: Array<{ id: string; titleMl: string; questionHintMl: string; options: string[] }> = [
-  {
-    id: 'samastha_1926',
-    titleMl: 'സമസ്ത 1926 രൂപീകരണ ചരിത്രം',
-    questionHintMl: '1926 ജൂൺ 26-ന് കോഴിക്കോട് ടൗൺഹാളിൽ നടന്ന ചരിത്ര സംഗമത്തിൽ സമസ്തയുടെ പ്രഥമ പ്രസിഡന്റായി തിരഞ്ഞെടുക്കപ്പെട്ടത് ആരാണ്?',
-    options: ['വരക്കൽ മുല്ലക്കോയ തങ്ങൾ', 'പാങ്ങിൽ അഹമ്മദ് കുട്ടി മുസ്‌ലിയാർ', 'ശംസുൽ ഉലമ ഇ.കെ. അബൂബക്കർ മുസ്‌ലിയാർ', 'കണ്ണിയത്ത് അഹമ്മദ് മുസ്‌ലിയാർ'],
-  },
-  {
-    id: 'skssf_1989',
-    titleMl: 'SKSSF 1989 കോഴിക്കോട് സമ്മേളനം',
-    questionHintMl: '1989 ഫെബ്രുവരി 19-ന് SKSSF രൂപീകരിക്കപ്പെട്ടത് കേരളത്തിലെ ഏത് നഗരത്തിൽ വെച്ചാണ്?',
-    options: ['കോഴിക്കോട്', 'മലപ്പുറം', 'പൊന്നാനി', 'കണ്ണൂർ'],
-  },
-  {
-    id: 'sathyadhara_wings',
-    titleMl: 'സത്യധാര & വിംഗുകൾ',
-    questionHintMl: 'SKSSF-ന്റെ ഔദ്യോഗിക മുഖപത്രമായ സത്യധാര പ്രസിദ്ധീകരണം ആരംഭിച്ചത് ഏത് വർഷമാണ്?',
-    options: ['1990', '1989', '1994', '1996'],
-  },
-  {
-    id: 'sahachari_relief',
-    titleMl: 'സഹചാരി & വിഖായ സേവനം',
-    questionHintMl: 'സേവന രംഗത്തും ദുരിതാശ്വാസ പ്രവർത്തനങ്ങളിലും സജീവമായ SKSSF-ന്റെ വോളന്റിയർ വിഭാഗം ഏതാണ്?',
-    options: ['വിഖായ', 'ട്രെൻഡ്', 'ഇബാദ്', 'ത്വലബ'],
-  },
-];
+const OFFICIAL_GAME_QUIZ_LIST = Object.values(LESSON_QUIZZES);
+
+/**
+ * Curated official in-game quizzes available both for players (Chat + / Lifeline)
+ * and bots — strictly sourced from LESSON_QUIZZES so bots never invent quizzes users can't send.
+ */
+export const QUIZ_HELP_TOPICS: Array<{ id: string; titleMl: string; questionHintMl: string; options: string[] }> =
+  OFFICIAL_GAME_QUIZ_LIST.slice(0, 12).map((q, idx) => ({
+    id: q.lessonId,
+    titleMl: `ഗെയിം പാഠം ${idx + 1} · ഔദ്യോഗിക ക്വിസ്`,
+    questionHintMl: q.question,
+    options: [...q.options],
+  }));
 
 export type IlmWallPostKind =
   | 'achievement'
@@ -163,7 +151,16 @@ export type ChatActionAttachmentKind =
   | 'clan_invite'
   | 'page_like'
   | 'page_share'
-  | 'post_share';
+  | 'post_share'
+  | 'gift_received'
+  | 'gift_claimed'
+  | 'friend_request'
+  | 'friend_accepted'
+  | 'duel_invite'
+  | 'activity_log';
+
+export const CHAT_POSITIVE_REACTIONS = ['👍', '👌', '💯', '🤲', '🌟', '👏', '✨'] as const;
+export type ChatPositiveReactionEmoji = (typeof CHAT_POSITIVE_REACTIONS)[number];
 
 export interface CuratedQuickMessageItem {
   id: string;
@@ -182,10 +179,16 @@ export interface CuratedQuickMessageItem {
   replyArabic?: string;
   replyText?: string;
   repliedAt?: number;
-  /** Optional rich Plus-button attachment metadata */
+  /** Optional rich Plus-button attachment or transaction log metadata */
   actionKind?: ChatActionAttachmentKind;
   actionBadgeMl?: string;
   customPlannedReply?: { arabicScript: string; labelMl: string };
+  /** Marks a compact center/inline transaction activity log entry */
+  isSystemLog?: boolean;
+  dedupeKey?: string;
+  /** Strictly positive reaction attached by user on outgoing or incoming bubble */
+  myReaction?: ChatPositiveReactionEmoji;
+  replyReaction?: ChatPositiveReactionEmoji;
 }
 
 const USER_POSTS_KEY = 'skssf_ilm_wall_user_posts_v2';
@@ -215,64 +218,8 @@ export const KERALA_14_DISTRICTS_FEED = [
   'തിരുവനന്തപുരം',
 ] as const;
 
-const FEED_COMMUNITY_POLLS: Array<{
-  questionMl: string;
-  sublineMl: string;
-  optionsMl: string[];
-}> = [
-  {
-    questionMl: 'നിങ്ങൾക്ക് ഏറ്റവും പ്രിയപ്പെട്ട പഠന സമയം ഏതാണ്?',
-    sublineMl: 'കമ്മ്യൂണിറ്റി വോട്ടെടുപ്പ് — നിങ്ങളുടെ വോട്ട് രേഖപ്പെടുത്തൂ!',
-    optionsMl: ['സുബ്ഹിക്ക് ശേഷം', 'വൈകുന്നേരം മഗ്‌രിബിന് ശേഷം', 'രാത്രി ഇശാഇന് ശേഷം', 'ജുമുഅ ദിനത്തിൽ'],
-  },
-  {
-    questionMl: 'അടുത്തതായി ഏത് വിഭാഗത്തിലെ പാഠങ്ങൾ കൂടുതൽ ആസ്വദിച്ചു?',
-    sublineMl: 'നിങ്ങളുടെ പ്രിയപ്പെട്ട പാഠഭാഗത്തിന് വോട്ട് ചെയ്യൂ!',
-    optionsMl: ['സമസ്ത ചരിത്ര പാഠങ്ങൾ', 'SKSSF വിംഗുകളും സേവനങ്ങളും', 'നേതൃത്വവും സംഘടനാ പാഠങ്ങളും', 'സൈബർ സുരക്ഷ & ധാർമ്മികത'],
-  },
-  {
-    questionMl: 'ഏത് സേവന വിഭാഗത്തിന്റെ പ്രവർത്തനമാണ് നിങ്ങളെ കൂടുതൽ ആകർഷിച്ചത്?',
-    sublineMl: 'കൂട്ടായ്മയുടെ അഭിപ്രായം അറിയാം — ഒറ്റ ടാപ്പിൽ വോട്ട് ചെയ്യൂ.',
-    optionsMl: ['വിഖായ വോളന്റിയർ സേവനം', 'സഹചാരി ആതുര സേവനം', 'ട്രെൻഡ് വിദ്യാഭ്യാസ മാർഗ്ഗനിർദ്ദേശം', 'ഇബാദ് ആത്മീയ വേദി'],
-  },
-  {
-    questionMl: 'ദിവസേന എത്ര പാഠങ്ങൾ പൂർത്തിയാക്കാനാണ് നിങ്ങളുടെ ലക്ഷ്യം?',
-    sublineMl: 'പഠന ശീലം മെച്ചപ്പെടുത്താൻ വോട്ടെടുപ്പിൽ പങ്കുചേരൂ!',
-    optionsMl: ['ദിവസം 1 പാഠം', 'ദിവസം 2–3 പാഠങ്ങൾ', 'ആഴ്ചയിൽ 10 പാഠങ്ങൾ', 'ആവർത്തിച്ച് റിവിഷൻ'],
-  },
-];
-
-const FEED_QUIZ_QUESTIONS: Array<{
-  lessonLabel: string;
-  question: string;
-  options: string[];
-}> = [
-  {
-    lessonLabel: 'പാഠം 3 · സമസ്ത ചരിത്രം',
-    question: '1926-ൽ രൂപീകൃതമായ സമസ്ത കേരള ജംഇയ്യത്തുൽ ഉലമയുടെ ആദ്യ ജനറൽ സെക്രട്ടറി ആരായിരുന്നു?',
-    options: ['പള്ളിപ്പുറം അബ്ദുൽ ഖാദിർ മുസ്‌ലിയാർ', 'പാങ്ങിൽ അഹമ്മദ് കുട്ടി മുസ്‌ലിയാർ', 'വരക്കൽ മുല്ലക്കോയ തങ്ങൾ', 'പറവണ്ണ മുഹ്‌യുദ്ദീൻ കുട്ടി മുസ്‌ലിയാർ'],
-  },
-  {
-    lessonLabel: 'പാഠം 9 · 1951 മദ്റസാ വിപ്ലവം',
-    question: 'സമസ്ത കേരള ഇസ്‌ലാം മത വിദ്യാഭ്യാസ ബോർഡ് ഔദ്യോഗികമായി നിലവിൽ വന്നത് ഏത് വർഷമാണ്?',
-    options: ['1951', '1945', '1956', '1962'],
-  },
-  {
-    lessonLabel: 'പാഠം 16 · SKSSF രൂപീകരണം',
-    question: 'വിജ്ഞാനം, വിനയം, സേവനം എന്ന പ്രമേയവുമായി SKSSF രൂപീകരിക്കപ്പെട്ട ദിവസം ഏത്?',
-    options: ['1989 ഫെബ്രുവരി 19', '1988 മാർച്ച് 12', '1990 ജനുവരി 26', '1987 ഏപ്രിൽ 14'],
-  },
-  {
-    lessonLabel: 'പാഠം 24 · സേവന വിഭാഗങ്ങൾ',
-    question: 'ആതുര സേവന രംഗത്തും പാവപ്പെട്ട രോഗികൾക്ക് സഹായം എത്തിക്കുന്നതിലും ശ്രദ്ധ കേന്ദ്രീകരിക്കുന്ന SKSSF പദ്ധതി ഏത്?',
-    options: ['സഹചാരി റിലീഫ് സെൽ', 'കലാലയം വിംഗ്', 'ക്യാമ്പസ് വിംഗ്', 'സൈബർ വിംഗ്'],
-  },
-  {
-    lessonLabel: 'പാഠം 31 · പണ്ഡിത നേതൃത്വം',
-    question: 'സമസ്തയുടെ ചരിത്രത്തിൽ ശംസുൽ ഉലമ എന്ന അപരനാമത്തിൽ അറിയപ്പെടുന്ന മഹാപണ്ഡിതൻ ആരാണ്?',
-    options: ['ഇ.കെ. അബൂബക്കർ മുസ്‌ലിയാർ', 'കണ്ണിയത്ത് അഹമ്മദ് മുസ്‌ലിയാർ', 'ചെറുശ്ശേരി സൈനുദ്ദീൻ മുസ്‌ലിയാർ', 'കോട്ടുമല അബൂബക്കർ മുസ്‌ലിയാർ'],
-  },
-];
+// Strict User-Parity Rule: Bots NEVER publish custom polls/surveys or invented quizzes.
+// Every quiz_help post in the feed is drawn strictly from OFFICIAL_GAME_QUIZ_LIST (LESSON_QUIZZES).
 
 function hashStr(input: string): number {
   let h = 2166136261;
@@ -495,18 +442,18 @@ export function generateInfiniteWallBatch(
       sublineMl = `${peer.rankTitleMl} റാങ്കിൽ എത്താൻ സാധിച്ചതിൽ സന്തോഷം — അല്ലാഹു ബറകത്ത് നൽകട്ടെ.`;
       metricBadge = badgeNum === 1 ? 'ഒന്നാം ബാഡ്ജ്' : badgeNum === 2 ? 'രണ്ടാം ബാഡ്ജ്' : 'വിജ്ഞാന ബാഡ്ജ്';
     } else if (category === 1) {
-      // Interactive Community Poll (📊 വോട്ടെടുപ്പ്)
-      kind = 'poll';
-      const pollSeed = FEED_COMMUNITY_POLLS[(globalIdx + h) % FEED_COMMUNITY_POLLS.length];
-      headlineMl = pollSeed.questionMl;
-      sublineMl = pollSeed.sublineMl;
-      metricBadge = '📊 വോട്ടെടുപ്പ്';
-      const baseVotes = ageMins < 15 ? 4 : ageMins < 90 ? 14 : 32;
-      pollOptions = pollSeed.optionsMl.map((txt, idx) => ({
-        id: `${postId}_po_${idx}`,
-        textMl: txt,
-        votes: Math.max(1, Math.round(baseVotes * (0.16 + (((h >> (idx * 3)) % 5) * 0.08)))),
-      }));
+      // Strictly user-available post types only (Intro or Gift Celebration — ZERO custom polls)
+      if (h % 2 === 0) {
+        kind = 'intro';
+        headlineMl = 'ഞാൻ ഇതിൽ പുതിയതായി പഠനം തുടങ്ങി';
+        sublineMl = 'സമസ്തയുടെയും SKSSF-ന്റെയും വിജ്ഞാന യാത്രയിൽ എല്ലാവരുടെയും ദുആ പ്രതീക്ഷിക്കുന്നു.';
+        metricBadge = 'പുതിയ പഠിതാവ്';
+      } else {
+        kind = 'gift_celebration';
+        headlineMl = 'സൗഹൃദ കൂട്ടായ്മ എനിക്ക് സമ്മാനം അയച്ചു തന്നു';
+        sublineMl = 'സ്നേഹോപഹാരം: സ്നേഹോപഹാര നാണയങ്ങൾ — جَزَاكُمُ اللّٰهُ خَيْرًا';
+        metricBadge = 'സമ്മാന സന്തോഷം';
+      }
     } else if (category === 2) {
       const goldMilestones = [100, 250, 500] as const;
       const gAmt = goldMilestones[h % goldMilestones.length];
@@ -533,12 +480,14 @@ export function generateInfiniteWallBatch(
       sublineMl = 'സമസ്തയുടെയും SKSSF-ന്റെയും ചരിത്ര പാഠങ്ങൾ പൂർത്തിയാക്കി ഡിജിറ്റൽ സാക്ഷ്യപത്രം നേടി.';
       metricBadge = 'ഔദ്യോഗിക സർട്ടിഫിക്കറ്റ്';
     } else if (category === 6) {
+      // Strictly real in-game quizzes from LESSON_QUIZZES (identical to LessonCheckQuiz lifeline!)
       kind = 'quiz_help';
-      const q = FEED_QUIZ_QUESTIONS[(globalIdx + h) % FEED_QUIZ_QUESTIONS.length];
+      const qIdx = (globalIdx + h) % OFFICIAL_GAME_QUIZ_LIST.length;
+      const q = OFFICIAL_GAME_QUIZ_LIST[qIdx];
       headlineMl = q.question;
-      sublineMl = `${q.lessonLabel} — ഈ ചോദ്യത്തിന്റെ ശരിയായ ഉത്തരം കമന്റിൽ പറയാമോ?`;
+      sublineMl = `ഗെയിം പാഠം ക്വിസ് — ഈ ചോദ്യത്തിന് കൂട്ടുകാരുടെ സഹായം ചോദിക്കുന്നു.`;
       metricBadge = 'ക്വിസ് സഹായം';
-      quizOptions = q.options;
+      quizOptions = [...q.options];
     } else {
       const streak = 5 + (h % 21);
       headlineMl = `${streak} ദിവസത്തെ തുടർച്ചയായ പഠന സ്ട്രീക്ക്!`;
@@ -977,6 +926,101 @@ export function toggleWallReaction(postId: string, emoji: WallReactionEmoji): Wa
   return overlay;
 }
 
+/**
+ * Persists a REAL bot reaction onto a user's published post BEFORE firing any post_like notification.
+ * Guarantees 100% reality parity — zero ghost like alerts!
+ */
+export function appendBotReactionToUserPost(
+  postId: string,
+  emoji: WallReactionEmoji = '👍'
+): boolean {
+  try {
+    const raw = localStorage.getItem(USER_POSTS_KEY);
+    if (!raw) return false;
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return false;
+    let found = false;
+    const updated = (parsed as IlmWallPost[]).map((p) => {
+      if (p.id !== postId) return p;
+      found = true;
+      const nextReactions = {
+        ...(p.reactions || { '👍': 0, '🌟': 0, '🤲': 0, '👏': 0, '✨': 0 }),
+        [emoji]: ((p.reactions && p.reactions[emoji]) || 0) + 1,
+      };
+      return {
+        ...p,
+        reactions: nextReactions,
+      };
+    });
+    if (!found) return false;
+    saveUserWallPosts(updated);
+    dispatchWallUpdated();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Persists a REAL bot comment onto a user's published post BEFORE firing any post_comment notification.
+ * Guarantees the exact peer name & comment text exist inside the post's comments drawer!
+ */
+export function appendBotReplyToUserPost(
+  postId: string,
+  peer: {
+    userId: string;
+    displayName: string;
+    regionLabel?: string;
+    avatarEmblemId?: AvatarEmblemId;
+  },
+  replyText: string
+): boolean {
+  try {
+    const raw = localStorage.getItem(USER_POSTS_KEY);
+    if (!raw) return false;
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return false;
+    const now = clampToPostLaunchTimestamp(Date.now());
+    const newReply: IlmWallReply = {
+      id: `rep_bot_${postId}_${peer.userId}_${now}`,
+      authorUserId: peer.userId,
+      authorName: peer.displayName,
+      authorRegion: peer.regionLabel || 'കേരളം',
+      authorAvatarId: peer.avatarEmblemId || proceduralAvatarIdFromString(peer.userId),
+      text: replyText,
+      createdAt: now,
+    };
+    let found = false;
+    const updated = (parsed as IlmWallPost[]).map((p) => {
+      if (p.id !== postId) return p;
+      found = true;
+      const existing = Array.isArray(p.replies) ? p.replies : [];
+      if (existing.some((r) => r.authorUserId === peer.userId && r.text === replyText)) {
+        return p;
+      }
+      return {
+        ...p,
+        replies: [newReply, ...existing].slice(0, 60),
+      };
+    });
+    if (!found) return false;
+    saveUserWallPosts(updated);
+
+    // Also mirror in overlay so Community Wall & Profile modal show it immediately
+    const overlay = loadInteractionOverlay();
+    const prevOverlayReplies = overlay.userReplies[postId] || [];
+    if (!prevOverlayReplies.some((r) => r.authorUserId === peer.userId && r.text === replyText)) {
+      overlay.userReplies[postId] = [newReply, ...prevOverlayReplies].slice(0, 40);
+      saveInteractionOverlay(overlay);
+    }
+
+    dispatchWallUpdated();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function addWallPresetReply(
   postId: string,
   authorName: string,
@@ -1102,18 +1146,19 @@ export function pruneExpiredQuickMessages(
 ): { items: CuratedQuickMessageItem[]; prunedCount: number } {
   const active: CuratedQuickMessageItem[] = [];
   let prunedCount = 0;
+  const fallbackTtlMs = getChatDisappearingTtlMs();
   for (const item of list) {
     const expiresAt =
       typeof item.expiresAt === 'number' && Number.isFinite(item.expiresAt)
         ? item.expiresAt
-        : (item.repliedAt || item.sentAt) + FRIEND_CHAT_TTL_MS;
+        : (item.repliedAt || item.sentAt) + fallbackTtlMs;
     if (now >= expiresAt) {
       prunedCount += 1;
       continue;
     }
     active.push({ ...item, expiresAt });
   }
-  return { items: active.slice(-80), prunedCount };
+  return { items: active.slice(-200), prunedCount };
 }
 
 export function formatAutoExpireRemainingMl(
@@ -1148,7 +1193,7 @@ export function loadCuratedQuickMessages(): CuratedQuickMessageItem[] {
 
 export function saveCuratedQuickMessages(list: CuratedQuickMessageItem[]): void {
   try {
-    localStorage.setItem(QUICK_MSG_KEY, JSON.stringify(list.slice(-80)));
+    localStorage.setItem(QUICK_MSG_KEY, JSON.stringify(list.slice(-200)));
   } catch {
     // Ignore storage quota issues
   }
@@ -1207,7 +1252,7 @@ export function sendCuratedQuickMessage(
     replyScheduledAt: now + replyDelayMs,
     willReply,
   };
-  const next = [...loadCuratedQuickMessages(), item].slice(-80);
+  const next = [...loadCuratedQuickMessages(), item].slice(-200);
   saveCuratedQuickMessages(next);
   return next;
 }
@@ -1247,8 +1292,64 @@ export function sendCustomActionChatMessage(
     customPlannedReply: payload.plannedReply,
   };
 
-  const next = [...loadCuratedQuickMessages(), item].slice(-80);
+  const next = [...loadCuratedQuickMessages(), item].slice(-200);
   saveCuratedQuickMessages(next);
+  return next;
+}
+
+/**
+ * Universal Chat Interaction / Transaction Logger:
+ * Every single interaction with any user (gift sent/received/claimed, friend request/accept,
+ * duel invite, clan invite, profile like, quiz/post share) is logged directly into that person's
+ * chat thread and auto-disappears after the user's chosen timer (default 30 days).
+ */
+export function logPeerTransactionInChat(
+  peer: { userId: string; displayName: string; avatarEmblemId?: AvatarEmblemId },
+  options: {
+    direction: 'outgoing' | 'incoming' | 'system';
+    actionKind: ChatActionAttachmentKind;
+    badgeMl: string;
+    labelMl: string;
+    arabicScript?: string;
+    presetId?: string;
+    dedupeKey?: string;
+  }
+): CuratedQuickMessageItem[] {
+  const existing = loadCuratedQuickMessages();
+  if (options.dedupeKey && existing.some((m) => m.dedupeKey === options.dedupeKey)) {
+    return existing;
+  }
+  const now = clampToPostLaunchTimestamp(Date.now());
+  const ttlMs = getChatDisappearingTtlMs();
+  const isIncoming = options.direction === 'incoming';
+  const isSystem = options.direction === 'system';
+
+  const item: CuratedQuickMessageItem = {
+    id: `qlog_${now}_${Math.floor(Math.random() * 9999)}`,
+    peerUserId: peer.userId,
+    peerName: peer.displayName,
+    peerAvatarId: peer.avatarEmblemId || proceduralAvatarIdFromString(peer.userId),
+    presetId: options.presetId || `log_${options.actionKind}`,
+    sentLabelMl: isIncoming ? '' : options.labelMl,
+    sentArabic: isIncoming ? '' : options.arabicScript || '',
+    sentAt: now,
+    expiresAt: now + ttlMs,
+    replyScheduledAt: now,
+    willReply: false,
+    replyText: isIncoming ? options.labelMl : undefined,
+    replyArabic: isIncoming ? options.arabicScript : undefined,
+    repliedAt: isIncoming ? now : undefined,
+    actionKind: options.actionKind,
+    actionBadgeMl: options.badgeMl,
+    isSystemLog: isSystem,
+    dedupeKey: options.dedupeKey,
+  };
+
+  const next = [...existing, item].slice(-200);
+  saveCuratedQuickMessages(next);
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('skssf:live-notifications-updated'));
+  }
   return next;
 }
 
@@ -1285,7 +1386,7 @@ export function receiveIncomingBotQuickMessage(
     replyText: displayMl,
     repliedAt: now,
   };
-  const next = [...loadCuratedQuickMessages(), item].slice(-80);
+  const next = [...loadCuratedQuickMessages(), item].slice(-200);
   saveCuratedQuickMessages(next);
   return item;
 }
@@ -1336,5 +1437,26 @@ export function pollCuratedQuickMessageRepliesWithDelta(): {
 
 export function pollCuratedQuickMessageReplies(): CuratedQuickMessageItem[] {
   return pollCuratedQuickMessageRepliesWithDelta().items;
+}
+
+/**
+ * Toggles a strictly positive reaction emoji on either the outgoing or incoming side
+ * of a 1-on-1 chat message and persists immediately.
+ */
+export function toggleQuickMessageReaction(
+  msgId: string,
+  side: 'sent' | 'reply',
+  emoji: ChatPositiveReactionEmoji
+): CuratedQuickMessageItem[] {
+  const list = loadCuratedQuickMessages();
+  const next = list.map((m) => {
+    if (m.id !== msgId) return m;
+    if (side === 'sent') {
+      return { ...m, myReaction: m.myReaction === emoji ? undefined : emoji };
+    }
+    return { ...m, replyReaction: m.replyReaction === emoji ? undefined : emoji };
+  });
+  saveCuratedQuickMessages(next);
+  return next;
 }
 

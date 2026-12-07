@@ -22,11 +22,15 @@ import {
   type CommunityPeerProfile,
 } from './communityPeersEngine';
 import {
+  appendBotReactionToUserPost,
+  appendBotReplyToUserPost,
   loadUserWallPosts,
+  logPeerTransactionInChat,
   pollCuratedQuickMessageRepliesWithDelta,
   receiveIncomingBotQuickMessage,
   WALL_PRESET_DUA_REPLIES,
   WALL_UPDATED_EVENT,
+  type WallReactionEmoji,
 } from './ilmAndIbadahStore';
 import { pushLiveNotification } from './liveNotificationBus';
 import {
@@ -138,6 +142,14 @@ export function startLiveCommunityPulse(config: LiveCommunityPulseConfig): () =>
       giftCurrency,
       giftAmount,
     });
+    logPeerTransactionInChat(peer, {
+      direction: 'incoming',
+      actionKind: 'gift_received',
+      badgeMl: `🎁 സമ്മാനം ലഭിച്ചു · +${giftAmount} ${unitLabel}`,
+      labelMl: `${msgMl} (ഞാൻ അയച്ച സമ്മാനങ്ങൾ ഇഷ്ടപ്പെട്ടോ?)`,
+      presetId: 'gift_liked_q',
+      dedupeKey: `inc_gift_${inv.id}`,
+    });
     pushLiveNotification({
       id: `inc_${inv.id}`,
       category: 'gift',
@@ -170,6 +182,14 @@ export function startLiveCommunityPulse(config: LiveCommunityPulseConfig): () =>
       kind: 'friend_request',
       peer,
       messageMl: msgMl,
+    });
+    logPeerTransactionInChat(peer, {
+      direction: 'incoming',
+      actionKind: 'friend_request',
+      badgeMl: '🤝 സൗഹൃദ അഭ്യർത്ഥന ലഭിച്ചു',
+      labelMl: msgMl,
+      presetId: 'greet_salam_q',
+      dedupeKey: `inc_fr_${inv.id}`,
     });
     pushLiveNotification({
       id: `inc_${inv.id}`,
@@ -215,6 +235,14 @@ export function startLiveCommunityPulse(config: LiveCommunityPulseConfig): () =>
       messageMl: msgMl,
       clanId: circle.id,
       clanNameMl: circle.name,
+    });
+    logPeerTransactionInChat(peer, {
+      direction: 'incoming',
+      actionKind: 'clan_invite',
+      badgeMl: `🛡️ കൂട്ടായ്മ ക്ഷണം · ${circle.name}`,
+      labelMl: msgMl,
+      presetId: 'chal_group_q',
+      dedupeKey: `inc_clan_${inv.id}`,
     });
     pushLiveNotification({
       id: `inc_${inv.id}`,
@@ -276,6 +304,14 @@ export function startLiveCommunityPulse(config: LiveCommunityPulseConfig): () =>
         peer,
         messageMl: msgMl,
       });
+      logPeerTransactionInChat(peer, {
+        direction: 'incoming',
+        actionKind: 'duel_invite',
+        badgeMl: '🏆 1v1 ക്വിസ് മത്സര ക്ഷണം',
+        labelMl: msgMl,
+        presetId: 'chal_duel_q',
+        dedupeKey: `inc_duel_${inv.id}`,
+      });
       pushLiveNotification({
         id: `inc_${inv.id}`,
         category: 'duel_invite',
@@ -307,16 +343,22 @@ export function startLiveCommunityPulse(config: LiveCommunityPulseConfig): () =>
         notifiedLikes.add(post.id);
         saveStringSet(NOTIFIED_POST_LIKES_KEY, notifiedLikes);
         const peer = pickRandomPeer(usedPeersThisSession, post.id.length + 7);
-        pushLiveNotification({
-          id: `post_like_${post.id}`,
-          category: 'post_like',
-          titleMl: `${peer.displayName} നിങ്ങളുടെ പോസ്റ്റ് ലൈക്ക് ചെയ്തു`,
-          bodyMl: post.headlineMl.slice(0, 72),
-          peer,
-          postId: post.id,
-          route: { type: 'profile_posts', postId: post.id },
-        });
-        updatedWall = true;
+        const likeEmojis: WallReactionEmoji[] = ['👍', '🌟', '🤲', '👏', '✨'];
+        const chosenEmoji = likeEmojis[(post.id.length + peer.displayName.length) % likeEmojis.length];
+        // 100% Reality Rule: actually persist the bot's reaction onto the post FIRST!
+        const saved = appendBotReactionToUserPost(post.id, chosenEmoji);
+        if (saved) {
+          pushLiveNotification({
+            id: `post_like_${post.id}`,
+            category: 'post_like',
+            titleMl: `${peer.displayName} നിങ്ങളുടെ പോസ്റ്റിന് ${chosenEmoji} നൽകി`,
+            bodyMl: post.headlineMl.slice(0, 72),
+            peer,
+            postId: post.id,
+            route: { type: 'profile_posts', postId: post.id },
+          });
+          updatedWall = true;
+        }
       }
 
       if (ageSec >= 17 && !notifiedComments.has(post.id)) {
@@ -326,17 +368,30 @@ export function startLiveCommunityPulse(config: LiveCommunityPulseConfig): () =>
         const dua =
           WALL_PRESET_DUA_REPLIES[
             Math.floor(Math.random() * WALL_PRESET_DUA_REPLIES.length)
-          ];
-        pushLiveNotification({
-          id: `post_comment_${post.id}`,
-          category: 'post_comment',
-          titleMl: `${peer.displayName} നിങ്ങളുടെ പോസ്റ്റിൽ കമന്റ് ചെയ്തു`,
-          bodyMl: dua || 'മാഷാ അല്ലാഹ്! അഭിനന്ദനങ്ങൾ!',
-          peer,
-          postId: post.id,
-          route: { type: 'profile_posts', postId: post.id },
-        });
-        updatedWall = true;
+          ] || 'മാഷാ അല്ലാഹ്! അഭിനന്ദനങ്ങൾ!';
+        // 100% Reality Rule: actually save the bot's real comment onto the post FIRST!
+        const saved = appendBotReplyToUserPost(
+          post.id,
+          {
+            userId: peer.userId,
+            displayName: peer.displayName,
+            regionLabel: peer.district || 'കേരളം',
+            avatarEmblemId: peer.avatarEmblemId,
+          },
+          dua
+        );
+        if (saved) {
+          pushLiveNotification({
+            id: `post_comment_${post.id}`,
+            category: 'post_comment',
+            titleMl: `${peer.displayName} നിങ്ങളുടെ പോസ്റ്റിൽ കമന്റ് ചെയ്തു`,
+            bodyMl: dua,
+            peer,
+            postId: post.id,
+            route: { type: 'profile_posts', postId: post.id },
+          });
+          updatedWall = true;
+        }
       }
     }
 

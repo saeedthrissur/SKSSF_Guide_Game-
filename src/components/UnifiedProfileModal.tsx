@@ -388,6 +388,29 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
     [breakdownPostId, myWallPosts]
   );
 
+  const myStudyGroup = useMemo(
+    () => getUserActiveStudyCircle(loadStudyCirclesState(), state.identity.userId),
+    [state.identity.userId, tab]
+  );
+
+  const joinedDateLabel = useMemo(() => {
+    const rawTs = clampToPostLaunchTimestamp(
+      state.identity.nameHistory?.[0]?.changedAt ||
+        state.identity.masterProfileLink?.linkedAt ||
+        Date.now()
+    );
+    try {
+      return new Intl.DateTimeFormat('ml-IN', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+        timeZone: 'Asia/Kolkata',
+      }).format(new Date(rawTs));
+    } catch {
+      return '2026 ഡിസം';
+    }
+  }, [state.identity.nameHistory, state.identity.masterProfileLink?.linkedAt]);
+
   if (!isOpen) return null;
 
   const progressPct = Math.round((completedLessonsCount / Math.max(1, totalLessonsCount)) * 100);
@@ -535,29 +558,6 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
 
   const playerDistrictForLb =
     dailyState.profile.district || dailyState.profile.mekhalaName || 'മലപ്പുറം';
-
-  const myStudyGroup = useMemo(
-    () => getUserActiveStudyCircle(loadStudyCirclesState(), state.identity.userId),
-    [state.identity.userId, tab]
-  );
-
-  const joinedDateLabel = useMemo(() => {
-    const rawTs = clampToPostLaunchTimestamp(
-      state.identity.nameHistory?.[0]?.changedAt ||
-        state.identity.masterProfileLink?.linkedAt ||
-        Date.now()
-    );
-    try {
-      return new Intl.DateTimeFormat('ml-IN', {
-        day: 'numeric',
-        month: 'short',
-        year: 'numeric',
-        timeZone: 'Asia/Kolkata',
-      }).format(new Date(rawTs));
-    } catch {
-      return '2026 ഡിസം';
-    }
-  }, [state.identity.nameHistory, state.identity.masterProfileLink?.linkedAt]);
 
   const activePostComments = activePost
     ? generateAgeConsistentComments(activePost, 0, (postCommentsPage + 1) * 12)

@@ -1,9 +1,14 @@
 import React from 'react';
-import { AlertTriangle, RotateCcw } from 'lucide-react';
+import { AlertTriangle, ArrowRight, RotateCcw } from 'lucide-react';
 
 interface AppErrorBoundaryProps {
   children: React.ReactNode;
   onReset?: () => void;
+  /** Whenever resetKey changes (e.g., lesson/stage switch), clear the error state automatically */
+  resetKey?: string | number;
+  /** Optional safe fallback to advance to the next lesson if a specific lesson view throws */
+  onSkipToNext?: () => void;
+  skipLabel?: string;
 }
 
 interface AppErrorBoundaryState {
@@ -20,6 +25,12 @@ export class AppErrorBoundary extends React.Component<
     return { hasError: true };
   }
 
+  public componentDidUpdate(prevProps: AppErrorBoundaryProps): void {
+    if (this.state.hasError && prevProps.resetKey !== this.props.resetKey) {
+      this.setState({ hasError: false });
+    }
+  }
+
   public componentDidCatch(error: Error): void {
     console.error('[SKSSF Guide Game Boundary]', error);
   }
@@ -31,6 +42,11 @@ export class AppErrorBoundary extends React.Component<
     } else if (typeof window !== 'undefined') {
       window.location.reload();
     }
+  };
+
+  private handleSkipNext = () => {
+    this.setState({ hasError: false });
+    this.props.onSkipToNext?.();
   };
 
   public render() {
@@ -48,14 +64,26 @@ export class AppErrorBoundary extends React.Component<
               നിങ്ങളുടെ പഠന പുരോഗതി സുരക്ഷിതമായി സേവ് ചെയ്തിട്ടുണ്ട്. താഴെയുള്ള ബട്ടൺ അമർത്തി വീണ്ടും തുറക്കാം.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={this.handleRecover}
-            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-extrabold border-b-4 border-emerald-950 cursor-pointer"
-          >
-            <RotateCcw className="w-4 h-4" />
-            <span>വീണ്ടും ശ്രമിക്കാം</span>
-          </button>
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <button
+              type="button"
+              onClick={this.handleRecover}
+              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-extrabold border-b-4 border-emerald-950 cursor-pointer"
+            >
+              <RotateCcw className="w-4 h-4" />
+              <span>വീണ്ടും ശ്രമിക്കാം</span>
+            </button>
+            {this.props.onSkipToNext && (
+              <button
+                type="button"
+                onClick={this.handleSkipNext}
+                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-sm font-extrabold border-b-4 border-amber-700 cursor-pointer"
+              >
+                <span>{this.props.skipLabel || 'അടുത്ത പാഠത്തിലേക്ക്'}</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            )}
+          </div>
         </div>
       );
     }

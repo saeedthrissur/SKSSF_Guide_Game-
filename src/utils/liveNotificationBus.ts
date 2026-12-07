@@ -18,6 +18,54 @@ import { sound } from './sound';
 
 export const LIVE_NOTIFICATIONS_STORAGE_KEY = 'skssf_live_notifications_v1';
 export const LIVE_NOTIFICATIONS_UPDATED_EVENT = 'skssf:live-notifications-updated';
+export const NOTIFICATION_PREFS_KEY = 'skssf_notification_prefs_v1';
+export const NOTIFICATION_PREFS_UPDATED_EVENT = 'skssf:notification-prefs-updated';
+
+export interface NotificationPreferences {
+  /** Master switch: when false, ALL notifications (banners, sounds, inbox alerts) are turned OFF */
+  allEnabled: boolean;
+  /** Mute / Do Not Disturb (DND): silences alert sounds AND suppresses top pop-up banners while keeping alerts quietly inside the drawer */
+  dndMuted: boolean;
+}
+
+const DEFAULT_NOTIFICATION_PREFS: NotificationPreferences = {
+  allEnabled: true,
+  dndMuted: false,
+};
+
+export function loadNotificationPrefs(): NotificationPreferences {
+  if (typeof window === 'undefined') return { ...DEFAULT_NOTIFICATION_PREFS };
+  try {
+    const raw = window.localStorage.getItem(NOTIFICATION_PREFS_KEY);
+    if (!raw) return { ...DEFAULT_NOTIFICATION_PREFS };
+    const parsed = JSON.parse(raw) as Partial<NotificationPreferences>;
+    return {
+      allEnabled: typeof parsed.allEnabled === 'boolean' ? parsed.allEnabled : true,
+      dndMuted: typeof parsed.dndMuted === 'boolean' ? parsed.dndMuted : false,
+    };
+  } catch {
+    return { ...DEFAULT_NOTIFICATION_PREFS };
+  }
+}
+
+export function saveNotificationPrefs(patch: Partial<NotificationPreferences>): NotificationPreferences {
+  const next: NotificationPreferences = {
+    ...loadNotificationPrefs(),
+    ...patch,
+  };
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(NOTIFICATION_PREFS_KEY, JSON.stringify(next));
+    } catch {
+      // Ignore quota errors
+    }
+    if (!next.allEnabled || next.dndMuted) {
+      fullscreenPendingQueue = [];
+    }
+    window.dispatchEvent(new CustomEvent(NOTIFICATION_PREFS_UPDATED_EVENT, { detail: next }));
+  }
+  return next;
+}
 
 export type LiveNotificationCategory =
   | 'chat_message'
@@ -129,6 +177,11 @@ function summarizeBatchCategoriesMl(items: LiveNotificationItem[]): string {
 }
 
 function flushFullscreenBatchIfReady(): void {
+  const prefs = loadNotificationPrefs();
+  if (!prefs.allEnabled || prefs.dndMuted) {
+    fullscreenPendingQueue = [];
+    return;
+  }
   if (isGameFullscreenActive()) return;
   if (fullscreenPendingQueue.length === 0) return;
 
@@ -287,10 +340,29 @@ export interface PushLiveNotificationInput {
  */
 export function pushLiveNotification(input: PushLiveNotificationInput): LiveNotificationItem {
   ensureFullscreenExitListener();
-
-  const existing = loadLiveNotifications();
+  const prefs = loadNotificationPrefs();
   const id =
     input.id || `ln_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+
+  // Master Notifications OFF: suppress completely (no sound, no banner, no inbox item)
+  if (!prefs.allEnabled) {
+    return {
+      id,
+      category: input.category,
+      titleMl: input.titleMl,
+      bodyMl: input.bodyMl,
+      createdAt: Date.now(),
+      read: true,
+      peer: input.peer,
+      inviteId: input.inviteId,
+      circleId: input.circleId,
+      circleNameMl: input.circleNameMl,
+      postId: input.postId,
+      route: input.route,
+    };
+  }
+
+  const existing = loadLiveNotifications();
 
   const duplicate = existing.find((n) => n.id === id);
   if (duplicate) return duplicate;
@@ -312,6 +384,11 @@ export function pushLiveNotification(input: PushLiveNotificationInput): LiveNoti
 
   saveLiveNotifications([item, ...existing].slice(0, 60));
   dispatchUpdated();
+
+  // Mute / Do Not Disturb (DND): keep quietly inside the notification drawer, ZERO sound & ZERO top pop-up banner!
+  if (prefs.dndMuted) {
+    return item;
+  }
 
   // Distinct audio alerts (always allowed during fullscreen gameplay too)
   if (input.playSound !== false) {

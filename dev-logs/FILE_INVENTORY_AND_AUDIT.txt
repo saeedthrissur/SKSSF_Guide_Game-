@@ -1,0 +1,157 @@
+================================================================================
+SKSSF GUIDE GAME — COMPLETE FILE INVENTORY & UNUSED-FILE AUDIT
+Audit Date   : 2026-12-07
+Audit Method : Static AST/Import-Graph Traversal from src/main.tsx & index.html
+================================================================================
+
+AUDIT SUMMARY
+-------------
+- Total Source Files in src/ : 116
+- Actively Imported & Used   : 115 (99.1%)
+- Unused / Orphaned Files    : 1   (`src/data/level1Data.ts`)
+
+UNUSED FILE FINDING
+-------------------
+1. `src/data/level1Data.ts` (201 lines) — [UNUSED LEGACY ARCHIVE]
+   - Contents: Original 6-scene Level 1 narrative array (`LEVEL1_SCENES`) from
+     early prototype before lessons were unified into `lessonStorylines.tsx`
+     and `Level1Story.tsx`.
+   - Verified zero imports/references across all files in `src/` and `index.html`.
+   - Status: Kept intact for historical reference; safe to archive or remove
+     whenever desired without affecting the build or runtime.
+
+================================================================================
+COMPLETE FILE-BY-FILE INVENTORY (116 FILES IN src/)
+================================================================================
+
+[A] ROOT ENTRY & STYLES (3 Files)
+---------------------------------
+1.  src/main.tsx (10L) — [USED] React 19 root mount; applies display prefs before first paint.
+2.  src/App.tsx (4866L) — [USED] Main application shell, tab router, 62-lesson engine, modal orchestration, and error boundaries.
+3.  src/index.css (732L) — [USED] Tailwind v4 imports, typography, dark-mode tokens, and `.game-no-select` touch guards.
+
+[B] TYPE CONTRACTS (1 File)
+---------------------------
+4.  src/types/appContracts.ts (154L) — [USED] Shared TypeScript interfaces for app navigation, lessons, and cross-module props.
+
+[C] DATA MODULES (12 Files)
+---------------------------
+5.  src/data/instantPlayData.ts (615L) — [USED] Registry and metadata for Instant Play arcade mini-games.
+6.  src/data/islamicChatKeyboardData.ts (1331L) — [USED] Canonical Islamic/Malayalam safe-chat phrases, smart suggested replies, and bot etiquette rules.
+7.  src/data/lessonQuizzes.ts (763L) — [USED] Official 4-option mastery quiz bank covering all 62 lessons (`LESSON_QUIZZES`).
+8.  src/data/lessonStorylines.tsx (679L) — [USED] Narrative story cards, Arabic quotes, and historical timelines for lessons.
+9.  src/data/level1Data.ts (201L) — [UNUSED] Legacy Level 1 scene dataset superseded by `lessonStorylines.tsx`.
+10. src/data/level2Data.ts (516L) — [USED] Structured SKSSF organizational ecosystem & wing data for Level 2.
+11. src/data/level3Data.ts (241L) — [USED] Organizational unit/campus management datasets for Level 3.
+12. src/data/level4Data.ts (279L) — [USED] Strategic leadership, social media, and community mission datasets for Level 4.
+13. src/data/officialLinks.ts (1286L) — [USED] Curated directory of official Samastha & SKSSF portals, publications, and wings.
+14. src/data/officialLogos.ts (955L) — [USED] Official emblem paths and authentic flag/logo metadata.
+15. src/data/visualQuizPack.ts (639L) — [USED] Visual & diagram-backed quiz question assets.
+16. src/data/voiceManifest.ts (97L) — [USED] Mapping of pre-rendered Malayalam voice narration MP3 clips.
+
+[D] UTILITIES & STATE ENGINES (33 Files)
+----------------------------------------
+17. src/utils/arenaEngine.ts (299L) — [USED] 1v1 multiplayer duel matchmaking, scoring, and coin payout calculations.
+18. src/utils/canvasProtection.ts (337L) — [USED] Watermark & anti-scraping protection for generated certificates/cards.
+19. src/utils/chatPreferencesStore.ts (156L) — [USED] Persistent chat themes (`ഗ്രീൻ`, `പിങ്ക്`, `നീല`), disappearing timers, and tick receipts.
+20. src/utils/communityPeersData.ts (6L) — [USED] Encoded seed peer data wrapper.
+21. src/utils/communityPeersEngine.ts (1853L) — [USED] Regional peer pool, non-exact search, async friend/gift/duel/clan queue engine.
+22. src/utils/displayPrefs.ts (149L) — [USED] Dark mode, 5-level font scaling, and language display preferences.
+23. src/utils/ecosystemCrypto.ts (1074L) — [USED] Encrypted backup codes, QR card signing, and origin-locked invite links.
+24. src/utils/ecosystemStore.ts (4243L) — [USED] Core React Context for wallet (Silver/Gold/Diamond), friends, inventory, and sync adapter.
+25. src/utils/gameLivesContext.tsx (583L) — [USED] Game hearts/lives replenishment, recovery ads/quizzes, and HUD provider.
+26. src/utils/gameStorage.ts (1444L) — [USED] Persistent profile, lesson progress, daily streaks, and encrypted backup I/O.
+27. src/utils/graphicsModePrefs.ts (58L) — [USED] Global 3D vs Classic 2D graphics mode preference store.
+28. src/utils/ilmAndIbadahStore.ts (1463L) — [USED] Community Wall posts, real bot reactions/comments, DM quick-messages, 30-day transaction logs, and positive bubble reactions.
+29. src/utils/jeepAudioEngine.ts (1313L) — [USED] Procedural Web Audio engine for Jeep ignition, RPM throttle, horn, turn signals, and PA mic announcements.
+30. src/utils/keralaGeoEngine.ts (413L) — [USED] Kerala 14-district + Pravasi geolocation matching and regional labels.
+31. src/utils/lessonFlowContext.tsx (602L) — [USED] Multi-stage lesson state machine (Story -> Activity -> Quiz -> Reward).
+32. src/utils/lessonTracker.ts (633L) — [USED] Analytics & completion ledger across all 62 lessons and milestones.
+33. src/utils/liveCommunityPulse.ts (475L) — [USED] Background organic community scheduler (strictly persisted bot likes/comments, gifts, invites, and chat replies).
+34. src/utils/liveNotificationBus.ts (424L) — [USED] Live notification queue, fullscreen batching, Master Off & Mute/DND enforcement.
+35. src/utils/mahalluLoopRoute.ts (2043L) — [USED] 3D Venn-circle dual-roundabout Mahallu road graph, Dijkstra guidance, and landmark coordinates.
+36. src/utils/malayalamDate.ts (193L) — [USED] Post-launch timestamp clamping, Malayalam relative/feed dates, and IST Monday week keys.
+37. src/utils/modalStack.tsx (221L) — [USED] Hardware Back-button and ESC-key modal stack manager.
+38. src/utils/narrator.ts (493L) — [USED] Malayalam voice narrator player supporting pre-rendered MP3s and TTS proxy.
+39. src/utils/onboardingHints.ts (114L) — [USED] One-time coach-mark persistence and reset helper.
+40. src/utils/postCardThemes.tsx (470L) — [USED] Styled card templates for Community Wall posts.
+41. src/utils/profileAvatar.tsx (410L) — [USED] Procedural aniconic geometric/calligraphic avatar badge renderer.
+42. src/utils/rankSystem.tsx (504L) — [USED] 10-tier learner rank progression, XP thresholds, and rank badge icons.
+43. src/utils/sanitize.ts (163L) — [USED] Malayalam/English profanity filter and safe text sanitization.
+44. src/utils/shareLink.ts (213L) — [USED] Clipboard copy and WhatsApp deep-link sharing helpers.
+45. src/utils/sound.ts (1262L) — [USED] Procedural Web Audio SFX synthesizer with selectable sound packs.
+46. src/utils/storageGuard.ts (145L) — [USED] Safe localStorage wrapper with quota protection and JSON fallback.
+47. src/utils/studyCirclesStore.ts (1613L) — [USED] 15 district channels, study circle membership/roles, weekly shared goals, and 30-day themed group chat store.
+48. src/utils/unseenNotifier.tsx (141L) — [USED] Unread badge tracking for new sections and features.
+49. src/utils/usePWAInstall.ts (81L) — [USED] React hook for capturing `beforeinstallprompt` PWA installation flow.
+50. src/utils/zIndexScale.ts (49L) — [USED] Centralized z-index layer tokens preventing modal/banner overlap.
+
+[E] UI COMPONENTS, GAMES & MODALS (67 Files)
+--------------------------------------------
+51.  src/components/AllLessonsMapPage.tsx (717L) — [USED] Interactive 62-lesson visual roadmap across Levels 1–4.
+52.  src/components/AnnouncementJeep3DScene.tsx (6475L) — [USED] Full Three.js 3D Kerala Mahallu world, SKSSF Jeep, PBR traffic vehicles, lighting, and signage.
+53.  src/components/AnnouncementVehicleGame.tsx (6931L) — [USED] 3D/2D Announcement Jeep HUD, kinematics, gearbox, steering wheel, minimap, and tutorial controller.
+54.  src/components/AppErrorBoundary.tsx (94L) — [USED] Auto-recovering React error boundary with `resetKey` and next-lesson escape hatch.
+55.  src/components/AppSideDrawer.tsx (349L) — [USED] Slide-out navigation drawer for quick access to settings, resources, and hubs.
+56.  src/components/ArenaHubView.tsx (1619L) — [USED] Arena tab UI for 1v1 matchmaking, duel invites, and seasonal stats.
+57.  src/components/CardQrVerifierModal.tsx (890L) — [USED] Origin-locked friend card & certificate QR verification modal.
+58.  src/components/CelebrationMilestoneModal.tsx (501L) — [USED] Confetti milestone & rank-up celebration overlay.
+59.  src/components/CertificateGenerator.tsx (979L) — [USED] Downloadable Malayalam completion certificate canvas generator.
+60.  src/components/ChatPlusAndSettingsDrawers.tsx (697L) — [USED] Shared `ChatSettingsSheet` (themes/timer/ticks) and DM `+` Action Sheet.
+61.  src/components/Classic2DAnnouncementJeepGame.tsx (1788L) — [USED] Classic 2D Announcement Jeep mode with authentic Samastha flag and reverse gear.
+62.  src/components/CoinRewardAnimator.tsx (861L) — [USED] Flying coin/diamond reward animation overlay.
+63.  src/components/CurrencyIcons.tsx (477L) — [USED] Custom SVG Silver, Gold, and Diamond currency emblems.
+64.  src/components/CyberWingCyconFeedGame.tsx (828L) — [USED] Cyber Wing CYCON fact-checking & digital ethics mini-game.
+65.  src/components/DailyChallengeModal.tsx (1148L) — [USED] Daily streak quiz challenge and bonus coin claim modal.
+66.  src/components/EngagementBreakdownModal.tsx (285L) — [USED] Post reaction & comment breakdown sheet.
+67.  src/components/EraInteractiveActivities.tsx (2503L) — [USED] Historical timeline & era-matching interactive lesson games.
+68.  src/components/FriendsAndChatHub.tsx (2347L) — [USED] Friends list, search/QR add-friend, 1-on-1 themed messenger, positive bubble reactions, and 30-day transaction inbox.
+69.  src/components/GameEffects.tsx (3185L) — [USED] Reusable particle, badge, and arcade animation primitives.
+70.  src/components/GameFullscreenShell.tsx (1210L) — [USED] Unified fullscreen game container with orientation, audio, and drag-safe touch guards.
+71.  src/components/GameLivesHud.tsx (522L) — [USED] Top lives/hearts HUD bar and refill modal.
+72.  src/components/GentleCoachMark.tsx (527L) — [USED] Non-intrusive first-time contextual tooltip callouts.
+73.  src/components/GeometricAvatar.tsx (834L) — [USED] Procedural SVG Islamic geometric pattern avatar renderer.
+74.  src/components/GrandFinaleAndBossModals.tsx (1025L) — [USED] Level boss challenges and Grand Finale mastery celebration modals.
+75.  src/components/GreetingGiftCardStudio.tsx (392L) — [USED] Custom Islamic greeting & gift card creator/downloader.
+76.  src/components/HandsOnSkssfGames.tsx (2778L) — [USED] Practical SKSSF wing & organizational hands-on mini-games (including drag-and-drop).
+77.  src/components/HeritageAndPassModals.tsx (1905L) — [USED] Heritage museum showcase and Season Pass milestone modals.
+78.  src/components/IlmWallAndIbadahTabs.tsx (1401L) — [USED] Community Wall (`ഇൽമ് മതിൽ`), official game quiz sharing, real reactions, and safe comment keyboard.
+79.  src/components/InstantPlayHub.tsx (1630L) — [USED] Arcade launcher grid for all playable mini-games.
+80.  src/components/InteractiveMiniGames.tsx (1494L) — [USED] Core puzzle, sorting, matching, and drag-and-drop lesson activities.
+81.  src/components/KnowledgeMarketModal.tsx (1206L) — [USED] In-app store for avatar emblems, themes, and study perks.
+82.  src/components/Leaderboard4TierView.tsx (672L) — [USED] 4-tier Unit/District/State/Pravasi rankings view.
+83.  src/components/LegalPrivacyModal.tsx (212L) — [USED] Privacy policy, terms, and local-only data disclosure modal.
+84.  src/components/LessonAnimatedBanner.tsx (925L) — [USED] Illustrated animated hero headers for each lesson.
+85.  src/components/LessonCheckQuiz.tsx (1446L) — [USED] 4-option lesson mastery quiz engine with explanations and coin rewards.
+86.  src/components/Level1Story.tsx (1497L) — [USED] Level 1 heritage story chapters and interactive activities.
+87.  src/components/Level2Ecosystem.tsx (2121L) — [USED] Level 2 Samastha & SKSSF ecosystem lessons and activities.
+88.  src/components/Level3Organizer.tsx (1677L) — [USED] Level 3 Unit, Cluster, and Campus organizer activities.
+89.  src/components/Level4Strategy.tsx (2784L) — [USED] Level 4 strategic leadership, outreach, and finale activities.
+90.  src/components/MultiplayerDuelModal.tsx (1339L) — [USED] Real-time simulated 1v1 timed quiz battle screen.
+91.  src/components/NewVehicleArcadeGames.tsx (2287L) — [USED] Additional vehicle & service-mission arcade mini-games.
+92.  src/components/NewWingsAndCellsGames.tsx (1983L) — [USED] Interactive mini-games for specialized SKSSF wings and cells.
+93.  src/components/NextMilestonePullBanner.tsx (104L) — [USED] Compact progress banner highlighting next unlock milestone.
+94.  src/components/NotificationsDrawer.tsx (800L) — [USED] Unified chronological notification drawer with Master Off & Mute/DND quick toggles.
+95.  src/components/OfficialResourceHubModal.tsx (759L) — [USED] Directory modal for official websites, portals, and study references.
+96.  src/components/OptionalLessonMiniGames.tsx (4783L) — [USED] Extended optional practice mini-games mapped to specific lessons.
+97.  src/components/PhoneNotificationBanner.tsx (405L) — [USED] Top slide-down notification toast banner honoring DND & Master Off prefs.
+98.  src/components/PortalAndMediaGames.tsx (748L) — [USED] Media literacy, portal navigation, and publication mini-games.
+99.  src/components/ProceduralCoverBanner.tsx (1166L) — [USED] Procedural SVG Islamic-geometry cover banner generator for user profiles.
+100. src/components/PublicProfileShowcaseModal.tsx (779L) — [USED] Peer profile showcase with friend request, gift sending, duel challenge, and chat logging.
+101. src/components/SafeChatKeyboard.tsx (645L) — [USED] Zero-OS-keyboard categorized Islamic/Malayalam phrase keyboard with smart suggested replies and tick icons.
+102. src/components/SettingsHubModal.tsx (1336L) — [USED] Master settings modal (Display, 2D/3D mode, Audio, Notification Master Off & DND, Encrypted Backup/Reset).
+103. src/components/ShareableBadgeStudio.tsx (1347L) — [USED] Custom achievement badge card designer and PNG exporter.
+104. src/components/SkssfPovJourneyGame.tsx (1034L) — [USED] First-person interactive decision journey across SKSSF history.
+105. src/components/SkssfPracticalGames.tsx (2663L) — [USED] Real-world practical volunteer & organizational workflow simulations.
+106. src/components/SpotlightTutorialKit.tsx (423L) — [USED] Spotlight highlight tutorial overlay engine.
+107. src/components/StoryIntroAndBoard.tsx (1203L) — [USED] First-run onboarding story intro and main curriculum board.
+108. src/components/StudyGroupsAndDistrictsView.tsx (2042L) — [USED] District channels, Study Circle management, weekly goals, and full themed Group Messenger.
+109. src/components/SupportDeveloperModal.tsx (231L) — [USED] Developer info, feedback guidance, and credits modal.
+110. src/components/SvgArtwork.tsx (356L) — [USED] Custom inline SVG illustrations for landmarks, badges, and flags.
+111. src/components/UnifiedProfileModal.tsx (2647L) — [USED] Complete user profile hub: avatar/cover customization, posts, badges, wallet, and privacy switches.
+112. src/components/VisualOnboardingHint.tsx (218L) — [USED] Visual animated tap/swipe onboarding indicator.
+113. src/components/VisualQuizWidgets.tsx (261L) — [USED] Interactive visual widgets embedded inside diagram quizzes.
+114. src/components/WelcomeGiftBoxExperience.tsx (470L) — [USED] First-time learner welcome gift box unboxing experience.
+115. src/components/WhatsAppBrandSvg.tsx (103L) — [USED] Clean WhatsApp share button SVG icon.
+116. src/components/WingsScenarioChallenge.tsx (454L) — [USED] Scenario-based decision quiz for SKSSF wings.
+================================================================================

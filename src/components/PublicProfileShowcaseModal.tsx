@@ -29,10 +29,11 @@ import {
 } from '../utils/communityPeersEngine';
 import { useEcosystem } from '../utils/ecosystemStore';
 import {
-  CURATED_QUICK_MESSAGES,
   getProfileLikeCount,
   isProfileLiked,
   isProfileReported,
+  loadCuratedQuickMessages,
+  logPeerTransactionInChat,
   reportPeerProfile,
   sendCuratedQuickMessage,
   toggleProfileLike,
@@ -144,6 +145,12 @@ export const PublicProfileShowcaseModal: React.FC<PublicProfileShowcaseModalProp
     setLikeCount(getProfileLikeCount(peer.userId, peer.xp));
     if (nextLiked) {
       sound.playPop();
+      logPeerTransactionInChat(peer, {
+        direction: 'outgoing',
+        actionKind: 'page_like',
+        badgeMl: '👍 പ്രൊഫൈൽ ലൈക്ക് നൽകി',
+        labelMl: `${peer.displayName}-ന്റെ പ്രൊഫൈൽ പേജിന് ലൈക്ക് നൽകി.`,
+      });
       onToast?.(`${peer.displayName}-ന്റെ Profile-ന് Like നൽകി.`);
     } else {
       sound.playClick();
@@ -154,6 +161,12 @@ export const PublicProfileShowcaseModal: React.FC<PublicProfileShowcaseModalProp
     sound.unlockAudio();
     sound.playPop();
     const res = enqueueOutgoingSocialAction('friend_request', peer);
+    logPeerTransactionInChat(peer, {
+      direction: 'outgoing',
+      actionKind: 'friend_request',
+      badgeMl: '🤝 സൗഹൃദ അഭ്യർത്ഥന അയച്ചു',
+      labelMl: `${peer.displayName}-ലേക്ക് സൗഹൃദ ക്ഷണം അയച്ചു.`,
+    });
     setQueue(loadAsyncSocialQueue());
     onSocialQueueChange?.();
     const msg = res.messageMl || `${peer.displayName}-ലേക്ക് സൗഹൃദ അഭ്യർത്ഥന അയച്ചു.`;
@@ -167,8 +180,9 @@ export const PublicProfileShowcaseModal: React.FC<PublicProfileShowcaseModalProp
     setGiftPanelMode(null);
     setReportOpen(false);
     setConfirmUnfriend(false);
-    if (!isFriend) {
-      setInlineNotice('സുരക്ഷിത Chat സുഹൃത്തുക്കൾക്ക് മാത്രമാണ്. ആദ്യം സൗഹൃദ ക്ഷണം അയക്കാം.');
+    const hasInteractionLog = loadCuratedQuickMessages().some((m) => m.peerUserId === peer.userId);
+    if (!isFriend && !hasInteractionLog) {
+      setInlineNotice('ചാറ്റ് തുടങ്ങാൻ ആദ്യം സൗഹൃദ ക്ഷണമോ സമ്മാനമോ അയക്കാം.');
       return;
     }
     if (onOpenChat) {
@@ -224,10 +238,22 @@ export const PublicProfileShowcaseModal: React.FC<PublicProfileShowcaseModalProp
       currency,
       amount,
     });
+    const label = currency === 'gold' ? `${amount} സ്വർണ്ണം` : `${amount} വെള്ളി`;
+    logPeerTransactionInChat(peer, {
+      direction: 'outgoing',
+      actionKind: mode === 'send' ? 'coin_gift' : 'coin_request',
+      badgeMl:
+        mode === 'send'
+          ? `🎁 സമ്മാനം അയച്ചു · +${label}`
+          : `🪙 സമ്മാന അഭ്യർത്ഥന · ${label}`,
+      labelMl:
+        mode === 'send'
+          ? `${peer.displayName}-ലേക്ക് +${label} സ്നേഹോപഹാരമായി അയച്ചു.`
+          : `${peer.displayName}-നോട് ${label} സമ്മാനമായി അഭ്യർത്ഥിച്ചു.`,
+    });
     setQueue(loadAsyncSocialQueue());
     onSocialQueueChange?.();
     setGiftPanelMode(null);
-    const label = currency === 'gold' ? `${amount} സ്വർണ്ണം` : `${amount} വെള്ളി`;
     const msg =
       mode === 'send'
         ? `${peer.displayName}-ലേക്ക് ${label} സമ്മാനം അയച്ചു.`

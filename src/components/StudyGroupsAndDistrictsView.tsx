@@ -1,20 +1,27 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Award,
   Check,
   ChevronDown,
   ChevronUp,
+  Clock,
   Crown,
   Dices,
+  FileText,
   Gift,
   Globe,
+  HelpCircle,
+  Keyboard,
   Lock,
   LogOut,
   MapPin,
   MessageCircle,
+  MessageSquarePlus,
   Plus,
   Send,
+  Settings,
+  SmilePlus,
   Sparkles,
   Star,
   Target,
@@ -63,11 +70,13 @@ import {
   REGIONAL_15_DISTRICTS,
   reviewStudyCircleApplication,
   saveSelectedDistrictChannelId,
+  sendStudyGroupActionMessage,
   sendStudyGroupPhraseMessage,
   setStudyCircleMemberRole,
   STUDY_GROUP_CHAT_PHRASES,
   STUDY_GROUP_PRIVACY_META,
   STUDY_GROUP_ROLE_META,
+  toggleStudyGroupMessageReaction,
   WEEKLY_SHARED_GOAL_GOLD_REWARD,
   WEEKLY_SHARED_GOAL_SILVER_REWARD,
   WEEKLY_SHARED_GOAL_TARGET_LESSONS,
@@ -77,7 +86,22 @@ import {
   type StudyCircleRole,
   type StudyCirclesStoreState,
 } from '../utils/studyCirclesStore';
-import { SafeChatPhraseKeyboard } from './SafeChatKeyboard';
+import {
+  CHAT_POSITIVE_REACTIONS,
+  formatAutoExpireRemainingMl,
+  loadUserWallPosts,
+  QUIZ_HELP_TOPICS,
+  type ChatPositiveReactionEmoji,
+} from '../utils/ilmAndIbadahStore';
+import {
+  computeMessageDeliveryState,
+  getDisappearingShortLabelMl,
+  loadChatPreferences,
+  saveChatPreferences,
+  type ChatPreferences,
+} from '../utils/chatPreferencesStore';
+import { ChatTickReceipt, SafeChatPhraseKeyboard } from './SafeChatKeyboard';
+import { ChatSettingsSheet } from './ChatPlusAndSettingsDrawers';
 import { Z_CLASS } from '../utils/zIndexScale';
 import { GoldCoinSvg, SilverCoinSvg } from './CurrencyIcons';
 
@@ -109,7 +133,48 @@ export const StudyGroupsAndDistrictsView: React.FC<StudyGroupsAndDistrictsViewPr
   const [viewMode, setViewMode] = useState<'groups' | 'district_ranks' | 'inter_district'>('groups');
   const [selectedCircleId, setSelectedCircleId] = useState<string | null>(null);
   const [circleTab, setCircleTab] = useState<'members' | 'chat' | 'applications'>('members');
-  const [groupKeyboardOpen, setGroupKeyboardOpen] = useState(false);
+  const [groupChatDrawer, setGroupChatDrawer] = useState<'none' | 'keyboard' | 'plus'>('none');
+  const [groupPlusPanel, setGroupPlusPanel] = useState<'grid' | 'quiz_pick' | 'post_pick'>('grid');
+  const [groupChatPrefs, setGroupChatPrefs] = useState<ChatPreferences>(() => loadChatPreferences());
+  const [groupChatSettingsOpen, setGroupChatSettingsOpen] = useState(false);
+  const [groupReactionMsgId, setGroupReactionMsgId] = useState<string | null>(null);
+  const [groupTickNowMs, setGroupTickNowMs] = useState<number>(() => Date.now());
+  const groupChatScrollRef = useRef<HTMLDivElement | null>(null);
+  const groupPressTimerRef = useRef<number | null>(null);
+
+  const handleUpdateGroupChatPrefs = useCallback((next: ChatPreferences) => {
+    setGroupChatPrefs(next);
+    saveChatPreferences(next);
+  }, []);
+
+  const cancelGroupLongPress = useCallback(() => {
+    if (groupPressTimerRef.current !== null) {
+      window.clearTimeout(groupPressTimerRef.current);
+      groupPressTimerRef.current = null;
+    }
+  }, []);
+
+  const startGroupLongPress = useCallback(
+    (msgId: string) => {
+      cancelGroupLongPress();
+      groupPressTimerRef.current = window.setTimeout(() => {
+        sound.playPop();
+        setGroupReactionMsgId(msgId);
+        groupPressTimerRef.current = null;
+      }, 360);
+    },
+    [cancelGroupLongPress]
+  );
+
+  useEffect(() => () => cancelGroupLongPress(), [cancelGroupLongPress]);
+
+  // Refresh group chat ticks while viewing Group Chat tab
+  useEffect(() => {
+    if (!selectedCircleId || circleTab !== 'chat') return;
+    setGroupTickNowMs(Date.now());
+    const id = window.setInterval(() => setGroupTickNowMs(Date.now()), 3000);
+    return () => window.clearInterval(id);
+  }, [selectedCircleId, circleTab]);
 
   // Create Study Group modal state
   const [createOpen, setCreateOpen] = useState(false);
@@ -183,6 +248,17 @@ export const StudyGroupsAndDistrictsView: React.FC<StudyGroupsAndDistrictsViewPr
     () => circlesState.circles.find((c) => c.id === selectedCircleId) || null,
     [circlesState.circles, selectedCircleId]
   );
+
+  // Auto-scroll Group Chat to bottom when opened or new messages arrive
+  const openCircleMsgCount = openCircle?.chatMessages.length ?? 0;
+  useEffect(() => {
+    if (!selectedCircleId || circleTab !== 'chat') return;
+    const el = groupChatScrollRef.current;
+    if (!el) return;
+    requestAnimationFrame(() => {
+      el.scrollTop = el.scrollHeight;
+    });
+  }, [selectedCircleId, circleTab, openCircleMsgCount, groupChatDrawer]);
 
   const handleJoinCircle = (circle: StudyCircle) => {
     sound.unlockAudio();
@@ -729,125 +805,564 @@ export const StudyGroupsAndDistrictsView: React.FC<StudyGroupsAndDistrictsViewPr
           </div>
         )}
 
-        {/* SUB-TAB B: SAFE GROUP CHAT USING ONLY CUSTOM TAP-TO-SELECT PHRASE KEYBOARD (ZERO OS KEYBOARD) */}
-        {circleTab === 'chat' && (
-          <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-2xs">
-            <div className="p-3.5 space-y-2.5 max-h-72 overflow-y-auto bg-slate-50/70">
-              {openCircle.chatMessages.length === 0 ? (
-                <p className="text-xs font-semibold text-slate-500 text-center py-6">
-                  ഇതുവരെ സന്ദേശങ്ങളില്ല — താഴെയുള്ള വാക്കുകൾ തൊട്ട് സലാം ചൊല്ലി തുടങ്ങാം!
-                </p>
-              ) : (
-                openCircle.chatMessages.map((msg) => {
-                  const mine = msg.authorUserId === myUserId;
-                  return (
-                    <div
-                      key={msg.id}
-                      className={`flex flex-col ${mine ? 'items-end' : 'items-start'}`}
-                    >
+        {/* SUB-TAB B: FULL MESSENGER-GRADE STUDY GROUP / CLAN CHAT (THEMES, 30-DAY LOG, POSITIVE REACTIONS, OFFICIAL QUIZZES, ZERO OS KEYBOARD) */}
+        {circleTab === 'chat' && (() => {
+          const theme = groupChatPrefs.theme;
+          const headerCls =
+            theme === 'green'
+              ? 'bg-[#075E54] text-white'
+              : theme === 'pink'
+              ? 'bg-gradient-to-r from-pink-600 via-fuchsia-600 to-purple-600 text-white'
+              : 'bg-[#2C6BED] text-white';
+          const wallCls =
+            theme === 'green'
+              ? 'bg-[#ECE5DD]'
+              : theme === 'pink'
+              ? 'bg-[#FFF9FC]'
+              : 'bg-[#F4F7FB]';
+          const sentBubbleCls =
+            theme === 'green'
+              ? 'rounded-2xl rounded-tr-xs bg-[#D9FDD3] text-slate-900 border border-emerald-200/80'
+              : theme === 'pink'
+              ? 'rounded-3xl rounded-br-md bg-gradient-to-br from-pink-500 via-fuchsia-500 to-purple-600 text-white'
+              : 'rounded-2xl rounded-br-xs bg-[#2C6BED] text-white';
+          const recvBubbleCls =
+            theme === 'green'
+              ? 'rounded-2xl rounded-tl-xs bg-white text-slate-900 border border-slate-200/80'
+              : theme === 'pink'
+              ? 'rounded-3xl rounded-bl-md bg-slate-100 text-slate-900 border border-slate-200/70'
+              : 'rounded-2xl rounded-bl-xs bg-slate-200/85 text-slate-900';
+
+          const userWallPosts = loadUserWallPosts().slice(0, 5);
+
+          return (
+            <div className="relative rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-sm flex flex-col">
+              {/* Themed Group Messenger Header with Settings Gear (⚙️) */}
+              <div className={`px-3.5 py-2.5 flex items-center justify-between gap-2 ${headerCls}`}>
+                <div className="flex items-center gap-2 min-w-0">
+                  <MessageCircle className="w-4 h-4 shrink-0" />
+                  <div className="min-w-0">
+                    <p className="text-xs font-black truncate">{openCircle.name} · ചാറ്റ്</p>
+                    <p className="text-[10px] font-bold opacity-85 truncate">
+                      {openCircle.members.length} അംഗങ്ങൾ · {getDisappearingShortLabelMl(groupChatPrefs.disappearingDuration)} ഓട്ടോ-മായൽ
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playClick();
+                    setGroupChatSettingsOpen(true);
+                  }}
+                  aria-label="കൂട്ടായ്മ ചാറ്റ് സെറ്റിംഗ്സ്"
+                  className="w-8 h-8 rounded-xl bg-white/15 hover:bg-white/25 inline-flex items-center justify-center shrink-0 cursor-pointer"
+                >
+                  <Settings className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Scrollable Themed Message Stream */}
+              <div
+                ref={groupChatScrollRef}
+                onClick={() => {
+                  if (groupChatDrawer !== 'none') setGroupChatDrawer('none');
+                  if (groupReactionMsgId) setGroupReactionMsgId(null);
+                }}
+                className={`p-3.5 space-y-3 min-h-[240px] max-h-[360px] overflow-y-auto ${wallCls}`}
+              >
+                <div className="mx-auto max-w-sm rounded-full bg-white/85 border border-slate-200/80 px-3 py-1 text-[10px] font-bold text-slate-600 flex items-center justify-center gap-1.5 shadow-2xs">
+                  <Clock className="w-3 h-3 text-emerald-700 shrink-0" />
+                  <span>
+                    ഡിസപ്പിയറിംഗ്: {getDisappearingShortLabelMl(groupChatPrefs.disappearingDuration)} · കൂട്ടായ്മ ഇടപാട് & ചാറ്റ് ലോഗ്
+                  </span>
+                </div>
+
+                {openCircle.chatMessages.length === 0 ? (
+                  <p className="text-xs font-semibold text-slate-600 text-center py-8">
+                    ഇതുവരെ സന്ദേശങ്ങളില്ല — താഴെയുള്ള കീബോർഡ് തൊട്ട് സലാം ചൊല്ലി തുടങ്ങാം!
+                  </p>
+                ) : (
+                  openCircle.chatMessages.map((msg) => {
+                    if (msg.isSystemLog) {
+                      return (
+                        <div key={msg.id} className="flex justify-center">
+                          <div className="max-w-[90%] rounded-2xl bg-white/90 border border-slate-200 px-3 py-2 text-center shadow-2xs space-y-0.5">
+                            {msg.actionBadgeMl && (
+                              <p className="text-[10px] font-black text-emerald-800">{msg.actionBadgeMl}</p>
+                            )}
+                            <p className="text-[11px] font-semibold text-slate-700">{msg.phraseLabelMl}</p>
+                            <p className="text-[9px] font-bold text-slate-400 tabular-nums">
+                              {formatSingleFeedTimestamp(msg.sentAt)}
+                              {msg.expiresAt ? ` · ${formatAutoExpireRemainingMl(msg.expiresAt)}` : ''}
+                            </p>
+                          </div>
+                        </div>
+                      );
+                    }
+
+                    const mine = msg.authorUserId === myUserId;
+                    const deliveryState = computeMessageDeliveryState(
+                      { sentAt: msg.sentAt },
+                      groupTickNowMs,
+                      groupChatPrefs.readReceiptsEnabled
+                    );
+
+                    return (
                       <div
-                        className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 space-y-1 ${
-                          mine
-                            ? 'bg-emerald-700 text-white rounded-br-sm'
-                            : 'bg-white border border-slate-200 text-slate-900 rounded-bl-sm'
-                        }`}
+                        key={msg.id}
+                        className={`flex flex-col ${mine ? 'items-end' : 'items-start'}`}
                       >
+                        {groupReactionMsgId === msg.id && (
+                          <div
+                            onClick={(e) => e.stopPropagation()}
+                            className="mb-1 inline-flex items-center gap-1 rounded-full bg-white border border-slate-200 shadow-lg px-2 py-1 z-10"
+                          >
+                            {CHAT_POSITIVE_REACTIONS.map((em: ChatPositiveReactionEmoji) => (
+                              <button
+                                key={em}
+                                type="button"
+                                onClick={() => {
+                                  sound.playPop();
+                                  setCirclesState(
+                                    toggleStudyGroupMessageReaction(openCircle.id, msg.id, em)
+                                  );
+                                  setGroupReactionMsgId(null);
+                                }}
+                                className={`w-7 h-7 rounded-full text-base inline-flex items-center justify-center cursor-pointer transition-transform hover:scale-125 active:scale-95 ${
+                                  msg.myReaction === em ? 'bg-emerald-100 ring-2 ring-emerald-500' : 'hover:bg-slate-100'
+                                }`}
+                              >
+                                {em}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+
+                        <div className={`relative flex items-end gap-1 max-w-[88%] ${mine ? 'flex-row' : 'flex-row-reverse'}`}>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              sound.playClick();
+                              setGroupReactionMsgId((prev) => (prev === msg.id ? null : msg.id));
+                            }}
+                            aria-label="പോസിറ്റീവ് റിയാക്ഷൻ ചേർക്കുക"
+                            className="w-6 h-6 rounded-full bg-white/85 hover:bg-white border border-slate-200 text-slate-500 hover:text-emerald-700 inline-flex items-center justify-center shrink-0 cursor-pointer mb-1"
+                          >
+                            <SmilePlus className="w-3.5 h-3.5" />
+                          </button>
+
+                          <div
+                            onPointerDown={() => startGroupLongPress(msg.id)}
+                            onPointerUp={cancelGroupLongPress}
+                            onPointerLeave={cancelGroupLongPress}
+                            onPointerCancel={cancelGroupLongPress}
+                            onContextMenu={(e) => {
+                              e.preventDefault();
+                              setGroupReactionMsgId(msg.id);
+                            }}
+                            className={`relative px-3.5 py-2.5 shadow-2xs space-y-1 select-none ${
+                              mine ? sentBubbleCls : recvBubbleCls
+                            }`}
+                          >
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                sound.playClick();
+                                const peer = buildDeterministicPeerFromSummary({
+                                  userId: msg.authorUserId,
+                                  displayName: msg.authorName,
+                                  avatarEmblemId: msg.authorAvatarId,
+                                });
+                                onInspectPeer(peer);
+                              }}
+                              className={`text-[10px] font-black hover:underline cursor-pointer ${
+                                mine
+                                  ? theme === 'green'
+                                    ? 'text-emerald-900'
+                                    : 'text-amber-200'
+                                  : theme === 'pink'
+                                  ? 'text-pink-700'
+                                  : theme === 'blue'
+                                  ? 'text-blue-800'
+                                  : 'text-emerald-800'
+                              }`}
+                            >
+                              {msg.authorName} · {STUDY_GROUP_ROLE_META[msg.authorRole].labelMl}
+                            </button>
+
+                            {msg.actionBadgeMl && (
+                              <span
+                                className={`block w-fit text-[10px] font-black px-2 py-0.5 rounded-lg ${
+                                  mine
+                                    ? theme === 'green'
+                                      ? 'bg-emerald-700/15 text-emerald-950'
+                                      : 'bg-white/20 text-white'
+                                    : 'bg-amber-100 text-amber-950'
+                                }`}
+                              >
+                                {msg.actionBadgeMl}
+                              </span>
+                            )}
+
+                            {msg.arabicScript && (
+                              <p
+                                className={`text-sm font-black leading-relaxed text-right ${
+                                  mine && theme !== 'green' ? 'text-amber-100' : 'text-emerald-950'
+                                }`}
+                              >
+                                <bdi dir="rtl" lang="ar">{msg.arabicScript}</bdi>
+                              </p>
+                            )}
+
+                            <p
+                              className={`text-xs font-bold leading-snug ${
+                                mine && theme !== 'green' ? 'text-white' : 'text-slate-900'
+                              }`}
+                            >
+                              {msg.phraseLabelMl}
+                            </p>
+
+                            <div className={`flex items-center gap-1.5 pt-0.5 ${mine ? 'justify-end' : 'justify-start'}`}>
+                              <span
+                                className={`text-[9px] font-bold tabular-nums ${
+                                  mine && theme !== 'green' ? 'text-white/80' : 'text-slate-400'
+                                }`}
+                              >
+                                {formatSingleFeedTimestamp(msg.sentAt)}
+                                {msg.expiresAt ? ` · ${formatAutoExpireRemainingMl(msg.expiresAt)}` : ''}
+                              </span>
+                              {mine && (
+                                <ChatTickReceipt
+                                  theme={theme}
+                                  state={deliveryState}
+                                  onDarkBubble={theme !== 'green'}
+                                />
+                              )}
+                            </div>
+
+                            {msg.myReaction && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setGroupReactionMsgId(msg.id);
+                                }}
+                                aria-label="റിയാക്ഷൻ മാറ്റുക"
+                                className={`absolute -bottom-2.5 ${mine ? 'left-2' : 'right-2'} px-1.5 py-0.5 rounded-full bg-white border border-slate-200 shadow-xs text-xs leading-none cursor-pointer`}
+                              >
+                                {msg.myReaction}
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+
+              {/* Zero-OS-Keyboard Bottom Composer Bar with (+) Group Actions & Safe Keyboard Button */}
+              <div className="border-t border-slate-200 bg-white px-2.5 py-2 flex items-center gap-2 shrink-0 select-none">
+                <button
+                  type="button"
+                  disabled={!myMembership}
+                  onClick={() => {
+                    sound.playClick();
+                    setGroupPlusPanel('grid');
+                    setGroupChatDrawer((prev) => (prev === 'plus' ? 'none' : 'plus'));
+                  }}
+                  aria-label="കൂട്ടായ്മ ചാറ്റ് ആക്ഷനുകൾ (+)"
+                  className={`w-10 h-10 rounded-full inline-flex items-center justify-center shrink-0 transition-all cursor-pointer disabled:opacity-40 ${
+                    groupChatDrawer === 'plus'
+                      ? 'bg-slate-900 text-white rotate-45'
+                      : theme === 'pink'
+                      ? 'bg-pink-100 hover:bg-pink-200 text-pink-700'
+                      : theme === 'blue'
+                      ? 'bg-blue-100 hover:bg-blue-200 text-blue-700'
+                      : 'bg-emerald-100 hover:bg-emerald-200 text-emerald-800'
+                  }`}
+                >
+                  <Plus className="w-5 h-5 stroke-[2.6]" />
+                </button>
+
+                <button
+                  type="button"
+                  disabled={!myMembership}
+                  onClick={() => {
+                    sound.playClick();
+                    setGroupChatDrawer((prev) => (prev === 'keyboard' ? 'none' : 'keyboard'));
+                  }}
+                  className="flex-1 min-h-[40px] px-3.5 rounded-full bg-slate-100 hover:bg-emerald-50 disabled:opacity-50 border border-slate-300 text-left flex items-center justify-between gap-2 cursor-pointer transition-colors"
+                >
+                  <span className="text-xs font-bold text-slate-600 truncate">
+                    {myMembership
+                      ? groupChatDrawer === 'keyboard'
+                        ? 'താഴെ നിന്ന് കൂട്ടായ്മ സന്ദേശം തൊട്ട് അയക്കുക...'
+                        : 'കൂട്ടായ്മയിൽ സന്ദേശം അയക്കാൻ ഇവിടെ തൊടുക...'
+                      : 'Chat അയക്കാൻ ആദ്യം ഈ പഠന കൂട്ടായ്മയിൽ അംഗമാകുക'}
+                  </span>
+                  <Keyboard
+                    className={`w-4 h-4 shrink-0 ${
+                      groupChatDrawer === 'keyboard' ? 'text-emerald-700' : 'text-slate-500'
+                    }`}
+                  />
+                </button>
+              </div>
+
+              {/* Slide-Up (+) Group Actions Sheet — Strictly Official Game Quizzes, Study Doubt, Post Share */}
+              {groupChatDrawer === 'plus' && myMembership && (
+                <div className="bg-white border-t-2 border-slate-200 p-3 space-y-2.5 shrink-0 select-none">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      {groupPlusPanel !== 'grid' && (
                         <button
                           type="button"
                           onClick={() => {
                             sound.playClick();
-                            const peer = buildDeterministicPeerFromSummary({
-                              userId: msg.authorUserId,
-                              displayName: msg.authorName,
-                              avatarEmblemId: msg.authorAvatarId,
-                            });
-                            onInspectPeer(peer);
+                            setGroupPlusPanel('grid');
                           }}
-                          className={`text-[10px] font-black hover:underline cursor-pointer ${
-                            mine ? 'text-amber-200' : 'text-emerald-800'
-                          }`}
+                          className="px-2 py-1 rounded-lg bg-slate-100 text-[10px] font-black text-slate-700 cursor-pointer"
                         >
-                          {msg.authorName} · {STUDY_GROUP_ROLE_META[msg.authorRole].labelMl}
+                          ← തിരികെ
                         </button>
-                        {msg.arabicScript && (
-                          <p
-                            className={`text-xs font-bold leading-relaxed text-right ${
-                              mine ? 'text-amber-100' : 'text-emerald-950'
-                            }`}
-                          >
-                            <bdi dir="rtl" lang="ar">{msg.arabicScript}</bdi>
-                          </p>
-                        )}
-                        <p className="text-xs font-bold leading-snug">{msg.phraseLabelMl}</p>
-                        <p className={`text-[10px] ${mine ? 'text-emerald-200' : 'text-slate-400'}`}>
-                          {formatSingleFeedTimestamp(msg.sentAt)}
-                        </p>
-                      </div>
+                      )}
+                      <span className="text-xs font-black text-slate-900">
+                        {groupPlusPanel === 'grid' && 'കൂട്ടായ്മ ആക്ഷനുകൾ (+)'}
+                        {groupPlusPanel === 'quiz_pick' && 'ഔദ്യോഗിക ഗെയിം ക്വിസ് ചോദിക്കുക'}
+                        {groupPlusPanel === 'post_pick' && 'പോസ്റ്റ് കൂട്ടായ്മയിൽ പങ്കുവെക്കുക'}
+                      </span>
                     </div>
-                  );
-                })
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sound.playClick();
+                        setGroupChatDrawer('none');
+                      }}
+                      aria-label="അടയ്ക്കുക"
+                      className="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 inline-flex items-center justify-center cursor-pointer"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  {groupPlusPanel === 'grid' && (
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          sound.playClick();
+                          setGroupPlusPanel('quiz_pick');
+                        }}
+                        className="rounded-2xl border border-indigo-200 bg-indigo-50/80 hover:bg-indigo-100 p-2.5 text-left space-y-1 cursor-pointer"
+                      >
+                        <div className="w-8 h-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center">
+                          <HelpCircle className="w-4 h-4" />
+                        </div>
+                        <p className="text-[11px] font-black text-indigo-950 leading-tight">
+                          ഔദ്യോഗിക ഗെയിം ക്വിസ്
+                        </p>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          sound.playPop();
+                          const r = sendStudyGroupActionMessage(
+                            openCircle.id,
+                            {
+                              userId: myUserId,
+                              displayName: playerDisplayName,
+                              avatarId: playerAvatarId,
+                              role: myMembership.role,
+                            },
+                            {
+                              actionBadgeMl: '💡 പഠന സംശയം',
+                              phraseLabelMl:
+                                'പാഠഭാഗത്തിലെ ഒരു സംശയം പങ്കുവെക്കുന്നു — കൂട്ടായ്മയിലെ സുഹൃത്തുക്കൾ ഒരു സൂചന തരാമോ?',
+                            }
+                          );
+                          if (r.ok) setCirclesState(r.state);
+                          setGroupChatDrawer('none');
+                        }}
+                        className="rounded-2xl border border-teal-200 bg-teal-50/80 hover:bg-teal-100 p-2.5 text-left space-y-1 cursor-pointer"
+                      >
+                        <div className="w-8 h-8 rounded-xl bg-teal-600 text-white flex items-center justify-center">
+                          <MessageSquarePlus className="w-4 h-4" />
+                        </div>
+                        <p className="text-[11px] font-black text-teal-950 leading-tight">
+                          പഠന സംശയം ചോദിക്കുക
+                        </p>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          sound.playClick();
+                          setGroupPlusPanel('post_pick');
+                        }}
+                        className="rounded-2xl border border-orange-200 bg-orange-50/80 hover:bg-orange-100 p-2.5 text-left space-y-1 cursor-pointer"
+                      >
+                        <div className="w-8 h-8 rounded-xl bg-orange-500 text-white flex items-center justify-center">
+                          <FileText className="w-4 h-4" />
+                        </div>
+                        <p className="text-[11px] font-black text-orange-950 leading-tight">
+                          പോസ്റ്റ് / നേട്ടം ഷെയർ
+                        </p>
+                      </button>
+                    </div>
+                  )}
+
+                  {groupPlusPanel === 'quiz_pick' && (
+                    <div className="space-y-1.5 max-h-44 overflow-y-auto">
+                      {QUIZ_HELP_TOPICS.map((topic) => (
+                        <button
+                          key={topic.id}
+                          type="button"
+                          onClick={() => {
+                            sound.playPop();
+                            const r = sendStudyGroupActionMessage(
+                              openCircle.id,
+                              {
+                                userId: myUserId,
+                                displayName: playerDisplayName,
+                                avatarId: playerAvatarId,
+                                role: myMembership.role,
+                              },
+                              {
+                                actionBadgeMl: `❓ ഗെയിം ക്വിസ് · ${topic.titleMl}`,
+                                phraseLabelMl: topic.questionHintMl,
+                              }
+                            );
+                            if (r.ok) setCirclesState(r.state);
+                            setGroupChatDrawer('none');
+                          }}
+                          className="w-full rounded-xl bg-indigo-50/70 hover:bg-indigo-100 border border-indigo-200 px-3 py-2 text-left cursor-pointer space-y-0.5"
+                        >
+                          <p className="text-[11px] font-black text-indigo-950">{topic.titleMl}</p>
+                          <p className="text-[10px] font-semibold text-slate-600 line-clamp-2">
+                            {topic.questionHintMl}
+                          </p>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  {groupPlusPanel === 'post_pick' && (
+                    <div className="space-y-1.5 max-h-44 overflow-y-auto">
+                      {userWallPosts.length === 0 ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            sound.playPop();
+                            const r = sendStudyGroupActionMessage(
+                              openCircle.id,
+                              {
+                                userId: myUserId,
+                                displayName: playerDisplayName,
+                                avatarId: playerAvatarId,
+                                role: myMembership.role,
+                              },
+                              {
+                                actionBadgeMl: '📝 പഠന നേട്ടം പങ്കുവെച്ചു',
+                                phraseLabelMl: `${playerDisplayName} ഇന്നത്തെ പാഠങ്ങളും ക്വിസുകളും പൂർത്തിയാക്കി! എല്ലാവർക്കും ആശംസകൾ.`,
+                              }
+                            );
+                            if (r.ok) setCirclesState(r.state);
+                            setGroupChatDrawer('none');
+                          }}
+                          className="w-full rounded-xl bg-orange-50 hover:bg-orange-100 border border-orange-200 px-3 py-2.5 text-left text-xs font-black text-orange-950 cursor-pointer"
+                        >
+                          📝 എന്റെ ഇന്നത്തെ പഠന നേട്ടം കൂട്ടായ്മയിൽ പങ്കുവെക്കാം
+                        </button>
+                      ) : (
+                        userWallPosts.map((post) => (
+                          <button
+                            key={post.id}
+                            type="button"
+                            onClick={() => {
+                              sound.playPop();
+                              const r = sendStudyGroupActionMessage(
+                                openCircle.id,
+                                {
+                                  userId: myUserId,
+                                  displayName: playerDisplayName,
+                                  avatarId: playerAvatarId,
+                                  role: myMembership.role,
+                                },
+                                {
+                                  actionBadgeMl: '📝 ഷെയർ ചെയ്ത പോസ്റ്റ്',
+                                  phraseLabelMl: `"${post.headlineMl}" — ${post.sublineMl}`,
+                                }
+                              );
+                              if (r.ok) setCirclesState(r.state);
+                              setGroupChatDrawer('none');
+                            }}
+                            className="w-full rounded-xl bg-orange-50/70 hover:bg-orange-100 border border-orange-200 px-3 py-2 text-left cursor-pointer space-y-0.5"
+                          >
+                            <p className="text-[11px] font-black text-orange-950 line-clamp-1">
+                              {post.headlineMl}
+                            </p>
+                            <p className="text-[10px] font-semibold text-slate-600 line-clamp-1">
+                              {post.sublineMl}
+                            </p>
+                          </button>
+                        ))
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Slide-Up Categorized Safe Chat Keyboard */}
+              {groupChatDrawer === 'keyboard' && myMembership && (
+                <SafeChatPhraseKeyboard
+                  mode="study_group"
+                  disabled={!myMembership}
+                  lastIncomingPresetId={(() => {
+                    const last = [...openCircle.chatMessages]
+                      .reverse()
+                      .find((m) => !m.isSystemLog && m.authorUserId !== myUserId);
+                    if (!last) return undefined;
+                    const txt = `${last.arabicScript || ''} ${last.phraseLabelMl || ''}`;
+                    if (txt.includes('السَّلَامُ عَلَيْكُمْ') || txt.includes('ٱلسَّلَامُ عَلَيْكُمْ')) {
+                      return 'greet_salam_q';
+                    }
+                    const matched = STUDY_GROUP_CHAT_PHRASES.find(
+                      (p) =>
+                        p.labelMl === last.phraseLabelMl ||
+                        (p.arabicScript && p.arabicScript === last.arabicScript)
+                    );
+                    return matched?.id;
+                  })()}
+                  headerLabelMl="സുരക്ഷിത കൂട്ടായ്മ കീബോർഡ് — അയക്കാൻ തൊടുക"
+                  headerHintMl="പഠന കൂട്ടായ്മ"
+                  onClose={() => setGroupChatDrawer('none')}
+                  onSelectPhrase={(item) => {
+                    if (!myMembership) return;
+                    const res = sendStudyGroupPhraseMessage(openCircle.id, item.id, {
+                      userId: myUserId,
+                      displayName: playerDisplayName,
+                      avatarId: playerAvatarId,
+                      role: myMembership.role,
+                    });
+                    if (res.ok) setCirclesState(res.state);
+                  }}
+                />
+              )}
+
+              {/* Chat Settings Overlay (Themes: ഗ്രീൻ / പിങ്ക് / നീല + Disappearing Timer + Read Ticks) */}
+              {groupChatSettingsOpen && (
+                <ChatSettingsSheet
+                  prefs={groupChatPrefs}
+                  onChangePrefs={handleUpdateGroupChatPrefs}
+                  onClose={() => setGroupChatSettingsOpen(false)}
+                />
               )}
             </div>
-
-            {/* Zero-OS-Keyboard Tap-to-Open Group Chat Bar + Slide-Up Categorized Safe Keyboard */}
-            <div className="border-t border-slate-200 bg-white px-3 py-2 flex items-center gap-2 shrink-0 select-none">
-              <button
-                type="button"
-                disabled={!myMembership}
-                onClick={() => {
-                  sound.playClick();
-                  setGroupKeyboardOpen((prev) => !prev);
-                }}
-                className="flex-1 min-h-[40px] px-3.5 rounded-full bg-slate-100 hover:bg-emerald-50 disabled:opacity-50 border border-slate-300 text-left flex items-center justify-between gap-2 cursor-pointer transition-colors"
-              >
-                <span className="text-xs font-bold text-slate-600 truncate">
-                  {myMembership
-                    ? groupKeyboardOpen
-                      ? 'താഴെ നിന്ന് കൂട്ടായ്മ സന്ദേശം തൊട്ട് അയക്കുക...'
-                      : 'കൂട്ടായ്മയിൽ സന്ദേശം അയക്കാൻ ഇവിടെ തൊടുക...'
-                    : 'Chat അയക്കാൻ ആദ്യം ഈ പഠന കൂട്ടായ്മയിൽ അംഗമാകുക'}
-                </span>
-                <span className="px-2.5 py-1 rounded-full bg-emerald-700 text-white text-[10px] font-black shrink-0">
-                  കീബോർഡ്
-                </span>
-              </button>
-            </div>
-
-            {groupKeyboardOpen && myMembership && (
-              <SafeChatPhraseKeyboard
-                mode="study_group"
-                disabled={!myMembership}
-                lastIncomingPresetId={(() => {
-                  const last = openCircle.chatMessages[openCircle.chatMessages.length - 1];
-                  if (!last || last.authorUserId === myUserId) return undefined;
-                  const txt = `${last.arabicScript || ''} ${last.phraseLabelMl || ''}`;
-                  if (txt.includes('السَّلَامُ عَلَيْكُمْ') || txt.includes('ٱلسَّلَامُ عَلَيْكُمْ')) {
-                    return 'greet_salam_q';
-                  }
-                  const matched = STUDY_GROUP_CHAT_PHRASES.find(
-                    (p) =>
-                      p.labelMl === last.phraseLabelMl ||
-                      (p.arabicScript && p.arabicScript === last.arabicScript)
-                  );
-                  return matched?.id;
-                })()}
-                headerLabelMl="സുരക്ഷിത കൂട്ടായ്മ കീബോർഡ് — അയക്കാൻ തൊടുക"
-                headerHintMl="പഠന കൂട്ടായ്മ"
-                onClose={() => setGroupKeyboardOpen(false)}
-                onSelectPhrase={(item) => {
-                  if (!myMembership) return;
-                  const res = sendStudyGroupPhraseMessage(openCircle.id, item.id, {
-                    userId: myUserId,
-                    displayName: playerDisplayName,
-                    avatarId: playerAvatarId,
-                    role: myMembership.role,
-                  });
-                  if (res.ok) setCirclesState(res.state);
-                }}
-              />
-            )}
-          </div>
-        )}
+          );
+        })()}
 
         {/* SUB-TAB C: JOIN APPLICATIONS (APPROVE / REJECT) */}
         {circleTab === 'applications' && (

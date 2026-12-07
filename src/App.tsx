@@ -1717,20 +1717,24 @@ function AppInner() {
     saveDailyAndProfileState(dailyState);
   }, [dailyState]);
 
+  const completedLessonIdsRef = React.useRef<string[]>(completedLessonIds);
+  useEffect(() => {
+    completedLessonIdsRef.current = completedLessonIds;
+  }, [completedLessonIds]);
+
   const handleMarkLessonCompleted = useCallback(
     (lessonId: string) => {
       // Earned Mastery Guard: shared direct-link previews never mark lessons completed
       if (devUnlocked || isPreviewMode) return;
-      setCompletedLessonIds((prev) => {
-        if (prev.includes(lessonId)) return prev;
-        setDailyState((d) =>
-          recordGenuineDailyActivity({
-            ...d,
-            todayLessonsCount: d.todayLessonsCount + 1,
-          })
-        );
-        return [...prev, lessonId];
-      });
+      if (completedLessonIdsRef.current.includes(lessonId)) return;
+      completedLessonIdsRef.current = [...completedLessonIdsRef.current, lessonId];
+      setCompletedLessonIds((prev) => (prev.includes(lessonId) ? prev : [...prev, lessonId]));
+      setDailyState((d) =>
+        recordGenuineDailyActivity({
+          ...d,
+          todayLessonsCount: d.todayLessonsCount + 1,
+        })
+      );
     },
     [devUnlocked, isPreviewMode]
   );
@@ -3244,7 +3248,7 @@ function AppInner() {
             />
 
             {/* Primary Home Photo-Free Social Wall */}
-            <AppErrorBoundary onReset={() => setActiveBottomTab('game')}>
+            <AppErrorBoundary resetKey={`feed_${activeBottomTab}`} onReset={() => setActiveBottomTab('game')}>
               <Suspense fallback={<StageLoadingFallback />}>
                 <div className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 sm:p-5 shadow-2xs">
                   <IlmCommunityWallTab
@@ -3277,7 +3281,7 @@ function AppInner() {
           </div>
         ) : activeBottomTab === 'community' ? (
           <div className="space-y-3">
-            <AppErrorBoundary onReset={() => setActiveBottomTab('home')}>
+            <AppErrorBoundary resetKey={`community_${activeBottomTab}`} onReset={() => setActiveBottomTab('home')}>
               <Suspense fallback={<StageLoadingFallback />}>
                 <FriendsAndChatHubModal
                   isOpen
@@ -3315,7 +3319,7 @@ function AppInner() {
             </AppErrorBoundary>
           </div>
         ) : activeBottomTab === 'profile' ? (
-          <AppErrorBoundary onReset={() => setActiveBottomTab('home')}>
+          <AppErrorBoundary resetKey={`profile_${activeBottomTab}`} onReset={() => setActiveBottomTab('home')}>
             <Suspense fallback={<StageLoadingFallback />}>
               <UnifiedProfileModal
                 isOpen
@@ -3679,7 +3683,22 @@ function AppInner() {
               nextSequentialLesson={nextSequentialLesson}
               onReturnToMyProgress={() => handleJumpToLesson(nextSequentialLesson.id)}
             >
-            <AppErrorBoundary onReset={() => setAttemptKey((k) => k + 1)}>
+            <AppErrorBoundary
+              resetKey={`${stage}_${currentLevel}_${activeLessonId}_${attemptKey}_${lessonJumpSeq}`}
+              onReset={() => setAttemptKey((k) => k + 1)}
+              onSkipToNext={() => {
+                const currIdx = ALL_LESSONS.findIndex((l) => l.id === activeLessonId);
+                const nextLesson = currIdx >= 0 && currIdx + 1 < ALL_LESSONS.length
+                  ? ALL_LESSONS[currIdx + 1]
+                  : null;
+                if (nextLesson) {
+                  handleMarkLessonCompleted(activeLessonId);
+                  handleJumpToLesson(nextLesson.id, { isDirectLink: true });
+                } else {
+                  setAttemptKey((k) => k + 1);
+                }
+              }}
+            >
             <Suspense fallback={<StageLoadingFallback />}>
             {stage === 'prologue' && (
               <StoryPrologueTheater

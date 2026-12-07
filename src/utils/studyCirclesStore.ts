@@ -30,6 +30,8 @@ import {
   findCuratedQuickMessage,
   type QuickMessageCategory,
 } from '../data/islamicChatKeyboardData';
+import { getChatDisappearingTtlMs } from './chatPreferencesStore';
+import type { ChatPositiveReactionEmoji } from './ilmAndIbadahStore';
 
 export const MIN_LESSONS_FOR_MULTIPLAYER = 10;
 export const MIN_LESSONS_TO_JOIN_STUDY_GROUP = 20;
@@ -328,7 +330,11 @@ export interface StudyCircleChatMessage {
   authorAvatarId: AvatarEmblemId;
   phraseLabelMl: string;
   arabicScript?: string;
+  actionBadgeMl?: string;
+  isSystemLog?: boolean;
+  myReaction?: ChatPositiveReactionEmoji;
   sentAt: number;
+  expiresAt?: number;
 }
 
 export interface StudyCircleWeeklyGoal {
@@ -654,10 +660,21 @@ function sanitizeStoredCircle(raw: StudyCircle): StudyCircle {
         }))
       : [],
     chatMessages: Array.isArray(raw.chatMessages)
-      ? raw.chatMessages.map((msg) => ({
-          ...msg,
-          sentAt: clampToPostLaunchTimestamp(msg.sentAt),
-        }))
+      ? raw.chatMessages
+          .map((msg) => {
+            const safeSentAt = clampToPostLaunchTimestamp(msg.sentAt);
+            const fallbackTtl = getChatDisappearingTtlMs();
+            const safeExpiresAt =
+              typeof msg.expiresAt === 'number' && msg.expiresAt > safeSentAt
+                ? msg.expiresAt
+                : safeSentAt + fallbackTtl;
+            return {
+              ...msg,
+              sentAt: safeSentAt,
+              expiresAt: safeExpiresAt,
+            };
+          })
+          .filter((msg) => !msg.expiresAt || msg.expiresAt > Date.now())
       : [],
   };
   return {
@@ -909,7 +926,20 @@ export function joinStudyCircle(
     return { ok: true, mode: 'applied', state: next };
   }
 
-  // Open mode: immediate join
+  // Open mode: immediate join + 30-day group chat activity log
+  const nowTs = clampToPostLaunchTimestamp(Date.now());
+  const joinLogMsg: StudyCircleChatMessage = {
+    id: `sgm_join_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    authorUserId: selfMember.userId,
+    authorName: selfMember.displayName,
+    authorRole: 'member',
+    authorAvatarId: selfMember.avatarEmblemId,
+    actionBadgeMl: '👋 പുതിയ അംഗം ചേർന്നു',
+    phraseLabelMl: `${selfMember.displayName} പഠന കൂട്ടായ്മയിൽ അംഗമായി ചേർന്നു!`,
+    isSystemLog: true,
+    sentAt: nowTs,
+    expiresAt: nowTs + getChatDisappearingTtlMs(),
+  };
   const nextCircles = state.circles.map((c) => {
     if (c.id !== circleId) return c;
     return {
@@ -919,10 +949,11 @@ export function joinStudyCircle(
         {
           ...selfMember,
           role: 'member' as StudyCircleRole,
-          joinedAt: clampToPostLaunchTimestamp(Date.now()),
+          joinedAt: nowTs,
           isSelf: true,
         },
       ],
+      chatMessages: [...c.chatMessages, joinLogMsg].slice(-60),
     };
   });
   const next: StudyCirclesStoreState = { ...state, circles: nextCircles, activeCircleId: circleId };
@@ -1011,8 +1042,26 @@ export function claimWeeklyGoalReward(
   if (claimLedger.some((k) => k.startsWith(`${weekKey}:`))) {
     return { ok: false, errorMl: 'ഈ ആഴ്ചയിലെ കൂട്ടായ പഠന ലക്ഷ്യ സമ്മാനം നിങ്ങൾ ഇതിനകം സ്വീകരിച്ചു.', state, weekKey };
   }
+  const nowTs = clampToPostLaunchTimestamp(Date.now());
+  const nextCircles = state.circles.map((c) => {
+    if (c.id !== circleId) return c;
+    const rewardLog: StudyCircleChatMessage = {
+      id: `sgm_goal_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      authorUserId: userId,
+      authorName: c.members.find((m) => m.userId === userId)?.displayName || 'അംഗം',
+      authorRole: c.members.find((m) => m.userId === userId)?.role || 'member',
+      authorAvatarId: c.members.find((m) => m.userId === userId)?.avatarEmblemId || c.emblemId,
+      actionBadgeMl: '🏆 കൂട്ടായ ലക്ഷ്യ സമ്മാനം',
+      phraseLabelMl: `ഈ ആഴ്ചയിലെ കൂട്ടായ പഠന ലക്ഷ്യ സമ്മാനം (+${WEEKLY_SHARED_GOAL_SILVER_REWARD} വെള്ളി, +${WEEKLY_SHARED_GOAL_GOLD_REWARD} സ്വർണ്ണം) സ്വീകരിച്ചു!`,
+      isSystemLog: true,
+      sentAt: nowTs,
+      expiresAt: nowTs + getChatDisappearingTtlMs(),
+    };
+    return { ...c, chatMessages: [...c.chatMessages, rewardLog].slice(-60) };
+  });
   const next: StudyCirclesStoreState = {
     ...state,
+    circles: nextCircles,
     claimedWeeklyGoalKeys: [...claimLedger, `${weekKey}:${circleId}`].slice(-24),
   };
   saveStudyCirclesState(next);
@@ -1029,9 +1078,22 @@ export function addPeerToStudyCircle(
   peer: CommunityPeerProfile
 ): StudyCirclesStoreState {
   const state = loadStudyCirclesState();
+  const nowTs = clampToPostLaunchTimestamp(Date.now());
   const nextCircles = state.circles.map((c) => {
     if (c.id !== circleId) return c;
     if (c.members.some((m) => m.userId === peer.userId)) return c;
+    const addedLog: StudyCircleChatMessage = {
+      id: `sgm_add_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      authorUserId: peer.userId,
+      authorName: peer.displayName,
+      authorRole: 'member',
+      authorAvatarId: peer.avatarEmblemId,
+      actionBadgeMl: '🤝 സുഹൃത്ത് കൂട്ടായ്മയിൽ ചേർന്നു',
+      phraseLabelMl: `${peer.displayName}-നെ പഠന കൂട്ടായ്മയിലേക്ക് ചേർത്തു!`,
+      isSystemLog: true,
+      sentAt: nowTs,
+      expiresAt: nowTs + getChatDisappearingTtlMs(),
+    };
     return {
       ...c,
       members: [
@@ -1044,10 +1106,11 @@ export function addPeerToStudyCircle(
           xp: peer.xp,
           completedLessons: Math.max(MIN_LESSONS_TO_JOIN_STUDY_GROUP, peer.completedLessons),
           role: 'member' as StudyCircleRole,
-          joinedAt: clampToPostLaunchTimestamp(Date.now()),
+          joinedAt: nowTs,
           isProfileLocked: peer.isProfileLocked,
         },
       ],
+      chatMessages: [...c.chatMessages, addedLog].slice(-60),
     };
   });
   const next: StudyCirclesStoreState = { ...state, circles: nextCircles };
@@ -1220,7 +1283,9 @@ export function sendStudyGroupPhraseMessage(
     role: StudyCircleRole;
   }
 ): { ok: boolean; state: StudyCirclesStoreState } {
-  const phrase = STUDY_GROUP_CHAT_PHRASES.find((p) => p.id === phraseId);
+  const phrase =
+    STUDY_GROUP_CHAT_PHRASES.find((p) => p.id === phraseId) ||
+    findCuratedQuickMessage(phraseId);
   const state = loadStudyCirclesState();
   if (!phrase) return { ok: false, state };
 
@@ -1230,6 +1295,7 @@ export function sendStudyGroupPhraseMessage(
       : `${phrase.labelMl} (അർത്ഥം: ${phrase.meaningMl})`
     : phrase.labelMl;
 
+  const sentAt = clampToPostLaunchTimestamp(Date.now());
   const msg: StudyCircleChatMessage = {
     id: `sgm_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
     authorUserId: sender.userId,
@@ -1237,20 +1303,88 @@ export function sendStudyGroupPhraseMessage(
     authorRole: sender.role,
     authorAvatarId: sender.avatarId,
     phraseLabelMl: formattedLabelMl,
-    arabicScript: phrase.arabicScript,
-    sentAt: clampToPostLaunchTimestamp(Date.now()),
+    arabicScript: phrase.arabicScript || undefined,
+    sentAt,
+    expiresAt: sentAt + getChatDisappearingTtlMs(),
   };
 
   const nextCircles = state.circles.map((c) => {
     if (c.id !== circleId) return c;
     return {
       ...c,
-      chatMessages: [...c.chatMessages, msg].slice(-40),
+      chatMessages: [...c.chatMessages, msg].slice(-60),
     };
   });
   const next: StudyCirclesStoreState = { ...state, circles: nextCircles };
   saveStudyCirclesState(next);
   return { ok: true, state: next };
+}
+
+/** Sends a structured Group Action / Official Game Quiz / Activity message inside Study Group Chat */
+export function sendStudyGroupActionMessage(
+  circleId: string,
+  sender: {
+    userId: string;
+    displayName: string;
+    avatarId: AvatarEmblemId;
+    role: StudyCircleRole;
+  },
+  payload: {
+    actionBadgeMl?: string;
+    phraseLabelMl: string;
+    arabicScript?: string;
+    isSystemLog?: boolean;
+  }
+): { ok: boolean; state: StudyCirclesStoreState } {
+  const state = loadStudyCirclesState();
+  const sentAt = clampToPostLaunchTimestamp(Date.now());
+  const msg: StudyCircleChatMessage = {
+    id: `sga_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    authorUserId: sender.userId,
+    authorName: sender.displayName,
+    authorRole: sender.role,
+    authorAvatarId: sender.avatarId,
+    actionBadgeMl: payload.actionBadgeMl,
+    phraseLabelMl: payload.phraseLabelMl,
+    arabicScript: payload.arabicScript,
+    isSystemLog: payload.isSystemLog,
+    sentAt,
+    expiresAt: sentAt + getChatDisappearingTtlMs(),
+  };
+
+  const nextCircles = state.circles.map((c) => {
+    if (c.id !== circleId) return c;
+    return {
+      ...c,
+      chatMessages: [...c.chatMessages, msg].slice(-60),
+    };
+  });
+  const next: StudyCirclesStoreState = { ...state, circles: nextCircles };
+  saveStudyCirclesState(next);
+  return { ok: true, state: next };
+}
+
+/** Toggles a strictly positive reaction emoji on a Study Group Chat message */
+export function toggleStudyGroupMessageReaction(
+  circleId: string,
+  msgId: string,
+  emoji: ChatPositiveReactionEmoji
+): StudyCirclesStoreState {
+  const state = loadStudyCirclesState();
+  const nextCircles = state.circles.map((c) => {
+    if (c.id !== circleId) return c;
+    return {
+      ...c,
+      chatMessages: c.chatMessages.map((m) =>
+        m.id === msgId
+          ? { ...m, myReaction: m.myReaction === emoji ? undefined : emoji }
+          : m
+      ),
+    };
+  });
+  const next: StudyCirclesStoreState = { ...state, circles: nextCircles };
+  saveStudyCirclesState(next);
+  return next;
 }
 
 /**

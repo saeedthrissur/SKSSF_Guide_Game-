@@ -199,15 +199,21 @@ export const SafeChatPhraseKeyboard: React.FC<SafeChatPhraseKeyboardProps> = ({
     });
   }, [activeCategory, availableItems, searchQuery]);
 
+  const [recentlySentId, setRecentlySentId] = useState<string | null>(null);
+
   const handlePick = (item: CuratedQuickMessageItemDef) => {
     if (disabled) return;
     sound.unlockAudio();
     sound.playPop();
+    setRecentlySentId(item.id);
+    window.setTimeout(() => {
+      setRecentlySentId((prev) => (prev === item.id ? null : prev));
+    }, 450);
     onSelectPhrase(item);
   };
 
   return (
-    <div className="bg-slate-100 dark:bg-slate-900 border-t-2 border-slate-300 dark:border-slate-700 p-2.5 space-y-2 shrink-0 select-none">
+    <div className="bg-slate-100 dark:bg-slate-900 border-t-2 border-slate-300 dark:border-slate-700 p-2.5 space-y-2 shrink-0 select-none max-h-[45dvh] sm:max-h-[340px] flex flex-col overflow-hidden">
       {/* Keyboard Header + Search Toggle + Collapse Button */}
       <div className="flex items-center justify-between gap-2 px-1">
         <span className="text-[11px] font-black text-slate-800 dark:text-slate-100 inline-flex items-center gap-1.5 truncate">
@@ -304,31 +310,48 @@ export const SafeChatPhraseKeyboard: React.FC<SafeChatPhraseKeyboardProps> = ({
 
       {/* Contextual Smart Reply Suggestions when a Peer just asked a Question / sent Salam */}
       {suggestedReplies.length > 0 && !disabled && !searchQuery && (
-        <div className="rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-300 dark:border-emerald-700 p-2 space-y-1.5">
+        <div className="rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-300 dark:border-emerald-700 p-2 space-y-1.5 shrink-0 max-h-28 overflow-y-auto">
           <p className="text-[10px] font-black text-emerald-900 dark:text-emerald-200 inline-flex items-center gap-1">
             <Sparkles className="w-3 h-3 text-amber-500 shrink-0" />
             <span>നിർദ്ദേശിക്കുന്ന മറുപടി (1-ടാപ്പ്):</span>
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-            {suggestedReplies.map((item) => (
-              <button
-                key={`sug_${item.id}`}
-                type="button"
-                onClick={() => handlePick(item)}
-                className="rounded-xl bg-white dark:bg-slate-900 hover:bg-emerald-100/70 dark:hover:bg-emerald-900/50 active:scale-[0.98] border border-emerald-400 dark:border-emerald-600 px-2.5 py-2 text-left shadow-2xs transition-all cursor-pointer space-y-0.5"
-              >
-                {item.arabicScript && (
-                  <p className="text-xs font-black text-emerald-950 dark:text-amber-100 text-right leading-relaxed">
-                    <bdi dir="rtl" lang="ar">{item.arabicScript}</bdi>
+            {suggestedReplies.map((item) => {
+              const justSent = recentlySentId === item.id;
+              return (
+                <button
+                  key={`sug_${item.id}`}
+                  type="button"
+                  onClick={() => handlePick(item)}
+                  className={`rounded-xl active:scale-[0.98] border px-2.5 py-1.5 text-left shadow-2xs transition-all cursor-pointer space-y-0.5 ${
+                    justSent
+                      ? 'bg-emerald-600 text-white border-emerald-700'
+                      : 'bg-white dark:bg-slate-900 hover:bg-emerald-100/70 dark:hover:bg-emerald-900/50 border-emerald-400 dark:border-emerald-600'
+                  }`}
+                >
+                  {item.arabicScript && (
+                    <p
+                      className={`text-xs font-black text-right leading-relaxed ${
+                        justSent ? 'text-white' : 'text-emerald-950 dark:text-amber-100'
+                      }`}
+                    >
+                      <bdi dir="rtl" lang="ar">{item.arabicScript}</bdi>
+                    </p>
+                  )}
+                  <p
+                    className={`text-[11px] font-bold leading-snug ${
+                      justSent ? 'text-emerald-50' : 'text-slate-800 dark:text-slate-100'
+                    }`}
+                  >
+                    {justSent
+                      ? '✓ അയച്ചു!'
+                      : item.arabicScript && item.meaningMl
+                      ? `അർത്ഥം: ${item.meaningMl}`
+                      : item.labelMl}
                   </p>
-                )}
-                <p className="text-[11px] font-bold text-slate-800 dark:text-slate-100 leading-snug">
-                  {item.arabicScript && item.meaningMl
-                    ? `അർത്ഥം: ${item.meaningMl}`
-                    : item.labelMl}
-                </p>
-              </button>
-            ))}
+                </button>
+              );
+            })}
           </div>
         </div>
       )}
@@ -376,9 +399,10 @@ export const SafeChatPhraseKeyboard: React.FC<SafeChatPhraseKeyboardProps> = ({
           "{searchQuery}" എന്നതിന് യോജിച്ച വാചകങ്ങൾ കണ്ടെത്തിയില്ല.
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-52 overflow-y-auto pr-0.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 flex-1 min-h-0 overflow-y-auto pr-0.5">
           {visibleItems.map((item) => {
             const isReply = item.role === 'reply';
+            const justSent = recentlySentId === item.id;
             return (
               <button
                 key={item.id}
@@ -386,7 +410,9 @@ export const SafeChatPhraseKeyboard: React.FC<SafeChatPhraseKeyboardProps> = ({
                 disabled={disabled}
                 onClick={() => handlePick(item)}
                 className={`rounded-xl px-2.5 py-2 text-left border-b-2 shadow-2xs transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed active:scale-[0.98] space-y-0.5 ${
-                  isReply
+                  justSent
+                    ? 'bg-emerald-600 text-white border-emerald-800'
+                    : isReply
                     ? 'bg-emerald-50/90 dark:bg-emerald-950/40 hover:bg-emerald-100/80 border-emerald-300 dark:border-emerald-700'
                     : 'bg-white dark:bg-slate-800 hover:bg-amber-50/70 dark:hover:bg-slate-700 border-slate-300 dark:border-slate-600'
                 }`}

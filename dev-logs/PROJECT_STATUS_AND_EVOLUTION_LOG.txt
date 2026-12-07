@@ -2285,3 +2285,26 @@ Key Updates Applied:
 - **Jeep Wheel-Arch Fender Flares & Front Shoulders**: Fixed inverted `frontLip` (`+0.76` -> `-0.76`) and `rearLip` (`-0.76` -> `+0.76`) angles so all 4 arches wrap cleanly down around the tires and weld flush to mudflaps; added solid front fender shoulders, grounded front turn indicators on fascia + fender side markers, and moved SKSSF side banners cleanly onto the lower emerald door panel clear of door handles.
 - **Jeep Headlight Beam Direction & Braking Pitch**: Fixed inverted headlight cone `rotation.x` (`-Math.PI/2 - 0.07` -> `+Math.PI/2 - 0.055`) so beams shine straight forward onto the road ahead instead of backward into the cabin; fixed braking/acceleration `bodyGroup.rotation.x` pitch sign so the nose dips naturally when braking.
 - **Whole-Scene Traffic & Sign Inspection Fixes**: Fixed Autorickshaw inverted windshield frame tilt (`-0.2` -> `+0.2`), flush front AUTO badge, and raised front wheel mudguard clearance; narrowed traffic car/sedan/van lower rocker skirts for zero wheel clipping; made speed limit signs properly double-sided (zero mirrored numbers); added `sunLight.shadow.bias` / `normalBias` for clean GPU shadows.
+
+---
+### [2026-12-07] Lesson Crash & Drag-Game Fix, Real Bot Parity, Master Notification Off/DND, Positive Chat Reactions & Group Messenger Parity
+- **Unblocked 11 HTML5 Drag-and-Drop Mini-Games (`src/components/GameFullscreenShell.tsx`)**: Fixed outer `onDragStart` handler to allow `dragstart` bubbling from `[draggable="true"]` child elements while still blocking accidental text/image drag selection.
+- **Fixed React Hooks Violations (#310) & Lesson Error-Boundary Lockups (`src/components/FriendsAndChatHub.tsx`, `src/components/UnifiedProfileModal.tsx`, `src/components/AppErrorBoundary.tsx`, `src/App.tsx`)**:
+  - Moved `useEffect` and `useMemo` hooks strictly above early `if (!isOpen) return null;` returns.
+  - Refactored `handleMarkLessonCompleted` to use `completedLessonIdsRef` so `setDailyState` is never triggered inside a state updater.
+  - Added `resetKey` auto-recovery and optional `onSkipToNext` fallback button to `AppErrorBoundary`.
+- **100% Real Post Engagement & Zero Ghost Notifications (`src/utils/ilmAndIbadahStore.ts`, `src/utils/liveCommunityPulse.ts`, `src/components/IlmWallAndIbadahTabs.tsx`)**:
+  - Added `appendBotReactionToUserPost` and `appendBotReplyToUserPost` so every bot reaction/comment is persisted to `USER_POSTS_KEY` and broadcast via `WALL_UPDATED_EVENT` BEFORE `pushLiveNotification` fires.
+  - Enforced strict bot parity: bots ONLY share quizzes from `LESSON_QUIZZES` and NEVER generate custom polls/surveys (`📊 വോട്ടെടുപ്പ്`) or invented questions.
+  - Fixed Community Wall Post Like button to visually transform into the exact selected reaction emoji + Malayalam label + vibrant active fill.
+- **Master Notification Off & Mute/DND Controls (`src/utils/liveNotificationBus.ts`, `src/components/SettingsHubModal.tsx`, `src/components/NotificationsDrawer.tsx`)**:
+  - Added persistent `NotificationPreferences` (`allEnabled`, `dndMuted`) enforced across `pushLiveNotification` and `flushFullscreenBatchIfReady`.
+  - Exposed quick-toggle controls in both `NotificationsDrawer` and `SettingsHubModal` (`നോട്ടിഫിക്കേഷൻ നിയന്ത്രണങ്ങൾ`).
+- **Chat Universal 30-Day Log, Suggested Replies, Dua Reply & Positive-Only Bubble Reactions (`src/data/islamicChatKeyboardData.ts`, `src/components/FriendsAndChatHub.tsx`, `src/utils/ilmAndIbadahStore.ts`)**:
+  - Added `"അല്ലാഹു നിങ്ങൾക്ക് ഹൈറും ബറക്കത്തും നൽകട്ടെ"` (`dua_khair_barakah_reply`) linked to dua/farewell suggested replies.
+  - Added long-press & compact tap positive-only bubble reactions (`👍`, `👌`, `💯`, `🤲`, `🌟`, `👏`, `✨`) on both outgoing and incoming bubbles.
+  - Fixed suggested reply sending and ensured all peer gifts, friend requests/accepts, duels, clan invites, and profile likes appear in Chat with 30-day auto-expiry.
+- **Full Study Group / Clan Chat Messenger Parity (`src/utils/studyCirclesStore.ts`, `src/components/StudyGroupsAndDistrictsView.tsx`)**:
+  - Added `ഗ്രീൻ` / `പിങ്ക്` / `നീല` themes, `⚙️` `ChatSettingsSheet`, 30-day auto-disappearing TTL & pruning, `ChatTickReceipt`, `+` Group Action Drawer (strictly official `QUIZ_HELP_TOPICS`, study doubts, post sharing), 30-day Group Activity Log, positive-only bubble reactions, suggested-reply fallback, and auto-scroll.
+- **Codebase Audit & Documentation (`/dev-logs/COMPLETE_APP_DOCUMENTATION.txt`, `/dev-logs/FILE_INVENTORY_AND_AUDIT.txt`)**:
+  - Audited all 116 `src/` files via static import-graph traversal from `src/main.tsx` (115 active, 1 unused legacy archive: `src/data/level1Data.ts`).

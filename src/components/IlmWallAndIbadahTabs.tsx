@@ -964,32 +964,62 @@ export const IlmCommunityWallTab: React.FC<IlmWallTabProps> = ({
               {/* Clean Footer: ലൈക്ക് (+ Accessible Reaction Trigger) | കമന്റ് | ഷെയർ */}
               <div className="grid grid-cols-3 gap-1.5 pt-2 border-t border-slate-100">
                 <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => handleLikeButtonTap(post)}
-                    onMouseDown={() => handleLikePressStart(post.id)}
-                    onMouseUp={handleLikePressEnd}
-                    onMouseLeave={handleLikePressEnd}
-                    onTouchStart={() => handleLikePressStart(post.id)}
-                    onTouchEnd={handleLikePressEnd}
-                    onContextMenu={(e) => {
-                      e.preventDefault();
-                      setReactionPickerPostId(pickerOpen ? null : post.id);
-                    }}
-                    title="Like നൽകാൻ തൊടുക; 5 പ്രതികരണങ്ങൾക്ക് അമർത്തിപ്പിടിക്കുക"
-                    className={`flex-1 min-h-[44px] px-2 rounded-xl text-xs font-black inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
-                      myLiked
-                        ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                        : 'text-slate-700 hover:bg-slate-100'
-                    }`}
-                  >
-                    {myPrimaryEmoji && myPrimaryEmoji !== '👍' ? (
-                      <span className="text-sm leading-none">{myPrimaryEmoji}</span>
-                    ) : (
-                      <ThumbsUp className="w-4 h-4 shrink-0" />
-                    )}
-                    <span>Like</span>
-                  </button>
+                  {(() => {
+                    const reactionMeta: Record<
+                      WallReactionEmoji,
+                      { labelMl: string; activeCls: string }
+                    > = {
+                      '👍': {
+                        labelMl: 'ലൈക്ക്',
+                        activeCls: 'bg-emerald-600 text-white border border-emerald-700 shadow-xs',
+                      },
+                      '🌟': {
+                        labelMl: 'സൂപ്പർ',
+                        activeCls: 'bg-amber-400 text-slate-950 border border-amber-500 shadow-xs',
+                      },
+                      '🤲': {
+                        labelMl: 'ദുആ',
+                        activeCls: 'bg-teal-600 text-white border border-teal-700 shadow-xs',
+                      },
+                      '👏': {
+                        labelMl: 'അഭിനന്ദനം',
+                        activeCls: 'bg-sky-600 text-white border border-sky-700 shadow-xs',
+                      },
+                      '✨': {
+                        labelMl: 'മാഷാ അല്ലാഹ്',
+                        activeCls: 'bg-violet-600 text-white border border-violet-700 shadow-xs',
+                      },
+                    };
+                    const picked = myPrimaryEmoji ? reactionMeta[myPrimaryEmoji] : null;
+                    return (
+                      <button
+                        type="button"
+                        onClick={() => handleLikeButtonTap(post)}
+                        onMouseDown={() => handleLikePressStart(post.id)}
+                        onMouseUp={handleLikePressEnd}
+                        onMouseLeave={handleLikePressEnd}
+                        onTouchStart={() => handleLikePressStart(post.id)}
+                        onTouchEnd={handleLikePressEnd}
+                        onContextMenu={(e) => {
+                          e.preventDefault();
+                          setReactionPickerPostId(pickerOpen ? null : post.id);
+                        }}
+                        title="ലൈക്ക് നൽകാൻ തൊടുക; 5 പ്രതികരണങ്ങൾക്ക് അമർത്തിപ്പിടിക്കുക"
+                        className={`flex-1 min-h-[44px] px-2 rounded-xl text-xs font-black inline-flex items-center justify-center gap-1.5 cursor-pointer transition-all active:scale-95 ${
+                          myLiked && picked
+                            ? picked.activeCls
+                            : 'text-slate-700 hover:bg-slate-100'
+                        }`}
+                      >
+                        {myPrimaryEmoji ? (
+                          <span className="text-base leading-none">{myPrimaryEmoji}</span>
+                        ) : (
+                          <ThumbsUp className="w-4 h-4 shrink-0" />
+                        )}
+                        <span className="truncate">{picked ? picked.labelMl : 'ലൈക്ക്'}</span>
+                      </button>
+                    );
+                  })()}
                   <button
                     type="button"
                     aria-haspopup="menu"

@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   Bell,
+  BellOff,
   Check,
   Gift,
   Heart,
@@ -12,6 +13,7 @@ import {
   Trophy,
   UserPlus,
   Users,
+  VolumeX,
   X,
 } from 'lucide-react';
 import {
@@ -27,16 +29,21 @@ import {
 import { useEcosystem } from '../utils/ecosystemStore';
 import {
   loadCuratedQuickMessages,
+  logPeerTransactionInChat,
   pollCuratedQuickMessageReplies,
   publishGiftCelebrationToWall,
 } from '../utils/ilmAndIbadahStore';
 import {
   dismissLiveNotification,
   loadLiveNotifications,
+  loadNotificationPrefs,
   markAllLiveNotificationsRead,
+  NOTIFICATION_PREFS_UPDATED_EVENT,
+  saveNotificationPrefs,
   subscribeLiveNotifications,
   type LiveNotificationItem,
   type LiveNotificationRoute,
+  type NotificationPreferences,
 } from '../utils/liveNotificationBus';
 import { ProfileAvatarBadge, type AvatarEmblemId } from '../utils/profileAvatar';
 import { type RankTierNumber } from '../utils/rankSystem';
@@ -158,9 +165,19 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
     senderName: string;
     giftLabelMl: string;
   } | null>(null);
+  const [notifPrefs, setNotifPrefs] = useState<NotificationPreferences>(() =>
+    loadNotificationPrefs()
+  );
+
+  useEffect(() => {
+    const syncPrefs = () => setNotifPrefs(loadNotificationPrefs());
+    window.addEventListener(NOTIFICATION_PREFS_UPDATED_EVENT, syncPrefs);
+    return () => window.removeEventListener(NOTIFICATION_PREFS_UPDATED_EVENT, syncPrefs);
+  }, []);
 
   useEffect(() => {
     if (!isOpen) return;
+    setNotifPrefs(loadNotificationPrefs());
     pollAndProcessScheduledSocialEvents(state.social.friends.map((f) => f.userId));
     markAllSocialNotificationsSeen();
     setLiveItems(loadLiveNotifications());
@@ -365,6 +382,13 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
         gold: inv.peer.gold,
         rank: inv.peer.rankTitleMl,
       });
+      logPeerTransactionInChat(inv.peer, {
+        direction: 'system',
+        actionKind: 'friend_accepted',
+        badgeMl: '🤝 സുഹൃത്തുക്കളായി',
+        labelMl: `${inv.peer.displayName}-ന്റെ സൗഹൃദ ക്ഷണം സ്വീകരിച്ചു.`,
+        dedupeKey: `acc_fr_${inv.id}`,
+      });
       onToast(`${inv.peer.displayName} നിങ്ങളുടെ സൗഹൃദ പട്ടികയിൽ ചേർന്നു.`);
     } else if (inv.kind === 'gift_received') {
       const amount = inv.giftAmount || (inv.giftCurrency === 'gold' ? 5 : 20);
@@ -377,6 +401,13 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
       });
       sound.playRewardCelebration('normal');
       const giftLabelMl = isGold ? `${amount} സ്വർണ്ണം` : `${amount} വെള്ളി`;
+      logPeerTransactionInChat(inv.peer, {
+        direction: 'system',
+        actionKind: 'gift_claimed',
+        badgeMl: `🎁 സമ്മാനം സ്വീകരിച്ചു · +${giftLabelMl}`,
+        labelMl: `${inv.peer.displayName} അയച്ച +${giftLabelMl} വാലറ്റിലേക്ക് സ്വീകരിച്ചു.`,
+        dedupeKey: `acc_gift_${inv.id}`,
+      });
       setAcceptedGiftCelebration({
         senderName: inv.peer.displayName,
         giftLabelMl,
@@ -393,6 +424,13 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
       });
       if (res.ok) {
         sound.playUnlock();
+        logPeerTransactionInChat(inv.peer, {
+          direction: 'system',
+          actionKind: 'clan_invite',
+          badgeMl: `🛡️ കൂട്ടായ്മയിൽ ചേർന്നു · ${res.circleNameMl || inv.clanNameMl || 'പഠന കൂട്ടായ്മ'}`,
+          labelMl: `${inv.peer.displayName}-ന്റെ ക്ഷണം സ്വീകരിച്ച് "${res.circleNameMl || inv.clanNameMl || 'പഠന കൂട്ടായ്മ'}" കൂട്ടായ്മയിൽ ചേർന്നു.`,
+          dedupeKey: `acc_clan_${inv.id}`,
+        });
         onToast(`"${res.circleNameMl || inv.clanNameMl || 'പഠന കൂട്ടായ്മ'}" കൂട്ടായ്മയിൽ ചേർന്നു!`);
         if (onNavigateRoute) {
           onClose();
@@ -403,6 +441,13 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
       }
     } else {
       sound.playClick();
+      logPeerTransactionInChat(inv.peer, {
+        direction: 'system',
+        actionKind: 'duel_invite',
+        badgeMl: '🏆 1v1 ക്വിസ് മത്സരം',
+        labelMl: `${inv.peer.displayName}-മായി 1v1 വിജ്ഞാന മത്സരം ആരംഭിച്ചു.`,
+        dedupeKey: `acc_duel_${inv.id}`,
+      });
       onClose();
       onOpenArenaMatch(inv.peer);
     }
@@ -515,6 +560,68 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
           ) : (
             <span className="w-9" aria-hidden="true" />
           )}
+        </div>
+
+        {/* Quick Master Off & Mute / DND Controls */}
+        <div className="px-4 py-2 bg-emerald-50/80 border-b border-emerald-200/80 flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              sound.playClick();
+              const next = saveNotificationPrefs({
+                ...notifPrefs,
+                allEnabled: !notifPrefs.allEnabled,
+              });
+              setNotifPrefs(next);
+              onToast(
+                next.allEnabled
+                  ? 'നോട്ടിഫിക്കേഷനുകൾ ഓൺ ആക്കി.'
+                  : 'എല്ലാ നോട്ടിഫിക്കേഷനുകളും ഓഫ് ആക്കി.'
+              );
+            }}
+            className={`flex-1 min-h-[34px] px-2.5 rounded-xl text-[11px] font-black inline-flex items-center justify-center gap-1.5 cursor-pointer border transition-colors ${
+              notifPrefs.allEnabled
+                ? 'bg-white border-emerald-300 text-emerald-900 hover:bg-emerald-100/70'
+                : 'bg-rose-600 border-rose-700 text-white'
+            }`}
+          >
+            {notifPrefs.allEnabled ? (
+              <Bell className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+            ) : (
+              <BellOff className="w-3.5 h-3.5 text-white shrink-0" />
+            )}
+            <span className="truncate">
+              {notifPrefs.allEnabled ? 'അറിയിപ്പുകൾ: ഓൺ' : 'അറിയിപ്പുകൾ: ഓഫ്'}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            disabled={!notifPrefs.allEnabled}
+            onClick={() => {
+              sound.playClick();
+              const next = saveNotificationPrefs({
+                ...notifPrefs,
+                dndMuted: !notifPrefs.dndMuted,
+              });
+              setNotifPrefs(next);
+              onToast(
+                next.dndMuted
+                  ? 'മ്യൂട്ട് (DND) ഓൺ ആക്കി — ശബ്ദവും പോപ്പ്-അപ്പും നിശ്ശബ്ദമാക്കി.'
+                  : 'മ്യൂട്ട് (DND) ഓഫ് ആക്കി.'
+              );
+            }}
+            className={`flex-1 min-h-[34px] px-2.5 rounded-xl text-[11px] font-black inline-flex items-center justify-center gap-1.5 cursor-pointer border transition-colors disabled:opacity-45 disabled:cursor-not-allowed ${
+              notifPrefs.dndMuted && notifPrefs.allEnabled
+                ? 'bg-amber-500 border-amber-600 text-slate-950'
+                : 'bg-white border-slate-200 text-slate-700 hover:bg-amber-50'
+            }`}
+          >
+            <VolumeX className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">
+              {notifPrefs.dndMuted ? 'മ്യൂട്ട് (DND): ഓൺ' : 'മ്യൂട്ട് (DND): ഓഫ്'}
+            </span>
+          </button>
         </div>
 
         {/* Filter Chips */}

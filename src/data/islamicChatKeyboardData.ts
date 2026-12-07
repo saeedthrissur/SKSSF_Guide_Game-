@@ -657,7 +657,7 @@ export const CURATED_QUICK_MESSAGES: CuratedQuickMessageItemDef[] = [
     botCanInitiate: false,
     arabicScript: '',
     labelMl: 'ഇനി പിന്നെ കാണാം',
-    suggestedUserReplyIds: ['farewell_see_later_ml_a'],
+    suggestedUserReplyIds: ['farewell_see_later_ml_a', 'dua_khair_barakah_reply'],
     showInStudyGroup: true,
     replyPool: [
       {
@@ -914,13 +914,17 @@ export const CURATED_QUICK_MESSAGES: CuratedQuickMessageItemDef[] = [
     botCanInitiate: true,
     arabicScript: '',
     labelMl: 'ദുആയിൽ ഉൾപ്പെടുത്തണേ.',
-    suggestedUserReplyIds: ['dua_include_me_a'],
+    suggestedUserReplyIds: ['dua_include_me_a', 'dua_khair_barakah_reply'],
     showInStudyGroup: true,
     replyPool: [
       {
         arabicScript: 'إِنْ شَاءَ ٱللّٰهُ',
         labelMl: 'إِنْ شَاءَ ٱللّٰهُ, തീർച്ചയായും ദുആയിൽ ഉൾപ്പെടുത്താം.',
         meaningMl: 'അല്ലാഹു ഉദ്ദേശിച്ചാൽ.',
+      },
+      {
+        arabicScript: 'بَارَكَ ٱللّٰهُ لَكُمْ وَرَزَقَكُمُ ٱلْخَيْرَ',
+        labelMl: 'അല്ലാഹു നിങ്ങൾക്ക് ഹൈറും ബറക്കത്തും നൽകട്ടെ',
       },
     ],
   },
@@ -947,13 +951,17 @@ export const CURATED_QUICK_MESSAGES: CuratedQuickMessageItemDef[] = [
     botCanInitiate: true,
     arabicScript: '',
     labelMl: 'എനിക്ക് വേണ്ടി നിങ്ങളും ദുആ ചെയ്യണേ.',
-    suggestedUserReplyIds: ['dua_pray_for_me_a'],
+    suggestedUserReplyIds: ['dua_pray_for_me_a', 'dua_khair_barakah_reply'],
     showInStudyGroup: true,
     replyPool: [
       {
         arabicScript: 'إِنْ شَاءَ ٱللّٰهُ',
         labelMl: 'إِنْ شَاءَ ٱللّٰهُ, തീർച്ചയായും ദുആ ചെയ്യാം.',
         meaningMl: 'അല്ലാഹു ഉദ്ദേശിച്ചാൽ.',
+      },
+      {
+        arabicScript: 'بَارَكَ ٱللّٰهُ لَكُمْ وَرَزَقَكُمُ ٱلْخَيْرَ',
+        labelMl: 'അല്ലാഹു നിങ്ങൾക്ക് ഹൈറും ബറക്കത്തും നൽകട്ടെ',
       },
     ],
   },
@@ -970,6 +978,23 @@ export const CURATED_QUICK_MESSAGES: CuratedQuickMessageItemDef[] = [
       {
         arabicScript: 'آمِينَ يَا رَبَّ ٱلْعَالَمِينَ',
         labelMl: 'സർവ്വലോക പരിപാലകനായ അല്ലാഹുവേ, ഉത്തരം നൽകണേ.',
+      },
+    ],
+  },
+  {
+    id: 'dua_khair_barakah_reply',
+    category: 'duas',
+    role: 'reply',
+    botCanInitiate: false,
+    arabicScript: 'بَارَكَ ٱللّٰهُ لَكُمْ وَرَزَقَكُمُ ٱلْخَيْرَ',
+    labelMl: 'അല്ലാഹു നിങ്ങൾക്ക് ഹൈറും ബറക്കത്തും നൽകട്ടെ',
+    meaningMl: 'അല്ലാഹു നിങ്ങൾക്ക് നന്മയും അനുഗ്രഹവും ചൊരിയട്ടെ.',
+    showInPostComments: true,
+    showInStudyGroup: true,
+    replyPool: [
+      {
+        arabicScript: 'آمِينَ يَا رَبَّ ٱلْعَالَمِينَ, وَإِيَّاكُمْ',
+        labelMl: 'ആമീൻ! അല്ലാഹു നിങ്ങൾക്കും ഹൈറും ബറക്കത്തും നൽകട്ടെ.',
       },
     ],
   },
@@ -1115,7 +1140,7 @@ export const CURATED_QUICK_MESSAGES: CuratedQuickMessageItemDef[] = [
     arabicScript: 'جَزَاكَ ٱللّٰهُ خَيْرًا / جَزَاكُمُ ٱللّٰهُ خَيْرًا',
     labelMl: 'ജസാക്കല്ലാഹു ഖൈറൻ',
     meaningMl: 'അല്ലാഹു നിങ്ങൾക്ക് നല്ല പ്രതിഫലം നൽകട്ടെ.',
-    suggestedUserReplyIds: ['dua_waiyyakum_a'],
+    suggestedUserReplyIds: ['dua_waiyyakum_a', 'dua_khair_barakah_reply'],
     showInPostComments: true,
     showInStudyGroup: true,
     replyPool: [

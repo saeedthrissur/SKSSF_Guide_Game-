@@ -61,6 +61,12 @@ import {
   subscribeGraphicsMode,
   type AppGraphicsMode,
 } from '../utils/graphicsModePrefs';
+import {
+  loadNotificationPrefs,
+  NOTIFICATION_PREFS_UPDATED_EVENT,
+  saveNotificationPrefs,
+  type NotificationPreferences,
+} from '../utils/liveNotificationBus';
 
 export type SettingsHubSection =
   | 'all'
@@ -189,9 +195,12 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
     ...(dailyState.profile.privacy || {}),
   };
 
-  // Notifications permission
+  // Notifications permission & global Master/DND preferences
   const [notifPerm, setNotifPerm] = useState<NotificationPermission | 'unsupported'>(() =>
     getNotificationPermissionState()
+  );
+  const [notifPrefs, setNotifPrefs] = useState<NotificationPreferences>(() =>
+    loadNotificationPrefs()
   );
   const iosSafariNeedsPwa = useMemo(() => isIosSafariWithoutPwa(), []);
 
@@ -208,10 +217,13 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
     const unsubDisp = displayPrefs.subscribe(setPrefs);
     const unsubSound = sound.subscribe(setSoundSnap);
     const unsubGfx = subscribeGraphicsMode(setGraphicsModeState);
+    const syncNotif = () => setNotifPrefs(loadNotificationPrefs());
+    window.addEventListener(NOTIFICATION_PREFS_UPDATED_EVENT, syncNotif);
     return () => {
       unsubDisp();
       unsubSound();
       unsubGfx();
+      window.removeEventListener(NOTIFICATION_PREFS_UPDATED_EVENT, syncNotif);
     };
   }, []);
 
@@ -223,6 +235,7 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
     setConfirmResetGame(false);
     setConfirmDelete(false);
     setNotifPerm(getNotificationPermissionState());
+    setNotifPrefs(loadNotificationPrefs());
   }, [isOpen, initialSection]);
 
   const displayName =
@@ -880,6 +893,44 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
                 <Bell className="w-4 h-4 text-emerald-700 shrink-0" />
                 <span>നോട്ടിഫിക്കേഷൻ നിയന്ത്രണങ്ങൾ</span>
               </h3>
+
+              <SettingsSwitchRow
+                title="എല്ലാ നോട്ടിഫിക്കേഷനുകളും (ഓൺ / ഓഫ്)"
+                desc="ഓഫ് ആക്കിയാൽ ചാറ്റ്, സമ്മാനം, സൗഹൃദം, പോസ്റ്റ് ഉൾപ്പെടെ എല്ലാ അറിയിപ്പുകളും പൂർണ്ണമായി നിൽക്കും."
+                checked={notifPrefs.allEnabled}
+                onToggle={() => {
+                  sound.playClick();
+                  const next = saveNotificationPrefs({
+                    ...notifPrefs,
+                    allEnabled: !notifPrefs.allEnabled,
+                  });
+                  setNotifPrefs(next);
+                  onToast(
+                    next.allEnabled
+                      ? 'എല്ലാ നോട്ടിഫിക്കേഷനുകളും ഓൺ ആക്കി.'
+                      : 'എല്ലാ നോട്ടിഫിക്കേഷനുകളും പൂർണ്ണമായി ഓഫ് ആക്കി.'
+                  );
+                }}
+              />
+              <SettingsSwitchRow
+                title="മ്യൂട്ട് / ശല്യപ്പെടുത്തരുത് (DND മോഡ്)"
+                desc="ഫോൺ ഓഫ് ആക്കാതെ ശബ്ദവും മുകളിലെ പോപ്പ്-അപ്പ് ബാനറുകളും മ്യൂട്ട് ചെയ്ത് അറിയിപ്പുകൾ ബെൽ ഐക്കണിൽ മാത്രം ശാന്തമായി സൂക്ഷിക്കും."
+                checked={notifPrefs.dndMuted}
+                accentWarn
+                onToggle={() => {
+                  sound.playClick();
+                  const next = saveNotificationPrefs({
+                    ...notifPrefs,
+                    dndMuted: !notifPrefs.dndMuted,
+                  });
+                  setNotifPrefs(next);
+                  onToast(
+                    next.dndMuted
+                      ? 'മ്യൂട്ട് (DND) മോഡ് ഓൺ ആക്കി — ശബ്ദവും പോപ്പ്-അപ്പും നിശ്ശബ്ദമാക്കി.'
+                      : 'മ്യൂട്ട് (DND) മോഡ് ഓഫ് ആക്കി.'
+                  );
+                }}
+              />
 
               <SettingsSwitchRow
                 title="2-സെക്കൻഡ് പുതിയ രജിസ്ട്രേഷൻ ബാനർ"

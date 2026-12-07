@@ -618,7 +618,11 @@ export const GameFullscreenShell: React.FC<GameFullscreenShellProps> = ({
     return (
     <div
       onContextMenu={(e) => e.preventDefault()}
-      onDragStart={(e) => e.preventDefault()}
+      onDragStart={(e) => {
+        if (!(e.target as HTMLElement | null)?.closest?.('[draggable="true"]')) {
+          e.preventDefault();
+        }
+      }}
       className={`game-no-select relative overflow-hidden flex flex-col ${
         isImmersiveFs
           ? 'w-full h-full flex-1 min-h-0 rounded-none gap-0'
@@ -924,7 +928,11 @@ export const GameFullscreenShell: React.FC<GameFullscreenShellProps> = ({
               aria-modal="true"
               aria-label={`${title} — ഫുൾ സ്ക്രീൻ`}
               onContextMenu={(e) => e.preventDefault()}
-              onDragStart={(e) => e.preventDefault()}
+              onDragStart={(e) => {
+                if (!(e.target as HTMLElement | null)?.closest?.('[draggable="true"]')) {
+                  e.preventDefault();
+                }
+              }}
               onPointerDown={() => {
                 lastActiveGameShellId = shellId;
               }}
@@ -994,7 +1002,11 @@ export const GameFullscreenShell: React.FC<GameFullscreenShellProps> = ({
             aria-modal="true"
             aria-label={`${title} — ഫുൾ സ്ക്രീൻ`}
             onContextMenu={(e) => e.preventDefault()}
-            onDragStart={(e) => e.preventDefault()}
+            onDragStart={(e) => {
+              if (!(e.target as HTMLElement | null)?.closest?.('[draggable="true"]')) {
+                e.preventDefault();
+              }
+            }}
             onPointerDown={() => {
               lastActiveGameShellId = shellId;
             }}
