@@ -2,7 +2,7 @@
 SKSSF MALAYALAM KNOWLEDGE QUEST — MASTER PAST, PRESENT & FUTURE ROADMAP
 ================================================================================
 Canonical Git-Tracked Developer Reference (.txt extension to stay git-tracked)
-Last Updated: Phase 2 Complete — Vehicle Audio, Dedicated Controls, Map/Zebra/HUD Polish & 2P/4P Race
+Last Updated: Phase 3 Complete — New Mahallu Buildings, Dedicated Parked Fleet, Walkable Interiors & Friday Jumu'ah Schedule
 
 --------------------------------------------------------------------------------
 1. PAST (COMPLETED FOUNDATION & HARDENED CORE SYSTEMS)
@@ -20,7 +20,7 @@ Last Updated: Phase 2 Complete — Vehicle Audio, Dedicated Controls, Map/Zebra/
   Badge Studio.
 
 --------------------------------------------------------------------------------
-2. PRESENT — PHASE 1 & PHASE 2 COMPLETE (UNIFIED "ഗ്രാമം & സിറ്റി" 3D WORLD)
+2. PRESENT — PHASE 1, PHASE 2 & PHASE 3 COMPLETE (UNIFIED "ഗ്രാമം & സിറ്റി" 3D WORLD)
 --------------------------------------------------------------------------------
 A. Three Ultra-Clear Top-Level Game Tabs (`App.tsx`, `InstantPlayHub.tsx`, `ArenaHubView.tsx`)
    1. 📖 സ്റ്റോറി മോഡ് — 62 sequential Malayalam lessons + Story Jeep Mission.
@@ -31,12 +31,15 @@ A. Three Ultra-Clear Top-Level Game Tabs (`App.tsx`, `InstantPlayHub.tsx`, `Aren
 
 B. ONE Single Unified Realistic Mahallu 3D World (`AnnouncementJeep3DScene.tsx` + `AnnouncementVehicleGame.tsx`)
    - ALL 3D experiences — Story Mode SKSSF Announcement Jeep, Al-Birr Madrasa Garden
-     Watering, AND all Quick Game Vehicles — run inside the EXACT SAME Mahallu 3D world
-     (`mahalluLoopRoute.ts` figure-8 avenues, roundabouts, overpass, Masjid, Madrasa,
-     School, Hospital, Auditorium, Supermarket).
-   - Visible Locked Future Perimeters: South Boat Jetty (`ബോട്ട് ജെട്ടി 🔒`) and
-     North Airport Runway (`എയർപോർട്ട് 🔒`) remain clearly visible behind closed
-     gates until unlocked in later phases.
+     Watering, Walkable Mahallu Interiors, AND all Quick Game Vehicles — run inside
+     the EXACT SAME Mahallu 3D world (`mahalluLoopRoute.ts` figure-8 avenues,
+     roundabouts, overpass, Masjid, Madrasa, School, Hospital, Auditorium,
+     Supermarket, SKSSF Office, Sahachari Center, Fire Station, Public Library,
+     and Construction Site).
+   - Visible Locked Future Perimeters: South Boat Jetty (`ബോട്ട് ജെട്ടി 🔒` with
+     moored Rescue Boat & Coastal Relief Ship) and North Airport Runway
+     (`എയർപോർട്ട് 🔒` with Helicopter & Twin-Engine Airplane on apron/runway) remain
+     clearly visible behind closed gates until unlocked in Phase 4.
 
 C. Pure First-Person POV Walking in Al-Birr Madrasa Garden (Phase 1)
    - ZERO vehicle visible in Garden Mode (strictly aniconic POV!).
@@ -56,59 +59,55 @@ D. Realistic Traffic Signals, High-Visibility Zebra Crossings & Clean HUD (Phase
      on the active next target and vanish immediately upon arrival.
 
 E. [PHASE 2 COMPLETE] Vehicle-Specific Audio, Dedicated Controls, Maps & 2P/4P Race
-   1. Distinct Realistic Vehicle Audio Engine (`jeepAudioEngine.ts`):
-      - Cycle: ZERO engine sound — gentle mechanical pedal/chain tick + metallic
-        bicycle bell (`ട്രിംഗ്-ട്രിംഗ്`).
-      - Scooter / Bike: electric self-start, CVT hum / sporty motorbike exhaust rev &
-        distinct two-wheeler horns.
-      - Jeep / Car: deep diesel crank, rumble, PA announcement mic with adjustable echo,
-        & dual-tone horn.
-      - Ambulance & Fire Force: heavy diesel + live two-tone Emergency Siren toggle.
-      - JCB: deep hydraulic rumble + automatic reverse safety beep + heavy air horn.
-      - Helicopter: turbine spool-up + rhythmic rotor blade chop + cabin chime.
-   2. Dedicated Vehicle Controls & Dynamic Context-Sensitive Action Button:
-      - Cycle hides car gearbox & lights; shows `പെഡൽ`, `🔔 ബെൽ`, and `📰 നോട്ടീസ്`.
-      - Scooter & Bike hide car gearbox; show `ത്രോട്ടിൽ`, `ഹോൺ`, and `📦 വിതരണം`.
-      - Ambulance shows `🚨 സൈറൺ` toggle + `🚑 സഹായം`.
-      - Fire Force shows `🚒 വാട്ടർ ജെറ്റ്` + `🚨 സൈറൺ`.
-      - JCB shows `🚜 ബക്കറ്റ്` hydraulic action; Helicopter shows `📦 സഹായം`.
-      - Story Mode SKSSF Jeep preserves full PA Mic + Echo + Preset + Gearbox + Horn + Light.
-   3. Upgraded Minimap & Full Main Map (`mahalluLoopRoute.ts` + `AnnouncementVehicleGame.tsx`):
-      - Clean blue `P` badge with side number (`1..4`) & emerald `✓` on completion.
-      - Continuous Dijkstra blue navigation path all the way to the next active bay,
-        marked with Google-Maps-style white turn & roundabout U-turn arrows.
-      - GTA-style small hot-pink target square (`#FF2E97`) pinning the exact next target.
-      - Road coverage painting shown strictly during 2P / 4P Coverage Race Mode (never
-        cluttering 1P/Story map visuals).
-   4. Live 2P & 4P Full-Map Road Coverage Race:
-      - Player spawns at Parking 1; AI Rivals spawn at Parking 2 (2P) or Parking 2, 3, 4
-        (4P) with distinct 3D vehicles, colored halos, map dots, and real-time road
-        claiming + live HUD percentage standings.
+   1. Distinct Realistic Vehicle Audio Engine (`jeepAudioEngine.ts`) across Cycle,
+      Scooter, Bike, Jeep/Car, Ambulance, Fire Force, JCB, and Helicopter.
+   2. Dedicated Vehicle Controls & Dynamic Context-Sensitive Action Button per vehicle.
+   3. Upgraded Minimap & Full Main Map (`P` + side number `1..4`, continuous Dijkstra
+      blue navigation route with white turn arrows, GTA-style hot-pink target pin,
+      coverage painting exclusively in 2P/4P Race Mode).
+   4. Live 2P & 4P Full-Map Road Coverage Race with AI Rivals starting at Parking 2, 3, 4.
+
+F. [PHASE 3 COMPLETE] New Mahallu Buildings, Walkable Interiors & Dedicated Parked Fleet
+   1. Five New 3D Mahallu Buildings + Custom Map SVG Icons (`mahalluLoopRoute.ts` +
+      `AnnouncementJeep3DScene.tsx` + `AnnouncementVehicleGame.tsx`):
+      - SKSSF Unit Office (`SKSSF യൂണിറ്റ് ഓഫീസ്`) — open walkable hall with desk,
+        files & printer.
+      - Sahachari Relief Center (`സഹചാരി റിലീഫ് സെന്റർ`) — open humanitarian relief bay.
+      - Mahallu Fire Station (`മഹല്ല് ഫയർ സ്റ്റേഷൻ`) — Kerala Fire & Rescue bay.
+      - Mahallu Public Library (`മഹല്ല് പൊതുവായനശാല`) — open walkable reading hall
+        with bookshelves & reading table.
+      - Mahallu Construction Site (`മഹല്ല് നിർമ്മാണ സ്ഥലം`) — active building site
+        with animated slewing yellow Tower Crane (`ക്രെയിൻ`).
+      - Enhanced Locked North Airport (Helicopter + Twin-Engine Airplane) & South
+        Boat Jetty (Rescue Boat + Coastal Relief Ship).
+   2. Realistic Building-Specific Dedicated Parked Vehicles (`MAHALLU_PARKED_VEHICLES`):
+      - SKSSF Office -> SKSSF Jeep (`🚙`)
+      - Sahachari Center -> Sahachari Car (`🚗`)
+      - Al-Birr Madrasa -> Madrasa Cycle (`🚲`)
+      - Mahallu Hospital -> Ambulance (`🚑`)
+      - Fire Station -> Fire Force Truck (`🚒`)
+      - Auditorium / Conference Site -> JCB (`🚜`)
+      - Public Library -> Scooter (`🛵`)
+      - Supermarket -> Bike (`🏍️`)
+   3. Seamless Foot <-> Vehicle Entry / Exit & Living Friday Jumu'ah Schedule:
+      - Park/stop any vehicle and tap `🚶 ഇറങ്ങൂ` to step out in First-Person POV
+        (`eye height 1.62m`), leaving the vehicle visibly parked beside you.
+      - Walk into SKSSF Office, Sahachari Center, Library, Masjid Notice Board, or
+        Al-Birr Madrasa Classroom Desk (`MAHALLU_INTERIOR_SPOTS`) and tap the dynamic
+        bottom-right Context Action Button (`📁 ഫയലുകൾ ക്രമീകരിക്കൂ`, `💚 സഹചാരി പിരിവ്`,
+        `📚 പുസ്തകങ്ങൾ അടുക്കൂ`, `📢 ജുമുഅ & മജ്‌ലിസുന്നൂർ അറിയിപ്പ്`, `📖 അൽബിർ ഡെസ്ക്`)
+        for XP & Friday Jumu'ah schedule progress (`🕌 X/5`).
+      - Walk up to your parked vehicle OR any building's parked vehicle and tap
+        `🚗 വാഹനത്തിൽ കയറൂ` to seamlessly mount and drive it with its authentic
+        engine audio & dedicated controls.
+      - 1-tap clickable Calendar badge advances in-game days directly into Friday
+        Jumu'ah (`🕌 ജുമുഅ ദിനം`).
 
 --------------------------------------------------------------------------------
 3. FUTURE ROADMAP — UPDATED MASTER PHASES (TO BE PICKED & EXECUTED STEP BY STEP)
 --------------------------------------------------------------------------------
 All future expansions live INSIDE the exact same unified "ഗ്രാമം & സിറ്റി" 3D map
 (strictly aniconic visuals — zero human/animal meshes — + Hybrid 3D & 2D parity).
-
-[PHASE 3] New Mahallu Buildings, Walkable Interiors & Dedicated Parked Vehicles by Building
-1. Realistic Building-Specific Vehicle Parking Across the Unified Mahallu Map:
-   - SKSSF Office (`SKSSF ഓഫീസ്`) -> **SKSSF Announcement Jeep** parked in front!
-   - Sahachari Relief Center (`സഹചാരി സെന്റർ`) -> **Car** parked in front!
-   - Al-Birr Madrasa (`അൽബിർ മദ്രസ`) -> **Cycle** parked cleanly at Madrasa stand!
-   - Mahallu Hospital (`ആശുപത്രി`) -> **Ambulance** parked in emergency bay!
-   - Fire Station (`ഫയർ സ്റ്റേഷൻ`) -> **Fire Force Truck** parked in bay!
-   - Stadium / Conference Stage Site (`സ്റ്റേഡിയം / സമ്മേളന നഗരി`) -> **JCB** parked on site!
-   - Construction Site (`നിർമ്മാണ സ്ഥലം`) -> **Crane** stationed on site!
-   - North Airport (`എയർപോർട്ട്`) -> **Helicopter & Airplane** on apron/runway!
-   - South River / Sea Jetty (`ബോട്ട് ജെട്ടി / കടൽത്തീരം`) -> **Boat & Ship** moored at pier!
-2. Seamless Foot <-> Vehicle Entry / Exit & Walkable Interiors:
-   - Walk in First-Person POV into SKSSF Office, Sahachari Center, Masjid, Madrasa,
-     and Mahallu Public Library (`പൊതുവായനശാല`).
-   - Step up to a parked vehicle and tap the context Action Button (`🚗 വാഹനത്തിൽ കയറൂ`)
-     to drive, or park safely and step out on foot (`🚶 ഇറങ്ങൂ`)!
-   - Living Friday Jumu'ah schedule: notice delivery, Sahachari relief collection
-     (`സഹചാരി പിരിവ്`), and Majlisunnoor invitations.
 
 [PHASE 4] Unlocking South Boat Jetty (River/Sea) & North Airport (Air) Expansions
 1. Open the South Perimeter Boat Jetty Gate:

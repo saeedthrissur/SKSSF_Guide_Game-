@@ -149,7 +149,18 @@ export interface SpeedLimitSignSpec {
 }
 
 export interface MahalluLandmarkSpec {
-  id: 'auditorium' | 'hospital' | 'school' | 'masjid' | 'madrasa' | 'supermarket';
+  id:
+    | 'auditorium'
+    | 'hospital'
+    | 'school'
+    | 'masjid'
+    | 'madrasa'
+    | 'supermarket'
+    | 'skssf_office'
+    | 'sahachari_center'
+    | 'fire_station'
+    | 'library'
+    | 'construction_site';
   nameMl: string;
   shortMl: string;
   edgeId: MahalluEdgeId;
@@ -160,6 +171,39 @@ export interface MahalluLandmarkSpec {
   x: number;
   z: number;
   headingRad: number;
+}
+
+export type ParkedFleetKind =
+  | 'cycle'
+  | 'scooter'
+  | 'bike'
+  | 'car'
+  | 'ambulance'
+  | 'fireforce'
+  | 'jcb'
+  | 'helicopter';
+
+export interface MahalluParkedVehicleSpec {
+  id: string;
+  buildingId: MahalluLandmarkSpec['id'];
+  vehicleKind: ParkedFleetKind;
+  nameMl: string;
+  emoji: string;
+  x: number;
+  z: number;
+  headingRad: number;
+}
+
+export interface MahalluInteriorSpotSpec {
+  id: string;
+  buildingId: MahalluLandmarkSpec['id'];
+  buildingNameMl: string;
+  actionLabelMl: string;
+  doneToastMl: string;
+  fridayTagMl?: string;
+  x: number;
+  z: number;
+  rewardXp: number;
 }
 
 export interface NavigationTurnMarker {
@@ -764,6 +808,138 @@ export const MAHALLU_LANDMARKS: MahalluLandmarkSpec[] = [
   createLandmark('school', 'മഹല്ല് സ്കൂൾ', 'സ്കൂൾ', 'c2_bot_mid', 0.35, 1, 20, '#f59e0b'),
   // 6. പള്ളി (Bottom-Right outer rim of East Circle — set back cleanly for spacious Masjid compound & parking!)
   createLandmark('masjid', 'മഹല്ല് ജുമാ മസ്ജിദ്', 'പള്ളി', 'c2_outer_right', 0.78, -1, 29.0, '#059669'),
+  // ---- PHASE 3 NEW MAHALLU BUILDINGS & WALKABLE INTERIORS ----
+  // 7. SKSSF ഓഫീസ് (Central North Vertical Avenue — Unit HQ with Desk & Parked SKSSF Jeep!)
+  createLandmark('skssf_office', 'SKSSF യൂണിറ്റ് ഓഫീസ്', 'SKSSF ഓഫീസ്', 'chord_vert_n', 0.48, -1, 20.5, '#1d4ed8'),
+  // 8. സഹചാരി സെന്റർ (East Avenue between Hospital & Masjid — Relief Collection & Parked Car!)
+  createLandmark('sahachari_center', 'സഹചാരി റിലീഫ് സെന്റർ', 'സഹചാരി', 'c2_outer_right', 0.50, -1, 21.5, '#0d9488'),
+  // 9. ഫയർ സ്റ്റേഷൻ (South-West Avenue — Fire Force Bay & Parked Fire Truck!)
+  createLandmark('fire_station', 'മഹല്ല് ഫയർ സ്റ്റേഷൻ', 'ഫയർ സ്റ്റേഷൻ', 'c1_outer_s', 0.22, -1, 22.0, '#dc2626'),
+  // 10. പൊതുവായനശാല (South-East Avenue beside School — Walkable Bookshelves & Parked Scooter!)
+  createLandmark('library', 'മഹല്ല് പൊതുവായനശാല', 'വായനശാല', 'c2_bot_mid', 0.68, 1, 20.5, '#6366f1'),
+  // 11. നിർമ്മാണ സ്ഥലം (North-West Avenue — Tower Crane Construction Site!)
+  createLandmark('construction_site', 'മഹല്ല് നിർമ്മാണ സ്ഥലം', 'നിർമ്മാണം', 'c1_outer_n', 0.20, -1, 22.0, '#ea580c'),
+];
+
+function createParkedVehicleAtLandmark(
+  id: string,
+  buildingId: MahalluLandmarkSpec['id'],
+  vehicleKind: ParkedFleetKind,
+  nameMl: string,
+  emoji: string,
+  frontOffsetFromBuilding = 10.8,
+  lateralShift = 0
+): MahalluParkedVehicleSpec {
+  const lm = MAHALLU_LANDMARKS.find((item) => item.id === buildingId)!;
+  const fwdX = Math.sin(lm.headingRad);
+  const fwdZ = Math.cos(lm.headingRad);
+  const rightX = Math.cos(lm.headingRad);
+  const rightZ = -Math.sin(lm.headingRad);
+  // Park cleanly parallel to the road in front of the building's entrance apron
+  return {
+    id,
+    buildingId,
+    vehicleKind,
+    nameMl,
+    emoji,
+    x: lm.x + fwdX * frontOffsetFromBuilding + rightX * lateralShift,
+    z: lm.z + fwdZ * frontOffsetFromBuilding + rightZ * lateralShift,
+    headingRad: lm.headingRad + Math.PI * 0.5,
+  };
+}
+
+// Phase 3: Realistic Building-Specific Dedicated Parked Vehicles across the Mahallu!
+export const MAHALLU_PARKED_VEHICLES: MahalluParkedVehicleSpec[] = [
+  createParkedVehicleAtLandmark('parked_skssf_jeep', 'skssf_office', 'car', 'SKSSF ജീപ്പ്', '🚙', 11.2, 4.2),
+  createParkedVehicleAtLandmark('parked_sahachari_car', 'sahachari_center', 'car', 'സഹചാരി കാർ', '🚗', 11.5, 4.0),
+  createParkedVehicleAtLandmark('parked_madrasa_cycle', 'madrasa', 'cycle', 'മദ്രസ സൈക്കിൾ', '🚲', 18.8, -5.2),
+  createParkedVehicleAtLandmark('parked_hospital_ambulance', 'hospital', 'ambulance', 'ആംബുലൻസ്', '🚑', 11.6, 3.8),
+  createParkedVehicleAtLandmark('parked_fire_truck', 'fire_station', 'fireforce', 'ഫയർ ഫോഴ്സ്', '🚒', 11.8, 0),
+  createParkedVehicleAtLandmark('parked_auditorium_jcb', 'auditorium', 'jcb', 'സമ്മേളന JCB', '🚜', 11.4, -4.4),
+  createParkedVehicleAtLandmark('parked_library_scooter', 'library', 'scooter', 'വായനശാല സ്കൂട്ടർ', '🛵', 10.8, 4.2),
+  createParkedVehicleAtLandmark('parked_supermarket_bike', 'supermarket', 'bike', 'മഹല്ല് ബൈക്ക്', '🏍️', 11.2, -4.0),
+];
+
+function createInteriorSpotAtLandmark(
+  id: string,
+  buildingId: MahalluLandmarkSpec['id'],
+  actionLabelMl: string,
+  doneToastMl: string,
+  frontOffsetFromBuilding: number,
+  lateralShift: number,
+  rewardXp: number,
+  fridayTagMl?: string
+): MahalluInteriorSpotSpec {
+  const lm = MAHALLU_LANDMARKS.find((item) => item.id === buildingId)!;
+  const fwdX = Math.sin(lm.headingRad);
+  const fwdZ = Math.cos(lm.headingRad);
+  const rightX = Math.cos(lm.headingRad);
+  const rightZ = -Math.sin(lm.headingRad);
+  return {
+    id,
+    buildingId,
+    buildingNameMl: lm.shortMl,
+    actionLabelMl,
+    doneToastMl,
+    fridayTagMl,
+    x: lm.x + fwdX * frontOffsetFromBuilding + rightX * lateralShift,
+    z: lm.z + fwdZ * frontOffsetFromBuilding + rightZ * lateralShift,
+    rewardXp,
+  };
+}
+
+// Phase 3: Walkable Building Interior / Verandah Stations + Friday Jumu'ah Living Schedule Tasks!
+export const MAHALLU_INTERIOR_SPOTS: MahalluInteriorSpotSpec[] = [
+  createInteriorSpotAtLandmark(
+    'desk_skssf_files',
+    'skssf_office',
+    '📁 ഫയലുകൾ ക്രമീകരിക്കൂ & നോട്ടീസ് പ്രിന്റ്',
+    '✓ SKSSF ഓഫീസ് ഫയലുകളും ജുമുഅ നോട്ടീസും തയ്യാറാക്കി! (+15 XP)',
+    6.4,
+    0,
+    15,
+    'ജുമുഅ നോട്ടീസ് പ്രിന്റ്'
+  ),
+  createInteriorSpotAtLandmark(
+    'desk_sahachari_relief',
+    'sahachari_center',
+    '💚 സഹചാരി പിരിവ് & റിലീഫ് കിറ്റ്',
+    '✓ സഹചാരി റിലീഫ് കിറ്റുകളും പിരിവ് രജിസ്റ്ററും ഒരുക്കി! (+15 XP)',
+    6.6,
+    0,
+    15,
+    'വെള്ളിയാഴ്ച സഹചാരി പിരിവ്'
+  ),
+  createInteriorSpotAtLandmark(
+    'shelf_library_books',
+    'library',
+    '📚 പുസ്തകങ്ങൾ അടുക്കൂ',
+    '✓ മഹല്ല് പൊതുവായനശാലയിലെ പുസ്തകങ്ങൾ ഭംഗിയായി അടുക്കി! (+15 XP)',
+    6.4,
+    0,
+    15,
+    'വായനശാല ക്രമീകരണം'
+  ),
+  createInteriorSpotAtLandmark(
+    'board_masjid_notice',
+    'masjid',
+    '📢 ജുമുഅ & മജ്‌ലിസുന്നൂർ അറിയിപ്പ്',
+    '✓ മസ്ജിദ് നോട്ടീസ് ബോർഡിൽ ജുമുഅ & മജ്‌ലിസുന്നൂർ ക്ഷണം പതിച്ചു! (+20 XP)',
+    10.4,
+    -3.2,
+    20,
+    'മജ്‌ലിസുന്നൂർ ക്ഷണം'
+  ),
+  createInteriorSpotAtLandmark(
+    'desk_madrasa_albirr',
+    'madrasa',
+    '📖 അൽബിർ മദ്രസ ക്ലാസ് ഡെസ്ക്',
+    '✓ അൽബിർ മദ്രസയിലെ പുസ്തകങ്ങളും ഹാജർ രജിസ്റ്ററും തയ്യാറാക്കി! (+15 XP)',
+    10.2,
+    3.0,
+    15,
+    'മദ്രസ ഹാജർ'
+  ),
 ];
 
 export const MASJID_LANDMARK: MahalluLandmarkSpec = MAHALLU_LANDMARKS.find(

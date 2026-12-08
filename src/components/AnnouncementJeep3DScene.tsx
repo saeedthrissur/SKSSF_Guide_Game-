@@ -15,7 +15,9 @@ import {
   CROSS_WEST_ZONES,
   EDGE_IDS,
   MAHALLU_BOUNDS,
+  MAHALLU_INTERIOR_SPOTS,
   MAHALLU_LANDMARKS,
+  MAHALLU_PARKED_VEHICLES,
   MADRASA_GARDEN_ZONE,
   MASJID_COMPOUND_ZONE,
   MASJID_LANDMARK,
@@ -121,6 +123,15 @@ export interface RivalRaceVehicleState {
   coveragePct: number;
 }
 
+export interface ParkedPlayerVehicleState {
+  x: number;
+  y: number;
+  z: number;
+  headingRad: number;
+  vehicleKind: KeralaCityVehicleId;
+  sourceParkedId?: string | null;
+}
+
 export interface AnnouncementJeep3DSceneProps {
   placed: Record<Jeep3DPartId, boolean>;
   stagePhase: 'rigging' | 'mic_setup' | 'driving' | 'done';
@@ -148,6 +159,10 @@ export interface AnnouncementJeep3DSceneProps {
   azanIntroCamRef?: React.MutableRefObject<{ active: boolean; progress: number } | null>;
   activeVehicleKind?: KeralaCityVehicleId;
   gardenModeActive?: boolean;
+  onFootMode?: boolean;
+  parkedPlayerVehicleRef?: React.MutableRefObject<ParkedPlayerVehicleState | null>;
+  hiddenParkedVehicleId?: string | null;
+  completedInteriorIds?: string[];
   wateredGardenIds?: string[];
   gardenWaterLevel?: number;
   gardenActionState?: 'idle' | 'refilling' | 'pouring';
@@ -3046,6 +3061,15 @@ interface MalabarWorldHandles {
   madrasaTapBeacon: PinkParkingBeaconBundle;
   madrasaTapWaterStream: THREE.Mesh;
   mooredBoat: THREE.Group;
+  mooredShip: THREE.Group;
+  constructionCraneJib: THREE.Group | null;
+  parkedFleetMeshes: Array<{ id: string; group: THREE.Group }>;
+  interiorSpotVisuals: Array<{
+    id: string;
+    ring: THREE.Mesh;
+    ringMat: THREE.MeshBasicMaterial;
+    diamond: THREE.Mesh;
+  }>;
   masjidGateLeft: THREE.Group;
   masjidGateRight: THREE.Group;
   masjidParkBeacon: THREE.Group;
@@ -4731,6 +4755,19 @@ function buildVennCircleMahalluWorld(
     emissiveIntensity: 0.4,
   });
 
+  let constructionCraneJib: THREE.Group | null = null;
+  const woodDeskMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.65 });
+  const royalBlueMat = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.34 });
+  const tealReliefMat = new THREE.MeshStandardMaterial({ color: 0x0d9488, roughness: 0.36 });
+  const fireRedMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.32 });
+  const craneYellowMat = new THREE.MeshStandardMaterial({
+    color: 0xf59e0b,
+    roughness: 0.38,
+    metalness: 0.35,
+  });
+  const indigoLibMat = new THREE.MeshStandardMaterial({ color: 0x4f46e5, roughness: 0.4 });
+  const cardboardMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.85 });
+
   for (const lm of MAHALLU_LANDMARKS) {
     const g = new THREE.Group();
     g.position.set(lm.x, 0, lm.z);
@@ -5018,9 +5055,251 @@ function buildVennCircleMahalluWorld(
         horn.rotation.y = -ang;
         g.add(horn);
       }
+      // Masjid Notice Board in front portico (Walkable Jumu'ah & Majlisunnoor Board!)
+      const boardPost = new THREE.Mesh(new THREE.BoxGeometry(2.1, 1.35, 0.16), rbEmeraldMat);
+      boardPost.position.set(-3.2, 1.65, 7.6);
+      g.add(boardPost);
+      const boardInner = new THREE.Mesh(new THREE.BoxGeometry(1.86, 1.08, 0.18), warmCreamMat);
+      boardInner.position.set(-3.2, 1.65, 7.64);
+      g.add(boardInner);
+    } else if (lm.id === 'skssf_office') {
+      // 7. SKSSF യൂണിറ്റ് ഓഫീസ് — Open Walkable Verandah + File Desk & Printer + Official Signboard!
+      const backBlock = new THREE.Mesh(new THREE.BoxGeometry(14.8, 5.6, 6.2), whiteStuccoMat);
+      backBlock.position.set(0, 2.95, -2.6);
+      g.add(backBlock);
+      const fasciaBand = new THREE.Mesh(new THREE.BoxGeometry(15.4, 1.25, 10.6), royalBlueMat);
+      fasciaBand.position.set(0, 5.7, -0.5);
+      g.add(fasciaBand);
+      const greenTrim = new THREE.Mesh(new THREE.BoxGeometry(15.5, 0.36, 10.7), rbEmeraldMat);
+      greenTrim.position.set(0, 4.95, -0.5);
+      g.add(greenTrim);
+      // Open Walkable Reception Hall (Front pillars + tiled floor + SKSSF Office Desk & File Folders!)
+      for (const px of [-6.8, 6.8]) {
+        const pil = new THREE.Mesh(new THREE.BoxGeometry(0.65, 5.0, 0.65), whiteStuccoMat);
+        pil.position.set(px, 2.65, 4.4);
+        g.add(pil);
+      }
+      const deskTop = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.95, 1.3), woodDeskMat);
+      deskTop.position.set(0, 0.78, 2.5);
+      g.add(deskTop);
+      // Stacked SKSSF green/blue registry files & notice printer on desk!
+      const file1 = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.16, 0.42), rbEmeraldMat);
+      file1.position.set(-0.85, 1.34, 2.45);
+      g.add(file1);
+      const file2 = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.14, 0.4), royalBlueMat);
+      file2.position.set(-0.8, 1.48, 2.48);
+      g.add(file2);
+      const printerBody = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.38, 0.55), whiteStuccoMat);
+      printerBody.position.set(0.85, 1.44, 2.45);
+      g.add(printerBody);
+      const skssfSignTex = createGreenHighwaySignTexture(
+        'SKSSF യൂണിറ്റ് ഓഫീസ്',
+        'വിജ്ഞാനം · വിനയം · സേവനം',
+        'conference',
+        maxAnisotropy
+      );
+      texturesToDispose.push(skssfSignTex);
+      const skssfSign = new THREE.Mesh(
+        new THREE.BoxGeometry(8.8, 1.65, 0.25),
+        new THREE.MeshStandardMaterial({ map: skssfSignTex, roughness: 0.32 })
+      );
+      skssfSign.position.set(0, 5.75, 4.88);
+      g.add(skssfSign);
+    } else if (lm.id === 'sahachari_center') {
+      // 8. സഹചാരി റിലീഫ് സെന്റർ — Open Humanitarian Aid Bay + Relief Kits & Collection Desk!
+      const mainHall = new THREE.Mesh(new THREE.BoxGeometry(14.6, 5.2, 6.0), warmCreamMat);
+      mainHall.position.set(0, 2.75, -2.6);
+      g.add(mainHall);
+      const canopy = new THREE.Mesh(new THREE.BoxGeometry(15.4, 1.1, 10.4), tealReliefMat);
+      canopy.position.set(0, 5.35, -0.5);
+      g.add(canopy);
+      for (const px of [-6.8, 6.8]) {
+        const pil = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 4.8, 10), whiteStuccoMat);
+        pil.position.set(px, 2.55, 4.3);
+        g.add(pil);
+      }
+      // Walkable Relief Counter & Stacked Sahachari Aid Boxes
+      const counter = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.95, 1.25), tealReliefMat);
+      counter.position.set(0, 0.78, 2.5);
+      g.add(counter);
+      for (let bi = 0; bi < 4; bi++) {
+        const box = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.65, 0.75), cardboardMat);
+        box.position.set(-4.0 + (bi % 2) * 0.95, 0.65 + Math.floor(bi / 2) * 0.68, 2.2);
+        g.add(box);
+      }
+      const sahSignTex = createGreenHighwaySignTexture(
+        'സഹചാരി റിലീഫ് സെന്റർ',
+        'കാരുണ്യ സേവന കേന്ദ്രം',
+        'hospital',
+        maxAnisotropy
+      );
+      texturesToDispose.push(sahSignTex);
+      const sahSign = new THREE.Mesh(
+        new THREE.BoxGeometry(8.6, 1.6, 0.25),
+        new THREE.MeshStandardMaterial({ map: sahSignTex, roughness: 0.32 })
+      );
+      sahSign.position.set(0, 5.35, 4.78);
+      g.add(sahSign);
+    } else if (lm.id === 'fire_station') {
+      // 9. ഫയർ സ്റ്റേഷൻ — Bold Kerala Fire & Rescue Bay with Red Flashing Beacons!
+      const stationBody = new THREE.Mesh(new THREE.BoxGeometry(15.2, 6.0, 9.6), whiteStuccoMat);
+      stationBody.position.set(0, 3.15, -1.2);
+      g.add(stationBody);
+      const redCrown = new THREE.Mesh(new THREE.BoxGeometry(15.8, 1.4, 10.2), fireRedMat);
+      redCrown.position.set(0, 6.2, -1.1);
+      g.add(redCrown);
+      // Wide Garage Bay Shutter Frame
+      const bayFrame = new THREE.Mesh(new THREE.BoxGeometry(7.8, 4.4, 0.35), fireRedMat);
+      bayFrame.position.set(0, 2.45, 3.65);
+      g.add(bayFrame);
+      const bayShutter = new THREE.Mesh(new THREE.BoxGeometry(6.8, 3.9, 0.4), glassBlueMat);
+      bayShutter.position.set(0, 2.3, 3.68);
+      g.add(bayShutter);
+      // Roof Emergency Beacon Domes
+      for (const bx of [-5.2, 5.2]) {
+        const bDom = new THREE.Mesh(
+          new THREE.SphereGeometry(0.45, 10, 8),
+          new THREE.MeshBasicMaterial({ color: 0xff2a2a })
+        );
+        bDom.position.set(bx, 7.1, 3.4);
+        g.add(bDom);
+      }
+      const fireSignTex = createGreenHighwaySignTexture(
+        'ഫയർ & റെസ്ക്യൂ സ്റ്റേഷൻ',
+        'അടിയന്തര സേവനം 101',
+        'hospital',
+        maxAnisotropy
+      );
+      texturesToDispose.push(fireSignTex);
+      const fireSign = new THREE.Mesh(
+        new THREE.BoxGeometry(8.6, 1.55, 0.25),
+        new THREE.MeshStandardMaterial({ map: fireSignTex, roughness: 0.32 })
+      );
+      fireSign.position.set(0, 6.2, 4.08);
+      g.add(fireSign);
+    } else if (lm.id === 'library') {
+      // 10. മഹല്ല് പൊതുവായനശാല — Warm Kerala Library with Open Walkable Bookshelves & Reading Table!
+      const libBack = new THREE.Mesh(new THREE.BoxGeometry(14.4, 5.2, 5.8), warmCreamMat);
+      libBack.position.set(0, 2.75, -2.5);
+      g.add(libBack);
+      const libRoof = new THREE.Mesh(new THREE.ConeGeometry(10.8, 2.6, 4), terracottaMat);
+      libRoof.position.set(0, 6.65, -0.8);
+      libRoof.rotation.y = Math.PI / 4;
+      g.add(libRoof);
+      const libFascia = new THREE.Mesh(new THREE.BoxGeometry(15.0, 0.75, 10.2), indigoLibMat);
+      libFascia.position.set(0, 5.15, -0.5);
+      g.add(libFascia);
+      for (const px of [-6.6, 6.6]) {
+        const pil = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.32, 4.7, 10), whiteStuccoMat);
+        pil.position.set(px, 2.5, 4.2);
+        g.add(pil);
+      }
+      // Walkable Wooden Bookshelves with Colorful Knowledge Books
+      for (const sx of [-3.6, 3.6]) {
+        const shelf = new THREE.Mesh(new THREE.BoxGeometry(2.6, 2.4, 0.6), woodDeskMat);
+        shelf.position.set(sx, 1.5, 1.2);
+        g.add(shelf);
+        for (let row = 0; row < 3; row++) {
+          const bookStrip = new THREE.Mesh(
+            new THREE.BoxGeometry(2.2, 0.32, 0.66),
+            row === 0 ? rbEmeraldMat : row === 1 ? indigoLibMat : rbGoldMat
+          );
+          bookStrip.position.set(sx, 0.88 + row * 0.62, 1.22);
+          g.add(bookStrip);
+        }
+      }
+      const readTable = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.85, 1.4), woodDeskMat);
+      readTable.position.set(0, 0.75, 2.7);
+      g.add(readTable);
+      const libSignTex = createGreenHighwaySignTexture(
+        'മഹല്ല് പൊതുവായനശാല',
+        'വായനയിലൂടെ അറിവിലേക്ക്',
+        'school',
+        maxAnisotropy
+      );
+      texturesToDispose.push(libSignTex);
+      const libSign = new THREE.Mesh(
+        new THREE.BoxGeometry(8.4, 1.5, 0.25),
+        new THREE.MeshStandardMaterial({ map: libSignTex, roughness: 0.34 })
+      );
+      libSign.position.set(0, 5.15, 4.68);
+      g.add(libSign);
+    } else if (lm.id === 'construction_site') {
+      // 11. നിർമ്മാണ സ്ഥലം — Active Mahallu Building Site with Tall Sculpted Yellow Tower Crane!
+      const slab = new THREE.Mesh(new THREE.BoxGeometry(13.5, 0.6, 9.5), rbCurbMat);
+      slab.position.set(-1.5, 0.6, -1.2);
+      g.add(slab);
+      // Half-built concrete columns
+      for (const cx of [-6.8, -1.5, 3.8]) {
+        for (const cz of [-4.5, 2.2]) {
+          const col = new THREE.Mesh(new THREE.BoxGeometry(0.65, 4.2, 0.65), rbCurbMat);
+          col.position.set(cx, 2.7, cz);
+          g.add(col);
+        }
+      }
+      // Tall Yellow Tower Crane Mast + Slewing Jib + Hook!
+      const mast = new THREE.Mesh(new THREE.BoxGeometry(1.4, 18.5, 1.4), craneYellowMat);
+      mast.position.set(5.4, 9.5, -2.0);
+      g.add(mast);
+      const craneCab = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.0, 2.2), craneYellowMat);
+      craneCab.position.set(5.4, 18.2, -2.0);
+      g.add(craneCab);
+      const jibPivot = new THREE.Group();
+      jibPivot.position.set(5.4, 19.4, -2.0);
+      const jibArm = new THREE.Mesh(new THREE.BoxGeometry(16.5, 0.85, 0.85), craneYellowMat);
+      jibArm.position.set(-4.5, 0, 0);
+      jibPivot.add(jibArm);
+      const counterWeight = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.5, 1.4), rbCurbMat);
+      counterWeight.position.set(4.2, 0, 0);
+      jibPivot.add(counterWeight);
+      const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 7.5, 6), rbCurbMat);
+      cable.position.set(-10.5, -3.9, 0);
+      jibPivot.add(cable);
+      const hookBlock = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.8, 0.9), fireRedMat);
+      hookBlock.position.set(-10.5, -7.8, 0);
+      jibPivot.add(hookBlock);
+      g.add(jibPivot);
+      constructionCraneJib = jibPivot;
     }
 
     scene.add(g);
+  }
+
+  // ---- 8a-2. PHASE 3: DEDICATED BUILDING-SPECIFIC PARKED VEHICLES & WALKABLE INTERIOR MARKERS ----
+  const parkedFleetMeshes: Array<{ id: string; group: THREE.Group }> = [];
+  for (const pv of MAHALLU_PARKED_VEHICLES) {
+    const bundle = buildSculptedCityVehicle(pv.vehicleKind);
+    bundle.root.position.set(pv.x, 0.02, pv.z);
+    bundle.root.rotation.y = pv.headingRad;
+    scene.add(bundle.root);
+    parkedFleetMeshes.push({ id: pv.id, group: bundle.root });
+  }
+
+  const interiorSpotVisuals: Array<{
+    id: string;
+    ring: THREE.Mesh;
+    diamond: THREE.Mesh;
+    ringMat: THREE.MeshBasicMaterial;
+    diamondMat: THREE.MeshBasicMaterial;
+  }> = [];
+  for (const spot of MAHALLU_INTERIOR_SPOTS) {
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.78,
+      side: THREE.DoubleSide,
+    });
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.35, 24), ringMat);
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(spot.x, 0.38, spot.z);
+    scene.add(ring);
+
+    const diamondMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
+    const diamond = new THREE.Mesh(new THREE.OctahedronGeometry(0.36, 0), diamondMat);
+    diamond.position.set(spot.x, 2.05, spot.z);
+    scene.add(diamond);
+
+    interiorSpotVisuals.push({ id: spot.id, ring, diamond, ringMat, diamondMat });
   }
 
   // ---- 8b. SPACIOUS ENCLOSED MADRASA COMPOUND: GRAND ARCHWAY (കമാനം), TWIN GATE, PERIMETER WALLS,
@@ -5725,6 +6004,27 @@ function buildVennCircleMahalluWorld(
   boatCabin.position.set(0, 1.35, -0.4);
   mooredBoat.add(boatCabin);
   jettyGroup.add(mooredBoat);
+  // Larger Coastal Relief Ship moored further along the South Sea Jetty!
+  const mooredShip = new THREE.Group();
+  mooredShip.position.set(-18.5, 1.2, 42);
+  const shipHull = new THREE.Mesh(
+    new THREE.BoxGeometry(5.6, 2.8, 22.0),
+    new THREE.MeshStandardMaterial({ color: 0x1e3a8a, roughness: 0.38, metalness: 0.25 })
+  );
+  mooredShip.add(shipHull);
+  const shipDeck = new THREE.Mesh(
+    new THREE.BoxGeometry(5.2, 1.8, 11.0),
+    new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35 })
+  );
+  shipDeck.position.set(0, 2.2, -2.5);
+  mooredShip.add(shipDeck);
+  const shipBridge = new THREE.Mesh(
+    new THREE.BoxGeometry(4.2, 2.2, 4.4),
+    new THREE.MeshStandardMaterial({ color: 0x059669, roughness: 0.35 })
+  );
+  shipBridge.position.set(0, 4.0, -4.5);
+  mooredShip.add(shipBridge);
+  jettyGroup.add(mooredShip);
   // Closed Locked Gate + Highway Signboard facing North toward Mahallu roads
   for (const gx of [-6.0, 6.0]) {
     const pil = new THREE.Mesh(new THREE.BoxGeometry(1.1, 4.4, 1.1), lockPillarMat);
@@ -5788,6 +6088,34 @@ function buildVennCircleMahalluWorld(
   airportHangar.rotation.z = Math.PI / 2;
   airportHangar.position.set(-38, 0.2, -55);
   airportGroup.add(airportHangar);
+  // Sculpted Helicopter & Twin-Engine Airplane stationed visibly on the North Airport Apron & Runway!
+  const apronHeli = buildSculptedCityVehicle('helicopter');
+  apronHeli.root.position.set(-16, 0.16, -52);
+  apronHeli.root.rotation.y = Math.PI * 0.25;
+  airportGroup.add(apronHeli.root);
+
+  const parkedAirplane = new THREE.Group();
+  parkedAirplane.position.set(16, 1.65, -32);
+  parkedAirplane.rotation.y = Math.PI * 0.5;
+  const planeBody = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.45, 1.15, 19.0, 14),
+    new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.25, metalness: 0.35 })
+  );
+  planeBody.rotation.x = Math.PI / 2;
+  parkedAirplane.add(planeBody);
+  const planeWings = new THREE.Mesh(
+    new THREE.BoxGeometry(20.5, 0.32, 3.2),
+    new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.3, metalness: 0.35 })
+  );
+  planeWings.position.set(0, -0.1, 0.5);
+  parkedAirplane.add(planeWings);
+  const planeTail = new THREE.Mesh(
+    new THREE.BoxGeometry(0.32, 4.4, 2.8),
+    new THREE.MeshStandardMaterial({ color: 0x059669, roughness: 0.32 })
+  );
+  planeTail.position.set(0, 2.2, 8.2);
+  parkedAirplane.add(planeTail);
+  airportGroup.add(parkedAirplane);
   // Closed Locked Gate + Highway Signboard facing South toward Mahallu roads
   for (const gx of [-6.0, 6.0]) {
     const pil = new THREE.Mesh(new THREE.BoxGeometry(1.1, 4.4, 1.1), lockPillarMat);
@@ -5845,6 +6173,10 @@ function buildVennCircleMahalluWorld(
     madrasaTapBeacon,
     madrasaTapWaterStream,
     mooredBoat,
+    mooredShip,
+    constructionCraneJib,
+    parkedFleetMeshes,
+    interiorSpotVisuals,
     masjidGateLeft,
     masjidGateRight,
     masjidParkBeacon,
@@ -5885,6 +6217,10 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
   azanIntroCamRef,
   activeVehicleKind = 'car',
   gardenModeActive = false,
+  onFootMode = false,
+  parkedPlayerVehicleRef,
+  hiddenParkedVehicleId = null,
+  completedInteriorIds = [],
   wateredGardenIds = [],
   gardenWaterLevel = 0,
   gardenActionState = 'idle',
@@ -5930,6 +6266,9 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     hideBayBeacons,
     activeVehicleKind,
     gardenModeActive,
+    onFootMode,
+    hiddenParkedVehicleId,
+    completedInteriorIds,
     wateredGardenIds,
     gardenWaterLevel,
     gardenActionState,
@@ -5960,6 +6299,9 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     hideBayBeacons,
     activeVehicleKind,
     gardenModeActive,
+    onFootMode,
+    hiddenParkedVehicleId,
+    completedInteriorIds,
     wateredGardenIds,
     gardenWaterLevel,
     gardenActionState,
@@ -6256,6 +6598,9 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         hideBayBeacons: curHideBayBeacons = false,
         activeVehicleKind: curVehicleKind = 'car',
         gardenModeActive: curGardenMode = false,
+        onFootMode: curOnFootMode = false,
+        hiddenParkedVehicleId: curHiddenParkedId = null,
+        completedInteriorIds: curCompletedInteriors = [],
         wateredGardenIds: curWateredGardenIds = [],
         gardenWaterLevel: curGardenWaterLevel = 0,
         gardenActionState: curGardenAction = 'idle',
@@ -6263,19 +6608,24 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         failed: curFailed,
       } = propsRef.current;
 
+      const parkedPlayerVeh = parkedPlayerVehicleRef?.current ?? null;
+      const effectiveVehicleKind: KeralaCityVehicleId =
+        curOnFootMode && parkedPlayerVeh ? parkedPlayerVeh.vehicleKind : curVehicleKind;
+
       // Seamlessly swap between rigged SKSSF Jeep ('car') and sculpted fleet vehicles inside THIS same Mahallu world!
-      if (curVehicleKind !== mountedCustomKind) {
-        mountedCustomKind = curVehicleKind;
+      if (effectiveVehicleKind !== mountedCustomKind) {
+        mountedCustomKind = effectiveVehicleKind;
         while (customVehicleHolder.children.length > 0) {
           customVehicleHolder.remove(customVehicleHolder.children[0]);
         }
         customVehicleBundle = null;
-        if (curVehicleKind !== 'car') {
-          customVehicleBundle = buildSculptedCityVehicle(curVehicleKind);
+        if (effectiveVehicleKind !== 'car') {
+          customVehicleBundle = buildSculptedCityVehicle(effectiveVehicleKind);
           customVehicleHolder.add(customVehicleBundle.root);
         }
       }
       // In Al-Birr Garden First-Person POV mode: HIDE ALL VEHICLES (ZERO cycle or jeep visible!)
+      // In On-Foot Mahallu Exploration: KEEP YOUR PARKED VEHICLE VISIBLY PARKED WHERE YOU LEFT IT!
       if (curGardenMode) {
         jeep.root.visible = false;
         customVehicleHolder.visible = false;
@@ -6318,12 +6668,15 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
       jeep.steerCol.position.x = seatX;
       jeep.dashScreen.position.x = curDriverSide === 'left' ? -0.32 : 0.32;
 
-      // ---- A. TRUE FREE-2D + MULTI-LEVEL ELEVATION JEEP POSE (OVERPASS & UNDERPASS READY!) ----
+      // ---- A. TRUE FREE-2D + MULTI-LEVEL ELEVATION JEEP POSE (OR PARKED POSE WHEN ON FOOT!) ----
       const pose = jeepPoseRef.current;
       const jeepX = pose.x;
       const jeepY = pose.y ?? 0;
       const jeepZ = pose.z;
-      jeep.root.position.set(jeepX, jeepY, jeepZ);
+      const vehPosX = curOnFootMode && parkedPlayerVeh ? parkedPlayerVeh.x : jeepX;
+      const vehPosY = curOnFootMode && parkedPlayerVeh ? parkedPlayerVeh.y : jeepY;
+      const vehPosZ = curOnFootMode && parkedPlayerVeh ? parkedPlayerVeh.z : jeepZ;
+      jeep.root.position.set(vehPosX, vehPosY, vehPosZ);
 
       const moveSign = signedSpeed >= 0 ? 1 : -1;
       smoothHeading = firstFrame
@@ -6332,8 +6685,9 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
       smoothRoadPitch = firstFrame
         ? (pose.pitchRad ?? 0)
         : THREE.MathUtils.damp(smoothRoadPitch, pose.pitchRad ?? 0, 12, rawDt);
-      jeep.root.rotation.y = smoothHeading;
-      jeep.root.rotation.x = smoothRoadPitch;
+      jeep.root.rotation.y =
+        curOnFootMode && parkedPlayerVeh ? parkedPlayerVeh.headingRad : smoothHeading;
+      jeep.root.rotation.x = curOnFootMode ? 0 : smoothRoadPitch;
 
       const idleVib = curEngineOn ? Math.sin(elapsed * 22) * (gassing ? 0.006 : 0.0025) : 0;
       const roadBounce =
@@ -6370,11 +6724,18 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
       // Sync Sculpted Quick-Game Vehicle (Cycle, Scooter, Bike, Ambulance, Fire Force, JCB, Helicopter)
       if (customVehicleBundle && customVehicleHolder.visible) {
         const isHeli = mountedCustomKind === 'helicopter';
-        const customHoverY = isHeli ? 6.2 + Math.sin(visualElapsed * 3.4) * 0.24 : 0;
-        customVehicleHolder.position.set(jeepX, jeepY + customHoverY, jeepZ);
+        const customHoverY =
+          isHeli && !curOnFootMode ? 6.2 + Math.sin(visualElapsed * 3.4) * 0.24 : 0;
+        customVehicleHolder.position.set(vehPosX, vehPosY + customHoverY, vehPosZ);
         // Sculpted models face +Z locally while jeepPose faces -Z locally
-        customVehicleHolder.rotation.y = smoothHeading + Math.PI;
-        customVehicleHolder.rotation.x = isHeli ? -Math.min(0.18, absSpeed * 0.004) : -smoothRoadPitch;
+        const customHeading =
+          curOnFootMode && parkedPlayerVeh ? parkedPlayerVeh.headingRad : smoothHeading;
+        customVehicleHolder.rotation.y = customHeading + Math.PI;
+        customVehicleHolder.rotation.x = curOnFootMode
+          ? 0
+          : isHeli
+          ? -Math.min(0.18, absSpeed * 0.004)
+          : -smoothRoadPitch;
         const leanFactor =
           mountedCustomKind === 'bike' || mountedCustomKind === 'scooter' || mountedCustomKind === 'cycle'
             ? 0.22
@@ -6638,9 +6999,34 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         }
       }
 
-      // Gentle backwater bobbing on the moored boat at the locked South Boat Jetty
+      // Gentle backwater bobbing on the moored boat & coastal ship at the locked South Boat Jetty
       world.mooredBoat.position.y = 0.7 + Math.sin(visualElapsed * 2.0) * 0.15;
       world.mooredBoat.rotation.z = Math.sin(visualElapsed * 1.5) * 0.05;
+      world.mooredShip.position.y = 1.2 + Math.sin(visualElapsed * 1.4 + 1.0) * 0.14;
+      if (world.constructionCraneJib) {
+        world.constructionCraneJib.rotation.y = Math.sin(visualElapsed * 0.28) * 0.65;
+      }
+
+      // Phase 3: Hide any building-specific parked vehicle currently driven by the player!
+      for (const pv of world.parkedFleetMeshes) {
+        pv.group.visible = pv.id !== curHiddenParkedId;
+      }
+
+      // Phase 3: Animate Walkable Building Interior Interactive Markers (Emerald once done!)
+      for (const iv of world.interiorSpotVisuals) {
+        const done = curCompletedInteriors.includes(iv.id);
+        iv.ring.visible = curOnFootMode || !done;
+        iv.diamond.visible = !done;
+        if (done) {
+          iv.ringMat.color.setHex(0x10b981);
+          iv.ring.scale.setScalar(0.95);
+        } else {
+          iv.ringMat.color.setHex(0x38bdf8);
+          iv.ring.scale.setScalar(1.0 + Math.sin(visualElapsed * 4.2) * 0.09);
+          iv.diamond.position.y = 2.05 + Math.sin(visualElapsed * 3.8) * 0.25;
+          iv.diamond.rotation.y = visualElapsed * 2.1;
+        }
+      }
 
       const targetMasjidGateRad = curMasjidGateOpen ? Math.PI * 0.56 : 0;
       smoothMasjidGateRad = THREE.MathUtils.damp(smoothMasjidGateRad, targetMasjidGateRad, 4.2, rawDt);
@@ -7000,11 +7386,11 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         _camGoalLook.set(jeepX, jeepY + 1.45, jeepZ);
         targetFov = 50;
         dampLambda = 4.2;
-      } else if (curGardenMode) {
-        // Pure First-Person POV Walking Camera in Al-Birr Madrasa Garden (eye height 1.62m, subtle footstep bob)
+      } else if (curGardenMode || curOnFootMode) {
+        // Pure First-Person POV Walking Camera (Al-Birr Garden OR Mahallu On-Foot Exploration!)
         const walkBobY = absSpeed > 0.4 ? Math.sin(visualElapsed * 9.5) * 0.038 : 0;
         _camGoalPos.set(jeepX, jeepY + 1.62 + walkBobY, jeepZ);
-        _camGoalLook.set(jeepX + fwdX * 10.0, jeepY + 1.15, jeepZ + fwdZ * 10.0);
+        _camGoalLook.set(jeepX + fwdX * 10.0, jeepY + 1.24, jeepZ + fwdZ * 10.0);
         targetFov = 62;
         dampLambda = 14.5;
       } else if (curCamMode === 'chase') {
