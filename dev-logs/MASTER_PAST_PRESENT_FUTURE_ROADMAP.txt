@@ -2,7 +2,7 @@
 SKSSF MALAYALAM KNOWLEDGE QUEST — MASTER PAST, PRESENT & FUTURE ROADMAP
 ================================================================================
 Canonical Git-Tracked Developer Reference (.txt extension to stay git-tracked)
-Last Updated: Unified "ഗ്രാമം & സിറ്റി" Open-World — Phase 1 Refinement Complete
+Last Updated: Phase 2 Complete — Vehicle Audio, Dedicated Controls, Map/Zebra/HUD Polish & 2P/4P Race
 
 --------------------------------------------------------------------------------
 1. PAST (COMPLETED FOUNDATION & HARDENED CORE SYSTEMS)
@@ -20,7 +20,7 @@ Last Updated: Unified "ഗ്രാമം & സിറ്റി" Open-World — P
   Badge Studio.
 
 --------------------------------------------------------------------------------
-2. PRESENT — PHASE 1 COMPLETE (UNIFIED "ഗ്രാമം & സിറ്റി" 3D WORLD + POV GARDEN)
+2. PRESENT — PHASE 1 & PHASE 2 COMPLETE (UNIFIED "ഗ്രാമം & സിറ്റി" 3D WORLD)
 --------------------------------------------------------------------------------
 A. Three Ultra-Clear Top-Level Game Tabs (`App.tsx`, `InstantPlayHub.tsx`, `ArenaHubView.tsx`)
    1. 📖 സ്റ്റോറി മോഡ് — 62 sequential Malayalam lessons + Story Jeep Mission.
@@ -38,80 +38,58 @@ B. ONE Single Unified Realistic Mahallu 3D World (`AnnouncementJeep3DScene.tsx` 
      North Airport Runway (`എയർപോർട്ട് 🔒`) remain clearly visible behind closed
      gates until unlocked in later phases.
 
-C. Pure First-Person POV Walking in Al-Birr Madrasa Garden (Phase 1 Upgrade)
-   - ZERO vehicle visible in Garden Mode (no cycle/jeep; strictly aniconic POV!).
-   - Pure First-Person POV Camera (`eye height 1.62m`, no camera-angle switcher) with
-     an animated sculpted 3D Watering Can (`വെള്ളപ്പാത്രം`) in foreground showing
-     live water level, pouring tilt + droplets, and refill under the tap.
-   - Water Tap / Pipe Stand (`പൈപ്പ്`) replaces the stone well: animated water stream
-     on refill (fills to 100% = waters 2 flower pots).
-   - 4 Sculpted Terracotta Flower Pots (`ചെടിച്ചട്ടികൾ`) that bloom when watered +
-     2 dry-leaf (`കരിയില`) clearing spots.
-   - Dedicated Walking Controls: Bottom-left Walk Pad (`▲ ▼ ◀ ▶` + WASD/Arrows) &
-     Bottom-right Dynamic Context-Sensitive Action Button (`പൈപ്പിൽ നിന്ന് നിറയ്ക്കൂ`
-     / `ചെടിച്ചട്ടിയിൽ ഒഴിക്കൂ` / `കരിയില മാറ്റൂ`).
-   - Pedestrian-only rules inside Madrasa courtyard & footpaths (gentle warning if
-     stepping onto the main vehicle road; ZERO vehicle red-light/speed rules).
+C. Pure First-Person POV Walking in Al-Birr Madrasa Garden (Phase 1)
+   - ZERO vehicle visible in Garden Mode (strictly aniconic POV!).
+   - Pure First-Person POV Camera (`eye height 1.62m`) with animated sculpted 3D
+     Watering Can (`വെള്ളപ്പാത്രം`), Water Tap/Pipe Stand (`പൈപ്പ്`), 4 Terracotta
+     Flower Pots (`ചെടിച്ചട്ടികൾ`), and 2 dry-leaf (`കരിയില`) clearing spots.
+   - Dedicated Walking Pad (`▲ ▼ ◀ ▶` + WASD/Arrows) & Dynamic Context-Sensitive
+     Action Button (`പൈപ്പിൽ നിന്ന് നിറയ്ക്കൂ` / `ചെടിച്ചട്ടിയിൽ ഒഴിക്കൂ` / `കരിയില മാറ്റൂ`).
 
-D. Realistic Traffic Signals, Stop-Lines, Full Map & Clean HUD (Phase 1 Upgrade)
-   - Every Traffic Signal now paints a crisp white Stop Line strictly BEFORE the
-     signal and a painted white Zebra Crossing strictly AFTER the signal.
-   - Removed all phantom zebra crossings (only the 2 real mid-block School & Hospital
-     crossings remain alongside signal-junction zebras).
-   - Red-Light Stop-Line Alert triggers ONLY within 12m on RED, and Red-Light penalty
-     fires ONLY if the vehicle crosses PAST the Stop Line onto the Zebra Crossing.
-   - Mid-Game Vehicle/Mission Switcher removed from Driving HUD (vehicles & missions
-     are chosen ONLY in Quick Game / Hub; `← ഹബ്ബ്` returns cleanly).
-   - Upgraded Full Main Map Modal: `+` / `-` / `1×` Zoom buttons, Two-Finger
-     Pinch-to-Zoom, Touch/Mouse Pan-Drag, Scroll Wheel Zoom, and distinct custom
-     SVG icons for every landmark (Masjid, Madrasa, School, Hospital, Auditorium,
-     Supermarket) plus locked Boat Jetty & Airport markers.
-   - Unlocked Web Audio Masjid Azan (`jeepAudioEngine.ts`), instant auto-stop +
-     instant pink marking vanish on entering parking/Masjid markings, and automatic
-     ~3s High-Arch ("റാ ഷേപ്പ്") drone route preview right after Masjid prayer.
+D. Realistic Traffic Signals, High-Visibility Zebra Crossings & Clean HUD (Phase 1 & 2)
+   - Every Traffic Signal paints a crisp white Stop Line strictly BEFORE the signal
+     and a bold high-contrast white Zebra Crossing strictly AFTER the signal (upgraded
+     in Phase 2 with unlit polygon-offset material for 120m+ far-distance clarity).
+   - Auto-Dismissing HUD Alerts (max ~3.6–4.2s) with explicit clickable `✕` close
+     buttons on every floating banner, toast, and warning chip.
+   - Old cyan/green 3D bay rings & cones removed: ONLY sculpted hot-pink beacons appear
+     on the active next target and vanish immediately upon arrival.
+
+E. [PHASE 2 COMPLETE] Vehicle-Specific Audio, Dedicated Controls, Maps & 2P/4P Race
+   1. Distinct Realistic Vehicle Audio Engine (`jeepAudioEngine.ts`):
+      - Cycle: ZERO engine sound — gentle mechanical pedal/chain tick + metallic
+        bicycle bell (`ട്രിംഗ്-ട്രിംഗ്`).
+      - Scooter / Bike: electric self-start, CVT hum / sporty motorbike exhaust rev &
+        distinct two-wheeler horns.
+      - Jeep / Car: deep diesel crank, rumble, PA announcement mic with adjustable echo,
+        & dual-tone horn.
+      - Ambulance & Fire Force: heavy diesel + live two-tone Emergency Siren toggle.
+      - JCB: deep hydraulic rumble + automatic reverse safety beep + heavy air horn.
+      - Helicopter: turbine spool-up + rhythmic rotor blade chop + cabin chime.
+   2. Dedicated Vehicle Controls & Dynamic Context-Sensitive Action Button:
+      - Cycle hides car gearbox & lights; shows `പെഡൽ`, `🔔 ബെൽ`, and `📰 നോട്ടീസ്`.
+      - Scooter & Bike hide car gearbox; show `ത്രോട്ടിൽ`, `ഹോൺ`, and `📦 വിതരണം`.
+      - Ambulance shows `🚨 സൈറൺ` toggle + `🚑 സഹായം`.
+      - Fire Force shows `🚒 വാട്ടർ ജെറ്റ്` + `🚨 സൈറൺ`.
+      - JCB shows `🚜 ബക്കറ്റ്` hydraulic action; Helicopter shows `📦 സഹായം`.
+      - Story Mode SKSSF Jeep preserves full PA Mic + Echo + Preset + Gearbox + Horn + Light.
+   3. Upgraded Minimap & Full Main Map (`mahalluLoopRoute.ts` + `AnnouncementVehicleGame.tsx`):
+      - Clean blue `P` badge with side number (`1..4`) & emerald `✓` on completion.
+      - Continuous Dijkstra blue navigation path all the way to the next active bay,
+        marked with Google-Maps-style white turn & roundabout U-turn arrows.
+      - GTA-style small hot-pink target square (`#FF2E97`) pinning the exact next target.
+      - Road coverage painting shown strictly during 2P / 4P Coverage Race Mode (never
+        cluttering 1P/Story map visuals).
+   4. Live 2P & 4P Full-Map Road Coverage Race:
+      - Player spawns at Parking 1; AI Rivals spawn at Parking 2 (2P) or Parking 2, 3, 4
+        (4P) with distinct 3D vehicles, colored halos, map dots, and real-time road
+        claiming + live HUD percentage standings.
 
 --------------------------------------------------------------------------------
 3. FUTURE ROADMAP — UPDATED MASTER PHASES (TO BE PICKED & EXECUTED STEP BY STEP)
 --------------------------------------------------------------------------------
 All future expansions live INSIDE the exact same unified "ഗ്രാമം & സിറ്റി" 3D map
 (strictly aniconic visuals — zero human/animal meshes — + Hybrid 3D & 2D parity).
-
-[PHASE 2] Vehicle-Specific Controls, Context-Sensitive Action Button & Realistic Engine Audio
-1. Dynamic Context-Sensitive Action Button Everywhere (Foot + Every Vehicle + Building):
-   - Action button dynamically transforms based on BOTH mode (walking vs vehicle) AND
-     exact location/mission spot!
-   - Walking examples:
-     * Al-Birr Madrasa Tap -> `💧 പൈപ്പിൽ നിന്ന് നിറയ്ക്കൂ`
-     * Al-Birr Flower Pot -> `💧 ചെടിച്ചട്ടിയിൽ ഒഴിക്കൂ`
-     * SKSSF Office Desk -> `📁 ഫയലുകൾ ക്രമീകരിക്കൂ` / `🖨️ നോട്ടീസ് പ്രിന്റ് ചെയ്യൂ`
-     * Mahallu Library Shelf -> `📚 പുസ്തകങ്ങൾ അടുക്കൂ`
-     * Masjid Notice Board -> `📢 ജുമുഅ അറിയിപ്പ് നൽകൂ`
-   - Vehicle examples:
-     * SKSSF Announcement Jeep -> `🎙️ മൈക്ക് അനൗൺസ്‌മെന്റ്`
-     * Cycle -> `📰 പത്രം / നോട്ടീസ് വിതരണം` + Bicycle Bell (`🔔 ബെൽ`)
-     * Scooter / Bike -> Delivery / Notice Drop action + crisp Two-Wheeler controls
-     * Ambulance -> `🚨 സൈറൺ` + Patient/Relief pickup action
-     * Fire Force -> `🚒 വാട്ടർ ജെറ്റ്` (extinguish blaze at target)
-     * JCB -> `🚜 ബക്കറ്റ് / മണ്ണ് നീക്കൂ` (clear road/stage site)
-     * Crane -> `🏗️ ഭാരം ഉയർത്തൂ` (construction lift)
-     * Helicopter / Airplane -> Altitude/Takeoff/Drop controls
-     * Boat / Ship -> Rescue Lifebuoy / Relief Supply drop action
-2. Distinct Realistic Vehicle Audio Engine (`jeepAudioEngine.ts` expansion):
-   - Every vehicle gets its own authentic Startup, Idle, Acceleration, Braking & Horn sound!
-   - Jeep -> Deep diesel/4x4 engine crank, rugged rumble & dual-tone Jeep horn.
-   - Car -> Smooth quiet petrol ignition, soft purr & clean car horn.
-   - Bike -> Distinct kick/self-start, crisp motorbike exhaust rev & bike horn.
-   - Scooter -> Light CVT scooter hum & sharp beep horn.
-   - Cycle -> ZERO engine sound! Quiet chain/pedal click + metallic bicycle bell (`ട്രിംഗ്-ട്രിംഗ്`).
-   - Ambulance / Fire Force -> Heavy diesel + authentic emergency siren toggle.
-   - JCB / Crane -> Heavy hydraulic machinery hum + reverse beep.
-   - Helicopter / Airplane -> Realistic rotor/turbine spool-up.
-   - Boat / Ship -> Water-wave splash + outboard motor / ship horn.
-3. Dedicated Vehicle HUDs & Controls (NO Jeep controls on Bike/Cycle/Boat/Heli):
-   - Cycle: Pedal + Handlebar steering + Bell + Context Action (NO ignition/gearbox/PA mic!).
-   - Bike / Scooter: Throttle + Handlebar + Horn + Context Action.
-   - Jeep / Car: Steering + Gas/Brake/Gear + Vehicle-specific Action.
-   - Heavy / Emergency / Air / Water vehicles: tailored controls per vehicle type.
 
 [PHASE 3] New Mahallu Buildings, Walkable Interiors & Dedicated Parked Vehicles by Building
 1. Realistic Building-Specific Vehicle Parking Across the Unified Mahallu Map:

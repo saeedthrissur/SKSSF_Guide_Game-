@@ -1,4 +1,5 @@
 import { sound } from './sound';
+import type { KeralaCityVehicleId } from './featureUnlockStore';
 
 export type JeepAnnouncementStatus = 'idle' | 'loading' | 'playing' | 'error';
 
@@ -68,8 +69,18 @@ class JeepAudioEngine {
   private prevSpeedAbs = 0;
   private prevBrakePressed = false;
   private lastBumpAt = 0;
+  private vehicleKind: KeralaCityVehicleId = 'car';
+  private lastCycleClickAt = 0;
+  private lastReverseBeepAt = 0;
 
-  // --- Dual-Tone Jeep Horn Nodes ---
+  // --- Emergency Siren Nodes (Ambulance & Fire Force) ---
+  private sirenActive = false;
+  private sirenOsc: OscillatorNode | null = null;
+  private sirenLfo: OscillatorNode | null = null;
+  private sirenLfoGain: GainNode | null = null;
+  private sirenGain: GainNode | null = null;
+
+  // --- Dual-Tone Horn / Bicycle Bell Nodes ---
   private hornActive = false;
   private hornGain: GainNode | null = null;
   private hornOscA: OscillatorNode | null = null;
@@ -226,8 +237,192 @@ class JeepAudioEngine {
     this.listeners.forEach((fn) => fn(snap));
   }
 
+  public setVehicleKind(kind: KeralaCityVehicleId): void {
+    if (this.vehicleKind === kind) return;
+    this.vehicleKind = kind;
+    this.stopHorn();
+    if (kind !== 'ambulance' && kind !== 'fireforce') {
+      this.setEmergencySiren(false);
+    }
+    if (kind === 'cycle') {
+      this.teardownEngineGraph();
+    }
+  }
+
+  public getVehicleKind(): KeralaCityVehicleId {
+    return this.vehicleKind;
+  }
+
+  /** Crisp mechanical bicycle chain/freewheel click while pedaling */
+  private playCyclePedalTick(speedKmh: number): void {
+    const ctx = this.ensureContext();
+    const scale = this.getSfxScale();
+    if (!ctx || scale <= 0) return;
+    const now = ctx.currentTime;
+    try {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(1450 + Math.min(400, speedKmh * 18), now);
+      osc.frequency.exponentialRampToValueAtTime(520, now + 0.022);
+      gain.gain.setValueAtTime(0.028 * scale, now);
+      gain.gain.exponentialRampToValueAtTime(0.0005, now + 0.026);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.03);
+    } catch {
+      // Ignore
+    }
+  }
+
+  /** Authentic metallic Indian bicycle bell ("Tring-Tring!") */
+  public playBicycleBell(): void {
+    const ctx = this.ensureContext();
+    const scale = this.getSfxScale();
+    if (!ctx || scale <= 0) return;
+    const now = ctx.currentTime;
+    try {
+      const rings = [0, 0.145];
+      for (const offset of rings) {
+        const t0 = now + offset;
+        const freqs = [2180, 2890, 4360];
+        freqs.forEach((f, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(f, t0);
+          const peak = (idx === 0 ? 0.16 : idx === 1 ? 0.11 : 0.045) * scale;
+          gain.gain.setValueAtTime(0.0001, t0);
+          gain.gain.linearRampToValueAtTime(peak, t0 + 0.008);
+          gain.gain.exponentialRampToValueAtTime(0.0004, t0 + 0.34);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(t0);
+          osc.stop(t0 + 0.36);
+        });
+      }
+    } catch {
+      // Ignore
+    }
+  }
+
+  /** Heavy equipment reverse safety beep (JCB / Fire Force) */
+  private playReverseWarningBeep(): void {
+    const ctx = this.ensureContext();
+    const scale = this.getSfxScale();
+    if (!ctx || scale <= 0) return;
+    const now = ctx.currentTime;
+    try {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(1180, now);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(0.065 * scale, now + 0.015);
+      gain.gain.setValueAtTime(0.06 * scale, now + 0.14);
+      gain.gain.exponentialRampToValueAtTime(0.0004, now + 0.18);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.19);
+    } catch {
+      // Ignore
+    }
+  }
+
+  /** Toggle realistic Emergency Siren for Ambulance & Fire Force */
+  public setEmergencySiren(active: boolean): void {
+    if (active === this.sirenActive) return;
+    if (!active) {
+      this.sirenActive = false;
+      const ctx = this.ctx;
+      const now = ctx ? ctx.currentTime : 0;
+      const osc = this.sirenOsc;
+      const lfo = this.sirenLfo;
+      const lfoGain = this.sirenLfoGain;
+      const gain = this.sirenGain;
+      this.sirenOsc = null;
+      this.sirenLfo = null;
+      this.sirenLfoGain = null;
+      this.sirenGain = null;
+      try {
+        if (gain && ctx) {
+          gain.gain.cancelScheduledValues(now);
+          gain.gain.setValueAtTime(Math.max(0.0001, gain.gain.value), now);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.08);
+        }
+        osc?.stop(now + 0.1);
+        lfo?.stop(now + 0.1);
+        window.setTimeout(() => {
+          try {
+            osc?.disconnect();
+            lfo?.disconnect();
+            lfoGain?.disconnect();
+            gain?.disconnect();
+          } catch {
+            // Ignore
+          }
+        }, 140);
+      } catch {
+        // Ignore
+      }
+      return;
+    }
+
+    const ctx = this.ensureContext();
+    const scale = this.getSfxScale();
+    if (!ctx || scale <= 0) return;
+
+    try {
+      const now = ctx.currentTime;
+      const isFire = this.vehicleKind === 'fireforce';
+      const osc = ctx.createOscillator();
+      const lfo = ctx.createOscillator();
+      const lfoGain = ctx.createGain();
+      const filter = ctx.createBiquadFilter();
+      const gain = ctx.createGain();
+
+      osc.type = isFire ? 'sawtooth' : 'triangle';
+      osc.frequency.setValueAtTime(isFire ? 610 : 860, now);
+
+      lfo.type = isFire ? 'square' : 'sine';
+      lfo.frequency.setValueAtTime(isFire ? 1.35 : 0.72, now);
+      lfoGain.gain.setValueAtTime(isFire ? 150 : 250, now);
+
+      lfo.connect(lfoGain);
+      lfoGain.connect(osc.frequency);
+
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(isFire ? 920 : 1180, now);
+      filter.Q.setValueAtTime(1.4, now);
+
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(0.11 * scale, now + 0.06);
+
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+
+      osc.start(now);
+      lfo.start(now);
+
+      this.sirenOsc = osc;
+      this.sirenLfo = lfo;
+      this.sirenLfoGain = lfoGain;
+      this.sirenGain = gain;
+      this.sirenActive = true;
+    } catch {
+      // Ignore
+    }
+  }
+
+  public isEmergencySirenActive(): boolean {
+    return this.sirenActive;
+  }
+
   /* ==========================================================================
-   * 1. REALISTIC DIESEL JEEP ENGINE (START / IDLE / ACCEL / BRAKE / STOP)
+   * 1. REALISTIC MULTI-VEHICLE ENGINE (JEEP / CYCLE / SCOOTER / BIKE / HELI / JCB)
    * ======================================================================== */
 
   private buildEngineGraph(ctx: AudioContext): void {
@@ -373,8 +568,13 @@ class JeepAudioEngine {
     this.engineRunning = false;
   }
 
-  /** Realistic diesel ignition crank + exhaust catch ("chug-chug-VROOM -> idle") */
+  /** Vehicle-aware realistic ignition / spool-up sound (silent for bicycle!) */
   public playEngineStart(): void {
+    // Bicycle has ZERO engine! Give a light metallic pedal/bell click instead
+    if (this.vehicleKind === 'cycle') {
+      this.playCyclePedalTick(12);
+      return;
+    }
     const ctx = this.ensureContext();
     const scale = this.getSfxScale();
     if (!ctx || scale <= 0) return;
@@ -382,7 +582,66 @@ class JeepAudioEngine {
     this.buildEngineGraph(ctx);
     const now = ctx.currentTime;
 
-    // 1. Starter motor solenoid + 3 compression cranks (0.00s -> 0.56s)
+    // Helicopter turbine spool-up
+    if (this.vehicleKind === 'helicopter') {
+      try {
+        const turb = ctx.createOscillator();
+        const tGain = ctx.createGain();
+        turb.type = 'sine';
+        turb.frequency.setValueAtTime(140, now);
+        turb.frequency.exponentialRampToValueAtTime(420, now + 0.95);
+        tGain.gain.setValueAtTime(0.0001, now);
+        tGain.gain.linearRampToValueAtTime(0.09 * scale, now + 0.3);
+        tGain.gain.exponentialRampToValueAtTime(0.0005, now + 1.0);
+        turb.connect(tGain);
+        tGain.connect(ctx.destination);
+        turb.start(now);
+        turb.stop(now + 1.05);
+      } catch {
+        // Ignore
+      }
+      return;
+    }
+
+    // Scooter / Bike crisp quick electric self-start
+    if (this.vehicleKind === 'scooter' || this.vehicleKind === 'bike') {
+      try {
+        const isBike = this.vehicleKind === 'bike';
+        const starter = ctx.createOscillator();
+        const sGain = ctx.createGain();
+        starter.type = 'triangle';
+        starter.frequency.setValueAtTime(isBike ? 175 : 220, now);
+        starter.frequency.linearRampToValueAtTime(isBike ? 245 : 310, now + 0.28);
+        sGain.gain.setValueAtTime(0.0001, now);
+        sGain.gain.linearRampToValueAtTime(0.11 * scale, now + 0.03);
+        sGain.gain.exponentialRampToValueAtTime(0.0005, now + 0.34);
+        starter.connect(sGain);
+        sGain.connect(ctx.destination);
+        starter.start(now);
+        starter.stop(now + 0.36);
+
+        if (this.engMasterGain && this.engOscMain && this.engOscSub && this.engOscHarm && this.engFilter) {
+          const base = isBike ? 64 : 92;
+          const gBase = (isBike ? 0.12 : 0.085) * scale;
+          this.engMasterGain.gain.cancelScheduledValues(now);
+          this.engMasterGain.gain.setValueAtTime(0.0001, now);
+          this.engMasterGain.gain.setValueAtTime(0.0001, now + 0.24);
+          this.engMasterGain.gain.linearRampToValueAtTime(gBase * 1.4, now + 0.36);
+          this.engMasterGain.gain.exponentialRampToValueAtTime(gBase * 0.8, now + 0.72);
+          this.engOscMain.frequency.setValueAtTime(base * 1.35, now + 0.28);
+          this.engOscMain.frequency.exponentialRampToValueAtTime(base, now + 0.72);
+          this.engOscSub.frequency.setValueAtTime(base * 0.5, now + 0.28);
+          this.engOscHarm.frequency.setValueAtTime(base * 2, now + 0.28);
+          this.engFilter.frequency.setValueAtTime(isBike ? 520 : 680, now + 0.28);
+        }
+      } catch {
+        // Ignore
+      }
+      return;
+    }
+
+    // 1. Starter motor solenoid + 3 compression cranks (Jeep / Ambulance / Fireforce / JCB)
+    const heavyScale = this.vehicleKind === 'jcb' || this.vehicleKind === 'fireforce' ? 0.78 : 1.0;
     try {
       const crankOsc = ctx.createOscillator();
       const crankMod = ctx.createOscillator();
@@ -391,8 +650,8 @@ class JeepAudioEngine {
       const crankGain = ctx.createGain();
 
       crankOsc.type = 'sawtooth';
-      crankOsc.frequency.setValueAtTime(92, now);
-      crankOsc.frequency.linearRampToValueAtTime(118, now + 0.54);
+      crankOsc.frequency.setValueAtTime(92 * heavyScale, now);
+      crankOsc.frequency.linearRampToValueAtTime(118 * heavyScale, now + 0.54);
 
       crankMod.type = 'sine';
       crankMod.frequency.setValueAtTime(6.2, now);
@@ -401,7 +660,7 @@ class JeepAudioEngine {
       crankModGain.connect(crankOsc.frequency);
 
       crankFilter.type = 'bandpass';
-      crankFilter.frequency.setValueAtTime(360, now);
+      crankFilter.frequency.setValueAtTime(360 * heavyScale, now);
       crankFilter.Q.setValueAtTime(1.6, now);
 
       crankGain.gain.setValueAtTime(0.0001, now);
@@ -428,19 +687,19 @@ class JeepAudioEngine {
         this.engMasterGain.gain.exponentialRampToValueAtTime(gBase * 0.85, now + 1.05);
 
         this.engOscMain.frequency.cancelScheduledValues(now);
-        this.engOscMain.frequency.setValueAtTime(24, now + 0.46);
-        this.engOscMain.frequency.exponentialRampToValueAtTime(62, now + 0.68);
-        this.engOscMain.frequency.exponentialRampToValueAtTime(35, now + 1.08);
+        this.engOscMain.frequency.setValueAtTime(24 * heavyScale, now + 0.46);
+        this.engOscMain.frequency.exponentialRampToValueAtTime(62 * heavyScale, now + 0.68);
+        this.engOscMain.frequency.exponentialRampToValueAtTime(35 * heavyScale, now + 1.08);
 
         this.engOscSub.frequency.cancelScheduledValues(now);
-        this.engOscSub.frequency.setValueAtTime(12, now + 0.46);
-        this.engOscSub.frequency.exponentialRampToValueAtTime(31, now + 0.68);
-        this.engOscSub.frequency.exponentialRampToValueAtTime(17.5, now + 1.08);
+        this.engOscSub.frequency.setValueAtTime(12 * heavyScale, now + 0.46);
+        this.engOscSub.frequency.exponentialRampToValueAtTime(31 * heavyScale, now + 0.68);
+        this.engOscSub.frequency.exponentialRampToValueAtTime(17.5 * heavyScale, now + 1.08);
 
         this.engOscHarm.frequency.cancelScheduledValues(now);
-        this.engOscHarm.frequency.setValueAtTime(48, now + 0.46);
-        this.engOscHarm.frequency.exponentialRampToValueAtTime(124, now + 0.68);
-        this.engOscHarm.frequency.exponentialRampToValueAtTime(70, now + 1.08);
+        this.engOscHarm.frequency.setValueAtTime(48 * heavyScale, now + 0.46);
+        this.engOscHarm.frequency.exponentialRampToValueAtTime(124 * heavyScale, now + 0.68);
+        this.engOscHarm.frequency.exponentialRampToValueAtTime(70 * heavyScale, now + 1.08);
 
         this.engFilter.frequency.cancelScheduledValues(now);
         this.engFilter.frequency.setValueAtTime(180, now + 0.46);
@@ -541,6 +800,26 @@ class JeepAudioEngine {
     gearMode: string;
   }): void {
     const scale = this.getSfxScale();
+    const absSpd = Math.abs(params.speedKmh);
+
+    // BICYCLE: ZERO engine sound! Only light mechanical chain/pedal ticks when moving
+    if (this.vehicleKind === 'cycle') {
+      if (this.engineRunning) {
+        this.teardownEngineGraph();
+      }
+      if (scale > 0 && absSpd > 1.8) {
+        const nowMs = performance.now();
+        const intervalMs = Math.max(95, 340 - absSpd * 8.5);
+        if (nowMs - this.lastCycleClickAt >= intervalMs) {
+          this.lastCycleClickAt = nowMs;
+          this.playCyclePedalTick(absSpd);
+        }
+      }
+      this.prevSpeedAbs = absSpd;
+      this.prevBrakePressed = params.brakePressed || params.handbrakeOn;
+      return;
+    }
+
     if (!params.engineOn || scale <= 0) {
       if (this.engineRunning && this.engMasterGain && this.ctx) {
         this.engMasterGain.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.08);
@@ -572,7 +851,6 @@ class JeepAudioEngine {
     }
 
     const now = ctx.currentTime;
-    const absSpd = Math.abs(params.speedKmh);
     const rpmNorm = Math.max(0, Math.min(1, (params.rpm - 800) / 5400));
     const speedNorm = Math.max(0, Math.min(1, absSpd / 68));
     const throttleBoost = params.gasPressed ? 1 : 0;
@@ -580,31 +858,89 @@ class JeepAudioEngine {
     // Lower engine volume gracefully while live PA announcement is broadcasting so speech stays clear
     const paDuck = this.paActive ? 0.56 : 1.0;
 
-    // Base diesel cylinder firing frequency (34Hz idle -> 108Hz full load)
-    const baseFreq = 34 + rpmNorm * 58 + speedNorm * 18 + (params.gearMode === 'R' ? 6 : 0);
-    this.engOscMain.frequency.setTargetAtTime(baseFreq, now, 0.065);
-    this.engOscSub.frequency.setTargetAtTime(baseFreq * 0.5, now, 0.065);
-    this.engOscHarm.frequency.setTargetAtTime(baseFreq * 2.02, now, 0.065);
-
-    // Diesel chug rhythm speeds up with RPM
-    this.engChugLfo.frequency.setTargetAtTime(10.5 + rpmNorm * 24, now, 0.07);
-    if (this.engChugGain) {
-      this.engChugGain.gain.setTargetAtTime(65 - speedNorm * 25, now, 0.08);
+    // Heavy equipment reverse safety beep for JCB / Fire Force
+    if ((this.vehicleKind === 'jcb' || this.vehicleKind === 'fireforce') && params.gearMode === 'R' && absSpd > 0.6) {
+      const nowMs = performance.now();
+      if (nowMs - this.lastReverseBeepAt >= 680) {
+        this.lastReverseBeepAt = nowMs;
+        this.playReverseWarningBeep();
+      }
     }
 
-    // Filter opens on acceleration and closes smoothly when coasting/stopping
-    const cutoff = 230 + rpmNorm * 480 + throttleBoost * 320 + speedNorm * 160;
-    this.engFilter.frequency.setTargetAtTime(cutoff, now, 0.08);
+    // Distinct acoustic timbre per vehicle type
+    let baseFreq = 34 + rpmNorm * 58 + speedNorm * 18 + (params.gearMode === 'R' ? 6 : 0);
+    let chugRate = 10.5 + rpmNorm * 24;
+    let chugDepth = 65 - speedNorm * 25;
+    let cutoff = 230 + rpmNorm * 480 + throttleBoost * 320 + speedNorm * 160;
+    let noiseAmt = 0.18 + speedNorm * 0.28 + throttleBoost * 0.14;
+    let masterMul = 1.0;
 
-    // Exhaust noise rises with speed & throttle
-    this.engNoiseGain.gain.setTargetAtTime(0.18 + speedNorm * 0.28 + throttleBoost * 0.14, now, 0.09);
+    if (this.vehicleKind === 'scooter') {
+      baseFreq = 86 + rpmNorm * 82 + speedNorm * 38;
+      chugRate = 18 + rpmNorm * 20;
+      chugDepth = 18;
+      cutoff = 360 + rpmNorm * 520 + throttleBoost * 240;
+      noiseAmt = 0.1 + speedNorm * 0.15;
+      masterMul = 0.72;
+    } else if (this.vehicleKind === 'bike') {
+      baseFreq = 58 + rpmNorm * 96 + speedNorm * 34;
+      chugRate = 16 + rpmNorm * 32;
+      chugDepth = 42;
+      cutoff = 340 + rpmNorm * 680 + throttleBoost * 420;
+      noiseAmt = 0.16 + speedNorm * 0.22 + throttleBoost * 0.16;
+      masterMul = 0.88;
+    } else if (this.vehicleKind === 'jcb') {
+      baseFreq = 25 + rpmNorm * 36 + speedNorm * 12;
+      chugRate = 7.5 + rpmNorm * 14;
+      chugDepth = 75;
+      cutoff = 175 + rpmNorm * 310 + throttleBoost * 220;
+      noiseAmt = 0.28 + throttleBoost * 0.18;
+      masterMul = 1.08;
+    } else if (this.vehicleKind === 'ambulance' || this.vehicleKind === 'fireforce') {
+      const heavy = this.vehicleKind === 'fireforce' ? 0.82 : 0.94;
+      baseFreq = (32 + rpmNorm * 54 + speedNorm * 16) * heavy;
+      chugRate = 9.5 + rpmNorm * 20;
+      chugDepth = 52;
+      cutoff = 240 + rpmNorm * 460 + throttleBoost * 290;
+      noiseAmt = 0.22 + speedNorm * 0.26;
+      masterMul = 0.96;
+    } else if (this.vehicleKind === 'helicopter') {
+      // Rhythmic rotor blade chop + turbine hum
+      baseFreq = 112 + speedNorm * 48 + throttleBoost * 22;
+      chugRate = 9.2 + speedNorm * 5.8 + throttleBoost * 1.6;
+      chugDepth = 165;
+      cutoff = 320 + speedNorm * 280 + throttleBoost * 180;
+      noiseAmt = 0.48 + speedNorm * 0.25 + throttleBoost * 0.15;
+      masterMul = 0.95;
+    }
+
+    this.engOscMain.frequency.setTargetAtTime(baseFreq, now, 0.065);
+    this.engOscSub.frequency.setTargetAtTime(baseFreq * 0.5, now, 0.065);
+    this.engOscHarm.frequency.setTargetAtTime(
+      this.vehicleKind === 'helicopter' ? baseFreq * 3.1 : baseFreq * 2.02,
+      now,
+      0.065
+    );
+
+    this.engChugLfo.frequency.setTargetAtTime(chugRate, now, 0.07);
+    if (this.engChugGain) {
+      this.engChugGain.gain.setTargetAtTime(chugDepth, now, 0.08);
+    }
+
+    this.engFilter.frequency.setTargetAtTime(cutoff, now, 0.08);
+    this.engNoiseGain.gain.setTargetAtTime(noiseAmt, now, 0.09);
 
     // Master engine loudness
-    const targetGain = (0.105 + rpmNorm * 0.065 + throttleBoost * 0.038 + speedNorm * 0.025) * scale * paDuck;
+    const targetGain =
+      (0.105 + rpmNorm * 0.065 + throttleBoost * 0.038 + speedNorm * 0.025) *
+      scale *
+      paDuck *
+      masterMul;
     this.engMasterGain.gain.setTargetAtTime(targetGain, now, 0.09);
 
-    // Braking friction hiss + stopping thud
-    const activelyBraking = (params.brakePressed || params.handbrakeOn) && absSpd > 2.2;
+    // Braking friction hiss + stopping thud (not applicable to helicopter)
+    const activelyBraking =
+      this.vehicleKind !== 'helicopter' && (params.brakePressed || params.handbrakeOn) && absSpd > 2.2;
     if (activelyBraking) {
       const hissGain = Math.min(0.08, (absSpd / 45) * 0.07) * scale;
       this.brakeHissFilter.frequency.setTargetAtTime(1250 + speedNorm * 1100, now, 0.06);
@@ -614,7 +950,12 @@ class JeepAudioEngine {
     }
 
     // Play subtle suspension/brake halt thud right when stopping from motion
-    if (this.prevSpeedAbs >= 3.2 && absSpd < 1.4 && (params.brakePressed || params.handbrakeOn || this.prevBrakePressed)) {
+    if (
+      this.vehicleKind !== 'helicopter' &&
+      this.prevSpeedAbs >= 3.2 &&
+      absSpd < 1.4 &&
+      (params.brakePressed || params.handbrakeOn || this.prevBrakePressed)
+    ) {
       this.playBrakeHaltThud();
     }
     this.prevSpeedAbs = absSpd;
@@ -626,6 +967,12 @@ class JeepAudioEngine {
    * ======================================================================== */
 
   public startHorn(): void {
+    // Bicycle triggers authentic metallic "Tring-Tring" bicycle bell!
+    if (this.vehicleKind === 'cycle') {
+      this.playBicycleBell();
+      return;
+    }
+
     const ctx = this.ensureContext();
     const scale = this.getSfxScale();
     if (!ctx || scale <= 0) return;
@@ -643,19 +990,50 @@ class JeepAudioEngine {
       const filter = ctx.createBiquadFilter();
       const gain = ctx.createGain();
 
-      // Classic Indian dual-tone brassy Jeep horn (392Hz G4 + 494Hz B4)
-      oscA.type = 'sawtooth';
-      oscB.type = 'sawtooth';
-      oscA.frequency.setValueAtTime(392, now);
-      oscB.frequency.setValueAtTime(493.88, now);
+      // Tailored horn pitches for each vehicle
+      let freqA = 392;
+      let freqB = 493.88;
+      let formantHz = 1120;
+      let vol = 0.22;
 
-      // Slight nasal brass formant
+      if (this.vehicleKind === 'scooter') {
+        freqA = 545;
+        freqB = 548;
+        formantHz = 1520;
+        vol = 0.16;
+      } else if (this.vehicleKind === 'bike') {
+        freqA = 472;
+        freqB = 594;
+        formantHz = 1380;
+        vol = 0.19;
+      } else if (this.vehicleKind === 'jcb' || this.vehicleKind === 'fireforce') {
+        freqA = 258;
+        freqB = 326;
+        formantHz = 760;
+        vol = 0.25;
+      } else if (this.vehicleKind === 'ambulance') {
+        freqA = 440;
+        freqB = 554;
+        formantHz = 1180;
+        vol = 0.21;
+      } else if (this.vehicleKind === 'helicopter') {
+        freqA = 680;
+        freqB = 880;
+        formantHz = 1650;
+        vol = 0.13;
+      }
+
+      oscA.type = this.vehicleKind === 'helicopter' ? 'sine' : 'sawtooth';
+      oscB.type = this.vehicleKind === 'helicopter' ? 'sine' : 'sawtooth';
+      oscA.frequency.setValueAtTime(freqA, now);
+      oscB.frequency.setValueAtTime(freqB, now);
+
       filter.type = 'bandpass';
-      filter.frequency.setValueAtTime(1120, now);
+      filter.frequency.setValueAtTime(formantHz, now);
       filter.Q.setValueAtTime(1.15, now);
 
       gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.linearRampToValueAtTime(0.22 * scale, now + 0.022);
+      gain.gain.linearRampToValueAtTime(vol * scale, now + 0.022);
 
       oscA.connect(filter);
       oscB.connect(filter);
@@ -1442,6 +1820,7 @@ class JeepAudioEngine {
     this.paPausedOffsetSec = 0;
     this.paCurrentIdx = 0;
     this.stopHorn();
+    this.setEmergencySiren(false);
     this.teardownEngineGraph();
     this.prevSpeedAbs = 0;
   }

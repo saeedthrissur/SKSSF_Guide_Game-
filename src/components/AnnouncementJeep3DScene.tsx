@@ -107,6 +107,20 @@ export interface BayCelebrationCameraState {
   progress: number;
 }
 
+export interface RivalRaceVehicleState {
+  id: string;
+  label: string;
+  colorHex: string;
+  vehicleKind: KeralaCityVehicleId;
+  x: number;
+  y: number;
+  z: number;
+  headingRad: number;
+  pitchRad: number;
+  wheelTravelM: number;
+  coveragePct: number;
+}
+
 export interface AnnouncementJeep3DSceneProps {
   placed: Record<Jeep3DPartId, boolean>;
   stagePhase: 'rigging' | 'mic_setup' | 'driving' | 'done';
@@ -128,6 +142,8 @@ export interface AnnouncementJeep3DSceneProps {
   masjidPrayerDroneActive?: boolean;
   masjidPrayerDroneProgressRef?: React.MutableRefObject<number>;
   completedBays?: string[];
+  nextTargetBayId?: string | null;
+  hideBayBeacons?: boolean;
   bayCelebrationRef?: React.MutableRefObject<BayCelebrationCameraState | null>;
   azanIntroCamRef?: React.MutableRefObject<{ active: boolean; progress: number } | null>;
   activeVehicleKind?: KeralaCityVehicleId;
@@ -148,6 +164,7 @@ export interface AnnouncementJeep3DSceneProps {
   tiltRollRadRef?: React.MutableRefObject<number>;
   trafficClockRef: React.MutableRefObject<number>;
   trafficVehiclesRef: React.MutableRefObject<TrafficVehicleState[]>;
+  rivalVehiclesRef?: React.MutableRefObject<RivalRaceVehicleState[]>;
   onWebGLFallback?: () => void;
 }
 
@@ -3001,9 +3018,7 @@ interface BrightTrafficSignalHandle {
 
 interface BayWallVisualHandle {
   bayId: string;
-  beaconArrow: THREE.Group;
-  beaconRing: THREE.Mesh;
-  doneRing: THREE.Mesh;
+  pinkBeacon: PinkParkingBeaconBundle;
   flagsGroup: THREE.Group;
   flagScale: number;
   flagCloths: Array<{
@@ -4022,58 +4037,11 @@ function buildVennCircleMahalluWorld(
     faceB.rotation.y = Math.PI;
     bayGroup.add(faceB);
 
-    // ---- 3D PULSING GROUND ENTRY BEACON INSIDE EVERY PENDING ANNOUNCEMENT SLOT ----
-    const beaconArrow = new THREE.Group();
-    const arrowCone = new THREE.Mesh(
-      new THREE.ConeGeometry(0.62, 1.28, 6),
-      new THREE.MeshStandardMaterial({
-        color: 0x38bdf8,
-        emissive: 0x0284c7,
-        emissiveIntensity: 0.95,
-        roughness: 0.22,
-      })
-    );
-    arrowCone.rotation.x = Math.PI;
-    beaconArrow.add(arrowCone);
-    const arrowCollar = new THREE.Mesh(
-      new THREE.TorusGeometry(0.46, 0.08, 8, 18),
-      new THREE.MeshBasicMaterial({ color: 0xfacc15 })
-    );
-    arrowCollar.rotation.x = Math.PI / 2;
-    arrowCollar.position.y = 0.65;
-    beaconArrow.add(arrowCollar);
-    beaconArrow.position.set(0, 2.45, 0);
-    bayGroup.add(beaconArrow);
-
-    const beaconRing = new THREE.Mesh(
-      new THREE.RingGeometry(1.22, 1.72, 28),
-      new THREE.MeshBasicMaterial({
-        color: 0x38bdf8,
-        transparent: true,
-        opacity: 0.84,
-        side: THREE.DoubleSide,
-      })
-    );
-    beaconRing.rotation.x = -Math.PI / 2;
-    beaconRing.position.set(0, 0.088, 0);
-    beaconRing.renderOrder = 5;
-    bayGroup.add(beaconRing);
-
-    // Calm Emerald Completion Ring on Asphalt once Bay Announcement Finishes
-    const doneRing = new THREE.Mesh(
-      new THREE.RingGeometry(1.32, 1.72, 28),
-      new THREE.MeshBasicMaterial({
-        color: 0x10b981,
-        transparent: true,
-        opacity: 0.72,
-        side: THREE.DoubleSide,
-      })
-    );
-    doneRing.rotation.x = -Math.PI / 2;
-    doneRing.position.set(0, 0.086, 0);
-    doneRing.renderOrder = 5;
-    doneRing.visible = false;
-    bayGroup.add(doneRing);
+    // ---- SCULPTED HOT-PINK TARGET BEACON ONLY (Old Cyan/Green Arrow & Circle Removed!) ----
+    const pinkBeacon = createSculptedPinkTargetBeacon(2.15, 2.75);
+    pinkBeacon.group.position.set(0, 0.08, 0);
+    pinkBeacon.group.visible = false;
+    bayGroup.add(pinkBeacon.group);
 
     // ---- 6 ALTERNATING SKSSF & SAMASTHA FLAGS ON THE BACK WALL (RISE AFTER COMPLETION!) ----
     const flagsGroup = new THREE.Group();
@@ -4141,26 +4109,29 @@ function buildVennCircleMahalluWorld(
 
     bayVisuals.push({
       bayId: bay.id,
-      beaconArrow,
-      beaconRing,
-      doneRing,
+      pinkBeacon,
       flagsGroup,
       flagScale: 0,
       flagCloths,
     });
   }
 
-  // ---- 4. ZEBRA CROSSINGS & ULTRA-BRIGHT TRAFFIC LIGHT GANTRIES ----
-  const zebraMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.55 });
+  // ---- 4. HIGH-VISIBILITY ZEBRA CROSSINGS (CLEAR FROM 120m+ AWAY!) & ULTRA-BRIGHT TRAFFIC LIGHT GANTRIES ----
+  const zebraMat = new THREE.MeshBasicMaterial({
+    color: 0xffffff,
+    polygonOffset: true,
+    polygonOffsetFactor: -6,
+    polygonOffsetUnits: -6,
+  });
   for (const zb of ZEBRA_CROSSINGS) {
     const zs = sampleEdgeAtT(zb.edgeId, zb.t);
     const grp = new THREE.Group();
-    grp.position.set(zs.x, 0.064, zs.z);
+    grp.position.set(zs.x, 0.075, zs.z);
     grp.rotation.y = zs.headingRad;
-    for (let sx = -3.8; sx <= 3.8; sx += 1.08) {
-      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.02, 2.3), zebraMat);
+    for (let sx = -3.9; sx <= 3.9; sx += 1.1) {
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.036, 2.8), zebraMat);
       bar.position.x = sx;
-      bar.renderOrder = 4;
+      bar.renderOrder = 6;
       grp.add(bar);
     }
     scene.add(grp);
@@ -4171,7 +4142,12 @@ function buildVennCircleMahalluWorld(
   const housingMat = new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 0.4 });
   const whiteTrimMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
 
-  const stopLineMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+  const stopLineMat = new THREE.MeshBasicMaterial({
+    color: 0xffffff,
+    polygonOffset: true,
+    polygonOffsetFactor: -6,
+    polygonOffsetUnits: -6,
+  });
 
   for (const sig of TRAFFIC_SIGNALS) {
     const js = sampleEdgeAtT(sig.edgeId, sig.t);
@@ -4192,16 +4168,16 @@ function buildVennCircleMahalluWorld(
     postGroup.rotation.y = faceHeading;
 
     // Painted White Indian Left-Lane STOP LINE strictly BEFORE the traffic signal!
-    const stopLine = new THREE.Mesh(new THREE.BoxGeometry(4.3, 0.022, 0.48), stopLineMat);
-    stopLine.position.set(3.15, 0.064, 2.4);
-    stopLine.renderOrder = 4;
+    const stopLine = new THREE.Mesh(new THREE.BoxGeometry(4.45, 0.036, 0.62), stopLineMat);
+    stopLine.position.set(3.15, 0.075, 2.45);
+    stopLine.renderOrder = 6;
     postGroup.add(stopLine);
 
-    // Painted White ZEBRA CROSSING strictly AFTER the Stop Line & Traffic Signal (real road order!)
-    for (let sx = -3.8; sx <= 3.8; sx += 1.08) {
-      const zBar = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.022, 2.2), zebraMat);
-      zBar.position.set(5.55 + sx, 0.064, -1.6);
-      zBar.renderOrder = 4;
+    // Painted White ZEBRA CROSSING strictly AFTER the Stop Line & Traffic Signal (clear from far away!)
+    for (let sx = -3.9; sx <= 3.9; sx += 1.1) {
+      const zBar = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.036, 2.75), zebraMat);
+      zBar.position.set(5.55 + sx, 0.075, -1.65);
+      zBar.renderOrder = 6;
       postGroup.add(zBar);
     }
 
@@ -5903,6 +5879,8 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
   masjidPrayerDroneActive = false,
   masjidPrayerDroneProgressRef,
   completedBays = [],
+  nextTargetBayId = null,
+  hideBayBeacons = false,
   bayCelebrationRef,
   azanIntroCamRef,
   activeVehicleKind = 'car',
@@ -5923,6 +5901,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
   tiltRollRadRef,
   trafficClockRef,
   trafficVehiclesRef,
+  rivalVehiclesRef,
   onWebGLFallback,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -5947,6 +5926,8 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     isNightMode,
     masjidPrayerDroneActive,
     completedBays,
+    nextTargetBayId,
+    hideBayBeacons,
     activeVehicleKind,
     gardenModeActive,
     wateredGardenIds,
@@ -5975,6 +5956,8 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     isNightMode,
     masjidPrayerDroneActive,
     completedBays,
+    nextTargetBayId,
+    hideBayBeacons,
     activeVehicleKind,
     gardenModeActive,
     wateredGardenIds,
@@ -6152,6 +6135,12 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
       trafficMeshMap.set(tv.id, bundle);
     }
 
+    // Dynamic 3D Rival Race Vehicles for 2P / 4P Quick Game Full-Map Races!
+    const rivalMeshMap = new Map<
+      string,
+      { group: THREE.Group; bundle: SculptedVehicleBundle; kind: KeralaCityVehicleId; halo: THREE.Mesh }
+    >();
+
     let contextLost = false;
     const onLost = (e: Event) => {
       e.preventDefault();
@@ -6263,6 +6252,8 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         isNightMode: curNightMode = false,
         masjidPrayerDroneActive: curMasjidDrone = false,
         completedBays: curCompletedBays = [],
+        nextTargetBayId: curNextTargetBayId = null,
+        hideBayBeacons: curHideBayBeacons = false,
         activeVehicleKind: curVehicleKind = 'car',
         gardenModeActive: curGardenMode = false,
         wateredGardenIds: curWateredGardenIds = [],
@@ -6499,6 +6490,55 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         for (const w of bundle.wheels) w.rotation.x = spinRad;
       }
 
+      // ---- C1b. 2P / 4P QUICK GAME RIVAL VEHICLES IN 3D WORLD ----
+      const activeRivals = rivalVehiclesRef?.current ?? [];
+      const activeRivalIds = new Set(activeRivals.map((r) => r.id));
+      for (const [rid, entry] of rivalMeshMap.entries()) {
+        if (!activeRivalIds.has(rid)) {
+          entry.group.visible = false;
+        }
+      }
+      for (const rv of activeRivals) {
+        let entry = rivalMeshMap.get(rv.id);
+        if (!entry || entry.kind !== rv.vehicleKind) {
+          if (entry) scene.remove(entry.group);
+          const grp = new THREE.Group();
+          grp.rotation.order = 'YXZ';
+          const built = buildSculptedCityVehicle(rv.vehicleKind);
+          grp.add(built.root);
+          const badgeColor = new THREE.Color(rv.colorHex);
+          const halo = new THREE.Mesh(
+            new THREE.RingGeometry(0.68, 0.96, 20),
+            new THREE.MeshBasicMaterial({
+              color: badgeColor,
+              side: THREE.DoubleSide,
+              transparent: true,
+              opacity: 0.92,
+            })
+          );
+          halo.rotation.x = -Math.PI / 2;
+          halo.position.y = rv.vehicleKind === 'helicopter' ? 3.2 : 2.35;
+          grp.add(halo);
+          grp.traverse((o) => {
+            o.frustumCulled = false;
+          });
+          scene.add(grp);
+          entry = { group: grp, bundle: built, kind: rv.vehicleKind, halo };
+          rivalMeshMap.set(rv.id, entry);
+        }
+        entry.group.visible = !curGardenMode;
+        entry.group.position.set(rv.x, rv.y, rv.z);
+        entry.group.rotation.y = rv.headingRad;
+        entry.group.rotation.x = rv.pitchRad;
+        entry.halo.scale.setScalar(1 + Math.sin(visualElapsed * 5.2 + rv.x * 0.1) * 0.1);
+        for (const w of entry.bundle.wheels) {
+          w.rotation.x = -rv.wheelTravelM / 0.34;
+        }
+        if (entry.bundle.mainRotor) {
+          entry.bundle.mainRotor.rotation.y += rawDt * 24;
+        }
+      }
+
       // ---- C2. ANIMATED MADRASA & MASJID AUTOMATIC GATES + PULSING BEACONS (INSTANT VANISH ON ARRIVAL!) ----
       const targetMadrasaGateRad = curMadrasaGateOpen ? Math.PI * 0.56 : 0;
       smoothMadrasaGateRad = THREE.MathUtils.damp(smoothMadrasaGateRad, targetMadrasaGateRad, 4.2, rawDt);
@@ -6630,23 +6670,26 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         world.nextBayPinkBeacon.outerRing.scale.setScalar(1.0 + Math.sin(visualElapsed * 5.4) * 0.09);
       }
 
-      // ---- C3. PARKING BAY 3D ENTRY BEACONS & 6 ALTERNATING SKSSF/SAMASTHA COMPLETION FLAGS ----
-      // Instant vanish when vehicle enters the marking (only guides arrival!)
+      // ---- C3. PARKING BAY SCULPTED HOT-PINK TARGET BEACON (INSTANT VANISH ON ENTRY!) & 6 COMPLETION FLAGS ----
       for (const bv of world.bayVisuals) {
         const isDone = curCompletedBays.includes(bv.bayId);
-        bv.beaconRing.getWorldPosition(tmpBayBeaconPos);
+        bv.pinkBeacon.group.getWorldPosition(tmpBayBeaconPos);
         const distToBayMarker = Math.hypot(jeepX - tmpBayBeaconPos.x, jeepZ - tmpBayBeaconPos.z);
-        const vehicleInsideMarker = distToBayMarker <= 5.2;
-        const showBeacon = !isDone && !vehicleInsideMarker && curPhase === 'driving' && !curMasjidDrone;
-        bv.beaconArrow.visible = showBeacon;
-        bv.beaconRing.visible = showBeacon;
-        bv.doneRing.visible = isDone;
+        const vehicleInsideMarker = distToBayMarker <= 5.4;
+        const isTargetBay = !curNextTargetBayId || curNextTargetBayId === bv.bayId;
+        const showBeacon =
+          !curHideBayBeacons &&
+          !isDone &&
+          isTargetBay &&
+          !vehicleInsideMarker &&
+          curPhase === 'driving' &&
+          !curMasjidDrone;
+        bv.pinkBeacon.group.visible = showBeacon;
 
         if (showBeacon) {
-          bv.beaconArrow.position.y = 2.42 + Math.sin(visualElapsed * 4.3 + bv.bayId.length) * 0.34;
-          bv.beaconArrow.rotation.y = visualElapsed * 1.65;
-          const ringPulse = 0.94 + Math.sin(visualElapsed * 4.3) * 0.12;
-          bv.beaconRing.scale.setScalar(ringPulse);
+          bv.pinkBeacon.arrowGroup.position.y = 2.85 + Math.sin(visualElapsed * 4.5 + bv.bayId.length) * 0.42;
+          bv.pinkBeacon.arrowGroup.rotation.y = visualElapsed * 1.75;
+          bv.pinkBeacon.outerRing.scale.setScalar(0.96 + Math.sin(visualElapsed * 4.8) * 0.1);
         }
 
         if (isDone) {

@@ -162,6 +162,14 @@ export interface MahalluLandmarkSpec {
   headingRad: number;
 }
 
+export interface NavigationTurnMarker {
+  x: number;
+  z: number;
+  /** Outgoing tangent angle in degrees for SVG rotation (0 = +X, 90 = +Z) */
+  angleDeg: number;
+  kind: 'left' | 'right' | 'uturn';
+}
+
 export interface NavigationGuidance {
   allCovered: boolean;
   pathPoints: Array<{ x: number; z: number }>;
@@ -170,6 +178,8 @@ export interface NavigationGuidance {
   turnIcon: 'straight' | 'left' | 'right' | 'roundabout' | 'uturn' | 'done';
   distToNextTurnM: number;
   remainingSegments: number;
+  targetPoint?: { x: number; z: number };
+  turnMarkers?: NavigationTurnMarker[];
 }
 
 /* ============================================================================
@@ -1067,6 +1077,27 @@ export function isParkingBayAt(edgeId: MahalluEdgeId, t: number): AnnouncementBa
  * INITIAL JEEP SPAWN POSE (On straight Central Chord heading North toward TJ_N!)
  * ========================================================================== */
 
+export function getBaySpawnPose(
+  bayIndex: number
+): { x: number; z: number; headingRad: number; y: number; pitchRad: number; edgeId: MahalluEdgeId; t: number } {
+  const bay = ANNOUNCEMENT_BAYS[Math.max(0, Math.min(ANNOUNCEMENT_BAYS.length - 1, bayIndex))];
+  const s = sampleEdgeAtT(bay.edgeId, bay.centerT);
+  // Orient parallel to road so the road is on the vehicle's right side (Indian LHT bay exit)
+  const dir = bay.side > 0 ? -1 : 1;
+  const fx = s.tx * dir;
+  const fz = s.tz * dir;
+  const headingRad = Math.atan2(-fx, -fz);
+  return {
+    x: s.x + s.rx * (bay.side * 6.65),
+    z: s.z + s.rz * (bay.side * 6.65),
+    headingRad,
+    y: s.y,
+    pitchRad: s.slopeRad * dir,
+    edgeId: bay.edgeId,
+    t: bay.centerT,
+  };
+}
+
 export function getInitialJeepPose(): { x: number; z: number; headingRad: number; y: number; pitchRad: number } {
   // Spawn neatly parked inside the starting Parking Slot (bay_start on chord_vert_s, just south of TJ_E!)
   const s = sampleEdgeAtT('chord_vert_s', 0.26);
@@ -1539,6 +1570,7 @@ export function computeNavigationToUnvisited(
   );
   const targetMeta = EDGE_TABLES[bestTarget.edgeId].meta;
 
+  const lastPt = pathPoints[pathPoints.length - 1];
   return {
     allCovered: false,
     pathPoints,
@@ -1547,6 +1579,194 @@ export function computeNavigationToUnvisited(
     turnIcon: turnInfo.turnIcon,
     distToNextTurnM: turnInfo.distToNode,
     remainingSegments,
+    targetPoint: lastPt ? { x: lastPt.x, z: lastPt.z } : undefined,
+    turnMarkers: extractRouteTurnMarkers(pathPoints),
+  };
+}
+
+/**
+ * Extracts Google-Maps-style white turn & roundabout U-turn arrow markers along any navigation polyline.
+ */
+export function extractRouteTurnMarkers(
+  pts: Array<{ x: number; z: number }>
+): NavigationTurnMarker[] {
+  if (pts.length < 4) return [];
+  const markers: NavigationTurnMarker[] = [];
+
+  // 1. Resample into clean ~10m spaced vertices so micro-jitter never creates fake turns
+  const clean: Array<{ x: number; z: number }> = [pts[0]];
+  for (let i = 1; i < pts.length; i++) {
+    const prev = clean[clean.length - 1];
+    if (Math.hypot(pts[i].x - prev.x, pts[i].z - prev.z) >= 9.5) {
+      clean.push(pts[i]);
+    }
+  }
+  const endPt = pts[pts.length - 1];
+  if (Math.hypot(endPt.x - clean[clean.length - 1].x, endPt.z - clean[clean.length - 1].z) > 3) {
+    clean.push(endPt);
+  }
+  if (clean.length < 3) return [];
+
+  // 2. Check roundabout orbits (U-turns) and sharp junction bends
+  const usedRoundabouts = new Set<string>();
+  for (let i = 1; i < clean.length - 1; i++) {
+    const pPrev = clean[i - 1];
+    const pCur = clean[i];
+    const pNext = clean[i + 1];
+
+    // Check if near RB_N or RB_S
+    for (const rbId of ['RB_N', 'RB_S'] as const) {
+      if (usedRoundabouts.has(rbId)) continue;
+      const rb = ROAD_NODES[rbId];
+      if (Math.hypot(pCur.x - rb.x, pCur.z - rb.z) < 18.5) {
+        usedRoundabouts.add(rbId);
+        // Find entry and exit vectors around this roundabout
+        let exitIdx = i + 1;
+        while (
+          exitIdx < clean.length - 1 &&
+          Math.hypot(clean[exitIdx].x - rb.x, clean[exitIdx].z - rb.z) < 19.5
+        ) {
+          exitIdx++;
+        }
+        const entryIdx = Math.max(0, i - 1);
+        const inDx = clean[i].x - clean[entryIdx].x;
+        const inDz = clean[i].z - clean[entryIdx].z;
+        const outDx = clean[exitIdx].x - clean[Math.max(i, exitIdx - 1)].x;
+        const outDz = clean[exitIdx].z - clean[Math.max(i, exitIdx - 1)].z;
+        const inLen = Math.hypot(inDx, inDz) || 1;
+        const outLen = Math.hypot(outDx, outDz) || 1;
+        const dot = (inDx * outDx + inDz * outDz) / (inLen * outLen);
+        const cross = (inDx * outDz - inDz * outDx) / (inLen * outLen);
+        const midPt = clean[Math.min(clean.length - 1, Math.floor((i + exitIdx) / 2))];
+        const outAngleDeg = (Math.atan2(outDz, outDx) * 180) / Math.PI;
+        markers.push({
+          x: midPt.x,
+          z: midPt.z,
+          angleDeg: outAngleDeg,
+          kind: dot < -0.35 ? 'uturn' : cross < 0 ? 'left' : 'right',
+        });
+      }
+    }
+
+    const v1x = pCur.x - pPrev.x;
+    const v1z = pCur.z - pPrev.z;
+    const v2x = pNext.x - pCur.x;
+    const v2z = pNext.z - pCur.z;
+    const l1 = Math.hypot(v1x, v1z);
+    const l2 = Math.hypot(v2x, v2z);
+    if (l1 < 2 || l2 < 2) continue;
+    const dot = (v1x * v2x + v1z * v2z) / (l1 * l2);
+    const cross = (v1x * v2z - v1z * v2x) / (l1 * l2);
+    // Sharp junction turn (> 38 deg)
+    if (dot < 0.78) {
+      const tooClose = markers.some((m) => Math.hypot(m.x - pCur.x, m.z - pCur.z) < 28);
+      if (!tooClose) {
+        markers.push({
+          x: pCur.x,
+          z: pCur.z,
+          angleDeg: (Math.atan2(v2z, v2x) * 180) / Math.PI,
+          kind: dot < -0.5 ? 'uturn' : cross < 0 ? 'left' : 'right',
+        });
+      }
+    }
+  }
+  return markers;
+}
+
+/**
+ * Full continuous GPS Navigation directly from the player's vehicle ALL THE WAY into a target Parking Bay!
+ * Never stops halfway — always draws the complete route with roundabout arcs & turn arrows!
+ */
+export function computeNavigationToBay(
+  jeepX: number,
+  jeepZ: number,
+  jeepHeadingRad: number,
+  bay: AnnouncementBaySpec,
+  jeepY = 0
+): NavigationGuidance {
+  const baySample = sampleEdgeAtT(bay.edgeId, bay.centerT);
+  const bayX = baySample.x + baySample.rx * (bay.side * 6.5);
+  const bayZ = baySample.z + baySample.rz * (bay.side * 6.5);
+  const distDirect = Math.round(Math.hypot(jeepX - bayX, jeepZ - bayZ));
+
+  if (distDirect < 14) {
+    const pathPoints = [
+      { x: jeepX, z: jeepZ },
+      { x: bayX, z: bayZ },
+    ];
+    return {
+      allCovered: false,
+      pathPoints,
+      targetEdgeNameMl: bay.nameMl,
+      instructionMl: `${bay.shortMl} എത്തി! പാർക്കിംഗിൽ നിർത്തൂ ✓`,
+      turnIcon: 'done',
+      distToNextTurnM: distDirect,
+      remainingSegments: 1,
+      targetPoint: { x: bayX, z: bayZ },
+      turnMarkers: [],
+    };
+  }
+
+  const q = queryRoadSurface(jeepX, jeepZ, jeepY);
+  const curEdge = q.edgeId;
+  const curT = q.t;
+  const curMeta = EDGE_TABLES[curEdge].meta;
+  const jfx = -Math.sin(jeepHeadingRad);
+  const jfz = -Math.cos(jeepHeadingRad);
+  const movingAlongPlusT = jfx * q.sample.tx + jfz * q.sample.tz >= 0;
+
+  // Already on the target bay's edge and bay is ahead of the vehicle!
+  const isAheadOnSameEdge = (bay.centerT - curT) * (movingAlongPlusT ? 1 : -1) >= -0.02;
+  if (curEdge === bay.edgeId && isAheadOnSameEdge) {
+    const pathPoints = [
+      { x: jeepX, z: jeepZ },
+      ...getEdgeSamplePolyline(bay.edgeId, curT, bay.centerT, 14),
+      { x: bayX, z: bayZ },
+    ];
+    const distM = Math.round(Math.abs(bay.centerT - curT) * curMeta.length);
+    return {
+      allCovered: false,
+      pathPoints,
+      targetEdgeNameMl: bay.nameMl,
+      instructionMl: `${bay.shortMl} (${distM}m) · നേരെ പോയി പാർക്ക് ചെയ്യൂ`,
+      turnIcon: 'straight',
+      distToNextTurnM: distM,
+      remainingSegments: 1,
+      targetPoint: { x: bayX, z: bayZ },
+      turnMarkers: extractRouteTurnMarkers(pathPoints),
+    };
+  }
+
+  // Forward-first Dijkstra all the way to the bay!
+  const { distNode, firstStepFromJeep } = runForwardFirstDijkstra(curEdge, curT, movingAlongPlusT);
+  const targetMeta = EDGE_TABLES[bay.edgeId].meta;
+  const costStart = distNode[targetMeta.startNode] + bay.centerT * targetMeta.length;
+  const costEnd = distNode[targetMeta.endNode] + (1 - bay.centerT) * targetMeta.length;
+  const entryNode = costStart <= costEnd ? targetMeta.startNode : targetMeta.endNode;
+  const entryT = costStart <= costEnd ? 0 : 1;
+
+  const plan = firstStepFromJeep[entryNode];
+  const pathPoints = assembleNavigationPolyline(
+    jeepX,
+    jeepZ,
+    plan,
+    bay.edgeId,
+    entryT,
+    bay.centerT
+  );
+  pathPoints.push({ x: bayX, z: bayZ });
+
+  const turnInfo = computeFirstJunctionTurn(plan, curMeta, bay.edgeId, entryT);
+  return {
+    allCovered: false,
+    pathPoints,
+    targetEdgeNameMl: bay.nameMl,
+    instructionMl: `${bay.shortMl}: ${turnInfo.firstNode.nameMl} (${turnInfo.distToNode}m) · ${turnInfo.turnWord}`,
+    turnIcon: turnInfo.turnIcon,
+    distToNextTurnM: turnInfo.distToNode,
+    remainingSegments: 1,
+    targetPoint: { x: bayX, z: bayZ },
+    turnMarkers: extractRouteTurnMarkers(pathPoints),
   };
 }
 
@@ -1938,6 +2158,8 @@ export function computeNavigationToMadrasa(
     turnIcon: turnInfo.turnIcon,
     distToNextTurnM: turnInfo.distToNode,
     remainingSegments: 1,
+    targetPoint: { x: MADRASA_GARDEN_ZONE.parkX, z: MADRASA_GARDEN_ZONE.parkZ },
+    turnMarkers: extractRouteTurnMarkers(pathPoints),
   };
 }
 
@@ -2036,5 +2258,7 @@ export function computeNavigationToMasjid(
     turnIcon: turnInfo.turnIcon,
     distToNextTurnM: turnInfo.distToNode,
     remainingSegments: 1,
+    targetPoint: { x: MASJID_COMPOUND_ZONE.parkX, z: MASJID_COMPOUND_ZONE.parkZ },
+    turnMarkers: extractRouteTurnMarkers(pathPoints),
   };
 }
