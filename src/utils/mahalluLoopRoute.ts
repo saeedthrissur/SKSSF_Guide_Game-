@@ -959,8 +959,6 @@ export const TRAFFIC_SIGNALS: TrafficSignalPoint[] = [
 export const ZEBRA_CROSSINGS: ZebraCrossingPoint[] = [
   { id: 'zb_school', labelMl: 'സ്കൂൾ സീബ്ര ക്രോസിംഗ്', edgeId: 'c2_bot_mid', t: 0.36, maxSafeKmh: 28 },
   { id: 'zb_hospital', labelMl: 'ആശുപത്രി സീബ്ര ക്രോസിംഗ്', edgeId: 'c2_outer_right', t: 0.22, maxSafeKmh: 28 },
-  { id: 'zb_tj_n', labelMl: 'വടക്കേ ടി-ജംഗ്ഷൻ സീബ്ര', edgeId: 'chord_vert_n', t: 0.11, maxSafeKmh: 28 },
-  { id: 'zb_tj_s', labelMl: 'തെക്കേ ടി-ജംഗ്ഷൻ സീബ്ര', edgeId: 'chord_vert_s', t: 0.88, maxSafeKmh: 28 },
 ];
 
 export const SPEED_LIMIT_ZONES: SpeedLimitZone[] = [
@@ -1227,8 +1225,8 @@ export function queryRoadSurface(
     const alongM = dxM * MADRASA_GARDEN_ZONE.tx + dzM * MADRASA_GARDEN_ZONE.tz;
     const inwardM =
       (dxM * MADRASA_GARDEN_ZONE.rx + dzM * MADRASA_GARDEN_ZONE.rz) * MADRASA_GARDEN_ZONE.side;
-    const onDriveway = inwardM >= 4.0 && inwardM <= 9.8 && Math.abs(alongM) <= 3.3;
-    const onCourtyard = inwardM > 9.8 && inwardM <= 17.55 && Math.abs(alongM) <= 5.2;
+    const onDriveway = inwardM >= 4.0 && inwardM <= 9.8 && Math.abs(alongM) <= 3.6;
+    const onCourtyard = inwardM > 9.0 && inwardM <= 17.7 && Math.abs(alongM) <= 6.2;
     if (onDriveway || onCourtyard) {
       inMadrasaCourtyard = true;
     }
@@ -1237,8 +1235,8 @@ export function queryRoadSurface(
     }
     // Protective half-wall & children's steps + perimeter walls/parked cars guard
     if (
-      (inwardM > 17.55 && inwardM < 24.5 && Math.abs(alongM) <= 9.5) ||
-      (inwardM >= 9.0 && inwardM <= 17.8 && Math.abs(alongM) > 5.2 && Math.abs(alongM) <= 10.5)
+      (inwardM > 17.7 && inwardM < 24.5 && Math.abs(alongM) <= 9.5) ||
+      (inwardM >= 9.0 && inwardM <= 17.8 && Math.abs(alongM) > 6.2 && Math.abs(alongM) <= 10.5)
     ) {
       hitMadrasaWall = true;
     }

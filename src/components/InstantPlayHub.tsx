@@ -20,10 +20,9 @@ import {
   WifiOff,
   Zap,
 } from 'lucide-react';
-import { AlbirrGardenWateringGame } from './AlbirrGardenWateringGame';
+import { AnnouncementVehicleActivity } from './AnnouncementVehicleGame';
 import {
   ALL_CITY_MISSION_IDS,
-  KeralaCityVehicleFleet3D,
   VEHICLE_MISSIONS,
   type CityWorldMissionId,
 } from './KeralaCityVehicleFleet3D';
@@ -149,9 +148,6 @@ export const InstantPlayHub: React.FC<InstantPlayHubProps> = ({
     'പഠിതാവ് 4',
   ]);
   const [activeMode, setActiveMode] = useState<InstantPlayModeId>(initialMode || 'menu');
-  const [selectedCityVehicleId, setSelectedCityVehicleId] = useState<KeralaCityVehicleId | undefined>(
-    initialVehicleId
-  );
   const [selectedCityMissionId, setSelectedCityMissionId] = useState<CityWorldMissionId | undefined>(
     initialVehicleId
   );
@@ -165,7 +161,6 @@ export const InstantPlayHub: React.FC<InstantPlayHubProps> = ({
         setActiveMode(initialMode);
       }
       if (initialVehicleId) {
-        setSelectedCityVehicleId(initialVehicleId);
         setSelectedCityMissionId(initialVehicleId);
       }
       onClearInitialMode?.();
@@ -572,7 +567,6 @@ export const InstantPlayHub: React.FC<InstantPlayHubProps> = ({
                 onClick={() => {
                   sound.playPop();
                   setSelectedCityMissionId(mid);
-                  setSelectedCityVehicleId(vm.vehicleModelKind);
                   launchMode('kerala_city_fleet');
                 }}
                 className="group rounded-2xl border border-slate-200 hover:border-emerald-500 bg-white p-4 text-left transition-all flex items-start gap-3 cursor-pointer shadow-2xs hover:shadow-sm"
@@ -681,7 +675,6 @@ export const InstantPlayHub: React.FC<InstantPlayHubProps> = ({
         accentClass: 'bg-amber-400 text-slate-950',
         Icon: Compass,
         onOpen: () => {
-          setSelectedCityVehicleId(undefined);
           setSelectedCityMissionId('scooter');
           launchMode('kerala_city_fleet');
         },
@@ -954,8 +947,10 @@ export const InstantPlayHub: React.FC<InstantPlayHubProps> = ({
     );
   }
 
-  /* ==================== UNIFIED "ഗ്രാമം & സിറ്റി" 3D OPEN-WORLD QUICK GAME ==================== */
-  if (activeMode === 'kerala_city_fleet') {
+  /* ==================== UNIFIED MAHALLU 3D OPEN-WORLD QUICK GAME (ALL VEHICLES + AL-BIRR GARDEN) ==================== */
+  if (activeMode === 'kerala_city_fleet' || activeMode === 'albirr_garden') {
+    const launchMissionId: CityWorldMissionId =
+      activeMode === 'albirr_garden' ? 'garden' : selectedCityMissionId || 'scooter';
     return (
       <div className="space-y-3">
         <div className="flex items-center justify-between gap-2">
@@ -971,56 +966,18 @@ export const InstantPlayHub: React.FC<InstantPlayHubProps> = ({
             <span>ക്വിക്ക് ഗെയിം ഹബ്ബ്</span>
           </button>
           <span className="text-xs font-black text-emerald-800">
-            🗺️ ഗ്രാമം &amp; സിറ്റി (3D വേൾഡ്)
+            🗺️ {playerDistrict ? `${playerDistrict} മഹല്ല്` : 'മഹല്ല് & സിറ്റി'} (3D വേൾഡ്)
           </span>
         </div>
-        <KeralaCityVehicleFleet3D
-          embedded
-          playerDistrict={playerDistrict}
-          initialVehicleId={selectedCityVehicleId}
-          initialMissionId={selectedCityMissionId}
-          initialPlayerCount={playerCount}
-          completedLessonsCount={completedCount}
-          onAwardXp={onAwardXp}
+        <AnnouncementVehicleActivity
+          quickModeMissionId={launchMissionId}
+          quickPlayerCount={playerCount}
           onLaunchStoryMode={onLaunchStoryMode}
-          onMissionComplete={() =>
-            onToast('🎉 ഗ്രാമം & സിറ്റി 3D ദൗത്യം വിജയിച്ചു! പുതിയ റിവാർഡുകൾ വാലറ്റിൽ ചേർത്തു!')
-          }
-          onClose={() => setActiveMode('menu')}
-        />
-      </div>
-    );
-  }
-
-  /* ==================== ALBIRR GARDEN WATERING MISSION (3D WALK + 2D) ==================== */
-  if (activeMode === 'albirr_garden') {
-    return (
-      <div className="space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              sound.playClick();
-              setActiveMode('menu');
-            }}
-            className="min-h-[38px] px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-black inline-flex items-center gap-1 cursor-pointer"
-          >
-            <ArrowLeft className="w-4 h-4 shrink-0" />
-            <span>ഇൻസ്റ്റന്റ് പ്ലേ ഹബ്ബ്</span>
-          </button>
-          <span className="text-xs font-black text-emerald-800">
-            🌿 അൽബിർ പൂന്തോട്ടം നനയ്ക്കൽ · 3D / 2D
-          </span>
-        </div>
-        <AlbirrGardenWateringGame
-          embedded
+          onExitQuickMode={() => setActiveMode('menu')}
           onAwardXp={onAwardXp}
-          onOpenKeralaCityDrive={(vehId) => {
-            setSelectedCityVehicleId(vehId || 'cycle');
-            setActiveMode('kerala_city_fleet');
-          }}
-          onComplete={() => onToast('🌿 അൽബിർ പൂന്തോട്ടം നനയ്ക്കൽ വിജയം! +60 XP · +35 Silver · +1 Gold')}
-          onClose={() => setActiveMode('menu')}
+          onComplete={() =>
+            onToast('🎉 മഹല്ല് 3D മിഷൻ വിജയിച്ചു! പുതിയ റിവാർഡുകൾ വാലറ്റിൽ ചേർത്തു!')
+          }
         />
       </div>
     );

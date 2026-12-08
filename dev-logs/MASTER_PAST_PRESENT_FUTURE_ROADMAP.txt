@@ -2,7 +2,7 @@
 SKSSF MALAYALAM KNOWLEDGE QUEST — MASTER PAST, PRESENT & FUTURE ROADMAP
 ================================================================================
 Canonical Git-Tracked Developer Reference (.txt extension to stay git-tracked)
-Last Updated: Unified "ഗ്രാമം & സിറ്റി" Open-World Phase 1 Complete
+Last Updated: Unified "ഗ്രാമം & സിറ്റി" Open-World — Phase 1 Refinement Complete
 
 --------------------------------------------------------------------------------
 1. PAST (COMPLETED FOUNDATION & HARDENED CORE SYSTEMS)
@@ -20,73 +20,127 @@ Last Updated: Unified "ഗ്രാമം & സിറ്റി" Open-World Phase
   Badge Studio.
 
 --------------------------------------------------------------------------------
-2. PRESENT — PHASE 1 COMPLETE (UNIFIED "ഗ്രാമം & സിറ്റി" OPEN-WORLD ARCHITECTURE)
+2. PRESENT — PHASE 1 COMPLETE (UNIFIED "ഗ്രാമം & സിറ്റി" 3D WORLD + POV GARDEN)
 --------------------------------------------------------------------------------
 A. Three Ultra-Clear Top-Level Game Tabs (`App.tsx`, `InstantPlayHub.tsx`, `ArenaHubView.tsx`)
    1. 📖 സ്റ്റോറി മോഡ് — 62 sequential Malayalam lessons + Story Jeep Mission.
    2. ⚡ ക്വിക്ക് ഗെയിം — Direct open hook into the Unified Village & City 3D World
       (ZERO lock wall; 1P Solo / 2P vs Bot / 4P Full City Race; victory invites
       players to read the full story in Story Mode!).
-   3. 🏆 ക്വിസ് ഗെയിം — Consolidates ALL quiz experiences in one clean hub:
-      Quick Blitz, Solo/Duo/4P Quiz, 14-District Rally, Crisis Management,
-      Historical Detective, Unit Builder, Team Relay, 1v1/Team Buzzer Arena,
-      and Offline Pass & Play.
+   3. 🏆 ക്വിസ് ഗെയിം — Consolidates ALL quiz experiences in one clean hub.
 
-B. ONE Unified 4-Zone "ഗ്രാമം & സിറ്റി" 3D World (`KeralaCityVehicleFleet3D.tsx`)
-   - Universal clean naming ("ഗ്രാമം", "സിറ്റി", "മഹല്ല്") with optional district
-     header if already set in profile (no custom city-name text input).
-   - Zone 1 (ഗ്രാമം — West): Expanded Albirr Madrasa + Albirr Garden (flower beds,
-     stone well, dry-leaf clearing `കരിയില`) + Mahallu Masjid with front parking bay.
-   - Zone 2 (സിറ്റി — Center/East): Intersecting avenues, perimeter ring road,
-     roundabout, timed 3D Red/Yellow/Green traffic signals, Viqaya Hospital,
-     Sahachari & SKSSF Office.
-   - Zone 3 (ബോട്ട് ജെട്ടി & കായൽ — South Perimeter): Visible shimmering backwater,
-     pier, and moored boat behind a closed locked gate ("🔒 അടുത്ത മിഷനിൽ തുറക്കും").
-   - Zone 4 (എയർപോർട്ട് റൺവേ — North Perimeter): Visible tarmac runway, control
-     tower, and hangar behind a closed locked gate ("🔒 അടുത്ത മിഷനിൽ തുറക്കും").
-   - Performance: `InstancedMesh` palms & Kerala houses + software-WebGL pacing.
+B. ONE Single Unified Realistic Mahallu 3D World (`AnnouncementJeep3DScene.tsx` + `AnnouncementVehicleGame.tsx`)
+   - ALL 3D experiences — Story Mode SKSSF Announcement Jeep, Al-Birr Madrasa Garden
+     Watering, AND all Quick Game Vehicles — run inside the EXACT SAME Mahallu 3D world
+     (`mahalluLoopRoute.ts` figure-8 avenues, roundabouts, overpass, Masjid, Madrasa,
+     School, Hospital, Auditorium, Supermarket).
+   - Visible Locked Future Perimeters: South Boat Jetty (`ബോട്ട് ജെട്ടി 🔒`) and
+     North Airport Runway (`എയർപോർട്ട് 🔒`) remain clearly visible behind closed
+     gates until unlocked in later phases.
 
-C. Sculpted Automotive 3D Vehicles & GTA-Style Hot-Pink Target Beacons (`cityVehicleModels3D.ts`)
-   - Zero cardboard-box primitives: beveled `ExtrudeGeometry`, `LatheGeometry`,
-     `TubeGeometry`, and `MeshPhysicalMaterial` (`clearcoat: 1.0`) across all 8
-     vehicles (Cycle, Scooter, Bike, Jeep/Car, Ambulance, Fire Force, JCB, Helicopter).
-   - `createSculptedPinkTargetBeacon()` renders glowing hot-pink (`#ff2e97`) ground
-     parking rings + glossy bobbing downward arrows across BOTH `KeralaCityVehicleFleet3D`
-     AND `AnnouncementJeep3DScene`.
+C. Pure First-Person POV Walking in Al-Birr Madrasa Garden (Phase 1 Upgrade)
+   - ZERO vehicle visible in Garden Mode (no cycle/jeep; strictly aniconic POV!).
+   - Pure First-Person POV Camera (`eye height 1.62m`, no camera-angle switcher) with
+     an animated sculpted 3D Watering Can (`വെള്ളപ്പാത്രം`) in foreground showing
+     live water level, pouring tilt + droplets, and refill under the tap.
+   - Water Tap / Pipe Stand (`പൈപ്പ്`) replaces the stone well: animated water stream
+     on refill (fills to 100% = waters 2 flower pots).
+   - 4 Sculpted Terracotta Flower Pots (`ചെടിച്ചട്ടികൾ`) that bloom when watered +
+     2 dry-leaf (`കരിയില`) clearing spots.
+   - Dedicated Walking Controls: Bottom-left Walk Pad (`▲ ▼ ◀ ▶` + WASD/Arrows) &
+     Bottom-right Dynamic Context-Sensitive Action Button (`പൈപ്പിൽ നിന്ന് നിറയ്ക്കൂ`
+     / `ചെടിച്ചട്ടിയിൽ ഒഴിക്കൂ` / `കരിയില മാറ്റൂ`).
+   - Pedestrian-only rules inside Madrasa courtyard & footpaths (gentle warning if
+     stepping onto the main vehicle road; ZERO vehicle red-light/speed rules).
 
-D. Cinematic 360° Showcase Tours, Smooth Slow-Motion Azan Cutscene & 1P/2P/4P Bots
-   - Next-Stop Camera Tour: Smoothly flies from vehicle to the next glowing pink
-     parking bay, orbits 360° slowly around it with a 1-line Malayalam guide, and
-     returns smoothly behind the vehicle (always skippable!).
-   - Smooth Slow-Motion Azan (ബാങ്ക്) Cutscene: Gently decelerates the vehicle
-     (zero abrupt freeze!), lifts camera to Mahallu Masjid, orbits the Masjid &
-     its glowing hot-pink front parking bay, then glides smoothly back to the vehicle.
-   - 1P Solo (4 stops) / 2P (vs 1 sculpted AI Bot) / 4P (Full City Race vs 3 sculpted
-     AI Bots across all Village & City stops) with live 1st–4th rankings & Radar Mini-Map.
-   - Non-Punishing Discipline: +50 മാതൃകാ ഡ്രൈവർ ബോണസ് XP (-5 on minor red-light
-     crossing, never negative, never kicks player out) + generous 5:00 timer with
-     "+1 മിനിറ്റ് അധിക സമയം" (Extra Time).
+D. Realistic Traffic Signals, Stop-Lines, Full Map & Clean HUD (Phase 1 Upgrade)
+   - Every Traffic Signal now paints a crisp white Stop Line strictly BEFORE the
+     signal and a painted white Zebra Crossing strictly AFTER the signal.
+   - Removed all phantom zebra crossings (only the 2 real mid-block School & Hospital
+     crossings remain alongside signal-junction zebras).
+   - Red-Light Stop-Line Alert triggers ONLY within 12m on RED, and Red-Light penalty
+     fires ONLY if the vehicle crosses PAST the Stop Line onto the Zebra Crossing.
+   - Mid-Game Vehicle/Mission Switcher removed from Driving HUD (vehicles & missions
+     are chosen ONLY in Quick Game / Hub; `← ഹബ്ബ്` returns cleanly).
+   - Upgraded Full Main Map Modal: `+` / `-` / `1×` Zoom buttons, Two-Finger
+     Pinch-to-Zoom, Touch/Mouse Pan-Drag, Scroll Wheel Zoom, and distinct custom
+     SVG icons for every landmark (Masjid, Madrasa, School, Hospital, Auditorium,
+     Supermarket) plus locked Boat Jetty & Airport markers.
+   - Unlocked Web Audio Masjid Azan (`jeepAudioEngine.ts`), instant auto-stop +
+     instant pink marking vanish on entering parking/Masjid markings, and automatic
+     ~3s High-Arch ("റാ ഷേപ്പ്") drone route preview right after Masjid prayer.
 
 --------------------------------------------------------------------------------
-3. FUTURE ROADMAP (PHASES 2 & 3 — EXPANDING THE SAME UNIFIED MAP)
+3. FUTURE ROADMAP — UPDATED MASTER PHASES (TO BE PICKED & EXECUTED STEP BY STEP)
 --------------------------------------------------------------------------------
-All future expansions happen INSIDE the exact same "ഗ്രാമം & സിറ്റി" 3D map
-(strictly aniconic visuals + Hybrid 3D & 2D parity):
+All future expansions live INSIDE the exact same unified "ഗ്രാമം & സിറ്റി" 3D map
+(strictly aniconic visuals — zero human/animal meshes — + Hybrid 3D & 2D parity).
 
-[PHASE 2] Civic Building Interiors, Friday Jumu'ah & Community Life
-- Walkable interiors for Mahallu Masjid, Albirr Madrasa, SKSSF Office, and
-  Mahallu Public Library (submit Friday announcements to Usthad desk, organize
-  library shelves, run transparent Friday Sahachari relief collection `സഹചാരി പിരിവ്`).
-- Permission-driven interior doors unlocking as Story Mode chapters advance.
-- Living Friday Jumu'ah schedule with Majlisunnoor invitation & notice delivery.
+[PHASE 2] Vehicle-Specific Controls, Context-Sensitive Action Button & Realistic Engine Audio
+1. Dynamic Context-Sensitive Action Button Everywhere (Foot + Every Vehicle + Building):
+   - Action button dynamically transforms based on BOTH mode (walking vs vehicle) AND
+     exact location/mission spot!
+   - Walking examples:
+     * Al-Birr Madrasa Tap -> `💧 പൈപ്പിൽ നിന്ന് നിറയ്ക്കൂ`
+     * Al-Birr Flower Pot -> `💧 ചെടിച്ചട്ടിയിൽ ഒഴിക്കൂ`
+     * SKSSF Office Desk -> `📁 ഫയലുകൾ ക്രമീകരിക്കൂ` / `🖨️ നോട്ടീസ് പ്രിന്റ് ചെയ്യൂ`
+     * Mahallu Library Shelf -> `📚 പുസ്തകങ്ങൾ അടുക്കൂ`
+     * Masjid Notice Board -> `📢 ജുമുഅ അറിയിപ്പ് നൽകൂ`
+   - Vehicle examples:
+     * SKSSF Announcement Jeep -> `🎙️ മൈക്ക് അനൗൺസ്‌മെന്റ്`
+     * Cycle -> `📰 പത്രം / നോട്ടീസ് വിതരണം` + Bicycle Bell (`🔔 ബെൽ`)
+     * Scooter / Bike -> Delivery / Notice Drop action + crisp Two-Wheeler controls
+     * Ambulance -> `🚨 സൈറൺ` + Patient/Relief pickup action
+     * Fire Force -> `🚒 വാട്ടർ ജെറ്റ്` (extinguish blaze at target)
+     * JCB -> `🚜 ബക്കറ്റ് / മണ്ണ് നീക്കൂ` (clear road/stage site)
+     * Crane -> `🏗️ ഭാരം ഉയർത്തൂ` (construction lift)
+     * Helicopter / Airplane -> Altitude/Takeoff/Drop controls
+     * Boat / Ship -> Rescue Lifebuoy / Relief Supply drop action
+2. Distinct Realistic Vehicle Audio Engine (`jeepAudioEngine.ts` expansion):
+   - Every vehicle gets its own authentic Startup, Idle, Acceleration, Braking & Horn sound!
+   - Jeep -> Deep diesel/4x4 engine crank, rugged rumble & dual-tone Jeep horn.
+   - Car -> Smooth quiet petrol ignition, soft purr & clean car horn.
+   - Bike -> Distinct kick/self-start, crisp motorbike exhaust rev & bike horn.
+   - Scooter -> Light CVT scooter hum & sharp beep horn.
+   - Cycle -> ZERO engine sound! Quiet chain/pedal click + metallic bicycle bell (`ട്രിംഗ്-ട്രിംഗ്`).
+   - Ambulance / Fire Force -> Heavy diesel + authentic emergency siren toggle.
+   - JCB / Crane -> Heavy hydraulic machinery hum + reverse beep.
+   - Helicopter / Airplane -> Realistic rotor/turbine spool-up.
+   - Boat / Ship -> Water-wave splash + outboard motor / ship horn.
+3. Dedicated Vehicle HUDs & Controls (NO Jeep controls on Bike/Cycle/Boat/Heli):
+   - Cycle: Pedal + Handlebar steering + Bell + Context Action (NO ignition/gearbox/PA mic!).
+   - Bike / Scooter: Throttle + Handlebar + Horn + Context Action.
+   - Jeep / Car: Steering + Gas/Brake/Gear + Vehicle-specific Action.
+   - Heavy / Emergency / Air / Water vehicles: tailored controls per vehicle type.
 
-[PHASE 3] Unlocking the Locked South Boat Jetty & North Airport Runway Gates
-- Open the South Perimeter Boat Jetty Gate: Drivable Viqaya Rescue Boat
-  (`വിഖായ റെസ്ക്യൂ ബോട്ട്`) across Kerala backwaters for monsoon flood relief.
-- Open the North Perimeter Airport Runway Gate: Pravasi SKSSF delegation welcome
-  & Kerala Airport Airplane (`വിമാനം`) runway mission.
-- Grand 14-District Kerala Unity Finale connecting Village, City, Backwaters,
-  and Airport seamlessly inside one open world.
+[PHASE 3] New Mahallu Buildings, Walkable Interiors & Dedicated Parked Vehicles by Building
+1. Realistic Building-Specific Vehicle Parking Across the Unified Mahallu Map:
+   - SKSSF Office (`SKSSF ഓഫീസ്`) -> **SKSSF Announcement Jeep** parked in front!
+   - Sahachari Relief Center (`സഹചാരി സെന്റർ`) -> **Car** parked in front!
+   - Al-Birr Madrasa (`അൽബിർ മദ്രസ`) -> **Cycle** parked cleanly at Madrasa stand!
+   - Mahallu Hospital (`ആശുപത്രി`) -> **Ambulance** parked in emergency bay!
+   - Fire Station (`ഫയർ സ്റ്റേഷൻ`) -> **Fire Force Truck** parked in bay!
+   - Stadium / Conference Stage Site (`സ്റ്റേഡിയം / സമ്മേളന നഗരി`) -> **JCB** parked on site!
+   - Construction Site (`നിർമ്മാണ സ്ഥലം`) -> **Crane** stationed on site!
+   - North Airport (`എയർപോർട്ട്`) -> **Helicopter & Airplane** on apron/runway!
+   - South River / Sea Jetty (`ബോട്ട് ജെട്ടി / കടൽത്തീരം`) -> **Boat & Ship** moored at pier!
+2. Seamless Foot <-> Vehicle Entry / Exit & Walkable Interiors:
+   - Walk in First-Person POV into SKSSF Office, Sahachari Center, Masjid, Madrasa,
+     and Mahallu Public Library (`പൊതുവായനശാല`).
+   - Step up to a parked vehicle and tap the context Action Button (`🚗 വാഹനത്തിൽ കയറൂ`)
+     to drive, or park safely and step out on foot (`🚶 ഇറങ്ങൂ`)!
+   - Living Friday Jumu'ah schedule: notice delivery, Sahachari relief collection
+     (`സഹചാരി പിരിവ്`), and Majlisunnoor invitations.
+
+[PHASE 4] Unlocking South Boat Jetty (River/Sea) & North Airport (Air) Expansions
+1. Open the South Perimeter Boat Jetty Gate:
+   - Drivable Viqaya Rescue Boat (`വിഖായ റെസ്ക്യൂ ബോട്ട്`) & Ship missions across
+     Kerala backwaters & coastal relief zones.
+2. Open the North Perimeter Airport Runway Gate:
+   - Helicopter aerial relief drops & Airplane runway mission welcoming Pravasi
+     SKSSF delegations.
+3. Grand 14-District Kerala Unity Finale connecting Village, City, Offices,
+   Backwaters, and Airport seamlessly inside ONE unified world.
 
 ================================================================================
 END OF MASTER ROADMAP

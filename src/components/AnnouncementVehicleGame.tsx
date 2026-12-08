@@ -60,8 +60,12 @@ import {
   JeepTurnSignal,
   TrafficVehicleState,
 } from './AnnouncementJeep3DScene';
-import { AlbirrGardenWateringGame } from './AlbirrGardenWateringGame';
 import { Classic2DAnnouncementJeepGame } from './Classic2DAnnouncementJeepGame';
+import {
+  VEHICLE_MISSIONS,
+  type CityWorldMissionId,
+} from './KeralaCityVehicleFleet3D';
+import type { KeralaCityVehicleId } from '../utils/featureUnlockStore';
 import {
   getFormattedGameDate,
   loadGameWorldCalendar,
@@ -1259,6 +1263,59 @@ const CompactNavigationMinimap: React.FC<{
  *  - Shows Live Navigation Route to unvisited segments + all 4 Malayalam landmarks
  * ========================================================================== */
 
+const LandmarkMapIconSvg: React.FC<{
+  id: string;
+  color: string;
+  cx: number;
+  cy: number;
+  r?: number;
+}> = ({ id, color, cx, cy, r = 11.5 }) => {
+  if (id === 'masjid') {
+    return <MasjidMapIconSvg cx={cx} cy={cy} r={r + 1} />;
+  }
+  const s = r / 11;
+  return (
+    <g transform={`translate(${cx.toFixed(1)}, ${cy.toFixed(1)}) scale(${s.toFixed(2)})`}>
+      <circle cx="0" cy="0" r="11" fill={color} stroke="#FFFFFF" strokeWidth="2.1" />
+      {id === 'hospital' && (
+        <>
+          <rect x="-2.2" y="-6.2" width="4.4" height="12.4" rx="1" fill="#FFFFFF" />
+          <rect x="-6.2" y="-2.2" width="12.4" height="4.4" rx="1" fill="#FFFFFF" />
+        </>
+      )}
+      {id === 'madrasa' && (
+        <>
+          <path
+            d="M-6.4,-3.4 Q-3,-5.4 0,-3.2 Q3,-5.4 6.4,-3.4 L6.4,4.6 Q3,2.8 0,4.8 Q-3,2.8 -6.4,4.6 Z"
+            fill="#FFFFFF"
+          />
+          <line x1="0" y1="-3.2" x2="0" y2="4.8" stroke={color} strokeWidth="1.2" />
+        </>
+      )}
+      {id === 'school' && (
+        <>
+          <polygon points="0,-6.6 6.8,-1.2 -6.8,-1.2" fill="#FFFFFF" />
+          <rect x="-5.2" y="-1.2" width="10.4" height="6.4" rx="0.8" fill="#FFFFFF" />
+          <rect x="-1.6" y="1.4" width="3.2" height="3.8" fill={color} />
+        </>
+      )}
+      {id === 'auditorium' && (
+        <>
+          <path d="M-6.4,4.8 L-6.4,-1.5 A6.4,5.2 0 0,1 6.4,-1.5 L6.4,4.8 Z" fill="#FFFFFF" />
+          <rect x="-3.4" y="0.5" width="6.8" height="4.3" rx="0.6" fill={color} />
+        </>
+      )}
+      {id === 'supermarket' && (
+        <>
+          <rect x="-5.8" y="-1.4" width="11.6" height="6.6" rx="1" fill="#FFFFFF" />
+          <path d="M-6.8,-1.4 L-5.2,-5.4 L5.2,-5.4 L6.8,-1.4 Z" fill="#FDE047" />
+          <rect x="-2.2" y="1.2" width="4.4" height="4" fill={color} />
+        </>
+      )}
+    </g>
+  );
+};
+
 const FullMainMapModal: React.FC<{
   jeepPose: Jeep2DPose;
   coveredBits: boolean[];
@@ -1292,6 +1349,23 @@ const FullMainMapModal: React.FC<{
 }) => {
   const edgePolylines = useMemo(() => getMapEdgePolylines(), []);
 
+  // Interactive Zoom (1×..3.2×) & Smooth Pan (Pinch-to-Zoom + Touch/Mouse Drag + Wheel + +/- Buttons!)
+  const [mapZoom, setMapZoom] = useState<number>(1);
+  const [mapPan, setMapPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const svgRef = useRef<SVGSVGElement | null>(null);
+  const panDragRef = useRef<{
+    active: boolean;
+    startClientX: number;
+    startClientY: number;
+    startPanX: number;
+    startPanY: number;
+  }>({ active: false, startClientX: 0, startClientY: 0, startPanX: 0, startPanY: 0 });
+  const pinchRef = useRef<{
+    active: boolean;
+    startDist: number;
+    startZoom: number;
+  }>({ active: false, startDist: 0, startZoom: 1 });
+
   // Generous padding + clamped landmark X so Malayalam labels NEVER clip at edges!
   const pad = 58;
   const vbW = 560;
@@ -1301,6 +1375,32 @@ const FullMainMapModal: React.FC<{
   const scale = Math.min((vbW - pad * 2) / spanX, (vbH - pad * 2) / spanZ);
   const offX = (vbW - spanX * scale) * 0.5;
   const offY = (vbH - spanZ * scale) * 0.5;
+
+  const clampPan = useCallback(
+    (nx: number, ny: number, zoomVal: number) => {
+      const maxX = ((vbW - vbW / zoomVal) * 0.52);
+      const maxY = ((vbH - vbH / zoomVal) * 0.52);
+      return {
+        x: Math.max(-maxX, Math.min(maxX, nx)),
+        y: Math.max(-maxY, Math.min(maxY, ny)),
+      };
+    },
+    [vbW, vbH]
+  );
+
+  const applyZoom = useCallback(
+    (nextZoomRaw: number) => {
+      const nextZoom = Math.max(1, Math.min(3.2, Math.round(nextZoomRaw * 100) / 100));
+      setMapZoom(nextZoom);
+      setMapPan((prev) => clampPan(prev.x, prev.y, nextZoom));
+    },
+    [clampPan]
+  );
+
+  const curVbW = vbW / mapZoom;
+  const curVbH = vbH / mapZoom;
+  const curVbX = (vbW - curVbW) * 0.5 - mapPan.x;
+  const curVbY = (vbH - curVbH) * 0.5 - mapPan.y;
 
   const proj = (wx: number, wz: number) => ({
     mx: offX + (wx - MAHALLU_BOUNDS.minX) * scale,
@@ -1348,7 +1448,42 @@ const FullMainMapModal: React.FC<{
             </div>
           </div>
 
-          <div className="flex items-center justify-end gap-1.5 shrink-0">
+          <div className="flex flex-wrap items-center justify-end gap-1.5 shrink-0">
+            {/* Map Zoom Controls (+ / 1× / -) */}
+            <div className="inline-flex items-center gap-0.5 px-1 py-0.5 rounded-xl bg-slate-900 border border-slate-700">
+              <button
+                type="button"
+                onClick={() => applyZoom(mapZoom - 0.35)}
+                disabled={mapZoom <= 1.01}
+                aria-label="മാപ്പ് സൂം ഔട്ട്"
+                title="സൂം ഔട്ട്"
+                className="w-6 h-6 inline-flex items-center justify-center rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-35 text-slate-200 cursor-pointer"
+              >
+                <ZoomOut className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMapZoom(1);
+                  setMapPan({ x: 0, y: 0 });
+                }}
+                title="മാപ്പ് റീസെറ്റ് (1×)"
+                className="px-1.5 py-0.5 rounded text-[9.5px] font-black text-amber-300 hover:bg-slate-800 tabular-nums cursor-pointer"
+              >
+                {mapZoom.toFixed(1)}×
+              </button>
+              <button
+                type="button"
+                onClick={() => applyZoom(mapZoom + 0.35)}
+                disabled={mapZoom >= 3.19}
+                aria-label="മാപ്പ് സൂം ഇൻ"
+                title="സൂം ഇൻ"
+                className="w-6 h-6 inline-flex items-center justify-center rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-35 text-emerald-300 cursor-pointer"
+              >
+                <ZoomIn className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
             <button
               type="button"
               onClick={onToggleNavigation}
@@ -1369,27 +1504,87 @@ const FullMainMapModal: React.FC<{
               className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[10.5px] font-black cursor-pointer"
             >
               <X className="w-3.5 h-3.5 shrink-0" />
-              <span>ഡ്രൈവിംഗിലേക്ക്</span>
+              <span>തിരികെ</span>
             </button>
           </div>
         </div>
 
-        {/* Full Interactive Main Map Canvas */}
-        <div className="relative bg-[#1E293B] flex-1 min-h-0 flex items-center justify-center p-1">
+        {/* Full Interactive Main Map Canvas (Supports Pinch-to-Zoom, Drag Pan & Scroll Wheel!) */}
+        <div
+          className="relative bg-[#1E293B] flex-1 min-h-0 flex items-center justify-center p-1 overflow-hidden touch-none select-none"
+          onWheel={(e) => {
+            e.preventDefault();
+            applyZoom(mapZoom + (e.deltaY < 0 ? 0.25 : -0.25));
+          }}
+          onTouchStart={(e) => {
+            if (e.touches.length === 2) {
+              const dx = e.touches[0].clientX - e.touches[1].clientX;
+              const dy = e.touches[0].clientY - e.touches[1].clientY;
+              pinchRef.current = {
+                active: true,
+                startDist: Math.hypot(dx, dy) || 1,
+                startZoom: mapZoom,
+              };
+              panDragRef.current.active = false;
+            }
+          }}
+          onTouchMove={(e) => {
+            if (e.touches.length === 2 && pinchRef.current.active) {
+              const dx = e.touches[0].clientX - e.touches[1].clientX;
+              const dy = e.touches[0].clientY - e.touches[1].clientY;
+              const dist = Math.hypot(dx, dy);
+              const ratio = dist / Math.max(10, pinchRef.current.startDist);
+              applyZoom(pinchRef.current.startZoom * ratio);
+            }
+          }}
+          onTouchEnd={(e) => {
+            if (e.touches.length < 2) {
+              pinchRef.current.active = false;
+            }
+          }}
+          onPointerDown={(e) => {
+            if (pinchRef.current.active || mapZoom <= 1.01) return;
+            panDragRef.current = {
+              active: true,
+              startClientX: e.clientX,
+              startClientY: e.clientY,
+              startPanX: mapPan.x,
+              startPanY: mapPan.y,
+            };
+          }}
+          onPointerMove={(e) => {
+            if (!panDragRef.current.active || pinchRef.current.active) return;
+            const rect = svgRef.current?.getBoundingClientRect();
+            const pxToSvgX = rect && rect.width > 0 ? curVbW / rect.width : 1;
+            const pxToSvgY = rect && rect.height > 0 ? curVbH / rect.height : 1;
+            const dx = (e.clientX - panDragRef.current.startClientX) * pxToSvgX;
+            const dy = (e.clientY - panDragRef.current.startClientY) * pxToSvgY;
+            setMapPan(
+              clampPan(
+                panDragRef.current.startPanX + dx,
+                panDragRef.current.startPanY + dy,
+                mapZoom
+              )
+            );
+          }}
+          onPointerUp={() => {
+            panDragRef.current.active = false;
+          }}
+          onPointerCancel={() => {
+            panDragRef.current.active = false;
+          }}
+        >
           <svg
-            viewBox={`0 0 ${vbW} ${vbH}`}
-            className="w-full h-auto max-h-[60vh] block"
+            ref={svgRef}
+            viewBox={`${curVbX.toFixed(1)} ${curVbY.toFixed(1)} ${curVbW.toFixed(1)} ${curVbH.toFixed(1)}`}
+            className={`w-full h-auto max-h-[60vh] block ${mapZoom > 1.02 ? 'cursor-grab active:cursor-grabbing' : ''}`}
             aria-label="മഹല്ല് പ്രധാന മാപ്പ്"
           >
             <rect x="0" y="0" width={vbW} height={vbH} fill="#1E293B" />
 
-            {/* 3-Layer Grade-Separated Main Map Roads:
-                Layer 0 = Underpass (drawn BELOW lens_left with tunnel dashes!)
-                Layer 1 = All Ground-Level Roads (lens_left bridges cleanly OVER the underpass!)
-                Layer 2 = Overpass Flyover (drawn ON TOP of lens_right as one smooth continuous bridge!) */}
+            {/* 3-Layer Grade-Separated Main Map Roads */}
             {(['underpass', 'ground', 'overpass'] as const).map((layer) => (
               <g key={`map_layer_${layer}`}>
-                {/* Dark Outer Casing (plus smooth continuous white bridge rails on Overpass!) */}
                 {layer === 'overpass' ? (
                   (() => {
                     const ovA = proj(CROSS_WEST_ZONES.overpassEastRampStartX, 0);
@@ -1446,7 +1641,6 @@ const FullMainMapModal: React.FC<{
                   })
                 )}
 
-                {/* Road Asphalt & Coverage Fill for this elevation layer */}
                 {EDGE_IDS.map((eid) => {
                   if (layer !== 'ground' && eid !== 'cross_west') return null;
                   const pts = edgePolylines[eid];
@@ -1508,7 +1702,7 @@ const FullMainMapModal: React.FC<{
               </g>
             ))}
 
-            {/* Clean Cartographic Labels for Overpass (മേൽപ്പാലം) & Underpass (അടിപ്പാത) — zero road overlap! */}
+            {/* Clean Cartographic Labels for Overpass (മേൽപ്പാലം) & Underpass (അടിപ്പാത) */}
             {(() => {
               const ovPt = proj(CROSS_WEST_ZONES.lensRightX, -22);
               const unPt = proj(CROSS_WEST_ZONES.lensLeftX - 48, 22);
@@ -1543,6 +1737,22 @@ const FullMainMapModal: React.FC<{
                 </g>
               );
             })()}
+
+            {/* Locked Future Perimeter Landmarks: North Airport (✈️) & South Boat Jetty (⛵) */}
+            <g opacity="0.72">
+              <g transform={`translate(${(vbW * 0.5).toFixed(1)}, 20)`}>
+                <rect x="-56" y="-11" width="112" height="20" rx="10" fill="#0F172A" stroke="#64748B" strokeWidth="1.2" />
+                <text x="0" y="2.5" textAnchor="middle" fill="#CBD5E1" fontSize="9.5" fontWeight="900">
+                  ✈️ എയർപോർട്ട് 🔒
+                </text>
+              </g>
+              <g transform={`translate(${(vbW * 0.5).toFixed(1)}, ${(vbH - 18).toFixed(1)})`}>
+                <rect x="-56" y="-11" width="112" height="20" rx="10" fill="#0F172A" stroke="#38BDF8" strokeWidth="1.2" />
+                <text x="0" y="2.5" textAnchor="middle" fill="#BAE6FD" fontSize="9.5" fontWeight="900">
+                  ⛵ ബോട്ട് ജെട്ടി 🔒
+                </text>
+              </g>
+            </g>
 
             {/* Two Realistic Roundabouts (RB_N & RB_S) */}
             {(['RB_N', 'RB_S'] as const).map((nid) => {
@@ -1618,11 +1828,11 @@ const FullMainMapModal: React.FC<{
               );
             })}
 
-            {/* All 6 Iconic Landmarks (Masjid has dedicated Mosque Dome + Minarets icon!) */}
+            {/* All 6 Iconic Landmarks with Distinct Custom SVG Map Icons! */}
             {MAHALLU_LANDMARKS.map((lm) => {
               const pt = proj(lm.x, lm.z);
               const labelDy =
-                lm.id === 'school' || lm.id === 'masjid' || lm.id === 'supermarket' ? 25 : -16;
+                lm.id === 'school' || lm.id === 'masjid' || lm.id === 'supermarket' ? 25 : -17;
               const clampedX = Math.max(66, Math.min(vbW - 66, pt.mx));
               const clampedY = Math.max(20, Math.min(vbH - 12, pt.my + labelDy));
               const isAzanMasjid = (azanActive || masjidGateOpen) && lm.id === 'masjid';
@@ -1640,24 +1850,13 @@ const FullMainMapModal: React.FC<{
                       strokeWidth="2.2"
                     />
                   )}
-                  {lm.id === 'masjid' ? (
-                    <MasjidMapIconSvg cx={pt.mx} cy={pt.my} r={12.5} />
-                  ) : (
-                    <circle
-                      cx={pt.mx}
-                      cy={pt.my}
-                      r="9"
-                      fill={lm.color}
-                      stroke="#FFFFFF"
-                      strokeWidth="2.2"
-                    />
-                  )}
+                  <LandmarkMapIconSvg id={lm.id} color={lm.color} cx={pt.mx} cy={pt.my} r={11.5} />
                   <text
                     x={clampedX}
                     y={clampedY}
                     textAnchor="middle"
                     fill={isAzanMasjid ? '#FDE047' : isOpenMadrasa ? '#6EE7B7' : '#FFFFFF'}
-                    fontSize="12"
+                    fontSize="11.5"
                     fontWeight="900"
                     stroke="#0F172A"
                     strokeWidth="3.4"
@@ -1673,7 +1872,7 @@ const FullMainMapModal: React.FC<{
               );
             })}
 
-            {/* All 4 Dedicated Announcement Pull-Over Parking Bays (Rendered ABOVE landmarks, Blue P1-P4 / Emerald ✓!) */}
+            {/* All 4 Dedicated Announcement Pull-Over Parking Bays */}
             {ANNOUNCEMENT_BAYS.map((bay, bIdx) => {
               const s = sampleEdgeAtT(bay.edgeId, bay.centerT);
               const pt = proj(s.x + s.rx * bay.side * 13.5, s.z + s.rz * bay.side * 13.5);
@@ -1715,7 +1914,7 @@ const FullMainMapModal: React.FC<{
               );
             })}
 
-            {/* Live Rotating Jeep Arrow */}
+            {/* Live Rotating Player Arrow */}
             <g
               transform={`translate(${jeepPt.mx.toFixed(1)}, ${jeepPt.my.toFixed(1)}) rotate(${jeepArrowDeg.toFixed(1)})`}
             >
@@ -1729,9 +1928,16 @@ const FullMainMapModal: React.FC<{
               />
             </g>
           </svg>
+
+          {/* Subtle Pinch/Zoom Hint Pill when at 1× */}
+          {mapZoom <= 1.02 && (
+            <div className="pointer-events-none absolute bottom-2 right-2 px-2 py-0.5 rounded-lg bg-slate-950/80 border border-slate-700 text-[8.5px] font-bold text-slate-300">
+              രണ്ടു വിരൽ കൊണ്ട് സൂം ചെയ്യാം · + / −
+            </div>
+          )}
         </div>
 
-        {/* Bottom Legend Strip (Roads + 4 Parking Areas + All 6 Landmarks) */}
+        {/* Bottom Legend Strip (Roads + 4 Parking Areas + All 6 Landmarks with Distinct Icons!) */}
         <div className="flex flex-col gap-1.5 px-3.5 py-2 bg-slate-950 border-t border-slate-800 text-[9px] sm:text-[9.5px] font-black text-slate-200">
           <div className="flex flex-wrap items-center gap-2.5">
             <span className="inline-flex items-center gap-1">
@@ -1753,15 +1959,9 @@ const FullMainMapModal: React.FC<{
           <div className="flex flex-wrap items-center gap-2 border-t border-slate-800/80 pt-1 text-[8.5px] text-slate-300">
             {MAHALLU_LANDMARKS.map((lm) => (
               <span key={`leg_${lm.id}`} className="inline-flex items-center gap-1">
-                {lm.id === 'masjid' ? (
-                  <svg viewBox="0 0 24 24" className="w-3.5 h-3.5 shrink-0" aria-hidden="true">
-                    <MasjidMapIconSvg cx={12} cy={12} r={10} />
-                  </svg>
-                ) : (
-                  <svg viewBox="0 0 10 10" className="w-2.5 h-2.5 shrink-0" aria-hidden="true">
-                    <circle cx="5" cy="5" r="4" fill={lm.color} stroke="#FFFFFF" strokeWidth="1.2" />
-                  </svg>
-                )}
+                <svg viewBox="0 0 28 28" className="w-3.5 h-3.5 shrink-0" aria-hidden="true">
+                  <LandmarkMapIconSvg id={lm.id} color={lm.color} cx={14} cy={14} r={11} />
+                </svg>
                 <span>{lm.shortMl}</span>
               </span>
             ))}
@@ -2421,11 +2621,53 @@ const FourModeSteeringDeck: React.FC<{
  * PUBLIC COMPONENT: AnnouncementVehicleActivity
  * ========================================================================== */
 
+// Exact world positions of the Water Tap (പൈപ്പ്) & 6 Al-Birr Madrasa Garden spots inside MADRASA_GARDEN_ZONE
+const MADRASA_PORTAL_TRANSFORM = (() => {
+  const inX = MADRASA_GARDEN_ZONE.rx * MADRASA_GARDEN_ZONE.side;
+  const inZ = MADRASA_GARDEN_ZONE.rz * MADRASA_GARDEN_ZONE.side;
+  const rotY = Math.atan2(-inX, -inZ);
+  return { inX, inZ, cosR: Math.cos(rotY), sinR: Math.sin(rotY) };
+})();
+
+const MADRASA_WATER_TAP_WORLD = {
+  wx: MADRASA_GARDEN_ZONE.gateX + -5.6 * MADRASA_PORTAL_TRANSFORM.cosR + -10.0 * MADRASA_PORTAL_TRANSFORM.sinR,
+  wz: MADRASA_GARDEN_ZONE.gateZ - -5.6 * MADRASA_PORTAL_TRANSFORM.sinR + -10.0 * MADRASA_PORTAL_TRANSFORM.cosR,
+};
+
+const MADRASA_GARDEN_SPOTS: {
+  id: string;
+  labelMl: string;
+  kind: 'flower' | 'leaves';
+  wx: number;
+  wz: number;
+}[] = (() => {
+  const { cosR, sinR } = MADRASA_PORTAL_TRANSFORM;
+  const defs: { id: string; labelMl: string; kind: 'flower' | 'leaves'; lx: number; lz: number }[] = [
+    { id: 'g1', labelMl: 'ചെടിച്ചട്ടി 1', kind: 'flower', lx: -5.2, lz: -2.4 },
+    { id: 'g2', labelMl: 'ചെടിച്ചട്ടി 2', kind: 'flower', lx: -5.2, lz: -5.6 },
+    { id: 'g3', labelMl: 'ചെടിച്ചട്ടി 3', kind: 'flower', lx: -5.2, lz: -8.2 },
+    { id: 'g4', labelMl: 'കരിയില കൂമ്പാരം 1', kind: 'leaves', lx: -2.6, lz: -9.4 },
+    { id: 'g5', labelMl: 'കരിയില കൂമ്പാരം 2', kind: 'leaves', lx: 2.6, lz: -9.4 },
+    { id: 'g6', labelMl: 'ചെടിച്ചട്ടി 4', kind: 'flower', lx: 4.8, lz: -6.2 },
+  ];
+  return defs.map((d) => ({
+    id: d.id,
+    labelMl: d.labelMl,
+    kind: d.kind,
+    wx: MADRASA_GARDEN_ZONE.gateX + d.lx * cosR + d.lz * sinR,
+    wz: MADRASA_GARDEN_ZONE.gateZ - d.lx * sinR + d.lz * cosR,
+  }));
+})();
+
 export interface AnnouncementVehicleActivityProps {
   onComplete: () => void;
   onAwardXp: (amount: number, actionId: string) => void;
   onOpenBadgeStudio?: (presetBadgeId: string) => void;
   onProceedNext?: () => void;
+  quickModeMissionId?: CityWorldMissionId;
+  quickPlayerCount?: 1 | 2 | 4;
+  onLaunchStoryMode?: () => void;
+  onExitQuickMode?: () => void;
 }
 
 export const AnnouncementVehicleActivity: React.FC<AnnouncementVehicleActivityProps> = (props) => {
@@ -2434,6 +2676,11 @@ export const AnnouncementVehicleActivity: React.FC<AnnouncementVehicleActivityPr
   useEffect(() => {
     return subscribeGraphicsMode(setMode);
   }, []);
+
+  // Quick Game 3D always launches directly into the unified Mahallu 3D world!
+  if (props.quickModeMissionId) {
+    return <AnnouncementVehicle3DActivity {...props} />;
+  }
 
   return (
     <div className="space-y-2">
@@ -2492,33 +2739,52 @@ const AnnouncementVehicle3DActivity: React.FC<AnnouncementVehicleActivityProps> 
   onAwardXp,
   onOpenBadgeStudio,
   onProceedNext,
+  quickModeMissionId,
+  onLaunchStoryMode,
+  onExitQuickMode,
 }) => {
   const { state: ecoState, transactCurrency } = useEcosystem();
+  const [activeQuickMission, setActiveQuickMission] = useState<CityWorldMissionId | null>(
+    quickModeMissionId ?? null
+  );
+  useEffect(() => {
+    if (quickModeMissionId) {
+      setActiveQuickMission(quickModeMissionId);
+    }
+  }, [quickModeMissionId]);
+
+  const isQuickMode = activeQuickMission !== null;
   const [placed, setPlaced] = useState<Record<JeepPartId, boolean>>({
-    flag: false,
-    speaker: false,
-    sticker: false,
-    amp: false,
+    flag: Boolean(quickModeMissionId),
+    speaker: Boolean(quickModeMissionId),
+    sticker: Boolean(quickModeMissionId),
+    amp: Boolean(quickModeMissionId),
   });
+  useEffect(() => {
+    if (isQuickMode) {
+      setPlaced({ flag: true, speaker: true, sticker: true, amp: true });
+    }
+  }, [isQuickMode]);
+
   const [selectedPresetId, setSelectedPresetId] =
     useState<AnnouncementPreset['id']>('samastha_main');
   const [driveCompleted, setDriveCompleted] = useState(false);
   const [freeRoam, setFreeRoam] = useState(false);
-  const [gardenMissionOpen, setGardenMissionOpen] = useState(false);
   const [celebrated, setCelebrated] = useState(false);
   const [wrongMsg, setWrongMsg] = useState<string | null>(null);
   const [mistakes, setMistakes] = useState(0);
   const [driveScore, setDriveScore] = useState(100);
+  const [driverBonusXp, setDriverBonusXp] = useState(50);
   const [resetEpoch, setResetEpoch] = useState(0);
 
   // Forgiving Shield system: 3 damage points = 1 Shield lost -> 9 total damage points = 3 Shields out!
-  // Footpath & traffic violations deduct XP ONLY (never lose a Shield!).
-  const allRigged = placed.flag && placed.speaker && placed.sticker && placed.amp;
+  // In Quick Mode, collisions are non-punishing (trim from +50 Driver Bonus XP only, never kick player out!)
+  const allRigged = isQuickMode || (placed.flag && placed.speaker && placed.sticker && placed.amp);
   const strikesPerShield = 3;
   const maxShields = 3;
   const maxMistakes = maxShields * strikesPerShield; // 9 damage points total
   const shieldsLeft = Math.max(0, maxShields - Math.floor(mistakes / strikesPerShield));
-  const failed = !freeRoam && !driveCompleted && mistakes >= maxMistakes;
+  const failed = !isQuickMode && !freeRoam && !driveCompleted && mistakes >= maxMistakes;
   const missionDone = driveCompleted;
   const stagePhase: VehicleStagePhase = !allRigged
     ? 'rigging'
@@ -2550,6 +2816,22 @@ const AnnouncementVehicle3DActivity: React.FC<AnnouncementVehicleActivityProps> 
     if (missionDone && !celebrated) {
       setCelebrated(true);
       sound.playHoist();
+      if (isQuickMode && activeQuickMission) {
+        const vm = VEHICLE_MISSIONS[activeQuickMission];
+        const earnedXp = (vm?.rewardXp ?? 60) + driverBonusXp;
+        onAwardXp(earnedXp, `mahallu_quick_${activeQuickMission}_${Date.now()}`);
+        const quickKey = `mahallu_quick_silver_${activeQuickMission}`;
+        if (!ecoState.ledger.some((b) => b.action === quickKey)) {
+          transactCurrency({
+            action: quickKey,
+            deltaSilver: 30,
+            deltaGold: driverBonusXp >= 40 ? 1 : 0,
+            meta: `mahallu_quick_${activeQuickMission}`,
+          });
+        }
+        onComplete();
+        return;
+      }
       // Generous Clean/Mistake-Free Driving Bonus XP + Coins!
       const isCleanDrive = mistakes === 0;
       const finalXp = isCleanDrive ? 75 : Math.max(25, 55 - mistakes * 3);
@@ -2571,7 +2853,18 @@ const AnnouncementVehicle3DActivity: React.FC<AnnouncementVehicleActivityProps> 
         'SKSSF മഹല്ല് പ്രചാരണം പൂർത്തിയായി'
       );
     }
-  }, [missionDone, celebrated, mistakes, onAwardXp, onComplete, ecoState.ledger, transactCurrency]);
+  }, [
+    missionDone,
+    celebrated,
+    isQuickMode,
+    activeQuickMission,
+    driverBonusXp,
+    mistakes,
+    onAwardXp,
+    onComplete,
+    ecoState.ledger,
+    transactCurrency,
+  ]);
 
   // Traffic rule / footpath penalty: XP deduction ONLY (never loses a Shield or ends the game!)
   const handleXpPenalty = useCallback(
@@ -2579,19 +2872,29 @@ const AnnouncementVehicle3DActivity: React.FC<AnnouncementVehicleActivityProps> 
       if (freeRoam || driveCompleted) return;
       sound.playError();
       triggerHaptic([30, 18]);
+      if (isQuickMode) {
+        setDriverBonusXp((b) => Math.max(0, b - 5));
+        setWrongMsg(reason);
+        return;
+      }
       setDriveScore((s) => Math.max(0, s - xpLoss));
       setWrongMsg(reason);
     },
-    [freeRoam, driveCompleted]
+    [freeRoam, driveCompleted, isQuickMode]
   );
 
   // Physical Collision penalty (AI vehicle / Roundabout monument / Compound protective wall):
-  // Normal bump (< 42 km/h) = 1 Shield damage point (3 pts = 1 Shield); High speed (>= 42 km/h) = 1 full Shield (3 pts)!
+  // In Quick Mode: non-punishing — gently trims +50 മാതൃകാ ഡ്രൈവർ ബോണസ് XP only!
   const handleShieldCollision = useCallback(
     (reason: string, heavyImpact = false) => {
       if (freeRoam || driveCompleted) return;
       sound.playError();
       triggerHaptic(heavyImpact ? [85, 35, 95] : [45, 25]);
+      if (isQuickMode) {
+        setDriverBonusXp((b) => Math.max(0, b - (heavyImpact ? 10 : 5)));
+        setWrongMsg('⚠️ ശ്രദ്ധിച്ച് ഓടിക്കൂ! (മാതൃകാ ഡ്രൈവർ ബോണസ് -5 XP)');
+        return;
+      }
       setDriveScore((s) => Math.max(0, s - (heavyImpact ? 15 : 6)));
       setMistakes((prev) => {
         const delta = heavyImpact ? strikesPerShield : 1;
@@ -2600,7 +2903,7 @@ const AnnouncementVehicle3DActivity: React.FC<AnnouncementVehicleActivityProps> 
         return next;
       });
     },
-    [freeRoam, driveCompleted, maxMistakes, strikesPerShield]
+    [freeRoam, driveCompleted, isQuickMode, maxMistakes, strikesPerShield]
   );
 
   const handleAwardCivicBonus = useCallback(
@@ -2636,18 +2939,22 @@ const AnnouncementVehicle3DActivity: React.FC<AnnouncementVehicleActivityProps> 
     setWrongMsg(null);
     setMistakes(0);
     setDriveScore(100);
+    setDriverBonusXp(50);
     setResetEpoch((e) => e + 1);
   };
 
   const handleReset = () => {
     sound.playClick();
-    setPlaced({ flag: false, speaker: false, sticker: false, amp: false });
+    if (!isQuickMode) {
+      setPlaced({ flag: false, speaker: false, sticker: false, amp: false });
+    }
     setDriveCompleted(false);
     setFreeRoam(false);
     setCelebrated(false);
     setWrongMsg(null);
     setMistakes(0);
     setDriveScore(100);
+    setDriverBonusXp(50);
     setResetEpoch((e) => e + 1);
   };
 
@@ -2659,20 +2966,20 @@ const AnnouncementVehicle3DActivity: React.FC<AnnouncementVehicleActivityProps> 
     );
   };
 
-  if (gardenMissionOpen) {
-    return (
-      <AlbirrGardenWateringGame
-        embedded
-        onAwardXp={onAwardXp}
-        onClose={() => setGardenMissionOpen(false)}
-      />
-    );
-  }
+  const quickMissionMeta = activeQuickMission ? VEHICLE_MISSIONS[activeQuickMission] : null;
 
   return (
     <GameFullscreenShell
-      title="SKSSF പ്രചാരണ വാഹനം · 3D മഹല്ല് നാവിഗേഷൻ"
-      subtitle="പാർക്കിംഗിൽ ജീപ്പ് ഒരുക്കി, ട്രാഫിക് മര്യാദയോടെ എല്ലാ റോഡുകളിലും അനൗൺസ്‌മെന്റ് എത്തിക്കൂ!"
+      title={
+        quickMissionMeta
+          ? `${quickMissionMeta.emoji} ${quickMissionMeta.nameMl} · മഹല്ല് 3D വേൾഡ്`
+          : 'SKSSF പ്രചാരണ വാഹനം · 3D മഹല്ല് നാവിഗേഷൻ'
+      }
+      subtitle={
+        quickMissionMeta
+          ? quickMissionMeta.missionTitleMl
+          : 'പാർക്കിംഗിൽ ജീപ്പ് ഒരുക്കി, ട്രാഫിക് മര്യാദയോടെ എല്ലാ റോഡുകളിലും അനൗൺസ്‌മെന്റ് എത്തിക്കൂ!'
+      }
       isGameDone={missionDone && !freeRoam}
       preferLandscape
       autoFullscreenOnPlay
@@ -2691,8 +2998,16 @@ const AnnouncementVehicle3DActivity: React.FC<AnnouncementVehicleActivityProps> 
         }}
         onLaunchGardenMission={() => {
           sound.playClick();
-          setGardenMissionOpen(true);
+          setActiveQuickMission('garden');
+          setDriveCompleted(false);
+          setFreeRoam(false);
+          setCelebrated(false);
+          setDriverBonusXp(50);
         }}
+        activeQuickMission={activeQuickMission}
+        driverBonusXp={driverBonusXp}
+        onLaunchStoryMode={onLaunchStoryMode}
+        onExitQuickMode={onExitQuickMode}
         mistakes={mistakes}
         shieldsLeft={shieldsLeft}
         maxShields={maxShields}
@@ -2732,6 +3047,10 @@ interface AnnouncementVehicleInnerProps {
   freeRoam: boolean;
   onEnterFreeRoam: () => void;
   onLaunchGardenMission: () => void;
+  activeQuickMission: CityWorldMissionId | null;
+  driverBonusXp: number;
+  onLaunchStoryMode?: () => void;
+  onExitQuickMode?: () => void;
   mistakes: number;
   shieldsLeft: number;
   maxShields: number;
@@ -2764,6 +3083,10 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   freeRoam,
   onEnterFreeRoam,
   onLaunchGardenMission,
+  activeQuickMission,
+  driverBonusXp,
+  onLaunchStoryMode,
+  onExitQuickMode,
   mistakes,
   shieldsLeft,
   maxShields,
@@ -2828,12 +3151,61 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   const [prayerDronePct, setPrayerDronePct] = useState<number>(0);
   const [prayerDroneWaitingAzan, setPrayerDroneWaitingAzan] = useState<boolean>(false);
 
-  // Post-Bay 360° Flag Flutter + Next-Target Aerial Flyover Celebration!
+  // Unified Quick Mode & Al-Birr Madrasa Garden State inside the Mahallu 3D world
+  const isQuickMode = activeQuickMission !== null;
+  const isGardenMode = activeQuickMission === 'garden';
+  const activeVehicleKind: KeralaCityVehicleId = !activeQuickMission
+    ? 'car'
+    : activeQuickMission === 'garden'
+    ? 'cycle'
+    : activeQuickMission;
+  const isQuickModeRef = useRef(isQuickMode);
+  isQuickModeRef.current = isQuickMode;
+  const isGardenModeRef = useRef(isGardenMode);
+  isGardenModeRef.current = isGardenMode;
+
+  const [wateredGardenIds, setWateredGardenIds] = useState<string[]>([]);
+  const wateredGardenSetRef = useRef<Set<string>>(new Set());
+  const [gardenWaterLevel, setGardenWaterLevel] = useState<number>(0);
+  const gardenWaterLevelRef = useRef<number>(0);
+  gardenWaterLevelRef.current = gardenWaterLevel;
+  const [gardenActionState, setGardenActionState] = useState<'idle' | 'refilling' | 'pouring'>('idle');
+  const gardenActionStateRef = useRef<'idle' | 'refilling' | 'pouring'>('idle');
+  gardenActionStateRef.current = gardenActionState;
+  const [nearWaterTap, setNearWaterTap] = useState<boolean>(false);
+  const nearWaterTapRef = useRef<boolean>(false);
+  nearWaterTapRef.current = nearWaterTap;
+  const [nearGardenSpot, setNearGardenSpot] = useState<{
+    id: string;
+    labelMl: string;
+    kind: 'flower' | 'leaves';
+  } | null>(null);
+  const nearGardenSpotRef = useRef<{
+    id: string;
+    labelMl: string;
+    kind: 'flower' | 'leaves';
+  } | null>(null);
+  nearGardenSpotRef.current = nearGardenSpot;
+  const walkInputRef = useRef<{ fwd: boolean; back: boolean; left: boolean; right: boolean }>({
+    fwd: false,
+    back: false,
+    left: false,
+    right: false,
+  });
+  const gardenRoadWarnCooldownRef = useRef<number>(0);
+  const gardenActionTimerRef = useRef<number | null>(null);
+  const [quickTimeLeft, setQuickTimeLeft] = useState<number>(300);
+  const [quickTimeUpModal, setQuickTimeUpModal] = useState<boolean>(false);
+
+  // Post-Bay 360° Flag Flutter + Next-Target High-Arch ("റാ ഷേപ്പ്") Drone Flight!
   const [bayCelebration, setBayCelebration] = useState<{
     bayId: string;
     bayNameMl: string;
     nextTargetNameMl: string;
     phase: 'flags' | 'next_overview';
+    startProgress?: number;
+    durationSec?: number;
+    runNonce?: number;
   } | null>(null);
   const bayCelebrationRef = useRef<BayCelebrationCameraState | null>(null);
   const [azanIntroActive, setAzanIntroActive] = useState(false);
@@ -2841,12 +3213,13 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   const cinematicActive =
     prayerState === 'praying_drone' || Boolean(bayCelebration) || azanIntroActive;
 
-  // Pause 3D driving physics during Full Map, HUD Layout Edit, Masjid Drone, Azan Intro Cutscene, or Bay Celebration
+  // Pause 3D driving physics during Full Map, HUD Layout Edit, Masjid Drone, Azan Intro Cutscene, Time-Up modal, or Bay Celebration
   // (IMPORTANT: azanPaused NEVER pauses Azan during praying_drone, azanIntroActive, or bayCelebration!)
   const stagePaused =
     shellPaused ||
     fullMapOpen ||
     layoutEditMode ||
+    quickTimeUpModal ||
     prayerState === 'praying_drone' ||
     Boolean(bayCelebration) ||
     azanIntroActive;
@@ -2936,6 +3309,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   const signalCooldownRef = useRef<Record<string, number>>({});
   const zebraCooldownRef = useRef<Record<string, number>>({});
   const bayHoldSecRef = useRef<Record<string, number>>({});
+  const bayAutoStoppedRef = useRef<Set<string>>(new Set());
   const completedBaysRef = useRef<Set<string>>(new Set());
   const startBayAnnouncedRef = useRef(false);
   const trafficAlertCooldownRef = useRef(0);
@@ -3244,6 +3618,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     signalCooldownRef.current = {};
     zebraCooldownRef.current = {};
     bayHoldSecRef.current = {};
+    bayAutoStoppedRef.current.clear();
     completedBaysRef.current.clear();
     startBayAnnouncedRef.current = false;
     trafficAlertCooldownRef.current = 0;
@@ -3402,6 +3777,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       const next = !prev;
       if (next) {
         jeepAudio.playEngineStart();
+        jeepAudio.prefetchMasjidAzan();
         triggerHaptic([22, 20, 30]);
         setHandbrakeOn(false);
         if (gearRef.current === 'P') setGearMode('D');
@@ -3577,11 +3953,262 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       bayNameMl: bay.shortMl,
       nextTargetNameMl,
       phase: 'flags',
+      startProgress: 0,
+      durationSec: 4.5,
+      runNonce: Date.now(),
+    });
+  }, []);
+
+  // Pure ~3.0s High-Arch ("റാ ഷേപ്പ്") Drone Preview from current vehicle -> High Over Midpoint -> Next Pink Target (360° orbit) -> High Over Midpoint -> Vehicle!
+  const triggerRoutePreviewToNext = useCallback(() => {
+    const pose = jeepPoseRef.current;
+    let nextX = MADRASA_GARDEN_ZONE.parkX;
+    let nextZ = MADRASA_GARDEN_ZONE.parkZ;
+    let nextTargetNameMl = 'അൽബിർ മദ്രസ പൂന്തോട്ടം';
+
+    if (isGardenModeRef.current) {
+      const hasRemainingFlower = MADRASA_GARDEN_SPOTS.some(
+        (sp) => sp.kind === 'flower' && !wateredGardenSetRef.current.has(sp.id)
+      );
+      if (hasRemainingFlower && gardenWaterLevelRef.current < 50) {
+        nextX = MADRASA_WATER_TAP_WORLD.wx;
+        nextZ = MADRASA_WATER_TAP_WORLD.wz;
+        nextTargetNameMl = 'മദ്രസ പൈപ്പ് (വെള്ളം നിറയ്ക്കാം)';
+      } else {
+        const nextSpot = MADRASA_GARDEN_SPOTS.find((sp) => !wateredGardenSetRef.current.has(sp.id));
+        if (nextSpot) {
+          nextX = nextSpot.wx;
+          nextZ = nextSpot.wz;
+          nextTargetNameMl = nextSpot.labelMl;
+        }
+      }
+    } else if (prayerStateRef.current === 'called') {
+      nextX = MASJID_COMPOUND_ZONE.parkX;
+      nextZ = MASJID_COMPOUND_ZONE.parkZ;
+      nextTargetNameMl = 'മഹല്ല് ജുമാ മസ്ജിദ്';
+    } else {
+      const nextBay = ANNOUNCEMENT_BAYS.find((b) => !completedBaysRef.current.has(b.id));
+      if (nextBay) {
+        const ns = sampleEdgeAtT(nextBay.edgeId, nextBay.centerT);
+        nextX = ns.x + ns.rx * nextBay.side * 6.8;
+        nextZ = ns.z + ns.rz * nextBay.side * 6.8;
+        nextTargetNameMl = nextBay.shortMl;
+      }
+    }
+
+    bayCelebrationRef.current = {
+      active: true,
+      bayX: pose.x,
+      bayZ: pose.z,
+      bayHeadingRad: pose.headingRad,
+      baySide: 1,
+      nextX,
+      nextZ,
+      progress: 0.28,
+    };
+    setBayCelebration({
+      bayId: `preview_${Date.now()}`,
+      bayNameMl: 'വഴി കാണാം',
+      nextTargetNameMl,
+      phase: 'next_overview',
+      startProgress: 0.28,
+      durationSec: 3.0,
+      runNonce: Date.now(),
     });
   }, []);
 
   const triggerBayCelebrationRef = useRef(triggerBayCelebration);
   triggerBayCelebrationRef.current = triggerBayCelebration;
+  const triggerRoutePreviewRef = useRef(triggerRoutePreviewToNext);
+  triggerRoutePreviewRef.current = triggerRoutePreviewToNext;
+
+  const waterGardenSpot = useCallback(
+    (spotId: string) => {
+      if (wateredGardenSetRef.current.has(spotId)) return;
+      const spot = MADRASA_GARDEN_SPOTS.find((s) => s.id === spotId);
+      if (!spot) return;
+      wateredGardenSetRef.current.add(spotId);
+      const nextList = Array.from(wateredGardenSetRef.current);
+      setWateredGardenIds(nextList);
+      sound.playPop();
+      triggerHaptic([18, 22]);
+      onAwardCivicBonusRef.current(`garden_${spotId}`, 10);
+      showToast(
+        spot.kind === 'leaves'
+          ? `🍂 ${spot.labelMl} വൃത്തിയാക്കി! (${nextList.length}/${MADRASA_GARDEN_SPOTS.length})`
+          : `💧 ${spot.labelMl} നനച്ചു! (${nextList.length}/${MADRASA_GARDEN_SPOTS.length})`
+      );
+      if (nextList.length >= MADRASA_GARDEN_SPOTS.length && !driveCompletedCalledRef.current) {
+        driveCompletedCalledRef.current = true;
+        speedRef.current = 0;
+        gasRef.current = false;
+        brakeRef.current = false;
+        walkInputRef.current = { fwd: false, back: false, left: false, right: false };
+        setSpeedKmh(0);
+        setGasPressed(false);
+        setBrakePressed(false);
+        onDriveCompleteRef.current();
+      }
+    },
+    [showToast]
+  );
+
+  const waterGardenSpotRef = useRef(waterGardenSpot);
+  waterGardenSpotRef.current = waterGardenSpot;
+
+  // Context-Sensitive Action Button Handler for First-Person POV Al-Birr Madrasa Garden!
+  // Changes behavior based on exact spot: Tap (പൈപ്പ്) -> Refill | Flower Pot -> Pour | Dry Leaves -> Clear
+  const handleGardenContextAction = useCallback(() => {
+    if (!isGardenModeRef.current || driveCompletedCalledRef.current) return;
+    if (gardenActionStateRef.current !== 'idle') return;
+
+    if (nearWaterTapRef.current && gardenWaterLevelRef.current < 100) {
+      sound.playClick();
+      setGardenActionState('refilling');
+      gardenActionStateRef.current = 'refilling';
+      if (gardenActionTimerRef.current) window.clearTimeout(gardenActionTimerRef.current);
+      gardenActionTimerRef.current = window.setTimeout(() => {
+        setGardenWaterLevel(100);
+        gardenWaterLevelRef.current = 100;
+        setGardenActionState('idle');
+        gardenActionStateRef.current = 'idle';
+        sound.playSuccess(2);
+        triggerHaptic([20, 25]);
+        showToast('💧 വെള്ളപ്പാത്രം നിറഞ്ഞു (100%)! ഇനി ചെടിച്ചട്ടികളിൽ ഒഴിക്കൂ.');
+      }, 1250);
+      return;
+    }
+
+    const spot = nearGardenSpotRef.current;
+    if (spot) {
+      if (spot.kind === 'leaves') {
+        waterGardenSpotRef.current(spot.id);
+        return;
+      }
+      if (gardenWaterLevelRef.current >= 50) {
+        sound.playClick();
+        setGardenActionState('pouring');
+        gardenActionStateRef.current = 'pouring';
+        const spotId = spot.id;
+        if (gardenActionTimerRef.current) window.clearTimeout(gardenActionTimerRef.current);
+        gardenActionTimerRef.current = window.setTimeout(() => {
+          const nextLvl = Math.max(0, gardenWaterLevelRef.current - 50);
+          setGardenWaterLevel(nextLvl);
+          gardenWaterLevelRef.current = nextLvl;
+          setGardenActionState('idle');
+          gardenActionStateRef.current = 'idle';
+          waterGardenSpotRef.current(spotId);
+        }, 950);
+        return;
+      }
+      sound.playClick();
+      showToast('🚰 വെള്ളം തീർന്നു! പൈപ്പിന് അരികിൽ പോയി വെള്ളപ്പാത്രം നിറയ്ക്കൂ.');
+      return;
+    }
+
+    if (gardenWaterLevelRef.current < 50) {
+      showToast('🚰 ആദ്യം തിളങ്ങുന്ന പൈപ്പിന് അരികിലേക്ക് നടന്ന് വെള്ളം നിറയ്ക്കൂ!');
+    } else {
+      showToast('🌿 തിളങ്ങുന്ന ചെടിച്ചട്ടിക്കോ കരിയിലയ്ക്കോ അരികിലേക്ക് നടക്കൂ!');
+    }
+  }, [showToast]);
+
+  const handleGardenContextActionRef = useRef(handleGardenContextAction);
+  handleGardenContextActionRef.current = handleGardenContextAction;
+
+  // Initialize Quick Mode (Vehicle or Al-Birr Madrasa Garden) directly inside the unified Mahallu 3D World!
+  useEffect(() => {
+    if (!activeQuickMission) return;
+    wateredGardenSetRef.current.clear();
+    setWateredGardenIds([]);
+    setGardenWaterLevel(0);
+    gardenWaterLevelRef.current = 0;
+    setGardenActionState('idle');
+    gardenActionStateRef.current = 'idle';
+    setNearWaterTap(false);
+    nearWaterTapRef.current = false;
+    setNearGardenSpot(null);
+    nearGardenSpotRef.current = null;
+    walkInputRef.current = { fwd: false, back: false, left: false, right: false };
+    if (gardenActionTimerRef.current) {
+      window.clearTimeout(gardenActionTimerRef.current);
+      gardenActionTimerRef.current = null;
+    }
+    setQuickTimeLeft(300);
+    setQuickTimeUpModal(false);
+    driveCompletedCalledRef.current = false;
+    speedRef.current = 0;
+    rpmRef.current = 900;
+    steerAngleRef.current = 0;
+    gasRef.current = false;
+    brakeRef.current = false;
+    gearRef.current = 'D';
+    handbrakeRef.current = false;
+    setSpeedKmh(0);
+    setGasPressed(false);
+    setBrakePressed(false);
+    setGearMode('D');
+    setHandbrakeOn(false);
+    setEngineOn(true);
+    engineOnRef.current = true;
+    setStartBayAnnounced(true);
+    startBayAnnouncedRef.current = true;
+    setHasPulledOutOfStartBay(true);
+    pulledOutStartBayRef.current = true;
+    completedBaysRef.current = new Set(['bay_start']);
+    setCompletedBays(['bay_start']);
+    bayHoldSecRef.current = {};
+    bayAutoStoppedRef.current.clear();
+    jeepAudio.prefetchMasjidAzan();
+
+    if (activeQuickMission === 'garden') {
+      madrasaGateOpenRef.current = true;
+      const inX = MADRASA_GARDEN_ZONE.rx * MADRASA_GARDEN_ZONE.side;
+      const inZ = MADRASA_GARDEN_ZONE.rz * MADRASA_GARDEN_ZONE.side;
+      const gardenSpawn: Jeep2DPose = {
+        x: MADRASA_GARDEN_ZONE.parkX,
+        z: MADRASA_GARDEN_ZONE.parkZ,
+        headingRad: Math.atan2(-inX, -inZ),
+        y: 0,
+        pitchRad: 0,
+      };
+      jeepPoseRef.current = { ...gardenSpawn };
+      setJeepPoseUi({ ...gardenSpawn });
+      showToast('💧 അൽബിർ പൂന്തോട്ടം! ആദ്യം പൈപ്പിന് അരികിലേക്ക് നടന്ന് വെള്ളപ്പാത്രം നിറയ്ക്കൂ!');
+    } else {
+      const startPose = getInitialJeepPose();
+      jeepPoseRef.current = { ...startPose };
+      setJeepPoseUi({ ...startPose });
+      const vm = VEHICLE_MISSIONS[activeQuickMission];
+      showToast(`${vm.emoji} ${vm.nameMl} റെഡി! തിളങ്ങുന്ന പിങ്ക് പാർക്കിംഗുകളിലേക്ക് ഓടിക്കൂ!`);
+    }
+
+    const tId = window.setTimeout(() => {
+      triggerRoutePreviewRef.current();
+    }, 180);
+    return () => {
+      window.clearTimeout(tId);
+      if (gardenActionTimerRef.current) {
+        window.clearTimeout(gardenActionTimerRef.current);
+        gardenActionTimerRef.current = null;
+      }
+    };
+  }, [activeQuickMission, resetEpoch, showToast]);
+
+  // 5:00 Quick Mode Countdown Timer with Non-Punishing "+1 മിനിറ്റ് അധിക സമയം" prompt
+  useEffect(() => {
+    if (!isQuickMode || missionDone || freeRoam || stagePaused || quickTimeUpModal) return;
+    const id = window.setInterval(() => {
+      setQuickTimeLeft((prev) => {
+        if (prev <= 1) {
+          setQuickTimeUpModal(true);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [isQuickMode, missionDone, freeRoam, stagePaused, quickTimeUpModal]);
 
   const skipBayCelebration = useCallback(() => {
     sound.playClick();
@@ -3595,27 +4222,29 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     setAzanIntroActive(false);
   }, []);
 
-  // 7.2s Post-Bay 360° Flag Flutter + Direct Flight & 360° Orbit around Next Glowing Pink Target!
+  // Snappy High-Arch ("റാ ഷേപ്പ്") Drone Flight (~3.0s for pure route preview, 4.5s with post-bay flags)!
   useEffect(() => {
     if (!bayCelebration) {
       bayCelebrationRef.current = null;
       return;
     }
-    const CEL_DURATION_SEC = 7.2;
+    const startP = bayCelebration.startProgress ?? 0;
+    const durSec = bayCelebration.durationSec ?? 4.5;
     let rafId = 0;
     const startTs = performance.now();
-    let switchedPhase = false;
+    let switchedPhase = startP >= 0.28;
 
     const stepCel = (now: number) => {
-      const p = Math.min(1, (now - startTs) / 1000 / CEL_DURATION_SEC);
+      const rawT = Math.min(1, (now - startTs) / 1000 / durSec);
+      const p = startP + rawT * (1 - startP);
       if (bayCelebrationRef.current) {
         bayCelebrationRef.current.progress = p;
       }
-      if (!switchedPhase && p >= 0.32) {
+      if (!switchedPhase && p >= 0.28) {
         switchedPhase = true;
         setBayCelebration((cur) => (cur ? { ...cur, phase: 'next_overview' } : null));
       }
-      if (p < 1) {
+      if (rawT < 1) {
         rafId = window.requestAnimationFrame(stepCel);
       } else {
         bayCelebrationRef.current = null;
@@ -3625,15 +4254,15 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
 
     rafId = window.requestAnimationFrame(stepCel);
     return () => window.cancelAnimationFrame(rafId);
-  }, [bayCelebration?.bayId]);
+  }, [bayCelebration?.bayId, bayCelebration?.runNonce]);
 
-  // 5.6s Smooth Slow-Motion Azan Masjid Showcase Cutscene (gentle Jeep deceleration + Masjid 360° orbit!)
+  // Snappy 3.4s High-Arch Azan Masjid Showcase Cutscene (gentle Jeep deceleration + High Arch -> 360° Masjid orbit -> High Arch Return!)
   useEffect(() => {
     if (!azanIntroActive) {
       azanIntroCamRef.current = null;
       return;
     }
-    const AZAN_INTRO_SEC = 5.6;
+    const AZAN_INTRO_SEC = 3.4;
     azanIntroCamRef.current = { active: true, progress: 0 };
     let rafId = 0;
     const startTs = performance.now();
@@ -3714,7 +4343,13 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         setPrayerDroneWaitingAzan(false);
         sound.playSuccess(2);
         onAwardPrayerBonusRef.current();
-        showToast('🕌 നിസ്കാരം പൂർത്തിയായി! ഇനി പള്ളിയിൽ നിന്ന് ഇറങ്ങി അനൗൺസ്‌മെന്റ് തുടരാം (+25 XP)');
+        showToast('🕌 നിസ്കാരം പൂർത്തിയായി! ഇനി അടുത്ത ലക്ഷ്യം കാണാം (+25 XP)');
+        // Briefly return camera to Jeep in Masjid courtyard, then fly high-arch preview to the next target!
+        window.setTimeout(() => {
+          if (prayerStateRef.current === 'exiting' && !driveCompletedCalledRef.current) {
+            triggerRoutePreviewRef.current();
+          }
+        }, 480);
       }
     };
 
@@ -3787,6 +4422,27 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       }
       if (stagePaused) return;
 
+      // Pure First-Person POV Walking Keyboard Controls in Al-Birr Madrasa Garden Mode
+      if (isGardenModeRef.current) {
+        if (key === 'w' || key === 'arrowup') {
+          e.preventDefault();
+          walkInputRef.current.fwd = true;
+        } else if (key === 's' || key === 'arrowdown') {
+          e.preventDefault();
+          walkInputRef.current.back = true;
+        } else if (key === 'a' || key === 'arrowleft') {
+          e.preventDefault();
+          walkInputRef.current.left = true;
+        } else if (key === 'd' || key === 'arrowright') {
+          e.preventDefault();
+          walkInputRef.current.right = true;
+        } else if ((key === ' ' || key === 'e' || key === 'enter') && !e.repeat) {
+          e.preventDefault();
+          handleGardenContextActionRef.current();
+        }
+        return;
+      }
+
       if (matchesAction('engine', key, e.code) && !e.repeat) {
         e.preventDefault();
         toggleEngine();
@@ -3856,6 +4512,13 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     const onKeyUp = (e: KeyboardEvent) => {
       if (rebindingActionId !== null) return;
       const key = e.code === 'Space' ? ' ' : e.key.toLowerCase();
+      if (isGardenModeRef.current) {
+        if (key === 'w' || key === 'arrowup') walkInputRef.current.fwd = false;
+        else if (key === 's' || key === 'arrowdown') walkInputRef.current.back = false;
+        else if (key === 'a' || key === 'arrowleft') walkInputRef.current.left = false;
+        else if (key === 'd' || key === 'arrowright') walkInputRef.current.right = false;
+        return;
+      }
       if (matchesAction('gas', key, e.code, 'arrowup')) {
         gasRef.current = false;
         setGasPressed(false);
@@ -3876,6 +4539,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       brakeRef.current = false;
       keySteerDirRef.current = 0;
       btnSteerDirRef.current = 0;
+      walkInputRef.current = { fwd: false, back: false, left: false, right: false };
       setGasPressed(false);
       setBrakePressed(false);
       handleHornStop();
@@ -3935,6 +4599,123 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       }
       if (roundaboutWrongCooldownRef.current > 0) {
         roundaboutWrongCooldownRef.current = Math.max(0, roundaboutWrongCooldownRef.current - dt);
+      }
+
+      // 0. PURE FIRST-PERSON POV WALKING ENGINE IN AL-BIRR MADRASA GARDEN MODE
+      //    (ZERO vehicle engine, ZERO vehicle traffic rules, footpath & courtyard walking ONLY!)
+      if (isGardenModeRef.current) {
+        jeepAudio.updateEngine({
+          engineOn: false,
+          speedKmh: 0,
+          rpm: 0,
+          gasPressed: false,
+          brakePressed: false,
+          handbrakeOn: false,
+          gearMode: 'P',
+        });
+        if (gardenRoadWarnCooldownRef.current > 0) {
+          gardenRoadWarnCooldownRef.current = Math.max(0, gardenRoadWarnCooldownRef.current - dt);
+        }
+        const pose = jeepPoseRef.current;
+        const busyAction = gardenActionStateRef.current !== 'idle';
+        const wi = walkInputRef.current;
+        const turnDir = busyAction ? 0 : (wi.left ? 1 : 0) - (wi.right ? 1 : 0);
+        const moveDir = busyAction ? 0 : (wi.fwd ? 1 : 0) - (wi.back ? 1 : 0);
+
+        pose.headingRad += turnDir * 2.15 * dt;
+        const walkMps = moveDir * 4.2;
+        speedRef.current = walkMps * 3.6;
+
+        if (Math.abs(walkMps) > 0.01) {
+          const fx = -Math.sin(pose.headingRad);
+          const fz = -Math.cos(pose.headingRad);
+          const candX = pose.x + fx * walkMps * dt;
+          const candZ = pose.z + fz * walkMps * dt;
+
+          // Project into Madrasa Courtyard + Front Footpath local frame
+          const dxM = candX - MADRASA_GARDEN_ZONE.roadX;
+          const dzM = candZ - MADRASA_GARDEN_ZONE.roadZ;
+          const alongM = dxM * MADRASA_GARDEN_ZONE.tx + dzM * MADRASA_GARDEN_ZONE.tz;
+          const inwardM =
+            (dxM * MADRASA_GARDEN_ZONE.rx + dzM * MADRASA_GARDEN_ZONE.rz) *
+            MADRASA_GARDEN_ZONE.side;
+
+          // Warn gently if player tries stepping out onto the busy main vehicle road!
+          if (inwardM < 6.4) {
+            if (gardenRoadWarnCooldownRef.current <= 0) {
+              gardenRoadWarnCooldownRef.current = 3.2;
+              showToast('🚶 മെയിൻ റോഡിൽ ഇറങ്ങരുത് — മദ്രസ മുറ്റത്തും ഫുട്പാത്തിലും നടക്കൂ!');
+            }
+          } else {
+            const clampedAlong = Math.max(-6.3, Math.min(6.3, alongM));
+            const clampedInward = Math.max(6.4, Math.min(17.7, inwardM));
+            pose.x =
+              MADRASA_GARDEN_ZONE.roadX +
+              MADRASA_GARDEN_ZONE.tx * clampedAlong +
+              MADRASA_GARDEN_ZONE.rx * MADRASA_GARDEN_ZONE.side * clampedInward;
+            pose.z =
+              MADRASA_GARDEN_ZONE.roadZ +
+              MADRASA_GARDEN_ZONE.tz * clampedAlong +
+              MADRASA_GARDEN_ZONE.rz * MADRASA_GARDEN_ZONE.side * clampedInward;
+            pose.y = 0;
+            pose.pitchRad = 0;
+          }
+        }
+
+        // Detect proximity to Water Tap (പൈപ്പ്) & Flower Pots / Dry Leaves for Context Action Button!
+        if (!driveCompletedCalledRef.current) {
+          const distTap = Math.hypot(
+            pose.x - MADRASA_WATER_TAP_WORLD.wx,
+            pose.z - MADRASA_WATER_TAP_WORLD.wz
+          );
+          const tapClose = distTap <= 2.95;
+          if (tapClose !== nearWaterTapRef.current) {
+            nearWaterTapRef.current = tapClose;
+            setNearWaterTap(tapClose);
+          }
+
+          let closestUnwatered: {
+            id: string;
+            labelMl: string;
+            kind: 'flower' | 'leaves';
+            d: number;
+          } | null = null;
+          for (const sp of MADRASA_GARDEN_SPOTS) {
+            if (wateredGardenSetRef.current.has(sp.id)) continue;
+            const d = Math.hypot(pose.x - sp.wx, pose.z - sp.wz);
+            if (d <= 2.9 && (!closestUnwatered || d < closestUnwatered.d)) {
+              closestUnwatered = { id: sp.id, labelMl: sp.labelMl, kind: sp.kind, d };
+            }
+          }
+          const prevId = nearGardenSpotRef.current?.id ?? null;
+          const nextId = closestUnwatered?.id ?? null;
+          if (prevId !== nextId) {
+            const nextVal = closestUnwatered
+              ? {
+                  id: closestUnwatered.id,
+                  labelMl: closestUnwatered.labelMl,
+                  kind: closestUnwatered.kind,
+                }
+              : null;
+            nearGardenSpotRef.current = nextVal;
+            setNearGardenSpot(nextVal);
+          }
+        }
+
+        uiSyncAccum += dt;
+        if (uiSyncAccum >= 0.08) {
+          uiSyncAccum = 0;
+          setJeepPoseUi({
+            x: pose.x,
+            z: pose.z,
+            headingRad: pose.headingRad,
+            y: 0,
+            pitchRad: 0,
+          });
+          setTrafficClockSec(tClock);
+        }
+        rafId = window.requestAnimationFrame(tick);
+        return;
       }
 
       // 1. Speed & Gearbox Physics (scaled by user-adjustable gentle Acceleration Sensitivity!)
@@ -4523,12 +5304,8 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         });
       }
 
-      // 7c. Masjid Compound Parking Detection -> Trigger 360° Aerial Drone Shot!
-      if (
-        prayerStateRef.current === 'called' &&
-        surf.inMasjidParkZone &&
-        (absSpd < 3.5 || g === 'P' || hb)
-      ) {
+      // 7c. Masjid Compound Parking Detection -> Auto-Stop Immediately, Hide Pink Marking & Start 360° Prayer Orbit!
+      if (prayerStateRef.current === 'called' && surf.inMasjidParkZone) {
         speedRef.current = 0;
         gasRef.current = false;
         brakeRef.current = false;
@@ -4622,17 +5399,33 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         }
       }
 
+      // (Al-Birr Madrasa Garden POV Walking & Context Actions handled cleanly in Section 0 above!)
+
       const isStartBayLocked =
         !pulledOutStartBayRef.current && surf.inParkingBay?.id === 'bay_start';
       if (
+        !isGardenModeRef.current &&
         surf.inParkingBay &&
         !isStartBayLocked &&
         prayerStateRef.current !== 'called' &&
         !completedBaysRef.current.has(surf.inParkingBay.id)
       ) {
-        const pulledIn = Math.abs(surf.signedLateral) >= 4.1;
-        const requiredSec = 5.0;
-        if (pulledIn && absSpd < 3.5 && announcementRef.current && !azanActiveRef.current) {
+        const pulledIn = Math.abs(surf.signedLateral) >= (isQuickModeRef.current ? 3.5 : 4.1);
+        const requiredSec = isQuickModeRef.current ? 1.4 : 5.0;
+        // Auto-stop smoothly the first time vehicle enters an uncompleted parking bay!
+        if (pulledIn && !bayAutoStoppedRef.current.has(surf.inParkingBay.id)) {
+          bayAutoStoppedRef.current.add(surf.inParkingBay.id);
+          speedRef.current = 0;
+          gasRef.current = false;
+          brakeRef.current = false;
+          setSpeedKmh(0);
+          setGasPressed(false);
+          setBrakePressed(false);
+        }
+        const canHoldBay = isQuickModeRef.current
+          ? pulledIn && absSpd < 12
+          : pulledIn && absSpd < 3.5 && announcementRef.current && !azanActiveRef.current;
+        if (canHoldBay) {
           const prevSec = bayHoldSecRef.current[surf.inParkingBay.id] ?? 0;
           const nextSec = prevSec + dt;
           bayHoldSecRef.current[surf.inParkingBay.id] = nextSec;
@@ -4649,8 +5442,18 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
             setGasPressed(false);
             sound.playSuccess(2);
             onAwardCivicBonusRef.current(`bay_${finishedBay.id}`, 20);
+            if (
+              isQuickModeRef.current &&
+              completedBaysRef.current.size >= ANNOUNCEMENT_BAYS.length &&
+              !driveCompletedCalledRef.current
+            ) {
+              driveCompletedCalledRef.current = true;
+              showToast(`🎉 എല്ലാ ലക്ഷ്യങ്ങളും പൂർത്തിയായി!`);
+              onDriveCompleteRef.current();
+              return;
+            }
             triggerBayCelebrationRef.current(finishedBay);
-            showToast(`✓ ${finishedBay.shortMl} പൂർത്തിയായി! കൊടികൾ ഉയർന്നു 🚩`);
+            showToast(`✓ ${finishedBay.shortMl} പൂർത്തിയായി! അടുത്ത ലക്ഷ്യം കാണാം 🚩`);
           }
         } else {
           const held = bayHoldSecRef.current[surf.inParkingBay.id] ?? 0;
@@ -4663,17 +5466,29 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
 
       // 9. Traffic Lights, Zebra Crossings, Speed Limits, Quiet Zones & Azan (XP-ONLY penalties!)
       if (!freeRoamRef.current) {
-        // 9a. Red Traffic Lights
+        // 9a. Red Traffic Lights — Penalize ONLY when crossing PAST the white Stop Line onto the Zebra Crossing on RED!
         for (const sig of TRAFFIC_SIGNALS) {
           if (sig.edgeId !== surf.edgeId) continue;
           const sPt = sampleEdgeAtT(sig.edgeId, sig.t);
+          const appFx = sPt.tx * sig.approachDir;
+          const appFz = sPt.tz * sig.approachDir;
           const distSig = Math.hypot(pose.x - sPt.x, pose.z - sPt.z);
-          const facingSig = jfx * (sPt.tx * sig.approachDir) + jfz * (sPt.tz * sig.approachDir) > 0.35;
+          const facingSig = jfx * appFx + jfz * appFz > 0.35;
+          // sAhead > +2.4 means behind the Stop Line (SAFE!); sAhead <= 0.4 && >= -3.8 means crossed Stop Line onto Zebra!
+          const sAhead = (sPt.x - pose.x) * appFx + (sPt.z - pose.z) * appFz;
           const st = getTrafficLightState(tClock, sig.cycleOffsetSec);
           const lastCool = signalCooldownRef.current[sig.id] ?? -10;
-          if (distSig < 4.5 && facingSig && st.color === 'red' && absSpd > 8 && tClock - lastCool > 7) {
+          if (
+            distSig < 8.5 &&
+            sAhead <= 0.4 &&
+            sAhead >= -3.8 &&
+            facingSig &&
+            st.color === 'red' &&
+            absSpd > 6 &&
+            tClock - lastCool > 7
+          ) {
             signalCooldownRef.current[sig.id] = tClock;
-            onXpPenaltyRef.current('🔴 ചുവപ്പ് സിഗ്നൽ മറികടന്നു (-6 XP)', 6);
+            onXpPenaltyRef.current('🔴 സ്റ്റോപ്പ് ലൈൻ മറികടന്നു (ചുവപ്പ് സിഗ്നൽ · -6 XP)', 6);
           }
         }
 
@@ -4744,9 +5559,9 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         }
 
         if (
+          !isGardenModeRef.current &&
           madrasaGateOpenRef.current &&
           surf.inMadrasaParkZone &&
-          (absSpd < 3.5 || g === 'P' || hb) &&
           !driveCompletedCalledRef.current
         ) {
           driveCompletedCalledRef.current = true;
@@ -4791,9 +5606,10 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     100,
     Math.round((coveredBits.filter(Boolean).length / TOTAL_COVERAGE_SEGMENTS) * 100)
   );
-  // Smart Gate Rule: swings wide open in Free-Roam so players can exit the Madrasa garden and explore the city freely!
+  // Smart Gate Rule: swings wide open in Free-Roam AND Al-Birr Garden Mode inside the unified Mahallu 3D World!
   const madrasaGateOpen =
     freeRoam ||
+    isGardenMode ||
     (!missionDone &&
       (completedBays.length >= ANNOUNCEMENT_BAYS.length || coveragePct >= 90));
   const masjidGateOpen = prayerState === 'called' || prayerState === 'exiting';
@@ -4937,8 +5753,9 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     coveredBits,
   ]);
 
-  // Upcoming Traffic Light Alert (strictly for the player's own approaching lane direction!)
+  // Upcoming Traffic Light Alert (ONLY within 22m of Stop Line on player's approaching lane — NEVER in Garden walk mode!)
   const upcomingSignal = useMemo(() => {
+    if (isGardenMode) return null;
     const jfx = -Math.sin(jeepPoseUi.headingRad);
     const jfz = -Math.cos(jeepPoseUi.headingRad);
     for (const sig of TRAFFIC_SIGNALS) {
@@ -4948,27 +5765,33 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       if (!facingSig) continue;
       const d = Math.hypot(jeepPoseUi.x - sPt.x, jeepPoseUi.z - sPt.z);
       const ahead = (sPt.x - jeepPoseUi.x) * jfx + (sPt.z - jeepPoseUi.z) * jfz;
-      if (d < 42 && ahead > -2) {
+      if (d < 24 && ahead >= -1.5 && ahead <= 22) {
         const st = getTrafficLightState(trafficClockSec, sig.cycleOffsetSec);
         return {
           signal: sig,
           color: st.color as TrafficLightColor,
           remainingSec: st.remainingSec,
+          distToStopLine: Math.max(0, Math.round(ahead - 2.4)),
         };
       }
     }
     return null;
-  }, [currentSurface.edgeId, jeepPoseUi, trafficClockSec]);
+  }, [isGardenMode, currentSurface.edgeId, jeepPoseUi, trafficClockSec]);
 
-  // Upcoming Zebra Crossing Alert
+  // Upcoming Zebra Crossing Alert (ONLY for the 2 real mid-block School/Hospital crossings within 18m!)
   const upcomingZebra = useMemo(() => {
+    if (isGardenMode) return null;
+    const jfx = -Math.sin(jeepPoseUi.headingRad);
+    const jfz = -Math.cos(jeepPoseUi.headingRad);
     for (const zb of ZEBRA_CROSSINGS) {
       if (zb.edgeId !== currentSurface.edgeId) continue;
       const zPt = sampleEdgeAtT(zb.edgeId, zb.t);
-      if (Math.hypot(jeepPoseUi.x - zPt.x, jeepPoseUi.z - zPt.z) < 26) return zb;
+      const d = Math.hypot(jeepPoseUi.x - zPt.x, jeepPoseUi.z - zPt.z);
+      const ahead = (zPt.x - jeepPoseUi.x) * jfx + (zPt.z - jeepPoseUi.z) * jfz;
+      if (d < 20 && ahead > -2 && ahead < 18) return zb;
     }
     return null;
-  }, [currentSurface.edgeId, jeepPoseUi.x, jeepPoseUi.z]);
+  }, [isGardenMode, currentSurface.edgeId, jeepPoseUi.x, jeepPoseUi.z, jeepPoseUi.headingRad]);
 
   const activePreset =
     ANNOUNCEMENT_PRESETS.find((p) => p.id === selectedPresetId) ?? ANNOUNCEMENT_PRESETS[0];
@@ -5159,12 +5982,27 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
             micTestPulse={micTestPulse}
             madrasaGateOpen={madrasaGateOpen}
             masjidGateOpen={masjidGateOpen}
+            madrasaBeaconActive={
+              madrasaGateOpen &&
+              !isGardenMode &&
+              !missionDone &&
+              !freeRoam &&
+              !currentSurface.inMadrasaParkZone
+            }
+            masjidBeaconActive={
+              (prayerState === 'called' || azanIntroActive) && !currentSurface.inMasjidParkZone
+            }
             isNightMode={isNightMode}
             masjidPrayerDroneActive={prayerState === 'praying_drone'}
             masjidPrayerDroneProgressRef={masjidPrayerDroneProgressRef}
             completedBays={completedBays}
             bayCelebrationRef={bayCelebrationRef}
             azanIntroCamRef={azanIntroCamRef}
+            activeVehicleKind={activeVehicleKind}
+            gardenModeActive={isGardenMode}
+            wateredGardenIds={wateredGardenIds}
+            gardenWaterLevel={gardenWaterLevel}
+            gardenActionState={gardenActionState}
             stagePaused={stagePaused}
             failed={failed}
             jeepPoseRef={jeepPoseRef}
@@ -5251,34 +6089,72 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
               <div className="inline-flex items-center gap-1.5 px-2 py-1 rounded-xl bg-slate-950/92 border border-emerald-400/55 text-white shadow-md">
                 <MinimalFlagIconBadge size="xs" />
                 {stagePhase === 'driving' && !missionDone && !freeRoam ? (
-                  <>
-                    <GameShatterLives lives={shieldsLeft} maxLives={maxShields} dark compact />
-                    {strikesInCurrentShield > 0 && (
-                      <span
-                        title={`${strikesInCurrentShield}/${strikesPerShield} ഷീൽഡ് കേടുപാട്`}
-                        className="inline-flex items-center gap-0.5"
-                      >
-                        {[0, 1, 2].map((i) => (
-                          <span
-                            key={i}
-                            className={`w-1.5 h-1.5 rounded-full ${
-                              i < strikesInCurrentShield ? 'bg-amber-400' : 'bg-slate-700'
-                            }`}
-                          />
-                        ))}
+                  isQuickMode ? (
+                    <>
+                      <span className="text-[10px] font-black text-amber-300 tabular-nums whitespace-nowrap">
+                        {isGardenMode
+                          ? `🌿 ${wateredGardenIds.length}/${MADRASA_GARDEN_SPOTS.length}`
+                          : `🎯 ${Math.max(0, completedBays.length - 1)}/${ANNOUNCEMENT_BAYS.length - 1}`}
                       </span>
-                    )}
-                    <span className="inline-flex items-center gap-0.5 text-[9.5px] font-black text-amber-300 tabular-nums border-l border-slate-700 pl-1.5">
-                      <Star className="w-2.5 h-2.5 fill-amber-300 text-amber-300 shrink-0" />
-                      {driveScore}
-                    </span>
-                  </>
+                      {isGardenMode && (
+                        <span className="text-[9.5px] font-black text-sky-300 tabular-nums border-l border-slate-700 pl-1.5 whitespace-nowrap">
+                          💧 {gardenWaterLevel}%
+                        </span>
+                      )}
+                      <span className="text-[9.5px] font-black text-emerald-300 tabular-nums border-l border-slate-700 pl-1.5 whitespace-nowrap">
+                        +{driverBonusXp} XP
+                      </span>
+                      <span className="text-[9.5px] font-black text-sky-200 tabular-nums border-l border-slate-700 pl-1.5 whitespace-nowrap">
+                        {`${String(Math.floor(quickTimeLeft / 60)).padStart(2, '0')}:${String(
+                          quickTimeLeft % 60
+                        ).padStart(2, '0')}`}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <GameShatterLives lives={shieldsLeft} maxLives={maxShields} dark compact />
+                      {strikesInCurrentShield > 0 && (
+                        <span
+                          title={`${strikesInCurrentShield}/${strikesPerShield} ഷീൽഡ് കേടുപാട്`}
+                          className="inline-flex items-center gap-0.5"
+                        >
+                          {[0, 1, 2].map((i) => (
+                            <span
+                              key={i}
+                              className={`w-1.5 h-1.5 rounded-full ${
+                                i < strikesInCurrentShield ? 'bg-amber-400' : 'bg-slate-700'
+                              }`}
+                            />
+                          ))}
+                        </span>
+                      )}
+                      <span className="inline-flex items-center gap-0.5 text-[9.5px] font-black text-amber-300 tabular-nums border-l border-slate-700 pl-1.5">
+                        <Star className="w-2.5 h-2.5 fill-amber-300 text-amber-300 shrink-0" />
+                        {driveScore}
+                      </span>
+                    </>
+                  )
                 ) : (
                   <span className="text-[10px] font-black text-amber-300">
                     {stagePhase === 'rigging' ? '🅿️ ഒരുക്കാം' : 'ഫ്രീ-റോം'}
                   </span>
                 )}
               </div>
+
+              {/* Clean Hub Exit Button ONLY (No mid-game vehicle switcher!) */}
+              {isQuickMode && onExitQuickMode && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playClick();
+                    onExitQuickMode();
+                  }}
+                  className="inline-flex items-center gap-1 px-2 min-h-[28px] rounded-xl bg-slate-950/92 hover:bg-slate-800 border border-slate-600 text-slate-200 text-[9.5px] font-black shadow-md cursor-pointer whitespace-nowrap"
+                >
+                  <ArrowLeft className="w-3 h-3 shrink-0" />
+                  <span>ഹബ്ബ്</span>
+                </button>
+              )}
 
               {/* Compact In-Game Calendar + 1-Tap Day/Night Toggle */}
               <div className="inline-flex items-center gap-1">
@@ -5496,8 +6372,27 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
               </div>
             )}
 
+            {/* AL-BIRR MADRASA GARDEN POV GOAL BANNER (Action Button sits cleanly at bottom-right!) */}
+            {stagePhase === 'driving' && isGardenMode && !missionDone && (
+              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-emerald-950/95 border-2 border-emerald-400/85 text-white text-[10px] font-black shadow-2xl">
+                <span>
+                  {gardenActionState === 'refilling'
+                    ? '💧 പൈപ്പിൽ നിന്ന് വെള്ളം നിറയുന്നു...'
+                    : gardenActionState === 'pouring'
+                    ? '💧 ചെടിച്ചട്ടിയിൽ വെള്ളം ഒഴിക്കുന്നു...'
+                    : gardenWaterLevel < 50 &&
+                      MADRASA_GARDEN_SPOTS.some(
+                        (s) => s.kind === 'flower' && !wateredGardenIds.includes(s.id)
+                      )
+                    ? '🚰 പൈപ്പിലേക്ക് നടന്ന് വെള്ളപ്പാത്രം നിറയ്ക്കൂ'
+                    : `🌿 ചെടിച്ചട്ടികൾ നനയ്ക്കൂ & കരിയില മാറ്റൂ (${wateredGardenIds.length}/${MADRASA_GARDEN_SPOTS.length})`}
+                </span>
+              </div>
+            )}
+
             {/* FINAL MISSION MADRASA OPEN-GATE BANNER */}
             {stagePhase === 'driving' &&
+              !isGardenMode &&
               madrasaGateOpen &&
               prayerState === 'idle' &&
               !missionDone && (
@@ -5510,8 +6405,8 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                 </div>
               )}
 
-            {/* LIVE 3-LAMP TRAFFIC LIGHT ICON CHIP */}
-            {stagePhase === 'driving' && engineOn && upcomingSignal && (
+            {/* LIVE 3-LAMP TRAFFIC LIGHT ICON CHIP (Shows Stop-Line prompt ONLY within 12m on RED!) */}
+            {stagePhase === 'driving' && !isGardenMode && engineOn && upcomingSignal && (
               <div
                 className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-xl border-2 shadow-xl text-white ${
                   upcomingSignal.color === 'red'
@@ -5546,7 +6441,9 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                 </div>
                 <span className="text-[10.5px] font-black tabular-nums">
                   {upcomingSignal.color === 'red'
-                    ? `നിൽക്കൂ ${upcomingSignal.remainingSec}s`
+                    ? upcomingSignal.distToStopLine <= 12
+                      ? `🛑 സ്റ്റോപ്പ് ലൈനിൽ നിർത്തൂ (${upcomingSignal.remainingSec}s)`
+                      : `ചുവപ്പ് ${upcomingSignal.remainingSec}s`
                     : upcomingSignal.color === 'yellow'
                     ? `മെല്ലെ ${upcomingSignal.remainingSec}s`
                     : `പോകാം ${upcomingSignal.remainingSec}s`}
@@ -5851,8 +6748,8 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
             }`}
           >
             <div className="pointer-events-auto flex items-start gap-1.5">
-              {/* SPEED BLOCK: Default = Minimal Digital Number Only! Zero overlap with steering! */}
-              {engineOn && speedDisplayMode !== 'sidebar_only' && (
+              {/* SPEED BLOCK: Hidden cleanly in First-Person POV Garden Walking Mode! */}
+              {!isGardenMode && engineOn && speedDisplayMode !== 'sidebar_only' && (
                 <HudDraggableBlock
                   blockId="speed"
                   label="സ്പീഡ്"
@@ -5886,7 +6783,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
               )}
 
               {/* When sidebar_only, still show compact red-circle limit badge inside speed zones */}
-              {engineOn && speedDisplayMode === 'sidebar_only' && activeSpeedZone && (
+              {!isGardenMode && engineOn && speedDisplayMode === 'sidebar_only' && activeSpeedZone && (
                 <div className="w-7 h-7 rounded-full bg-red-600 border-2 border-white shadow-lg flex items-center justify-center text-[10px] font-black text-white tabular-nums">
                   {activeSpeedZone.limitKmh}
                 </div>
@@ -5921,52 +6818,69 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
               </button>
             </div>
 
-            {/* QUICK COMPACT CAMERA CYCLE + ZOOM IN/OUT SWITCHES (ALWAYS 1-TAP ACCESSIBLE!) */}
+            {/* QUICK COMPACT ROUTE PREVIEW + CAMERA CYCLE + ZOOM (POV Walk Mode keeps ONLY "വഴി കാണാം"!) */}
             {!sidebarOpen && !layoutEditMode && (
               <div className="pointer-events-auto inline-flex items-center gap-0.5 px-1 py-0.5 rounded-xl bg-slate-950/88 border border-slate-700/80 shadow-lg text-white">
                 <button
                   type="button"
-                  onClick={cycleCameraMode}
-                  title="ക്യാമറ ആംഗിൾ മാറ്റാം"
-                  aria-label="ക്യാമറ ആംഗിൾ മാറ്റാം"
-                  className="inline-flex items-center gap-1 px-1.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-emerald-300 text-[9px] font-black cursor-pointer min-h-[26px]"
+                  onClick={() => {
+                    sound.playClick();
+                    triggerRoutePreviewToNext();
+                  }}
+                  title="അടുത്ത ലക്ഷ്യത്തിലേക്കുള്ള വഴി മുകളിൽ നിന്ന് കാണാം (3s)"
+                  className="inline-flex items-center gap-1 px-1.5 py-1 rounded-lg bg-pink-600/90 hover:bg-pink-500 text-white text-[9px] font-black cursor-pointer min-h-[26px] whitespace-nowrap"
                 >
-                  <Camera className="w-3 h-3 shrink-0" />
-                  <span className="max-w-[54px] truncate">
-                    {[...CAMERA_OPTIONS, ...CORNER_CAMERA_OPTIONS].find((c) => c.id === cameraMode)?.shortLabel ??
-                      'ക്യാമറ'}
-                  </span>
+                  <Eye className="w-3 h-3 shrink-0" />
+                  <span>വഴി കാണാം</span>
                 </button>
-                <span className="w-px h-3.5 bg-slate-700" aria-hidden="true" />
-                <button
-                  type="button"
-                  onClick={handleZoomOut}
-                  disabled={cameraZoom <= MIN_CAMERA_ZOOM + 0.01}
-                  title="സൂം ഔട്ട് (-)"
-                  aria-label="ക്യാമറ സൂം ഔട്ട്"
-                  className="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-35 text-slate-200 cursor-pointer"
-                >
-                  <ZoomOut className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={handleZoomReset}
-                  title="സൂം റീസെറ്റ് (1.0×)"
-                  aria-label="സൂം റീസെറ്റ്"
-                  className="px-1 py-0.5 rounded text-[8.5px] font-black text-amber-300 hover:bg-slate-800 tabular-nums cursor-pointer"
-                >
-                  {cameraZoom.toFixed(1)}×
-                </button>
-                <button
-                  type="button"
-                  onClick={handleZoomIn}
-                  disabled={cameraZoom >= MAX_CAMERA_ZOOM - 0.01}
-                  title="സൂം ഇൻ (+)"
-                  aria-label="ക്യാമറ സൂം ഇൻ"
-                  className="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-35 text-emerald-300 cursor-pointer"
-                >
-                  <ZoomIn className="w-3.5 h-3.5" />
-                </button>
+                {!isGardenMode && (
+                  <>
+                    <span className="w-px h-3.5 bg-slate-700" aria-hidden="true" />
+                    <button
+                      type="button"
+                      onClick={cycleCameraMode}
+                      title="ക്യാമറ ആംഗിൾ മാറ്റാം"
+                      aria-label="ക്യാമറ ആംഗിൾ മാറ്റാം"
+                      className="inline-flex items-center gap-1 px-1.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-emerald-300 text-[9px] font-black cursor-pointer min-h-[26px]"
+                    >
+                      <Camera className="w-3 h-3 shrink-0" />
+                      <span className="max-w-[54px] truncate">
+                        {[...CAMERA_OPTIONS, ...CORNER_CAMERA_OPTIONS].find((c) => c.id === cameraMode)?.shortLabel ??
+                          'ക്യാമറ'}
+                      </span>
+                    </button>
+                    <span className="w-px h-3.5 bg-slate-700" aria-hidden="true" />
+                    <button
+                      type="button"
+                      onClick={handleZoomOut}
+                      disabled={cameraZoom <= MIN_CAMERA_ZOOM + 0.01}
+                      title="സൂം ഔട്ട് (-)"
+                      aria-label="ക്യാമറ സൂം ഔട്ട്"
+                      className="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-35 text-slate-200 cursor-pointer"
+                    >
+                      <ZoomOut className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleZoomReset}
+                      title="സൂം റീസെറ്റ് (1.0×)"
+                      aria-label="സൂം റീസെറ്റ്"
+                      className="px-1 py-0.5 rounded text-[8.5px] font-black text-amber-300 hover:bg-slate-800 tabular-nums cursor-pointer"
+                    >
+                      {cameraZoom.toFixed(1)}×
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleZoomIn}
+                      disabled={cameraZoom >= MAX_CAMERA_ZOOM - 0.01}
+                      title="സൂം ഇൻ (+)"
+                      aria-label="ക്യാമറ സൂം ഇൻ"
+                      className="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-35 text-emerald-300 cursor-pointer"
+                    >
+                      <ZoomIn className="w-3.5 h-3.5" />
+                    </button>
+                  </>
+                )}
               </div>
             )}
 
@@ -6625,8 +7539,8 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                 </motion.aside>
               )}
             </AnimatePresence>
-            {/* ROW 3 INSIDE UNIFIED RIGHT COLUMN: MIC + HORN + LIGHT (ZERO OVERLAP WITH SPEED/CAMERA!) */}
-            {engineOn && !sidebarOpen && (
+            {/* ROW 3 INSIDE UNIFIED RIGHT COLUMN: MIC + HORN + LIGHT (Hidden cleanly in POV Garden Walk Mode!) */}
+            {!isGardenMode && engineOn && !sidebarOpen && (
               <HudDraggableBlock
                 blockId="mic"
                 label="മൈക്ക്"
@@ -6936,7 +7850,170 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
           </div>
         )}
 
-        {stagePhase === 'driving' && !failed && engineOn && !cinematicActive && (
+        {/* BOTTOM CONTROLS: POV WALK PAD + CONTEXT ACTION BUTTON in Garden Mode | STEERING + PEDALS in Driving Mode */}
+        {stagePhase === 'driving' && !failed && !cinematicActive && isGardenMode && !missionDone && (
+          <motion.div
+            initial={{ opacity: 0, y: 18 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.22 }}
+            className="pointer-events-none absolute inset-x-0 bottom-0 z-20 p-2.5 sm:p-3.5 flex items-end justify-between gap-3"
+          >
+            {/* Bottom-Left: Crisp First-Person Walking Pad (▲ ▼ ◀ ▶) */}
+            <div className="pointer-events-auto grid grid-cols-3 gap-1.5 p-2 rounded-2xl bg-slate-950/88 border-2 border-emerald-400/60 shadow-2xl select-none touch-none">
+              <div />
+              <button
+                type="button"
+                aria-label="മുന്നോട്ട് നടക്കൂ"
+                onContextMenu={(e) => e.preventDefault()}
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  walkInputRef.current.fwd = true;
+                }}
+                onPointerUp={() => {
+                  walkInputRef.current.fwd = false;
+                }}
+                onPointerLeave={() => {
+                  walkInputRef.current.fwd = false;
+                }}
+                onPointerCancel={() => {
+                  walkInputRef.current.fwd = false;
+                }}
+                className="w-12 h-12 rounded-xl bg-slate-800 active:bg-emerald-500 active:text-slate-950 border border-slate-600 text-white flex items-center justify-center shadow-lg cursor-pointer"
+              >
+                <ArrowUp className="w-6 h-6" />
+              </button>
+              <div />
+              <button
+                type="button"
+                aria-label="ഇടത്തോട്ട് തിരിയൂ"
+                onContextMenu={(e) => e.preventDefault()}
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  walkInputRef.current.left = true;
+                }}
+                onPointerUp={() => {
+                  walkInputRef.current.left = false;
+                }}
+                onPointerLeave={() => {
+                  walkInputRef.current.left = false;
+                }}
+                onPointerCancel={() => {
+                  walkInputRef.current.left = false;
+                }}
+                className="w-12 h-12 rounded-xl bg-slate-800 active:bg-emerald-500 active:text-slate-950 border border-slate-600 text-white flex items-center justify-center shadow-lg cursor-pointer"
+              >
+                <ArrowLeft className="w-6 h-6" />
+              </button>
+              <button
+                type="button"
+                aria-label="പിന്നോട്ട് നടക്കൂ"
+                onContextMenu={(e) => e.preventDefault()}
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  walkInputRef.current.back = true;
+                }}
+                onPointerUp={() => {
+                  walkInputRef.current.back = false;
+                }}
+                onPointerLeave={() => {
+                  walkInputRef.current.back = false;
+                }}
+                onPointerCancel={() => {
+                  walkInputRef.current.back = false;
+                }}
+                className="w-12 h-12 rounded-xl bg-slate-800 active:bg-emerald-500 active:text-slate-950 border border-slate-600 text-white flex items-center justify-center shadow-lg cursor-pointer"
+              >
+                <ArrowDown className="w-6 h-6" />
+              </button>
+              <button
+                type="button"
+                aria-label="വലത്തോട്ട് തിരിയൂ"
+                onContextMenu={(e) => e.preventDefault()}
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  walkInputRef.current.right = true;
+                }}
+                onPointerUp={() => {
+                  walkInputRef.current.right = false;
+                }}
+                onPointerLeave={() => {
+                  walkInputRef.current.right = false;
+                }}
+                onPointerCancel={() => {
+                  walkInputRef.current.right = false;
+                }}
+                className="w-12 h-12 rounded-xl bg-slate-800 active:bg-emerald-500 active:text-slate-950 border border-slate-600 text-white flex items-center justify-center shadow-lg cursor-pointer"
+              >
+                <ArrowRight className="w-6 h-6" />
+              </button>
+            </div>
+
+            {/* Bottom-Right: Dynamic Context-Sensitive Action Button (Changes by exact spot & mission!) */}
+            {(() => {
+              const canRefill = nearWaterTap && gardenWaterLevel < 100;
+              const canClearLeaf = nearGardenSpot?.kind === 'leaves';
+              const canWaterPot = nearGardenSpot?.kind === 'flower' && gardenWaterLevel >= 50;
+              const needRefillAtPot = nearGardenSpot?.kind === 'flower' && gardenWaterLevel < 50;
+              const busy = gardenActionState !== 'idle';
+              const actionReady = canRefill || canClearLeaf || canWaterPot;
+              const btnLabel =
+                gardenActionState === 'refilling'
+                  ? '💧 നിറയുന്നു...'
+                  : gardenActionState === 'pouring'
+                  ? '💧 ഒഴിക്കുന്നു...'
+                  : canRefill
+                  ? '💧 പൈപ്പിൽ നിന്ന് നിറയ്ക്കൂ'
+                  : canClearLeaf
+                  ? '🍂 കരിയില മാറ്റൂ'
+                  : canWaterPot
+                  ? '💧 ചെടിച്ചട്ടിയിൽ ഒഴിക്കൂ'
+                  : needRefillAtPot
+                  ? '🚰 വെള്ളം തീർന്നു — പൈപ്പിലേക്ക്'
+                  : gardenWaterLevel < 50
+                  ? '🚰 പൈപ്പിലേക്ക് നടക്കൂ'
+                  : '🌿 ചെടിച്ചട്ടിയിലേക്ക് നടക്കൂ';
+              return (
+                <div className="pointer-events-auto flex flex-col items-end gap-1.5">
+                  {/* Compact Watering Can Fill Indicator */}
+                  <div className="w-40 px-2.5 py-1.5 rounded-xl bg-slate-950/90 border border-sky-400/60 shadow-lg text-white">
+                    <div className="flex items-center justify-between text-[9.5px] font-black mb-1">
+                      <span className="text-sky-300">💧 വെള്ളപ്പാത്രം</span>
+                      <span className="tabular-nums text-white">{gardenWaterLevel}%</span>
+                    </div>
+                    <div className="w-full h-2 rounded-full bg-slate-800 overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-gradient-to-r from-sky-400 to-cyan-300 transition-all duration-300"
+                        style={{ width: `${gardenWaterLevel}%` }}
+                      />
+                    </div>
+                  </div>
+
+                  <motion.button
+                    type="button"
+                    disabled={busy}
+                    whileTap={actionReady ? { scale: 0.94 } : undefined}
+                    onClick={handleGardenContextAction}
+                    className={`min-h-[54px] px-4 py-3 rounded-2xl border-2 text-xs sm:text-sm font-black shadow-2xl cursor-pointer transition-all ${
+                      busy
+                        ? 'bg-sky-600 text-white border-sky-200 animate-pulse'
+                        : canRefill
+                        ? 'bg-gradient-to-b from-sky-400 to-blue-600 text-slate-950 border-white ring-4 ring-sky-300/65'
+                        : canWaterPot
+                        ? 'bg-gradient-to-b from-emerald-400 to-emerald-600 text-slate-950 border-white ring-4 ring-emerald-300/65'
+                        : canClearLeaf
+                        ? 'bg-gradient-to-b from-amber-300 to-amber-500 text-slate-950 border-white ring-4 ring-amber-200/65'
+                        : 'bg-slate-900/92 text-slate-300 border-slate-600'
+                    }`}
+                  >
+                    {btnLabel}
+                  </motion.button>
+                </div>
+              );
+            })()}
+          </motion.div>
+        )}
+
+        {stagePhase === 'driving' && !failed && !isGardenMode && engineOn && !cinematicActive && (
           <motion.div
             initial={{ opacity: 0, y: 18 }}
             animate={{ opacity: 1, y: 0 }}
@@ -7030,33 +8107,95 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
           </div>
         )}
 
-        {/* IN-SCREEN VICTORY OVERLAY WITH NEXT MISSION (ALBIRR GARDEN) & OPEN-GATE FREE-ROAM */}
+        {/* QUICK MODE NON-PUNISHING +1 MINUTE EXTRA TIME MODAL */}
+        {quickTimeUpModal && isQuickMode && !missionDone && (
+          <div className="absolute inset-0 z-40 bg-slate-950/75 flex items-center justify-center p-4">
+            <div className="w-full max-w-sm rounded-2xl bg-emerald-950 border-2 border-amber-400 p-5 text-white space-y-3 shadow-2xl text-center">
+              <p className="text-base font-black text-amber-300">⏱️ 5 മിനിറ്റ് പൂർത്തിയായി!</p>
+              <p className="text-xs font-semibold text-emerald-100">
+                സാരമില്ല — നിങ്ങളുടെ പുരോഗതി സുരക്ഷിതമാണ്. അധിക സമയം എടുത്ത് ഈ മിഷൻ പൂർത്തിയാക്കാം!
+              </p>
+              <div className="flex flex-col gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playSuccess(2);
+                    setQuickTimeLeft(60);
+                    setQuickTimeUpModal(false);
+                  }}
+                  className="w-full py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black cursor-pointer"
+                >
+                  +1 മിനിറ്റ് അധിക സമയം എടുക്കാം →
+                </button>
+                <button
+                  type="button"
+                  onClick={handleRetryDrive}
+                  className="w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold cursor-pointer"
+                >
+                  വീണ്ടും തുടങ്ങാം
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* IN-SCREEN VICTORY OVERLAY WITH NEXT MISSION (ALBIRR GARDEN), STORY MODE HOOK & OPEN-GATE FREE-ROAM */}
         {missionDone && !freeRoam && (
           <div className="absolute inset-x-3 bottom-3 z-30 max-w-2xl mx-auto p-3.5 rounded-2xl bg-emerald-950 text-white border-2 border-amber-300 shadow-2xl space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs sm:text-sm font-extrabold text-amber-300 inline-flex items-center gap-1.5">
                 <Sparkles className="w-4 h-4 shrink-0" />
-                {mistakes === 0
+                {isQuickMode && activeQuickMission
+                  ? `🎉 ${VEHICLE_MISSIONS[activeQuickMission].nameMl} മിഷൻ വിജയിച്ചു! +${
+                      VEHICLE_MISSIONS[activeQuickMission].rewardXp
+                    } XP + ${driverBonusXp} മാതൃകാ ഡ്രൈവർ ബോണസ് XP`
+                  : mistakes === 0
                   ? '✨ തെറ്റില്ലാത്ത ഡ്രൈവിംഗ് ബോണസ്! +75 XP · +40 Silver · +2 Gold'
                   : 'പ്രധാന മഹല്ല് പ്രചാരണം വിജയകരം · +50 XP'}
               </span>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={onLaunchGardenMission}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black cursor-pointer shadow-md"
-              >
-                <Sprout className="w-4 h-4 shrink-0" /> അടുത്ത മിഷൻ: അൽബിർ പൂന്തോട്ടം നനയ്ക്കാം
-              </button>
+              {!isGardenMode && (
+                <button
+                  type="button"
+                  onClick={onLaunchGardenMission}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black cursor-pointer shadow-md"
+                >
+                  <Sprout className="w-4 h-4 shrink-0" /> അടുത്ത മിഷൻ: അൽബിർ പൂന്തോട്ടം നനയ്ക്കാം
+                </button>
+              )}
+              {isQuickMode && onLaunchStoryMode && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playClick();
+                    onLaunchStoryMode();
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-emerald-50 text-emerald-950 text-xs font-black cursor-pointer shadow-md"
+                >
+                  <BookOpen className="w-4 h-4 shrink-0" /> സ്റ്റോറി മോഡിൽ കഥ വായിക്കാം →
+                </button>
+              )}
               <button
                 type="button"
                 onClick={onEnterFreeRoam}
                 className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold cursor-pointer"
               >
-                <Compass className="w-3.5 h-3.5 shrink-0" /> ഗേറ്റ് തുറന്ന് ഫ്രീ റോം (സിറ്റിയിൽ കറങ്ങാം)
+                <Compass className="w-3.5 h-3.5 shrink-0" /> ഗേറ്റ് തുറന്ന് ഫ്രീ റോം (മഹല്ലിൽ കറങ്ങാം)
               </button>
-              {onOpenBadgeStudio && (
+              {isQuickMode && onExitQuickMode && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playClick();
+                    onExitQuickMode();
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-extrabold cursor-pointer"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5 shrink-0" /> ക്വിക്ക് ഗെയിം ഹബ്ബ്
+                </button>
+              )}
+              {!isQuickMode && onOpenBadgeStudio && (
                 <button
                   type="button"
                   onClick={() => {
@@ -7068,7 +8207,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                   <Award className="w-4 h-4 shrink-0" /> ബാഡ്ജ്
                 </button>
               )}
-              {onProceedNext && (
+              {!isQuickMode && onProceedNext && (
                 <button
                   type="button"
                   onClick={() => {

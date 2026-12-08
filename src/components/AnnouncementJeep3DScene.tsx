@@ -3,9 +3,12 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { PROTECTED_CANVAS_CLASS } from '../utils/canvasProtection';
 import {
+  buildSculptedCityVehicle,
   createSculptedPinkTargetBeacon,
   type PinkParkingBeaconBundle,
+  type SculptedVehicleBundle,
 } from '../utils/cityVehicleModels3D';
+import type { KeralaCityVehicleId } from '../utils/featureUnlockStore';
 import {
   ADVANCE_DIRECTION_SIGNS,
   ANNOUNCEMENT_BAYS,
@@ -119,12 +122,19 @@ export interface AnnouncementJeep3DSceneProps {
   micTestPulse: boolean;
   madrasaGateOpen?: boolean;
   masjidGateOpen?: boolean;
+  madrasaBeaconActive?: boolean;
+  masjidBeaconActive?: boolean;
   isNightMode?: boolean;
   masjidPrayerDroneActive?: boolean;
   masjidPrayerDroneProgressRef?: React.MutableRefObject<number>;
   completedBays?: string[];
   bayCelebrationRef?: React.MutableRefObject<BayCelebrationCameraState | null>;
   azanIntroCamRef?: React.MutableRefObject<{ active: boolean; progress: number } | null>;
+  activeVehicleKind?: KeralaCityVehicleId;
+  gardenModeActive?: boolean;
+  wateredGardenIds?: string[];
+  gardenWaterLevel?: number;
+  gardenActionState?: 'idle' | 'refilling' | 'pouring';
   stagePaused: boolean;
   failed: boolean;
   jeepPoseRef: React.MutableRefObject<Jeep2DPose>;
@@ -3011,6 +3021,16 @@ interface MalabarWorldHandles {
   madrasaGateLeft: THREE.Group;
   madrasaGateRight: THREE.Group;
   madrasaParkBeacon: THREE.Group;
+  madrasaPinkBeacon: PinkParkingBeaconBundle;
+  madrasaGardenSpots: Array<{
+    id: string;
+    pinkBeacon: PinkParkingBeaconBundle;
+    bloomMesh?: THREE.Object3D;
+    leafGroup?: THREE.Group;
+  }>;
+  madrasaTapBeacon: PinkParkingBeaconBundle;
+  madrasaTapWaterStream: THREE.Mesh;
+  mooredBoat: THREE.Group;
   masjidGateLeft: THREE.Group;
   masjidGateRight: THREE.Group;
   masjidParkBeacon: THREE.Group;
@@ -4171,11 +4191,19 @@ function buildVennCircleMahalluWorld(
     postGroup.position.set(js.x + leftVecX * 5.55, 0, js.z + leftVecZ * 5.55);
     postGroup.rotation.y = faceHeading;
 
-    // Painted White Indian Left-Lane STOP LINE directly in front of the approaching left lane only!
-    const stopLine = new THREE.Mesh(new THREE.BoxGeometry(4.3, 0.022, 0.45), stopLineMat);
-    stopLine.position.set(3.15, 0.064, 1.8);
+    // Painted White Indian Left-Lane STOP LINE strictly BEFORE the traffic signal!
+    const stopLine = new THREE.Mesh(new THREE.BoxGeometry(4.3, 0.022, 0.48), stopLineMat);
+    stopLine.position.set(3.15, 0.064, 2.4);
     stopLine.renderOrder = 4;
     postGroup.add(stopLine);
+
+    // Painted White ZEBRA CROSSING strictly AFTER the Stop Line & Traffic Signal (real road order!)
+    for (let sx = -3.8; sx <= 3.8; sx += 1.08) {
+      const zBar = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.022, 2.2), zebraMat);
+      zBar.position.set(5.55 + sx, 0.064, -1.6);
+      zBar.renderOrder = 4;
+      postGroup.add(zBar);
+    }
 
     const vertPole = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.19, 6.2, 10), poleMat);
     vertPole.position.set(0, 3.1, 0);
@@ -5277,6 +5305,129 @@ function buildVennCircleMahalluWorld(
     }
   }
 
+  // 6b) EXPANDED AL-BIRR MADRASA GARDEN: WATER TAP (പൈപ്പ്), SCULPTED FLOWER POTS (ചെടിച്ചട്ടികൾ) & DRY LEAVES (കരിയില)
+  //     Lives permanently inside the Madrasa compound of THIS unified 3D Mahallu World!
+  const madTapGroup = new THREE.Group();
+  madTapGroup.position.set(-5.6, 0, -10.0);
+  const tapBasinMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.45 });
+  const tapTileMat = new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.35 });
+  const tapPipeMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.78, roughness: 0.25 });
+  const tapValveMat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.35, metalness: 0.25 });
+
+  // Clean tiled splash basin + grate
+  const tapBasin = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.22, 1.15), tapBasinMat);
+  tapBasin.position.set(0, 0.11, 0);
+  madTapGroup.add(tapBasin);
+  const tapPool = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.06, 0.85), tapTileMat);
+  tapPool.position.set(0, 0.21, 0.04);
+  madTapGroup.add(tapPool);
+  // Concrete backsplash stand + vertical water pipe + curved chrome tap faucet
+  const tapPost = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.38, 0.36), tapBasinMat);
+  tapPost.position.set(0, 0.69, -0.36);
+  madTapGroup.add(tapPost);
+  const tapVertPipe = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, 1.24, 12), tapPipeMat);
+  tapVertPipe.position.set(0, 0.68, -0.14);
+  madTapGroup.add(tapVertPipe);
+  const tapSpout = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.46, 12), tapPipeMat);
+  tapSpout.rotation.x = Math.PI / 2;
+  tapSpout.position.set(0, 1.12, 0.06);
+  madTapGroup.add(tapSpout);
+  const tapNozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.032, 0.14, 10), tapPipeMat);
+  tapNozzle.position.set(0, 1.05, 0.26);
+  madTapGroup.add(tapNozzle);
+  const tapHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.045, 12), tapValveMat);
+  tapHandle.position.set(0, 1.24, 0.04);
+  madTapGroup.add(tapHandle);
+  // Animated translucent water stream pouring from the tap when refilling!
+  const madrasaTapWaterStream = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.028, 0.045, 0.84, 10),
+    new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.88 })
+  );
+  madrasaTapWaterStream.position.set(0, 0.61, 0.26);
+  madrasaTapWaterStream.visible = false;
+  madTapGroup.add(madrasaTapWaterStream);
+  madrasaPortalGroup.add(madTapGroup);
+
+  const madrasaTapBeacon = createSculptedPinkTargetBeacon(1.35, 2.35);
+  madrasaTapBeacon.group.position.set(-5.6, 0.09, -10.0);
+  madrasaTapBeacon.group.visible = false;
+  madrasaPortalGroup.add(madrasaTapBeacon.group);
+
+  const madrasaGardenSpots: MalabarWorldHandles['madrasaGardenSpots'] = [];
+  const dryLeafMat = new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.9 });
+  const terracottaPotMat = new THREE.MeshStandardMaterial({ color: 0xc2410c, roughness: 0.62 });
+  const terracottaRimMat = new THREE.MeshStandardMaterial({ color: 0x9a3412, roughness: 0.55 });
+  const potSoilMat = new THREE.MeshStandardMaterial({ color: 0x3f2414, roughness: 0.92 });
+  const potLeafMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.65 });
+  const gardenSpotSpecs: Array<{ id: string; x: number; z: number; isLeaf?: boolean }> = [
+    { id: 'g1', x: -5.2, z: -2.4 },
+    { id: 'g2', x: -5.2, z: -5.6 },
+    { id: 'g3', x: -5.2, z: -8.2 },
+    { id: 'g4', x: -2.6, z: -9.4, isLeaf: true },
+    { id: 'g5', x: 2.6, z: -9.4, isLeaf: true },
+    { id: 'g6', x: 4.8, z: -6.2 },
+  ];
+  for (let gi = 0; gi < gardenSpotSpecs.length; gi++) {
+    const gs = gardenSpotSpecs[gi];
+    const gBeacon = createSculptedPinkTargetBeacon(1.2, 2.25);
+    gBeacon.group.position.set(gs.x, 0.09, gs.z);
+    gBeacon.group.visible = false;
+    madrasaPortalGroup.add(gBeacon.group);
+
+    let bloomMesh: THREE.Object3D | undefined;
+    let leafGroup: THREE.Group | undefined;
+    if (gs.isLeaf) {
+      leafGroup = new THREE.Group();
+      leafGroup.position.set(gs.x, 0.08, gs.z);
+      for (let l = 0; l < 7; l++) {
+        const lf = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.055, 0.24), dryLeafMat);
+        lf.position.set(Math.cos(l * 0.95) * 0.44, 0.04, Math.sin(l * 0.95) * 0.44);
+        lf.rotation.y = l * 0.72;
+        leafGroup.add(lf);
+      }
+      madrasaPortalGroup.add(leafGroup);
+    } else {
+      // Sculpted Terracotta Flower Pot (ചെടിച്ചട്ടി) with saucer, rim, soil, leaves & blooming flower head!
+      const potGroup = new THREE.Group();
+      potGroup.position.set(gs.x, 0.08, gs.z);
+      const saucer = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.42, 0.06, 14), terracottaRimMat);
+      saucer.position.y = 0.03;
+      potGroup.add(saucer);
+      const potBody = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.3, 0.56, 14), terracottaPotMat);
+      potBody.position.y = 0.34;
+      potGroup.add(potBody);
+      const potRim = new THREE.Mesh(new THREE.CylinderGeometry(0.49, 0.46, 0.1, 14), terracottaRimMat);
+      potRim.position.y = 0.62;
+      potGroup.add(potRim);
+      const soilDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.05, 14), potSoilMat);
+      soilDisc.position.y = 0.64;
+      potGroup.add(soilDisc);
+      const foliage = new THREE.Mesh(new THREE.SphereGeometry(0.42, 10, 8), potLeafMat);
+      foliage.scale.set(1.12, 0.68, 1.12);
+      foliage.position.y = 0.84;
+      potGroup.add(foliage);
+
+      const bloomCluster = new THREE.Group();
+      bloomCluster.position.set(0, 1.02, 0);
+      const petalMat = flowerMats[gi % flowerMats.length];
+      const centerBud = new THREE.Mesh(
+        new THREE.SphereGeometry(0.16, 10, 8),
+        new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.4 })
+      );
+      bloomCluster.add(centerBud);
+      for (let p = 0; p < 5; p++) {
+        const ang = (p / 5) * TAU;
+        const petal = new THREE.Mesh(new THREE.SphereGeometry(0.17, 8, 6), petalMat);
+        petal.position.set(Math.cos(ang) * 0.22, 0.04, Math.sin(ang) * 0.22);
+        bloomCluster.add(petal);
+      }
+      potGroup.add(bloomCluster);
+      madrasaPortalGroup.add(potGroup);
+      bloomMesh = bloomCluster;
+    }
+    madrasaGardenSpots.push({ id: gs.id, pinkBeacon: gBeacon, bloomMesh, leafGroup });
+  }
+
   // 7) Pre-Parked Local Vehicles neatly on the OUTER RIGHT bay of Madrasa Compound (ZERO obstruction to center lane!)
   const madParkedCar1 = buildAniconicTrafficMesh('car', 0xe2e8f0, maxAnisotropy, texturesToDispose);
   madParkedCar1.group.position.set(7.1, 0.06, -4.4);
@@ -5288,23 +5439,11 @@ function buildVennCircleMahalluWorld(
   madParkedAuto.group.rotation.y = Math.PI / 2;
   madrasaPortalGroup.add(madParkedAuto.group);
 
-  // Pulsing Floating Golden-Emerald Finish Beacon (visible ONLY when madrasaGateOpen === true!)
-  const madrasaParkBeacon = new THREE.Group();
-  madrasaParkBeacon.position.set(0, 3.25, -6.15);
+  // GTA-Style Glowing Hot-Pink Finish Parking Beacon (visible when madrasaGateOpen === true!)
+  const madrasaPinkBeacon = createSculptedPinkTargetBeacon(2.65, 3.2);
+  const madrasaParkBeacon = madrasaPinkBeacon.group;
+  madrasaParkBeacon.position.set(0, 0.08, -6.15);
   madrasaParkBeacon.visible = false;
-  const beaconCone = new THREE.Mesh(
-    new THREE.ConeGeometry(0.9, 1.7, 14),
-    new THREE.MeshBasicMaterial({ color: 0xfacc15 })
-  );
-  beaconCone.rotation.x = Math.PI;
-  madrasaParkBeacon.add(beaconCone);
-  const beaconRing = new THREE.Mesh(
-    new THREE.TorusGeometry(2.1, 0.14, 10, 28),
-    new THREE.MeshBasicMaterial({ color: 0x34d399 })
-  );
-  beaconRing.rotation.x = Math.PI / 2;
-  beaconRing.position.y = -2.8;
-  madrasaParkBeacon.add(beaconRing);
   madrasaPortalGroup.add(madrasaParkBeacon);
 
   scene.add(madrasaPortalGroup);
@@ -5558,6 +5697,150 @@ function buildVennCircleMahalluWorld(
   nextBayPinkBeacon.group.visible = false;
   scene.add(nextBayPinkBeacon.group);
 
+  // 8b) VISIBLE LOCKED FUTURE PERIMETER ZONES INSIDE THIS SAME MAHALLU 3D WORLD:
+  //     - SOUTH: Boat Jetty & Kerala Backwater ("🔒 ബോട്ട് ജെട്ടി · അടുത്ത മിഷനിൽ തുറക്കും")
+  //     - NORTH: Kerala Airport Runway & Control Tower ("🔒 എയർപോർട്ട് · അടുത്ത മിഷനിൽ തുറക്കും")
+  const lockBarrierRedMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.35 });
+  const lockBarrierWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4 });
+  const lockPillarMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.55 });
+
+  // SOUTH BOAT JETTY & BACKWATER (Visible from south Mahallu roads behind closed gate!)
+  const jettyBaseX = MAHALLU_BOUNDS.centerX + 20;
+  const jettyBaseZ = MAHALLU_BOUNDS.maxZ + 22;
+  const jettyGroup = new THREE.Group();
+  jettyGroup.position.set(jettyBaseX, 0, jettyBaseZ);
+  const backwaterPlane = new THREE.Mesh(
+    new THREE.PlaneGeometry(340, 120),
+    new THREE.MeshPhysicalMaterial({
+      color: 0x0284c7,
+      roughness: 0.14,
+      metalness: 0.18,
+      clearcoat: 0.9,
+    })
+  );
+  backwaterPlane.rotation.x = -Math.PI / 2;
+  backwaterPlane.position.set(0, 0.04, 68);
+  jettyGroup.add(backwaterPlane);
+  const jettySeawall = new THREE.Mesh(
+    new THREE.BoxGeometry(280, 1.3, 2.8),
+    new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.88 })
+  );
+  jettySeawall.position.set(0, 0.65, 10);
+  jettyGroup.add(jettySeawall);
+  const woodenPier = new THREE.Mesh(
+    new THREE.BoxGeometry(8.5, 0.55, 24),
+    new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.86 })
+  );
+  woodenPier.position.set(0, 0.95, 22);
+  jettyGroup.add(woodenPier);
+  const mooredBoat = new THREE.Group();
+  mooredBoat.position.set(8.5, 0.7, 27);
+  const boatHull = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.6, 2.2, 10.5, 12),
+    new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.3, metalness: 0.22 })
+  );
+  boatHull.rotation.x = Math.PI / 2;
+  boatHull.scale.set(1.0, 1.0, 0.55);
+  mooredBoat.add(boatHull);
+  const boatCabin = new THREE.Mesh(
+    new THREE.BoxGeometry(2.8, 1.65, 5.0),
+    new THREE.MeshStandardMaterial({ color: 0x059669, roughness: 0.45 })
+  );
+  boatCabin.position.set(0, 1.35, -0.4);
+  mooredBoat.add(boatCabin);
+  jettyGroup.add(mooredBoat);
+  // Closed Locked Gate + Highway Signboard facing North toward Mahallu roads
+  for (const gx of [-6.0, 6.0]) {
+    const pil = new THREE.Mesh(new THREE.BoxGeometry(1.1, 4.4, 1.1), lockPillarMat);
+    pil.position.set(gx, 2.2, 2.0);
+    jettyGroup.add(pil);
+  }
+  const jBar = new THREE.Mesh(new THREE.BoxGeometry(11.6, 0.48, 0.34), lockBarrierRedMat);
+  jBar.position.set(0, 1.9, 2.0);
+  jettyGroup.add(jBar);
+  for (const sx of [-3.6, 0, 3.6]) {
+    const st = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.5, 0.38), lockBarrierWhiteMat);
+    st.position.set(sx, 1.9, 2.0);
+    jettyGroup.add(st);
+  }
+  const jettySignTex = createGreenHighwaySignTexture(
+    '🔒 ബോട്ട് ജെട്ടി & കായൽ',
+    'അടുത്ത മിഷനിൽ തുറക്കും',
+    'parking',
+    maxAnisotropy
+  );
+  texturesToDispose.push(jettySignTex);
+  const jettyBoard = new THREE.Mesh(
+    new THREE.BoxGeometry(11.4, 2.8, 0.35),
+    new THREE.MeshStandardMaterial({ map: jettySignTex, roughness: 0.35 })
+  );
+  jettyBoard.position.set(0, 4.9, 2.0);
+  jettyBoard.rotation.y = Math.PI;
+  jettyGroup.add(jettyBoard);
+  scene.add(jettyGroup);
+
+  // NORTH AIRPORT RUNWAY & CONTROL TOWER (Visible from north Mahallu roads behind closed gate!)
+  const airportGroup = new THREE.Group();
+  airportGroup.position.set(MAHALLU_BOUNDS.centerX + 20, 0, MAHALLU_BOUNDS.minZ - 26);
+  const runwayMesh = new THREE.Mesh(
+    new THREE.BoxGeometry(190, 0.16, 26),
+    new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85 })
+  );
+  runwayMesh.position.set(0, 0.08, -32);
+  airportGroup.add(runwayMesh);
+  for (let rx = -78; rx <= 78; rx += 14) {
+    const dash = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.04, 0.85), lockBarrierWhiteMat);
+    dash.position.set(rx, 0.19, -32);
+    airportGroup.add(dash);
+  }
+  const atcShaft = new THREE.Mesh(
+    new THREE.CylinderGeometry(2.6, 3.8, 19, 12),
+    new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.5 })
+  );
+  atcShaft.position.set(42, 9.5, -54);
+  airportGroup.add(atcShaft);
+  const atcCab = new THREE.Mesh(
+    new THREE.CylinderGeometry(5.6, 3.8, 4.2, 12),
+    new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.14, metalness: 0.72 })
+  );
+  atcCab.position.set(42, 20.5, -54);
+  airportGroup.add(atcCab);
+  const airportHangar = new THREE.Mesh(
+    new THREE.CylinderGeometry(11.5, 11.5, 24, 16, 1, false, 0, Math.PI),
+    new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.45, metalness: 0.45 })
+  );
+  airportHangar.rotation.z = Math.PI / 2;
+  airportHangar.position.set(-38, 0.2, -55);
+  airportGroup.add(airportHangar);
+  // Closed Locked Gate + Highway Signboard facing South toward Mahallu roads
+  for (const gx of [-6.0, 6.0]) {
+    const pil = new THREE.Mesh(new THREE.BoxGeometry(1.1, 4.4, 1.1), lockPillarMat);
+    pil.position.set(gx, 2.2, -2.0);
+    airportGroup.add(pil);
+  }
+  const aBar = new THREE.Mesh(new THREE.BoxGeometry(11.6, 0.48, 0.34), lockBarrierRedMat);
+  aBar.position.set(0, 1.9, -2.0);
+  airportGroup.add(aBar);
+  for (const sx of [-3.6, 0, 3.6]) {
+    const st = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.5, 0.38), lockBarrierWhiteMat);
+    st.position.set(sx, 1.9, -2.0);
+    airportGroup.add(st);
+  }
+  const airportSignTex = createGreenHighwaySignTexture(
+    '🔒 എയർപോർട്ട് റൺവേ',
+    'അടുത്ത മിഷനിൽ തുറക്കും',
+    'parking',
+    maxAnisotropy
+  );
+  texturesToDispose.push(airportSignTex);
+  const airportBoard = new THREE.Mesh(
+    new THREE.BoxGeometry(11.4, 2.8, 0.35),
+    new THREE.MeshStandardMaterial({ map: airportSignTex, roughness: 0.35 })
+  );
+  airportBoard.position.set(0, 4.9, -2.0);
+  airportGroup.add(airportBoard);
+  scene.add(airportGroup);
+
   // ---- 9. DISTANT WESTERN GHATS HILLS (STRICTLY OUTSIDE ALL ROADS!) ----
   const hillMat = new THREE.MeshStandardMaterial({ color: 0x0f5a3a, roughness: 0.96 });
   for (let i = 0; i < 16; i++) {
@@ -5581,6 +5864,11 @@ function buildVennCircleMahalluWorld(
     madrasaGateLeft,
     madrasaGateRight,
     madrasaParkBeacon,
+    madrasaPinkBeacon,
+    madrasaGardenSpots,
+    madrasaTapBeacon,
+    madrasaTapWaterStream,
+    mooredBoat,
     masjidGateLeft,
     masjidGateRight,
     masjidParkBeacon,
@@ -5609,12 +5897,19 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
   micTestPulse,
   madrasaGateOpen = false,
   masjidGateOpen = false,
+  madrasaBeaconActive,
+  masjidBeaconActive,
   isNightMode = false,
   masjidPrayerDroneActive = false,
   masjidPrayerDroneProgressRef,
   completedBays = [],
   bayCelebrationRef,
   azanIntroCamRef,
+  activeVehicleKind = 'car',
+  gardenModeActive = false,
+  wateredGardenIds = [],
+  gardenWaterLevel = 0,
+  gardenActionState = 'idle',
   stagePaused,
   failed,
   jeepPoseRef,
@@ -5647,9 +5942,16 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     micTestPulse,
     madrasaGateOpen,
     masjidGateOpen,
+    madrasaBeaconActive,
+    masjidBeaconActive,
     isNightMode,
     masjidPrayerDroneActive,
     completedBays,
+    activeVehicleKind,
+    gardenModeActive,
+    wateredGardenIds,
+    gardenWaterLevel,
+    gardenActionState,
     stagePaused,
     failed,
   });
@@ -5668,9 +5970,16 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     micTestPulse,
     madrasaGateOpen,
     masjidGateOpen,
+    madrasaBeaconActive,
+    masjidBeaconActive,
     isNightMode,
     masjidPrayerDroneActive,
     completedBays,
+    activeVehicleKind,
+    gardenModeActive,
+    wateredGardenIds,
+    gardenWaterLevel,
+    gardenActionState,
     stagePaused,
     failed,
   };
@@ -5736,7 +6045,65 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     const initH = Math.max(2, container.clientHeight);
     activeRenderer.setSize(initW, initH, false);
 
-    const camera = new THREE.PerspectiveCamera(56, initW / initH, 0.28, 760);
+    const camera = new THREE.PerspectiveCamera(56, initW / initH, 0.22, 760);
+    scene.add(camera);
+
+    // Sculpted First-Person POV 3D Watering Can (വെള്ളപ്പാത്രം) attached cleanly to the POV camera!
+    // Shown ONLY in Al-Birr Madrasa Garden walking mode — ZERO human body mesh & ZERO vehicle visible!
+    const povWateringCan = new THREE.Group();
+    const canPaintMat = new THREE.MeshStandardMaterial({
+      color: 0x059669,
+      metalness: 0.35,
+      roughness: 0.32,
+    });
+    const canBrassMat = new THREE.MeshStandardMaterial({
+      color: 0xf59e0b,
+      metalness: 0.72,
+      roughness: 0.28,
+    });
+    const canWaterMat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.9,
+    });
+    const canBody = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.128, 0.24, 16), canPaintMat);
+    povWateringCan.add(canBody);
+    const canRim = new THREE.Mesh(new THREE.TorusGeometry(0.115, 0.012, 8, 20), canBrassMat);
+    canRim.rotation.x = Math.PI / 2;
+    canRim.position.y = 0.118;
+    povWateringCan.add(canRim);
+    const canWaterDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.104, 0.104, 0.014, 14), canWaterMat);
+    canWaterDisc.position.y = -0.09;
+    povWateringCan.add(canWaterDisc);
+    // Curved rear/top carry handle
+    const canHandle = new THREE.Mesh(new THREE.TorusGeometry(0.105, 0.015, 8, 18, Math.PI * 1.15), canPaintMat);
+    canHandle.rotation.y = Math.PI / 2;
+    canHandle.rotation.z = -0.35;
+    canHandle.position.set(0, 0.04, 0.11);
+    povWateringCan.add(canHandle);
+    // Angled long spout pointing forward (-Z) into the garden!
+    const canSpout = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.036, 0.28, 10), canPaintMat);
+    canSpout.rotation.x = -Math.PI * 0.34;
+    canSpout.position.set(0, 0.02, -0.19);
+    povWateringCan.add(canSpout);
+    const canRose = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.024, 0.055, 12), canBrassMat);
+    canRose.rotation.x = -Math.PI * 0.34;
+    canRose.position.set(0, 0.095, -0.31);
+    povWateringCan.add(canRose);
+    // Animated pouring water droplets exiting the brass rose
+    const povWaterDrops: THREE.Mesh[] = [];
+    const dropGeo = new THREE.SphereGeometry(0.016, 6, 6);
+    for (let d = 0; d < 6; d++) {
+      const dm = new THREE.Mesh(dropGeo, canWaterMat);
+      dm.visible = false;
+      povWateringCan.add(dm);
+      povWaterDrops.push(dm);
+    }
+    povWateringCan.position.set(0.32, -0.26, -0.72);
+    povWateringCan.rotation.set(0.08, 0.18, 0.04);
+    povWateringCan.visible = false;
+    camera.add(povWateringCan);
+
     const hemiLight = new THREE.HemisphereLight(0xc2e9ff, 0x164e33, 0.98);
     scene.add(hemiLight);
 
@@ -5760,6 +6127,15 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     const jeep = buildModernSkssfJeep(maxAnisotropy, texturesToDispose);
     jeep.root.rotation.order = 'YXZ';
     scene.add(jeep.root);
+
+    // Sculpted Quick-Game Vehicle Swapper (Cycle, Scooter, Bike, Ambulance, Fire Force, JCB, Helicopter!)
+    // Runs on the EXACT SAME Mahallu 3D World roads & compounds!
+    const customVehicleHolder = new THREE.Group();
+    customVehicleHolder.rotation.order = 'YXZ';
+    customVehicleHolder.visible = false;
+    scene.add(customVehicleHolder);
+    let mountedCustomKind: KeralaCityVehicleId = 'car';
+    let customVehicleBundle: SculptedVehicleBundle | null = null;
 
     const world = buildVennCircleMahalluWorld(scene, maxAnisotropy, texturesToDispose);
 
@@ -5848,6 +6224,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     let smoothMadrasaGateRad = 0;
     let smoothMasjidGateRad = 0;
     let smoothTiltRoll = 0;
+    const tmpBayBeaconPos = new THREE.Vector3();
     let smoothNightBlend = propsRef.current.isNightMode ? 1 : 0;
     const dayFogColor = new THREE.Color(0xd9f0f7);
     const nightFogColor = new THREE.Color(0x0b1630);
@@ -5881,12 +6258,43 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         micTestPulse: curMicPulse,
         madrasaGateOpen: curMadrasaGateOpen = false,
         masjidGateOpen: curMasjidGateOpen = false,
+        madrasaBeaconActive: curMadrasaBeaconActive,
+        masjidBeaconActive: curMasjidBeaconActive,
         isNightMode: curNightMode = false,
         masjidPrayerDroneActive: curMasjidDrone = false,
         completedBays: curCompletedBays = [],
+        activeVehicleKind: curVehicleKind = 'car',
+        gardenModeActive: curGardenMode = false,
+        wateredGardenIds: curWateredGardenIds = [],
+        gardenWaterLevel: curGardenWaterLevel = 0,
+        gardenActionState: curGardenAction = 'idle',
         stagePaused: curPaused,
         failed: curFailed,
       } = propsRef.current;
+
+      // Seamlessly swap between rigged SKSSF Jeep ('car') and sculpted fleet vehicles inside THIS same Mahallu world!
+      if (curVehicleKind !== mountedCustomKind) {
+        mountedCustomKind = curVehicleKind;
+        while (customVehicleHolder.children.length > 0) {
+          customVehicleHolder.remove(customVehicleHolder.children[0]);
+        }
+        customVehicleBundle = null;
+        if (curVehicleKind !== 'car') {
+          customVehicleBundle = buildSculptedCityVehicle(curVehicleKind);
+          customVehicleHolder.add(customVehicleBundle.root);
+        }
+      }
+      // In Al-Birr Garden First-Person POV mode: HIDE ALL VEHICLES (ZERO cycle or jeep visible!)
+      if (curGardenMode) {
+        jeep.root.visible = false;
+        customVehicleHolder.visible = false;
+      } else if (mountedCustomKind === 'car') {
+        jeep.root.visible = true;
+        customVehicleHolder.visible = false;
+      } else {
+        jeep.root.visible = false;
+        customVehicleHolder.visible = true;
+      }
 
       const bayCel = bayCelebrationRef?.current ?? null;
       const bayCelActive = Boolean(bayCel && bayCel.active);
@@ -5968,6 +6376,55 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
       );
       jeep.steeringWheel.rotation.z = smoothWheelTurnRad;
 
+      // Sync Sculpted Quick-Game Vehicle (Cycle, Scooter, Bike, Ambulance, Fire Force, JCB, Helicopter)
+      if (customVehicleBundle && customVehicleHolder.visible) {
+        const isHeli = mountedCustomKind === 'helicopter';
+        const customHoverY = isHeli ? 6.2 + Math.sin(visualElapsed * 3.4) * 0.24 : 0;
+        customVehicleHolder.position.set(jeepX, jeepY + customHoverY, jeepZ);
+        // Sculpted models face +Z locally while jeepPose faces -Z locally
+        customVehicleHolder.rotation.y = smoothHeading + Math.PI;
+        customVehicleHolder.rotation.x = isHeli ? -Math.min(0.18, absSpeed * 0.004) : -smoothRoadPitch;
+        const leanFactor =
+          mountedCustomKind === 'bike' || mountedCustomKind === 'scooter' || mountedCustomKind === 'cycle'
+            ? 0.22
+            : 0.05;
+        customVehicleBundle.bodyGroup.rotation.z = THREE.MathUtils.damp(
+          customVehicleBundle.bodyGroup.rotation.z,
+          THREE.MathUtils.degToRad(steerDeg) * leanFactor * Math.min(1, absSpeed / 12),
+          8,
+          rawDt
+        );
+        for (const cw of customVehicleBundle.wheels) cw.rotation.x = -wheelRad;
+        if (customVehicleBundle.mainRotor) customVehicleBundle.mainRotor.rotation.y += rawDt * 20.0;
+        if (customVehicleBundle.tailRotor) customVehicleBundle.tailRotor.rotation.x += rawDt * 24.0;
+        if (customVehicleBundle.sirenRed && customVehicleBundle.sirenBlue) {
+          const flash = Math.sin(visualElapsed * 14) > 0;
+          customVehicleBundle.sirenRed.emissiveIntensity = flash ? 2.5 : 0.2;
+          customVehicleBundle.sirenBlue.emissiveIntensity = flash ? 0.2 : 2.5;
+        }
+        if (customVehicleBundle.jcbArm) {
+          customVehicleBundle.jcbArm.rotation.x = THREE.MathUtils.damp(
+            customVehicleBundle.jcbArm.rotation.x,
+            announceOn ? -0.68 : 0,
+            7,
+            rawDt
+          );
+        }
+        if (customVehicleBundle.waterJetGroup && customVehicleBundle.waterDrops) {
+          customVehicleBundle.waterJetGroup.visible = announceOn;
+          if (announceOn) {
+            for (let wi = 0; wi < customVehicleBundle.waterDrops.length; wi++) {
+              const ph = (visualElapsed * 3.2 + wi / customVehicleBundle.waterDrops.length) % 1;
+              customVehicleBundle.waterDrops[wi].position.set(
+                Math.sin(wi * 1.7 + visualElapsed * 4) * 0.16,
+                ph * 0.8 - ph * ph * 2.1,
+                ph * 5.2
+              );
+            }
+          }
+        }
+      }
+
       // ---- B. ULTRA-BRIGHT TRAFFIC LIGHTS SYNCED TO TRAFFIC CLOCK ----
       const tClock = trafficClockRef.current;
       const pulseScale = 0.92 + Math.sin(elapsed * 8) * 0.14;
@@ -6042,30 +6499,130 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         for (const w of bundle.wheels) w.rotation.x = spinRad;
       }
 
-      // ---- C2. ANIMATED MADRASA & MASJID AUTOMATIC GATES + PULSING BEACONS ----
+      // ---- C2. ANIMATED MADRASA & MASJID AUTOMATIC GATES + PULSING BEACONS (INSTANT VANISH ON ARRIVAL!) ----
       const targetMadrasaGateRad = curMadrasaGateOpen ? Math.PI * 0.56 : 0;
       smoothMadrasaGateRad = THREE.MathUtils.damp(smoothMadrasaGateRad, targetMadrasaGateRad, 4.2, rawDt);
       world.madrasaGateLeft.rotation.y = smoothMadrasaGateRad;
       world.madrasaGateRight.rotation.y = -smoothMadrasaGateRad;
-      world.madrasaParkBeacon.visible = curMadrasaGateOpen && curPhase === 'driving' && !curMasjidDrone;
+      const distToMadrasaPark = Math.hypot(
+        jeepX - MADRASA_GARDEN_ZONE.parkX,
+        jeepZ - MADRASA_GARDEN_ZONE.parkZ
+      );
+      const wantMadrasaBeacon =
+        curMadrasaBeaconActive !== undefined
+          ? curMadrasaBeaconActive
+          : curMadrasaGateOpen && !curGardenMode;
+      world.madrasaParkBeacon.visible =
+        wantMadrasaBeacon && curPhase === 'driving' && !curMasjidDrone && distToMadrasaPark > 4.6;
       if (world.madrasaParkBeacon.visible) {
-        world.madrasaParkBeacon.position.y = 3.25 + Math.sin(visualElapsed * 4.2) * 0.42;
-        world.madrasaParkBeacon.rotation.y = visualElapsed * 1.4;
+        world.madrasaPinkBeacon.arrowGroup.position.y = 3.2 + Math.sin(visualElapsed * 4.4) * 0.42;
+        world.madrasaPinkBeacon.arrowGroup.rotation.y = visualElapsed * 1.6;
+        world.madrasaPinkBeacon.outerRing.scale.setScalar(1.0 + Math.sin(visualElapsed * 5.0) * 0.08);
       }
+
+      // Expanded Al-Birr Madrasa Garden: Water Tap (പൈപ്പ്), Flower Pots (ചെടിച്ചട്ടികൾ) & Dry Leaves (കരിയില)
+      world.madrasaTapBeacon.group.getWorldPosition(tmpBayBeaconPos);
+      const distToTap = Math.hypot(jeepX - tmpBayBeaconPos.x, jeepZ - tmpBayBeaconPos.z);
+      const needWaterRefill = curGardenWaterLevel < 100;
+      world.madrasaTapBeacon.group.visible =
+        curGardenMode && needWaterRefill && !curMasjidDrone && distToTap > 2.2;
+      if (world.madrasaTapBeacon.group.visible) {
+        world.madrasaTapBeacon.arrowGroup.position.y = 2.35 + Math.sin(visualElapsed * 5.0) * 0.35;
+        world.madrasaTapBeacon.arrowGroup.rotation.y = visualElapsed * 2.1;
+        world.madrasaTapBeacon.outerRing.scale.setScalar(1.0 + Math.sin(visualElapsed * 5.4) * 0.1);
+      }
+      world.madrasaTapWaterStream.visible = curGardenMode && curGardenAction === 'refilling';
+      if (world.madrasaTapWaterStream.visible) {
+        const pulseW = 0.85 + Math.sin(visualElapsed * 26) * 0.18;
+        world.madrasaTapWaterStream.scale.set(pulseW, 1, pulseW);
+      }
+
+      for (const gs of world.madrasaGardenSpots) {
+        const done = curWateredGardenIds.includes(gs.id);
+        gs.pinkBeacon.group.getWorldPosition(tmpBayBeaconPos);
+        const distToSpot = Math.hypot(jeepX - tmpBayBeaconPos.x, jeepZ - tmpBayBeaconPos.z);
+        const canActOnPot = Boolean(gs.leafGroup) || curGardenWaterLevel >= 50;
+        gs.pinkBeacon.group.visible =
+          curGardenMode && !done && canActOnPot && !curMasjidDrone && distToSpot > 1.8;
+        if (gs.pinkBeacon.group.visible) {
+          gs.pinkBeacon.arrowGroup.position.y = 2.25 + Math.sin(visualElapsed * 4.6) * 0.35;
+          gs.pinkBeacon.arrowGroup.rotation.y = visualElapsed * 1.8;
+        }
+        if (gs.leafGroup) gs.leafGroup.visible = !done;
+        if (gs.bloomMesh) {
+          const targetScale = done ? 1.38 : 0.62;
+          gs.bloomMesh.scale.setScalar(
+            THREE.MathUtils.damp(gs.bloomMesh.scale.x, targetScale, 5.5, rawDt)
+          );
+        }
+      }
+
+      // First-Person POV 3D Watering Can Animation (walk bob, pouring tilt + water stream, refilling level!)
+      const showPovCan = curGardenMode && !curMasjidDrone && !azanIntroActive && !bayCelActive;
+      povWateringCan.visible = showPovCan;
+      if (showPovCan) {
+        const walkingBob = absSpeed > 0.4 ? Math.sin(visualElapsed * 9.5) * 0.018 : Math.sin(visualElapsed * 2.2) * 0.004;
+        const pouring = curGardenAction === 'pouring';
+        const refilling = curGardenAction === 'refilling';
+        const targetCanX = refilling ? 0.04 : pouring ? 0.16 : 0.32;
+        const targetCanY = refilling ? -0.22 : pouring ? -0.18 : -0.26 + walkingBob;
+        const targetCanZ = refilling ? -0.66 : pouring ? -0.64 : -0.72;
+        const targetRotX = pouring ? -0.58 : refilling ? 0.04 : 0.08;
+        const targetRotY = pouring ? 0.34 : refilling ? 0.02 : 0.18;
+        const targetRotZ = pouring ? 0.24 : 0.04;
+        povWateringCan.position.x = THREE.MathUtils.damp(povWateringCan.position.x, targetCanX, 9, rawDt);
+        povWateringCan.position.y = THREE.MathUtils.damp(povWateringCan.position.y, targetCanY, 9, rawDt);
+        povWateringCan.position.z = THREE.MathUtils.damp(povWateringCan.position.z, targetCanZ, 9, rawDt);
+        povWateringCan.rotation.x = THREE.MathUtils.damp(povWateringCan.rotation.x, targetRotX, 9, rawDt);
+        povWateringCan.rotation.y = THREE.MathUtils.damp(povWateringCan.rotation.y, targetRotY, 9, rawDt);
+        povWateringCan.rotation.z = THREE.MathUtils.damp(povWateringCan.rotation.z, targetRotZ, 9, rawDt);
+
+        const waterFrac = THREE.MathUtils.clamp(curGardenWaterLevel / 100, 0, 1);
+        canWaterDisc.visible = waterFrac > 0.02 || refilling;
+        const fillVisual = refilling
+          ? Math.min(1, waterFrac + (visualElapsed % 1.2) * 0.35)
+          : waterFrac;
+        canWaterDisc.position.y = THREE.MathUtils.lerp(-0.095, 0.095, fillVisual);
+
+        for (let di = 0; di < povWaterDrops.length; di++) {
+          const drop = povWaterDrops[di];
+          drop.visible = pouring;
+          if (pouring) {
+            const ph = (visualElapsed * 3.6 + di / povWaterDrops.length) % 1;
+            drop.position.set(
+              Math.sin(di * 2.1 + visualElapsed * 5) * 0.025,
+              0.08 - ph * 0.42,
+              -0.33 - ph * 0.28
+            );
+          }
+        }
+      }
+
+      // Gentle backwater bobbing on the moored boat at the locked South Boat Jetty
+      world.mooredBoat.position.y = 0.7 + Math.sin(visualElapsed * 2.0) * 0.15;
+      world.mooredBoat.rotation.z = Math.sin(visualElapsed * 1.5) * 0.05;
 
       const targetMasjidGateRad = curMasjidGateOpen ? Math.PI * 0.56 : 0;
       smoothMasjidGateRad = THREE.MathUtils.damp(smoothMasjidGateRad, targetMasjidGateRad, 4.2, rawDt);
       world.masjidGateLeft.rotation.y = smoothMasjidGateRad;
       world.masjidGateRight.rotation.y = -smoothMasjidGateRad;
+      const distToMasjidPark = Math.hypot(
+        jeepX - MASJID_COMPOUND_ZONE.parkX,
+        jeepZ - MASJID_COMPOUND_ZONE.parkZ
+      );
+      const wantMasjidBeacon =
+        curMasjidBeaconActive !== undefined
+          ? curMasjidBeaconActive
+          : curMasjidGateOpen || azanIntroActive;
       world.masjidParkBeacon.visible =
-        (curMasjidGateOpen || azanIntroActive) && curPhase === 'driving' && !curMasjidDrone;
+        wantMasjidBeacon && curPhase === 'driving' && !curMasjidDrone && distToMasjidPark > 4.6;
       if (world.masjidParkBeacon.visible) {
         world.masjidPinkBeacon.arrowGroup.position.y = 3.25 + Math.sin(visualElapsed * 4.5) * 0.45;
         world.masjidPinkBeacon.arrowGroup.rotation.y = -visualElapsed * 1.7;
         world.masjidPinkBeacon.outerRing.scale.setScalar(1.0 + Math.sin(visualElapsed * 5.2) * 0.08);
       }
 
-      world.nextBayPinkBeacon.group.visible = Boolean(bayCelActive && bayCel && bayCel.progress >= 0.28);
+      world.nextBayPinkBeacon.group.visible = Boolean(bayCelActive && bayCel && bayCel.progress >= 0.24);
       if (world.nextBayPinkBeacon.group.visible && bayCel) {
         world.nextBayPinkBeacon.group.position.set(bayCel.nextX, 0.08, bayCel.nextZ);
         world.nextBayPinkBeacon.arrowGroup.position.y = 3.2 + Math.sin(visualElapsed * 4.6) * 0.45;
@@ -6074,9 +6631,13 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
       }
 
       // ---- C3. PARKING BAY 3D ENTRY BEACONS & 6 ALTERNATING SKSSF/SAMASTHA COMPLETION FLAGS ----
+      // Instant vanish when vehicle enters the marking (only guides arrival!)
       for (const bv of world.bayVisuals) {
         const isDone = curCompletedBays.includes(bv.bayId);
-        const showBeacon = !isDone && curPhase === 'driving' && !curMasjidDrone;
+        bv.beaconRing.getWorldPosition(tmpBayBeaconPos);
+        const distToBayMarker = Math.hypot(jeepX - tmpBayBeaconPos.x, jeepZ - tmpBayBeaconPos.z);
+        const vehicleInsideMarker = distToBayMarker <= 5.2;
+        const showBeacon = !isDone && !vehicleInsideMarker && curPhase === 'driving' && !curMasjidDrone;
         bv.beaconArrow.visible = showBeacon;
         bv.beaconRing.visible = showBeacon;
         bv.doneRing.visible = isDone;
@@ -6242,77 +6803,85 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         targetFov = 50;
         dampLambda = 4.2;
       } else if (azanIntroActive && azanIntro) {
-        // SMOOTH SLOW-MOTION AZAN MASJID CUTSCENE:
-        // 0..0.24: Lift smoothly from Jeep & fly directly to Mahallu Masjid
-        // 0.24..0.78: Slow 360° orbit around Masjid showcasing glowing hot-pink front parking ring & arrow
-        // 0.78..1.0: Smooth return swoop right behind the Jeep
+        // HIGH-ARCH ("റാ ഷേപ്പ്") CONTINUOUS DRONE FLIGHT FOR AZAN MASJID CUTSCENE (~3.4s):
+        // 0..0.30: Rise high over the midpoint between Jeep & Masjid so the road connection is crystal clear!
+        // 0.30..0.70: Brisk 360° orbit around Masjid showcasing glowing hot-pink front parking ring & arrow!
+        // 0.70..1.0: Return smoothly over the same high parabolic arch back down behind the Jeep!
         const p = THREE.MathUtils.clamp(azanIntro.progress, 0, 1);
         const chaseBackX = jeepX - fwdX * 7.2;
         const chaseBackZ = jeepZ - fwdZ * 7.2;
         const mX = MASJID_LANDMARK.x;
         const mZ = MASJID_LANDMARK.z;
+        const distM = Math.hypot(mX - jeepX, mZ - jeepZ);
+        const archPeak = Math.min(82, Math.max(32, 22 + distM * 0.34));
         const startAng = Math.atan2(jeepZ - mZ, jeepX - mX);
-        const orbitRad = 22.0;
-        const orbitH = 12.5;
+        const orbitRad = 21.0;
+        const orbitH = 11.5;
+        const rimX = mX + Math.cos(startAng) * orbitRad;
+        const rimZ = mZ + Math.sin(startAng) * orbitRad;
 
-        if (p < 0.24) {
-          const t = p / 0.24;
+        if (p < 0.3) {
+          const t = p / 0.3;
           const ease = t * t * (3 - 2 * t);
           _camGoalPos.set(
-            THREE.MathUtils.lerp(chaseBackX, mX + Math.cos(startAng) * orbitRad, ease),
-            THREE.MathUtils.lerp(jeepY + 4.2, orbitH + 3.5, ease),
-            THREE.MathUtils.lerp(chaseBackZ, mZ + Math.sin(startAng) * orbitRad, ease)
+            THREE.MathUtils.lerp(chaseBackX, rimX, ease),
+            THREE.MathUtils.lerp(jeepY + 4.0, orbitH, ease) + Math.sin(t * Math.PI) * archPeak,
+            THREE.MathUtils.lerp(chaseBackZ, rimZ, ease)
           );
           _camGoalLook.set(
-            THREE.MathUtils.lerp(jeepX + fwdX * 8, mX, ease),
-            THREE.MathUtils.lerp(jeepY + 1.4, 3.4, ease),
-            THREE.MathUtils.lerp(jeepZ + fwdZ * 8, mZ, ease)
+            THREE.MathUtils.lerp(jeepX, mX, ease),
+            THREE.MathUtils.lerp(jeepY + 1.4, 3.0, ease),
+            THREE.MathUtils.lerp(jeepZ, mZ, ease)
           );
-        } else if (p < 0.78) {
-          const u = (p - 0.24) / 0.54;
+        } else if (p < 0.7) {
+          const u = (p - 0.3) / 0.4;
           const ang = startAng + u * TAU;
           _camGoalPos.set(
             mX + Math.cos(ang) * orbitRad,
-            orbitH + Math.sin(u * Math.PI) * 2.2,
+            orbitH + Math.sin(u * Math.PI) * 1.8,
             mZ + Math.sin(ang) * orbitRad
           );
-          _camGoalLook.set(mX, 3.2, mZ);
+          _camGoalLook.set(mX, 3.0, mZ);
         } else {
-          const v = (p - 0.78) / 0.22;
+          const v = (p - 0.7) / 0.3;
           const ease = v * v * (3 - 2 * v);
           _camGoalPos.set(
-            THREE.MathUtils.lerp(mX + Math.cos(startAng) * orbitRad, chaseBackX, ease),
-            THREE.MathUtils.lerp(orbitH, jeepY + 3.9, ease),
-            THREE.MathUtils.lerp(mZ + Math.sin(startAng) * orbitRad, chaseBackZ, ease)
+            THREE.MathUtils.lerp(rimX, chaseBackX, ease),
+            THREE.MathUtils.lerp(orbitH, jeepY + 4.0, ease) + Math.sin(v * Math.PI) * archPeak,
+            THREE.MathUtils.lerp(rimZ, chaseBackZ, ease)
           );
           _camGoalLook.set(
             THREE.MathUtils.lerp(mX, jeepX + fwdX * 8, ease),
-            THREE.MathUtils.lerp(3.2, jeepY + 1.4, ease),
+            THREE.MathUtils.lerp(3.0, jeepY + 1.4, ease),
             THREE.MathUtils.lerp(mZ, jeepZ + fwdZ * 8, ease)
           );
         }
-        targetFov = 52;
-        dampLambda = 5.4;
+        targetFov = 54;
+        dampLambda = 11.5;
       } else if (bayCelActive && bayCel) {
-        // POST-ANNOUNCEMENT 3-PHASE CINEMATIC SHOWCASE:
-        // 0..0.32: 360° Celebratory Orbit showcasing the 6 fluttering SKSSF & Samastha flags
-        // 0.32..0.48: Smooth Flight directly to the Next Parking Bay / Madrasa
-        // 0.48..0.84: Slow 360° Orbit AROUND the Next Stop's Glowing Hot-Pink Parking Circle & Bobbing Arrow!
-        // 0.84..1.0: Smooth swoop return right behind the Jeep!
+        // HIGH-ARCH ("റാ ഷേപ്പ്") DRONE ROUTE SHOWCASE + 360° PINK TARGET ORBIT:
+        // 0..0.28: Brisk celebratory flag flutter around current bay
+        // 0.28..0.50: Continuous high parabolic arch over the MIDPOINT between Jeep & Next Parking Lot (shows the route!)
+        // 0.50..0.78: Brisk 360° orbit AROUND the Next Stop's Glowing Hot-Pink Parking Circle & Bobbing Arrow!
+        // 0.78..1.00: Symmetric high parabolic arch over the midpoint smoothly swooping back behind the Jeep!
         const p = THREE.MathUtils.clamp(bayCel.progress, 0, 1);
         const wallAngleBase = bayCel.bayHeadingRad + (bayCel.baySide > 0 ? Math.PI * 0.5 : -Math.PI * 0.5);
         const chaseBackX = jeepX - fwdX * 7.2;
         const chaseBackZ = jeepZ - fwdZ * 7.2;
         const nextRad = 13.5;
-        const nextH = 8.8;
+        const nextH = 8.6;
         const approachAng = Math.atan2(bayCel.bayZ - bayCel.nextZ, bayCel.bayX - bayCel.nextX);
+        const distNext = Math.hypot(bayCel.nextX - bayCel.bayX, bayCel.nextZ - bayCel.bayZ);
+        const archPeak = Math.min(86, Math.max(34, 22 + distNext * 0.36));
+        const nextRimX = bayCel.nextX + Math.cos(approachAng) * nextRad;
+        const nextRimZ = bayCel.nextZ + Math.sin(approachAng) * nextRad;
 
-        if (p < 0.32) {
-          const u = p / 0.32;
+        if (p < 0.28) {
+          const u = p / 0.28;
           const easeU = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
           const orbitAng = wallAngleBase + Math.PI * 0.8 + easeU * TAU;
-          const rad = 11.2 + Math.sin(u * Math.PI) * 2.0;
-          const h = 4.6 + Math.sin(u * Math.PI) * 2.2;
+          const rad = 11.2 + Math.sin(u * Math.PI) * 1.8;
+          const h = 4.6 + Math.sin(u * Math.PI) * 2.0;
           _camGoalPos.set(
             bayCel.bayX + Math.cos(orbitAng) * rad,
             h,
@@ -6320,54 +6889,51 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
           );
           _camGoalLook.set(bayCel.bayX, 2.55, bayCel.bayZ);
           targetFov = 52;
-          dampLambda = 5.6;
-        } else if (p < 0.48) {
-          const t = (p - 0.32) / 0.16;
+          dampLambda = 8.5;
+        } else if (p < 0.5) {
+          const t = (p - 0.28) / 0.22;
           const ease = t * t * (3 - 2 * t);
           const fromX = bayCel.bayX + Math.cos(wallAngleBase + Math.PI * 0.8) * 11.2;
           const fromZ = bayCel.bayZ + Math.sin(wallAngleBase + Math.PI * 0.8) * 11.2;
-          const toX = bayCel.nextX + Math.cos(approachAng) * nextRad;
-          const toZ = bayCel.nextZ + Math.sin(approachAng) * nextRad;
           _camGoalPos.set(
-            THREE.MathUtils.lerp(fromX, toX, ease),
-            THREE.MathUtils.lerp(5.2, nextH, ease) + Math.sin(t * Math.PI) * 14.0,
-            THREE.MathUtils.lerp(fromZ, toZ, ease)
+            THREE.MathUtils.lerp(fromX, nextRimX, ease),
+            THREE.MathUtils.lerp(4.8, nextH, ease) + Math.sin(t * Math.PI) * archPeak,
+            THREE.MathUtils.lerp(fromZ, nextRimZ, ease)
           );
+          // Look smoothly glides along the connecting corridor from current bay -> next parking lot!
           _camGoalLook.set(
             THREE.MathUtils.lerp(bayCel.bayX, bayCel.nextX, ease),
-            THREE.MathUtils.lerp(2.5, 2.2, ease),
+            THREE.MathUtils.lerp(2.4, 2.1, ease),
             THREE.MathUtils.lerp(bayCel.bayZ, bayCel.nextZ, ease)
           );
-          targetFov = 54;
-          dampLambda = 5.2;
-        } else if (p < 0.84) {
-          const u = (p - 0.48) / 0.36;
+          targetFov = 56;
+          dampLambda = 11.5;
+        } else if (p < 0.78) {
+          const u = (p - 0.5) / 0.28;
           const orbitAng = approachAng + u * TAU;
           _camGoalPos.set(
             bayCel.nextX + Math.cos(orbitAng) * nextRad,
-            nextH + Math.sin(u * Math.PI) * 1.8,
+            nextH + Math.sin(u * Math.PI) * 1.6,
             bayCel.nextZ + Math.sin(orbitAng) * nextRad
           );
           _camGoalLook.set(bayCel.nextX, 2.1, bayCel.nextZ);
           targetFov = 50;
-          dampLambda = 5.5;
+          dampLambda = 11.0;
         } else {
-          const v = (p - 0.84) / 0.16;
+          const v = (p - 0.78) / 0.22;
           const ease = v * v * (3 - 2 * v);
-          const fromX = bayCel.nextX + Math.cos(approachAng) * nextRad;
-          const fromZ = bayCel.nextZ + Math.sin(approachAng) * nextRad;
           _camGoalPos.set(
-            THREE.MathUtils.lerp(fromX, chaseBackX, ease),
-            THREE.MathUtils.lerp(nextH, jeepY + 3.85, ease) + Math.sin(v * Math.PI) * 8.0,
-            THREE.MathUtils.lerp(fromZ, chaseBackZ, ease)
+            THREE.MathUtils.lerp(nextRimX, chaseBackX, ease),
+            THREE.MathUtils.lerp(nextH, jeepY + 3.85, ease) + Math.sin(v * Math.PI) * archPeak,
+            THREE.MathUtils.lerp(nextRimZ, chaseBackZ, ease)
           );
           _camGoalLook.set(
             THREE.MathUtils.lerp(bayCel.nextX, jeepX + fwdX * 8, ease),
             THREE.MathUtils.lerp(2.1, jeepY + 1.4, ease),
             THREE.MathUtils.lerp(bayCel.nextZ, jeepZ + fwdZ * 8, ease)
           );
-          targetFov = THREE.MathUtils.lerp(50, 56, ease);
-          dampLambda = 5.6;
+          targetFov = THREE.MathUtils.lerp(52, 56, ease);
+          dampLambda = 11.5;
         }
       } else if (curPhase === 'rigging') {
         // Open-Road Side 3/4 Showcase Angle (+rightX = opposite the parking bay compound wall!)
@@ -6391,6 +6957,13 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         _camGoalLook.set(jeepX, jeepY + 1.45, jeepZ);
         targetFov = 50;
         dampLambda = 4.2;
+      } else if (curGardenMode) {
+        // Pure First-Person POV Walking Camera in Al-Birr Madrasa Garden (eye height 1.62m, subtle footstep bob)
+        const walkBobY = absSpeed > 0.4 ? Math.sin(visualElapsed * 9.5) * 0.038 : 0;
+        _camGoalPos.set(jeepX, jeepY + 1.62 + walkBobY, jeepZ);
+        _camGoalLook.set(jeepX + fwdX * 10.0, jeepY + 1.15, jeepZ + fwdZ * 10.0);
+        targetFov = 62;
+        dampLambda = 14.5;
       } else if (curCamMode === 'chase') {
         // Elevated Rear Follow Camera (raised higher for clear road & PA roof visibility!)
         const backDist = (6.8 + (absSpeed / 75) * 1.1) * distScale;

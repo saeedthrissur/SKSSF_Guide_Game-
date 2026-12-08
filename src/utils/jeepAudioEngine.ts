@@ -1195,94 +1195,232 @@ class JeepAudioEngine {
   }
 
   /* ==========================================================================
-   * 4. MASJID AZAN (ബാങ്ക്) SPATIAL AUDIO FROM ./assets/audio/adhan_full.mp3
+   * 4. MASJID AZAN (ബാങ്ക്) SPATIAL AUDIO VIA UNLOCKED WEB AUDIO (ZERO AUTOPLAY BLOCK!)
    * ======================================================================== */
 
   private azanAudio: HTMLAudioElement | null = null;
+  private azanSource: AudioBufferSourceNode | null = null;
+  private azanGain: GainNode | null = null;
+  private azanBuffer: AudioBuffer | null = null;
   private azanActive = false;
+  private azanPaused = false;
+  private azanSessionId = 0;
+  private azanStartedAtCtx = 0;
+  private azanOffsetSec = 0;
+  private azanDistanceM = 40;
   private azanEndedCallback: (() => void) | null = null;
+
+  private readonly AZAN_CANDIDATE_URLS = [
+    '/assets/audio/adhan_full.mp3',
+    './assets/audio/adhan_full.mp3',
+    '/assets/audio/adhan_call.mp3',
+    './assets/audio/adhan_call.mp3',
+  ];
 
   public isMasjidAzanPlaying(): boolean {
     return this.azanActive;
   }
 
+  public prefetchMasjidAzan(): void {
+    if (this.azanBuffer) return;
+    void (async () => {
+      for (const url of this.AZAN_CANDIDATE_URLS) {
+        const buf = await this.fetchStaticAnnouncementBuffer(url);
+        if (buf) {
+          this.azanBuffer = buf;
+          break;
+        }
+      }
+    })();
+  }
+
   private computeAzanVolume(distanceM: number): number {
     if (sound.isMuted()) return 0;
     const snap = sound.getSnapshot();
-    const base = Math.max(0.28, Math.min(1.0, (snap.spiritualPct || 80) / 100));
-    // Loudest right outside the Masjid (< 45m), softly audible from across the Mahallu minaret!
-    const distFactor = Math.max(0.26, Math.min(1.0, 1.0 - Math.max(0, distanceM - 38) / 260));
-    return Math.max(0, Math.min(1, base * distFactor * 0.92));
+    const base = Math.max(0.45, Math.min(1.0, (snap.spiritualPct || 85) / 100));
+    // Loudest right outside the Masjid (< 45m), clearly audible across the entire Mahallu!
+    const distFactor = Math.max(0.38, Math.min(1.0, 1.0 - Math.max(0, distanceM - 42) / 280));
+    return Math.max(0, Math.min(1, base * distFactor * 0.95));
+  }
+
+  private stopAzanWebSource(captureOffset: boolean): void {
+    if (this.azanSource) {
+      try {
+        if (captureOffset && this.ctx && this.azanBuffer) {
+          const elapsed = Math.max(0, this.ctx.currentTime - this.azanStartedAtCtx);
+          this.azanOffsetSec = Math.min(this.azanBuffer.duration - 0.05, this.azanOffsetSec + elapsed);
+        }
+        this.azanSource.onended = null;
+        this.azanSource.stop();
+        this.azanSource.disconnect();
+      } catch {
+        // Ignore
+      }
+      this.azanSource = null;
+    }
+    if (this.azanGain) {
+      try {
+        this.azanGain.disconnect();
+      } catch {
+        // Ignore
+      }
+      this.azanGain = null;
+    }
+  }
+
+  private playAzanBufferFromOffset(buf: AudioBuffer, offsetSec: number, session: number): boolean {
+    const ctx = this.ensureContext();
+    if (!ctx) return false;
+    try {
+      this.stopAzanWebSource(false);
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(this.computeAzanVolume(this.azanDistanceM), ctx.currentTime);
+      gain.connect(ctx.destination);
+
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.connect(gain);
+      const safeOffset = Math.max(0, Math.min(buf.duration - 0.05, offsetSec));
+      this.azanSource = src;
+      this.azanGain = gain;
+      this.azanOffsetSec = safeOffset;
+      this.azanStartedAtCtx = ctx.currentTime;
+
+      src.onended = () => {
+        if (this.azanSource === src && this.azanSessionId === session && !this.azanPaused) {
+          this.azanActive = false;
+          this.azanSource = null;
+          this.azanGain = null;
+          this.azanOffsetSec = 0;
+          const cb = this.azanEndedCallback;
+          this.azanEndedCallback = null;
+          cb?.();
+        }
+      };
+
+      src.start(0, safeOffset);
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   public startMasjidAzan(distanceM: number, onEnded?: () => void): void {
-    if (this.azanActive && this.azanAudio) {
+    this.azanDistanceM = distanceM;
+    if (this.azanActive && (this.azanSource || this.azanAudio)) {
       this.updateMasjidAzanDistance(distanceM);
       return;
     }
     this.stopMasjidAzan();
+    const session = ++this.azanSessionId;
+    this.azanActive = true;
+    this.azanPaused = false;
+    this.azanOffsetSec = 0;
     this.azanEndedCallback = onEnded ?? null;
-    try {
-      const audio = new Audio('./assets/audio/adhan_full.mp3');
-      audio.volume = this.computeAzanVolume(distanceM);
-      audio.onended = () => {
-        if (this.azanAudio === audio) {
+
+    void (async () => {
+      // 1. Primary path: Unlocked Web Audio API (never blocked inside requestAnimationFrame!)
+      let buf = this.azanBuffer;
+      if (!buf) {
+        for (const url of this.AZAN_CANDIDATE_URLS) {
+          if (!this.azanActive || this.azanSessionId !== session) return;
+          buf = await this.fetchStaticAnnouncementBuffer(url);
+          if (buf) {
+            this.azanBuffer = buf;
+            break;
+          }
+        }
+      }
+      if (!this.azanActive || this.azanSessionId !== session) return;
+
+      if (buf && !this.azanPaused) {
+        if (this.playAzanBufferFromOffset(buf, this.azanOffsetSec, session)) {
+          return;
+        }
+      }
+
+      // 2. Fallback path: HTMLAudioElement if Web Audio decode was unavailable
+      try {
+        const audio = new Audio('/assets/audio/adhan_full.mp3');
+        audio.volume = this.computeAzanVolume(this.azanDistanceM);
+        audio.onended = () => {
+          if (this.azanAudio === audio && this.azanSessionId === session) {
+            this.azanActive = false;
+            this.azanAudio = null;
+            const cb = this.azanEndedCallback;
+            this.azanEndedCallback = null;
+            cb?.();
+          }
+        };
+        audio.onerror = () => {
+          if (this.azanAudio === audio && this.azanSessionId === session) {
+            this.azanActive = false;
+            this.azanAudio = null;
+            const cb = this.azanEndedCallback;
+            this.azanEndedCallback = null;
+            cb?.();
+          }
+        };
+        this.azanAudio = audio;
+        await audio.play();
+      } catch {
+        if (this.azanSessionId === session) {
           this.azanActive = false;
           this.azanAudio = null;
-          const cb = this.azanEndedCallback;
-          this.azanEndedCallback = null;
-          cb?.();
         }
-      };
-      audio.onerror = () => {
-        if (this.azanAudio === audio) {
-          this.azanActive = false;
-          this.azanAudio = null;
-          const cb = this.azanEndedCallback;
-          this.azanEndedCallback = null;
-          cb?.();
-        }
-      };
-      this.azanAudio = audio;
-      this.azanActive = true;
-      audio.play().catch(() => {
-        // If browser autoplay blocks before user gesture, clear active state gracefully
-        if (this.azanAudio === audio) {
-          this.azanActive = false;
-          this.azanAudio = null;
-        }
-      });
-    } catch {
-      this.azanActive = false;
-      this.azanAudio = null;
-    }
+      }
+    })();
   }
 
   public updateMasjidAzanDistance(distanceM: number): void {
-    if (!this.azanActive || !this.azanAudio) return;
-    try {
-      this.azanAudio.volume = this.computeAzanVolume(distanceM);
-    } catch {
-      // Ignore
+    this.azanDistanceM = distanceM;
+    if (!this.azanActive) return;
+    const vol = this.computeAzanVolume(distanceM);
+    if (this.azanGain && this.ctx) {
+      try {
+        this.azanGain.gain.setTargetAtTime(vol, this.ctx.currentTime, 0.12);
+      } catch {
+        // Ignore
+      }
+    }
+    if (this.azanAudio) {
+      try {
+        this.azanAudio.volume = vol;
+      } catch {
+        // Ignore
+      }
     }
   }
 
   public pauseMasjidAzan(paused: boolean): void {
-    if (!this.azanActive || !this.azanAudio) return;
-    try {
-      if (paused) {
-        this.azanAudio.pause();
-      } else {
+    if (!this.azanActive || this.azanPaused === paused) return;
+    this.azanPaused = paused;
+    const session = this.azanSessionId;
+    if (paused) {
+      this.stopAzanWebSource(true);
+      if (this.azanAudio) {
+        try {
+          this.azanAudio.pause();
+        } catch {
+          // Ignore
+        }
+      }
+    } else {
+      if (this.azanBuffer) {
+        this.playAzanBufferFromOffset(this.azanBuffer, this.azanOffsetSec, session);
+      } else if (this.azanAudio) {
         this.azanAudio.play().catch(() => {});
       }
-    } catch {
-      // Ignore
     }
   }
 
   public stopMasjidAzan(): void {
+    this.azanSessionId++;
     this.azanActive = false;
+    this.azanPaused = false;
+    this.azanOffsetSec = 0;
     this.azanEndedCallback = null;
+    this.stopAzanWebSource(false);
     if (this.azanAudio) {
       try {
         this.azanAudio.onended = null;
