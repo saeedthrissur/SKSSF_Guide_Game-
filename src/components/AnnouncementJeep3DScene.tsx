@@ -3,6 +3,10 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { PROTECTED_CANVAS_CLASS } from '../utils/canvasProtection';
 import {
+  createSculptedPinkTargetBeacon,
+  type PinkParkingBeaconBundle,
+} from '../utils/cityVehicleModels3D';
+import {
   ADVANCE_DIRECTION_SIGNS,
   ANNOUNCEMENT_BAYS,
   CROSS_WEST_ZONES,
@@ -120,6 +124,7 @@ export interface AnnouncementJeep3DSceneProps {
   masjidPrayerDroneProgressRef?: React.MutableRefObject<number>;
   completedBays?: string[];
   bayCelebrationRef?: React.MutableRefObject<BayCelebrationCameraState | null>;
+  azanIntroCamRef?: React.MutableRefObject<{ active: boolean; progress: number } | null>;
   stagePaused: boolean;
   failed: boolean;
   jeepPoseRef: React.MutableRefObject<Jeep2DPose>;
@@ -3009,6 +3014,8 @@ interface MalabarWorldHandles {
   masjidGateLeft: THREE.Group;
   masjidGateRight: THREE.Group;
   masjidParkBeacon: THREE.Group;
+  masjidPinkBeacon: PinkParkingBeaconBundle;
+  nextBayPinkBeacon: PinkParkingBeaconBundle;
   bayVisuals: BayWallVisualHandle[];
 }
 
@@ -5537,26 +5544,19 @@ function buildVennCircleMahalluWorld(
     masjidPortalGroup.add(mesh.group);
   }
 
-  // 7) Pulsing Floating Prayer Parking Beacon (visible ONLY when Azan calls driver to Masjid!)
-  const masjidParkBeacon = new THREE.Group();
-  masjidParkBeacon.position.set(0, 3.3, -6.15);
+  // 7) GTA-Style Glowing Hot-Pink Prayer Parking Beacon (visible when Azan calls driver to Masjid!)
+  const masjidPinkBeacon = createSculptedPinkTargetBeacon(2.75, 3.25);
+  const masjidParkBeacon = masjidPinkBeacon.group;
+  masjidParkBeacon.position.set(0, 0.08, -6.15);
   masjidParkBeacon.visible = false;
-  const mBeaconCone = new THREE.Mesh(
-    new THREE.ConeGeometry(0.95, 1.75, 14),
-    new THREE.MeshBasicMaterial({ color: 0x34d399 })
-  );
-  mBeaconCone.rotation.x = Math.PI;
-  masjidParkBeacon.add(mBeaconCone);
-  const mBeaconRing = new THREE.Mesh(
-    new THREE.TorusGeometry(2.3, 0.16, 10, 28),
-    new THREE.MeshBasicMaterial({ color: 0xfacc15 })
-  );
-  mBeaconRing.rotation.x = Math.PI / 2;
-  mBeaconRing.position.y = -2.9;
-  masjidParkBeacon.add(mBeaconRing);
   masjidPortalGroup.add(masjidParkBeacon);
 
   scene.add(masjidPortalGroup);
+
+  // 8) GTA-Style Glowing Hot-Pink Next-Stop Showcase Beacon (visible during Next-Bay 360° Orbit Tour!)
+  const nextBayPinkBeacon = createSculptedPinkTargetBeacon(2.65, 3.2);
+  nextBayPinkBeacon.group.visible = false;
+  scene.add(nextBayPinkBeacon.group);
 
   // ---- 9. DISTANT WESTERN GHATS HILLS (STRICTLY OUTSIDE ALL ROADS!) ----
   const hillMat = new THREE.MeshStandardMaterial({ color: 0x0f5a3a, roughness: 0.96 });
@@ -5584,6 +5584,8 @@ function buildVennCircleMahalluWorld(
     masjidGateLeft,
     masjidGateRight,
     masjidParkBeacon,
+    masjidPinkBeacon,
+    nextBayPinkBeacon,
     bayVisuals,
   };
 }
@@ -5612,6 +5614,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
   masjidPrayerDroneProgressRef,
   completedBays = [],
   bayCelebrationRef,
+  azanIntroCamRef,
   stagePaused,
   failed,
   jeepPoseRef,
@@ -5887,6 +5890,8 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
 
       const bayCel = bayCelebrationRef?.current ?? null;
       const bayCelActive = Boolean(bayCel && bayCel.active);
+      const azanIntro = azanIntroCamRef?.current ?? null;
+      const azanIntroActive = Boolean(azanIntro && azanIntro.active);
 
       // Sync interactive Jeep Rigging parts live (Flag, PA Horns, Side Sticker Banner, Amplifier!)
       jeep.flagRigGroup.visible = curPlaced.flag;
@@ -5896,7 +5901,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
 
       const dt = curPaused ? 0 : rawDt;
       elapsed += dt;
-      if (!curPaused || curMasjidDrone || bayCelActive) {
+      if (!curPaused || curMasjidDrone || bayCelActive || azanIntroActive) {
         visualElapsed += rawDt;
       }
 
@@ -6052,10 +6057,20 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
       smoothMasjidGateRad = THREE.MathUtils.damp(smoothMasjidGateRad, targetMasjidGateRad, 4.2, rawDt);
       world.masjidGateLeft.rotation.y = smoothMasjidGateRad;
       world.masjidGateRight.rotation.y = -smoothMasjidGateRad;
-      world.masjidParkBeacon.visible = curMasjidGateOpen && curPhase === 'driving' && !curMasjidDrone;
+      world.masjidParkBeacon.visible =
+        (curMasjidGateOpen || azanIntroActive) && curPhase === 'driving' && !curMasjidDrone;
       if (world.masjidParkBeacon.visible) {
-        world.masjidParkBeacon.position.y = 3.3 + Math.sin(visualElapsed * 4.4) * 0.45;
-        world.masjidParkBeacon.rotation.y = -visualElapsed * 1.5;
+        world.masjidPinkBeacon.arrowGroup.position.y = 3.25 + Math.sin(visualElapsed * 4.5) * 0.45;
+        world.masjidPinkBeacon.arrowGroup.rotation.y = -visualElapsed * 1.7;
+        world.masjidPinkBeacon.outerRing.scale.setScalar(1.0 + Math.sin(visualElapsed * 5.2) * 0.08);
+      }
+
+      world.nextBayPinkBeacon.group.visible = Boolean(bayCelActive && bayCel && bayCel.progress >= 0.28);
+      if (world.nextBayPinkBeacon.group.visible && bayCel) {
+        world.nextBayPinkBeacon.group.position.set(bayCel.nextX, 0.08, bayCel.nextZ);
+        world.nextBayPinkBeacon.arrowGroup.position.y = 3.2 + Math.sin(visualElapsed * 4.6) * 0.45;
+        world.nextBayPinkBeacon.arrowGroup.rotation.y = visualElapsed * 1.8;
+        world.nextBayPinkBeacon.outerRing.scale.setScalar(1.0 + Math.sin(visualElapsed * 5.4) * 0.09);
       }
 
       // ---- C3. PARKING BAY 3D ENTRY BEACONS & 6 ALTERNATING SKSSF/SAMASTHA COMPLETION FLAGS ----
@@ -6226,18 +6241,78 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         _camGoalLook.set(MASJID_LANDMARK.x, 5.4, MASJID_LANDMARK.z);
         targetFov = 50;
         dampLambda = 4.2;
+      } else if (azanIntroActive && azanIntro) {
+        // SMOOTH SLOW-MOTION AZAN MASJID CUTSCENE:
+        // 0..0.24: Lift smoothly from Jeep & fly directly to Mahallu Masjid
+        // 0.24..0.78: Slow 360° orbit around Masjid showcasing glowing hot-pink front parking ring & arrow
+        // 0.78..1.0: Smooth return swoop right behind the Jeep
+        const p = THREE.MathUtils.clamp(azanIntro.progress, 0, 1);
+        const chaseBackX = jeepX - fwdX * 7.2;
+        const chaseBackZ = jeepZ - fwdZ * 7.2;
+        const mX = MASJID_LANDMARK.x;
+        const mZ = MASJID_LANDMARK.z;
+        const startAng = Math.atan2(jeepZ - mZ, jeepX - mX);
+        const orbitRad = 22.0;
+        const orbitH = 12.5;
+
+        if (p < 0.24) {
+          const t = p / 0.24;
+          const ease = t * t * (3 - 2 * t);
+          _camGoalPos.set(
+            THREE.MathUtils.lerp(chaseBackX, mX + Math.cos(startAng) * orbitRad, ease),
+            THREE.MathUtils.lerp(jeepY + 4.2, orbitH + 3.5, ease),
+            THREE.MathUtils.lerp(chaseBackZ, mZ + Math.sin(startAng) * orbitRad, ease)
+          );
+          _camGoalLook.set(
+            THREE.MathUtils.lerp(jeepX + fwdX * 8, mX, ease),
+            THREE.MathUtils.lerp(jeepY + 1.4, 3.4, ease),
+            THREE.MathUtils.lerp(jeepZ + fwdZ * 8, mZ, ease)
+          );
+        } else if (p < 0.78) {
+          const u = (p - 0.24) / 0.54;
+          const ang = startAng + u * TAU;
+          _camGoalPos.set(
+            mX + Math.cos(ang) * orbitRad,
+            orbitH + Math.sin(u * Math.PI) * 2.2,
+            mZ + Math.sin(ang) * orbitRad
+          );
+          _camGoalLook.set(mX, 3.2, mZ);
+        } else {
+          const v = (p - 0.78) / 0.22;
+          const ease = v * v * (3 - 2 * v);
+          _camGoalPos.set(
+            THREE.MathUtils.lerp(mX + Math.cos(startAng) * orbitRad, chaseBackX, ease),
+            THREE.MathUtils.lerp(orbitH, jeepY + 3.9, ease),
+            THREE.MathUtils.lerp(mZ + Math.sin(startAng) * orbitRad, chaseBackZ, ease)
+          );
+          _camGoalLook.set(
+            THREE.MathUtils.lerp(mX, jeepX + fwdX * 8, ease),
+            THREE.MathUtils.lerp(3.2, jeepY + 1.4, ease),
+            THREE.MathUtils.lerp(mZ, jeepZ + fwdZ * 8, ease)
+          );
+        }
+        targetFov = 52;
+        dampLambda = 5.4;
       } else if (bayCelActive && bayCel) {
-        // POST-ANNOUNCEMENT 2-PHASE CINEMATIC:
-        // Phase 1 (0..0.55): 360° Celebratory Orbit showcasing the 6 fluttering SKSSF & Samastha flags!
-        // Phase 2 (0.55..1.0): Smooth Aerial Lift & Pan toward Next Parking Bay / Madrasa, then swoop back!
+        // POST-ANNOUNCEMENT 3-PHASE CINEMATIC SHOWCASE:
+        // 0..0.32: 360° Celebratory Orbit showcasing the 6 fluttering SKSSF & Samastha flags
+        // 0.32..0.48: Smooth Flight directly to the Next Parking Bay / Madrasa
+        // 0.48..0.84: Slow 360° Orbit AROUND the Next Stop's Glowing Hot-Pink Parking Circle & Bobbing Arrow!
+        // 0.84..1.0: Smooth swoop return right behind the Jeep!
         const p = THREE.MathUtils.clamp(bayCel.progress, 0, 1);
         const wallAngleBase = bayCel.bayHeadingRad + (bayCel.baySide > 0 ? Math.PI * 0.5 : -Math.PI * 0.5);
-        if (p < 0.55) {
-          const u = p / 0.55;
+        const chaseBackX = jeepX - fwdX * 7.2;
+        const chaseBackZ = jeepZ - fwdZ * 7.2;
+        const nextRad = 13.5;
+        const nextH = 8.8;
+        const approachAng = Math.atan2(bayCel.bayZ - bayCel.nextZ, bayCel.bayX - bayCel.nextX);
+
+        if (p < 0.32) {
+          const u = p / 0.32;
           const easeU = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
           const orbitAng = wallAngleBase + Math.PI * 0.8 + easeU * TAU;
-          const rad = 11.2 + Math.sin(u * Math.PI) * 2.2;
-          const h = 4.6 + Math.sin(u * Math.PI) * 2.4;
+          const rad = 11.2 + Math.sin(u * Math.PI) * 2.0;
+          const h = 4.6 + Math.sin(u * Math.PI) * 2.2;
           _camGoalPos.set(
             bayCel.bayX + Math.cos(orbitAng) * rad,
             h,
@@ -6245,37 +6320,54 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
           );
           _camGoalLook.set(bayCel.bayX, 2.55, bayCel.bayZ);
           targetFov = 52;
-          dampLambda = 5.4;
-        } else {
-          const v = (p - 0.55) / 0.45; // 0 -> 1
-          // Smooth aerial arc up to sky looking toward next target, then swoop back behind Jeep
-          const lift = Math.sin(v * Math.PI); // 0 -> 1 -> 0
-          const focusNext = v < 0.68 ? Math.sin((v / 0.68) * Math.PI * 0.5) : 1 - (v - 0.68) / 0.32;
-          const easeFocus = THREE.MathUtils.clamp(focusNext, 0, 1);
-          const midX = THREE.MathUtils.lerp(bayCel.bayX, bayCel.nextX, easeFocus * 0.55);
-          const midZ = THREE.MathUtils.lerp(bayCel.bayZ, bayCel.nextZ, easeFocus * 0.55);
-          const dxN = bayCel.nextX - bayCel.bayX;
-          const dzN = bayCel.nextZ - bayCel.bayZ;
-          const distN = Math.max(1, Math.hypot(dxN, dzN));
-          const dirX = dxN / distN;
-          const dirZ = dzN / distN;
-          const chaseBackX = jeepX - fwdX * 7.2;
-          const chaseBackZ = jeepZ - fwdZ * 7.2;
-          const aerialX = midX - dirX * 26;
-          const aerialZ = midZ - dirZ * 26;
-          const camBlend = Math.pow(lift, 0.72);
+          dampLambda = 5.6;
+        } else if (p < 0.48) {
+          const t = (p - 0.32) / 0.16;
+          const ease = t * t * (3 - 2 * t);
+          const fromX = bayCel.bayX + Math.cos(wallAngleBase + Math.PI * 0.8) * 11.2;
+          const fromZ = bayCel.bayZ + Math.sin(wallAngleBase + Math.PI * 0.8) * 11.2;
+          const toX = bayCel.nextX + Math.cos(approachAng) * nextRad;
+          const toZ = bayCel.nextZ + Math.sin(approachAng) * nextRad;
           _camGoalPos.set(
-            THREE.MathUtils.lerp(chaseBackX, aerialX, camBlend),
-            THREE.MathUtils.lerp(jeepY + 3.85, 38 + Math.min(20, distN * 0.14), camBlend),
-            THREE.MathUtils.lerp(chaseBackZ, aerialZ, camBlend)
+            THREE.MathUtils.lerp(fromX, toX, ease),
+            THREE.MathUtils.lerp(5.2, nextH, ease) + Math.sin(t * Math.PI) * 14.0,
+            THREE.MathUtils.lerp(fromZ, toZ, ease)
           );
           _camGoalLook.set(
-            THREE.MathUtils.lerp(jeepX + fwdX * 8, bayCel.nextX, easeFocus),
-            THREE.MathUtils.lerp(jeepY + 1.4, 2.0, easeFocus),
-            THREE.MathUtils.lerp(jeepZ + fwdZ * 8, bayCel.nextZ, easeFocus)
+            THREE.MathUtils.lerp(bayCel.bayX, bayCel.nextX, ease),
+            THREE.MathUtils.lerp(2.5, 2.2, ease),
+            THREE.MathUtils.lerp(bayCel.bayZ, bayCel.nextZ, ease)
           );
-          targetFov = THREE.MathUtils.lerp(56, 54, camBlend);
-          dampLambda = 4.6;
+          targetFov = 54;
+          dampLambda = 5.2;
+        } else if (p < 0.84) {
+          const u = (p - 0.48) / 0.36;
+          const orbitAng = approachAng + u * TAU;
+          _camGoalPos.set(
+            bayCel.nextX + Math.cos(orbitAng) * nextRad,
+            nextH + Math.sin(u * Math.PI) * 1.8,
+            bayCel.nextZ + Math.sin(orbitAng) * nextRad
+          );
+          _camGoalLook.set(bayCel.nextX, 2.1, bayCel.nextZ);
+          targetFov = 50;
+          dampLambda = 5.5;
+        } else {
+          const v = (p - 0.84) / 0.16;
+          const ease = v * v * (3 - 2 * v);
+          const fromX = bayCel.nextX + Math.cos(approachAng) * nextRad;
+          const fromZ = bayCel.nextZ + Math.sin(approachAng) * nextRad;
+          _camGoalPos.set(
+            THREE.MathUtils.lerp(fromX, chaseBackX, ease),
+            THREE.MathUtils.lerp(nextH, jeepY + 3.85, ease) + Math.sin(v * Math.PI) * 8.0,
+            THREE.MathUtils.lerp(fromZ, chaseBackZ, ease)
+          );
+          _camGoalLook.set(
+            THREE.MathUtils.lerp(bayCel.nextX, jeepX + fwdX * 8, ease),
+            THREE.MathUtils.lerp(2.1, jeepY + 1.4, ease),
+            THREE.MathUtils.lerp(bayCel.nextZ, jeepZ + fwdZ * 8, ease)
+          );
+          targetFov = THREE.MathUtils.lerp(50, 56, ease);
+          dampLambda = 5.6;
         }
       } else if (curPhase === 'rigging') {
         // Open-Road Side 3/4 Showcase Angle (+rightX = opposite the parking bay compound wall!)

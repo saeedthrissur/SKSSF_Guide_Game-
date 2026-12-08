@@ -586,7 +586,7 @@ export const ArenaHubView: React.FC<ArenaHubViewProps> = ({
             }`}
           >
             <Zap className="w-4 h-4 shrink-0" />
-            <span>5-മിനിറ്റ് പ്ലേ</span>
+            <span>ക്വിസ് ഗെയിമുകൾ</span>
           </button>
           <button
             type="button"
@@ -621,9 +621,10 @@ export const ArenaHubView: React.FC<ArenaHubViewProps> = ({
         </div>
       </div>
 
-      {/* ==================== SUB-TAB 0: 5-MINUTE INSTANT PLAY LAUNCHER HUB ==================== */}
+      {/* ==================== SUB-TAB 0: ALL QUIZ GAMES HUB ==================== */}
       {subTab === 'instant' && (
         <InstantPlayHub
+          modeScope="quiz_only"
           completedLessonIds={completedLessonIds}
           playerDisplayName={playerDisplayName}
           onLaunchStoryMode={() => onJumpToSoloLesson(nextIncomplete.lessonId)}

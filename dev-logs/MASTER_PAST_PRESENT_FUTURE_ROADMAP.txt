@@ -2,108 +2,91 @@
 SKSSF MALAYALAM KNOWLEDGE QUEST — MASTER PAST, PRESENT & FUTURE ROADMAP
 ================================================================================
 Canonical Git-Tracked Developer Reference (.txt extension to stay git-tracked)
-Last Updated: Phase 1 Complete (Open-World Kerala Mahallu + Hybrid 2D/3D Engine)
+Last Updated: Unified "ഗ്രാമം & സിറ്റി" Open-World Phase 1 Complete
 
 --------------------------------------------------------------------------------
 1. PAST (COMPLETED FOUNDATION & HARDENED CORE SYSTEMS)
 --------------------------------------------------------------------------------
-- Full 62-Lesson SKSSF & Samastha Malayalam Curriculum with Quizzes, XP, Badges,
-  Rank Tiers, and Audio Narration (`src/data/lessons*`, `src/data/lessonQuizzes.ts`).
+- Full 62-Lesson SKSSF & Samastha Malayalam Story Mode (`സ്റ്റോറി മോഡ്`) with
+  Quizzes, XP, Badges, Rank Tiers, and Audio Narration.
 - Hybrid 3D + Classic 2D Graphics Mode Preference (`src/utils/graphicsModePrefs.ts`)
   preserving lightweight 2D gameplay alongside Three.js 3D experiences.
-- 3D SKSSF Announcement Jeep & Mahallu Open-World Loop (`AnnouncementVehicleGame.tsx`,
-  `AnnouncementJeep3DScene.tsx`, `Classic2DAnnouncementJeepGame.tsx`,
-  `mahalluLoopRoute.ts`) with interactive rigging, turn signals, Azan quiet zone,
-  Masjid prayer pause, 6 announcement bays, and animated 3D gates.
 - Safe Islamic Chat & Post Comment Keyboard (`SafeChatKeyboard.tsx`,
-  `islamicChatKeyboardData.ts`) with ZERO OS keyboard / ZERO cursor popup,
+  `islamicChatKeyboardData.ts`) with swipe-to-reply/select, strict context-aware
+  comments (`gift` | `quiz` | `achievement` | `general`), zero OS keyboard popup,
   Salam Q&A role pairing, Smart Suggested Replies, and Dua replies.
-- Complete Social Ecosystem: Direct Messages, Study Circles / Clan Group Messenger,
-  Unified Transaction Audit Log (30-day auto-disappearing messages), positive-only
-  emoji reactions, Community Wall, Profile Studio, Badge Studio, and Instant Play Hub.
-- Notification Center & Settings: Master Notification OFF switch, Mute/DND,
-  persisted organic bot likes/comments (100% reality rule), and React Error Boundaries
-  + Hook-order crash fixes across all modals and lessons.
+- Complete Social Ecosystem: Direct Messages, Study Circles, Unified Transaction
+  Audit Log, positive-only emoji reactions, Community Wall, Profile Studio, and
+  Badge Studio.
 
 --------------------------------------------------------------------------------
-2. PRESENT (PHASE 1 — COMPLETED IN THIS RELEASE)
+2. PRESENT — PHASE 1 COMPLETE (UNIFIED "ഗ്രാമം & സിറ്റി" OPEN-WORLD ARCHITECTURE)
 --------------------------------------------------------------------------------
-A. Strict Context-Aware Post Comments (User Keyboard + All Bots)
-   - Added `PostCommentContext` (`gift` | `quiz` | `achievement` | `general`),
-     `detectPostCommentContext`, `getPostCommentCategoriesForContext`, and
-     `pickBotCommentForPostContext` in `src/data/islamicChatKeyboardData.ts`.
-   - Gift celebration posts now ONLY show gift praise & Dua comments — never
-     "തുടർച്ചയായി പരിശീലിച്ചതാണ്" or quiz questions!
-   - Wired into `SafePostCommentKeyboard`, `IlmWallAndIbadahTabs.tsx`,
-     `UnifiedProfileModal.tsx`, `liveCommunityPulse.ts`, and `ilmAndIbadahStore.ts`.
+A. Three Ultra-Clear Top-Level Game Tabs (`App.tsx`, `InstantPlayHub.tsx`, `ArenaHubView.tsx`)
+   1. 📖 സ്റ്റോറി മോഡ് — 62 sequential Malayalam lessons + Story Jeep Mission.
+   2. ⚡ ക്വിക്ക് ഗെയിം — Direct open hook into the Unified Village & City 3D World
+      (ZERO lock wall; 1P Solo / 2P vs Bot / 4P Full City Race; victory invites
+      players to read the full story in Story Mode!).
+   3. 🏆 ക്വിസ് ഗെയിം — Consolidates ALL quiz experiences in one clean hub:
+      Quick Blitz, Solo/Duo/4P Quiz, 14-District Rally, Crisis Management,
+      Historical Detective, Unit Builder, Team Relay, 1v1/Team Buzzer Arena,
+      and Offline Pass & Play.
 
-B. In-Game Mahallu Calendar, Friday Jumu'ah Detector & Day/Night World Clock
-   - Created `src/utils/gameWorldCalendar.ts` persisting in-game days, Malayalam
-     weekdays (`ഞായർ`..`ശനി`), automatic Friday Jumu'ah indicator (`🕌 ജുമുഅ ദിനം`),
-     Day/Night lighting state, city access permissions, and completed world missions.
+B. ONE Unified 4-Zone "ഗ്രാമം & സിറ്റി" 3D World (`KeralaCityVehicleFleet3D.tsx`)
+   - Universal clean naming ("ഗ്രാമം", "സിറ്റി", "മഹല്ല്") with optional district
+     header if already set in profile (no custom city-name text input).
+   - Zone 1 (ഗ്രാമം — West): Expanded Albirr Madrasa + Albirr Garden (flower beds,
+     stone well, dry-leaf clearing `കരിയില`) + Mahallu Masjid with front parking bay.
+   - Zone 2 (സിറ്റി — Center/East): Intersecting avenues, perimeter ring road,
+     roundabout, timed 3D Red/Yellow/Green traffic signals, Viqaya Hospital,
+     Sahachari & SKSSF Office.
+   - Zone 3 (ബോട്ട് ജെട്ടി & കായൽ — South Perimeter): Visible shimmering backwater,
+     pier, and moored boat behind a closed locked gate ("🔒 അടുത്ത മിഷനിൽ തുറക്കും").
+   - Zone 4 (എയർപോർട്ട് റൺവേ — North Perimeter): Visible tarmac runway, control
+     tower, and hangar behind a closed locked gate ("🔒 അടുത്ത മിഷനിൽ തുറക്കും").
+   - Performance: `InstancedMesh` palms & Kerala houses + software-WebGL pacing.
 
-C. Smart Madrasa Garden Gate + Open-Gate Free-Roam + Day/Night Lighting (3D Jeep)
-   - Fixed `madrasaGateOpen` in `AnnouncementVehicleGame.tsx` so entering Free-Roam
-     keeps the Albirr Madrasa iron gate wide open (`freeRoam || ...`) and allows
-     driving cleanly out onto the Mahallu roads.
-   - Added smooth Day/Night lighting transition (`isNightMode`) to
-     `AnnouncementJeep3DScene.tsx` (deep indigo sky & fog, cool moonlight, moon disc,
-     and automatic glowing Jeep headlights at night).
-   - Added Calendar HUD + 1-tap `☀️ പകൽ / 🌙 രാത്രി` toggle + direct
-     "🌿 അടുത്ത മിഷൻ: അൽബിർ പൂന്തോട്ടം നനയ്ക്കാം" launch button on Victory & Free-Roam.
+C. Sculpted Automotive 3D Vehicles & GTA-Style Hot-Pink Target Beacons (`cityVehicleModels3D.ts`)
+   - Zero cardboard-box primitives: beveled `ExtrudeGeometry`, `LatheGeometry`,
+     `TubeGeometry`, and `MeshPhysicalMaterial` (`clearcoat: 1.0`) across all 8
+     vehicles (Cycle, Scooter, Bike, Jeep/Car, Ambulance, Fire Force, JCB, Helicopter).
+   - `createSculptedPinkTargetBeacon()` renders glowing hot-pink (`#ff2e97`) ground
+     parking rings + glossy bobbing downward arrows across BOTH `KeralaCityVehicleFleet3D`
+     AND `AnnouncementJeep3DScene`.
 
-D. Brand-New Mission: Albirr Madrasa Garden Watering (`അൽബിർ പൂന്തോട്ടം നനയ്ക്കൽ`)
-   - Created `src/components/AlbirrGardenWateringGame.tsx` supporting BOTH:
-     * 3D Walk Mode (Three.js, strictly aniconic, software-WebGL safe): Albirr
-       Madrasa building, 8 thirsty-to-blooming flowerbeds/saplings, stone well/tap
-       refill station (`4/4` watering can), animated pouring water droplets,
-       Day/Night lanterns & lit windows, and a permission-locked South Gate that
-       swings wide open upon mission completion!
-     * Classic 2D Mode (top-down interactive garden with 1-tap `3D / 2D` toggle).
-   - Launchable both from Announcement Jeep Victory/Free-Roam AND directly from
-     `InstantPlayHub.tsx` (`albirr_garden` featured card).
+D. Cinematic 360° Showcase Tours, Smooth Slow-Motion Azan Cutscene & 1P/2P/4P Bots
+   - Next-Stop Camera Tour: Smoothly flies from vehicle to the next glowing pink
+     parking bay, orbits 360° slowly around it with a 1-line Malayalam guide, and
+     returns smoothly behind the vehicle (always skippable!).
+   - Smooth Slow-Motion Azan (ബാങ്ക്) Cutscene: Gently decelerates the vehicle
+     (zero abrupt freeze!), lifts camera to Mahallu Masjid, orbits the Masjid &
+     its glowing hot-pink front parking bay, then glides smoothly back to the vehicle.
+   - 1P Solo (4 stops) / 2P (vs 1 sculpted AI Bot) / 4P (Full City Race vs 3 sculpted
+     AI Bots across all Village & City stops) with live 1st–4th rankings & Radar Mini-Map.
+   - Non-Punishing Discipline: +50 മാതൃകാ ഡ്രൈവർ ബോണസ് XP (-5 on minor red-light
+     crossing, never negative, never kicks player out) + generous 5:00 timer with
+     "+1 മിനിറ്റ് അധിക സമയം" (Extra Time).
 
 --------------------------------------------------------------------------------
-3. FUTURE (APPROVED PHASES 2–6 OPEN-WORLD KERALA CITY ROADMAP)
+3. FUTURE ROADMAP (PHASES 2 & 3 — EXPANDING THE SAME UNIFIED MAP)
 --------------------------------------------------------------------------------
-All future phases maintain strictly aniconic visuals AND Hybrid 3D + Classic 2D parity:
+All future expansions happen INSIDE the exact same "ഗ്രാമം & സിറ്റി" 3D map
+(strictly aniconic visuals + Hybrid 3D & 2D parity):
 
-[PHASE 2] Civic Buildings, Interiors & Permission-Only Gates
-- SKSSF Office Fundraising & Construction Mission: Collect community contributions,
-  construct the SKSSF Unit Office, and unlock its permanently open door (`skssfOfficeUnlocked`).
-- Mahallu Public Library Building & Interior: Walk inside, organize Islamic & history
-  bookshelves, and unlock study boosts (`libraryUnlocked`).
-- Permission-Only Gate System across City: Gates only swing open when the player holds
-  mission/building access permission; locked gates explain how to earn access.
-- Masjid Interior Interaction: Visit the Masjid Usthad desk to submit community program
-  announcements -> Usthad announces them during Friday Jumu'ah!
+[PHASE 2] Civic Building Interiors, Friday Jumu'ah & Community Life
+- Walkable interiors for Mahallu Masjid, Albirr Madrasa, SKSSF Office, and
+  Mahallu Public Library (submit Friday announcements to Usthad desk, organize
+  library shelves, run transparent Friday Sahachari relief collection `സഹചാരി പിരിവ്`).
+- Permission-driven interior doors unlocking as Story Mode chapters advance.
+- Living Friday Jumu'ah schedule with Majlisunnoor invitation & notice delivery.
 
-[PHASE 3] Living Calendar, Friday Jumu'ah & Mahallu Community Missions
-- Friday Jumu'ah Attendance Mission: On in-game Fridays (`വെള്ളിയാഴ്ച`), attend Jumu'ah
-  at the Masjid before Khutbah and hear the Usthad's announcement.
-- Friday Sahachari Relief Collection (`സഹചാരി പിരിവ്`): Organize transparent Friday
-  Masjid charity collection and record receipts in the unit ledger.
-- Majlisunnoor Invitations & Notice Delivery: Print notices, pin to the Masjid Notice
-  Board, and deliver invitations door-to-door across Mahallu houses.
-
-[PHASE 4] Drivable Light & City Vehicles Fleet (3D + 2D + Free-Roam Garage)
-- Unlockable Vehicle Garage inside the Mahallu City where players can switch vehicles:
-  1. Cycle (`സൈക്കിൾ`) — Paper/Notice delivery & eco-rally missions.
-  2. Scooter (`സ്കൂട്ടർ`) — Quick medicine & house-to-house Majlisunnoor invites.
-  3. Bike (`ബൈക്ക്`) — Fast inter-unit message dispatch.
-  4. Car (`കാർ`) — Guest/Scholar pickup & conference escort.
-
-[PHASE 5] Drivable Emergency, Heavy Machinery & Kerala Flood Relief Fleet (3D + 2D)
-- 5. Ambulance (`ആംബുലൻസ്` / Sahachari) — Emergency hospital transfer with traffic yield.
-- 6. Fire Force (`ഫയർ ഫോഴ്സ്`) — Rapid safety response & hazard extinguishing.
-- 7. Crane (`ക്രെയിൻ`) — Lifting SKSSF Office roof beams, stage arches & conference banners.
-- 8. JCB (`ജെസിബി`) — Clearing monsoon landslide debris & preparing Madrasa/Office grounds.
-- 9. Rescue Boat (`വിഖായ റെസ്ക്യൂ ബോട്ട്`) — Kerala monsoon backwater flood relief delivery.
-
-[PHASE 6] Aviation & Grand State Conference Finale (3D + 2D)
-- 10. Helicopter (`ഹെലികോപ്റ്റർ`) — Aerial flood-relief food kit drop & highway survey.
-- 11. Airplane (`വിമാനം` / Kerala Airport) — Pravasi SKSSF delegation welcome & state runway mission.
-- Grand 14-District Kerala Unity Rally Finale combining unlocked vehicles & civic landmarks.
+[PHASE 3] Unlocking the Locked South Boat Jetty & North Airport Runway Gates
+- Open the South Perimeter Boat Jetty Gate: Drivable Viqaya Rescue Boat
+  (`വിഖായ റെസ്ക്യൂ ബോട്ട്`) across Kerala backwaters for monsoon flood relief.
+- Open the North Perimeter Airport Runway Gate: Pravasi SKSSF delegation welcome
+  & Kerala Airport Airplane (`വിമാനം`) runway mission.
+- Grand 14-District Kerala Unity Finale connecting Village, City, Backwaters,
+  and Airport seamlessly inside one open world.
 
 ================================================================================
 END OF MASTER ROADMAP

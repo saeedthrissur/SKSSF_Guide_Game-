@@ -3524,7 +3524,7 @@ function AppInner() {
               </div>
             </div>
 
-            {/* Lessons <-> 5-Min Instant Play <-> Arena Top Segmented Toggle inside Game Tab */}
+            {/* Story Mode <-> Quick Game <-> Quiz Game Top Segmented Toggle inside Game Tab */}
             <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-emerald-950/10 border border-emerald-200">
               <button
                 type="button"
@@ -3539,7 +3539,7 @@ function AppInner() {
                 }`}
               >
                 <BookOpen className="w-4 h-4 shrink-0" />
-                <span>പാഠങ്ങൾ ({canonicalCompletedCount}/{ALL_LESSONS.length})</span>
+                <span>സ്റ്റോറി മോഡ് ({canonicalCompletedCount}/{ALL_LESSONS.length})</span>
               </button>
               <button
                 type="button"
@@ -3554,7 +3554,7 @@ function AppInner() {
                 }`}
               >
                 <Zap className="w-4 h-4 shrink-0" />
-                <span>5-മിനിറ്റ് പ്ലേ</span>
+                <span>ക്വിക്ക് ഗെയിം</span>
               </button>
               <button
                 type="button"
@@ -3569,7 +3569,7 @@ function AppInner() {
                 }`}
               >
                 <Trophy className="w-4 h-4 shrink-0" />
-                <span>പഠന വേദി</span>
+                <span>ക്വിസ് ഗെയിം</span>
               </button>
             </div>
 
@@ -3577,8 +3577,10 @@ function AppInner() {
               <AppErrorBoundary onReset={() => setGameSubTab('lessons')}>
                 <Suspense fallback={<StageLoadingFallback />}>
                   <InstantPlayHub
+                    modeScope="quick_3d"
                     completedLessonIds={completedLessonIds}
                     playerDisplayName={effectivePlayerName || 'പഠിതാവ്'}
+                    playerDistrict={dailyState.profile.district}
                     initialMode={instantLaunchRequest?.mode}
                     initialVehicleId={instantLaunchRequest?.vehicleId}
                     onClearInitialMode={() => setInstantLaunchRequest(null)}
@@ -3586,6 +3588,10 @@ function AppInner() {
                       setGameSubTab('lessons');
                       setShowIntro(false);
                       setLessonsMapOpen(false);
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    onLaunchQuizHub={() => {
+                      setGameSubTab('arena');
                       window.scrollTo({ top: 0, behavior: 'smooth' });
                     }}
                     onOpenClassicDuelModal={() => setMultiplayerOpen(true)}

@@ -14,7 +14,6 @@ import {
   RotateCcw,
   Search,
   Sparkles,
-  Sprout,
   Trophy,
   Users,
   Wifi,
@@ -22,7 +21,12 @@ import {
   Zap,
 } from 'lucide-react';
 import { AlbirrGardenWateringGame } from './AlbirrGardenWateringGame';
-import { KeralaCityVehicleFleet3D } from './KeralaCityVehicleFleet3D';
+import {
+  ALL_CITY_MISSION_IDS,
+  KeralaCityVehicleFleet3D,
+  VEHICLE_MISSIONS,
+  type CityWorldMissionId,
+} from './KeralaCityVehicleFleet3D';
 import type { KeralaCityVehicleId } from '../utils/featureUnlockStore';
 import { LESSON_QUIZZES } from '../data/lessonQuizzes';
 import {
@@ -53,12 +57,15 @@ export type InstantConnectionMode = 'online' | 'offline';
 export type InstantPlayerCount = 1 | 2 | 4;
 
 export interface InstantPlayHubProps {
+  modeScope?: 'quick_3d' | 'quiz_only' | 'all';
   completedLessonIds: string[];
   playerDisplayName: string;
+  playerDistrict?: string;
   initialMode?: InstantPlayModeId;
   initialVehicleId?: KeralaCityVehicleId;
   onClearInitialMode?: () => void;
   onLaunchStoryMode: () => void;
+  onLaunchQuizHub?: () => void;
   onOpenClassicDuelModal?: () => void;
   onAwardXp: (amount: number, actionId: string) => void;
   onToast: (msg: string) => void;
@@ -117,12 +124,15 @@ function comboMultiplier(streak: number): number {
 }
 
 export const InstantPlayHub: React.FC<InstantPlayHubProps> = ({
+  modeScope = 'all',
   completedLessonIds,
   playerDisplayName,
+  playerDistrict,
   initialMode,
   initialVehicleId,
   onClearInitialMode,
   onLaunchStoryMode,
+  onLaunchQuizHub,
   onOpenClassicDuelModal,
   onAwardXp,
   onToast,
@@ -142,11 +152,22 @@ export const InstantPlayHub: React.FC<InstantPlayHubProps> = ({
   const [selectedCityVehicleId, setSelectedCityVehicleId] = useState<KeralaCityVehicleId | undefined>(
     initialVehicleId
   );
+  const [selectedCityMissionId, setSelectedCityMissionId] = useState<CityWorldMissionId | undefined>(
+    initialVehicleId
+  );
 
   useEffect(() => {
     if (initialMode) {
-      setActiveMode(initialMode);
-      if (initialVehicleId) setSelectedCityVehicleId(initialVehicleId);
+      if (initialMode === 'albirr_garden') {
+        setSelectedCityMissionId('garden');
+        setActiveMode('kerala_city_fleet');
+      } else {
+        setActiveMode(initialMode);
+      }
+      if (initialVehicleId) {
+        setSelectedCityVehicleId(initialVehicleId);
+        setSelectedCityMissionId(initialVehicleId);
+      }
       onClearInitialMode?.();
     }
   }, [initialMode, initialVehicleId, onClearInitialMode]);
@@ -476,9 +497,171 @@ export const InstantPlayHub: React.FC<InstantPlayHubProps> = ({
     }
   };
 
-  /* ==================== MENU VIEW: 5-MINUTE INSTANT PLAY LAUNCHER HUB ==================== */
+  /* ==================== MENU VIEW: QUICK GAME (3D WORLD) OR QUIZ HUB ==================== */
+  if (activeMode === 'menu' && modeScope === 'quick_3d') {
+    const dist = playerDistrict?.trim();
+    const mapHeading = dist ? `${dist} · ഗ്രാമം & സിറ്റി (3D വേൾഡ്)` : 'ഗ്രാമം & സിറ്റി (3D ഓപ്പൺ വേൾഡ്)';
+
+    return (
+      <div className="space-y-4">
+        {/* Unified Village & City 3D Quick Game Hero */}
+        <div className="rounded-3xl bg-gradient-to-br from-emerald-950 via-emerald-900 to-teal-900 text-white p-4 sm:p-5 border-2 border-amber-400/70 space-y-3.5">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0 space-y-0.5">
+              <p className="text-xs font-bold text-amber-300">
+                ⚡ ക്വിക്ക് ഗെയിം · ലോക്കില്ലാതെ നേരിട്ട് കളിക്കാം
+              </p>
+              <h2 className="text-lg sm:text-xl font-black leading-tight">{mapHeading}</h2>
+              <p className="text-xs font-semibold text-emerald-100/90 leading-snug">
+                ഒരൊറ്റ 3D മാപ്പിൽ അൽബിർ പൂന്തോട്ടവും എല്ലാ വാഹനങ്ങളും ഓടിക്കാം · ബോട്ട് ജെട്ടിയും എയർപോർട്ടും ദൂരെ കാണാം!
+              </p>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              {onLaunchQuizHub && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playClick();
+                    onLaunchQuizHub();
+                  }}
+                  className="min-h-[36px] px-3 rounded-xl bg-white/15 hover:bg-white/25 text-amber-200 text-xs font-black inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Trophy className="w-3.5 h-3.5" />
+                  <span>ക്വിസ് ഗെയിം →</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* 1P Solo / 2P vs Bot / 4P Full City Race Selector */}
+          <div className="rounded-2xl bg-black/25 p-1.5 grid grid-cols-3 gap-1.5">
+            {(
+              [
+                { n: 1 as const, label: '1P · സോളോ (4 സ്റ്റോപ്പ്)' },
+                { n: 2 as const, label: '2P · ബോട്ട് മത്സരം' },
+                { n: 4 as const, label: '4P · ഫുൾ സിറ്റി റേസ്' },
+              ] as const
+            ).map(({ n, label }) => (
+              <button
+                key={n}
+                type="button"
+                onClick={() => {
+                  sound.playClick();
+                  setPlayerCount(n);
+                }}
+                className={`min-h-[40px] px-2 rounded-xl text-[11px] sm:text-xs font-black cursor-pointer transition-colors ${
+                  playerCount === n
+                    ? 'bg-amber-400 text-slate-950'
+                    : 'text-emerald-100 hover:bg-white/10'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* All 9 Unified 3D Village & City Missions (Directly Playable Open Hook!) */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          {ALL_CITY_MISSION_IDS.map((mid) => {
+            const vm = VEHICLE_MISSIONS[mid];
+            return (
+              <button
+                key={mid}
+                type="button"
+                onClick={() => {
+                  sound.playPop();
+                  setSelectedCityMissionId(mid);
+                  setSelectedCityVehicleId(vm.vehicleModelKind);
+                  launchMode('kerala_city_fleet');
+                }}
+                className="group rounded-2xl border border-slate-200 hover:border-emerald-500 bg-white p-4 text-left transition-all flex items-start gap-3 cursor-pointer shadow-2xs hover:shadow-sm"
+              >
+                <span className="w-12 h-12 rounded-xl bg-emerald-950 text-2xl flex items-center justify-center shrink-0 border border-amber-400/50">
+                  {vm.emoji}
+                </span>
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-sm font-black text-slate-900 leading-snug truncate">
+                      {vm.nameMl}
+                    </h3>
+                    <span className="text-[11px] font-extrabold text-emerald-700 shrink-0 whitespace-nowrap">
+                      +{vm.rewardXp} XP
+                    </span>
+                  </div>
+                  <p className="text-xs font-semibold text-slate-600 leading-snug">
+                    {vm.missionTitleMl}
+                  </p>
+                </div>
+              </button>
+            );
+          })}
+
+          {/* Future Locked Perimeter Zones (Visible in 3D map, dimmed Coming Soon here) */}
+          {[
+            {
+              id: 'future_boat_jetty',
+              emoji: '⛵',
+              title: 'ബോട്ട് ജെട്ടി & കായൽ യാത്ര',
+              subtitle: 'മാപ്പിന്റെ തെക്കേ അറ്റത്തെ കായലും ബോട്ട് ജെട്ടിയും — വരും ഘട്ടത്തിൽ തുറക്കും',
+            },
+            {
+              id: 'future_airport_runway',
+              emoji: '✈️',
+              title: 'എയർപോർട്ട് റൺവേ മിഷൻ',
+              subtitle: 'മാപ്പിന്റെ വടക്കേ അറ്റത്തെ എയർപോർട്ട് — വരും ഘട്ടത്തിൽ തുറക്കും',
+            },
+          ].map((future) => (
+            <div
+              key={future.id}
+              aria-disabled="true"
+              className="rounded-2xl border border-slate-200 bg-slate-100/80 opacity-55 grayscale-[45%] p-4 text-left flex items-start gap-3 cursor-not-allowed select-none"
+            >
+              <span className="w-12 h-12 rounded-xl bg-slate-300 text-2xl flex items-center justify-center shrink-0">
+                {future.emoji}
+              </span>
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-sm font-black text-slate-700 leading-snug truncate">
+                    {future.title}
+                  </h3>
+                  <span className="text-[10.5px] font-black text-slate-500 shrink-0 whitespace-nowrap">
+                    🔒
+                  </span>
+                </div>
+                <p className="text-xs font-semibold text-slate-500 leading-snug">
+                  {future.subtitle}
+                </p>
+                <p className="pt-0.5 text-[11px] font-black text-slate-500">
+                  കമിങ് സൂൺ (Coming Soon)
+                </p>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {/* Gentle Story Mode Invitation Footer */}
+        <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span className="font-bold text-emerald-950">
+            📖 ഈ മിഷനുകളുടെ മുഴുവൻ ചരിത്രവും കഥയും അറിയണോ? ({completedCount}/62 പാഠങ്ങൾ)
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              sound.playClick();
+              onLaunchStoryMode();
+            }}
+            className="font-black text-emerald-800 hover:underline cursor-pointer whitespace-nowrap"
+          >
+            സ്റ്റോറി മോഡിൽ വായിക്കാം →
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   if (activeMode === 'menu') {
-    const MODE_CARDS: {
+    const ALL_MODE_CARDS: {
       id: InstantPlayModeId | 'story';
       title: string;
       subtitle: string;
@@ -487,28 +670,94 @@ export const InstantPlayHub: React.FC<InstantPlayHubProps> = ({
       Icon: React.FC<{ className?: string }>;
       onOpen: () => void;
       comingSoon?: boolean;
+      isQuiz?: boolean;
     }[] = [
       {
         id: 'kerala_city_fleet',
-        title: '🛵 കേരള സിറ്റി സേവന യാത്ര (3D വാഹന ഗെയിം)',
+        title: '🛵 ഗ്രാമം & സിറ്റി (3D ഓപ്പൺ വേൾഡ്)',
         subtitle:
-          'പഠനത്തിനിടയിൽ സൈക്കിൾ, സ്കൂട്ടർ, ആംബുലൻസ്, ഫയർഫോഴ്സ്, JCB, ഹെലികോപ്റ്റർ എന്നിവ ഓടിച്ച് സേവന മിഷനുകൾ പൂർത്തിയാക്കി അധിക XP-യും നാണയങ്ങളും നേടാം!',
-        duration: '3D മിനി ഗെയിം',
+          'അൽബിർ പൂന്തോട്ടം, സൈക്കിൾ, സ്കൂട്ടർ, ജീപ്പ്, ആംബുലൻസ്, ഫയർഫോഴ്സ്, JCB, ഹെലികോപ്റ്റർ എല്ലാം ഒരൊറ്റ 3D മാപ്പിൽ!',
+        duration: '3D ഗെയിം',
         accentClass: 'bg-amber-400 text-slate-950',
         Icon: Compass,
         onOpen: () => {
           setSelectedCityVehicleId(undefined);
+          setSelectedCityMissionId('scooter');
           launchMode('kerala_city_fleet');
         },
       },
       {
-        id: 'albirr_garden',
-        title: '🌿 അൽബിർ പൂന്തോട്ടം നനയ്ക്കൽ (3D Walk + 2D)',
-        subtitle: 'മദ്രസ പൂന്തോട്ടത്തിൽ നടന്ന് 8 ചെടികളും നനയ്ക്കാം · പകൽ/രാത്രി & ഗേറ്റ് മിഷൻ',
-        duration: 'പുതിയ മിഷൻ',
-        accentClass: 'bg-emerald-600 text-amber-200',
-        Icon: Sprout,
-        onOpen: () => launchMode('albirr_garden'),
+        id: 'quick_blitz',
+        title: '5-മിനിറ്റ് ക്വിക്ക് ബ്ലിറ്റ്‌സ്',
+        subtitle: 'അതിവേഗ വിജ്ഞാന ചോദ്യങ്ങളും കോംബോ സ്ട്രീക്കും (x4 വരെ)',
+        duration: '05:00',
+        accentClass: 'bg-amber-400 text-slate-950',
+        Icon: Zap,
+        isQuiz: true,
+        onOpen: () => launchMode('quick_blitz'),
+      },
+      {
+        id: 'arena_multi',
+        title: 'സോളോ / ഡ്യുവോ / 4-പ്ലെയർ ക്വിസ്',
+        subtitle:
+          connectionMode === 'offline'
+            ? 'ഒരേ ഫോണിൽ 2 അല്ലെങ്കിൽ 4 കൂട്ടുകാർക്ക് Pass & Play'
+            : 'Online പഠന കൂട്ടായ്മ അംഗങ്ങൾക്കൊപ്പം വേഗതാ ക്വിസ്',
+        duration: `${playerCount === 1 ? '2P / 4P' : `${playerCount}P`}`,
+        accentClass: 'bg-teal-700 text-white',
+        Icon: Trophy,
+        isQuiz: true,
+        onOpen: () => launchMode('arena_multi'),
+      },
+      {
+        id: 'kerala_rally',
+        title: '14 ജില്ലാ കേരള വിജ്ഞാന റാലി',
+        subtitle: 'കാസർകോട് മുതൽ തിരുവനന്തപുരം വരെ 14 ജില്ലകളിലൂടെ വിജ്ഞാന യാത്ര',
+        duration: '14 ജില്ലകൾ',
+        accentClass: 'bg-amber-500 text-slate-950',
+        Icon: MapPin,
+        isQuiz: true,
+        onOpen: () => launchMode('kerala_rally'),
+      },
+      {
+        id: 'crisis',
+        title: 'ദുരന്ത നിവാരണം (Crisis Management)',
+        subtitle: 'വിഖായ & സാമൂഹിക സേവന പ്രതിസന്ധികളിൽ വിവേകപൂർണ്ണ തീരുമാനങ്ങൾ',
+        duration: '5 ഘട്ടങ്ങൾ',
+        accentClass: 'bg-emerald-800 text-amber-200',
+        Icon: HeartHandshake,
+        isQuiz: true,
+        onOpen: () => launchMode('crisis'),
+      },
+      {
+        id: 'detective',
+        title: 'ചരിത്ര അന്വേഷകൻ (Historical Detective)',
+        subtitle: 'സൂചനകളിൽ നിന്ന് സമസ്ത-SKSSF ചരിത്ര സത്യങ്ങൾ കണ്ടെത്താം',
+        duration: '5 കേസുകൾ',
+        accentClass: 'bg-slate-800 text-amber-300',
+        Icon: Search,
+        isQuiz: true,
+        onOpen: () => launchMode('detective'),
+      },
+      {
+        id: 'unit_builder',
+        title: 'യൂണിറ്റ് ബിൽഡർ (Unit Builder)',
+        subtitle: 'വിജ്ഞാനവും സൗഹാർദ്ദവും സേവനവും വളർത്തി മാതൃകാ യൂണിറ്റ് നിർമ്മിക്കാം',
+        duration: '5 പദ്ധതികൾ',
+        accentClass: 'bg-emerald-600 text-white',
+        Icon: Building2,
+        isQuiz: true,
+        onOpen: () => launchMode('unit_builder'),
+      },
+      {
+        id: 'team_relay',
+        title: 'ടീം റിലേ (Team Relay)',
+        subtitle: '4 ലാപ്പുകളിൽ വിജ്ഞാന ദീപം കൈമാറി കൂട്ടായ്മ വിജയം നേടാം',
+        duration: '4 ലാപ്പുകൾ',
+        accentClass: 'bg-teal-800 text-amber-200',
+        Icon: Compass,
+        isQuiz: true,
+        onOpen: () => launchMode('team_relay'),
       },
       {
         id: 'story',
@@ -522,85 +771,22 @@ export const InstantPlayHub: React.FC<InstantPlayHubProps> = ({
           onLaunchStoryMode();
         },
       },
-      {
-        id: 'quick_blitz',
-        title: '5-മിനിറ്റ് ക്വിക്ക് ബ്ലിറ്റ്‌സ്',
-        subtitle: 'അതിവേഗ വിജ്ഞാന ചോദ്യങ്ങളും കോംബോ സ്ട്രീക്കും (x4 വരെ)',
-        duration: '05:00',
-        accentClass: 'bg-amber-400 text-slate-950',
-        Icon: Zap,
-        onOpen: () => launchMode('quick_blitz'),
-      },
-      {
-        id: 'arena_multi',
-        title: 'സോളോ / ഡ്യുവോ / 4-പ്ലെയർ അരീന',
-        subtitle:
-          connectionMode === 'offline'
-            ? 'ഒരേ ഫോണിൽ 2 അല്ലെങ്കിൽ 4 കൂട്ടുകാർക്ക് Pass & Play'
-            : 'Online പഠന കൂട്ടായ്മ അംഗങ്ങൾക്കൊപ്പം വേഗതാ അരീന',
-        duration: `${playerCount === 1 ? '2P / 4P' : `${playerCount}P`}`,
-        accentClass: 'bg-teal-700 text-white',
-        Icon: Trophy,
-        onOpen: () => launchMode('arena_multi'),
-      },
-      {
-        id: 'crisis',
-        title: 'ദുരന്ത നിവാരണം (Crisis Management)',
-        subtitle: 'വിഖായ & സാമൂഹിക സേവന പ്രതിസന്ധികളിൽ വിവേകപൂർണ്ണ തീരുമാനങ്ങൾ',
-        duration: '5 ഘട്ടങ്ങൾ',
-        accentClass: 'bg-emerald-800 text-amber-200',
-        Icon: HeartHandshake,
-        onOpen: () => launchMode('crisis'),
-      },
-      {
-        id: 'detective',
-        title: 'ചരിത്ര അന്വേഷകൻ (Historical Detective)',
-        subtitle: 'സൂചനകളിൽ നിന്ന് സമസ്ത-SKSSF ചരിത്ര സത്യങ്ങൾ കണ്ടെത്താം',
-        duration: '5 കേസുകൾ',
-        accentClass: 'bg-slate-800 text-amber-300',
-        Icon: Search,
-        onOpen: () => launchMode('detective'),
-      },
-      {
-        id: 'unit_builder',
-        title: 'യൂണിറ്റ് ബിൽഡർ (Unit Builder)',
-        subtitle: 'വിജ്ഞാനവും സൗഹാർദ്ദവും സേവനവും വളർത്തി മാതൃകാ യൂണിറ്റ് നിർമ്മിക്കാം',
-        duration: '5 പദ്ധതികൾ',
-        accentClass: 'bg-emerald-600 text-white',
-        Icon: Building2,
-        onOpen: () => launchMode('unit_builder'),
-      },
-      {
-        id: 'kerala_rally',
-        title: '14 ജില്ലാ കേരള വിജ്ഞാന റാലി',
-        subtitle: 'കാസർകോട് മുതൽ തിരുവനന്തപുരം വരെ 14 ജില്ലകളിലൂടെ വിജ്ഞാന യാത്ര',
-        duration: '14 ജില്ലകൾ',
-        accentClass: 'bg-amber-500 text-slate-950',
-        Icon: MapPin,
-        onOpen: () => launchMode('kerala_rally'),
-      },
-      {
-        id: 'team_relay',
-        title: 'ടീം റിലേ (Team Relay)',
-        subtitle: '4 ലാപ്പുകളിൽ വിജ്ഞാന ദീപം കൈമാറി കൂട്ടായ്മ വിജയം നേടാം',
-        duration: '4 ലാപ്പുകൾ',
-        accentClass: 'bg-teal-800 text-amber-200',
-        Icon: Compass,
-        onOpen: () => launchMode('team_relay'),
-      },
     ];
+
+    const MODE_CARDS =
+      modeScope === 'quiz_only' ? ALL_MODE_CARDS.filter((c) => c.isQuiz) : ALL_MODE_CARDS;
 
     return (
       <div className="space-y-4">
-        {/* Clean Launcher Hero & Online / Offline Pass & Play Controls */}
+        {/* Clean Quiz Hub & Online / Offline Pass & Play Controls */}
         <div className="rounded-3xl bg-gradient-to-br from-emerald-950 via-emerald-900 to-teal-900 text-white p-4 sm:p-5 border-2 border-amber-400/70 space-y-3.5">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0 space-y-0.5">
               <p className="text-xs font-bold text-amber-300">
-                5-മിനിറ്റ് ഇൻസ്റ്റന്റ് പ്ലേ · സമാധാനപരവും വിജ്ഞാനപ്രദവുമായ ഗെയിമുകൾ
+                🏆 വിജ്ഞാന ക്വിസ് ഗെയിമുകൾ · Online &amp; Offline Pass &amp; Play
               </p>
               <h2 className="text-lg sm:text-xl font-black leading-tight">
-                ഇൻസ്റ്റന്റ് പ്ലേ ലോഞ്ചർ ഹബ്ബ്
+                ക്വിസ് ഗെയിം സെന്റർ
               </h2>
             </div>
             <div className="flex items-center gap-2 text-xs font-bold text-emerald-100 tabular-nums">
@@ -704,7 +890,7 @@ export const InstantPlayHub: React.FC<InstantPlayHubProps> = ({
           )}
         </div>
 
-        {/* Playable Modes Grid — every active card is fully wired; future options render dimmed as Coming Soon */}
+        {/* Playable Quiz Modes Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {MODE_CARDS.map(({ id, title, subtitle, duration, accentClass, Icon, onOpen, comingSoon }) => (
             <button
@@ -768,7 +954,7 @@ export const InstantPlayHub: React.FC<InstantPlayHubProps> = ({
     );
   }
 
-  /* ==================== PHASE 4: KERALA CITY 3D VEHICLE FLEET (8 VEHICLES) ==================== */
+  /* ==================== UNIFIED "ഗ്രാമം & സിറ്റി" 3D OPEN-WORLD QUICK GAME ==================== */
   if (activeMode === 'kerala_city_fleet') {
     return (
       <div className="space-y-3">
@@ -782,19 +968,23 @@ export const InstantPlayHub: React.FC<InstantPlayHubProps> = ({
             className="min-h-[38px] px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-black inline-flex items-center gap-1 cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4 shrink-0" />
-            <span>ഇൻസ്റ്റന്റ് പ്ലേ ഹബ്ബ്</span>
+            <span>ക്വിക്ക് ഗെയിം ഹബ്ബ്</span>
           </button>
           <span className="text-xs font-black text-emerald-800">
-            🛵 കേരള സിറ്റി സേവന യാത്ര (3D)
+            🗺️ ഗ്രാമം &amp; സിറ്റി (3D വേൾഡ്)
           </span>
         </div>
         <KeralaCityVehicleFleet3D
           embedded
+          playerDistrict={playerDistrict}
           initialVehicleId={selectedCityVehicleId}
+          initialMissionId={selectedCityMissionId}
+          initialPlayerCount={playerCount}
           completedLessonsCount={completedCount}
           onAwardXp={onAwardXp}
+          onLaunchStoryMode={onLaunchStoryMode}
           onMissionComplete={() =>
-            onToast('🎉 കേരള സിറ്റി 3D വാഹന ദൗത്യം വിജയിച്ചു! പുതിയ റിവാർഡുകൾ വാലറ്റിൽ ചേർത്തു!')
+            onToast('🎉 ഗ്രാമം & സിറ്റി 3D ദൗത്യം വിജയിച്ചു! പുതിയ റിവാർഡുകൾ വാലറ്റിൽ ചേർത്തു!')
           }
           onClose={() => setActiveMode('menu')}
         />

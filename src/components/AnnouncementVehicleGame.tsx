@@ -2836,16 +2836,20 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     phase: 'flags' | 'next_overview';
   } | null>(null);
   const bayCelebrationRef = useRef<BayCelebrationCameraState | null>(null);
-  const cinematicActive = prayerState === 'praying_drone' || Boolean(bayCelebration);
+  const [azanIntroActive, setAzanIntroActive] = useState(false);
+  const azanIntroCamRef = useRef<{ active: boolean; progress: number } | null>(null);
+  const cinematicActive =
+    prayerState === 'praying_drone' || Boolean(bayCelebration) || azanIntroActive;
 
-  // Pause 3D driving physics during Full Map, HUD Layout Edit, Masjid Drone, or Bay Celebration
-  // (IMPORTANT: azanPaused NEVER pauses Azan during praying_drone or bayCelebration!)
+  // Pause 3D driving physics during Full Map, HUD Layout Edit, Masjid Drone, Azan Intro Cutscene, or Bay Celebration
+  // (IMPORTANT: azanPaused NEVER pauses Azan during praying_drone, azanIntroActive, or bayCelebration!)
   const stagePaused =
     shellPaused ||
     fullMapOpen ||
     layoutEditMode ||
     prayerState === 'praying_drone' ||
-    Boolean(bayCelebration);
+    Boolean(bayCelebration) ||
+    azanIntroActive;
   const azanPaused = shellPaused || fullMapOpen || layoutEditMode;
 
   // Core vehicle & driving state
@@ -3585,13 +3589,19 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     setBayCelebration(null);
   }, []);
 
-  // 5.5s Post-Bay 360° Flag Flutter + Next-Target Aerial Flyover Animation
+  const skipAzanIntroCam = useCallback(() => {
+    sound.playClick();
+    azanIntroCamRef.current = null;
+    setAzanIntroActive(false);
+  }, []);
+
+  // 7.2s Post-Bay 360° Flag Flutter + Direct Flight & 360° Orbit around Next Glowing Pink Target!
   useEffect(() => {
     if (!bayCelebration) {
       bayCelebrationRef.current = null;
       return;
     }
-    const CEL_DURATION_SEC = 5.5;
+    const CEL_DURATION_SEC = 7.2;
     let rafId = 0;
     const startTs = performance.now();
     let switchedPhase = false;
@@ -3601,7 +3611,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       if (bayCelebrationRef.current) {
         bayCelebrationRef.current.progress = p;
       }
-      if (!switchedPhase && p >= 0.55) {
+      if (!switchedPhase && p >= 0.32) {
         switchedPhase = true;
         setBayCelebration((cur) => (cur ? { ...cur, phase: 'next_overview' } : null));
       }
@@ -3616,6 +3626,39 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     rafId = window.requestAnimationFrame(stepCel);
     return () => window.cancelAnimationFrame(rafId);
   }, [bayCelebration?.bayId]);
+
+  // 5.6s Smooth Slow-Motion Azan Masjid Showcase Cutscene (gentle Jeep deceleration + Masjid 360° orbit!)
+  useEffect(() => {
+    if (!azanIntroActive) {
+      azanIntroCamRef.current = null;
+      return;
+    }
+    const AZAN_INTRO_SEC = 5.6;
+    azanIntroCamRef.current = { active: true, progress: 0 };
+    let rafId = 0;
+    const startTs = performance.now();
+
+    const stepAzanIntro = (now: number) => {
+      const p = Math.min(1, (now - startTs) / 1000 / AZAN_INTRO_SEC);
+      // Smooth slow-motion deceleration of the Jeep so there is never a harsh snap-freeze
+      speedRef.current *= 0.88;
+      if (Math.abs(speedRef.current) < 0.4) speedRef.current = 0;
+      setSpeedKmh(Math.round(Math.abs(speedRef.current)));
+
+      if (azanIntroCamRef.current) {
+        azanIntroCamRef.current.progress = p;
+      }
+      if (p < 1) {
+        rafId = window.requestAnimationFrame(stepAzanIntro);
+      } else {
+        azanIntroCamRef.current = null;
+        setAzanIntroActive(false);
+      }
+    };
+
+    rafId = window.requestAnimationFrame(stepAzanIntro);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [azanIntroActive]);
 
   // Serene 360° Aerial Drone Orbit around the Masjid:
   // If Azan is still playing when parked, keep smoothly orbiting while listening to full Azan,
@@ -4460,11 +4503,14 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         setAzanActive(true);
         setJustFinishedAzan(false);
 
-        // Pause current mission & automatically OPEN Masjid Compound Gate!
+        // Pause current mission, open Masjid Gate & launch smooth slow-motion Masjid Azan camera showcase!
         prayerStateRef.current = 'called';
         masjidGateOpenRef.current = true;
         setPrayerState('called');
-        showToast('🕌 ബാങ്ക് വിളിച്ചു! തൽക്കാലം മിഷൻ നിർത്തിവെച്ച് പള്ളിയിലേക്ക് പോകാം (ഗേറ്റ് തുറന്നു!)');
+        gasRef.current = false;
+        setGasPressed(false);
+        setAzanIntroActive(true);
+        showToast('🕌 ബാങ്ക് വിളിച്ചു! മഹല്ല് മസ്ജിദിലെ തിളങ്ങുന്ന പിങ്ക് വളയത്തിൽ വാഹനം നിർത്താം.');
 
         jeepAudio.startMasjidAzan(distToMasjid, () => {
           azanActiveRef.current = false;
@@ -5118,6 +5164,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
             masjidPrayerDroneProgressRef={masjidPrayerDroneProgressRef}
             completedBays={completedBays}
             bayCelebrationRef={bayCelebrationRef}
+            azanIntroCamRef={azanIntroCamRef}
             stagePaused={stagePaused}
             failed={failed}
             jeepPoseRef={jeepPoseRef}
@@ -5360,15 +5407,41 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         {/* ====================================================================
          * POST-BAY 360° FLAG FLUTTER + NEXT TARGET AERIAL FLYOVER BANNER
          * ==================================================================== */}
-        {bayCelebration && prayerState !== 'praying_drone' && (
+        {azanIntroActive && prayerState !== 'praying_drone' && (
           <div className="pointer-events-none absolute inset-x-0 top-4 z-30 flex justify-center px-3">
             <motion.div
               initial={{ opacity: 0, y: -12 }}
               animate={{ opacity: 1, y: 0 }}
-              className="pointer-events-auto w-full max-w-md rounded-2xl bg-slate-950/92 border-2 border-emerald-400/90 shadow-2xl px-3.5 py-2.5 text-white flex items-center justify-between gap-2.5 backdrop-blur-sm"
+              className="pointer-events-auto w-full max-w-md rounded-2xl bg-slate-950/95 border-2 border-pink-500 shadow-2xl px-3.5 py-2.5 text-white flex items-center justify-between gap-2.5"
             >
               <div className="flex flex-col min-w-0">
-                <span className="text-[11px] sm:text-xs font-black text-amber-300 leading-snug">
+                <span className="text-[11px] sm:text-xs font-black text-pink-300 leading-snug">
+                  🕌 ബാങ്ക് വിളിക്കുന്നു — മഹല്ല് മസ്ജിദിലേക്ക് പോകാം!
+                </span>
+                <span className="text-[9.5px] font-bold text-emerald-200 leading-snug">
+                  മസ്ജിദ് മുറ്റത്തെ തിളങ്ങുന്ന പിങ്ക് വളയത്തിലേക്ക് ജീപ്പ് പാർക്ക് ചെയ്യൂ
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={skipAzanIntroCam}
+                className="px-2.5 py-1 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-[10px] font-black cursor-pointer shrink-0"
+              >
+                ഒഴിവാക്കാം →
+              </button>
+            </motion.div>
+          </div>
+        )}
+
+        {bayCelebration && !azanIntroActive && prayerState !== 'praying_drone' && (
+          <div className="pointer-events-none absolute inset-x-0 top-4 z-30 flex justify-center px-3">
+            <motion.div
+              initial={{ opacity: 0, y: -12 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="pointer-events-auto w-full max-w-md rounded-2xl bg-slate-950/95 border-2 border-pink-500 shadow-2xl px-3.5 py-2.5 text-white flex items-center justify-between gap-2.5"
+            >
+              <div className="flex flex-col min-w-0">
+                <span className="text-[11px] sm:text-xs font-black text-pink-300 leading-snug">
                   {bayCelebration.phase === 'flags'
                     ? `✨ ${bayCelebration.bayNameMl} പൂർത്തിയായി! കൊടികൾ ഉയർന്നു 🚩`
                     : `🎯 അടുത്ത ലക്ഷ്യം: ${bayCelebration.nextTargetNameMl} →`}
@@ -5376,7 +5449,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                 <span className="text-[9.5px] font-bold text-emerald-200 leading-snug">
                   {bayCelebration.phase === 'flags'
                     ? 'സമസ്തയുടെയും SKSSF-ന്റെയും കൊടികൾ മതിലിൽ പാറുന്നു!'
-                    : 'നീല നാവിഗേഷൻ പാത പിന്തുടർന്ന് അവിടേക്ക് പോകാം'}
+                    : 'തിളങ്ങുന്ന പിങ്ക് വളയത്തിലേക്കും അമ്പടയാളത്തിലേക്കും ജീപ്പ് ഓടിക്കൂ!'}
                 </span>
               </div>
               <button
@@ -5384,7 +5457,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                 onClick={skipBayCelebration}
                 className="px-2.5 py-1 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-[10px] font-black cursor-pointer shrink-0"
               >
-                സ്കിപ്പ് →
+                ഒഴിവാക്കാം →
               </button>
             </motion.div>
           </div>
