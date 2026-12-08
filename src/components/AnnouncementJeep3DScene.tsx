@@ -6888,9 +6888,30 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
           rivalMeshMap.set(rv.id, entry);
         }
         entry.group.visible = !curGardenMode;
-        entry.group.position.set(rv.x, rv.y, rv.z);
-        entry.group.rotation.y = rv.headingRad;
-        entry.group.rotation.x = rv.pitchRad;
+        const isRivalHeli = rv.vehicleKind === 'helicopter';
+        const rivalHoverY = isRivalHeli ? 6.2 + Math.sin(visualElapsed * 3.4 + rv.x * 0.05) * 0.24 : 0;
+        const targetRotY = rv.headingRad + Math.PI;
+        const targetRotX = isRivalHeli ? -0.1 : -rv.pitchRad;
+        const jumpDistRival = Math.hypot(
+          rv.x - entry.group.position.x,
+          rv.z - entry.group.position.z
+        );
+        if (jumpDistRival > 18 || (entry.group.position.x === 0 && entry.group.position.z === 0)) {
+          entry.group.position.set(rv.x, rv.y + rivalHoverY, rv.z);
+          entry.group.rotation.y = targetRotY;
+          entry.group.rotation.x = targetRotX;
+        } else {
+          entry.group.position.x = THREE.MathUtils.damp(entry.group.position.x, rv.x, 9.5, rawDt);
+          entry.group.position.y = THREE.MathUtils.damp(
+            entry.group.position.y,
+            rv.y + rivalHoverY,
+            9.5,
+            rawDt
+          );
+          entry.group.position.z = THREE.MathUtils.damp(entry.group.position.z, rv.z, 9.5, rawDt);
+          entry.group.rotation.y = dampAngle(entry.group.rotation.y, targetRotY, 7.5, rawDt);
+          entry.group.rotation.x = THREE.MathUtils.damp(entry.group.rotation.x, targetRotX, 7.5, rawDt);
+        }
         entry.halo.scale.setScalar(1 + Math.sin(visualElapsed * 5.2 + rv.x * 0.1) * 0.1);
         for (const w of entry.bundle.wheels) {
           w.rotation.x = -rv.wheelTravelM / 0.34;

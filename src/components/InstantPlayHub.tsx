@@ -35,7 +35,8 @@ import {
   TEAM_RELAY_LAPS,
   UNIT_BUILDER_STEPS,
 } from '../data/instantPlayData';
-import { getCommunityPeerPool } from '../utils/communityPeersEngine';
+import { getCommunityPeerPool, type CommunityPeerProfile } from '../utils/communityPeersEngine';
+import { ProfileAvatarBadge } from '../utils/profileAvatar';
 import { useEcosystem } from '../utils/ecosystemStore';
 import { ALL_LESSONS } from '../utils/lessonTracker';
 import { sound } from '../utils/sound';
@@ -68,6 +69,8 @@ export interface InstantPlayHubProps {
   onOpenClassicDuelModal?: () => void;
   onAwardXp: (amount: number, actionId: string) => void;
   onToast: (msg: string) => void;
+  onInspectPeer?: (peer: CommunityPeerProfile) => void;
+  onOpenChatPeer?: (peer: CommunityPeerProfile) => void;
 }
 
 interface Participant {
@@ -135,6 +138,8 @@ export const InstantPlayHub: React.FC<InstantPlayHubProps> = ({
   onOpenClassicDuelModal,
   onAwardXp,
   onToast,
+  onInspectPeer,
+  onOpenChatPeer,
 }) => {
   const { state: ecoState, transactCurrency } = useEcosystem();
 
@@ -151,6 +156,114 @@ export const InstantPlayHub: React.FC<InstantPlayHubProps> = ({
   const [selectedCityMissionId, setSelectedCityMissionId] = useState<CityWorldMissionId | undefined>(
     initialVehicleId
   );
+
+  // Online 2P/4P 60-Second Matchmaking Waiting Lobby State
+  const [quickLobbyMissionId, setQuickLobbyMissionId] = useState<CityWorldMissionId | null>(null);
+  const [lobbySecondsLeft, setLobbySecondsLeft] = useState(60);
+  const [lobbyTargetPeers, setLobbyTargetPeers] = useState<CommunityPeerProfile[]>([]);
+  const [lobbyJoinedCount, setLobbyJoinedCount] = useState(0);
+  const [lobbyLaunchCountdown, setLobbyLaunchCountdown] = useState<number | null>(null);
+  const [activeMatchedPeers, setActiveMatchedPeers] = useState<CommunityPeerProfile[]>([]);
+  const lobbyJoinTimersRef = useRef<number[]>([]);
+
+  const clearLobbyJoinTimers = () => {
+    lobbyJoinTimersRef.current.forEach((id) => window.clearTimeout(id));
+    lobbyJoinTimersRef.current = [];
+  };
+
+  const cancelOnlineQuickLobby = () => {
+    clearLobbyJoinTimers();
+    setQuickLobbyMissionId(null);
+    setLobbySecondsLeft(60);
+    setLobbyTargetPeers([]);
+    setLobbyJoinedCount(0);
+    setLobbyLaunchCountdown(null);
+  };
+
+  const startOnlineQuickLobby = (mid: CityWorldMissionId) => {
+    clearLobbyJoinTimers();
+    const needed = Math.max(1, playerCount - 1);
+    const seed = Math.floor(Math.random() * 97);
+    const pool = getCommunityPeerPool(14, seed).filter(
+      (p) =>
+        p.userId !== ecoState.identity.userId &&
+        p.displayName.trim() !== (playerDisplayName || '').trim()
+    );
+    const chosen = pool.slice(0, needed);
+    setQuickLobbyMissionId(mid);
+    setLobbyTargetPeers(chosen);
+    setLobbyJoinedCount(0);
+    setLobbySecondsLeft(60);
+    setLobbyLaunchCountdown(null);
+
+    // Random staggered join delays inside the 60-second waiting window
+    const delaysMs: number[] =
+      needed === 1
+        ? [4500 + Math.floor(Math.random() * 11500)]
+        : [
+            3500 + Math.floor(Math.random() * 5500),
+            10000 + Math.floor(Math.random() * 8500),
+            19500 + Math.floor(Math.random() * 12500),
+          ];
+
+    delaysMs.forEach((delayMs, idx) => {
+      const tid = window.setTimeout(() => {
+        setLobbyJoinedCount((prev) => Math.max(prev, idx + 1));
+        sound.playPop();
+      }, delayMs);
+      lobbyJoinTimersRef.current.push(tid);
+    });
+  };
+
+  // Cleanup matchmaking timers on unmount
+  useEffect(() => {
+    return () => {
+      lobbyJoinTimersRef.current.forEach((id) => window.clearTimeout(id));
+      lobbyJoinTimersRef.current = [];
+    };
+  }, []);
+
+  // 60-second countdown tick while waiting for online players
+  useEffect(() => {
+    if (!quickLobbyMissionId || lobbyLaunchCountdown !== null) return;
+    const needed = Math.max(1, lobbyTargetPeers.length);
+    if (lobbyJoinedCount >= needed) {
+      setLobbyLaunchCountdown(3);
+      return;
+    }
+    const iv = window.setInterval(() => {
+      setLobbySecondsLeft((prev) => {
+        if (prev <= 1) {
+          setLobbyJoinedCount(needed);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(iv);
+  }, [quickLobbyMissionId, lobbyJoinedCount, lobbyTargetPeers.length, lobbyLaunchCountdown]);
+
+  // 3-2-1 automatic launch countdown once all online players have joined
+  useEffect(() => {
+    if (!quickLobbyMissionId || lobbyLaunchCountdown === null) return;
+    if (lobbyLaunchCountdown <= 0) {
+      const missionToStart = quickLobbyMissionId;
+      const peersToUse = lobbyTargetPeers;
+      clearLobbyJoinTimers();
+      setActiveMatchedPeers(peersToUse);
+      setSelectedCityMissionId(missionToStart);
+      setQuickLobbyMissionId(null);
+      setLobbyLaunchCountdown(null);
+      sound.playPop();
+      setActiveMode('kerala_city_fleet');
+      return;
+    }
+    sound.playClick();
+    const tid = window.setTimeout(() => {
+      setLobbyLaunchCountdown((prev) => (prev === null ? null : prev - 1));
+    }, 950);
+    return () => window.clearTimeout(tid);
+  }, [quickLobbyMissionId, lobbyLaunchCountdown, lobbyTargetPeers]);
 
   useEffect(() => {
     if (initialMode) {
@@ -492,6 +605,147 @@ export const InstantPlayHub: React.FC<InstantPlayHubProps> = ({
     }
   };
 
+  /* ==================== ONLINE 2P / 4P 60-SECOND MATCHMAKING WAITING LOBBY ==================== */
+  if (activeMode === 'menu' && quickLobbyMissionId) {
+    const vm = VEHICLE_MISSIONS[quickLobbyMissionId];
+    const totalSlots = playerCount;
+    const neededRivals = Math.max(1, totalSlots - 1);
+    const allReady = lobbyJoinedCount >= neededRivals;
+
+    return (
+      <div className="space-y-4">
+        <div className="rounded-3xl bg-gradient-to-br from-emerald-950 via-slate-900 to-teal-950 text-white p-5 border-2 border-amber-400/75 space-y-4 shadow-xl">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <span className="w-12 h-12 rounded-2xl bg-emerald-900/90 border border-amber-400/60 text-2xl flex items-center justify-center shrink-0">
+                {vm.emoji}
+              </span>
+              <div className="min-w-0">
+                <p className="text-[11px] font-black text-emerald-300 uppercase tracking-wider flex items-center gap-1.5">
+                  <Wifi className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                  <span>ഓൺലൈൻ {playerCount}P മാച്ച് മേക്കിംഗ്</span>
+                </p>
+                <h2 className="text-base sm:text-lg font-black text-white truncate">
+                  {vm.nameMl} · എല്ലാവർക്കും ഒരേ വാഹനം
+                </h2>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <div className="rounded-xl bg-black/45 border border-amber-400/50 px-3 py-1.5 text-center">
+                <div className="text-[10px] font-bold text-amber-200/80">
+                  {allReady ? 'തുടങ്ങുന്നു' : 'കാത്തിരിപ്പ്'}
+                </div>
+                <div className="text-lg font-black font-mono tabular-nums text-amber-300 leading-tight">
+                  {lobbyLaunchCountdown !== null ? `${lobbyLaunchCountdown}s` : formatMMSS(lobbySecondsLeft)}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  sound.playClick();
+                  cancelOnlineQuickLobby();
+                }}
+                className="min-h-[40px] px-3 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-black cursor-pointer"
+              >
+                തിരികെ
+              </button>
+            </div>
+          </div>
+
+          <div className="rounded-2xl bg-black/30 border border-white/10 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
+            <span className="font-bold text-emerald-100">
+              {allReady
+                ? '🎉 എല്ലാ കളിക്കാരും എത്തി! ഗെയിം ആരംഭിക്കുന്നു...'
+                : `ഓൺലൈൻ കളിക്കാർക്കായി തിരയുന്നു (${lobbyJoinedCount + 1}/${totalSlots} എത്തി)...`}
+            </span>
+            <span className="font-black text-amber-300 tabular-nums shrink-0">
+              {lobbyJoinedCount + 1} / {totalSlots}
+            </span>
+          </div>
+
+          {/* Player Slots Grid */}
+          <div className={`grid gap-2.5 ${playerCount === 2 ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1 sm:grid-cols-2'}`}>
+            {/* Slot 1: Local Player */}
+            <div className="rounded-2xl bg-emerald-900/55 border-2 border-emerald-400/75 p-3 flex items-center gap-3">
+              <ProfileAvatarBadge
+                avatarEmblemId="monogram"
+                displayName={playerDisplayName || 'പഠിതാവ്'}
+                size="md"
+              />
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-sm font-black text-white truncate">
+                    {playerDisplayName || 'പഠിതാവ്'}
+                  </span>
+                  <span className="text-[10px] font-black px-1.5 py-0.5 rounded bg-emerald-500/30 text-emerald-200 shrink-0">
+                    നിങ്ങൾ
+                  </span>
+                </div>
+                <p className="text-[11px] font-semibold text-emerald-200/85 truncate">
+                  {playerDistrict || 'മലപ്പുറം'} · {vm.nameMl}
+                </p>
+              </div>
+              <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
+            </div>
+
+            {/* Opponent Slots */}
+            {lobbyTargetPeers.map((peer, idx) => {
+              const joined = idx < lobbyJoinedCount;
+              return (
+                <div
+                  key={peer.userId}
+                  className={`rounded-2xl p-3 flex items-center gap-3 border-2 transition-all ${
+                    joined
+                      ? 'bg-slate-800/80 border-amber-400/70'
+                      : 'bg-slate-950/60 border-dashed border-slate-600/80'
+                  }`}
+                >
+                  {joined ? (
+                    <>
+                      <ProfileAvatarBadge
+                        avatarEmblemId={peer.avatarEmblemId}
+                        displayName={peer.displayName}
+                        rankTier={peer.rankTier}
+                        size="md"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-sm font-black text-white truncate">
+                            {peer.displayName}
+                          </span>
+                          <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
+                        </div>
+                        <p className="text-[11px] font-semibold text-amber-200/85 truncate">
+                          {peer.district} · {peer.villageName}
+                        </p>
+                      </div>
+                      <CheckCircle2 className="w-5 h-5 text-amber-400 shrink-0" />
+                    </>
+                  ) : (
+                    <>
+                      <div className="w-11 h-11 rounded-full bg-slate-800 border border-slate-600 flex items-center justify-center shrink-0 animate-pulse">
+                        <Search className="w-4 h-4 text-slate-400" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="text-xs font-black text-slate-300">
+                          കളിക്കാരനെ കാത്തിരിക്കുന്നു...
+                        </div>
+                        <p className="text-[11px] font-semibold text-slate-400">
+                          ഓൺലൈൻ കമ്മ്യൂണിറ്റിയിൽ നിന്ന് ജോയിൻ ചെയ്യുന്നു
+                        </p>
+                      </div>
+                    </>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   /* ==================== MENU VIEW: QUICK GAME (3D WORLD) OR QUIZ HUB ==================== */
   if (activeMode === 'menu' && modeScope === 'quick_3d') {
     const dist = playerDistrict?.trim();
@@ -528,13 +782,53 @@ export const InstantPlayHub: React.FC<InstantPlayHubProps> = ({
             </div>
           </div>
 
-          {/* 1P Solo / 2P vs Bot / 4P Full City Race Selector */}
+          {/* Online vs Offline Mode Switch */}
+          <div className="rounded-2xl bg-black/30 p-1 grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                sound.playClick();
+                setConnectionMode('online');
+              }}
+              className={`min-h-[38px] px-3 rounded-xl text-xs font-black inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                connectionMode === 'online'
+                  ? 'bg-emerald-500 text-slate-950'
+                  : 'text-emerald-100 hover:bg-white/10'
+              }`}
+            >
+              <Wifi className="w-3.5 h-3.5 shrink-0" />
+              <span>ഓൺലൈൻ (യഥാർത്ഥ കളിക്കാർ)</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                sound.playClick();
+                setConnectionMode('offline');
+              }}
+              className={`min-h-[38px] px-3 rounded-xl text-xs font-black inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                connectionMode === 'offline'
+                  ? 'bg-sky-400 text-slate-950'
+                  : 'text-emerald-100 hover:bg-white/10'
+              }`}
+            >
+              <WifiOff className="w-3.5 h-3.5 shrink-0" />
+              <span>ഓഫ്‌ലൈൻ (ബോട്ട് 1-3)</span>
+            </button>
+          </div>
+
+          {/* 1P Solo / 2P / 4P Selector */}
           <div className="rounded-2xl bg-black/25 p-1.5 grid grid-cols-3 gap-1.5">
             {(
               [
-                { n: 1 as const, label: '1P · സോളോ (4 സ്റ്റോപ്പ്)' },
-                { n: 2 as const, label: '2P · ബോട്ട് മത്സരം' },
-                { n: 4 as const, label: '4P · ഫുൾ സിറ്റി റേസ്' },
+                { n: 1 as const, label: '1P · സോളോ' },
+                {
+                  n: 2 as const,
+                  label: connectionMode === 'online' ? '2P · ഓൺലൈൻ' : '2P · ബോട്ട് 1',
+                },
+                {
+                  n: 4 as const,
+                  label: connectionMode === 'online' ? '4P · ഓൺലൈൻ' : '4P · ബോട്ട് 1-3',
+                },
               ] as const
             ).map(({ n, label }) => (
               <button
@@ -566,8 +860,13 @@ export const InstantPlayHub: React.FC<InstantPlayHubProps> = ({
                 type="button"
                 onClick={() => {
                   sound.playPop();
-                  setSelectedCityMissionId(mid);
-                  launchMode('kerala_city_fleet');
+                  if (connectionMode === 'online' && playerCount > 1 && mid !== 'garden') {
+                    startOnlineQuickLobby(mid);
+                  } else {
+                    setActiveMatchedPeers([]);
+                    setSelectedCityMissionId(mid);
+                    launchMode('kerala_city_fleet');
+                  }
                 }}
                 className="group rounded-2xl border border-slate-200 hover:border-emerald-500 bg-white p-4 text-left transition-all flex items-start gap-3 cursor-pointer shadow-2xs hover:shadow-sm"
               >
@@ -972,6 +1271,11 @@ export const InstantPlayHub: React.FC<InstantPlayHubProps> = ({
         <AnnouncementVehicleActivity
           quickModeMissionId={launchMissionId}
           quickPlayerCount={playerCount}
+          quickConnectionMode={connectionMode}
+          matchedRacePeers={connectionMode === 'online' ? activeMatchedPeers : []}
+          playerDisplayName={playerDisplayName}
+          onInspectPeer={onInspectPeer}
+          onOpenChatPeer={onOpenChatPeer}
           onLaunchStoryMode={onLaunchStoryMode}
           onExitQuickMode={() => setActiveMode('menu')}
           onAwardXp={onAwardXp}

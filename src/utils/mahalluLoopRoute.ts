@@ -1640,26 +1640,39 @@ export function computeNavigationToUnvisited(
 
   if (firstAheadLocal !== -1) {
     // Draw a crisp blue route stretching forward through the upcoming unannounced stretch on this road!
-    const targetLocal =
-      Math.abs(farthestAheadLocal - firstAheadLocal) <= 10
-        ? farthestAheadLocal
-        : movingAlongPlusT
-        ? Math.min(curMeta.segmentCount - 1, firstAheadLocal + 10)
-        : Math.max(0, firstAheadLocal - 10);
-    const targetT = (targetLocal + 0.5) / curMeta.segmentCount;
-    const pathPoints = [
-      { x: jeepX, z: jeepZ },
-      ...getEdgeSamplePolyline(curEdge, curT, targetT, 14),
-    ];
-    return {
-      allCovered: false,
-      pathPoints,
-      targetEdgeNameMl: curMeta.nameMl,
-      instructionMl: `${curMeta.nameMl} · നേരെ മുന്നോട്ട് തുടരൂ`,
-      turnIcon: 'straight',
-      distToNextTurnM: Math.round(Math.abs(targetT - curT) * curMeta.length),
-      remainingSegments,
-    };
+    const segsLeftToJunction = movingAlongPlusT
+      ? curMeta.segmentCount - 1 - localIdx
+      : localIdx;
+    // Only stop on this edge if there is still plenty of straight road (>45m) before the ahead junction;
+    // otherwise fall through to full Dijkstra so the blue route continues smoothly THROUGH the roundabout/junction!
+    const distToAheadJunction = movingAlongPlusT
+      ? (1 - curT) * curMeta.length
+      : curT * curMeta.length;
+    if (segsLeftToJunction > 3 && distToAheadJunction > 48) {
+      const targetLocal =
+        Math.abs(farthestAheadLocal - firstAheadLocal) <= 10
+          ? farthestAheadLocal
+          : movingAlongPlusT
+          ? Math.min(curMeta.segmentCount - 1, firstAheadLocal + 10)
+          : Math.max(0, firstAheadLocal - 10);
+      const targetT = (targetLocal + 0.5) / curMeta.segmentCount;
+      const pathPoints = [
+        { x: jeepX, z: jeepZ },
+        ...getEdgeSamplePolyline(curEdge, curT, targetT, 14),
+      ];
+      const endPt = pathPoints[pathPoints.length - 1];
+      return {
+        allCovered: false,
+        pathPoints,
+        targetEdgeNameMl: curMeta.nameMl,
+        instructionMl: `${curMeta.nameMl} · നേരെ മുന്നോട്ട് തുടരൂ`,
+        turnIcon: 'straight',
+        distToNextTurnM: Math.round(Math.abs(targetT - curT) * curMeta.length),
+        remainingSegments,
+        targetPoint: endPt ? { x: endPt.x, z: endPt.z } : undefined,
+        turnMarkers: extractRouteTurnMarkers(pathPoints),
+      };
+    }
   }
 
   // 2. Forward-First Dijkstra from Jeep's current heading -> all 6 junction nodes!
@@ -2046,7 +2059,8 @@ function buildClockwiseRoundaboutArc(
   inEdge: MahalluEdgeId,
   inAtEnd: boolean,
   outEdge: MahalluEdgeId,
-  outFromStart: boolean
+  outFromStart: boolean,
+  overrideStartPt?: { x: number; z: number }
 ): Array<{ x: number; z: number }> {
   const rb = ROAD_NODES[nodeId];
   if (rb.kind !== 'roundabout') return [];
@@ -2056,19 +2070,21 @@ function buildClockwiseRoundaboutArc(
   const inTrimT = Math.min(0.45, 18.5 / Math.max(25, inMeta.length));
   const outTrimT = Math.min(0.45, 18.5 / Math.max(25, outMeta.length));
 
-  const inPt = sampleEdgeAtT(inEdge, inAtEnd ? 1 - inTrimT : inTrimT);
+  const inPt = overrideStartPt ?? sampleEdgeAtT(inEdge, inAtEnd ? 1 - inTrimT : inTrimT);
   const outPt = sampleEdgeAtT(outEdge, outFromStart ? outTrimT : 1 - outTrimT);
 
   const TAU_NAV = Math.PI * 2;
   const aStart = (Math.atan2(inPt.z - rb.z, inPt.x - rb.x) + TAU_NAV) % TAU_NAV;
   const aEnd = (Math.atan2(outPt.z - rb.z, outPt.x - rb.x) + TAU_NAV) % TAU_NAV;
   let sweep = (aEnd - aStart + TAU_NAV) % TAU_NAV;
-  // If turning around onto the exact same road, sweep a full 360° clockwise orbit!
-  if (inEdge === outEdge || sweep < 0.25) {
-    sweep = sweep < 0.25 ? sweep + TAU_NAV : sweep;
+  // If turning around onto the exact same road (U-turn!), sweep a crisp ~330° clockwise orbit around the monument!
+  if (inEdge === outEdge && !overrideStartPt) {
+    sweep = TAU_NAV - 0.35;
+  } else if (sweep < 0.25) {
+    sweep = sweep + TAU_NAV;
   }
 
-  const steps = Math.max(6, Math.round((sweep / TAU_NAV) * 18));
+  const steps = Math.max(8, Math.round((sweep / TAU_NAV) * 22));
   const pts: Array<{ x: number; z: number }> = [];
   for (let i = 0; i <= steps; i++) {
     const a = aStart + (sweep * i) / steps;
@@ -2137,6 +2153,7 @@ function assembleNavigationPolyline(
     const leg = legs[i];
     let fT = leg.fromT;
     let tT = leg.toT;
+    let playerAlreadyInsideRb = false;
 
     // Trim start if leaving a roundabout
     if (leg.startNode && ROAD_NODES[leg.startNode].kind === 'roundabout') {
@@ -2149,14 +2166,22 @@ function assembleNavigationPolyline(
 
     // Trim end if arriving at a roundabout
     if (leg.endNode && ROAD_NODES[leg.endNode].kind === 'roundabout') {
+      const rb = ROAD_NODES[leg.endNode];
       const arrivingEnd = leg.toT > 0.5;
       const clipped = clipTForNode(leg.edgeId, leg.endNode, arrivingEnd);
-      if (arrivingEnd ? fT < clipped : fT > clipped) {
+      if (i === 0 && Math.hypot(jeepX - rb.x, jeepZ - rb.z) <= 21.5) {
+        // Player is already inside the roundabout apron: connect directly onto the clockwise ring arc!
+        playerAlreadyInsideRb = true;
+      } else if (arrivingEnd ? fT < clipped : fT > clipped) {
         tT = clipped;
+      } else {
+        playerAlreadyInsideRb = i === 0;
       }
     }
 
-    pathPoints.push(...getEdgeSamplePolyline(leg.edgeId, fT, tT, 12));
+    if (!playerAlreadyInsideRb) {
+      pathPoints.push(...getEdgeSamplePolyline(leg.edgeId, fT, tT, 12));
+    }
 
     // If transitioning into the next leg through a Roundabout, insert smooth clockwise orbit arc!
     if (i < legs.length - 1 && leg.endNode && ROAD_NODES[leg.endNode].kind === 'roundabout') {
@@ -2166,7 +2191,8 @@ function assembleNavigationPolyline(
         leg.edgeId,
         leg.toT > 0.5,
         nextLeg.edgeId,
-        nextLeg.fromT < 0.5
+        nextLeg.fromT < 0.5,
+        playerAlreadyInsideRb ? { x: jeepX, z: jeepZ } : undefined
       );
       pathPoints.push(...arc);
     }
@@ -2270,6 +2296,8 @@ export function computeNavigationToMadrasa(
       turnIcon: q.inMadrasaParkZone ? 'done' : 'straight',
       distToNextTurnM: distToPark,
       remainingSegments: 1,
+      targetPoint: { x: MADRASA_GARDEN_ZONE.parkX, z: MADRASA_GARDEN_ZONE.parkZ },
+      turnMarkers: [],
     };
   }
 
@@ -2301,6 +2329,8 @@ export function computeNavigationToMadrasa(
       turnIcon: distM < 24 ? (movingAlongPlusT ? 'left' : 'right') : 'straight',
       distToNextTurnM: distM,
       remainingSegments: 1,
+      targetPoint: { x: MADRASA_GARDEN_ZONE.parkX, z: MADRASA_GARDEN_ZONE.parkZ },
+      turnMarkers: extractRouteTurnMarkers(pathPoints),
     };
   }
 
@@ -2370,6 +2400,8 @@ export function computeNavigationToMasjid(
       turnIcon: q.inMasjidParkZone ? 'done' : 'straight',
       distToNextTurnM: distToPark,
       remainingSegments: 1,
+      targetPoint: { x: MASJID_COMPOUND_ZONE.parkX, z: MASJID_COMPOUND_ZONE.parkZ },
+      turnMarkers: [],
     };
   }
 
@@ -2401,6 +2433,8 @@ export function computeNavigationToMasjid(
       turnIcon: distM < 24 ? (movingAlongPlusT ? 'left' : 'right') : 'straight',
       distToNextTurnM: distM,
       remainingSegments: 1,
+      targetPoint: { x: MASJID_COMPOUND_ZONE.parkX, z: MASJID_COMPOUND_ZONE.parkZ },
+      turnMarkers: extractRouteTurnMarkers(pathPoints),
     };
   }
 

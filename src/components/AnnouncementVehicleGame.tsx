@@ -126,6 +126,8 @@ import { sound } from '../utils/sound';
 import { narrator } from '../utils/narrator';
 import { jeepAudio, JeepAnnouncementSnapshot } from '../utils/jeepAudioEngine';
 import { useEcosystem } from '../utils/ecosystemStore';
+import type { CommunityPeerProfile } from '../utils/communityPeersEngine';
+import { ProfileAvatarBadge } from '../utils/profileAvatar';
 import {
   GameFullscreenShell,
   useGameFullscreen,
@@ -1048,11 +1050,12 @@ const CompactNavigationMinimap: React.FC<{
 }) => {
   const edgePolylines = useMemo(() => getMapEdgePolylines(), []);
 
-  // Exact Heading-Up local coordinate transform centered on Jeep (UP = straight ahead, RIGHT = jeep right!)
+  // GTA Vice City Circular Radar: Exact Heading-Up centered on Player (UP = straight ahead!)
   const vb = 136;
   const cx = vb * 0.5;
-  const cy = vb * 0.64;
-  const scale = 0.58;
+  const cy = vb * 0.5;
+  const radarR = 59;
+  const scale = 0.54;
   const cosH = Math.cos(jeepPose.headingRad);
   const sinH = Math.sin(jeepPose.headingRad);
   const rotDegOffset = (jeepPose.headingRad * 180) / Math.PI;
@@ -1067,6 +1070,11 @@ const CompactNavigationMinimap: React.FC<{
       my: cy + lz * scale,
     };
   };
+
+  // Rotating Cardinal North ('N') position on the circular radar rim
+  const northAng = Math.atan2(-cosH, sinH);
+  const northRimX = cx + Math.cos(northAng) * (radarR - 1);
+  const northRimY = cy + Math.sin(northAng) * (radarR - 1);
 
   const navLocalPts =
     navigationOn && navGuidance.pathPoints.length > 1
@@ -1085,23 +1093,371 @@ const CompactNavigationMinimap: React.FC<{
               kind: tm.kind,
             };
           })
-          .filter((p) => p.mx >= -8 && p.mx <= vb + 8 && p.my >= -8 && p.my <= vb + 8)
+          .filter((p) => Math.hypot(p.mx - cx, p.my - cy) <= radarR + 4)
       : [];
 
-  const pinkTargetLocal = nextTargetPoint ? toLocal(nextTargetPoint.x, nextTargetPoint.z) : null;
+  // GTA Vice City Edge-Clamped Hot-Pink Target Square (#FF2E97) — ALWAYS visible on the circular rim!
+  const effectiveTarget =
+    nextTargetPoint ??
+    navGuidance.targetPoint ??
+    (navGuidance.pathPoints.length > 0
+      ? navGuidance.pathPoints[navGuidance.pathPoints.length - 1]
+      : null);
+  const pinkTargetInfo = (() => {
+    if (!effectiveTarget) return null;
+    const lp = toLocal(effectiveTarget.x, effectiveTarget.z);
+    const dx = lp.mx - cx;
+    const dy = lp.my - cy;
+    const dist = Math.hypot(dx, dy);
+    const angRad = Math.atan2(dy, dx);
+    const angDeg = (angRad * 180) / Math.PI;
+    const maxInsideR = radarR - 7.5;
+    if (dist <= maxInsideR) {
+      return { mx: lp.mx, my: lp.my, onRim: false, angDeg };
+    }
+    const rimDist = radarR - 1.2;
+    return {
+      mx: cx + (dx / Math.max(0.001, dist)) * rimDist,
+      my: cy + (dy / Math.max(0.001, dist)) * rimDist,
+      onRim: true,
+      angDeg,
+    };
+  })();
 
   return (
-    <div
-      className={`pointer-events-auto rounded-xl bg-slate-950/92 border-2 shadow-2xl overflow-hidden select-none w-[106px] sm:w-[124px] transition-all ${
-        highlight
-          ? 'border-amber-300 ring-4 ring-amber-300/80'
-          : navigationOn
-          ? 'border-blue-500/85'
-          : 'border-slate-600/80'
-      }`}
-    >
-      {/* Compact Header Bar: Navigation ON/OFF Toggle + Status */}
-      <div className="flex items-center justify-between px-1.5 py-0.5 bg-slate-900 text-white border-b border-slate-800 gap-1">
+    <div className="pointer-events-auto flex flex-col items-center gap-1 select-none w-[114px] sm:w-[130px]">
+      {/* Circular GTA Vice City Radar Dial (Tap to Open Full Interactive Map!) */}
+      <div className="relative">
+        <button
+          type="button"
+          onClick={onTapOpenFullMap}
+          title={navigationOn ? 'വലിയ പ്രധാന മാപ്പ് തുറക്കാൻ തൊടൂ' : 'നാവിഗേഷൻ ഓൺ ആക്കി വലിയ മാപ്പ് കാണൂ'}
+          aria-label="നാവിഗേഷൻ റഡാർ മാപ്പ് — വലിയ മാപ്പ് തുറക്കാൻ തൊടൂ"
+          className={`relative block w-[108px] h-[108px] sm:w-[122px] sm:h-[122px] rounded-full cursor-pointer group focus:outline-none shadow-2xl transition-transform active:scale-95 ${
+            highlight ? 'ring-4 ring-amber-300/90' : ''
+          }`}
+        >
+          <svg viewBox={`0 0 ${vb} ${vb}`} className="w-full h-full block overflow-visible">
+            <defs>
+              <clipPath id="gtaRadarCircleClip">
+                <circle cx={cx} cy={cy} r={radarR - 1.5} />
+              </clipPath>
+            </defs>
+
+            {/* Dark Radar Base Disc */}
+            <circle cx={cx} cy={cy} r={radarR} fill="#0B1220" />
+
+            {/* Clipped Circular World View */}
+            <g clipPath="url(#gtaRadarCircleClip)">
+              {/* Subtle Radar Range Rings */}
+              <circle cx={cx} cy={cy} r={radarR * 0.48} fill="none" stroke="#1E293B" strokeWidth="0.8" />
+              <circle cx={cx} cy={cy} r={radarR * 0.82} fill="none" stroke="#1E293B" strokeWidth="0.8" />
+
+              {/* 3-Layer Grade-Separated Roads: Coverage Paint ONLY in 2P/4P Full-Map Race Mode! */}
+              {(['underpass', 'ground', 'overpass'] as const).map((layer) =>
+                EDGE_IDS.map((eid) => {
+                  const pts = edgePolylines[eid];
+                  if (layer !== 'ground' && eid !== 'cross_west') return null;
+                  return pts.slice(0, pts.length - 1).map((p0, i) => {
+                    const p1 = pts[i + 1];
+                    if (eid === 'cross_west') {
+                      const elev = getCrossWestElevation((p0.x + p1.x) * 0.5).y;
+                      const segLayer = elev < -0.25 ? 'underpass' : elev > 0.25 ? 'overpass' : 'ground';
+                      if (segLayer !== layer) return null;
+                    }
+                    const a = toLocal(p0.x, p0.z);
+                    const b = toLocal(p1.x, p1.z);
+                    if (
+                      Math.max(a.mx, b.mx) < 0 ||
+                      Math.min(a.mx, b.mx) > vb ||
+                      Math.max(a.my, b.my) < 0 ||
+                      Math.min(a.my, b.my) > vb
+                    ) {
+                      return null;
+                    }
+                    let baseColor = '#334155';
+                    if (showRoadCoverage) {
+                      const announced = coveredBits[p0.segIdx];
+                      const rivalCol = rivalSegmentColors[p0.segIdx];
+                      const missedMic = !announced && drivenWithoutMicBits[p0.segIdx];
+                      baseColor = announced
+                        ? '#10B981'
+                        : rivalCol
+                        ? rivalCol
+                        : missedMic
+                        ? '#F59E0B'
+                        : '#334155';
+                    }
+                    return (
+                      <g key={`${layer}_${eid}_${i}`}>
+                        {(layer === 'overpass' || eid === 'lens_left') && (
+                          <line
+                            x1={a.mx}
+                            y1={a.my}
+                            x2={b.mx}
+                            y2={b.my}
+                            stroke="#020617"
+                            strokeWidth={layer === 'overpass' ? '9.2' : '8.4'}
+                            strokeLinecap="round"
+                          />
+                        )}
+                        <line
+                          x1={a.mx}
+                          y1={a.my}
+                          x2={b.mx}
+                          y2={b.my}
+                          stroke={baseColor}
+                          strokeWidth={layer === 'underpass' ? '5.0' : '6.0'}
+                          strokeDasharray={layer === 'underpass' ? '3 2.5' : undefined}
+                          strokeLinecap="round"
+                          opacity={layer === 'underpass' ? 0.8 : 1}
+                        />
+                      </g>
+                    );
+                  });
+                })
+              )}
+
+              {/* Roundabout Rings */}
+              {(['RB_N', 'RB_S'] as const).map((nid) => {
+                const rb = ROAD_NODES[nid];
+                const p = toLocal(rb.x, rb.z);
+                if (Math.hypot(p.mx - cx, p.my - cy) > radarR + 24) return null;
+                return (
+                  <g key={nid}>
+                    <circle
+                      cx={p.mx}
+                      cy={p.my}
+                      r={ROUNDABOUT_OUTER_RADIUS * scale}
+                      fill="#1E293B"
+                      stroke="#64748B"
+                      strokeWidth="1.2"
+                    />
+                    <circle
+                      cx={p.mx}
+                      cy={p.my}
+                      r={ROUNDABOUT_ISLAND_RADIUS * scale}
+                      fill="#065F46"
+                      stroke="#34D399"
+                      strokeWidth="1"
+                    />
+                  </g>
+                );
+              })}
+
+              {/* Vivid BLUE Continuous GPS Navigation Line + Forward Chevrons + White Turn/U-Turn Arrows */}
+              {navLocalPts.length > 1 && (
+                <>
+                  <polyline
+                    points={navLocalPts.map((lp) => `${lp.mx.toFixed(1)},${lp.my.toFixed(1)}`).join(' ')}
+                    fill="none"
+                    stroke="#2563EB"
+                    strokeWidth="7.0"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    opacity="0.86"
+                  />
+                  <polyline
+                    points={navLocalPts.map((lp) => `${lp.mx.toFixed(1)},${lp.my.toFixed(1)}`).join(' ')}
+                    fill="none"
+                    stroke="#60A5FA"
+                    strokeWidth="3.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                  <NavRouteChevrons points={navLocalPts} spacingPx={13} sizePx={3.2} />
+                  <NavTurnMarkersSvg markers={localTurnMarkers} scale={0.78} />
+                </>
+              )}
+
+              {/* Mahallu Landmarks */}
+              {MAHALLU_LANDMARKS.map((lm) => {
+                const lp = toLocal(lm.x, lm.z);
+                if (Math.hypot(lp.mx - cx, lp.my - cy) > radarR + 10) return null;
+                const isAzanMasjid = (azanActive || masjidGateOpen) && lm.id === 'masjid';
+                const isOpenMadrasa = madrasaGateOpen && lm.id === 'madrasa';
+                return (
+                  <g key={`mm_lm_${lm.id}`}>
+                    {(isAzanMasjid || isOpenMadrasa) && (
+                      <circle
+                        cx={lp.mx}
+                        cy={lp.my}
+                        r="10.5"
+                        fill="none"
+                        stroke={isOpenMadrasa ? '#34D399' : '#FBBF24'}
+                        strokeWidth="2.0"
+                        opacity="0.92"
+                      />
+                    )}
+                    {lm.id === 'masjid' ? (
+                      <MasjidMapIconSvg cx={lp.mx} cy={lp.my} r={5.8} />
+                    ) : (
+                      <circle
+                        cx={lp.mx}
+                        cy={lp.my}
+                        r="4.0"
+                        fill={lm.color}
+                        stroke="#FFFFFF"
+                        strokeWidth="1.1"
+                      />
+                    )}
+                    <text
+                      x={lp.mx}
+                      y={lp.my - (lm.id === 'masjid' ? 7.6 : 5.8)}
+                      textAnchor="middle"
+                      fill={isAzanMasjid ? '#FDE047' : '#FFFFFF'}
+                      fontSize="5.8"
+                      fontWeight="900"
+                      stroke="#0F172A"
+                      strokeWidth="1.8"
+                      paintOrder="stroke"
+                    >
+                      {lm.shortMl}
+                    </text>
+                  </g>
+                );
+              })}
+
+              {/* 4 Parking Bays: Clean 'P' Badge + Side Number (1..4) OR Emerald Tick ✓! */}
+              {ANNOUNCEMENT_BAYS.map((bay, bIdx) => {
+                const s = sampleEdgeAtT(bay.edgeId, bay.centerT);
+                const lp = toLocal(s.x + s.rx * bay.side * 10.5, s.z + s.rz * bay.side * 10.5);
+                if (Math.hypot(lp.mx - cx, lp.my - cy) > radarR + 8) return null;
+                const done = completedBays.includes(bay.id);
+                return (
+                  <g key={`mm_bay_${bay.id}`}>
+                    <rect
+                      x={lp.mx - 5}
+                      y={lp.my - 5}
+                      width="10"
+                      height="10"
+                      rx="2.4"
+                      fill={done ? '#10B981' : '#1D4ED8'}
+                      stroke="#FFFFFF"
+                      strokeWidth="1.1"
+                    />
+                    <text
+                      x={lp.mx}
+                      y={lp.my + 2.6}
+                      textAnchor="middle"
+                      fill="#FFFFFF"
+                      fontSize={done ? '7.5' : '7'}
+                      fontWeight="900"
+                    >
+                      {done ? '✓' : 'P'}
+                    </text>
+                    {!done && (
+                      <text
+                        x={lp.mx + 7.8}
+                        y={lp.my + 2.4}
+                        textAnchor="start"
+                        fill="#E2E8F0"
+                        fontSize="6"
+                        fontWeight="900"
+                        stroke="#0F172A"
+                        strokeWidth="1.8"
+                        paintOrder="stroke"
+                      >
+                        {bIdx + 1}
+                      </text>
+                    )}
+                  </g>
+                );
+              })}
+
+              {/* Live 2P / 4P Rival Race Markers on Radar */}
+              {rivalPositions.map((rv) => {
+                const rp = toLocal(rv.x, rv.z);
+                const dRv = Math.hypot(rp.mx - cx, rp.my - cy);
+                const clampedX =
+                  dRv <= radarR - 5 ? rp.mx : cx + ((rp.mx - cx) / dRv) * (radarR - 5);
+                const clampedY =
+                  dRv <= radarR - 5 ? rp.my : cy + ((rp.my - cy) / dRv) * (radarR - 5);
+                return (
+                  <circle
+                    key={`mm_rv_${rv.id}`}
+                    cx={clampedX}
+                    cy={clampedY}
+                    r="4.0"
+                    fill={rv.colorHex}
+                    stroke="#FFFFFF"
+                    strokeWidth="1.3"
+                  />
+                );
+              })}
+
+              {/* Fixed Upward-Pointing GPS Navigation Arrow for Player right at Radar Center */}
+              <g transform={`translate(${cx}, ${cy})`}>
+                <circle cx="0" cy="0" r="8.2" fill="#3B82F6" opacity="0.28" />
+                <polygon
+                  points="0,-7.4 5.2,5.4 0,2.7 -5.2,5.4"
+                  fill="#2563EB"
+                  stroke="#FFFFFF"
+                  strokeWidth="1.6"
+                  strokeLinejoin="round"
+                />
+              </g>
+            </g>
+
+            {/* Sleek Circular GTA Vice City Radar Bezel Ring */}
+            <circle
+              cx={cx}
+              cy={cy}
+              r={radarR}
+              fill="none"
+              stroke={navigationOn ? '#3B82F6' : '#475569'}
+              strokeWidth="4.2"
+            />
+            <circle
+              cx={cx}
+              cy={cy}
+              r={radarR + 2.2}
+              fill="none"
+              stroke="#020617"
+              strokeWidth="1.8"
+            />
+
+            {/* Rotating Cardinal North ('N') Rim Badge */}
+            <g transform={`translate(${northRimX.toFixed(1)}, ${northRimY.toFixed(1)})`}>
+              <circle cx="0" cy="0" r="6.2" fill="#0F172A" stroke="#94A3B8" strokeWidth="1.2" />
+              <text x="0" y="2.5" textAnchor="middle" fill="#F8FAFC" fontSize="6.8" fontWeight="900">
+                N
+              </text>
+            </g>
+
+            {/* GTA VICE CITY HOT-PINK TARGET SQUARE (#FF2E97) — DIRECT OR CLAMPED ON CIRCULAR RIM BORDER! */}
+            {pinkTargetInfo && (
+              <g>
+                {pinkTargetInfo.onRim && (
+                  <g
+                    transform={`translate(${pinkTargetInfo.mx.toFixed(1)}, ${pinkTargetInfo.my.toFixed(1)}) rotate(${pinkTargetInfo.angDeg.toFixed(1)})`}
+                  >
+                    <polygon
+                      points="11,0 5.5,-4.4 5.5,4.4"
+                      fill="#FF2E97"
+                      stroke="#FFFFFF"
+                      strokeWidth="1.1"
+                      strokeLinejoin="round"
+                    />
+                  </g>
+                )}
+                <GtaPinkTargetSquareSvg
+                  cx={pinkTargetInfo.mx}
+                  cy={pinkTargetInfo.my}
+                  size={pinkTargetInfo.onRim ? 9.2 : 8.4}
+                />
+              </g>
+            )}
+          </svg>
+
+          {/* Compact Bottom-Right Map Expand Chip on Radar */}
+          <span className="absolute -bottom-0.5 right-0 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-slate-950/95 border border-blue-400/80 text-[7px] font-black text-blue-200 group-hover:bg-blue-500 group-hover:text-white shadow-md">
+            <Maximize2 className="w-2 h-2 shrink-0" />
+            <span>മാപ്പ്</span>
+          </span>
+        </button>
+
+        {/* Compact Top-Left Nav ON/OFF Toggle Chip */}
         <button
           type="button"
           onClick={(e) => {
@@ -1109,306 +1465,34 @@ const CompactNavigationMinimap: React.FC<{
             onToggleNavigation();
           }}
           aria-pressed={navigationOn}
-          className={`inline-flex items-center gap-0.5 px-1 py-0.5 rounded text-[7.5px] font-black cursor-pointer transition-colors ${
+          title={navigationOn ? 'നാവിഗേഷൻ ഓഫ് ആക്കാം' : 'നാവിഗേഷൻ ഓൺ ആക്കാം'}
+          className={`absolute -top-0.5 -left-0.5 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[7px] font-black border shadow-md cursor-pointer transition-colors ${
             navigationOn
-              ? 'bg-blue-500 text-white'
-              : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+              ? 'bg-blue-500 text-white border-blue-200'
+              : 'bg-slate-900 text-slate-300 border-slate-600 hover:bg-slate-800'
           }`}
         >
           <Navigation className="w-2.5 h-2.5 shrink-0" />
-          <span>{navigationOn ? 'നാവ് ON' : 'നാവ് OFF'}</span>
+          <span>{navigationOn ? 'ON' : 'OFF'}</span>
         </button>
-
-        <span className="text-[8.5px] font-black tabular-nums text-emerald-300">
-          {freeRoam
-            ? 'ഫ്രീ'
-            : showRoadCoverage
-            ? `${coveragePct}%`
-            : `${completedBays.length}/${ANNOUNCEMENT_BAYS.length}`}
-        </span>
       </div>
 
-      {/* Clickable Shrunk Heading-Up GPS Navigation Canvas */}
-      <button
-        type="button"
-        onClick={onTapOpenFullMap}
-        title={navigationOn ? 'വലിയ പ്രധാന മാപ്പ് തുറക്കാൻ തൊടൂ' : 'നാവിഗേഷൻ ഓൺ ആക്കി വലിയ മാപ്പ് കാണൂ'}
-        className="relative block w-full cursor-pointer group focus:outline-none"
-        aria-label="നാവിഗേഷൻ മാപ്പ് — വലിയ മാപ്പ് തുറക്കാൻ തൊടൂ"
-      >
-        <svg viewBox={`0 0 ${vb} ${vb * 0.72}`} className="w-full h-[64px] sm:h-[76px] block">
-          <rect x="0" y="0" width={vb} height={vb * 0.72} fill="#0F172A" />
-
-          {/* 3-Layer Grade-Separated Roads: Coverage Paint ONLY in 2P/4P Full-Map Race Mode! */}
-          {(['underpass', 'ground', 'overpass'] as const).map((layer) =>
-            EDGE_IDS.map((eid) => {
-              const pts = edgePolylines[eid];
-              if (layer !== 'ground' && eid !== 'cross_west') return null;
-              return pts.slice(0, pts.length - 1).map((p0, i) => {
-                const p1 = pts[i + 1];
-                if (eid === 'cross_west') {
-                  const elev = getCrossWestElevation((p0.x + p1.x) * 0.5).y;
-                  const segLayer = elev < -0.25 ? 'underpass' : elev > 0.25 ? 'overpass' : 'ground';
-                  if (segLayer !== layer) return null;
-                }
-                const a = toLocal(p0.x, p0.z);
-                const b = toLocal(p1.x, p1.z);
-                if (
-                  Math.max(a.mx, b.mx) < -20 ||
-                  Math.min(a.mx, b.mx) > vb + 20 ||
-                  Math.max(a.my, b.my) < -20 ||
-                  Math.min(a.my, b.my) > vb + 20
-                ) {
-                  return null;
-                }
-                let baseColor = '#334155';
-                if (showRoadCoverage) {
-                  const announced = coveredBits[p0.segIdx];
-                  const rivalCol = rivalSegmentColors[p0.segIdx];
-                  const missedMic = !announced && drivenWithoutMicBits[p0.segIdx];
-                  baseColor = announced
-                    ? '#10B981'
-                    : rivalCol
-                    ? rivalCol
-                    : missedMic
-                    ? '#F59E0B'
-                    : '#334155';
-                }
-                return (
-                  <g key={`${layer}_${eid}_${i}`}>
-                    {(layer === 'overpass' || eid === 'lens_left') && (
-                      <line
-                        x1={a.mx}
-                        y1={a.my}
-                        x2={b.mx}
-                        y2={b.my}
-                        stroke="#020617"
-                        strokeWidth={layer === 'overpass' ? '9.6' : '8.8'}
-                        strokeLinecap="round"
-                      />
-                    )}
-                    <line
-                      x1={a.mx}
-                      y1={a.my}
-                      x2={b.mx}
-                      y2={b.my}
-                      stroke={baseColor}
-                      strokeWidth={layer === 'underpass' ? '5.4' : '6.4'}
-                      strokeDasharray={layer === 'underpass' ? '3 2.5' : undefined}
-                      strokeLinecap="round"
-                      opacity={layer === 'underpass' ? 0.8 : 1}
-                    />
-                  </g>
-                );
-              });
-            })
-          )}
-
-          {/* Roundabout Rings in zoomed view */}
-          {(['RB_N', 'RB_S'] as const).map((nid) => {
-            const rb = ROAD_NODES[nid];
-            const p = toLocal(rb.x, rb.z);
-            if (p.mx < -30 || p.mx > vb + 30 || p.my < -30 || p.my > vb + 30) return null;
-            return (
-              <g key={nid}>
-                <circle
-                  cx={p.mx}
-                  cy={p.my}
-                  r={ROUNDABOUT_OUTER_RADIUS * scale}
-                  fill="#1E293B"
-                  stroke="#64748B"
-                  strokeWidth="1.2"
-                />
-                <circle
-                  cx={p.mx}
-                  cy={p.my}
-                  r={ROUNDABOUT_ISLAND_RADIUS * scale}
-                  fill="#065F46"
-                  stroke="#34D399"
-                  strokeWidth="1"
-                />
-              </g>
-            );
-          })}
-
-          {/* Vivid BLUE Continuous GPS Navigation Line + Forward Chevrons + White Turn/U-Turn Arrows */}
-          {navLocalPts.length > 1 && (
-            <>
-              <polyline
-                points={navLocalPts.map((lp) => `${lp.mx.toFixed(1)},${lp.my.toFixed(1)}`).join(' ')}
-                fill="none"
-                stroke="#2563EB"
-                strokeWidth="7.4"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                opacity="0.82"
-              />
-              <polyline
-                points={navLocalPts.map((lp) => `${lp.mx.toFixed(1)},${lp.my.toFixed(1)}`).join(' ')}
-                fill="none"
-                stroke="#60A5FA"
-                strokeWidth="3.8"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-              <NavRouteChevrons points={navLocalPts} spacingPx={14} sizePx={3.4} />
-              <NavTurnMarkersSvg markers={localTurnMarkers} scale={0.76} />
-            </>
-          )}
-
-          {/* All 6 Landmarks */}
-          {MAHALLU_LANDMARKS.map((lm) => {
-            const lp = toLocal(lm.x, lm.z);
-            if (lp.mx < -16 || lp.mx > vb + 16 || lp.my < -16 || lp.my > vb + 16) return null;
-            const isAzanMasjid = (azanActive || masjidGateOpen) && lm.id === 'masjid';
-            const isOpenMadrasa = madrasaGateOpen && lm.id === 'madrasa';
-            return (
-              <g key={`mm_lm_${lm.id}`}>
-                {(isAzanMasjid || isOpenMadrasa) && (
-                  <circle
-                    cx={lp.mx}
-                    cy={lp.my}
-                    r="11.5"
-                    fill="none"
-                    stroke={isOpenMadrasa ? '#34D399' : '#FBBF24'}
-                    strokeWidth="2.2"
-                    opacity="0.92"
-                  />
-                )}
-                {lm.id === 'masjid' ? (
-                  <MasjidMapIconSvg cx={lp.mx} cy={lp.my} r={6.4} />
-                ) : (
-                  <circle
-                    cx={lp.mx}
-                    cy={lp.my}
-                    r="4.5"
-                    fill={lm.color}
-                    stroke="#FFFFFF"
-                    strokeWidth="1.2"
-                  />
-                )}
-                <text
-                  x={lp.mx}
-                  y={lp.my - (lm.id === 'masjid' ? 8.2 : 6.5)}
-                  textAnchor="middle"
-                  fill={isAzanMasjid ? '#FDE047' : '#FFFFFF'}
-                  fontSize="6.5"
-                  fontWeight="900"
-                  stroke="#0F172A"
-                  strokeWidth="2"
-                  paintOrder="stroke"
-                >
-                  {lm.shortMl}
-                </text>
-              </g>
-            );
-          })}
-
-          {/* 4 Parking Bays: Clean 'P' Badge + Side Number (1..4) OR Emerald Tick ✓! */}
-          {ANNOUNCEMENT_BAYS.map((bay, bIdx) => {
-            const s = sampleEdgeAtT(bay.edgeId, bay.centerT);
-            const lp = toLocal(s.x + s.rx * bay.side * 10.5, s.z + s.rz * bay.side * 10.5);
-            if (lp.mx < -12 || lp.mx > vb + 12 || lp.my < -12 || lp.my > vb + 12) return null;
-            const done = completedBays.includes(bay.id);
-            return (
-              <g key={`mm_bay_${bay.id}`}>
-                <rect
-                  x={lp.mx - 5.5}
-                  y={lp.my - 5.5}
-                  width="11"
-                  height="11"
-                  rx="2.6"
-                  fill={done ? '#10B981' : '#1D4ED8'}
-                  stroke="#FFFFFF"
-                  strokeWidth="1.2"
-                />
-                <text
-                  x={lp.mx}
-                  y={lp.my + 2.8}
-                  textAnchor="middle"
-                  fill="#FFFFFF"
-                  fontSize={done ? '8' : '7.4'}
-                  fontWeight="900"
-                >
-                  {done ? '✓' : 'P'}
-                </text>
-                {!done && (
-                  <text
-                    x={lp.mx + 8.6}
-                    y={lp.my + 2.6}
-                    textAnchor="start"
-                    fill="#E2E8F0"
-                    fontSize="6.5"
-                    fontWeight="900"
-                    stroke="#0F172A"
-                    strokeWidth="2"
-                    paintOrder="stroke"
-                  >
-                    {bIdx + 1}
-                  </text>
-                )}
-              </g>
-            );
-          })}
-
-          {/* GTA-Style Small Hot-Pink Target Square (#FF2E97) at Exact Next Destination! */}
-          {pinkTargetLocal &&
-            pinkTargetLocal.mx >= -8 &&
-            pinkTargetLocal.mx <= vb + 8 &&
-            pinkTargetLocal.my >= -8 &&
-            pinkTargetLocal.my <= vb + 8 && (
-              <GtaPinkTargetSquareSvg cx={pinkTargetLocal.mx} cy={pinkTargetLocal.my} size={7.2} />
-            )}
-
-          {/* Live 2P / 4P Rival Race Markers on Minimap */}
-          {rivalPositions.map((rv) => {
-            const rp = toLocal(rv.x, rv.z);
-            if (rp.mx < -8 || rp.mx > vb + 8 || rp.my < -8 || rp.my > vb + 8) return null;
-            return (
-              <circle
-                key={`mm_rv_${rv.id}`}
-                cx={rp.mx}
-                cy={rp.my}
-                r="4.2"
-                fill={rv.colorHex}
-                stroke="#FFFFFF"
-                strokeWidth="1.4"
-              />
-            );
-          })}
-
-          {/* Fixed Upward-Pointing GPS Navigation Arrow for Player */}
-          <g transform={`translate(${cx}, ${cy})`}>
-            <circle cx="0" cy="0" r="8.5" fill="#3B82F6" opacity="0.28" />
-            <polygon
-              points="0,-7.5 5.4,5.5 0,2.8 -5.4,5.5"
-              fill="#2563EB"
-              stroke="#FFFFFF"
-              strokeWidth="1.6"
-              strokeLinejoin="round"
-            />
-          </g>
-        </svg>
-
-        {/* Compact Tap-to-Expand Badge */}
-        <div className="absolute bottom-1 right-1 inline-flex items-center gap-0.5 px-1 py-0.5 rounded bg-slate-950/90 border border-blue-400/70 text-[7px] font-black text-blue-200 group-hover:bg-blue-500 group-hover:text-white transition-colors">
-          <Maximize2 className="w-2 h-2 shrink-0" />
-          <span>മാപ്പ്</span>
-        </div>
-      </button>
-
-      {/* Compact Turn-by-Turn Strip */}
-      <div className="px-1.5 py-1 bg-slate-900/95 border-t border-slate-800 flex items-start gap-1 text-white">
+      {/* Compact Turn-by-Turn Instruction Strip below Circular Radar */}
+      <div className="w-full px-1.5 py-1 rounded-xl bg-slate-950/92 border border-slate-700/85 flex items-center gap-1 text-white shadow-lg">
         {navigationOn ? (
           <>
             <TurnIconBadge icon={navGuidance.turnIcon} />
-            <span className="text-[7.5px] font-black leading-tight text-blue-100 break-words line-clamp-2">
+            <span className="text-[7.5px] font-black leading-tight text-blue-100 break-words line-clamp-2 flex-1">
               {navGuidance.instructionMl}
             </span>
           </>
         ) : (
-          <span className="text-[7.5px] font-bold text-slate-400 leading-tight">
-            നാവിഗേഷൻ ON ആക്കൂ
+          <span className="text-[7.5px] font-bold text-slate-400 leading-tight w-full text-center">
+            {freeRoam
+              ? 'ഫ്രീ-റോം'
+              : showRoadCoverage
+              ? `${coveragePct}%`
+              : `${completedBays.length}/${ANNOUNCEMENT_BAYS.length}`}
           </span>
         )}
       </div>
@@ -2144,27 +2228,38 @@ const FullMainMapModal: React.FC<{
               );
             })}
 
-            {/* GTA-Style Small Hot-Pink Target Square (#FF2E97) for Exact Next Destination */}
-            {nextTargetPoint && (() => {
-              const tp = proj(nextTargetPoint.x, nextTargetPoint.z);
-              return <GtaPinkTargetSquareSvg cx={tp.mx} cy={tp.my} size={11.5} />;
+            {/* GTA-Style Bold Hot-Pink Target Square (#FF2E97) for Exact Next Destination */}
+            {(() => {
+              const effectiveMapTarget =
+                nextTargetPoint ??
+                navGuidance.targetPoint ??
+                (navGuidance.pathPoints.length > 0
+                  ? navGuidance.pathPoints[navGuidance.pathPoints.length - 1]
+                  : null);
+              if (!effectiveMapTarget) return null;
+              const tp = proj(effectiveMapTarget.x, effectiveMapTarget.z);
+              return <GtaPinkTargetSquareSvg cx={tp.mx} cy={tp.my} size={13} />;
             })()}
 
             {/* Live 2P / 4P Rival Race Vehicle Markers on Full Map */}
             {rivalPositions.map((rv) => {
               const rp = proj(rv.x, rv.z);
+              const shortLabel = rv.label.length > 10 ? `${rv.label.slice(0, 9)}…` : rv.label;
               return (
                 <g key={`fm_rv_${rv.id}`}>
-                  <circle cx={rp.mx} cy={rp.my} r="8.5" fill={rv.colorHex} stroke="#FFFFFF" strokeWidth="2" />
+                  <circle cx={rp.mx} cy={rp.my} r="7.5" fill={rv.colorHex} stroke="#FFFFFF" strokeWidth="2" />
                   <text
                     x={rp.mx}
-                    y={rp.my + 3.2}
+                    y={rp.my - 10}
                     textAnchor="middle"
                     fill="#FFFFFF"
                     fontSize="8.5"
                     fontWeight="900"
+                    stroke="#0F172A"
+                    strokeWidth="2.8"
+                    paintOrder="stroke"
                   >
-                    {rv.label}
+                    {shortLabel}
                   </text>
                 </g>
               );
@@ -2931,6 +3026,11 @@ export interface AnnouncementVehicleActivityProps {
   onProceedNext?: () => void;
   quickModeMissionId?: CityWorldMissionId;
   quickPlayerCount?: 1 | 2 | 4;
+  quickConnectionMode?: 'online' | 'offline';
+  matchedRacePeers?: CommunityPeerProfile[];
+  playerDisplayName?: string;
+  onInspectPeer?: (peer: CommunityPeerProfile) => void;
+  onOpenChatPeer?: (peer: CommunityPeerProfile) => void;
   onLaunchStoryMode?: () => void;
   onExitQuickMode?: () => void;
 }
@@ -3006,6 +3106,11 @@ const AnnouncementVehicle3DActivity: React.FC<AnnouncementVehicleActivityProps> 
   onProceedNext,
   quickModeMissionId,
   quickPlayerCount = 1,
+  quickConnectionMode = 'online',
+  matchedRacePeers = [],
+  playerDisplayName,
+  onInspectPeer,
+  onOpenChatPeer,
   onLaunchStoryMode,
   onExitQuickMode,
 }) => {
@@ -3272,6 +3377,11 @@ const AnnouncementVehicle3DActivity: React.FC<AnnouncementVehicleActivityProps> 
         }}
         activeQuickMission={activeQuickMission}
         quickPlayerCount={quickPlayerCount}
+        quickConnectionMode={quickConnectionMode}
+        matchedRacePeers={matchedRacePeers}
+        playerDisplayName={playerDisplayName}
+        onInspectPeer={onInspectPeer}
+        onOpenChatPeer={onOpenChatPeer}
         driverBonusXp={driverBonusXp}
         onLaunchStoryMode={onLaunchStoryMode}
         onExitQuickMode={onExitQuickMode}
@@ -3316,6 +3426,11 @@ interface AnnouncementVehicleInnerProps {
   onLaunchGardenMission: () => void;
   activeQuickMission: CityWorldMissionId | null;
   quickPlayerCount?: 1 | 2 | 4;
+  quickConnectionMode?: 'online' | 'offline';
+  matchedRacePeers?: CommunityPeerProfile[];
+  playerDisplayName?: string;
+  onInspectPeer?: (peer: CommunityPeerProfile) => void;
+  onOpenChatPeer?: (peer: CommunityPeerProfile) => void;
   driverBonusXp: number;
   onLaunchStoryMode?: () => void;
   onExitQuickMode?: () => void;
@@ -3353,6 +3468,11 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   onLaunchGardenMission,
   activeQuickMission,
   quickPlayerCount = 1,
+  quickConnectionMode = 'online',
+  matchedRacePeers = [],
+  playerDisplayName,
+  onInspectPeer,
+  onOpenChatPeer,
   driverBonusXp,
   onLaunchStoryMode,
   onExitQuickMode,
@@ -3482,7 +3602,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     }
   }, [activeVehicleKind]);
 
-  // 2P / 4P Full-Map Road Coverage Race — AI Rivals starting at Parking 2, 3, 4
+  // 2P / 4P Full-Map Road Coverage Race — Online Community Peers OR Offline Bots starting at Parking 2, 3, 4
   const rivalVehiclesRef = useRef<RivalRaceVehicleState[]>([]);
   const rivalDriversRef = useRef<
     Array<{
@@ -3496,13 +3616,22 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       speedMps: number;
       wheelTravelM: number;
       coveredCount: number;
+      peer?: CommunityPeerProfile;
     }>
   >([]);
   const rivalSegmentColorsRef = useRef<Record<number, string>>({});
   const rivalClaimedTotalRef = useRef<number>(0);
   const [rivalSegmentColors, setRivalSegmentColors] = useState<Record<number, string>>({});
   const [rivalPositionsUi, setRivalPositionsUi] = useState<
-    Array<{ id: string; x: number; z: number; colorHex: string; label: string; coveragePct: number }>
+    Array<{
+      id: string;
+      x: number;
+      z: number;
+      colorHex: string;
+      label: string;
+      coveragePct: number;
+      peer?: CommunityPeerProfile;
+    }>
   >([]);
 
   // Auto-dismissing HUD alerts (max ~4.2s on screen) + explicit X close switch
@@ -4782,7 +4911,8 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
 
       const rivalCount = quickPlayerCount === 4 ? 3 : 1;
       const rivalPalette = ['#F43F5E', '#F59E0B', '#A855F7'];
-      const rivalKindPool: KeralaCityVehicleId[] = ['car', 'ambulance', 'bike', 'fireforce', 'scooter', 'jcb'];
+      // Every opponent drives an EXACT copy of the player's chosen vehicle!
+      const exactVehicleCopy: KeralaCityVehicleId = activeQuickMission;
       const nextDrivers: typeof rivalDriversRef.current = [];
       const nextMeshes: RivalRaceVehicleState[] = [];
       const nextUi: typeof rivalPositionsUi = [];
@@ -4798,23 +4928,28 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         const rz = sm.z + sm.rz * laneOff;
         const heading = dir === 1 ? sm.headingRad : sm.headingRad + Math.PI;
         const colorHex = rivalPalette[i % rivalPalette.length];
-        const vKind = rivalKindPool[(i + 1) % rivalKindPool.length];
-        const label = `R${i + 2}`;
+        const peerObj = quickConnectionMode === 'online' ? matchedRacePeers[i] : undefined;
+        // Online mode uses real community member names; Offline mode uses 'ബോട്ട് 1', 'ബോട്ട് 2', 'ബോട്ട് 3'!
+        const label =
+          quickConnectionMode === 'online' && peerObj
+            ? peerObj.displayName
+            : `ബോട്ട് ${i + 1}`;
         nextDrivers.push({
-          id: `rival_${i + 2}`,
+          id: peerObj ? `peer_${peerObj.userId}` : `bot_${i + 1}`,
           label,
           colorHex,
-          vehicleKind: vKind,
+          vehicleKind: exactVehicleCopy,
           edgeId: baySpec.edgeId,
           dist: startDist,
           dir,
           speedMps: 7.4 + i * 0.65,
           wheelTravelM: 0,
           coveredCount: 0,
+          peer: peerObj,
         });
         nextMeshes.push({
-          id: `rival_${i + 2}`,
-          vehicleKind: vKind,
+          id: peerObj ? `peer_${peerObj.userId}` : `bot_${i + 1}`,
+          vehicleKind: exactVehicleCopy,
           x: rx,
           y: sm.y,
           z: rz,
@@ -4825,13 +4960,26 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
           colorHex,
           label,
         });
-        nextUi.push({ id: `rival_${i + 2}`, x: rx, z: rz, colorHex, label, coveragePct: 0 });
+        nextUi.push({
+          id: peerObj ? `peer_${peerObj.userId}` : `bot_${i + 1}`,
+          x: rx,
+          z: rz,
+          colorHex,
+          label,
+          coveragePct: 0,
+          peer: peerObj,
+        });
       }
       rivalDriversRef.current = nextDrivers;
       rivalVehiclesRef.current = nextMeshes;
       setRivalPositionsUi(nextUi);
+      const firstOpponentName = nextDrivers[0]?.label ?? 'ബോട്ട് 1';
       showToast(
-        `🏁 ${quickPlayerCount}P മഹല്ല് റേസ് ആരംഭിച്ചു! പരമാവധി റോഡുകൾ വേഗത്തിൽ കവർ ചെയ്യൂ!`
+        quickConnectionMode === 'online'
+          ? `🏁 ${quickPlayerCount}P ഓൺലൈൻ മത്സരം ആരംഭിച്ചു! ${firstOpponentName}${
+              rivalCount > 1 ? ` & ${rivalCount - 1} പേർ` : ''
+            } കളത്തിലുണ്ട്!`
+          : `🏁 ${quickPlayerCount}P ഓഫ്‌ലൈൻ ബോട്ട് റേസ് ആരംഭിച്ചു! പരമാവധി റോഡുകൾ കവർ ചെയ്യൂ!`
       );
     } else {
       rivalVehiclesRef.current = [];
@@ -4859,7 +5007,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         gardenActionTimerRef.current = null;
       }
     };
-  }, [activeQuickMission, isRaceMode, quickPlayerCount, resetEpoch, showToast]);
+  }, [activeQuickMission, isRaceMode, quickPlayerCount, quickConnectionMode, matchedRacePeers, resetEpoch, showToast]);
 
   // 5:00 Quick Mode Countdown Timer with Non-Punishing "+1 മിനിറ്റ് അധിക സമയം" prompt
   useEffect(() => {
@@ -6516,6 +6664,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                   ((rivalDriversRef.current[idx]?.coveredCount ?? 0) / TOTAL_COVERAGE_SEGMENTS) * 100
                 )
               ),
+              peer: rivalDriversRef.current[idx]?.peer,
             }))
           );
           setRivalSegmentColors({ ...rivalSegmentColorsRef.current });
@@ -9372,9 +9521,24 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
             <div className="w-full max-w-sm rounded-2xl bg-emerald-950 border-2 border-amber-400 p-5 text-white space-y-3 shadow-2xl text-center">
               <p className="text-base font-black text-amber-300">⏱️ 5 മിനിറ്റ് പൂർത്തിയായി!</p>
               <p className="text-xs font-semibold text-emerald-100">
-                സാരമില്ല — നിങ്ങളുടെ പുരോഗതി സുരക്ഷിതമാണ്. അധിക സമയം എടുത്ത് ഈ മിഷൻ പൂർത്തിയാക്കാം!
+                {isRaceMode
+                  ? 'ഇപ്പോഴത്തെ മത്സര ഫലം കാണണോ അതോ +1 മിനിറ്റ് കൂടി കളിക്കണോ?'
+                  : 'സാരമില്ല — നിങ്ങളുടെ പുരോഗതി സുരക്ഷിതമാണ്. അധിക സമയം എടുത്ത് ഈ മിഷൻ പൂർത്തിയാക്കാം!'}
               </p>
               <div className="flex flex-col gap-2 pt-1">
+                {isRaceMode && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sound.playSuccess(2);
+                      setQuickTimeUpModal(false);
+                      onDriveComplete();
+                    }}
+                    className="w-full py-2.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-xs font-black cursor-pointer"
+                  >
+                    🏆 ഫലം കാണൂ (1st / 2nd / 3rd) →
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {
@@ -9398,22 +9562,153 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
           </div>
         )}
 
-        {/* IN-SCREEN VICTORY OVERLAY WITH NEXT MISSION (ALBIRR GARDEN), STORY MODE HOOK & OPEN-GATE FREE-ROAM */}
+        {/* IN-SCREEN VICTORY / RACE STANDINGS OVERLAY */}
         {missionDone && !freeRoam && (
-          <div className="absolute inset-x-3 bottom-3 z-30 max-w-2xl mx-auto p-3.5 rounded-2xl bg-emerald-950 text-white border-2 border-amber-300 shadow-2xl space-y-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs sm:text-sm font-extrabold text-amber-300 inline-flex items-center gap-1.5">
-                <Sparkles className="w-4 h-4 shrink-0" />
-                {isQuickMode && activeQuickMission
-                  ? `🎉 ${VEHICLE_MISSIONS[activeQuickMission].nameMl} മിഷൻ വിജയിച്ചു! +${
-                      VEHICLE_MISSIONS[activeQuickMission].rewardXp
-                    } XP + ${driverBonusXp} മാതൃകാ ഡ്രൈവർ ബോണസ് XP`
-                  : mistakes === 0
-                  ? '✨ തെറ്റില്ലാത്ത ഡ്രൈവിംഗ് ബോണസ്! +75 XP · +40 Silver · +2 Gold'
-                  : 'പ്രധാന മഹല്ല് പ്രചാരണം വിജയകരം · +50 XP'}
-              </span>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
+          <div className="absolute inset-x-3 bottom-3 z-30 max-w-2xl mx-auto p-3.5 rounded-2xl bg-emerald-950/98 text-white border-2 border-amber-300 shadow-2xl space-y-2.5 max-h-[84%] overflow-y-auto">
+            {isRaceMode ? (
+              (() => {
+                const vmXp = activeQuickMission ? VEHICLE_MISSIONS[activeQuickMission].rewardXp : 60;
+                const rows = [
+                  {
+                    id: 'self',
+                    isSelf: true,
+                    name: playerDisplayName?.trim() || 'നിങ്ങൾ',
+                    coveragePct,
+                    marks: Math.round(coveragePct * 12 + driveScore),
+                    colorHex: '#10B981',
+                    peer: undefined as CommunityPeerProfile | undefined,
+                  },
+                  ...rivalPositionsUi.map((rv) => ({
+                    id: rv.id,
+                    isSelf: false,
+                    name: rv.label,
+                    coveragePct: rv.coveragePct,
+                    marks: Math.round(rv.coveragePct * 12 + 80),
+                    colorHex: rv.colorHex,
+                    peer: rv.peer,
+                  })),
+                ].sort((a, b) => {
+                  if (b.coveragePct !== a.coveragePct) return b.coveragePct - a.coveragePct;
+                  return a.isSelf ? -1 : b.isSelf ? 1 : 0;
+                });
+
+                const rankBadges = ['🥇 1st', '🥈 2nd', '🥉 3rd', '4th'];
+                const rankCoins = [30, 20, 15, 10];
+                const rankBonusXp = [40, 25, 15, 10];
+
+                const exitFsThen = (fn: () => void) => {
+                  if (typeof document !== 'undefined' && document.fullscreenElement) {
+                    document.exitFullscreen?.().catch(() => {});
+                  }
+                  fn();
+                };
+
+                return (
+                  <div className="space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-emerald-800/80 pb-2">
+                      <span className="text-xs sm:text-sm font-black text-amber-300 inline-flex items-center gap-1.5">
+                        <Sparkles className="w-4 h-4 shrink-0" />
+                        <span>
+                          🏆 {quickPlayerCount}P {quickConnectionMode === 'online' ? 'ഓൺലൈൻ' : 'ബോട്ട്'} മത്സര ഫലം
+                        </span>
+                      </span>
+                      <span className="text-[11px] font-bold text-emerald-200">
+                        {activeQuickMission ? VEHICLE_MISSIONS[activeQuickMission].nameMl : 'മഹല്ല് റേസ്'}
+                      </span>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      {rows.map((row, idx) => {
+                        const earnedXp = row.isSelf
+                          ? vmXp + driverBonusXp + (rankBonusXp[idx] ?? 10)
+                          : Math.round(vmXp + row.coveragePct * 1.1 + (rankBonusXp[idx] ?? 10));
+                        const earnedCoins = rankCoins[idx] ?? 10;
+                        return (
+                          <div
+                            key={row.id}
+                            className={`rounded-xl px-2.5 py-2 border flex flex-wrap items-center justify-between gap-2 ${
+                              row.isSelf
+                                ? 'bg-emerald-900/90 border-amber-300/85'
+                                : 'bg-slate-900/80 border-slate-700/80'
+                            }`}
+                          >
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span className="text-xs font-black text-amber-300 w-11 shrink-0 tabular-nums">
+                                {rankBadges[idx] ?? `${idx + 1}th`}
+                              </span>
+                              {row.peer ? (
+                                <ProfileAvatarBadge
+                                  avatarEmblemId={row.peer.avatarEmblemId}
+                                  displayName={row.peer.displayName}
+                                  rankTier={row.peer.rankTier}
+                                  size="xs"
+                                />
+                              ) : (
+                                <span
+                                  className="w-6 h-6 rounded-full border border-white/70 shrink-0"
+                                  style={{ backgroundColor: row.colorHex }}
+                                />
+                              )}
+                              <div className="min-w-0">
+                                <p className="text-xs font-black text-white truncate">
+                                  {row.name} {row.isSelf ? '(നിങ്ങൾ)' : ''}
+                                </p>
+                                <p className="text-[10px] font-bold text-emerald-200 tabular-nums">
+                                  റോഡ് {row.coveragePct}% · മാർക്ക് {row.marks} · +{earnedXp} XP · 🪙 {earnedCoins}
+                                </p>
+                              </div>
+                            </div>
+
+                            {row.peer && (onInspectPeer || onOpenChatPeer) && (
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                {onInspectPeer && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      sound.playClick();
+                                      exitFsThen(() => onInspectPeer(row.peer!));
+                                    }}
+                                    className="px-2.5 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-[10px] font-black cursor-pointer whitespace-nowrap"
+                                  >
+                                    പ്രൊഫൈൽ / +ഫ്രണ്ട്
+                                  </button>
+                                )}
+                                {onOpenChatPeer && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      sound.playClick();
+                                      exitFsThen(() => onOpenChatPeer(row.peer!));
+                                    }}
+                                    className="px-2.5 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 text-[10px] font-black cursor-pointer whitespace-nowrap"
+                                  >
+                                    💬 ചാറ്റ്
+                                  </button>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()
+            ) : (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs sm:text-sm font-extrabold text-amber-300 inline-flex items-center gap-1.5">
+                  <Sparkles className="w-4 h-4 shrink-0" />
+                  {isQuickMode && activeQuickMission
+                    ? `🎉 ${VEHICLE_MISSIONS[activeQuickMission].nameMl} മിഷൻ വിജയിച്ചു! +${
+                        VEHICLE_MISSIONS[activeQuickMission].rewardXp
+                      } XP + ${driverBonusXp} മാതൃകാ ഡ്രൈവർ ബോണസ് XP`
+                    : mistakes === 0
+                    ? '✨ തെറ്റില്ലാത്ത ഡ്രൈവിംഗ് ബോണസ്! +75 XP · +40 Silver · +2 Gold'
+                    : 'പ്രധാന മഹല്ല് പ്രചാരണം വിജയകരം · +50 XP'}
+                </span>
+              </div>
+            )}
+            <div className="flex flex-wrap items-center gap-2 pt-0.5">
               {!isGardenMode && (
                 <button
                   type="button"

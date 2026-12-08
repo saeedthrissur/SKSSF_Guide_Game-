@@ -3597,6 +3597,15 @@ function AppInner() {
                     onOpenClassicDuelModal={() => setMultiplayerOpen(true)}
                     onAwardXp={handleAwardXp}
                     onToast={showEcoToast}
+                    onInspectPeer={(peer) => {
+                      setInspectedPeer(peer);
+                      setInspectedPeerIsNewReg(false);
+                    }}
+                    onOpenChatPeer={(peer) => {
+                      setSelectedChatPeer(peer);
+                      setActiveBottomTab('community');
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
                   />
                 </Suspense>
               </AppErrorBoundary>
