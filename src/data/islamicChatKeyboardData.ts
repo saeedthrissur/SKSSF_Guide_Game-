@@ -75,6 +75,8 @@ export interface CuratedQuickMessageItemDef {
   showInStudyGroup?: boolean;
 }
 
+export type SafeChatQuickMessage = CuratedQuickMessageItemDef;
+
 export const CURATED_QUICK_MESSAGES: CuratedQuickMessageItemDef[] = [
   // ==================== 1. GREETINGS & REPLIES ====================
   {

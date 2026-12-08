@@ -168,7 +168,8 @@ export type ChatActionAttachmentKind =
   | 'payment'
   | 'sticker'
   | 'channel_follow'
-  | 'page_follow';
+  | 'page_follow'
+  | 'text_note';
 
 export const CHAT_POSITIVE_REACTIONS = ['👍', '👌', '💯', '🤲', '🌟', '👏', '✨'] as const;
 export type ChatPositiveReactionEmoji = (typeof CHAT_POSITIVE_REACTIONS)[number];
@@ -281,6 +282,9 @@ export interface CuratedQuickMessageItem {
   pollCard?: ChatPollCardPayload;
   paymentCard?: ChatPaymentCardPayload;
   stickerId?: string;
+  starred?: boolean;
+  isForwarded?: boolean;
+  noForward?: boolean;
 }
 
 const USER_POSTS_KEY = 'skssf_ilm_wall_user_posts_v2';
@@ -1374,6 +1378,8 @@ export function sendCustomActionChatMessage(
     pollCard?: ChatPollCardPayload;
     paymentCard?: ChatPaymentCardPayload;
     stickerId?: string;
+    isForwarded?: boolean;
+    noForward?: boolean;
   }
 ): CuratedQuickMessageItem[] {
   const now = clampToPostLaunchTimestamp(Date.now());
@@ -1405,6 +1411,8 @@ export function sendCustomActionChatMessage(
     pollCard: payload.pollCard,
     paymentCard: payload.paymentCard,
     stickerId: payload.stickerId,
+    isForwarded: payload.isForwarded,
+    noForward: payload.noForward,
   };
 
   const next = [...loadCuratedQuickMessages(), item].slice(-200);
@@ -1585,6 +1593,26 @@ export function toggleQuickMessageReaction(
 export function clearPeerChatHistory(peerUserId: string): CuratedQuickMessageItem[] {
   const list = loadCuratedQuickMessages();
   const next = list.filter((m) => m.peerUserId !== peerUserId);
+  saveCuratedQuickMessages(next);
+  return next;
+}
+
+/** Deletes a batch of selected 1-on-1 messages by their IDs */
+export function deleteCuratedQuickMessagesByIds(msgIds: string[]): CuratedQuickMessageItem[] {
+  const idSet = new Set(msgIds);
+  const list = loadCuratedQuickMessages();
+  const next = list.filter((m) => !idSet.has(m.id));
+  saveCuratedQuickMessages(next);
+  return next;
+}
+
+/** Stars / saves (or unstars if all selected are already starred) a batch of 1-on-1 messages */
+export function toggleStarCuratedQuickMessagesByIds(msgIds: string[]): CuratedQuickMessageItem[] {
+  const idSet = new Set(msgIds);
+  const list = loadCuratedQuickMessages();
+  const targets = list.filter((m) => idSet.has(m.id));
+  const allStarred = targets.length > 0 && targets.every((m) => Boolean(m.starred));
+  const next = list.map((m) => (idSet.has(m.id) ? { ...m, starred: !allStarred } : m));
   saveCuratedQuickMessages(next);
   return next;
 }

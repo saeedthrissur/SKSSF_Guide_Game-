@@ -179,7 +179,7 @@ export const DISTRICT_CHANNELS: DistrictChannelInfo[] = [
   },
   {
     id: 'pravasi',
-    nameMl: 'പ്രവാസി മേഖല',
+    nameMl: 'പ്രവാസി കൂട്ടായ്മ',
     shortMl: 'പ്രവാസി',
     matchKeywords: ['പ്രവാസി', 'uae', 'dubai', 'ദുബായ്', 'qatar', 'ഖത്തർ', 'saudi', 'സൗദി', 'oman', 'ഒമാൻ', 'kuwait', 'കുവൈത്ത്', 'bahrain', 'ബഹ്റൈൻ', 'gcc', 'riyadh', 'jeddah', 'sharjah', 'abudhabi', 'doha'],
     baseWeeklyPoints: 25460,

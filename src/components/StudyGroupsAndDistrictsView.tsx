@@ -207,7 +207,7 @@ export const StudyGroupsAndDistrictsView: React.FC<StudyGroupsAndDistrictsViewPr
     setSelectedChannelId(id);
     saveSelectedDistrictChannelId(id);
     setChannelPickerOpen(false);
-    onToast(`${getDistrictChannelInfo(id).nameMl} മേഖല തിരഞ്ഞെടുത്തു.`);
+    onToast(`${getDistrictChannelInfo(id).nameMl} ജില്ലാ വേദി തിരഞ്ഞെടുത്തു.`);
   };
 
   const myActiveCircle = useMemo(
@@ -1463,7 +1463,7 @@ export const StudyGroupsAndDistrictsView: React.FC<StudyGroupsAndDistrictsViewPr
           <div className="min-w-0">
             <p className="text-[11px] font-extrabold text-emerald-700 flex items-center gap-1">
               <MapPin className="w-3.5 h-3.5 shrink-0" />
-              <span>ജില്ലാ മേഖലകൾ · 14 ജില്ലകൾ + പ്രവാസി മേഖല</span>
+              <span>ജില്ലാ വേദികൾ · 14 ജില്ലകൾ + പ്രവാസി കൂട്ടായ്മ</span>
             </p>
             <h2 className="text-base sm:text-lg font-black text-slate-900 mt-0.5 truncate">
               {selectedChannel.nameMl}
@@ -1480,7 +1480,7 @@ export const StudyGroupsAndDistrictsView: React.FC<StudyGroupsAndDistrictsViewPr
               className="min-h-[40px] px-2.5 sm:px-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-emerald-950 text-xs font-black inline-flex items-center gap-1.5 cursor-pointer"
             >
               <MapPin className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
-              <span>മേഖല മാറ്റാം</span>
+              <span>ജില്ല മാറ്റാം</span>
             </button>
             <button
               type="button"
@@ -1627,7 +1627,7 @@ export const StudyGroupsAndDistrictsView: React.FC<StudyGroupsAndDistrictsViewPr
           {exemplaryStandings.length === 0 ? (
             <div className="rounded-2xl border border-slate-200 bg-white p-6 text-center space-y-2">
               <p className="text-sm font-black text-slate-900">
-                {selectedChannel.nameMl} മേഖലയിൽ ഇതുവരെ പഠന കൂട്ടായ്മകൾ ഇല്ല
+                {selectedChannel.nameMl} വേദിയിൽ ഇതുവരെ പഠന കൂട്ടായ്മകൾ ഇല്ല
               </p>
               <p className="text-xs font-semibold text-slate-600">
                 30+ പാഠങ്ങളും 25 ഡയമണ്ടും ഉണ്ടെങ്കിൽ ഈ ജില്ലയിലെ ആദ്യ പഠന കൂട്ടായ്മ നിങ്ങൾക്ക് തുടങ്ങാം!
@@ -1813,7 +1813,7 @@ export const StudyGroupsAndDistrictsView: React.FC<StudyGroupsAndDistrictsViewPr
             <div>
               <p className="text-xs sm:text-sm font-black">അന്തർ-ജില്ലാ പോയിന്റ് പട്ടിക</p>
               <p className="text-[11px] font-semibold text-emerald-200">
-                14 കേരള ജില്ലകളും പ്രവാസി മേഖലയും
+                14 കേരള ജില്ലകളും പ്രവാസി കൂട്ടായ്മയും
               </p>
             </div>
             <Globe className="w-5 h-5 text-amber-300 shrink-0" />
@@ -1960,7 +1960,7 @@ export const StudyGroupsAndDistrictsView: React.FC<StudyGroupsAndDistrictsViewPr
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1">
                   <label htmlFor="sg-create-district" className="block text-xs font-black text-slate-800">
-                    സ്വന്തം ജില്ലാ മേഖല
+                    സ്വന്തം ജില്ലാ വേദി
                   </label>
                   <select
                     id="sg-create-district"

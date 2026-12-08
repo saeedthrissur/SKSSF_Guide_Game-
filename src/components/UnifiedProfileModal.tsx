@@ -62,6 +62,10 @@ import {
   type UnitProfile,
 } from '../utils/gameStorage';
 import { containsAbusiveLanguage, sanitizeFinalPlayerText } from '../utils/sanitize';
+import {
+  clearSelfNameFlagIfClean,
+  validateSafeDisplayName,
+} from '../utils/safetyModerationStore';
 import { copyTextToClipboard, getAppShareUrl, getWhatsAppShareHref } from '../utils/shareLink';
 import { sound } from '../utils/sound';
 import {
@@ -473,13 +477,20 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
 
   const handleSaveProfile = () => {
     sound.unlockAudio();
+    const nameCheck = validateSafeDisplayName(nameInput);
     if (
+      !nameCheck.valid ||
       containsAbusiveLanguage(nameInput) ||
       containsAbusiveLanguage(unitInput) ||
       containsAbusiveLanguage(mekhalaInput)
     ) {
       sound.playError();
-      setSaveNotice({ ok: false, text: 'മാന്യമായ വാക്കുകൾ മാത്രം നൽകുക.' });
+      setSaveNotice({
+        ok: false,
+        text: !nameCheck.valid
+          ? nameCheck.reasonMl || 'മാന്യമായ പേര് മാത്രം നൽകുക.'
+          : 'മാന്യമായ വാക്കുകൾ മാത്രം നൽകുക.',
+      });
       return;
     }
 
@@ -495,6 +506,8 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
       if (!nameRes.ok) {
         allOk = false;
         messages.push(nameRes.message);
+      } else {
+        clearSelfNameFlagIfClean(cleanName);
       }
     }
 
@@ -988,11 +1001,68 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
                           )}
                         </div>
 
-                        <div className="relative z-10 flex items-center justify-between text-[11px] font-black text-amber-200/95 pt-2 border-t border-white/15 tabular-nums">
-                          <span>👍 {reactionCount}</span>
-                          <span className="inline-flex items-center gap-1">
-                            <MessageCircle className="w-3.5 h-3.5 shrink-0" />
-                            <span>{canonicalCommentsCount}</span>
+                        <div className="relative z-10 flex items-center justify-between gap-2 text-[11px] font-black text-amber-200/95 pt-2 border-t border-white/15 tabular-nums">
+                          <div className="flex items-center gap-3">
+                            <span>👍 {reactionCount}</span>
+                            <span className="inline-flex items-center gap-1">
+                              <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+                              <span>{canonicalCommentsCount}</span>
+                            </span>
+                          </div>
+                          <span
+                            role="button"
+                            tabIndex={0}
+                            onClick={async (e) => {
+                              e.stopPropagation();
+                              sound.playClick();
+                              try {
+                                const canvas = await renderSquarePostCardCanvas({
+                                  themeId: cardThemeId,
+                                  customBgHex: post.customBgHex,
+                                  metricBadge: post.metricBadge,
+                                  headlineMl: post.headlineMl,
+                                  sublineMl: post.sublineMl,
+                                  authorName: displayName,
+                                  authorPlace: districtOnlyLabel,
+                                  statsLine: `${xp} XP · ${completedLessonsCount}/${totalLessonsCount} പാഠങ്ങൾ`,
+                                });
+                                const blob = await new Promise<Blob | null>((resolve) =>
+                                  canvas.toBlob((b) => resolve(b), 'image/png')
+                                );
+                                if (
+                                  blob &&
+                                  typeof navigator !== 'undefined' &&
+                                  navigator.share &&
+                                  navigator.canShare
+                                ) {
+                                  const file = new File(
+                                    [blob],
+                                    `SKSSF-Post-${cardThemeId}.png`,
+                                    { type: 'image/png' }
+                                  );
+                                  if (navigator.canShare({ files: [file] })) {
+                                    await navigator.share({
+                                      files: [file],
+                                      title: post.headlineMl,
+                                      text: `${post.headlineMl} — ${post.sublineMl}`,
+                                    });
+                                    sound.playSuccess(1);
+                                    return;
+                                  }
+                                }
+                                const link = document.createElement('a');
+                                link.download = `SKSSF-Post-${cardThemeId}.png`;
+                                link.href = canvas.toDataURL('image/png');
+                                link.click();
+                                sound.playSuccess(1);
+                              } catch {
+                                // ignore share dismiss
+                              }
+                            }}
+                            className="px-2 py-0.5 rounded-lg bg-white/20 hover:bg-white/30 text-white text-[10px] font-black inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <Share2 className="w-3 h-3 shrink-0" />
+                            <span>ഷെയർ</span>
                           </span>
                         </div>
                       </button>

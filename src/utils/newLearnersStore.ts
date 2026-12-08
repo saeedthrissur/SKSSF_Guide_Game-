@@ -98,7 +98,7 @@ function buildSeededNewLearners(): NewLearnerEntry[] {
       displayName: 'മുഹമ്മദ് റാഷിദ് കെ.',
       regionLabel: 'മലപ്പുറം · കോട്ടക്കൽ',
       avatarEmblemId: 'wing:sahachari',
-      noteMl: 'പേര് & യൂണിറ്റ് രജിസ്റ്റർ ചെയ്തു ✓',
+      noteMl: 'പേര് & പ്രൊഫൈൽ രജിസ്റ്റർ ചെയ്തു ✓',
       minsAgo: 12,
     },
     {

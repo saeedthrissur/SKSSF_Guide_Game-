@@ -66,6 +66,13 @@ import {
 import { type PostCardThemeId } from '../types/appContracts';
 import { EngagementBreakdownModal } from './EngagementBreakdownModal';
 import { WhatsAppBrandSvg } from './WhatsAppBrandSvg';
+import { useEcosystem } from '../utils/ecosystemStore';
+import {
+  getSafeModeratedDisplayName,
+  loadSafetyModerationState,
+  SAFETY_MODERATION_UPDATED_EVENT,
+  shouldHideUserFromEcosystem,
+} from '../utils/safetyModerationStore';
 
 /** Procedural Category-Specific Geometric SVG Achievement Card Banner (ZERO human photos) */
 const GeometricAchievementBannerSvg: React.FC<{
@@ -185,6 +192,7 @@ export const IlmCommunityWallTab: React.FC<IlmWallTabProps> = ({
   focusPostId,
   onClearFocusPostId,
 }) => {
+  const { state } = useEcosystem();
   const [selectedChannelId, setSelectedChannelId] = useState<DistrictChannelId>(() =>
     loadSelectedDistrictChannelId(regionLabel)
   );
@@ -249,14 +257,21 @@ export const IlmCommunityWallTab: React.FC<IlmWallTabProps> = ({
   // Infinite scroll sentinel ref
   const sentinelRef = useRef<HTMLDivElement | null>(null);
 
+  const [safetyState, setSafetyState] = useState(() => loadSafetyModerationState());
+
   // Sync user posts & canonical comment counts whenever another screen ('എന്റെ പേജ്' / Quiz / Notifications) updates the wall
   useEffect(() => {
     const onWallUpdated = () => {
       setUserPosts(loadUserWallPosts());
       setCommentVersion((v) => v + 1);
     };
+    const onSafetyUpdated = () => setSafetyState(loadSafetyModerationState());
     window.addEventListener(WALL_UPDATED_EVENT, onWallUpdated);
-    return () => window.removeEventListener(WALL_UPDATED_EVENT, onWallUpdated);
+    window.addEventListener(SAFETY_MODERATION_UPDATED_EVENT, onSafetyUpdated);
+    return () => {
+      window.removeEventListener(WALL_UPDATED_EVENT, onWallUpdated);
+      window.removeEventListener(SAFETY_MODERATION_UPDATED_EVENT, onSafetyUpdated);
+    };
   }, []);
 
   // Notification Deep-Link: Scroll directly to the specific post on the Community Wall & highlight it
@@ -354,11 +369,26 @@ export const IlmCommunityWallTab: React.FC<IlmWallTabProps> = ({
     onStatusMessage({ ok: true, text: 'പുതിയ പോസ്റ്റുകൾ ലോഡ് ചെയ്തു.' });
   };
 
-  // Combined pinned user posts + never-ending community feed
+  // Combined pinned user posts + never-ending community feed (filtered for blocked/sandboxed safety)
   const allPosts = useMemo(() => {
     const userIds = new Set(userPosts.map((p) => p.id));
-    return [...userPosts, ...feedPosts.filter((p) => !userIds.has(p.id))];
-  }, [userPosts, feedPosts]);
+    const combined = [...userPosts, ...feedPosts.filter((p) => !userIds.has(p.id))];
+    return combined
+      .filter(
+        (p) =>
+          !state.social.blockedUserIds.includes(p.authorUserId) &&
+          !shouldHideUserFromEcosystem(p.authorUserId, state.identity.userId, safetyState)
+      )
+      .map((p) => ({
+        ...p,
+        authorName: getSafeModeratedDisplayName(
+          p.authorUserId,
+          p.authorName,
+          state.identity.userId,
+          safetyState
+        ),
+      }));
+  }, [userPosts, feedPosts, state.social.blockedUserIds, state.identity.userId, safetyState]);
 
   const breakdownPost = useMemo(
     () => (breakdownPostId ? allPosts.find((p) => p.id === breakdownPostId) || null : null),
@@ -692,11 +722,11 @@ export const IlmCommunityWallTab: React.FC<IlmWallTabProps> = ({
 
   return (
     <div className="space-y-3.5">
-      {/* 15 Regional District Channels Ribbon (ജില്ലാ മേഖല മാറ്റുക) */}
+      {/* 15 Regional District Channels Ribbon (ജില്ലാ വേദി മാറ്റുക) */}
       <div className="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-3 space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0">
-            <p className="text-[11px] font-bold text-emerald-700">ജില്ലാ മേഖല</p>
+            <p className="text-[11px] font-bold text-emerald-700">ജില്ലാ വേദി</p>
             <p className="text-sm font-black text-emerald-950 truncate">{selectedChannel.nameMl}</p>
           </div>
           <button
@@ -707,7 +737,7 @@ export const IlmCommunityWallTab: React.FC<IlmWallTabProps> = ({
             }}
             className="min-h-[38px] px-3 rounded-xl bg-white hover:bg-emerald-100 border border-emerald-300 text-emerald-950 text-xs font-black cursor-pointer shrink-0"
           >
-            മേഖല മാറ്റാം
+            ജില്ല മാറ്റാം
           </button>
         </div>
 

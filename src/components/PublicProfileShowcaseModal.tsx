@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   Award,
@@ -13,6 +13,8 @@ import {
   Lock,
   MapPin,
   MessageSquare,
+  Share2,
+  Shield,
   Sparkles,
   ThumbsUp,
   Trophy,
@@ -36,9 +38,31 @@ import {
   logPeerTransactionInChat,
   reportPeerProfile,
   sendCuratedQuickMessage,
+  sendCustomActionChatMessage,
   toggleProfileLike,
 } from '../utils/ilmAndIbadahStore';
+import {
+  createCustomChatGroup,
+  loadCustomChatGroups,
+  loadMessengerStories,
+} from '../utils/messengerEcosystemStore';
+import { getUserActiveStudyCircle, loadStudyCirclesState } from '../utils/studyCirclesStore';
+import {
+  getSafeModeratedDisplayName,
+  loadSafetyModerationState,
+  reportAndBlockUser,
+  USER_REPORT_REASONS,
+} from '../utils/safetyModerationStore';
+import {
+  buildCardSurfaceStyle,
+  getPostCardThemeDef,
+  inferPostCardThemeId,
+  PostCardGeometricBackdrop,
+  renderSquarePostCardCanvas,
+} from '../utils/postCardThemes';
+import { formatSingleFeedTimestamp } from '../utils/malayalamDate';
 import { SafeChatPhraseKeyboard } from './SafeChatKeyboard';
+import { ProfileTapActionSheet } from './ProfileTapActionSheet';
 import { ProfileAvatarBadge } from '../utils/profileAvatar';
 import { GoldCoinSvg, SilverCoinSvg } from './CurrencyIcons';
 import {
@@ -49,12 +73,6 @@ import { sound } from '../utils/sound';
 
 const WELCOME_HINT_STORAGE_KEY = 'skssf_welcome_gift_hint_shown_v1';
 
-const REPORT_REASONS = [
-  'അനുചിതമായ പേര് / വിവരങ്ങൾ',
-  'സ്പാം അല്ലെങ്കിൽ ശല്യം',
-  'തെറ്റായ വിവരങ്ങൾ',
-] as const;
-
 export interface PublicProfileShowcaseModalProps {
   peer: CommunityPeerProfile | null;
   isNewRegistrationHighlight?: boolean;
@@ -63,6 +81,7 @@ export interface PublicProfileShowcaseModalProps {
   onOpenChat?: (peer: CommunityPeerProfile) => void;
   onSocialQueueChange?: () => void;
   onToast?: (msg: string) => void;
+  onUpdateSelfAvatar?: (avatarId: string) => void;
 }
 
 export const PublicProfileShowcaseModal: React.FC<PublicProfileShowcaseModalProps> = ({
@@ -73,8 +92,9 @@ export const PublicProfileShowcaseModal: React.FC<PublicProfileShowcaseModalProp
   onOpenChat,
   onSocialQueueChange,
   onToast,
+  onUpdateSelfAvatar,
 }) => {
-  const { state, transactCurrency, removeFriend } = useEcosystem();
+  const { state, transactCurrency, removeFriend, blockAndRemoveUser } = useEcosystem();
   const [queue, setQueue] = useState(() => loadAsyncSocialQueue());
   const [giftPanelMode, setGiftPanelMode] = useState<'send' | 'ask' | null>(null);
   const [greetOpen, setGreetOpen] = useState(false);
@@ -85,6 +105,46 @@ export const PublicProfileShowcaseModal: React.FC<PublicProfileShowcaseModalProp
   const [liked, setLiked] = useState(false);
   const [likeCount, setLikeCount] = useState(0);
   const [reported, setReported] = useState(false);
+  const [avatarSheetOpen, setAvatarSheetOpen] = useState(false);
+  const [sharingPostId, setSharingPostId] = useState<string | null>(null);
+
+  const chatHistorySummary = useMemo(() => {
+    if (!peer) return null;
+    const msgs = loadCuratedQuickMessages().filter((m) => m.peerUserId === peer.userId);
+    if (msgs.length === 0) return null;
+    const firstAt = msgs.reduce((min, m) => Math.min(min, m.sentAt), msgs[0].sentAt);
+    const diffMs = Math.max(0, Date.now() - firstAt);
+    const diffDays = Math.floor(diffMs / 86_400_000);
+    const diffHours = Math.floor(diffMs / 3_600_000);
+    const durationMl =
+      diffDays >= 30
+        ? `${Math.floor(diffDays / 30)} മാസത്തിലധികം`
+        : diffDays >= 1
+        ? `${diffDays} ദിവസമായി`
+        : diffHours >= 1
+        ? `${diffHours} മണിക്കൂറായി`
+        : 'ഇന്ന് തുടങ്ങിയത്';
+    return {
+      count: msgs.length,
+      firstDateMl: formatSingleFeedTimestamp(firstAt),
+      durationMl,
+    };
+  }, [peer]);
+
+  const peerHasActiveStory = useMemo(() => {
+    if (!peer) return false;
+    return loadMessengerStories().some((s) => s.authorUserId === peer.userId);
+  }, [peer]);
+
+  const safePeerDisplayName = useMemo(() => {
+    if (!peer) return '';
+    return getSafeModeratedDisplayName(
+      peer.userId,
+      peer.displayName,
+      state.identity.userId,
+      loadSafetyModerationState()
+    );
+  }, [peer, state.identity.userId]);
 
   // Brief 1–2 pulse Welcome Gift hint that auto-stops after ~2.5s (max 2 times lifetime)
   useEffect(() => {
@@ -94,6 +154,7 @@ export const PublicProfileShowcaseModal: React.FC<PublicProfileShowcaseModalProp
     setReportOpen(false);
     setConfirmUnfriend(false);
     setInlineNotice(null);
+    setAvatarSheetOpen(false);
     if (!peer) return;
     setLiked(isProfileLiked(peer.userId));
     setLikeCount(getProfileLikeCount(peer.userId, peer.xp));
@@ -205,15 +266,151 @@ export const PublicProfileShowcaseModal: React.FC<PublicProfileShowcaseModalProp
     onToast?.(msg);
   };
 
-  const handleSubmitReport = (reason: string) => {
+  const handleSubmitReport = (reasonId: Parameters<typeof reportAndBlockUser>[0]['reason'], reasonLabelMl: string) => {
     sound.unlockAudio();
     sound.playClick();
-    reportPeerProfile(peer.userId, reason);
+    reportPeerProfile(peer.userId, reasonLabelMl);
+    reportAndBlockUser({
+      targetUserId: peer.userId,
+      reporterUserId: state.identity.userId,
+      reason: reasonId,
+    });
+    blockAndRemoveUser(peer.userId);
     setReported(true);
     setReportOpen(false);
-    const msg = `Report രേഖപ്പെടുത്തി: ${reason}`;
+    onSocialQueueChange?.();
+    onToast?.('റിപ്പോർട്ട് രേഖപ്പെടുത്തി. ഈ അക്കൗണ്ട് നിങ്ങളുടെ കാഴ്ചയിൽ നിന്ന് പൂർണ്ണമായി നീക്കം ചെയ്തു.');
+    onClose();
+  };
+
+  const handleCreateGroupWithPeer = () => {
+    sound.unlockAudio();
+    sound.playSuccess();
+    const myName = state.identity.displayName || 'പഠിതാവ്';
+    const createdRes = createCustomChatGroup({
+      name: `${safePeerDisplayName} & പഠന കൂട്ടായ്മ`,
+      descriptionMl: `${myName}, ${safePeerDisplayName} എന്നിവർ ചേർന്ന് തുടങ്ങിയ പഠന ഗ്രൂപ്പ്.`,
+      iconEmoji: '📚',
+      selfDisplayName: myName,
+      selfUserId: state.identity.userId,
+      invitedMemberNames: [safePeerDisplayName],
+    });
+    sendCustomActionChatMessage(peer, {
+      actionKind: 'group_link',
+      actionBadgeMl: `👥 പുതിയ ഗ്രൂപ്പ് · ${createdRes.created.name}`,
+      sentLabelMl: `നമുക്കൊന്നിച്ച് "${createdRes.created.name}" എന്ന പുതിയ പഠന ഗ്രൂപ്പ് തുടങ്ങിയിട്ടുണ്ട്!`,
+      groupLinkCard: {
+        groupId: createdRes.created.id,
+        name: createdRes.created.name,
+        kind: 'chat_group',
+        memberCount: createdRes.created.memberCount,
+        descriptionMl: createdRes.created.descriptionMl,
+      },
+      plannedReply: {
+        arabicScript: 'مَا شَاءَ ٱللّٰهُ',
+        labelMl: 'വളരെ നല്ലത്! പുതിയ ഗ്രൂപ്പിൽ ഉടൻ ചേരാം.',
+      },
+    });
+    const msg = `${safePeerDisplayName}-നെ ചേർത്ത് പുതിയ ഗ്രൂപ്പ് ഉണ്ടാക്കി!`;
     setInlineNotice(msg);
     onToast?.(msg);
+  };
+
+  const handleInvitePeerToGroup = () => {
+    sound.unlockAudio();
+    sound.playPop();
+    const myGroup = loadCustomChatGroups().find((g) => g.kind === 'chat_group');
+    const grpName = myGroup?.name || 'കേരള ഇൽമ് സൗഹൃദ ഗ്രൂപ്പ്';
+    sendCustomActionChatMessage(peer, {
+      actionKind: 'group_link',
+      actionBadgeMl: `👥 ഗ്രൂപ്പ് ക്ഷണം · ${grpName}`,
+      sentLabelMl: `ഞങ്ങളുടെ "${grpName}" ഗ്രൂപ്പിലേക്ക് നിങ്ങളെ ക്ഷണിക്കുന്നു!`,
+      groupLinkCard: {
+        groupId: myGroup?.id || 'grp_kerala_ilm_circle',
+        name: grpName,
+        kind: 'chat_group',
+        memberCount: myGroup?.memberCount || 18,
+        descriptionMl: myGroup?.descriptionMl || 'പഠന സൗഹൃദ ഗ്രൂപ്പ്.',
+      },
+      plannedReply: {
+        arabicScript: 'إِنْ شَاءَ ٱللّٰهُ',
+        labelMl: 'ക്ഷണിച്ചതിന് നന്ദി! ഗ്രൂപ്പിൽ ചേരാം.',
+      },
+    });
+    const msg = `${safePeerDisplayName}-ലേക്ക് "${grpName}" ഗ്രൂപ്പ് ക്ഷണം അയച്ചു!`;
+    setInlineNotice(msg);
+    onToast?.(msg);
+  };
+
+  const handleInvitePeerToClan = () => {
+    sound.unlockAudio();
+    sound.playPop();
+    const activeClan = getUserActiveStudyCircle(loadStudyCirclesState(), state.identity.userId);
+    const clanName = activeClan?.name || 'മലബാർ ഇൽമ് ക്ലാൻ';
+    sendCustomActionChatMessage(peer, {
+      actionKind: 'clan_invite',
+      actionBadgeMl: `🛡️ ക്ലാൻ ക്ഷണം · ${clanName}`,
+      sentLabelMl: `ഞങ്ങളുടെ "${clanName}" ക്ലാനിലേക്ക് നിങ്ങളെ ക്ഷണിക്കുന്നു!`,
+      groupLinkCard: {
+        groupId: activeClan?.id || 'guild_default',
+        name: clanName,
+        kind: 'guild',
+        memberCount: activeClan?.members.length || 12,
+        descriptionMl: 'പ്രതിവാര പഠന ലക്ഷ്യങ്ങളും ക്ലാൻ പോയിന്റുകളും നേടുന്ന ടീം.',
+      },
+      plannedReply: {
+        arabicScript: 'إِنْ شَاءَ ٱللّٰهُ',
+        labelMl: 'വലിയ സന്തോഷം! ക്ലാനിൽ ചേരാൻ നോക്കാം.',
+      },
+    });
+    const msg = `${safePeerDisplayName}-ലേക്ക് "${clanName}" ക്ലാൻ ക്ഷണം അയച്ചു!`;
+    setInlineNotice(msg);
+    onToast?.(msg);
+  };
+
+  const handleSharePeerPostCard = async (tp: CommunityPeerProfile['timelinePosts'][number]) => {
+    sound.playClick();
+    setSharingPostId(tp.id);
+    try {
+      const themeId = inferPostCardThemeId({
+        metricBadge: tp.metricBadge,
+        headlineMl: tp.headlineMl,
+      });
+      const canvas = await renderSquarePostCardCanvas({
+        themeId,
+        metricBadge: tp.metricBadge,
+        headlineMl: tp.headlineMl,
+        sublineMl: tp.detailMl,
+        authorName: safePeerDisplayName,
+        authorPlace: peer.regionLabel || 'കേരളം',
+        statsLine: `${peer.xp} XP · ${peer.completedLessons}/62 പാഠങ്ങൾ`,
+      });
+      const blob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob((b) => resolve(b), 'image/png')
+      );
+      if (blob && typeof navigator !== 'undefined' && navigator.share && navigator.canShare) {
+        const file = new File([blob], `SKSSF-PostCard-${tp.id}.png`, { type: 'image/png' });
+        if (navigator.canShare({ files: [file] })) {
+          await navigator.share({
+            files: [file],
+            title: tp.headlineMl,
+            text: `${safePeerDisplayName}: ${tp.headlineMl}`,
+          });
+          sound.playSuccess(1);
+          return;
+        }
+      }
+      const link = document.createElement('a');
+      link.download = `SKSSF-PostCard-${tp.id}.png`;
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+      sound.playSuccess(1);
+      setInlineNotice('പോസ്റ്റ് കാർഡ് (PNG) ഫോണിൽ സേവ് ചെയ്തു! ഇനി എവിടെയും ഷെയർ ചെയ്യാം.');
+    } catch {
+      // User dismissed share sheet
+    } finally {
+      setSharingPostId(null);
+    }
   };
 
   const handleGiftAction = (mode: 'send' | 'ask', currency: 'silver' | 'gold', amount: number) => {
@@ -314,14 +511,23 @@ export const PublicProfileShowcaseModal: React.FC<PublicProfileShowcaseModalProp
         {/* High-Contrast Identity Surface Below Cover Edge */}
         <div className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-4 sm:px-6 pb-5">
           <div className="flex items-end justify-between gap-3 -mt-12 relative z-10">
-            <div className="p-1.5 rounded-full bg-white dark:bg-slate-900 shadow-lg ring-2 ring-amber-400/80 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                sound.playClick();
+                setAvatarSheetOpen(true);
+              }}
+              className="p-1.5 rounded-full bg-white dark:bg-slate-900 shadow-lg ring-2 ring-amber-400/80 shrink-0 cursor-pointer hover:scale-105 transition-transform"
+              title="പ്രൊഫൈൽ ഫോട്ടോ / സ്റ്റാറ്റസ് കാണാം"
+            >
               <ProfileAvatarBadge
                 avatarEmblemId={peer.avatarEmblemId}
-                displayName={peer.displayName}
+                displayName={safePeerDisplayName}
                 rankTier={peer.rankTier}
+                hasActiveStory={peerHasActiveStory}
                 size="xl"
               />
-            </div>
+            </button>
 
             {!isLockedForViewer && showLastSeen && (
               <span
@@ -340,7 +546,7 @@ export const PublicProfileShowcaseModal: React.FC<PublicProfileShowcaseModalProp
           {/* Crisp Readable Profile Name & Metadata on Solid Surface */}
           <div className="mt-3 space-y-1.5">
             <h2 className="text-xl sm:text-2xl font-black text-slate-950 dark:text-white tracking-tight leading-snug break-words">
-              {peer.displayName}
+              {safePeerDisplayName}
             </h2>
 
             {!isLockedForViewer && (
@@ -544,23 +750,70 @@ export const PublicProfileShowcaseModal: React.FC<PublicProfileShowcaseModalProp
             </div>
           )}
 
-          {/* Report Reason Selector */}
+          {/* Report & Instant Block Reason Selector */}
           {reportOpen && (
-            <div className="rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 p-3.5 space-y-2.5">
-              <p className="text-xs font-black text-amber-950 dark:text-amber-100">
-                Report കാരണം തിരഞ്ഞെടുക്കാം:
+            <div className="rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-800 p-3.5 space-y-2.5">
+              <p className="text-xs font-black text-rose-950 dark:text-rose-100">
+                റിപ്പോർട്ട് & ബ്ലോക്ക് കാരണം തിരഞ്ഞെടുക്കാം:
+              </p>
+              <p className="text-[11px] font-semibold text-rose-800 dark:text-rose-200 leading-relaxed">
+                റിപ്പോർട്ട് ചെയ്താൽ ഈ പ്രൊഫൈൽ നിങ്ങളുടെ കാഴ്ചയിൽ നിന്ന് ഉടനെ പൂർണ്ണമായി മറയ്ക്കപ്പെടും.
               </p>
               <div className="flex flex-wrap gap-2">
-                {REPORT_REASONS.map((reason) => (
+                {USER_REPORT_REASONS.map((r) => (
                   <button
-                    key={reason}
+                    key={r.id}
                     type="button"
-                    onClick={() => handleSubmitReport(reason)}
-                    className="min-h-[36px] px-3 rounded-xl bg-white dark:bg-slate-900 hover:bg-rose-50 border border-amber-300 dark:border-amber-700 text-slate-900 dark:text-slate-100 text-xs font-bold cursor-pointer"
+                    onClick={() => handleSubmitReport(r.id, r.labelMl)}
+                    className="min-h-[36px] px-3 rounded-xl bg-white dark:bg-slate-900 hover:bg-rose-100 border border-rose-300 dark:border-rose-700 text-slate-900 dark:text-slate-100 text-xs font-bold cursor-pointer"
                   >
-                    {reason}
+                    {r.labelMl}
                   </button>
                 ))}
+              </div>
+            </div>
+          )}
+
+          {/* Chat Duration & Group/Clan Collaboration Strip */}
+          {!isSelf && (
+            <div className="rounded-2xl border border-emerald-200 dark:border-emerald-800 bg-white dark:bg-slate-900 p-3.5 space-y-2.5">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="font-black text-emerald-900 dark:text-emerald-200 inline-flex items-center gap-1.5">
+                  <Clock className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+                  <span>ചാറ്റ് ബന്ധം</span>
+                </span>
+                <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                  {chatHistorySummary
+                    ? `${chatHistorySummary.durationMl} · ${chatHistorySummary.count} സന്ദേശങ്ങൾ (ആദ്യം: ${chatHistorySummary.firstDateMl})`
+                    : 'ഇതുവരെ ചാറ്റ് തുടങ്ങിയിട്ടില്ല'}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={handleCreateGroupWithPeer}
+                  className="min-h-[36px] px-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-900 text-[11px] font-black inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Users className="w-3.5 h-3.5 shrink-0" />
+                  <span>പുതിയ ഗ്രൂപ്പ് ഉണ്ടാക്കാം</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleInvitePeerToGroup}
+                  className="min-h-[36px] px-2.5 rounded-xl bg-cyan-50 hover:bg-cyan-100 border border-cyan-200 text-cyan-900 text-[11px] font-black inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <UserPlus className="w-3.5 h-3.5 shrink-0" />
+                  <span>ഗ്രൂപ്പിലേക്ക് ക്ഷണിക്കാം</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleInvitePeerToClan}
+                  className="min-h-[36px] px-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-950 text-[11px] font-black inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Shield className="w-3.5 h-3.5 shrink-0" />
+                  <span>ക്ലാനിലേക്ക് ക്ഷണിക്കാം</span>
+                </button>
               </div>
             </div>
           )}
@@ -745,27 +998,64 @@ export const PublicProfileShowcaseModal: React.FC<PublicProfileShowcaseModalProp
                       ഇതുവരെ പോസ്റ്റുകൾ ഇല്ല.
                     </div>
                   ) : (
-                    peer.timelinePosts.map((tp) => (
-                      <div
-                        key={tp.id}
-                        className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 space-y-1.5"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-[10px] font-black text-emerald-800 dark:text-emerald-200 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 px-2 py-0.5 rounded-lg">
-                            {tp.metricBadge}
-                          </span>
-                          <span className="text-[10px] font-bold text-slate-400">
-                            {tp.dateLabelMl}
-                          </span>
-                        </div>
-                        <p className="text-xs sm:text-sm font-black text-slate-900 dark:text-white leading-snug">
-                          {tp.headlineMl}
-                        </p>
-                        <p className="text-xs font-semibold text-slate-600 dark:text-slate-300 leading-relaxed">
-                          {tp.detailMl}
-                        </p>
-                      </div>
-                    ))
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {peer.timelinePosts.map((tp) => {
+                        const cardThemeId = inferPostCardThemeId({
+                          metricBadge: tp.metricBadge,
+                          headlineMl: tp.headlineMl,
+                        });
+                        const cardThemeDef = getPostCardThemeDef(cardThemeId);
+                        return (
+                          <div
+                            key={tp.id}
+                            style={buildCardSurfaceStyle(cardThemeId)}
+                            className="relative rounded-2xl overflow-hidden p-4 text-left text-white flex flex-col justify-between gap-3 border shadow-sm"
+                          >
+                            <PostCardGeometricBackdrop
+                              themeId={cardThemeId}
+                              className="absolute inset-0 w-full h-full opacity-25 pointer-events-none"
+                            />
+                            <div className="relative z-10 flex items-center justify-between gap-2">
+                              <span
+                                className={`px-2.5 py-0.5 rounded-lg border text-[10px] font-black leading-tight ${cardThemeDef.badgeBgClass}`}
+                              >
+                                {tp.metricBadge}
+                              </span>
+                              <span className="text-[10px] font-semibold text-white/85 shrink-0">
+                                {tp.dateLabelMl}
+                              </span>
+                            </div>
+                            <div className="relative z-10 space-y-1.5">
+                              <p
+                                className="text-sm font-black leading-snug text-white break-words"
+                                style={{
+                                  fontFamily: '"Noto Serif Malayalam", "Noto Serif", Georgia, serif',
+                                }}
+                              >
+                                {tp.headlineMl}
+                              </p>
+                              <p className="text-xs font-semibold text-white/90 leading-relaxed break-words">
+                                {tp.detailMl}
+                              </p>
+                            </div>
+                            <div className="relative z-10 flex items-center justify-between gap-2 pt-2 border-t border-white/15">
+                              <span className="text-[10px] font-bold text-amber-200/95 truncate">
+                                {safePeerDisplayName}
+                              </span>
+                              <button
+                                type="button"
+                                disabled={sharingPostId === tp.id}
+                                onClick={() => handleSharePeerPostCard(tp)}
+                                className="px-2.5 py-1 rounded-xl bg-white/20 hover:bg-white/30 text-white text-[10px] font-black inline-flex items-center gap-1 cursor-pointer shrink-0"
+                              >
+                                <Share2 className="w-3 h-3 shrink-0" />
+                                <span>{sharingPostId === tp.id ? 'തയ്യാറാക്കുന്നു...' : 'ഷെയർ'}</span>
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
                   )}
                 </div>
               )}
@@ -773,6 +1063,35 @@ export const PublicProfileShowcaseModal: React.FC<PublicProfileShowcaseModalProp
           )}
         </div>
       </div>
+
+      {/* 3-Option Avatar Tap Menu (Photo Lightbox with Use as Mine / Save PNG + Story) */}
+      <ProfileTapActionSheet
+        target={
+          avatarSheetOpen
+            ? {
+                userId: peer.userId,
+                displayName: safePeerDisplayName,
+                avatarEmblemId: peer.avatarEmblemId,
+                rankTier: peer.rankTier,
+                regionLabel: peer.regionLabel,
+              }
+            : null
+        }
+        onClose={() => setAvatarSheetOpen(false)}
+        onGoToProfile={() => setAvatarSheetOpen(false)}
+        onViewStory={() => {
+          setAvatarSheetOpen(false);
+          onToast?.(`${safePeerDisplayName}-ന്റെ സ്റ്റോറി അപ്ഡേറ്റ്സ് ടാബിൽ കാണാം.`);
+        }}
+        onUseAsMyProfilePhoto={
+          onUpdateSelfAvatar
+            ? (avatarId) => {
+                onUpdateSelfAvatar(avatarId);
+                onToast?.('ഈ പ്രൊഫൈൽ ഫോട്ടോ നിങ്ങളുടെ പ്രൊഫൈലിലേക്ക് മാറ്റി!');
+              }
+            : undefined
+        }
+      />
     </div>
   );
 };

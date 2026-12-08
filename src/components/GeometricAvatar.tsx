@@ -1,6 +1,7 @@
-import React, { useId, useState } from 'react';
-import { Dices, Palette, Check, ChevronDown, ChevronUp, RotateCcw, SlidersHorizontal, Sparkles } from 'lucide-react';
+import React, { useId, useRef, useState } from 'react';
+import { Dices, Download, Palette, Check, ChevronDown, ChevronUp, RotateCcw, SlidersHorizontal, Sparkles } from 'lucide-react';
 import { darkenHex } from '../utils/postCardThemes';
+import { downloadSvgElementAsPng } from '../utils/svgPngExport';
 import { sound } from '../utils/sound';
 
 // ==================== 6 ART STYLES ====================
@@ -418,14 +419,27 @@ export const StudioAvatarSvg: React.FC<{
 
 // ==================== INTERACTIVE PROCEDURAL AVATAR STUDIO UI ====================
 
+export type UnifiedGraphicStudioMode = 'profile_photo' | 'sticker' | 'emoji';
+
 export interface ProceduralAvatarStudioProps {
   currentAvatarId: string;
   onSelectAvatar: (nextId: `studio:${string}`) => void;
+  /** Unified studio mode: Profile Photo, Custom Sticker, or Custom Emoji — same 15 shapes & tools! */
+  mode?: UnifiedGraphicStudioMode;
+  initialName?: string;
+  onSaveStudioGraphic?: (payload: {
+    studioId: `studio:${string}`;
+    nameMl: string;
+    mode: UnifiedGraphicStudioMode;
+  }) => void;
 }
 
 export const ProceduralAvatarStudio: React.FC<ProceduralAvatarStudioProps> = ({
   currentAvatarId,
   onSelectAvatar,
+  mode = 'profile_photo',
+  initialName = '',
+  onSaveStudioGraphic,
 }) => {
   const initialCfg = isStudioAvatarId(currentAvatarId)
     ? parseStudioAvatarId(currentAvatarId)
@@ -433,7 +447,12 @@ export const ProceduralAvatarStudio: React.FC<ProceduralAvatarStudioProps> = ({
 
   const [cfg, setCfg] = useState<StudioAvatarConfig>(initialCfg);
   const [customizeOpen, setCustomizeOpen] = useState(true);
-  const [studioTab, setStudioTab] = useState<'style' | 'border' | 'palette' | 'symbol' | 'adjust'>('style');
+  const [studioTab, setStudioTab] = useState<'style' | 'border' | 'palette' | 'symbol' | 'adjust'>('border');
+  const [graphicName, setGraphicName] = useState<string>(
+    initialName || (mode === 'sticker' ? 'എന്റെ സ്റ്റിക്കർ' : mode === 'emoji' ? 'എന്റെ ഇമോജി' : 'എന്റെ പ്രൊഫൈൽ ചിത്രം')
+  );
+  const [downloadToast, setDownloadToast] = useState<string | null>(null);
+  const previewWrapRef = useRef<HTMLDivElement | null>(null);
   const [bgHexDraft, setBgHexDraft] = useState<string>(
     initialCfg.customBgHex ? `#${initialCfg.customBgHex}` : STUDIO_PALETTES[initialCfg.paletteIdx]?.bgA || '#065f46'
   );
@@ -457,34 +476,136 @@ export const ProceduralAvatarStudio: React.FC<ProceduralAvatarStudioProps> = ({
     onSelectAvatar(randomId);
   };
 
+  const handleDownloadPng = async () => {
+    sound.unlockAudio();
+    sound.playSuccess();
+    const svgEl = previewWrapRef.current?.querySelector('svg') ?? null;
+    const ok = await downloadSvgElementAsPng(svgEl, graphicName.trim() || `SKSSF-${mode}`, 512);
+    setDownloadToast(ok ? '⬇️ ചിത്രം ഫോണിലേക്ക് സേവ് ചെയ്തു!' : 'സേവ് ചെയ്യാനായില്ല — വീണ്ടും ശ്രമിക്കുക');
+    window.setTimeout(() => setDownloadToast(null), 2800);
+  };
+
+  const modeHeading =
+    mode === 'sticker'
+      ? 'ഏകീകൃത സ്റ്റിക്കർ & ചിത്ര സ്റ്റുഡിയോ'
+      : mode === 'emoji'
+      ? 'ഏകീകൃത ഇമോജി & ചിത്ര സ്റ്റുഡിയോ'
+      : 'ഏകീകൃത പ്രൊഫൈൽ & ചിത്ര സ്റ്റുഡിയോ';
+
   return (
-    <div className="rounded-2xl border-2 border-emerald-200 dark:border-emerald-800 bg-gradient-to-b from-emerald-50/70 via-white to-amber-50/40 dark:from-emerald-950/40 dark:via-slate-900 dark:to-slate-900 p-4 space-y-3.5">
-      <div className="flex flex-col sm:flex-row items-center gap-4">
-        {/* Live Procedural Avatar Preview */}
-        <div className="w-24 h-24 rounded-full p-1 bg-white dark:bg-slate-800 ring-4 ring-amber-400/70 shadow-lg shrink-0">
-          <StudioAvatarSvg avatarId={previewId} className="w-full h-full rounded-full" />
+    <div className="rounded-2xl border-2 border-emerald-200 dark:border-emerald-800 bg-gradient-to-b from-emerald-50/70 via-white to-amber-50/40 dark:from-emerald-950/40 dark:via-slate-900 dark:to-slate-900 p-3.5 sm:p-4 space-y-3.5">
+      <div className="flex flex-col sm:flex-row items-center gap-3.5">
+        {/* Live Procedural Graphic Preview */}
+        <div className="flex flex-col items-center gap-1.5 shrink-0">
+          <div
+            ref={previewWrapRef}
+            className={`w-24 h-24 p-1 bg-white dark:bg-slate-800 ring-4 ring-amber-400/70 shadow-lg flex items-center justify-center ${
+              mode === 'profile_photo' ? 'rounded-full' : 'rounded-2xl'
+            }`}
+          >
+            <StudioAvatarSvg
+              avatarId={previewId}
+              className={`w-full h-full ${mode === 'profile_photo' ? 'rounded-full' : 'rounded-xl'}`}
+            />
+          </div>
+          {graphicName.trim() && (
+            <span className="max-w-[116px] truncate px-2 py-0.5 rounded-full bg-emerald-900 text-amber-200 text-[10px] font-black">
+              {graphicName.trim()}
+            </span>
+          )}
         </div>
 
-        <div className="flex-1 min-w-0 space-y-2 text-center sm:text-left">
+        <div className="flex-1 min-w-0 space-y-2 text-center sm:text-left w-full">
           <div>
             <p className="text-xs font-black text-emerald-950 dark:text-emerald-100 flex items-center justify-center sm:justify-start gap-1.5">
               <Sparkles className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-              <span>ജ്യാമിതീയ അവതാർ സ്റ്റുഡിയോ</span>
+              <span>{modeHeading}</span>
             </p>
             <p className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 mt-0.5">
-              6 കലാശൈലികൾ · 15 ജ്യാമിതീയ ഫ്രെയിമുകൾ · 104 സമാധാന ചിഹ്നങ്ങൾ
+              15 ആകൃതികൾ (വൃത്തം, ചതുരം, ത്രികോണം, താരം…) · 6 ശൈലികൾ · 104 ചിഹ്നങ്ങൾ
             </p>
           </div>
 
-          <div className="flex flex-wrap justify-center sm:justify-start gap-2">
+          {/* Preset Safe Label Selector (Strictly ZERO free-text input!) */}
+          <div className="space-y-1">
+            <p className="text-[10px] font-black text-slate-600 dark:text-slate-300">
+              ലേബൽ തിരഞ്ഞെടുക്കാം (പ്രീസെറ്റ് മാത്രം):
+            </p>
+            <div className="flex flex-wrap justify-center sm:justify-start gap-1">
+              {[
+                'അസ്സലാമു അലൈക്കും',
+                'മാഷാ അള്ളാ',
+                'അൽഹംദുലില്ലാഹ്',
+                'ജസാക്കല്ലാഹു ഖൈർ',
+                'ജുമുഅ മുബാറക്',
+                'SKSSF ഇൽമ്',
+                'വിജയാശംസകൾ',
+                'സൗഹൃദം',
+              ].map((presetLabel) => {
+                const active = graphicName === presetLabel;
+                return (
+                  <button
+                    key={presetLabel}
+                    type="button"
+                    onClick={() => {
+                      sound.playClick();
+                      setGraphicName(active ? '' : presetLabel);
+                    }}
+                    className={`px-2 py-1 rounded-lg text-[10px] font-black border cursor-pointer transition-colors ${
+                      active
+                        ? 'bg-emerald-700 text-white border-emerald-700'
+                        : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-emerald-200 dark:border-emerald-700 hover:bg-emerald-50'
+                    }`}
+                  >
+                    {presetLabel}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap justify-center sm:justify-start gap-1.5">
             <button
               type="button"
               onClick={handleMysteryGenerate}
-              className="min-h-[42px] px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-black inline-flex items-center gap-1.5 shadow-sm cursor-pointer active:scale-95 transition-transform"
+              className="min-h-[38px] px-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-black inline-flex items-center gap-1.5 shadow-sm cursor-pointer active:scale-95 transition-transform"
             >
-              <Dices className="w-4 h-4 shrink-0" />
-              <span>പുതിയ ചിത്രം സൃഷ്ടിക്കുക</span>
+              <Dices className="w-3.5 h-3.5 shrink-0" />
+              <span>പുതിയ ഡിസൈൻ</span>
             </button>
+
+            <button
+              type="button"
+              onClick={handleDownloadPng}
+              className="min-h-[38px] px-3 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-black inline-flex items-center gap-1.5 shadow-sm cursor-pointer active:scale-95 transition-transform"
+            >
+              <Download className="w-3.5 h-3.5 shrink-0" />
+              <span>ഫോണിൽ സേവ്</span>
+            </button>
+
+            {onSaveStudioGraphic && (
+              <button
+                type="button"
+                onClick={() => {
+                  sound.playSuccess();
+                  onSaveStudioGraphic({
+                    studioId: previewId,
+                    nameMl: graphicName.trim() || 'എന്റെ ഡിസൈൻ',
+                    mode,
+                  });
+                }}
+                className="min-h-[38px] px-3.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black inline-flex items-center gap-1.5 shadow-sm cursor-pointer active:scale-95 transition-transform"
+              >
+                <Check className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  {mode === 'sticker'
+                    ? 'സ്റ്റിക്കർ സേവ് ചെയ്യാം'
+                    : mode === 'emoji'
+                    ? 'ഇമോജി സേവ് ചെയ്യാം'
+                    : 'പ്രൊഫൈലിൽ വെക്കാം'}
+                </span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -492,10 +613,10 @@ export const ProceduralAvatarStudio: React.FC<ProceduralAvatarStudioProps> = ({
                 sound.playClick();
                 setCustomizeOpen((v) => !v);
               }}
-              className="min-h-[42px] px-3.5 rounded-xl bg-amber-100 hover:bg-amber-200 border border-amber-300 text-amber-950 text-xs font-black inline-flex items-center gap-1.5 cursor-pointer"
+              className="min-h-[38px] px-2.5 rounded-xl bg-amber-100 hover:bg-amber-200 border border-amber-300 text-amber-950 text-xs font-black inline-flex items-center gap-1 cursor-pointer"
             >
-              <Palette className="w-4 h-4 shrink-0" />
-              <span>സ്വയം തിരഞ്ഞെടുക്കാം</span>
+              <Palette className="w-3.5 h-3.5 shrink-0" />
+              <span>എഡിറ്റ്</span>
               {customizeOpen ? (
                 <ChevronUp className="w-3.5 h-3.5 shrink-0" />
               ) : (
@@ -503,6 +624,11 @@ export const ProceduralAvatarStudio: React.FC<ProceduralAvatarStudioProps> = ({
               )}
             </button>
           </div>
+          {downloadToast && (
+            <p className="text-[11px] font-black text-emerald-800 dark:text-emerald-300">
+              {downloadToast}
+            </p>
+          )}
         </div>
       </div>
 

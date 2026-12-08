@@ -4,11 +4,16 @@ import {
   BarChart3,
   BookOpen,
   Check,
+  CheckCheck,
   ChevronDown,
   ChevronRight,
   Coins,
+  Copy,
+  Forward,
   Gem,
+  Info,
   Keyboard,
+  Lock,
   MapPin,
   Megaphone,
   Palette,
@@ -20,6 +25,7 @@ import {
   Shield,
   SmilePlus,
   Sparkles,
+  Star,
   Trash2,
   User,
   UserPlus,
@@ -27,35 +33,43 @@ import {
   X,
 } from 'lucide-react';
 import {
+  addStickerPackToChat,
   CHAT_POLL_TEMPLATES,
   createCustomChatGroup,
   createMessengerChannel,
+  deleteCustomGroupMessagesByIds,
   deleteCustomUserSticker,
   findGameStickerById,
   GAME_STICKER_PACKS,
+  isGroupAdminByUserId,
   joinOrOpenCommunityGroup,
   KERALA_DISTRICT_COMMUNITIES,
   leaveCustomChatGroup,
   loadCustomUserStickers,
+  loadEnabledStickerPackIds,
   markStoryViewed,
   postPresetStory,
   PRESET_EMOJI_STORIES,
   publishPresetChannelPost,
   reactToStory,
+  removeStickerPackFromChat,
   saveCustomUserSticker,
   sendCustomGroupMessage,
+  STICKER_PACKS_UPDATED_EVENT,
   toggleFollowChannel,
+  toggleStarCustomGroupMessagesByIds,
   updateChannelSettings,
   updateCustomChatGroupSettings,
   voteChannelPoll,
   voteOnCustomGroupPoll,
   clearCustomGroupMessages,
   type CustomChatGroup,
+  type CustomGroupMessage,
   type GameStickerItem,
   type MessengerChannel,
   type MessengerStory,
-  type StickerSilhouetteShape,
 } from '../utils/messengerEcosystemStore';
+import { ForwardMessagesSheet } from './ForwardMessagesSheet';
 import {
   getChatWallpaperStyle,
   INSTAGRAM_GRADIENTS,
@@ -63,7 +77,7 @@ import {
   type ChatPreferences,
   type ChatWallpaperMode,
 } from '../utils/chatPreferencesStore';
-import { CURATED_QUICK_MESSAGES } from '../data/islamicChatKeyboardData';
+import type { SafeChatQuickMessage } from '../data/islamicChatKeyboardData';
 import type {
   ChatChannelCardPayload,
   ChatContactCardPayload,
@@ -92,16 +106,26 @@ import {
   AnimatedMashaAllahSvg,
   AnimatedSamasthaFlagSvg,
   AnimatedSkssfFlagSvg,
+  AnimatedSkssfFlagTiltedSvg,
   AnimatedSpinningStarSvg,
+  CrossedOrgFlagsSvg,
   FlexibleIconBadge,
   SKSSF_SUB_WINGS,
   SkssfSubWingEmblemSvg,
-  type SkssfSubWingId,
+  StaticOriginalFlagSvg,
 } from '../utils/skssfSubWings';
 import { formatSingleFeedTimestamp } from '../utils/malayalamDate';
 import { sound } from '../utils/sound';
 import { SafeChatPhraseKeyboard } from './SafeChatKeyboard';
 import { GoldCoinSvg, SilverCoinSvg } from './CurrencyIcons';
+import { ProceduralAvatarStudio, StudioAvatarSvg } from './GeometricAvatar';
+import { StickerPeelIcon } from '../utils/svgPngExport';
+import {
+  getSafeModeratedDisplayName,
+  loadSafetyModerationState,
+  SAFETY_MODERATION_UPDATED_EVENT,
+  shouldHideUserFromEcosystem,
+} from '../utils/safetyModerationStore';
 
 // ==================== 1. ORGANIC & ANIMATED ANICONIC GAME STICKER RENDERER ====================
 
@@ -111,7 +135,35 @@ export const GameStickerGraphic: React.FC<{
 }> = ({ sticker, compact = false }) => {
   const sizePx = compact ? 52 : 84;
 
-  // 1) Animated SVG Stickers (SKSSF Flag, Samastha Flag, Blooming Flower, Spinning Star, Masha Allah)
+  // 0) Unified Graphic Studio Custom Sticker (all 15 geometric shapes & 104 symbols)
+  if (sticker.shape === 'studio_graphic' && sticker.studioAvatarId) {
+    return (
+      <div
+        className={`relative inline-flex flex-col items-center justify-center select-none ${
+          compact ? 'px-1 py-1 min-w-[76px]' : 'px-2 py-1.5 min-w-[116px]'
+        }`}
+      >
+        <div
+          className={`drop-shadow-md overflow-hidden ${
+            compact ? 'w-14 h-14' : 'w-24 h-24'
+          }`}
+        >
+          <StudioAvatarSvg avatarId={sticker.studioAvatarId} className="w-full h-full" />
+        </div>
+        {sticker.titleMl && (
+          <span
+            className={`mt-1 px-2.5 py-0.5 rounded-full bg-emerald-900 text-amber-200 border border-amber-300/40 shadow-xs font-black text-center leading-tight ${
+              compact ? 'text-[9px] max-w-[84px] truncate' : 'text-[11px]'
+            }`}
+          >
+            {sticker.titleMl}
+          </span>
+        )}
+      </div>
+    );
+  }
+
+  // 1) Original Flag & Animated SVG Stickers (Waving, Tilted, Crossed Twin, Static + Flower/Star/Masha Allah)
   if (sticker.shape === 'animated_svg' && sticker.animatedKind) {
     return (
       <div
@@ -122,6 +174,11 @@ export const GameStickerGraphic: React.FC<{
         <div className="drop-shadow-md">
           {sticker.animatedKind === 'skssf_flag' && <AnimatedSkssfFlagSvg size={sizePx} />}
           {sticker.animatedKind === 'samastha_flag' && <AnimatedSamasthaFlagSvg size={sizePx} />}
+          {sticker.animatedKind === 'skssf_flag_tilted' && <AnimatedSkssfFlagTiltedSvg size={sizePx} />}
+          {sticker.animatedKind === 'crossed_flags_animated' && <CrossedOrgFlagsSvg size={sizePx} animated />}
+          {sticker.animatedKind === 'crossed_flags_static' && <CrossedOrgFlagsSvg size={sizePx} animated={false} />}
+          {sticker.animatedKind === 'skssf_flag_static' && <StaticOriginalFlagSvg org="skssf" size={sizePx} />}
+          {sticker.animatedKind === 'samastha_flag_static' && <StaticOriginalFlagSvg org="samastha" size={sizePx} />}
           {sticker.animatedKind === 'blooming_flower' && <AnimatedBloomingFlowerSvg size={sizePx} />}
           {sticker.animatedKind === 'spinning_star' && <AnimatedSpinningStarSvg size={sizePx} />}
           {sticker.animatedKind === 'masha_allah' && <AnimatedMashaAllahSvg size={sizePx} />}
@@ -240,84 +297,45 @@ export const GameStickerGraphic: React.FC<{
   );
 };
 
-// ==================== 1B. QUICK STICKER PICKER DRAWER + CUSTOM STICKER CREATOR ====================
-
-const CUSTOM_STICKER_GRADIENTS = [
-  { id: 'emerald', label: 'പച്ച', css: 'linear-gradient(135deg, #065F46 0%, #0D9488 100%)', border: '#6EE7B7' },
-  { id: 'royal', label: 'നീല', css: 'linear-gradient(135deg, #1E3A8A 0%, #2563EB 100%)', border: '#93C5FD' },
-  { id: 'amber', label: 'സ്വർണ്ണം', css: 'linear-gradient(135deg, #B45309 0%, #F59E0B 100%)', border: '#FDE68A' },
-  { id: 'purple', label: 'വയലറ്റ്', css: 'linear-gradient(135deg, #581C87 0%, #9333EA 100%)', border: '#E9D5FF' },
-  { id: 'rose', label: 'റോസ്', css: 'linear-gradient(135deg, #BE123C 0%, #F43F5E 100%)', border: '#FECDD3' },
-];
-
-const CUSTOM_STICKER_EMOJIS = ['🌙', '🤲', '✨', '🌺', '🏆', '🕌', '💚', '⭐', '📚', '🎁', '👍', '🌟'];
-
-const CUSTOM_STICKER_SHAPES: Array<{ id: StickerSilhouetteShape; labelMl: string }> = [
-  { id: 'pill', labelMl: 'ക്യാപ്സ്യൂൾ' },
-  { id: 'circle', labelMl: 'വട്ടം' },
-  { id: 'shield', labelMl: 'ഷീൽഡ്' },
-  { id: 'scallop', labelMl: 'പൂവിതൾ' },
-];
+// ==================== 1B. QUICK STICKER PICKER DRAWER + UNIFIED GRAPHIC STUDIO + PACK MANAGER ====================
 
 export const QuickStickerPickerDrawer: React.FC<{
   onSelectSticker: (sticker: GameStickerItem) => void;
   onClose?: () => void;
   embedded?: boolean;
 }> = ({ onSelectSticker, onClose, embedded = false }) => {
-  const [activePackId, setActivePackId] = useState<string>(GAME_STICKER_PACKS[0].id);
+  const [enabledPackIds, setEnabledPackIds] = useState<string[]>(() => loadEnabledStickerPackIds());
+  const [activePackId, setActivePackId] = useState<string>(() => {
+    const enabled = loadEnabledStickerPackIds();
+    return enabled[0] || 'pack_manager';
+  });
   const [customStickers, setCustomStickers] = useState<GameStickerItem[]>(() => loadCustomUserStickers());
+  const [studioDraftId, setStudioDraftId] = useState<string>('studio:v1:0:0:0:0');
 
-  // Custom Sticker Creator state (strictly zero OS keyboard!)
-  const creatorPhrases = useMemo(
-    () =>
-      CURATED_QUICK_MESSAGES.filter((m) =>
-        ['greetings', 'duas', 'gifts', 'challenge', 'community'].includes(m.category)
-      ).slice(0, 18),
-    []
-  );
-  const [pickedPhraseId, setPickedPhraseId] = useState<string>(creatorPhrases[0]?.id || 'greet_salam_q');
-  const [pickedEmoji, setPickedEmoji] = useState<string>('🌙');
-  const [pickedWingId, setPickedWingId] = useState<SkssfSubWingId | null>(null);
-  const [pickedShape, setPickedShape] = useState<StickerSilhouetteShape>('pill');
-  const [pickedGradId, setPickedGradId] = useState<string>('emerald');
+  useEffect(() => {
+    const sync = () => setEnabledPackIds(loadEnabledStickerPackIds());
+    window.addEventListener(STICKER_PACKS_UPDATED_EVENT, sync);
+    return () => window.removeEventListener(STICKER_PACKS_UPDATED_EVENT, sync);
+  }, []);
 
-  const pickedPhrase = useMemo(
-    () => creatorPhrases.find((p) => p.id === pickedPhraseId) || creatorPhrases[0],
-    [creatorPhrases, pickedPhraseId]
-  );
-  const pickedGrad =
-    CUSTOM_STICKER_GRADIENTS.find((g) => g.id === pickedGradId) || CUSTOM_STICKER_GRADIENTS[0];
-
-  const previewSticker: GameStickerItem = useMemo(
-    () => ({
-      id: 'preview_custom',
-      packId: 'custom_mine',
-      titleMl: pickedPhrase?.labelMl.slice(0, 32) || 'അസ്സലാമു അലൈക്കും',
-      arabic: pickedPhrase?.arabicScript || undefined,
-      badgeEmoji: pickedEmoji,
-      wingId: pickedWingId || undefined,
-      bgGradient: pickedGrad.css,
-      borderHex: pickedGrad.border,
-      accentTextCls: 'text-white',
-      shape: pickedWingId ? 'wing_badge' : pickedShape,
-      isCustom: true,
-    }),
-    [pickedPhrase, pickedEmoji, pickedWingId, pickedShape, pickedGrad]
+  const enabledPacks = useMemo(
+    () => GAME_STICKER_PACKS.filter((p) => enabledPackIds.includes(p.id)),
+    [enabledPackIds]
   );
 
-  const activePack = GAME_STICKER_PACKS.find((p) => p.id === activePackId);
+  const activePack = enabledPacks.find((p) => p.id === activePackId);
 
   return (
     <div
       className={
         embedded
           ? 'space-y-2.5'
-          : 'bg-white border-t-2 border-slate-200 flex flex-col max-h-[54vh] shrink-0 overflow-hidden'
+          : 'bg-white border-t-2 border-slate-200 flex flex-col max-h-[58vh] shrink-0 overflow-hidden'
       }
     >
       {/* Top Pack Tabs */}
       <div className="px-2.5 py-2 bg-slate-50 border-b border-slate-200 flex items-center gap-1.5 overflow-x-auto shrink-0">
-        {GAME_STICKER_PACKS.map((pack) => (
+        {enabledPacks.map((pack) => (
           <button
             key={pack.id}
             type="button"
@@ -363,7 +381,21 @@ export const QuickStickerPickerDrawer: React.FC<{
           }`}
         >
           <Plus className="w-3 h-3" />
-          <span>ഉണ്ടാക്കാം</span>
+          <span>സ്റ്റുഡിയോ</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            sound.playClick();
+            setActivePackId('pack_manager');
+          }}
+          className={`px-2.5 py-1.5 rounded-full text-[11px] font-black whitespace-nowrap inline-flex items-center gap-1 cursor-pointer ${
+            activePackId === 'pack_manager'
+              ? 'bg-slate-900 text-white shadow-xs'
+              : 'bg-white border border-slate-300 text-slate-800 hover:bg-slate-100'
+          }`}
+        >
+          <span>📦 പാക്കുകൾ</span>
         </button>
         {onClose && (
           <button
@@ -380,150 +412,76 @@ export const QuickStickerPickerDrawer: React.FC<{
       {/* Content Area */}
       <div className={embedded ? 'space-y-2.5' : 'p-3 overflow-y-auto flex-1 space-y-2.5'}>
         {activePackId === 'creator' ? (
-          <div className="space-y-3">
-            <div className="flex flex-col items-center justify-center rounded-2xl bg-slate-50 border border-slate-200 p-3">
-              <p className="text-[10px] font-black text-slate-500 mb-1.5">
-                🎨 സ്റ്റിക്കർ പ്രിവ്യൂ (ടൈപ്പിംഗ് ഇല്ലാതെ സ്വന്തം സ്റ്റിക്കർ!)
-              </p>
-              <GameStickerGraphic sticker={previewSticker} />
-            </div>
-
-            {/* 1. Pick Safe Phrase */}
-            <div className="space-y-1">
-              <p className="text-[10px] font-black text-slate-700">1. സന്ദേശം തിരഞ്ഞെടുക്കുക:</p>
-              <div className="flex gap-1.5 overflow-x-auto pb-1">
-                {creatorPhrases.map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => {
-                      sound.playClick();
-                      setPickedPhraseId(p.id);
-                    }}
-                    className={`px-2.5 py-1.5 rounded-xl text-[10px] font-black whitespace-nowrap border cursor-pointer ${
-                      pickedPhraseId === p.id
-                        ? 'bg-emerald-700 text-white border-emerald-700'
-                        : 'bg-white text-slate-700 border-slate-200'
-                    }`}
-                  >
-                    {p.labelMl.slice(0, 22)}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* 2. Pick Emoji OR SKSSF Sub-Wing Emblem */}
-            <div className="space-y-1">
-              <p className="text-[10px] font-black text-slate-700">2. ഇമോജി / SKSSF സബ്‌വിംഗ് ചിഹ്നം:</p>
-              <div className="flex flex-wrap gap-1.5">
-                {CUSTOM_STICKER_EMOJIS.map((em) => (
-                  <button
-                    key={em}
-                    type="button"
-                    onClick={() => {
-                      sound.playClick();
-                      setPickedWingId(null);
-                      setPickedEmoji(em);
-                    }}
-                    className={`w-8 h-8 rounded-full text-base border-2 inline-flex items-center justify-center cursor-pointer ${
-                      !pickedWingId && pickedEmoji === em
-                        ? 'border-emerald-600 bg-emerald-50'
-                        : 'border-slate-200 bg-white'
-                    }`}
-                  >
-                    {em}
-                  </button>
-                ))}
-                {SKSSF_SUB_WINGS.map((w) => (
-                  <button
-                    key={w.id}
-                    type="button"
-                    onClick={() => {
-                      sound.playClick();
-                      setPickedWingId(w.id);
-                    }}
-                    title={w.nameMl}
-                    className={`w-8 h-8 rounded-full border-2 inline-flex items-center justify-center cursor-pointer p-0.5 ${
-                      pickedWingId === w.id
-                        ? 'border-emerald-600 bg-emerald-50'
-                        : 'border-slate-200 bg-white'
-                    }`}
-                  >
-                    <SkssfSubWingEmblemSvg wingId={w.id} size={24} />
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* 3. Shape & Color */}
-            <div className="grid grid-cols-2 gap-2">
-              <div className="space-y-1">
-                <p className="text-[10px] font-black text-slate-700">3. ആകൃതി:</p>
-                <div className="flex flex-wrap gap-1">
-                  {CUSTOM_STICKER_SHAPES.map((sh) => (
-                    <button
-                      key={sh.id}
-                      type="button"
-                      disabled={Boolean(pickedWingId)}
-                      onClick={() => {
-                        sound.playClick();
-                        setPickedShape(sh.id);
-                      }}
-                      className={`px-2 py-1 rounded-lg text-[10px] font-black border cursor-pointer ${
-                        !pickedWingId && pickedShape === sh.id
-                          ? 'bg-emerald-700 text-white border-emerald-700'
-                          : 'bg-white text-slate-700 border-slate-200 disabled:opacity-40'
-                      }`}
-                    >
-                      {sh.labelMl}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <div className="space-y-1">
-                <p className="text-[10px] font-black text-slate-700">4. നിറം:</p>
-                <div className="flex flex-wrap gap-1.5">
-                  {CUSTOM_STICKER_GRADIENTS.map((gr) => (
-                    <button
-                      key={gr.id}
-                      type="button"
-                      onClick={() => {
-                        sound.playClick();
-                        setPickedGradId(gr.id);
-                      }}
-                      className={`w-7 h-7 rounded-full border-2 cursor-pointer ${
-                        pickedGradId === gr.id ? 'border-slate-900 scale-110' : 'border-white shadow-xs'
-                      }`}
-                      style={{ backgroundImage: gr.css }}
-                      title={gr.label}
-                    />
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => {
-                sound.playSuccess();
+          <div className="space-y-2.5">
+            <ProceduralAvatarStudio
+              currentAvatarId={studioDraftId}
+              mode="sticker"
+              initialName="അസ്സലാമു അലൈക്കും"
+              onSelectAvatar={(id) => setStudioDraftId(id)}
+              onSaveStudioGraphic={({ studioId, nameMl }) => {
                 const { list, created } = saveCustomUserSticker({
-                  titleMl: previewSticker.titleMl,
-                  arabic: previewSticker.arabic,
-                  badgeEmoji: previewSticker.badgeEmoji,
-                  wingId: previewSticker.wingId,
-                  bgGradient: previewSticker.bgGradient,
-                  borderHex: previewSticker.borderHex,
-                  accentTextCls: previewSticker.accentTextCls,
-                  shape: previewSticker.shape,
+                  titleMl: nameMl,
+                  badgeEmoji: '✨',
+                  studioAvatarId: studioId,
+                  bgGradient: 'linear-gradient(135deg, #065F46 0%, #0D9488 100%)',
+                  borderHex: '#6EE7B7',
+                  accentTextCls: 'text-white',
+                  shape: 'studio_graphic',
                 });
                 setCustomStickers(list);
+                setActivePackId('custom_mine');
                 onSelectSticker(created);
               }}
-              className="w-full min-h-[40px] rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-black inline-flex items-center justify-center gap-1.5 cursor-pointer"
-            >
-              <Send className="w-3.5 h-3.5" />
-              <span>സേവ് ചെയ്ത് ചാറ്റിൽ അയക്കാം</span>
-            </button>
+            />
+          </div>
+        ) : activePackId === 'pack_manager' ? (
+          <div className="space-y-2">
+            <p className="text-[11px] font-black text-slate-800">
+              📦 എന്റെ ചാറ്റിലേക്ക് സ്റ്റിക്കർ പാക്കുകൾ ചേർക്കാം / ഒഴിവാക്കാം
+            </p>
+            <div className="space-y-2">
+              {GAME_STICKER_PACKS.map((pack) => {
+                const added = enabledPackIds.includes(pack.id);
+                return (
+                  <div
+                    key={pack.id}
+                    className="rounded-2xl border border-slate-200 bg-slate-50 p-2.5 flex items-center justify-between gap-2.5"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="w-9 h-9 rounded-xl bg-white border border-slate-200 flex items-center justify-center text-lg shrink-0">
+                        {pack.coverEmoji}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-xs font-black text-slate-900 truncate">{pack.nameMl}</p>
+                        <p className="text-[10px] font-semibold text-slate-500 truncate">
+                          {pack.stickers.length} സ്റ്റിക്കറുകൾ · {pack.descMl}
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sound.playPop();
+                        if (added) {
+                          const next = removeStickerPackFromChat(pack.id);
+                          setEnabledPackIds(next);
+                        } else {
+                          const next = addStickerPackToChat(pack.id);
+                          setEnabledPackIds(next);
+                        }
+                      }}
+                      className={`px-2.5 py-1.5 rounded-xl text-[10px] font-black shrink-0 cursor-pointer transition-colors ${
+                        added
+                          ? 'bg-rose-100 hover:bg-rose-200 text-rose-800 border border-rose-200'
+                          : 'bg-emerald-700 hover:bg-emerald-800 text-white'
+                      }`}
+                    >
+                      {added ? 'ഒഴിവാക്കുക' : '+ ചാറ്റിലേക്ക് ചേർക്കുക'}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         ) : activePackId === 'custom_mine' ? (
           customStickers.length === 0 ? (
@@ -536,7 +494,7 @@ export const QuickStickerPickerDrawer: React.FC<{
                 onClick={() => setActivePackId('creator')}
                 className="px-3.5 py-2 rounded-xl bg-amber-600 text-white text-xs font-black cursor-pointer"
               >
-                + പുതിയ സ്റ്റിക്കർ ഉണ്ടാക്കാം
+                + സ്റ്റുഡിയോയിൽ സ്റ്റിക്കർ ഉണ്ടാക്കാം
               </button>
             </div>
           ) : (
@@ -564,10 +522,23 @@ export const QuickStickerPickerDrawer: React.FC<{
           )
         ) : activePack ? (
           <div className="space-y-2">
-            <p className="text-[11px] font-black text-slate-700 flex items-center justify-between">
-              <span>{activePack.coverEmoji} {activePack.nameMl}</span>
-              <span className="text-[10px] font-semibold text-slate-500">{activePack.stickers.length} എണ്ണം</span>
-            </p>
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[11px] font-black text-slate-700 truncate">
+                {activePack.coverEmoji} {activePack.nameMl} ({activePack.stickers.length})
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  sound.playClick();
+                  const next = removeStickerPackFromChat(activePack.id);
+                  setEnabledPackIds(next);
+                  setActivePackId(next[0] || 'pack_manager');
+                }}
+                className="px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-rose-50 text-[10px] font-bold text-slate-600 hover:text-rose-700 shrink-0 cursor-pointer"
+              >
+                ചാറ്റിൽ നിന്ന് ഒഴിവാക്കുക
+              </button>
+            </div>
             <div className="grid grid-cols-3 gap-2.5 place-items-center">
               {activePack.stickers.map((stk) => (
                 <button
@@ -581,36 +552,59 @@ export const QuickStickerPickerDrawer: React.FC<{
               ))}
             </div>
           </div>
-        ) : null}
+        ) : (
+          <div className="rounded-2xl bg-slate-50 border border-dashed border-slate-300 p-5 text-center space-y-2">
+            <p className="text-xs font-black text-slate-700">
+              നിലവിൽ സ്റ്റിക്കർ പാക്കുകളൊന്നും ചാറ്റിൽ ചേർത്തിട്ടില്ല.
+            </p>
+            <button
+              type="button"
+              onClick={() => setActivePackId('pack_manager')}
+              className="px-3.5 py-2 rounded-xl bg-emerald-700 text-white text-xs font-black cursor-pointer"
+            >
+              📦 പാക്കുകൾ ചേർക്കാം
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );
 };
 
-// ==================== 1C. COLLAPSIBLE STICKER PACKS ACCORDION (FOR SETTINGS) ====================
+// ==================== 1C. COLLAPSIBLE STICKER PACKS ACCORDION + ADD/REMOVE MANAGER (FOR SETTINGS) ====================
 
 export const StickerPacksAccordionList: React.FC = () => {
   const [expandedPackId, setExpandedPackId] = useState<string | null>(null);
+  const [enabledPackIds, setEnabledPackIds] = useState<string[]>(() => loadEnabledStickerPackIds());
+
+  useEffect(() => {
+    const sync = () => setEnabledPackIds(loadEnabledStickerPackIds());
+    window.addEventListener(STICKER_PACKS_UPDATED_EVENT, sync);
+    return () => window.removeEventListener(STICKER_PACKS_UPDATED_EVENT, sync);
+  }, []);
 
   return (
     <div className="space-y-1.5">
       {GAME_STICKER_PACKS.map((pack) => {
         const cover = pack.stickers.find((s) => s.id === pack.coverStickerId) || pack.stickers[0];
         const expanded = expandedPackId === pack.id;
+        const isAdded = enabledPackIds.includes(pack.id);
         return (
           <div key={pack.id} className="rounded-xl border border-slate-200 bg-white overflow-hidden">
-            <button
-              type="button"
-              onClick={() => {
-                sound.playClick();
-                setExpandedPackId(expanded ? null : pack.id);
-              }}
-              className="w-full px-3 py-2 flex items-center justify-between gap-2.5 text-left hover:bg-slate-50 cursor-pointer"
-            >
-              <div className="flex items-center gap-2.5 min-w-0">
+            <div className="px-3 py-2 flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  sound.playClick();
+                  setExpandedPackId(expanded ? null : pack.id);
+                }}
+                className="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer"
+              >
                 <div className="w-9 h-9 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-lg shrink-0 overflow-hidden">
                   {cover?.wingId ? (
                     <SkssfSubWingEmblemSvg wingId={cover.wingId} size={28} />
+                  ) : cover?.animatedKind === 'crossed_flags_animated' ? (
+                    <CrossedOrgFlagsSvg size={28} animated={false} />
                   ) : cover?.animatedKind === 'skssf_flag' ? (
                     <AnimatedSkssfFlagSvg size={28} />
                   ) : (
@@ -620,16 +614,40 @@ export const StickerPacksAccordionList: React.FC = () => {
                 <div className="min-w-0">
                   <p className="text-xs font-black text-slate-900 truncate">{pack.nameMl}</p>
                   <p className="text-[10px] font-semibold text-slate-500 truncate">
-                    {pack.stickers.length} സ്റ്റിക്കറുകൾ · {pack.descMl}
+                    {pack.stickers.length} സ്റ്റിക്കറുകൾ · {isAdded ? 'ചാറ്റിൽ ചേർത്തു ✓' : 'ചേർത്തിട്ടില്ല'}
                   </p>
                 </div>
-              </div>
-              <ChevronDown
-                className={`w-4 h-4 text-slate-400 shrink-0 transition-transform ${
-                  expanded ? 'rotate-180' : ''
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  sound.playPop();
+                  setEnabledPackIds(
+                    isAdded ? removeStickerPackFromChat(pack.id) : addStickerPackToChat(pack.id)
+                  );
+                }}
+                className={`px-2 py-1 rounded-lg text-[10px] font-black shrink-0 cursor-pointer ${
+                  isAdded
+                    ? 'bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200'
+                    : 'bg-emerald-700 hover:bg-emerald-800 text-white'
                 }`}
-              />
-            </button>
+              >
+                {isAdded ? 'ഒഴിവാക്കുക' : '+ ചേർക്കുക'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  sound.playClick();
+                  setExpandedPackId(expanded ? null : pack.id);
+                }}
+                aria-label="സ്റ്റിക്കറുകൾ കാണുക"
+                className="p-1 text-slate-400 hover:text-slate-700 shrink-0 cursor-pointer"
+              >
+                <ChevronDown
+                  className={`w-4 h-4 transition-transform ${expanded ? 'rotate-180' : ''}`}
+                />
+              </button>
+            </div>
             {expanded && (
               <div className="px-2.5 pb-3 pt-1 border-t border-slate-100 bg-slate-50 grid grid-cols-3 gap-2 place-items-center">
                 {pack.stickers.map((stk) => (
@@ -662,6 +680,7 @@ export interface RichChatCardRendererProps {
   onLikeProfileCard?: (card: ChatProfileActionCardPayload) => void;
   onVotePoll?: (optionId: string) => void;
   onClaimPayment?: (card: ChatPaymentCardPayload) => void;
+  onAnswerDoubtOption?: (optionIdx: number, optionTextMl: string) => void;
 }
 
 export const RichChatCardRenderer: React.FC<RichChatCardRendererProps> = ({
@@ -680,8 +699,10 @@ export const RichChatCardRenderer: React.FC<RichChatCardRendererProps> = ({
   onLikeProfileCard,
   onVotePoll,
   onClaimPayment,
+  onAnswerDoubtOption,
 }) => {
   const sticker = stickerId ? findGameStickerById(stickerId) : undefined;
+  const [selectedDoubtOptionIdx, setSelectedDoubtOptionIdx] = useState<number | null>(null);
 
   return (
     <div className="space-y-1.5" onClick={(e) => e.stopPropagation()}>
@@ -692,7 +713,7 @@ export const RichChatCardRenderer: React.FC<RichChatCardRendererProps> = ({
         </div>
       )}
 
-      {/* GROUNDED LESSON DOUBT QUESTION CARD */}
+      {/* GROUNDED LESSON DOUBT QUESTION CARD (INTERACTIVE ANSWER SELECTION!) */}
       {doubtCard && (
         <div className="rounded-2xl bg-white text-slate-900 border-2 border-teal-300 shadow-xs p-2.5 space-y-1.5 min-w-[215px]">
           <div className="flex items-center justify-between gap-2">
@@ -708,14 +729,44 @@ export const RichChatCardRenderer: React.FC<RichChatCardRendererProps> = ({
           </p>
           {doubtCard.optionsMl.length > 0 && (
             <div className="space-y-1 pt-0.5">
-              {doubtCard.optionsMl.map((opt, idx) => (
-                <div
-                  key={idx}
-                  className="rounded-lg bg-slate-50 border border-slate-200 px-2 py-1 text-[10px] font-bold text-slate-700"
-                >
-                  {['A', 'B', 'C', 'D'][idx] || idx + 1}. {opt}
-                </div>
-              ))}
+              {doubtCard.optionsMl.map((opt, idx) => {
+                const picked = selectedDoubtOptionIdx === idx;
+                const letter = ['A', 'B', 'C', 'D'][idx] || String(idx + 1);
+                return (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => {
+                      sound.playPop();
+                      setSelectedDoubtOptionIdx(idx);
+                      onAnswerDoubtOption?.(idx, opt);
+                    }}
+                    className={`w-full text-left rounded-lg border px-2 py-1.5 text-[10px] font-bold flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                      picked
+                        ? 'bg-emerald-100 border-emerald-500 text-emerald-950'
+                        : 'bg-slate-50 hover:bg-teal-50 border-slate-200 hover:border-teal-400 text-slate-800'
+                    }`}
+                  >
+                    <span className="break-words">
+                      <span className="font-black text-teal-800">{letter}.</span> {opt}
+                    </span>
+                    {picked ? (
+                      <span className="px-1.5 py-0.5 rounded-md bg-emerald-600 text-white text-[8px] font-black shrink-0">
+                        തിരഞ്ഞെടുത്തു ✓
+                      </span>
+                    ) : onAnswerDoubtOption ? (
+                      <span className="text-[9px] font-black text-teal-700 shrink-0">
+                        ഉത്തരം
+                      </span>
+                    ) : null}
+                  </button>
+                );
+              })}
+              {onAnswerDoubtOption && selectedDoubtOptionIdx === null && (
+                <p className="text-[9px] font-bold text-teal-700 pt-0.5">
+                  👆 ശരിയായ ഉത്തരത്തിൽ തൊട്ടാൽ മറുപടിയായി അയക്കാം
+                </p>
+              )}
             </div>
           )}
         </div>
@@ -1186,7 +1237,40 @@ export const StoriesAndChannelsPanel: React.FC<StoriesAndChannelsPanelProps> = (
   onChannelsChange,
   friendsList,
 }) => {
-  const [viewingStoryIdx, setViewingStoryIdx] = useState<number | null>(null);
+  const [safetyState, setSafetyState] = useState(() => loadSafetyModerationState());
+  useEffect(() => {
+    const syncSafety = () => setSafetyState(loadSafetyModerationState());
+    window.addEventListener(SAFETY_MODERATION_UPDATED_EVENT, syncSafety);
+    return () => window.removeEventListener(SAFETY_MODERATION_UPDATED_EVENT, syncSafety);
+  }, []);
+
+  // Group stories by author (WhatsApp-style multi-story stacks per user!) & hide blocked/sandboxed accounts
+  const authorStoryGroups = useMemo(() => {
+    const visible = stories.filter((s) => !shouldHideUserFromEcosystem(s.authorUserId, selfUserId, safetyState));
+    const map = new Map<string, MessengerStory[]>();
+    for (const s of visible) {
+      const key = s.isSelf ? '__self__' : s.authorUserId;
+      const list = map.get(key) || [];
+      list.push(s);
+      map.set(key, list);
+    }
+    return Array.from(map.entries()).map(([groupKey, items]) => ({
+      groupKey,
+      authorUserId: items[0].authorUserId,
+      authorName: items[0].isSelf
+        ? 'എന്റേത്'
+        : getSafeModeratedDisplayName(items[0].authorUserId, items[0].authorName, selfUserId, safetyState),
+      authorAvatarId: items[0].authorAvatarId,
+      isSelf: items[0].isSelf,
+      items,
+      hasUnviewed: items.some((it) => !it.viewed),
+    }));
+  }, [stories, selfUserId, safetyState]);
+
+  const [viewingGroupIdx, setViewingGroupIdx] = useState<number | null>(null);
+  const [viewingItemIdx, setViewingItemIdx] = useState<number>(0);
+  const [storyTiltAnim, setStoryTiltAnim] = useState<'none' | 'next' | 'prev'>('none');
+  const [storyDragStartX, setStoryDragStartX] = useState<number | null>(null);
   const [storyProgress, setStoryProgress] = useState<number>(0);
   const [storyPaused, setStoryPaused] = useState<boolean>(false);
   const [storyComposerOpen, setStoryComposerOpen] = useState(false);
@@ -1209,52 +1293,95 @@ export const StoriesAndChannelsPanel: React.FC<StoriesAndChannelsPanelProps> = (
     [channels, activeChannelId]
   );
 
-  const viewingStory =
-    viewingStoryIdx !== null && viewingStoryIdx >= 0 && viewingStoryIdx < stories.length
-      ? stories[viewingStoryIdx]
+  const activeStoryGroup =
+    viewingGroupIdx !== null && viewingGroupIdx >= 0 && viewingGroupIdx < authorStoryGroups.length
+      ? authorStoryGroups[viewingGroupIdx]
       : null;
 
-  // WhatsApp-style auto-advancing Story Progress Timer (5 seconds per story)
+  const viewingStory =
+    activeStoryGroup && viewingItemIdx >= 0 && viewingItemIdx < activeStoryGroup.items.length
+      ? activeStoryGroup.items[viewingItemIdx]
+      : activeStoryGroup?.items[0] || null;
+
+  const triggerUserTiltTransition = (dir: 'next' | 'prev') => {
+    setStoryTiltAnim(dir);
+    window.setTimeout(() => setStoryTiltAnim('none'), 340);
+  };
+
+  const navigateStoryStep = (delta: 1 | -1) => {
+    if (viewingGroupIdx === null || !activeStoryGroup) return;
+    if (delta === 1) {
+      if (viewingItemIdx + 1 < activeStoryGroup.items.length) {
+        sound.playClick();
+        const nextItem = activeStoryGroup.items[viewingItemIdx + 1];
+        if (nextItem) onStoriesChange(markStoryViewed(nextItem.id));
+        setViewingItemIdx(viewingItemIdx + 1);
+        setStoryProgress(0);
+      } else if (viewingGroupIdx + 1 < authorStoryGroups.length) {
+        sound.playPop();
+        const nextGrp = authorStoryGroups[viewingGroupIdx + 1];
+        if (nextGrp?.items[0]) onStoriesChange(markStoryViewed(nextGrp.items[0].id));
+        triggerUserTiltTransition('next');
+        setViewingGroupIdx(viewingGroupIdx + 1);
+        setViewingItemIdx(0);
+        setStoryProgress(0);
+      } else {
+        setViewingGroupIdx(null);
+        setViewingItemIdx(0);
+        setStoryProgress(0);
+      }
+    } else {
+      if (viewingItemIdx - 1 >= 0) {
+        sound.playClick();
+        setViewingItemIdx(viewingItemIdx - 1);
+        setStoryProgress(0);
+      } else if (viewingGroupIdx - 1 >= 0) {
+        sound.playPop();
+        const prevGrp = authorStoryGroups[viewingGroupIdx - 1];
+        const lastIdx = Math.max(0, (prevGrp?.items.length || 1) - 1);
+        triggerUserTiltTransition('prev');
+        setViewingGroupIdx(viewingGroupIdx - 1);
+        setViewingItemIdx(lastIdx);
+        setStoryProgress(0);
+      } else {
+        setStoryProgress(0);
+      }
+    }
+  };
+
+  // WhatsApp-style auto-advancing Story Progress Timer (3.5s standard, 5.5s achievement/Arabic)
   useEffect(() => {
-    if (viewingStoryIdx === null || storyPaused || !viewingStory) return;
+    if (viewingGroupIdx === null || storyPaused || !viewingStory || !activeStoryGroup) return;
     const stepMs = 50;
-    const durationMs = 5000;
+    const durationMs = viewingStory.kind === 'achievement' || viewingStory.arabic ? 5500 : 3500;
     const delta = (stepMs / durationMs) * 100;
     const timer = window.setInterval(() => {
       setStoryProgress((prev) => {
         if (prev + delta >= 100) {
-          const nextIdx = viewingStoryIdx + 1;
-          if (nextIdx < stories.length) {
-            const nextStory = stories[nextIdx];
-            if (nextStory) onStoriesChange(markStoryViewed(nextStory.id));
-            setViewingStoryIdx(nextIdx);
+          if (viewingItemIdx + 1 < activeStoryGroup.items.length) {
+            const nextItem = activeStoryGroup.items[viewingItemIdx + 1];
+            if (nextItem) onStoriesChange(markStoryViewed(nextItem.id));
+            setViewingItemIdx(viewingItemIdx + 1);
             return 0;
           }
-          setViewingStoryIdx(null);
+          if (viewingGroupIdx + 1 < authorStoryGroups.length) {
+            const nextGrp = authorStoryGroups[viewingGroupIdx + 1];
+            if (nextGrp?.items[0]) onStoriesChange(markStoryViewed(nextGrp.items[0].id));
+            setStoryTiltAnim('next');
+            window.setTimeout(() => setStoryTiltAnim('none'), 340);
+            setViewingGroupIdx(viewingGroupIdx + 1);
+            setViewingItemIdx(0);
+            return 0;
+          }
+          setViewingGroupIdx(null);
+          setViewingItemIdx(0);
           return 0;
         }
         return prev + delta;
       });
     }, stepMs);
     return () => window.clearInterval(timer);
-  }, [viewingStoryIdx, storyPaused, viewingStory, stories, onStoriesChange]);
-
-  const jumpToStoryIndex = (nextIdx: number) => {
-    if (nextIdx < 0) {
-      setStoryProgress(0);
-      return;
-    }
-    if (nextIdx >= stories.length) {
-      setViewingStoryIdx(null);
-      setStoryProgress(0);
-      return;
-    }
-    sound.playClick();
-    const target = stories[nextIdx];
-    if (target) onStoriesChange(markStoryViewed(target.id));
-    setViewingStoryIdx(nextIdx);
-    setStoryProgress(0);
-  };
+  }, [viewingGroupIdx, viewingItemIdx, storyPaused, viewingStory, activeStoryGroup, authorStoryGroups, onStoriesChange]);
 
   // Earned achievements ready for 1-tap Story sharing (STRICTLY zero free text!)
   const earnedAchievementCards = useMemo(
@@ -1591,38 +1718,47 @@ export const StoriesAndChannelsPanel: React.FC<StoriesAndChannelsPanelProps> = (
             </span>
           </button>
 
-          {stories.map((st, idx) => (
-            <button
-              key={st.id}
-              type="button"
-              onClick={() => {
-                sound.playClick();
-                onStoriesChange(markStoryViewed(st.id));
-                setViewingStoryIdx(idx);
-                setStoryProgress(0);
-                setStoryPaused(false);
-              }}
-              className="flex flex-col items-center gap-1 shrink-0 w-16 cursor-pointer"
-            >
-              <div
-                className={`p-[2.5px] rounded-full ${
-                  st.viewed
-                    ? 'bg-slate-300'
-                    : 'bg-gradient-to-tr from-emerald-500 via-teal-400 to-amber-400'
-                }`}
+          {authorStoryGroups.map((grp, gIdx) => {
+            const lead = grp.items[0];
+            return (
+              <button
+                key={grp.groupKey}
+                type="button"
+                onClick={() => {
+                  sound.playClick();
+                  onStoriesChange(markStoryViewed(lead.id));
+                  setViewingGroupIdx(gIdx);
+                  setViewingItemIdx(0);
+                  setStoryProgress(0);
+                  setStoryPaused(false);
+                }}
+                className="flex flex-col items-center gap-1 shrink-0 w-16 cursor-pointer relative"
               >
                 <div
-                  className="w-13 h-13 rounded-full border-2 border-white flex items-center justify-center text-xl shadow-xs"
-                  style={{ backgroundImage: st.bgGradient }}
+                  className={`p-[2.5px] rounded-full ${
+                    !grp.hasUnviewed
+                      ? 'bg-slate-300'
+                      : 'bg-gradient-to-tr from-emerald-500 via-teal-400 to-amber-400'
+                  }`}
                 >
-                  <span>{st.emoji.slice(0, 2)}</span>
+                  <div
+                    className="w-13 h-13 rounded-full border-2 border-white flex items-center justify-center text-xl shadow-xs relative"
+                    style={{ backgroundImage: lead.bgGradient }}
+                  >
+                    <span>{lead.emoji.slice(0, 2)}</span>
+                    {grp.items.length > 1 && (
+                      <span className="absolute -bottom-1 -right-1 px-1.5 py-0.5 rounded-full bg-slate-900 text-white text-[9px] font-black border border-white">
+                        {grp.items.length}
+                      </span>
+                    )}
+                  </div>
                 </div>
-              </div>
-              <span className="text-[10px] font-bold text-slate-700 truncate w-full text-center">
-                {st.isSelf ? 'എന്റേത്' : st.authorName}
-              </span>
-            </button>
-          ))}
+                <span className="text-[10px] font-bold text-slate-700 truncate w-full text-center">
+                  {grp.authorName}
+                </span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -1687,117 +1823,157 @@ export const StoriesAndChannelsPanel: React.FC<StoriesAndChannelsPanelProps> = (
         </div>
       </div>
 
-      {/* WHATSAPP-STYLE AUTO-PLAYING STORY VIEWER OVERLAY */}
-      {viewingStory && viewingStoryIdx !== null && (
+      {/* WHATSAPP-STYLE GROUPED MULTI-STORY VIEWER WITH 3D TILTING USER CARD TRANSITION */}
+      {viewingStory && activeStoryGroup && viewingGroupIdx !== null && (
         <div
-          className="absolute inset-0 z-40 flex flex-col justify-between p-4 text-white select-none"
-          style={{ backgroundImage: viewingStory.bgGradient }}
-          onClick={(e) => {
-            const rect = e.currentTarget.getBoundingClientRect();
-            const relX = (e.clientX - rect.left) / Math.max(1, rect.width);
-            if (relX < 0.35) {
-              jumpToStoryIndex(viewingStoryIdx - 1);
-            } else {
-              jumpToStoryIndex(viewingStoryIdx + 1);
-            }
-          }}
+          className="absolute inset-0 z-40 bg-slate-950/95 flex items-center justify-center overflow-hidden"
+          style={{ perspective: '1100px' }}
         >
-          {/* Top Segmented Progress Bars + Header */}
-          <div className="space-y-3 relative z-20" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center gap-1">
-              {stories.map((st, idx) => {
-                const fillPct =
-                  idx < viewingStoryIdx ? 100 : idx === viewingStoryIdx ? storyProgress : 0;
-                return (
-                  <div
-                    key={st.id}
-                    className="flex-1 h-1 rounded-full bg-white/30 overflow-hidden"
-                  >
+          <div
+            className="w-full h-full flex flex-col justify-between p-4 text-white select-none transition-all duration-300 ease-out"
+            style={{
+              backgroundImage: viewingStory.bgGradient,
+              transform:
+                storyTiltAnim === 'next'
+                  ? 'rotateY(-18deg) scale(0.94) translateX(18px)'
+                  : storyTiltAnim === 'prev'
+                  ? 'rotateY(18deg) scale(0.94) translateX(-18px)'
+                  : 'rotateY(0deg) scale(1) translateX(0px)',
+              transformStyle: 'preserve-3d',
+            }}
+            onPointerDown={(e) => setStoryDragStartX(e.clientX)}
+            onPointerUp={(e) => {
+              if (storyDragStartX !== null) {
+                const dx = e.clientX - storyDragStartX;
+                setStoryDragStartX(null);
+                if (Math.abs(dx) >= 48) {
+                  // Swipe left -> next user with 3D tilt, swipe right -> prev user with 3D tilt
+                  if (dx < 0 && viewingGroupIdx + 1 < authorStoryGroups.length) {
+                    const nextGrp = authorStoryGroups[viewingGroupIdx + 1];
+                    if (nextGrp?.items[0]) onStoriesChange(markStoryViewed(nextGrp.items[0].id));
+                    sound.playPop();
+                    triggerUserTiltTransition('next');
+                    setViewingGroupIdx(viewingGroupIdx + 1);
+                    setViewingItemIdx(0);
+                    setStoryProgress(0);
+                  } else if (dx > 0 && viewingGroupIdx - 1 >= 0) {
+                    sound.playPop();
+                    triggerUserTiltTransition('prev');
+                    setViewingGroupIdx(viewingGroupIdx - 1);
+                    setViewingItemIdx(0);
+                    setStoryProgress(0);
+                  }
+                  return;
+                }
+              }
+            }}
+            onClick={(e) => {
+              const rect = e.currentTarget.getBoundingClientRect();
+              const relX = (e.clientX - rect.left) / Math.max(1, rect.width);
+              if (relX < 0.35) {
+                navigateStoryStep(-1);
+              } else {
+                navigateStoryStep(1);
+              }
+            }}
+          >
+            {/* Top Train-like Segmented Progress Bars (ONLY for current user's stacked stories!) + Header */}
+            <div className="space-y-3 relative z-20" onClick={(e) => e.stopPropagation()}>
+              <div className="flex items-center gap-1">
+                {activeStoryGroup.items.map((st, idx) => {
+                  const fillPct =
+                    idx < viewingItemIdx ? 100 : idx === viewingItemIdx ? storyProgress : 0;
+                  return (
                     <div
-                      className="h-full bg-white rounded-full transition-[width] duration-75 ease-linear"
-                      style={{ width: `${fillPct}%` }}
-                    />
+                      key={st.id}
+                      className="flex-1 h-1.5 rounded-full bg-white/30 overflow-hidden"
+                    >
+                      <div
+                        className="h-full bg-white rounded-full transition-[width] duration-75 ease-linear"
+                        style={{ width: `${fillPct}%` }}
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <ProfileAvatarBadge
+                    avatarEmblemId={activeStoryGroup.authorAvatarId}
+                    displayName={activeStoryGroup.authorName}
+                    rankTier={3}
+                    size="xs"
+                  />
+                  <div className="min-w-0">
+                    <p className="text-xs font-black truncate">{activeStoryGroup.authorName}</p>
+                    <p className="text-[10px] font-bold text-white/80 truncate">
+                      {formatSingleFeedTimestamp(viewingStory.createdAt)} · സ്റ്റോറി {viewingItemIdx + 1}/{activeStoryGroup.items.length} · യൂസർ {viewingGroupIdx + 1}/{authorStoryGroups.length}
+                    </p>
                   </div>
-                );
-              })}
-            </div>
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
-                <ProfileAvatarBadge
-                  avatarEmblemId={viewingStory.authorAvatarId}
-                  displayName={viewingStory.authorName}
-                  rankTier={3}
-                  size="xs"
-                />
-                <div className="min-w-0">
-                  <p className="text-xs font-black truncate">{viewingStory.authorName}</p>
-                  <p className="text-[10px] font-bold text-white/80 truncate">
-                    {formatSingleFeedTimestamp(viewingStory.createdAt)} ·{' '}
-                    {viewingStory.kind === 'achievement' ? '🏆 നേട്ടം' : '✨ സ്റ്റാറ്റസ്'} ({viewingStoryIdx + 1}/{stories.length})
-                  </p>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setStoryPaused((p) => !p)}
+                    aria-label={storyPaused ? 'തുടരുക' : 'താൽക്കാലികമായി നിർത്തുക'}
+                    className="w-8 h-8 rounded-full bg-black/25 hover:bg-black/40 inline-flex items-center justify-center cursor-pointer"
+                  >
+                    {storyPaused ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setViewingGroupIdx(null);
+                      setViewingItemIdx(0);
+                      setStoryProgress(0);
+                    }}
+                    aria-label="സ്റ്റോറി അടയ്ക്കുക"
+                    className="w-8 h-8 rounded-full bg-black/25 hover:bg-black/40 inline-flex items-center justify-center cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
                 </div>
               </div>
-              <div className="flex items-center gap-1.5 shrink-0">
+            </div>
+
+            {/* Center Story Content (Tap Left = Prev, Tap Right = Next, Swipe = 3D Switch User) */}
+            <div className="text-center space-y-3 my-auto px-3 pointer-events-none">
+              <div className="text-6xl drop-shadow">{viewingStory.emoji}</div>
+              {viewingStory.arabic && (
+                <p className="text-xl font-black text-amber-100">
+                  <bdi dir="rtl" lang="ar">{viewingStory.arabic}</bdi>
+                </p>
+              )}
+              <h4 className="text-xl font-black leading-snug">{viewingStory.headlineMl}</h4>
+              <p className="text-xs font-bold text-white/90 max-w-xs mx-auto">
+                {viewingStory.sublineMl}
+              </p>
+              <p className="text-[10px] font-bold text-white/65 pt-2">
+                ← ഇടത്/വലത് തൊടുക · അടുത്ത വ്യക്തിയിലേക്ക് സ്വൈപ്പ് ചെയ്യുക →
+              </p>
+            </div>
+
+            {/* Bottom Positive Emoji Reactions */}
+            <div
+              className="flex items-center justify-center gap-2 pb-1 relative z-20"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {['👏', '🤲', '🌟', '💯', '👍'].map((em) => (
                 <button
-                  type="button"
-                  onClick={() => setStoryPaused((p) => !p)}
-                  aria-label={storyPaused ? 'തുടരുക' : 'താൽക്കാലികമായി നിർത്തുക'}
-                  className="w-8 h-8 rounded-full bg-black/25 hover:bg-black/40 inline-flex items-center justify-center cursor-pointer"
-                >
-                  {storyPaused ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
-                </button>
-                <button
+                  key={em}
                   type="button"
                   onClick={() => {
-                    setViewingStoryIdx(null);
-                    setStoryProgress(0);
+                    sound.playPop();
+                    onStoriesChange(reactToStory(viewingStory.id, em));
                   }}
-                  aria-label="സ്റ്റോറി അടയ്ക്കുക"
-                  className="w-8 h-8 rounded-full bg-black/25 hover:bg-black/40 inline-flex items-center justify-center cursor-pointer"
+                  className={`w-10 h-10 rounded-full text-lg inline-flex items-center justify-center cursor-pointer transition-transform active:scale-90 ${
+                    viewingStory.myReaction === em ? 'bg-white text-slate-900 scale-110' : 'bg-white/20 hover:bg-white/30'
+                  }`}
                 >
-                  <X className="w-4 h-4" />
+                  {em}
                 </button>
-              </div>
+              ))}
             </div>
-          </div>
-
-          {/* Center Story Content (Tap Left = Prev, Tap Right = Next) */}
-          <div className="text-center space-y-3 my-auto px-3 pointer-events-none">
-            <div className="text-6xl drop-shadow">{viewingStory.emoji}</div>
-            {viewingStory.arabic && (
-              <p className="text-xl font-black text-amber-100">
-                <bdi dir="rtl" lang="ar">{viewingStory.arabic}</bdi>
-              </p>
-            )}
-            <h4 className="text-xl font-black leading-snug">{viewingStory.headlineMl}</h4>
-            <p className="text-xs font-bold text-white/90 max-w-xs mx-auto">
-              {viewingStory.sublineMl}
-            </p>
-            <p className="text-[10px] font-bold text-white/60 pt-2">
-              ← ഇടത് തൊട്ടാൽ മുമ്പത്തേത് · വലത് തൊട്ടാൽ അടുത്തത് →
-            </p>
-          </div>
-
-          {/* Bottom Positive Emoji Reactions */}
-          <div
-            className="flex items-center justify-center gap-2 pb-1 relative z-20"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {['👏', '🤲', '🌟', '💯', '👍'].map((em) => (
-              <button
-                key={em}
-                type="button"
-                onClick={() => {
-                  sound.playPop();
-                  onStoriesChange(reactToStory(viewingStory.id, em));
-                }}
-                className={`w-10 h-10 rounded-full text-lg inline-flex items-center justify-center cursor-pointer transition-transform active:scale-90 ${
-                  viewingStory.myReaction === em ? 'bg-white text-slate-900 scale-110' : 'bg-white/20 hover:bg-white/30'
-                }`}
-              >
-                {em}
-              </button>
-            ))}
           </div>
         </div>
       )}
@@ -2025,17 +2201,39 @@ export const GroupsAndCommunitiesPanel: React.FC<GroupsAndCommunitiesPanelProps>
   const [selectedInviteNames, setSelectedInviteNames] = useState<string[]>([]);
 
   const [groupBottomDrawer, setGroupBottomDrawer] = useState<'none' | 'keyboard' | 'plus' | 'stickers'>('none');
+  const [groupDraftPhrases, setGroupDraftPhrases] = useState<SafeChatQuickMessage[]>([]);
   const [groupViewMode, setGroupViewMode] = useState<'chat' | 'page'>('chat');
   const [groupReplyTo, setGroupReplyTo] = useState<ChatReplyQuotePayload | null>(null);
-  const [swipeStartX, setSwipeStartX] = useState<number | null>(null);
+  const [swipeStartPt, setSwipeStartPt] = useState<{ x: number; y: number } | null>(null);
+  const [selectedGroupMsgIds, setSelectedGroupMsgIds] = useState<string[]>([]);
+  const [groupForwardOpen, setGroupForwardOpen] = useState(false);
+  const [infoModalMsg, setInfoModalMsg] = useState<CustomGroupMessage | null>(null);
+  const [groupActionToast, setGroupActionToast] = useState<string | null>(null);
   const [groupSettingsOpen, setGroupSettingsOpen] = useState(false);
   const [editGrpName, setEditGrpName] = useState('');
   const [editGrpDesc, setEditGrpDesc] = useState('');
   const [editGrpIcon, setEditGrpIcon] = useState('📚');
 
+  const flashGroupToast = (msg: string) => {
+    setGroupActionToast(msg);
+    window.setTimeout(() => setGroupActionToast((prev) => (prev === msg ? null : prev)), 2600);
+  };
+
+  const toggleGroupMsgSelection = (msgId: string) => {
+    sound.playClick();
+    setSelectedGroupMsgIds((prev) =>
+      prev.includes(msgId) ? prev.filter((id) => id !== msgId) : [...prev, msgId]
+    );
+  };
+
   const activeGroup = useMemo(
     () => groups.find((g) => g.id === activeGroupId) || null,
     [groups, activeGroupId]
+  );
+
+  const isGroupAdmin = useMemo(
+    () => (activeGroup ? isGroupAdminByUserId(activeGroup, selfUserId) : false),
+    [activeGroup, selfUserId]
   );
 
   const activeStudyCircle = useMemo(() => {
@@ -2059,60 +2257,169 @@ export const GroupsAndCommunitiesPanel: React.FC<GroupsAndCommunitiesPanelProps>
   if (activeGroup) {
     return (
       <div className="flex-1 flex flex-col overflow-hidden">
-        {/* Group Header */}
-        <div className="px-3 py-2 bg-emerald-900 text-white flex items-center justify-between gap-2 shrink-0">
-          <div className="flex items-center gap-2 min-w-0">
-            <button
-              type="button"
-              onClick={() => {
-                sound.playClick();
-                onSelectGroupId(null);
-                setGroupBottomDrawer('none');
-                setGroupViewMode('chat');
-              }}
-              className="w-8 h-8 rounded-xl bg-white/15 hover:bg-white/25 inline-flex items-center justify-center cursor-pointer shrink-0"
-            >
-              <ArrowLeft className="w-4 h-4" />
-            </button>
-            <div className="w-8 h-8 rounded-xl bg-white/15 flex items-center justify-center shrink-0 overflow-hidden">
-              <FlexibleIconBadge icon={activeGroup.iconEmoji} size={24} />
+        {/* Group Header OR Multi-Select Bulk Action Bar */}
+        {selectedGroupMsgIds.length > 0 ? (
+          <div className="px-3 py-2 bg-slate-900 text-white flex items-center justify-between gap-2 shrink-0">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setSelectedGroupMsgIds([])}
+                className="w-8 h-8 rounded-xl bg-white/15 hover:bg-white/25 inline-flex items-center justify-center cursor-pointer"
+                aria-label="സെലക്ഷൻ ഒഴിവാക്കുക"
+              >
+                <X className="w-4 h-4" />
+              </button>
+              <span className="text-xs font-black tabular-nums">
+                {selectedGroupMsgIds.length} സെലക്ട്
+              </span>
             </div>
-            <div className="min-w-0">
-              <p className="text-xs font-black truncate">{activeGroup.name}</p>
-              <p className="text-[10px] font-bold text-emerald-200 truncate">
-                {activeGroup.memberCount} അംഗങ്ങൾ
-                {activeGroup.districtMl ? ` · ${activeGroup.districtMl}` : ''}
-              </p>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => {
+                  sound.playPop();
+                  onGroupsChange(
+                    toggleStarCustomGroupMessagesByIds(activeGroup.id, selectedGroupMsgIds)
+                  );
+                  flashGroupToast('സന്ദേശങ്ങൾ മാർക്ക് / സേവ് ചെയ്തു ⭐');
+                  setSelectedGroupMsgIds([]);
+                }}
+                title="സേവ് / മാർക്ക് ചെയ്യുക"
+                className="min-h-[34px] px-2 rounded-xl bg-white/15 hover:bg-amber-500 text-white text-[10px] font-black inline-flex items-center gap-1 cursor-pointer"
+              >
+                <Star className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">സേവ്</span>
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  sound.playClick();
+                  const chosen = activeGroup.messages.filter((m) =>
+                    selectedGroupMsgIds.includes(m.id)
+                  );
+                  const txt = chosen
+                    .map((m) => [m.arabic, m.labelMl].filter(Boolean).join(' — '))
+                    .filter(Boolean)
+                    .join('\n');
+                  try {
+                    await navigator.clipboard.writeText(txt || 'സന്ദേശം');
+                  } catch {
+                    // ignore clipboard permission fallback
+                  }
+                  flashGroupToast(`${chosen.length} സന്ദേശം കോപ്പി ചെയ്തു 📋`);
+                  setSelectedGroupMsgIds([]);
+                }}
+                title="കോപ്പി ചെയ്യുക"
+                className="min-h-[34px] px-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-[10px] font-black inline-flex items-center gap-1 cursor-pointer"
+              >
+                <Copy className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">കോപ്പി</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  sound.playClick();
+                  const chosen = activeGroup.messages.filter((m) =>
+                    selectedGroupMsgIds.includes(m.id)
+                  );
+                  const blocked = chosen.filter(
+                    (m) => m.noForward || (m.isSelf && chatPrefs.preventForwardMyMessages)
+                  );
+                  if (blocked.length === chosen.length) {
+                    flashGroupToast(
+                      'ഫോർവേർഡ് സുരക്ഷ ഓൺ ആയതിനാൽ ഈ സന്ദേശം ഫോർവേർഡ് ചെയ്യാനാകില്ല.'
+                    );
+                    return;
+                  }
+                  setGroupForwardOpen(true);
+                }}
+                title="ഫോർവേർഡ് ചെയ്യുക"
+                className="min-h-[34px] px-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-black inline-flex items-center gap-1 cursor-pointer"
+              >
+                <Forward className="w-3.5 h-3.5" />
+                <span>ഫോർവേർഡ്</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  sound.playClick();
+                  onGroupsChange(
+                    deleteCustomGroupMessagesByIds(activeGroup.id, selectedGroupMsgIds)
+                  );
+                  flashGroupToast(`${selectedGroupMsgIds.length} സന്ദേശം ഡിലീറ്റ് ചെയ്തു`);
+                  setSelectedGroupMsgIds([]);
+                }}
+                title="ഡിലീറ്റ് ചെയ്യുക"
+                className="min-h-[34px] px-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-[10px] font-black inline-flex items-center gap-1 cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
             </div>
           </div>
+        ) : (
+          <div className="px-3 py-2 bg-emerald-900 text-white flex items-center justify-between gap-2 shrink-0">
+            <div className="flex items-center gap-2 min-w-0">
+              <button
+                type="button"
+                onClick={() => {
+                  sound.playClick();
+                  onSelectGroupId(null);
+                  setGroupBottomDrawer('none');
+                  setGroupViewMode('chat');
+                  setSelectedGroupMsgIds([]);
+                }}
+                className="w-8 h-8 rounded-xl bg-white/15 hover:bg-white/25 inline-flex items-center justify-center cursor-pointer shrink-0"
+              >
+                <ArrowLeft className="w-4 h-4" />
+              </button>
+              <div className="w-8 h-8 rounded-xl bg-white/15 flex items-center justify-center shrink-0 overflow-hidden">
+                <FlexibleIconBadge icon={activeGroup.iconEmoji} size={24} />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs font-black truncate">{activeGroup.name}</p>
+                <p className="text-[10px] font-bold text-emerald-200 truncate">
+                  {activeGroup.memberCount} അംഗങ്ങൾ
+                  {activeGroup.districtMl ? ` · ${activeGroup.districtMl}` : ''}
+                </p>
+              </div>
+            </div>
 
-          <div className="flex items-center gap-1 shrink-0">
-            <button
-              type="button"
-              onClick={() => {
-                sound.playClick();
-                setGroupViewMode((v) => (v === 'chat' ? 'page' : 'chat'));
-              }}
-              className="px-2 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-[10px] font-black cursor-pointer"
-            >
-              {groupViewMode === 'chat' ? '🛡️ പേജ്' : '💬 ചാറ്റ്'}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                sound.playClick();
-                setEditGrpName(activeGroup.name);
-                setEditGrpDesc(activeGroup.descriptionMl);
-                setEditGrpIcon(activeGroup.iconEmoji);
-                setGroupSettingsOpen(true);
-              }}
-              className="w-8 h-8 rounded-xl bg-white/15 hover:bg-white/25 inline-flex items-center justify-center cursor-pointer"
-              aria-label="ഗ്രൂപ്പ് സെറ്റിംഗ്സ്"
-            >
-              <Settings className="w-4 h-4" />
-            </button>
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  sound.playClick();
+                  setGroupViewMode((v) => (v === 'chat' ? 'page' : 'chat'));
+                }}
+                className="px-2 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-[10px] font-black cursor-pointer"
+              >
+                {groupViewMode === 'chat' ? '🛡️ പേജ്' : '💬 ചാറ്റ്'}
+              </button>
+              {isGroupAdmin && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playClick();
+                    setEditGrpName(activeGroup.name);
+                    setEditGrpDesc(activeGroup.descriptionMl);
+                    setEditGrpIcon(activeGroup.iconEmoji);
+                    setGroupSettingsOpen(true);
+                  }}
+                  className="w-8 h-8 rounded-xl bg-white/15 hover:bg-white/25 inline-flex items-center justify-center cursor-pointer"
+                  aria-label="ഗ്രൂപ്പ് സെറ്റിംഗ്സ്"
+                >
+                  <Settings className="w-4 h-4" />
+                </button>
+              )}
+            </div>
           </div>
-        </div>
+        )}
+
+        {groupActionToast && (
+          <div className="px-3 py-1.5 bg-slate-900 text-amber-200 text-[11px] font-bold text-center shrink-0">
+            {groupActionToast}
+          </div>
+        )}
 
         {groupViewMode === 'page' ? (
           /* Group / Community Page showing Achievements & Member Roster */
@@ -2122,9 +2429,14 @@ export const GroupsAndCommunitiesPanel: React.FC<GroupsAndCommunitiesPanelProps>
                 <div className="w-12 h-12 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-center shrink-0 overflow-hidden">
                   <FlexibleIconBadge icon={activeGroup.iconEmoji} size={36} />
                 </div>
-                <div>
+                <div className="min-w-0 flex-1">
                   <h4 className="text-sm font-black text-slate-900">{activeGroup.name}</h4>
                   <p className="text-xs font-semibold text-slate-500">{activeGroup.descriptionMl}</p>
+                  {!isGroupAdmin && (
+                    <span className="mt-1 inline-block px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[10px] font-bold">
+                      🔒 അഡ്മിൻ മാത്രം എഡിറ്റ്
+                    </span>
+                  )}
                 </div>
               </div>
               <div className="pt-2 border-t border-slate-100 space-y-1.5">
@@ -2196,101 +2508,176 @@ export const GroupsAndCommunitiesPanel: React.FC<GroupsAndCommunitiesPanelProps>
                   </span>
                 </div>
               ) : (
-                activeGroup.messages.map((m) => (
-                  <div
-                    key={m.id}
-                    className={`flex flex-col w-full min-w-0 ${m.isSelf ? 'items-end' : 'items-start'}`}
-                  >
+                activeGroup.messages.map((m) => {
+                  const isPicked = selectedGroupMsgIds.includes(m.id);
+                  return (
                     <div
-                      onPointerDown={(e) => setSwipeStartX(e.clientX)}
-                      onPointerUp={(e) => {
-                        if (swipeStartX !== null && e.clientX - swipeStartX >= 38) {
-                          sound.playPop();
-                          setGroupReplyTo({
-                            msgId: m.id,
-                            senderName: m.senderName,
-                            previewMl: (m.arabic ? `${m.arabic} · ` : '') + (m.labelMl || m.actionBadgeMl || 'സന്ദേശം'),
-                            presetId: m.presetId || (m.actionKind ? `action_${m.actionKind}` : undefined),
-                          });
-                          setGroupBottomDrawer('keyboard');
+                      key={m.id}
+                      onClick={(e) => {
+                        if (selectedGroupMsgIds.length > 0) {
+                          e.stopPropagation();
+                          toggleGroupMsgSelection(m.id);
                         }
-                        setSwipeStartX(null);
                       }}
-                      className={`min-w-0 max-w-[85%] overflow-hidden break-words rounded-2xl px-3 py-2 shadow-2xs space-y-1 select-none ${
-                        m.stickerId
-                          ? 'bg-transparent shadow-none px-1 py-1'
-                          : m.isSelf
-                          ? 'bg-[#D9FDD3] text-slate-900 border border-emerald-200'
-                          : 'bg-white text-slate-900 border border-slate-200'
-                      }`}
+                      className={`flex flex-col w-full min-w-0 rounded-2xl transition-colors ${
+                        m.isSelf ? 'items-end' : 'items-start'
+                      } ${isPicked ? 'bg-sky-400/25 p-1 ring-2 ring-sky-500' : ''}`}
                     >
-                      {m.replyTo && (
-                        <div className="rounded-xl bg-black/5 border-l-4 border-emerald-600 px-2 py-1 text-[10px] min-w-0 overflow-hidden">
-                          <p className="font-black text-emerald-900 truncate">{m.replyTo.senderName}</p>
-                          <p className="font-semibold text-slate-600 line-clamp-2 break-words">{m.replyTo.previewMl}</p>
-                        </div>
-                      )}
-                      <div className="flex items-center justify-between gap-2">
-                        {!m.isSelf ? (
-                          <p className="text-[10px] font-black text-emerald-800 truncate">{m.senderName}</p>
-                        ) : (
-                          <span />
-                        )}
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            sound.playPop();
-                            setGroupReplyTo({
-                              msgId: m.id,
-                              senderName: m.senderName,
-                              previewMl: (m.arabic ? `${m.arabic} · ` : '') + (m.labelMl || m.actionBadgeMl || 'സന്ദേശം'),
-                              presetId: m.presetId || (m.actionKind ? `action_${m.actionKind}` : undefined),
-                            });
-                            setGroupBottomDrawer('keyboard');
-                          }}
-                          className="text-[9px] font-black text-slate-500 hover:text-emerald-700 shrink-0 cursor-pointer"
-                        >
-                          ↩️ റിപ്ലൈ
-                        </button>
-                      </div>
-                      {m.actionBadgeMl && !m.stickerId && (
-                        <span className="inline-block px-2 py-0.5 rounded-md bg-emerald-700/10 text-emerald-950 text-[10px] font-black">
-                          {m.actionBadgeMl}
-                        </span>
-                      )}
-                      {m.arabic && (
-                        <p className="text-sm font-black text-emerald-950 text-right break-words">
-                          <bdi dir="rtl" lang="ar">{m.arabic}</bdi>
-                        </p>
-                      )}
-                      {!m.stickerId && !m.pollCard && m.labelMl && (
-                        <p className="text-xs font-semibold leading-snug break-words">{m.labelMl}</p>
-                      )}
-                      <RichChatCardRenderer
-                        contactCard={m.contactCard}
-                        groupLinkCard={m.groupLinkCard}
-                        lessonCard={m.lessonCard}
-                        pollCard={m.pollCard}
-                        paymentCard={m.paymentCard}
-                        stickerId={m.stickerId}
-                        onInspectContact={handleInspectContactCard}
-                        onVotePoll={(optId) =>
-                          onGroupsChange(voteOnCustomGroupPoll(activeGroup.id, m.id, optId))
-                        }
-                      />
-                      <p
-                        className={`text-[9px] font-bold text-right tabular-nums ${
+                      <div
+                        onPointerDown={(e) => setSwipeStartPt({ x: e.clientX, y: e.clientY })}
+                        onPointerUp={(e) => {
+                          if (swipeStartPt !== null) {
+                            const dx = e.clientX - swipeStartPt.x;
+                            const dy = Math.abs(e.clientY - swipeStartPt.y);
+                            if (dy < 44) {
+                              // SWIPE LEFT -> Tag message for Reply!
+                              if (dx <= -36) {
+                                sound.playPop();
+                                setGroupReplyTo({
+                                  msgId: m.id,
+                                  senderName: m.senderName,
+                                  previewMl:
+                                    (m.arabic ? `${m.arabic} · ` : '') +
+                                    (m.labelMl || m.actionBadgeMl || 'സന്ദേശം'),
+                                  presetId:
+                                    m.presetId ||
+                                    (m.actionKind ? `action_${m.actionKind}` : undefined),
+                                });
+                                setGroupBottomDrawer('keyboard');
+                              } else if (dx >= 36) {
+                                // SWIPE RIGHT -> Select message for bulk actions (Delete / Star / Copy / Forward)!
+                                toggleGroupMsgSelection(m.id);
+                              }
+                            }
+                          }
+                          setSwipeStartPt(null);
+                        }}
+                        className={`min-w-0 max-w-[85%] overflow-hidden break-words rounded-2xl px-3 py-2 shadow-2xs space-y-1 select-none touch-pan-y ${
                           m.stickerId
-                            ? 'inline-block px-2 py-0.5 rounded-full bg-white/85 text-slate-600'
-                            : 'text-slate-400'
+                            ? 'bg-transparent shadow-none px-1 py-1'
+                            : m.isSelf
+                            ? 'bg-[#D9FDD3] text-slate-900 border border-emerald-200'
+                            : 'bg-white text-slate-900 border border-slate-200'
                         }`}
                       >
-                        {formatSingleFeedTimestamp(m.sentAt)}
-                      </p>
+                        {m.isForwarded && (
+                          <p className="text-[9px] font-black text-slate-500 italic flex items-center gap-1">
+                            <Forward className="w-2.5 h-2.5" />
+                            <span>ഫോർവേർഡ് ചെയ്ത സന്ദേശം</span>
+                          </p>
+                        )}
+                        {m.replyTo && (
+                          <div className="rounded-xl bg-black/5 border-l-4 border-emerald-600 px-2 py-1 text-[10px] min-w-0 overflow-hidden">
+                            <p className="font-black text-emerald-900 truncate">{m.replyTo.senderName}</p>
+                            <p className="font-semibold text-slate-600 line-clamp-2 break-words">{m.replyTo.previewMl}</p>
+                          </div>
+                        )}
+                        <div className="flex items-center justify-between gap-2">
+                          {!m.isSelf ? (
+                            <p className="text-[10px] font-black text-emerald-800 truncate">{m.senderName}</p>
+                          ) : (
+                            <span />
+                          )}
+                          <div className="flex items-center gap-2 shrink-0">
+                            {m.isSelf && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  sound.playClick();
+                                  setInfoModalMsg(m);
+                                }}
+                                className="text-[9px] font-black text-teal-800 hover:text-emerald-900 inline-flex items-center gap-0.5 cursor-pointer"
+                                title="ആരൊക്കെ കണ്ടു / എത്തി (ഇൻഫോ)"
+                              >
+                                <Info className="w-3 h-3" />
+                                <span>ഇൻഫോ</span>
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                sound.playPop();
+                                setGroupReplyTo({
+                                  msgId: m.id,
+                                  senderName: m.senderName,
+                                  previewMl: (m.arabic ? `${m.arabic} · ` : '') + (m.labelMl || m.actionBadgeMl || 'സന്ദേശം'),
+                                  presetId: m.presetId || (m.actionKind ? `action_${m.actionKind}` : undefined),
+                                });
+                                setGroupBottomDrawer('keyboard');
+                              }}
+                              className="text-[9px] font-black text-slate-500 hover:text-emerald-700 shrink-0 cursor-pointer"
+                            >
+                              ↩️ റിപ്ലൈ
+                            </button>
+                          </div>
+                        </div>
+                        {m.actionBadgeMl && !m.stickerId && (
+                          <span className="inline-block px-2 py-0.5 rounded-md bg-emerald-700/10 text-emerald-950 text-[10px] font-black">
+                            {m.actionBadgeMl}
+                          </span>
+                        )}
+                        {m.arabic && (
+                          <p className="text-sm font-black text-emerald-950 text-right break-words">
+                            <bdi dir="rtl" lang="ar">{m.arabic}</bdi>
+                          </p>
+                        )}
+                        {!m.stickerId && !m.pollCard && m.labelMl && (
+                          <p className="text-xs font-semibold leading-snug break-words">{m.labelMl}</p>
+                        )}
+                        <RichChatCardRenderer
+                          contactCard={m.contactCard}
+                          groupLinkCard={m.groupLinkCard}
+                          channelCard={m.channelCard}
+                          profileActionCard={m.profileActionCard}
+                          doubtCard={m.doubtCard}
+                          lessonCard={m.lessonCard}
+                          pollCard={m.pollCard}
+                          paymentCard={m.paymentCard}
+                          stickerId={m.stickerId}
+                          onInspectContact={handleInspectContactCard}
+                          onVotePoll={(optId) =>
+                            onGroupsChange(voteOnCustomGroupPoll(activeGroup.id, m.id, optId))
+                          }
+                          onAnswerDoubtOption={(optIdx, optText) => {
+                            const letter = ['A', 'B', 'C', 'D'][optIdx] || String(optIdx + 1);
+                            onGroupsChange(
+                              sendCustomGroupMessage(activeGroup.id, {
+                                senderUserId: selfUserId,
+                                senderName: selfDisplayName,
+                                senderAvatarId: selfAvatarId,
+                                isSelf: true,
+                                labelMl: `എന്റെ ഉത്തരം: ${letter}. ${optText}`,
+                                actionKind: 'doubt',
+                                actionBadgeMl: '💡 സംശയത്തിന് ഉത്തരം',
+                                replyTo: {
+                                  msgId: m.id,
+                                  senderName: m.senderName,
+                                  previewMl: m.doubtCard?.questionTextMl || m.labelMl,
+                                },
+                                noForward: chatPrefs.preventForwardMyMessages,
+                              })
+                            );
+                          }}
+                        />
+                        <div
+                          className={`flex items-center justify-end gap-1.5 text-[9px] font-bold tabular-nums ${
+                            m.stickerId
+                              ? 'inline-flex px-2 py-0.5 rounded-full bg-white/85 text-slate-600'
+                              : 'text-slate-400'
+                          }`}
+                        >
+                          {m.starred && <span title="സേവ് ചെയ്ത സന്ദേശം">⭐</span>}
+                          {(m.noForward || (m.isSelf && chatPrefs.preventForwardMyMessages)) && (
+                            <Lock className="w-2.5 h-2.5 text-slate-400" />
+                          )}
+                          <span>{formatSingleFeedTimestamp(m.sentAt)}</span>
+                        </div>
+                      </div>
                     </div>
-                  </div>
-                ))
+                  );
+                })
               )}
             </div>
 
@@ -2314,8 +2701,8 @@ export const GroupsAndCommunitiesPanel: React.FC<GroupsAndCommunitiesPanelProps>
               </div>
             )}
 
-            {/* Zero-OS-Keyboard Group Composer (with WhatsApp-style Sticker Button!) */}
-            <div className="bg-white border-t border-slate-200 px-2.5 py-2 flex items-center gap-1.5 shrink-0">
+            {/* Zero-OS-Keyboard Multi-Phrase Read-Only Composer: [+] [Read-Only Staged Preview] [StickerPeelIcon] [Green Send] */}
+            <div className="bg-white border-t border-slate-200 px-2.5 py-2 flex items-end gap-1.5 shrink-0">
               <button
                 type="button"
                 onClick={() => {
@@ -2331,6 +2718,65 @@ export const GroupsAndCommunitiesPanel: React.FC<GroupsAndCommunitiesPanelProps>
               >
                 <Plus className="w-5 h-5 stroke-[2.5]" />
               </button>
+
+              {/* Read-Only Multi-Phrase Staged Preview Box (Zero free typing/editing!) */}
+              <div
+                role="button"
+                tabIndex={0}
+                onClick={() => {
+                  sound.playClick();
+                  setGroupBottomDrawer((v) => (v === 'keyboard' ? 'none' : 'keyboard'));
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setGroupBottomDrawer((v) => (v === 'keyboard' ? 'none' : 'keyboard'));
+                  }
+                }}
+                className="flex-1 min-w-0 min-h-[42px] max-h-28 overflow-y-auto px-3 py-1.5 rounded-2xl bg-slate-100 hover:bg-slate-200/80 border border-slate-300 text-left flex flex-wrap items-center gap-1.5 cursor-pointer select-none"
+              >
+                {groupDraftPhrases.length === 0 ? (
+                  <div className="w-full flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-slate-600 truncate">
+                      സന്ദേശം തിരഞ്ഞെടുക്കാൻ തൊടുക...
+                    </span>
+                    <Keyboard className="w-4 h-4 text-slate-500 shrink-0" />
+                  </div>
+                ) : (
+                  <div className="w-full space-y-1">
+                    {groupDraftPhrases.map((ph, idx) => (
+                      <div
+                        key={`${ph.id}_${idx}`}
+                        className="flex items-start justify-between gap-1.5 rounded-xl bg-white border border-emerald-200 px-2 py-1 text-[11px] font-bold text-slate-900 leading-snug"
+                      >
+                        <span className="break-words">
+                          {ph.arabicScript ? `${ph.arabicScript} — ` : ''}
+                          {ph.labelMl}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            sound.playClick();
+                            setGroupDraftPhrases((prev) => prev.filter((_, i) => i !== idx));
+                          }}
+                          aria-label="വാക്ക് നീക്കുക"
+                          className="w-4 h-4 rounded-full bg-slate-200 hover:bg-rose-500 hover:text-white text-slate-700 text-[10px] font-black inline-flex items-center justify-center shrink-0 mt-0.5 cursor-pointer"
+                        >
+                          ×
+                        </button>
+                      </div>
+                    ))}
+                    {groupDraftPhrases.length < 3 && (
+                      <p className="text-[9px] font-bold text-emerald-700">
+                        + അടുത്ത സന്ദേശം കൂടി ചേർക്കാൻ തൊടുക ({groupDraftPhrases.length}/3)
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Peeled-Corner Sticker Icon right before Green Send */}
               <button
                 type="button"
                 onClick={() => {
@@ -2339,26 +2785,48 @@ export const GroupsAndCommunitiesPanel: React.FC<GroupsAndCommunitiesPanelProps>
                 }}
                 className={`w-10 h-10 rounded-full inline-flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
                   groupBottomDrawer === 'stickers'
-                    ? 'bg-amber-500 text-white'
+                    ? 'bg-amber-500 text-white shadow-sm'
                     : 'bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100'
                 }`}
                 aria-label="സ്റ്റിക്കറുകൾ"
                 title="സ്റ്റിക്കറുകൾ"
               >
-                <SmilePlus className="w-5 h-5" />
+                <StickerPeelIcon className="w-5 h-5" />
               </button>
+
+              {/* Green Confirm & Send Button */}
               <button
                 type="button"
+                disabled={groupDraftPhrases.length === 0}
                 onClick={() => {
-                  sound.playClick();
-                  setGroupBottomDrawer((v) => (v === 'keyboard' ? 'none' : 'keyboard'));
+                  if (groupDraftPhrases.length === 0) return;
+                  sound.playPop();
+                  const combinedArabic = groupDraftPhrases
+                    .map((p) => p.arabicScript)
+                    .filter(Boolean)
+                    .join(' · ');
+                  const combinedLabel = groupDraftPhrases.map((p) => p.labelMl).join(' · ');
+                  onGroupsChange(
+                    sendCustomGroupMessage(activeGroup.id, {
+                      senderUserId: selfUserId,
+                      senderName: selfDisplayName,
+                      senderAvatarId: selfAvatarId,
+                      isSelf: true,
+                      presetId: groupDraftPhrases[groupDraftPhrases.length - 1]?.id,
+                      arabic: combinedArabic || undefined,
+                      labelMl: combinedLabel,
+                      replyTo: groupReplyTo || undefined,
+                      noForward: chatPrefs.preventForwardMyMessages,
+                    })
+                  );
+                  setGroupDraftPhrases([]);
+                  setGroupReplyTo(null);
+                  setGroupBottomDrawer('none');
                 }}
-                className="flex-1 min-w-0 min-h-[40px] px-3.5 rounded-full bg-slate-100 hover:bg-slate-200 border border-slate-300 text-left flex items-center justify-between gap-2 cursor-pointer"
+                className="w-10 h-10 rounded-full bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-200 disabled:text-slate-400 text-white inline-flex items-center justify-center shrink-0 shadow-sm cursor-pointer disabled:cursor-not-allowed transition-colors"
+                aria-label="സന്ദേശം അയക്കുക"
               >
-                <span className="text-xs font-bold text-slate-600 truncate">
-                  സന്ദേശം തിരഞ്ഞെടുക്കാൻ തൊടുക...
-                </span>
-                <Keyboard className="w-4 h-4 text-slate-500 shrink-0" />
+                <Send className="w-4 h-4" />
               </button>
             </div>
 
@@ -2375,23 +2843,11 @@ export const GroupsAndCommunitiesPanel: React.FC<GroupsAndCommunitiesPanelProps>
                       }
                     : undefined
                 }
-                headerLabelMl="ഗ്രൂപ്പ് സുരക്ഷിത കീബോർഡ്"
+                headerLabelMl="ഗ്രൂപ്പ് സുരക്ഷിത കീബോർഡ് (3 വാക്കുകൾ വരെ ചേർക്കാം)"
                 onClose={() => setGroupBottomDrawer('none')}
                 onSelectPhrase={(item) => {
                   sound.playPop();
-                  onGroupsChange(
-                    sendCustomGroupMessage(activeGroup.id, {
-                      senderUserId: selfUserId,
-                      senderName: selfDisplayName,
-                      senderAvatarId: selfAvatarId,
-                      isSelf: true,
-                      presetId: item.id,
-                      arabic: item.arabicScript,
-                      labelMl: item.labelMl,
-                      replyTo: groupReplyTo || undefined,
-                    })
-                  );
-                  setGroupReplyTo(null);
+                  setGroupDraftPhrases((prev) => (prev.length >= 3 ? [...prev.slice(1), item] : [...prev, item]));
                 }}
               />
             )}
@@ -2456,11 +2912,174 @@ export const GroupsAndCommunitiesPanel: React.FC<GroupsAndCommunitiesPanelProps>
                 </div>
               </div>
             )}
+            {/* Message Info Modal (Seen / Reached Members + Exact Timestamps) */}
+            {infoModalMsg && (() => {
+              const otherMembers = activeGroup.memberNames.filter(
+                (n) => n && n !== selfDisplayName
+              );
+              const fallbackRoster =
+                otherMembers.length > 0
+                  ? otherMembers
+                  : friendsList.slice(0, 6).map((f) => f.displayName);
+              const elapsedMins = Math.max(
+                1,
+                Math.floor((Date.now() - infoModalMsg.sentAt) / 60000)
+              );
+              const seenCount = Math.min(
+                fallbackRoster.length,
+                Math.max(1, Math.ceil(fallbackRoster.length * (elapsedMins > 5 ? 0.72 : 0.45)))
+              );
+              const seenMembers = fallbackRoster.slice(0, seenCount);
+              const reachedMembers = fallbackRoster.slice(seenCount);
+
+              return (
+                <div
+                  className="absolute inset-0 z-50 bg-slate-950/65 flex items-end sm:items-center justify-center p-0 sm:p-4"
+                  onClick={() => setInfoModalMsg(null)}
+                >
+                  <div
+                    className="w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl bg-white border-2 border-slate-200 shadow-2xl overflow-hidden max-h-[82%] flex flex-col"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <div className="px-4 py-3 bg-emerald-900 text-white flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <Info className="w-4 h-4 text-amber-300" />
+                        <span className="text-xs font-black">സന്ദേശ ഇൻഫോ (Message Info)</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setInfoModalMsg(null)}
+                        className="w-7 h-7 rounded-lg bg-white/15 inline-flex items-center justify-center cursor-pointer"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                    <div className="p-4 space-y-3 overflow-y-auto">
+                      {/* Preview of message */}
+                      <div className="rounded-2xl bg-[#D9FDD3] border border-emerald-200 p-3 space-y-1">
+                        {infoModalMsg.arabic && (
+                          <p className="text-sm font-black text-emerald-950 text-right">
+                            <bdi dir="rtl" lang="ar">{infoModalMsg.arabic}</bdi>
+                          </p>
+                        )}
+                        <p className="text-xs font-bold text-slate-900">{infoModalMsg.labelMl}</p>
+                        <p className="text-[10px] font-bold text-slate-500 text-right">
+                          അയച്ച സമയം: {formatSingleFeedTimestamp(infoModalMsg.sentAt)}
+                        </p>
+                      </div>
+
+                      {/* Seen / Read Section */}
+                      <div className="rounded-2xl border border-sky-200 bg-sky-50/50 p-3 space-y-2">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-black text-sky-900 inline-flex items-center gap-1.5">
+                            <CheckCheck className="w-4 h-4 text-sky-600" />
+                            <span>വായിച്ചു (Seen)</span>
+                          </span>
+                          <span className="px-2 py-0.5 rounded-full bg-sky-100 text-sky-900 text-[10px] font-black tabular-nums">
+                            {seenMembers.length} പേർ
+                          </span>
+                        </div>
+                        <div className="divide-y divide-sky-100">
+                          {seenMembers.map((name, idx) => (
+                            <div
+                              key={`${name}_${idx}`}
+                              className="py-1.5 flex items-center justify-between gap-2 text-xs"
+                            >
+                              <span className="font-bold text-slate-800 truncate">{name}</span>
+                              <span className="text-[10px] font-bold text-slate-500 tabular-nums shrink-0">
+                                {formatSingleFeedTimestamp(
+                                  Math.min(Date.now(), infoModalMsg.sentAt + (idx + 1) * 48_000)
+                                )}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* Reached / Delivered Section */}
+                      <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3 space-y-2">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-black text-slate-800 inline-flex items-center gap-1.5">
+                            <CheckCheck className="w-4 h-4 text-slate-400" />
+                            <span>എത്തി (Reached)</span>
+                          </span>
+                          <span className="px-2 py-0.5 rounded-full bg-slate-200 text-slate-800 text-[10px] font-black tabular-nums">
+                            {reachedMembers.length} പേർ
+                          </span>
+                        </div>
+                        {reachedMembers.length === 0 ? (
+                          <p className="text-[11px] font-semibold text-slate-500">
+                            എല്ലാ അംഗങ്ങളും സന്ദേശം കണ്ടു കഴിഞ്ഞു.
+                          </p>
+                        ) : (
+                          <div className="divide-y divide-slate-200">
+                            {reachedMembers.map((name, idx) => (
+                              <div
+                                key={`${name}_${idx}`}
+                                className="py-1.5 flex items-center justify-between gap-2 text-xs"
+                              >
+                                <span className="font-bold text-slate-700 truncate">{name}</span>
+                                <span className="text-[10px] font-bold text-slate-400 tabular-nums shrink-0">
+                                  {formatSingleFeedTimestamp(
+                                    Math.min(Date.now(), infoModalMsg.sentAt + (idx + 1) * 18_000)
+                                  )}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
+
+            {/* Forward Selected Group Messages Sheet */}
+            {groupForwardOpen && (
+              <ForwardMessagesSheet
+                messages={activeGroup.messages
+                  .filter(
+                    (m) =>
+                      selectedGroupMsgIds.includes(m.id) &&
+                      !m.noForward &&
+                      !(m.isSelf && chatPrefs.preventForwardMyMessages)
+                  )
+                  .map((m) => ({
+                    id: m.id,
+                    labelMl: m.labelMl,
+                    arabic: m.arabic,
+                    actionKind: m.actionKind,
+                    actionBadgeMl: m.actionBadgeMl,
+                    stickerId: m.stickerId,
+                    contactCard: m.contactCard,
+                    groupLinkCard: m.groupLinkCard,
+                    channelCard: m.channelCard,
+                    profileActionCard: m.profileActionCard,
+                    doubtCard: m.doubtCard,
+                    lessonCard: m.lessonCard,
+                    pollCard: m.pollCard,
+                    noForward: m.noForward,
+                  }))}
+                friendsList={friendsList}
+                groupsList={groups}
+                selfUserId={selfUserId}
+                selfDisplayName={selfDisplayName}
+                selfAvatarId={selfAvatarId}
+                selfPreventForward={chatPrefs.preventForwardMyMessages}
+                onForwarded={(summary, updatedGroups) => {
+                  if (updatedGroups) onGroupsChange(updatedGroups);
+                  setSelectedGroupMsgIds([]);
+                  flashGroupToast(summary);
+                }}
+                onClose={() => setGroupForwardOpen(false)}
+              />
+            )}
           </>
         )}
 
-        {/* Group Settings Modal */}
-        {groupSettingsOpen && (
+        {/* Group Settings Modal (STRICTLY ADMIN-ONLY!) */}
+        {groupSettingsOpen && isGroupAdmin && (
           <div
             className="absolute inset-0 z-40 bg-slate-950/60 flex items-end sm:items-center justify-center p-0 sm:p-4"
             onClick={() => setGroupSettingsOpen(false)}
@@ -2511,7 +3130,7 @@ export const GroupsAndCommunitiesPanel: React.FC<GroupsAndCommunitiesPanelProps>
                   onClick={() => {
                     sound.playSuccess();
                     onGroupsChange(
-                      updateCustomChatGroupSettings(activeGroup.id, {
+                      updateCustomChatGroupSettings(activeGroup.id, selfUserId, {
                         name: editGrpName,
                         descriptionMl: editGrpDesc,
                         iconEmoji: editGrpIcon,
@@ -2676,11 +3295,11 @@ export const GroupsAndCommunitiesPanel: React.FC<GroupsAndCommunitiesPanelProps>
           </div>
         )}
 
-        {/* SUB-TAB 3: KERALA DISTRICT & MEKHALA COMMUNITIES */}
+        {/* SUB-TAB 3: KERALA DISTRICT & LOCAL STUDY COMMUNITIES */}
         {subTab === 'communities' && (
           <div className="space-y-2.5">
             <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-3 text-[11px] font-bold text-emerald-950">
-              📍 കേരളത്തിലെ ഓരോ ജില്ലയും അതിന് കീഴിലുള്ള മേഖലകളും പ്രത്യേക കമ്മ്യൂണിറ്റികളായി ക്രമീകരിച്ചിരിക്കുന്നു. നിങ്ങളുടെ ജില്ലയും മേഖലയും തിരഞ്ഞെടുത്ത് ചേരാം!
+              📍 കേരളത്തിലെ ഓരോ ജില്ലയും അതിന് കീഴിലുള്ള പ്രാദേശിക പഠന കൂട്ടായ്മകളും പ്രത്യേക കമ്മ്യൂണിറ്റികളായി ക്രമീകരിച്ചിരിക്കുന്നു. നിങ്ങളുടെ ജില്ലയും കൂട്ടായ്മയും തിരഞ്ഞെടുത്ത് ചേരാം!
             </div>
 
             {KERALA_DISTRICT_COMMUNITIES.map((dist) => {
@@ -2705,12 +3324,12 @@ export const GroupsAndCommunitiesPanel: React.FC<GroupsAndCommunitiesPanelProps>
                           {dist.districtMl} ജില്ലാ കമ്മ്യൂണിറ്റി
                         </p>
                         <p className="text-[10px] font-bold text-white/85">
-                          {dist.mekhalas.length} മേഖലകൾ · {dist.totalMembers} അംഗങ്ങൾ
+                          {dist.mekhalas.length} പഠന കൂട്ടായ്മകൾ · {dist.totalMembers} അംഗങ്ങൾ
                         </p>
                       </div>
                     </div>
                     <span className="px-2 py-0.5 rounded-lg bg-white/20 text-[10px] font-black shrink-0">
-                      {expanded ? 'അടയ്ക്കുക' : 'മേഖലകൾ കാണുക'}
+                      {expanded ? 'അടയ്ക്കുക' : 'കൂട്ടായ്മകൾ കാണുക'}
                     </span>
                   </button>
 

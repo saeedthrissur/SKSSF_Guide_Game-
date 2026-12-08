@@ -210,7 +210,21 @@ import {
   sampleRegistrationTickerEvent,
   type CommunityPeerProfile,
 } from './utils/communityPeersEngine';
-import { ProfileAvatarBadge, sanitizeAvatarEmblemId } from './utils/profileAvatar';
+import {
+  ProfileAvatarBadge,
+  sanitizeAvatarEmblemId,
+  type AvatarEmblemId,
+} from './utils/profileAvatar';
+import {
+  dismissSpotlightTutorial,
+  FEATURE_UNLOCKS_UPDATED_EVENT,
+  loadFeatureUnlockState,
+  syncFeatureUnlocks,
+  type KeralaCityVehicleId,
+  type UnlockableFeatureId,
+} from './utils/featureUnlockStore';
+import { FeatureUnlockSpotlightModal } from './components/FeatureUnlockSpotlightModal';
+import type { InstantPlayModeId } from './components/InstantPlayHub';
 import {
   DiamondGemSvg,
   GoldCoinSvg,
@@ -1477,6 +1491,12 @@ function AppInner() {
     return q.unreadNotifications > 0 || q.incoming.some((i) => i.status === 'pending');
   });
   const [ecoToast, setEcoToast] = useState<string | null>(null);
+  const [activeUnlockSpotlightId, setActiveUnlockSpotlightId] =
+    useState<UnlockableFeatureId | null>(null);
+  const [instantLaunchRequest, setInstantLaunchRequest] = useState<{
+    mode: InstantPlayModeId;
+    vehicleId?: KeralaCityVehicleId;
+  } | null>(null);
 
   const showEcoToast = useCallback((msg: string) => {
     setEcoToast(msg);
@@ -1756,6 +1776,26 @@ function AppInner() {
     () => completedLessonIds.filter((id) => ALL_LESSONS.some((l) => l.id === id)).length,
     [completedLessonIds]
   );
+
+  // Progressive Unlock Sync + 1-Step Spotlight Tutorial Queue Listener
+  useEffect(() => {
+    const { state: st } = syncFeatureUnlocks({
+      completedLessonsCount: canonicalCompletedCount,
+    });
+    if (!showWelcomeGiftFlow && st.pendingSpotlightQueue.length > 0) {
+      setActiveUnlockSpotlightId(st.pendingSpotlightQueue[0]);
+    }
+  }, [canonicalCompletedCount, showWelcomeGiftFlow]);
+
+  useEffect(() => {
+    const syncQueue = () => {
+      if (showWelcomeGiftFlow) return;
+      const st = loadFeatureUnlockState();
+      setActiveUnlockSpotlightId(st.pendingSpotlightQueue[0] || null);
+    };
+    window.addEventListener(FEATURE_UNLOCKS_UPDATED_EVENT, syncQueue);
+    return () => window.removeEventListener(FEATURE_UNLOCKS_UPDATED_EVENT, syncQueue);
+  }, [showWelcomeGiftFlow]);
 
   const activeLessonTitle = useMemo(
     () => ALL_LESSONS.find((l) => l.id === activeLessonId)?.title,
@@ -3350,6 +3390,9 @@ function AppInner() {
                   onSyncExternalProfileName={(newName) =>
                     handleUpdateUnitProfile({ playerName: newName })
                   }
+                  onUpdateSelfAvatar={(avatarId) =>
+                    handleUpdateUnitProfile({ avatarEmblemId: avatarId as AvatarEmblemId })
+                  }
                   onOpenDuel={(opponent) => {
                     if (opponent) setSelectedBattleOpponent(opponent);
                     setGameSubTab('arena');
@@ -3536,6 +3579,9 @@ function AppInner() {
                   <InstantPlayHub
                     completedLessonIds={completedLessonIds}
                     playerDisplayName={effectivePlayerName || 'പഠിതാവ്'}
+                    initialMode={instantLaunchRequest?.mode}
+                    initialVehicleId={instantLaunchRequest?.vehicleId}
+                    onClearInitialMode={() => setInstantLaunchRequest(null)}
                     onLaunchStoryMode={() => {
                       setGameSubTab('lessons');
                       setShowIntro(false);
@@ -4290,6 +4336,9 @@ function AppInner() {
             onSyncExternalProfileName={(newName) =>
               handleUpdateUnitProfile({ playerName: newName })
             }
+            onUpdateSelfAvatar={(avatarId) =>
+              handleUpdateUnitProfile({ avatarEmblemId: avatarId as AvatarEmblemId })
+            }
             onOpenDuel={(opponent) => {
               setFriendsOpen(false);
               if (opponent) setSelectedBattleOpponent(opponent);
@@ -4571,9 +4620,35 @@ function AppInner() {
             }}
             onSocialQueueChange={refreshSocialUnreadState}
             onToast={showEcoToast}
+            onUpdateSelfAvatar={(avatarId) =>
+              handleUpdateUnitProfile({ avatarEmblemId: avatarId as AvatarEmblemId })
+            }
           />
         </Suspense>
       )}
+
+      {/* 1-STEP PROGRESSIVE UNLOCK SPOTLIGHT TUTORIAL MODAL */}
+      <FeatureUnlockSpotlightModal
+        featureId={!showWelcomeGiftFlow ? activeUnlockSpotlightId : null}
+        onTryNow={(fid, vehicleId) => {
+          dismissSpotlightTutorial(fid);
+          setActiveUnlockSpotlightId(null);
+          if (vehicleId) {
+            setInstantLaunchRequest({ mode: 'kerala_city_fleet', vehicleId });
+            setGameSubTab('instant');
+            setActiveBottomTab('game');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          } else {
+            setOpenDirectChatInbox(true);
+            setActiveBottomTab('community');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }
+        }}
+        onDismiss={(fid) => {
+          dismissSpotlightTutorial(fid);
+          setActiveUnlockSpotlightId(null);
+        }}
+      />
 
       {/* AUTO-POPUP LESSON 5 OFFICIAL STARTER BADGE & PERMANENT NAME LOCK MODAL */}
       {lesson5BadgeModalOpen && (

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import {
+  AlertTriangle,
   Archive,
   ArrowLeft,
   Ban,
@@ -12,9 +13,11 @@ import {
   Clock,
   Copy,
   CornerUpLeft,
+  Forward,
   Gift,
   Inbox,
   Keyboard,
+  Lock,
   MapPin,
   Megaphone,
   MessageCircle,
@@ -24,9 +27,11 @@ import {
   QrCode,
   RefreshCw,
   Search,
+  Send,
   Settings,
   Share2,
   SmilePlus,
+  Sparkles,
   Square,
   Star,
   Trash2,
@@ -72,6 +77,7 @@ import {
   CHAT_POSITIVE_REACTIONS,
   claimChatPaymentCard,
   clearPeerChatHistory,
+  deleteCuratedQuickMessagesByIds,
   formatAutoExpireRemainingMl,
   loadCuratedQuickMessages,
   logPeerTransactionInChat,
@@ -81,11 +87,13 @@ import {
   sendCustomActionChatMessage,
   toggleChatProfileCardLike,
   toggleQuickMessageReaction,
+  toggleStarCuratedQuickMessagesByIds,
   voteOnChatPoll,
   type ChatPositiveReactionEmoji,
   type ChatReplyQuotePayload,
   type CuratedQuickMessageItem,
 } from '../utils/ilmAndIbadahStore';
+import { ForwardMessagesSheet } from './ForwardMessagesSheet';
 import {
   computeMessageDeliveryState,
   getChatWallpaperStyle,
@@ -136,6 +144,18 @@ import { Z_CLASS } from '../utils/zIndexScale';
 import { GoldCoinSvg, SilverCoinSvg } from './CurrencyIcons';
 import { WhatsAppBrandSvg } from './WhatsAppBrandSvg';
 import { Leaderboard4TierView } from './Leaderboard4TierView';
+import type { SafeChatQuickMessage } from '../data/islamicChatKeyboardData';
+import { StickerPeelIcon } from '../utils/svgPngExport';
+import { ProfileTapActionSheet, type ProfileTapTarget } from './ProfileTapActionSheet';
+import {
+  approveManualOwnRiskConnection,
+  blockUserLocally,
+  getSafeModeratedDisplayName,
+  loadSafetyModerationState,
+  requiresOwnRiskWarningForDirectAdd,
+  SAFETY_MODERATION_UPDATED_EVENT,
+  shouldHideUserFromEcosystem,
+} from '../utils/safetyModerationStore';
 
 export interface FriendsAndChatHubModalProps {
   isOpen: boolean;
@@ -148,6 +168,7 @@ export interface FriendsAndChatHubModalProps {
   userProfile?: UnitProfile;
   onSocialQueueChange?: () => void;
   onOpenProfile?: () => void;
+  onUpdateSelfAvatar?: (avatarId: string) => void;
   onDeleteAllProfileData?: () => void;
   onSyncExternalProfileName?: (newName: string) => void;
   onOpenDuel: (opponent?: CommunityPeerProfile) => void;
@@ -158,8 +179,9 @@ export interface FriendsAndChatHubModalProps {
   onClearInitialOpenChatInbox?: () => void;
 }
 
-type HubTab = 'friends' | 'leaderboard' | 'inbox';
+type HubTab = 'friends' | 'new_learners' | 'leaderboard' | 'inbox';
 type AddFriendSubTab = 'search' | 'qr';
+const LB_SEEN_SIG_KEY = 'skssf_lb_seen_sig_v1';
 
 function formatLastSyncedMl(ts?: number): string {
   if (!ts) return 'ഇന്ന് ചേർത്തു';
@@ -177,6 +199,7 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
   userProfile,
   onSocialQueueChange,
   onOpenProfile,
+  onUpdateSelfAvatar,
   onOpenDuel,
   onInspectPeer,
   initialChatPeer,
@@ -247,6 +270,62 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
   const [activeGroupId, setActiveGroupId] = useState<string | null>(null);
   const [replyToMsg, setReplyToMsg] = useState<ChatReplyQuotePayload | null>(null);
   const dmSwipeStartRef = useRef<{ x: number; y: number } | null>(null);
+
+  // Celebratory Gift Share prompt when accepting an incoming gift in Inbox
+  const [dmDraftPhrases, setDmDraftPhrases] = useState<SafeChatQuickMessage[]>([]);
+  const [selectedDmMsgIds, setSelectedDmMsgIds] = useState<string[]>([]);
+  const [dmForwardOpen, setDmForwardOpen] = useState(false);
+  const [dmBulkToast, setDmBulkToast] = useState<string | null>(null);
+  const [profileTapTarget, setProfileTapTarget] = useState<ProfileTapTarget | null>(null);
+
+  const flashDmBulkToast = (text: string) => {
+    setDmBulkToast(text);
+    window.setTimeout(() => setDmBulkToast((prev) => (prev === text ? null : prev)), 2600);
+  };
+
+  const toggleDmMsgSelection = (msgId: string) => {
+    sound.playClick();
+    setSelectedDmMsgIds((prev) =>
+      prev.includes(msgId) ? prev.filter((id) => id !== msgId) : [...prev, msgId]
+    );
+  };
+  const [safetyState, setSafetyState] = useState(() => loadSafetyModerationState());
+  const [ownRiskPendingCard, setOwnRiskPendingCard] = useState<{
+    userId: string;
+    name: string;
+    xp: number;
+    gold?: number;
+    completedLessons: number;
+    rank: string;
+    verificationTier?: number;
+  } | null>(null);
+
+  // Leaderboard unseen / score-changed red dot signature
+  const currentLbSig = `${xp}:${completedLessonsCount}:${replayMasteryCount}`;
+  const [seenLbSig, setSeenLbSig] = useState<string>(() => {
+    try {
+      return localStorage.getItem(LB_SEEN_SIG_KEY) || '';
+    } catch {
+      return '';
+    }
+  });
+  const hasLeaderboardDot = seenLbSig !== currentLbSig;
+
+  useEffect(() => {
+    const syncSafety = () => setSafetyState(loadSafetyModerationState());
+    window.addEventListener(SAFETY_MODERATION_UPDATED_EVENT, syncSafety);
+    return () => window.removeEventListener(SAFETY_MODERATION_UPDATED_EVENT, syncSafety);
+  }, []);
+
+  const storyAuthorIds = useMemo(() => {
+    const set = new Set<string>();
+    for (const s of stories) {
+      if (!shouldHideUserFromEcosystem(s.authorUserId, state.identity.userId, safetyState)) {
+        set.add(s.authorUserId);
+      }
+    }
+    return set;
+  }, [stories, state.identity.userId, safetyState]);
 
   const cancelBubbleLongPress = useCallback(() => {
     if (bubblePressTimerRef.current !== null) {
@@ -430,28 +509,43 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
     stopCamera,
   ]);
 
-  const blockedSet = useMemo(() => new Set(state.social.blockedUserIds), [state.social.blockedUserIds]);
+  const blockedSet = useMemo(
+    () => new Set([...state.social.blockedUserIds, ...safetyState.blockedUserIds]),
+    [state.social.blockedUserIds, safetyState.blockedUserIds]
+  );
   const friendIdSet = useMemo(
     () => new Set(state.social.friends.map((f) => f.userId)),
     [state.social.friends]
   );
 
-  // Convert accepted friends into CommunityPeerProfile list
+  // Convert accepted friends into CommunityPeerProfile list (strictly hiding blocked/sandboxed accounts)
   const acceptedFriendPeers = useMemo<CommunityPeerProfile[]>(() => {
-    return state.social.friends.map((fr) => {
-      const frXp = fr.xp ?? 0;
-      const frLessons = fr.completedLessons ?? 0;
-      const frGold = fr.gold ?? 0;
-      const frRank = computePlayerRank(frXp, frLessons);
-      return {
-        userId: fr.userId,
-        displayName: fr.displayName,
-        country: 'ഇന്ത്യ',
-        state: 'കേരളം',
-        district: playerDistrict,
-        villageName: playerDistrict,
-        regionLabel: `${playerDistrict} · ${frRank.current.titleMl}`,
-        avatarEmblemId: proceduralAvatarIdFromString(fr.userId),
+    return state.social.friends
+      .filter(
+        (fr) =>
+          !blockedSet.has(fr.userId) &&
+          !shouldHideUserFromEcosystem(fr.userId, state.identity.userId, safetyState)
+      )
+      .map((fr) => {
+        const frXp = fr.xp ?? 0;
+        const frLessons = fr.completedLessons ?? 0;
+        const frGold = fr.gold ?? 0;
+        const frRank = computePlayerRank(frXp, frLessons);
+        const safeName = getSafeModeratedDisplayName(
+          fr.userId,
+          fr.displayName,
+          state.identity.userId,
+          safetyState
+        );
+        return {
+          userId: fr.userId,
+          displayName: safeName,
+          country: 'ഇന്ത്യ',
+          state: 'കേരളം',
+          district: playerDistrict,
+          villageName: playerDistrict,
+          regionLabel: `${playerDistrict} · ${frRank.current.titleMl}`,
+          avatarEmblemId: proceduralAvatarIdFromString(fr.userId),
         xp: frXp,
         completedLessons: frLessons,
         gold: frGold,
@@ -473,16 +567,16 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
         isOnline: false,
         clanId: 'clan_malabar',
         isProfileLocked: false,
-        privacy: {
-          showRank: true,
-          showGold: true,
-          showDiamonds: true,
-          showGameStats: true,
-          showLastSeen: true,
-        },
-      };
-    });
-  }, [state.social.friends, playerDistrict]);
+          privacy: {
+            showRank: true,
+            showGold: true,
+            showDiamonds: true,
+            showGameStats: true,
+            showLastSeen: true,
+          },
+        };
+      });
+  }, [state.social.friends, playerDistrict, blockedSet, state.identity.userId, safetyState]);
 
   // Unified Chat Inbox: ALL accepted friends PLUS anyone with ANY gift, invite, or chat transaction log!
   const chatInboxPeers = useMemo<CommunityPeerProfile[]>(() => {
@@ -550,7 +644,12 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
     } else {
       list = getCommunityPeerPool(24, regionalSalt);
     }
-    return list.filter((p) => !blockedSet.has(p.userId) && p.userId !== state.identity.userId);
+    return list.filter(
+      (p) =>
+        !blockedSet.has(p.userId) &&
+        !shouldHideUserFromEcosystem(p.userId, state.identity.userId, safetyState) &&
+        p.userId !== state.identity.userId
+    );
   }, [
     searchQuery,
     hasRegionFilter,
@@ -560,11 +659,18 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
     regionalSalt,
     blockedSet,
     state.identity.userId,
+    safetyState,
   ]);
 
   const pendingIncoming = useMemo(
-    () => queue.incoming.filter((i) => i.status === 'pending'),
-    [queue.incoming]
+    () =>
+      queue.incoming.filter(
+        (i) =>
+          i.status === 'pending' &&
+          !blockedSet.has(i.peer.userId) &&
+          !shouldHideUserFromEcosystem(i.peer.userId, state.identity.userId, safetyState)
+      ),
+    [queue.incoming, blockedSet, state.identity.userId, safetyState]
   );
 
   const inviteUrl = useMemo(
@@ -639,6 +745,35 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
     });
   };
 
+  const finalizeVerifiedCardFriendAdd = (payload: {
+    userId: string;
+    name: string;
+    xp: number;
+    gold?: number;
+    completedLessons: number;
+    rank: string;
+    verificationTier?: number;
+  }) => {
+    const res = addVerifiedFriend({
+      userId: payload.userId,
+      displayName: payload.name,
+      xp: payload.xp,
+      gold: payload.gold ?? 0,
+      completedLessons: payload.completedLessons,
+      rank: payload.rank,
+      verificationTier: payload.verificationTier,
+    });
+    if (res.ok) {
+      sound.playUnlock();
+      setFriendCodeInput('');
+      setAddFriendOpen(false);
+      setStatusMsg({ ok: true, text: `${payload.name} സൗഹൃദ പട്ടികയിൽ ചേർന്നു.` });
+    } else {
+      sound.playError();
+      setStatusMsg({ ok: false, text: res.message });
+    }
+  };
+
   const handleImportQrCardCode = (rawCode: string) => {
     sound.unlockAudio();
     const clean = rawCode.trim();
@@ -654,24 +789,28 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
       setStatusMsg({ ok: false, text: 'സ്വന്തം QR കോഡ് ചേർക്കാൻ കഴിയില്ല.' });
       return;
     }
-    const res = addVerifiedFriend({
+    // If this account was reported / bot-sandboxed, require explicit "At your own risk" confirmation!
+    if (requiresOwnRiskWarningForDirectAdd(verified.payload.userId, safetyState)) {
+      setOwnRiskPendingCard({
+        userId: verified.payload.userId,
+        name: verified.payload.name,
+        xp: verified.payload.xp,
+        gold: verified.payload.gold ?? 0,
+        completedLessons: verified.payload.completedLessons,
+        rank: verified.payload.rank,
+        verificationTier: verified.payload.verificationTier,
+      });
+      return;
+    }
+    finalizeVerifiedCardFriendAdd({
       userId: verified.payload.userId,
-      displayName: verified.payload.name,
+      name: verified.payload.name,
       xp: verified.payload.xp,
-      gold: verified.payload.gold,
+      gold: verified.payload.gold ?? 0,
       completedLessons: verified.payload.completedLessons,
       rank: verified.payload.rank,
       verificationTier: verified.payload.verificationTier,
     });
-    if (res.ok) {
-      sound.playUnlock();
-      setFriendCodeInput('');
-      setAddFriendOpen(false);
-      setStatusMsg({ ok: true, text: `${verified.payload.name} സൗഹൃദ പട്ടികയിൽ ചേർന്നു.` });
-    } else {
-      sound.playError();
-      setStatusMsg({ ok: false, text: res.message });
-    }
   };
 
   const handleStartCameraScan = async () => {
@@ -868,13 +1007,14 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
           </button>
         </div>
 
-        {/* Clean 3-Tab Switcher (Ibadah & Wall Removed) */}
-        <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-black/25">
+        {/* Clean 4-Tab Switcher: Friends | New Learners (Dedicated) | Leaderboard (Red Dot) | Requests (Persistent Red Count) */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1 rounded-2xl bg-black/25">
           {(
             [
               { id: 'friends' as const, label: `സുഹൃത്തുക്കൾ (${acceptedFriendPeers.length})`, Icon: Users },
-              { id: 'leaderboard' as const, label: 'Leaderboard', Icon: Trophy },
-              { id: 'inbox' as const, label: `അഭ്യർത്ഥന (${pendingIncoming.length})`, Icon: Inbox },
+              { id: 'new_learners' as const, label: 'പുതിയ പഠിതാക്കൾ', Icon: Sparkles },
+              { id: 'leaderboard' as const, label: 'ലീഡർബോർഡ്', Icon: Trophy },
+              { id: 'inbox' as const, label: 'അഭ്യർത്ഥനകൾ', Icon: Inbox },
             ] as const
           ).map(({ id, label, Icon }) => {
             const active = tab === id;
@@ -885,13 +1025,37 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
                 onClick={() => {
                   sound.playClick();
                   setTab(id);
+                  if (id === 'leaderboard') {
+                    try {
+                      localStorage.setItem(LB_SEEN_SIG_KEY, currentLbSig);
+                    } catch {
+                      // ignore
+                    }
+                    setSeenLbSig(currentLbSig);
+                  }
                 }}
-                className={`min-h-[40px] px-2 rounded-xl text-[11px] sm:text-xs font-black inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                className={`relative min-h-[40px] px-2 rounded-xl text-[11px] sm:text-xs font-black inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
                   active ? 'bg-amber-400 text-slate-950 shadow-xs' : 'text-emerald-100 hover:bg-white/10'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5 shrink-0" />
                 <span className="truncate">{label}</span>
+                {/* Leaderboard Red Notification Dot (until first visit OR whenever score/lessons change) */}
+                {id === 'leaderboard' && hasLeaderboardDot && (
+                  <span
+                    aria-label="ലീഡർബോർഡ് പുതിയ മാറ്റം"
+                    className="w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-emerald-950 shrink-0 animate-pulse"
+                  />
+                )}
+                {/* Requests Persistent Red Circular Count Badge (never clears until accepted/declined!) */}
+                {id === 'inbox' && pendingIncoming.length > 0 && (
+                  <span
+                    aria-label={`${pendingIncoming.length} പുതിയ അഭ്യർത്ഥനകൾ`}
+                    className="min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-black inline-flex items-center justify-center tabular-nums ring-2 ring-emerald-950 shrink-0"
+                  >
+                    {pendingIncoming.length}
+                  </span>
+                )}
               </button>
             );
           })}
@@ -953,30 +1117,48 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
                   key={friend.userId}
                   className="px-3.5 py-2.5 flex items-center justify-between gap-2.5 hover:bg-slate-50/80 transition-colors"
                 >
-                  {/* Compact Avatar + Name + Rural Place */}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      sound.playClick();
-                      onInspectPeer?.(friend);
-                    }}
-                    className="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer group"
-                  >
-                    <ProfileAvatarBadge
-                      avatarEmblemId={friend.avatarEmblemId}
-                      displayName={friend.displayName}
-                      rankTier={friend.rankTier}
-                      size="sm"
-                    />
-                    <div className="min-w-0 flex-1">
+                  {/* Avatar (opens 3-option Profile Tap Menu) + Name + Rural Place */}
+                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        sound.playClick();
+                        setProfileTapTarget({
+                          userId: friend.userId,
+                          displayName: friend.displayName,
+                          avatarEmblemId: friend.avatarEmblemId,
+                          rankTier: friend.rankTier,
+                          regionLabel: `${friend.villageName} · ${friend.rankTitleMl}`,
+                        });
+                      }}
+                      aria-label={`${friend.displayName} പ്രൊഫൈൽ ഓപ്ഷനുകൾ`}
+                      className="shrink-0 cursor-pointer"
+                    >
+                      <ProfileAvatarBadge
+                        avatarEmblemId={friend.avatarEmblemId}
+                        displayName={friend.displayName}
+                        rankTier={friend.rankTier}
+                        hasActiveStory={storyAuthorIds.has(friend.userId)}
+                        size="sm"
+                      />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sound.playClick();
+                        onInspectPeer?.(friend);
+                      }}
+                      className="min-w-0 flex-1 text-left cursor-pointer group"
+                    >
                       <p className="text-xs sm:text-sm font-black text-slate-900 group-hover:text-emerald-700 truncate">
                         {friend.displayName}
                       </p>
                       <p className="text-[11px] font-bold text-slate-500 truncate">
                         {friend.villageName} · {friend.rankTitleMl}
                       </p>
-                    </div>
-                  </button>
+                    </button>
+                  </div>
 
                   {/* Compact Row Actions: Tiny Chat Icon + Subtle Unfriend */}
                   <div className="flex items-center gap-1.5 shrink-0">
@@ -1012,9 +1194,10 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
                       onClick={() => {
                         sound.playClick();
                         blockAndRemoveUser(friend.userId);
+                        blockUserLocally(friend.userId);
                         setStatusMsg({
                           ok: true,
-                          text: `${friend.displayName}-നെ ബ്ലോക്ക് ചെയ്തു.`,
+                          text: `${friend.displayName}-നെ ബ്ലോക്ക് ചെയ്തു. ഇനി അവരുടെ പോസ്റ്റുകളോ പ്രൊഫൈലോ കാണില്ല.`,
                         });
                       }}
                       aria-label="ബ്ലോക്ക്"
@@ -1056,17 +1239,16 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
         </div>
       )}
 
-      {/* NEW LEARNERS & REGISTERED LEARNERS SPOTLIGHT INSIDE FRIENDS TAB */}
-      {tab === 'friends' && (
+      {/* ==================== TAB 2: DEDICATED NEW LEARNERS TAB ==================== */}
+      {tab === 'new_learners' && (
         <NewLearnersSpotlightCard
-          compact
           onOpenChatWithPeer={(peer) => openFriendChat(peer)}
           onInspectPeer={onInspectPeer}
           onSocialActionNotice={setStatusMsg}
         />
       )}
 
-      {/* ==================== TAB 2: 4-TIER CENTERED LEADERBOARD (15 -> 35 -> 62 -> 62+25) ==================== */}
+      {/* ==================== TAB 3: 4-TIER CENTERED LEADERBOARD (15 -> 35 -> 62 -> 62+25) ==================== */}
       {tab === 'leaderboard' && (
         <Leaderboard4TierView
           userId={state.identity.userId}
@@ -1076,7 +1258,7 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
           xp={xp}
           completedLessonsCount={completedLessonsCount}
           replayMasteryCount={replayMasteryCount}
-          blockedUserIds={state.social.blockedUserIds}
+          blockedUserIds={Array.from(blockedSet)}
           onInspectPeer={onInspectPeer}
           onOpenSelfProfile={onOpenProfile}
         />
@@ -1733,7 +1915,122 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
                 ? 'bg-pink-50 hover:bg-pink-100 text-pink-700 border border-pink-200'
                 : 'bg-white/15 hover:bg-white/25 text-white';
 
+              if (activeChatFriend && selectedDmMsgIds.length > 0) {
+                return (
+                  <div className="px-3 py-2.5 bg-slate-900 text-white flex items-center justify-between gap-2 shrink-0">
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedDmMsgIds([])}
+                        className="w-8 h-8 rounded-xl bg-white/15 hover:bg-white/25 inline-flex items-center justify-center cursor-pointer"
+                        aria-label="സെലക്ഷൻ ഒഴിവാക്കുക"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                      <span className="text-xs font-black tabular-nums">
+                        {selectedDmMsgIds.length} സെലക്ട്
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          sound.playPop();
+                          setQuickMessages(toggleStarCuratedQuickMessagesByIds(selectedDmMsgIds));
+                          flashDmBulkToast('സന്ദേശങ്ങൾ മാർക്ക് / സേവ് ചെയ്തു ⭐');
+                          setSelectedDmMsgIds([]);
+                        }}
+                        title="സേവ് / മാർക്ക് ചെയ്യുക"
+                        className="min-h-[34px] px-2 rounded-xl bg-white/15 hover:bg-amber-500 text-white text-[10px] font-black inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Star className="w-3.5 h-3.5" />
+                        <span className="hidden sm:inline">സേവ്</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          sound.playClick();
+                          const chosen = quickMessages.filter((m) =>
+                            selectedDmMsgIds.includes(m.id)
+                          );
+                          const txt = chosen
+                            .map((m) =>
+                              [m.sentArabic, m.sentLabelMl, m.replyArabic, m.replyText]
+                                .filter(Boolean)
+                                .join(' — ')
+                            )
+                            .filter(Boolean)
+                            .join('\n');
+                          await copyTextToClipboard(txt || 'സന്ദേശം');
+                          flashDmBulkToast(`${chosen.length} സന്ദേശം കോപ്പി ചെയ്തു 📋`);
+                          setSelectedDmMsgIds([]);
+                        }}
+                        title="കോപ്പി ചെയ്യുക"
+                        className="min-h-[34px] px-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-[10px] font-black inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Copy className="w-3.5 h-3.5" />
+                        <span className="hidden sm:inline">കോപ്പി</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          sound.playClick();
+                          const chosen = quickMessages.filter((m) =>
+                            selectedDmMsgIds.includes(m.id)
+                          );
+                          const forwardable = chosen.filter((m) => {
+                            const isSelfOnly = Boolean(m.sentLabelMl || m.sentArabic || m.stickerId);
+                            const blocked =
+                              Boolean(m.noForward) ||
+                              (isSelfOnly && chatPrefs.preventForwardMyMessages);
+                            return !blocked;
+                          });
+                          if (forwardable.length === 0) {
+                            flashDmBulkToast(
+                              'ഫോർവേർഡ് സുരക്ഷ ഓൺ ആയതിനാൽ ഈ സന്ദേശം ഫോർവേർഡ് ചെയ്യാനാകില്ല.'
+                            );
+                            return;
+                          }
+                          setDmForwardOpen(true);
+                        }}
+                        title="ഫോർവേർഡ് ചെയ്യുക"
+                        className="min-h-[34px] px-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-black inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Forward className="w-3.5 h-3.5" />
+                        <span>ഫോർവേർഡ്</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          sound.playClick();
+                          setQuickMessages(deleteCuratedQuickMessagesByIds(selectedDmMsgIds));
+                          flashDmBulkToast(`${selectedDmMsgIds.length} സന്ദേശം ഡിലീറ്റ് ചെയ്തു`);
+                          setSelectedDmMsgIds([]);
+                        }}
+                        title="ഡിലീറ്റ് ചെയ്യുക"
+                        className="min-h-[34px] px-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-[10px] font-black inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              }
+
+              const isActivePeerAlreadyFriend = activeChatFriend
+                ? friendIdSet.has(activeChatFriend.userId)
+                : false;
+              const isActivePeerRequestPending = activeChatFriend
+                ? queue.outgoing.some(
+                    (o) =>
+                      o.kind === 'friend_request' &&
+                      o.peer.userId === activeChatFriend.userId &&
+                      o.status === 'pending'
+                  )
+                : false;
+
               return (
+                <>
                 <div className={`px-3 py-3 flex items-center justify-between gap-2 shrink-0 ${headerCls}`}>
                   <button
                     type="button"
@@ -1741,6 +2038,7 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
                       sound.playClick();
                       if (activeChatFriend) {
                         setActiveChatFriend(null);
+                        setSelectedDmMsgIds([]);
                         setChatBottomDrawer('none');
                         setChatSettingsOpen(false);
                       } else {
@@ -1759,33 +2057,30 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
                         type="button"
                         onClick={() => {
                           sound.playClick();
-                          const target = activeChatFriend;
-                          handleCloseChatInbox();
-                          onInspectPeer?.(target);
+                          setProfileTapTarget({
+                            userId: activeChatFriend.userId,
+                            displayName: activeChatFriend.displayName,
+                            avatarEmblemId: activeChatFriend.avatarEmblemId,
+                            rankTier: activeChatFriend.rankTier,
+                            regionLabel: activeChatFriend.regionLabel,
+                          });
                         }}
                         className="inline-flex items-center gap-2 max-w-full cursor-pointer group text-left"
-                        title="പ്രൊഫൈൽ കാണുക"
+                        title="പ്രൊഫൈൽ / സ്റ്റാറ്റസ് / ഫോട്ടോ ഓപ്ഷനുകൾ"
                       >
-                        <span
-                          className={
-                            isPink
-                              ? 'rounded-full p-[1.5px] bg-gradient-to-tr from-pink-500 via-fuchsia-500 to-amber-400 shrink-0'
-                              : 'shrink-0'
-                          }
-                        >
-                          <ProfileAvatarBadge
-                            avatarEmblemId={activeChatFriend.avatarEmblemId}
-                            displayName={activeChatFriend.displayName}
-                            rankTier={activeChatFriend.rankTier}
-                            size="xs"
-                          />
-                        </span>
+                        <ProfileAvatarBadge
+                          avatarEmblemId={activeChatFriend.avatarEmblemId}
+                          displayName={activeChatFriend.displayName}
+                          rankTier={activeChatFriend.rankTier}
+                          hasActiveStory={storyAuthorIds.has(activeChatFriend.userId)}
+                          size="xs"
+                        />
                         <div className="min-w-0">
                           <h2 className="text-xs sm:text-sm font-black truncate group-hover:underline">
                             {activeChatFriend.displayName}
                           </h2>
                           <p className={`text-[10px] font-bold truncate ${subTextCls}`}>
-                            പ്രൊഫൈൽ കാണാൻ തൊടുക · {getDisappearingShortLabelMl(chatPrefs.disappearingDuration)}
+                            പ്രൊഫൈൽ / സ്റ്റോറി കാണാൻ തൊടുക · {getDisappearingShortLabelMl(chatPrefs.disappearingDuration)}
                           </p>
                         </div>
                       </button>
@@ -1802,6 +2097,25 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
                   </div>
 
                   <div className="flex items-center gap-1.5 shrink-0">
+                    {activeChatFriend && !isActivePeerAlreadyFriend && (
+                      <button
+                        type="button"
+                        disabled={isActivePeerRequestPending}
+                        onClick={() => {
+                          sound.playPop();
+                          handleSendFriendRequest(activeChatFriend);
+                        }}
+                        className={`min-h-[34px] px-2.5 rounded-xl text-[10px] font-black inline-flex items-center gap-1 cursor-pointer shrink-0 shadow-xs ${
+                          isActivePeerRequestPending
+                            ? 'bg-white/20 text-white/80 cursor-default'
+                            : 'bg-amber-400 hover:bg-amber-300 text-slate-950'
+                        }`}
+                        title="സുഹൃത്തായി ചേർക്കുക"
+                      >
+                        <UserPlus className="w-3.5 h-3.5 shrink-0" />
+                        <span>{isActivePeerRequestPending ? 'അയച്ചു ✓' : '+ സുഹൃത്താക്കുക'}</span>
+                      </button>
+                    )}
                     {activeChatFriend && onInspectPeer && (
                       <button
                         type="button"
@@ -1832,6 +2146,12 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
                     </button>
                   </div>
                 </div>
+                {dmBulkToast && (
+                  <div className="px-3 py-1.5 bg-slate-900 text-amber-200 text-[11px] font-bold text-center shrink-0">
+                    {dmBulkToast}
+                  </div>
+                )}
+                </>
               );
             })()}
 
@@ -2227,6 +2547,7 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
                                       avatarEmblemId={friend.avatarEmblemId}
                                       displayName={friend.displayName}
                                       rankTier={friend.rankTier}
+                                      hasActiveStory={storyAuthorIds.has(friend.userId)}
                                       size="sm"
                                     />
                                     <div className="min-w-0 flex-1">
@@ -2698,6 +3019,12 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
                                       </button>
                                     </div>
                                     <div
+                                      onClick={(e) => {
+                                        if (selectedDmMsgIds.length > 0) {
+                                          e.stopPropagation();
+                                          toggleDmMsgSelection(msg.id);
+                                        }
+                                      }}
                                       onPointerDown={(e) => {
                                         dmSwipeStartRef.current = { x: e.clientX, y: e.clientY };
                                         startBubbleLongPress(msg.id, 'sent');
@@ -2707,8 +3034,14 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
                                         if (dmSwipeStartRef.current) {
                                           const dx = e.clientX - dmSwipeStartRef.current.x;
                                           const dy = Math.abs(e.clientY - dmSwipeStartRef.current.y);
-                                          if (dx >= 38 && dy < 40) {
-                                            tagMessageForReply(msg, 'sent');
+                                          if (dy < 44) {
+                                            // SWIPE LEFT -> Tag message for Reply!
+                                            if (dx <= -36) {
+                                              tagMessageForReply(msg, 'sent');
+                                            } else if (dx >= 36) {
+                                              // SWIPE RIGHT -> Select message for bulk actions (Delete/Star/Copy/Forward)!
+                                              toggleDmMsgSelection(msg.id);
+                                            }
                                           }
                                           dmSwipeStartRef.current = null;
                                         }
@@ -2719,12 +3052,22 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
                                         e.preventDefault();
                                         setReactionTarget({ msgId: msg.id, side: 'sent' });
                                       }}
-                                      className={`relative min-w-0 max-w-full overflow-hidden break-words space-y-1.5 select-none ${
+                                      className={`relative min-w-0 max-w-full overflow-hidden break-words space-y-1.5 select-none touch-pan-y ${
                                         msg.stickerId
                                           ? 'px-1.5 py-1 bg-transparent shadow-none'
                                           : `px-3.5 py-2.5 shadow-2xs ${sentBubbleCls}`
+                                      } ${
+                                        selectedDmMsgIds.includes(msg.id)
+                                          ? 'ring-2 ring-sky-500 ring-offset-1'
+                                          : ''
                                       }`}
                                     >
+                                      {msg.isForwarded && (
+                                        <p className="text-[9px] font-black opacity-75 italic flex items-center gap-1">
+                                          <Forward className="w-2.5 h-2.5" />
+                                          <span>ഫോർവേർഡ് ചെയ്ത സന്ദേശം</span>
+                                        </p>
+                                      )}
                                       {/* Quoted Reply Header */}
                                       {msg.replyTo && (
                                         <div
@@ -2826,10 +3169,26 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
                                               text: `+${card.amount} വാലറ്റിലേക്ക് സ്വീകരിച്ചു!`,
                                             });
                                           }}
+                                          onAnswerDoubtOption={(optIdx, optText) => {
+                                            const letter = ['A', 'B', 'C', 'D'][optIdx] || String(optIdx + 1);
+                                            handleSendActionToFriend(activeChatFriend, {
+                                              actionKind: 'doubt',
+                                              actionBadgeMl: '💡 സംശയത്തിന് ഉത്തരം',
+                                              sentLabelMl: `എന്റെ ഉത്തരം: ${letter}. ${optText}`,
+                                              plannedReply: {
+                                                arabicScript: 'جَزَاكَ ٱللّٰهُ خَيْرًا',
+                                                labelMl: 'വളരെ നന്ദി! ഉത്തരം വളരെ വ്യക്തമായി.',
+                                              },
+                                            });
+                                          }}
                                         />
                                       )}
 
                                       <div className="flex items-center justify-end gap-1.5 pt-0.5">
+                                        {msg.starred && <span className="text-[10px]" title="സേവ് ചെയ്തത്">⭐</span>}
+                                        {(msg.noForward || chatPrefs.preventForwardMyMessages) && (
+                                          <Lock className="w-2.5 h-2.5 opacity-60" />
+                                        )}
                                         <span
                                           className={`text-[9px] font-bold tabular-nums ${
                                             theme === 'green' ? 'text-slate-500' : 'text-white/80'
@@ -2885,6 +3244,12 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
                                   )}
                                   <div className="relative flex items-end gap-1 w-full max-w-[92%] min-w-0">
                                     <div
+                                      onClick={(e) => {
+                                        if (selectedDmMsgIds.length > 0) {
+                                          e.stopPropagation();
+                                          toggleDmMsgSelection(msg.id);
+                                        }
+                                      }}
                                       onPointerDown={(e) => {
                                         dmSwipeStartRef.current = { x: e.clientX, y: e.clientY };
                                         startBubbleLongPress(msg.id, 'reply');
@@ -2894,8 +3259,14 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
                                         if (dmSwipeStartRef.current) {
                                           const dx = e.clientX - dmSwipeStartRef.current.x;
                                           const dy = Math.abs(e.clientY - dmSwipeStartRef.current.y);
-                                          if (dx >= 38 && dy < 40) {
-                                            tagMessageForReply(msg, 'reply');
+                                          if (dy < 44) {
+                                            // SWIPE LEFT -> Tag message for Reply!
+                                            if (dx <= -36) {
+                                              tagMessageForReply(msg, 'reply');
+                                            } else if (dx >= 36) {
+                                              // SWIPE RIGHT -> Select message for bulk actions!
+                                              toggleDmMsgSelection(msg.id);
+                                            }
                                           }
                                           dmSwipeStartRef.current = null;
                                         }
@@ -2906,7 +3277,11 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
                                         e.preventDefault();
                                         setReactionTarget({ msgId: msg.id, side: 'reply' });
                                       }}
-                                      className={`relative min-w-0 max-w-full overflow-hidden break-words px-3.5 py-2.5 shadow-2xs space-y-1 select-none ${recvBubbleCls}`}
+                                      className={`relative min-w-0 max-w-full overflow-hidden break-words px-3.5 py-2.5 shadow-2xs space-y-1 select-none touch-pan-y ${recvBubbleCls} ${
+                                        selectedDmMsgIds.includes(msg.id)
+                                          ? 'ring-2 ring-sky-500 ring-offset-1'
+                                          : ''
+                                      }`}
                                     >
                                       <button
                                         type="button"
@@ -3024,8 +3399,8 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
                   </div>
                 )}
 
-                {/* ZERO-OS-KEYBOARD BOTTOM COMPOSER BAR (STRICTLY <button> — WITH WHATSAPP-STYLE STICKER BUTTON!) */}
-                <div className="bg-white border-t border-slate-200 px-2.5 py-2 flex items-center gap-1.5 shrink-0 select-none">
+                {/* ZERO-OS-KEYBOARD MULTI-PHRASE READ-ONLY COMPOSER: [+] [Read-Only Staged Box] [StickerPeelIcon] [Green Send] */}
+                <div className="bg-white border-t border-slate-200 px-2.5 py-2 flex items-end gap-1.5 shrink-0 select-none">
                   {/* PLUS (+) ATTACHMENT ACTION BUTTON */}
                   <button
                     type="button"
@@ -3048,7 +3423,70 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
                     <Plus className="w-5 h-5 stroke-[2.6]" />
                   </button>
 
-                  {/* WHATSAPP-STYLE INLINE STICKER BUTTON */}
+                  {/* READ-ONLY MULTI-PHRASE STAGED MESSAGE BOX (Full phrase visible, ZERO free typing/editing!) */}
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => {
+                      sound.playClick();
+                      setChatBottomDrawer((prev) => (prev === 'keyboard' ? 'none' : 'keyboard'));
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setChatBottomDrawer((prev) => (prev === 'keyboard' ? 'none' : 'keyboard'));
+                      }
+                    }}
+                    className="flex-1 min-w-0 min-h-[42px] max-h-28 overflow-y-auto px-3 py-1.5 rounded-2xl bg-slate-100 hover:bg-slate-200/80 border border-slate-300/80 text-left flex flex-wrap items-center gap-1.5 cursor-pointer transition-colors"
+                  >
+                    {dmDraftPhrases.length === 0 ? (
+                      <div className="w-full flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-slate-600 truncate">
+                          {replyToMsg
+                            ? 'ടാഗ് ചെയ്ത സന്ദേശത്തിന് മറുപടി...'
+                            : 'സന്ദേശം തിരഞ്ഞെടുക്കാൻ തൊടുക...'}
+                        </span>
+                        <Keyboard
+                          className={`w-4 h-4 shrink-0 ${
+                            chatBottomDrawer === 'keyboard' ? 'text-emerald-700' : 'text-slate-500'
+                          }`}
+                        />
+                      </div>
+                    ) : (
+                      <div className="w-full space-y-1">
+                        {dmDraftPhrases.map((ph, idx) => (
+                          <div
+                            key={`${ph.id}_${idx}`}
+                            className="flex items-start justify-between gap-1.5 rounded-xl bg-white border border-emerald-200 px-2 py-1 text-[11px] font-bold text-slate-900 leading-snug"
+                          >
+                            <span className="break-words">
+                              {ph.arabicScript ? `${ph.arabicScript} — ` : ''}
+                              {ph.labelMl}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                sound.playClick();
+                                setDmDraftPhrases((prev) => prev.filter((_, i) => i !== idx));
+                              }}
+                              aria-label="വാക്ക് നീക്കുക"
+                              className="w-4 h-4 rounded-full bg-slate-200 hover:bg-rose-500 hover:text-white text-slate-700 text-[10px] font-black inline-flex items-center justify-center shrink-0 mt-0.5 cursor-pointer"
+                            >
+                              ×
+                            </button>
+                          </div>
+                        ))}
+                        {dmDraftPhrases.length < 3 && (
+                          <p className="text-[9px] font-bold text-emerald-700">
+                            + അടുത്ത സന്ദേശം കൂടി ചേർക്കാൻ തൊടുക ({dmDraftPhrases.length}/3)
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* PEELED-CORNER STICKER ICON BETWEEN DRAFT BOX AND GREEN SEND BUTTON */}
                   <button
                     type="button"
                     onClick={() => {
@@ -3056,39 +3494,49 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
                       setChatBottomDrawer((prev) => (prev === 'stickers' ? 'none' : 'stickers'));
                     }}
                     aria-label="സ്റ്റിക്കറുകൾ"
-                    title="സ്റ്റിക്കറുകൾ & ആനിമേറ്റഡ് പതാകകൾ"
+                    title="സ്റ്റിക്കറുകൾ & ഒറിജിനൽ പതാകകൾ"
                     className={`w-10 h-10 rounded-full inline-flex items-center justify-center shrink-0 transition-colors cursor-pointer active:scale-95 ${
                       chatBottomDrawer === 'stickers'
-                        ? 'bg-amber-500 text-white'
+                        ? 'bg-amber-500 text-white shadow-sm'
                         : 'bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200'
                     }`}
                   >
-                    <SmilePlus className="w-5 h-5" />
+                    <StickerPeelIcon className="w-5 h-5" />
                   </button>
 
-                  {/* TAPPABLE MESSAGE COMPOSER PILL — OPENS OUR SLIDE-UP CUSTOM KEYBOARD (ZERO TEXT CURSOR!) */}
+                  {/* FAR-RIGHT GREEN CONFIRM & SEND BUTTON */}
                   <button
                     type="button"
+                    disabled={dmDraftPhrases.length === 0}
                     onClick={() => {
-                      sound.playClick();
-                      setChatBottomDrawer((prev) => (prev === 'keyboard' ? 'none' : 'keyboard'));
+                      if (dmDraftPhrases.length === 0) return;
+                      if (dmDraftPhrases.length === 1) {
+                        handleSendPhraseToFriend(activeChatFriend, dmDraftPhrases[0].id);
+                      } else {
+                        const combinedArabic = dmDraftPhrases
+                          .map((p) => p.arabicScript)
+                          .filter(Boolean)
+                          .join(' · ');
+                        const combinedLabel = dmDraftPhrases.map((p) => p.labelMl).join(' · ');
+                        sound.playPop();
+                        handleSendActionToFriend(activeChatFriend, {
+                          actionKind: 'text_note',
+                          actionBadgeMl: '',
+                          sentArabic: combinedArabic || undefined,
+                          sentLabelMl: combinedLabel,
+                          plannedReply: {
+                            arabicScript: 'وَعَلَيْكُمُ السَّلَامُ وَرَحْمَةُ ٱللّٰهِ',
+                            labelMl: 'വളരെ സന്തോഷം! സന്ദേശം ലഭിച്ചു, നന്ദി.',
+                          },
+                        });
+                      }
+                      setDmDraftPhrases([]);
+                      setChatBottomDrawer('none');
                     }}
-                    className="flex-1 min-w-0 min-h-[40px] px-3.5 rounded-full bg-slate-100 hover:bg-slate-200/80 border border-slate-300/80 text-left flex items-center justify-between gap-2 cursor-pointer transition-colors"
+                    aria-label="സന്ദേശം അയക്കുക"
+                    className="w-10 h-10 rounded-full bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-200 disabled:text-slate-400 text-white inline-flex items-center justify-center shrink-0 shadow-sm cursor-pointer disabled:cursor-not-allowed transition-colors"
                   >
-                    <span className="text-xs font-bold text-slate-600 truncate">
-                      {replyToMsg
-                        ? 'ടാഗ് ചെയ്ത സന്ദേശത്തിന് മറുപടി...'
-                        : chatBottomDrawer === 'keyboard'
-                        ? 'താഴെ നിന്ന് സന്ദേശം തൊട്ട് അയക്കുക...'
-                        : 'സന്ദേശം തിരഞ്ഞെടുക്കാൻ തൊടുക...'}
-                    </span>
-                    <Keyboard
-                      className={`w-4 h-4 shrink-0 ${
-                        chatBottomDrawer === 'keyboard'
-                          ? 'text-emerald-700'
-                          : 'text-slate-500'
-                      }`}
-                    />
+                    <Send className="w-4 h-4" />
                   </button>
                 </div>
 
@@ -3110,6 +3558,49 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
                       });
                       setChatBottomDrawer('none');
                     }}
+                  />
+                )}
+
+                {/* FORWARD SELECTED DM MESSAGES SHEET */}
+                {dmForwardOpen && activeChatFriend && (
+                  <ForwardMessagesSheet
+                    messages={quickMessages
+                      .filter((m) => selectedDmMsgIds.includes(m.id))
+                      .filter((m) => {
+                        const isSelfOnly = Boolean(m.sentLabelMl || m.sentArabic || m.stickerId);
+                        return !(
+                          m.noForward || (isSelfOnly && chatPrefs.preventForwardMyMessages)
+                        );
+                      })
+                      .map((m) => ({
+                        id: m.id,
+                        labelMl: m.sentLabelMl || m.replyText || m.actionBadgeMl || 'സന്ദേശം',
+                        arabic: m.sentArabic || m.replyArabic || undefined,
+                        actionKind: m.actionKind,
+                        actionBadgeMl: m.actionBadgeMl,
+                        stickerId: m.stickerId,
+                        contactCard: m.contactCard,
+                        groupLinkCard: m.groupLinkCard,
+                        channelCard: m.channelCard,
+                        profileActionCard: m.profileActionCard,
+                        doubtCard: m.doubtCard,
+                        lessonCard: m.lessonCard,
+                        pollCard: m.pollCard,
+                        noForward: m.noForward,
+                      }))}
+                    friendsList={acceptedFriendPeers}
+                    groupsList={customGroups}
+                    selfUserId={state.identity.userId}
+                    selfDisplayName={playerDisplayName}
+                    selfAvatarId={playerAvatarId}
+                    selfPreventForward={chatPrefs.preventForwardMyMessages}
+                    onForwarded={(summary, updatedGroups) => {
+                      if (updatedGroups) setCustomGroups(updatedGroups);
+                      setQuickMessages(loadCuratedQuickMessages());
+                      setSelectedDmMsgIds([]);
+                      flashDmBulkToast(summary);
+                    }}
+                    onClose={() => setDmForwardOpen(false)}
                   />
                 )}
 
@@ -3207,11 +3698,14 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
                           }
                         : undefined
                     }
-                    headerLabelMl="സുരക്ഷിത സലാം & ചാറ്റ് കീബോർഡ്"
+                    headerLabelMl="സുരക്ഷിത സലാം & ചാറ്റ് കീബോർഡ് (3 വാക്കുകൾ വരെ ചേർക്കാം)"
                     headerHintMl={getDisappearingShortLabelMl(chatPrefs.disappearingDuration)}
                     onClose={() => setChatBottomDrawer('none')}
                     onSelectPhrase={(item) => {
-                      handleSendPhraseToFriend(activeChatFriend, item.id);
+                      sound.playPop();
+                      setDmDraftPhrases((prev) =>
+                        prev.length >= 3 ? [...prev.slice(1), item] : [...prev, item]
+                      );
                     }}
                   />
                 )}
@@ -3226,6 +3720,75 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
                 onClose={() => setChatSettingsOpen(false)}
               />
             )}
+          </div>
+        </div>
+      )}
+
+      {/* 3-OPTION PROFILE TAP ACTION SHEET (Profile / Story / Profile Photo Lightbox with Use as Mine + Save PNG) */}
+      <ProfileTapActionSheet
+        target={profileTapTarget}
+        onClose={() => setProfileTapTarget(null)}
+        onUseAsMyProfilePhoto={onUpdateSelfAvatar}
+        onGoToProfile={(t) => {
+          const hit =
+            acceptedFriendPeers.find((f) => f.userId === t.userId) ||
+            chatInboxPeers.find((f) => f.userId === t.userId) ||
+            buildDeterministicPeerFromSummary({
+              userId: t.userId,
+              displayName: t.displayName,
+              avatarEmblemId: sanitizeAvatarEmblemId(t.avatarEmblemId),
+            });
+          handleCloseChatInbox();
+          onInspectPeer?.(hit);
+        }}
+      />
+
+      {/* AT-YOUR-OWN-RISK WARNING MODAL WHEN MANUALLY ADDING A REPORTED / SANDBOXED USER VIA QR / ID */}
+      {ownRiskPendingCard && (
+        <div
+          className="fixed inset-0 z-[140] bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setOwnRiskPendingCard(null)}
+        >
+          <div
+            className="w-full max-w-sm rounded-3xl bg-white border-2 border-amber-300 shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-4 py-3 bg-amber-50 border-b border-amber-200 flex items-center gap-2 text-amber-950">
+              <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0" />
+              <h3 className="text-sm font-black">സുരക്ഷാ മുന്നറിയിപ്പ്</h3>
+            </div>
+            <div className="p-4 space-y-3 text-xs text-slate-700 leading-relaxed">
+              <p className="font-bold text-slate-900">
+                &ldquo;{ownRiskPendingCard.name}&rdquo; എന്ന അക്കൗണ്ട് മുൻപ് മറ്റ് ഉപയോക്താക്കൾ റിപ്പോർട്ട് ചെയ്യപ്പെട്ടിട്ടുള്ളതാണ്.
+              </p>
+              <p>
+                ഈ വ്യക്തിയെ നേരിട്ട് QR കോഡ് അല്ലെങ്കിൽ യൂസർ ഐഡി വഴി സുഹൃത്തായി ചേർക്കുന്നത് പൂർണ്ണമായും <strong>നിങ്ങളുടെ സ്വന്തം റിസ്കിലാണ്</strong>. തുടരാൻ താല്പര്യമുണ്ടോ?
+              </p>
+              <div className="grid grid-cols-2 gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playClick();
+                    setOwnRiskPendingCard(null);
+                  }}
+                  className="min-h-[40px] rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-black cursor-pointer"
+                >
+                  വേണ്ട, റദ്ദാക്കുക
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const card = ownRiskPendingCard;
+                    setOwnRiskPendingCard(null);
+                    approveManualOwnRiskConnection(card.userId);
+                    finalizeVerifiedCardFriendAdd(card);
+                  }}
+                  className="min-h-[40px] rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-black cursor-pointer"
+                >
+                  സ്വന്തം റിസ്കിൽ ചേർക്കുക
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}

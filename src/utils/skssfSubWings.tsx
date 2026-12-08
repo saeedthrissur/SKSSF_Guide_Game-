@@ -264,7 +264,10 @@ export const FlexibleIconBadge: React.FC<{
   );
 };
 
-/** Animated Waving SKSSF Flag (Blue - White - Green) */
+const ORIGINAL_SKSSF_FLAG_SRC = './assets/illustrations/image_26225796.png';
+const ORIGINAL_SAMASTHA_FLAG_SRC = './assets/illustrations/image_376c67eb.png';
+
+/** Authentic Original SKSSF Flag — Animated Waving on Brass Pole */
 export const AnimatedSkssfFlagSvg: React.FC<{ className?: string; size?: number }> = ({
   className = 'w-20 h-20',
   size,
@@ -274,39 +277,43 @@ export const AnimatedSkssfFlagSvg: React.FC<{ className?: string; size?: number 
     width={size}
     height={size}
     className={size ? 'shrink-0' : className}
-    aria-label="SKSSF പതാക"
+    aria-label="SKSSF ഒറിജിനൽ പതാക (പാറുന്നത്)"
   >
     <style>{`
-      @keyframes skssfWave {
+      @keyframes skssfRealWave {
         0%, 100% { transform: skewY(0deg) scaleX(1); }
-        50% { transform: skewY(-3.5deg) scaleX(0.97); }
+        35% { transform: skewY(-3.6deg) scaleX(0.96); }
+        70% { transform: skewY(2.2deg) scaleX(0.99); }
       }
-      .skssf-flag-wave {
-        transform-origin: 18px 42px;
-        animation: skssfWave 2.1s ease-in-out infinite;
+      .skssf-real-wave {
+        transform-origin: 18px 40px;
+        animation: skssfRealWave 2s ease-in-out infinite;
       }
     `}</style>
-    {/* Brass Flagpole */}
+    <defs>
+      <clipPath id="clip-skssf-wave">
+        <rect x="18" y="16" width="68" height="46" rx="4" />
+      </clipPath>
+    </defs>
     <rect x="14" y="12" width="4.5" height="74" rx="2.2" fill="#D97706" />
     <circle cx="16.25" cy="11" r="4.2" fill="#FBBF24" stroke="#92400E" strokeWidth="1.2" />
     <ellipse cx="16.25" cy="86" rx="7" ry="2.5" fill="rgba(15,23,42,0.22)" />
-
-    {/* Waving Tri-Color Flag: Blue / White / Green */}
-    <g className="skssf-flag-wave">
-      <path d="M18 18 Q40 12 60 19 T86 17 V33 Q64 36 44 31 T18 34 Z" fill="#1D4ED8" />
-      <path d="M18 34 Q40 28 60 35 T86 33 V49 Q64 52 44 47 T18 50 Z" fill="#FFFFFF" stroke="#E2E8F0" strokeWidth="0.6" />
-      <path d="M18 50 Q40 44 60 51 T86 49 V65 Q64 68 44 63 T18 66 Z" fill="#15803D" />
-      {/* Bold SKSSF Emblem Text on White Band */}
-      <text x="51" y="45" textAnchor="middle" fontSize="11.5" fontWeight="900" fill="#0F172A" letterSpacing="1">
-        SKSSF
-      </text>
-      {/* Subtle Fabric Shine */}
-      <path d="M18 18 Q40 12 60 19 T86 17 V65 Q64 68 44 63 T18 66 Z" fill="none" stroke="rgba(15,23,42,0.16)" strokeWidth="1.2" />
+    <g className="skssf-real-wave">
+      <image
+        href={ORIGINAL_SKSSF_FLAG_SRC}
+        x="18"
+        y="16"
+        width="68"
+        height="46"
+        preserveAspectRatio="xMidYMid slice"
+        clipPath="url(#clip-skssf-wave)"
+      />
+      <rect x="18" y="16" width="68" height="46" rx="4" fill="none" stroke="rgba(15,23,42,0.24)" strokeWidth="1.4" />
     </g>
   </svg>
 );
 
-/** Animated Waving Samastha Flag (Green & White with Crescent & Star) */
+/** Authentic Original Samastha Flag — Animated Waving on Brass Pole */
 export const AnimatedSamasthaFlagSvg: React.FC<{ className?: string; size?: number }> = ({
   className = 'w-20 h-20',
   size,
@@ -316,37 +323,202 @@ export const AnimatedSamasthaFlagSvg: React.FC<{ className?: string; size?: numb
     width={size}
     height={size}
     className={size ? 'shrink-0' : className}
-    aria-label="സമസ്ത പതാക"
+    aria-label="സമസ്ത ഒറിജിനൽ പതാക (പാറുന്നത്)"
   >
     <style>{`
-      @keyframes samasthaWave {
+      @keyframes samasthaRealWave {
         0%, 100% { transform: skewY(0deg) scaleX(1); }
-        50% { transform: skewY(3.2deg) scaleX(0.97); }
+        40% { transform: skewY(3.4deg) scaleX(0.96); }
+        75% { transform: skewY(-2deg) scaleX(0.99); }
       }
-      .samastha-flag-wave {
-        transform-origin: 18px 42px;
-        animation: samasthaWave 2.3s ease-in-out infinite;
+      .samastha-real-wave {
+        transform-origin: 18px 40px;
+        animation: samasthaRealWave 2.2s ease-in-out infinite;
       }
     `}</style>
+    <defs>
+      <clipPath id="clip-samastha-wave">
+        <rect x="18" y="16" width="68" height="46" rx="4" />
+      </clipPath>
+    </defs>
     <rect x="14" y="12" width="4.5" height="74" rx="2.2" fill="#B45309" />
     <circle cx="16.25" cy="11" r="4.2" fill="#FDE047" stroke="#78350F" strokeWidth="1.2" />
     <ellipse cx="16.25" cy="86" rx="7" ry="2.5" fill="rgba(15,23,42,0.22)" />
-
-    <g className="samastha-flag-wave">
-      {/* Classic Samastha Green & White Horizontal Banner with Crescent + Star */}
-      <path d="M18 18 Q42 13 64 19 T86 17 V42 Q64 45 42 40 T18 42 Z" fill="#047857" />
-      <path d="M18 42 Q42 37 64 43 T86 41 V65 Q64 68 42 63 T18 66 Z" fill="#FFFFFF" />
-      {/* Gold Border Trim */}
-      <path d="M18 18 Q42 13 64 19 T86 17 V65 Q64 68 42 63 T18 66 Z" fill="none" stroke="#065F46" strokeWidth="1.6" />
-      {/* Crescent & Star on Green Upper Band */}
-      <path d="M36 22 A8 8 0 1 0 36 37 A6.2 6.2 0 1 1 36 22 Z" fill="#FDE047" />
-      <polygon points="43,25 44.3,28.2 47.6,28.5 45,30.7 45.8,34 43,32.2 40.2,34 41,30.7 38.4,28.5 41.7,28.2" fill="#FDE047" />
-      <text x="52" y="57" textAnchor="middle" fontSize="9.5" fontWeight="900" fill="#065F46" letterSpacing="0.8">
-        SAMASTHA
-      </text>
+    <g className="samastha-real-wave">
+      <image
+        href={ORIGINAL_SAMASTHA_FLAG_SRC}
+        x="18"
+        y="16"
+        width="68"
+        height="46"
+        preserveAspectRatio="xMidYMid slice"
+        clipPath="url(#clip-samastha-wave)"
+      />
+      <rect x="18" y="16" width="68" height="46" rx="4" fill="none" stroke="rgba(15,23,42,0.24)" strokeWidth="1.4" />
     </g>
   </svg>
 );
+
+/** Authentic Original SKSSF Flag — Tilted Parade Angle with Waving Animation */
+export const AnimatedSkssfFlagTiltedSvg: React.FC<{ className?: string; size?: number }> = ({
+  className = 'w-20 h-20',
+  size,
+}) => (
+  <svg
+    viewBox="0 0 96 96"
+    width={size}
+    height={size}
+    className={size ? 'shrink-0' : className}
+    aria-label="SKSSF ചരിഞ്ഞ പതാക (ആനിമേറ്റഡ്)"
+  >
+    <style>{`
+      @keyframes tiltedFlagSway {
+        0%, 100% { transform: rotate(-16deg) skewY(0deg); }
+        50% { transform: rotate(-12deg) skewY(-3.5deg); }
+      }
+      .tilted-flag-sway {
+        transform-origin: 26px 82px;
+        animation: tiltedFlagSway 2.1s ease-in-out infinite;
+      }
+    `}</style>
+    <defs>
+      <clipPath id="clip-skssf-tilted">
+        <rect x="28" y="18" width="58" height="40" rx="4" />
+      </clipPath>
+    </defs>
+    <g className="tilted-flag-sway">
+      <rect x="24" y="14" width="4.2" height="72" rx="2.1" fill="#D97706" />
+      <circle cx="26.1" cy="13" r="4" fill="#FBBF24" stroke="#92400E" strokeWidth="1.2" />
+      <image
+        href={ORIGINAL_SKSSF_FLAG_SRC}
+        x="28"
+        y="18"
+        width="58"
+        height="40"
+        preserveAspectRatio="xMidYMid slice"
+        clipPath="url(#clip-skssf-tilted)"
+      />
+      <rect x="28" y="18" width="58" height="40" rx="4" fill="none" stroke="rgba(15,23,42,0.24)" strokeWidth="1.3" />
+    </g>
+  </svg>
+);
+
+/** Authentic Original Crossed Twin Flags (Samastha + SKSSF Crossed Together!) — Animated or Static */
+export const CrossedOrgFlagsSvg: React.FC<{
+  className?: string;
+  size?: number;
+  animated?: boolean;
+}> = ({ className = 'w-20 h-20', size, animated = true }) => (
+  <svg
+    viewBox="0 0 112 96"
+    width={size}
+    height={size}
+    className={size ? 'shrink-0' : className}
+    aria-label="സമസ്ത & SKSSF ക്രോസ് പതാകകൾ"
+  >
+    {animated && (
+      <style>{`
+        @keyframes crossLeftWave {
+          0%, 100% { transform: rotate(-22deg) skewY(0deg); }
+          50% { transform: rotate(-19deg) skewY(-3deg); }
+        }
+        @keyframes crossRightWave {
+          0%, 100% { transform: rotate(22deg) skewY(0deg); }
+          50% { transform: rotate(19deg) skewY(3deg); }
+        }
+        .cross-left-flag { transform-origin: 56px 76px; animation: crossLeftWave 2.2s ease-in-out infinite; }
+        .cross-right-flag { transform-origin: 56px 76px; animation: crossRightWave 2.2s ease-in-out infinite; }
+      `}</style>
+    )}
+    <defs>
+      <clipPath id="clip-cross-samastha">
+        <rect x="11" y="18" width="44" height="30" rx="3.5" />
+      </clipPath>
+      <clipPath id="clip-cross-skssf">
+        <rect x="57" y="18" width="44" height="30" rx="3.5" />
+      </clipPath>
+    </defs>
+
+    {/* Left Pole + Original Samastha Flag (angled left-to-right cross) */}
+    <g
+      className={animated ? 'cross-left-flag' : undefined}
+      transform={animated ? undefined : 'rotate(-22 56 76)'}
+    >
+      <rect x="54" y="14" width="3.8" height="72" rx="1.9" fill="#B45309" />
+      <circle cx="55.9" cy="13" r="3.6" fill="#FDE047" stroke="#78350F" strokeWidth="1.1" />
+      <image
+        href={ORIGINAL_SAMASTHA_FLAG_SRC}
+        x="11"
+        y="18"
+        width="44"
+        height="30"
+        preserveAspectRatio="xMidYMid slice"
+        clipPath="url(#clip-cross-samastha)"
+      />
+      <rect x="11" y="18" width="44" height="30" rx="3.5" fill="none" stroke="rgba(15,23,42,0.28)" strokeWidth="1.2" />
+    </g>
+
+    {/* Right Pole + Original SKSSF Flag (angled right-to-left cross) */}
+    <g
+      className={animated ? 'cross-right-flag' : undefined}
+      transform={animated ? undefined : 'rotate(22 56 76)'}
+    >
+      <rect x="54" y="14" width="3.8" height="72" rx="1.9" fill="#D97706" />
+      <circle cx="55.9" cy="13" r="3.6" fill="#FBBF24" stroke="#92400E" strokeWidth="1.1" />
+      <image
+        href={ORIGINAL_SKSSF_FLAG_SRC}
+        x="57"
+        y="18"
+        width="44"
+        height="30"
+        preserveAspectRatio="xMidYMid slice"
+        clipPath="url(#clip-cross-skssf)"
+      />
+      <rect x="57" y="18" width="44" height="30" rx="3.5" fill="none" stroke="rgba(15,23,42,0.28)" strokeWidth="1.2" />
+    </g>
+
+    {/* Golden Knot Medallion at Pole Intersection */}
+    <circle cx="56" cy="76" r="5" fill="#FBBF24" stroke="#78350F" strokeWidth="1.5" />
+    <ellipse cx="56" cy="89" rx="18" ry="2.8" fill="rgba(15,23,42,0.18)" />
+  </svg>
+);
+
+/** Authentic Original Static (Non-Animated) Single Flag Sticker */
+export const StaticOriginalFlagSvg: React.FC<{
+  org: 'skssf' | 'samastha';
+  className?: string;
+  size?: number;
+}> = ({ org, className = 'w-20 h-20', size }) => {
+  const src = org === 'skssf' ? ORIGINAL_SKSSF_FLAG_SRC : ORIGINAL_SAMASTHA_FLAG_SRC;
+  const clipId = `clip-static-${org}`;
+  return (
+    <svg
+      viewBox="0 0 96 96"
+      width={size}
+      height={size}
+      className={size ? 'shrink-0' : className}
+      aria-label={org === 'skssf' ? 'SKSSF ഒറിജിനൽ പതാക' : 'സമസ്ത ഒറിജിനൽ പതാക'}
+    >
+      <defs>
+        <clipPath id={clipId}>
+          <rect x="18" y="17" width="68" height="46" rx="4" />
+        </clipPath>
+      </defs>
+      <rect x="14" y="12" width="4.5" height="74" rx="2.2" fill="#B45309" />
+      <circle cx="16.25" cy="11" r="4.2" fill="#FBBF24" stroke="#78350F" strokeWidth="1.2" />
+      <image
+        href={src}
+        x="18"
+        y="17"
+        width="68"
+        height="46"
+        preserveAspectRatio="xMidYMid slice"
+        clipPath={`url(#${clipId})`}
+      />
+      <rect x="18" y="17" width="68" height="46" rx="4" fill="none" stroke="rgba(15,23,42,0.26)" strokeWidth="1.4" />
+    </svg>
+  );
+};
 
 /** Animated Blooming Flower SVG Sticker (പൂവ് വിരിയുന്നത്) */
 export const AnimatedBloomingFlowerSvg: React.FC<{ className?: string; size?: number }> = ({

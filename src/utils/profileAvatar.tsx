@@ -377,6 +377,8 @@ export interface ProfileAvatarBadgeProps {
   rankTier?: RankTierNumber;
   size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl';
   showRankRing?: boolean;
+  /** Shows a WhatsApp/Instagram-style active status/story ring around the profile avatar */
+  hasActiveStory?: boolean;
   className?: string;
 }
 
@@ -395,13 +397,16 @@ export const ProfileAvatarBadge: React.FC<ProfileAvatarBadgeProps> = ({
   rankTier = 1,
   size = 'md',
   showRankRing = true,
+  hasActiveStory = false,
   className = '',
 }) => {
   const safeId = sanitizeAvatarEmblemId(avatarEmblemId);
   const monogram = (displayName.trim().slice(0, 1) || 'പ').toUpperCase();
   const dims = SIZE_MAP[size];
   const tierInfo = getRankTierByNumber(rankTier);
-  const ringClass = showRankRing
+  const ringClass = hasActiveStory
+    ? 'border-2 border-white'
+    : showRankRing
     ? `${tierInfo.ringBorderClass} ${tierInfo.ringGlowClass}`
     : 'border-2 border-amber-300';
   const isProcedural =
@@ -410,7 +415,7 @@ export const ProfileAvatarBadge: React.FC<ProfileAvatarBadgeProps> = ({
     isSubWingEmblemId(safeId) ||
     (safeId !== 'monogram' && safeId !== 'rank_crest');
 
-  return (
+  const coreBadge = (
     <span
       className={`${dims.box} rounded-full bg-gradient-to-br from-emerald-800 via-emerald-950 to-slate-950 text-amber-200 flex items-center justify-center shrink-0 overflow-hidden transition-shadow ${ringClass} ${dims.text} ${className}`}
     >
@@ -422,4 +427,14 @@ export const ProfileAvatarBadge: React.FC<ProfileAvatarBadgeProps> = ({
       />
     </span>
   );
+
+  if (hasActiveStory) {
+    return (
+      <span className="inline-flex rounded-full p-[2.5px] bg-gradient-to-tr from-emerald-500 via-teal-400 to-amber-400 shadow-sm shrink-0">
+        {coreBadge}
+      </span>
+    );
+  }
+
+  return coreBadge;
 };

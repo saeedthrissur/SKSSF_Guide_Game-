@@ -38,9 +38,12 @@ import {
 import { useEcosystem } from '../utils/ecosystemStore';
 import { sound } from '../utils/sound';
 
+import type { KeralaCityVehicleId } from '../utils/featureUnlockStore';
+
 export interface AlbirrGardenWateringGameProps {
   onComplete?: () => void;
   onAwardXp?: (amount: number, actionId: string) => void;
+  onOpenKeralaCityDrive?: (vehicleId?: KeralaCityVehicleId) => void;
   onClose?: () => void;
   embedded?: boolean;
 }
@@ -1313,6 +1316,7 @@ const AlbirrGarden3DViewport: React.FC<AlbirrGarden3DViewportProps> = ({
 export const AlbirrGardenWateringGame: React.FC<AlbirrGardenWateringGameProps> = ({
   onComplete,
   onAwardXp,
+  onOpenKeralaCityDrive,
   onClose,
   embedded = false,
 }) => {
@@ -2052,6 +2056,18 @@ export const AlbirrGardenWateringGame: React.FC<AlbirrGardenWateringGameProps> =
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
+              {onOpenKeralaCityDrive && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playSuccess();
+                    onOpenKeralaCityDrive('cycle');
+                  }}
+                  className="min-h-[38px] px-3.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black cursor-pointer shadow-md"
+                >
+                  🚲 പുറത്തുള്ള സൈക്കിൾ ഓടിക്കാം (കേരള സിറ്റി 3D) →
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => {
@@ -2076,7 +2092,7 @@ export const AlbirrGardenWateringGame: React.FC<AlbirrGardenWateringGameProps> =
                     sound.playClick();
                     onClose();
                   }}
-                  className="min-h-[38px] px-4 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black cursor-pointer ml-auto"
+                  className="min-h-[38px] px-4 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-black cursor-pointer ml-auto"
                 >
                   മടങ്ങാം →
                 </button>

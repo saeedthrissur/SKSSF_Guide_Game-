@@ -2337,3 +2337,50 @@ RELEASE LOG ENTRY — PHASE 1: OPEN-WORLD KERALA CITY + CONTEXT-AWARE COMMENTS
    - See `/dev-logs/MASTER_PAST_PRESENT_FUTURE_ROADMAP.txt` for Past, Present,
      and Phases 2–6 Future Plan.
 ================================================================================
+
+================================================================================
+SESSION LOG: 2026-12-07 — COMPLETE MESSENGER, SAFETY, UNIFIED STUDIO & PHASE 4 3D FLEET
+================================================================================
+Completed Features & Upgrades:
+1. Phase 4 Kerala City 3D Vehicle Fleet (`src/components/KeralaCityVehicleFleet3D.tsx`):
+   - 8 distinct procedural 3D vehicles (SKSSF Cycle, Madrasa Scooter, Express Bike, SKSSF Car/Jeep, Sahachari Ambulance, Fire Force Truck, Viqaya JCB, Relief Helicopter) with Kerala road network, Albirr Madrasa, Hospital, Town Plaza, 3D/2D graphics switch, Day/Night & Calendar sync.
+   - Connected directly from Instant Play Hub AND Albirr Garden completion overlay.
+2. Progressive Feature Unlocks & 1-Step Spotlight Tutorials (`src/utils/featureUnlockStore.ts`, `src/components/FeatureUnlockSpotlightModal.tsx`):
+   - Core features unlocked Day 1; bonus 3D vehicles & animated stickers unlock naturally via lessons, missions, gifts, or optional Silver coins with a 1-step spotlight tutorial.
+   - Bottom navigation bar remains visible immediately after the initial welcome gift flow.
+3. Admin-Only Edit Locks & Official Committee Term Cleanup:
+   - Strictly locked Group, Community, Channel, and Page edits to verified admins/creators (`isGroupAdminByUserId`).
+   - Removed official committee terms (`മേഖല`, `യൂണിറ്റ്`, `ക്ലസ്റ്റർ`) from social/community rooms, channels, pages, district pickers, and vehicle missions while keeping historical lesson data untouched.
+4. Friends (`സൗഹൃദം`) Tab Redesign:
+   - Moved `പുതിയ പഠിതാക്കൾ` to a dedicated top tab.
+   - Persistent red circular count badge on `അഭ്യർത്ഥനകൾ` until accepted/declined.
+   - Dynamic red dot on `ലീഡർബോർഡ്` until visited and whenever XP/lesson progress changes.
+   - Prominent `+ സുഹൃത്താക്കുക` button in DM chat top header for non-friends.
+   - Live Friend List Search box inside `+` Contact Card & Doubt Share pickers.
+5. Chat Composer, Bidirectional Swipe, Bulk Actions, Forwarding & Privacy:
+   - Read-only multi-phrase staging box (1–3 curated phrases, tap × to remove, zero free typing) + peeled-corner `StickerPeelIcon` + far-right green Send button.
+   - Bidirectional Bubble Swipe (both DM & Group Chat): Swipe LEFT -> Tag for Reply (`↩️`); Swipe RIGHT -> Multi-Select mode (`☑️`).
+   - Bulk Action Bar: Delete selected messages together, Star/Save (`⭐`), Copy (`📋`), and Forward (`↪️`) ANY message/sticker/card to Friends, Groups, or Clans (`src/components/ForwardMessagesSheet.tsx`).
+   - Chat Settings Privacy Toggle: "എന്റെ മെസ്സേജുകൾ ഫോർവേർഡ് തടയുക" (`preventForwardMyMessages`) + subtle zero-emoji Legal & Safety notice + Browser Notifications toggle (`src/utils/browserNotificationBridge.ts`).
+   - Group / Community Message Info (`ℹ️ ഇൻഫോ`): WhatsApp-style Seen (`വായിച്ചു`) and Reached (`എത്തി`) member lists with timestamps.
+   - Interactive Doubt Quiz Replies: Tapping option A/B/C/D inside a doubt card directly submits the chosen answer back into chat.
+6. Authentic Original Flags + Sticker Pack Manager + ONE Unified Graphic Studio:
+   - Verified original SKSSF (`image_26225796.png`) & Samastha (`image_376c67eb.png`) flags: waving, tilted, crossed twin (animated + static), and static single.
+   - Sticker Pack Add/Remove Manager inside both Sticker Picker and Chat Settings.
+   - Unified `ProceduralAvatarStudio` for Profile Photos, Stickers, and Emojis with 15 geometric shapes, 104 symbols, PNG export, and strictly zero free-text inputs (curated preset labels only).
+7. Strict Zero-Free-Text Safety, Profanity Filter & Zero-Admin 3-Report Bot-Sandbox (`src/utils/safetyModerationStore.ts`):
+   - Display name profanity filter (Malayalam Unicode, Manglish, English, URLs, phones).
+   - Reporting a user immediately hides/erases them across Friends, Feed, New Learners, Leaderboard, Stories, and Chat, masks bad names to `"പഠിതാവ്"`, and silently moves accounts with >= 3 reports into `bot_sandbox`.
+   - Direct Unique-ID / QR override displays an explicit "At Your Own Risk" warning modal before connecting.
+8. 3-Option Profile Tap Menu, 3D Grouped Stories, Peer Collaboration & Visual Post Cards:
+   - Avatar tap opens 3 options (`പ്രൊഫൈൽ കാണാം`, `സ്റ്റാറ്റസ് കാണാം`, `പ്രൊഫൈൽ ഫോട്ടോ കാണാം` with "Use as My Profile Photo" & "Save PNG").
+   - Grouped stories per user with segmented progress bars and 3D tilting card transition.
+   - Peer Profile shows Chat Duration/History + `പുതിയ ഗ്രൂപ്പ് ഉണ്ടാക്കാം`, `ഗ്രൂപ്പിലേക്ക് ക്ഷണിക്കാം`, `ക്ലാനിലേക്ക് ക്ഷണിക്കാം` actions.
+   - Full visual themed Post Cards with direct 1080x1080 PNG Share button on My Page AND Peer Profiles.
+
+FUTURE ROADMAP / OPTIONAL BACKEND UPGRADES:
+- True Closed-Browser / Offline Web Push Notifications (Facebook-style): Requires connecting a backend Web Push server (VAPID keys + Service Worker Push API subscription store + server event trigger). Client-side Web Notifications API bridge is already live for active/background tabs.
+- 3D World Live Multiplayer (Halal & Community-Safe):
+  - Tier 1 (Immediate, zero backend): 3D Kerala World Bot Multiplayer (Vehicle Knowledge Rally, Flag & Ilm Treasure Hunt, Albirr Relief Convoy Co-op with AI bot teammates/rivals).
+  - Tier 2 (Optional Realtime Backend): Live human-vs-human / co-op 3D Kerala World via WebSockets/Firebase Realtime sync using strictly preset quick-signals/emotes (zero toxicity).
+================================================================================

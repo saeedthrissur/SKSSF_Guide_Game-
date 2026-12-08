@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   BarChart3,
+  Bell,
   BookOpen,
   Check,
   CheckCheck,
@@ -10,9 +11,11 @@ import {
   FileText,
   Gem,
   HelpCircle,
+  Lock,
   Megaphone,
   MessageSquarePlus,
   Palette,
+  Search,
   Share2,
   Shield,
   SlidersHorizontal,
@@ -61,6 +64,14 @@ import type { CommunityPeerProfile, IncomingDiscoveryInvite } from '../utils/com
 import { ProfileAvatarBadge, type AvatarEmblemId } from '../utils/profileAvatar';
 import { FlexibleIconBadge } from '../utils/skssfSubWings';
 import { LESSON_QUIZZES } from '../data/lessonQuizzes';
+import {
+  dispatchBrowserNotification,
+  getBrowserNotificationPermission,
+  isBrowserNotifPreferenceEnabled,
+  isBrowserNotificationSupported,
+  requestBrowserNotificationPermission,
+  setBrowserNotifPreferenceEnabled,
+} from '../utils/browserNotificationBridge';
 import { sound } from '../utils/sound';
 import { ChatTickReceipt } from './SafeChatKeyboard';
 import { GoldCoinSvg, SilverCoinSvg } from './CurrencyIcons';
@@ -380,6 +391,59 @@ export const ChatSettingsSheet: React.FC<ChatSettingsSheetProps> = ({
           </div>
         )}
       </div>
+
+      {/* ROW 6: PREVENT FORWARDING MY MESSAGES PRIVACY TOGGLE */}
+      <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 py-3 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span className="w-8 h-8 rounded-xl bg-rose-100 text-rose-800 inline-flex items-center justify-center shrink-0">
+            <Lock className="w-4 h-4" />
+          </span>
+          <div className="min-w-0">
+            <p className="text-xs font-black text-slate-900 dark:text-white">
+              ഫോർവേർഡ് സുരക്ഷ
+            </p>
+            <p className="text-[10px] font-semibold text-slate-500">
+              എന്റെ മെസ്സേജുകൾ മറ്റുള്ളവർ ഫോർവേർഡ് ചെയ്യുന്നത് തടയുക
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            sound.playClick();
+            onChangePrefs({
+              ...prefs,
+              preventForwardMyMessages: !prefs.preventForwardMyMessages,
+            });
+          }}
+          aria-pressed={Boolean(prefs.preventForwardMyMessages)}
+          className={`w-12 h-7 rounded-full p-1 transition-colors cursor-pointer shrink-0 ${
+            prefs.preventForwardMyMessages ? 'bg-emerald-600' : 'bg-slate-300'
+          }`}
+        >
+          <span
+            className={`block w-5 h-5 rounded-full bg-white shadow transition-transform ${
+              prefs.preventForwardMyMessages ? 'translate-x-5' : 'translate-x-0'
+            }`}
+          />
+        </button>
+      </div>
+
+      {/* ROW 7: BROWSER NOTIFICATIONS (DESKTOP & MOBILE WEB) */}
+      <BrowserNotificationSettingsRow />
+
+      {/* Subtle Legal & Safety Notice (Plain text, no emojis) */}
+      <div className="pt-3 mt-1 border-t border-slate-200 dark:border-slate-700 px-1 space-y-1.5 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+        <p className="font-bold text-slate-600 dark:text-slate-300">
+          സുരക്ഷയും നിയമപരമായ അറിയിപ്പും
+        </p>
+        <p>
+          ഈ ചാറ്റിൽ കാണുന്ന പ്രൊഫൈലുകളും പേരുകളും യഥാർത്ഥ വ്യക്തികളോ ഒറിജിനൽ വിവരങ്ങളോ ആയിക്കൊള്ളണമെന്നില്ല; അവ ചാറ്റ് സംവിധാനത്തിന്റെ ഭാഗമായി രൂപീകരിക്കപ്പെടുന്നവയാകാം. ചാറ്റിൽ കാണുന്ന വിവരങ്ങൾ സൂക്ഷിച്ചു മാത്രം പരിഗണിക്കുക.
+        </p>
+        <p>
+          ഇവിടെ മുൻകൂട്ടി നിശ്ചയിച്ച സുരക്ഷിത സന്ദേശങ്ങൾ മാത്രമേ കൈമാറാനാകൂ. ഏതെങ്കിലും പ്രൊഫൈലിലോ പേരിലോ അനുചിതമായതോ സംശയാസ്പദമായതോ ആയ കാര്യങ്ങൾ ശ്രദ്ധയിൽപ്പെട്ടാൽ ആ പ്രൊഫൈൽ തുറന്ന് ഉടനെ റിപ്പോർട്ട് ചെയ്യാനും ബ്ലോക്ക് ചെയ്യാനും കഴിയും. റിപ്പോർട്ട് ചെയ്യുന്ന അക്കൗണ്ടുകൾ നിങ്ങളുടെ കാഴ്ചയിൽ നിന്ന് ഉടൻ ഒഴിവാക്കപ്പെടുന്നതാണ്.
+        </p>
+      </div>
     </div>
   );
 
@@ -412,6 +476,89 @@ export const ChatSettingsSheet: React.FC<ChatSettingsSheetProps> = ({
         </div>
         {innerBody}
       </div>
+    </div>
+  );
+};
+
+const BrowserNotificationSettingsRow: React.FC = () => {
+  const supported = isBrowserNotificationSupported();
+  const [permission, setPermission] = useState(() => getBrowserNotificationPermission());
+  const [enabled, setEnabled] = useState(() => isBrowserNotifPreferenceEnabled());
+  const [statusNote, setStatusNote] = useState<string | null>(null);
+
+  const handleToggle = async () => {
+    sound.playClick();
+    if (!supported) {
+      setStatusNote('ഈ ബ്രൗസറിൽ വെബ് നോട്ടിഫിക്കേഷൻ ലഭ്യമല്ല.');
+      return;
+    }
+    if (enabled && permission === 'granted') {
+      setBrowserNotifPreferenceEnabled(false);
+      setEnabled(false);
+      setStatusNote('ബ്രൗസർ നോട്ടിഫിക്കേഷൻ താൽക്കാലികമായി ഓഫാക്കി.');
+      return;
+    }
+    if (permission === 'granted') {
+      setBrowserNotifPreferenceEnabled(true);
+      setEnabled(true);
+      setStatusNote('ബ്രൗസർ നോട്ടിഫിക്കേഷൻ ഓണാക്കി.');
+      dispatchBrowserNotification(
+        'SKSSF ഗൈഡ് നോട്ടിഫിക്കേഷൻ',
+        'പുതിയ സന്ദേശങ്ങളും പഠന അറിയിപ്പുകളും ഇനി ബ്രൗസറിൽ ലഭിക്കും.'
+      );
+      return;
+    }
+    const nextPerm = await requestBrowserNotificationPermission();
+    setPermission(nextPerm);
+    if (nextPerm === 'granted') {
+      setEnabled(true);
+      setStatusNote('അനുമതി ലഭിച്ചു. ആപ്പ് തുറന്നിരിക്കുമ്പോൾ ബ്രൗസർ നോട്ടിഫിക്കേഷൻ വരും.');
+      dispatchBrowserNotification(
+        'SKSSF ഗൈഡ് നോട്ടിഫിക്കേഷൻ',
+        'പുതിയ സന്ദേശങ്ങളും പഠന അറിയിപ്പുകളും ഇനി ബ്രൗസറിൽ ലഭിക്കും.'
+      );
+    } else if (nextPerm === 'denied') {
+      setEnabled(false);
+      setStatusNote('ബ്രൗസർ സെറ്റിംഗ്സിൽ നോട്ടിഫിക്കേഷൻ ബ്ലോക്ക് ചെയ്തിരിക്കുകയാണ്.');
+    }
+  };
+
+  return (
+    <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 py-3 space-y-1.5">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span className="w-8 h-8 rounded-xl bg-teal-100 text-teal-800 inline-flex items-center justify-center shrink-0">
+            <Bell className="w-4 h-4" />
+          </span>
+          <div className="min-w-0">
+            <p className="text-xs font-black text-slate-900 dark:text-white">
+              ബ്രൗസർ നോട്ടിഫിക്കേഷൻ
+            </p>
+            <p className="text-[10px] font-semibold text-slate-500">
+              പുതിയ സന്ദേശങ്ങളും അറിയിപ്പുകളും ബ്രൗസറിൽ കാണിക്കാൻ
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={handleToggle}
+          aria-pressed={enabled && permission === 'granted'}
+          className={`w-12 h-7 rounded-full p-1 transition-colors cursor-pointer shrink-0 ${
+            enabled && permission === 'granted' ? 'bg-emerald-600' : 'bg-slate-300'
+          }`}
+        >
+          <span
+            className={`block w-5 h-5 rounded-full bg-white shadow transition-transform ${
+              enabled && permission === 'granted' ? 'translate-x-5' : 'translate-x-0'
+            }`}
+          />
+        </button>
+      </div>
+      {statusNote && (
+        <p className="text-[10px] font-bold text-teal-800 dark:text-teal-300 pl-10">
+          {statusNote}
+        </p>
+      )}
     </div>
   );
 };
@@ -492,6 +639,7 @@ export const ChatPlusActionSheet: React.FC<ChatPlusActionSheetProps> = ({
 }) => {
   const [panel, setPanel] = useState<PlusSubPanel>('grid');
   const [selectedDoubt, setSelectedDoubt] = useState<TrackedLessonDoubtQuestion | null>(null);
+  const [friendPickerQuery, setFriendPickerQuery] = useState('');
 
   const userPosts = useMemo(() => loadUserWallPosts().slice(0, 6), []);
   const activeCircle = useMemo(() => {
@@ -799,15 +947,40 @@ export const ChatPlusActionSheet: React.FC<ChatPlusActionSheetProps> = ({
           </div>
         )}
 
-        {/* SUB-PANEL: CONTACT CARD SHARE (FRIEND LIST PICKER) */}
+        {/* SUB-PANEL: CONTACT CARD SHARE (FRIEND LIST PICKER + SEARCH) */}
         {panel === 'contact_pick' && (
-          <div className="space-y-1.5">
-            {friendsList.length === 0 ? (
-              <p className="text-xs font-bold text-slate-500 text-center py-4">
-                ഷെയർ ചെയ്യാൻ ഫ്രണ്ട് ലിസ്റ്റിൽ സുഹൃത്തുക്കളെ ചേർക്കൂ.
-              </p>
-            ) : (
-              friendsList.map((f) => (
+          <div className="space-y-2">
+            {friendsList.length > 0 && (
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={friendPickerQuery}
+                  onChange={(e) => setFriendPickerQuery(e.target.value)}
+                  placeholder="സുഹൃത്തിനെ തിരയുക..."
+                  className="w-full min-h-[36px] pl-8 pr-3 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-900 placeholder:text-slate-400"
+                />
+              </div>
+            )}
+            {(() => {
+              const q = friendPickerQuery.trim().toLowerCase();
+              const filtered = q
+                ? friendsList.filter(
+                    (f) =>
+                      f.displayName.toLowerCase().includes(q) ||
+                      (f.regionLabel || '').toLowerCase().includes(q)
+                  )
+                : friendsList;
+              if (filtered.length === 0) {
+                return (
+                  <p className="text-xs font-bold text-slate-500 text-center py-4">
+                    {friendsList.length === 0
+                      ? 'ഷെയർ ചെയ്യാൻ ഫ്രണ്ട് ലിസ്റ്റിൽ സുഹൃത്തുക്കളെ ചേർക്കൂ.'
+                      : 'ഈ പേരിൽ സുഹൃത്തിനെ കണ്ടെത്തിയില്ല.'}
+                  </p>
+                );
+              }
+              return filtered.map((f) => (
                 <button
                   key={f.userId}
                   type="button"
@@ -845,8 +1018,8 @@ export const ChatPlusActionSheet: React.FC<ChatPlusActionSheetProps> = ({
                     അയക്കുക
                   </span>
                 </button>
-              ))
-            )}
+              ));
+            })()}
           </div>
         )}
 
@@ -921,15 +1094,33 @@ export const ChatPlusActionSheet: React.FC<ChatPlusActionSheetProps> = ({
               🏛️ കമ്മ്യൂണിറ്റി വാളിൽ എല്ലാവരോടും ചോദിക്കുക
             </button>
 
-            {/* Option C: Pick another friend from Friend List */}
+            {/* Option C: Pick another friend from Friend List (with Search!) */}
             {friendsList.filter((f) => f.userId !== friend.userId).length > 0 && (
-              <div className="space-y-1 pt-1 border-t border-slate-200">
+              <div className="space-y-1.5 pt-1.5 border-t border-slate-200">
                 <p className="text-[10px] font-black text-slate-600">
                   അല്ലെങ്കിൽ ഫ്രണ്ട് ലിസ്റ്റിലുള്ള മറ്റൊരാളോട് ചോദിക്കാം:
                 </p>
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={friendPickerQuery}
+                    onChange={(e) => setFriendPickerQuery(e.target.value)}
+                    placeholder="സുഹൃത്തിനെ തിരയുക..."
+                    className="w-full min-h-[34px] pl-8 pr-3 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-900 placeholder:text-slate-400"
+                  />
+                </div>
                 <div className="space-y-1 max-h-28 overflow-y-auto">
                   {friendsList
                     .filter((f) => f.userId !== friend.userId)
+                    .filter((f) => {
+                      const q = friendPickerQuery.trim().toLowerCase();
+                      if (!q) return true;
+                      return (
+                        f.displayName.toLowerCase().includes(q) ||
+                        (f.regionLabel || '').toLowerCase().includes(q)
+                      );
+                    })
                     .map((other) => (
                       <button
                         key={other.userId}
@@ -1044,10 +1235,10 @@ export const ChatPlusActionSheet: React.FC<ChatPlusActionSheetProps> = ({
                 ))}
             </div>
 
-            {/* 3. District / Mekhala Community Invite */}
+            {/* 3. District & Local Study Community Invite */}
             <div className="space-y-1">
               <p className="text-[10px] font-black text-amber-800">
-                📍 ജില്ലാ & മേഖലാ കമ്മ്യൂണിറ്റിയിലേക്ക് ക്ഷണിക്കുക
+                📍 ജില്ലാ & പ്രാദേശിക പഠന കൂട്ടായ്മയിലേക്ക് ക്ഷണിക്കുക
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                 {KERALA_DISTRICT_COMMUNITIES.slice(0, 4).map((dist) => {
@@ -1059,18 +1250,18 @@ export const ChatPlusActionSheet: React.FC<ChatPlusActionSheetProps> = ({
                       onClick={() =>
                         sendAndClose({
                           actionKind: 'group_link',
-                          actionBadgeMl: `📍 കമ്മ്യൂണിറ്റി ക്ഷണം · ${dist.districtMl}`,
-                          sentLabelMl: `ഞങ്ങളുടെ "${dist.districtMl} — ${firstMk.mekhalaMl}" കമ്മ്യൂണിറ്റിയിൽ ചേരാൻ പറ്റുമോ?`,
+                          actionBadgeMl: `📍 കൂട്ടായ്മ ക്ഷണം · ${dist.districtMl}`,
+                          sentLabelMl: `ഞങ്ങളുടെ "${dist.districtMl} — ${firstMk.mekhalaMl}" കൂട്ടായ്മയിൽ ചേരാൻ പറ്റുമോ?`,
                           groupLinkCard: {
                             groupId: firstMk.id,
                             name: `${dist.districtMl} — ${firstMk.mekhalaMl}`,
                             kind: 'community',
                             memberCount: firstMk.memberCount,
-                            descriptionMl: `${dist.districtMl} ജില്ലാ മേഖലാ പഠന കമ്മ്യൂണിറ്റി.`,
+                            descriptionMl: `${dist.districtMl} ജില്ലാ പ്രാദേശിക പഠന കൂട്ടായ്മ.`,
                           },
                           plannedReply: {
                             arabicScript: 'إِنْ شَاءَ ٱللّٰهُ',
-                            labelMl: 'വളരെ സന്തോഷം! നമ്മുടെ മേഖലാ കമ്മ്യൂണിറ്റിയിൽ ചേരാം.',
+                            labelMl: 'വളരെ സന്തോഷം! നമ്മുടെ പ്രാദേശിക പഠന കൂട്ടായ്മയിൽ ചേരാം.',
                           },
                         })
                       }

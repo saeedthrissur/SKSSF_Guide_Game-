@@ -30,6 +30,7 @@ export interface ChatPreferences {
   wallpaperMode: ChatWallpaperMode;
   wallpaperColor: string;
   wallpaperGradientId: string;
+  preventForwardMyMessages: boolean;
 }
 
 export interface ChatThemeMeta {
@@ -160,6 +161,7 @@ export const DEFAULT_CHAT_PREFERENCES: ChatPreferences = {
   wallpaperMode: 'doodle',
   wallpaperColor: '#ECE5DD',
   wallpaperGradientId: 'madina_emerald',
+  preventForwardMyMessages: false,
 };
 
 export function loadChatPreferences(): ChatPreferences {
@@ -201,6 +203,10 @@ export function loadChatPreferences(): ChatPreferences {
       wallpaperMode,
       wallpaperColor,
       wallpaperGradientId,
+      preventForwardMyMessages:
+        typeof parsed.preventForwardMyMessages === 'boolean'
+          ? parsed.preventForwardMyMessages
+          : false,
     };
   } catch {
     return DEFAULT_CHAT_PREFERENCES;

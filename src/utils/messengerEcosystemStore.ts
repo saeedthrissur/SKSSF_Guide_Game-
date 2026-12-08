@@ -15,11 +15,14 @@ import type { AvatarEmblemId } from './profileAvatar';
 import { getCommunityPeerPool } from './communityPeersEngine';
 import type {
   ChatActionAttachmentKind,
+  ChatChannelCardPayload,
   ChatContactCardPayload,
+  ChatDoubtCardPayload,
   ChatGroupLinkCardPayload,
   ChatLessonCardPayload,
   ChatPaymentCardPayload,
   ChatPollCardPayload,
+  ChatProfileActionCardPayload,
 } from './ilmAndIbadahStore';
 
 // ==================== 1. CUSTOM ANICONIC GAME STICKER PACKS & USER STICKER CREATOR ====================
@@ -27,6 +30,11 @@ import type {
 export type AnimatedStickerKind =
   | 'skssf_flag'
   | 'samastha_flag'
+  | 'skssf_flag_tilted'
+  | 'crossed_flags_animated'
+  | 'skssf_flag_static'
+  | 'samastha_flag_static'
+  | 'crossed_flags_static'
   | 'blooming_flower'
   | 'spinning_star'
   | 'masha_allah';
@@ -39,7 +47,8 @@ export type StickerSilhouetteShape =
   | 'starburst'
   | 'floating_emoji'
   | 'animated_svg'
-  | 'wing_badge';
+  | 'wing_badge'
+  | 'studio_graphic';
 
 export interface GameStickerItem {
   id: string;
@@ -49,6 +58,8 @@ export interface GameStickerItem {
   badgeEmoji: string;
   wingId?: 'viqaya' | 'sahachari' | 'ibad' | 'trend' | 'cyber_wing' | 'twalaba' | 'sargalaya' | 'campus_wing';
   animatedKind?: AnimatedStickerKind;
+  /** Unified Studio graphic ID (`studio:...`) enabling all 15 geometric shapes & styles inside stickers */
+  studioAvatarId?: string;
   bgGradient: string;
   borderHex: string;
   accentTextCls: string;
@@ -144,14 +155,14 @@ export const GAME_STICKER_PACKS: GameStickerPack[] = [
   {
     id: 'flags_animated',
     nameMl: 'പതാകകൾ & ആനിമേറ്റഡ്',
-    descMl: 'SKSSF & സമസ്ത കൊടി · വിരിയുന്ന പൂവ് · മാഷാ അള്ളാ · നക്ഷത്രം',
+    descMl: 'ഒറിജിനൽ SKSSF & സമസ്ത കൊടികൾ (പാറുന്നത്, ക്രോസ്, ചരിഞ്ഞത്, സ്റ്റാറ്റിക്) · വിരിയുന്ന പൂവ് · മാഷാ അള്ളാ',
     coverEmoji: '🏴',
-    coverStickerId: 'stk_skssf_flag',
+    coverStickerId: 'stk_crossed_flags_anim',
     stickers: [
       {
         id: 'stk_skssf_flag',
         packId: 'flags_animated',
-        titleMl: 'SKSSF പതാക',
+        titleMl: 'SKSSF കൊടി (പാറുന്നത്)',
         badgeEmoji: '🟦',
         animatedKind: 'skssf_flag',
         bgGradient: 'linear-gradient(135deg, #1D4ED8 0%, #15803D 100%)',
@@ -162,11 +173,66 @@ export const GAME_STICKER_PACKS: GameStickerPack[] = [
       {
         id: 'stk_samastha_flag',
         packId: 'flags_animated',
-        titleMl: 'സമസ്ത പതാക',
+        titleMl: 'സമസ്ത കൊടി (പാറുന്നത്)',
         badgeEmoji: '🟩',
         animatedKind: 'samastha_flag',
-        bgGradient: 'linear-gradient(135deg, #047857 0%, #065F46 100%)',
+        bgGradient: 'linear-gradient(135deg, #7F1D1D 0%, #047857 100%)',
         borderHex: '#6EE7B7',
+        accentTextCls: 'text-slate-900',
+        shape: 'animated_svg',
+      },
+      {
+        id: 'stk_crossed_flags_anim',
+        packId: 'flags_animated',
+        titleMl: 'സമസ്ത & SKSSF ക്രോസ് (ആനിമേറ്റഡ്)',
+        badgeEmoji: '🚩',
+        animatedKind: 'crossed_flags_animated',
+        bgGradient: 'linear-gradient(135deg, #1E3A8A 0%, #065F46 100%)',
+        borderHex: '#FCD34D',
+        accentTextCls: 'text-slate-900',
+        shape: 'animated_svg',
+      },
+      {
+        id: 'stk_skssf_flag_tilted',
+        packId: 'flags_animated',
+        titleMl: 'ചരിഞ്ഞ SKSSF കൊടി (ആനിമേറ്റഡ്)',
+        badgeEmoji: '🏁',
+        animatedKind: 'skssf_flag_tilted',
+        bgGradient: 'linear-gradient(135deg, #0284C7 0%, #15803D 100%)',
+        borderHex: '#7DD3FC',
+        accentTextCls: 'text-slate-900',
+        shape: 'animated_svg',
+      },
+      {
+        id: 'stk_crossed_flags_static',
+        packId: 'flags_animated',
+        titleMl: 'സമസ്ത & SKSSF ക്രോസ് (സ്റ്റാറ്റിക്)',
+        badgeEmoji: '🎌',
+        animatedKind: 'crossed_flags_static',
+        bgGradient: 'linear-gradient(135deg, #065F46 0%, #1E3A8A 100%)',
+        borderHex: '#FDE68A',
+        accentTextCls: 'text-slate-900',
+        shape: 'animated_svg',
+      },
+      {
+        id: 'stk_skssf_flag_static',
+        packId: 'flags_animated',
+        titleMl: 'SKSSF ഒറിജിനൽ കൊടി',
+        badgeEmoji: '🟦',
+        animatedKind: 'skssf_flag_static',
+        bgGradient: 'linear-gradient(135deg, #1D4ED8 0%, #15803D 100%)',
+        borderHex: '#BFDBFE',
+        accentTextCls: 'text-slate-900',
+        shape: 'animated_svg',
+      },
+      {
+        id: 'stk_samastha_flag_static',
+        packId: 'flags_animated',
+        titleMl: 'സമസ്ത ഒറിജിനൽ കൊടി',
+        badgeEmoji: '🟩',
+        animatedKind: 'samastha_flag_static',
+        bgGradient: 'linear-gradient(135deg, #7F1D1D 0%, #15803D 100%)',
+        borderHex: '#A7F3D0',
         accentTextCls: 'text-slate-900',
         shape: 'animated_svg',
       },
@@ -518,6 +584,48 @@ export function findGameStickerById(stickerId?: string): GameStickerItem | undef
   return undefined;
 }
 
+const ENABLED_STICKER_PACKS_KEY = 'skssf_enabled_sticker_packs_v1';
+export const STICKER_PACKS_UPDATED_EVENT = 'skssf_sticker_packs_updated';
+
+export function loadEnabledStickerPackIds(): string[] {
+  const allIds = GAME_STICKER_PACKS.map((p) => p.id);
+  try {
+    const raw = localStorage.getItem(ENABLED_STICKER_PACKS_KEY);
+    if (!raw) return allIds;
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return allIds;
+    const valid = parsed.filter((id): id is string => typeof id === 'string' && allIds.includes(id));
+    return valid;
+  } catch {
+    return allIds;
+  }
+}
+
+export function saveEnabledStickerPackIds(ids: string[]): string[] {
+  const allIds = GAME_STICKER_PACKS.map((p) => p.id);
+  const clean = Array.from(new Set(ids.filter((id) => allIds.includes(id))));
+  try {
+    localStorage.setItem(ENABLED_STICKER_PACKS_KEY, JSON.stringify(clean));
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent(STICKER_PACKS_UPDATED_EVENT));
+    }
+  } catch {
+    // ignore
+  }
+  return clean;
+}
+
+export function addStickerPackToChat(packId: string): string[] {
+  const cur = loadEnabledStickerPackIds();
+  if (cur.includes(packId)) return cur;
+  return saveEnabledStickerPackIds([...cur, packId]);
+}
+
+export function removeStickerPackFromChat(packId: string): string[] {
+  const cur = loadEnabledStickerPackIds();
+  return saveEnabledStickerPackIds(cur.filter((id) => id !== packId));
+}
+
 // ==================== 2. PRESET CHAT POLL TEMPLATES ====================
 
 export interface PresetChatPollTemplate {
@@ -724,10 +832,16 @@ export interface CustomGroupMessage {
   replyTo?: { msgId: string; senderName: string; previewMl: string; presetId?: string };
   contactCard?: ChatContactCardPayload;
   groupLinkCard?: ChatGroupLinkCardPayload;
+  channelCard?: ChatChannelCardPayload;
+  profileActionCard?: ChatProfileActionCardPayload;
+  doubtCard?: ChatDoubtCardPayload;
   lessonCard?: ChatLessonCardPayload;
   pollCard?: ChatPollCardPayload;
   paymentCard?: ChatPaymentCardPayload;
   stickerId?: string;
+  starred?: boolean;
+  isForwarded?: boolean;
+  noForward?: boolean;
 }
 
 export interface CustomChatGroup {
@@ -762,7 +876,7 @@ function buildSeededChatGroups(): CustomChatGroup[] {
       descriptionMl: 'ദൈനംദിന പാഠങ്ങളും ക്വിസ് ചർച്ചകളും സലാമുകളും പങ്കുവെക്കുന്ന സുരക്ഷിത ചാറ്റ് ഗ്രൂപ്പ്.',
       iconEmoji: '📚',
       kind: 'chat_group',
-      adminIds: ['self', p1?.userId || 'peer_admin_1'],
+      adminIds: [p1?.userId || 'peer_admin_1'],
       memberNames: [p1?.displayName || 'മുഹമ്മദ് അനസ്', p2?.displayName || 'അബ്ദുൽ ഹമീദ്', p3?.displayName || 'ഫാത്തിമ നസ്‌റിൻ'],
       memberCount: 24,
       joined: true,
@@ -835,6 +949,28 @@ function buildSeededChatGroups(): CustomChatGroup[] {
   ];
 }
 
+export function sanitizeCommitteeTerms(raw: string): string {
+  return raw
+    .replace(/മേഖലാ\s*കമ്മ്യൂണിറ്റി/g, 'പ്രാദേശിക പഠന കൂട്ടായ്മ')
+    .replace(/മേഖലാ\s*കോർഡിനേറ്റർ/g, 'കൂട്ടായ്മ കോർഡിനേറ്റർ')
+    .replace(/മേഖലാ\s*പഠന\s*കമ്മ്യൂണിറ്റി/g, 'പ്രാദേശിക പഠന കൂട്ടായ്മ')
+    .replace(/മേഖലകൾ/g, 'കൂട്ടായ്മകൾ')
+    .replace(/മേഖലാ/g, 'പ്രാദേശിക')
+    .replace(/\s*മേഖല\b/g, ' പഠന കൂട്ടായ്മ')
+    .replace(/മേഖല/g, 'പഠന കൂട്ടായ്മ')
+    .replace(/ക്ലസ്റ്റർ/g, 'പഠന വേദി')
+    .replace(/യൂണിറ്റ്/g, 'പഠന സംഘം')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
+export function isGroupAdminByUserId(group: CustomChatGroup, selfUserId: string): boolean {
+  if (!selfUserId) return false;
+  if (group.kind === 'community') return false;
+  if (group.id === 'grp_kerala_ilm_circle' || group.id === 'grp_viqaya_seva') return false;
+  return Array.isArray(group.adminIds) && group.adminIds.includes(selfUserId);
+}
+
 export function loadCustomChatGroups(): CustomChatGroup[] {
   try {
     const raw = localStorage.getItem(CUSTOM_GROUPS_KEY);
@@ -849,7 +985,35 @@ export function loadCustomChatGroups(): CustomChatGroup[] {
       saveCustomChatGroups(seeded);
       return seeded;
     }
-    return parsed as CustomChatGroup[];
+    let dirty = false;
+    const sanitized = (parsed as CustomChatGroup[]).map((g) => {
+      const cleanName = sanitizeCommitteeTerms(g.name || '');
+      const cleanDesc = sanitizeCommitteeTerms(g.descriptionMl || '');
+      const cleanMekhala = g.mekhalaMl ? sanitizeCommitteeTerms(g.mekhalaMl) : g.mekhalaMl;
+      const lockedAdminIds =
+        g.kind === 'community' || g.id === 'grp_kerala_ilm_circle' || g.id === 'grp_viqaya_seva'
+          ? (g.adminIds || []).filter((id) => id !== 'self')
+          : g.adminIds || [];
+      const cleanAch = (g.achievementsMl || []).map((a) => sanitizeCommitteeTerms(a));
+      if (
+        cleanName !== g.name ||
+        cleanDesc !== g.descriptionMl ||
+        cleanMekhala !== g.mekhalaMl ||
+        lockedAdminIds.length !== (g.adminIds || []).length
+      ) {
+        dirty = true;
+      }
+      return {
+        ...g,
+        name: cleanName || g.name,
+        descriptionMl: cleanDesc || g.descriptionMl,
+        mekhalaMl: cleanMekhala,
+        adminIds: lockedAdminIds.length > 0 ? lockedAdminIds : ['community_admin'],
+        achievementsMl: cleanAch,
+      };
+    });
+    if (dirty) saveCustomChatGroups(sanitized);
+    return sanitized;
   } catch {
     return buildSeededChatGroups();
   }
@@ -875,16 +1039,18 @@ export function createCustomChatGroup(params: {
   mekhalaMl?: string;
 }): { groups: CustomChatGroup[]; created: CustomChatGroup } {
   const now = Date.now();
+  const safeName = sanitizeCommitteeTerms(params.name.trim()).slice(0, 42) || 'പുതിയ പഠന ഗ്രൂപ്പ്';
+  const safeDesc =
+    sanitizeCommitteeTerms(params.descriptionMl.trim()).slice(0, 140) ||
+    'വിജ്ഞാനവും സൗഹൃദവും പങ്കുവെക്കുന്ന സുരക്ഷിത ചാറ്റ് ഗ്രൂപ്പ്.';
   const created: CustomChatGroup = {
     id: `grp_${now}_${Math.floor(Math.random() * 999)}`,
-    name: params.name.trim().slice(0, 42) || 'പുതിയ പഠന ഗ്രൂപ്പ്',
-    descriptionMl:
-      params.descriptionMl.trim().slice(0, 140) ||
-      'വിജ്ഞാനവും സൗഹൃദവും പങ്കുവെക്കുന്ന സുരക്ഷിത ചാറ്റ് ഗ്രൂപ്പ്.',
+    name: safeName,
+    descriptionMl: safeDesc,
     iconEmoji: params.iconEmoji || '💬',
     kind: params.kind || 'chat_group',
     districtMl: params.districtMl,
-    mekhalaMl: params.mekhalaMl,
+    mekhalaMl: params.mekhalaMl ? sanitizeCommitteeTerms(params.mekhalaMl) : undefined,
     adminIds: [params.selfUserId],
     memberNames: [params.selfDisplayName, ...params.invitedMemberNames],
     memberCount: 1 + params.invitedMemberNames.length,
@@ -900,7 +1066,7 @@ export function createCustomChatGroup(params: {
         isSelf: true,
         sentAt: now,
         arabic: 'بِسْمِ ٱللّٰهِ ٱلرَّحْمٰنِ ٱلرَّحِيمِ',
-        labelMl: `"${params.name.trim() || 'പുതിയ പഠന ഗ്രൂപ്പ്'}" ഗ്രൂപ്പിലേക്ക് എല്ലാവർക്കും സ്വാഗതം!`,
+        labelMl: `"${safeName}" ഗ്രൂപ്പിലേക്ക് എല്ലാവർക്കും സ്വാഗതം!`,
       },
     ],
   };
@@ -909,19 +1075,25 @@ export function createCustomChatGroup(params: {
   return { groups: next, created };
 }
 
+/** STRICT ADMIN GUARD: Only verified group admins (never community rooms or non-admins) can edit name/logo/description */
 export function updateCustomChatGroupSettings(
   groupId: string,
+  selfUserId: string,
   patch: { name?: string; descriptionMl?: string; iconEmoji?: string; adminIds?: string[] }
 ): CustomChatGroup[] {
   const groups = loadCustomChatGroups();
   const next = groups.map((g) => {
     if (g.id !== groupId) return g;
+    if (!isGroupAdminByUserId(g, selfUserId)) return g;
     return {
       ...g,
-      name: patch.name !== undefined ? patch.name.trim().slice(0, 42) || g.name : g.name,
+      name:
+        patch.name !== undefined
+          ? sanitizeCommitteeTerms(patch.name.trim()).slice(0, 42) || g.name
+          : g.name,
       descriptionMl:
         patch.descriptionMl !== undefined
-          ? patch.descriptionMl.trim().slice(0, 140) || g.descriptionMl
+          ? sanitizeCommitteeTerms(patch.descriptionMl.trim()).slice(0, 140) || g.descriptionMl
           : g.descriptionMl,
       iconEmoji: patch.iconEmoji || g.iconEmoji,
       adminIds: patch.adminIds || g.adminIds,
@@ -992,6 +1164,42 @@ export function clearCustomGroupMessages(groupId: string): CustomChatGroup[] {
   return next;
 }
 
+export function deleteCustomGroupMessagesByIds(
+  groupId: string,
+  msgIds: string[]
+): CustomChatGroup[] {
+  const idSet = new Set(msgIds);
+  const groups = loadCustomChatGroups();
+  const next = groups.map((g) =>
+    g.id === groupId
+      ? { ...g, messages: g.messages.filter((m) => !idSet.has(m.id)) }
+      : g
+  );
+  saveCustomChatGroups(next);
+  return next;
+}
+
+export function toggleStarCustomGroupMessagesByIds(
+  groupId: string,
+  msgIds: string[]
+): CustomChatGroup[] {
+  const idSet = new Set(msgIds);
+  const groups = loadCustomChatGroups();
+  const next = groups.map((g) => {
+    if (g.id !== groupId) return g;
+    const targets = g.messages.filter((m) => idSet.has(m.id));
+    const allAlreadyStarred = targets.length > 0 && targets.every((m) => Boolean(m.starred));
+    return {
+      ...g,
+      messages: g.messages.map((m) =>
+        idSet.has(m.id) ? { ...m, starred: !allAlreadyStarred } : m
+      ),
+    };
+  });
+  saveCustomChatGroups(next);
+  return next;
+}
+
 export function leaveCustomChatGroup(groupId: string): CustomChatGroup[] {
   const groups = loadCustomChatGroups();
   const next = groups.map((g) =>
@@ -1021,32 +1229,34 @@ export function joinOrOpenCommunityGroup(params: {
   const now = Date.now();
   const peers = getCommunityPeerPool(6, params.name.length + 11);
   const lead = peers[0];
+  const safeTitle = sanitizeCommitteeTerms(params.name);
+  const safeSubName = sanitizeCommitteeTerms(params.mekhalaMl);
   const created: CustomChatGroup = {
     id: params.communityGroupId,
-    name: params.name,
-    descriptionMl: `${params.districtMl} ജില്ല · ${params.mekhalaMl} മേഖലാ കമ്മ്യൂണിറ്റി ചാറ്റ്.`,
+    name: safeTitle,
+    descriptionMl: `${params.districtMl} ജില്ല · ${safeSubName} സൗഹൃദ ചാറ്റ്.`,
     iconEmoji: '🏛️',
     kind: 'community',
     districtMl: params.districtMl,
-    mekhalaMl: params.mekhalaMl,
+    mekhalaMl: safeSubName,
     adminIds: [lead?.userId || 'comm_admin'],
-    memberNames: [lead?.displayName || 'മേഖലാ കോർഡിനേറ്റർ', params.selfDisplayName],
+    memberNames: [lead?.displayName || 'കൂട്ടായ്മ കോർഡിനേറ്റർ', params.selfDisplayName],
     memberCount: params.memberCount,
     joined: true,
     createdAt: now - 86400_000,
     achievementsMl: [
-      `📍 ${params.districtMl} ജില്ലയിലെ സജീവ മേഖലാ പഠന കമ്മ്യൂണിറ്റി`,
+      `📍 ${params.districtMl} ജില്ലയിലെ സജീവ പ്രാദേശിക പഠന കൂട്ടായ്മ`,
     ],
     messages: [
       {
         id: `cm_welcome_${now}`,
         senderUserId: lead?.userId || 'comm_admin',
-        senderName: lead?.displayName || 'മേഖലാ കോർഡിനേറ്റർ',
+        senderName: lead?.displayName || 'കൂട്ടായ്മ കോർഡിനേറ്റർ',
         senderAvatarId: lead?.avatarEmblemId || 'shield_gold',
         isSelf: false,
         sentAt: now - 1800_000,
         arabic: 'السَّلَامُ عَلَيْكُمْ',
-        labelMl: `${params.districtMl} — ${params.mekhalaMl} മേഖലാ കമ്മ്യൂണിറ്റിയിലേക്ക് സ്വാഗതം!`,
+        labelMl: `${params.districtMl} — ${safeSubName}-ലേക്ക് സ്വാഗതം!`,
       },
     ],
   };
@@ -1373,7 +1583,7 @@ function buildSeededChannels(): MessengerChannel[] {
       id: 'pg_thrissur_page',
       kind: 'page',
       name: 'തൃശ്ശൂർ ജില്ലാ പഠന പേജ്',
-      descriptionMl: 'തൃശ്ശൂർ ജില്ലയിലെ മേഖലാ ക്വിസ് വിജയികളും ടീം നേട്ടങ്ങളും.',
+      descriptionMl: 'തൃശ്ശൂർ ജില്ലയിലെ പ്രാദേശിക ക്വിസ് വിജയികളും ടീം നേട്ടങ്ങളും.',
       iconEmoji: 'wing:campus_wing',
       followersCount: 685,
       following: true,
@@ -1384,7 +1594,7 @@ function buildSeededChannels(): MessengerChannel[] {
           id: 'chp_3',
           postedAt: now - 5400_000,
           badgeMl: '🏆 ജില്ലാ നേട്ടം',
-          headlineMl: 'ചാവക്കാട് & കൊടുങ്ങല്ലൂർ മേഖലകൾ മുന്നിൽ!',
+          headlineMl: 'ചാവക്കാട് & കൊടുങ്ങല്ലൂർ കൂട്ടായ്മകൾ മുന്നിൽ!',
           bodyMl: 'ഈ ആഴ്ചയിലെ പഠന പോയിന്റുകളിൽ തൃശ്ശൂർ ജില്ല മികച്ച മുന്നേറ്റം നടത്തി.',
           poll: {
             questionMl: 'ജില്ലാ ഓൺലൈൻ ക്വിസ് ഏത് ദിവസം നടത്താം?',
@@ -1441,7 +1651,25 @@ export function loadMessengerChannels(): MessengerChannel[] {
       saveMessengerChannels(seeded);
       return seeded;
     }
-    return parsed as MessengerChannel[];
+    let dirty = false;
+    const sanitized = (parsed as MessengerChannel[]).map((ch) => {
+      const cleanName = sanitizeCommitteeTerms(ch.name || '');
+      const cleanDesc = sanitizeCommitteeTerms(ch.descriptionMl || '');
+      const cleanPosts = (ch.posts || []).map((p) => ({
+        ...p,
+        headlineMl: sanitizeCommitteeTerms(p.headlineMl || ''),
+        bodyMl: sanitizeCommitteeTerms(p.bodyMl || ''),
+      }));
+      if (cleanName !== ch.name || cleanDesc !== ch.descriptionMl) dirty = true;
+      return {
+        ...ch,
+        name: cleanName || ch.name,
+        descriptionMl: cleanDesc || ch.descriptionMl,
+        posts: cleanPosts,
+      };
+    });
+    if (dirty) saveMessengerChannels(sanitized);
+    return sanitized;
   } catch {
     return buildSeededChannels();
   }
@@ -1463,13 +1691,17 @@ export function createMessengerChannel(params: {
   ownerDisplayName: string;
 }): { channels: MessengerChannel[]; created: MessengerChannel } {
   const now = Date.now();
+  const safeName =
+    sanitizeCommitteeTerms(params.name.trim()).slice(0, 44) ||
+    (params.kind === 'page' ? 'പുതിയ പഠന പേജ്' : 'പുതിയ ചാനൽ');
+  const safeDesc =
+    sanitizeCommitteeTerms(params.descriptionMl.trim()).slice(0, 150) ||
+    'അറിവും നേട്ടങ്ങളും പോളുകളും പങ്കുവെക്കുന്ന പഠന പേജ്.';
   const created: MessengerChannel = {
     id: `${params.kind}_${now}_${Math.floor(Math.random() * 999)}`,
     kind: params.kind,
-    name: params.name.trim().slice(0, 44) || (params.kind === 'page' ? 'പുതിയ പഠന പേജ്' : 'പുതിയ ചാനൽ'),
-    descriptionMl:
-      params.descriptionMl.trim().slice(0, 150) ||
-      'അറിവും നേട്ടങ്ങളും പോളുകളും പങ്കുവെക്കുന്ന പഠന പേജ്.',
+    name: safeName,
+    descriptionMl: safeDesc,
     iconEmoji: params.iconEmoji || (params.kind === 'page' ? 'wing:twalaba' : 'wing:trend'),
     followersCount: 1,
     following: true,
@@ -1480,7 +1712,7 @@ export function createMessengerChannel(params: {
         id: `chp_init_${now}`,
         postedAt: now,
         badgeMl: params.kind === 'page' ? '🛡️ പുതിയ പേജ്' : '📢 പുതിയ ചാനൽ',
-        headlineMl: `${params.name.trim() || 'പുതിയ ചാനൽ'} ആരംഭിച്ചു!`,
+        headlineMl: `${safeName} ആരംഭിച്ചു!`,
         bodyMl: 'എല്ലാ സുഹൃത്തുക്കൾക്കും സ്വാഗതം! പുതിയ പഠന നേട്ടങ്ങളും വോട്ടിംഗ് പോളുകളും ഇവിടെ പങ്കുവെക്കും.',
       },
     ],
@@ -1499,10 +1731,13 @@ export function updateChannelSettings(
     if (ch.id !== channelId || !ch.isOwnedByUser) return ch;
     return {
       ...ch,
-      name: patch.name !== undefined ? patch.name.trim().slice(0, 44) || ch.name : ch.name,
+      name:
+        patch.name !== undefined
+          ? sanitizeCommitteeTerms(patch.name.trim()).slice(0, 44) || ch.name
+          : ch.name,
       descriptionMl:
         patch.descriptionMl !== undefined
-          ? patch.descriptionMl.trim().slice(0, 150) || ch.descriptionMl
+          ? sanitizeCommitteeTerms(patch.descriptionMl.trim()).slice(0, 150) || ch.descriptionMl
           : ch.descriptionMl,
       iconEmoji: patch.iconEmoji || ch.iconEmoji,
       admins: patch.admins && patch.admins.length > 0 ? patch.admins : ch.admins,
@@ -1602,12 +1837,12 @@ export const KERALA_DISTRICT_COMMUNITIES: DistrictCommunity[] = [
     accentCls: 'from-emerald-700 to-teal-700',
     totalMembers: 412,
     mekhalas: [
-      { id: 'comm_tsr_chavakkad', mekhalaMl: 'ചാവക്കാട് മേഖല', memberCount: 84, activeNoticeMl: 'അൽബിർ പൂന്തോട്ട ക്വിസ് ചർച്ച' },
-      { id: 'comm_tsr_kodungallur', mekhalaMl: 'കൊടുങ്ങല്ലൂർ മേഖല', memberCount: 79, activeNoticeMl: 'വെള്ളി ഇൽമ് സംഗമം' },
-      { id: 'comm_tsr_guruvayur', mekhalaMl: 'ഗുരുവായൂർ മേഖല', memberCount: 68, activeNoticeMl: 'സഹചാരി സേവന അപ്ഡേറ്റ്' },
-      { id: 'comm_tsr_kunnamkulam', mekhalaMl: 'കുന്നംകുളം മേഖല', memberCount: 62, activeNoticeMl: 'പ്രതിവാര പാഠ്യ റിവിഷൻ' },
-      { id: 'comm_tsr_chalakudy', mekhalaMl: 'ചാലക്കുടി മേഖല', memberCount: 59, activeNoticeMl: 'വിഖായ ക്വിസ് പോരാട്ടം' },
-      { id: 'comm_tsr_irinjalakuda', mekhalaMl: 'ഇരിങ്ങാലക്കുട മേഖല', memberCount: 60, activeNoticeMl: 'മഹല്ല് പഠന കൂട്ടായ്മ' },
+      { id: 'comm_tsr_chavakkad', mekhalaMl: 'ചാവക്കാട് പഠന കൂട്ടായ്മ', memberCount: 84, activeNoticeMl: 'അൽബിർ പൂന്തോട്ട ക്വിസ് ചർച്ച' },
+      { id: 'comm_tsr_kodungallur', mekhalaMl: 'കൊടുങ്ങല്ലൂർ പഠന കൂട്ടായ്മ', memberCount: 79, activeNoticeMl: 'വെള്ളി ഇൽമ് സംഗമം' },
+      { id: 'comm_tsr_guruvayur', mekhalaMl: 'ഗുരുവായൂർ പഠന കൂട്ടായ്മ', memberCount: 68, activeNoticeMl: 'സഹചാരി സേവന അപ്ഡേറ്റ്' },
+      { id: 'comm_tsr_kunnamkulam', mekhalaMl: 'കുന്നംകുളം പഠന കൂട്ടായ്മ', memberCount: 62, activeNoticeMl: 'പ്രതിവാര പാഠ്യ റിവിഷൻ' },
+      { id: 'comm_tsr_chalakudy', mekhalaMl: 'ചാലക്കുടി പഠന കൂട്ടായ്മ', memberCount: 59, activeNoticeMl: 'വിഖായ ക്വിസ് പോരാട്ടം' },
+      { id: 'comm_tsr_irinjalakuda', mekhalaMl: 'ഇരിങ്ങാലക്കുട പഠന കൂട്ടായ്മ', memberCount: 60, activeNoticeMl: 'മഹല്ല് പഠന കൂട്ടായ്മ' },
     ],
   },
   {
@@ -1617,12 +1852,12 @@ export const KERALA_DISTRICT_COMMUNITIES: DistrictCommunity[] = [
     accentCls: 'from-teal-700 to-cyan-700',
     totalMembers: 628,
     mekhalas: [
-      { id: 'comm_mlp_manjeri', mekhalaMl: 'മഞ്ചേരി മേഖല', memberCount: 124, activeNoticeMl: 'മെഗാ ക്വിസ് ലീഡർബോർഡ്' },
-      { id: 'comm_mlp_tirur', mekhalaMl: 'തിരൂർ മേഖല', memberCount: 118, activeNoticeMl: 'ട്രെൻഡ് കരിയർ ക്വിസ്' },
-      { id: 'comm_mlp_perinthalmanna', mekhalaMl: 'പെരിന്തൽമണ്ണ മേഖല', memberCount: 109, activeNoticeMl: 'ഇൽമ് പഠന വെല്ലുവിളി' },
-      { id: 'comm_mlp_nilambur', mekhalaMl: 'നിലമ്പൂർ മേഖല', memberCount: 92, activeNoticeMl: 'പ്രചാരണ ജീപ്പ് മിഷൻ' },
-      { id: 'comm_mlp_ponnani', mekhalaMl: 'പൊന്നാനി മേഖല', memberCount: 95, activeNoticeMl: 'ചരിത്ര പാഠ്യ സംവാദം' },
-      { id: 'comm_mlp_kondotty', mekhalaMl: 'കൊണ്ടോട്ടി മേഖല', memberCount: 90, activeNoticeMl: 'സഹചാരി ക്യാമ്പ്' },
+      { id: 'comm_mlp_manjeri', mekhalaMl: 'മഞ്ചേരി പഠന കൂട്ടായ്മ', memberCount: 124, activeNoticeMl: 'മെഗാ ക്വിസ് ലീഡർബോർഡ്' },
+      { id: 'comm_mlp_tirur', mekhalaMl: 'തിരൂർ പഠന കൂട്ടായ്മ', memberCount: 118, activeNoticeMl: 'ട്രെൻഡ് കരിയർ ക്വിസ്' },
+      { id: 'comm_mlp_perinthalmanna', mekhalaMl: 'പെരിന്തൽമണ്ണ പഠന കൂട്ടായ്മ', memberCount: 109, activeNoticeMl: 'ഇൽമ് പഠന വെല്ലുവിളി' },
+      { id: 'comm_mlp_nilambur', mekhalaMl: 'നിലമ്പൂർ പഠന കൂട്ടായ്മ', memberCount: 92, activeNoticeMl: 'പ്രചാരണ ജീപ്പ് മിഷൻ' },
+      { id: 'comm_mlp_ponnani', mekhalaMl: 'പൊന്നാനി പഠന കൂട്ടായ്മ', memberCount: 95, activeNoticeMl: 'ചരിത്ര പാഠ്യ സംവാദം' },
+      { id: 'comm_mlp_kondotty', mekhalaMl: 'കൊണ്ടോട്ടി പഠന കൂട്ടായ്മ', memberCount: 90, activeNoticeMl: 'സഹചാരി ക്യാമ്പ്' },
     ],
   },
   {
@@ -1632,11 +1867,11 @@ export const KERALA_DISTRICT_COMMUNITIES: DistrictCommunity[] = [
     accentCls: 'from-blue-700 to-indigo-700',
     totalMembers: 510,
     mekhalas: [
-      { id: 'comm_kkd_vadakara', mekhalaMl: 'വടകര മേഖല', memberCount: 102, activeNoticeMl: 'ഇബാദ് ദൈനംദിന സദസ്സ്' },
-      { id: 'comm_kkd_koyilandy', mekhalaMl: 'കൊയിലാണ്ടി മേഖല', memberCount: 96, activeNoticeMl: '3D ഗാർഡൻ ചലഞ്ച്' },
-      { id: 'comm_kkd_thamarassery', mekhalaMl: 'താമരശ്ശേരി മേഖല', memberCount: 112, activeNoticeMl: 'ക്വിസ് ലീഗ് മത്സരം' },
-      { id: 'comm_kkd_koduvally', mekhalaMl: 'കൊടുവള്ളി മേഖല', memberCount: 104, activeNoticeMl: 'പാഠ്യ റിവിഷൻ' },
-      { id: 'comm_kkd_city', mekhalaMl: 'കോഴിക്കോട് സിറ്റി മേഖല', memberCount: 96, activeNoticeMl: 'വിഖായ ടീം സംഗമം' },
+      { id: 'comm_kkd_vadakara', mekhalaMl: 'വടകര പഠന കൂട്ടായ്മ', memberCount: 102, activeNoticeMl: 'ഇബാദ് ദൈനംദിന സദസ്സ്' },
+      { id: 'comm_kkd_koyilandy', mekhalaMl: 'കൊയിലാണ്ടി പഠന കൂട്ടായ്മ', memberCount: 96, activeNoticeMl: '3D ഗാർഡൻ ചലഞ്ച്' },
+      { id: 'comm_kkd_thamarassery', mekhalaMl: 'താമരശ്ശേരി പഠന കൂട്ടായ്മ', memberCount: 112, activeNoticeMl: 'ക്വിസ് ലീഗ് മത്സരം' },
+      { id: 'comm_kkd_koduvally', mekhalaMl: 'കൊടുവള്ളി പഠന കൂട്ടായ്മ', memberCount: 104, activeNoticeMl: 'പാഠ്യ റിവിഷൻ' },
+      { id: 'comm_kkd_city', mekhalaMl: 'കോഴിക്കോട് സിറ്റി പഠന കൂട്ടായ്മ', memberCount: 96, activeNoticeMl: 'വിഖായ ടീം സംഗമം' },
     ],
   },
   {
@@ -1646,10 +1881,10 @@ export const KERALA_DISTRICT_COMMUNITIES: DistrictCommunity[] = [
     accentCls: 'from-indigo-700 to-purple-700',
     totalMembers: 348,
     mekhalas: [
-      { id: 'comm_knr_thalassery', mekhalaMl: 'തലശ്ശേരി മേഖല', memberCount: 94, activeNoticeMl: 'സൗഹൃദ ക്വിസ്' },
-      { id: 'comm_knr_taliparamba', mekhalaMl: 'തളിപ്പറമ്പ് മേഖല', memberCount: 91, activeNoticeMl: 'പഠന സദസ്സ്' },
-      { id: 'comm_knr_payyanur', mekhalaMl: 'പയ്യന്നൂർ മേഖല', memberCount: 82, activeNoticeMl: 'മഹല്ല് അപ്ഡേറ്റ്' },
-      { id: 'comm_knr_mattannur', mekhalaMl: 'മട്ടന്നൂർ മേഖല', memberCount: 81, activeNoticeMl: 'ഇൽമ് മിഷൻ' },
+      { id: 'comm_knr_thalassery', mekhalaMl: 'തലശ്ശേരി പഠന കൂട്ടായ്മ', memberCount: 94, activeNoticeMl: 'സൗഹൃദ ക്വിസ്' },
+      { id: 'comm_knr_taliparamba', mekhalaMl: 'തളിപ്പറമ്പ് പഠന കൂട്ടായ്മ', memberCount: 91, activeNoticeMl: 'പഠന സദസ്സ്' },
+      { id: 'comm_knr_payyanur', mekhalaMl: 'പയ്യന്നൂർ പഠന കൂട്ടായ്മ', memberCount: 82, activeNoticeMl: 'മഹല്ല് അപ്ഡേറ്റ്' },
+      { id: 'comm_knr_mattannur', mekhalaMl: 'മട്ടന്നൂർ പഠന കൂട്ടായ്മ', memberCount: 81, activeNoticeMl: 'ഇൽമ് മിഷൻ' },
     ],
   },
   {
@@ -1659,10 +1894,10 @@ export const KERALA_DISTRICT_COMMUNITIES: DistrictCommunity[] = [
     accentCls: 'from-amber-700 to-orange-700',
     totalMembers: 295,
     mekhalas: [
-      { id: 'comm_pkd_pattambi', mekhalaMl: 'പട്ടാമ്പി മേഖല', memberCount: 88, activeNoticeMl: 'ക്വിസ് വെല്ലുവിളി' },
-      { id: 'comm_pkd_mannarkkad', mekhalaMl: 'മണ്ണാർക്കാട് മേഖല', memberCount: 79, activeNoticeMl: 'വിഖായ കൂട്ടായ്മ' },
-      { id: 'comm_pkd_ottapalam', mekhalaMl: 'ഒറ്റപ്പാലം മേഖല', memberCount: 68, activeNoticeMl: 'പാഠ്യ ചർച്ച' },
-      { id: 'comm_pkd_alathur', mekhalaMl: 'ആലത്തൂർ മേഖല', memberCount: 60, activeNoticeMl: 'സൗഹൃദ സംഗമം' },
+      { id: 'comm_pkd_pattambi', mekhalaMl: 'പട്ടാമ്പി പഠന കൂട്ടായ്മ', memberCount: 88, activeNoticeMl: 'ക്വിസ് വെല്ലുവിളി' },
+      { id: 'comm_pkd_mannarkkad', mekhalaMl: 'മണ്ണാർക്കാട് പഠന കൂട്ടായ്മ', memberCount: 79, activeNoticeMl: 'വിഖായ കൂട്ടായ്മ' },
+      { id: 'comm_pkd_ottapalam', mekhalaMl: 'ഒറ്റപ്പാലം പഠന കൂട്ടായ്മ', memberCount: 68, activeNoticeMl: 'പാഠ്യ ചർച്ച' },
+      { id: 'comm_pkd_alathur', mekhalaMl: 'ആലത്തൂർ പഠന കൂട്ടായ്മ', memberCount: 60, activeNoticeMl: 'സൗഹൃദ സംഗമം' },
     ],
   },
   {
@@ -1672,10 +1907,10 @@ export const KERALA_DISTRICT_COMMUNITIES: DistrictCommunity[] = [
     accentCls: 'from-sky-700 to-blue-700',
     totalMembers: 318,
     mekhalas: [
-      { id: 'comm_ekm_aluva', mekhalaMl: 'ആലുവ മേഖല', memberCount: 86, activeNoticeMl: 'ട്രെൻഡ് പഠന ഗ്രൂപ്പ്' },
-      { id: 'comm_ekm_perumbavoor', mekhalaMl: 'പെരുമ്പാവൂർ മേഖല', memberCount: 82, activeNoticeMl: 'മഹല്ല് ക്വിസ്' },
-      { id: 'comm_ekm_muvattupuzha', mekhalaMl: 'മൂവാറ്റുപുഴ മേഖല', memberCount: 76, activeNoticeMl: 'അൽബിർ മിഷൻ' },
-      { id: 'comm_ekm_kochi', mekhalaMl: 'കൊച്ചി മേഖല', memberCount: 74, activeNoticeMl: 'സഹചാരി കൂട്ടായ്മ' },
+      { id: 'comm_ekm_aluva', mekhalaMl: 'ആലുവ പഠന കൂട്ടായ്മ', memberCount: 86, activeNoticeMl: 'ട്രെൻഡ് പഠന ഗ്രൂപ്പ്' },
+      { id: 'comm_ekm_perumbavoor', mekhalaMl: 'പെരുമ്പാവൂർ പഠന കൂട്ടായ്മ', memberCount: 82, activeNoticeMl: 'മഹല്ല് ക്വിസ്' },
+      { id: 'comm_ekm_muvattupuzha', mekhalaMl: 'മൂവാറ്റുപുഴ പഠന കൂട്ടായ്മ', memberCount: 76, activeNoticeMl: 'അൽബിർ മിഷൻ' },
+      { id: 'comm_ekm_kochi', mekhalaMl: 'കൊച്ചി പഠന കൂട്ടായ്മ', memberCount: 74, activeNoticeMl: 'സഹചാരി കൂട്ടായ്മ' },
     ],
   },
   {
@@ -1685,9 +1920,9 @@ export const KERALA_DISTRICT_COMMUNITIES: DistrictCommunity[] = [
     accentCls: 'from-emerald-800 to-green-700',
     totalMembers: 274,
     mekhalas: [
-      { id: 'comm_ksd_kanhangad', mekhalaMl: 'കാഞ്ഞങ്ങാട് മേഖല', memberCount: 95, activeNoticeMl: 'ഇൽമ് സദസ്സ്' },
-      { id: 'comm_ksd_trikaripur', mekhalaMl: 'തൃക്കരിപ്പൂർ മേഖല', memberCount: 92, activeNoticeMl: 'ക്വിസ് ലീഗ്' },
-      { id: 'comm_ksd_upala', mekhalaMl: 'ഉപ്പള മേഖല', memberCount: 87, activeNoticeMl: 'സേവന സംഗമം' },
+      { id: 'comm_ksd_kanhangad', mekhalaMl: 'കാഞ്ഞങ്ങാട് പഠന കൂട്ടായ്മ', memberCount: 95, activeNoticeMl: 'ഇൽമ് സദസ്സ്' },
+      { id: 'comm_ksd_trikaripur', mekhalaMl: 'തൃക്കരിപ്പൂർ പഠന കൂട്ടായ്മ', memberCount: 92, activeNoticeMl: 'ക്വിസ് ലീഗ്' },
+      { id: 'comm_ksd_upala', mekhalaMl: 'ഉപ്പള പഠന കൂട്ടായ്മ', memberCount: 87, activeNoticeMl: 'സേവന സംഗമം' },
     ],
   },
 ];

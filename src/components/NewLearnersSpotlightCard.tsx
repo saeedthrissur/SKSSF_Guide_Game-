@@ -15,6 +15,13 @@ import { logPeerTransactionInChat } from '../utils/ilmAndIbadahStore';
 import { useEcosystem } from '../utils/ecosystemStore';
 import { ProfileAvatarBadge } from '../utils/profileAvatar';
 import { formatSingleFeedTimestamp } from '../utils/malayalamDate';
+import {
+  getSafeModeratedDisplayName,
+  loadSafetyModerationState,
+  SAFETY_MODERATION_UPDATED_EVENT,
+  shouldHideUserFromEcosystem,
+} from '../utils/safetyModerationStore';
+import { recordFriendGiftSent } from '../utils/featureUnlockStore';
 import { sound } from '../utils/sound';
 
 export interface NewLearnersSpotlightCardProps {
@@ -30,19 +37,44 @@ export const NewLearnersSpotlightCard: React.FC<NewLearnersSpotlightCardProps> =
   onSocialActionNotice,
   compact = false,
 }) => {
-  const { transactCurrency } = useEcosystem();
+  const { state, transactCurrency } = useEcosystem();
   const [entries, setEntries] = useState<NewLearnerEntry[]>(() => loadNewLearners());
+  const [safetyState, setSafetyState] = useState(() => loadSafetyModerationState());
   const [activeKind, setActiveKind] = useState<NewLearnerKind>('new_learner');
   const [feedback, setFeedback] = useState<string | null>(null);
 
   useEffect(() => {
     const sync = () => setEntries(loadNewLearners());
+    const syncSafety = () => setSafetyState(loadSafetyModerationState());
     window.addEventListener(NEW_LEARNERS_UPDATED_EVENT, sync);
-    return () => window.removeEventListener(NEW_LEARNERS_UPDATED_EVENT, sync);
+    window.addEventListener(SAFETY_MODERATION_UPDATED_EVENT, syncSafety);
+    return () => {
+      window.removeEventListener(NEW_LEARNERS_UPDATED_EVENT, sync);
+      window.removeEventListener(SAFETY_MODERATION_UPDATED_EVENT, syncSafety);
+    };
   }, []);
 
-  const newLearners = entries.filter((e) => e.kind === 'new_learner');
-  const registeredLearners = entries.filter((e) => e.kind === 'registered');
+  const safeEntries = entries
+    .filter(
+      (e) =>
+        !state.social.blockedUserIds.includes(e.peer.userId) &&
+        !shouldHideUserFromEcosystem(e.peer.userId, state.identity.userId, safetyState)
+    )
+    .map((e) => ({
+      ...e,
+      peer: {
+        ...e.peer,
+        displayName: getSafeModeratedDisplayName(
+          e.peer.userId,
+          e.peer.displayName,
+          state.identity.userId,
+          safetyState
+        ),
+      },
+    }));
+
+  const newLearners = safeEntries.filter((e) => e.kind === 'new_learner');
+  const registeredLearners = safeEntries.filter((e) => e.kind === 'registered');
   const visible = (activeKind === 'new_learner' ? newLearners : registeredLearners).slice(
     0,
     compact ? 4 : 6
@@ -105,6 +137,7 @@ export const NewLearnersSpotlightCard: React.FC<NewLearnersSpotlightCardProps> =
       dedupeKey: `nl_gift_${entry.id}`,
     });
     setEntries(updateNewLearnerAction(entry.id, { gifted: true }));
+    recordFriendGiftSent();
     showNotice(true, `${entry.peer.displayName}-ലേക്ക് +10 വെള്ളി സമ്മാനം അയച്ചു! ചാറ്റ് തുറക്കുന്നു...`);
     onOpenChatWithPeer?.(entry.peer);
   };
