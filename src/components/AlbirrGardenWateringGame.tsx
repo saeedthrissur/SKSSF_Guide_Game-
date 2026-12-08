@@ -1403,7 +1403,7 @@ export const AlbirrGardenWateringGame: React.FC<AlbirrGardenWateringGameProps> =
     if (nearParkedCycle && !cycleHintShownRef.current) {
       cycleHintShownRef.current = true;
       sound.playSuccess();
-      showToast('🚲 SKSSF സൈക്കിൾ കണ്ടോ! അടുത്ത ഘട്ടത്തിൽ (Phase 4) കേരള സിറ്റിയിലൂടെ ഓടിക്കാം!');
+      showToast('🚲 SKSSF സൈക്കിൾ കണ്ടോ! കേരള സിറ്റി സേവന യാത്രയിൽ ഈ സൈക്കിൾ ഓടിച്ച് മിഷനുകൾ കളിക്കാം!');
     }
   }, [nearParkedCycle, showToast]);
 

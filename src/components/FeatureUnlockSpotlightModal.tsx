@@ -45,7 +45,7 @@ export const FeatureUnlockSpotlightModal: React.FC<FeatureUnlockSpotlightModalPr
         <div className="px-5 pt-4 pb-2 flex items-center justify-between gap-2">
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400/20 border border-amber-300/60 text-amber-300 text-xs font-black">
             <Sparkles className="w-3.5 h-3.5" />
-            <span>പുതിയത് തുറന്നുകിട്ടി!</span>
+            <span>{spec.category === 'vehicle' ? 'ബോണസ് 3D മിനി ഗെയിം സമ്മാനം!' : 'പുതിയ സമ്മാനം തുറന്നുകിട്ടി!'}</span>
           </span>
           <button
             type="button"
@@ -79,8 +79,10 @@ export const FeatureUnlockSpotlightModal: React.FC<FeatureUnlockSpotlightModalPr
 
           {/* 1-Step Spotlight Instruction Box */}
           <div className="rounded-2xl bg-slate-950/75 border border-emerald-400/50 p-3.5 text-left space-y-1">
-            <p className="text-[11px] font-black text-amber-300 uppercase tracking-wide">
-              എങ്ങനെ ഉപയോഗിക്കാം? (1-സ്റ്റെപ്പ് ഗൈഡ്)
+            <p className="text-[11px] font-black text-amber-300 tracking-wide">
+              {spec.category === 'vehicle'
+                ? 'എന്താണ് ഈ കളി? (അധിക XP & നാണയങ്ങൾക്കുള്ള ബോണസ് മിഷൻ)'
+                : 'എങ്ങനെ ഉപയോഗിക്കാം?'}
             </p>
             <p className="text-xs font-bold text-white leading-relaxed">
               {spec.howToUseMl}

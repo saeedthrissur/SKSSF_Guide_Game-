@@ -1210,6 +1210,24 @@ const KeralaCity3DViewport: React.FC<KeralaCity3DViewportProps> = ({
 
     mountVehicleModel(stateRef.current.vehicleId);
 
+    // Floating 3D Guide Arrow above vehicle pointing smoothly toward the next uncompleted mission stop
+    const guideArrowGroup = new THREE.Group();
+    const arrowMat = new THREE.MeshStandardMaterial({
+      color: 0xfacc15,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 0.75,
+      roughness: 0.2,
+      metalness: 0.4,
+    });
+    const arrowShaft = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.14, 0.9), arrowMat);
+    arrowShaft.position.set(0, 0, -0.2);
+    guideArrowGroup.add(arrowShaft);
+    const arrowTip = new THREE.Mesh(new THREE.ConeGeometry(0.42, 0.85, 4), arrowMat);
+    arrowTip.rotation.x = Math.PI / 2;
+    arrowTip.position.set(0, 0, 0.65);
+    guideArrowGroup.add(arrowTip);
+    scene.add(guideArrowGroup);
+
     // Tap-to-Drive ground target ring
     const driveTargetRing = new THREE.Mesh(
       new THREE.RingGeometry(0.45, 0.65, 24),
@@ -1394,7 +1412,29 @@ const KeralaCity3DViewport: React.FC<KeralaCity3DViewportProps> = ({
         driveTargetRing.visible = false;
       }
 
-      // Mission stop beacons visibility & pulse
+      // Mission stop beacons visibility & pulse + find nearest uncompleted stop for 3D guide arrow
+      let guideTargetStop: MissionStopSpec | null = null;
+      let bestGuideDist = Infinity;
+      for (const st of stateRef.current.stops) {
+        if (curDone.includes(st.id)) continue;
+        const d = Math.hypot(st.x - p.x, st.z - p.z);
+        if (d < bestGuideDist) {
+          bestGuideDist = d;
+          guideTargetStop = st;
+        }
+      }
+      if (guideTargetStop) {
+        guideArrowGroup.visible = true;
+        guideArrowGroup.position.set(
+          p.x,
+          hoverY + (isFlying ? 3.5 : 3.2) + Math.sin(elapsed * 4.5) * 0.22,
+          p.z
+        );
+        guideArrowGroup.rotation.y = Math.atan2(guideTargetStop.x - p.x, guideTargetStop.z - p.z);
+      } else {
+        guideArrowGroup.visible = false;
+      }
+
       for (const sr of stopRefs) {
         const done = curDone.includes(sr.id);
         sr.group.visible = !done;
@@ -1416,22 +1456,22 @@ const KeralaCity3DViewport: React.FC<KeralaCity3DViewportProps> = ({
         camTargetPos.set(sideX, hoverY + 5.2, sideZ);
         camLookAt.set(p.x, hoverY + 1.2, p.z);
       } else {
-        // Chase follow behind vehicle
-        const backDist = isFlying ? 14.5 : 11.8;
+        // Chase follow directly behind vehicle heading
+        const backDist = isFlying ? 14.5 : 11.2;
         camTargetPos.set(
           p.x - Math.sin(p.yaw) * backDist,
-          hoverY + (isFlying ? 8.5 : 7.6),
+          hoverY + (isFlying ? 8.5 : 7.0),
           p.z - Math.cos(p.yaw) * backDist
         );
-        camLookAt.set(p.x + Math.sin(p.yaw) * 3.2, hoverY + 1.1, p.z + Math.cos(p.yaw) * 3.2);
+        camLookAt.set(p.x + Math.sin(p.yaw) * 4.0, hoverY + 1.1, p.z + Math.cos(p.yaw) * 4.0);
       }
 
-      camera.position.x = THREE.MathUtils.damp(camera.position.x, camTargetPos.x, 4.6, dt);
-      camera.position.y = THREE.MathUtils.damp(camera.position.y, camTargetPos.y, 4.6, dt);
-      camera.position.z = THREE.MathUtils.damp(camera.position.z, camTargetPos.z, 4.6, dt);
-      smoothLookAt.x = THREE.MathUtils.damp(smoothLookAt.x, camLookAt.x, 5.2, dt);
-      smoothLookAt.y = THREE.MathUtils.damp(smoothLookAt.y, camLookAt.y, 5.2, dt);
-      smoothLookAt.z = THREE.MathUtils.damp(smoothLookAt.z, camLookAt.z, 5.2, dt);
+      camera.position.x = THREE.MathUtils.damp(camera.position.x, camTargetPos.x, 6.2, dt);
+      camera.position.y = THREE.MathUtils.damp(camera.position.y, camTargetPos.y, 6.2, dt);
+      camera.position.z = THREE.MathUtils.damp(camera.position.z, camTargetPos.z, 6.2, dt);
+      smoothLookAt.x = THREE.MathUtils.damp(smoothLookAt.x, camLookAt.x, 6.8, dt);
+      smoothLookAt.y = THREE.MathUtils.damp(smoothLookAt.y, camLookAt.y, 6.8, dt);
+      smoothLookAt.z = THREE.MathUtils.damp(smoothLookAt.z, camLookAt.z, 6.8, dt);
       camera.lookAt(smoothLookAt);
 
       activeRenderer.render(scene, camera);
@@ -1527,17 +1567,22 @@ export const KeralaCityVehicleFleet3D: React.FC<KeralaCityVehicleFleet3DProps> =
   const isNight = calendar.timeOfDay === 'night';
   const use3D = graphicsMode === '3d' && !webglFallback;
 
-  const nearestStop = useMemo(() => {
+  const nextObjective = useMemo(() => {
     let best: { stop: MissionStopSpec; dist: number } | null = null;
     for (const s of mission.stops) {
       if (completedStopIds.includes(s.id)) continue;
       const d = Math.hypot(uiPos.x - s.x, uiPos.z - s.z);
-      if (d < 4.5 && (!best || d < best.dist)) {
+      if (!best || d < best.dist) {
         best = { stop: s, dist: d };
       }
     }
-    return best?.stop ?? null;
+    return best;
   }, [completedStopIds, mission.stops, uiPos.x, uiPos.z]);
+
+  const nearestStop = useMemo(() => {
+    if (nextObjective && nextObjective.dist < 4.8) return nextObjective.stop;
+    return null;
+  }, [nextObjective]);
 
   const selectVehicle = useCallback((nextId: KeralaCityVehicleId) => {
     sound.playClick();
@@ -1634,18 +1679,50 @@ export const KeralaCityVehicleFleet3D: React.FC<KeralaCityVehicleFleet3DProps> =
     poseRef.current.targetZ = Math.max(-CITY_WORLD_LIMIT, Math.min(CITY_WORLD_LIMIT, gz));
   }, []);
 
-  // Driving / Flying physics loop
+  // Driving / Flying physics loop (Camera-Aware Steering!)
+  // - In 3D Follow / Cinematic view: intuitive scooter/car controls (Up=Forward, Down=Reverse, Left/Right=Steer)
+  // - In 3D Overhead ('aerial') or 2D top-down view: direct screen-axis directional movement
   const actionRef = useRef(handleTriggerAction);
   actionRef.current = handleTriggerAction;
   const speedRef = useRef(mission.speed);
   speedRef.current = mission.speed;
+  const steeringModeRef = useRef<'chase' | 'topdown'>(
+    use3D && cameraPreset !== 'aerial' ? 'chase' : 'topdown'
+  );
+  steeringModeRef.current = use3D && cameraPreset !== 'aerial' ? 'chase' : 'topdown';
+
+  // Auto-complete a mission stop smoothly when the player drives right into the glowing ring center!
+  const lastAutoDeliverIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (missionDone || !nextObjective) return;
+    if (nextObjective.dist <= 2.4 && lastAutoDeliverIdRef.current !== nextObjective.stop.id) {
+      lastAutoDeliverIdRef.current = nextObjective.stop.id;
+      handleTriggerAction();
+    }
+  }, [handleTriggerAction, missionDone, nextObjective]);
+
+  useEffect(() => {
+    lastAutoDeliverIdRef.current = null;
+  }, [vehicleId, completedStopIds.length]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') keysRef.current.up = true;
-      if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') keysRef.current.down = true;
-      if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keysRef.current.left = true;
-      if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keysRef.current.right = true;
+      if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') {
+        if (e.key.startsWith('Arrow')) e.preventDefault();
+        keysRef.current.up = true;
+      }
+      if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') {
+        if (e.key.startsWith('Arrow')) e.preventDefault();
+        keysRef.current.down = true;
+      }
+      if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
+        if (e.key.startsWith('Arrow')) e.preventDefault();
+        keysRef.current.left = true;
+      }
+      if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
+        if (e.key.startsWith('Arrow')) e.preventDefault();
+        keysRef.current.right = true;
+      }
       if (e.key === ' ' || e.key === 'e' || e.key === 'E') {
         e.preventDefault();
         actionRef.current();
@@ -1657,7 +1734,7 @@ export const KeralaCityVehicleFleet3D: React.FC<KeralaCityVehicleFleet3DProps> =
       if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keysRef.current.left = false;
       if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keysRef.current.right = false;
     };
-    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keydown', onKeyDown, { passive: false });
     window.addEventListener('keyup', onKeyUp);
 
     let rafId = 0;
@@ -1670,41 +1747,73 @@ export const KeralaCityVehicleFleet3D: React.FC<KeralaCityVehicleFleet3DProps> =
       last = now;
 
       const k = keysRef.current;
-      let vx = (k.right ? 1 : 0) - (k.left ? 1 : 0);
-      let vz = (k.down ? 1 : 0) - (k.up ? 1 : 0);
       const p = poseRef.current;
+      const spd = speedRef.current;
+      const anyKey = k.up || k.down || k.left || k.right;
 
       if (p.actionTimer > 0) {
         p.actionTimer = Math.max(0, p.actionTimer - dt);
       }
 
-      if (vx !== 0 || vz !== 0) {
+      if (anyKey) {
         p.targetX = null;
         p.targetZ = null;
+
+        if (steeringModeRef.current === 'chase') {
+          // Intuitive vehicle steering: Up = Forward, Down = Reverse, Left/Right = Turn
+          const throttle = (k.up ? 1 : 0) - (k.down ? 0.65 : 0);
+          const steerInput = (k.left ? 1 : 0) - (k.right ? 1 : 0);
+          const turnDir = throttle < 0 ? -1 : 1;
+          if (steerInput !== 0) {
+            p.yaw += steerInput * turnDir * 2.55 * dt;
+          }
+          if (throttle !== 0) {
+            const moveSpd = spd * throttle;
+            p.x = Math.max(-CITY_WORLD_LIMIT, Math.min(CITY_WORLD_LIMIT, p.x + Math.sin(p.yaw) * moveSpd * dt));
+            p.z = Math.max(-CITY_WORLD_LIMIT, Math.min(CITY_WORLD_LIMIT, p.z + Math.cos(p.yaw) * moveSpd * dt));
+            p.speed = Math.abs(moveSpd);
+          } else {
+            p.speed = THREE.MathUtils.damp(p.speed, 0, 8, dt);
+          }
+        } else {
+          // Overhead / 2D camera: direct screen-relative cardinal movement
+          const vx = (k.right ? 1 : 0) - (k.left ? 1 : 0);
+          const vz = (k.down ? 1 : 0) - (k.up ? 1 : 0);
+          if (vx !== 0 || vz !== 0) {
+            const len = Math.hypot(vx, vz);
+            p.x = Math.max(-CITY_WORLD_LIMIT, Math.min(CITY_WORLD_LIMIT, p.x + (vx / len) * spd * dt));
+            p.z = Math.max(-CITY_WORLD_LIMIT, Math.min(CITY_WORLD_LIMIT, p.z + (vz / len) * spd * dt));
+            const targetYaw = Math.atan2(vx, vz);
+            let diff = targetYaw - p.yaw;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            p.yaw += diff * Math.min(1, dt * 8.5);
+            p.speed = spd;
+          } else {
+            p.speed = THREE.MathUtils.damp(p.speed, 0, 8, dt);
+          }
+        }
       } else if (p.targetX !== null && p.targetZ !== null) {
+        // Tap-on-road autopilot works smoothly in every camera view!
         const dx = p.targetX - p.x;
         const dz = p.targetZ - p.z;
         const dist = Math.hypot(dx, dz);
         if (dist < 0.75) {
           p.targetX = null;
           p.targetZ = null;
+          p.speed = THREE.MathUtils.damp(p.speed, 0, 8, dt);
         } else {
-          vx = dx / dist;
-          vz = dz / dist;
+          const vx = dx / dist;
+          const vz = dz / dist;
+          p.x = Math.max(-CITY_WORLD_LIMIT, Math.min(CITY_WORLD_LIMIT, p.x + vx * spd * dt));
+          p.z = Math.max(-CITY_WORLD_LIMIT, Math.min(CITY_WORLD_LIMIT, p.z + vz * spd * dt));
+          const targetYaw = Math.atan2(vx, vz);
+          let diff = targetYaw - p.yaw;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          p.yaw += diff * Math.min(1, dt * 8.5);
+          p.speed = spd;
         }
-      }
-
-      if (vx !== 0 || vz !== 0) {
-        const len = Math.hypot(vx, vz);
-        const spd = speedRef.current;
-        p.x = Math.max(-CITY_WORLD_LIMIT, Math.min(CITY_WORLD_LIMIT, p.x + (vx / len) * spd * dt));
-        p.z = Math.max(-CITY_WORLD_LIMIT, Math.min(CITY_WORLD_LIMIT, p.z + (vz / len) * spd * dt));
-        const targetYaw = Math.atan2(vx, vz);
-        let diff = targetYaw - p.yaw;
-        while (diff > Math.PI) diff -= Math.PI * 2;
-        while (diff < -Math.PI) diff += Math.PI * 2;
-        p.yaw += diff * Math.min(1, dt * 8.5);
-        p.speed = spd;
       } else {
         p.speed = THREE.MathUtils.damp(p.speed, 0, 8, dt);
       }
@@ -1930,10 +2039,19 @@ export const KeralaCityVehicleFleet3D: React.FC<KeralaCityVehicleFleet3DProps> =
           </div>
         )}
 
-        {/* FLOATING TOP MISSION GUIDE */}
-        {toastMsg && (
-          <div className="pointer-events-none absolute top-2.5 left-1/2 -translate-x-1/2 z-20 max-w-[92%] px-3.5 py-1.5 rounded-2xl bg-slate-950/90 border border-amber-400/60 text-[11px] sm:text-xs font-extrabold text-amber-200 text-center shadow-lg">
-            {toastMsg}
+        {/* FLOATING TOP MISSION GUIDE — CLEAR OBJECTIVE, DISTANCE & STEERING HINT */}
+        {!missionDone && (
+          <div className="pointer-events-none absolute top-2.5 left-1/2 -translate-x-1/2 z-20 w-[94%] max-w-lg px-3.5 py-2 rounded-2xl bg-slate-950/92 border border-amber-400/70 text-center shadow-lg space-y-0.5">
+            <p className="text-[11px] sm:text-xs font-black text-amber-200 leading-snug">
+              {nextObjective
+                ? `🎯 ലക്ഷ്യം (${completedStopIds.length + 1}/${mission.stops.length}): ${nextObjective.stop.labelMl} · ${Math.max(1, Math.round(nextObjective.dist))}m — മഞ്ഞ അമ്പടയാളം പിന്തുടർന്ന് തിളങ്ങുന്ന വളയത്തിലേക്ക് ഓടിക്കൂ!`
+                : toastMsg}
+            </p>
+            <p className="text-[10px] font-bold text-emerald-200/90">
+              {use3D && cameraPreset !== 'aerial'
+                ? '↑ മുന്നോട്ട് · ↓ പിന്നോട്ട് · ← → തിരിക്കാം · അല്ലെങ്കിൽ റോഡിൽ തൊട്ട് ഓടിക്കാം'
+                : '↑ ↓ ← → ദിശയിലേക്ക് നീങ്ങാം · അല്ലെങ്കിൽ റോഡിൽ തൊടാം'}
+            </p>
           </div>
         )}
 

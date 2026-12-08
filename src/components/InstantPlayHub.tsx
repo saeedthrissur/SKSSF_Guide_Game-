@@ -283,6 +283,16 @@ export const InstantPlayHub: React.FC<InstantPlayHubProps> = ({
     setAwaitingPassHandoff(false);
     setActiveTurnIdx(0);
 
+    if (modeId === 'kerala_city_fleet') {
+      setActiveMode('kerala_city_fleet');
+      return;
+    }
+
+    if (modeId === 'albirr_garden') {
+      setActiveMode('albirr_garden');
+      return;
+    }
+
     if (modeId === 'quick_blitz') {
       const roster = buildParticipants(playerCount, connectionMode);
       setParticipants(roster);
@@ -476,13 +486,14 @@ export const InstantPlayHub: React.FC<InstantPlayHubProps> = ({
       accentClass: string;
       Icon: React.FC<{ className?: string }>;
       onOpen: () => void;
+      comingSoon?: boolean;
     }[] = [
       {
         id: 'kerala_city_fleet',
-        title: '🚲 കേരള സിറ്റി 3D വാഹന ദൗത്യങ്ങൾ (8 വാഹനങ്ങൾ)',
+        title: '🛵 കേരള സിറ്റി സേവന യാത്ര (3D വാഹന ഗെയിം)',
         subtitle:
-          'SKSSF സൈക്കിൾ, സ്കൂട്ടർ, ബൈക്ക്, കാർ, സഹചാരി ആംബുലൻസ്, ഫയർഫോഴ്സ്, വിഖായ JCB, ഹെലികോപ്റ്റർ!',
-        duration: 'Phase 4 · 3D',
+          'പഠനത്തിനിടയിൽ സൈക്കിൾ, സ്കൂട്ടർ, ആംബുലൻസ്, ഫയർഫോഴ്സ്, JCB, ഹെലികോപ്റ്റർ എന്നിവ ഓടിച്ച് സേവന മിഷനുകൾ പൂർത്തിയാക്കി അധിക XP-യും നാണയങ്ങളും നേടാം!',
+        duration: '3D മിനി ഗെയിം',
         accentClass: 'bg-amber-400 text-slate-950',
         Icon: Compass,
         onOpen: () => {
@@ -693,17 +704,24 @@ export const InstantPlayHub: React.FC<InstantPlayHubProps> = ({
           )}
         </div>
 
-        {/* 8 Playable Modes Grid */}
+        {/* Playable Modes Grid — every active card is fully wired; future options render dimmed as Coming Soon */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          {MODE_CARDS.map(({ id, title, subtitle, duration, accentClass, Icon, onOpen }) => (
+          {MODE_CARDS.map(({ id, title, subtitle, duration, accentClass, Icon, onOpen, comingSoon }) => (
             <button
               key={id}
               type="button"
-              onClick={onOpen}
-              className="group rounded-2xl border border-slate-200 hover:border-emerald-500 bg-white p-4 text-left transition-all cursor-pointer flex items-start gap-3 shadow-2xs hover:shadow-sm"
+              disabled={comingSoon}
+              onClick={comingSoon ? undefined : onOpen}
+              className={`group rounded-2xl border p-4 text-left transition-all flex items-start gap-3 ${
+                comingSoon
+                  ? 'border-slate-200 bg-slate-100/80 opacity-55 cursor-not-allowed grayscale-[45%]'
+                  : 'border-slate-200 hover:border-emerald-500 bg-white cursor-pointer shadow-2xs hover:shadow-sm'
+              }`}
             >
               <span
-                className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${accentClass}`}
+                className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${
+                  comingSoon ? 'bg-slate-300 text-slate-600' : accentClass
+                }`}
               >
                 <Icon className="w-5 h-5" />
               </span>
@@ -713,12 +731,17 @@ export const InstantPlayHub: React.FC<InstantPlayHubProps> = ({
                     {title}
                   </h3>
                   <span className="text-[11px] font-extrabold text-emerald-700 tabular-nums shrink-0 whitespace-nowrap">
-                    {duration}
+                    {comingSoon ? 'ഉടൻ വരുന്നു' : duration}
                   </span>
                 </div>
                 <p className="text-xs font-semibold text-slate-600 leading-snug">
                   {subtitle}
                 </p>
+                {comingSoon && (
+                  <p className="pt-0.5 text-[11px] font-black text-slate-500">
+                    കമിങ് സൂൺ (Coming Soon)
+                  </p>
+                )}
               </div>
             </button>
           ))}
@@ -762,7 +785,7 @@ export const InstantPlayHub: React.FC<InstantPlayHubProps> = ({
             <span>ഇൻസ്റ്റന്റ് പ്ലേ ഹബ്ബ്</span>
           </button>
           <span className="text-xs font-black text-emerald-800">
-            🚲 കേരള സിറ്റി 3D വാഹന ദൗത്യങ്ങൾ
+            🛵 കേരള സിറ്റി സേവന യാത്ര (3D)
           </span>
         </div>
         <KeralaCityVehicleFleet3D
