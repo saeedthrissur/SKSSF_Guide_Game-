@@ -59,7 +59,7 @@ export default defineConfig(() => {
           importScripts: ['./sw-notifications.js'],
           globPatterns: ['**/*.{js,css,html,ico,svg,webp,png,jpg,jpeg,woff2}'],
           globIgnores: ['**/assets/voice-gemini/**', '**/assets/audio/**', '**/assets/aistudio/**', '**/*.pdf'],
-          maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
+          maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
           runtimeCaching: [
             {
               urlPattern: /\/assets\/(?:audio|voice-gemini)\/.*\.mp3$/i,
@@ -118,6 +118,9 @@ export default defineConfig(() => {
             }
             if (id.includes('node_modules/lucide-react')) {
               return 'vendor-icons';
+            }
+            if (id.includes('node_modules/three')) {
+              return 'vendor-three';
             }
             return undefined;
           },

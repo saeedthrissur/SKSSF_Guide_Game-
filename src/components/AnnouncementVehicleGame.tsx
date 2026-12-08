@@ -2990,8 +2990,8 @@ const MADRASA_PORTAL_TRANSFORM = (() => {
 })();
 
 const MADRASA_WATER_TAP_WORLD = {
-  wx: MADRASA_GARDEN_ZONE.gateX + -5.6 * MADRASA_PORTAL_TRANSFORM.cosR + -10.0 * MADRASA_PORTAL_TRANSFORM.sinR,
-  wz: MADRASA_GARDEN_ZONE.gateZ - -5.6 * MADRASA_PORTAL_TRANSFORM.sinR + -10.0 * MADRASA_PORTAL_TRANSFORM.cosR,
+  wx: MADRASA_GARDEN_ZONE.gateX + -9.6 * MADRASA_PORTAL_TRANSFORM.cosR + -9.8 * MADRASA_PORTAL_TRANSFORM.sinR,
+  wz: MADRASA_GARDEN_ZONE.gateZ - -9.6 * MADRASA_PORTAL_TRANSFORM.sinR + -9.8 * MADRASA_PORTAL_TRANSFORM.cosR,
 };
 
 const MADRASA_GARDEN_SPOTS: {
@@ -3003,12 +3003,12 @@ const MADRASA_GARDEN_SPOTS: {
 }[] = (() => {
   const { cosR, sinR } = MADRASA_PORTAL_TRANSFORM;
   const defs: { id: string; labelMl: string; kind: 'flower' | 'leaves'; lx: number; lz: number }[] = [
-    { id: 'g1', labelMl: 'ചെടിച്ചട്ടി 1', kind: 'flower', lx: -5.2, lz: -2.4 },
-    { id: 'g2', labelMl: 'ചെടിച്ചട്ടി 2', kind: 'flower', lx: -5.2, lz: -5.6 },
-    { id: 'g3', labelMl: 'ചെടിച്ചട്ടി 3', kind: 'flower', lx: -5.2, lz: -8.2 },
-    { id: 'g4', labelMl: 'കരിയില കൂമ്പാരം 1', kind: 'leaves', lx: -2.6, lz: -9.4 },
-    { id: 'g5', labelMl: 'കരിയില കൂമ്പാരം 2', kind: 'leaves', lx: 2.6, lz: -9.4 },
-    { id: 'g6', labelMl: 'ചെടിച്ചട്ടി 4', kind: 'flower', lx: 4.8, lz: -6.2 },
+    { id: 'g1', labelMl: 'ചെടിച്ചട്ടി 1 · റോസാപ്പൂവ്', kind: 'flower', lx: -9.6, lz: -3.0 },
+    { id: 'g2', labelMl: 'ചെടിച്ചട്ടി 2 · മുല്ലപ്പൂവ്', kind: 'flower', lx: -9.6, lz: -6.4 },
+    { id: 'g3', labelMl: 'ചെടിച്ചട്ടി 3 · ചെമ്പരത്തി', kind: 'flower', lx: -5.6, lz: -3.4 },
+    { id: 'g4', labelMl: 'ചെടിച്ചട്ടി 4 · ജമന്തി', kind: 'flower', lx: -5.6, lz: -8.4 },
+    { id: 'g5', labelMl: 'ചെടിച്ചട്ടി 5 · ബോഗെയ്ൻവില്ല', kind: 'flower', lx: -1.2, lz: -9.6 },
+    { id: 'g6', labelMl: 'ചെടിച്ചട്ടി 6 · സൂര്യകാന്തി', kind: 'flower', lx: 2.8, lz: -9.6 },
   ];
   return defs.map((d) => ({
     id: d.id,
@@ -3025,6 +3025,8 @@ export interface AnnouncementVehicleActivityProps {
   onOpenBadgeStudio?: (presetBadgeId: string) => void;
   onProceedNext?: () => void;
   quickModeMissionId?: CityWorldMissionId;
+  storyModeMissionId?: CityWorldMissionId;
+  allowFreeRoam?: boolean;
   quickPlayerCount?: 1 | 2 | 4;
   quickConnectionMode?: 'online' | 'offline';
   matchedRacePeers?: CommunityPeerProfile[];
@@ -3042,8 +3044,8 @@ export const AnnouncementVehicleActivity: React.FC<AnnouncementVehicleActivityPr
     return subscribeGraphicsMode(setMode);
   }, []);
 
-  // Quick Game 3D always launches directly into the unified Mahallu 3D world!
-  if (props.quickModeMissionId) {
+  // Quick Game 3D & Story Mode 3D Mission (e.g., Lesson 2 3D Al-Birr Garden) launch directly into the unified Mahallu 3D world!
+  if (props.quickModeMissionId || props.storyModeMissionId) {
     return <AnnouncementVehicle3DActivity {...props} />;
   }
 
@@ -3105,6 +3107,8 @@ const AnnouncementVehicle3DActivity: React.FC<AnnouncementVehicleActivityProps> 
   onOpenBadgeStudio,
   onProceedNext,
   quickModeMissionId,
+  storyModeMissionId,
+  allowFreeRoam,
   quickPlayerCount = 1,
   quickConnectionMode = 'online',
   matchedRacePeers = [],
@@ -3115,27 +3119,33 @@ const AnnouncementVehicle3DActivity: React.FC<AnnouncementVehicleActivityProps> 
   onExitQuickMode,
 }) => {
   const { state: ecoState, transactCurrency } = useEcosystem();
+  const initialMissionId = quickModeMissionId ?? storyModeMissionId ?? null;
   const [activeQuickMission, setActiveQuickMission] = useState<CityWorldMissionId | null>(
-    quickModeMissionId ?? null
+    initialMissionId
   );
   useEffect(() => {
     if (quickModeMissionId) {
       setActiveQuickMission(quickModeMissionId);
+    } else if (storyModeMissionId) {
+      setActiveQuickMission(storyModeMissionId);
     }
-  }, [quickModeMissionId]);
+  }, [quickModeMissionId, storyModeMissionId]);
 
-  const isQuickMode = activeQuickMission !== null;
+  const isQuickMode = Boolean(quickModeMissionId);
+  const isStoryMission = Boolean(storyModeMissionId);
+  const effectiveAllowFreeRoam = allowFreeRoam ?? isQuickMode;
+  const skipRigging = isQuickMode || isStoryMission || activeQuickMission === 'garden';
   const [placed, setPlaced] = useState<Record<JeepPartId, boolean>>({
-    flag: Boolean(quickModeMissionId),
-    speaker: Boolean(quickModeMissionId),
-    sticker: Boolean(quickModeMissionId),
-    amp: Boolean(quickModeMissionId),
+    flag: skipRigging,
+    speaker: skipRigging,
+    sticker: skipRigging,
+    amp: skipRigging,
   });
   useEffect(() => {
-    if (isQuickMode) {
+    if (skipRigging) {
       setPlaced({ flag: true, speaker: true, sticker: true, amp: true });
     }
-  }, [isQuickMode]);
+  }, [skipRigging]);
 
   const [selectedPresetId, setSelectedPresetId] =
     useState<AnnouncementPreset['id']>('samastha_main');
@@ -3150,7 +3160,7 @@ const AnnouncementVehicle3DActivity: React.FC<AnnouncementVehicleActivityProps> 
 
   // Forgiving Shield system: 3 damage points = 1 Shield lost -> 9 total damage points = 3 Shields out!
   // In Quick Mode, collisions are non-punishing (trim from +50 Driver Bonus XP only, never kick player out!)
-  const allRigged = isQuickMode || (placed.flag && placed.speaker && placed.sticker && placed.amp);
+  const allRigged = skipRigging || (placed.flag && placed.speaker && placed.sticker && placed.amp);
   const strikesPerShield = 3;
   const maxShields = 3;
   const maxMistakes = maxShields * strikesPerShield; // 9 damage points total
@@ -3376,6 +3386,8 @@ const AnnouncementVehicle3DActivity: React.FC<AnnouncementVehicleActivityProps> 
           setDriverBonusXp(50);
         }}
         activeQuickMission={activeQuickMission}
+        isQuickMode={isQuickMode}
+        allowFreeRoam={effectiveAllowFreeRoam}
         quickPlayerCount={quickPlayerCount}
         quickConnectionMode={quickConnectionMode}
         matchedRacePeers={matchedRacePeers}
@@ -3425,6 +3437,8 @@ interface AnnouncementVehicleInnerProps {
   onEnterFreeRoam: () => void;
   onLaunchGardenMission: () => void;
   activeQuickMission: CityWorldMissionId | null;
+  isQuickMode: boolean;
+  allowFreeRoam: boolean;
   quickPlayerCount?: 1 | 2 | 4;
   quickConnectionMode?: 'online' | 'offline';
   matchedRacePeers?: CommunityPeerProfile[];
@@ -3467,6 +3481,8 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   onEnterFreeRoam,
   onLaunchGardenMission,
   activeQuickMission,
+  isQuickMode,
+  allowFreeRoam,
   quickPlayerCount = 1,
   quickConnectionMode = 'online',
   matchedRacePeers = [],
@@ -3502,6 +3518,8 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   const shellPaused = useGameStagePaused();
 
   const viewportRef = useRef<HTMLDivElement>(null);
+  const povLookPitchRef = useRef<number>(-0.06);
+  const povDragRef = useRef<{ pointerId: number; lastX: number; lastY: number } | null>(null);
   const [worldCalendar, setWorldCalendar] = useState<GameWorldCalendarState>(() =>
     loadGameWorldCalendar()
   );
@@ -3574,8 +3592,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     isOwnParked: boolean;
   } | null>(null);
 
-  // Unified Quick Mode, 2P/4P Full-Map Race & Al-Birr Madrasa Garden State inside the Mahallu 3D world
-  const isQuickMode = activeQuickMission !== null;
+  // Unified Quick Mode, Story 3D Garden, 2P/4P Full-Map Race inside the Mahallu 3D world
   const isGardenMode = activeQuickMission === 'garden';
   const isRaceMode = isQuickMode && !isGardenMode && (quickPlayerCount === 2 || quickPlayerCount === 4);
   const activeVehicleKind: KeralaCityVehicleId =
@@ -4879,19 +4896,24 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       rivalClaimedTotalRef.current = 0;
       setRivalSegmentColors({});
       setRivalPositionsUi([]);
-      madrasaGateOpenRef.current = true;
+      // Madrasa gate stays CLOSED & LOCKED during the Al-Birr Garden watering mission!
+      madrasaGateOpenRef.current = false;
+      povLookPitchRef.current = -0.06;
       const inX = MADRASA_GARDEN_ZONE.rx * MADRASA_GARDEN_ZONE.side;
       const inZ = MADRASA_GARDEN_ZONE.rz * MADRASA_GARDEN_ZONE.side;
+      // Face toward the water pipe & garden bed on the left side of the expanded courtyard!
+      const toTapX = MADRASA_WATER_TAP_WORLD.wx - MADRASA_GARDEN_ZONE.parkX;
+      const toTapZ = MADRASA_WATER_TAP_WORLD.wz - MADRASA_GARDEN_ZONE.parkZ;
       const gardenSpawn: Jeep2DPose = {
         x: MADRASA_GARDEN_ZONE.parkX,
         z: MADRASA_GARDEN_ZONE.parkZ,
-        headingRad: Math.atan2(-inX, -inZ),
+        headingRad: Math.atan2(-toTapX || -inX, -toTapZ || -inZ),
         y: 0,
         pitchRad: 0,
       };
       jeepPoseRef.current = { ...gardenSpawn };
       setJeepPoseUi({ ...gardenSpawn });
-      showToast('💧 അൽബിർ പൂന്തോട്ടം! ആദ്യം പൈപ്പിന് അരികിലേക്ക് നടന്ന് വെള്ളപ്പാത്രം നിറയ്ക്കൂ!');
+      showToast('💧 അൽബിർ പൂന്തോട്ടം! ആദ്യം പൈപ്പിന് അരികിലേക്ക് നടന്ന് വെള്ളം നിറയ്ക്കൂ — സ്ക്രീൻ നീക്കി ചുറ്റും നോക്കാം!');
     } else if (isRaceMode) {
       // 2P / 4P Full-Map Coverage Race: Player spawns at Parking 1; Rivals spawn at Parking 2, 3, 4!
       const freshBits = new Array<boolean>(TOTAL_COVERAGE_SEGMENTS).fill(false);
@@ -5458,15 +5480,15 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
             (dxM * MADRASA_GARDEN_ZONE.rx + dzM * MADRASA_GARDEN_ZONE.rz) *
             MADRASA_GARDEN_ZONE.side;
 
-          // Warn gently if player tries stepping out onto the busy main vehicle road!
-          if (inwardM < 6.4) {
+          // Keep player comfortably inside the Expanded Al-Birr Madrasa Compound behind the LOCKED Gate!
+          if (inwardM < 8.25) {
             if (gardenRoadWarnCooldownRef.current <= 0) {
               gardenRoadWarnCooldownRef.current = 3.2;
-              showToast('🚶 മെയിൻ റോഡിൽ ഇറങ്ങരുത് — മദ്രസ മുറ്റത്തും ഫുട്പാത്തിലും നടക്കൂ!');
+              showToast('🔒 മദ്രസ ഗേറ്റ് അടച്ചിരിക്കുകയാണ് — പൂന്തോട്ടം നനയ്ക്കൽ പൂർത്തിയാക്കൂ!');
             }
           } else {
-            const clampedAlong = Math.max(-6.3, Math.min(6.3, alongM));
-            const clampedInward = Math.max(6.4, Math.min(17.7, inwardM));
+            const clampedAlong = Math.max(-11.3, Math.min(11.3, alongM));
+            const clampedInward = Math.max(8.25, Math.min(18.0, inwardM));
             pose.x =
               MADRASA_GARDEN_ZONE.roadX +
               MADRASA_GARDEN_ZONE.tx * clampedAlong +
@@ -6606,7 +6628,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         const coverageRatio = coveredCountRef.current / TOTAL_COVERAGE_SEGMENTS;
         const readyForMadrasa =
           completedBaysRef.current.size >= ANNOUNCEMENT_BAYS.length || coverageRatio >= 0.9;
-        if (readyForMadrasa && !madrasaGateOpenRef.current) {
+        if (!isGardenModeRef.current && readyForMadrasa && !madrasaGateOpenRef.current) {
           madrasaGateOpenRef.current = true;
           if (!madrasaOpenAnnouncedRef.current) {
             madrasaOpenAnnouncedRef.current = true;
@@ -6682,12 +6704,14 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     100,
     Math.round((coveredBits.filter(Boolean).length / TOTAL_COVERAGE_SEGMENTS) * 100)
   );
-  // Smart Gate Rule: swings wide open in Free-Roam AND Al-Birr Garden Mode inside the unified Mahallu 3D World!
+  // Smart Gate Rule: stays physically CLOSED & LOCKED during Al-Birr Garden watering mode;
+  // swings wide open in Free-Roam or when Announcement mission finishes all 4 bays / >=90% coverage!
   const madrasaGateOpen =
-    freeRoam ||
-    isGardenMode ||
-    (!missionDone &&
-      (completedBays.length >= ANNOUNCEMENT_BAYS.length || coveragePct >= 90));
+    isGardenMode && !freeRoam
+      ? false
+      : freeRoam ||
+        (!missionDone &&
+          (completedBays.length >= ANNOUNCEMENT_BAYS.length || coveragePct >= 90));
   const masjidGateOpen = prayerState === 'called' || prayerState === 'exiting';
   madrasaGateOpenRef.current = madrasaGateOpen;
   masjidGateOpenRef.current = masjidGateOpen;
@@ -7185,11 +7209,48 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
           : 'rounded-2xl sm:rounded-3xl border-2 border-emerald-400/70 shadow-xl'
       }`}
     >
-      {/* FULL 3D GAME VIEWPORT */}
+      {/* FULL 3D GAME VIEWPORT (Supports simultaneous two-handed touch-drag look-around in Garden / On-Foot POV!) */}
       <div
         ref={viewportRef}
         onContextMenu={(e) => e.preventDefault()}
+        onPointerDown={(e) => {
+          if (!(isGardenMode || onFootMode) || layoutEditMode || missionDone) return;
+          const targetEl = e.target as HTMLElement | null;
+          if (targetEl?.closest('button, input, select, a, [data-hud-block]')) return;
+          if (povDragRef.current !== null) return;
+          povDragRef.current = { pointerId: e.pointerId, lastX: e.clientX, lastY: e.clientY };
+          try {
+            e.currentTarget.setPointerCapture(e.pointerId);
+          } catch {
+            // Ignore synthetic capture failures
+          }
+        }}
+        onPointerMove={(e) => {
+          const drag = povDragRef.current;
+          if (!drag || drag.pointerId !== e.pointerId) return;
+          const dx = e.clientX - drag.lastX;
+          const dy = e.clientY - drag.lastY;
+          drag.lastX = e.clientX;
+          drag.lastY = e.clientY;
+          jeepPoseRef.current.headingRad -= dx * 0.0052;
+          povLookPitchRef.current = Math.max(
+            -0.42,
+            Math.min(0.34, povLookPitchRef.current - dy * 0.004)
+          );
+        }}
+        onPointerUp={(e) => {
+          if (povDragRef.current?.pointerId === e.pointerId) {
+            povDragRef.current = null;
+          }
+        }}
+        onPointerCancel={(e) => {
+          if (povDragRef.current?.pointerId === e.pointerId) {
+            povDragRef.current = null;
+          }
+        }}
         className={`game-no-select relative bg-sky-900 overflow-hidden flex items-end justify-center select-none transition-all ${
+          isGardenMode || onFootMode ? 'touch-none' : ''
+        } ${
           isFullscreen
             ? 'flex-1 min-h-0 w-full h-full rounded-none'
             : 'w-full min-h-[450px] sm:min-h-[520px] lg:min-h-[560px]'
@@ -7234,6 +7295,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
             wateredGardenIds={wateredGardenIds}
             gardenWaterLevel={gardenWaterLevel}
             gardenActionState={gardenActionState}
+            povLookPitchRef={povLookPitchRef}
             onFootMode={onFootMode}
             parkedPlayerVehicleRef={parkedPlayerVehicleRef}
             hiddenParkedVehicleId={hiddenParkedVehicleId}
@@ -7658,12 +7720,9 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                         ? '💧 പൈപ്പിൽ നിന്ന് വെള്ളം നിറയുന്നു...'
                         : gardenActionState === 'pouring'
                         ? '💧 ചെടിച്ചട്ടിയിൽ വെള്ളം ഒഴിക്കുന്നു...'
-                        : gardenWaterLevel < 50 &&
-                          MADRASA_GARDEN_SPOTS.some(
-                            (s) => s.kind === 'flower' && !wateredGardenIds.includes(s.id)
-                          )
-                        ? '🚰 പൈപ്പിലേക്ക് നടന്ന് വെള്ളപ്പാത്രം നിറയ്ക്കൂ'
-                        : `🌿 ചെടിച്ചട്ടികൾ നനയ്ക്കൂ & കരിയില മാറ്റൂ (${wateredGardenIds.length}/${MADRASA_GARDEN_SPOTS.length})`}
+                        : gardenWaterLevel < 50
+                        ? '🚰 പൈപ്പിലേക്ക് നടന്ന് വെള്ളം നിറയ്ക്കൂ (സ്ക്രീൻ നീക്കി ചുറ്റും നോക്കാം)'
+                        : `🌸 ഇഷ്ടമുള്ള ചെടിച്ചട്ടിയിലേക്ക് നടന്ന് വെള്ളം ഒഴിക്കൂ (${wateredGardenIds.length}/${MADRASA_GARDEN_SPOTS.length})`}
                     </span>
                   </div>
                 )}
@@ -9709,13 +9768,25 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
               </div>
             )}
             <div className="flex flex-wrap items-center gap-2 pt-0.5">
-              {!isGardenMode && (
+              {/* Story Mode: Proceed straight to Lesson & Quiz (NEVER jump to next game or unlock Free-Roam early!) */}
+              {!isQuickMode && (
                 <button
                   type="button"
-                  onClick={onLaunchGardenMission}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black cursor-pointer shadow-md"
+                  onClick={() => {
+                    sound.playClick();
+                    if (typeof document !== 'undefined' && document.fullscreenElement) {
+                      document.exitFullscreen?.().catch(() => {});
+                    }
+                    if (onProceedNext) {
+                      onProceedNext();
+                    } else {
+                      window.dispatchEvent(new CustomEvent('skssf:go-to-study'));
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black cursor-pointer shadow-md"
                 >
-                  <Sprout className="w-4 h-4 shrink-0" /> അടുത്ത മിഷൻ: അൽബിർ പൂന്തോട്ടം നനയ്ക്കാം
+                  <BookOpen className="w-4 h-4 shrink-0" />
+                  <span>പാഠത്തിലേക്ക് പോകാം & ക്വിസ് →</span>
                 </button>
               )}
               {isQuickMode && onLaunchStoryMode && (
@@ -9730,13 +9801,16 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                   <BookOpen className="w-4 h-4 shrink-0" /> സ്റ്റോറി മോഡിൽ കഥ വായിക്കാം →
                 </button>
               )}
-              <button
-                type="button"
-                onClick={onEnterFreeRoam}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold cursor-pointer"
-              >
-                <Compass className="w-3.5 h-3.5 shrink-0" /> ഗേറ്റ് തുറന്ന് ഫ്രീ റോം (മഹല്ലിൽ കറങ്ങാം)
-              </button>
+              {/* Free-Roam is ONLY allowed in Quick Mode OR after ALL 62 lessons are completed! */}
+              {allowFreeRoam && !isGardenMode && (
+                <button
+                  type="button"
+                  onClick={onEnterFreeRoam}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold cursor-pointer"
+                >
+                  <Compass className="w-3.5 h-3.5 shrink-0" /> ഗേറ്റ് തുറന്ന് ഫ്രീ റോം (മഹല്ലിൽ കറങ്ങാം)
+                </button>
+              )}
               {isQuickMode && onExitQuickMode && (
                 <button
                   type="button"
@@ -9749,28 +9823,19 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                   <ArrowLeft className="w-3.5 h-3.5 shrink-0" /> ക്വിക്ക് ഗെയിം ഹബ്ബ്
                 </button>
               )}
-              {!isQuickMode && onOpenBadgeStudio && (
+              {!isQuickMode && !isGardenMode && onOpenBadgeStudio && (
                 <button
                   type="button"
                   onClick={() => {
                     sound.playSuccess();
+                    if (typeof document !== 'undefined' && document.fullscreenElement) {
+                      document.exitFullscreen?.().catch(() => {});
+                    }
                     onOpenBadgeStudio('jeep_starter');
                   }}
                   className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-amber-400/60 text-amber-300 text-xs font-extrabold cursor-pointer"
                 >
                   <Award className="w-4 h-4 shrink-0" /> ബാഡ്ജ്
-                </button>
-              )}
-              {!isQuickMode && onProceedNext && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    sound.playClick();
-                    onProceedNext();
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-emerald-50 text-emerald-950 text-xs font-extrabold cursor-pointer"
-                >
-                  <span>അടുത്തത് →</span>
                 </button>
               )}
             </div>

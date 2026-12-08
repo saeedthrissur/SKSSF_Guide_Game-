@@ -170,11 +170,7 @@ const ArenaHubView = lazy(() =>
     default: m.ArenaHubView,
   }))
 );
-const InstantPlayHub = lazy(() =>
-  import('./components/InstantPlayHub').then((m) => ({
-    default: m.InstantPlayHub,
-  }))
-);
+import { InstantPlayHub } from './components/InstantPlayHub';
 const NotificationsDrawer = lazy(() =>
   import('./components/NotificationsDrawer').then((m) => ({
     default: m.NotificationsDrawer,
@@ -3574,7 +3570,10 @@ function AppInner() {
             </div>
 
             {gameSubTab === 'instant' ? (
-              <AppErrorBoundary onReset={() => setGameSubTab('lessons')}>
+              <AppErrorBoundary
+                resetKey={`instant_${attemptKey}`}
+                onReset={() => setAttemptKey((k) => k + 1)}
+              >
                 <Suspense fallback={<StageLoadingFallback />}>
                   <InstantPlayHub
                     modeScope="quick_3d"
@@ -3811,6 +3810,7 @@ function AppInner() {
                 onActiveLessonChange={setActiveLessonId}
                 onMarkLessonCompleted={handleMarkLessonCompleted}
                 completedLessonIds={completedLessonIds}
+                allLessonsCompleted={canonicalCompletedCount >= ALL_LESSONS.length}
                 quizAnswers={quizAnswers}
                 onQuizAnswered={handleQuizAnswered}
               />

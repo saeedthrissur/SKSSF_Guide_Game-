@@ -122,15 +122,6 @@ export function createSculptedPinkTargetBeacon(
   const arrowMesh = new THREE.Mesh(arrowGeo, pinkNeonMat);
   arrowGroup.add(arrowMesh);
 
-  // Subtle glowing halo collar around arrow stem
-  const halo = new THREE.Mesh(
-    new THREE.TorusGeometry(0.55, 0.045, 10, 24),
-    new THREE.MeshBasicMaterial({ color: 0xffb3da, transparent: true, opacity: 0.85 })
-  );
-  halo.rotation.x = Math.PI / 2;
-  halo.position.y = -0.15;
-  arrowGroup.add(halo);
-
   group.add(arrowGroup);
 
   return { group, arrowGroup, outerRing, innerDisc };

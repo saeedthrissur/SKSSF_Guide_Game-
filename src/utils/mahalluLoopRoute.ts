@@ -852,7 +852,7 @@ function createParkedVehicleAtLandmark(
 export const MAHALLU_PARKED_VEHICLES: MahalluParkedVehicleSpec[] = [
   createParkedVehicleAtLandmark('parked_skssf_jeep', 'skssf_office', 'car', 'SKSSF ജീപ്പ്', '🚙', 11.2, 4.2),
   createParkedVehicleAtLandmark('parked_sahachari_car', 'sahachari_center', 'car', 'സഹചാരി കാർ', '🚗', 11.5, 4.0),
-  createParkedVehicleAtLandmark('parked_madrasa_cycle', 'madrasa', 'cycle', 'മദ്രസ സൈക്കിൾ', '🚲', 18.8, -5.2),
+  createParkedVehicleAtLandmark('parked_madrasa_cycle', 'madrasa', 'cycle', 'മദ്രസ സൈക്കിൾ', '🚲', 15.75, 9.2),
   createParkedVehicleAtLandmark('parked_hospital_ambulance', 'hospital', 'ambulance', 'ആംബുലൻസ്', '🚑', 11.6, 3.8),
   createParkedVehicleAtLandmark('parked_fire_truck', 'fire_station', 'fireforce', 'ഫയർ ഫോഴ്സ്', '🚒', 11.8, 0),
   createParkedVehicleAtLandmark('parked_auditorium_jcb', 'auditorium', 'jcb', 'സമ്മേളന JCB', '🚜', 11.4, -4.4),
@@ -987,10 +987,10 @@ export const MADRASA_GARDEN_ZONE = {
   // Wide arched gate sits cleanly at the compound wall line (7.45m from road centerline on side = -1)
   gateX: _madrasaEdgeSample.x + _madrasaEdgeSample.rx * MADRASA_LANDMARK.side * 7.45,
   gateZ: _madrasaEdgeSample.z + _madrasaEdgeSample.rz * MADRASA_LANDMARK.side * 7.45,
-  // Al-Birr Madrasa Garden parking pad center inside courtyard (13.6m from road centerline; half-wall at 18.6m!)
+  // Al-Birr Madrasa Garden courtyard center inside expanded compound (13.6m from road; half-wall at 19.05m!)
   parkX: _madrasaEdgeSample.x + _madrasaEdgeSample.rx * MADRASA_LANDMARK.side * 13.6,
   parkZ: _madrasaEdgeSample.z + _madrasaEdgeSample.rz * MADRASA_LANDMARK.side * 13.6,
-  halfWallInwardM: 18.6,
+  halfWallInwardM: 19.05,
 } as const;
 
 // Quiet Zones (School, Hospital & Masjid Front — Mic OFF!)
@@ -1433,17 +1433,17 @@ export function queryRoadSurface(
     const inwardM =
       (dxM * MADRASA_GARDEN_ZONE.rx + dzM * MADRASA_GARDEN_ZONE.rz) * MADRASA_GARDEN_ZONE.side;
     const onDriveway = inwardM >= 4.0 && inwardM <= 9.8 && Math.abs(alongM) <= 3.6;
-    const onCourtyard = inwardM > 9.0 && inwardM <= 17.7 && Math.abs(alongM) <= 6.2;
+    const onCourtyard = inwardM > 9.0 && inwardM <= 18.2 && Math.abs(alongM) <= 11.4;
     if (onDriveway || onCourtyard) {
       inMadrasaCourtyard = true;
     }
-    if (inwardM >= 10.4 && inwardM <= 16.9 && Math.abs(alongM) <= 4.6) {
+    if (inwardM >= 10.4 && inwardM <= 17.4 && Math.abs(alongM) <= 5.2) {
       inMadrasaParkZone = true;
     }
-    // Protective half-wall & children's steps + perimeter walls/parked cars guard
+    // Protective half-wall & children's steps + perimeter walls guard
     if (
-      (inwardM > 17.7 && inwardM < 24.5 && Math.abs(alongM) <= 9.5) ||
-      (inwardM >= 9.0 && inwardM <= 17.8 && Math.abs(alongM) > 6.2 && Math.abs(alongM) <= 10.5)
+      (inwardM > 18.2 && inwardM < 25.0 && Math.abs(alongM) <= 13.2) ||
+      (inwardM >= 9.0 && inwardM <= 18.3 && Math.abs(alongM) > 11.4 && Math.abs(alongM) <= 13.8)
     ) {
       hitMadrasaWall = true;
     }
