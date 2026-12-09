@@ -223,6 +223,8 @@ export interface AnnouncementJeep3DSceneProps {
   trafficClockRef: React.MutableRefObject<number>;
   trafficVehiclesRef: React.MutableRefObject<TrafficVehicleState[]>;
   rivalVehiclesRef?: React.MutableRefObject<RivalRaceVehicleState[]>;
+  /** Player's registered location (unit/place/district) for SKIMVB madrasa signboards; defaults to 'മലബാർ, കേരള' */
+  playerLocationLabel?: string;
   onWebGLFallback?: () => void;
 }
 
@@ -723,6 +725,176 @@ function createOfficialImageLogoFlagTexture(
       tex.needsUpdate = true;
     };
     img.src = imageUrl;
+  }
+
+  return tex;
+}
+
+/**
+ * Official Uniform SKIMVB Madrasa Signboard Texture (matching SKIMVB uniform board protocol):
+ * - Deep navy blue board (#183352) with crisp golden ochre top & bottom horizontal border bands (#b08a3e)
+ * - Left white square box displaying the official SKIMVB logo (./assets/aistudio/image_52ac759d.png)
+ * - Top-right registration number ("Reg No : 7677")
+ * - Stacked white Arabic, Malayalam, English madrasa name + player's registered location (fallback: "മലബാർ, കേരള")
+ * - Bottom full-width bold uppercase footer: "UNDER SAMASTHA KERALA ISLAM MATHA VIDYABHYASA BOARD"
+ */
+function createUniformSkimvbMadrasaBoardTexture(
+  options: {
+    regNo: string;
+    arabicName: string;
+    malayalamName: string;
+    englishName: string;
+    locationLine?: string;
+  },
+  maxAnisotropy: number
+): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  const W = 1024;
+  const H = 336;
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d')!;
+
+  const locationText =
+    options.locationLine && options.locationLine.trim().length > 0
+      ? options.locationLine.trim()
+      : 'മലബാർ, കേരള';
+
+  const drawBoardBase = (logoImg?: HTMLImageElement) => {
+    // 1) Deep navy board background
+    ctx.fillStyle = '#183352';
+    ctx.fillRect(0, 0, W, H);
+
+    // 2) Crisp warm golden-ochre top & bottom horizontal border bands
+    const bandH = 20;
+    ctx.fillStyle = '#b08a3e';
+    ctx.fillRect(0, 0, W, bandH);
+    ctx.fillRect(0, H - bandH, W, bandH);
+
+    // Subtle inner hairline accent
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+    ctx.fillRect(0, bandH, W, 2);
+    ctx.fillRect(0, H - bandH - 2, W, 2);
+
+    // 3) Left white square logo card
+    const boxX = 52;
+    const boxY = 74;
+    const boxW = 194;
+    const boxH = 188;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(boxX, boxY, boxW, boxH);
+
+    if (logoImg && logoImg.naturalWidth > 0) {
+      const pad = 10;
+      const availW = boxW - pad * 2;
+      const availH = boxH - pad * 2;
+      const aspect = logoImg.naturalWidth / Math.max(1, logoImg.naturalHeight);
+      let dw = availW;
+      let dh = dw / aspect;
+      if (dh > availH) {
+        dh = availH;
+        dw = dh * aspect;
+      }
+      ctx.drawImage(
+        logoImg,
+        boxX + (boxW - dw) * 0.5,
+        boxY + (boxH - dh) * 0.5,
+        dw,
+        dh
+      );
+    } else {
+      // Crisp temporary geometric fallback until official SKIMVB PNG loads
+      ctx.strokeStyle = '#b08a3e';
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.moveTo(boxX + 36, boxY + 96);
+      ctx.quadraticCurveTo(boxX + boxW * 0.5, boxY + 18, boxX + boxW - 36, boxY + 96);
+      ctx.stroke();
+      ctx.fillStyle = '#0c2c4d';
+      ctx.font = '900 38px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('SKIMVB', boxX + boxW * 0.5, boxY + 128);
+    }
+
+    // 4) Top-right Registration Number
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = '700 28px "Noto Sans", system-ui, sans-serif';
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`Reg No : ${options.regNo}`, W - 56, 54);
+
+    // 5) Right/Center stacked typography area (x: 274 .. 968)
+    const txLeft = 274;
+    const txRight = W - 46;
+
+    // Arabic name
+    drawCenteredCanvasText(ctx, options.arabicName, txLeft, txRight, 108, {
+      maxFontSize: 32,
+      minFontSize: 20,
+      fontWeight: '700',
+      fontFamily: '"Amiri", "Noto Naskh Arabic", serif',
+      fillStyle: '#FFFFFF',
+    });
+
+    // Large bold Malayalam Madrasa name
+    drawCenteredCanvasText(ctx, options.malayalamName, txLeft, txRight, 158, {
+      maxFontSize: 52,
+      minFontSize: 28,
+      fontWeight: '900',
+      fontFamily: '"Noto Serif Malayalam", "Noto Sans Malayalam", sans-serif',
+      fillStyle: '#FFFFFF',
+    });
+
+    // Bold uppercase English Madrasa name
+    drawCenteredCanvasText(ctx, options.englishName.toUpperCase(), txLeft, txRight, 206, {
+      maxFontSize: 31,
+      minFontSize: 18,
+      fontWeight: '800',
+      fontFamily: '"Noto Sans", system-ui, sans-serif',
+      fillStyle: '#FFFFFF',
+    });
+
+    // Location line (Player's registered place or fallback "മലബാർ, കേരള")
+    drawCenteredCanvasText(ctx, locationText, txLeft, txRight, 244, {
+      maxFontSize: 25,
+      minFontSize: 16,
+      fontWeight: '700',
+      fontFamily: '"Noto Sans Malayalam", "Noto Sans", system-ui, sans-serif',
+      fillStyle: '#F8FAFC',
+    });
+
+    // 6) Bottom full-width official board footer
+    drawCenteredCanvasText(
+      ctx,
+      'UNDER SAMASTHA KERALA ISLAM MATHA VIDYABHYASA BOARD',
+      38,
+      W - 38,
+      290,
+      {
+        maxFontSize: 29,
+        minFontSize: 18,
+        fontWeight: '800',
+        fontFamily: '"Noto Sans", system-ui, sans-serif',
+        fillStyle: '#FFFFFF',
+      }
+    );
+  };
+
+  drawBoardBase();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = maxAnisotropy;
+
+  if (typeof Image !== 'undefined') {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      drawBoardBase(img);
+      tex.needsUpdate = true;
+    };
+    img.src = './assets/aistudio/image_52ac759d.png';
   }
 
   return tex;
@@ -3119,7 +3291,8 @@ function createCrossedTreeGeometry(w: number, h: number): THREE.BufferGeometry {
 function buildVennCircleMahalluWorld(
   scene: THREE.Scene,
   maxAnisotropy: number,
-  texturesToDispose: THREE.Texture[]
+  texturesToDispose: THREE.Texture[],
+  playerLocationLabel?: string
 ): MalabarWorldHandles {
   const asphaltTex = createAsphaltTexture(maxAnisotropy);
   const footpathTex = createFootpathTexture(maxAnisotropy);
@@ -4845,17 +5018,16 @@ function buildVennCircleMahalluWorld(
   const lmSamasthaFrontTex = createOfficialSamasthaFlagTexture(maxAnisotropy, false);
   const lmSamasthaBackTex = createOfficialSamasthaFlagTexture(maxAnisotropy, true);
   const lmAlbirrLogoTex = createOfficialImageLogoFlagTexture(
-    '/assets/aistudio/image_d5faca3e.png',
+    './assets/aistudio/image_d5faca3e.png',
     '#0284c7',
     'ALBIRR',
     maxAnisotropy
   );
   const lmSkimvbLogoTex = createOfficialImageLogoFlagTexture(
-    '/assets/aistudio/image_81bb8957.jpeg',
-    '#1e3a8a',
+    './assets/aistudio/image_52ac759d.png',
+    '#183352',
     'SKIMVB',
-    maxAnisotropy,
-    { sx: 0.055, sy: 0.24, sw: 0.195, sh: 0.55 }
+    maxAnisotropy
   );
   texturesToDispose.push(
     lmSkssfFrontTex,
@@ -5074,40 +5246,39 @@ function buildVennCircleMahalluWorld(
       );
       doorArch.position.set(0, 2.75, 6.15);
       g.add(doorArch);
-      // Readable building fascia signboard ("മഹല്ല് മദ്രസ · അൽബിർ")
-      const madNameTex = createGreenHighwaySignTexture(
-        'മഹല്ല് മദ്രസ · അൽബിർ',
-        'SKIMVB മതവിദ്യാഭ്യാസ കേന്ദ്രം',
-        'madrasa',
+      // Official Uniform SKIMVB Madrasa Board at Al-Birr Madrasa + Al-Birr Wall Plaque + Authentic Samastha Flag (NO SKIMVB flag)
+      const madNameTex = createUniformSkimvbMadrasaBoardTexture(
+        {
+          regNo: '7678',
+          arabicName: 'مدرسة البر الإسلامية',
+          malayalamName: 'അൽബിർ ഇസ്‌ലാമിക് മദ്റസ',
+          englishName: 'AL-BIRR ISLAMIC MADRASA',
+          locationLine: playerLocationLabel,
+        },
         maxAnisotropy
       );
       texturesToDispose.push(madNameTex);
       const madSign = new THREE.Mesh(
-        new THREE.PlaneGeometry(5.6, 1.2),
+        new THREE.PlaneGeometry(7.2, 2.36),
         new THREE.MeshStandardMaterial({
           map: madNameTex,
           emissiveMap: madNameTex,
           emissive: 0xffffff,
-          emissiveIntensity: 0.4,
+          emissiveIntensity: 0.32,
+          roughness: 0.34,
         })
       );
-      madSign.position.set(0, 6.15, 6.32);
+      madSign.position.set(0.7, 6.25, 6.32);
       g.add(madSign);
-      // Official ALBIRR & SKIMVB Emblems + Front Flagpoles at Al-Birr Madrasa!
+      // Official ALBIRR Emblem Plaque beside the uniform SKIMVB board (logos only — never a separate SKIMVB flag)
       const albirrPlaque = new THREE.Mesh(
-        new THREE.PlaneGeometry(1.9, 1.3),
+        new THREE.PlaneGeometry(2.1, 1.55),
         new THREE.MeshStandardMaterial({ map: lmAlbirrLogoTex, roughness: 0.3 })
       );
-      albirrPlaque.position.set(-4.4, 6.15, 6.33);
+      albirrPlaque.position.set(-4.65, 6.25, 6.33);
       g.add(albirrPlaque);
-      const skimvbPlaque = new THREE.Mesh(
-        new THREE.PlaneGeometry(1.9, 1.3),
-        new THREE.MeshStandardMaterial({ map: lmSkimvbLogoTex, roughness: 0.3 })
-      );
-      skimvbPlaque.position.set(4.4, 6.15, 6.33);
-      g.add(skimvbPlaque);
-      addLandmarkFlagpole(g, -7.8, 7.1, lmAlbirrLogoTex, lmAlbirrLogoTex, 7.6, 0.4);
-      addLandmarkFlagpole(g, 7.8, 7.1, lmSkimvbLogoTex, lmSkimvbLogoTex, 7.6, 1.8);
+      // Flagpole flies ONLY the authentic Samastha Flag (SKIMVB has no separate flag)
+      addLandmarkFlagpole(g, 7.8, 7.1, lmSamasthaFrontTex, lmSamasthaBackTex, 7.8, 1.8);
     } else if (lm.id === 'hospital') {
       // 4. ആശുപത്രി — Multi-Wing White Kerala Hospital with Red Cross
       const mainBlock = new THREE.Mesh(new THREE.BoxGeometry(15.0, 7.6, 9.5), whiteStuccoMat);
@@ -5304,7 +5475,7 @@ function buildVennCircleMahalluWorld(
       printerBody.position.set(0.85, 1.44, 2.45);
       g.add(printerBody);
       const skssfSignTex = createGreenHighwaySignTexture(
-        'SKSSF യൂണിറ്റ് ഓഫീസ്',
+        'എസ്കെഎസ്എസ്എഫ് ഓഫീസ്',
         'വിജ്ഞാനം · വിനയം · സേവനം',
         'conference',
         maxAnisotropy
@@ -5378,26 +5549,32 @@ function buildVennCircleMahalluWorld(
         pane.position.set(wx, 2.9, 3.55);
         g.add(pane);
       }
-      const gmSignTex = createGreenHighwaySignTexture(
-        'നൂറുൽ ഇസ്‌ലാം മദ്രസ',
-        'SKIMVB മതവിദ്യാഭ്യാസ ബോർഡ്',
-        'madrasa',
+      // Official Uniform SKIMVB Madrasa Board (navy blue, golden bands, left white SKIMVB logo, player location or മലബാർ, കേരള)
+      const gmSignTex = createUniformSkimvbMadrasaBoardTexture(
+        {
+          regNo: '7677',
+          arabicName: 'المدرسة النور الإسلام',
+          malayalamName: 'നൂറുൽ ഇസ്‌ലാം മദ്റസ',
+          englishName: 'NOORUL ISLAM MADRASA',
+          locationLine: playerLocationLabel,
+        },
         maxAnisotropy
       );
       texturesToDispose.push(gmSignTex);
       const gmSign = new THREE.Mesh(
-        new THREE.BoxGeometry(7.2, 1.45, 0.24),
-        new THREE.MeshStandardMaterial({ map: gmSignTex, roughness: 0.34 })
+        new THREE.BoxGeometry(8.8, 2.88, 0.24),
+        new THREE.MeshStandardMaterial({
+          map: gmSignTex,
+          emissiveMap: gmSignTex,
+          emissive: 0xffffff,
+          emissiveIntensity: 0.28,
+          roughness: 0.34,
+        })
       );
-      gmSign.position.set(0, 5.1, 3.85);
+      gmSign.position.set(0, 5.25, 3.88);
       g.add(gmSign);
-      const gmSkimvbPlaque = new THREE.Mesh(
-        new THREE.PlaneGeometry(2.1, 1.45),
-        new THREE.MeshStandardMaterial({ map: lmSkimvbLogoTex, roughness: 0.28 })
-      );
-      gmSkimvbPlaque.position.set(-5.2, 5.1, 3.98);
-      g.add(gmSkimvbPlaque);
-      addLandmarkFlagpole(g, 7.4, 6.5, lmSkimvbLogoTex, lmSkimvbLogoTex, 7.8, 3.3);
+      // Flagpole flies ONLY the authentic Samastha Flag (SKIMVB uses its logo only, never a separate flag)
+      addLandmarkFlagpole(g, 7.4, 6.5, lmSamasthaFrontTex, lmSamasthaBackTex, 7.8, 3.3);
       addLandmarkCompoundWalls(g, royalBlueMat);
     } else if (lm.id === 'petrol_pump') {
       // 7d. മഹല്ല് പെട്രോൾ പമ്പ് — Brightly Illuminated 3D Fuel Station (Vehicle Refueling!)
@@ -7096,6 +7273,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
   trafficClockRef,
   trafficVehiclesRef,
   rivalVehiclesRef,
+  playerLocationLabel,
   onWebGLFallback,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -7332,7 +7510,12 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     let mountedCustomKind: KeralaCityVehicleId = 'car';
     let customVehicleBundle: SculptedVehicleBundle | null = null;
 
-    const world = buildVennCircleMahalluWorld(scene, maxAnisotropy, texturesToDispose);
+    const world = buildVennCircleMahalluWorld(
+      scene,
+      maxAnisotropy,
+      texturesToDispose,
+      playerLocationLabel
+    );
 
     // Build detailed beveled 3D Kerala traffic vehicle meshes synced to trafficVehiclesRef
     // Disable frustum culling on traffic vehicle parts so no moving car EVER flickers or vanishes!

@@ -47,10 +47,12 @@ export interface LiveCommunityPulseConfig {
   getPlayerUserId: () => string;
   getAllowFriendRequests: () => boolean;
   getExistingFriendIds: () => string[];
+  /** Must return true only after game start + tutorial completion + 2-minute quiet delay */
+  isNotificationsUnlocked?: () => boolean;
   onSocialQueueUpdated: () => void;
 }
 
-const STARTUP_QUIET_MS = 10_000;
+const STARTUP_QUIET_MS = 120_000;
 const NOTIFIED_POST_LIKES_KEY = 'skssf_notified_post_likes_v1';
 const NOTIFIED_POST_COMMENTS_KEY = 'skssf_notified_post_comments_v1';
 
@@ -95,22 +97,28 @@ export function startLiveCommunityPulse(config: LiveCommunityPulseConfig): () =>
   const usedPeersThisSession = new Set<string>();
   let eventCounter = 0;
 
-  // Randomized 5-event schedule inside the first 2 minutes (strictly >= 14s after app open)
-  const earlySchedule: Array<{
+  // Anchored strictly to the moment the 2-minute post-tutorial quiet window unlocks
+  let unlockedAnchorMs: number | null = null;
+  let earlySchedule: Array<{
     atMs: number;
     kind: 'bot_chat' | 'new_learner' | 'gift' | 'new_registered' | 'friend_request' | 'clan_invite';
     fired: boolean;
-  }> = [
-    { atMs: sessionStartMs + randRange(15_000, 24_000), kind: 'new_learner', fired: false },
-    { atMs: sessionStartMs + randRange(30_000, 44_000), kind: 'bot_chat', fired: false },
-    { atMs: sessionStartMs + randRange(50_000, 68_000), kind: 'gift', fired: false },
-    { atMs: sessionStartMs + randRange(74_000, 92_000), kind: 'new_registered', fired: false },
-    { atMs: sessionStartMs + randRange(98_000, 118_000), kind: 'friend_request', fired: false },
-    { atMs: sessionStartMs + randRange(124_000, 142_000), kind: 'clan_invite', fired: false },
-  ];
+  }> = [];
+  let nextOngoingEventAtMs = Number.POSITIVE_INFINITY;
 
-  // Ongoing lively cadence after 2 minutes (every ~42s – 78s) so a 10-minute session feels vibrant
-  let nextOngoingEventAtMs = sessionStartMs + randRange(148_000, 175_000);
+  const ensureScheduleAnchored = (anchorMs: number) => {
+    if (unlockedAnchorMs !== null) return;
+    unlockedAnchorMs = anchorMs;
+    earlySchedule = [
+      { atMs: anchorMs + randRange(3_000, 10_000), kind: 'new_learner', fired: false },
+      { atMs: anchorMs + randRange(22_000, 36_000), kind: 'bot_chat', fired: false },
+      { atMs: anchorMs + randRange(44_000, 62_000), kind: 'gift', fired: false },
+      { atMs: anchorMs + randRange(68_000, 88_000), kind: 'new_registered', fired: false },
+      { atMs: anchorMs + randRange(96_000, 118_000), kind: 'friend_request', fired: false },
+      { atMs: anchorMs + randRange(126_000, 146_000), kind: 'clan_invite', fired: false },
+    ];
+    nextOngoingEventAtMs = anchorMs + randRange(156_000, 185_000);
+  };
 
   const fireNewLearnerNotification = (kind: 'new_learner' | 'registered') => {
     eventCounter += 1;
@@ -428,10 +436,14 @@ export function startLiveCommunityPulse(config: LiveCommunityPulseConfig): () =>
     const now = Date.now();
     const elapsedSinceOpen = now - sessionStartMs;
 
-    // 1. Always enforce strict 10-second quiet window on app open
+    // 1. Strictly stay silent during the 2-minute post-tutorial quiet window
     if (elapsedSinceOpen < STARTUP_QUIET_MS) {
       return;
     }
+    if (config.isNotificationsUnlocked && !config.isNotificationsUnlocked()) {
+      return;
+    }
+    ensureScheduleAnchored(now);
 
     // 2. Check matured bot chat replies (strictly >= 30s to 30m after user sent a message)
     const { newlyReplied } = pollCuratedQuickMessageRepliesWithDelta();

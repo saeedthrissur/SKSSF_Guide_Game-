@@ -26,7 +26,20 @@ export interface OnboardingHintsState {
   seenCoachMarks: Partial<Record<CoachMarkKey, boolean>>;
   welcomeGiftHintShownCount: number;
   resetVersion: number;
+  /** Epoch ms when the initial app walkthrough tutorial was finished or skipped */
+  tutorialCompletedAt?: number;
 }
+
+export const POST_TUTORIAL_NOTIFICATION_DELAY_MS = 2 * 60 * 1000; // 2 minutes
+
+export const REQUIRED_APP_TOUR_KEYS: readonly CoachMarkKey[] = [
+  'bell',
+  'settings_gear',
+  'play_game_cta',
+  'menu_drawer',
+  'community_tab',
+  'profile_tab',
+];
 
 const HINTS_STORAGE_KEY = 'skssf_onboarding_hints_v1';
 const HINTS_CHANGE_EVENT = 'skssf:onboarding-hints-changed';
@@ -54,6 +67,12 @@ function loadHintsState(): OnboardingHintsState {
         typeof parsed.resetVersion === 'number' && Number.isFinite(parsed.resetVersion)
           ? Math.max(0, Math.round(parsed.resetVersion))
           : 0,
+      tutorialCompletedAt:
+        typeof parsed.tutorialCompletedAt === 'number' &&
+        Number.isFinite(parsed.tutorialCompletedAt) &&
+        parsed.tutorialCompletedAt > 0
+          ? parsed.tutorialCompletedAt
+          : undefined,
     };
   } catch {
     return { seenCoachMarks: {}, welcomeGiftHintShownCount: 0, resetVersion: 0 };
@@ -75,12 +94,35 @@ export function shouldShowCoachMark(key: CoachMarkKey): boolean {
   return !st.seenCoachMarks[key];
 }
 
+export function getTutorialCompletedAt(): number | null {
+  const st = loadHintsState();
+  if (typeof st.tutorialCompletedAt === 'number' && st.tutorialCompletedAt > 0) {
+    return st.tutorialCompletedAt;
+  }
+  // Backward compatibility: if all tour steps were already seen in a prior version
+  const allSeen = REQUIRED_APP_TOUR_KEYS.every((k) => Boolean(st.seenCoachMarks[k]));
+  return allSeen ? 1 : null;
+}
+
+export function markTutorialCompletedNow(): void {
+  const st = loadHintsState();
+  if (typeof st.tutorialCompletedAt === 'number' && st.tutorialCompletedAt > 0) return;
+  saveHintsState({
+    ...st,
+    tutorialCompletedAt: Date.now(),
+  });
+}
+
 export function markCoachMarkSeen(key: CoachMarkKey): void {
   const st = loadHintsState();
   if (st.seenCoachMarks[key]) return;
+  const nextSeen = { ...st.seenCoachMarks, [key]: true };
+  const allSeen = REQUIRED_APP_TOUR_KEYS.every((k) => Boolean(nextSeen[k]));
   saveHintsState({
     ...st,
-    seenCoachMarks: { ...st.seenCoachMarks, [key]: true },
+    seenCoachMarks: nextSeen,
+    tutorialCompletedAt:
+      allSeen && !st.tutorialCompletedAt ? Date.now() : st.tutorialCompletedAt,
   });
 }
 
@@ -104,6 +146,7 @@ export function resetAllCoachMarks(): void {
     seenCoachMarks: {},
     welcomeGiftHintShownCount: 0,
     resetVersion: st.resetVersion + 1,
+    tutorialCompletedAt: undefined,
   });
 }
 

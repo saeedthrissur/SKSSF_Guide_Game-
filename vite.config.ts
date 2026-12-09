@@ -57,6 +57,14 @@ export default defineConfig(() => {
         },
         workbox: {
           importScripts: ['./sw-notifications.js'],
+          cleanupOutdatedCaches: true,
+          skipWaiting: true,
+          clientsClaim: true,
+          navigateFallbackDenylist: [
+            /^\/api\//,
+            /\/assets\//,
+            /\.(?:js|mjs|css|map|png|jpg|jpeg|webp|svg|ico|mp3|wav|woff2|json)$/i,
+          ],
           globPatterns: ['**/*.{js,css,html,ico,svg,webp,png,jpg,jpeg,woff2}'],
           globIgnores: ['**/assets/voice-gemini/**', '**/assets/audio/**', '**/assets/aistudio/**', '**/*.pdf'],
           maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,

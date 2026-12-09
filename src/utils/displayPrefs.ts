@@ -23,12 +23,16 @@ const STORAGE_KEY = 'skssf_display_prefs_v1';
 /** Clean up any legacy third-party translation cookies if previously set */
 function clearLegacyTranslateCookies(): void {
   if (typeof document === 'undefined' || typeof window === 'undefined') return;
-  const expiryPast = 'Thu, 01 Jan 1970 00:00:00 GMT';
-  document.cookie = `googtrans=; expires=${expiryPast}; path=/`;
-  const host = window.location.hostname;
-  if (host && host.includes('.')) {
-    document.cookie = `googtrans=; expires=${expiryPast}; path=/; domain=.${host}`;
-    document.cookie = `googtrans=; expires=${expiryPast}; path=/; domain=${host}`;
+  try {
+    const expiryPast = 'Thu, 01 Jan 1970 00:00:00 GMT';
+    document.cookie = `googtrans=; expires=${expiryPast}; path=/`;
+    const host = window.location?.hostname || '';
+    if (host && host.includes('.')) {
+      document.cookie = `googtrans=; expires=${expiryPast}; path=/; domain=.${host}`;
+      document.cookie = `googtrans=; expires=${expiryPast}; path=/; domain=${host}`;
+    }
+  } catch {
+    // Ignore cookie access errors in restricted/private browsers or file:// origins
   }
 }
 
@@ -91,18 +95,23 @@ class DisplayPrefsManager {
 
   public applyToDom(): void {
     if (typeof document === 'undefined') return;
-    const html = document.documentElement;
-    html.classList.toggle('dark', this.prefs.darkMode);
-    html.dataset.theme = this.prefs.darkMode ? 'dark' : 'light';
-    html.dataset.fontLevel = String(this.prefs.fontLevel);
-    html.lang = this.prefs.language;
+    try {
+      const html = document.documentElement;
+      if (!html) return;
+      html.classList.toggle('dark', this.prefs.darkMode);
+      html.dataset.theme = this.prefs.darkMode ? 'dark' : 'light';
+      html.dataset.fontLevel = String(this.prefs.fontLevel);
+      html.lang = this.prefs.language;
 
-    const scalePct = FONT_LEVEL_META[this.prefs.fontLevel].scalePct;
-    html.style.fontSize = `${scalePct}%`;
+      const scalePct = FONT_LEVEL_META[this.prefs.fontLevel]?.scalePct ?? 100;
+      html.style.fontSize = `${scalePct}%`;
 
-    const themeMeta = document.querySelector('meta[name="theme-color"]');
-    if (themeMeta) {
-      themeMeta.setAttribute('content', this.prefs.darkMode ? '#0b1220' : '#047857');
+      const themeMeta = document.querySelector('meta[name="theme-color"]');
+      if (themeMeta) {
+        themeMeta.setAttribute('content', this.prefs.darkMode ? '#0b1220' : '#047857');
+      }
+    } catch {
+      // Ignore DOM mutation errors in restricted browser environments
     }
   }
 

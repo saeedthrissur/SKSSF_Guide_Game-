@@ -353,7 +353,7 @@ export const ALL_LESSONS: LessonDescriptor[] = [
     tab: 'unit_desks',
     emoji: '📋',
     groupLabel: 'ജില്ലാ തലം',
-    title: 'യൂണിറ്റ് ഓഫീസും ചുമതലകളും',
+    title: 'എസ്കെഎസ്എസ്എഫ് ഓഫീസും ചുമതലകളും',
   },
   {
     id: 'l3_newsroom',

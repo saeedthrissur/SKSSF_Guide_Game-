@@ -9,6 +9,8 @@ interface AppErrorBoundaryProps {
   /** Optional safe fallback to advance to the next lesson if a specific lesson view throws */
   onSkipToNext?: () => void;
   skipLabel?: string;
+  /** True when mounted as the top-level app boundary in main.tsx */
+  isRoot?: boolean;
 }
 
 interface AppErrorBoundaryState {
@@ -44,6 +46,24 @@ export class AppErrorBoundary extends React.Component<
     }
   };
 
+  private handleClearCacheAndReload = async () => {
+    try {
+      if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map((r) => r.unregister().catch(() => false)));
+      }
+      if (typeof caches !== 'undefined' && typeof caches.keys === 'function') {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((k) => caches.delete(k).catch(() => false)));
+      }
+    } catch {
+      // Ignore cache cleanup restrictions
+    }
+    if (typeof window !== 'undefined') {
+      window.location.reload();
+    }
+  };
+
   private handleSkipNext = () => {
     this.setState({ hasError: false });
     this.props.onSkipToNext?.();
@@ -51,7 +71,7 @@ export class AppErrorBoundary extends React.Component<
 
   public render() {
     if (this.state.hasError) {
-      return (
+      const card = (
         <div className="max-w-lg mx-auto my-8 rounded-3xl border border-emerald-200 bg-white p-6 text-center shadow-sm space-y-4">
           <div className="w-12 h-12 rounded-2xl bg-amber-50 border border-amber-200 text-amber-700 flex items-center justify-center mx-auto">
             <AlertTriangle className="w-6 h-6" />
@@ -73,6 +93,15 @@ export class AppErrorBoundary extends React.Component<
               <RotateCcw className="w-4 h-4" />
               <span>വീണ്ടും ശ്രമിക്കാം</span>
             </button>
+            {this.props.isRoot && (
+              <button
+                type="button"
+                onClick={() => void this.handleClearCacheAndReload()}
+                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs sm:text-sm font-extrabold border border-slate-300 cursor-pointer"
+              >
+                <span>ക്യാഷ് പുതുക്കി തുറക്കാം</span>
+              </button>
+            )}
             {this.props.onSkipToNext && (
               <button
                 type="button"
@@ -86,6 +115,16 @@ export class AppErrorBoundary extends React.Component<
           </div>
         </div>
       );
+
+      if (this.props.isRoot) {
+        return (
+          <div className="min-h-screen bg-slate-50 text-slate-900 flex items-center justify-center p-4">
+            {card}
+          </div>
+        );
+      }
+
+      return card;
     }
 
     return this.props.children;

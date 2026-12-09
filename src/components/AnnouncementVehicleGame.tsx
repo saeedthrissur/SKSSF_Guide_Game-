@@ -143,6 +143,7 @@ import { narrator } from '../utils/narrator';
 import { jeepAudio, JeepAnnouncementSnapshot } from '../utils/jeepAudioEngine';
 import { useEcosystem } from '../utils/ecosystemStore';
 import type { CommunityPeerProfile } from '../utils/communityPeersEngine';
+import { loadDailyAndProfileState } from '../utils/gameStorage';
 import { ProfileAvatarBadge } from '../utils/profileAvatar';
 import {
   GameFullscreenShell,
@@ -1539,7 +1540,7 @@ const LandmarkMapIconSvg: React.FC<{
             <circle cx="0" cy="0" r="9.4" />
           </clipPath>
           <image
-            href="/assets/aistudio/image_d5faca3e.png"
+            href="./assets/aistudio/image_d5faca3e.png"
             x="-9.4"
             y="-9.4"
             width="18.8"
@@ -1553,16 +1554,16 @@ const LandmarkMapIconSvg: React.FC<{
         <>
           <circle cx="0" cy="0" r="10.2" fill="#FFFFFF" />
           <clipPath id={`clip_skimvb_${Math.round(cx)}_${Math.round(cy)}`}>
-            <circle cx="0" cy="0" r="9.2" />
+            <circle cx="0" cy="0" r="9.4" />
           </clipPath>
-          {/* Left official SKIMVB emblem cropped cleanly from the user's official SKIMVB banner */}
+          {/* Official SKIMVB Logo */}
           <image
-            href="/assets/aistudio/image_81bb8957.jpeg"
-            x="-13.6"
-            y="-14.6"
-            width="78"
-            height="28"
-            preserveAspectRatio="xMinYMid slice"
+            href="./assets/aistudio/image_52ac759d.png"
+            x="-9.2"
+            y="-9.2"
+            width="18.4"
+            height="18.4"
+            preserveAspectRatio="xMidYMid meet"
             clipPath={`url(#clip_skimvb_${Math.round(cx)}_${Math.round(cy)})`}
           />
         </>
@@ -8338,6 +8339,19 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       >
         {!webglFallback ? (
           <AnnouncementJeep3DScene
+            playerLocationLabel={(() => {
+              try {
+                const prof = loadDailyAndProfileState().profile;
+                const unit = (prof.unitName || '').trim();
+                const dist = (prof.district || '').trim();
+                if (unit && dist && unit.toLowerCase() !== dist.toLowerCase()) {
+                  return `${unit}, ${dist}`;
+                }
+                return unit || dist || 'മലബാർ, കേരള';
+              } catch {
+                return 'മലബാർ, കേരള';
+              }
+            })()}
             placed={placed}
             stagePhase={stagePhase}
             cameraMode={cameraMode}

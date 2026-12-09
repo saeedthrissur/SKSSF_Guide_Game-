@@ -1527,7 +1527,11 @@ export function isIosSafariWithoutPwa(): boolean {
 
 export function getNotificationPermissionState(): NotificationPermission | 'unsupported' {
   if (typeof window === 'undefined' || !('Notification' in window)) return 'unsupported';
-  return Notification.permission;
+  try {
+    return Notification.permission;
+  } catch {
+    return 'unsupported';
+  }
 }
 
 export async function requestSocialNotificationPermission(): Promise<NotificationPermission | 'unsupported'> {
@@ -1535,14 +1539,18 @@ export async function requestSocialNotificationPermission(): Promise<Notificatio
   try {
     return await Notification.requestPermission();
   } catch {
-    return Notification.permission;
+    try {
+      return Notification.permission;
+    } catch {
+      return 'unsupported';
+    }
   }
 }
 
 export async function firePwaSocialNotification(title: string, body: string, tag: string): Promise<void> {
   if (typeof window === 'undefined' || !('Notification' in window)) return;
-  if (Notification.permission !== 'granted') return;
   try {
+    if (Notification.permission !== 'granted') return;
     if ('serviceWorker' in navigator) {
       const reg = await navigator.serviceWorker.ready;
       if (reg && typeof reg.showNotification === 'function') {

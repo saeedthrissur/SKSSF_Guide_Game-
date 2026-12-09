@@ -108,7 +108,7 @@ export const OFFICIAL_WING_LOGOS: Record<OfficialWingLogoId, OfficialWingLogo> =
   },
   skimvb: {
     id: 'skimvb',
-    src: './assets/illustrations/image_e03981e1.png',
+    src: './assets/aistudio/image_52ac759d.png',
     label: 'SKIMVB · സമസ്ത കേരള ഇസ്‌ലാം മത വിദ്യാഭ്യാസ ബോർഡ്',
     shortLabel: 'SKIMVB',
   },

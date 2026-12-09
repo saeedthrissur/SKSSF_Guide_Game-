@@ -3,6 +3,7 @@ import { motion } from 'motion/react';
 import {
   canShowWelcomeGiftHint,
   markCoachMarkSeen,
+  markTutorialCompletedNow,
   recordWelcomeGiftHintShown,
   shouldShowCoachMark,
   subscribeOnboardingHints,
@@ -461,21 +462,28 @@ export const AppSpotlightWalkthrough: React.FC<{ enabled: boolean }> = ({ enable
     });
   }, []);
 
-  if (!enabled) return null;
+  const remainingSteps = enabled
+    ? APP_TOUR_STEPS.filter((step) => {
+        if (!shouldShowCoachMark(step.key)) return false;
+        if (typeof document === 'undefined') return false;
+        return Boolean(document.querySelector(`[data-tour-target="${step.targetId}"]`));
+      })
+    : [];
 
-  const remainingSteps = APP_TOUR_STEPS.filter((step) => {
-    if (!shouldShowCoachMark(step.key)) return false;
-    if (typeof document === 'undefined') return false;
-    return Boolean(document.querySelector(`[data-tour-target="${step.targetId}"]`));
-  });
+  useEffect(() => {
+    if (enabled && remainingSteps.length === 0) {
+      markTutorialCompletedNow();
+    }
+  }, [enabled, remainingSteps.length]);
 
-  if (remainingSteps.length === 0) return null;
+  if (!enabled || remainingSteps.length === 0) return null;
 
   const currentStep = remainingSteps[0];
   const currentIndex = APP_TOUR_STEPS.findIndex((s) => s.key === currentStep.key);
 
   const handleSkipAll = () => {
     APP_TOUR_STEPS.forEach((step) => markCoachMarkSeen(step.key));
+    markTutorialCompletedNow();
     setTick((t) => t + 1);
   };
 

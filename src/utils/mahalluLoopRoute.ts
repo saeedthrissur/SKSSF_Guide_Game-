@@ -813,7 +813,7 @@ export const MAHALLU_LANDMARKS: MahalluLandmarkSpec[] = [
   createLandmark('masjid', 'മഹല്ല് ജുമാ മസ്ജിദ്', 'പള്ളി', 'c2_outer_right', 0.78, -1, 29.0, '#059669'),
   // ---- PHASE 3 NEW MAHALLU BUILDINGS & WALKABLE INTERIORS ----
   // 7. SKSSF ഓഫീസ് (Central North Vertical Avenue — Unit HQ with official SKSSF Flag!)
-  createLandmark('skssf_office', 'SKSSF യൂണിറ്റ് ഓഫീസ്', 'SKSSF ഓഫീസ്', 'chord_vert_n', 0.48, -1, 20.5, '#1d4ed8'),
+  createLandmark('skssf_office', 'എസ്കെഎസ്എസ്എഫ് ഓഫീസ്', 'എസ്കെഎസ്എസ്എഫ് ഓഫീസ്', 'chord_vert_n', 0.48, -1, 20.5, '#1d4ed8'),
   // 8. സമസ്ത ഓഫീസ് (Central South Vertical Avenue — Samastha Office with official Samastha Flag only!)
   createLandmark('samastha_office', 'സമസ്ത ഓഫീസ്', 'സമസ്ത ഓഫീസ്', 'chord_vert_s', 0.68, -1, 20.5, '#881337'),
   // 9. സാധാരണ മദ്രസ (South-West Avenue — Noorul Islam / Mahallu Madrasa under SKIMVB!)
@@ -2725,8 +2725,8 @@ export const MAHALLU_VEHICLE_MISSION_STOPS: Record<
     makeLandmarkStop(
       'cyc_skssf',
       'skssf_office',
-      'SKSSF യൂണിറ്റ് ഓഫീസ്',
-      'SKSSF ഓഫീസ്',
+      'എസ്കെഎസ്എസ്എഫ് ഓഫീസ്',
+      'എസ്കെഎസ്എസ്എഫ് ഓഫീസ്',
       '📰 നോട്ടീസ് നൽകൂ',
       '📰 SKSSF ഓഫീസിൽ നോട്ടീസ് കൈമാറി!',
       'notice_stop'

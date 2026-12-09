@@ -134,7 +134,7 @@ export const RedCornerDot: React.FC<{
   return (
     <span
       aria-hidden="true"
-      className={`pointer-events-none absolute -top-1 -right-1 z-20 w-3 h-3 rounded-full bg-rose-500 ring-2 ring-white shadow-[0_0_6px_rgba(244,63,94,0.65)] ${className}`}
+      className={`pointer-events-none absolute -top-1 -right-1 z-[1] w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-white shadow-[0_0_5px_rgba(244,63,94,0.6)] ${className}`}
     />
   );
 };

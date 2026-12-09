@@ -47,7 +47,12 @@ import {
 import { startLiveCommunityPulse } from './utils/liveCommunityPulse';
 import { ModalHistoryStackProvider, useRegisterModal } from './utils/modalStack';
 import { Z_CLASS } from './utils/zIndexScale';
-import { resetAllCoachMarks } from './utils/onboardingHints';
+import {
+  POST_TUTORIAL_NOTIFICATION_DELAY_MS,
+  getTutorialCompletedAt,
+  resetAllCoachMarks,
+  subscribeOnboardingHints,
+} from './utils/onboardingHints';
 import {
   CelebrationMilestoneModal,
   type CelebrationMilestonePayload,
@@ -349,7 +354,7 @@ const LEVEL_META: { id: LevelNumber; short: string; full: string; introSpeech: s
     short: '🎈 3. ജില്ലാ തലം',
     full: 'ഘട്ടം 3 · ജില്ലാ തലം — ആദർശ കവചം, ജ്ഞാനച്ചുരുൾ, ഓഫീസ് ഡെസ്ക് & ന്യൂസ്‌റൂം',
     introSpeech:
-      'ജില്ലാ തലത്തിലേക്ക് സ്വാഗതം! നല്ല ഗുണങ്ങൾ പിടിച്ചെടുക്കാം, ഒരു യൂണിറ്റ് ഓഫീസ് ഡെസ്കിലെ ഉത്തരവാദിത്തങ്ങളും ന്യൂസ്‌റൂം കലയും പഠിക്കാം!',
+      'ജില്ലാ തലത്തിലേക്ക് സ്വാഗതം! നല്ല ഗുണങ്ങൾ പിടിച്ചെടുക്കാം, ഒരു എസ്കെഎസ്എസ്എഫ് ഓഫീസ് ഡെസ്കിലെ ഉത്തരവാദിത്തങ്ങളും ന്യൂസ്‌റൂം കലയും പഠിക്കാം!',
   },
   {
     id: 4,
@@ -2567,9 +2572,47 @@ function AppInner() {
   const isFridayDoubleXp = new Date().getDay() === 5;
   const tickerEvent = useMemo(() => sampleRegistrationTickerEvent(tickerIndex), [tickerIndex]);
 
-  // Ephemeral 2-Second New Registration Banner (Randomized natural intervals 26s–52s, strictly auto-hides after 2000ms)
+  // Track game session start + tutorial completion so notifications & bots stay quiet for 2 full minutes after tutorial
+  const sessionStartMsRef = useRef<number>(Date.now());
+  const [tutorialCompletedAt, setTutorialCompletedAt] = useState<number | null>(() =>
+    getTutorialCompletedAt()
+  );
+  const [postTutorialNotifReady, setPostTutorialNotifReady] = useState<boolean>(false);
+
   useEffect(() => {
-    if (tickerDismissed || !showRegistrationTickerSetting || showWelcomeGiftFlow) {
+    return subscribeOnboardingHints(() => {
+      setTutorialCompletedAt(getTutorialCompletedAt());
+    });
+  }, []);
+
+  useEffect(() => {
+    if (showWelcomeGiftFlow || tutorialCompletedAt === null) {
+      setPostTutorialNotifReady(false);
+      return;
+    }
+    const unlockAt =
+      Math.max(sessionStartMsRef.current, tutorialCompletedAt) +
+      POST_TUTORIAL_NOTIFICATION_DELAY_MS;
+    const remainingMs = unlockAt - Date.now();
+    if (remainingMs <= 0) {
+      setPostTutorialNotifReady(true);
+      return;
+    }
+    setPostTutorialNotifReady(false);
+    const tid = window.setTimeout(() => {
+      setPostTutorialNotifReady(true);
+    }, remainingMs);
+    return () => window.clearTimeout(tid);
+  }, [showWelcomeGiftFlow, tutorialCompletedAt]);
+
+  // Ephemeral 2-Second New Registration Banner (Strictly delayed until 2 min post-tutorial, auto-hides after 2000ms)
+  useEffect(() => {
+    if (
+      tickerDismissed ||
+      !showRegistrationTickerSetting ||
+      showWelcomeGiftFlow ||
+      !postTutorialNotifReady
+    ) {
       setTickerVisible(false);
       return;
     }
@@ -2599,7 +2642,7 @@ function AppInner() {
       if (showTid) window.clearTimeout(showTid);
       if (hideTid) window.clearTimeout(hideTid);
     };
-  }, [tickerDismissed, showRegistrationTickerSetting, showWelcomeGiftFlow]);
+  }, [tickerDismissed, showRegistrationTickerSetting, showWelcomeGiftFlow, postTutorialNotifReady]);
 
   // Celebratory Milestone Modal Watcher (100/250/500/1000 Gold, Diamonds, Badges)
   const prevDiamondRef = React.useRef<number>(ecoState.wallet.diamond);
@@ -2709,12 +2752,14 @@ function AppInner() {
     userId: ecoState.identity.userId,
     allowFriendRequests: allowFriendRequestsSetting,
     friendIds: ecoState.social.friends.map((f) => f.userId),
+    notificationsUnlocked: postTutorialNotifReady,
     refresh: refreshSocialUnreadState,
   });
   pulseStateRef.current = {
     userId: ecoState.identity.userId,
     allowFriendRequests: allowFriendRequestsSetting,
     friendIds: ecoState.social.friends.map((f) => f.userId),
+    notificationsUnlocked: postTutorialNotifReady,
     refresh: refreshSocialUnreadState,
   };
 
@@ -2723,11 +2768,37 @@ function AppInner() {
       getPlayerUserId: () => pulseStateRef.current.userId,
       getAllowFriendRequests: () => pulseStateRef.current.allowFriendRequests,
       getExistingFriendIds: () => pulseStateRef.current.friendIds,
+      isNotificationsUnlocked: () => pulseStateRef.current.notificationsUnlocked,
       onSocialQueueUpdated: () => pulseStateRef.current.refresh(),
     });
   }, []);
 
   useEffect(() => {
+    const onSwMessage = (event: MessageEvent) => {
+      if (event.data && event.data.type === 'SKSSF_OPEN_SOCIAL_HUB') {
+        setNotificationsOpen(true);
+      }
+    };
+    try {
+      if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+        navigator.serviceWorker.addEventListener('message', onSwMessage);
+      }
+    } catch {
+      // Ignore serviceWorker listener errors in restricted browsers
+    }
+
+    if (!postTutorialNotifReady) {
+      return () => {
+        try {
+          if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+            navigator.serviceWorker.removeEventListener('message', onSwMessage);
+          }
+        } catch {
+          // Ignore cleanup errors
+        }
+      };
+    }
+
     const runPoll = () => {
       const existingIds = ecoState.social.friends.map((f) => f.userId);
       const res = pollAndProcessScheduledSocialEvents(
@@ -2786,31 +2857,27 @@ function AppInner() {
       refreshSocialUnreadState();
     };
 
-    const startDelay = window.setTimeout(runPoll, 11000);
+    const startDelay = window.setTimeout(runPoll, 5000);
     const intervalId = window.setInterval(runPoll, 15000);
     const onVisible = () => {
       if (document.visibilityState === 'visible') runPoll();
     };
     document.addEventListener('visibilitychange', onVisible);
 
-    const onSwMessage = (event: MessageEvent) => {
-      if (event.data && event.data.type === 'SKSSF_OPEN_SOCIAL_HUB') {
-        setNotificationsOpen(true);
-      }
-    };
-    if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
-      navigator.serviceWorker.addEventListener('message', onSwMessage);
-    }
-
     return () => {
       window.clearTimeout(startDelay);
       window.clearInterval(intervalId);
       document.removeEventListener('visibilitychange', onVisible);
-      if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
-        navigator.serviceWorker.removeEventListener('message', onSwMessage);
+      try {
+        if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+          navigator.serviceWorker.removeEventListener('message', onSwMessage);
+        }
+      } catch {
+        // Ignore cleanup errors
       }
     };
   }, [
+    postTutorialNotifReady,
     ecoState.social.friends,
     allowFriendRequestsSetting,
     isEligibleForIncomingRequests,
@@ -3225,7 +3292,7 @@ function AppInner() {
 
       {/* Universal Minimal Top Header — Left: App Logo (Side Drawer Trigger) · Right: Notification Bell + Settings */}
       <header
-        className={`sticky top-0 ${Z_CLASS.STICKY_HEADER} bg-white/95 dark:bg-slate-900/95 backdrop-blur-md [transform:translateZ(0)] border-b border-slate-200 dark:border-slate-800 shadow-2xs`}
+        className={`sticky top-0 ${Z_CLASS.STICKY_HEADER} bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 shadow-2xs`}
       >
         <div className="max-w-7xl mx-auto px-3 sm:px-6 py-1.5 flex flex-nowrap items-center justify-between gap-2">
           <button

@@ -1617,7 +1617,7 @@ export const UnitRoomDecorGame: React.FC<HandsOnGameProps> = ({
       sound.playHoist();
       onAwardXp(35, `hands_${xpKey}`);
       onComplete?.();
-      narrator.speak('മനോഹരം! നമ്മുടെ പുതിയ SKSSF യൂണിറ്റ് ഓഫീസ് റൂം പൂർണ്ണമായി ഒരുങ്ങി!', title);
+      narrator.speak('മനോഹരം! നമ്മുടെ പുതിയ എസ്കെഎസ്എസ്എഫ് ഓഫീസ് റൂം പൂർണ്ണമായി ഒരുങ്ങി!', title);
     }
   };
 

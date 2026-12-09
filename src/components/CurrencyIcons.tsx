@@ -56,11 +56,11 @@ const AnimatedRollingNumber: React.FC<{ value: number; onIncrease?: () => void }
 
 /** Bespoke Platinum-Silver Coin SVG with octagonal Islamic geometric star border */
 export const SilverCoinSvg: React.FC<{ className?: string }> = ({ className = 'w-5 h-5' }) => {
-  const uid = useId();
-  const outerId = `${uid}-silver-outer`;
-  const innerId = `${uid}-silver-inner`;
+  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const outerId = `silver-outer-${uid}`;
+  const innerId = `silver-inner-${uid}`;
   return (
-    <svg viewBox="0 0 36 36" className={className} aria-hidden="true">
+    <svg viewBox="0 0 36 36" width="20" height="20" className={className} aria-hidden="true">
       <defs>
         <linearGradient id={outerId} x1="4" y1="4" x2="32" y2="32" gradientUnits="userSpaceOnUse">
           <stop offset="0%" stopColor="#F8FAFC" />
@@ -88,11 +88,11 @@ export const SilverCoinSvg: React.FC<{ className?: string }> = ({ className = 'w
 
 /** Bespoke 24K Gold Coin SVG with embossed rim & center geometric emblem */
 export const GoldCoinSvg: React.FC<{ className?: string }> = ({ className = 'w-5 h-5' }) => {
-  const uid = useId();
-  const outerId = `${uid}-gold-outer`;
-  const innerId = `${uid}-gold-inner`;
+  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const outerId = `gold-outer-${uid}`;
+  const innerId = `gold-inner-${uid}`;
   return (
-    <svg viewBox="0 0 36 36" className={className} aria-hidden="true">
+    <svg viewBox="0 0 36 36" width="20" height="20" className={className} aria-hidden="true">
       <defs>
         <linearGradient id={outerId} x1="3" y1="3" x2="33" y2="33" gradientUnits="userSpaceOnUse">
           <stop offset="0%" stopColor="#FEF08A" />
@@ -120,11 +120,11 @@ export const GoldCoinSvg: React.FC<{ className?: string }> = ({ className = 'w-5
 
 /** Bespoke Faceted Blue-White Crystal Diamond SVG with specular gleam */
 export const DiamondGemSvg: React.FC<{ className?: string }> = ({ className = 'w-5 h-5' }) => {
-  const uid = useId();
-  const topId = `${uid}-diamond-top`;
-  const bodyId = `${uid}-diamond-body`;
+  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const topId = `diamond-top-${uid}`;
+  const bodyId = `diamond-body-${uid}`;
   return (
-    <svg viewBox="0 0 36 36" className={className} aria-hidden="true">
+    <svg viewBox="0 0 36 36" width="20" height="20" className={className} aria-hidden="true">
       <defs>
         <linearGradient id={topId} x1="6" y1="6" x2="30" y2="20" gradientUnits="userSpaceOnUse">
           <stop offset="0%" stopColor="#F0F9FF" />
@@ -207,22 +207,27 @@ export const TopWalletButton: React.FC<{
       }}
       aria-label={`എന്റെ Wallet തുറക്കാം — സ്വർണ്ണം ${state.wallet.gold}, വജ്രം ${state.wallet.diamond}, വെള്ളി ${state.wallet.silver}, ${xp} XP`}
       title={`സ്വർണ്ണം: ${state.wallet.gold} · വജ്രം: ${state.wallet.diamond} · വെള്ളി: ${state.wallet.silver} · ${xp} XP`}
-      className={`relative inline-flex items-center gap-1.5 sm:gap-2 h-10 px-2.5 sm:px-3 rounded-xl border text-xs font-black tabular-nums whitespace-nowrap shrink-0 transition-all duration-300 active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 ${
+      className={`relative isolate inline-flex items-center gap-1.5 sm:gap-2 min-h-[38px] px-2.5 sm:px-3 py-1 rounded-xl border text-xs font-black tabular-nums whitespace-nowrap shrink-0 transition-colors duration-200 active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 ${
         impactGlow
-          ? 'bg-amber-300 border-amber-600 text-slate-950 scale-110 ring-4 ring-amber-400/75 shadow-[0_0_24px_rgba(245,158,11,0.95)]'
-          : 'bg-gradient-to-b from-amber-50 to-amber-100/90 hover:from-amber-100 hover:to-amber-200/80 border-amber-300 text-amber-950 shadow-2xs'
+          ? 'bg-amber-300 border-amber-600 text-slate-950 ring-2 ring-amber-400/75 shadow-[0_0_18px_rgba(245,158,11,0.8)]'
+          : 'bg-amber-50 hover:bg-amber-100 border-amber-300 text-amber-950'
       }`}
     >
       <span className="inline-flex items-center gap-1 text-amber-950">
         <GoldCoinSvg className="w-4 h-4 shrink-0" />
         <AnimatedRollingNumber value={state.wallet.gold} />
       </span>
-      <span className="w-px h-4 bg-amber-300/90 shrink-0" aria-hidden="true" />
+      <span className="w-px h-3.5 bg-amber-300 shrink-0" aria-hidden="true" />
       <span className="inline-flex items-center gap-1 text-sky-900">
         <DiamondGemSvg className="w-4 h-4 shrink-0" />
         <AnimatedRollingNumber value={state.wallet.diamond} />
       </span>
-      <RedCornerDot show={showDot} />
+      {showDot && (
+        <span
+          aria-hidden="true"
+          className="ml-0.5 w-2 h-2 rounded-full bg-rose-500 ring-2 ring-amber-50 shrink-0"
+        />
+      )}
     </button>
   );
 };

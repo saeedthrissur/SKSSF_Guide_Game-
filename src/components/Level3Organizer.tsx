@@ -1020,7 +1020,7 @@ export const Level3Organizer: React.FC<Level3OrganizerProps> = ({
       {/* TAB 3: UNIT OFFICE DESKS */}
       {activeTab === 'unit_desks' && (
         <GameFullscreenShell
-          title="👑 യൂണിറ്റ് ഓഫീസ് ഡെസ്ക്"
+          title="👑 എസ്കെഎസ്എസ്എഫ് ഓഫീസ് ഡെസ്ക്"
           subtitle="ഓരോ ഫയലും ശരിയായ ഭാരവാഹിയുടെ ഡെസ്കിലേക്ക് മാറ്റൂ"
         >
         <div className="relative bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-4 overflow-hidden">
@@ -1028,13 +1028,13 @@ export const Level3Organizer: React.FC<Level3OrganizerProps> = ({
           <div className="relative h-28 sm:h-32 rounded-2xl overflow-hidden border border-amber-200">
             <img
               src={worldNewsroomDeskImg}
-              alt="യൂണിറ്റ് ഓഫീസ് ഡെസ്ക്"
+              alt="എസ്കെഎസ്എസ്എഫ് ഓഫീസ് ഡെസ്ക്"
               className="w-full h-full object-cover"
               referrerPolicy="no-referrer"
             />
             <div className="absolute inset-0 bg-gradient-to-r from-slate-950/80 via-slate-950/40 to-transparent flex items-center px-4">
               <div className="text-white">
-                <p className="text-[11px] font-bold text-amber-300">👑 യൂണിറ്റ് ഓഫീസ് ഡെസ്ക്</p>
+                <p className="text-[11px] font-bold text-amber-300">👑 എസ്കെഎസ്എസ്എഫ് ഓഫീസ് ഡെസ്ക്</p>
                 <p className="text-sm sm:text-base font-extrabold">
                   പ്രസിഡന്റ് · സെക്രട്ടറി · ട്രഷറർ ചുമതലകൾ ക്രമീകരിക്കാം!
                 </p>
@@ -1569,12 +1569,12 @@ export const Level3Organizer: React.FC<Level3OrganizerProps> = ({
         <CollapsibleLessonDrawer
           key="l3-drawer-unit-desks"
           emoji="📋"
-          title="യൂണിറ്റ് ഓഫീസും ഭാരവാഹി ചുമതലകളും · പാഠം"
+          title="എസ്കെഎസ്എസ്എഫ് ഓഫീസും ഭാരവാഹി ചുമതലകളും · പാഠം"
           badgeText="ഓഫീസ് അച്ചടക്കം"
           onSpeak={() =>
             narrator.speak(
               'ഒരു യൂണിറ്റ് കമ്മിറ്റിയിൽ പ്രസിഡന്റ്, ജനറൽ സെക്രട്ടറി, ട്രഷറർ എന്നിവർക്ക് കൃത്യമായ ചുമതലകളുണ്ട്. യോഗ തീരുമാനങ്ങൾ മിനിറ്റ്സ് ബുക്കിൽ എഴുതി ഒപ്പുവെക്കുന്നതും വരവ്-ചെലവ് കണക്കുകൾ സുതാര്യമായി സൂക്ഷിക്കുന്നതും സംഘടനാ വിശ്വാസ്യത വർദ്ധിപ്പിക്കുന്നു.',
-              '📋 യൂണിറ്റ് ഓഫീസ് ചുമതലകൾ'
+              '📋 എസ്കെഎസ്എസ്എഫ് ഓഫീസ് ചുമതലകൾ'
             )
           }
         >

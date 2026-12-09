@@ -25,7 +25,7 @@ import { Z_CLASS } from '../utils/zIndexScale';
 import { DiamondGemSvg, GoldCoinSvg, SilverCoinSvg } from './CurrencyIcons';
 import { XpStarMedallionSvg } from './CoinRewardAnimator';
 import { COVER_BANNER_THEMES, ProceduralCoverBanner } from './ProceduralCoverBanner';
-import { RedCornerDot, useUnseenSections } from '../utils/unseenNotifier';
+import { useUnseenSections } from '../utils/unseenNotifier';
 
 interface KnowledgeMarketModalProps {
   isOpen: boolean;
@@ -217,9 +217,9 @@ export const KnowledgeMarketModal: React.FC<KnowledgeMarketModalProps> = ({
       aria-modal="true"
       aria-label="Market & Wallet"
     >
-      <div className="max-w-2xl w-full max-h-[88vh] overflow-y-auto overscroll-contain my-auto rounded-3xl border-2 border-emerald-300 bg-white shadow-2xl overflow-hidden">
-        {/* Header */}
-        <div className="bg-gradient-to-r from-emerald-950 via-emerald-900 to-emerald-800 px-5 py-4 text-white border-b-4 border-amber-400 flex items-center justify-between gap-3 sticky top-0 z-10">
+      <div className="max-w-2xl w-full max-h-[88vh] my-auto rounded-3xl border-2 border-emerald-300 bg-white shadow-2xl overflow-hidden flex flex-col">
+        {/* Header — fixed non-scrolling top band above scroll container */}
+        <div className="relative z-30 shrink-0 bg-gradient-to-r from-emerald-950 via-emerald-900 to-emerald-800 px-5 py-4 text-white border-b-4 border-amber-400 flex items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="text-[11px] font-extrabold text-amber-300 flex items-center gap-1.5">
               <Sparkles className="w-3.5 h-3.5" />
@@ -239,7 +239,7 @@ export const KnowledgeMarketModal: React.FC<KnowledgeMarketModalProps> = ({
           </button>
         </div>
 
-        <div className="p-4 sm:p-5 space-y-4">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain relative z-0 p-4 sm:p-5 space-y-4">
           {/* 1. LIVE COIN, GEM & XP BALANCES */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             <div className="rounded-2xl border border-slate-200 bg-slate-50 p-2.5 flex items-center gap-2">
@@ -381,13 +381,18 @@ export const KnowledgeMarketModal: React.FC<KnowledgeMarketModalProps> = ({
                 setTab('earn');
                 markSeen('wallet_earn');
               }}
-              className={`relative min-h-[42px] px-2 py-2 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+              className={`relative min-h-[42px] px-2.5 py-2 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
                 tab === 'earn' ? 'bg-emerald-700 text-white shadow-xs' : 'text-slate-700 hover:bg-white'
               }`}
             >
               <Sparkles className="w-3.5 h-3.5 shrink-0" />
               <span>നേടാം</span>
-              <RedCornerDot show={isUnseen('wallet_earn')} />
+              {isUnseen('wallet_earn') && (
+                <span
+                  aria-hidden="true"
+                  className="w-2 h-2 rounded-full bg-rose-500 ring-2 ring-white/90 shrink-0"
+                />
+              )}
             </button>
             <button
               type="button"
@@ -396,13 +401,18 @@ export const KnowledgeMarketModal: React.FC<KnowledgeMarketModalProps> = ({
                 setTab('store');
                 markSeen('wallet_store');
               }}
-              className={`relative min-h-[42px] px-2 py-2 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+              className={`relative min-h-[42px] px-2.5 py-2 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
                 tab === 'store' ? 'bg-emerald-700 text-white shadow-xs' : 'text-slate-700 hover:bg-white'
               }`}
             >
               <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
               <span>ഉപയോഗിക്കാം</span>
-              <RedCornerDot show={isUnseen('wallet_store')} />
+              {isUnseen('wallet_store') && (
+                <span
+                  aria-hidden="true"
+                  className="w-2 h-2 rounded-full bg-rose-500 ring-2 ring-white/90 shrink-0"
+                />
+              )}
             </button>
             <button
               type="button"
@@ -411,13 +421,18 @@ export const KnowledgeMarketModal: React.FC<KnowledgeMarketModalProps> = ({
                 setTab('exchange');
                 markSeen('wallet_exchange');
               }}
-              className={`relative min-h-[42px] px-2 py-2 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+              className={`relative min-h-[42px] px-2.5 py-2 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
                 tab === 'exchange' ? 'bg-emerald-700 text-white shadow-xs' : 'text-slate-700 hover:bg-white'
               }`}
             >
               <ArrowLeftRight className="w-3.5 h-3.5 shrink-0" />
               <span>വിനിമയം</span>
-              <RedCornerDot show={isUnseen('wallet_exchange')} />
+              {isUnseen('wallet_exchange') && (
+                <span
+                  aria-hidden="true"
+                  className="w-2 h-2 rounded-full bg-rose-500 ring-2 ring-white/90 shrink-0"
+                />
+              )}
             </button>
             <button
               type="button"
@@ -426,13 +441,18 @@ export const KnowledgeMarketModal: React.FC<KnowledgeMarketModalProps> = ({
                 setTab('gift');
                 markSeen('wallet_gift');
               }}
-              className={`relative min-h-[42px] px-2 py-2 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+              className={`relative min-h-[42px] px-2.5 py-2 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
                 tab === 'gift' ? 'bg-emerald-700 text-white shadow-xs' : 'text-slate-700 hover:bg-white'
               }`}
             >
               <Gift className="w-3.5 h-3.5 shrink-0" />
               <span>കൊടുക്കാം</span>
-              <RedCornerDot show={isUnseen('wallet_gift')} />
+              {isUnseen('wallet_gift') && (
+                <span
+                  aria-hidden="true"
+                  className="w-2 h-2 rounded-full bg-rose-500 ring-2 ring-white/90 shrink-0"
+                />
+              )}
             </button>
           </div>
 
