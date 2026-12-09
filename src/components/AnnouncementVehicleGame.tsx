@@ -22,6 +22,7 @@ import {
   Eye,
   Flag,
   Gauge,
+  Info,
   Keyboard,
   LayoutGrid,
   Lightbulb,
@@ -54,10 +55,12 @@ import {
   AnnouncementJeep3DScene,
   BayCelebrationCameraState,
   DriverSideMode,
+  HeliSupplyDropAnimState,
   Jeep2DPose,
   Jeep3DCameraMode,
   JeepGearMode,
   JeepTurnSignal,
+  MissionCompleteSpinState,
   ParkedPlayerVehicleState,
   RivalRaceVehicleState,
   TrafficVehicleState,
@@ -71,10 +74,13 @@ import type { KeralaCityVehicleId } from '../utils/featureUnlockStore';
 import {
   advanceWorldClockByRealSeconds,
   getFormattedGameDate,
+  getNextUpcomingAdhan,
+  getTriggeredAdhanBetween,
   loadGameWorldCalendar,
   markWorldMissionCompleted,
   subscribeGameWorldCalendar,
   toggleWorldDayNight,
+  type AdhanScheduleEntry,
   type GameWorldCalendarState,
 } from '../utils/gameWorldCalendar';
 import {
@@ -87,14 +93,18 @@ import {
   ANNOUNCEMENT_BAYS,
   AnnouncementBaySpec,
   CROSS_WEST_ZONES,
+  DistinctVehicleMissionKey,
   EDGE_IDS,
   MADRASA_GARDEN_ZONE,
   MAHALLU_BOUNDS,
   MAHALLU_INTERIOR_SPOTS,
+  MAHALLU_ISLAND_COAST_RADIUS,
   MAHALLU_LANDMARKS,
   MAHALLU_PARKED_VEHICLES,
+  MAHALLU_VEHICLE_MISSION_STOPS,
   MASJID_COMPOUND_ZONE,
   MASJID_LANDMARK,
+  MISSION_PROGRESSION_ORDER,
   PETROL_PUMP_ZONE,
   MahalluEdgeId,
   MahalluInteriorSpotSpec,
@@ -107,10 +117,12 @@ import {
   TOTAL_COVERAGE_SEGMENTS,
   TRAFFIC_SIGNALS,
   TrafficLightColor,
+  VehicleMissionStopSpec,
   ZEBRA_CROSSINGS,
   computeNavigationToBay,
   computeNavigationToMadrasa,
   computeNavigationToMasjid,
+  computeNavigationToMissionStop,
   computeNavigationToUnvisited,
   getBaySpawnPose,
   getCrossWestElevation,
@@ -118,6 +130,7 @@ import {
   getEdgeMeta,
   getInitialJeepPose,
   getMapEdgePolylines,
+  isEmergencyVehicleMission,
   getQuietZoneAt,
   getSpeedLimitAt,
   getTrafficLightState,
@@ -3445,6 +3458,15 @@ const AnnouncementVehicle3DActivity: React.FC<AnnouncementVehicleActivityProps> 
           setCelebrated(false);
           setDriverBonusXp(50);
         }}
+        onSelectNextMission={(nextMissionId) => {
+          sound.playClick();
+          setActiveQuickMission(nextMissionId);
+          setDriveCompleted(false);
+          setFreeRoam(false);
+          setCelebrated(false);
+          setDriverBonusXp(50);
+          setResetEpoch((e) => e + 1);
+        }}
         activeQuickMission={activeQuickMission}
         isQuickMode={isQuickMode}
         allowFreeRoam={effectiveAllowFreeRoam}
@@ -3497,6 +3519,7 @@ interface AnnouncementVehicleInnerProps {
   freeRoam: boolean;
   onEnterFreeRoam: () => void;
   onLaunchGardenMission: () => void;
+  onSelectNextMission?: (nextId: CityWorldMissionId) => void;
   activeQuickMission: CityWorldMissionId | null;
   isQuickMode: boolean;
   allowFreeRoam: boolean;
@@ -3542,6 +3565,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   freeRoam,
   onEnterFreeRoam,
   onLaunchGardenMission,
+  onSelectNextMission,
   activeQuickMission,
   isQuickMode,
   allowFreeRoam,
@@ -3752,6 +3776,53 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   isRaceModeRef.current = isRaceMode;
   const activeVehicleKindRef = useRef<KeralaCityVehicleId>(activeVehicleKind);
   activeVehicleKindRef.current = activeVehicleKind;
+  const activeQuickMissionRef = useRef<CityWorldMissionId | null>(activeQuickMission);
+  activeQuickMissionRef.current = activeQuickMission;
+
+  // Distinct Per-Vehicle Mission State (Bike 5 Houses, Heli Flood Relief, Ambulance Medicine, Fire Force Ladder, Scooter, Cycle, JCB)
+  const distinctMissionKey: DistinctVehicleMissionKey | null =
+    !isRaceMode &&
+    !isGardenMode &&
+    activeQuickMission &&
+    activeQuickMission !== 'car' &&
+    activeQuickMission in MAHALLU_VEHICLE_MISSION_STOPS
+      ? (activeQuickMission as DistinctVehicleMissionKey)
+      : null;
+  const distinctMissionStops: VehicleMissionStopSpec[] = useMemo(
+    () => (distinctMissionKey ? MAHALLU_VEHICLE_MISSION_STOPS[distinctMissionKey] : []),
+    [distinctMissionKey]
+  );
+  const distinctMissionKeyRef = useRef<DistinctVehicleMissionKey | null>(distinctMissionKey);
+  distinctMissionKeyRef.current = distinctMissionKey;
+  const distinctMissionStopsRef = useRef<VehicleMissionStopSpec[]>(distinctMissionStops);
+  distinctMissionStopsRef.current = distinctMissionStops;
+
+  const [completedVehicleStopIds, setCompletedVehicleStopIds] = useState<string[]>([]);
+  const completedVehicleStopsRef = useRef<Set<string>>(new Set());
+  const [fireLadderDeploying, setFireLadderDeploying] = useState(false);
+  const [fireExtinguished, setFireExtinguished] = useState(false);
+  const fireLadderProgressRef = useRef<number>(0);
+  const heliSupplyDropAnimRef = useRef<HeliSupplyDropAnimState | null>(null);
+  const missionCompleteSpinRef = useRef<MissionCompleteSpinState | null>(null);
+  const [missionSpinActive, setMissionSpinActive] = useState(false);
+
+  // Two-wheeler dedicated Back-Push Reverse ref & UI state
+  const backPushRef = useRef<boolean>(false);
+  const [backPushPressed, setBackPushPressed] = useState<boolean>(false);
+
+  // Scheduled 5-Daily Adhan tracking + Emergency Mission Deferral Queue
+  const [activeAdhanEntry, setActiveAdhanEntry] = useState<AdhanScheduleEntry | null>(null);
+  const [pendingEmergencyAdhan, setPendingEmergencyAdhan] = useState<AdhanScheduleEntry | null>(null);
+  const pendingEmergencyAdhanRef = useRef<AdhanScheduleEntry | null>(null);
+  pendingEmergencyAdhanRef.current = pendingEmergencyAdhan;
+
+  // Compact GTA-Style Side Prompt + Timestamped "i" Info Log History
+  const [instructionLog, setInstructionLog] = useState<
+    { id: number; clockText: string; dayLabel: string; message: string }[]
+  >([]);
+  const instructionLogSeqRef = useRef<number>(1);
+  const [infoLogOpen, setInfoLogOpen] = useState<boolean>(false);
+  const [unreadInfoCount, setUnreadInfoCount] = useState<number>(0);
 
   // Vehicle-Specific Audio Engine Sync + Emergency Siren State (Ambulance / Fire Force)
   const [sirenOn, setSirenOn] = useState<boolean>(false);
@@ -3871,9 +3942,12 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   const [azanIntroActive, setAzanIntroActive] = useState(false);
   const azanIntroCamRef = useRef<{ active: boolean; progress: number } | null>(null);
   const cinematicActive =
-    prayerState === 'praying_drone' || Boolean(bayCelebration) || azanIntroActive;
+    prayerState === 'praying_drone' ||
+    Boolean(bayCelebration) ||
+    azanIntroActive ||
+    missionSpinActive;
 
-  // Pause 3D driving physics during Full Map, Full-Page Game Settings, HUD Layout Edit, Masjid Drone, Azan Intro Cutscene, Time-Up modal, or Bay Celebration
+  // Pause 3D driving physics during Full Map, Full-Page Game Settings, HUD Layout Edit, Masjid Drone, Azan Intro Cutscene, Time-Up modal, Bay Celebration, or 360° Mission Complete Spin
   // (IMPORTANT: azanPaused NEVER pauses Azan during praying_drone, azanIntroActive, or bayCelebration!)
   const stagePaused =
     shellPaused ||
@@ -3883,7 +3957,8 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     quickTimeUpModal ||
     prayerState === 'praying_drone' ||
     Boolean(bayCelebration) ||
-    azanIntroActive;
+    azanIntroActive ||
+    missionSpinActive;
   const azanPaused = shellPaused || sidebarOpen || fullMapOpen || layoutEditMode;
 
   // Auto-retract unpinned secondary switches to edge pull-tab after configured idle timeout (default 10s)
@@ -4229,14 +4304,55 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
 
   const showToast = useCallback((msg: string) => {
     setCivicToast(msg);
+    const calSnap = getFormattedGameDate(worldCalendarRef.current);
+    const entryId = instructionLogSeqRef.current++;
+    setInstructionLog((prev) => {
+      if (prev.length > 0 && prev[0].message === msg && prev[0].clockText === calSnap.clockText) {
+        return prev;
+      }
+      return [
+        {
+          id: entryId,
+          clockText: calSnap.clockText,
+          dayLabel: calSnap.weekdayMl,
+          message: msg,
+        },
+        ...prev,
+      ].slice(0, 40);
+    });
+    setUnreadInfoCount((c) => Math.min(99, c + 1));
     if (toastTimerRef.current !== null) {
       window.clearTimeout(toastTimerRef.current);
     }
     toastTimerRef.current = window.setTimeout(() => {
       setCivicToast((curr) => (curr === msg ? null : curr));
       toastTimerRef.current = null;
-    }, 3600);
+    }, 4200);
   }, []);
+
+  // Helper to complete a distinct vehicle mission (handling Emergency Adhan Prayer Transition cleanly!)
+  const finishDistinctVehicleMission = useCallback(
+    (completeToast: string) => {
+      if (driveCompletedCalledRef.current) return;
+      const deferredAdhan = pendingEmergencyAdhanRef.current;
+      if (deferredAdhan) {
+        pendingEmergencyAdhanRef.current = null;
+        setPendingEmergencyAdhan(null);
+        prayerStateRef.current = 'called';
+        masjidGateOpenRef.current = true;
+        setPrayerState('called');
+        setAzanIntroActive(true);
+        showToast(
+          `${completeToast} 🕌 ഇനി ${deferredAdhan.nameMl}-ന്റെ നിസ്കാരത്തിനായി പള്ളിയിലേക്ക് പോകാം!`
+        );
+        return;
+      }
+      driveCompletedCalledRef.current = true;
+      showToast(completeToast);
+      onDriveCompleteRef.current();
+    },
+    [showToast]
+  );
 
   // Keep Emergency Siren synced cleanly with pause/mission/vehicle state
   useEffect(() => {
@@ -4249,10 +4365,179 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     jeepAudio.setEmergencySiren(allowSiren);
   }, [activeVehicleKind, sirenOn, engineOn, stagePaused, failed]);
 
-  // Context-Sensitive Action Handler for non-Jeep Quick Mode Vehicles
+  // Context-Sensitive Action Handler for Distinct Vehicle Missions (Bike Newspapers, Heli Flood Drop, Ambulance Medicine, Fire Ladder, JCB, Scooter, Cycle)
   const handleVehicleContextAction = useCallback(() => {
     sound.unlockAudio();
     triggerHaptic([16, 20]);
+
+    const stops = distinctMissionStopsRef.current;
+    const mKey = distinctMissionKeyRef.current;
+    if (mKey && stops.length > 0 && !driveCompletedCalledRef.current) {
+      const nextStop = stops.find((s) => !completedVehicleStopsRef.current.has(s.id));
+      if (!nextStop) return;
+      const pose = jeepPoseRef.current;
+      const tx = nextStop.kind === 'flood_drop' ? nextStop.propX : nextStop.x;
+      const tz = nextStop.kind === 'flood_drop' ? nextStop.propZ : nextStop.z;
+      const dist = Math.hypot(pose.x - tx, pose.z - tz);
+      const absSpdNow = Math.abs(speedRef.current);
+
+      if (dist > nextStop.radiusM) {
+        showToast(`📍 ${nextStop.labelMl} (${Math.round(dist)}m) — പിങ്ക് ലക്ഷ്യത്തിലേക്ക് അടുക്കൂ!`);
+        return;
+      }
+
+      // Bike newspaper delivery & Fire Force ladder require coming to a gentle stop first
+      if ((nextStop.kind === 'newspaper_house' || nextStop.kind === 'fire_ladder') && absSpdNow > 12) {
+        showToast('🛑 വാഹനം നിർത്തിയ ശേഷം ആക്ഷൻ അമർത്തൂ!');
+        return;
+      }
+
+      // 1. FIRE FORCE: Animated Extendable Ladder onto Building Roof -> 360° Completion Camera Spin -> Complete!
+      if (nextStop.kind === 'fire_ladder') {
+        if (fireLadderDeploying) return;
+        speedRef.current = 0;
+        gasRef.current = false;
+        brakeRef.current = false;
+        setSpeedKmh(0);
+        setGasPressed(false);
+        setBrakePressed(false);
+        setFireLadderDeploying(true);
+        setAnnouncementOn(true);
+        announcementRef.current = true;
+        fireLadderProgressRef.current = 0.02;
+        showToast('🚒 ഫയർ ലാഡർ കെട്ടിടത്തിന്റെ മേൽക്കൂരയിലേക്ക് ഉയരുന്നു! തീയണയ്ക്കുന്നു...');
+
+        const ladderStart = performance.now();
+        const ladderDurMs = 2300;
+        const stepLadder = (ts: number) => {
+          const p = Math.min(1, (ts - ladderStart) / ladderDurMs);
+          fireLadderProgressRef.current = p;
+          if (p < 1) {
+            window.requestAnimationFrame(stepLadder);
+            return;
+          }
+          // Ladder reached building roof -> extinguish blaze & immediately run 360° completion camera spin!
+          setFireExtinguished(true);
+          setAnnouncementOn(false);
+          announcementRef.current = false;
+          completedVehicleStopsRef.current.add(nextStop.id);
+          setCompletedVehicleStopIds(Array.from(completedVehicleStopsRef.current));
+          sound.playSuccess(2);
+          onAwardCivicBonusRef.current(`veh_stop_${nextStop.id}`, 35);
+          setMissionSpinActive(true);
+          missionCompleteSpinRef.current = {
+            active: true,
+            focusX: nextStop.propX,
+            focusY: 0,
+            focusZ: nextStop.propZ,
+            progress: 0,
+            radius: 17.5,
+            height: 9.8,
+          };
+          const spinStart = performance.now();
+          const spinDurMs = 3100;
+          const stepSpin = (sts: number) => {
+            const sp = Math.min(1, (sts - spinStart) / spinDurMs);
+            if (missionCompleteSpinRef.current) {
+              missionCompleteSpinRef.current.progress = sp;
+            }
+            if (sp < 1) {
+              window.requestAnimationFrame(stepSpin);
+              return;
+            }
+            missionCompleteSpinRef.current = null;
+            setMissionSpinActive(false);
+            setFireLadderDeploying(false);
+            finishDistinctVehicleMission('🚒 തീ പൂർണ്ണമായും അണച്ചു! ഫയർ ഫോഴ്സ് രക്ഷാദൗത്യം വിജയിച്ചു!');
+          };
+          window.requestAnimationFrame(stepSpin);
+        };
+        window.requestAnimationFrame(stepLadder);
+        return;
+      }
+
+      // 2. HELICOPTER FLOOD RELIEF: Animated Parachute Supply Drop Box onto Flooded House!
+      if (nextStop.kind === 'flood_drop') {
+        if (heliSupplyDropAnimRef.current?.active) return;
+        sound.playPop();
+        heliSupplyDropAnimRef.current = {
+          active: true,
+          startX: pose.x,
+          startY: (pose.y ?? 0) + 7.2,
+          startZ: pose.z,
+          targetX: nextStop.propX,
+          targetZ: nextStop.propZ,
+          progress: 0,
+        };
+        const dropStart = performance.now();
+        const dropDurMs = 1150;
+        const stepDrop = (ts: number) => {
+          const p = Math.min(1, (ts - dropStart) / dropDurMs);
+          if (heliSupplyDropAnimRef.current) {
+            heliSupplyDropAnimRef.current.progress = p;
+          }
+          if (p < 1) {
+            window.requestAnimationFrame(stepDrop);
+            return;
+          }
+          heliSupplyDropAnimRef.current = null;
+          completedVehicleStopsRef.current.add(nextStop.id);
+          const doneList = Array.from(completedVehicleStopsRef.current);
+          setCompletedVehicleStopIds(doneList);
+          sound.playSuccess(2);
+          onAwardCivicBonusRef.current(`veh_stop_${nextStop.id}`, 25);
+          if (doneList.length >= stops.length) {
+            finishDistinctVehicleMission(
+              '🚁 5 പ്രളയബാധിത വീടുകളിലും സഹായ പെട്ടികൾ സുരക്ഷിതമായി എത്തിച്ചു!'
+            );
+          } else {
+            const rem = stops.find((s) => !completedVehicleStopsRef.current.has(s.id));
+            showToast(
+              `📦 ${nextStop.shortMl} സഹായ പെട്ടി ഇറക്കി (${doneList.length}/${stops.length})! അടുത്തത്: ${rem?.shortMl ?? ''}`
+            );
+          }
+        };
+        window.requestAnimationFrame(stepDrop);
+        return;
+      }
+
+      // 3. BIKE NEWSPAPER / AMBULANCE MEDICINE / SCOOTER PARCEL / CYCLE NOTICE / JCB DEBRIS CLEAR
+      if (nextStop.kind === 'debris_clear') {
+        setAnnouncementOn(true);
+        announcementRef.current = true;
+        window.setTimeout(() => {
+          setAnnouncementOn(false);
+          announcementRef.current = false;
+        }, 900);
+      }
+      setMicTestPulse(true);
+      window.setTimeout(() => setMicTestPulse(false), 650);
+      completedVehicleStopsRef.current.add(nextStop.id);
+      const doneList = Array.from(completedVehicleStopsRef.current);
+      setCompletedVehicleStopIds(doneList);
+      sound.playSuccess(2);
+      onAwardCivicBonusRef.current(`veh_stop_${nextStop.id}`, 20);
+
+      if (doneList.length >= stops.length) {
+        const doneMsgMap: Record<DistinctVehicleMissionKey, string> = {
+          bike: '📰 5 വീടുകളിലും പ്രഭാത പത്രം കൃത്യമായി എത്തിച്ചു!',
+          ambulance: '🚑 ആശുപത്രിയിൽ നിന്നുള്ള മരുന്നുകൾ എല്ലാ കേന്ദ്രങ്ങളിലും എത്തിച്ചു!',
+          fireforce: '🚒 തീയണയ്ക്കൽ ദൗത്യം വിജയിച്ചു!',
+          helicopter: '🚁 പ്രളയ ദുരിതാശ്വാസ വിതരണം പൂർത്തിയായി!',
+          scooter: '📦 സഹചാരി റിലീഫ് കിറ്റുകൾ എല്ലാ സ്ഥലങ്ങളിലും എത്തിച്ചു!',
+          cycle: '📰 മഹല്ല് അറിയിപ്പുകൾ എല്ലാ കേന്ദ്രങ്ങളിലും വിതരണം ചെയ്തു!',
+          jcb: '🚜 എല്ലാ റോഡ് തടസ്സങ്ങളും നീക്കി ഗതാഗതം സുഗമമാക്കി!',
+        };
+        finishDistinctVehicleMission(doneMsgMap[mKey]);
+      } else {
+        const nextUp = stops.find((s) => !completedVehicleStopsRef.current.has(s.id));
+        showToast(
+          `✓ ${nextStop.doneToastMl} (${doneList.length}/${stops.length}) · അടുത്തത്: ${nextUp?.shortMl ?? ''}`
+        );
+      }
+      return;
+    }
+
     if (activeVehicleKind === 'fireforce' || activeVehicleKind === 'jcb') {
       const next = !announcementRef.current;
       setAnnouncementOn(next);
@@ -4260,26 +4545,19 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       showToast(
         activeVehicleKind === 'fireforce'
           ? next
-            ? '🚒 വാട്ടർ ജെറ്റ് ON! ലക്ഷ്യത്തിലേക്ക് വെള്ളം ചീറ്റാം!'
+            ? '🚒 വാട്ടർ ജെറ്റ് ON!'
             : '🚒 വാട്ടർ ജെറ്റ് OFF'
           : next
-          ? '🚜 JCB ബക്കറ്റ് ആക്ഷൻ ON!'
-          : '🚜 JCB ബക്കറ്റ് നിർത്തി'
+          ? '🚜 JCB ബക്കറ്റ് ON!'
+          : '🚜 JCB ബക്കറ്റ് OFF'
       );
       return;
     }
     setMicTestPulse(true);
     window.setTimeout(() => setMicTestPulse(false), 650);
     sound.playSuccess(1);
-    const labelMap: Partial<Record<KeralaCityVehicleId, string>> = {
-      cycle: '📰 SKSSF പത്രവും നോട്ടീസും വിതരണം ചെയ്തു!',
-      scooter: '📦 പ്രചാരണ നോട്ടീസ് സുരക്ഷിതമായി എത്തിച്ചു!',
-      bike: '📰 മഹല്ല് അറിയിപ്പ് വിതരണം ചെയ്തു!',
-      ambulance: '🚑 അടിയന്തര മെഡിക്കൽ സഹായം സജ്ജം!',
-      helicopter: '📦 ആകാശത്ത് നിന്ന് സഹായ കിറ്റ് ഇറക്കി!',
-    };
-    showToast(labelMap[activeVehicleKind] ?? '✨ മിഷൻ ആക്ഷൻ പൂർത്തിയാക്കി!');
-  }, [activeVehicleKind, showToast]);
+    showToast('✨ മിഷൻ ആക്ഷൻ പൂർത്തിയാക്കി!');
+  }, [activeVehicleKind, fireLadderDeploying, finishDistinctVehicleMission, showToast]);
 
   // Phase 3: Step out of current parked/stopped vehicle into First-Person POV walking!
   const handleStepOutOfVehicle = useCallback(() => {
@@ -5232,15 +5510,56 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       rivalClaimedTotalRef.current = 0;
       setRivalSegmentColors({});
       setRivalPositionsUi([]);
-      const startPose = getBaySpawnPose(0);
+      completedVehicleStopsRef.current = new Set();
+      setCompletedVehicleStopIds([]);
+      setFireLadderDeploying(false);
+      setFireExtinguished(false);
+      fireLadderProgressRef.current = 0;
+      heliSupplyDropAnimRef.current = null;
+      missionCompleteSpinRef.current = null;
+      setMissionSpinActive(false);
+      pendingEmergencyAdhanRef.current = null;
+      setPendingEmergencyAdhan(null);
+
+      // Spawn each vehicle naturally near its mission starting corridor instead of always funneling into Parking 1!
+      const bay0 = getBaySpawnPose(0);
+      let startPose: Jeep2DPose = {
+        x: bay0.x,
+        z: bay0.z,
+        headingRad: bay0.headingRad,
+        y: bay0.y,
+        pitchRad: bay0.pitchRad,
+      };
+      if (activeQuickMission === 'ambulance') {
+        const sp = sampleEdgeAtT('c2_outer_right', 0.25);
+        startPose = { x: sp.x, z: sp.z, headingRad: sp.headingRad, y: sp.y, pitchRad: 0 };
+      } else if (activeQuickMission === 'fireforce') {
+        const sp = sampleEdgeAtT('c2_top_mid', 0.24);
+        startPose = { x: sp.x, z: sp.z, headingRad: sp.headingRad, y: sp.y, pitchRad: 0 };
+      } else if (activeQuickMission === 'helicopter') {
+        startPose = { x: -24, z: -124, headingRad: Math.PI, y: 0, pitchRad: 0 };
+      } else if (activeQuickMission === 'bike') {
+        const sp = sampleEdgeAtT('c1_outer_n', 0.14);
+        startPose = { x: sp.x, z: sp.z, headingRad: sp.headingRad, y: sp.y, pitchRad: 0 };
+      }
       jeepPoseRef.current = { ...startPose };
       setJeepPoseUi({ ...startPose });
+
       const vm = VEHICLE_MISSIONS[activeQuickMission];
-      showToast(`${vm.emoji} ${vm.nameMl} റെഡി! പിങ്ക് ലക്ഷ്യത്തിലേക്ക് ഓടിക്കൂ!`);
+      const introMap: Partial<Record<CityWorldMissionId, string>> = {
+        bike: '🏍️ പ്രഭാത പത്രവിതരണം! 5 വീടുകൾക്ക് മുന്നിൽ നിർത്തി പത്രം നൽകൂ.',
+        helicopter: '🚁 പ്രളയ രക്ഷാദൗത്യം! മലയിൽ നിന്നൊഴുകുന്ന കായലിലെ 5 വീടുകൾക്ക് മുകളിൽ സഹായ പെട്ടി ഇറക്കൂ.',
+        ambulance: '🚑 അടിയന്തര മരുന്ന് വിതരണം! ആദ്യം ആശുപത്രി ഫാർമസിയിൽ നിന്ന് മരുന്ന് എടുക്കൂ.',
+        fireforce: '🚒 തീപിടിത്തം! മഹല്ല് ഓഡിറ്റോറിയത്തിൽ എത്തി ലാഡർ ഉയർത്തി തീയണയ്ക്കൂ.',
+        scooter: '🛵 സഹചാരി കിറ്റ് വിതരണം! 4 കേന്ദ്രങ്ങളിൽ പാഴ്സൽ എത്തിക്കൂ.',
+        cycle: '🚲 പ്രഭാത സൈക്കിൾ റൗണ്ട്! 4 പ്രധാന കേന്ദ്രങ്ങളിൽ നോട്ടീസ് നൽകൂ.',
+        jcb: '🚜 റോഡ് തടസ്സം നീക്കൽ! 4 സ്ഥലങ്ങളിലെ മണ്ണും മരച്ചില്ലകളും നീക്കൂ.',
+      };
+      showToast(introMap[activeQuickMission] ?? `${vm.emoji} ${vm.nameMl} റെഡി! പിങ്ക് ലക്ഷ്യത്തിലേക്ക് ഓടിക്കൂ!`);
     }
 
     const tId = window.setTimeout(() => {
-      if (!isRaceMode) {
+      if (!isRaceMode && activeQuickMission === 'car') {
         triggerRoutePreviewRef.current();
       }
     }, 180);
@@ -5696,8 +6015,9 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       trafficClockRef.current += dt;
       const tClock = trafficClockRef.current;
 
-      // Continuous realistic 24-hour world clock (6 real minutes = 1 game hour, 24h = 1 day)
+      // Continuous realistic 24-hour world clock (10x speed: 6 real minutes = 1 game hour, 24h = 1 day)
       const prevDayNum = worldCalendarRef.current.dayOffset;
+      const prevClockMin = worldCalendarRef.current.gameMinutesOfDay;
       const prevTod = worldCalendarRef.current.timeOfDay;
       calendarPersistAccumRef.current += dt;
       const shouldPersistClock = calendarPersistAccumRef.current >= 6.0;
@@ -5712,6 +6032,60 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       worldCalendarRef.current = nextCalState;
       const liveCalFmt = getFormattedGameDate(nextCalState);
       gameHourRef.current = liveCalFmt.hourFloat;
+
+      // Check 5 Scheduled Daily Adhan Times (05:00 Fajr, 12:30 Dhuhr, 16:00 Asr, 18:30 Maghrib, 20:00 Isha)
+      const scheduledAdhan = getTriggeredAdhanBetween(
+        prevDayNum,
+        prevClockMin,
+        nextCalState.dayOffset,
+        nextCalState.gameMinutesOfDay
+      );
+      if (scheduledAdhan && !isRaceModeRef.current && !isGardenModeRef.current) {
+        const distMNow = Math.hypot(
+          jeepPoseRef.current.x - MASJID_LANDMARK.x,
+          jeepPoseRef.current.z - MASJID_LANDMARK.z
+        );
+        const emergencyActive =
+          isEmergencyVehicleMission(activeQuickMissionRef.current) &&
+          !driveCompletedCalledRef.current;
+
+        azanActiveRef.current = true;
+        azanViolationTimerRef.current = 0;
+        azanPenalizedRef.current = false;
+        setAzanActive(true);
+        setActiveAdhanEntry(scheduledAdhan);
+        setJustFinishedAzan(false);
+
+        if (emergencyActive) {
+          // Emergency Mission Exception: Finish the urgent rescue first, then go to the mosque to pray!
+          pendingEmergencyAdhanRef.current = scheduledAdhan;
+          setPendingEmergencyAdhan(scheduledAdhan);
+          showToast(
+            `🕌 ${scheduledAdhan.nameMl} (${scheduledAdhan.timeText})! അടിയന്തര രക്ഷാദൗത്യം വേഗം പൂർത്തിയാക്കി പള്ളിയിലേക്ക് പോകാം.`
+          );
+        } else if (prayerStateRef.current === 'idle') {
+          // Regular Mission Pause: Hold current mission & open Masjid gate for prayer!
+          prayerStateRef.current = 'called';
+          masjidGateOpenRef.current = true;
+          setPrayerState('called');
+          gasRef.current = false;
+          setGasPressed(false);
+          setAzanIntroActive(true);
+          showToast(
+            `🕌 ${scheduledAdhan.nameMl} (${scheduledAdhan.timeText})! മിഷൻ താൽക്കാലികമായി നിർത്തി പള്ളിയിലേക്ക് പോകാം.`
+          );
+        }
+
+        // Play authentic Adhan at 1x normal real-world duration (~2-3 real min = ~20-30 game min)
+        jeepAudio.startMasjidAzan(distMNow, () => {
+          azanActiveRef.current = false;
+          setAzanActive(false);
+          if (prayerStateRef.current === 'idle') {
+            setJustFinishedAzan(true);
+          }
+        });
+      }
+
       calendarUiSyncAccumRef.current += dt;
       if (
         nextCalState.dayOffset !== prevDayNum ||
@@ -6239,17 +6613,25 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       const usesFuel = activeVehicleKindRef.current !== 'cycle';
       const hasFuel = !usesFuel || fuelPctRef.current > 0.05;
 
+      const isTwoWheelerNow =
+        activeVehicleKindRef.current === 'bike' ||
+        activeVehicleKindRef.current === 'scooter' ||
+        activeVehicleKindRef.current === 'cycle';
       if (hb || g === 'P') {
         spd = decelToZero(104);
+      } else if (isTwoWheelerNow && backPushRef.current) {
+        // Dedicated gentle foot back-push reverse for Bike, Scooter & Cycle (never gets stuck on curbs!)
+        if (spd > 0) spd = Math.max(0, spd - 68 * dt);
+        else spd = Math.max(-9.5, spd - 24 * dt);
       } else if (brakeRef.current) {
         spd = decelToZero(86);
       } else if (eng && gasRef.current && hasFuel) {
         if (g === 'D') {
           if (spd < 0) spd = Math.min(0, spd + 62 * dt);
-          else spd = Math.min(54, spd + 34 * accMul * dt);
+          else spd = Math.min(activeVehicleKindRef.current === 'helicopter' ? 66 : 54, spd + 34 * accMul * dt);
         } else if (g === 'S') {
           if (spd < 0) spd = Math.min(0, spd + 74 * dt);
-          else spd = Math.min(72, spd + 50 * accMul * dt);
+          else spd = Math.min(76, spd + 50 * accMul * dt);
         } else if (g === 'R') {
           if (spd > 0) spd = Math.max(0, spd - 62 * dt);
           else spd = Math.max(-18, spd - 24 * accMul * dt);
@@ -6353,7 +6735,8 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         totalTravelledRef.current += Math.abs(speedMps * dt);
       }
 
-      // 5. Query Exact Multi-Level Road Surface + Open Masjid/Madrasa Gates + Solid Roundabout Island & Half-Walls!
+      // 5. Query Exact Multi-Level Road Surface (Helicopter flies freely over the flooded valley & houses!)
+      const isHeliFlyingNow = activeVehicleKindRef.current === 'helicopter';
       const surf = queryRoadSurface(
         pose.x,
         pose.z,
@@ -6361,55 +6744,82 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         madrasaGateOpenRef.current,
         masjidGateOpenRef.current
       );
-      if (!surf.onRoad) {
-        // Solid wall / roundabout monument / protective half-wall / kerb bounce-stop
-        pose.x = prevX;
-        pose.z = prevZ;
-        pose.y = prevY;
-        if (Math.abs(speedRef.current) > 3) {
-          jeepAudio.playWallBump();
+      if (isHeliFlyingNow) {
+        // Clamp helicopter smoothly within Mahallu island airspace so it can fly freely over flood river & houses
+        const dxC = pose.x - MAHALLU_BOUNDS.centerX;
+        const dzC = pose.z - MAHALLU_BOUNDS.centerZ;
+        const distC = Math.hypot(dxC, dzC);
+        const maxAirR = MAHALLU_ISLAND_COAST_RADIUS + 40;
+        if (distC > maxAirR) {
+          pose.x = MAHALLU_BOUNDS.centerX + (dxC / distC) * maxAirR;
+          pose.z = MAHALLU_BOUNDS.centerZ + (dzC / distC) * maxAirR;
         }
-        const impactSpd = absSpd;
-        speedRef.current = -Math.sign(speedRef.current || 1) * Math.min(4.5, impactSpd * 0.22);
+        pose.y = 0;
+        pose.pitchRad = 0;
+      } else if (!surf.onRoad) {
+        // If two-wheeler is actively holding Back-Push Reverse, gently pull toward nearest road center so it frees off curbs!
+        if (isTwoWheelerNow && backPushRef.current) {
+          const pullDx = surf.sample.x - prevX;
+          const pullDz = surf.sample.z - prevZ;
+          const pullDist = Math.hypot(pullDx, pullDz);
+          if (pullDist > 0.05) {
+            pose.x = prevX + (pullDx / pullDist) * Math.min(pullDist, 4.2 * dt);
+            pose.z = prevZ + (pullDz / pullDist) * Math.min(pullDist, 4.2 * dt);
+          } else {
+            pose.x = prevX;
+            pose.z = prevZ;
+          }
+          pose.y = prevY;
+        } else {
+          // Solid wall / roundabout monument / protective half-wall / kerb bounce-stop
+          pose.x = prevX;
+          pose.z = prevZ;
+          pose.y = prevY;
+          if (Math.abs(speedRef.current) > 3) {
+            jeepAudio.playWallBump();
+          }
+          const impactSpd = absSpd;
+          speedRef.current = -Math.sign(speedRef.current || 1) * Math.min(4.5, impactSpd * 0.22);
 
-        if (!freeRoamRef.current) {
-          if (surf.hitRoundaboutIsland) {
-            if (collisionCooldownRef.current <= 0) {
-              collisionCooldownRef.current = 2.4;
-              const heavy = impactSpd >= 42;
-              onShieldCollisionRef.current(
-                heavy
-                  ? '🏛️ വേഗതയിൽ റൗണ്ട് എബൗട്ട് സ്തൂപത്തിൽ ഇടിച്ചു! (-1 ഷീൽഡ്)'
-                  : '🏛️ റൗണ്ട് എബൗട്ട് സ്തൂപത്തിൽ തട്ടി! (1/3 ഷീൽഡ്)',
-                heavy
-              );
+          if (!freeRoamRef.current) {
+            if (surf.hitRoundaboutIsland) {
+              if (collisionCooldownRef.current <= 0) {
+                collisionCooldownRef.current = 2.4;
+                const heavy = impactSpd >= 42;
+                onShieldCollisionRef.current(
+                  heavy
+                    ? '🏛️ വേഗതയിൽ റൗണ്ട് എബൗട്ട് സ്തൂപത്തിൽ ഇടിച്ചു! (-1 ഷീൽഡ്)'
+                    : '🏛️ റൗണ്ട് എബൗട്ട് സ്തൂപത്തിൽ തട്ടി! (1/3 ഷീൽഡ്)',
+                  heavy
+                );
+              }
+            } else if (surf.hitMasjidWall) {
+              if (collisionCooldownRef.current <= 0) {
+                collisionCooldownRef.current = 2.4;
+                const heavy = impactSpd >= 42;
+                onShieldCollisionRef.current(
+                  heavy
+                    ? '🕌 പള്ളി സംരക്ഷണ അരമതിലിൽ ശക്തമായി ഇടിച്ചു! (-1 ഷീൽഡ്)'
+                    : '🕌 പള്ളി സംരക്ഷണ അരമതിലിൽ തട്ടി! (1/3 ഷീൽഡ്)',
+                  heavy
+                );
+              }
+            } else if (surf.hitMadrasaWall) {
+              if (collisionCooldownRef.current <= 0) {
+                collisionCooldownRef.current = 2.4;
+                const heavy = impactSpd >= 42;
+                onShieldCollisionRef.current(
+                  heavy
+                    ? '🏫 മദ്രസ സംരക്ഷണ അരമതിലിൽ ശക്തമായി ഇടിച്ചു! (-1 ഷീൽഡ്)'
+                    : '🏫 മദ്രസ സംരക്ഷണ അരമതിലിൽ തട്ടി! (1/3 ഷീൽഡ്)',
+                  heavy
+                );
+              }
+            } else if (footpathCooldownRef.current <= 0) {
+              // Normal kerb / footpath touch -> XP deduction ONLY (never loses a Shield!)
+              footpathCooldownRef.current = 2.6;
+              onXpPenaltyRef.current('⚠️ ഫുട്പാത്തിൽ തട്ടി (-5 XP · റോഡിലേക്ക്!)', 5);
             }
-          } else if (surf.hitMasjidWall) {
-            if (collisionCooldownRef.current <= 0) {
-              collisionCooldownRef.current = 2.4;
-              const heavy = impactSpd >= 42;
-              onShieldCollisionRef.current(
-                heavy
-                  ? '🕌 പള്ളി സംരക്ഷണ അരമതിലിൽ ശക്തമായി ഇടിച്ചു! (-1 ഷീൽഡ്)'
-                  : '🕌 പള്ളി സംരക്ഷണ അരമതിലിൽ തട്ടി! (1/3 ഷീൽഡ്)',
-                heavy
-              );
-            }
-          } else if (surf.hitMadrasaWall) {
-            if (collisionCooldownRef.current <= 0) {
-              collisionCooldownRef.current = 2.4;
-              const heavy = impactSpd >= 42;
-              onShieldCollisionRef.current(
-                heavy
-                  ? '🏫 മദ്രസ സംരക്ഷണ അരമതിലിൽ ശക്തമായി ഇടിച്ചു! (-1 ഷീൽഡ്)'
-                  : '🏫 മദ്രസ സംരക്ഷണ അരമതിലിൽ തട്ടി! (1/3 ഷീൽഡ്)',
-                heavy
-              );
-            }
-          } else if (footpathCooldownRef.current <= 0) {
-            // Normal kerb / footpath touch -> XP deduction ONLY (never loses a Shield!)
-            footpathCooldownRef.current = 2.6;
-            onXpPenaltyRef.current('⚠️ ഫുട്പാത്തിൽ തട്ടി (-5 XP · റോഡിലേക്ക്!)', 5);
           }
         }
       } else {
@@ -6791,13 +7201,9 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       const segQuietKind = getQuietZoneAt(surf.edgeId, surf.t);
       const isQuietNow = segQuietKind !== null;
 
-      // 7b. Masjid Azan (ബാങ്ക്) -> Pause Active Mission & Invite to Masjid for Prayer!
-      // Triggers ONCE within first ~1.5-2 min of driving, then 1.5-hour (5400s) cooldown!
+      // 7b. Live Masjid Azan Audio Distance Sync (Scheduled strictly at the 5 daily Game Clock prayer times above!)
       if (pulledOutStartBayRef.current) {
         drivingElapsedRef.current += dt;
-      }
-      if (azanCooldownRef.current > 0) {
-        azanCooldownRef.current = Math.max(0, azanCooldownRef.current - dt);
       }
       const distToMasjid = Math.hypot(pose.x - MASJID_LANDMARK.x, pose.z - MASJID_LANDMARK.z);
       if (azanActiveRef.current) {
@@ -6805,50 +7211,18 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         if (!jeepAudio.isMasjidAzanPlaying()) {
           azanActiveRef.current = false;
           setAzanActive(false);
-          azanCooldownRef.current = 5400; // 1.5 hours cooldown before any repeat Azan!
-          nextPeriodicAzanSecRef.current = drivingElapsedRef.current + 5400;
           if (!announcementRef.current && !isQuietNow && prayerStateRef.current === 'idle') {
             setJustFinishedAzan(true);
             sound.playPop();
           }
         }
-      } else if (
-        !isRaceModeRef.current &&
-        pulledOutStartBayRef.current &&
-        eng &&
-        azanCooldownRef.current <= 0 &&
-        prayerStateRef.current === 'idle' &&
-        (drivingElapsedRef.current >= nextPeriodicAzanSecRef.current ||
-          (drivingElapsedRef.current >= 45 && distToMasjid < 98))
-      ) {
-        azanActiveRef.current = true;
-        azanViolationTimerRef.current = 0;
-        azanPenalizedRef.current = false;
-        setAzanActive(true);
-        setJustFinishedAzan(false);
-
-        // Pause current mission, open Masjid Gate & launch smooth slow-motion Masjid Azan camera showcase!
-        prayerStateRef.current = 'called';
-        masjidGateOpenRef.current = true;
-        setPrayerState('called');
-        gasRef.current = false;
-        setGasPressed(false);
-        setAzanIntroActive(true);
-        showToast('🕌 ബാങ്ക് വിളിച്ചു! മഹല്ല് മസ്ജിദിലെ തിളങ്ങുന്ന പിങ്ക് വളയത്തിൽ വാഹനം നിർത്താം.');
-
-        jeepAudio.startMasjidAzan(distToMasjid, () => {
-          azanActiveRef.current = false;
-          setAzanActive(false);
-          azanCooldownRef.current = 5400;
-          nextPeriodicAzanSecRef.current = drivingElapsedRef.current + 5400;
-          if (prayerStateRef.current === 'idle') {
-            setJustFinishedAzan(true);
-          }
-        });
       }
 
       // 7c. Masjid Compound Parking Detection -> Auto-Stop Immediately, Hide Pink Marking & Start 360° Prayer Orbit!
-      if (prayerStateRef.current === 'called' && surf.inMasjidParkZone) {
+      if (
+        prayerStateRef.current === 'called' &&
+        (surf.inMasjidParkZone || (isHeliFlyingNow && distToMasjid <= 18))
+      ) {
         speedRef.current = 0;
         gasRef.current = false;
         brakeRef.current = false;
@@ -6863,7 +7237,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         return;
       }
 
-      // 7d. Auto-Close Masjid Compound Gate once Jeep exits back onto the main road after prayer!
+      // 7d. Auto-Close Masjid Compound Gate once vehicle exits back onto the main road after prayer!
       if (prayerStateRef.current === 'exiting' && !surf.inMasjidCourtyard) {
         const distFromMasjidGate = Math.hypot(
           pose.x - MASJID_COMPOUND_ZONE.gateX,
@@ -6873,7 +7247,18 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
           prayerStateRef.current = 'idle';
           masjidGateOpenRef.current = false;
           setPrayerState('idle');
-          showToast('🕌 പള്ളി ഗേറ്റ് അടഞ്ഞു · ഇനി അനൗൺസ്‌മെന്റ് മിഷൻ തുടരാം!');
+          // If an emergency mission already completed all stops before this prayer, finish it right now!
+          if (
+            distinctMissionStopsRef.current.length > 0 &&
+            completedVehicleStopsRef.current.size >= distinctMissionStopsRef.current.length &&
+            !driveCompletedCalledRef.current
+          ) {
+            driveCompletedCalledRef.current = true;
+            showToast('🕌 നിസ്കാരം പൂർത്തിയായി · അടിയന്തര ദൗത്യവും വിജയകരമായി അവസാനിച്ചു!');
+            onDriveCompleteRef.current();
+            return;
+          }
+          showToast('🕌 പള്ളി ഗേറ്റ് അടഞ്ഞു · ഇനി നിർത്തിവെച്ച മിഷൻ തുടരാം!');
         }
       }
 
@@ -7048,6 +7433,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       if (
         !isGardenModeRef.current &&
         !isRaceModeRef.current &&
+        distinctMissionStopsRef.current.length === 0 &&
         surf.inParkingBay &&
         !isStartBayLocked &&
         prayerStateRef.current !== 'called' &&
@@ -7425,15 +7811,28 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     )
   );
 
-  // Next pending Parking Bay for continuous navigation & single active 3D pink beacon
+  // Next pending Parking Bay (Jeep Announcement) OR Next Distinct Vehicle Mission Stop (Bike/Heli/Amb/Fire/JCB/Scooter/Cycle)
   const nextPendingBay = useMemo(
     () => ANNOUNCEMENT_BAYS.find((b) => !completedBays.includes(b.id)) ?? null,
     [completedBays]
   );
+  const nextVehicleStop = useMemo(
+    () => distinctMissionStops.find((s) => !completedVehicleStopIds.includes(s.id)) ?? null,
+    [distinctMissionStops, completedVehicleStopIds]
+  );
+  const distToNextVehicleStop = useMemo(() => {
+    if (!nextVehicleStop) return 9999;
+    const tx = nextVehicleStop.kind === 'flood_drop' ? nextVehicleStop.propX : nextVehicleStop.x;
+    const tz = nextVehicleStop.kind === 'flood_drop' ? nextVehicleStop.propZ : nextVehicleStop.z;
+    return Math.hypot(jeepPoseUi.x - tx, jeepPoseUi.z - tz);
+  }, [nextVehicleStop, jeepPoseUi.x, jeepPoseUi.z]);
+  const nearActiveVehicleStop =
+    Boolean(nextVehicleStop) &&
+    distToNextVehicleStop <= (nextVehicleStop?.radiusM ?? 10) &&
+    prayerState !== 'called';
 
   // Live Dijkstra shortest-path route dynamically targeting Masjid (during prayer pause),
-  // Madrasa Al-Birr Garden (once final mission opens Madrasa gate), Next Parking Bay (continuous!),
-  // or unvisited roads (in 2P/4P race mode)!
+  // Distinct Vehicle Mission Stops, Madrasa Al-Birr Garden, Next Parking Bay, or unvisited roads!
   const navGuidance = useMemo(() => {
     if (prayerState === 'called') {
       return computeNavigationToMasjid(
@@ -7443,7 +7842,17 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         jeepPoseUi.y ?? 0
       );
     }
-    if (madrasaGateOpen && prayerState === 'idle' && !isRaceMode) {
+    if (nextVehicleStop && !isRaceMode && !isGardenMode) {
+      return computeNavigationToMissionStop(
+        jeepPoseUi.x,
+        jeepPoseUi.z,
+        jeepPoseUi.headingRad,
+        nextVehicleStop,
+        jeepPoseUi.y ?? 0,
+        activeVehicleKind === 'helicopter'
+      );
+    }
+    if (madrasaGateOpen && prayerState === 'idle' && !isRaceMode && distinctMissionStops.length === 0) {
       return computeNavigationToMadrasa(
         jeepPoseUi.x,
         jeepPoseUi.z,
@@ -7451,7 +7860,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         jeepPoseUi.y ?? 0
       );
     }
-    if (!isRaceMode && !isGardenMode && nextPendingBay) {
+    if (!isRaceMode && !isGardenMode && distinctMissionStops.length === 0 && nextPendingBay) {
       return computeNavigationToBay(
         jeepPoseUi.x,
         jeepPoseUi.z,
@@ -7469,6 +7878,9 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     );
   }, [
     prayerState,
+    nextVehicleStop,
+    distinctMissionStops.length,
+    activeVehicleKind,
     madrasaGateOpen,
     isRaceMode,
     isGardenMode,
@@ -7501,7 +7913,12 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     if (prayerState === 'called') {
       return { x: MASJID_COMPOUND_ZONE.parkX, z: MASJID_COMPOUND_ZONE.parkZ };
     }
-    if (madrasaGateOpen && prayerState === 'idle' && !isRaceMode) {
+    if (nextVehicleStop && !isRaceMode) {
+      return nextVehicleStop.kind === 'flood_drop'
+        ? { x: nextVehicleStop.propX, z: nextVehicleStop.propZ }
+        : { x: nextVehicleStop.x, z: nextVehicleStop.z };
+    }
+    if (madrasaGateOpen && prayerState === 'idle' && !isRaceMode && distinctMissionStops.length === 0) {
       return { x: MADRASA_GARDEN_ZONE.parkX, z: MADRASA_GARDEN_ZONE.parkZ };
     }
     return navGuidance.targetPoint ?? null;
@@ -7513,6 +7930,8 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     routeToPetrolPump,
     activeVehicleKind,
     prayerState,
+    nextVehicleStop,
+    distinctMissionStops.length,
     madrasaGateOpen,
     isRaceMode,
     navGuidance.targetPoint,
@@ -7716,6 +8135,50 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       )}
 
       <div className="flex items-end gap-2">
+        {hideCarGearbox && (
+          <button
+            type="button"
+            onContextMenu={(e) => e.preventDefault()}
+            onDoubleClick={(e) => e.preventDefault()}
+            onMouseDown={(e) => e.preventDefault()}
+            onPointerDown={(e) => {
+              e.preventDefault();
+              clearBrowserSelection();
+              sound.unlockAudio();
+              try {
+                e.currentTarget.setPointerCapture(e.pointerId);
+              } catch {
+                // Ignore
+              }
+              if (handbrakeRef.current) setHandbrakeOn(false);
+              backPushRef.current = true;
+              setBackPushPressed(true);
+            }}
+            onPointerUp={(e) => {
+              e.preventDefault();
+              backPushRef.current = false;
+              setBackPushPressed(false);
+            }}
+            onPointerLeave={() => {
+              backPushRef.current = false;
+              setBackPushPressed(false);
+            }}
+            onPointerCancel={() => {
+              backPushRef.current = false;
+              setBackPushPressed(false);
+            }}
+            aria-label="പിന്നോട്ട് തള്ളുക (റിവേഴ്സ്)"
+            title="ഫുട്പാത്തിൽ കുടുങ്ങിയാൽ പിന്നോട്ട് മാറ്റാൻ അമർത്തിപ്പിടിക്കൂ"
+            className={`game-no-select min-w-[58px] min-h-[52px] sm:min-w-[64px] sm:min-h-[56px] px-2 py-1.5 rounded-xl border-2 flex flex-col items-center justify-between text-[10px] font-black select-none touch-none transition-transform cursor-pointer ${
+              backPushPressed
+                ? 'bg-amber-400 border-white text-slate-950 scale-95'
+                : 'bg-gradient-to-b from-slate-700 via-slate-800 to-amber-950 border-amber-400/80 text-amber-100 border-b-4 border-b-amber-800'
+            }`}
+          >
+            <ArrowDown className="w-3.5 h-3.5 pointer-events-none" />
+            <span className="pointer-events-none">പിന്നോട്ട്</span>
+          </button>
+        )}
         <button
           type="button"
           onContextMenu={(e) => e.preventDefault()}
@@ -7904,11 +8367,38 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
             masjidPrayerDroneActive={prayerState === 'praying_drone'}
             masjidPrayerDroneProgressRef={masjidPrayerDroneProgressRef}
             completedBays={completedBays}
-            nextTargetBayId={!isRaceMode && !isGardenMode ? nextPendingBay?.id ?? null : null}
-            hideBayBeacons={isRaceMode || isGardenMode || prayerState === 'called'}
+            nextTargetBayId={
+              !isRaceMode && !isGardenMode && distinctMissionStops.length === 0
+                ? nextPendingBay?.id ?? null
+                : null
+            }
+            hideBayBeacons={
+              isRaceMode ||
+              isGardenMode ||
+              distinctMissionStops.length > 0 ||
+              prayerState === 'called'
+            }
             bayCelebrationRef={bayCelebrationRef}
             azanIntroCamRef={azanIntroCamRef}
             activeVehicleKind={activeVehicleKind}
+            activeMissionTarget={
+              nextVehicleStop && !isRaceMode && !isGardenMode && prayerState !== 'called'
+                ? {
+                    x: nextVehicleStop.x,
+                    z: nextVehicleStop.z,
+                    propX: nextVehicleStop.propX,
+                    propZ: nextVehicleStop.propZ,
+                    isAerial: nextVehicleStop.kind === 'flood_drop',
+                  }
+                : null
+            }
+            completedVehicleStopIds={completedVehicleStopIds}
+            floodEventActive={activeVehicleKind === 'helicopter' && !isRaceMode && !isGardenMode}
+            fireMissionActive={activeVehicleKind === 'fireforce' && !isRaceMode && !isGardenMode}
+            fireExtinguished={fireExtinguished}
+            fireLadderProgressRef={fireLadderProgressRef}
+            heliSupplyDropAnimRef={heliSupplyDropAnimRef}
+            missionCompleteSpinRef={missionCompleteSpinRef}
             gardenModeActive={isGardenMode}
             wateredGardenIds={wateredGardenIds}
             gardenHasCan={gardenHasCan}
@@ -8013,6 +8503,8 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                           ? `🌿 ${wateredGardenIds.length}/${MADRASA_GARDEN_SPOTS.length}`
                           : isRaceMode
                           ? `🏁 നിങ്ങൾ ${coveragePct}%`
+                          : distinctMissionStops.length > 0
+                          ? `🎯 ${completedVehicleStopIds.length}/${distinctMissionStops.length}`
                           : `🎯 ${Math.max(0, completedBays.length - 1)}/${ANNOUNCEMENT_BAYS.length - 1}`}
                       </span>
                       {isRaceMode &&
@@ -8159,6 +8651,32 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                 >
                   {isNightMode ? <Moon className="w-3 h-3 shrink-0" /> : <Sun className="w-3 h-3 shrink-0" />}
                   <span>{isNightMode ? 'രാത്രി' : 'പകൽ'}</span>
+                </button>
+                {/* Persistent Compact "i" Info Log Button (opens timestamped GTA-style instruction history) */}
+                <button
+                  type="button"
+                  aria-label="നിർദ്ദേശ ലോഗ് (Info)"
+                  title="മുൻ നിർദ്ദേശങ്ങളും സമയവും കാണാം"
+                  onClick={() => {
+                    sound.playClick();
+                    setInfoLogOpen((prev) => {
+                      const next = !prev;
+                      if (next) setUnreadInfoCount(0);
+                      return next;
+                    });
+                  }}
+                  className={`relative inline-flex items-center justify-center w-7 h-7 rounded-xl border text-[11px] font-black shadow-md cursor-pointer transition-colors ${
+                    infoLogOpen
+                      ? 'bg-sky-400 text-slate-950 border-white'
+                      : 'bg-slate-950/92 hover:bg-slate-800 text-sky-300 border-sky-400/60'
+                  }`}
+                >
+                  <Info className="w-3.5 h-3.5" />
+                  {unreadInfoCount > 0 && !infoLogOpen && (
+                    <span className="absolute -top-1 -right-1 min-w-[14px] h-[14px] px-0.5 rounded-full bg-amber-400 text-slate-950 text-[8px] font-black flex items-center justify-center tabular-nums">
+                      {unreadInfoCount}
+                    </span>
+                  )}
                 </button>
               </div>
 
@@ -8363,6 +8881,81 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
               </motion.div>
             </div>
           </>
+        )}
+
+        {/* ====================================================================
+         * COMPACT GTA-STYLE LEFT SIDE PROMPT + EXPANDABLE "i" INFO LOG DRAWER
+         * Appears briefly at the top-left side edge and auto-collapses into "i"
+         * ==================================================================== */}
+        {!layoutEditMode && !cinematicActive && (civicToast || infoLogOpen) && (
+          <div className="pointer-events-none absolute left-2 top-[42px] sm:top-[44px] z-30 flex flex-col items-start gap-1.5 max-w-[270px] sm:max-w-[300px]">
+            <AnimatePresence>
+              {civicToast && !infoLogOpen && (
+                <motion.div
+                  key={civicToast}
+                  initial={{ opacity: 0, x: -20, scale: 0.96 }}
+                  animate={{ opacity: 1, x: 0, scale: 1 }}
+                  exit={{ opacity: 0, x: -24, scale: 0.94 }}
+                  transition={{ duration: 0.2 }}
+                  className="pointer-events-auto flex items-start gap-1.5 pl-2.5 pr-1.5 py-1.5 rounded-lg bg-slate-950/92 text-slate-100 border-l-4 border-l-emerald-400 border border-slate-700/80 text-[10px] font-bold shadow-xl leading-snug"
+                >
+                  <Info className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
+                  <span className="flex-1">{civicToast}</span>
+                  <button
+                    type="button"
+                    onClick={() => setCivicToast(null)}
+                    aria-label="അറിയിപ്പ് മറയ്ക്കാം"
+                    className="p-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer shrink-0"
+                  >
+                    <X className="w-2.5 h-2.5" />
+                  </button>
+                </motion.div>
+              )}
+            </AnimatePresence>
+
+            {infoLogOpen && (
+              <div className="pointer-events-auto w-[264px] sm:w-[296px] max-h-[235px] flex flex-col rounded-xl bg-slate-950/96 border border-sky-400/65 text-slate-100 shadow-2xl overflow-hidden">
+                <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 bg-slate-900 border-b border-slate-800">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <Info className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                    <span className="text-[9.5px] font-black text-sky-200 truncate">
+                      ലോഗ് · അടുത്തത്: {getNextUpcomingAdhan(worldCalendar.gameMinutesOfDay).nameMl} ({getNextUpcomingAdhan(worldCalendar.gameMinutesOfDay).timeText})
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setInfoLogOpen(false)}
+                    className="p-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer shrink-0"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </div>
+                <div className="overflow-y-auto divide-y divide-slate-800/80 p-1.5 space-y-1">
+                  {activeAdhanEntry && pendingEmergencyAdhan && (
+                    <div className="px-2 py-1 rounded-lg bg-amber-500/15 border border-amber-400/40 text-[9.5px] font-bold text-amber-200">
+                      🕌 {pendingEmergencyAdhan.nameMl} ({pendingEmergencyAdhan.timeText}) — അടിയന്തര ദൗത്യം കഴിഞ്ഞാലുടൻ പള്ളിയിലേക്ക്!
+                    </div>
+                  )}
+                  {instructionLog.length === 0 ? (
+                    <p className="text-[9.5px] text-slate-400 px-2 py-3 text-center font-semibold">
+                      ഇതുവരെ അറിയിപ്പുകൾ ഒന്നുമില്ല.
+                    </p>
+                  ) : (
+                    instructionLog.map((item) => (
+                      <div key={item.id} className="px-2 py-1 flex items-start gap-2 text-[9.5px]">
+                        <span className="text-[8.5px] font-black text-sky-300 tabular-nums whitespace-nowrap pt-0.5">
+                          {item.clockText}
+                        </span>
+                        <span className="text-slate-100 font-semibold leading-snug">
+                          {item.message}
+                        </span>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
         )}
 
         {/* ====================================================================
@@ -8748,21 +9341,6 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                   className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-slate-950/92 hover:bg-slate-800 border border-slate-500 text-slate-200 shadow-lg cursor-pointer shrink-0"
                 >
                   <X className="w-3 h-3" />
-                </button>
-              </div>
-            )}
-
-            {civicToast && (
-              <div className="pointer-events-auto inline-flex items-center gap-1.5 pl-2 pr-1 py-1 rounded-lg bg-slate-950/90 text-emerald-200 border border-emerald-400/60 text-[9.5px] font-black shadow-lg">
-                <Check className="w-3 h-3 text-emerald-400 shrink-0" />
-                <span>{civicToast}</span>
-                <button
-                  type="button"
-                  onClick={() => setCivicToast(null)}
-                  aria-label="അറിയിപ്പ് അടയ്ക്കാം"
-                  className="ml-0.5 p-0.5 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer"
-                >
-                  <X className="w-2.5 h-2.5" />
                 </button>
               </div>
             )}
@@ -9899,29 +10477,31 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                       type="button"
                       onClick={handleVehicleContextAction}
                       className={`min-h-[30px] inline-flex items-center justify-center gap-1 px-2.5 py-1 rounded-xl border text-[9.5px] font-black shadow-xl cursor-pointer whitespace-nowrap transition-transform active:scale-95 ${
-                        (activeVehicleKind === 'fireforce' || activeVehicleKind === 'jcb') &&
-                        announcementOn
+                        nearActiveVehicleStop
+                          ? 'bg-amber-400 hover:bg-amber-300 text-slate-950 border-white ring-2 ring-amber-300 animate-pulse'
+                          : (activeVehicleKind === 'fireforce' || activeVehicleKind === 'jcb') &&
+                            announcementOn
                           ? 'bg-sky-500 text-slate-950 border-white'
                           : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 border-emerald-200'
                       }`}
                     >
                       <Sparkles className="w-3.5 h-3.5 shrink-0" />
                       <span>
-                        {activeVehicleKind === 'cycle'
+                        {nextVehicleStop
+                          ? nextVehicleStop.actionLabelMl
+                          : activeVehicleKind === 'cycle'
                           ? '📰 നോട്ടീസ്'
                           : activeVehicleKind === 'scooter' || activeVehicleKind === 'bike'
-                          ? '📦 വിതരണം'
+                          ? '📰 പത്രം നൽകൂ'
                           : activeVehicleKind === 'ambulance'
-                          ? '🚑 സഹായം'
+                          ? '💊 മരുന്ന്'
                           : activeVehicleKind === 'fireforce'
-                          ? announcementOn
-                            ? '🚒 ജെറ്റ് ON'
-                            : '🚒 ജെറ്റ്'
+                          ? fireLadderDeploying
+                            ? '🚒 ലാഡർ...'
+                            : '🚒 ലാഡർ ഉയർത്തൂ'
                           : activeVehicleKind === 'jcb'
-                          ? announcementOn
-                            ? '🚜 ബക്കറ്റ് ON'
-                            : '🚜 ബക്കറ്റ്'
-                          : '📦 സഹായം'}
+                          ? '🚜 തടസ്സം നീക്കൂ'
+                          : '📦 സഹായം ഇറക്കൂ'}
                       </span>
                     </button>
                   </div>
@@ -10730,6 +11310,26 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                   <span>പാഠത്തിലേക്ക് പോകാം & ക്വിസ് →</span>
                 </button>
               )}
+              {isQuickMode && onSelectNextMission && activeQuickMission && (() => {
+                const curIdx = MISSION_PROGRESSION_ORDER.indexOf(
+                  activeQuickMission as (typeof MISSION_PROGRESSION_ORDER)[number]
+                );
+                const nextMissionId =
+                  MISSION_PROGRESSION_ORDER[
+                    curIdx >= 0 ? (curIdx + 1) % MISSION_PROGRESSION_ORDER.length : 0
+                  ];
+                const nextVm = VEHICLE_MISSIONS[nextMissionId];
+                return (
+                  <button
+                    type="button"
+                    onClick={() => onSelectNextMission(nextMissionId)}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black cursor-pointer shadow-md"
+                  >
+                    <Sparkles className="w-4 h-4 shrink-0" />
+                    <span>അടുത്ത മിഷൻ: {nextVm.emoji} {nextVm.nameMl} →</span>
+                  </button>
+                );
+              })()}
               {isQuickMode && onLaunchStoryMode && (
                 <button
                   type="button"

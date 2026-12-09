@@ -9,6 +9,7 @@ import {
   type SculptedVehicleBundle,
 } from '../utils/cityVehicleModels3D';
 import type { KeralaCityVehicleId } from '../utils/featureUnlockStore';
+import { computeAlignedSolarArc } from '../utils/gameWorldCalendar';
 import {
   ADVANCE_DIRECTION_SIGNS,
   ANNOUNCEMENT_BAYS,
@@ -19,6 +20,7 @@ import {
   MAHALLU_ISLAND_COAST_RADIUS,
   MAHALLU_LANDMARKS,
   MAHALLU_PARKED_VEHICLES,
+  MAHALLU_VEHICLE_MISSION_STOPS,
   MADRASA_GARDEN_ZONE,
   MASJID_COMPOUND_ZONE,
   MASJID_LANDMARK,
@@ -134,6 +136,34 @@ export interface ParkedPlayerVehicleState {
   sourceParkedId?: string | null;
 }
 
+export interface HeliSupplyDropAnimState {
+  active: boolean;
+  startX: number;
+  startY: number;
+  startZ: number;
+  targetX: number;
+  targetZ: number;
+  progress: number;
+}
+
+export interface MissionCompleteSpinState {
+  active: boolean;
+  focusX: number;
+  focusY: number;
+  focusZ: number;
+  progress: number;
+  radius?: number;
+  height?: number;
+}
+
+export interface ActiveMissionTarget3D {
+  x: number;
+  z: number;
+  propX?: number;
+  propZ?: number;
+  isAerial?: boolean;
+}
+
 export interface AnnouncementJeep3DSceneProps {
   placed: Record<Jeep3DPartId, boolean>;
   stagePhase: 'rigging' | 'mic_setup' | 'driving' | 'done';
@@ -161,6 +191,14 @@ export interface AnnouncementJeep3DSceneProps {
   bayCelebrationRef?: React.MutableRefObject<BayCelebrationCameraState | null>;
   azanIntroCamRef?: React.MutableRefObject<{ active: boolean; progress: number } | null>;
   activeVehicleKind?: KeralaCityVehicleId;
+  activeMissionTarget?: ActiveMissionTarget3D | null;
+  completedVehicleStopIds?: string[];
+  floodEventActive?: boolean;
+  fireMissionActive?: boolean;
+  fireExtinguished?: boolean;
+  fireLadderProgressRef?: React.MutableRefObject<number>;
+  heliSupplyDropAnimRef?: React.MutableRefObject<HeliSupplyDropAnimState | null>;
+  missionCompleteSpinRef?: React.MutableRefObject<MissionCompleteSpinState | null>;
   gardenModeActive?: boolean;
   onFootMode?: boolean;
   parkedPlayerVehicleRef?: React.MutableRefObject<ParkedPlayerVehicleState | null>;
@@ -2966,6 +3004,25 @@ interface MalabarWorldHandles {
   masjidPinkBeacon: PinkParkingBeaconBundle;
   nextBayPinkBeacon: PinkParkingBeaconBundle;
   bayVisuals: BayWallVisualHandle[];
+  floodGroup: THREE.Group;
+  floodRiverTex: THREE.CanvasTexture;
+  floodSheet: THREE.Mesh;
+  rainLines: THREE.LineSegments;
+  rainSeeds: Float32Array;
+  heliSupplyDropGroup: THREE.Group;
+  fireBlazeGroup: THREE.Group;
+  fireFlames: THREE.Mesh[];
+  fireSmokes: THREE.Mesh[];
+  fireGlowLight: THREE.PointLight;
+  fireLadderBase: THREE.Group;
+  ladderPivot: THREE.Group;
+  activeMissionBeacon: PinkParkingBeaconBundle;
+  vehicleStopProps: {
+    id: string;
+    missionKey: string;
+    kind: string;
+    mesh: THREE.Group;
+  }[];
 }
 
 function buildEdgeRibbonGeometry(
@@ -6600,6 +6657,321 @@ function buildVennCircleMahalluWorld(
     scene.add(hill);
   }
 
+  // ---- 10. MONSOON FLOOD RIVER (MOUNTAIN -> KAYAL -> SEA), RAIN & SUPPLY DROP (HELICOPTER MISSION) ----
+  const floodGroup = new THREE.Group();
+  floodGroup.visible = false;
+
+  // Northern Monsoon Mountain Peak feeding the river/kayal
+  const floodMountainMat = new THREE.MeshStandardMaterial({ color: 0x1e4d3a, roughness: 0.94 });
+  const floodPeakRockMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.9 });
+  const mainPeak = new THREE.Mesh(new THREE.ConeGeometry(54, 48, 9), floodMountainMat);
+  mainPeak.position.set(-22, 22, -210);
+  floodGroup.add(mainPeak);
+  const subPeakL = new THREE.Mesh(new THREE.ConeGeometry(38, 34, 8), floodPeakRockMat);
+  subPeakL.position.set(-64, 15, -196);
+  floodGroup.add(subPeakL);
+  const subPeakR = new THREE.Mesh(new THREE.ConeGeometry(42, 37, 8), floodMountainMat);
+  subPeakR.position.set(22, 16, -200);
+  floodGroup.add(subPeakR);
+
+  // Flowing River/Kayal texture (animated UV scroll each frame!)
+  const riverCanvas = document.createElement('canvas');
+  riverCanvas.width = 128;
+  riverCanvas.height = 256;
+  const rctx = riverCanvas.getContext('2d');
+  if (rctx) {
+    const rg = rctx.createLinearGradient(0, 0, 128, 0);
+    rg.addColorStop(0, '#38bdf8');
+    rg.addColorStop(0.25, '#0369a1');
+    rg.addColorStop(0.5, '#0c4a6e');
+    rg.addColorStop(0.75, '#0369a1');
+    rg.addColorStop(1, '#38bdf8');
+    rctx.fillStyle = rg;
+    rctx.fillRect(0, 0, 128, 256);
+    rctx.strokeStyle = 'rgba(224,242,254,0.45)';
+    rctx.lineWidth = 4;
+    for (let y = 12; y < 256; y += 28) {
+      rctx.beginPath();
+      rctx.moveTo(16, y);
+      rctx.quadraticCurveTo(64, y + 10, 112, y - 4);
+      rctx.stroke();
+    }
+  }
+  const floodRiverTex = new THREE.CanvasTexture(riverCanvas);
+  floodRiverTex.wrapS = THREE.RepeatWrapping;
+  floodRiverTex.wrapT = THREE.RepeatWrapping;
+  floodRiverTex.repeat.set(1, 18);
+  floodRiverTex.colorSpace = THREE.SRGBColorSpace;
+  texturesToDispose.push(floodRiverTex);
+
+  // Winding River/Kayal ribbon from mountain summit down through village valleys into Arabian Sea!
+  const riverWaypoints: [number, number, number][] = [
+    [-22, 34.0, -206],
+    [-20, 14.0, -172],
+    [-16, 1.4, -138],
+    [-24, 0.58, -96],
+    [-46, 0.55, -56],
+    [-28, 0.55, -18],
+    [12, 0.55, 14],
+    [42, 0.55, 48],
+    [18, 0.52, 92],
+    [-10, 0.45, 142],
+    [-4, 0.25, 198],
+    [2, 0.12, 265],
+  ];
+  const riverPosArr: number[] = [];
+  const riverUvArr: number[] = [];
+  const riverIdxArr: number[] = [];
+  const riverHalfW = 9.5;
+  for (let i = 0; i < riverWaypoints.length; i++) {
+    const [wx, wy, wz] = riverWaypoints[i];
+    const widthMul = i === 0 ? 0.35 : i === riverWaypoints.length - 1 ? 2.4 : 1.0 + (i / riverWaypoints.length) * 0.55;
+    const hw = riverHalfW * widthMul;
+    riverPosArr.push(wx - hw, wy, wz, wx + hw, wy, wz);
+    const v = i / (riverWaypoints.length - 1);
+    riverUvArr.push(0, v, 1, v);
+    if (i < riverWaypoints.length - 1) {
+      const a = i * 2;
+      const b = a + 1;
+      const c = a + 2;
+      const d = a + 3;
+      riverIdxArr.push(a, c, b, b, c, d);
+    }
+  }
+  const riverGeo = new THREE.BufferGeometry();
+  riverGeo.setAttribute('position', new THREE.Float32BufferAttribute(riverPosArr, 3));
+  riverGeo.setAttribute('uv', new THREE.Float32BufferAttribute(riverUvArr, 2));
+  riverGeo.setIndex(riverIdxArr);
+  riverGeo.computeVertexNormals();
+  const floodRiverMat = new THREE.MeshStandardMaterial({
+    map: floodRiverTex,
+    roughness: 0.22,
+    metalness: 0.12,
+    transparent: true,
+    opacity: 0.9,
+  });
+  const floodRiverMesh = new THREE.Mesh(riverGeo, floodRiverMat);
+  floodGroup.add(floodRiverMesh);
+
+  // Rising floodwater sheet lapping around low-lying village houses during monsoon flood
+  const floodSheetMat = new THREE.MeshStandardMaterial({
+    color: 0x0e7490,
+    roughness: 0.26,
+    metalness: 0.18,
+    transparent: true,
+    opacity: 0.62,
+  });
+  const floodSheet = new THREE.Mesh(new THREE.CircleGeometry(156, 36), floodSheetMat);
+  floodSheet.rotation.x = -Math.PI / 2;
+  floodSheet.position.set(MAHALLU_BOUNDS.centerX, 0.42, MAHALLU_BOUNDS.centerZ);
+  floodGroup.add(floodSheet);
+
+  // Falling 3D Monsoon Rain Streaks (280 recycled line segments around player — zero GC!)
+  const RAIN_DROP_COUNT = 280;
+  const rainPositions = new Float32Array(RAIN_DROP_COUNT * 6);
+  const rainSeeds = new Float32Array(RAIN_DROP_COUNT * 3);
+  for (let i = 0; i < RAIN_DROP_COUNT; i++) {
+    const rx = (Math.random() - 0.5) * 76;
+    const ry = Math.random() * 34;
+    const rz = (Math.random() - 0.5) * 76;
+    rainSeeds[i * 3] = rx;
+    rainSeeds[i * 3 + 1] = ry;
+    rainSeeds[i * 3 + 2] = rz;
+    rainPositions[i * 6] = rx;
+    rainPositions[i * 6 + 1] = ry;
+    rainPositions[i * 6 + 2] = rz;
+    rainPositions[i * 6 + 3] = rx - 0.35;
+    rainPositions[i * 6 + 4] = ry - 1.9;
+    rainPositions[i * 6 + 5] = rz + 0.2;
+  }
+  const rainGeo = new THREE.BufferGeometry();
+  rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPositions, 3));
+  const rainMat = new THREE.LineBasicMaterial({
+    color: 0xcbeafe,
+    transparent: true,
+    opacity: 0.65,
+  });
+  const rainLines = new THREE.LineSegments(rainGeo, rainMat);
+  rainLines.frustumCulled = false;
+  floodGroup.add(rainLines);
+  scene.add(floodGroup);
+
+  // Helicopter Animated Falling Relief Supply Crate + Canopy (strictly inanimate supplies!)
+  const heliSupplyDropGroup = new THREE.Group();
+  heliSupplyDropGroup.visible = false;
+  const dropCrateMat = new THREE.MeshStandardMaterial({
+    color: 0xf97316,
+    emissive: 0x7c2d12,
+    emissiveIntensity: 0.4,
+    roughness: 0.45,
+  });
+  const dropStripeMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35 });
+  const dropCrate = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.85, 1.15), dropCrateMat);
+  heliSupplyDropGroup.add(dropCrate);
+  const dropStripe = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.22, 1.2), dropStripeMat);
+  heliSupplyDropGroup.add(dropStripe);
+  const dropCanopy = new THREE.Mesh(
+    new THREE.SphereGeometry(1.35, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.52),
+    new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.65, side: THREE.DoubleSide })
+  );
+  dropCanopy.position.y = 2.05;
+  heliSupplyDropGroup.add(dropCanopy);
+  const cordMat = new THREE.MeshBasicMaterial({ color: 0xe2e8f0 });
+  for (const [cx, cz] of [
+    [-0.45, -0.45],
+    [0.45, -0.45],
+    [-0.45, 0.45],
+    [0.45, 0.45],
+  ]) {
+    const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.9, 5), cordMat);
+    cord.position.set(cx * 1.1, 1.25, cz * 1.1);
+    cord.rotation.z = -cx * 0.42;
+    cord.rotation.x = cz * 0.42;
+    heliSupplyDropGroup.add(cord);
+  }
+  scene.add(heliSupplyDropGroup);
+
+  // ---- 11. FIRE FORCE BUILDING BLAZE & ANIMATED EXTENDABLE LADDER (ANICONIC) ----
+  const fireStop = MAHALLU_VEHICLE_MISSION_STOPS.fireforce[0];
+  const fireBlazeGroup = new THREE.Group();
+  fireBlazeGroup.position.set(fireStop.propX, 3.6, fireStop.propZ);
+  fireBlazeGroup.visible = false;
+  const fireFlames: THREE.Mesh[] = [];
+  const fireSmokes: THREE.Mesh[] = [];
+  const flameOuterMat = new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.9 });
+  const flameInnerMat = new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.95 });
+  const smokeMat = new THREE.MeshStandardMaterial({
+    color: 0x334155,
+    roughness: 0.95,
+    transparent: true,
+    opacity: 0.62,
+  });
+  for (let fi = 0; fi < 7; fi++) {
+    const fx = (fi - 3) * 1.25;
+    const fz = ((fi % 3) - 1) * 1.15;
+    const outerFlame = new THREE.Mesh(new THREE.ConeGeometry(0.95, 3.4, 7), flameOuterMat);
+    outerFlame.position.set(fx, 1.5, fz);
+    fireBlazeGroup.add(outerFlame);
+    fireFlames.push(outerFlame);
+
+    const innerFlame = new THREE.Mesh(new THREE.ConeGeometry(0.55, 2.2, 6), flameInnerMat);
+    innerFlame.position.set(fx, 1.1, fz);
+    fireBlazeGroup.add(innerFlame);
+    fireFlames.push(innerFlame);
+  }
+  for (let si = 0; si < 8; si++) {
+    const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(1.15 + (si % 3) * 0.35, 1), smokeMat);
+    puff.position.set(((si % 4) - 1.5) * 1.6, 4.2 + si * 0.9, ((si % 3) - 1) * 1.1);
+    fireBlazeGroup.add(puff);
+    fireSmokes.push(puff);
+  }
+  const fireGlowLight = new THREE.PointLight(0xff6b00, 12, 34, 1.6);
+  fireGlowLight.position.set(0, 3.5, 0);
+  fireBlazeGroup.add(fireGlowLight);
+  scene.add(fireBlazeGroup);
+
+  // Articulated Telescoping Fire Truck Ladder extending smoothly onto building roof
+  const fireLadderBase = new THREE.Group();
+  fireLadderBase.visible = false;
+  const ladderPivot = new THREE.Group();
+  const ladderSteelMat = new THREE.MeshStandardMaterial({
+    color: 0xe2e8f0,
+    metalness: 0.72,
+    roughness: 0.28,
+  });
+  const ladderAccentMat = new THREE.MeshStandardMaterial({
+    color: 0xdc2626,
+    metalness: 0.35,
+    roughness: 0.4,
+  });
+  const railGeo = new THREE.BoxGeometry(0.14, 0.18, 1);
+  const railL = new THREE.Mesh(railGeo, ladderSteelMat);
+  railL.position.set(-0.42, 0, 0.5);
+  ladderPivot.add(railL);
+  const railR = new THREE.Mesh(railGeo, ladderSteelMat);
+  railR.position.set(0.42, 0, 0.5);
+  ladderPivot.add(railR);
+  const rungGeo = new THREE.BoxGeometry(0.84, 0.08, 0.08);
+  for (let ri = 0; ri < 14; ri++) {
+    const rung = new THREE.Mesh(rungGeo, ri % 3 === 0 ? ladderAccentMat : ladderSteelMat);
+    rung.position.set(0, 0, (ri + 0.6) / 14);
+    ladderPivot.add(rung);
+  }
+  fireLadderBase.add(ladderPivot);
+  scene.add(fireLadderBase);
+
+  // ---- 12. DISTINCT VEHICLE MISSION STOP PROPS & ACTIVE MISSION TARGET BEACON ----
+  const activeMissionBeacon: PinkParkingBeaconBundle = createSculptedPinkTargetBeacon();
+  activeMissionBeacon.group.visible = false;
+  scene.add(activeMissionBeacon.group);
+
+  const vehicleStopProps: {
+    id: string;
+    missionKey: string;
+    kind: string;
+    mesh: THREE.Group;
+  }[] = [];
+
+  const newsMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.7 });
+  const newsBandMat = new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.5 });
+  const medBoxMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35 });
+  const medCrossMat = new THREE.MeshStandardMaterial({ color: 0x10b981, emissive: 0x059669, emissiveIntensity: 0.5 });
+  const debrisRockMat = new THREE.MeshStandardMaterial({ color: 0x78716c, roughness: 0.92 });
+  const debrisBranchMat = new THREE.MeshStandardMaterial({ color: 0x573b26, roughness: 0.9 });
+
+  for (const [mKey, stops] of Object.entries(MAHALLU_VEHICLE_MISSION_STOPS)) {
+    for (const st of stops) {
+      const grp = new THREE.Group();
+      grp.position.set(st.propX, 0.1, st.propZ);
+      if (st.kind === 'newspaper_house') {
+        const stack = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.24, 0.62), newsMat);
+        stack.position.y = 0.12;
+        grp.add(stack);
+        const strap = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.08, 0.16), newsBandMat);
+        strap.position.y = 0.24;
+        grp.add(strap);
+      } else if (st.kind === 'flood_drop') {
+        const crate = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.95, 1.3), dropCrateMat);
+        crate.position.y = 1.05;
+        grp.add(crate);
+        const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.24, 1.36), dropStripeMat);
+        stripe.position.y = 1.05;
+        grp.add(stripe);
+      } else if (st.kind === 'medicine_drop' || st.kind === 'medicine_pickup') {
+        const mbox = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.72, 0.85), medBoxMat);
+        mbox.position.y = 0.36;
+        grp.add(mbox);
+        const c1 = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.14, 0.14), medCrossMat);
+        c1.position.set(0, 0.74, 0);
+        grp.add(c1);
+        const c2 = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.46), medCrossMat);
+        c2.position.set(0, 0.74, 0);
+        grp.add(c2);
+      } else if (st.kind === 'debris_clear') {
+        for (let di = 0; di < 5; di++) {
+          const rock = new THREE.Mesh(
+            new THREE.DodecahedronGeometry(0.55 + (di % 3) * 0.22, 0),
+            debrisRockMat
+          );
+          rock.position.set((di - 2) * 0.65, 0.4, ((di % 2) - 0.5) * 0.85);
+          grp.add(rock);
+        }
+        const log = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.26, 2.8, 7), debrisBranchMat);
+        log.rotation.z = Math.PI * 0.48;
+        log.rotation.y = 0.45;
+        log.position.set(0, 0.45, 0.2);
+        grp.add(log);
+      } else if (st.kind === 'parcel_drop' || st.kind === 'notice_stop') {
+        const pbox = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.68, 0.9), dropCrateMat);
+        pbox.position.y = 0.34;
+        grp.add(pbox);
+      }
+      grp.visible = false;
+      scene.add(grp);
+      vehicleStopProps.push({ id: st.id, missionKey: mKey, kind: st.kind, mesh: grp });
+    }
+  }
+
   // Reference PETROL_PUMP_ZONE so imported beacon zone stays cleanly synced
   void PETROL_PUMP_ZONE;
 
@@ -6644,6 +7016,20 @@ function buildVennCircleMahalluWorld(
     masjidPinkBeacon,
     nextBayPinkBeacon,
     bayVisuals,
+    floodGroup,
+    floodRiverTex,
+    floodSheet,
+    rainLines,
+    rainSeeds,
+    heliSupplyDropGroup,
+    fireBlazeGroup,
+    fireFlames,
+    fireSmokes,
+    fireGlowLight,
+    fireLadderBase,
+    ladderPivot,
+    activeMissionBeacon,
+    vehicleStopProps,
   };
 }
 
@@ -6678,6 +7064,14 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
   bayCelebrationRef,
   azanIntroCamRef,
   activeVehicleKind = 'car',
+  activeMissionTarget = null,
+  completedVehicleStopIds = [],
+  floodEventActive = false,
+  fireMissionActive = false,
+  fireExtinguished = false,
+  fireLadderProgressRef,
+  heliSupplyDropAnimRef,
+  missionCompleteSpinRef,
   gardenModeActive = false,
   onFootMode = false,
   parkedPlayerVehicleRef,
@@ -6729,6 +7123,11 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     nextTargetBayId,
     hideBayBeacons,
     activeVehicleKind,
+    activeMissionTarget,
+    completedVehicleStopIds,
+    floodEventActive,
+    fireMissionActive,
+    fireExtinguished,
     gardenModeActive,
     onFootMode,
     hiddenParkedVehicleId,
@@ -6763,6 +7162,11 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     nextTargetBayId,
     hideBayBeacons,
     activeVehicleKind,
+    activeMissionTarget,
+    completedVehicleStopIds,
+    floodEventActive,
+    fireMissionActive,
+    fireExtinguished,
     gardenModeActive,
     onFootMode,
     hiddenParkedVehicleId,
@@ -7067,6 +7471,11 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         nextTargetBayId: curNextTargetBayId = null,
         hideBayBeacons: curHideBayBeacons = false,
         activeVehicleKind: curVehicleKind = 'car',
+        activeMissionTarget: curMissionTarget = null,
+        completedVehicleStopIds: curCompletedVehicleStops = [],
+        floodEventActive: curFloodActive = false,
+        fireMissionActive: curFireMissionActive = false,
+        fireExtinguished: curFireExtinguished = false,
         gardenModeActive: curGardenMode = false,
         onFootMode: curOnFootMode = false,
         hiddenParkedVehicleId: curHiddenParkedId = null,
@@ -7112,6 +7521,8 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
       const bayCelActive = Boolean(bayCel && bayCel.active);
       const azanIntro = azanIntroCamRef?.current ?? null;
       const azanIntroActive = Boolean(azanIntro && azanIntro.active);
+      const missionSpin = missionCompleteSpinRef?.current ?? null;
+      const missionSpinActive = Boolean(missionSpin && missionSpin.active);
 
       // Sync interactive Jeep Rigging parts live (Flag, PA Horns, Side Sticker Banner, Amplifier!)
       jeep.flagRigGroup.visible = curPlaced.flag;
@@ -7121,7 +7532,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
 
       const dt = curPaused ? 0 : rawDt;
       elapsed += dt;
-      if (!curPaused || curMasjidDrone || bayCelActive || azanIntroActive) {
+      if (!curPaused || curMasjidDrone || bayCelActive || azanIntroActive || missionSpinActive) {
         visualElapsed += rawDt;
       }
 
@@ -7193,10 +7604,11 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
       jeep.steeringWheel.rotation.z = smoothWheelTurnRad;
 
       // Sync Sculpted Quick-Game Vehicle (Cycle, Scooter, Bike, Ambulance, Fire Force, JCB, Helicopter)
+      const isHeliActive = mountedCustomKind === 'helicopter' && !curOnFootMode && !curGardenMode;
+      const activeCustomHoverY = isHeliActive ? 7.4 + Math.sin(visualElapsed * 3.2) * 0.24 : 0;
       if (customVehicleBundle && customVehicleHolder.visible) {
         const isHeli = mountedCustomKind === 'helicopter';
-        const customHoverY =
-          isHeli && !curOnFootMode ? 6.2 + Math.sin(visualElapsed * 3.4) * 0.24 : 0;
+        const customHoverY = activeCustomHoverY;
         customVehicleHolder.position.set(vehPosX, vehPosY + customHoverY, vehPosZ);
         // Sculpted models face +Z locally while jeepPose faces -Z locally
         const customHeading =
@@ -7759,16 +8171,132 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         }
       }
 
-      // ---- D. CONTINUOUS 24-HOUR EAST->WEST SUN/MOON CYCLE, STARFIELD, STREETLIGHTS & LIT NIGHT BUILDINGS ----
+      // ---- C4. MONSOON FLOOD RIVER/RAIN, HELI SUPPLY DROP, FIRE BLAZE & LADDER, VEHICLE STOP PROPS ----
+      world.floodGroup.visible = curFloodActive;
+      if (curFloodActive) {
+        world.floodRiverTex.offset.y = -(visualElapsed * 0.52) % 1;
+        world.floodSheet.position.y = 0.42 + Math.sin(visualElapsed * 1.4) * 0.08;
+        const rainPosAttr = world.rainLines.geometry.attributes.position as THREE.BufferAttribute;
+        const rainArr = rainPosAttr.array as Float32Array;
+        const rSeeds = world.rainSeeds;
+        const dropCount = rSeeds.length / 3;
+        for (let ri = 0; ri < dropCount; ri++) {
+          const sx = rSeeds[ri * 3];
+          const sy = ((rSeeds[ri * 3 + 1] - visualElapsed * 24) % 34 + 34) % 34;
+          const sz = rSeeds[ri * 3 + 2];
+          const wx = jeepX + sx;
+          const wy = Math.max(0.2, jeepY + activeCustomHoverY - 8 + sy);
+          const wz = jeepZ + sz;
+          rainArr[ri * 6] = wx;
+          rainArr[ri * 6 + 1] = wy;
+          rainArr[ri * 6 + 2] = wz;
+          rainArr[ri * 6 + 3] = wx - 0.35;
+          rainArr[ri * 6 + 4] = wy - 1.9;
+          rainArr[ri * 6 + 5] = wz + 0.22;
+        }
+        rainPosAttr.needsUpdate = true;
+      }
+
+      const supplyAnim = heliSupplyDropAnimRef?.current ?? null;
+      if (supplyAnim && supplyAnim.active) {
+        world.heliSupplyDropGroup.visible = true;
+        const sp = THREE.MathUtils.clamp(supplyAnim.progress, 0, 1);
+        const dropEase = sp * (2 - sp);
+        world.heliSupplyDropGroup.position.set(
+          THREE.MathUtils.lerp(supplyAnim.startX, supplyAnim.targetX, dropEase),
+          THREE.MathUtils.lerp(supplyAnim.startY, 1.05, sp * sp),
+          THREE.MathUtils.lerp(supplyAnim.startZ, supplyAnim.targetZ, dropEase)
+        );
+        world.heliSupplyDropGroup.rotation.y = visualElapsed * 1.6;
+        world.heliSupplyDropGroup.rotation.z = Math.sin(visualElapsed * 4.2) * 0.14 * (1 - sp);
+      } else {
+        world.heliSupplyDropGroup.visible = false;
+      }
+
+      // Fire Force Building Blaze + Animated Extendable Ladder
+      const ladderP = THREE.MathUtils.clamp(fireLadderProgressRef?.current ?? 0, 0, 1);
+      const fireIntensity = curFireMissionActive && !curFireExtinguished ? Math.max(0.08, 1 - ladderP * 0.85) : 0;
+      world.fireBlazeGroup.visible = curFireMissionActive && !curFireExtinguished;
+      if (world.fireBlazeGroup.visible) {
+        for (let fi = 0; fi < world.fireFlames.length; fi++) {
+          const fl = world.fireFlames[fi];
+          const flicker = 0.78 + Math.sin(visualElapsed * 14 + fi * 1.9) * 0.26;
+          fl.scale.set(
+            (0.85 + Math.sin(visualElapsed * 11 + fi) * 0.15) * fireIntensity,
+            flicker * fireIntensity,
+            (0.85 + Math.cos(visualElapsed * 10 + fi) * 0.15) * fireIntensity
+          );
+          fl.rotation.y = visualElapsed * (fi % 2 === 0 ? 1.8 : -1.5);
+        }
+        for (let si = 0; si < world.fireSmokes.length; si++) {
+          const sm = world.fireSmokes[si];
+          const cycle = (visualElapsed * 0.48 + si / world.fireSmokes.length) % 1;
+          sm.position.y = 3.2 + cycle * 9.5;
+          sm.scale.setScalar((0.7 + cycle * 1.45) * Math.max(0.25, fireIntensity));
+        }
+        world.fireGlowLight.intensity = (10 + Math.sin(visualElapsed * 18) * 3.5) * fireIntensity;
+      }
+
+      if (curFireMissionActive && ladderP > 0.01) {
+        world.fireLadderBase.visible = true;
+        const fireStop3D = MAHALLU_VEHICLE_MISSION_STOPS.fireforce[0];
+        const baseX = vehPosX;
+        const baseY = vehPosY + 2.35;
+        const baseZ = vehPosZ;
+        const roofX = fireStop3D.propX;
+        const roofY = 7.4;
+        const roofZ = fireStop3D.propZ;
+        world.fireLadderBase.position.set(baseX, baseY, baseZ);
+        const dxL = roofX - baseX;
+        const dyL = roofY - baseY;
+        const dzL = roofZ - baseZ;
+        const totalDist = Math.max(4, Math.hypot(dxL, dyL, dzL));
+        const yawL = Math.atan2(dxL, dzL);
+        const pitchL = -Math.atan2(dyL, Math.max(0.5, Math.hypot(dxL, dzL)));
+        world.fireLadderBase.rotation.y = yawL;
+        world.ladderPivot.rotation.x = THREE.MathUtils.lerp(-0.18, pitchL, Math.min(1, ladderP * 1.35));
+        const extendLen = THREE.MathUtils.lerp(2.4, totalDist, ladderP);
+        world.ladderPivot.scale.set(1, 1, extendLen);
+      } else {
+        world.fireLadderBase.visible = false;
+      }
+
+      // Active Mission Target Pink Beacon (Distinct Vehicle Missions)
+      if (curMissionTarget && curPhase === 'driving' && !curMasjidDrone) {
+        const bx = curMissionTarget.isAerial && curMissionTarget.propX !== undefined
+          ? curMissionTarget.propX
+          : curMissionTarget.x;
+        const bz = curMissionTarget.isAerial && curMissionTarget.propZ !== undefined
+          ? curMissionTarget.propZ
+          : curMissionTarget.z;
+        world.activeMissionBeacon.group.visible = true;
+        world.activeMissionBeacon.group.position.set(bx, curMissionTarget.isAerial ? 1.15 : 0.09, bz);
+        world.activeMissionBeacon.arrowGroup.position.y =
+          (curMissionTarget.isAerial ? 6.2 : 3.25) + Math.sin(visualElapsed * 4.6) * 0.48;
+        world.activeMissionBeacon.arrowGroup.rotation.y = visualElapsed * 1.85;
+        world.activeMissionBeacon.outerRing.scale.setScalar(
+          (curMissionTarget.isAerial ? 1.65 : 1.05) + Math.sin(visualElapsed * 5.2) * 0.1
+        );
+      } else {
+        world.activeMissionBeacon.group.visible = false;
+      }
+
+      // Delivered / Active Vehicle Stop Props (Newspapers, Flood Relief Crates, Medicine Boxes, JCB Debris)
+      for (const sp of world.vehicleStopProps) {
+        const isDone = curCompletedVehicleStops.includes(sp.id);
+        if (sp.kind === 'debris_clear') {
+          sp.mesh.visible = curVehicleKind === 'jcb' && !isDone;
+        } else if (sp.kind === 'medicine_pickup') {
+          sp.mesh.visible = curVehicleKind === 'ambulance' && !isDone;
+        } else {
+          sp.mesh.visible = isDone;
+        }
+      }
+
+      // ---- D. CONTINUOUS 24-HOUR EAST->WEST SUN/MOON CYCLE ALIGNED WITH 5 DAILY ADHAN TIMES ----
       const rawGameHour = gameHourRef ? gameHourRef.current : curNightMode ? 20.5 : 10.5;
       const gameHour = ((rawGameHour % 24) + 24) % 24;
-      // Sun rises East (+X) at 06:00, zenith at 12:00, sets West (-X) at 18:00
-      const sunArcAngle = ((gameHour - 6) / 12) * Math.PI;
-      const sunSin = Math.sin(sunArcAngle); // +1 noon, 0 at 06:00/18:00, <0 night
-      const sunCos = Math.cos(sunArcAngle); // +1 East (+X), -1 West (-X)
-      const targetNight = THREE.MathUtils.clamp((0.18 - sunSin) / 0.42, 0, 1);
-      // Warm dawn/sunset golden-hour glow when sun sits near horizon (5:15-7:30 or 16:30-18:45)
-      const goldenFactor = Math.max(0, 1 - Math.abs(sunSin - 0.1) / 0.34) * (1 - targetNight * 0.6);
+      const { sunSin, sunCos, goldenFactor, targetNight } = computeAlignedSolarArc(gameHour);
 
       smoothNightBlend = THREE.MathUtils.damp(smoothNightBlend, targetNight, 4.5, rawDt);
 
@@ -7780,15 +8308,21 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         .copy(daySkyTint)
         .lerp(sunsetSkyTint, goldenFactor * 0.55)
         .lerp(nightSkyTint, smoothNightBlend);
+      if (curFloodActive) {
+        // Monsoon overcast storm sky & mist tint during Helicopter Flood Relief
+        _tmpColor.setHex(0x475569);
+        sceneFog.color.lerp(_tmpColor, 0.45);
+        skyDomeMat.color.lerp(_tmpColor, 0.52);
+      }
       sunDiscMat.color.copy(dayDiscColor).lerp(sunsetDiscColor, goldenFactor * 0.85);
       sunLight.color
         .copy(daySunColor)
         .lerp(sunsetSunColor, goldenFactor * 0.72)
         .lerp(nightMoonColor, smoothNightBlend);
 
-      const daySunIntensity = 1.45 + Math.max(0, sunSin) * 1.15;
+      const daySunIntensity = (1.45 + Math.max(0, sunSin) * 1.15) * (curFloodActive ? 0.72 : 1);
       sunLight.intensity = THREE.MathUtils.lerp(daySunIntensity, 0.58, smoothNightBlend);
-      hemiLight.intensity = THREE.MathUtils.lerp(0.98, 0.42, smoothNightBlend);
+      hemiLight.intensity = THREE.MathUtils.lerp(curFloodActive ? 0.78 : 0.98, 0.42, smoothNightBlend);
 
       // Illuminate ALL building windows, porch lamps, petrol canopy & roadside streetlights at night!
       const nightGlowOn = THREE.MathUtils.clamp((smoothNightBlend - 0.22) / 0.45, 0, 1);
@@ -8074,6 +8608,21 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
           targetFov = THREE.MathUtils.lerp(52, 56, ease);
           dampLambda = 6.5;
         }
+      } else if (missionSpinActive && missionSpin) {
+        // STANDARD 360-DEGREE COMPLETION CAMERA SPIN (E.G. FIRE FORCE LADDER-ON-ROOF COMPLETION!)
+        const sp = THREE.MathUtils.clamp(missionSpin.progress, 0, 1);
+        const startAng = Math.atan2(jeepZ - missionSpin.focusZ, jeepX - missionSpin.focusX);
+        const spinAng = startAng + sp * TAU;
+        const spinRad = missionSpin.radius ?? 15.5;
+        const spinH = missionSpin.height ?? 9.2;
+        _camGoalPos.set(
+          missionSpin.focusX + Math.cos(spinAng) * spinRad,
+          missionSpin.focusY + spinH + Math.sin(sp * Math.PI) * 2.2,
+          missionSpin.focusZ + Math.sin(spinAng) * spinRad
+        );
+        _camGoalLook.set(missionSpin.focusX, missionSpin.focusY + 3.2, missionSpin.focusZ);
+        targetFov = 50;
+        dampLambda = 6.8;
       } else if (curPhase === 'rigging') {
         // Open-Road Side 3/4 Showcase Angle (+rightX = opposite the parking bay compound wall!)
         // Guarantees 100% unobstructed view of the ENTIRE Jeep so Flag, PA Horns, Sticker & Amp are clearly visible!
@@ -8101,12 +8650,15 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         dampLambda = 3.8;
       } else if (curPhase === 'done') {
         const orbit = visualElapsed * 0.36;
+        const focusY = jeepY + activeCustomHoverY;
+        const orbitR = isHeliActive ? 13.5 : 6.4;
+        const orbitH = isHeliActive ? 5.8 : 2.85;
         _camGoalPos.set(
-          jeepX + Math.sin(orbit) * 6.0 * distScale,
-          jeepY + 2.75 * heightScale,
-          jeepZ + Math.cos(orbit) * 6.0 * distScale
+          jeepX + Math.sin(orbit) * orbitR * distScale,
+          focusY + orbitH * heightScale,
+          jeepZ + Math.cos(orbit) * orbitR * distScale
         );
-        _camGoalLook.set(jeepX, jeepY + 1.45, jeepZ);
+        _camGoalLook.set(jeepX, focusY + (isHeliActive ? -0.4 : 1.45), jeepZ);
         targetFov = 50;
         dampLambda = 4.2;
       } else if (curGardenMode && curGardenAction === 'refilling') {
@@ -8142,50 +8694,80 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         targetFov = 62;
         dampLambda = 16.0;
       } else if (curCamMode === 'chase') {
-        // Elevated Rear Follow Camera (raised higher for clear road & PA roof visibility!)
-        const backDist = (6.8 + (absSpeed / 75) * 1.1) * distScale;
-        const steerLag = -(steerDeg / 55) * 0.45;
+        // Vehicle-Specific Chase Camera Profiles (Helicopter sits ABOVE & behind looking slightly downward!)
+        const isTwoWheelerCam =
+          mountedCustomKind === 'bike' ||
+          mountedCustomKind === 'scooter' ||
+          mountedCustomKind === 'cycle';
+        const isHeavyCam = mountedCustomKind === 'fireforce' || mountedCustomKind === 'jcb';
+        const isAmbCam = mountedCustomKind === 'ambulance';
+
+        const baseBack = isHeliActive
+          ? 11.6
+          : isHeavyCam
+          ? 8.5
+          : isAmbCam
+          ? 7.3
+          : isTwoWheelerCam
+          ? 4.65
+          : 6.8;
+        const baseCamH = isHeliActive
+          ? 5.8
+          : isHeavyCam
+          ? 4.35
+          : isAmbCam
+          ? 3.75
+          : isTwoWheelerCam
+          ? 2.22
+          : 3.55;
+        const baseLookFwd = isHeliActive ? 16.5 : isTwoWheelerCam ? 10.5 : 13.5;
+        const baseLookY = isHeliActive ? -2.2 : isHeavyCam ? 1.85 : isTwoWheelerCam ? 1.08 : 1.32;
+        const vehFocusY = jeepY + activeCustomHoverY;
+
+        const backDist = (baseBack + (absSpeed / 75) * (isHeliActive ? 1.6 : 1.1)) * distScale;
+        const steerLag = -(steerDeg / 55) * (isTwoWheelerCam ? 0.32 : 0.48);
         _camGoalPos.set(
           jeepX - fwdX * backDist + rightX * steerLag,
-          jeepY + (3.55 + (absSpeed / 75) * 0.22) * heightScale + roadBounce * 0.25,
+          vehFocusY + (baseCamH + (absSpeed / 75) * 0.25) * heightScale + (isHeliActive ? 0 : roadBounce * 0.25),
           jeepZ - fwdZ * backDist + rightZ * steerLag
         );
-        const steerLook = (steerDeg / 55) * 1.25;
+        const steerLook = (steerDeg / 55) * (isTwoWheelerCam ? 0.95 : 1.25);
         _camGoalLook.set(
-          jeepX + fwdX * 13.5 + rightX * steerLook,
-          jeepY + 1.32,
-          jeepZ + fwdZ * 13.5 + rightZ * steerLook
+          jeepX + fwdX * baseLookFwd + rightX * steerLook,
+          vehFocusY + baseLookY,
+          jeepZ + fwdZ * baseLookFwd + rightZ * steerLook
         );
-        targetFov = THREE.MathUtils.clamp((54 + (absSpeed / 75) * 10) * (0.9 + 0.1 * distScale), 36, 76);
-        dampLambda = prevCamMode !== 'chase' ? 6.5 : 10.5;
+        const baseFov = isHeliActive ? 58 : isTwoWheelerCam ? 55 : 54;
+        targetFov = THREE.MathUtils.clamp((baseFov + (absSpeed / 75) * 9) * (0.9 + 0.1 * distScale), 36, 76);
+        dampLambda = prevCamMode !== 'chase' ? 6.5 : isHeliActive ? 8.2 : 10.5;
         bankTilt = THREE.MathUtils.degToRad(steerDeg * 0.02) * Math.min(1, absSpeed / 25);
       } else if (curCamMode === 'front') {
-        // Front-Looking-Back Camera (view from in front of the Jeep looking backward!)
-        const frontDist = 6.2 * distScale;
+        const vehFocusY = jeepY + activeCustomHoverY;
+        const frontDist = (isHeliActive ? 10.2 : 6.2) * distScale;
         _camGoalPos.set(
           jeepX + fwdX * frontDist,
-          jeepY + 2.45 * heightScale + roadBounce * 0.2,
+          vehFocusY + (isHeliActive ? 3.8 : 2.45) * heightScale + (isHeliActive ? 0 : roadBounce * 0.2),
           jeepZ + fwdZ * frontDist
         );
         _camGoalLook.set(
           jeepX - fwdX * 1.8,
-          jeepY + 1.25,
+          vehFocusY + (isHeliActive ? 0.4 : 1.25),
           jeepZ - fwdZ * 1.8
         );
         targetFov = THREE.MathUtils.clamp(52 * (0.9 + 0.1 * distScale), 34, 74);
         dampLambda = prevCamMode !== 'front' ? 6.5 : 11.5;
       } else if (curCamMode === 'top') {
-        // Overhead All-Sides Top-Down Camera showing front, rear, left & right clearly!
-        const topHeight = 14.8 * distScale;
-        const rearPull = 3.2 * distScale;
+        const vehFocusY = jeepY + activeCustomHoverY;
+        const topHeight = (isHeliActive ? 19.5 : 14.8) * distScale;
+        const rearPull = (isHeliActive ? 4.4 : 3.2) * distScale;
         _camGoalPos.set(
           jeepX - fwdX * rearPull,
-          jeepY + topHeight,
+          vehFocusY + topHeight,
           jeepZ - fwdZ * rearPull
         );
         _camGoalLook.set(
           jeepX + fwdX * 1.6,
-          jeepY + 0.6,
+          vehFocusY + (isHeliActive ? -1.8 : 0.6),
           jeepZ + fwdZ * 1.6
         );
         targetFov = THREE.MathUtils.clamp(50 * (0.92 + 0.08 * distScale), 34, 72);
@@ -8197,46 +8779,61 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         curCamMode === 'corner_rl' ||
         curCamMode === 'corner_rr'
       ) {
-        // 4 Elevated Corner Cameras (Front-Left, Front-Right, Rear-Left, Rear-Right!)
+        const vehFocusY = jeepY + activeCustomHoverY;
+        const heliScale = isHeliActive ? 1.65 : 1.0;
         const fwdSign = curCamMode === 'corner_fl' || curCamMode === 'corner_fr' ? 1 : -1;
         const sideSign = curCamMode === 'corner_fr' || curCamMode === 'corner_rr' ? 1 : -1;
-        const longDist = (fwdSign > 0 ? 4.65 : 5.25) * distScale;
-        const latDist = 4.35 * distScale;
+        const longDist = (fwdSign > 0 ? 4.65 : 5.25) * heliScale * distScale;
+        const latDist = 4.35 * heliScale * distScale;
         _camGoalPos.set(
           jeepX + fwdX * (fwdSign * longDist) + rightX * (sideSign * latDist),
-          jeepY + 3.45 * heightScale + roadBounce * 0.22,
+          vehFocusY + (isHeliActive ? 5.2 : 3.45) * heightScale + (isHeliActive ? 0 : roadBounce * 0.22),
           jeepZ + fwdZ * (fwdSign * longDist) + rightZ * (sideSign * latDist)
         );
         const lookFwd = fwdSign < 0 ? 1.5 : -0.35;
         _camGoalLook.set(
           jeepX + fwdX * lookFwd,
-          jeepY + 1.25,
+          vehFocusY + (isHeliActive ? 0.1 : 1.25),
           jeepZ + fwdZ * lookFwd
         );
         targetFov = THREE.MathUtils.clamp(50 * (0.9 + 0.1 * distScale), 34, 74);
         dampLambda = prevCamMode !== curCamMode ? 6.5 : 11.5;
       } else if (curCamMode === 'side') {
+        const vehFocusY = jeepY + activeCustomHoverY;
         const leadDist = signedSpeed >= 0 ? 0.6 : -0.6;
+        const sideDist = (isHeliActive ? 10.6 : 5.8) * distScale;
         _camGoalPos.set(
-          jeepX + rightX * (5.8 * distScale) + fwdX * leadDist,
-          jeepY + 1.98 * heightScale + roadBounce * 0.2,
-          jeepZ + rightZ * (5.8 * distScale) + fwdZ * leadDist
+          jeepX + rightX * sideDist + fwdX * leadDist,
+          vehFocusY + (isHeliActive ? 3.2 : 1.98) * heightScale + (isHeliActive ? 0 : roadBounce * 0.2),
+          jeepZ + rightZ * sideDist + fwdZ * leadDist
         );
-        _camGoalLook.set(jeepX + fwdX * 0.35, jeepY + 1.22, jeepZ + fwdZ * 0.35);
+        _camGoalLook.set(
+          jeepX + fwdX * 0.35,
+          vehFocusY + (isHeliActive ? 0.1 : 1.22),
+          jeepZ + fwdZ * 0.35
+        );
         targetFov = THREE.MathUtils.clamp((48 + (absSpeed / 75) * 5) * (0.9 + 0.1 * distScale), 34, 74);
         dampLambda = prevCamMode !== 'side' ? 6.5 : 12.5;
       } else {
-        // Steering Cockpit Driver POV (optical FOV zoom in/out!)
+        // Vehicle-Specific Driver / Pilot POV
+        const vehFocusY = jeepY + activeCustomHoverY;
+        const isTwoWheelerCam =
+          mountedCustomKind === 'bike' ||
+          mountedCustomKind === 'scooter' ||
+          mountedCustomKind === 'cycle';
+        const povSeatX = isTwoWheelerCam || isHeliActive ? 0 : seatX;
+        const povEyeH = isHeliActive ? 1.15 : isTwoWheelerCam ? 1.48 : 1.62;
+        const povFwdOff = isHeliActive ? 1.15 : isTwoWheelerCam ? 0.12 : -0.24;
         _camGoalPos.set(
-          jeepX + rightX * seatX + fwdX * -0.24,
-          jeepY + 1.62 + roadBounce * 0.65,
-          jeepZ + rightZ * seatX + fwdZ * -0.24
+          jeepX + rightX * povSeatX + fwdX * povFwdOff,
+          vehFocusY + povEyeH + (isHeliActive ? 0 : roadBounce * 0.65),
+          jeepZ + rightZ * povSeatX + fwdZ * povFwdOff
         );
         const turnLook = (steerDeg / 55) * 2.4;
         _camGoalLook.set(
-          jeepX + rightX * (seatX * 0.65 + turnLook) + fwdX * 20,
-          jeepY + 1.38,
-          jeepZ + rightZ * (seatX * 0.65 + turnLook) + fwdZ * 20
+          jeepX + rightX * (povSeatX * 0.65 + turnLook) + fwdX * 20,
+          vehFocusY + (isHeliActive ? -2.4 : 1.38),
+          jeepZ + rightZ * (povSeatX * 0.65 + turnLook) + fwdZ * 20
         );
         targetFov = THREE.MathUtils.clamp((62 + (absSpeed / 75) * 8) * distScale, 36, 78);
         dampLambda = prevCamMode !== 'pov' ? 6.5 : 15;

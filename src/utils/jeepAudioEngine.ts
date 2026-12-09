@@ -1657,6 +1657,7 @@ class JeepAudioEngine {
 
       const src = ctx.createBufferSource();
       src.buffer = buf;
+      src.playbackRate.value = 1.0; // Always normal real-world speed (~2–3 real min = ~20–30 game min on 10x clock)
       src.connect(gain);
       const safeOffset = Math.max(0, Math.min(buf.duration - 0.05, offsetSec));
       this.azanSource = src;
@@ -1720,6 +1721,7 @@ class JeepAudioEngine {
       // 2. Fallback path: HTMLAudioElement if Web Audio decode was unavailable
       try {
         const audio = new Audio('/assets/audio/adhan_full.mp3');
+        audio.playbackRate = 1.0;
         audio.volume = this.computeAzanVolume(this.azanDistanceM);
         audio.onended = () => {
           if (this.azanAudio === audio && this.azanSessionId === session) {

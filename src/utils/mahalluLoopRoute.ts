@@ -2512,3 +2512,555 @@ export function computeNavigationToMasjid(
     turnMarkers: extractRouteTurnMarkers(pathPoints),
   };
 }
+
+/* ============================================================================
+ * DISTINCT PER-VEHICLE MISSION OBJECTIVES (NON-PARKING!) & FLOOD/FIRE ZONES
+ * ========================================================================== */
+
+export type VehicleStopKind =
+  | 'newspaper_house'
+  | 'parcel_drop'
+  | 'notice_stop'
+  | 'medicine_pickup'
+  | 'medicine_drop'
+  | 'fire_ladder'
+  | 'flood_drop'
+  | 'debris_clear';
+
+export interface VehicleMissionStopSpec {
+  id: string;
+  labelMl: string;
+  shortMl: string;
+  actionLabelMl: string;
+  doneToastMl: string;
+  edgeId: MahalluEdgeId;
+  t: number;
+  side: 1 | -1;
+  /** Road/hover stop point where vehicle arrives */
+  x: number;
+  z: number;
+  /** Adjacent house/building/prop location for 3D visuals (newspaper, blaze, flooded roof, crate) */
+  propX: number;
+  propZ: number;
+  /** Outward normal yaw so props face the road cleanly */
+  facingRad: number;
+  radiusM: number;
+  kind: VehicleStopKind;
+  requiresStop?: boolean;
+}
+
+function makeVehicleStop(
+  id: string,
+  labelMl: string,
+  shortMl: string,
+  actionLabelMl: string,
+  doneToastMl: string,
+  edgeId: MahalluEdgeId,
+  t: number,
+  side: 1 | -1,
+  kind: VehicleStopKind,
+  opts?: { roadOffsetM?: number; propOffsetM?: number; radiusM?: number; requiresStop?: boolean }
+): VehicleMissionStopSpec {
+  const s = sampleEdgeAtT(edgeId, t);
+  const roadOff = opts?.roadOffsetM ?? 2.8;
+  const propOff = opts?.propOffsetM ?? 14.5;
+  const x = s.x + s.rx * side * roadOff;
+  const z = s.z + s.rz * side * roadOff;
+  const propX = s.x + s.rx * side * propOff;
+  const propZ = s.z + s.rz * side * propOff;
+  const facingRad = Math.atan2(s.x - propX, s.z - propZ);
+  return {
+    id,
+    labelMl,
+    shortMl,
+    actionLabelMl,
+    doneToastMl,
+    edgeId,
+    t,
+    side,
+    x,
+    z,
+    propX,
+    propZ,
+    facingRad,
+    radiusM: opts?.radiusM ?? 9.5,
+    kind,
+    requiresStop: opts?.requiresStop ?? true,
+  };
+}
+
+function makeLandmarkStop(
+  id: string,
+  landmarkId: MahalluLandmarkSpec['id'],
+  labelMl: string,
+  shortMl: string,
+  actionLabelMl: string,
+  doneToastMl: string,
+  kind: VehicleStopKind,
+  opts?: { radiusM?: number; requiresStop?: boolean }
+): VehicleMissionStopSpec {
+  const lm = MAHALLU_LANDMARKS.find((item) => item.id === landmarkId)!;
+  const s = sampleEdgeAtT(lm.edgeId, lm.t);
+  return {
+    id,
+    labelMl,
+    shortMl,
+    actionLabelMl,
+    doneToastMl,
+    edgeId: lm.edgeId,
+    t: lm.t,
+    side: lm.side,
+    x: s.x + s.rx * lm.side * 3.0,
+    z: s.z + s.rz * lm.side * 3.0,
+    propX: lm.x,
+    propZ: lm.z,
+    facingRad: lm.headingRad,
+    radiusM: opts?.radiusM ?? 11.5,
+    kind,
+    requiresStop: opts?.requiresStop ?? true,
+  };
+}
+
+export type DistinctVehicleMissionKey =
+  | 'cycle'
+  | 'scooter'
+  | 'bike'
+  | 'ambulance'
+  | 'fireforce'
+  | 'jcb'
+  | 'helicopter';
+
+/**
+ * Distinct, non-parking objectives tailored to every vehicle!
+ * Strictly aniconic (vehicles, houses, structures, supplies, water, fire, equipment — zero humans/animals).
+ */
+export const MAHALLU_VEHICLE_MISSION_STOPS: Record<
+  DistinctVehicleMissionKey,
+  VehicleMissionStopSpec[]
+> = {
+  // Bike: Newspaper Delivery to 5 individual village houses along the Mahallu roads!
+  bike: [
+    makeVehicleStop(
+      'bike_h1',
+      'വീട് 1 · പടിഞ്ഞാറൻ റോഡ്',
+      'വീട് 1',
+      '📰 പത്രം നൽകൂ',
+      '📰 വീട് 1-ൽ പത്രം സുരക്ഷിതമായി എത്തിച്ചു!',
+      'c1_outer_n',
+      0.34,
+      -1,
+      'newspaper_house',
+      { propOffsetM: 13.5, radiusM: 9.5 }
+    ),
+    makeVehicleStop(
+      'bike_h2',
+      'വീട് 2 · തെക്കുപടിഞ്ഞാറൻ റോഡ്',
+      'വീട് 2',
+      '📰 പത്രം നൽകൂ',
+      '📰 വീട് 2-ൽ പത്രം എത്തിച്ചു!',
+      'c1_outer_s',
+      0.36,
+      -1,
+      'newspaper_house',
+      { propOffsetM: 13.5, radiusM: 9.5 }
+    ),
+    makeVehicleStop(
+      'bike_h3',
+      'വീട് 3 · സെൻട്രൽ അവന്യൂ',
+      'വീട് 3',
+      '📰 പത്രം നൽകൂ',
+      '📰 വീട് 3-ൽ പത്രം എത്തിച്ചു!',
+      'chord_vert_s',
+      0.32,
+      1,
+      'newspaper_house',
+      { propOffsetM: 13.5, radiusM: 9.5 }
+    ),
+    makeVehicleStop(
+      'bike_h4',
+      'വീട് 4 · കിഴക്കൻ മഹല്ല്',
+      'വീട് 4',
+      '📰 പത്രം നൽകൂ',
+      '📰 വീട് 4-ൽ പത്രം എത്തിച്ചു!',
+      'c2_bot_mid',
+      0.52,
+      -1,
+      'newspaper_house',
+      { propOffsetM: 13.5, radiusM: 9.5 }
+    ),
+    makeVehicleStop(
+      'bike_h5',
+      'വീട് 5 · വടക്കൻ റോഡ്',
+      'വീട് 5',
+      '📰 പത്രം നൽകൂ',
+      '📰 വീട് 5-ലും പത്രം എത്തിച്ചു! പത്രവിതരണം പൂർത്തിയായി!',
+      'c2_top_mid',
+      0.74,
+      -1,
+      'newspaper_house',
+      { propOffsetM: 13.5, radiusM: 9.5 }
+    ),
+  ],
+
+  // Cycle: Mahallu Community Notice / Pamphlet Round
+  cycle: [
+    makeLandmarkStop(
+      'cyc_lib',
+      'library',
+      'പൊതുവായനശാല നോട്ടീസ്',
+      'വായനശാല',
+      '📰 നോട്ടീസ് നൽകൂ',
+      '📰 പൊതുവായനശാലയിൽ നോട്ടീസ് എത്തിച്ചു!',
+      'notice_stop'
+    ),
+    makeLandmarkStop(
+      'cyc_school',
+      'school',
+      'മഹല്ല് സ്കൂൾ ഗേറ്റ്',
+      'സ്കൂൾ',
+      '📰 നോട്ടീസ് നൽകൂ',
+      '📰 മഹല്ല് സ്കൂൾ ബോർഡിൽ അറിയിപ്പ് എത്തിച്ചു!',
+      'notice_stop'
+    ),
+    makeLandmarkStop(
+      'cyc_skssf',
+      'skssf_office',
+      'SKSSF യൂണിറ്റ് ഓഫീസ്',
+      'SKSSF ഓഫീസ്',
+      '📰 നോട്ടീസ് നൽകൂ',
+      '📰 SKSSF ഓഫീസിൽ നോട്ടീസ് കൈമാറി!',
+      'notice_stop'
+    ),
+    makeLandmarkStop(
+      'cyc_samastha',
+      'samastha_office',
+      'സമസ്ത ഓഫീസ്',
+      'സമസ്ത ഓഫീസ്',
+      '📰 നോട്ടീസ് നൽകൂ',
+      '📰 സമസ്ത ഓഫീസിൽ അറിയിപ്പ് എത്തിച്ചു! ദൗത്യം പൂർത്തിയായി!',
+      'notice_stop'
+    ),
+  ],
+
+  // Scooter: Sahachari Relief Parcel Delivery
+  scooter: [
+    makeLandmarkStop(
+      'sct_pick',
+      'sahachari_center',
+      'സഹചാരി സെന്റർ (പാഴ്സൽ എടുക്കൂ)',
+      'സഹചാരി',
+      '📦 പാഴ്സൽ എടുക്കൂ',
+      '📦 സഹചാരി റിലീഫ് പാഴ്സലുകൾ സ്കൂട്ടറിൽ എടുത്തു!',
+      'parcel_drop'
+    ),
+    makeLandmarkStop(
+      'sct_madrasa',
+      'general_madrasa',
+      'മഹല്ല് മദ്രസ (SKIMVB)',
+      'മദ്രസ',
+      '📦 പാഴ്സൽ നൽകൂ',
+      '📦 മഹല്ല് മദ്രസയിൽ പാഴ്സൽ എത്തിച്ചു!',
+      'parcel_drop'
+    ),
+    makeLandmarkStop(
+      'sct_aud',
+      'auditorium',
+      'മഹല്ല് ഓഡിറ്റോറിയം',
+      'ഓഡിറ്റോറിയം',
+      '📦 പാഴ്സൽ നൽകൂ',
+      '📦 ഓഡിറ്റോറിയത്തിൽ പാഴ്സൽ എത്തിച്ചു!',
+      'parcel_drop'
+    ),
+    makeLandmarkStop(
+      'sct_super',
+      'supermarket',
+      'മഹല്ല് സൂപ്പർമാർക്കറ്റ്',
+      'സൂപ്പർമാർക്കറ്റ്',
+      '📦 പാഴ്സൽ നൽകൂ',
+      '📦 എല്ലാ സഹചാരി പാഴ്സലുകളും സുരക്ഷിതമായി എത്തിച്ചു!',
+      'parcel_drop'
+    ),
+  ],
+
+  // Ambulance: Medical Supply Pickup at Hospital Pharmacy + Urgent Medicine Deliveries
+  ambulance: [
+    makeLandmarkStop(
+      'amb_pick_med',
+      'hospital',
+      'ആശുപത്രി ഫാർമസി (മരുന്ന് ശേഖരിക്കൂ)',
+      'ആശുപത്രി ഫാർമസി',
+      '💊 മരുന്ന് എടുക്കൂ',
+      '💊 അടിയന്തര മെഡിക്കൽ സപ്ലൈ & മരുന്നുകൾ ആംബുലൻസിൽ കയറ്റി!',
+      'medicine_pickup',
+      { radiusM: 12.0 }
+    ),
+    makeLandmarkStop(
+      'amb_drop_sahachari',
+      'sahachari_center',
+      'സഹചാരി മെഡിക്കൽ ഡെസ്ക്',
+      'സഹചാരി',
+      '💊 മരുന്ന് നൽകൂ',
+      '💊 സഹചാരി സെന്ററിൽ മെഡിക്കൽ കിറ്റ് എത്തിച്ചു!',
+      'medicine_drop',
+      { radiusM: 12.0 }
+    ),
+    makeLandmarkStop(
+      'amb_drop_albirr',
+      'madrasa',
+      'അൽബിർ ഫസ്റ്റ്-എയ്ഡ് യൂണിറ്റ്',
+      'അൽബിർ',
+      '💊 മരുന്ന് നൽകൂ',
+      '💊 അൽബിർ മദ്രസയിൽ ഫസ്റ്റ്-എയ്ഡ് മരുന്നുകൾ എത്തിച്ചു!',
+      'medicine_drop',
+      { radiusM: 12.5 }
+    ),
+    makeLandmarkStop(
+      'amb_drop_school',
+      'school',
+      'മഹല്ല് സ്കൂൾ മെഡിക്കൽ റൂം',
+      'സ്കൂൾ',
+      '💊 മരുന്ന് നൽകൂ',
+      '💊 സ്കൂൾ മെഡിക്കൽ റൂമിലും മരുന്നുകൾ എത്തിച്ചു! മെഡിക്കൽ മിഷൻ പൂർത്തിയായി!',
+      'medicine_drop',
+      { radiusM: 12.0 }
+    ),
+  ],
+
+  // Fire Force: Active Building Fire + Animated Ladder Deployment to Roof -> 360° Completion Spin!
+  fireforce: [
+    makeLandmarkStop(
+      'ff_blaze_site',
+      'auditorium',
+      'തീപിടുത്ത മേഖല (ഓഡിറ്റോറിയം ബ്ലോക്ക്)',
+      'തീപിടുത്ത കെട്ടിടം',
+      '🪜 ലാഡർ ഉയർത്തൂ',
+      '🚒 ഫയർ ലാഡർ കെട്ടിടത്തിന്റെ മുകളിൽ സ്ഥാപിച്ചു · തീ നിയന്ത്രണവിധേയമാക്കി!',
+      'fire_ladder',
+      { radiusM: 15.0, requiresStop: false }
+    ),
+  ],
+
+  // JCB: Roadside Drain & Mud Clearance
+  jcb: [
+    makeLandmarkStop(
+      'jcb_1',
+      'construction_site',
+      'നിർമ്മാണ സ്ഥലം (മണ്ണ് നീക്കൂ)',
+      'നിർമ്മാണ സ്ഥലം',
+      '🚜 മണ്ണ് നീക്കൂ',
+      '🚜 നിർമ്മാണ സ്ഥലത്തെ റോഡ് തടസ്സം നീക്കി!',
+      'debris_clear',
+      { radiusM: 12.5 }
+    ),
+    makeVehicleStop(
+      'jcb_2',
+      'തെക്കൻ കാന വൃത്തിയാക്കൽ',
+      'തെക്കൻ കാന',
+      '🚜 കാന നീക്കൂ',
+      '🚜 തെക്കൻ റോഡിലെ മണ്ണും തടസ്സവും നീക്കി!',
+      'c1_outer_s',
+      0.58,
+      1,
+      'debris_clear',
+      { propOffsetM: 7.5, radiusM: 11.5 }
+    ),
+    makeVehicleStop(
+      'jcb_3',
+      'സെൻട്രൽ കൾവർട്ട് ക്ലിയറിംഗ്',
+      'സെൻട്രൽ റോഡ്',
+      '🚜 തടസ്സം നീക്കൂ',
+      '🚜 സെൻട്രൽ റോഡ് പൂർണ്ണമായി തുറന്നു!',
+      'chord_vert_s',
+      0.45,
+      -1,
+      'debris_clear',
+      { propOffsetM: 7.5, radiusM: 11.5 }
+    ),
+    makeVehicleStop(
+      'jcb_4',
+      'കിഴക്കൻ ഡ്രെയിനേജ് ക്ലിയറിംഗ്',
+      'കിഴക്കൻ കാന',
+      '🚜 മണ്ണ് നീക്കൂ',
+      '🚜 എല്ലാ റോഡ് തടസ്സങ്ങളും നീക്കി! മിഷൻ പൂർത്തിയായി!',
+      'c2_bot_mid',
+      0.24,
+      -1,
+      'debris_clear',
+      { propOffsetM: 7.5, radiusM: 11.5 }
+    ),
+  ],
+
+  // Helicopter: Emergency Flood Relief Supply Box Air-Drop onto 5 Flooded Village Houses!
+  helicopter: [
+    makeVehicleStop(
+      'heli_flood_1',
+      'പ്രളയ ബാധിത വീട് 1 (വടക്കൻ താഴ്വര)',
+      'പ്രളയ വീട് 1',
+      '📦 കിറ്റ് ഇറക്കൂ',
+      '📦 വീട് 1-ലേക്ക് ദുരിതാശ്വാസ കിറ്റ് ആകാശത്ത് നിന്ന് ഇറക്കി!',
+      'chord_vert_n',
+      0.28,
+      1,
+      'flood_drop',
+      { roadOffsetM: 12.5, propOffsetM: 13.0, radiusM: 14.5, requiresStop: false }
+    ),
+    makeVehicleStop(
+      'heli_flood_2',
+      'പ്രളയ ബാധിത വീട് 2 (പടിഞ്ഞാറൻ കര)',
+      'പ്രളയ വീട് 2',
+      '📦 കിറ്റ് ഇറക്കൂ',
+      '📦 വീട് 2-ലേക്ക് ഭക്ഷ്യ-മരുന്ന് കിറ്റ് എത്തിച്ചു!',
+      'c1_outer_n',
+      0.66,
+      1,
+      'flood_drop',
+      { roadOffsetM: 12.5, propOffsetM: 13.0, radiusM: 14.5, requiresStop: false }
+    ),
+    makeVehicleStop(
+      'heli_flood_3',
+      'പ്രളയ ബാധിത വീട് 3 (മധ്യ കായൽക്കര)',
+      'പ്രളയ വീട് 3',
+      '📦 കിറ്റ് ഇറക്കൂ',
+      '📦 വീട് 3-ലേക്ക് ദുരിതാശ്വാസ ബോക്സ് ഇറക്കി!',
+      'chord_vert_s',
+      0.52,
+      1,
+      'flood_drop',
+      { roadOffsetM: 12.5, propOffsetM: 13.0, radiusM: 14.5, requiresStop: false }
+    ),
+    makeVehicleStop(
+      'heli_flood_4',
+      'പ്രളയ ബാധിത വീട് 4 (തെക്കൻ ഗ്രാമം)',
+      'പ്രളയ വീട് 4',
+      '📦 കിറ്റ് ഇറക്കൂ',
+      '📦 വീട് 4-ലേക്ക് സഹായ കിറ്റ് സുരക്ഷിതമായി ഇറക്കി!',
+      'c1_outer_s',
+      0.62,
+      1,
+      'flood_drop',
+      { roadOffsetM: 12.5, propOffsetM: 13.0, radiusM: 14.5, requiresStop: false }
+    ),
+    makeVehicleStop(
+      'heli_flood_5',
+      'പ്രളയ ബാധിത വീട് 5 (തീരദേശ വീട്)',
+      'പ്രളയ വീട് 5',
+      '📦 കിറ്റ് ഇറക്കൂ',
+      '📦 എല്ലാ പ്രളയ ബാധിത വീടുകളിലും ദുരിതാശ്വാസ കിറ്റുകൾ എത്തിച്ചു!',
+      'c2_bot_mid',
+      0.46,
+      -1,
+      'flood_drop',
+      { roadOffsetM: 12.5, propOffsetM: 13.0, radiusM: 14.5, requiresStop: false }
+    ),
+  ],
+};
+
+/** Sequential mission progression order so finishing one vehicle unlocks/offers the next distinct mission! */
+export const MISSION_PROGRESSION_ORDER: readonly DistinctVehicleMissionKey[] = [
+  'bike',
+  'scooter',
+  'cycle',
+  'ambulance',
+  'fireforce',
+  'helicopter',
+  'jcb',
+];
+
+/** Emergency missions receive the Adhan exception: finish emergency quickly first, then go to mosque to pray! */
+export function isEmergencyVehicleMission(missionId: string | null | undefined): boolean {
+  return missionId === 'helicopter' || missionId === 'fireforce' || missionId === 'ambulance';
+}
+
+/**
+ * Compute live GPS navigation to any distinct VehicleMissionStopSpec.
+ * Ground vehicles use forward-first Dijkstra along the Mahallu roads; Helicopter uses direct aerial vector!
+ */
+export function computeNavigationToMissionStop(
+  jeepX: number,
+  jeepZ: number,
+  jeepHeadingRad: number,
+  stop: VehicleMissionStopSpec,
+  jeepY = 0,
+  isFlying = false
+): NavigationGuidance {
+  const distDirect = Math.round(Math.hypot(jeepX - stop.x, jeepZ - stop.z));
+  if (isFlying || distDirect < 18) {
+    return {
+      allCovered: false,
+      pathPoints: [
+        { x: jeepX, z: jeepZ },
+        { x: stop.x, z: stop.z },
+      ],
+      targetEdgeNameMl: stop.labelMl,
+      instructionMl:
+        distDirect <= stop.radiusM
+          ? `${stop.shortMl} എത്തി! '${stop.actionLabelMl}' അമർത്തൂ`
+          : `${stop.shortMl}-ലേക്ക് (${distDirect}m)`,
+      turnIcon: distDirect <= stop.radiusM ? 'done' : 'straight',
+      distToNextTurnM: distDirect,
+      remainingSegments: 1,
+      targetPoint: { x: stop.x, z: stop.z },
+      turnMarkers: [],
+    };
+  }
+
+  const q = queryRoadSurface(jeepX, jeepZ, jeepY, false, false);
+  const curEdge = q.edgeId;
+  const curT = q.t;
+  const curMeta = EDGE_TABLES[curEdge].meta;
+  const jfx = -Math.sin(jeepHeadingRad);
+  const jfz = -Math.cos(jeepHeadingRad);
+  const movingAlongPlusT = jfx * q.sample.tx + jfz * q.sample.tz >= 0;
+
+  if (curEdge === stop.edgeId && (stop.t - curT) * (movingAlongPlusT ? 1 : -1) >= -0.025) {
+    const pathPoints = [
+      { x: jeepX, z: jeepZ },
+      ...getEdgeSamplePolyline(stop.edgeId, curT, stop.t, 12),
+      { x: stop.x, z: stop.z },
+    ];
+    const distM = Math.round(Math.abs(stop.t - curT) * curMeta.length);
+    return {
+      allCovered: false,
+      pathPoints,
+      targetEdgeNameMl: stop.labelMl,
+      instructionMl: `${stop.shortMl} മുന്നിൽ (${distM}m) · നിർത്തി '${stop.actionLabelMl}' അമർത്തൂ`,
+      turnIcon: 'straight',
+      distToNextTurnM: distM,
+      remainingSegments: 1,
+      targetPoint: { x: stop.x, z: stop.z },
+      turnMarkers: extractRouteTurnMarkers(pathPoints),
+    };
+  }
+
+  const { distNode, firstStepFromJeep } = runForwardFirstDijkstra(curEdge, curT, movingAlongPlusT);
+  const targetMeta = EDGE_TABLES[stop.edgeId].meta;
+  const costStart = distNode[targetMeta.startNode] + stop.t * targetMeta.length;
+  const costEnd = distNode[targetMeta.endNode] + (1 - stop.t) * targetMeta.length;
+  const entryNode = costStart <= costEnd ? targetMeta.startNode : targetMeta.endNode;
+  const entryT = costStart <= costEnd ? 0 : 1;
+
+  const plan = firstStepFromJeep[entryNode];
+  const pathPoints = assembleNavigationPolyline(
+    jeepX,
+    jeepZ,
+    plan,
+    stop.edgeId,
+    entryT,
+    stop.t
+  );
+  pathPoints.push({ x: stop.x, z: stop.z });
+  const turnInfo = computeFirstJunctionTurn(plan, curMeta, stop.edgeId, entryT);
+
+  return {
+    allCovered: false,
+    pathPoints,
+    targetEdgeNameMl: stop.labelMl,
+    instructionMl: `${stop.shortMl}: ${turnInfo.firstNode.nameMl} (${turnInfo.distToNode}m) · ${turnInfo.turnWord}`,
+    turnIcon: turnInfo.turnIcon,
+    distToNextTurnM: turnInfo.distToNode,
+    remainingSegments: 1,
+    targetPoint: { x: stop.x, z: stop.z },
+    turnMarkers: extractRouteTurnMarkers(pathPoints),
+  };
+}
+

@@ -61,8 +61,101 @@ const MALAYALAM_MONTHS = [
   'ഡിസംബർ',
 ] as const;
 
+export type PrayerSlotId = 'fajr' | 'dhuhr' | 'asr' | 'maghrib' | 'isha';
+
+export interface AdhanScheduleEntry {
+  id: PrayerSlotId;
+  nameMl: string;
+  nameEn: string;
+  /** Minute of day in [0, 1440) on the 10x Game Clock */
+  minuteOfDay: number;
+  timeText: string;
+}
+
+/**
+ * Exact 5 Daily Adhan Times on the 10x Game Clock (6 real mins = 1 game hour):
+ *  - Fajr / Subhi: 05:00 AM (300)
+ *  - Dhuhr / Luhar: 12:30 PM (750)
+ *  - Asr: 04:00 PM (960)
+ *  - Maghrib: 06:30 PM (1110) — exact sunset horizon crossing!
+ *  - Isha: 08:00 PM (1200)
+ */
+export const DAILY_ADHAN_SCHEDULE: readonly AdhanScheduleEntry[] = [
+  { id: 'fajr', nameMl: 'സുബ്ഹി ബാങ്ക്', nameEn: 'Fajr', minuteOfDay: 5 * 60, timeText: '5:00 AM' },
+  { id: 'dhuhr', nameMl: 'ളുഹ്ർ ബാങ്ക്', nameEn: 'Dhuhr', minuteOfDay: 12 * 60 + 30, timeText: '12:30 PM' },
+  { id: 'asr', nameMl: 'അസർ ബാങ്ക്', nameEn: 'Asr', minuteOfDay: 16 * 60, timeText: '4:00 PM' },
+  { id: 'maghrib', nameMl: 'മഗ്‌രിബ് ബാങ്ക്', nameEn: 'Maghrib', minuteOfDay: 18 * 60 + 30, timeText: '6:30 PM' },
+  { id: 'isha', nameMl: 'ഇശാഅ് ബാങ്ക്', nameEn: 'Isha', minuteOfDay: 20 * 60, timeText: '8:00 PM' },
+] as const;
+
+/**
+ * Detect if advancing the continuous 10x Game Clock from (prevDayOffset, prevMins)
+ * to (nextDayOffset, nextMins) crossed one of the 5 scheduled daily Adhan times.
+ */
+export function getTriggeredAdhanBetween(
+  prevDayOffset: number,
+  prevMins: number,
+  nextDayOffset: number,
+  nextMins: number
+): AdhanScheduleEntry | null {
+  const prevAbs = prevDayOffset * 1440 + prevMins;
+  const nextAbs = nextDayOffset * 1440 + nextMins;
+  if (nextAbs <= prevAbs) return null;
+  for (let d = prevDayOffset; d <= nextDayOffset; d++) {
+    for (const entry of DAILY_ADHAN_SCHEDULE) {
+      const targetAbs = d * 1440 + entry.minuteOfDay;
+      if (targetAbs > prevAbs && targetAbs <= nextAbs) {
+        return entry;
+      }
+    }
+  }
+  return null;
+}
+
+export function getNextUpcomingAdhan(gameMinutesOfDay: number): AdhanScheduleEntry {
+  const mins = ((gameMinutesOfDay % 1440) + 1440) % 1440;
+  for (const entry of DAILY_ADHAN_SCHEDULE) {
+    if (entry.minuteOfDay > mins) return entry;
+  }
+  return DAILY_ADHAN_SCHEDULE[0];
+}
+
+/**
+ * Compute smooth East->West solar elevation aligned directly with the 5 prayer times:
+ *  - Fajr (05:00): pre-dawn horizon twilight (~ -0.14)
+ *  - Sunrise (~06:00): crosses horizon (0.0)
+ *  - Dhuhr (12:30): solar zenith (+1.0)
+ *  - Asr (16:00): golden afternoon descent (~ +0.62)
+ *  - Maghrib (18:30): exact sunset horizon crossing (0.0)
+ *  - Isha (20:00): full night twilight complete (~ -0.38)
+ */
+export function computeAlignedSolarArc(hourFloat: number): {
+  sunSin: number;
+  sunCos: number;
+  goldenFactor: number;
+  targetNight: number;
+} {
+  const h = ((hourFloat % 24) + 24) % 24;
+  // Day span from 06:00 (sunrise) to 18:30 (Maghrib sunset) -> 12.5h daylight, zenith at 12:15-12:30 (Dhuhr)!
+  let arcAngle: number;
+  if (h >= 6.0 && h <= 18.5) {
+    arcAngle = ((h - 6.0) / 12.5) * Math.PI;
+  } else {
+    // Night span from 18:30 -> 06:00 (11.5h) maps smoothly over [PI, 2*PI]
+    const nightElapsed = h > 18.5 ? h - 18.5 : h + (24 - 18.5);
+    arcAngle = Math.PI + (nightElapsed / 11.5) * Math.PI;
+  }
+  const sunSin = Math.sin(arcAngle);
+  const sunCos = Math.cos(arcAngle);
+  // Crisp golden glow centered near Sunrise (06:00) and Maghrib Sunset (18:30), tapering cleanly by Isha (20:00)
+  const targetNight = Math.max(0, Math.min(1, (0.08 - sunSin) / 0.36));
+  const goldenFactor = Math.max(0, 1 - Math.abs(sunSin - 0.04) / 0.34) * (1 - targetNight * 0.55);
+  return { sunSin, sunCos, goldenFactor, targetNight };
+}
+
 export function deriveTimeOfDayFromMinutes(gameMinutesOfDay: number): WorldTimeOfDay {
   const mins = ((gameMinutesOfDay % 1440) + 1440) % 1440;
+  // Day: 05:45 AM (345) until Maghrib Sunset 06:30 PM (1110)
   return mins >= 345 && mins < 1110 ? 'day' : 'night';
 }
 
