@@ -34,6 +34,12 @@ import {
   subscribeGraphicsMode,
   type AppGraphicsMode,
 } from '../utils/graphicsModePrefs';
+import {
+  canShow2DGames,
+  canShow3DGames,
+  resolveEffectiveGraphicsMode,
+  useAppFeatureSettings,
+} from '../utils/appFeatureSettings';
 import { sound } from '../utils/sound';
 import { narrator } from '../utils/narrator';
 import introHeritageHarborImg from '../assets/images/intro_heritage_harbor_1794947412830.jpg';
@@ -215,7 +221,12 @@ export const StoryPrologueTheater: React.FC<StoryPrologueProps> = ({
   onClaimEasterEgg,
   allLessonsCompleted = false,
 }) => {
+  const featureSettings = useAppFeatureSettings();
   const [graphicsMode, setGraphicsModeState] = useState<AppGraphicsMode>(() => getGraphicsMode());
+  const effectiveGraphicsMode = resolveEffectiveGraphicsMode(featureSettings, graphicsMode);
+  const gamesEnabled = featureSettings.features.allGames;
+  const allow2D = canShow2DGames(featureSettings);
+  const allow3D = canShow3DGames(featureSettings);
   const [activeLessonId, setActiveLessonId] = useState<PrologueFlatId>(() =>
     resolvePrologueLessonId(initialLessonId, initialMode)
   );
@@ -305,19 +316,23 @@ export const StoryPrologueTheater: React.FC<StoryPrologueProps> = ({
 
       {isCuriosity ? (
         <div className="space-y-4">
-          {/* 1. GAME FIRST */}
-          <AnnouncementVehicleActivity
-            allowFreeRoam={allLessonsCompleted}
-            onComplete={() => {
-              setJeepCompleted(true);
-            }}
-            onProceedNext={() => {
-              window.dispatchEvent(new CustomEvent('skssf:go-to-study'));
-              window.setTimeout(() => scrollToActiveQuiz(), 160);
-            }}
-            onAwardXp={onAwardXp}
-            onOpenBadgeStudio={onOpenBadgeStudio}
-          />
+          {/* 1. GAME FIRST (hidden automatically in Study-Only / All Games OFF mode) */}
+          {gamesEnabled && (
+            <div data-tour-target="play-game-cta">
+              <AnnouncementVehicleActivity
+                allowFreeRoam={allLessonsCompleted}
+                onComplete={() => {
+                  setJeepCompleted(true);
+                }}
+                onProceedNext={() => {
+                  window.dispatchEvent(new CustomEvent('skssf:go-to-study'));
+                  window.setTimeout(() => scrollToActiveQuiz(), 160);
+                }}
+                onAwardXp={onAwardXp}
+                onOpenBadgeStudio={onOpenBadgeStudio}
+              />
+            </div>
+          )}
 
           {/* 2. LESSON OPEN BY DEFAULT RIGHT AFTER GAME LAUNCHER */}
           <CollapsibleLessonDrawer
@@ -372,74 +387,92 @@ export const StoryPrologueTheater: React.FC<StoryPrologueProps> = ({
         </div>
       ) : (
         <div className="space-y-4">
-          {/* 1. GAME FIRST */}
-          {beat.id === 'p0_creator' ? (
-            <div className="space-y-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-slate-900/95 border border-emerald-400/35 px-3 py-2 shadow-sm">
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="text-base shrink-0">🌿</span>
-                  <div className="min-w-0">
-                    <div className="text-xs sm:text-sm font-black text-emerald-200 truncate">
-                      അൽബിർ മദ്രസ പൂന്തോട്ടം
+          {/* 1. GAME FIRST (hidden automatically in Study-Only / All Games OFF mode) */}
+          {gamesEnabled && (
+            <div data-tour-target="play-game-cta">
+              {beat.id === 'p0_creator' ? (
+                <div className="space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-slate-900/95 border border-emerald-400/35 px-3 py-2 shadow-sm">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="text-base shrink-0">🌿</span>
+                      <div className="min-w-0">
+                        <div className="text-xs sm:text-sm font-black text-emerald-200 truncate">
+                          അൽബിർ മദ്രസ പൂന്തോട്ടം
+                        </div>
+                        <div className="text-[11px] font-semibold text-slate-300 truncate">
+                          {effectiveGraphicsMode === '3d'
+                            ? '3D പൂന്തോട്ടം — പൈപ്പിൽ വെള്ളം നിറച്ച് 6 ചെടിച്ചട്ടികളിലും നനയ്ക്കാം'
+                            : '2D ക്ലാസിക് പൂന്തോട്ടം — വേഗത്തിലുള്ള 2D മിനി ഗെയിം'}
+                        </div>
+                      </div>
                     </div>
-                    <div className="text-[11px] font-semibold text-slate-300 truncate">
-                      {graphicsMode === '3d'
-                        ? '3D പൂന്തോട്ടം — പൈപ്പിൽ വെള്ളം നിറച്ച് 6 ചെടിച്ചട്ടികളിലും നനയ്ക്കാം'
-                        : '2D ക്ലാസിക് പൂന്തോട്ടം — വേഗത്തിലുള്ള 2D മിനി ഗെയിം'}
-                    </div>
+                    {allow2D && allow3D && (
+                      <div className="inline-flex items-center rounded-xl bg-slate-950 p-1 border border-white/15 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            sound.unlockAudio();
+                            sound.playPop();
+                            setGraphicsMode('3d');
+                          }}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold transition-all cursor-pointer ${
+                            effectiveGraphicsMode === '3d'
+                              ? 'bg-emerald-500 text-slate-950 shadow-sm'
+                              : 'text-slate-300 hover:text-white'
+                          }`}
+                        >
+                          🌿 3D പൂന്തോട്ടം
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            sound.unlockAudio();
+                            sound.playPop();
+                            setGraphicsMode('2d');
+                          }}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold transition-all cursor-pointer ${
+                            effectiveGraphicsMode === '2d'
+                              ? 'bg-amber-400 text-slate-950 shadow-sm'
+                              : 'text-slate-300 hover:text-white'
+                          }`}
+                        >
+                          🪴 2D ക്ലാസിക്
+                        </button>
+                      </div>
+                    )}
                   </div>
-                </div>
-                <div className="inline-flex items-center rounded-xl bg-slate-950 p-1 border border-white/15 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      sound.unlockAudio();
-                      sound.playPop();
-                      setGraphicsMode('3d');
-                    }}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold transition-all cursor-pointer ${
-                      graphicsMode === '3d'
-                        ? 'bg-emerald-500 text-slate-950 shadow-sm'
-                        : 'text-slate-300 hover:text-white'
-                    }`}
-                  >
-                    🌿 3D പൂന്തോട്ടം
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      sound.unlockAudio();
-                      sound.playPop();
-                      setGraphicsMode('2d');
-                    }}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold transition-all cursor-pointer ${
-                      graphicsMode === '2d'
-                        ? 'bg-amber-400 text-slate-950 shadow-sm'
-                        : 'text-slate-300 hover:text-white'
-                    }`}
-                  >
-                    🪴 2D ക്ലാസിക്
-                  </button>
-                </div>
-              </div>
 
-              {graphicsMode === '3d' ? (
-                <AnnouncementVehicleActivity
-                  key="prologue-garden-3d"
-                  storyModeMissionId="garden"
-                  allowFreeRoam={allLessonsCompleted}
-                  onAwardXp={onAwardXp}
-                  onComplete={() => {
-                    onAwardXp(10, 'scene_game_p0_creator');
-                    setCompletedBeatGames((prev) =>
-                      prev.includes(beat.id) ? prev : [...prev, beat.id]
-                    );
-                  }}
-                  onProceedNext={() => {
-                    window.dispatchEvent(new CustomEvent('skssf:go-to-study'));
-                    window.setTimeout(() => scrollToActiveQuiz(), 160);
-                  }}
-                />
+                  {effectiveGraphicsMode === '3d' && allow3D ? (
+                    <AnnouncementVehicleActivity
+                      key="prologue-garden-3d"
+                      storyModeMissionId="garden"
+                      allowFreeRoam={allLessonsCompleted}
+                      onAwardXp={onAwardXp}
+                      onComplete={() => {
+                        onAwardXp(10, 'scene_game_p0_creator');
+                        setCompletedBeatGames((prev) =>
+                          prev.includes(beat.id) ? prev : [...prev, beat.id]
+                        );
+                      }}
+                      onProceedNext={() => {
+                        window.dispatchEvent(new CustomEvent('skssf:go-to-study'));
+                        window.setTimeout(() => scrollToActiveQuiz(), 160);
+                      }}
+                    />
+                  ) : (
+                    <OptionalLessonMiniGame
+                      key={`prologue-game-${beat.id}`}
+                      lessonKey={beat.id as MiniGameLessonKey}
+                      onAwardXp={onAwardXp}
+                      isCompleted={currentBeatGameDone}
+                      onComplete={() => {
+                        setCompletedBeatGames((prev) =>
+                          prev.includes(beat.id) ? prev : [...prev, beat.id]
+                        );
+                      }}
+                    />
+                  )}
+                </div>
               ) : (
                 <OptionalLessonMiniGame
                   key={`prologue-game-${beat.id}`}
@@ -454,18 +487,6 @@ export const StoryPrologueTheater: React.FC<StoryPrologueProps> = ({
                 />
               )}
             </div>
-          ) : (
-            <OptionalLessonMiniGame
-              key={`prologue-game-${beat.id}`}
-              lessonKey={beat.id as MiniGameLessonKey}
-              onAwardXp={onAwardXp}
-              isCompleted={currentBeatGameDone}
-              onComplete={() => {
-                setCompletedBeatGames((prev) =>
-                  prev.includes(beat.id) ? prev : [...prev, beat.id]
-                );
-              }}
-            />
           )}
 
           {/* 2. LESSON OPEN BY DEFAULT RIGHT AFTER GAME LAUNCHER */}
@@ -968,6 +989,7 @@ export const VisualStoryboardArena: React.FC<VisualStoryboardArenaProps> = ({
     return found >= 0 ? found : 0;
   };
 
+  const sbFeatureSettings = useAppFeatureSettings();
   const [chapterIdx, setChapterIdx] = useState(() => resolveInitialIdx(initialTab));
   const [pickedBranchId, setPickedBranchId] = useState<string | null>(null);
   const [visitedBranches, setVisitedBranches] = useState<string[]>([]);
@@ -1073,17 +1095,21 @@ export const VisualStoryboardArena: React.FC<VisualStoryboardArenaProps> = ({
   return (
     <section className="space-y-4">
       {/* 1. GAME FIRST */}
-      <OptionalLessonMiniGame
-        key={`sb-game-${activeSbGameKey}`}
-        lessonKey={activeSbGameKey}
-        onAwardXp={onAwardXp}
-        isCompleted={currentSbGameDone}
-        onComplete={() =>
-          setCompletedSbGames((prev) =>
-            prev.includes(activeSbGameKey) ? prev : [...prev, activeSbGameKey]
-          )
-        }
-      />
+      {sbFeatureSettings.features.allGames && (
+        <div data-tour-target="play-game-cta">
+          <OptionalLessonMiniGame
+            key={`sb-game-${activeSbGameKey}`}
+            lessonKey={activeSbGameKey}
+            onAwardXp={onAwardXp}
+            isCompleted={currentSbGameDone}
+            onComplete={() =>
+              setCompletedSbGames((prev) =>
+                prev.includes(activeSbGameKey) ? prev : [...prev, activeSbGameKey]
+              )
+            }
+          />
+        </div>
+      )}
 
       {/* 2. LESSON OPEN BY DEFAULT RIGHT AFTER GAME LAUNCHER */}
       <CollapsibleLessonDrawer

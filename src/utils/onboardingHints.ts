@@ -12,9 +12,11 @@ import { safeStorageGet, safeStorageSet } from './storageGuard';
 export type CoachMarkKey =
   | 'menu_drawer'
   | 'bell'
+  | 'settings_gear'
   | 'home_wall'
   | 'game_toggle'
   | 'game_quickbar'
+  | 'play_game_cta'
   | 'game_tab'
   | 'arena_tab'
   | 'community_tab'

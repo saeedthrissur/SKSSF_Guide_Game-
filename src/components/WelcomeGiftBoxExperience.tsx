@@ -5,6 +5,8 @@ import { GoldCoinSvg, SilverCoinSvg } from './CurrencyIcons';
 import { emitCoinRewardBurst, triggerRewardHaptic } from './CoinRewardAnimator';
 import { WelcomeGiftBeaconHint } from './GentleCoachMark';
 import { sound } from '../utils/sound';
+import cardGameWorldImg from '../assets/images/card_game_world_1796807188577.jpg';
+import cardStudyQuizImg from '../assets/images/card_study_quiz_1796807188680.jpg';
 
 interface WelcomeGiftBoxExperienceProps {
   onClaimWelcomeBonus: () => boolean;
@@ -395,7 +397,7 @@ export const WelcomeGiftBoxExperience: React.FC<WelcomeGiftBoxExperienceProps> =
                   </p>
                 </div>
 
-                {/* Two Crystal-Clear Entry Choice Cards */}
+                {/* Two Crystal-Clear Entry Choice Cards with Subtle Shaded Matching Art */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-left pt-1">
                   <button
                     type="button"
@@ -404,26 +406,36 @@ export const WelcomeGiftBoxExperience: React.FC<WelcomeGiftBoxExperienceProps> =
                       sound.playPop();
                       onChooseGameMode();
                     }}
-                    className="group relative rounded-2xl border-2 border-amber-300 bg-gradient-to-br from-amber-400 via-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-slate-950 p-4 sm:p-5 shadow-lg border-b-4 border-b-amber-700 transition-all active:scale-[0.99] cursor-pointer space-y-2.5"
+                    className="group relative overflow-hidden rounded-2xl border-2 border-amber-300 bg-gradient-to-br from-emerald-950 via-emerald-900 to-slate-950 text-white p-4 sm:p-5 shadow-lg border-b-4 border-b-amber-500 transition-all active:scale-[0.99] cursor-pointer space-y-2.5"
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="w-11 h-11 rounded-2xl bg-emerald-950 text-amber-300 flex items-center justify-center shadow-sm">
+                    <img
+                      src={cardGameWorldImg}
+                      alt=""
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-28 group-hover:opacity-38 group-hover:scale-105 transition-all duration-300"
+                    />
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/90 via-emerald-950/70 to-emerald-950/55"
+                    />
+                    <div className="relative z-10 flex items-center justify-between gap-2">
+                      <span className="w-11 h-11 rounded-2xl bg-amber-400 text-slate-950 flex items-center justify-center shadow-sm">
                         <Gamepad2 className="w-6 h-6" />
                       </span>
-                      <span className="text-[11px] font-black text-emerald-950">
+                      <span className="text-[11px] font-black text-amber-300">
                         ശുപാർശ ചെയ്യുന്നത്
                       </span>
                     </div>
-                    <div>
-                      <p className="text-base sm:text-lg font-black leading-tight">
-                        കളിച്ചു പഠിക്കാം
+                    <div className="relative z-10">
+                      <p className="text-base sm:text-lg font-black leading-tight text-white drop-shadow-xs">
+                        ഗെയിം കളിച്ച് പഠിക്കാം
                       </p>
-                      <p className="text-xs font-bold text-slate-900/90 leading-snug mt-1.5">
-                        {totalLessons} ദൗത്യങ്ങൾ, സംവേദനാത്മക മിനി-ഗെയിമുകൾ, ബോണസ് കോണി &amp; വിജ്ഞാന ക്വിസ്!
+                      <p className="text-xs font-bold text-emerald-100/95 leading-snug mt-1.5">
+                        {totalLessons} ദൗത്യങ്ങൾ, 3D/2D ഗെയിമുകൾ, പാഠങ്ങൾ &amp; വിജ്ഞാന ക്വിസ് — എല്ലാം ഒരുമിച്ച്!
                       </p>
                     </div>
-                    <div className="inline-flex items-center gap-1 text-xs font-black text-emerald-950 pt-1">
-                      <span>കളി തുടങ്ങാം</span>
+                    <div className="relative z-10 inline-flex items-center gap-1 text-xs font-black text-amber-300 pt-1">
+                      <span>ഗെയിം + പഠനം തുടങ്ങാം</span>
                       <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
                     </div>
                   </button>
@@ -435,26 +447,36 @@ export const WelcomeGiftBoxExperience: React.FC<WelcomeGiftBoxExperienceProps> =
                       sound.playClick();
                       onChooseStudyGuide();
                     }}
-                    className="group relative rounded-2xl border-2 border-emerald-300 bg-white hover:bg-emerald-50 text-emerald-950 p-4 sm:p-5 shadow-lg border-b-4 border-b-emerald-700 transition-all active:scale-[0.99] cursor-pointer space-y-2.5"
+                    className="group relative overflow-hidden rounded-2xl border-2 border-emerald-300 bg-white text-emerald-950 p-4 sm:p-5 shadow-lg border-b-4 border-b-emerald-700 transition-all active:scale-[0.99] cursor-pointer space-y-2.5"
                   >
-                    <div className="flex items-center justify-between gap-2">
+                    <img
+                      src={cardStudyQuizImg}
+                      alt=""
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-22 group-hover:opacity-32 group-hover:scale-105 transition-all duration-300"
+                    />
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 bg-gradient-to-t from-white/92 via-white/80 to-emerald-50/70"
+                    />
+                    <div className="relative z-10 flex items-center justify-between gap-2">
                       <span className="w-11 h-11 rounded-2xl bg-emerald-700 text-white flex items-center justify-center shadow-sm">
                         <BookOpen className="w-6 h-6" />
                       </span>
                       <span className="text-[11px] font-black text-emerald-800">
-                        62 പാഠങ്ങൾ + ഓഡിയോ
+                        ഗെയിം ഇല്ല · നേരിട്ട് പഠനം
                       </span>
                     </div>
-                    <div>
-                      <p className="text-base sm:text-lg font-black leading-tight">
-                        നേരിട്ട് പാഠം വായിക്കാം
+                    <div className="relative z-10">
+                      <p className="text-base sm:text-lg font-black leading-tight text-emerald-950">
+                        പാഠം വായിച്ച് ക്വിസ് ചെയ്യാം
                       </p>
-                      <p className="text-xs font-bold text-slate-700 leading-snug mt-1.5">
-                        മിനി-ഗെയിം ഇല്ലാതെ നേരിട്ട് പാഠക്കുറിപ്പും ശബ്ദവായനയും ക്വിസ്സും തുറക്കാം!
+                      <p className="text-xs font-bold text-slate-800 leading-snug mt-1.5">
+                        ഗെയിമുകളോ ബോണസ് പോപ്പ്-അപ്പുകളോ ഇല്ലാതെ നേരിട്ട് പാഠങ്ങളും ക്വിസ്സും സർട്ടിഫിക്കറ്റും!
                       </p>
                     </div>
-                    <div className="inline-flex items-center gap-1 text-xs font-black text-emerald-800 pt-1">
-                      <span>പാഠം തുറക്കാം</span>
+                    <div className="relative z-10 inline-flex items-center gap-1 text-xs font-black text-emerald-800 pt-1">
+                      <span>പാഠവും ക്വിസ്സും തുറക്കാം</span>
                       <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
                     </div>
                   </button>

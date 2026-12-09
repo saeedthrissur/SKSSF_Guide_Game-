@@ -69,9 +69,10 @@ import {
 } from './KeralaCityVehicleFleet3D';
 import type { KeralaCityVehicleId } from '../utils/featureUnlockStore';
 import {
-  advanceWorldDay,
+  advanceWorldClockByRealSeconds,
   getFormattedGameDate,
   loadGameWorldCalendar,
+  markWorldMissionCompleted,
   subscribeGameWorldCalendar,
   toggleWorldDayNight,
   type GameWorldCalendarState,
@@ -94,10 +95,12 @@ import {
   MAHALLU_PARKED_VEHICLES,
   MASJID_COMPOUND_ZONE,
   MASJID_LANDMARK,
+  PETROL_PUMP_ZONE,
   MahalluEdgeId,
   MahalluInteriorSpotSpec,
   NavigationGuidance,
   NavigationTurnMarker,
+  ROAD_HALF_WIDTH,
   ROAD_NODES,
   ROUNDABOUT_ISLAND_RADIUS,
   ROUNDABOUT_OUTER_RADIUS,
@@ -641,33 +644,33 @@ const DigitalSpeedNumberChip: React.FC<{
   );
 };
 
-// 7 detailed aniconic Kerala traffic vehicles (Autorickshaws, Hatchback, Sedan, Utility Van — ZERO humans!)
+// 7 closed-cabin fleet traffic vehicles ONLY (Jeep, Ambulance, Fire Force, JCB, Utility Van — ZERO generic autos/cars/open bikes!)
 function createInitialTrafficVehicles(): TrafficVehicleState[] {
   const base: TrafficVehicleState[] = [
     {
-      id: 'tv_auto_c1',
-      kind: 'auto',
-      colorHex: 0xfacc15,
+      id: 'tv_jeep_c1',
+      kind: 'jeep',
+      colorHex: 0x047857,
       edgeId: 'c1_outer_s',
       distM: 130,
       dir: 1,
       laneOffsetM: -2.25,
-      speedKmh: 22,
+      speedKmh: 24,
     },
     {
-      id: 'tv_sedan_c1',
-      kind: 'sedan',
-      colorHex: 0xe2e8f0,
+      id: 'tv_amb_c1',
+      kind: 'ambulance',
+      colorHex: 0xf8fafc,
       edgeId: 'c1_outer_n',
       distM: 185,
       dir: -1,
       laneOffsetM: 2.25,
-      speedKmh: 26,
+      speedKmh: 27,
     },
     {
-      id: 'tv_auto_east',
-      kind: 'auto',
-      colorHex: 0xfacc15,
+      id: 'tv_van_east',
+      kind: 'van',
+      colorHex: 0x0284c7,
       edgeId: 'c2_outer_right',
       distM: 140,
       dir: -1,
@@ -675,14 +678,14 @@ function createInitialTrafficVehicles(): TrafficVehicleState[] {
       speedKmh: 23,
     },
     {
-      id: 'tv_car_lens',
-      kind: 'car',
-      colorHex: 0x0284c7,
+      id: 'tv_fire_lens',
+      kind: 'fireforce',
+      colorHex: 0xdc2626,
       edgeId: 'lens_right',
       distM: 110,
       dir: 1,
       laneOffsetM: -2.25,
-      speedKmh: 24,
+      speedKmh: 25,
     },
     {
       id: 'tv_van_bot',
@@ -692,27 +695,27 @@ function createInitialTrafficVehicles(): TrafficVehicleState[] {
       distM: 90,
       dir: -1,
       laneOffsetM: 2.25,
-      speedKmh: 21,
+      speedKmh: 22,
     },
     {
-      id: 'tv_car_chord',
-      kind: 'sedan',
-      colorHex: 0x991b1b,
+      id: 'tv_jcb_chord',
+      kind: 'jcb',
+      colorHex: 0xf59e0b,
       edgeId: 'chord_vert_n',
       distM: 75,
       dir: 1,
       laneOffsetM: -2.25,
-      speedKmh: 24,
+      speedKmh: 19,
     },
     {
-      id: 'tv_van_cross',
-      kind: 'car',
-      colorHex: 0x10b981,
+      id: 'tv_jeep_cross',
+      kind: 'jeep',
+      colorHex: 0x1d4ed8,
       edgeId: 'cross_west',
       distM: 95,
       dir: 1,
       laneOffsetM: -2.25,
-      speedKmh: 27,
+      speedKmh: 26,
     },
   ];
   return base.map((v) => {
@@ -1289,24 +1292,13 @@ const CompactNavigationMinimap: React.FC<{
                         opacity="0.92"
                       />
                     )}
-                    {lm.id === 'masjid' ? (
-                      <MasjidMapIconSvg cx={lp.mx} cy={lp.my} r={5.8} />
-                    ) : (
-                      <circle
-                        cx={lp.mx}
-                        cy={lp.my}
-                        r="4.0"
-                        fill={lm.color}
-                        stroke="#FFFFFF"
-                        strokeWidth="1.1"
-                      />
-                    )}
+                    <LandmarkMapIconSvg id={lm.id} color={lm.color} cx={lp.mx} cy={lp.my} r={5.8} />
                     <text
                       x={lp.mx}
-                      y={lp.my - (lm.id === 'masjid' ? 7.6 : 5.8)}
+                      y={lp.my - 7.6}
                       textAnchor="middle"
                       fill={isAzanMasjid ? '#FDE047' : '#FFFFFF'}
-                      fontSize="5.8"
+                      fontSize="5.6"
                       fontWeight="900"
                       stroke="#0F172A"
                       strokeWidth="1.8"
@@ -1529,11 +1521,37 @@ const LandmarkMapIconSvg: React.FC<{
       )}
       {id === 'madrasa' && (
         <>
-          <path
-            d="M-6.4,-3.4 Q-3,-5.4 0,-3.2 Q3,-5.4 6.4,-3.4 L6.4,4.6 Q3,2.8 0,4.8 Q-3,2.8 -6.4,4.6 Z"
-            fill="#FFFFFF"
+          <circle cx="0" cy="0" r="10.2" fill="#FFFFFF" />
+          <clipPath id={`clip_albirr_${Math.round(cx)}_${Math.round(cy)}`}>
+            <circle cx="0" cy="0" r="9.4" />
+          </clipPath>
+          <image
+            href="/assets/aistudio/image_d5faca3e.png"
+            x="-9.4"
+            y="-9.4"
+            width="18.8"
+            height="18.8"
+            preserveAspectRatio="xMidYMid meet"
+            clipPath={`url(#clip_albirr_${Math.round(cx)}_${Math.round(cy)})`}
           />
-          <line x1="0" y1="-3.2" x2="0" y2="4.8" stroke={color} strokeWidth="1.2" />
+        </>
+      )}
+      {id === 'general_madrasa' && (
+        <>
+          <circle cx="0" cy="0" r="10.2" fill="#FFFFFF" />
+          <clipPath id={`clip_skimvb_${Math.round(cx)}_${Math.round(cy)}`}>
+            <circle cx="0" cy="0" r="9.2" />
+          </clipPath>
+          {/* Left official SKIMVB emblem cropped cleanly from the user's official SKIMVB banner */}
+          <image
+            href="/assets/aistudio/image_81bb8957.jpeg"
+            x="-13.6"
+            y="-14.6"
+            width="78"
+            height="28"
+            preserveAspectRatio="xMinYMid slice"
+            clipPath={`url(#clip_skimvb_${Math.round(cx)}_${Math.round(cy)})`}
+          />
         </>
       )}
       {id === 'school' && (
@@ -1558,10 +1576,33 @@ const LandmarkMapIconSvg: React.FC<{
       )}
       {id === 'skssf_office' && (
         <>
-          <rect x="-5.8" y="-5.4" width="11.6" height="3.6" rx="0.8" fill="#1E3A8A" />
-          <rect x="-5.8" y="-1.8" width="11.6" height="3.6" fill="#FFFFFF" />
-          <rect x="-5.8" y="1.8" width="11.6" height="3.6" rx="0.8" fill="#15803D" />
-          <circle cx="0" cy="0" r="1.4" fill="#1D4ED8" />
+          {/* Authentic SKSSF Flag: White top half, Deep Green bottom half, Royal Blue top-left canton with Crescent & Star */}
+          <rect x="-7.4" y="-5.2" width="14.8" height="5.2" fill="#FFFFFF" />
+          <rect x="-7.4" y="0" width="14.8" height="5.2" fill="#007A33" />
+          <rect x="-7.4" y="-5.2" width="6.4" height="5.2" fill="#0A2A96" />
+          <circle cx="-4.6" cy="-2.6" r="1.7" fill="#FFFFFF" />
+          <circle cx="-3.9" cy="-2.8" r="1.45" fill="#0A2A96" />
+          <circle cx="-2.7" cy="-2.7" r="0.65" fill="#FFFFFF" />
+          <rect x="-7.4" y="-5.2" width="14.8" height="10.4" fill="none" stroke="#0F172A" strokeWidth="0.7" rx="0.8" />
+        </>
+      )}
+      {id === 'samastha_office' && (
+        <>
+          {/* Authentic Samastha Flag ONLY: White top half, Deep Green bottom half, Maroon top-left canton with Crescent & Star */}
+          <rect x="-7.4" y="-5.2" width="14.8" height="5.2" fill="#FFFFFF" />
+          <rect x="-7.4" y="0" width="14.8" height="5.2" fill="#007A33" />
+          <rect x="-7.4" y="-5.2" width="6.4" height="5.2" fill="#7F1D1D" />
+          <circle cx="-4.6" cy="-2.6" r="1.7" fill="#FFFFFF" />
+          <circle cx="-3.9" cy="-2.8" r="1.45" fill="#7F1D1D" />
+          <circle cx="-2.7" cy="-2.7" r="0.65" fill="#FFFFFF" />
+          <rect x="-7.4" y="-5.2" width="14.8" height="10.4" fill="none" stroke="#0F172A" strokeWidth="0.7" rx="0.8" />
+        </>
+      )}
+      {id === 'petrol_pump' && (
+        <>
+          <rect x="-5.4" y="-6.0" width="7.4" height="11.6" rx="1.2" fill="#FFFFFF" />
+          <rect x="-3.8" y="-4.4" width="4.2" height="3.2" rx="0.5" fill="#059669" />
+          <path d="M2.2,-3.2 L4.8,-1.2 L4.8,3.8 Q4.8,5.2 3.4,5.2 L2.0,5.2" fill="none" stroke="#FDE047" strokeWidth="1.6" strokeLinecap="round" />
         </>
       )}
       {id === 'sahachari_center' && (
@@ -2989,6 +3030,13 @@ const MADRASA_PORTAL_TRANSFORM = (() => {
   return { inX, inZ, cosR: Math.cos(rotY), sinR: Math.sin(rotY) };
 })();
 
+const EMPTY_RACE_PEERS: CommunityPeerProfile[] = [];
+
+const MADRASA_PICKUP_CAN_WORLD = {
+  wx: MADRASA_GARDEN_ZONE.gateX + 2.95 * MADRASA_PORTAL_TRANSFORM.cosR + -12.65 * MADRASA_PORTAL_TRANSFORM.sinR,
+  wz: MADRASA_GARDEN_ZONE.gateZ - 2.95 * MADRASA_PORTAL_TRANSFORM.sinR + -12.65 * MADRASA_PORTAL_TRANSFORM.cosR,
+};
+
 const MADRASA_WATER_TAP_WORLD = {
   wx: MADRASA_GARDEN_ZONE.gateX + -9.6 * MADRASA_PORTAL_TRANSFORM.cosR + -9.8 * MADRASA_PORTAL_TRANSFORM.sinR,
   wz: MADRASA_GARDEN_ZONE.gateZ - -9.6 * MADRASA_PORTAL_TRANSFORM.sinR + -9.8 * MADRASA_PORTAL_TRANSFORM.cosR,
@@ -3111,7 +3159,7 @@ const AnnouncementVehicle3DActivity: React.FC<AnnouncementVehicleActivityProps> 
   allowFreeRoam,
   quickPlayerCount = 1,
   quickConnectionMode = 'online',
-  matchedRacePeers = [],
+  matchedRacePeers = EMPTY_RACE_PEERS,
   playerDisplayName,
   onInspectPeer,
   onOpenChatPeer,
@@ -3160,12 +3208,14 @@ const AnnouncementVehicle3DActivity: React.FC<AnnouncementVehicleActivityProps> 
 
   // Forgiving Shield system: 3 damage points = 1 Shield lost -> 9 total damage points = 3 Shields out!
   // In Quick Mode, collisions are non-punishing (trim from +50 Driver Bonus XP only, never kick player out!)
+  const [pedestrianHitOut, setPedestrianHitOut] = useState(false);
   const allRigged = skipRigging || (placed.flag && placed.speaker && placed.sticker && placed.amp);
   const strikesPerShield = 3;
   const maxShields = 3;
   const maxMistakes = maxShields * strikesPerShield; // 9 damage points total
   const shieldsLeft = Math.max(0, maxShields - Math.floor(mistakes / strikesPerShield));
-  const failed = !isQuickMode && !freeRoam && !driveCompleted && mistakes >= maxMistakes;
+  const failed =
+    pedestrianHitOut || (!isQuickMode && !freeRoam && !driveCompleted && mistakes >= maxMistakes);
   const missionDone = driveCompleted;
   const stagePhase: VehicleStagePhase = !allRigged
     ? 'rigging'
@@ -3226,6 +3276,7 @@ const AnnouncementVehicle3DActivity: React.FC<AnnouncementVehicleActivityProps> 
           meta: isCleanDrive ? 'prologue_curiosity_clean_complete' : 'prologue_curiosity_complete',
         });
       }
+      markWorldMissionCompleted('announcement_jeep');
       onComplete();
       narrator.speak(
         isCleanDrive
@@ -3312,11 +3363,19 @@ const AnnouncementVehicle3DActivity: React.FC<AnnouncementVehicleActivityProps> 
     }
   }, [freeRoam, driveCompleted, onAwardXp, ecoState.ledger, transactCurrency]);
 
+  const handlePedestrianGameOut = useCallback((reason: string) => {
+    sound.playError();
+    triggerHaptic([120, 40, 120]);
+    setWrongMsg(reason);
+    setPedestrianHitOut(true);
+  }, []);
+
   const handleRetryDrive = () => {
     sound.playClick();
     setDriveCompleted(false);
     setFreeRoam(false);
     setCelebrated(false);
+    setPedestrianHitOut(false);
     setWrongMsg(null);
     setMistakes(0);
     setDriveScore(100);
@@ -3332,6 +3391,7 @@ const AnnouncementVehicle3DActivity: React.FC<AnnouncementVehicleActivityProps> 
     setDriveCompleted(false);
     setFreeRoam(false);
     setCelebrated(false);
+    setPedestrianHitOut(false);
     setWrongMsg(null);
     setMistakes(0);
     setDriveScore(100);
@@ -3411,6 +3471,7 @@ const AnnouncementVehicle3DActivity: React.FC<AnnouncementVehicleActivityProps> 
         onAwardPrayerBonus={handleAwardPrayerBonus}
         onXpPenalty={handleXpPenalty}
         onShieldCollision={handleShieldCollision}
+        onPedestrianGameOut={handlePedestrianGameOut}
         wrongMsg={wrongMsg}
         clearWrongMsg={() => setWrongMsg(null)}
         handleRetryDrive={handleRetryDrive}
@@ -3462,6 +3523,7 @@ interface AnnouncementVehicleInnerProps {
   onAwardPrayerBonus: () => void;
   onXpPenalty: (reason: string, xpLoss?: number) => void;
   onShieldCollision: (reason: string, heavyImpact?: boolean) => void;
+  onPedestrianGameOut: (reason: string) => void;
   wrongMsg: string | null;
   clearWrongMsg: () => void;
   handleRetryDrive: () => void;
@@ -3485,7 +3547,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   allowFreeRoam,
   quickPlayerCount = 1,
   quickConnectionMode = 'online',
-  matchedRacePeers = [],
+  matchedRacePeers = EMPTY_RACE_PEERS,
   playerDisplayName,
   onInspectPeer,
   onOpenChatPeer,
@@ -3506,6 +3568,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   onAwardPrayerBonus,
   onXpPenalty,
   onShieldCollision,
+  onPedestrianGameOut,
   wrongMsg,
   clearWrongMsg,
   handleRetryDrive,
@@ -3523,12 +3586,35 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   const [worldCalendar, setWorldCalendar] = useState<GameWorldCalendarState>(() =>
     loadGameWorldCalendar()
   );
-  useEffect(() => subscribeGameWorldCalendar(setWorldCalendar), []);
+  const worldCalendarRef = useRef<GameWorldCalendarState>(worldCalendar);
+  useEffect(() => {
+    return subscribeGameWorldCalendar((next) => {
+      worldCalendarRef.current = next;
+      setWorldCalendar(next);
+    });
+  }, []);
   const formattedWorldDate = useMemo(
     () => getFormattedGameDate(worldCalendar),
     [worldCalendar]
   );
+  const gameHourRef = useRef<number>(formattedWorldDate.hourFloat);
+  gameHourRef.current = formattedWorldDate.hourFloat;
+  const calendarPersistAccumRef = useRef<number>(0);
+  const calendarUiSyncAccumRef = useRef<number>(0);
   const isNightMode = worldCalendar.timeOfDay === 'night';
+
+  // Vehicle Petrol / Fuel System + Strict On-Foot Pedestrian Safety refs
+  const [fuelPct, setFuelPct] = useState<number>(100);
+  const fuelPctRef = useRef<number>(100);
+  const [nearPetrolPump, setNearPetrolPump] = useState<boolean>(false);
+  const nearPetrolPumpRef = useRef<boolean>(false);
+  const [routeToPetrolPump, setRouteToPetrolPump] = useState<boolean>(false);
+  const lowFuelAlertShownRef = useRef<boolean>(false);
+  const emptyFuelAlertShownRef = useRef<boolean>(false);
+  const onFootRoadWarnCooldownRef = useRef<number>(0);
+  const onFootWallWarnCooldownRef = useRef<number>(0);
+  const onPedestrianGameOutRef = useRef(onPedestrianGameOut);
+  onPedestrianGameOutRef.current = onPedestrianGameOut;
   const [tutorialEnabled, setTutorialEnabled] = useState<boolean>(() => loadTutorialPreference());
   const [tutorialStepIdx, setTutorialStepIdx] = useState<number>(0);
 
@@ -3552,6 +3638,62 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   const [rebindingActionId, setRebindingActionId] = useState<KeyActionId | null>(null);
   const [openSettingSection, setOpenSettingSection] = useState<SettingsSectionId | null>('driving');
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(false);
+
+  // Configurable 10-20s HUD Auto-Hide to subtle side pull-tab (Core Steering, Gear, Brake, Accelerator & Map stay clear!)
+  type HudAutoHidePrefs = {
+    timeoutSec: 0 | 10 | 15 | 20;
+    keepSettingsPinned: boolean;
+    keepCameraPinned: boolean;
+    keepMicPinned: boolean;
+    keepSpeedPinned: boolean;
+    keepMapPinned: boolean;
+  };
+  const DEFAULT_HUD_AUTOHIDE: HudAutoHidePrefs = {
+    timeoutSec: 10,
+    keepSettingsPinned: false,
+    keepCameraPinned: false,
+    keepMicPinned: false,
+    keepSpeedPinned: false,
+    keepMapPinned: true,
+  };
+  const [hudAutoHidePrefs, setHudAutoHidePrefs] = useState<HudAutoHidePrefs>(() => {
+    try {
+      const raw = localStorage.getItem('skssf_hud_autohide_prefs_v1');
+      if (!raw) return DEFAULT_HUD_AUTOHIDE;
+      const parsed = JSON.parse(raw) as Partial<HudAutoHidePrefs>;
+      const t = parsed.timeoutSec;
+      const validTimeout: 0 | 10 | 15 | 20 =
+        t === 0 || t === 10 || t === 15 || t === 20 ? t : 10;
+      return {
+        timeoutSec: validTimeout,
+        keepSettingsPinned: Boolean(parsed.keepSettingsPinned),
+        keepCameraPinned: Boolean(parsed.keepCameraPinned),
+        keepMicPinned: Boolean(parsed.keepMicPinned),
+        keepSpeedPinned: Boolean(parsed.keepSpeedPinned),
+        keepMapPinned: parsed.keepMapPinned !== false,
+      };
+    } catch {
+      return DEFAULT_HUD_AUTOHIDE;
+    }
+  });
+  const updateHudAutoHidePrefs = useCallback((patch: Partial<HudAutoHidePrefs>) => {
+    setHudAutoHidePrefs((prev) => {
+      const next = { ...prev, ...patch };
+      try {
+        localStorage.setItem('skssf_hud_autohide_prefs_v1', JSON.stringify(next));
+      } catch {
+        // Ignore storage error
+      }
+      return next;
+    });
+  }, []);
+
+  const [secondaryHudAwake, setSecondaryHudAwake] = useState<boolean>(true);
+  const [secondaryHudWakeTick, setSecondaryHudWakeTick] = useState<number>(0);
+  const wakeSecondaryHud = useCallback(() => {
+    setSecondaryHudAwake(true);
+    setSecondaryHudWakeTick((t) => t + 1);
+  }, []);
 
   // Masjid Prayer Pause State Machine + 360° Aerial Drone Orbit Shot (waits for Azan to finish first!)
   const [prayerState, setPrayerState] = useState<MasjidPrayerState>('idle');
@@ -3608,6 +3750,8 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   isGardenModeRef.current = isGardenMode;
   const isRaceModeRef = useRef(isRaceMode);
   isRaceModeRef.current = isRaceMode;
+  const activeVehicleKindRef = useRef<KeralaCityVehicleId>(activeVehicleKind);
+  activeVehicleKindRef.current = activeVehicleKind;
 
   // Vehicle-Specific Audio Engine Sync + Emergency Siren State (Ambulance / Fire Force)
   const [sirenOn, setSirenOn] = useState<boolean>(false);
@@ -3687,12 +3831,27 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     kind: 'flower' | 'leaves';
   } | null>(null);
   nearGardenSpotRef.current = nearGardenSpot;
+  const [gardenHasCan, setGardenHasCan] = useState<boolean>(false);
+  const gardenHasCanRef = useRef<boolean>(false);
+  gardenHasCanRef.current = gardenHasCan;
+  const [nearPickupCan, setNearPickupCan] = useState<boolean>(false);
+  const nearPickupCanRef = useRef<boolean>(false);
+  nearPickupCanRef.current = nearPickupCan;
   const walkInputRef = useRef<{ fwd: boolean; back: boolean; left: boolean; right: boolean }>({
     fwd: false,
     back: false,
     left: false,
     right: false,
   });
+  const lookInputRef = useRef<{ up: boolean; down: boolean; left: boolean; right: boolean }>({
+    up: false,
+    down: false,
+    left: false,
+    right: false,
+  });
+  const matchedRacePeersRef = useRef<CommunityPeerProfile[]>(matchedRacePeers);
+  matchedRacePeersRef.current = matchedRacePeers;
+  const matchedRacePeersKey = matchedRacePeers.map((p) => p.userId).join(',');
   const gardenRoadWarnCooldownRef = useRef<number>(0);
   const gardenActionTimerRef = useRef<number | null>(null);
   const [quickTimeLeft, setQuickTimeLeft] = useState<number>(300);
@@ -3714,17 +3873,42 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   const cinematicActive =
     prayerState === 'praying_drone' || Boolean(bayCelebration) || azanIntroActive;
 
-  // Pause 3D driving physics during Full Map, HUD Layout Edit, Masjid Drone, Azan Intro Cutscene, Time-Up modal, or Bay Celebration
+  // Pause 3D driving physics during Full Map, Full-Page Game Settings, HUD Layout Edit, Masjid Drone, Azan Intro Cutscene, Time-Up modal, or Bay Celebration
   // (IMPORTANT: azanPaused NEVER pauses Azan during praying_drone, azanIntroActive, or bayCelebration!)
   const stagePaused =
     shellPaused ||
+    sidebarOpen ||
     fullMapOpen ||
     layoutEditMode ||
     quickTimeUpModal ||
     prayerState === 'praying_drone' ||
     Boolean(bayCelebration) ||
     azanIntroActive;
-  const azanPaused = shellPaused || fullMapOpen || layoutEditMode;
+  const azanPaused = shellPaused || sidebarOpen || fullMapOpen || layoutEditMode;
+
+  // Auto-retract unpinned secondary switches to edge pull-tab after configured idle timeout (default 10s)
+  useEffect(() => {
+    if (
+      stagePhase !== 'driving' ||
+      stagePaused ||
+      layoutEditMode ||
+      hudAutoHidePrefs.timeoutSec === 0
+    ) {
+      return;
+    }
+    if (!secondaryHudAwake) return;
+    const timer = window.setTimeout(() => {
+      setSecondaryHudAwake(false);
+    }, hudAutoHidePrefs.timeoutSec * 1000);
+    return () => window.clearTimeout(timer);
+  }, [
+    stagePhase,
+    stagePaused,
+    layoutEditMode,
+    hudAutoHidePrefs.timeoutSec,
+    secondaryHudAwake,
+    secondaryHudWakeTick,
+  ]);
 
   // Core vehicle & driving state
   const [engineOn, setEngineOn] = useState<boolean>(false);
@@ -3759,6 +3943,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   const [startBayAnnounced, setStartBayAnnounced] = useState<boolean>(false);
   const [startBaySecLeft, setStartBaySecLeft] = useState<number>(4);
   const [baySecLeft, setBaySecLeft] = useState<number>(5);
+  const [bayIdleNeedMic, setBayIdleNeedMic] = useState<boolean>(false);
   const [needsIndicatorOffPrompt, setNeedsIndicatorOffPrompt] = useState<boolean>(false);
   const [roundaboutWrongWay, setRoundaboutWrongWay] = useState<boolean>(false);
   const [azanActive, setAzanActive] = useState<boolean>(false);
@@ -3810,6 +3995,8 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   const signalCooldownRef = useRef<Record<string, number>>({});
   const zebraCooldownRef = useRef<Record<string, number>>({});
   const bayHoldSecRef = useRef<Record<string, number>>({});
+  const bayIdleNoMicSecRef = useRef<number>(0);
+  const bayIdleNeedMicRef = useRef<boolean>(false);
   const bayAutoStoppedRef = useRef<Set<string>>(new Set());
   const completedBaysRef = useRef<Set<string>>(new Set());
   const startBayAnnouncedRef = useRef(false);
@@ -4317,6 +4504,9 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     signalCooldownRef.current = {};
     zebraCooldownRef.current = {};
     bayHoldSecRef.current = {};
+    bayIdleNoMicSecRef.current = 0;
+    bayIdleNeedMicRef.current = false;
+    setBayIdleNeedMic(false);
     bayAutoStoppedRef.current.clear();
     completedBaysRef.current.clear();
     startBayAnnouncedRef.current = false;
@@ -4557,6 +4747,9 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     setAnnouncementOn((prev) => {
       const next = !prev;
       if (next) {
+        bayIdleNoMicSecRef.current = 0;
+        bayIdleNeedMicRef.current = false;
+        setBayIdleNeedMic(false);
         triggerHaptic([16, 22, 16]);
         setMicTestPulse(true);
         window.setTimeout(() => setMicTestPulse(false), 650);
@@ -4672,12 +4865,12 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       nextTargetNameMl,
       phase: 'flags',
       startProgress: 0,
-      durationSec: 4.5,
+      durationSec: 7.4,
       runNonce: Date.now(),
     });
   }, []);
 
-  // Pure ~3.0s High-Arch ("റാ ഷേപ്പ്") Drone Preview from current vehicle -> High Over Midpoint -> Next Pink Target (360° orbit) -> High Over Midpoint -> Vehicle!
+  // Gentle, Clear ~5.6s High-Arch ("റാ ഷേപ്പ്") Drone Preview from current vehicle -> High Over Midpoint -> Next Pink Target (360° orbit) -> High Over Midpoint -> Vehicle!
   const triggerRoutePreviewToNext = useCallback(() => {
     const pose = jeepPoseRef.current;
     let nextX = MADRASA_GARDEN_ZONE.parkX;
@@ -4685,19 +4878,25 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     let nextTargetNameMl = 'അൽബിർ മദ്രസ പൂന്തോട്ടം';
 
     if (isGardenModeRef.current) {
-      const hasRemainingFlower = MADRASA_GARDEN_SPOTS.some(
-        (sp) => sp.kind === 'flower' && !wateredGardenSetRef.current.has(sp.id)
-      );
-      if (hasRemainingFlower && gardenWaterLevelRef.current < 50) {
-        nextX = MADRASA_WATER_TAP_WORLD.wx;
-        nextZ = MADRASA_WATER_TAP_WORLD.wz;
-        nextTargetNameMl = 'മദ്രസ പൈപ്പ് (വെള്ളം നിറയ്ക്കാം)';
+      if (!gardenHasCanRef.current) {
+        nextX = MADRASA_PICKUP_CAN_WORLD.wx;
+        nextZ = MADRASA_PICKUP_CAN_WORLD.wz;
+        nextTargetNameMl = 'മദ്രസ വരാന്തയിലെ വെള്ളപ്പാത്രം';
       } else {
-        const nextSpot = MADRASA_GARDEN_SPOTS.find((sp) => !wateredGardenSetRef.current.has(sp.id));
-        if (nextSpot) {
-          nextX = nextSpot.wx;
-          nextZ = nextSpot.wz;
-          nextTargetNameMl = nextSpot.labelMl;
+        const hasRemainingFlower = MADRASA_GARDEN_SPOTS.some(
+          (sp) => sp.kind === 'flower' && !wateredGardenSetRef.current.has(sp.id)
+        );
+        if (hasRemainingFlower && gardenWaterLevelRef.current < 50) {
+          nextX = MADRASA_WATER_TAP_WORLD.wx;
+          nextZ = MADRASA_WATER_TAP_WORLD.wz;
+          nextTargetNameMl = 'മദ്രസ പൈപ്പ് (വെള്ളം നിറയ്ക്കാം)';
+        } else {
+          const nextSpot = MADRASA_GARDEN_SPOTS.find((sp) => !wateredGardenSetRef.current.has(sp.id));
+          if (nextSpot) {
+            nextX = nextSpot.wx;
+            nextZ = nextSpot.wz;
+            nextTargetNameMl = nextSpot.labelMl;
+          }
         }
       }
     } else if (prayerStateRef.current === 'called') {
@@ -4730,7 +4929,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       nextTargetNameMl,
       phase: 'next_overview',
       startProgress: 0.28,
-      durationSec: 3.0,
+      durationSec: 5.6,
       runNonce: Date.now(),
     });
   }, []);
@@ -4775,15 +4974,36 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   waterGardenSpotRef.current = waterGardenSpot;
 
   // Context-Sensitive Action Button Handler for First-Person POV Al-Birr Madrasa Garden!
-  // Changes behavior based on exact spot: Tap (പൈപ്പ്) -> Refill | Flower Pot -> Pour | Dry Leaves -> Clear
+  // Step 1: Pick up Watering Can from Madrasa steps/veranda -> Step 2: Fill under Tap (from ANY distance!) -> Step 3: Water Flower Pots!
   const handleGardenContextAction = useCallback(() => {
     if (!isGardenModeRef.current || driveCompletedCalledRef.current) return;
     if (gardenActionStateRef.current !== 'idle') return;
 
-    if (nearWaterTapRef.current && gardenWaterLevelRef.current < 100) {
+    // Step 1: Must pick up the Watering Can from the Madrasa veranda first!
+    if (!gardenHasCanRef.current) {
+      if (nearPickupCanRef.current) {
+        setGardenHasCan(true);
+        gardenHasCanRef.current = true;
+        setNearPickupCan(false);
+        nearPickupCanRef.current = false;
+        sound.playSuccess(2);
+        triggerHaptic([18, 22]);
+        showToast('🪣 വെള്ളപ്പാത്രം എടുത്തു! ഇനി പൈപ്പിലേക്ക് പോയി വെള്ളം നിറയ്ക്കൂ.');
+      } else {
+        sound.playClick();
+        showToast('🪣 ആദ്യം മദ്രസയുടെ സ്റ്റെപ്പ് കയറി സൈഡിൽ വെച്ച വെള്ളപ്പാത്രം എടുക്കൂ!');
+      }
+      return;
+    }
+
+    // Step 2: Fill water at the Pipe — places the can directly under the pipe spout & fills with animation REGARDLESS of distance!
+    if (gardenWaterLevelRef.current < 50 || (nearWaterTapRef.current && gardenWaterLevelRef.current < 100)) {
       sound.playClick();
+      walkInputRef.current = { fwd: false, back: false, left: false, right: false };
+      lookInputRef.current = { up: false, down: false, left: false, right: false };
       setGardenActionState('refilling');
       gardenActionStateRef.current = 'refilling';
+      showToast('🚰 പൈപ്പ് തുറന്ന് പാത്രത്തിൽ വെള്ളം നിറയ്ക്കുന്നു...');
       if (gardenActionTimerRef.current) window.clearTimeout(gardenActionTimerRef.current);
       gardenActionTimerRef.current = window.setTimeout(() => {
         setGardenWaterLevel(100);
@@ -4792,8 +5012,8 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         gardenActionStateRef.current = 'idle';
         sound.playSuccess(2);
         triggerHaptic([20, 25]);
-        showToast('💧 വെള്ളപ്പാത്രം നിറഞ്ഞു (100%)! ഇനി ചെടിച്ചട്ടികളിൽ ഒഴിക്കൂ.');
-      }, 1250);
+        showToast('💧 വെള്ളപ്പാത്രം നിറഞ്ഞു (100%)! ഇനി ഇഷ്ടമുള്ള ചെടിച്ചട്ടിയിൽ ഒഴിക്കൂ.');
+      }, 1850);
       return;
     }
 
@@ -4820,25 +5040,26 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         return;
       }
       sound.playClick();
-      showToast('🚰 വെള്ളം തീർന്നു! പൈപ്പിന് അരികിൽ പോയി വെള്ളപ്പാത്രം നിറയ്ക്കൂ.');
+      showToast('🚰 വെള്ളം തീർന്നു! പൈപ്പിൽ വെള്ളം നിറയ്ക്കൂ.');
       return;
     }
 
-    if (gardenWaterLevelRef.current < 50) {
-      showToast('🚰 ആദ്യം തിളങ്ങുന്ന പൈപ്പിന് അരികിലേക്ക് നടന്ന് വെള്ളം നിറയ്ക്കൂ!');
-    } else {
-      showToast('🌿 തിളങ്ങുന്ന ചെടിച്ചട്ടിക്കോ കരിയിലയ്ക്കോ അരികിലേക്ക് നടക്കൂ!');
-    }
+    showToast('🌸 തിളങ്ങുന്ന ഏതെങ്കിലും ചെടിച്ചട്ടിക്ക് അരികിലേക്ക് നടക്കൂ!');
   }, [showToast]);
 
   const handleGardenContextActionRef = useRef(handleGardenContextAction);
   handleGardenContextActionRef.current = handleGardenContextAction;
 
   // Initialize Quick Mode (Vehicle or Al-Birr Madrasa Garden) directly inside the unified Mahallu 3D World!
+  // Uses stable primitive deps (matchedRacePeersKey) so parent XP awards NEVER reset the garden or replay the 360° intro!
   useEffect(() => {
     if (!activeQuickMission) return;
     wateredGardenSetRef.current.clear();
     setWateredGardenIds([]);
+    setGardenHasCan(false);
+    gardenHasCanRef.current = false;
+    setNearPickupCan(false);
+    nearPickupCanRef.current = false;
     setGardenWaterLevel(0);
     gardenWaterLevelRef.current = 0;
     setGardenActionState('idle');
@@ -4848,6 +5069,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     setNearGardenSpot(null);
     nearGardenSpotRef.current = null;
     walkInputRef.current = { fwd: false, back: false, left: false, right: false };
+    lookInputRef.current = { up: false, down: false, left: false, right: false };
     onFootModeRef.current = false;
     setOnFootMode(false);
     parkedPlayerVehicleRef.current = null;
@@ -4901,19 +5123,19 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       povLookPitchRef.current = -0.06;
       const inX = MADRASA_GARDEN_ZONE.rx * MADRASA_GARDEN_ZONE.side;
       const inZ = MADRASA_GARDEN_ZONE.rz * MADRASA_GARDEN_ZONE.side;
-      // Face toward the water pipe & garden bed on the left side of the expanded courtyard!
-      const toTapX = MADRASA_WATER_TAP_WORLD.wx - MADRASA_GARDEN_ZONE.parkX;
-      const toTapZ = MADRASA_WATER_TAP_WORLD.wz - MADRASA_GARDEN_ZONE.parkZ;
+      // Face toward the Al-Birr Madrasa marble steps & veranda watering can first!
+      const toCanX = MADRASA_PICKUP_CAN_WORLD.wx - MADRASA_GARDEN_ZONE.parkX;
+      const toCanZ = MADRASA_PICKUP_CAN_WORLD.wz - MADRASA_GARDEN_ZONE.parkZ;
       const gardenSpawn: Jeep2DPose = {
         x: MADRASA_GARDEN_ZONE.parkX,
         z: MADRASA_GARDEN_ZONE.parkZ,
-        headingRad: Math.atan2(-toTapX || -inX, -toTapZ || -inZ),
+        headingRad: Math.atan2(-toCanX || -inX, -toCanZ || -inZ),
         y: 0,
         pitchRad: 0,
       };
       jeepPoseRef.current = { ...gardenSpawn };
       setJeepPoseUi({ ...gardenSpawn });
-      showToast('💧 അൽബിർ പൂന്തോട്ടം! ആദ്യം പൈപ്പിന് അരികിലേക്ക് നടന്ന് വെള്ളം നിറയ്ക്കൂ — സ്ക്രീൻ നീക്കി ചുറ്റും നോക്കാം!');
+      showToast('🪣 അൽബിർ പൂന്തോട്ടം! ആദ്യം മദ്രസയുടെ സ്റ്റെപ്പ് കയറി വരാന്തയിലെ വെള്ളപ്പാത്രം എടുക്കൂ!');
     } else if (isRaceMode) {
       // 2P / 4P Full-Map Coverage Race: Player spawns at Parking 1; Rivals spawn at Parking 2, 3, 4!
       const freshBits = new Array<boolean>(TOTAL_COVERAGE_SEGMENTS).fill(false);
@@ -4950,7 +5172,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         const rz = sm.z + sm.rz * laneOff;
         const heading = dir === 1 ? sm.headingRad : sm.headingRad + Math.PI;
         const colorHex = rivalPalette[i % rivalPalette.length];
-        const peerObj = quickConnectionMode === 'online' ? matchedRacePeers[i] : undefined;
+        const peerObj = quickConnectionMode === 'online' ? matchedRacePeersRef.current[i] : undefined;
         // Online mode uses real community member names; Offline mode uses 'ബോട്ട് 1', 'ബോട്ട് 2', 'ബോട്ട് 3'!
         const label =
           quickConnectionMode === 'online' && peerObj
@@ -5029,7 +5251,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         gardenActionTimerRef.current = null;
       }
     };
-  }, [activeQuickMission, isRaceMode, quickPlayerCount, quickConnectionMode, matchedRacePeers, resetEpoch, showToast]);
+  }, [activeQuickMission, isRaceMode, quickPlayerCount, quickConnectionMode, matchedRacePeersKey, resetEpoch, showToast]);
 
   // 5:00 Quick Mode Countdown Timer with Non-Punishing "+1 മിനിറ്റ് അധിക സമയം" prompt
   useEffect(() => {
@@ -5057,6 +5279,57 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     azanIntroCamRef.current = null;
     setAzanIntroActive(false);
   }, []);
+
+  const skipAzanCall = useCallback(() => {
+    sound.playClick();
+    jeepAudio.stopMasjidAzan();
+    azanActiveRef.current = false;
+    setAzanActive(false);
+    azanIntroCamRef.current = null;
+    setAzanIntroActive(false);
+    showToast('⏭ ബാങ്ക് ഓഡിയോ സ്കിപ്പ് ചെയ്തു.');
+  }, [showToast]);
+
+  const skipPrayerDrone = useCallback(() => {
+    sound.playClick();
+    jeepAudio.stopMasjidAzan();
+    azanActiveRef.current = false;
+    setAzanActive(false);
+    setPrayerDroneWaitingAzan(false);
+    prayerStateRef.current = 'exiting';
+    masjidGateOpenRef.current = true;
+    setPrayerState('exiting');
+    onAwardPrayerBonusRef.current();
+    showToast('⏭ നിസ്കാര ആനിമേഷൻ സ്കിപ്പ് ചെയ്തു! പള്ളിയിൽ നിന്ന് ഇറങ്ങി യാത്ര തുടരാം (+25 XP)');
+  }, [showToast]);
+
+  const handleRefuelAtPump = useCallback(() => {
+    sound.playSuccess(2);
+    fuelPctRef.current = 100;
+    setFuelPct(100);
+    setRouteToPetrolPump(false);
+    lowFuelAlertShownRef.current = false;
+    emptyFuelAlertShownRef.current = false;
+    showToast('⛽ ഫുൾ ടാങ്ക് (100%) പെട്രോൾ നിറച്ചു! സുരക്ഷിതമായി യാത്ര തുടരാം.');
+  }, [showToast]);
+
+  const handleTowToPetrolPump = useCallback(() => {
+    sound.playSuccess(2);
+    const s = sampleEdgeAtT(PETROL_PUMP_ZONE.edgeId, PETROL_PUMP_ZONE.t);
+    jeepPoseRef.current.x = PETROL_PUMP_ZONE.refuelX;
+    jeepPoseRef.current.z = PETROL_PUMP_ZONE.refuelZ;
+    jeepPoseRef.current.y = s.y;
+    jeepPoseRef.current.pitchRad = 0;
+    jeepPoseRef.current.headingRad = Math.atan2(-s.tx, -s.tz);
+    speedRef.current = 0;
+    fuelPctRef.current = 100;
+    setFuelPct(100);
+    setRouteToPetrolPump(false);
+    lowFuelAlertShownRef.current = false;
+    emptyFuelAlertShownRef.current = false;
+    setJeepPoseUi({ ...jeepPoseRef.current });
+    showToast('⛽ പെട്രോൾ പമ്പിൽ എത്തി ടാങ്ക് 100% നിറച്ചു! ഇനി യാത്ര തുടരാം.');
+  }, [showToast]);
 
   // Snappy High-Arch ("റാ ഷേപ്പ്") Drone Flight (~3.0s for pure route preview, 4.5s with post-bay flags)!
   useEffect(() => {
@@ -5098,7 +5371,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       azanIntroCamRef.current = null;
       return;
     }
-    const AZAN_INTRO_SEC = 3.4;
+    const AZAN_INTRO_SEC = 5.4;
     azanIntroCamRef.current = { active: true, progress: 0 };
     let rafId = 0;
     const startTs = performance.now();
@@ -5422,6 +5695,36 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
 
       trafficClockRef.current += dt;
       const tClock = trafficClockRef.current;
+
+      // Continuous realistic 24-hour world clock (6 real minutes = 1 game hour, 24h = 1 day)
+      const prevDayNum = worldCalendarRef.current.dayOffset;
+      const prevTod = worldCalendarRef.current.timeOfDay;
+      calendarPersistAccumRef.current += dt;
+      const shouldPersistClock = calendarPersistAccumRef.current >= 6.0;
+      const nextCalState = advanceWorldClockByRealSeconds(
+        worldCalendarRef.current,
+        dt,
+        shouldPersistClock
+      );
+      if (shouldPersistClock) {
+        calendarPersistAccumRef.current = 0;
+      }
+      worldCalendarRef.current = nextCalState;
+      const liveCalFmt = getFormattedGameDate(nextCalState);
+      gameHourRef.current = liveCalFmt.hourFloat;
+      calendarUiSyncAccumRef.current += dt;
+      if (
+        nextCalState.dayOffset !== prevDayNum ||
+        nextCalState.timeOfDay !== prevTod ||
+        calendarUiSyncAccumRef.current >= 1.4
+      ) {
+        calendarUiSyncAccumRef.current = 0;
+        setWorldCalendar(nextCalState);
+        if (nextCalState.dayOffset !== prevDayNum) {
+          showToast(`🌅 പുതിയ ദിനം: ${liveCalFmt.badgeTextMl}`);
+        }
+      }
+
       if (trafficAlertCooldownRef.current > 0) {
         trafficAlertCooldownRef.current = Math.max(0, trafficAlertCooldownRef.current - dt);
       }
@@ -5439,6 +5742,12 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       }
       if (roundaboutWrongCooldownRef.current > 0) {
         roundaboutWrongCooldownRef.current = Math.max(0, roundaboutWrongCooldownRef.current - dt);
+      }
+      if (onFootRoadWarnCooldownRef.current > 0) {
+        onFootRoadWarnCooldownRef.current = Math.max(0, onFootRoadWarnCooldownRef.current - dt);
+      }
+      if (onFootWallWarnCooldownRef.current > 0) {
+        onFootWallWarnCooldownRef.current = Math.max(0, onFootWallWarnCooldownRef.current - dt);
       }
 
       // 0. PURE FIRST-PERSON POV WALKING ENGINE IN AL-BIRR MADRASA GARDEN MODE
@@ -5459,20 +5768,36 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         const pose = jeepPoseRef.current;
         const busyAction = gardenActionStateRef.current !== 'idle';
         const wi = walkInputRef.current;
-        const turnDir = busyAction ? 0 : (wi.left ? 1 : 0) - (wi.right ? 1 : 0);
-        const moveDir = busyAction ? 0 : (wi.fwd ? 1 : 0) - (wi.back ? 1 : 0);
+        const li = lookInputRef.current;
+        // Right Look D-Pad rotates head Yaw (Left/Right) & Pitch (Up/Down)!
+        const lookYawDir = busyAction ? 0 : (li.left ? 1 : 0) - (li.right ? 1 : 0);
+        const lookPitchDir = busyAction ? 0 : (li.up ? 1 : 0) - (li.down ? 1 : 0);
+        pose.headingRad += lookYawDir * 2.05 * dt;
+        if (lookPitchDir !== 0) {
+          povLookPitchRef.current = Math.max(
+            -0.46,
+            Math.min(0.42, povLookPitchRef.current + lookPitchDir * 1.15 * dt)
+          );
+        }
 
-        pose.headingRad += turnDir * 2.15 * dt;
-        const walkMps = moveDir * 4.2;
-        speedRef.current = walkMps * 3.6;
+        // Left Walk D-Pad moves Forward/Backward AND Strafes Left/Right cleanly!
+        const moveFwd = busyAction ? 0 : (wi.fwd ? 1 : 0) - (wi.back ? 1 : 0);
+        const moveStrafe = busyAction ? 0 : (wi.right ? 1 : 0) - (wi.left ? 1 : 0);
+        const mag = Math.hypot(moveFwd, moveStrafe);
+        const walkSpeed = 4.2;
+        speedRef.current = (mag > 0.01 ? walkSpeed : 0) * 3.6;
 
-        if (Math.abs(walkMps) > 0.01) {
+        if (mag > 0.01) {
+          const nf = moveFwd / mag;
+          const ns = moveStrafe / mag;
           const fx = -Math.sin(pose.headingRad);
           const fz = -Math.cos(pose.headingRad);
-          const candX = pose.x + fx * walkMps * dt;
-          const candZ = pose.z + fz * walkMps * dt;
+          const rx = Math.cos(pose.headingRad);
+          const rz = -Math.sin(pose.headingRad);
+          const candX = pose.x + (fx * nf + rx * ns) * walkSpeed * dt;
+          const candZ = pose.z + (fz * nf + rz * ns) * walkSpeed * dt;
 
-          // Project into Madrasa Courtyard + Front Footpath local frame
+          // Project into Madrasa Courtyard + Marble Steps / Veranda local frame
           const dxM = candX - MADRASA_GARDEN_ZONE.roadX;
           const dzM = candZ - MADRASA_GARDEN_ZONE.roadZ;
           const alongM = dxM * MADRASA_GARDEN_ZONE.tx + dzM * MADRASA_GARDEN_ZONE.tz;
@@ -5481,14 +5806,19 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
             MADRASA_GARDEN_ZONE.side;
 
           // Keep player comfortably inside the Expanded Al-Birr Madrasa Compound behind the LOCKED Gate!
+          // Allow walking right up the central marble steps (inwardM 18.0..21.2) onto the Madrasa veranda to pick up the watering can!
           if (inwardM < 8.25) {
             if (gardenRoadWarnCooldownRef.current <= 0) {
               gardenRoadWarnCooldownRef.current = 3.2;
               showToast('🔒 മദ്രസ ഗേറ്റ് അടച്ചിരിക്കുകയാണ് — പൂന്തോട്ടം നനയ്ക്കൽ പൂർത്തിയാക്കൂ!');
             }
           } else {
-            const clampedAlong = Math.max(-11.3, Math.min(11.3, alongM));
-            const clampedInward = Math.max(8.25, Math.min(18.0, inwardM));
+            const onStepsOrVeranda = Math.abs(alongM) <= 4.35 && inwardM > 17.6;
+            const maxInward = onStepsOrVeranda ? 21.4 : 18.0;
+            const clampedAlong = onStepsOrVeranda
+              ? Math.max(-4.35, Math.min(4.35, alongM))
+              : Math.max(-11.3, Math.min(11.3, alongM));
+            const clampedInward = Math.max(8.25, Math.min(maxInward, inwardM));
             pose.x =
               MADRASA_GARDEN_ZONE.roadX +
               MADRASA_GARDEN_ZONE.tx * clampedAlong +
@@ -5497,18 +5827,30 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
               MADRASA_GARDEN_ZONE.roadZ +
               MADRASA_GARDEN_ZONE.tz * clampedAlong +
               MADRASA_GARDEN_ZONE.rz * MADRASA_GARDEN_ZONE.side * clampedInward;
-            pose.y = 0;
+            // Smoothly rise up the 3 marble steps onto the Madrasa veranda (y: 0 -> 0.62m)
+            const stepFrac = Math.max(0, Math.min(1, (clampedInward - 18.1) / 1.8));
+            pose.y = stepFrac * 0.62;
             pose.pitchRad = 0;
           }
         }
 
-        // Detect proximity to Water Tap (പൈപ്പ്) & Flower Pots / Dry Leaves for Context Action Button!
+        // Detect proximity to Madrasa Steps Watering Can, Water Tap (പൈപ്പ്) & Flower Pots!
         if (!driveCompletedCalledRef.current) {
+          const distPickup = Math.hypot(
+            pose.x - MADRASA_PICKUP_CAN_WORLD.wx,
+            pose.z - MADRASA_PICKUP_CAN_WORLD.wz
+          );
+          const pickupClose = !gardenHasCanRef.current && distPickup <= 3.1;
+          if (pickupClose !== nearPickupCanRef.current) {
+            nearPickupCanRef.current = pickupClose;
+            setNearPickupCan(pickupClose);
+          }
+
           const distTap = Math.hypot(
             pose.x - MADRASA_WATER_TAP_WORLD.wx,
             pose.z - MADRASA_WATER_TAP_WORLD.wz
           );
-          const tapClose = distTap <= 2.95;
+          const tapClose = distTap <= 3.2;
           if (tapClose !== nearWaterTapRef.current) {
             nearWaterTapRef.current = tapClose;
             setNearWaterTap(tapClose);
@@ -5549,7 +5891,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
             x: pose.x,
             z: pose.z,
             headingRad: pose.headingRad,
-            y: 0,
+            y: pose.y,
             pitchRad: 0,
           });
           setTrafficClockSec(tClock);
@@ -5571,22 +5913,208 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         });
         const pose = jeepPoseRef.current;
         const wi = walkInputRef.current;
-        const turnDir = (wi.left ? 1 : 0) - (wi.right ? 1 : 0);
-        const moveDir = (wi.fwd ? 1 : 0) - (wi.back ? 1 : 0);
+        const li = lookInputRef.current;
+        const lookYawDir = (li.left ? 1 : 0) - (li.right ? 1 : 0);
+        const lookPitchDir = (li.up ? 1 : 0) - (li.down ? 1 : 0);
+        pose.headingRad += lookYawDir * 2.05 * dt;
+        if (lookPitchDir !== 0) {
+          povLookPitchRef.current = Math.max(
+            -0.46,
+            Math.min(0.42, povLookPitchRef.current + lookPitchDir * 1.15 * dt)
+          );
+        }
 
-        pose.headingRad += turnDir * 2.15 * dt;
-        const walkMps = moveDir * 5.6;
-        speedRef.current = walkMps * 3.6;
+        const moveFwd = (wi.fwd ? 1 : 0) - (wi.back ? 1 : 0);
+        const moveStrafe = (wi.right ? 1 : 0) - (wi.left ? 1 : 0);
+        const mag = Math.hypot(moveFwd, moveStrafe);
+        const walkSpeed = 5.6;
+        speedRef.current = (mag > 0.01 ? walkSpeed : 0) * 3.6;
 
-        if (Math.abs(walkMps) > 0.01) {
+        if (mag > 0.01) {
+          const nf = moveFwd / mag;
+          const ns = moveStrafe / mag;
           const fx = -Math.sin(pose.headingRad);
           const fz = -Math.cos(pose.headingRad);
-          const candX = pose.x + fx * walkMps * dt;
-          const candZ = pose.z + fz * walkMps * dt;
-          pose.x = Math.max(MAHALLU_BOUNDS.minX - 28, Math.min(MAHALLU_BOUNDS.maxX + 28, candX));
-          pose.z = Math.max(MAHALLU_BOUNDS.minZ - 28, Math.min(MAHALLU_BOUNDS.maxZ + 28, candZ));
-          pose.y = 0;
-          pose.pitchRad = 0;
+          const rx = Math.cos(pose.headingRad);
+          const rz = -Math.sin(pose.headingRad);
+          const candX = Math.max(
+            MAHALLU_BOUNDS.minX - 28,
+            Math.min(MAHALLU_BOUNDS.maxX + 28, pose.x + (fx * nf + rx * ns) * walkSpeed * dt)
+          );
+          const candZ = Math.max(
+            MAHALLU_BOUNDS.minZ - 28,
+            Math.min(MAHALLU_BOUNDS.maxZ + 28, pose.z + (fz * nf + rz * ns) * walkSpeed * dt)
+          );
+
+          // Strict Compound Perimeter Wall & Closed-Gate Enforcement (NEVER walk through walls or closed gates!)
+          let blockedByWallOrGate: string | null = null;
+          const WALLED_IDS = new Set([
+            'masjid',
+            'madrasa',
+            'hospital',
+            'school',
+            'skssf_office',
+            'samastha_office',
+            'general_madrasa',
+            'sahachari',
+            'library',
+          ]);
+          for (const lm of MAHALLU_LANDMARKS) {
+            if (!WALLED_IDS.has(lm.id)) continue;
+            const edgeS = sampleEdgeAtT(lm.edgeId, lm.t);
+            const px = pose.x - edgeS.x;
+            const pz = pose.z - edgeS.z;
+            const prevAlong = px * edgeS.tx + pz * edgeS.tz;
+            const prevInward = (px * edgeS.rx + pz * edgeS.rz) * lm.side;
+            const cx = candX - edgeS.x;
+            const cz = candZ - edgeS.z;
+            const nextAlong = cx * edgeS.tx + cz * edgeS.tz;
+            const nextInward = (cx * edgeS.rx + cz * edgeS.rz) * lm.side;
+
+            // Only evaluate if near this compound footprint
+            if (
+              Math.abs(nextAlong) > 14.5 &&
+              Math.abs(prevAlong) > 14.5
+            ) {
+              continue;
+            }
+            if (nextInward < 5.5 && prevInward < 5.5) continue;
+            if (nextInward > 26.5 && prevInward > 26.5) continue;
+
+            const isGateOpen =
+              lm.id === 'madrasa'
+                ? madrasaGateOpenRef.current
+                : lm.id === 'masjid'
+                ? masjidGateOpenRef.current ||
+                  freeRoamRef.current ||
+                  liveCalFmt.isFridayJumuah
+                : true;
+            const gateHalfW = 3.55;
+            const wallLineFront = 7.6;
+            const wallLineBack = 24.2;
+            const wallHalfSide = 12.2;
+
+            // 1. Crossing front perimeter line
+            const crossedFront =
+              (prevInward < wallLineFront && nextInward >= wallLineFront) ||
+              (prevInward > wallLineFront && nextInward <= wallLineFront);
+            if (crossedFront && Math.abs(nextAlong) <= wallHalfSide + 0.6) {
+              if (Math.abs(nextAlong) > gateHalfW) {
+                blockedByWallOrGate = '🧱 മതിലിലൂടെ കടക്കാനാവില്ല — പ്രധാന ഗേറ്റിലൂടെ മാത്രം കയറൂ!';
+                break;
+              }
+              if (!isGateOpen) {
+                blockedByWallOrGate =
+                  lm.id === 'madrasa'
+                    ? '🔒 അൽബിർ മദ്രസ ഗേറ്റ് അടച്ചിരിക്കുകയാണ്! ആദ്യ മിഷൻ പൂർത്തിയാക്കൂ.'
+                    : '🔒 ഗേറ്റ് അടച്ചിരിക്കുകയാണ്!';
+                break;
+              }
+            }
+
+            // 2. Crossing side compound walls while within compound depth
+            if (
+              (nextInward >= wallLineFront - 0.3 && nextInward <= wallLineBack + 0.3) ||
+              (prevInward >= wallLineFront - 0.3 && prevInward <= wallLineBack + 0.3)
+            ) {
+              const crossedLeft =
+                (prevAlong < -wallHalfSide && nextAlong >= -wallHalfSide) ||
+                (prevAlong > -wallHalfSide && nextAlong <= -wallHalfSide);
+              const crossedRight =
+                (prevAlong > wallHalfSide && nextAlong <= wallHalfSide) ||
+                (prevAlong < wallHalfSide && nextAlong >= wallHalfSide);
+              if (crossedLeft || crossedRight) {
+                blockedByWallOrGate = '🧱 മതിലിലൂടെ നടക്കാനാവില്ല — മുൻവശത്തെ ഗേറ്റ് ഉപയോഗിക്കൂ!';
+                break;
+              }
+            }
+
+            // 3. Crossing back compound wall
+            const crossedBack =
+              (prevInward < wallLineBack && nextInward >= wallLineBack) ||
+              (prevInward > wallLineBack && nextInward <= wallLineBack);
+            if (crossedBack && Math.abs(nextAlong) <= wallHalfSide + 0.6) {
+              blockedByWallOrGate = '🧱 പിൻമതിൽ — പ്രധാന ഗേറ്റിലൂടെ മാത്രം പ്രവേശിക്കൂ!';
+              break;
+            }
+          }
+
+          if (blockedByWallOrGate) {
+            if (onFootWallWarnCooldownRef.current <= 0) {
+              onFootWallWarnCooldownRef.current = 2.6;
+              showToast(blockedByWallOrGate);
+            }
+          } else {
+            pose.x = candX;
+            pose.z = candZ;
+            pose.y = 0;
+            pose.pitchRad = 0;
+          }
+        }
+
+        // Advance road traffic while walking on foot & enforce Footpath/Zebra + Vehicle Hit = Game Out!
+        const footSurf = queryRoadSurface(
+          pose.x,
+          pose.z,
+          0,
+          madrasaGateOpenRef.current,
+          masjidGateOpenRef.current
+        );
+        const onLiveCarriageway =
+          footSurf.onRoad &&
+          !footSurf.inMasjidParkZone &&
+          !footSurf.inMadrasaParkZone &&
+          !footSurf.inParkingBay &&
+          Math.abs(footSurf.signedLateral) < ROAD_HALF_WIDTH - 0.65;
+        if (onLiveCarriageway && onFootRoadWarnCooldownRef.current <= 0) {
+          let nearZebra = false;
+          for (const zb of ZEBRA_CROSSINGS) {
+            const zPt = sampleEdgeAtT(zb.edgeId, zb.t);
+            if (Math.hypot(pose.x - zPt.x, pose.z - zPt.z) < 6.0) {
+              nearZebra = true;
+              break;
+            }
+          }
+          if (!nearZebra) {
+            onFootRoadWarnCooldownRef.current = 4.2;
+            showToast('⚠️ റോഡിലൂടെ നടക്കരുത്! ഫുട്പാത്തിലൂടെയും സീബ്ര ക്രോസിംഗിലൂടെയും മാത്രം നടക്കൂ.');
+          }
+        }
+
+        const footTraffic = trafficVehiclesRef.current;
+        for (let i = 0; i < footTraffic.length; i++) {
+          const v = footTraffic[i];
+          const vSpd = v.currentSpeedKmh ?? v.speedKmh;
+          if (!v.orbit) {
+            const edgeLen = getEdgeLength(v.edgeId);
+            v.distM += vSpd * 0.36 * dt * v.dir;
+            if (v.distM >= edgeLen) {
+              v.distM = edgeLen - 0.5;
+              v.dir = -1;
+              v.laneOffsetM = 2.25;
+            } else if (v.distM <= 0) {
+              v.distM = 0.5;
+              v.dir = 1;
+              v.laneOffsetM = -2.25;
+            }
+            const s = sampleEdgeAtDistance(v.edgeId, v.distM);
+            v.worldX = s.x + s.rx * v.laneOffsetM;
+            v.worldY = s.y;
+            v.worldZ = s.z + s.rz * v.laneOffsetM;
+            v.worldHeadingRad = Math.atan2(-(s.tx * v.dir), -(s.tz * v.dir));
+            v.worldPitchRad = s.slopeRad * v.dir;
+            v.wheelTravelM = (v.wheelTravelM ?? 0) + vSpd * 0.36 * dt;
+          }
+          if (
+            vSpd > 4.0 &&
+            Math.abs(v.worldY ?? 0) < 1.5 &&
+            Math.hypot(pose.x - (v.worldX ?? 9999), pose.z - (v.worldZ ?? 9999)) < 2.25
+          ) {
+            onPedestrianGameOutRef.current(
+              '🚗 റോഡിൽ വാഹനം ഇടിച്ചു — ഗെയിം ഔട്ട്! ഫുട്പാത്തിലൂടെയും സീബ്ര ക്രോസിംഗിലൂടെയും മാത്രം നടക്കൂ.'
+            );
+            return;
+          }
         }
 
         // Proximity 1: Walkable Building Interior / Verandah Stations
@@ -5708,11 +6236,14 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         return 0;
       };
 
+      const usesFuel = activeVehicleKindRef.current !== 'cycle';
+      const hasFuel = !usesFuel || fuelPctRef.current > 0.05;
+
       if (hb || g === 'P') {
         spd = decelToZero(104);
       } else if (brakeRef.current) {
         spd = decelToZero(86);
-      } else if (eng && gasRef.current) {
+      } else if (eng && gasRef.current && hasFuel) {
         if (g === 'D') {
           if (spd < 0) spd = Math.min(0, spd + 62 * dt);
           else spd = Math.min(54, spd + 34 * accMul * dt);
@@ -5726,9 +6257,40 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
           spd = decelToZero(10);
         }
       } else {
-        spd = decelToZero(eng ? 15 : 28);
+        spd = decelToZero(eng && hasFuel ? 15 : 28);
       }
       speedRef.current = spd;
+
+      // Live Fuel Consumption & Petrol Pump Proximity Detection
+      if (usesFuel && eng && fuelPctRef.current > 0) {
+        const speedFrac = Math.min(1.4, Math.abs(spd) / 55);
+        const drainRate = gasRef.current ? 0.14 + speedFrac * 0.28 : 0.045;
+        const nextFuel = Math.max(0, fuelPctRef.current - drainRate * dt);
+        const prevRounded = Math.round(fuelPctRef.current);
+        fuelPctRef.current = nextFuel;
+        if (Math.round(nextFuel) !== prevRounded) {
+          setFuelPct(Math.round(nextFuel));
+        }
+        if (nextFuel <= 20 && !lowFuelAlertShownRef.current) {
+          lowFuelAlertShownRef.current = true;
+          showToast('⛽ പെട്രോൾ കുറവാണ് (20%)! പെട്രോൾ പമ്പിൽ പോയി ഫ്യൂവൽ നിറയ്ക്കൂ.');
+        }
+        if (nextFuel <= 0.05 && !emptyFuelAlertShownRef.current) {
+          emptyFuelAlertShownRef.current = true;
+          fuelPctRef.current = 0;
+          setFuelPct(0);
+          showToast('⛽ പെട്രോൾ തീർന്നു! വണ്ടി നിന്നുപോയി — പമ്പിലേക്ക് ടോവ് ചെയ്യൂ.');
+        }
+      }
+      const distToPump = Math.min(
+        Math.hypot(jeepPoseRef.current.x - PETROL_PUMP_ZONE.refuelX, jeepPoseRef.current.z - PETROL_PUMP_ZONE.refuelZ),
+        Math.hypot(jeepPoseRef.current.x - PETROL_PUMP_ZONE.pumpX, jeepPoseRef.current.z - PETROL_PUMP_ZONE.pumpZ)
+      );
+      const isNearPump = usesFuel && distToPump <= PETROL_PUMP_ZONE.refuelRadiusM;
+      if (isNearPump !== nearPetrolPumpRef.current) {
+        nearPetrolPumpRef.current = isNearPump;
+        setNearPetrolPump(isNearPump);
+      }
 
       // 2. Live RPM
       const absSpd = Math.abs(spd);
@@ -6057,7 +6619,9 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                 v.blockedTimer = (v.blockedTimer ?? 0) + dt;
                 if ((v.hornCooldown ?? 0) <= 0) {
                   v.hornCooldown = 3.5;
-                  jeepAudio.playTrafficHorn(v.kind);
+                  jeepAudio.playTrafficHorn(
+                    v.kind === 'van' || v.kind === 'fireforce' || v.kind === 'jcb' ? 'van' : 'car'
+                  );
                   setRearHornAlert(true);
                   if (rearHornTimerRef.current !== null) {
                     window.clearTimeout(rearHornTimerRef.current);
@@ -6538,9 +7102,38 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
           const held = bayHoldSecRef.current[surf.inParkingBay.id] ?? 0;
           setBayProgressPct(Math.min(99, Math.round((held / requiredSec) * 100)));
           setBaySecLeft(Math.max(1, Math.ceil(requiredSec - held)));
+          // If the player stops inside a later parking bay and sits idle >= 2.2s without turning Announcement ON,
+          // automatically re-show the pointing tutorial arrow on the real Announcement HUD button!
+          if (
+            !isQuickModeRef.current &&
+            pulledIn &&
+            absSpd < 3.5 &&
+            !announcementRef.current &&
+            !azanActiveRef.current
+          ) {
+            bayIdleNoMicSecRef.current += dt;
+            if (bayIdleNoMicSecRef.current >= 2.2 && !bayIdleNeedMicRef.current) {
+              bayIdleNeedMicRef.current = true;
+              setBayIdleNeedMic(true);
+            }
+          } else if (bayIdleNoMicSecRef.current > 0 || bayIdleNeedMicRef.current) {
+            bayIdleNoMicSecRef.current = 0;
+            bayIdleNeedMicRef.current = false;
+            setBayIdleNeedMic(false);
+          }
+        }
+        if (canHoldBay && (bayIdleNoMicSecRef.current > 0 || bayIdleNeedMicRef.current)) {
+          bayIdleNoMicSecRef.current = 0;
+          bayIdleNeedMicRef.current = false;
+          setBayIdleNeedMic(false);
         }
       } else {
         setBayProgressPct(0);
+        if (bayIdleNoMicSecRef.current > 0 || bayIdleNeedMicRef.current) {
+          bayIdleNoMicSecRef.current = 0;
+          bayIdleNeedMicRef.current = false;
+          setBayIdleNeedMic(false);
+        }
       }
 
       // 9. Traffic Lights, Zebra Crossings, Speed Limits, Quiet Zones & Azan (XP-ONLY penalties!)
@@ -6710,6 +7303,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     isGardenMode && !freeRoam
       ? false
       : freeRoam ||
+        worldCalendar.permissions.madrasaGardenGateUnlocked ||
         (!missionDone &&
           (completedBays.length >= ANNOUNCEMENT_BAYS.length || coveragePct >= 90));
   const masjidGateOpen = prayerState === 'called' || prayerState === 'exiting';
@@ -6777,8 +7371,22 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     [drivenWithoutMicBits, coveredBits]
   );
   const currentSegCovered = coveredBits[currentSurface.segIdx] === true;
+  const showStartBayMicOnly =
+    stagePhase === 'driving' &&
+    !failed &&
+    !cinematicActive &&
+    !isGardenMode &&
+    !onFootMode &&
+    !engineOn &&
+    !startBayAnnounced &&
+    activeVehicleKind === 'car';
   const shouldPromptStartBayMic =
     stagePhase === 'driving' && engineOn && !failed && !hasPulledOutOfStartBay && !startBayAnnounced;
+  const showMicTutorialArrow =
+    !announcementOn &&
+    !azanActive &&
+    activeVehicleKind === 'car' &&
+    (showStartBayMicOnly || shouldPromptStartBayMic || bayIdleNeedMic);
   const shouldPromptPulloutIndicator =
     stagePhase === 'driving' && engineOn && !failed && !hasPulledOutOfStartBay && startBayAnnounced;
   const shouldPromptMicOn =
@@ -6875,6 +7483,9 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   // Exact GTA-style small hot-pink target square point on Minimap & Full Map
   const nextTargetPoint = useMemo<{ x: number; z: number } | null>(() => {
     if (isGardenMode) {
+      if (!gardenHasCan) {
+        return { x: MADRASA_PICKUP_CAN_WORLD.wx, z: MADRASA_PICKUP_CAN_WORLD.wz };
+      }
       const hasRemainingFlower = MADRASA_GARDEN_SPOTS.some(
         (sp) => sp.kind === 'flower' && !wateredGardenIds.includes(sp.id)
       );
@@ -6883,6 +7494,9 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       }
       const nextSpot = MADRASA_GARDEN_SPOTS.find((sp) => !wateredGardenIds.includes(sp.id));
       return nextSpot ? { x: nextSpot.wx, z: nextSpot.wz } : null;
+    }
+    if (routeToPetrolPump && activeVehicleKind !== 'cycle') {
+      return { x: PETROL_PUMP_ZONE.refuelX, z: PETROL_PUMP_ZONE.refuelZ };
     }
     if (prayerState === 'called') {
       return { x: MASJID_COMPOUND_ZONE.parkX, z: MASJID_COMPOUND_ZONE.parkZ };
@@ -6893,8 +7507,11 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     return navGuidance.targetPoint ?? null;
   }, [
     isGardenMode,
+    gardenHasCan,
     wateredGardenIds,
     gardenWaterLevel,
+    routeToPetrolPump,
+    activeVehicleKind,
     prayerState,
     madrasaGateOpen,
     isRaceMode,
@@ -7283,6 +7900,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
               (prayerState === 'called' || azanIntroActive) && !currentSurface.inMasjidParkZone
             }
             isNightMode={isNightMode}
+            gameHourRef={gameHourRef}
             masjidPrayerDroneActive={prayerState === 'praying_drone'}
             masjidPrayerDroneProgressRef={masjidPrayerDroneProgressRef}
             completedBays={completedBays}
@@ -7293,6 +7911,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
             activeVehicleKind={activeVehicleKind}
             gardenModeActive={isGardenMode}
             wateredGardenIds={wateredGardenIds}
+            gardenHasCan={gardenHasCan}
             gardenWaterLevel={gardenWaterLevel}
             gardenActionState={gardenActionState}
             povLookPitchRef={povLookPitchRef}
@@ -7468,21 +8087,16 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                 </button>
               )}
 
-              {/* Compact Clickable In-Game Calendar (Tap to Advance Day / Friday Jumu'ah!) + 1-Tap Day/Night Toggle */}
+              {/* Read-Only Continuous 24h Calendar + Live Clock (NEVER jumps days on click!) + Fuel Gauge + Day/Night */}
               <div className="inline-flex items-center gap-1">
                 <button
                   type="button"
-                  title="അടുത്ത ദിവസത്തിലേക്ക് (വെള്ളിയാഴ്ച ജുമുഅ ഷെഡ്യൂൾ)"
+                  title="24 മണിക്കൂർ സമയം (6 മിനിറ്റ് = 1 മണിക്കൂർ — ദിവസങ്ങൾ കൃത്യമായി മാറും)"
                   onClick={() => {
                     sound.playClick();
-                    const nextCal = advanceWorldDay(1);
-                    setWorldCalendar(nextCal);
-                    const nextFmt = getFormattedGameDate(nextCal);
-                    if (nextFmt.isFridayJumuah) {
-                      showToast('🕌 ജുമുഅ ദിനം! SKSSF ഓഫീസ്, സഹചാരി സെന്റർ, മസ്ജിദ് എന്നിവിടങ്ങളിലെ സേവനങ്ങൾ പൂർത്തിയാക്കാം.');
-                    } else {
-                      showToast(`📅 ${nextFmt.badgeTextMl}`);
-                    }
+                    showToast(
+                      `📅 ${formattedWorldDate.badgeTextMl} · ⏰ ${formattedWorldDate.clockText} (6 മിനിറ്റ് = 1 മണിക്കൂർ)`
+                    );
                   }}
                   className={`hidden sm:inline-flex items-center gap-1 px-2 min-h-[28px] rounded-xl text-[9.5px] font-black shadow-md whitespace-nowrap cursor-pointer transition-colors ${
                     formattedWorldDate.isFridayJumuah
@@ -7492,7 +8106,37 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                 >
                   <Calendar className="w-3 h-3 shrink-0" />
                   <span>{formattedWorldDate.badgeTextMl}</span>
+                  <span className="opacity-80 tabular-nums border-l border-current/30 pl-1">
+                    {formattedWorldDate.clockText}
+                  </span>
                 </button>
+                {stagePhase === 'driving' && !isGardenMode && !onFootMode && activeVehicleKind !== 'cycle' && (
+                  <button
+                    type="button"
+                    title="പെട്രോൾ അളവ് — പമ്പിലേക്ക് GPS കാണാൻ തൊടൂ"
+                    onClick={() => {
+                      sound.playClick();
+                      setRouteToPetrolPump((prev) => {
+                        const next = !prev;
+                        showToast(
+                          next
+                            ? '⛽ പെട്രോൾ പമ്പിലേക്ക് മാപ്പിൽ ലക്ഷ്യം അടയാളപ്പെടുത്തി!'
+                            : '🗺️ സാധാരണ മിഷൻ ലക്ഷ്യത്തിലേക്ക് മടങ്ങി.'
+                        );
+                        return next;
+                      });
+                    }}
+                    className={`inline-flex items-center gap-1 px-2 min-h-[28px] rounded-xl text-[9.5px] font-black shadow-md tabular-nums whitespace-nowrap cursor-pointer border ${
+                      fuelPct <= 20
+                        ? 'bg-rose-600 text-white border-amber-300 animate-pulse'
+                        : routeToPetrolPump
+                        ? 'bg-amber-400 text-slate-950 border-white'
+                        : 'bg-slate-950/92 text-amber-200 border-amber-500/45'
+                    }`}
+                  >
+                    <span>⛽ {fuelPct}%</span>
+                  </button>
+                )}
                 {(formattedWorldDate.isFridayJumuah || onFootMode || completedInteriorIds.length > 0) && (
                   <span
                     title="മഹല്ല് ഓഫീസ്, സഹചാരി, വായനശാല, മസ്ജിദ് & മദ്രസ സേവനങ്ങൾ"
@@ -7506,7 +8150,10 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                   title={isNightMode ? 'പകൽ ആക്കാം' : 'രാത്രി ആക്കാം'}
                   onClick={() => {
                     sound.playClick();
-                    setWorldCalendar(toggleWorldDayNight());
+                    const toggled = toggleWorldDayNight();
+                    worldCalendarRef.current = toggled;
+                    gameHourRef.current = getFormattedGameDate(toggled).hourFloat;
+                    setWorldCalendar(toggled);
                   }}
                   className="inline-flex items-center gap-1 px-2 min-h-[28px] rounded-xl bg-slate-950/92 hover:bg-slate-900 border border-amber-400/55 text-amber-300 text-[9.5px] font-black shadow-md cursor-pointer whitespace-nowrap"
                 >
@@ -7540,38 +8187,53 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
               )}
             </HudDraggableBlock>
 
-            {stagePhase !== 'rigging' && (
-              <HudDraggableBlock
-                blockId="minimap"
-                label="മാപ്പ്"
-                editMode={layoutEditMode}
-                offset={hudOffsets.minimap}
-                onDragDelta={handleHudDragDelta}
-                onDragEnd={handleHudDragEnd}
-                className="pointer-events-auto"
-              >
-                <CompactNavigationMinimap
-                  jeepPose={jeepPoseUi}
-                  coveredBits={coveredBits}
-                  drivenWithoutMicBits={drivenWithoutMicBits}
-                  rivalSegmentColors={rivalSegmentColors}
-                  rivalPositions={rivalPositionsUi}
-                  showRoadCoverage={isRaceMode}
-                  completedBays={completedBays}
-                  nextTargetPoint={nextTargetPoint}
-                  azanActive={azanActive}
-                  masjidGateOpen={masjidGateOpen}
-                  madrasaGateOpen={madrasaGateOpen}
-                  coveragePct={coveragePct}
-                  navigationOn={navigationOn}
-                  navGuidance={navGuidance}
-                  freeRoam={freeRoam}
-                  highlight={highlightTarget === 'minimap'}
-                  onTapOpenFullMap={handleTapNavigationMinimap}
-                  onToggleNavigation={handleToggleNavigation}
-                />
-              </HudDraggableBlock>
-            )}
+            {stagePhase !== 'rigging' &&
+              (hudAutoHidePrefs.keepMapPinned || secondaryHudAwake || layoutEditMode ? (
+                <HudDraggableBlock
+                  blockId="minimap"
+                  label="മാപ്പ്"
+                  editMode={layoutEditMode}
+                  offset={hudOffsets.minimap}
+                  onDragDelta={handleHudDragDelta}
+                  onDragEnd={handleHudDragEnd}
+                  className="pointer-events-auto"
+                >
+                  <CompactNavigationMinimap
+                    jeepPose={jeepPoseUi}
+                    coveredBits={coveredBits}
+                    drivenWithoutMicBits={drivenWithoutMicBits}
+                    rivalSegmentColors={rivalSegmentColors}
+                    rivalPositions={rivalPositionsUi}
+                    showRoadCoverage={isRaceMode}
+                    completedBays={completedBays}
+                    nextTargetPoint={nextTargetPoint}
+                    azanActive={azanActive}
+                    masjidGateOpen={masjidGateOpen}
+                    madrasaGateOpen={madrasaGateOpen}
+                    coveragePct={coveragePct}
+                    navigationOn={navigationOn}
+                    navGuidance={navGuidance}
+                    freeRoam={freeRoam}
+                    highlight={highlightTarget === 'minimap'}
+                    onTapOpenFullMap={handleTapNavigationMinimap}
+                    onToggleNavigation={handleToggleNavigation}
+                  />
+                </HudDraggableBlock>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playClick();
+                    wakeSecondaryHud();
+                  }}
+                  aria-label="മാപ്പ് കാണിക്കൂ"
+                  title="മാപ്പ് കാണിക്കൂ"
+                  className="pointer-events-auto -ml-2 inline-flex items-center gap-0.5 pl-1 pr-1.5 py-2 rounded-r-xl bg-slate-950/78 hover:bg-slate-900 border-r-2 border-y border-emerald-400/70 text-emerald-300 shadow-lg cursor-pointer"
+                >
+                  <MapIcon className="w-3.5 h-3.5 shrink-0" />
+                  <ChevronRight className="w-3 h-3 shrink-0 opacity-80" />
+                </button>
+              ))}
           </div>
         )}
 
@@ -7579,101 +8241,128 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
          * SERENE 360° MASJID PRAYER AERIAL DRONE SHOT OVERLAY (WAITS FOR FULL AZAN FIRST!)
          * ==================================================================== */}
         {prayerState === 'praying_drone' && (
-          <div className="pointer-events-none absolute inset-x-0 top-4 z-30 flex justify-center px-3">
-            <motion.div
-              initial={{ opacity: 0, y: -12 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="w-full max-w-sm rounded-2xl bg-emerald-950/92 border-2 border-amber-300/90 shadow-2xl px-4 py-2.5 text-white flex flex-col items-center gap-1.5 backdrop-blur-sm"
+          <>
+            <button
+              type="button"
+              onClick={skipPrayerDrone}
+              className="pointer-events-auto absolute top-3 right-3 z-40 inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-[11px] font-black shadow-2xl border-2 border-white cursor-pointer"
             >
-              <span className="text-xs sm:text-sm font-black text-amber-300 text-center leading-snug">
-                {prayerDroneWaitingAzan
-                  ? '🕌 ബാങ്ക് വിളിക്കുന്നു... (ബാങ്ക് കഴിഞ്ഞാൽ നിസ്കാരം ആരംഭിക്കും)'
-                  : prayerDronePct >= 88
-                  ? '✨ നിസ്കാരം പൂർത്തിയായി! ഇനി യാത്ര തുടരാം'
-                  : '🕌 ജമാഅത്ത് നിസ്കാരം നടക്കുന്നു...'}
-              </span>
-              <div className="w-full h-2 rounded-full bg-slate-900/90 overflow-hidden border border-emerald-500/50">
-                {prayerDroneWaitingAzan ? (
-                  <motion.div
-                    animate={{ x: ['-40%', '100%'] }}
-                    transition={{ duration: 1.8, repeat: Infinity, ease: 'easeInOut' }}
-                    className="h-full w-1/2 rounded-full bg-gradient-to-r from-amber-400 via-emerald-300 to-amber-400"
-                  />
-                ) : (
-                  <div
-                    className="h-full rounded-full bg-gradient-to-r from-emerald-400 via-amber-300 to-amber-400 transition-all duration-150"
-                    style={{ width: `${Math.min(100, Math.max(4, prayerDronePct))}%` }}
-                  />
-                )}
-              </div>
-              <span className="text-[9.5px] font-bold text-emerald-200 tabular-nums text-center">
-                {prayerDroneWaitingAzan
-                  ? 'മഹല്ല് മസ്ജിദ് · ബാങ്ക് കേട്ടുകൊണ്ടിരിക്കുന്നു'
-                  : prayerDronePct >= 88
-                  ? 'പള്ളിയുടെ ഗേറ്റ് തുറന്നിരിക്കുന്നു · +25 XP'
-                  : `മഹല്ല് മസ്ജിദ് · ${prayerDronePct}%`}
-              </span>
-            </motion.div>
-          </div>
+              <span>⏭ സ്കിപ്പ്</span>
+            </button>
+            <div className="pointer-events-none absolute inset-x-0 top-4 z-30 flex justify-center px-3">
+              <motion.div
+                initial={{ opacity: 0, y: -12 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="w-full max-w-sm rounded-2xl bg-emerald-950/92 border-2 border-amber-300/90 shadow-2xl px-4 py-2.5 text-white flex flex-col items-center gap-1.5 backdrop-blur-sm"
+              >
+                <span className="text-xs sm:text-sm font-black text-amber-300 text-center leading-snug">
+                  {prayerDroneWaitingAzan
+                    ? '🕌 ബാങ്ക് വിളിക്കുന്നു... (ബാങ്ക് കഴിഞ്ഞാൽ നിസ്കാരം ആരംഭിക്കും)'
+                    : prayerDronePct >= 88
+                    ? '✨ നിസ്കാരം പൂർത്തിയായി! ഇനി യാത്ര തുടരാം'
+                    : '🕌 ജമാഅത്ത് നിസ്കാരം നടക്കുന്നു...'}
+                </span>
+                <div className="w-full h-2 rounded-full bg-slate-900/90 overflow-hidden border border-emerald-500/50">
+                  {prayerDroneWaitingAzan ? (
+                    <motion.div
+                      animate={{ x: ['-40%', '100%'] }}
+                      transition={{ duration: 1.8, repeat: Infinity, ease: 'easeInOut' }}
+                      className="h-full w-1/2 rounded-full bg-gradient-to-r from-amber-400 via-emerald-300 to-amber-400"
+                    />
+                  ) : (
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-emerald-400 via-amber-300 to-amber-400 transition-all duration-150"
+                      style={{ width: `${Math.min(100, Math.max(4, prayerDronePct))}%` }}
+                    />
+                  )}
+                </div>
+                <span className="text-[9.5px] font-bold text-emerald-200 tabular-nums text-center">
+                  {prayerDroneWaitingAzan
+                    ? 'മഹല്ല് മസ്ജിദ് · ബാങ്ക് കേട്ടുകൊണ്ടിരിക്കുന്നു'
+                    : prayerDronePct >= 88
+                    ? 'പള്ളിയുടെ ഗേറ്റ് തുറന്നിരിക്കുന്നു · +25 XP'
+                    : `മഹല്ല് മസ്ജിദ് · ${prayerDronePct}%`}
+                </span>
+              </motion.div>
+            </div>
+          </>
         )}
 
         {/* ====================================================================
          * POST-BAY 360° FLAG FLUTTER + NEXT TARGET AERIAL FLYOVER BANNER
          * ==================================================================== */}
         {azanIntroActive && prayerState !== 'praying_drone' && (
-          <div className="pointer-events-none absolute inset-x-0 top-4 z-30 flex justify-center px-3">
-            <motion.div
-              initial={{ opacity: 0, y: -12 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="pointer-events-auto w-full max-w-md rounded-2xl bg-slate-950/95 border-2 border-pink-500 shadow-2xl px-3.5 py-2.5 text-white flex items-center justify-between gap-2.5"
+          <>
+            <button
+              type="button"
+              onClick={skipAzanIntroCam}
+              className="pointer-events-auto absolute top-3 right-3 z-40 inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-[11px] font-black shadow-2xl border-2 border-white cursor-pointer"
             >
-              <div className="flex flex-col min-w-0">
-                <span className="text-[11px] sm:text-xs font-black text-pink-300 leading-snug">
-                  🕌 ബാങ്ക് വിളിക്കുന്നു — മഹല്ല് മസ്ജിദിലേക്ക് പോകാം!
-                </span>
-                <span className="text-[9.5px] font-bold text-emerald-200 leading-snug">
-                  മസ്ജിദ് മുറ്റത്തെ തിളങ്ങുന്ന പിങ്ക് വളയത്തിലേക്ക് ജീപ്പ് പാർക്ക് ചെയ്യൂ
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={skipAzanIntroCam}
-                className="px-2.5 py-1 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-[10px] font-black cursor-pointer shrink-0"
+              <span>⏭ സ്കിപ്പ്</span>
+            </button>
+            <div className="pointer-events-none absolute inset-x-0 top-4 z-30 flex justify-center px-3">
+              <motion.div
+                initial={{ opacity: 0, y: -12 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="pointer-events-auto w-full max-w-md rounded-2xl bg-slate-950/95 border-2 border-pink-500 shadow-2xl px-3.5 py-2.5 text-white flex items-center justify-between gap-2.5"
               >
-                ഒഴിവാക്കാം →
-              </button>
-            </motion.div>
-          </div>
+                <div className="flex flex-col min-w-0">
+                  <span className="text-[11px] sm:text-xs font-black text-pink-300 leading-snug">
+                    🕌 ബാങ്ക് വിളിക്കുന്നു — മഹല്ല് മസ്ജിദിലേക്ക് പോകാം!
+                  </span>
+                  <span className="text-[9.5px] font-bold text-emerald-200 leading-snug">
+                    മസ്ജിദ് മുറ്റത്തെ തിളങ്ങുന്ന പിങ്ക് വളയത്തിലേക്ക് ജീപ്പ് പാർക്ക് ചെയ്യൂ
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={skipAzanIntroCam}
+                  className="px-2.5 py-1 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-[10px] font-black cursor-pointer shrink-0"
+                >
+                  ⏭ സ്കിപ്പ്
+                </button>
+              </motion.div>
+            </div>
+          </>
         )}
 
         {bayCelebration && !azanIntroActive && prayerState !== 'praying_drone' && (
-          <div className="pointer-events-none absolute inset-x-0 top-4 z-30 flex justify-center px-3">
-            <motion.div
-              initial={{ opacity: 0, y: -12 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="pointer-events-auto w-full max-w-md rounded-2xl bg-slate-950/95 border-2 border-pink-500 shadow-2xl px-3.5 py-2.5 text-white flex items-center justify-between gap-2.5"
+          <>
+            <button
+              type="button"
+              onClick={skipBayCelebration}
+              className="pointer-events-auto absolute top-3 right-3 z-40 inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-[11px] font-black shadow-2xl border-2 border-white cursor-pointer"
             >
-              <div className="flex flex-col min-w-0">
-                <span className="text-[11px] sm:text-xs font-black text-pink-300 leading-snug">
-                  {bayCelebration.phase === 'flags'
-                    ? `✨ ${bayCelebration.bayNameMl} പൂർത്തിയായി! കൊടികൾ ഉയർന്നു 🚩`
-                    : `🎯 അടുത്ത ലക്ഷ്യം: ${bayCelebration.nextTargetNameMl} →`}
-                </span>
-                <span className="text-[9.5px] font-bold text-emerald-200 leading-snug">
-                  {bayCelebration.phase === 'flags'
-                    ? 'സമസ്തയുടെയും SKSSF-ന്റെയും കൊടികൾ മതിലിൽ പാറുന്നു!'
-                    : 'തിളങ്ങുന്ന പിങ്ക് വളയത്തിലേക്കും അമ്പടയാളത്തിലേക്കും ജീപ്പ് ഓടിക്കൂ!'}
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={skipBayCelebration}
-                className="px-2.5 py-1 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-[10px] font-black cursor-pointer shrink-0"
+              <span>⏭ സ്കിപ്പ്</span>
+            </button>
+            <div className="pointer-events-none absolute inset-x-0 top-4 z-30 flex justify-center px-3">
+              <motion.div
+                initial={{ opacity: 0, y: -12 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="pointer-events-auto w-full max-w-md rounded-2xl bg-slate-950/95 border-2 border-pink-500 shadow-2xl px-3.5 py-2.5 text-white flex items-center justify-between gap-2.5"
               >
-                ഒഴിവാക്കാം →
-              </button>
-            </motion.div>
-          </div>
+                <div className="flex flex-col min-w-0">
+                  <span className="text-[11px] sm:text-xs font-black text-pink-300 leading-snug">
+                    {bayCelebration.phase === 'flags'
+                      ? `✨ ${bayCelebration.bayNameMl} പൂർത്തിയായി! കൊടികൾ ഉയർന്നു 🚩`
+                      : `🎯 അടുത്ത ലക്ഷ്യം: ${bayCelebration.nextTargetNameMl} →`}
+                  </span>
+                  <span className="text-[9.5px] font-bold text-emerald-200 leading-snug">
+                    {bayCelebration.phase === 'flags'
+                      ? 'സമസ്തയുടെയും SKSSF-ന്റെയും കൊടികൾ മതിലിൽ പാറുന്നു!'
+                      : 'തിളങ്ങുന്ന പിങ്ക് വളയത്തിലേക്കും അമ്പടയാളത്തിലേക്കും ജീപ്പ് ഓടിക്കൂ!'}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={skipBayCelebration}
+                  className="px-2.5 py-1 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-[10px] font-black cursor-pointer shrink-0"
+                >
+                  ⏭ സ്കിപ്പ്
+                </button>
+              </motion.div>
+            </div>
+          </>
         )}
 
         {/* ====================================================================
@@ -7717,11 +8406,13 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                   <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-emerald-950/95 border-2 border-emerald-400/85 text-white text-[10px] font-black shadow-2xl">
                     <span>
                       {gardenActionState === 'refilling'
-                        ? '💧 പൈപ്പിൽ നിന്ന് വെള്ളം നിറയുന്നു...'
+                        ? '💧 പൈപ്പിന്റെ ചുവട്ടിൽ പാത്രം വെച്ച് വെള്ളം നിറയ്ക്കുന്നു...'
                         : gardenActionState === 'pouring'
                         ? '💧 ചെടിച്ചട്ടിയിൽ വെള്ളം ഒഴിക്കുന്നു...'
+                        : !gardenHasCan
+                        ? '🪣 ആദ്യം മദ്രസയുടെ സ്റ്റെപ്പ് കയറി വരാന്തയിലെ വെള്ളപ്പാത്രം എടുക്കൂ!'
                         : gardenWaterLevel < 50
-                        ? '🚰 പൈപ്പിലേക്ക് നടന്ന് വെള്ളം നിറയ്ക്കൂ (സ്ക്രീൻ നീക്കി ചുറ്റും നോക്കാം)'
+                        ? '🚰 ഇനി പൈപ്പിൽ വെള്ളം നിറയ്ക്കൂ!'
                         : `🌸 ഇഷ്ടമുള്ള ചെടിച്ചട്ടിയിലേക്ക് നടന്ന് വെള്ളം ഒഴിക്കൂ (${wateredGardenIds.length}/${MADRASA_GARDEN_SPOTS.length})`}
                     </span>
                   </div>
@@ -7789,25 +8480,67 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                   </div>
                 )}
 
-                {/* MASJID AZAN LIVE CALL BANNER */}
+                {/* MASJID AZAN LIVE CALL BANNER + 1-TAP SKIP AZAN AUDIO */}
                 {stagePhase === 'driving' && azanActive && (
+                  <div className="inline-flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (announcementOn) toggleAnnouncement();
+                      }}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border-2 text-[10px] font-black shadow-xl cursor-pointer ${
+                        announcementOn
+                          ? 'bg-rose-600 text-white border-amber-200'
+                          : 'bg-emerald-950/95 text-amber-200 border-amber-400'
+                      }`}
+                    >
+                      <VolumeX className="w-3.5 h-3.5 shrink-0" />
+                      <span>
+                        {announcementOn
+                          ? '🕌 ബാങ്ക് വിളിക്കുന്നു · മൈക്ക് OFF ആക്കൂ!'
+                          : '🕌 പള്ളിയിൽ നിന്ന് ബാങ്ക് · മൈക്ക് OFF ✓'}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={skipAzanCall}
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 border-2 border-white text-[10px] font-black shadow-xl cursor-pointer whitespace-nowrap"
+                    >
+                      <span>⏭ ബാങ്ക് സ്കിപ്പ്</span>
+                    </button>
+                  </div>
+                )}
+
+                {/* PETROL PUMP REFUEL / LOW FUEL / EMPTY TANK RECOVERY CHIPS */}
+                {stagePhase === 'driving' && !isGardenMode && !onFootMode && activeVehicleKind !== 'cycle' && nearPetrolPump && fuelPct < 98 && (
+                  <button
+                    type="button"
+                    onClick={handleRefuelAtPump}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 border-2 border-white text-[10.5px] font-black shadow-2xl cursor-pointer"
+                  >
+                    <span>⛽ പെട്രോൾ നിറയ്ക്കൂ (100%)</span>
+                  </button>
+                )}
+                {stagePhase === 'driving' && !isGardenMode && !onFootMode && activeVehicleKind !== 'cycle' && fuelPct <= 0 && (
+                  <button
+                    type="button"
+                    onClick={handleTowToPetrolPump}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white border-2 border-amber-300 text-[10.5px] font-black shadow-2xl cursor-pointer"
+                  >
+                    <span>⛽ പെട്രോൾ തീർന്നു — പമ്പിലേക്ക് ടോവ് ചെയ്യൂ</span>
+                  </button>
+                )}
+                {stagePhase === 'driving' && !isGardenMode && !onFootMode && activeVehicleKind !== 'cycle' && fuelPct > 0 && fuelPct <= 20 && !nearPetrolPump && (
                   <button
                     type="button"
                     onClick={() => {
-                      if (announcementOn) toggleAnnouncement();
+                      sound.playClick();
+                      setRouteToPetrolPump(true);
+                      showToast('⛽ പെട്രോൾ പമ്പിലേക്ക് മാപ്പിൽ ലക്ഷ്യം കാണിക്കുന്നു!');
                     }}
-                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border-2 text-[10px] font-black shadow-xl cursor-pointer ${
-                      announcementOn
-                        ? 'bg-rose-600 text-white border-amber-200'
-                        : 'bg-emerald-950/95 text-amber-200 border-amber-400'
-                    }`}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 border-2 border-white text-[10px] font-black shadow-xl cursor-pointer"
                   >
-                    <VolumeX className="w-3.5 h-3.5 shrink-0" />
-                    <span>
-                      {announcementOn
-                        ? '🕌 ബാങ്ക് വിളിക്കുന്നു · മൈക്ക് OFF ആക്കൂ!'
-                        : '🕌 പള്ളിയിൽ നിന്ന് ബാങ്ക് · മൈക്ക് OFF ✓'}
-                    </span>
+                    <span>⛽ പെട്രോൾ കുറവ് ({fuelPct}%) — പമ്പിലേക്ക്</span>
                   </button>
                 )}
 
@@ -7828,7 +8561,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                     <span>
                       {announcementOn
                         ? `പാർക്കിംഗിൽ അനൗൺസ്‌മെന്റ്... ${startBaySecLeft}s`
-                        : '2. മൈക്ക് ON ആക്കി അനൗൺസ്‌മെന്റ് തുടങ്ങൂ →'}
+                        : '2. അനൗൺസ് ബട്ടൺ അമർത്തൂ →'}
                     </span>
                   </button>
                 )}
@@ -7914,13 +8647,13 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                       }}
                       className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 border-2 border-white text-[10px] font-black shadow-lg cursor-pointer"
                     >
-                      <Mic className="w-3.5 h-3.5 shrink-0" />
+                      <Megaphone className="w-3.5 h-3.5 shrink-0" />
                       <span>
                         {justFinishedAzan
-                          ? 'ബാങ്ക് കഴിഞ്ഞു · മൈക്ക് ON'
+                          ? 'ബാങ്ക് കഴിഞ്ഞു · അനൗൺസ് ON'
                           : justLeftQuietZone
-                          ? 'ഇപ്പോൾ മൈക്ക് ON'
-                          : 'മൈക്ക് ON'}
+                          ? 'ഇപ്പോൾ അനൗൺസ് ON'
+                          : 'അനൗൺസ് ON'}
                       </span>
                     </button>
                   )}
@@ -7966,7 +8699,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                           : !isQuickMode && Math.abs(speedKmh) >= 3.5
                           ? 'വണ്ടി നിർത്തൂ'
                           : !isQuickMode && !announcementOn
-                          ? 'മൈക്ക് ON ആക്കൂ'
+                          ? 'അനൗൺസ് ON ആക്കൂ'
                           : `${isQuickMode ? 'ലക്ഷ്യം' : 'അനൗൺസ്‌മെന്റ്'} ${baySecLeft}s (${bayProgressPct}%)`}
                       </span>
                     </div>
@@ -8096,91 +8829,141 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         )}
 
         {/* ====================================================================
-         * UNIFIED RIGHT-SIDE VERTICAL STACK (ZERO OVERLAP GUARANTEED!)
-         * Row 1: Digital Speed + Settings Toggle
-         * Row 2: Camera Angle + Zoom In/Out (when drawer closed)
-         * Row 3: Announcement Mic + Equalizer + Horn + Headlight (when engine ON & drawer closed)
+         * ZERO-OVERLAP TOP-RIGHT HUD + 10s AUTO-HIDE SUBTLE EDGE PULL-TAB
+         * Keeps the gameplay screen clean; secondary switches retract smoothly
+         * to a tiny translucent right-edge handle after 10s unless pinned!
          * ==================================================================== */}
-        {stagePhase === 'driving' && !failed && !cinematicActive && (
+        {stagePhase === 'driving' && !failed && !cinematicActive && (() => {
+          const autoHideActive = hudAutoHidePrefs.timeoutSec > 0 && !layoutEditMode && !sidebarOpen;
+          const showSpeedSlot = !autoHideActive || secondaryHudAwake || hudAutoHidePrefs.keepSpeedPinned;
+          const showSettingsSlot =
+            !autoHideActive ||
+            secondaryHudAwake ||
+            hudAutoHidePrefs.keepSettingsPinned ||
+            highlightTarget === 'sidebar';
+          const showCameraSlot = !autoHideActive || secondaryHudAwake || hudAutoHidePrefs.keepCameraPinned;
+          const micUrgent =
+            showMicTutorialArrow || shouldPromptMicOn || quietZoneViolating || showStartBayMicOnly;
+          const showMicSlot =
+            !autoHideActive || secondaryHudAwake || hudAutoHidePrefs.keepMicPinned || micUrgent;
+          const anyHiddenInEdge =
+            autoHideActive &&
+            !secondaryHudAwake &&
+            (!hudAutoHidePrefs.keepSettingsPinned ||
+              !hudAutoHidePrefs.keepCameraPinned ||
+              !hudAutoHidePrefs.keepMicPinned ||
+              !hudAutoHidePrefs.keepSpeedPinned);
+
+          return (
           <div
-            className={`pointer-events-none absolute right-2 z-30 flex flex-col items-end gap-1.5 ${
+            onPointerDown={() => {
+              if (!sidebarOpen) wakeSecondaryHud();
+            }}
+            className={`pointer-events-none absolute right-2 ${
+              sidebarOpen ? 'z-[145]' : 'z-30'
+            } flex flex-col items-end gap-1 max-w-[68vw] ${
               isFullscreen ? 'top-[44px]' : 'top-2'
             }`}
           >
-            <div className="pointer-events-auto flex items-start gap-1.5">
-              {/* SPEED BLOCK: Hidden cleanly in First-Person POV Walking Modes! */}
-              {!isGardenMode && !onFootMode && engineOn && speedDisplayMode !== 'sidebar_only' && (
-                <HudDraggableBlock
-                  blockId="speed"
-                  label="സ്പീഡ്"
-                  editMode={layoutEditMode}
-                  offset={hudOffsets.speed}
-                  onDragDelta={handleHudDragDelta}
-                  onDragEnd={handleHudDragEnd}
-                  className="pointer-events-auto"
-                >
-                  {speedDisplayMode === 'number' ? (
-                    <DigitalSpeedNumberChip
-                      speedKmh={speedKmh}
-                      gearMode={gearMode}
-                      handbrakeOn={handbrakeOn}
-                      engineOn={engineOn}
-                      speedLimitKmh={activeSpeedZone ? activeSpeedZone.limitKmh : null}
-                      zebraSlowWarning={Boolean(upcomingZebra)}
-                    />
-                  ) : (
-                    <SpeedometerGauge
-                      speedKmh={speedKmh}
-                      rpm={rpm}
-                      gearMode={gearMode}
-                      handbrakeOn={handbrakeOn}
-                      engineOn={engineOn}
-                      speedLimitKmh={activeSpeedZone ? activeSpeedZone.limitKmh : null}
-                      zebraSlowWarning={Boolean(upcomingZebra)}
-                    />
-                  )}
-                </HudDraggableBlock>
-              )}
-
-              {/* When sidebar_only, still show compact red-circle limit badge inside speed zones */}
-              {!isGardenMode && !onFootMode && engineOn && speedDisplayMode === 'sidebar_only' && activeSpeedZone && (
-                <div className="w-7 h-7 rounded-full bg-red-600 border-2 border-white shadow-lg flex items-center justify-center text-[10px] font-black text-white tabular-nums">
-                  {activeSpeedZone.limitKmh}
-                </div>
-              )}
-
+            {/* Subtle Right-Edge Pull-Tab whenever secondary controls have retracted after 10s */}
+            {anyHiddenInEdge && (
               <button
                 type="button"
-                onClick={() => {
-                  sound.unlockAudio();
+                onClick={(e) => {
+                  e.stopPropagation();
                   sound.playClick();
-                  setSidebarOpen((v) => !v);
-                  if (activeTutorialStep?.id === 'rules_sidebar') {
-                    advanceTutorialFrom('rules_sidebar');
-                  }
+                  wakeSecondaryHud();
                 }}
-                aria-expanded={sidebarOpen}
-                aria-label="സെറ്റിംഗ്സ് / സൈഡ് ബാർ"
-                title="സെറ്റിംഗ്സ്"
-                className={`inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-xl border-2 shadow-xl transition-all cursor-pointer min-h-[34px] ${
-                  highlightTarget === 'sidebar'
-                    ? 'bg-amber-400 text-slate-950 border-white ring-4 ring-amber-300/80'
-                    : sidebarOpen
-                    ? 'bg-emerald-500 text-slate-950 border-emerald-200'
-                    : 'bg-slate-950/92 hover:bg-slate-900 text-emerald-300 border-emerald-400/70'
+                aria-label="ഗെയിം സ്വിച്ചുകളും സെറ്റിംഗ്സും തുറക്കൂ"
+                title="സ്വിച്ചുകൾ & സെറ്റിംഗ്സ് കാണിക്കൂ"
+                className="pointer-events-auto -mr-2 inline-flex items-center gap-0.5 pl-1.5 pr-1 py-2 rounded-l-xl bg-slate-950/78 hover:bg-slate-900 border-l-2 border-y border-emerald-400/75 text-emerald-300 shadow-lg cursor-pointer transition-transform active:scale-95"
+              >
+                <ChevronLeft className="w-3.5 h-3.5 shrink-0" />
+                <SlidersHorizontal className="w-3.5 h-3.5 shrink-0 opacity-90" />
+              </button>
+            )}
+
+            {/* ROW 1: Compact Speed + Settings Button */}
+            {(showSpeedSlot || showSettingsSlot) && (
+              <div className="pointer-events-auto flex items-center gap-1.5">
+                {showSpeedSlot && !isGardenMode && !onFootMode && engineOn && speedDisplayMode !== 'sidebar_only' && (
+                  <HudDraggableBlock
+                    blockId="speed"
+                    label="സ്പീഡ്"
+                    editMode={layoutEditMode}
+                    offset={hudOffsets.speed}
+                    onDragDelta={handleHudDragDelta}
+                    onDragEnd={handleHudDragEnd}
+                    className="pointer-events-auto"
+                  >
+                    {speedDisplayMode === 'number' ? (
+                      <DigitalSpeedNumberChip
+                        speedKmh={speedKmh}
+                        gearMode={gearMode}
+                        handbrakeOn={handbrakeOn}
+                        engineOn={engineOn}
+                        speedLimitKmh={activeSpeedZone ? activeSpeedZone.limitKmh : null}
+                        zebraSlowWarning={Boolean(upcomingZebra)}
+                      />
+                    ) : (
+                      <SpeedometerGauge
+                        speedKmh={speedKmh}
+                        rpm={rpm}
+                        gearMode={gearMode}
+                        handbrakeOn={handbrakeOn}
+                        engineOn={engineOn}
+                        speedLimitKmh={activeSpeedZone ? activeSpeedZone.limitKmh : null}
+                        zebraSlowWarning={Boolean(upcomingZebra)}
+                      />
+                    )}
+                  </HudDraggableBlock>
+                )}
+
+                {showSpeedSlot && !isGardenMode && !onFootMode && engineOn && speedDisplayMode === 'sidebar_only' && activeSpeedZone && (
+                  <div className="w-7 h-7 rounded-full bg-red-600 border-2 border-white shadow-lg flex items-center justify-center text-[10px] font-black text-white tabular-nums">
+                    {activeSpeedZone.limitKmh}
+                  </div>
+                )}
+
+                {showSettingsSlot && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sound.unlockAudio();
+                      sound.playClick();
+                      setSidebarOpen((v) => !v);
+                      if (activeTutorialStep?.id === 'rules_sidebar') {
+                        advanceTutorialFrom('rules_sidebar');
+                      }
+                    }}
+                    aria-expanded={sidebarOpen}
+                    aria-label="സെറ്റിംഗ്സ് / സൈഡ് ബാർ"
+                    title="സെറ്റിംഗ്സ്"
+                    className={`inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-xl border-2 shadow-xl transition-all cursor-pointer min-h-[34px] ${
+                      highlightTarget === 'sidebar'
+                        ? 'bg-amber-400 text-slate-950 border-white ring-4 ring-amber-300/80'
+                        : sidebarOpen
+                        ? 'bg-emerald-500 text-slate-950 border-emerald-200'
+                        : 'bg-slate-950/92 hover:bg-slate-900 text-emerald-300 border-emerald-400/70'
+                    }`}
+                  >
+                    {sidebarOpen ? (
+                      <X className="w-4 h-4 shrink-0" />
+                    ) : (
+                      <SlidersHorizontal className="w-4 h-4 shrink-0" />
+                    )}
+                  </button>
+                )}
+              </div>
+            )}
+
+            {/* ROW 2: Compact Route Preview + Camera + Zoom Bar */}
+            {showCameraSlot && !sidebarOpen && !layoutEditMode && (
+              <div
+                className={`inline-flex items-center gap-0.5 px-1 py-0.5 rounded-xl bg-slate-950/88 border border-slate-700/80 shadow-lg text-white transition-opacity ${
+                  showStartBayMicOnly ? 'opacity-0 pointer-events-none' : 'pointer-events-auto'
                 }`}
               >
-                {sidebarOpen ? (
-                  <X className="w-4 h-4 shrink-0" />
-                ) : (
-                  <SlidersHorizontal className="w-4 h-4 shrink-0" />
-                )}
-              </button>
-            </div>
-
-            {/* QUICK COMPACT ROUTE PREVIEW + CAMERA CYCLE + ZOOM (POV Walk Mode keeps ONLY "വഴി കാണാം"!) */}
-            {!sidebarOpen && !layoutEditMode && (
-              <div className="pointer-events-auto inline-flex items-center gap-0.5 px-1 py-0.5 rounded-xl bg-slate-950/88 border border-slate-700/80 shadow-lg text-white">
                 <button
                   type="button"
                   onClick={() => {
@@ -8244,46 +9027,77 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
               </div>
             )}
 
-            {/* SUB-DIVIDED COLLAPSIBLE SETTINGS DRAWER (DRIVING / CAMERA / MIC / KEYBOARD) */}
+            {/* FULL-PAGE PAUSED GAME SETTINGS OVERLAY (Crystal-clear in both Landscape & Portrait) */}
             <AnimatePresence>
               {sidebarOpen && !layoutEditMode && (
-                <motion.aside
-                  initial={{ y: -10, opacity: 0, scale: 0.96 }}
-                  animate={{ y: 0, opacity: 1, scale: 1 }}
-                  exit={{ y: -10, opacity: 0, scale: 0.96 }}
+                <motion.div
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
                   transition={{ duration: 0.18, ease: 'easeOut' }}
-                  aria-label="സെറ്റിംഗ്സ് മെനു"
-                  className={`pointer-events-auto w-[228px] sm:w-[248px] p-2 rounded-2xl bg-slate-950/96 border-2 border-emerald-400/75 shadow-2xl text-white flex flex-col gap-1.5 overflow-y-auto ${
-                    isFullscreen ? 'max-h-[68vh]' : 'max-h-[76vh]'
-                  }`}
+                  role="dialog"
+                  aria-modal="true"
+                  aria-label="ഗെയിം സെറ്റിംഗ്സ്"
+                  className="pointer-events-auto fixed inset-0 z-[145] bg-slate-950/96 backdrop-blur-md text-white flex flex-col overflow-hidden"
                 >
-                  {/* SECTION 1: സ്റ്റിയറിംഗ് & ഡ്രൈവിംഗ് */}
-                  <div className="rounded-xl border border-slate-800 bg-slate-900/60 overflow-hidden">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        sound.playClick();
-                        setOpenSettingSection((cur) => (cur === 'driving' ? null : 'driving'));
-                      }}
-                      aria-expanded={openSettingSection === 'driving'}
-                      className="w-full flex items-center justify-between px-2.5 py-1.5 text-[10px] font-black text-emerald-300 hover:bg-slate-800/80 cursor-pointer"
-                    >
-                      <span className="inline-flex items-center gap-1.5">
-                        <Gauge className="w-3.5 h-3.5 shrink-0" /> സ്റ്റിയറിംഗ് & ഡ്രൈവിംഗ്
+                  {/* Sticky Full-Page Header with Pause Status & Resume CTA */}
+                  <div className="shrink-0 bg-gradient-to-r from-emerald-950 via-emerald-900 to-slate-900 border-b-2 border-amber-400/80 px-3 sm:px-6 py-2.5 sm:py-3 flex items-center justify-between gap-2 shadow-lg">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="w-9 h-9 rounded-xl bg-amber-400 text-slate-950 flex items-center justify-center shrink-0 shadow-xs">
+                        <SlidersHorizontal className="w-5 h-5" />
                       </span>
-                      {openSettingSection === 'driving' ? (
-                        <ChevronUp className="w-3.5 h-3.5 shrink-0" />
-                      ) : (
-                        <ChevronDown className="w-3.5 h-3.5 shrink-0" />
-                      )}
-                    </button>
+                      <div className="min-w-0">
+                        <h2 className="text-sm sm:text-base font-black text-white leading-tight truncate">
+                          ഗെയിം സെറ്റിംഗ്സ്
+                        </h2>
+                        <p className="text-[11px] font-bold text-amber-300 leading-tight truncate">
+                          ⏸️ ഗെയിം പോസ് ചെയ്തിരിക്കുന്നു — ക്രമീകരണങ്ങൾ മാറ്റി കളി തുടരാം
+                        </p>
+                      </div>
+                    </div>
 
-                    {openSettingSection === 'driving' && (
-                      <div className="px-2 pb-2 pt-1 flex flex-col gap-2 border-t border-slate-800">
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          sound.playPop();
+                          setSidebarOpen(false);
+                        }}
+                        className="min-h-[38px] px-3.5 sm:px-4 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs sm:text-sm font-black shadow-md inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <span>▶ കളി തുടരാം</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          sound.playClick();
+                          setSidebarOpen(false);
+                        }}
+                        aria-label="സെറ്റിംഗ്സ് അടയ്ക്കുക"
+                        className="w-9 h-9 rounded-xl bg-white/15 hover:bg-white/25 text-white inline-flex items-center justify-center cursor-pointer"
+                      >
+                        <X className="w-5 h-5" />
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Scrollable Full-Page Responsive 2-Column Settings Cards (Zero Clipping in Landscape!) */}
+                  <div className="flex-1 overflow-y-auto overscroll-contain px-3 sm:px-6 py-3 sm:py-5">
+                    <div className="max-w-5xl mx-auto grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-start">
+                      {/* CARD 1: സ്റ്റിയറിംഗ് & ഡ്രൈവിംഗ് */}
+                      <div className="rounded-2xl border-2 border-emerald-500/40 bg-slate-900/90 p-3.5 sm:p-4 space-y-3 shadow-lg">
+                        <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-800">
+                          <span className="inline-flex items-center gap-2 text-xs sm:text-sm font-black text-emerald-300">
+                            <Gauge className="w-4 h-4 shrink-0" />
+                            <span>സ്റ്റിയറിംഗ് &amp; ഡ്രൈവിംഗ്</span>
+                          </span>
+                          <span className="text-[10px] font-bold text-slate-400">കൺട്രോൾ</span>
+                        </div>
+
                         {/* 4 Steering Control Modes */}
-                        <div className="flex flex-col gap-1">
-                          <span className="text-[8.5px] font-bold text-slate-400">സ്റ്റിയറിംഗ് മോഡ്</span>
-                          <div className="grid grid-cols-2 gap-1">
+                        <div className="space-y-1.5">
+                          <span className="text-[11px] font-bold text-slate-300">സ്റ്റിയറിംഗ് മോഡ്</span>
+                          <div className="grid grid-cols-2 gap-2">
                             {(
                               [
                                 { id: 'wheel', label: 'വീൽ', icon: RefreshCw },
@@ -8300,13 +9114,13 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                                   type="button"
                                   onClick={() => selectSteeringMode(opt.id)}
                                   aria-pressed={active}
-                                  className={`inline-flex items-center justify-center gap-1 py-1 px-1.5 rounded-lg text-[9px] font-black border cursor-pointer ${
+                                  className={`min-h-[38px] inline-flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-xl text-xs font-black border cursor-pointer transition-colors ${
                                     active
-                                      ? 'bg-emerald-400 text-slate-950 border-white'
-                                      : 'bg-slate-900 hover:bg-slate-800 text-slate-200 border-slate-700'
+                                      ? 'bg-emerald-400 text-slate-950 border-white shadow-xs'
+                                      : 'bg-slate-950 hover:bg-slate-800 text-slate-200 border-slate-700'
                                   }`}
                                 >
-                                  <Icon className="w-3 h-3 shrink-0" />
+                                  <Icon className="w-3.5 h-3.5 shrink-0" />
                                   <span>{opt.label}</span>
                                 </button>
                               );
@@ -8315,8 +9129,8 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                         </div>
 
                         {/* Acceleration Control Slider (40% - 130%) */}
-                        <div className="flex flex-col gap-0.5">
-                          <div className="flex items-center justify-between text-[9px] font-bold text-slate-200">
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between text-xs font-bold text-slate-200">
                             <span>ആക്സിലറേഷൻ വേഗത</span>
                             <span className="text-amber-300 font-black tabular-nums">
                               {Math.round(accelScale * 100)}%
@@ -8334,13 +9148,13 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                               setAccelScale(next);
                               saveAccelScale(next);
                             }}
-                            className="w-full h-1.5 accent-emerald-400 cursor-pointer"
+                            className="w-full h-2 accent-emerald-400 cursor-pointer"
                           />
                         </div>
 
                         {/* Steering Sensitivity Slider (50% - 160%) */}
-                        <div className="flex flex-col gap-0.5">
-                          <div className="flex items-center justify-between text-[9px] font-bold text-slate-200">
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between text-xs font-bold text-slate-200">
                             <span>സ്റ്റിയറിംഗ് സെൻസിറ്റിവിറ്റി</span>
                             <span className="text-sky-300 font-black tabular-nums">
                               {Math.round(steerSens * 100)}%
@@ -8358,32 +9172,22 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                               setSteerSens(next);
                               saveSteerSens(next);
                             }}
-                            className="w-full h-1.5 accent-sky-400 cursor-pointer"
+                            className="w-full h-2 accent-sky-400 cursor-pointer"
                           />
                         </div>
 
-                        {/* Driver Side Left/Right Swap */}
-                        <button
-                          type="button"
-                          onClick={toggleDriverSide}
-                          className="inline-flex items-center justify-center gap-1.5 py-1 px-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-sky-400/70 text-[9.5px] font-black text-sky-200 cursor-pointer"
-                        >
-                          <ArrowLeftRight className="w-3 h-3 shrink-0" />
-                          <span>കൺട്രോൾ വശം: {driverSide === 'left' ? 'ഇടത്' : 'വലത്'}</span>
-                        </button>
+                        {/* Driver Side + HUD Layout Editor + Auto Fit */}
+                        <div className="grid grid-cols-1 gap-2 pt-1 border-t border-slate-800">
+                          <button
+                            type="button"
+                            onClick={toggleDriverSide}
+                            className="min-h-[38px] inline-flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-xl bg-slate-950 hover:bg-slate-800 border border-sky-400/70 text-xs font-black text-sky-200 cursor-pointer"
+                          >
+                            <ArrowLeftRight className="w-3.5 h-3.5 shrink-0" />
+                            <span>കൺട്രോൾ വശം: {driverSide === 'left' ? 'ഇടത്' : 'വലത്'}</span>
+                          </button>
 
-                        {/* Speedometer Gauge + Display Mode */}
-                        <div className="flex flex-col items-center gap-1.5 pt-1 border-t border-slate-800">
-                          <SpeedometerGauge
-                            speedKmh={speedKmh}
-                            rpm={rpm}
-                            gearMode={gearMode}
-                            handbrakeOn={handbrakeOn}
-                            engineOn={engineOn}
-                            speedLimitKmh={activeSpeedZone ? activeSpeedZone.limitKmh : null}
-                            zebraSlowWarning={Boolean(upcomingZebra)}
-                          />
-                          <div className="grid grid-cols-3 gap-1 w-full">
+                          <div className="grid grid-cols-3 gap-1.5">
                             {(
                               [
                                 { id: 'number', label: 'നമ്പർ' },
@@ -8396,541 +9200,607 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                                 type="button"
                                 onClick={() => selectSpeedDisplayMode(opt.id)}
                                 aria-pressed={speedDisplayMode === opt.id}
-                                className={`inline-flex items-center justify-center gap-0.5 py-1 px-1 rounded-lg text-[8.5px] font-black border cursor-pointer ${
+                                className={`min-h-[36px] inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded-xl text-[11px] font-black border cursor-pointer ${
                                   speedDisplayMode === opt.id
                                     ? 'bg-emerald-400 text-slate-950 border-white'
-                                    : 'bg-slate-900 hover:bg-slate-800 text-slate-300 border-slate-700'
+                                    : 'bg-slate-950 hover:bg-slate-800 text-slate-300 border-slate-700'
                                 }`}
                               >
-                                <Gauge className="w-2.5 h-2.5 shrink-0" />
+                                <Gauge className="w-3 h-3 shrink-0" />
                                 <span>{opt.label}</span>
+                              </button>
+                            ))}
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                sound.playClick();
+                                setSidebarOpen(false);
+                                setLayoutEditMode(true);
+                              }}
+                              className="min-h-[38px] inline-flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black cursor-pointer"
+                            >
+                              <Move className="w-3.5 h-3.5 shrink-0" />
+                              <span>ബട്ടൺ നീക്കി വെക്കാം</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setAutoAvoidOverlap((v) => !v);
+                                handleAutoArrangeHud();
+                              }}
+                              aria-pressed={autoAvoidOverlap}
+                              className={`min-h-[38px] inline-flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-xl text-xs font-black border cursor-pointer ${
+                                autoAvoidOverlap
+                                  ? 'bg-blue-500 text-white border-blue-200'
+                                  : 'bg-slate-950 text-slate-300 border-slate-700'
+                              }`}
+                            >
+                              <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
+                              <span>ഓട്ടോ ഫിറ്റ്</span>
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* CARD 2: ക്യാമറ & സൂം + ദ്രുത നിയന്ത്രണങ്ങൾ */}
+                      <div className="space-y-3.5">
+                        <div className="rounded-2xl border-2 border-amber-400/40 bg-slate-900/90 p-3.5 sm:p-4 space-y-3 shadow-lg">
+                          <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-800">
+                            <span className="inline-flex items-center gap-2 text-xs sm:text-sm font-black text-amber-300">
+                              <Camera className="w-4 h-4 shrink-0" />
+                              <span>ക്യാമറ &amp; സൂം ({cameraZoom.toFixed(1)}×)</span>
+                            </span>
+                          </div>
+
+                          <div className="grid grid-cols-3 gap-2">
+                            {CAMERA_OPTIONS.map((cam) => {
+                              const active = cameraMode === cam.id;
+                              return (
+                                <button
+                                  key={cam.id}
+                                  type="button"
+                                  onClick={() => selectCameraMode(cam.id)}
+                                  aria-pressed={active}
+                                  title={cam.label}
+                                  className={`min-h-[42px] flex flex-col items-center justify-center py-1.5 px-2 rounded-xl text-[11px] font-black border cursor-pointer transition-colors ${
+                                    active
+                                      ? 'bg-emerald-400 text-slate-950 border-white'
+                                      : 'bg-slate-950 hover:bg-slate-800 text-slate-200 border-slate-700'
+                                  }`}
+                                >
+                                  {cam.id === 'pov' ? (
+                                    <Eye className="w-3.5 h-3.5 mb-0.5" />
+                                  ) : (
+                                    <Camera className="w-3.5 h-3.5 mb-0.5" />
+                                  )}
+                                  <span>{cam.shortLabel}</span>
+                                </button>
+                              );
+                            })}
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-2">
+                            {CORNER_CAMERA_OPTIONS.map((cam) => {
+                              const active = cameraMode === cam.id;
+                              return (
+                                <button
+                                  key={cam.id}
+                                  type="button"
+                                  onClick={() => selectCameraMode(cam.id)}
+                                  aria-pressed={active}
+                                  title={cam.label}
+                                  className={`min-h-[36px] inline-flex items-center justify-center py-1.5 px-2 rounded-xl text-xs font-black border cursor-pointer transition-colors ${
+                                    active
+                                      ? 'bg-amber-400 text-slate-950 border-white'
+                                      : 'bg-slate-950 hover:bg-slate-800 text-slate-200 border-slate-700'
+                                  }`}
+                                >
+                                  <span>{cam.shortLabel}</span>
+                                </button>
+                              );
+                            })}
+                          </div>
+
+                          <div className="grid grid-cols-3 gap-2">
+                            <button
+                              type="button"
+                              onClick={handleZoomOut}
+                              disabled={cameraZoom <= MIN_CAMERA_ZOOM + 0.01}
+                              className="min-h-[38px] inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded-xl bg-slate-950 hover:bg-slate-800 disabled:opacity-40 border border-slate-700 text-xs font-black text-slate-200 cursor-pointer"
+                            >
+                              <ZoomOut className="w-3.5 h-3.5 shrink-0" />
+                              <span>ഔട്ട്</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={handleZoomReset}
+                              className="min-h-[38px] inline-flex items-center justify-center py-1.5 px-2 rounded-xl bg-slate-950 hover:bg-slate-800 border border-amber-400/50 text-xs font-black text-amber-300 tabular-nums cursor-pointer"
+                            >
+                              {cameraZoom.toFixed(1)}×
+                            </button>
+                            <button
+                              type="button"
+                              onClick={handleZoomIn}
+                              disabled={cameraZoom >= MAX_CAMERA_ZOOM - 0.01}
+                              className="min-h-[38px] inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded-xl bg-slate-950 hover:bg-slate-800 disabled:opacity-40 border border-emerald-500/50 text-xs font-black text-emerald-300 cursor-pointer"
+                            >
+                              <ZoomIn className="w-3.5 h-3.5 shrink-0" />
+                              <span>ഇൻ</span>
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* CARD 3: മൈക്ക് & ശബ്ദം */}
+                        <div className="rounded-2xl border-2 border-sky-400/40 bg-slate-900/90 p-3.5 sm:p-4 space-y-3 shadow-lg">
+                          <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-800">
+                            <span className="inline-flex items-center gap-2 text-xs sm:text-sm font-black text-sky-300">
+                              <Mic className="w-4 h-4 shrink-0" />
+                              <span>മൈക്ക് &amp; ശബ്ദം</span>
+                            </span>
+                          </div>
+
+                          {/* Mic Volume Control */}
+                          <div className="space-y-1.5">
+                            <div className="flex items-center justify-between text-xs font-bold text-slate-200">
+                              <span className="inline-flex items-center gap-1.5">
+                                <Volume2 className="w-3.5 h-3.5 text-emerald-300 shrink-0" /> ശബ്ദം
+                              </span>
+                              <span className="text-amber-300 font-black tabular-nums">
+                                {paAudioSnap.volumePct}%
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                aria-label="മൈക്ക് ശബ്ദം കുറയ്ക്കാം"
+                                onClick={() => {
+                                  sound.playClick();
+                                  jeepAudio.setPaVolumePct(paAudioSnap.volumePct - 10);
+                                }}
+                                className="w-8 h-8 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-700 text-sm font-black text-slate-200 cursor-pointer shrink-0"
+                              >
+                                −
+                              </button>
+                              <input
+                                type="range"
+                                min={0}
+                                max={100}
+                                step={5}
+                                value={paAudioSnap.volumePct}
+                                aria-label="മൈക്ക് ശബ്ദം"
+                                onChange={(e) => jeepAudio.setPaVolumePct(Number(e.target.value))}
+                                className="flex-1 min-w-0 h-2 accent-emerald-400 cursor-pointer"
+                              />
+                              <button
+                                type="button"
+                                aria-label="മൈക്ക് ശബ്ദം കൂട്ടാം"
+                                onClick={() => {
+                                  sound.playClick();
+                                  jeepAudio.setPaVolumePct(paAudioSnap.volumePct + 10);
+                                }}
+                                className="w-8 h-8 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-700 text-sm font-black text-emerald-300 cursor-pointer shrink-0"
+                              >
+                                +
+                              </button>
+                            </div>
+                          </div>
+
+                          {/* PA Echo Control + Quick 1-Tap Presets */}
+                          <div className="space-y-1.5">
+                            <div className="flex items-center justify-between text-xs font-bold text-slate-200">
+                              <span className="inline-flex items-center gap-1.5">
+                                <Radio className="w-3.5 h-3.5 text-sky-300 shrink-0" /> എക്കോ
+                              </span>
+                              <span className="text-sky-300 font-black tabular-nums">
+                                {paAudioSnap.echoPct === 0 ? 'OFF' : `${paAudioSnap.echoPct}%`}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                aria-label="എക്കോ കുറയ്ക്കാം"
+                                onClick={() => {
+                                  sound.playClick();
+                                  jeepAudio.setPaEchoPct(paAudioSnap.echoPct - 10);
+                                }}
+                                className="w-8 h-8 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-700 text-sm font-black text-slate-200 cursor-pointer shrink-0"
+                              >
+                                −
+                              </button>
+                              <input
+                                type="range"
+                                min={0}
+                                max={100}
+                                step={5}
+                                value={paAudioSnap.echoPct}
+                                aria-label="മൈക്ക് എക്കോ"
+                                onChange={(e) => jeepAudio.setPaEchoPct(Number(e.target.value))}
+                                className="flex-1 min-w-0 h-2 accent-sky-400 cursor-pointer"
+                              />
+                              <button
+                                type="button"
+                                aria-label="എക്കോ കൂട്ടാം"
+                                onClick={() => {
+                                  sound.playClick();
+                                  jeepAudio.setPaEchoPct(paAudioSnap.echoPct + 10);
+                                }}
+                                className="w-8 h-8 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-700 text-sm font-black text-sky-300 cursor-pointer shrink-0"
+                              >
+                                +
+                              </button>
+                            </div>
+                            <div className="grid grid-cols-4 gap-1.5">
+                              {(
+                                [
+                                  { pct: 0, label: 'OFF' },
+                                  { pct: 25, label: 'കുറവ്' },
+                                  { pct: 50, label: 'മീഡിയം' },
+                                  { pct: 85, label: 'കൂടുതൽ' },
+                                ] as const
+                              ).map((preset) => {
+                                const active = Math.abs(paAudioSnap.echoPct - preset.pct) <= 5;
+                                return (
+                                  <button
+                                    key={preset.pct}
+                                    type="button"
+                                    onClick={() => {
+                                      sound.playClick();
+                                      jeepAudio.setPaEchoPct(preset.pct);
+                                    }}
+                                    className={`min-h-[32px] py-1 px-1.5 rounded-lg text-[11px] font-black border cursor-pointer ${
+                                      active
+                                        ? 'bg-sky-400 text-slate-950 border-white'
+                                        : 'bg-slate-950 hover:bg-slate-800 text-slate-300 border-slate-700'
+                                    }`}
+                                  >
+                                    {preset.label}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={playVoiceIntro}
+                            className="w-full min-h-[38px] inline-flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-xl bg-slate-950 hover:bg-slate-800 border border-amber-400/60 text-amber-300 text-xs font-black cursor-pointer"
+                          >
+                            <Volume2 className="w-4 h-4 shrink-0" />
+                            <span>ശബ്ദ നിർദ്ദേശം കേൾക്കാം</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* CARD 4: ദ്രുത നിയന്ത്രണങ്ങൾ (Quick Game Controls) */}
+                      <div className="rounded-2xl border-2 border-slate-700 bg-slate-900/90 p-3.5 sm:p-4 space-y-3 shadow-lg">
+                        <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-800">
+                          <span className="inline-flex items-center gap-2 text-xs sm:text-sm font-black text-emerald-200">
+                            <Navigation className="w-4 h-4 shrink-0" />
+                            <span>ദ്രുത നിയന്ത്രണങ്ങൾ</span>
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                          <button
+                            type="button"
+                            onClick={handleToggleNavigation}
+                            aria-pressed={navigationOn}
+                            className={`min-h-[40px] inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl text-xs font-black border cursor-pointer ${
+                              navigationOn
+                                ? 'bg-blue-500 text-white border-blue-200'
+                                : 'bg-slate-950 text-slate-200 border-slate-700'
+                            }`}
+                          >
+                            <Navigation className="w-3.5 h-3.5 shrink-0" />
+                            <span>{navigationOn ? 'നാവ് ON' : 'നാവ് OFF'}</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSidebarOpen(false);
+                              handleTapNavigationMinimap();
+                            }}
+                            className="min-h-[40px] inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl bg-slate-950 hover:bg-slate-800 text-blue-200 border border-blue-400/70 text-xs font-black cursor-pointer"
+                          >
+                            <MapIcon className="w-3.5 h-3.5 shrink-0" />
+                            <span>മാപ്പ്</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={toggleEngine}
+                            aria-pressed={engineOn}
+                            className={`min-h-[40px] inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl text-xs font-black border cursor-pointer ${
+                              engineOn
+                                ? 'bg-emerald-600 text-white border-emerald-300'
+                                : 'bg-slate-950 text-emerald-300 border-emerald-500/70'
+                            }`}
+                          >
+                            <Power className="w-3.5 h-3.5 shrink-0" />
+                            <span>{engineOn ? 'എഞ്ചിൻ ON' : 'START'}</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={toggleHeadlights}
+                            aria-pressed={headlightsOn}
+                            className={`min-h-[40px] inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl text-xs font-black border cursor-pointer ${
+                              headlightsOn
+                                ? 'bg-amber-400 text-slate-950 border-white'
+                                : 'bg-slate-950 text-slate-200 border-slate-700'
+                            }`}
+                          >
+                            <Lightbulb className="w-3.5 h-3.5 shrink-0" />
+                            <span>ലൈറ്റ്</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              sound.playClick();
+                              setTutorialMode(!tutorialEnabled);
+                            }}
+                            aria-pressed={tutorialEnabled}
+                            className={`min-h-[40px] inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl text-xs font-black border cursor-pointer ${
+                              tutorialEnabled
+                                ? 'bg-amber-400 text-slate-950 border-amber-200'
+                                : 'bg-slate-950 text-slate-300 border-slate-700'
+                            }`}
+                          >
+                            <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                            <span>ഗൈഡ് {tutorialEnabled ? 'ON' : 'OFF'}</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSidebarOpen(false);
+                              handleReset();
+                            }}
+                            aria-label="വീണ്ടും തുടങ്ങാം"
+                            title="വീണ്ടും തുടങ്ങാം"
+                            className="min-h-[40px] inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl bg-rose-950/70 hover:bg-rose-900 border border-rose-500/60 text-xs font-black text-rose-100 cursor-pointer"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                            <span>റീസെറ്റ്</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* CARD 5: സ്വിച്ചുകൾ & സ്ക്രീൻ ക്ലിയർ (10s Auto-Hide) */}
+                      <div className="rounded-2xl border-2 border-emerald-400/50 bg-slate-900/90 p-3.5 sm:p-4 space-y-3 shadow-lg">
+                        <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-800">
+                          <span className="inline-flex items-center gap-2 text-xs sm:text-sm font-black text-emerald-300">
+                            <Eye className="w-4 h-4 shrink-0" />
+                            <span>സ്വിച്ചുകൾ ഓട്ടോ-ഹൈഡ് (സ്ക്രീൻ ക്ലിയർ)</span>
+                          </span>
+                        </div>
+                        <p className="text-[11px] font-semibold text-slate-300 leading-relaxed">
+                          ഉപയോഗിക്കാതെ ഇരിക്കുമ്പോൾ അധിക സ്വിച്ചുകൾ സൈഡിലെ ചെറിയ ബാറിലേക്ക് മാറും. <strong className="text-amber-300">സ്റ്റിയറിംഗ്, ഗിയർ, ബ്രേക്ക്, ആക്സിലറേറ്റർ</strong> എപ്പോഴും സ്ക്രീനിൽ തന്നെ ഉണ്ടാകും.
+                        </p>
+
+                        <div className="space-y-1.5">
+                          <span className="text-[11px] font-bold text-slate-300">ഓട്ടോ-ഹൈഡ് സമയം</span>
+                          <div className="grid grid-cols-4 gap-1.5">
+                            {(
+                              [
+                                { sec: 0, label: 'ഓഫ്' },
+                                { sec: 10, label: '10 സെ' },
+                                { sec: 15, label: '15 സെ' },
+                                { sec: 20, label: '20 സെ' },
+                              ] as const
+                            ).map((opt) => (
+                              <button
+                                key={opt.sec}
+                                type="button"
+                                onClick={() => {
+                                  sound.playClick();
+                                  updateHudAutoHidePrefs({ timeoutSec: opt.sec });
+                                  wakeSecondaryHud();
+                                }}
+                                aria-pressed={hudAutoHidePrefs.timeoutSec === opt.sec}
+                                className={`min-h-[34px] py-1 px-1.5 rounded-xl text-xs font-black border cursor-pointer ${
+                                  hudAutoHidePrefs.timeoutSec === opt.sec
+                                    ? 'bg-emerald-400 text-slate-950 border-white'
+                                    : 'bg-slate-950 hover:bg-slate-800 text-slate-300 border-slate-700'
+                                }`}
+                              >
+                                {opt.label}
                               </button>
                             ))}
                           </div>
                         </div>
 
-                        {/* HUD Layout Editor + Auto Fit */}
-                        <div className="grid grid-cols-2 gap-1 pt-1 border-t border-slate-800">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              sound.playClick();
-                              setSidebarOpen(false);
-                              setLayoutEditMode(true);
-                            }}
-                            className="inline-flex items-center justify-center gap-1 py-1.5 px-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-[9px] font-black cursor-pointer"
-                          >
-                            <Move className="w-3 h-3 shrink-0" />
-                            <span>നീക്കി വെക്കാം</span>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setAutoAvoidOverlap((v) => !v);
-                              handleAutoArrangeHud();
-                            }}
-                            aria-pressed={autoAvoidOverlap}
-                            className={`inline-flex items-center justify-center gap-1 py-1.5 px-1.5 rounded-lg text-[9px] font-black border cursor-pointer ${
-                              autoAvoidOverlap
-                                ? 'bg-blue-500 text-white border-blue-200'
-                                : 'bg-slate-900 text-slate-300 border-slate-700'
-                            }`}
-                          >
-                            <LayoutGrid className="w-3 h-3 shrink-0" />
-                            <span>ഓട്ടോ ഫിറ്റ്</span>
-                          </button>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* SECTION 2: ക്യാമറ & സൂം */}
-                  <div className="rounded-xl border border-slate-800 bg-slate-900/60 overflow-hidden">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        sound.playClick();
-                        setOpenSettingSection((cur) => (cur === 'camera' ? null : 'camera'));
-                      }}
-                      aria-expanded={openSettingSection === 'camera'}
-                      className="w-full flex items-center justify-between px-2.5 py-1.5 text-[10px] font-black text-amber-300 hover:bg-slate-800/80 cursor-pointer"
-                    >
-                      <span className="inline-flex items-center gap-1.5">
-                        <Camera className="w-3.5 h-3.5 shrink-0" /> ക്യാമറ & സൂം ({cameraZoom.toFixed(1)}×)
-                      </span>
-                      {openSettingSection === 'camera' ? (
-                        <ChevronUp className="w-3.5 h-3.5 shrink-0" />
-                      ) : (
-                        <ChevronDown className="w-3.5 h-3.5 shrink-0" />
-                      )}
-                    </button>
-
-                    {openSettingSection === 'camera' && (
-                      <div className="px-2 pb-2 pt-1.5 flex flex-col gap-1.5 border-t border-slate-800">
-                        <div className="grid grid-cols-3 gap-1">
-                          {CAMERA_OPTIONS.map((cam) => {
-                            const active = cameraMode === cam.id;
+                        <div className="space-y-1.5 pt-1 border-t border-slate-800">
+                          <span className="text-[11px] font-bold text-slate-300">
+                            ഓരോ സ്വിച്ചും എങ്ങനെ വേണം?
+                          </span>
+                          {(
+                            [
+                              { key: 'keepMapPinned' as const, label: '🗺️ മിനി മാപ്പ്' },
+                              { key: 'keepSettingsPinned' as const, label: '⚙️ സെറ്റിംഗ്സ് ബട്ടൺ' },
+                              { key: 'keepCameraPinned' as const, label: '📷 ക്യാമറ & വഴി ബാർ' },
+                              { key: 'keepMicPinned' as const, label: '📢 മൈക്ക്, ഹോൺ & ലൈറ്റ്' },
+                              { key: 'keepSpeedPinned' as const, label: '🚗 സ്പീഡ് മീറ്റർ' },
+                            ] as const
+                          ).map((row) => {
+                            const pinned = hudAutoHidePrefs[row.key];
                             return (
-                              <button
-                                key={cam.id}
-                                type="button"
-                                onClick={() => selectCameraMode(cam.id)}
-                                aria-pressed={active}
-                                title={cam.label}
-                                className={`flex flex-col items-center justify-center py-1 px-1 rounded-lg text-[8.5px] font-black border cursor-pointer transition-colors ${
-                                  active
-                                    ? 'bg-emerald-400 text-slate-950 border-white'
-                                    : 'bg-slate-900 hover:bg-slate-800 text-slate-200 border-slate-700'
-                                }`}
+                              <div
+                                key={row.key}
+                                className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-slate-950/85 border border-slate-800"
                               >
-                                {cam.id === 'pov' ? (
-                                  <Eye className="w-3 h-3 mb-0.5" />
-                                ) : (
-                                  <Camera className="w-3 h-3 mb-0.5" />
-                                )}
-                                <span>{cam.shortLabel}</span>
-                              </button>
-                            );
-                          })}
-                        </div>
-
-                        <div className="grid grid-cols-2 gap-1">
-                          {CORNER_CAMERA_OPTIONS.map((cam) => {
-                            const active = cameraMode === cam.id;
-                            return (
-                              <button
-                                key={cam.id}
-                                type="button"
-                                onClick={() => selectCameraMode(cam.id)}
-                                aria-pressed={active}
-                                title={cam.label}
-                                className={`inline-flex items-center justify-center py-1 px-1.5 rounded-lg text-[8.5px] font-black border cursor-pointer transition-colors ${
-                                  active
-                                    ? 'bg-amber-400 text-slate-950 border-white'
-                                    : 'bg-slate-900 hover:bg-slate-800 text-slate-200 border-slate-700'
-                                }`}
-                              >
-                                <span>{cam.shortLabel}</span>
-                              </button>
-                            );
-                          })}
-                        </div>
-
-                        <div className="grid grid-cols-3 gap-1">
-                          <button
-                            type="button"
-                            onClick={handleZoomOut}
-                            disabled={cameraZoom <= MIN_CAMERA_ZOOM + 0.01}
-                            className="inline-flex items-center justify-center gap-0.5 py-1 px-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-40 border border-slate-700 text-[9px] font-black text-slate-200 cursor-pointer"
-                          >
-                            <ZoomOut className="w-3 h-3 shrink-0" />
-                            <span>ഔട്ട്</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={handleZoomReset}
-                            className="inline-flex items-center justify-center py-1 px-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-amber-400/50 text-[9px] font-black text-amber-300 tabular-nums cursor-pointer"
-                          >
-                            {cameraZoom.toFixed(1)}×
-                          </button>
-                          <button
-                            type="button"
-                            onClick={handleZoomIn}
-                            disabled={cameraZoom >= MAX_CAMERA_ZOOM - 0.01}
-                            className="inline-flex items-center justify-center gap-0.5 py-1 px-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-40 border border-emerald-500/50 text-[9px] font-black text-emerald-300 cursor-pointer"
-                          >
-                            <ZoomIn className="w-3 h-3 shrink-0" />
-                            <span>ഇൻ</span>
-                          </button>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* SECTION 3: മൈക്ക് & ശബ്ദം */}
-                  <div className="rounded-xl border border-slate-800 bg-slate-900/60 overflow-hidden">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        sound.playClick();
-                        setOpenSettingSection((cur) => (cur === 'mic' ? null : 'mic'));
-                      }}
-                      aria-expanded={openSettingSection === 'mic'}
-                      className="w-full flex items-center justify-between px-2.5 py-1.5 text-[10px] font-black text-sky-300 hover:bg-slate-800/80 cursor-pointer"
-                    >
-                      <span className="inline-flex items-center gap-1.5">
-                        <Mic className="w-3.5 h-3.5 shrink-0" /> മൈക്ക് & ശബ്ദം
-                      </span>
-                      {openSettingSection === 'mic' ? (
-                        <ChevronUp className="w-3.5 h-3.5 shrink-0" />
-                      ) : (
-                        <ChevronDown className="w-3.5 h-3.5 shrink-0" />
-                      )}
-                    </button>
-
-                    {openSettingSection === 'mic' && (
-                      <div className="px-2 pb-2 pt-1.5 flex flex-col gap-1.5 border-t border-slate-800">
-                        {/* Mic Volume Control */}
-                        <div className="flex flex-col gap-1">
-                          <div className="flex items-center justify-between text-[9px] font-bold text-slate-200">
-                            <span className="inline-flex items-center gap-1">
-                              <Volume2 className="w-3 h-3 text-emerald-300 shrink-0" /> ശബ്ദം
-                            </span>
-                            <span className="text-amber-300 font-black tabular-nums">
-                              {paAudioSnap.volumePct}%
-                            </span>
-                          </div>
-                          <div className="flex items-center gap-1">
-                            <button
-                              type="button"
-                              aria-label="മൈക്ക് ശബ്ദം കുറയ്ക്കാം"
-                              onClick={() => {
-                                sound.playClick();
-                                jeepAudio.setPaVolumePct(paAudioSnap.volumePct - 10);
-                              }}
-                              className="w-6 h-6 rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-black text-slate-200 cursor-pointer shrink-0"
-                            >
-                              −
-                            </button>
-                            <input
-                              type="range"
-                              min={0}
-                              max={100}
-                              step={5}
-                              value={paAudioSnap.volumePct}
-                              aria-label="മൈക്ക് ശബ്ദം"
-                              onChange={(e) => jeepAudio.setPaVolumePct(Number(e.target.value))}
-                              className="flex-1 min-w-0 h-1.5 accent-emerald-400 cursor-pointer"
-                            />
-                            <button
-                              type="button"
-                              aria-label="മൈക്ക് ശബ്ദം കൂട്ടാം"
-                              onClick={() => {
-                                sound.playClick();
-                                jeepAudio.setPaVolumePct(paAudioSnap.volumePct + 10);
-                              }}
-                              className="w-6 h-6 rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-black text-emerald-300 cursor-pointer shrink-0"
-                            >
-                              +
-                            </button>
-                          </div>
-                        </div>
-
-                        {/* PA Echo Control + Quick 1-Tap Presets */}
-                        <div className="flex flex-col gap-1 pt-0.5">
-                          <div className="flex items-center justify-between text-[9px] font-bold text-slate-200">
-                            <span className="inline-flex items-center gap-1">
-                              <Radio className="w-3 h-3 text-sky-300 shrink-0" /> എക്കോ
-                            </span>
-                            <span className="text-sky-300 font-black tabular-nums">
-                              {paAudioSnap.echoPct === 0 ? 'OFF' : `${paAudioSnap.echoPct}%`}
-                            </span>
-                          </div>
-                          <div className="flex items-center gap-1">
-                            <button
-                              type="button"
-                              aria-label="എക്കോ കുറയ്ക്കാം"
-                              onClick={() => {
-                                sound.playClick();
-                                jeepAudio.setPaEchoPct(paAudioSnap.echoPct - 10);
-                              }}
-                              className="w-6 h-6 rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-black text-slate-200 cursor-pointer shrink-0"
-                            >
-                              −
-                            </button>
-                            <input
-                              type="range"
-                              min={0}
-                              max={100}
-                              step={5}
-                              value={paAudioSnap.echoPct}
-                              aria-label="മൈക്ക് എക്കോ"
-                              onChange={(e) => jeepAudio.setPaEchoPct(Number(e.target.value))}
-                              className="flex-1 min-w-0 h-1.5 accent-sky-400 cursor-pointer"
-                            />
-                            <button
-                              type="button"
-                              aria-label="എക്കോ കൂട്ടാം"
-                              onClick={() => {
-                                sound.playClick();
-                                jeepAudio.setPaEchoPct(paAudioSnap.echoPct + 10);
-                              }}
-                              className="w-6 h-6 rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-black text-sky-300 cursor-pointer shrink-0"
-                            >
-                              +
-                            </button>
-                          </div>
-                          <div className="grid grid-cols-4 gap-1">
-                            {(
-                              [
-                                { pct: 0, label: 'OFF' },
-                                { pct: 25, label: 'കുറവ്' },
-                                { pct: 50, label: 'മീഡിയം' },
-                                { pct: 85, label: 'കൂടുതൽ' },
-                              ] as const
-                            ).map((preset) => {
-                              const active = Math.abs(paAudioSnap.echoPct - preset.pct) <= 5;
-                              return (
+                                <span className="text-xs font-bold text-slate-100">{row.label}</span>
                                 <button
-                                  key={preset.pct}
                                   type="button"
                                   onClick={() => {
                                     sound.playClick();
-                                    jeepAudio.setPaEchoPct(preset.pct);
+                                    updateHudAutoHidePrefs({ [row.key]: !pinned });
+                                    wakeSecondaryHud();
                                   }}
-                                  className={`py-0.5 px-1 rounded-md text-[8px] font-black border cursor-pointer ${
-                                    active
-                                      ? 'bg-sky-400 text-slate-950 border-white'
-                                      : 'bg-slate-900 hover:bg-slate-800 text-slate-300 border-slate-700'
+                                  aria-pressed={pinned}
+                                  className={`px-2.5 py-1 rounded-lg text-[10px] font-black border cursor-pointer whitespace-nowrap ${
+                                    pinned
+                                      ? 'bg-emerald-500 text-slate-950 border-emerald-200'
+                                      : 'bg-slate-800 text-amber-300 border-slate-600'
                                   }`}
                                 >
-                                  {preset.label}
+                                  {pinned ? 'സ്ഥിരമായി കാണിക്കാം' : 'സൈഡിലേക്ക് മാറ്റാം'}
                                 </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-
-                        <button
-                          type="button"
-                          onClick={playVoiceIntro}
-                          className="inline-flex items-center justify-center gap-1.5 py-1 px-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-amber-400/60 text-amber-300 text-[9px] font-black cursor-pointer"
-                        >
-                          <Volume2 className="w-3.5 h-3.5 shrink-0" />
-                          <span>ശബ്ദ നിർദ്ദേശം കേൾക്കാം</span>
-                        </button>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* SECTION 4: കീബോർഡ് കൺട്രോളുകൾ (PC) */}
-                  <div className="rounded-xl border border-slate-800 bg-slate-900/60 overflow-hidden">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        sound.playClick();
-                        setRebindingActionId(null);
-                        setOpenSettingSection((cur) => (cur === 'keyboard' ? null : 'keyboard'));
-                      }}
-                      aria-expanded={openSettingSection === 'keyboard'}
-                      className="w-full flex items-center justify-between px-2.5 py-1.5 text-[10px] font-black text-purple-300 hover:bg-slate-800/80 cursor-pointer"
-                    >
-                      <span className="inline-flex items-center gap-1.5">
-                        <Keyboard className="w-3.5 h-3.5 shrink-0" /> കീബോർഡ് (PC)
-                      </span>
-                      {openSettingSection === 'keyboard' ? (
-                        <ChevronUp className="w-3.5 h-3.5 shrink-0" />
-                      ) : (
-                        <ChevronDown className="w-3.5 h-3.5 shrink-0" />
-                      )}
-                    </button>
-
-                    {openSettingSection === 'keyboard' && (
-                      <div className="px-2 pb-2 pt-1.5 flex flex-col gap-1 border-t border-slate-800">
-                        <span className="text-[8px] font-bold text-slate-400 leading-tight">
-                          കീ മാറ്റാൻ ബട്ടണിൽ തൊട്ട് പുതിയ കീ അമർത്തൂ (Esc = ക്യാൻസൽ)
-                        </span>
-                        <div className="flex flex-col gap-1 max-h-[190px] overflow-y-auto pr-0.5">
-                          {KEY_ACTION_LABELS.map((item) => {
-                            const entry = keyBindings[item.id];
-                            const listening = rebindingActionId === item.id;
-                            return (
-                              <div
-                                key={item.id}
-                                className="flex items-center justify-between gap-1 px-1.5 py-1 rounded-lg bg-slate-950/80 border border-slate-800"
-                              >
-                                <span
-                                  className={`text-[8.5px] font-bold truncate ${
-                                    entry.enabled ? 'text-slate-100' : 'text-slate-500 line-through'
-                                  }`}
-                                >
-                                  {item.label}
-                                </span>
-                                <div className="flex items-center gap-1 shrink-0">
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      sound.playClick();
-                                      setRebindingActionId(listening ? null : item.id);
-                                    }}
-                                    className={`min-w-[44px] px-1.5 py-0.5 rounded text-[8px] font-black border cursor-pointer ${
-                                      listening
-                                        ? 'bg-amber-400 text-slate-950 border-white animate-pulse'
-                                        : 'bg-slate-800 hover:bg-slate-700 text-emerald-300 border-slate-600'
-                                    }`}
-                                  >
-                                    {listening ? 'കീ...' : formatKeyDisplay(entry.key)}
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      sound.playClick();
-                                      setKeyBindings((prev) => {
-                                        const next: KeyBindingsMap = {
-                                          ...prev,
-                                          [item.id]: {
-                                            ...prev[item.id],
-                                            enabled: !prev[item.id].enabled,
-                                          },
-                                        };
-                                        saveKeyBindings(next);
-                                        return next;
-                                      });
-                                    }}
-                                    aria-pressed={entry.enabled}
-                                    className={`px-1 py-0.5 rounded text-[7.5px] font-black border cursor-pointer ${
-                                      entry.enabled
-                                        ? 'bg-emerald-500/25 text-emerald-300 border-emerald-500/60'
-                                        : 'bg-slate-900 text-slate-500 border-slate-700'
-                                    }`}
-                                  >
-                                    {entry.enabled ? 'ON' : 'OFF'}
-                                  </button>
-                                </div>
                               </div>
                             );
                           })}
                         </div>
+                      </div>
+
+                      {/* CARD 6: കീബോർഡ് കൺട്രോളുകൾ (PC) */}
+                      <div className="rounded-2xl border-2 border-purple-400/40 bg-slate-900/90 overflow-hidden shadow-lg">
                         <button
                           type="button"
                           onClick={() => {
                             sound.playClick();
                             setRebindingActionId(null);
-                            const fresh: KeyBindingsMap = { ...DEFAULT_KEY_BINDINGS };
-                            setKeyBindings(fresh);
-                            saveKeyBindings(fresh);
+                            setOpenSettingSection((cur) => (cur === 'keyboard' ? null : 'keyboard'));
                           }}
-                          className="mt-0.5 inline-flex items-center justify-center gap-1 py-1 px-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-[8.5px] font-black text-slate-200 cursor-pointer"
+                          aria-expanded={openSettingSection === 'keyboard'}
+                          className="w-full flex items-center justify-between px-4 py-3 text-xs sm:text-sm font-black text-purple-300 hover:bg-slate-800/80 cursor-pointer"
                         >
-                          <RotateCcw className="w-3 h-3 shrink-0" />
-                          <span>ഡിഫോൾട്ട് കീകൾ</span>
+                          <span className="inline-flex items-center gap-2">
+                            <Keyboard className="w-4 h-4 shrink-0" /> കീബോർഡ് കൺട്രോളുകൾ (PC)
+                          </span>
+                          {openSettingSection === 'keyboard' ? (
+                            <ChevronUp className="w-4 h-4 shrink-0" />
+                          ) : (
+                            <ChevronDown className="w-4 h-4 shrink-0" />
+                          )}
                         </button>
+
+                        {openSettingSection === 'keyboard' && (
+                          <div className="px-3.5 pb-3.5 pt-2 flex flex-col gap-2 border-t border-slate-800">
+                            <span className="text-[11px] font-bold text-slate-400 leading-snug">
+                              കീ മാറ്റാൻ ബട്ടണിൽ തൊട്ട് പുതിയ കീ അമർത്തൂ (Esc = ക്യാൻസൽ)
+                            </span>
+                            <div className="flex flex-col gap-1.5 max-h-[220px] overflow-y-auto pr-1">
+                              {KEY_ACTION_LABELS.map((item) => {
+                                const entry = keyBindings[item.id];
+                                const listening = rebindingActionId === item.id;
+                                return (
+                                  <div
+                                    key={item.id}
+                                    className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-slate-950/85 border border-slate-800"
+                                  >
+                                    <span
+                                      className={`text-xs font-bold truncate ${
+                                        entry.enabled ? 'text-slate-100' : 'text-slate-500 line-through'
+                                      }`}
+                                    >
+                                      {item.label}
+                                    </span>
+                                    <div className="flex items-center gap-1.5 shrink-0">
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          sound.playClick();
+                                          setRebindingActionId(listening ? null : item.id);
+                                        }}
+                                        className={`min-w-[54px] px-2 py-1 rounded-lg text-[11px] font-black border cursor-pointer ${
+                                          listening
+                                            ? 'bg-amber-400 text-slate-950 border-white animate-pulse'
+                                            : 'bg-slate-800 hover:bg-slate-700 text-emerald-300 border-slate-600'
+                                        }`}
+                                      >
+                                        {listening ? 'കീ...' : formatKeyDisplay(entry.key)}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          sound.playClick();
+                                          setKeyBindings((prev) => {
+                                            const next: KeyBindingsMap = {
+                                              ...prev,
+                                              [item.id]: {
+                                                ...prev[item.id],
+                                                enabled: !prev[item.id].enabled,
+                                              },
+                                            };
+                                            saveKeyBindings(next);
+                                            return next;
+                                          });
+                                        }}
+                                        aria-pressed={entry.enabled}
+                                        className={`px-2 py-1 rounded-lg text-[10px] font-black border cursor-pointer ${
+                                          entry.enabled
+                                            ? 'bg-emerald-500/25 text-emerald-300 border-emerald-500/60'
+                                            : 'bg-slate-900 text-slate-500 border-slate-700'
+                                        }`}
+                                      >
+                                        {entry.enabled ? 'ON' : 'OFF'}
+                                      </button>
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                sound.playClick();
+                                setRebindingActionId(null);
+                                const fresh: KeyBindingsMap = { ...DEFAULT_KEY_BINDINGS };
+                                setKeyBindings(fresh);
+                                saveKeyBindings(fresh);
+                              }}
+                              className="min-h-[36px] inline-flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-black text-slate-200 cursor-pointer"
+                            >
+                              <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                              <span>ഡിഫോൾട്ട് കീകൾ</span>
+                            </button>
+                          </div>
+                        )}
                       </div>
-                    )}
+                    </div>
                   </div>
-
-                  {/* COMPACT QUICK ACTIONS FOOTER */}
-                  <div className="grid grid-cols-2 gap-1 pt-1 border-t border-slate-800">
-                    <button
-                      type="button"
-                      onClick={handleToggleNavigation}
-                      aria-pressed={navigationOn}
-                      className={`inline-flex items-center justify-center gap-1 py-1 px-1.5 rounded-lg text-[9px] font-black border cursor-pointer ${
-                        navigationOn
-                          ? 'bg-blue-500 text-white border-blue-200'
-                          : 'bg-slate-800 text-slate-200 border-slate-600'
-                      }`}
-                    >
-                      <Navigation className="w-3 h-3 shrink-0" />
-                      <span>{navigationOn ? 'നാവ് ON' : 'നാവ് OFF'}</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSidebarOpen(false);
-                        handleTapNavigationMinimap();
-                      }}
-                      className="inline-flex items-center justify-center gap-1 py-1 px-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-blue-200 border border-blue-400/70 text-[9px] font-black cursor-pointer"
-                    >
-                      <MapIcon className="w-3 h-3 shrink-0" />
-                      <span>മാപ്പ്</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={toggleEngine}
-                      aria-pressed={engineOn}
-                      className={`inline-flex items-center justify-center gap-1 py-1 px-1.5 rounded-lg text-[9px] font-black border cursor-pointer ${
-                        engineOn
-                          ? 'bg-emerald-600 text-white border-emerald-300'
-                          : 'bg-slate-800 text-emerald-300 border-emerald-500/70'
-                      }`}
-                    >
-                      <Power className="w-3 h-3 shrink-0" />
-                      <span>{engineOn ? 'എഞ്ചിൻ ON' : 'START'}</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={toggleHeadlights}
-                      aria-pressed={headlightsOn}
-                      className={`inline-flex items-center justify-center gap-1 py-1 px-1.5 rounded-lg text-[9px] font-black border cursor-pointer ${
-                        headlightsOn
-                          ? 'bg-amber-400 text-slate-950 border-white'
-                          : 'bg-slate-800 text-slate-200 border-slate-600'
-                      }`}
-                    >
-                      <Lightbulb className="w-3 h-3 shrink-0" />
-                      <span>ലൈറ്റ്</span>
-                    </button>
-                  </div>
-
-                  <div className="flex items-center gap-1 pt-0.5">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        sound.playClick();
-                        setTutorialMode(!tutorialEnabled);
-                      }}
-                      aria-pressed={tutorialEnabled}
-                      className={`flex-1 inline-flex items-center justify-center gap-1 py-1 px-1.5 rounded-lg text-[9px] font-black border cursor-pointer ${
-                        tutorialEnabled
-                          ? 'bg-amber-400 text-slate-950 border-amber-200'
-                          : 'bg-slate-900 text-slate-300 border-slate-700'
-                      }`}
-                    >
-                      <BookOpen className="w-3 h-3 shrink-0" />
-                      <span>ഗൈഡ്</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={handleReset}
-                      aria-label="വീണ്ടും തുടങ്ങാം"
-                      title="വീണ്ടും തുടങ്ങാം"
-                      className="inline-flex items-center justify-center gap-1 py-1 px-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-600 text-[9px] font-black text-white cursor-pointer"
-                    >
-                      <RotateCcw className="w-3 h-3 shrink-0" />
-                      <span>റീസെറ്റ്</span>
-                    </button>
-                  </div>
-                </motion.aside>
+                </motion.div>
               )}
             </AnimatePresence>
-            {/* ROW 3 INSIDE UNIFIED RIGHT COLUMN: VEHICLE-SPECIFIC CONTEXT ACTION / MIC + SIREN / HORN / BELL + LIGHT */}
-            {!isGardenMode && !onFootMode && engineOn && !sidebarOpen && (
+            {/* ROW 3: STRICTLY SINGLE-ROW HORIZONTAL MIC / HORN / LIGHT STRIP (NEVER DROPS ONTO GEAR OR PEDALS!) */}
+            {showMicSlot && !isGardenMode && !onFootMode && !sidebarOpen && (engineOn || showStartBayMicOnly) && (
               <HudDraggableBlock
                 blockId="mic"
-                label={activeVehicleKind === 'car' ? 'മൈക്ക്' : 'ആക്ഷൻ'}
+                label={activeVehicleKind === 'car' ? 'അനൗൺസ്' : 'ആക്ഷൻ'}
                 editMode={layoutEditMode}
                 offset={hudOffsets.mic}
                 onDragDelta={handleHudDragDelta}
                 onDragEnd={handleHudDragEnd}
-                className="pointer-events-auto flex flex-col items-end gap-1.5"
+                className="pointer-events-auto flex flex-row flex-wrap items-center justify-end gap-1"
               >
                 {activeVehicleKind === 'car' ? (
                   <div
-                    className={`relative flex flex-col items-center gap-1 rounded-xl bg-slate-950/92 border p-1 shadow-xl transition-all ${
+                    className={`relative flex flex-row items-center gap-1 rounded-xl bg-slate-950/92 border p-1 shadow-xl transition-all ${
                       quietZoneViolating
                         ? 'border-rose-400 ring-2 ring-rose-400/90'
-                        : shouldPromptMicOn || (shouldPromptStartBayMic && !announcementOn)
-                        ? 'border-amber-300 ring-2 ring-amber-400/90'
+                        : showMicTutorialArrow || shouldPromptMicOn
+                        ? 'border-amber-300 ring-2 ring-amber-400/95 shadow-[0_0_24px_rgba(251,191,36,0.6)]'
                         : announcementOn
-                        ? 'border-emerald-400/85 w-[104px]'
+                        ? 'border-emerald-400/85'
                         : 'border-slate-700/85'
                     }`}
                   >
-                    {/* Bouncing Arrow Guide pointing right at Mic button during Step 2 in start bay */}
-                    {shouldPromptStartBayMic && !announcementOn && (
+                    {/* Bouncing Emoji Arrow Tutorial pointing directly at the REAL Announcement button */}
+                    {showMicTutorialArrow && (
                       <motion.div
-                        animate={{ x: [-4, 2, -4] }}
-                        transition={{ duration: 0.9, repeat: Infinity, ease: 'easeInOut' }}
-                        className="pointer-events-none absolute right-[calc(100%+6px)] top-1 inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-400 text-slate-950 border border-white text-[9.5px] font-black shadow-xl whitespace-nowrap"
+                        animate={{ x: [-6, 2, -6] }}
+                        transition={{ duration: 0.85, repeat: Infinity, ease: 'easeInOut' }}
+                        className="pointer-events-none absolute right-[calc(100%+8px)] top-1/2 -translate-y-1/2 z-40 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-amber-400 text-slate-950 border-2 border-white text-[10px] font-black shadow-2xl whitespace-nowrap"
                       >
-                        <span>മൈക്ക് ON</span>
-                        <ArrowRight className="w-3.5 h-3.5 shrink-0" />
+                        <span>
+                          {bayIdleNeedMic ? '📢 ഇവിടെ തൊടൂ!' : '📢 അനൗൺസ് തുടങ്ങൂ!'}
+                        </span>
+                        <span className="text-sm leading-none" aria-hidden="true">👉</span>
                       </motion.div>
                     )}
 
@@ -8941,82 +9811,70 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                         setJustFinishedAzan(false);
                         toggleAnnouncement();
                       }}
-                      animate={announcementOn ? { x: [-0.8, 0.8, -0.6, 0.6, 0] } : { x: 0 }}
+                      animate={
+                        announcementOn
+                          ? { x: [-0.8, 0.8, -0.6, 0.6, 0] }
+                          : showMicTutorialArrow
+                          ? { scale: [1, 1.06, 1] }
+                          : { x: 0, scale: 1 }
+                      }
                       transition={
                         announcementOn
                           ? { duration: 0.24, repeat: Infinity, ease: 'easeInOut' }
+                          : showMicTutorialArrow
+                          ? { duration: 1.0, repeat: Infinity, ease: 'easeInOut' }
                           : { duration: 0.15 }
                       }
                       aria-pressed={announcementOn}
-                      title="മൈക്ക് (M)"
-                      className={`min-h-[32px] inline-flex items-center justify-center gap-1 px-2.5 py-1 rounded-lg text-[9.5px] font-black border transition-colors cursor-pointer whitespace-nowrap w-full ${
+                      title="അനൗൺസ്‌മെന്റ് (M)"
+                      className={`min-h-[30px] inline-flex items-center justify-center gap-1 px-2 py-1 rounded-lg text-[9.5px] font-black border transition-colors cursor-pointer whitespace-nowrap ${
                         quietZoneViolating
                           ? 'bg-rose-600 hover:bg-rose-500 text-white border-amber-300'
                           : announcementOn
                           ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 border-emerald-200'
-                          : shouldPromptMicOn || shouldPromptStartBayMic
+                          : showMicTutorialArrow
+                          ? 'bg-amber-400 hover:bg-amber-300 text-slate-950 border-white'
+                          : shouldPromptMicOn
                           ? 'bg-emerald-600 hover:bg-emerald-500 text-white border-amber-200'
                           : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-600'
                       }`}
                     >
                       {announcementOn ? (
-                        <Mic className="w-3.5 h-3.5 shrink-0" />
+                        <Volume2 className="w-3.5 h-3.5 shrink-0" />
                       ) : (
-                        <MicOff className="w-3.5 h-3.5 shrink-0" />
+                        <Megaphone className="w-3.5 h-3.5 shrink-0" />
                       )}
-                      <span>{announcementOn ? 'ON' : 'മൈക്ക്'}</span>
+                      <span>{announcementOn ? 'അനൗൺസ് ON' : 'അനൗൺസ്'}</span>
                     </motion.button>
 
                     {announcementOn && (
                       <>
-                        <AudioEqualizerBars active={announcementOn} mutedWarning={quietZoneViolating} />
-                        <div className="w-full flex items-center justify-between gap-1">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              sound.playClick();
-                              const nextEcho =
-                                paAudioSnap.echoPct === 0
-                                  ? 25
-                                  : paAudioSnap.echoPct <= 35
-                                  ? 55
-                                  : paAudioSnap.echoPct <= 65
-                                  ? 85
-                                  : 0;
-                              jeepAudio.setPaEchoPct(nextEcho);
-                            }}
-                            title="എക്കോ ലെവൽ മാറ്റാം"
-                            className="flex-1 px-1 py-0.5 rounded bg-slate-900 hover:bg-slate-800 border border-sky-400/50 text-[7.5px] font-black text-sky-300 truncate cursor-pointer tabular-nums"
-                          >
-                            {paAudioSnap.echoPct === 0 ? 'എക്കോ OFF' : `എക്കോ ${paAudioSnap.echoPct}%`}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              sound.playClick();
-                              setOpenSettingSection('mic');
-                              setSidebarOpen(true);
-                            }}
-                            title="മൈക്ക് ശബ്ദവും എക്കോയും ക്രമീകരിക്കാം"
-                            aria-label="മൈക്ക് സെറ്റിംഗ്സ് തുറക്കാം"
-                            className="p-0.5 rounded bg-slate-900 hover:bg-slate-800 border border-emerald-400/50 text-emerald-300 cursor-pointer shrink-0"
-                          >
-                            <SlidersHorizontal className="w-2.5 h-2.5" />
-                          </button>
-                        </div>
                         <button
                           type="button"
                           onClick={cycleAnnouncementPreset}
                           title="അറിയിപ്പ് മാറ്റാം"
-                          className="w-full px-1 py-0.5 rounded bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[8px] font-bold text-amber-200 truncate cursor-pointer"
+                          className="max-w-[74px] px-1.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[8.5px] font-bold text-amber-200 truncate cursor-pointer"
                         >
                           {activePreset.label}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            sound.playClick();
+                            setOpenSettingSection('mic');
+                            setSidebarOpen(true);
+                          }}
+                          title="മൈക്ക് ശബ്ദവും എക്കോയും ക്രമീകരിക്കാം"
+                          aria-label="മൈക്ക് സെറ്റിംഗ്സ് തുറക്കാം"
+                          className="p-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-emerald-400/50 text-emerald-300 cursor-pointer shrink-0"
+                        >
+                          <SlidersHorizontal className="w-3 h-3" />
                         </button>
                       </>
                     )}
                   </div>
                 ) : (
-                  <div className="flex flex-col items-end gap-1.5">
+                  <div className="flex flex-row items-center gap-1">
                     {(activeVehicleKind === 'ambulance' || activeVehicleKind === 'fireforce') && (
                       <button
                         type="button"
@@ -9026,21 +9884,21 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                           setSirenOn((v) => !v);
                         }}
                         aria-pressed={sirenOn}
-                        className={`min-h-[34px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl border-2 text-[10px] font-black shadow-xl cursor-pointer whitespace-nowrap transition-colors ${
+                        className={`min-h-[30px] inline-flex items-center justify-center gap-1 px-2.5 py-1 rounded-xl border text-[9.5px] font-black shadow-xl cursor-pointer whitespace-nowrap transition-colors ${
                           sirenOn
                             ? 'bg-rose-600 text-white border-amber-300 animate-pulse'
                             : 'bg-slate-950/92 hover:bg-slate-800 text-rose-300 border-rose-500/70'
                         }`}
                       >
                         <Radio className="w-3.5 h-3.5 shrink-0" />
-                        <span>{sirenOn ? '🚨 സൈറൺ ON' : '🚨 സൈറൺ'}</span>
+                        <span>{sirenOn ? '🚨 ON' : '🚨 സൈറൺ'}</span>
                       </button>
                     )}
 
                     <button
                       type="button"
                       onClick={handleVehicleContextAction}
-                      className={`min-h-[36px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl border-2 text-[10px] font-black shadow-xl cursor-pointer whitespace-nowrap transition-transform active:scale-95 ${
+                      className={`min-h-[30px] inline-flex items-center justify-center gap-1 px-2.5 py-1 rounded-xl border text-[9.5px] font-black shadow-xl cursor-pointer whitespace-nowrap transition-transform active:scale-95 ${
                         (activeVehicleKind === 'fireforce' || activeVehicleKind === 'jcb') &&
                         announcementOn
                           ? 'bg-sky-500 text-slate-950 border-white'
@@ -9058,7 +9916,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                           : activeVehicleKind === 'fireforce'
                           ? announcementOn
                             ? '🚒 ജെറ്റ് ON'
-                            : '🚒 വാട്ടർ ജെറ്റ്'
+                            : '🚒 ജെറ്റ്'
                           : activeVehicleKind === 'jcb'
                           ? announcementOn
                             ? '🚜 ബക്കറ്റ് ON'
@@ -9069,75 +9927,78 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                   </div>
                 )}
 
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onContextMenu={(e) => e.preventDefault()}
-                    onDoubleClick={(e) => e.preventDefault()}
-                    onMouseDown={(e) => e.preventDefault()}
-                    onPointerDown={(e) => {
-                      e.preventDefault();
-                      clearBrowserSelection();
-                      try {
-                        e.currentTarget.setPointerCapture(e.pointerId);
-                      } catch {
-                        // Ignore
-                      }
-                      handleHornStart();
-                    }}
-                    onPointerUp={(e) => {
-                      e.preventDefault();
-                      handleHornStop();
-                    }}
-                    onPointerLeave={handleHornStop}
-                    onPointerCancel={handleHornStop}
-                    aria-label={activeVehicleKind === 'cycle' ? 'സൈക്കിൾ ബെൽ' : 'ഹോൺ (H)'}
-                    aria-pressed={hornPressed}
-                    title={activeVehicleKind === 'cycle' ? 'സൈക്കിൾ ബെൽ (H)' : 'ഹോൺ (H)'}
-                    className={`game-no-select inline-flex items-center justify-center gap-1 px-2.5 py-2 rounded-xl border text-[9.5px] font-black shadow-lg cursor-pointer select-none touch-none transition-transform ${
-                      hornPressed
-                        ? 'bg-amber-400 text-slate-950 border-white scale-95 shadow-[0_0_16px_rgba(251,191,36,0.85)]'
-                        : 'bg-slate-950/90 hover:bg-slate-800 text-amber-300 border-amber-400/70'
-                    }`}
-                  >
-                    <Megaphone className="w-3.5 h-3.5 shrink-0 pointer-events-none" />
-                    <span className="pointer-events-none">
-                      {activeVehicleKind === 'cycle' ? '🔔 ബെൽ' : 'ഹോൺ'}
-                    </span>
-                  </button>
-
-                  {activeVehicleKind !== 'cycle' && (
+                {engineOn && (
+                  <>
                     <button
                       type="button"
-                      onClick={toggleHeadlights}
-                      aria-pressed={headlightsOn}
-                      title="ലൈറ്റ് (L)"
-                      className={`inline-flex items-center justify-center p-2 rounded-xl border shadow-lg cursor-pointer transition-colors ${
-                        headlightsOn
-                          ? 'bg-amber-400 text-slate-950 border-white'
-                          : 'bg-slate-950/90 hover:bg-slate-800 text-slate-200 border-slate-700'
+                      onContextMenu={(e) => e.preventDefault()}
+                      onDoubleClick={(e) => e.preventDefault()}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onPointerDown={(e) => {
+                        e.preventDefault();
+                        clearBrowserSelection();
+                        try {
+                          e.currentTarget.setPointerCapture(e.pointerId);
+                        } catch {
+                          // Ignore
+                        }
+                        handleHornStart();
+                      }}
+                      onPointerUp={(e) => {
+                        e.preventDefault();
+                        handleHornStop();
+                      }}
+                      onPointerLeave={handleHornStop}
+                      onPointerCancel={handleHornStop}
+                      aria-label={activeVehicleKind === 'cycle' ? 'സൈക്കിൾ ബെൽ' : 'ഹോൺ (H)'}
+                      aria-pressed={hornPressed}
+                      title={activeVehicleKind === 'cycle' ? 'സൈക്കിൾ ബെൽ (H)' : 'ഹോൺ (H)'}
+                      className={`game-no-select min-h-[30px] inline-flex items-center justify-center gap-1 px-2 py-1 rounded-xl border text-[9.5px] font-black shadow-lg cursor-pointer select-none touch-none transition-transform ${
+                        hornPressed
+                          ? 'bg-amber-400 text-slate-950 border-white scale-95 shadow-[0_0_16px_rgba(251,191,36,0.85)]'
+                          : 'bg-slate-950/90 hover:bg-slate-800 text-amber-300 border-amber-400/70'
                       }`}
                     >
-                      <Lightbulb className="w-4 h-4 shrink-0" />
+                      <Megaphone className="w-3.5 h-3.5 shrink-0 pointer-events-none" />
+                      <span className="pointer-events-none">
+                        {activeVehicleKind === 'cycle' ? '🔔' : 'ഹോൺ'}
+                      </span>
                     </button>
-                  )}
-                </div>
 
-                {/* Phase 3: Seamless Step-Out On-Foot Button when vehicle is stopped/parked! */}
-                {!isRaceMode && Math.abs(speedKmh) < 6 && (isQuickMode || hasPulledOutOfStartBay || freeRoam) && (
-                  <button
-                    type="button"
-                    onClick={handleStepOutOfVehicle}
-                    title="വാഹനത്തിൽ നിന്ന് ഇറങ്ങി ഓഫീസ്, വായനശാല, പള്ളി എന്നിവിടങ്ങളിലേക്ക് നടക്കാം"
-                    className="min-h-[32px] inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-950/92 hover:bg-emerald-900 border border-emerald-400/75 text-emerald-200 text-[9.5px] font-black shadow-lg cursor-pointer whitespace-nowrap transition-transform active:scale-95"
-                  >
-                    <span>🚶 ഇറങ്ങൂ</span>
-                  </button>
+                    {activeVehicleKind !== 'cycle' && (
+                      <button
+                        type="button"
+                        onClick={toggleHeadlights}
+                        aria-pressed={headlightsOn}
+                        title="ലൈറ്റ് (L)"
+                        className={`min-h-[30px] inline-flex items-center justify-center p-1.5 rounded-xl border shadow-lg cursor-pointer transition-colors ${
+                          headlightsOn
+                            ? 'bg-amber-400 text-slate-950 border-white'
+                            : 'bg-slate-950/90 hover:bg-slate-800 text-slate-200 border-slate-700'
+                        }`}
+                      >
+                        <Lightbulb className="w-3.5 h-3.5 shrink-0" />
+                      </button>
+                    )}
+
+                    {/* Phase 3: Seamless Step-Out On-Foot Button when vehicle is stopped/parked! */}
+                    {!isRaceMode && Math.abs(speedKmh) < 6 && (isQuickMode || hasPulledOutOfStartBay || freeRoam) && (
+                      <button
+                        type="button"
+                        onClick={handleStepOutOfVehicle}
+                        title="വാഹനത്തിൽ നിന്ന് ഇറങ്ങി ഓഫീസ്, വായനശാല, പള്ളി എന്നിവിടങ്ങളിലേക്ക് നടക്കാം"
+                        className="min-h-[30px] inline-flex items-center justify-center gap-1 px-2 py-1 rounded-xl bg-slate-950/92 hover:bg-emerald-900 border border-emerald-400/75 text-emerald-200 text-[9.5px] font-black shadow-lg cursor-pointer whitespace-nowrap transition-transform active:scale-95"
+                      >
+                        <span>🚶 ഇറങ്ങൂ</span>
+                      </button>
+                    )}
+                  </>
                 )}
               </HudDraggableBlock>
             )}
           </div>
-        )}
+          );
+        })()}
 
         {/* ====================================================================
          * INITIAL 3D JEEP RIGGING BAR INSIDE PARKING SLOT (ICON-FIRST!)
@@ -9216,44 +10077,17 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         )}
 
         {/* ====================================================================
-         * PROGRESSIVE BOTTOM DRIVING COCKPIT (ANNOUNCE FIRST IN START BAY -> THEN START ENGINE!)
+         * PROGRESSIVE BOTTOM DRIVING COCKPIT (ANNOUNCE VIA REAL HUD BUTTON -> THEN START ENGINE!)
          * ==================================================================== */}
         {stagePhase === 'driving' && !failed && !engineOn && !cinematicActive && (
           <div className="pointer-events-none absolute inset-x-0 bottom-4 z-20 flex flex-col items-center gap-2 px-3">
             {!startBayAnnounced ? (
-              <>
-                <motion.div
-                  animate={{ y: [-5, 1, -5] }}
-                  transition={{ duration: 0.85, repeat: Infinity, ease: 'easeInOut' }}
-                  className="inline-flex items-center gap-1 px-3 py-1 rounded-xl bg-amber-400 text-slate-950 border-2 border-white text-[10px] font-black shadow-xl text-center"
-                >
-                  <span>
-                    {announcementOn
-                      ? `🎙️ പാർക്കിംഗ് 1 അനൗൺസ്‌മെന്റ് നടക്കുന്നു... (${startBaySecLeft}s)`
-                      : '1. ആദ്യം മൈക്ക് ON ആക്കി അനൗൺസ്‌മെന്റ് തുടങ്ങൂ'}
-                  </span>
-                  {!announcementOn && <ArrowDown className="w-3.5 h-3.5 shrink-0" />}
-                </motion.div>
-                <motion.button
-                  type="button"
-                  onClick={toggleAnnouncement}
-                  initial={{ scale: 0.92, opacity: 0 }}
-                  animate={{ scale: 1, opacity: 1 }}
-                  whileTap={{ scale: 0.95 }}
-                  className={`pointer-events-auto inline-flex items-center gap-2 px-6 py-3 rounded-2xl border-2 border-white font-black text-sm shadow-2xl cursor-pointer ${
-                    announcementOn
-                      ? 'bg-gradient-to-b from-emerald-500 via-emerald-600 to-emerald-800 text-white ring-4 ring-emerald-300/75'
-                      : 'bg-gradient-to-b from-amber-300 via-amber-400 to-amber-500 text-slate-950 shadow-[0_0_32px_rgba(251,191,36,0.85)] ring-4 ring-white/80'
-                  }`}
-                >
-                  <Mic className="w-5 h-5 shrink-0" />
-                  <span>
-                    {announcementOn
-                      ? `അനൗൺസ്‌മെന്റ് ON · ${startBaySecLeft}s`
-                      : 'മൈക്ക് ON ആക്കൂ'}
-                  </span>
-                </motion.button>
-              </>
+              announcementOn ? (
+                <div className="inline-flex items-center gap-2 px-4 py-2 rounded-2xl bg-emerald-950/92 text-emerald-200 border-2 border-emerald-400/85 text-xs font-black shadow-2xl tabular-nums">
+                  <Volume2 className="w-4 h-4 text-emerald-300 shrink-0" />
+                  <span>📢 പാർക്കിംഗ് 1 അനൗൺസ്‌മെന്റ്... ({startBaySecLeft}s)</span>
+                </div>
+              ) : null
             ) : (
               <>
                 <motion.div
@@ -9280,199 +10114,306 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
           </div>
         )}
 
-        {/* BOTTOM CONTROLS: POV WALK PAD + CONTEXT ACTION BUTTON in Garden OR Phase 3 On-Foot Mode | STEERING + PEDALS in Driving Mode */}
+        {/* BOTTOM CONTROLS: DUAL WALK PAD (LEFT) + HEAD-LOOK PAD & DYNAMIC CONTEXT ACTION (RIGHT) IN GARDEN OR ON-FOOT MODE */}
         {stagePhase === 'driving' && !failed && !cinematicActive && (isGardenMode || onFootMode) && !missionDone && (
           <motion.div
             initial={{ opacity: 0, y: 18 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.22 }}
-            className="pointer-events-none absolute inset-x-0 bottom-0 z-20 p-2.5 sm:p-3.5 flex items-end justify-between gap-3"
+            className="pointer-events-none absolute inset-x-0 bottom-0 z-20 p-2 sm:p-3 flex items-end justify-between gap-2"
           >
-            {/* Bottom-Left: Crisp First-Person Walking Pad (▲ ▼ ◀ ▶) */}
-            <div className="pointer-events-auto grid grid-cols-3 gap-1.5 p-2 rounded-2xl bg-slate-950/88 border-2 border-emerald-400/60 shadow-2xl select-none touch-none">
-              <div />
-              <button
-                type="button"
-                aria-label="മുന്നോട്ട് നടക്കൂ"
-                onContextMenu={(e) => e.preventDefault()}
-                onPointerDown={(e) => {
-                  e.preventDefault();
-                  walkInputRef.current.fwd = true;
-                }}
-                onPointerUp={() => {
-                  walkInputRef.current.fwd = false;
-                }}
-                onPointerLeave={() => {
-                  walkInputRef.current.fwd = false;
-                }}
-                onPointerCancel={() => {
-                  walkInputRef.current.fwd = false;
-                }}
-                className="w-12 h-12 rounded-xl bg-slate-800 active:bg-emerald-500 active:text-slate-950 border border-slate-600 text-white flex items-center justify-center shadow-lg cursor-pointer"
-              >
-                <ArrowUp className="w-6 h-6" />
-              </button>
-              <div />
-              <button
-                type="button"
-                aria-label="ഇടത്തോട്ട് തിരിയൂ"
-                onContextMenu={(e) => e.preventDefault()}
-                onPointerDown={(e) => {
-                  e.preventDefault();
-                  walkInputRef.current.left = true;
-                }}
-                onPointerUp={() => {
-                  walkInputRef.current.left = false;
-                }}
-                onPointerLeave={() => {
-                  walkInputRef.current.left = false;
-                }}
-                onPointerCancel={() => {
-                  walkInputRef.current.left = false;
-                }}
-                className="w-12 h-12 rounded-xl bg-slate-800 active:bg-emerald-500 active:text-slate-950 border border-slate-600 text-white flex items-center justify-center shadow-lg cursor-pointer"
-              >
-                <ArrowLeft className="w-6 h-6" />
-              </button>
-              <button
-                type="button"
-                aria-label="പിന്നോട്ട് നടക്കൂ"
-                onContextMenu={(e) => e.preventDefault()}
-                onPointerDown={(e) => {
-                  e.preventDefault();
-                  walkInputRef.current.back = true;
-                }}
-                onPointerUp={() => {
-                  walkInputRef.current.back = false;
-                }}
-                onPointerLeave={() => {
-                  walkInputRef.current.back = false;
-                }}
-                onPointerCancel={() => {
-                  walkInputRef.current.back = false;
-                }}
-                className="w-12 h-12 rounded-xl bg-slate-800 active:bg-emerald-500 active:text-slate-950 border border-slate-600 text-white flex items-center justify-center shadow-lg cursor-pointer"
-              >
-                <ArrowDown className="w-6 h-6" />
-              </button>
-              <button
-                type="button"
-                aria-label="വലത്തോട്ട് തിരിയൂ"
-                onContextMenu={(e) => e.preventDefault()}
-                onPointerDown={(e) => {
-                  e.preventDefault();
-                  walkInputRef.current.right = true;
-                }}
-                onPointerUp={() => {
-                  walkInputRef.current.right = false;
-                }}
-                onPointerLeave={() => {
-                  walkInputRef.current.right = false;
-                }}
-                onPointerCancel={() => {
-                  walkInputRef.current.right = false;
-                }}
-                className="w-12 h-12 rounded-xl bg-slate-800 active:bg-emerald-500 active:text-slate-950 border border-slate-600 text-white flex items-center justify-center shadow-lg cursor-pointer"
-              >
-                <ArrowRight className="w-6 h-6" />
-              </button>
+            {/* Bottom-Left: Dedicated WALKING / MOVEMENT D-Pad (Forward / Backward / Side-Step Left & Right) */}
+            <div className="pointer-events-auto flex flex-col items-center gap-1">
+              <span className="px-2 py-0.5 rounded-md bg-slate-950/85 text-emerald-300 text-[9px] font-black tracking-wide border border-emerald-500/40">
+                🚶 നടക്കാൻ
+              </span>
+              <div className="grid grid-cols-3 gap-1 p-1.5 rounded-2xl bg-slate-950/88 border-2 border-emerald-400/60 shadow-2xl select-none touch-none">
+                <div />
+                <button
+                  type="button"
+                  aria-label="മുന്നോട്ട് നടക്കൂ"
+                  onContextMenu={(e) => e.preventDefault()}
+                  onPointerDown={(e) => {
+                    e.preventDefault();
+                    walkInputRef.current.fwd = true;
+                  }}
+                  onPointerUp={() => {
+                    walkInputRef.current.fwd = false;
+                  }}
+                  onPointerLeave={() => {
+                    walkInputRef.current.fwd = false;
+                  }}
+                  onPointerCancel={() => {
+                    walkInputRef.current.fwd = false;
+                  }}
+                  className="w-11 h-11 rounded-xl bg-slate-800 active:bg-emerald-500 active:text-slate-950 border border-slate-600 text-white flex items-center justify-center shadow-lg cursor-pointer"
+                >
+                  <ArrowUp className="w-5 h-5" />
+                </button>
+                <div />
+                <button
+                  type="button"
+                  aria-label="ഇടത്തോട്ട് നീങ്ങൂ"
+                  onContextMenu={(e) => e.preventDefault()}
+                  onPointerDown={(e) => {
+                    e.preventDefault();
+                    walkInputRef.current.left = true;
+                  }}
+                  onPointerUp={() => {
+                    walkInputRef.current.left = false;
+                  }}
+                  onPointerLeave={() => {
+                    walkInputRef.current.left = false;
+                  }}
+                  onPointerCancel={() => {
+                    walkInputRef.current.left = false;
+                  }}
+                  className="w-11 h-11 rounded-xl bg-slate-800 active:bg-emerald-500 active:text-slate-950 border border-slate-600 text-white flex items-center justify-center shadow-lg cursor-pointer"
+                >
+                  <ArrowLeft className="w-5 h-5" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="പിന്നോട്ട് നടക്കൂ"
+                  onContextMenu={(e) => e.preventDefault()}
+                  onPointerDown={(e) => {
+                    e.preventDefault();
+                    walkInputRef.current.back = true;
+                  }}
+                  onPointerUp={() => {
+                    walkInputRef.current.back = false;
+                  }}
+                  onPointerLeave={() => {
+                    walkInputRef.current.back = false;
+                  }}
+                  onPointerCancel={() => {
+                    walkInputRef.current.back = false;
+                  }}
+                  className="w-11 h-11 rounded-xl bg-slate-800 active:bg-emerald-500 active:text-slate-950 border border-slate-600 text-white flex items-center justify-center shadow-lg cursor-pointer"
+                >
+                  <ArrowDown className="w-5 h-5" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="വലത്തോട്ട് നീങ്ങൂ"
+                  onContextMenu={(e) => e.preventDefault()}
+                  onPointerDown={(e) => {
+                    e.preventDefault();
+                    walkInputRef.current.right = true;
+                  }}
+                  onPointerUp={() => {
+                    walkInputRef.current.right = false;
+                  }}
+                  onPointerLeave={() => {
+                    walkInputRef.current.right = false;
+                  }}
+                  onPointerCancel={() => {
+                    walkInputRef.current.right = false;
+                  }}
+                  className="w-11 h-11 rounded-xl bg-slate-800 active:bg-emerald-500 active:text-slate-950 border border-slate-600 text-white flex items-center justify-center shadow-lg cursor-pointer"
+                >
+                  <ArrowRight className="w-5 h-5" />
+                </button>
+              </div>
             </div>
 
-            {/* Bottom-Right: Dynamic Context-Sensitive Action Button (Changes by exact spot & mission!) */}
-            {isGardenMode ? (
-              (() => {
-                const canRefill = nearWaterTap && gardenWaterLevel < 100;
-                const canClearLeaf = nearGardenSpot?.kind === 'leaves';
-                const canWaterPot = nearGardenSpot?.kind === 'flower' && gardenWaterLevel >= 50;
-                const needRefillAtPot = nearGardenSpot?.kind === 'flower' && gardenWaterLevel < 50;
-                const busy = gardenActionState !== 'idle';
-                const actionReady = canRefill || canClearLeaf || canWaterPot;
-                const btnLabel =
-                  gardenActionState === 'refilling'
-                    ? '💧 നിറയുന്നു...'
-                    : gardenActionState === 'pouring'
-                    ? '💧 ഒഴിക്കുന്നു...'
-                    : canRefill
-                    ? '💧 പൈപ്പിൽ നിന്ന് നിറയ്ക്കൂ'
-                    : canClearLeaf
-                    ? '🍂 കരിയില മാറ്റൂ'
-                    : canWaterPot
-                    ? '💧 ചെടിച്ചട്ടിയിൽ ഒഴിക്കൂ'
-                    : needRefillAtPot
-                    ? '🚰 വെള്ളം തീർന്നു — പൈപ്പിലേക്ക്'
-                    : gardenWaterLevel < 50
-                    ? '🚰 പൈപ്പിലേക്ക് നടക്കൂ'
-                    : '🌿 ചെടിച്ചട്ടിയിലേക്ക് നടക്കൂ';
-                return (
-                  <div className="pointer-events-auto flex flex-col items-end gap-1.5">
-                    {/* Compact Watering Can Fill Indicator */}
-                    <div className="w-40 px-2.5 py-1.5 rounded-xl bg-slate-950/90 border border-sky-400/60 shadow-lg text-white">
-                      <div className="flex items-center justify-between text-[9.5px] font-black mb-1">
-                        <span className="text-sky-300">💧 വെള്ളപ്പാത്രം</span>
-                        <span className="tabular-nums text-white">{gardenWaterLevel}%</span>
-                      </div>
-                      <div className="w-full h-2 rounded-full bg-slate-800 overflow-hidden">
-                        <div
-                          className="h-full rounded-full bg-gradient-to-r from-sky-400 to-cyan-300 transition-all duration-300"
-                          style={{ width: `${gardenWaterLevel}%` }}
-                        />
-                      </div>
-                    </div>
+            {/* Bottom-Right: Dynamic Context Action Button + Dedicated HEAD-LOOK / CAMERA D-Pad (Up / Down / Turn Left & Right) */}
+            <div className="pointer-events-auto flex items-end gap-2">
+              {isGardenMode ? (
+                (() => {
+                  const canPickUp = !gardenHasCan && nearPickupCan;
+                  const canRefill =
+                    gardenHasCan && (gardenWaterLevel < 50 || (nearWaterTap && gardenWaterLevel < 100));
+                  const canClearLeaf = gardenHasCan && nearGardenSpot?.kind === 'leaves';
+                  const canWaterPot =
+                    gardenHasCan && nearGardenSpot?.kind === 'flower' && gardenWaterLevel >= 50;
+                  const busy = gardenActionState !== 'idle';
+                  const actionReady = canPickUp || canRefill || canClearLeaf || canWaterPot;
+                  const btnLabel =
+                    gardenActionState === 'refilling'
+                      ? '💧 നിറയുന്നു...'
+                      : gardenActionState === 'pouring'
+                      ? '💧 ഒഴിക്കുന്നു...'
+                      : !gardenHasCan
+                      ? canPickUp
+                        ? '🪣 പാത്രം എടുക്കൂ'
+                        : '🪣 സ്റ്റെപ്പ് കയറൂ'
+                      : canRefill
+                      ? '💧 വെള്ളം നിറയ്ക്കൂ'
+                      : canClearLeaf
+                      ? '🍂 കരിയില മാറ്റൂ'
+                      : canWaterPot
+                      ? '🚿 ചെടി നനയ്ക്കൂ'
+                      : '🌸 ചെടിച്ചട്ടിയിലേക്ക്';
+                  return (
+                    <div className="flex flex-col items-end gap-1.5">
+                      {gardenHasCan && (
+                        <div className="w-36 px-2.5 py-1 rounded-xl bg-slate-950/90 border border-sky-400/60 shadow-lg text-white">
+                          <div className="flex items-center justify-between text-[9px] font-black mb-0.5">
+                            <span className="text-sky-300">💧 വെള്ളം</span>
+                            <span className="tabular-nums text-white">{gardenWaterLevel}%</span>
+                          </div>
+                          <div className="w-full h-1.5 rounded-full bg-slate-800 overflow-hidden">
+                            <div
+                              className="h-full rounded-full bg-gradient-to-r from-sky-400 to-cyan-300 transition-all duration-300"
+                              style={{ width: `${gardenWaterLevel}%` }}
+                            />
+                          </div>
+                        </div>
+                      )}
 
-                    <motion.button
+                      <motion.button
+                        type="button"
+                        disabled={busy}
+                        whileTap={actionReady ? { scale: 0.94 } : undefined}
+                        onClick={handleGardenContextAction}
+                        className={`min-h-[48px] px-3.5 py-2.5 rounded-2xl border-2 text-[11px] sm:text-xs font-black shadow-2xl cursor-pointer transition-all whitespace-nowrap ${
+                          busy
+                            ? 'bg-sky-600 text-white border-sky-200 animate-pulse'
+                            : canPickUp
+                            ? 'bg-gradient-to-b from-amber-300 to-amber-500 text-slate-950 border-white ring-4 ring-amber-200/75'
+                            : canRefill
+                            ? 'bg-gradient-to-b from-sky-400 to-blue-600 text-slate-950 border-white ring-4 ring-sky-300/65'
+                            : canWaterPot
+                            ? 'bg-gradient-to-b from-emerald-400 to-emerald-600 text-slate-950 border-white ring-4 ring-emerald-300/65'
+                            : canClearLeaf
+                            ? 'bg-gradient-to-b from-amber-300 to-amber-500 text-slate-950 border-white ring-4 ring-amber-200/65'
+                            : 'bg-slate-900/92 text-slate-300 border-slate-600'
+                        }`}
+                      >
+                        {btnLabel}
+                      </motion.button>
+                    </div>
+                  );
+                })()
+              ) : (
+                <div className="flex flex-col items-end gap-1.5">
+                  {!nearParkedVehicle && parkedPlayerVehicleRef.current && (
+                    <button
                       type="button"
-                      disabled={busy}
-                      whileTap={actionReady ? { scale: 0.94 } : undefined}
-                      onClick={handleGardenContextAction}
-                      className={`min-h-[54px] px-4 py-3 rounded-2xl border-2 text-xs sm:text-sm font-black shadow-2xl cursor-pointer transition-all ${
-                        busy
-                          ? 'bg-sky-600 text-white border-sky-200 animate-pulse'
-                          : canRefill
-                          ? 'bg-gradient-to-b from-sky-400 to-blue-600 text-slate-950 border-white ring-4 ring-sky-300/65'
-                          : canWaterPot
-                          ? 'bg-gradient-to-b from-emerald-400 to-emerald-600 text-slate-950 border-white ring-4 ring-emerald-300/65'
-                          : canClearLeaf
-                          ? 'bg-gradient-to-b from-amber-300 to-amber-500 text-slate-950 border-white ring-4 ring-amber-200/65'
-                          : 'bg-slate-900/92 text-slate-300 border-slate-600'
-                      }`}
+                      onClick={() => handleEnterNearbyVehicle(true)}
+                      className="px-2.5 py-1 rounded-xl bg-slate-950/92 hover:bg-slate-800 border border-amber-400/70 text-amber-300 text-[9.5px] font-black shadow-lg cursor-pointer whitespace-nowrap"
                     >
-                      {btnLabel}
-                    </motion.button>
-                  </div>
-                );
-              })()
-            ) : (
-              <div className="pointer-events-auto flex flex-col items-end gap-1.5">
-                {!nearParkedVehicle && parkedPlayerVehicleRef.current && (
+                      🚗 വാഹനത്തിലേക്ക്
+                    </button>
+                  )}
+
+                  <motion.button
+                    type="button"
+                    whileTap={nearInteriorSpot || nearParkedVehicle ? { scale: 0.94 } : undefined}
+                    onClick={handleOnFootContextAction}
+                    className={`min-h-[48px] px-3.5 py-2.5 rounded-2xl border-2 text-[11px] sm:text-xs font-black shadow-2xl cursor-pointer transition-all whitespace-nowrap ${
+                      nearInteriorSpot
+                        ? 'bg-gradient-to-b from-emerald-400 to-emerald-600 text-slate-950 border-white ring-4 ring-emerald-300/65'
+                        : nearParkedVehicle
+                        ? 'bg-gradient-to-b from-amber-300 to-amber-500 text-slate-950 border-white ring-4 ring-amber-200/65'
+                        : 'bg-slate-900/92 text-slate-300 border-slate-600'
+                    }`}
+                  >
+                    {nearInteriorSpot
+                      ? nearInteriorSpot.actionLabelMl
+                      : nearParkedVehicle
+                      ? `${nearParkedVehicle.emoji} കയറൂ (${nearParkedVehicle.nameMl})`
+                      : '🚶 ആക്ഷൻ പോയിന്റിലേക്ക്'}
+                  </motion.button>
+                </div>
+              )}
+
+              {/* Dedicated HEAD-LOOK / CAMERA D-Pad (Look Up / Look Down / Turn Head Left & Right) */}
+              <div className="flex flex-col items-center gap-1">
+                <span className="px-2 py-0.5 rounded-md bg-slate-950/85 text-sky-300 text-[9px] font-black tracking-wide border border-sky-500/40">
+                  👀 നോക്കാൻ
+                </span>
+                <div className="grid grid-cols-3 gap-1 p-1.5 rounded-2xl bg-slate-950/88 border-2 border-sky-400/60 shadow-2xl select-none touch-none">
+                  <div />
                   <button
                     type="button"
-                    onClick={() => handleEnterNearbyVehicle(true)}
-                    className="px-3 py-1.5 rounded-xl bg-slate-950/92 hover:bg-slate-800 border border-amber-400/70 text-amber-300 text-[10px] font-black shadow-lg cursor-pointer whitespace-nowrap"
+                    aria-label="മുകളിലേക്ക് നോക്കൂ"
+                    onContextMenu={(e) => e.preventDefault()}
+                    onPointerDown={(e) => {
+                      e.preventDefault();
+                      lookInputRef.current.up = true;
+                    }}
+                    onPointerUp={() => {
+                      lookInputRef.current.up = false;
+                    }}
+                    onPointerLeave={() => {
+                      lookInputRef.current.up = false;
+                    }}
+                    onPointerCancel={() => {
+                      lookInputRef.current.up = false;
+                    }}
+                    className="w-11 h-11 rounded-xl bg-slate-800 active:bg-sky-400 active:text-slate-950 border border-slate-600 text-sky-200 flex items-center justify-center shadow-lg cursor-pointer"
                   >
-                    🚗 വാഹനത്തിലേക്ക് മടങ്ങൂ
+                    <ArrowUp className="w-5 h-5" />
                   </button>
-                )}
-
-                <motion.button
-                  type="button"
-                  whileTap={nearInteriorSpot || nearParkedVehicle ? { scale: 0.94 } : undefined}
-                  onClick={handleOnFootContextAction}
-                  className={`min-h-[54px] px-4 py-3 rounded-2xl border-2 text-xs sm:text-sm font-black shadow-2xl cursor-pointer transition-all ${
-                    nearInteriorSpot
-                      ? 'bg-gradient-to-b from-emerald-400 to-emerald-600 text-slate-950 border-white ring-4 ring-emerald-300/65'
-                      : nearParkedVehicle
-                      ? 'bg-gradient-to-b from-amber-300 to-amber-500 text-slate-950 border-white ring-4 ring-amber-200/65'
-                      : 'bg-slate-900/92 text-slate-300 border-slate-600'
-                  }`}
-                >
-                  {nearInteriorSpot
-                    ? nearInteriorSpot.actionLabelMl
-                    : nearParkedVehicle
-                    ? `${nearParkedVehicle.emoji} വാഹനത്തിൽ കയറൂ (${nearParkedVehicle.nameMl})`
-                    : '🚶 ഓഫീസ് / വായനശാല / വാഹനത്തിന് അരികിലേക്ക് നടക്കൂ'}
-                </motion.button>
+                  <div />
+                  <button
+                    type="button"
+                    aria-label="ഇടത്തേക്ക് തിരിഞ്ഞു നോക്കൂ"
+                    onContextMenu={(e) => e.preventDefault()}
+                    onPointerDown={(e) => {
+                      e.preventDefault();
+                      lookInputRef.current.left = true;
+                    }}
+                    onPointerUp={() => {
+                      lookInputRef.current.left = false;
+                    }}
+                    onPointerLeave={() => {
+                      lookInputRef.current.left = false;
+                    }}
+                    onPointerCancel={() => {
+                      lookInputRef.current.left = false;
+                    }}
+                    className="w-11 h-11 rounded-xl bg-slate-800 active:bg-sky-400 active:text-slate-950 border border-slate-600 text-sky-200 flex items-center justify-center shadow-lg cursor-pointer"
+                  >
+                    <ArrowLeft className="w-5 h-5" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="താഴേക്ക് നോക്കൂ"
+                    onContextMenu={(e) => e.preventDefault()}
+                    onPointerDown={(e) => {
+                      e.preventDefault();
+                      lookInputRef.current.down = true;
+                    }}
+                    onPointerUp={() => {
+                      lookInputRef.current.down = false;
+                    }}
+                    onPointerLeave={() => {
+                      lookInputRef.current.down = false;
+                    }}
+                    onPointerCancel={() => {
+                      lookInputRef.current.down = false;
+                    }}
+                    className="w-11 h-11 rounded-xl bg-slate-800 active:bg-sky-400 active:text-slate-950 border border-slate-600 text-sky-200 flex items-center justify-center shadow-lg cursor-pointer"
+                  >
+                    <ArrowDown className="w-5 h-5" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="വലത്തേക്ക് തിരിഞ്ഞു നോക്കൂ"
+                    onContextMenu={(e) => e.preventDefault()}
+                    onPointerDown={(e) => {
+                      e.preventDefault();
+                      lookInputRef.current.right = true;
+                    }}
+                    onPointerUp={() => {
+                      lookInputRef.current.right = false;
+                    }}
+                    onPointerLeave={() => {
+                      lookInputRef.current.right = false;
+                    }}
+                    onPointerCancel={() => {
+                      lookInputRef.current.right = false;
+                    }}
+                    className="w-11 h-11 rounded-xl bg-slate-800 active:bg-sky-400 active:text-slate-950 border border-slate-600 text-sky-200 flex items-center justify-center shadow-lg cursor-pointer"
+                  >
+                    <ArrowRight className="w-5 h-5" />
+                  </button>
+                </div>
               </div>
-            )}
+            </div>
           </motion.div>
         )}
 

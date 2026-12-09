@@ -10,7 +10,6 @@ import {
   Camera,
   CheckCircle2,
   Droplets,
-  FastForward,
   Lock,
   Moon,
   RotateCcw,
@@ -21,7 +20,6 @@ import {
   X,
 } from 'lucide-react';
 import {
-  advanceWorldDay,
   getFormattedGameDate,
   loadGameWorldCalendar,
   markWorldMissionCompleted,
@@ -1750,9 +1748,10 @@ export const AlbirrGardenWateringGame: React.FC<AlbirrGardenWateringGameProps> =
             </div>
           )}
 
-          {/* In-Game Calendar + Friday Jumu'ah Badge */}
+          {/* Read-Only Continuous 24h Calendar + Live Clock (NEVER skips days on tap!) */}
           <span
-            className={`hidden md:inline-flex items-center gap-1 px-2 py-1 rounded-xl text-[10px] font-black ${
+            title="24 മണിക്കൂർ സമയം (6 മിനിറ്റ് = 1 മണിക്കൂർ)"
+            className={`hidden md:inline-flex items-center gap-1 px-2 py-1 rounded-xl text-[10px] font-black tabular-nums ${
               formattedDate.isFridayJumuah
                 ? 'bg-amber-400 text-slate-950'
                 : 'bg-slate-800 text-emerald-100 border border-emerald-700/70'
@@ -1760,27 +1759,8 @@ export const AlbirrGardenWateringGame: React.FC<AlbirrGardenWateringGameProps> =
           >
             <Calendar className="w-3 h-3 shrink-0" />
             <span>{formattedDate.badgeTextMl}</span>
+            <span className="opacity-80 border-l border-current/30 pl-1">{formattedDate.clockText}</span>
           </span>
-
-          {/* Next Day quick-cycle button */}
-          <button
-            type="button"
-            title="അടുത്ത ദിവസത്തിലേക്ക്"
-            onClick={() => {
-              sound.playClick();
-              const updated = advanceWorldDay(1);
-              setCalendar(updated);
-              const fmt = getFormattedGameDate(updated);
-              showToast(
-                fmt.isFridayJumuah
-                  ? '🕌 ഇന്ന് വെള്ളിയാഴ്ച (ജുമുഅ ദിനം)! മഹല്ല് ഉണർന്നു.'
-                  : `🌅 പുതിയ പ്രഭാതം — ${fmt.badgeTextMl}`
-              );
-            }}
-            className="min-h-[30px] px-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-200 text-[10px] font-black inline-flex items-center gap-1 cursor-pointer"
-          >
-            <FastForward className="w-3 h-3" />
-          </button>
 
           {/* Day / Night Toggle */}
           <button

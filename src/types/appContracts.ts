@@ -64,7 +64,9 @@ export interface GeoSelection {
 export type CoachTargetId =
   | 'menu-drawer'
   | 'bell'
+  | 'settings-gear'
   | 'game-quickbar'
+  | 'play-game-cta'
   | 'community-tab'
   | 'profile-tab';
 

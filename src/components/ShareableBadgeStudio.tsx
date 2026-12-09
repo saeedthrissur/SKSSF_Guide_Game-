@@ -971,43 +971,30 @@ export const ShareableBadgeStudio: React.FC<ShareableBadgeStudioProps> = ({
               </span>
             )}
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-[11px] font-extrabold text-slate-700 mb-1">
-                നിങ്ങളുടെ പേര്
-              </label>
-              <input
-                type="text"
-                maxLength={40}
-                disabled={nameIsLocked}
-                value={userName}
-                onChange={(e) => {
-                  if (nameIsLocked) return;
-                  const clean = sanitizePlayerText(e.target.value, 40);
-                  setUserName(clean);
-                  onUpdateUnitProfile?.({ playerName: clean });
-                }}
-                placeholder="ഉദാ: മുഹമ്മദ് റയ്യാൻ"
-                className="w-full min-h-[42px] px-3 py-2 rounded-xl border border-slate-300 bg-white disabled:bg-slate-100 disabled:text-slate-600 text-sm font-bold text-slate-900 focus:outline-none focus:border-emerald-600"
-              />
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 rounded-xl bg-emerald-50/75 border border-emerald-200 px-3.5 py-2.5">
+            <div className="min-w-0">
+              <p className="text-xs font-black text-emerald-950 truncate">
+                👤 {userName.trim() || 'പേര് രജിസ്റ്റർ ചെയ്തിട്ടില്ല'}
+                {unitPlace.trim() ? ` · 📍 ${unitPlace.trim()}` : ''}
+              </p>
+              <p className="text-[11px] font-semibold text-emerald-800/90 mt-0.5">
+                {userName.trim()
+                  ? 'പ്രൊഫൈലിൽ രജിസ്റ്റർ ചെയ്ത പേരും സ്ഥലവും ഇവിടെ തനിയെ വരുന്നു.'
+                  : 'ബാഡ്ജിലും സർട്ടിഫിക്കറ്റിലും വരാൻ പ്രൊഫൈലിൽ ഒരിക്കൽ മാത്രം പേരും സ്ഥലവും രജിസ്റ്റർ ചെയ്യൂ.'}
+              </p>
             </div>
-            <div>
-              <label className="block text-[11px] font-extrabold text-slate-700 mb-1">
-                യൂണിറ്റ് / നാട്
-              </label>
-              <input
-                type="text"
-                maxLength={45}
-                value={unitPlace}
-                onChange={(e) => {
-                  const clean = sanitizePlayerText(e.target.value, 45);
-                  setUnitPlace(clean);
-                  onUpdateUnitProfile?.({ unitName: clean });
+            {!nameIsLocked && (
+              <button
+                type="button"
+                onClick={() => {
+                  sound.playClick();
+                  window.dispatchEvent(new CustomEvent('skssf:open-profile-registration'));
                 }}
-                placeholder="ഉദാ: നിങ്ങളുടെ നാട് / യൂണിറ്റ്"
-                className="w-full min-h-[42px] px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm font-bold text-slate-900 focus:outline-none focus:border-emerald-600"
-              />
-            </div>
+                className="min-h-[38px] px-3.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-black whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                {userName.trim() ? 'പ്രൊഫൈലിൽ മാറ്റാം →' : '🪪 പ്രൊഫൈലിൽ രജിസ്റ്റർ ചെയ്യാം →'}
+              </button>
+            )}
           </div>
         </div>
 

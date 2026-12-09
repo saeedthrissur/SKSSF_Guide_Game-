@@ -1,10 +1,17 @@
 /**
- * In-Game Mahallu Calendar, Day/Night World Clock & City Access Permissions
- * Persists the player's living Kerala Mahallu date (with special Friday Jumu'ah detection),
- * Day/Night lighting mode, unlocked permission-gated buildings, and completed city missions.
+ * In-Game Mahallu Calendar, Continuous 24-Hour World Clock & City Access Permissions
+ *
+ * Exact Time Scale:
+ *   - 6 real minutes (360 real seconds) = 1 in-game hour (60 game minutes)
+ *   - 24 in-game hours (144 real minutes) = 1 full in-game day
+ *   - Dates advance strictly when the 24-hour clock crosses midnight (00:00), never on accidental taps!
  */
 
 export type WorldTimeOfDay = 'day' | 'night';
+
+/** 1 game hour = 6 real minutes = 360 real seconds => 1/6 game minute per real second */
+export const REAL_SECONDS_PER_GAME_HOUR = 360;
+export const GAME_MINUTES_PER_REAL_SECOND = 60 / REAL_SECONDS_PER_GAME_HOUR; // 0.1666667
 
 export interface CityAccessPermissions {
   madrasaGardenGateUnlocked: boolean;
@@ -14,10 +21,13 @@ export interface CityAccessPermissions {
 }
 
 export interface GameWorldCalendarState {
-  /** Number of in-game days elapsed since Day 1 (Day 0 = Thursday so Day 1 is Friday Jumu'ah!) */
+  /** Number of in-game days elapsed since Day 1 (advances ONLY when 24h clock wraps midnight!) */
   dayOffset: number;
   /** Real epoch baseline for human-readable Malayalam calendar formatting */
   baseIsoDate: string;
+  /** Continuous minutes elapsed in current day [0, 1440). Default 540 = 09:00 AM */
+  gameMinutesOfDay: number;
+  /** Derived daylight state ('day' when 05:45 <= hour < 18:30, else 'night') */
   timeOfDay: WorldTimeOfDay;
   permissions: CityAccessPermissions;
   completedMissions: string[];
@@ -51,11 +61,16 @@ const MALAYALAM_MONTHS = [
   'ഡിസംബർ',
 ] as const;
 
+export function deriveTimeOfDayFromMinutes(gameMinutesOfDay: number): WorldTimeOfDay {
+  const mins = ((gameMinutesOfDay % 1440) + 1440) % 1440;
+  return mins >= 345 && mins < 1110 ? 'day' : 'night';
+}
+
 function defaultCalendarState(): GameWorldCalendarState {
-  // Start on a Thursday (2026-02-19 = SKSSF Foundation Day!) so advancing 1 day lands on Friday Jumu'ah
   return {
     dayOffset: 0,
     baseIsoDate: '2026-02-19',
+    gameMinutesOfDay: 9 * 60,
     timeOfDay: 'day',
     permissions: {
       madrasaGardenGateUnlocked: false,
@@ -74,14 +89,23 @@ export function loadGameWorldCalendar(): GameWorldCalendarState {
     if (!raw) return defaultCalendarState();
     const parsed = JSON.parse(raw) as Partial<GameWorldCalendarState>;
     const def = defaultCalendarState();
+    const savedMins =
+      typeof parsed.gameMinutesOfDay === 'number' && Number.isFinite(parsed.gameMinutesOfDay)
+        ? ((parsed.gameMinutesOfDay % 1440) + 1440) % 1440
+        : parsed.timeOfDay === 'night'
+        ? 20 * 60 + 30
+        : def.gameMinutesOfDay;
     return {
-      dayOffset: typeof parsed.dayOffset === 'number' && Number.isFinite(parsed.dayOffset)
-        ? Math.max(0, Math.floor(parsed.dayOffset))
-        : def.dayOffset,
-      baseIsoDate: typeof parsed.baseIsoDate === 'string' && parsed.baseIsoDate.length >= 10
-        ? parsed.baseIsoDate
-        : def.baseIsoDate,
-      timeOfDay: parsed.timeOfDay === 'night' ? 'night' : 'day',
+      dayOffset:
+        typeof parsed.dayOffset === 'number' && Number.isFinite(parsed.dayOffset)
+          ? Math.max(0, Math.floor(parsed.dayOffset))
+          : def.dayOffset,
+      baseIsoDate:
+        typeof parsed.baseIsoDate === 'string' && parsed.baseIsoDate.length >= 10
+          ? parsed.baseIsoDate
+          : def.baseIsoDate,
+      gameMinutesOfDay: savedMins,
+      timeOfDay: deriveTimeOfDayFromMinutes(savedMins),
       permissions: {
         ...def.permissions,
         ...(parsed.permissions || {}),
@@ -105,11 +129,39 @@ export function saveGameWorldCalendar(state: GameWorldCalendarState): void {
   }
 }
 
-export function toggleWorldDayNight(): GameWorldCalendarState {
-  const cur = loadGameWorldCalendar();
+export function advanceWorldClockByRealSeconds(
+  cur: GameWorldCalendarState,
+  realDtSec: number,
+  persist = true
+): GameWorldCalendarState {
+  if (!Number.isFinite(realDtSec) || realDtSec <= 0) return cur;
+  const deltaGameMins = realDtSec * GAME_MINUTES_PER_REAL_SECOND;
+  let totalMins = cur.gameMinutesOfDay + deltaGameMins;
+  let nextDayOffset = cur.dayOffset;
+  while (totalMins >= 1440) {
+    totalMins -= 1440;
+    nextDayOffset += 1;
+  }
   const next: GameWorldCalendarState = {
     ...cur,
-    timeOfDay: cur.timeOfDay === 'day' ? 'night' : 'day',
+    dayOffset: nextDayOffset,
+    gameMinutesOfDay: totalMins,
+    timeOfDay: deriveTimeOfDayFromMinutes(totalMins),
+  };
+  if (persist) {
+    saveGameWorldCalendar(next);
+  }
+  return next;
+}
+
+export function toggleWorldDayNight(): GameWorldCalendarState {
+  const cur = loadGameWorldCalendar();
+  const isCurrentlyNight = deriveTimeOfDayFromMinutes(cur.gameMinutesOfDay) === 'night';
+  const nextMins = isCurrentlyNight ? 9 * 60 : 20 * 60 + 30;
+  const next: GameWorldCalendarState = {
+    ...cur,
+    gameMinutesOfDay: nextMins,
+    timeOfDay: isCurrentlyNight ? 'day' : 'night',
   };
   saveGameWorldCalendar(next);
   return next;
@@ -117,8 +169,13 @@ export function toggleWorldDayNight(): GameWorldCalendarState {
 
 export function setWorldTimeOfDay(timeOfDay: WorldTimeOfDay): GameWorldCalendarState {
   const cur = loadGameWorldCalendar();
+  const nextMins = timeOfDay === 'night' ? 20 * 60 + 30 : 9 * 60;
   if (cur.timeOfDay === timeOfDay) return cur;
-  const next: GameWorldCalendarState = { ...cur, timeOfDay };
+  const next: GameWorldCalendarState = {
+    ...cur,
+    gameMinutesOfDay: nextMins,
+    timeOfDay,
+  };
   saveGameWorldCalendar(next);
   return next;
 }
@@ -128,6 +185,7 @@ export function advanceWorldDay(days = 1): GameWorldCalendarState {
   const next: GameWorldCalendarState = {
     ...cur,
     dayOffset: Math.max(0, cur.dayOffset + Math.max(1, Math.floor(days))),
+    gameMinutesOfDay: 8 * 60,
     timeOfDay: 'day',
   };
   saveGameWorldCalendar(next);
@@ -159,7 +217,7 @@ export function markWorldMissionCompleted(missionId: string): GameWorldCalendarS
     permissions: {
       ...cur.permissions,
       madrasaGardenGateUnlocked:
-        missionId === 'albirr_garden_watering'
+        missionId === 'albirr_garden_watering' || missionId === 'announcement_mission_1'
           ? true
           : cur.permissions.madrasaGardenGateUnlocked,
       skssfOfficeUnlocked:
@@ -179,7 +237,18 @@ export interface FormattedGameDate {
   isFridayJumuah: boolean;
   timeOfDay: WorldTimeOfDay;
   timeLabelMl: string;
+  clockText: string;
+  hourFloat: number;
   badgeTextMl: string;
+}
+
+export function formatGameClock12h(gameMinutesOfDay: number): string {
+  const mins = Math.floor(((gameMinutesOfDay % 1440) + 1440) % 1440);
+  const h24 = Math.floor(mins / 60);
+  const m = mins % 60;
+  const period = h24 >= 12 ? 'PM' : 'AM';
+  const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+  return `${h12}:${String(m).padStart(2, '0')} ${period}`;
 }
 
 export function getFormattedGameDate(
@@ -193,19 +262,32 @@ export function getFormattedGameDate(
   const weekdayMl = MALAYALAM_WEEKDAYS[weekdayIdx] || 'വ്യാഴം';
   const monthMl = MALAYALAM_MONTHS[monthIdx] || 'ഫെബ്രുവരി';
   const isFridayJumuah = weekdayIdx === 5;
-  const timeLabelMl = state.timeOfDay === 'night' ? 'രാത്രി' : 'പകൽ';
+  const mins = ((state.gameMinutesOfDay % 1440) + 1440) % 1440;
+  const hourFloat = mins / 60;
+  const clockText = formatGameClock12h(mins);
+  const timeOfDay = deriveTimeOfDayFromMinutes(mins);
+  const timeLabelMl =
+    hourFloat >= 5.5 && hourFloat < 11.5
+      ? 'രാവിലെ'
+      : hourFloat >= 11.5 && hourFloat < 16.5
+      ? 'ഉച്ച'
+      : hourFloat >= 16.5 && hourFloat < 18.75
+      ? 'വൈകുന്നേരം'
+      : 'രാത്രി';
   const dateMl = `${monthMl} ${dayOfMonth}`;
   const badgeTextMl = isFridayJumuah
-    ? `🕌 ജുമുഅ ദിനം · വെള്ളി · ${dateMl}`
-    : `📅 ദിവസം ${state.dayOffset + 1} · ${weekdayMl} · ${dateMl}`;
+    ? `🕌 ജുമുഅ · ${dateMl} · ${clockText}`
+    : `📅 ദിനം ${state.dayOffset + 1} · ${weekdayMl} · ${dateMl} · ${clockText}`;
 
   return {
     dayNumber: state.dayOffset + 1,
     dateMl,
     weekdayMl,
     isFridayJumuah,
-    timeOfDay: state.timeOfDay,
+    timeOfDay,
     timeLabelMl,
+    clockText,
+    hourFloat,
     badgeTextMl,
   };
 }

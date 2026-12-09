@@ -693,26 +693,23 @@ export const CertificateGenerator: React.FC<CertificateGeneratorProps> = ({
               </span>
             )}
           </label>
-          <input
-            id="cert-name"
-            type="text"
-            required
-            maxLength={40}
-            readOnly={Boolean(lockedName)}
-            value={lockedName || recipientName}
-            onChange={(e) => {
-              if (!lockedName) {
-                setRecipientName(sanitizePlayerText(e.target.value, 40));
-                setPendingLockAction(null);
-              }
-            }}
-            placeholder="ഉദാ: മുഹമ്മദ് അമീൻ കെ."
-            className={`w-full px-3.5 py-2.5 rounded-xl border text-sm text-slate-900 focus:outline-none ${
-              lockedName
-                ? 'border-emerald-300 bg-emerald-50/70 font-extrabold cursor-not-allowed'
-                : 'border-slate-300 focus:border-emerald-700'
-            }`}
-          />
+          <div className="w-full px-3.5 py-2.5 rounded-xl border border-emerald-200 bg-emerald-50/75 text-sm font-extrabold text-emerald-950 flex items-center justify-between gap-2">
+            <span className="truncate">
+              {lockedName || recipientName.trim() || 'പ്രൊഫൈലിൽ രജിസ്റ്റർ ചെയ്തിട്ടില്ല'}
+            </span>
+            {!lockedName && (
+              <button
+                type="button"
+                onClick={() => {
+                  sound.playClick();
+                  window.dispatchEvent(new CustomEvent('skssf:open-profile-registration'));
+                }}
+                className="text-[11px] font-black text-emerald-800 hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                🪪 പ്രൊഫൈലിൽ രജിസ്റ്റർ →
+              </button>
+            )}
+          </div>
           {lockedName && (
             <p className="text-[10px] font-bold text-emerald-800 mt-1">
               🔒 സുരക്ഷയ്ക്കായി ഈ പ്രശംസാപത്രത്തിലെ പേര് സ്ഥിരമായി ലോക്ക് ചെയ്തിരിക്കുന്നു.
@@ -721,30 +718,34 @@ export const CertificateGenerator: React.FC<CertificateGeneratorProps> = ({
         </div>
 
         <div className="md:col-span-4">
-          <label
-            htmlFor="cert-unit"
-            className="block text-xs font-extrabold text-slate-700 mb-1.5"
-          >
-            2. യൂണിറ്റ് / നാട് (വേണമെങ്കിൽ)
-          </label>
-          <input
-            id="cert-unit"
-            type="text"
-            maxLength={45}
-            value={unitName}
-            onChange={(e) => setUnitName(sanitizePlayerText(e.target.value, 45))}
-            placeholder="ഉദാ: നിങ്ങളുടെ നാട് / യൂണിറ്റ്"
-            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-slate-900 focus:outline-none focus:border-emerald-700"
-          />
+          <span className="block text-xs font-extrabold text-slate-700 mb-1.5">
+            2. യൂണിറ്റ് / നാട് (പ്രൊഫൈലിൽ നിന്ന്)
+          </span>
+          <div className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm font-bold text-slate-800 truncate">
+            {unitName.trim() || 'പ്രൊഫൈലിൽ ചേർക്കാം'}
+          </div>
         </div>
 
         <div className="md:col-span-3">
-          <button
-            type="submit"
-            className="w-full min-h-[42px] py-2.5 px-4 rounded-xl bg-emerald-700 text-white text-sm font-extrabold hover:bg-emerald-800 transition-colors whitespace-nowrap cursor-pointer"
-          >
-            സർട്ടിഫിക്കറ്റ് കാണാം
-          </button>
+          {!(lockedName || recipientName.trim()) ? (
+            <button
+              type="button"
+              onClick={() => {
+                sound.playClick();
+                window.dispatchEvent(new CustomEvent('skssf:open-profile-registration'));
+              }}
+              className="w-full min-h-[42px] py-2.5 px-4 rounded-xl bg-amber-400 text-slate-950 text-xs sm:text-sm font-black hover:bg-amber-300 transition-colors whitespace-nowrap cursor-pointer"
+            >
+              🪪 പ്രൊഫൈലിൽ രജിസ്റ്റർ
+            </button>
+          ) : (
+            <button
+              type="submit"
+              className="w-full min-h-[42px] py-2.5 px-4 rounded-xl bg-emerald-700 text-white text-sm font-extrabold hover:bg-emerald-800 transition-colors whitespace-nowrap cursor-pointer"
+            >
+              സർട്ടിഫിക്കറ്റ് കാണാം
+            </button>
+          )}
         </div>
       </form>
 

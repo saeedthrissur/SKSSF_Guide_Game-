@@ -1637,6 +1637,15 @@ export const KeralaCityVehicleFleet3D: React.FC<KeralaCityVehicleFleet3DProps> =
   );
   const keysRef = useRef({ up: false, down: false, left: false, right: false });
 
+  const [fuelPct, setFuelPct] = useState<number>(100);
+  const fuelPctRef = useRef<number>(100);
+  const [nearRefuelStation, setNearRefuelStation] = useState<boolean>(false);
+  const nearRefuelStationRef = useRef<boolean>(false);
+  const fuelLowWarnedRef = useRef<boolean>(false);
+  const fuelEmptyWarnedRef = useRef<boolean>(false);
+  const missionIdRef = useRef<CityWorldMissionId>(missionId);
+  missionIdRef.current = missionId;
+
   useEffect(() => subscribeGraphicsMode(setLocalGraphicsMode), []);
   useEffect(() => subscribeGameWorldCalendar(setCalendar), []);
 
@@ -1691,6 +1700,10 @@ export const KeralaCityVehicleFleet3D: React.FC<KeralaCityVehicleFleet3DProps> =
       setDriverBonusXp(50);
       setAzanActive(false);
       setAzanCompletedOnce(false);
+      fuelPctRef.current = 100;
+      setFuelPct(100);
+      fuelLowWarnedRef.current = false;
+      fuelEmptyWarnedRef.current = false;
       poseRef.current = {
         x: startX,
         z: startZ,
@@ -2017,7 +2030,9 @@ export const KeralaCityVehicleFleet3D: React.FC<KeralaCityVehicleFleet3DProps> =
           setTourBanner(null);
         }
       } else {
-        const anyKey = k.up || k.down || k.left || k.right;
+        const usesFuel = missionIdRef.current !== 'cycle' && missionIdRef.current !== 'garden';
+        const hasFuel = !usesFuel || fuelPctRef.current > 0.05;
+        const anyKey = hasFuel && (k.up || k.down || k.left || k.right);
         if (anyKey) {
           p.targetX = null;
           p.targetZ = null;
@@ -2054,7 +2069,7 @@ export const KeralaCityVehicleFleet3D: React.FC<KeralaCityVehicleFleet3DProps> =
               p.speed = THREE.MathUtils.damp(p.speed, 0, 7.5, dt);
             }
           }
-        } else if (p.targetX !== null && p.targetZ !== null) {
+        } else if (hasFuel && p.targetX !== null && p.targetZ !== null) {
           const dx = p.targetX - p.x;
           const dz = p.targetZ - p.z;
           const dist = Math.hypot(dx, dz);
@@ -2077,6 +2092,41 @@ export const KeralaCityVehicleFleet3D: React.FC<KeralaCityVehicleFleet3DProps> =
         } else {
           p.speed = THREE.MathUtils.damp(p.speed, 0, 7.5, dt);
           p.steerAngle = THREE.MathUtils.damp(p.steerAngle, 0, 8.0, dt);
+        }
+
+        // Motorized vehicle & coastal boat fuel consumption + accelerated outer sea-boundary fuel depletion
+        if (usesFuel && fuelPctRef.current > 0) {
+          const nearSeaEdge =
+            p.z > CITY_WORLD_LIMIT - 5.5 ||
+            Math.abs(p.x) > CITY_WORLD_LIMIT - 4.0 ||
+            p.z < -(CITY_WORLD_LIMIT - 5.5);
+          const moving = p.speed > 0.6;
+          const drain = nearSeaEdge && moving ? 16.0 : moving ? 0.42 : 0.04;
+          const nextFuel = Math.max(0, fuelPctRef.current - drain * dt);
+          const prevR = Math.round(fuelPctRef.current);
+          fuelPctRef.current = nextFuel;
+          if (Math.round(nextFuel) !== prevR) {
+            setFuelPct(Math.round(nextFuel));
+          }
+          if (nextFuel <= 22 && !fuelLowWarnedRef.current) {
+            fuelLowWarnedRef.current = true;
+            setToastMsg('⛽ പെട്രോൾ കുറവാണ്! അതിർത്തി കടക്കും മുമ്പ് പമ്പിൽ / ജെട്ടിയിൽ ഇന്ധനം നിറയ്ക്കൂ.');
+          }
+          if (nextFuel <= 0.05 && !fuelEmptyWarnedRef.current) {
+            fuelEmptyWarnedRef.current = true;
+            fuelPctRef.current = 0;
+            setFuelPct(0);
+            p.targetX = null;
+            p.targetZ = null;
+            setToastMsg('⛽ പെട്രോൾ തീർന്നു! വണ്ടി / ബോട്ട് നിന്നുപോയി — തീരത്തേക്ക് തിരികെ കൊണ്ടുവരൂ.');
+          }
+        }
+        const nearPumpOrJetty =
+          usesFuel &&
+          (Math.hypot(p.x, p.z - 9.0) < 7.5 || Math.hypot(p.x, p.z - 31.0) < 7.5);
+        if (nearPumpOrJetty !== nearRefuelStationRef.current) {
+          nearRefuelStationRef.current = nearPumpOrJetty;
+          setNearRefuelStation(nearPumpOrJetty);
         }
 
         // Gentle Non-Punishing Driver Discipline Check (NEVER kicks player out — trims -5 from +50 Bonus XP!)
@@ -2238,6 +2288,19 @@ export const KeralaCityVehicleFleet3D: React.FC<KeralaCityVehicleFleet3DProps> =
             +{driverBonusXp} XP
           </span>
 
+          {missionId !== 'cycle' && missionId !== 'garden' && (
+            <span
+              title="പെട്രോൾ അളവ്"
+              className={`inline-flex items-center gap-1 px-2 py-1 rounded-xl text-[10.5px] font-black tabular-nums border ${
+                fuelPct <= 22
+                  ? 'bg-rose-600 text-white border-amber-300 animate-pulse'
+                  : 'bg-slate-900 text-amber-200 border-amber-500/45'
+              }`}
+            >
+              ⛽ {fuelPct}%
+            </span>
+          )}
+
           {playerCount > 1 && (
             <span className="inline-flex items-center gap-1 px-2 py-1 rounded-xl bg-amber-500/20 border border-amber-400/50 text-amber-200 text-[10.5px] font-black tabular-nums">
               <Trophy className="w-3 h-3 text-amber-300" />#{playerRank}/{playerCount}
@@ -2290,9 +2353,10 @@ export const KeralaCityVehicleFleet3D: React.FC<KeralaCityVehicleFleet3DProps> =
             </div>
           )}
 
-          <span className="hidden xl:inline-flex items-center gap-1 px-2 py-1 rounded-xl bg-slate-800 text-emerald-100 text-[10px] font-black">
+          <span className="hidden xl:inline-flex items-center gap-1 px-2 py-1 rounded-xl bg-slate-800 text-emerald-100 text-[10px] font-black tabular-nums">
             <Calendar className="w-3 h-3" />
-            {formattedDate.badgeTextMl}
+            <span>{formattedDate.badgeTextMl}</span>
+            <span className="opacity-80 border-l border-emerald-500/35 pl-1">{formattedDate.clockText}</span>
           </span>
 
           <button
@@ -2432,24 +2496,76 @@ export const KeralaCityVehicleFleet3D: React.FC<KeralaCityVehicleFleet3DProps> =
           </div>
         )}
 
-        {/* CINEMATIC CAMERA SHOWCASE BANNER + SKIP BUTTON */}
+        {/* CINEMATIC CAMERA SHOWCASE BANNER + CORNER SKIP BUTTON */}
         {tourBanner && !missionDone && (
-          <div className="absolute top-2.5 left-1/2 -translate-x-1/2 z-30 w-[94%] max-w-xl px-4 py-2.5 rounded-2xl bg-slate-950/95 border-2 border-pink-500 shadow-2xl flex items-center justify-between gap-3">
-            <div className="min-w-0 space-y-0.5">
-              <p className="text-xs sm:text-sm font-black text-pink-300 leading-snug">
-                {tourBanner.labelMl}
-              </p>
-              <p className="text-[11px] font-bold text-white/90 leading-snug">
-                {tourBanner.subtitleMl}
-              </p>
-            </div>
+          <>
             <button
               type="button"
               onClick={skipCameraTour}
-              className="shrink-0 min-h-[34px] px-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black inline-flex items-center gap-1 cursor-pointer"
+              className="absolute top-2.5 right-2.5 z-40 min-h-[34px] px-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black border-2 border-white shadow-2xl inline-flex items-center gap-1 cursor-pointer"
             >
               <FastForward className="w-3.5 h-3.5" />
-              <span>ഒഴിവാക്കാം</span>
+              <span>⏭ സ്കിപ്പ്</span>
+            </button>
+            <div className="absolute top-2.5 left-1/2 -translate-x-1/2 z-30 w-[94%] max-w-xl px-4 py-2.5 rounded-2xl bg-slate-950/95 border-2 border-pink-500 shadow-2xl flex items-center justify-between gap-3">
+              <div className="min-w-0 space-y-0.5">
+                <p className="text-xs sm:text-sm font-black text-pink-300 leading-snug">
+                  {tourBanner.labelMl}
+                </p>
+                <p className="text-[11px] font-bold text-white/90 leading-snug">
+                  {tourBanner.subtitleMl}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={skipCameraTour}
+                className="shrink-0 min-h-[34px] px-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black inline-flex items-center gap-1 cursor-pointer"
+              >
+                <FastForward className="w-3.5 h-3.5" />
+                <span>⏭ സ്കിപ്പ്</span>
+              </button>
+            </div>
+          </>
+        )}
+
+        {/* COASTAL / PETROL PUMP REFUEL OR EMPTY-TANK RECOVERY BUTTON */}
+        {missionId !== 'cycle' && missionId !== 'garden' && !missionDone && fuelPct <= 0 && (
+          <div className="absolute top-16 left-1/2 -translate-x-1/2 z-30">
+            <button
+              type="button"
+              onClick={() => {
+                sound.playSuccess(2);
+                poseRef.current.x = 0;
+                poseRef.current.z = 9.0;
+                poseRef.current.speed = 0;
+                fuelPctRef.current = 100;
+                setFuelPct(100);
+                fuelLowWarnedRef.current = false;
+                fuelEmptyWarnedRef.current = false;
+                setUiPos({ x: 0, z: 9.0 });
+                setToastMsg('⛽ തീരത്തെ പമ്പിൽ നിന്ന് 100% പെട്രോൾ നിറച്ചു! യാത്ര തുടരാം.');
+              }}
+              className="px-4 py-2 rounded-2xl bg-rose-600 hover:bg-rose-500 text-white border-2 border-amber-300 text-xs font-black shadow-2xl cursor-pointer"
+            >
+              ⛽ പെട്രോൾ തീർന്നു — തീരത്തേക്ക് തിരികെ (100% ഫ്യൂവൽ)
+            </button>
+          </div>
+        )}
+        {missionId !== 'cycle' && missionId !== 'garden' && !missionDone && fuelPct > 0 && fuelPct < 95 && nearRefuelStation && (
+          <div className="absolute top-16 left-1/2 -translate-x-1/2 z-30">
+            <button
+              type="button"
+              onClick={() => {
+                sound.playSuccess(2);
+                fuelPctRef.current = 100;
+                setFuelPct(100);
+                fuelLowWarnedRef.current = false;
+                fuelEmptyWarnedRef.current = false;
+                setToastMsg('⛽ പെട്രോൾ 100% നിറച്ചു!');
+              }}
+              className="px-4 py-1.5 rounded-2xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 border-2 border-white text-xs font-black shadow-2xl cursor-pointer"
+            >
+              ⛽ പെട്രോൾ നിറയ്ക്കൂ (100%)
             </button>
           </div>
         )}

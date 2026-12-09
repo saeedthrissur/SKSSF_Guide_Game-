@@ -105,6 +105,7 @@ import {
 import {
   computePeerUnreadCount,
   createCustomChatList,
+  joinOrOpenCommunityGroup,
   loadCustomChatGroups,
   loadCustomChatLists,
   loadMessengerChannels,
@@ -177,6 +178,14 @@ export interface FriendsAndChatHubModalProps {
   onClearInitialChatPeer?: () => void;
   initialOpenChatInbox?: boolean;
   onClearInitialOpenChatInbox?: () => void;
+  initialMessengerTab?: 'chats' | 'updates' | 'groups' | 'settings' | null;
+  initialOpenStudyCircle?: {
+    circleId: string;
+    circleName: string;
+    districtMl: string;
+    memberCount: number;
+  } | null;
+  onClearInitialMessengerRoute?: () => void;
 }
 
 type HubTab = 'friends' | 'new_learners' | 'leaderboard' | 'inbox';
@@ -206,6 +215,9 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
   onClearInitialChatPeer,
   initialOpenChatInbox,
   onClearInitialOpenChatInbox,
+  initialMessengerTab,
+  initialOpenStudyCircle,
+  onClearInitialMessengerRoute,
 }) => {
   const {
     state,
@@ -458,15 +470,53 @@ export const FriendsAndChatHubModal: React.FC<FriendsAndChatHubModalProps> = ({
     onClearInitialChatPeer?.();
   }, [isOpen, initialChatPeer, onClearInitialChatPeer]);
 
-  // Auto-open full-screen Chat Hub when launched directly from the top header Chat icon
+  // Auto-open full-screen Chat Hub when launched directly from the top header Chat icon or Community/Settings link
   useEffect(() => {
-    if (!isOpen || !initialOpenChatInbox) return;
+    if (!isOpen) return;
+    if (initialOpenStudyCircle) {
+      setQuickMessages(pollCuratedQuickMessageReplies());
+      const { groups: nextGroups, group } = joinOrOpenCommunityGroup({
+        communityGroupId: `circle_${initialOpenStudyCircle.circleId}`,
+        name: initialOpenStudyCircle.circleName,
+        districtMl: initialOpenStudyCircle.districtMl,
+        mekhalaMl: 'പഠന കൂട്ടായ്മ (Clan)',
+        memberCount: initialOpenStudyCircle.memberCount,
+        selfDisplayName: playerDisplayName,
+      });
+      setCustomGroups(nextGroups);
+      setActiveGroupId(group.id);
+      setMessengerTab('groups');
+      setActiveChatFriend(null);
+      setChatInboxOpen(true);
+      onClearInitialMessengerRoute?.();
+      onClearInitialOpenChatInbox?.();
+      return;
+    }
+    if (initialMessengerTab) {
+      setQuickMessages(pollCuratedQuickMessageReplies());
+      setMessengerTab(initialMessengerTab);
+      if (initialMessengerTab !== 'groups') setActiveGroupId(null);
+      setActiveChatFriend(null);
+      setChatInboxOpen(true);
+      onClearInitialMessengerRoute?.();
+      onClearInitialOpenChatInbox?.();
+      return;
+    }
+    if (!initialOpenChatInbox) return;
     setQuickMessages(pollCuratedQuickMessageReplies());
     setMessengerTab('chats');
     setActiveChatFriend(null);
     setChatInboxOpen(true);
     onClearInitialOpenChatInbox?.();
-  }, [isOpen, initialOpenChatInbox, onClearInitialOpenChatInbox]);
+  }, [
+    isOpen,
+    initialOpenChatInbox,
+    initialMessengerTab,
+    initialOpenStudyCircle,
+    playerDisplayName,
+    onClearInitialOpenChatInbox,
+    onClearInitialMessengerRoute,
+  ]);
 
   useEffect(() => {
     if (!isOpen) {

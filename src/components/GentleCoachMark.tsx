@@ -41,8 +41,10 @@ interface MeasuredRect {
 const HINT_TO_TARGET_ID: Partial<Record<CoachMarkKey, CoachTargetId>> = {
   menu_drawer: 'menu-drawer',
   bell: 'bell',
+  settings_gear: 'settings-gear',
   game_quickbar: 'game-quickbar',
   game_toggle: 'game-quickbar',
+  play_game_cta: 'play-game-cta',
   community_tab: 'community-tab',
   home_wall: 'community-tab',
   profile_tab: 'profile-tab',
@@ -177,14 +179,29 @@ export const GentleCoachMark: React.FC<GentleCoachMarkProps> = ({
 
   useLayoutEffect(() => {
     if (!visible) return;
-    measureTarget();
-
-    const rafId = window.requestAnimationFrame(measureTarget);
-    const settleTimer = window.setTimeout(measureTarget, 180);
-
     const el = resolvedTargetId
       ? document.querySelector<HTMLElement>(`[data-tour-target="${resolvedTargetId}"]`)
       : null;
+
+    // Smoothly scroll off-screen targets (like the Play Game area at bottom) into view before spotlighting!
+    if (el) {
+      const r = el.getBoundingClientRect();
+      const vh = window.innerHeight;
+      if (r.top < 68 || r.bottom > vh - 76) {
+        try {
+          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        } catch {
+          el.scrollIntoView();
+        }
+      }
+    }
+
+    measureTarget();
+
+    const rafId = window.requestAnimationFrame(measureTarget);
+    const settleTimer1 = window.setTimeout(measureTarget, 180);
+    const settleTimer2 = window.setTimeout(measureTarget, 440);
+    const settleTimer3 = window.setTimeout(measureTarget, 720);
 
     let ro: ResizeObserver | null = null;
     if (typeof ResizeObserver !== 'undefined') {
@@ -198,7 +215,9 @@ export const GentleCoachMark: React.FC<GentleCoachMarkProps> = ({
 
     return () => {
       window.cancelAnimationFrame(rafId);
-      window.clearTimeout(settleTimer);
+      window.clearTimeout(settleTimer1);
+      window.clearTimeout(settleTimer2);
+      window.clearTimeout(settleTimer3);
       ro?.disconnect();
       window.removeEventListener('resize', measureTarget);
       window.removeEventListener('scroll', measureTarget, true);
@@ -392,28 +411,34 @@ interface WalkthroughStepDef {
 
 const APP_TOUR_STEPS: readonly WalkthroughStepDef[] = [
   {
-    key: 'menu_drawer',
-    targetId: 'menu-drawer',
-    messageMl:
-      'ഇവിടെ തൊട്ടാൽ സൈഡ് മെനു തുറക്കാം — ലക്കി വോൾട്ട്, Market, 14-ദിവസ പാസ്, സർട്ടിഫിക്കറ്റ്, ബാക്കപ്പ്, Settings എന്നിവയെല്ലാം ഇതിനുള്ളിലാണ്.',
-  },
-  {
     key: 'bell',
     targetId: 'bell',
     messageMl:
-      'ഇവിടെയാണ് ഫ്രണ്ട് റിക്വസ്റ്റുകളും സ്വാഗത സമ്മാനങ്ങളും പുതിയ അറിയിപ്പുകളും വരുന്നത്.',
+      'ഇവിടെയാണ് നോട്ടിഫിക്കേഷനുകൾ — ഫ്രണ്ട് റിക്വസ്റ്റുകളും സ്വാഗത സമ്മാനങ്ങളും പുതിയ അറിയിപ്പുകളും ഇവിടെ കാണാം.',
   },
   {
-    key: 'game_quickbar',
-    targetId: 'game-quickbar',
+    key: 'settings_gear',
+    targetId: 'settings-gear',
     messageMl:
-      'ഇവിടെ നിന്ന് നിങ്ങളുടെ Wallet, ലക്കി വോൾട്ട്, ശബ്ദം, ഗെയിം / പാഠം മോഡ് എന്നിവ ഒറ്റ ടാപ്പിൽ നിയന്ത്രിക്കാം.',
+      'ഇവിടെയാണ് Settings — ഗെയിം 2D/3D വേർഷൻ, ഫീച്ചർ ON/OFF, ഗെയിം സേവ് & തിരിച്ചെടുക്കൽ എന്നിവയെല്ലാം ഇതിനുള്ളിൽ ക്രമീകരിക്കാം.',
+  },
+  {
+    key: 'play_game_cta',
+    targetId: 'play-game-cta',
+    messageMl:
+      'ഇവിടെ തൊട്ടാണ് ഗെയിം / പാഠം തുടങ്ങേണ്ടത്! സ്ക്രീനിന്റെ താഴെ ഭാഗത്തുള്ള ഈ ബട്ടണിൽ ക്ലിക്ക് ചെയ്ത് നേരെ കളി ആരംഭിക്കാം.',
+  },
+  {
+    key: 'menu_drawer',
+    targetId: 'menu-drawer',
+    messageMl:
+      'ഇവിടെ തൊട്ടാൽ സൈഡ് മെനു തുറക്കാം — സർട്ടിഫിക്കറ്റ്, ബാഡ്ജ്, ബാക്കപ്പ് എന്നിവയെല്ലാം ഇതിനുള്ളിലുണ്ട്.',
   },
   {
     key: 'community_tab',
     targetId: 'community-tab',
     messageMl:
-      'കമ്മ്യൂണിറ്റി ടാബിൽ കൂട്ടുകാരുടെ നേട്ടങ്ങളും സർട്ടിഫിക്കറ്റുകളും കാണാനും റിയാക്ഷൻ നൽകാനും കഴിയും.',
+      'കമ്മ്യൂണിറ്റി ടാബിൽ കൂട്ടുകാരുടെ നേട്ടങ്ങളും സർട്ടിഫിക്കറ്റുകളും കാണാനും ആശംസ നൽകാനും കഴിയും.',
   },
   {
     key: 'profile_tab',

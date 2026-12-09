@@ -22,6 +22,8 @@ export interface SculptedVehicleBundle {
   waterJetGroup?: THREE.Group;
   waterDrops?: THREE.Mesh[];
   airdropCrate?: THREE.Mesh;
+  headlampMat?: THREE.MeshStandardMaterial;
+  tailLampMat?: THREE.MeshStandardMaterial;
 }
 
 export interface PinkParkingBeaconBundle {
@@ -274,9 +276,9 @@ export function buildSculptedCityVehicle(
   const alloyMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.18, metalness: 0.88 });
   const darkTrimMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.62, metalness: 0.35 });
   const glassMat = new THREE.MeshPhysicalMaterial({
-    color: 0x0b1526,
+    color: 0x04060a,
     roughness: 0.08,
-    metalness: 0.25,
+    metalness: 0.42,
     clearcoat: 1.0,
     clearcoatRoughness: 0.05,
   });
@@ -698,7 +700,7 @@ export function buildSculptedCityVehicle(
       bodyGroup.add(tl);
     }
 
-    return { root, bodyGroup, wheels };
+    return { root, bodyGroup, wheels, headlampMat, tailLampMat };
   }
 
   /* ==================== 5. SCULPTED SAHACHARI AMBULANCE VAN ==================== */
@@ -792,7 +794,7 @@ export function buildSculptedCityVehicle(
       bodyGroup.add(tl);
     }
 
-    return { root, bodyGroup, wheels, sirenRed, sirenBlue };
+    return { root, bodyGroup, wheels, sirenRed, sirenBlue, headlampMat, tailLampMat };
   }
 
   /* ==================== 6. SCULPTED FIRE FORCE RESCUE TRUCK ==================== */
@@ -905,7 +907,7 @@ export function buildSculptedCityVehicle(
     waterJetGroup.visible = false;
     bodyGroup.add(waterJetGroup);
 
-    return { root, bodyGroup, wheels, sirenRed, sirenBlue, waterJetGroup, waterDrops };
+    return { root, bodyGroup, wheels, sirenRed, sirenBlue, waterJetGroup, waterDrops, headlampMat, tailLampMat };
   }
 
   /* ==================== 7. SCULPTED VIQAYA JCB LOADER ==================== */
@@ -965,7 +967,7 @@ export function buildSculptedCityVehicle(
     jcbArm.add(bucket);
     bodyGroup.add(jcbArm);
 
-    return { root, bodyGroup, wheels, jcbArm };
+    return { root, bodyGroup, wheels, jcbArm, headlampMat, tailLampMat };
   }
 
   /* ==================== 8. SCULPTED AERODYNAMIC RESCUE HELICOPTER ==================== */

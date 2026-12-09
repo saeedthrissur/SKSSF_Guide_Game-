@@ -3249,23 +3249,44 @@ export const GroupsAndCommunitiesPanel: React.FC<GroupsAndCommunitiesPanelProps>
                 ഗിൽഡ് / ക്ലാൻ എന്നത് പ്രതിവാര ലക്ഷ്യങ്ങളും മത്സര പോയിന്റുകളും നേടുന്ന നിങ്ങളുടെ ഔദ്യോഗിക ടീം ആണ്. സാധാരണ ചാറ്റ് ഗ്രൂപ്പുകൾ പോലെ എത്ര വേണമെങ്കിലും ചാറ്റ് ഗ്രൂപ്പുകൾ ഉണ്ടാക്കാം, എന്നാൽ ഗിൽഡ് നിങ്ങളുടെ പ്രധാന ടീം പേജ് ആയി പ്രവർത്തിക്കും.
               </p>
               {activeStudyCircle ? (
-                <div className="grid grid-cols-3 gap-2 pt-1">
-                  <div className="rounded-xl bg-white/10 p-2 text-center">
-                    <p className="text-base font-black">{activeStudyCircle.members.length}</p>
-                    <p className="text-[10px] font-bold text-emerald-200">അംഗങ്ങൾ</p>
+                <div className="space-y-2.5 pt-1">
+                  <div className="grid grid-cols-3 gap-2">
+                    <div className="rounded-xl bg-white/10 p-2 text-center">
+                      <p className="text-base font-black">{activeStudyCircle.members.length}</p>
+                      <p className="text-[10px] font-bold text-emerald-200">അംഗങ്ങൾ</p>
+                    </div>
+                    <div className="rounded-xl bg-white/10 p-2 text-center">
+                      <p className="text-base font-black">
+                        {activeStudyCircle.weeklyGoal?.completedLessons ?? activeStudyCircle.weeklyPoints}
+                      </p>
+                      <p className="text-[10px] font-bold text-emerald-200">ആഴ്ച നേട്ടം</p>
+                    </div>
+                    <div className="rounded-xl bg-white/10 p-2 text-center">
+                      <p className="text-base font-black">
+                        {activeStudyCircle.weeklyGoal?.targetLessons ?? 10}
+                      </p>
+                      <p className="text-[10px] font-bold text-emerald-200">ലക്ഷ്യം</p>
+                    </div>
                   </div>
-                  <div className="rounded-xl bg-white/10 p-2 text-center">
-                    <p className="text-base font-black">
-                      {activeStudyCircle.weeklyGoal?.completedLessons ?? activeStudyCircle.weeklyPoints}
-                    </p>
-                    <p className="text-[10px] font-bold text-emerald-200">ആഴ്ച നേട്ടം</p>
-                  </div>
-                  <div className="rounded-xl bg-white/10 p-2 text-center">
-                    <p className="text-base font-black">
-                      {activeStudyCircle.weeklyGoal?.targetLessons ?? 10}
-                    </p>
-                    <p className="text-[10px] font-bold text-emerald-200">ലക്ഷ്യം</p>
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sound.playSuccess();
+                      const { groups: next, group } = joinOrOpenCommunityGroup({
+                        communityGroupId: `circle_${activeStudyCircle.id}`,
+                        name: activeStudyCircle.name,
+                        districtMl: activeStudyCircle.homeDistrictId,
+                        mekhalaMl: 'പഠന കൂട്ടായ്മ (Clan)',
+                        memberCount: activeStudyCircle.members.length,
+                        selfDisplayName,
+                      });
+                      onGroupsChange(next);
+                      onSelectGroupId(group.id);
+                    }}
+                    className="w-full min-h-[40px] rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <span>💬 ഗിൽഡ് / കൂട്ടായ്മ ചാറ്റ് തുറക്കൂ</span>
+                  </button>
                 </div>
               ) : (
                 <p className="text-xs font-bold text-amber-200 pt-1">

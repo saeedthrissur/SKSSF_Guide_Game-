@@ -157,6 +157,9 @@ export interface MahalluLandmarkSpec {
     | 'madrasa'
     | 'supermarket'
     | 'skssf_office'
+    | 'samastha_office'
+    | 'general_madrasa'
+    | 'petrol_pump'
     | 'sahachari_center'
     | 'fire_station'
     | 'library'
@@ -800,8 +803,8 @@ export const MAHALLU_LANDMARKS: MahalluLandmarkSpec[] = [
   createLandmark('auditorium', 'മഹല്ല് ഓഡിറ്റോറിയം', 'ഓഡിറ്റോറിയം', 'c1_outer_n', 0.44, -1, 21, '#8b5cf6'),
   // 2. സൂപ്പർമാർക്കറ്റ് (Bottom-Left outer rim of West Circle)
   createLandmark('supermarket', 'മഹല്ല് സൂപ്പർമാർക്കറ്റ്', 'സൂപ്പർമാർക്കറ്റ്', 'c1_outer_s', 0.48, -1, 21, '#ec4899'),
-  // 3. മദ്രസ (Top outer rim of East Circle between RB_N & TJ_N — spacious compound with Al-Birr Garden & parking!)
-  createLandmark('madrasa', 'മഹല്ല് മദ്രസ', 'മദ്രസ', 'c2_top_mid', 0.48, -1, 29.0, '#0ea5e9'),
+  // 3. അൽബിർ മദ്രസ (Top outer rim of East Circle between RB_N & TJ_N — spacious compound with Al-Birr Garden & parking!)
+  createLandmark('madrasa', 'അൽബിർ ഇസ്‌ലാമിക് പ്രീ-സ്കൂൾ & മദ്രസ', 'അൽബിർ', 'c2_top_mid', 0.48, -1, 29.0, '#0ea5e9'),
   // 4. ആശുപത്രി (Top-Right outer rim of East Circle)
   createLandmark('hospital', 'മഹല്ല് ആശുപത്രി', 'ആശുപത്രി', 'c2_outer_right', 0.22, -1, 22, '#ef4444'),
   // 5. സ്കൂൾ (Bottom outer rim of East Circle between RB_S & TJ_S)
@@ -809,15 +812,21 @@ export const MAHALLU_LANDMARKS: MahalluLandmarkSpec[] = [
   // 6. പള്ളി (Bottom-Right outer rim of East Circle — set back cleanly for spacious Masjid compound & parking!)
   createLandmark('masjid', 'മഹല്ല് ജുമാ മസ്ജിദ്', 'പള്ളി', 'c2_outer_right', 0.78, -1, 29.0, '#059669'),
   // ---- PHASE 3 NEW MAHALLU BUILDINGS & WALKABLE INTERIORS ----
-  // 7. SKSSF ഓഫീസ് (Central North Vertical Avenue — Unit HQ with Desk & Parked SKSSF Jeep!)
+  // 7. SKSSF ഓഫീസ് (Central North Vertical Avenue — Unit HQ with official SKSSF Flag!)
   createLandmark('skssf_office', 'SKSSF യൂണിറ്റ് ഓഫീസ്', 'SKSSF ഓഫീസ്', 'chord_vert_n', 0.48, -1, 20.5, '#1d4ed8'),
-  // 8. സഹചാരി സെന്റർ (East Avenue between Hospital & Masjid — Relief Collection & Parked Car!)
+  // 8. സമസ്ത ഓഫീസ് (Central South Vertical Avenue — Samastha Office with official Samastha Flag only!)
+  createLandmark('samastha_office', 'സമസ്ത ഓഫീസ്', 'സമസ്ത ഓഫീസ്', 'chord_vert_s', 0.68, -1, 20.5, '#881337'),
+  // 9. സാധാരണ മദ്രസ (South-West Avenue — Noorul Islam / Mahallu Madrasa under SKIMVB!)
+  createLandmark('general_madrasa', 'മഹല്ല് മദ്രസ (SKIMVB)', 'മദ്രസ', 'c1_outer_s', 0.74, -1, 21.5, '#0369a1'),
+  // 10. പെട്രോൾ പമ്പ് (North-East Avenue — 24x7 Mahallu Fuel Station!)
+  createLandmark('petrol_pump', 'മഹല്ല് പെട്രോൾ പമ്പ്', 'പെട്രോൾ പമ്പ്', 'c2_top_mid', 0.16, 1, 18.5, '#ea580c'),
+  // 11. സഹചാരി സെന്റർ (East Avenue between Hospital & Masjid — Relief Collection & Parked Car!)
   createLandmark('sahachari_center', 'സഹചാരി റിലീഫ് സെന്റർ', 'സഹചാരി', 'c2_outer_right', 0.50, -1, 21.5, '#0d9488'),
-  // 9. ഫയർ സ്റ്റേഷൻ (South-West Avenue — Fire Force Bay & Parked Fire Truck!)
+  // 12. ഫയർ സ്റ്റേഷൻ (South-West Avenue — Fire Force Bay & Parked Fire Truck!)
   createLandmark('fire_station', 'മഹല്ല് ഫയർ സ്റ്റേഷൻ', 'ഫയർ സ്റ്റേഷൻ', 'c1_outer_s', 0.22, -1, 22.0, '#dc2626'),
-  // 10. പൊതുവായനശാല (South-East Avenue beside School — Walkable Bookshelves & Parked Scooter!)
+  // 13. പൊതുവായനശാല (South-East Avenue beside School — Walkable Bookshelves & Parked Scooter!)
   createLandmark('library', 'മഹല്ല് പൊതുവായനശാല', 'വായനശാല', 'c2_bot_mid', 0.68, 1, 20.5, '#6366f1'),
-  // 11. നിർമ്മാണ സ്ഥലം (North-West Avenue — Tower Crane Construction Site!)
+  // 14. നിർമ്മാണ സ്ഥലം (North-West Avenue — Tower Crane Construction Site!)
   createLandmark('construction_site', 'മഹല്ല് നിർമ്മാണ സ്ഥലം', 'നിർമ്മാണം', 'c1_outer_n', 0.20, -1, 22.0, '#ea580c'),
 ];
 
@@ -849,8 +858,9 @@ function createParkedVehicleAtLandmark(
 }
 
 // Phase 3: Realistic Building-Specific Dedicated Parked Vehicles across the Mahallu!
+// NOTE: SKSSF Office has a distinct SKSSF Service Car parked neatly at side (NOT a duplicate of player's announcement Jeep!)
 export const MAHALLU_PARKED_VEHICLES: MahalluParkedVehicleSpec[] = [
-  createParkedVehicleAtLandmark('parked_skssf_jeep', 'skssf_office', 'car', 'SKSSF ജീപ്പ്', '🚙', 11.2, 4.2),
+  createParkedVehicleAtLandmark('parked_skssf_car', 'skssf_office', 'car', 'SKSSF ഓഫീസ് കാർ', '🚗', 11.4, 5.2),
   createParkedVehicleAtLandmark('parked_sahachari_car', 'sahachari_center', 'car', 'സഹചാരി കാർ', '🚗', 11.5, 4.0),
   createParkedVehicleAtLandmark('parked_madrasa_cycle', 'madrasa', 'cycle', 'മദ്രസ സൈക്കിൾ', '🚲', 15.75, 9.2),
   createParkedVehicleAtLandmark('parked_hospital_ambulance', 'hospital', 'ambulance', 'ആംബുലൻസ്', '🚑', 11.6, 3.8),
@@ -992,6 +1002,36 @@ export const MADRASA_GARDEN_ZONE = {
   parkZ: _madrasaEdgeSample.z + _madrasaEdgeSample.rz * MADRASA_LANDMARK.side * 13.6,
   halfWallInwardM: 19.05,
 } as const;
+
+export const PETROL_PUMP_LANDMARK: MahalluLandmarkSpec = MAHALLU_LANDMARKS.find(
+  (lm) => lm.id === 'petrol_pump'
+)!;
+
+const _petrolEdgeSample = sampleEdgeAtT(PETROL_PUMP_LANDMARK.edgeId, PETROL_PUMP_LANDMARK.t);
+export const PETROL_PUMP_ZONE = {
+  edgeId: PETROL_PUMP_LANDMARK.edgeId,
+  t: PETROL_PUMP_LANDMARK.t,
+  side: PETROL_PUMP_LANDMARK.side,
+  roadX: _petrolEdgeSample.x,
+  roadZ: _petrolEdgeSample.z,
+  pumpX: PETROL_PUMP_LANDMARK.x,
+  pumpZ: PETROL_PUMP_LANDMARK.z,
+  refuelX: _petrolEdgeSample.x + _petrolEdgeSample.rx * PETROL_PUMP_LANDMARK.side * 11.0,
+  refuelZ: _petrolEdgeSample.z + _petrolEdgeSample.rz * PETROL_PUMP_LANDMARK.side * 11.0,
+  refuelRadiusM: 12.5,
+} as const;
+
+/** Coastal Airport Runway & Terminal on outer North-East Mahallu Coastline (for large airliner takeoff & landing!) */
+export const AIRPORT_RUNWAY_ZONE = {
+  centerX: 285,
+  centerZ: -215,
+  runwayLengthM: 185,
+  runwayWidthM: 22,
+  headingRad: 0.42, // Oriented cleanly along NE coastal strip
+} as const;
+
+/** Island coastline radius beyond which the Arabian Sea surrounds the entire Mahallu world! */
+export const MAHALLU_ISLAND_COAST_RADIUS = 335;
 
 // Quiet Zones (School, Hospital & Masjid Front — Mic OFF!)
 export const SCHOOL_QUIET_EDGE: MahalluEdgeId = 'c2_bot_mid';

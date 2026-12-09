@@ -280,6 +280,18 @@ import {
   type AppGraphicsMode,
 } from './utils/graphicsModePrefs';
 import {
+  chooseStartupTrack,
+  getIntegrityLockReasonMl,
+  isCertificateAndBadgeEligible,
+  isOnlineCommunityEligible,
+  isStudyOnlyTrack,
+  useAppFeatureSettings,
+} from './utils/appFeatureSettings';
+import cardGameWorldImg from './assets/images/card_game_world_1796807188577.jpg';
+import cardStudyQuizImg from './assets/images/card_study_quiz_1796807188680.jpg';
+import card2dClassicImg from './assets/images/card_2d_classic_1796807189401.jpg';
+import cardQuizTrophyImg from './assets/images/card_quiz_trophy_1796807188825.jpg';
+import {
   GameLivesProvider,
   GameOverResetModal,
   HeartBreakEvent,
@@ -1265,6 +1277,18 @@ const LessonWorkspaceFrame: React.FC<LessonWorkspaceFrameProps> = ({
   );
 };
 
+const StudyTrackFlowSync: React.FC<{ studyOnly: boolean }> = ({ studyOnly }) => {
+  const { learningMode, setLearningMode } = useLessonFlow();
+  useEffect(() => {
+    if (studyOnly && learningMode !== 'study') {
+      setLearningMode('study');
+    } else if (!studyOnly && learningMode !== 'game') {
+      setLearningMode('game');
+    }
+  }, [studyOnly, learningMode, setLearningMode]);
+  return null;
+};
+
 const ModeAwareHeaderModeSwitch: React.FC<{
   onModeSelected?: (mode: 'game' | 'study') => void;
 }> = ({ onModeSelected }) => {
@@ -1273,6 +1297,7 @@ const ModeAwareHeaderModeSwitch: React.FC<{
     sound.unlockAudio();
     sound.playClick();
     setLearningMode(mode);
+    chooseStartupTrack(mode === 'study' ? 'study_only' : 'game_and_study');
     if (onModeSelected) onModeSelected(mode);
   };
   return (
@@ -1325,10 +1350,12 @@ const ModeAwareWelcomeGiftBox: React.FC<{
       totalLessons={totalLessons}
       onClaimWelcomeBonus={onClaimWelcomeBonus}
       onChooseGameMode={() => {
+        chooseStartupTrack('game_and_study');
         setLearningMode('game');
         onEnterGame();
       }}
       onChooseStudyGuide={() => {
+        chooseStartupTrack('study_only');
         setLearningMode('study');
         onEnterStudy();
       }}
@@ -1456,7 +1483,21 @@ function AppInner() {
   const [grandFinaleOpen, setGrandFinaleOpen] = useState<boolean>(false);
   const [packRewardOpen, setPackRewardOpen] = useState<boolean>(false);
   const [cooldownOpen, setCooldownOpen] = useState<boolean>(false);
+  const featureSettings = useAppFeatureSettings();
+  const studyOnlyTrack = isStudyOnlyTrack(featureSettings);
+  const certAndBadgeEligible = isCertificateAndBadgeEligible(featureSettings);
+  const onlineCommunityEligible = isOnlineCommunityEligible(featureSettings);
   const [graphicsModePromptOpen, setGraphicsModePromptOpen] = useState<boolean>(false);
+  const [startupModalStep, setStartupModalStep] = useState<'path' | 'graphics' | 'mode'>('path');
+  const [initialMessengerTab, setInitialMessengerTab] = useState<
+    'chats' | 'updates' | 'groups' | 'settings' | null
+  >(null);
+  const [initialOpenStudyCircle, setInitialOpenStudyCircle] = useState<{
+    circleId: string;
+    circleName: string;
+    districtMl: string;
+    memberCount: number;
+  } | null>(null);
   const [lesson5BadgeModalOpen, setLesson5BadgeModalOpen] = useState<boolean>(false);
   const [lesson5BadgeDismissed, setLesson5BadgeDismissed] = useState<boolean>(false);
   const [lesson5NameInput, setLesson5NameInput] = useState<string>('');
@@ -1572,18 +1613,92 @@ function AppInner() {
     }
   }, [ecoState.progression.cooldownUntil, devUnlocked, clearCooldownNow]);
 
-  // Ask 3D vs 2D graphics preference once before starting gameplay (for easy play & low-spec phones)
+  // Unified Chat Hub routing listener (strictly keeps all chats inside Chat Hub)
+  useEffect(() => {
+    const onOpenChatHub = (ev: Event) => {
+      const detail = (ev as CustomEvent<{
+        tab?: 'chats' | 'updates' | 'groups' | 'settings';
+        circleId?: string;
+        circleName?: string;
+        districtMl?: string;
+        memberCount?: number;
+      }>).detail;
+      if (!featureSettings.features.chat) {
+        showEcoToast('ചാറ്റ് ഫീച്ചർ സെറ്റിംഗ്സിൽ ഓഫ് ആണ്. ചാറ്റ് തുറക്കാൻ സെറ്റിംഗ്സിൽ ഓൺ ആക്കൂ.');
+        return;
+      }
+      setInitialMessengerTab(detail?.tab || 'groups');
+      if (detail?.circleId && detail?.circleName) {
+        setInitialOpenStudyCircle({
+          circleId: detail.circleId,
+          circleName: detail.circleName,
+          districtMl: detail.districtMl || 'കേരളം',
+          memberCount: detail.memberCount ?? 1,
+        });
+      } else {
+        setInitialOpenStudyCircle(null);
+      }
+      setOpenDirectChatInbox(true);
+      setActiveBottomTab('community');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+    window.addEventListener('skssf:open-chat-hub', onOpenChatHub as EventListener);
+    return () =>
+      window.removeEventListener('skssf:open-chat-hub', onOpenChatHub as EventListener);
+  }, [featureSettings.features.chat, showEcoToast]);
+
+  // Unified Single-Source Profile Registration router (all Name & Place prompts link ONLY here!)
+  useEffect(() => {
+    const onOpenProfileReg = () => {
+      setBadgeStudioOpen(false);
+      setCelebrationPayload(null);
+      setLesson5BadgeModalOpen(false);
+      setSettingsOpen(false);
+      setProfileInitialTab('profile');
+      setActiveBottomTab('profile');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+    window.addEventListener('skssf:open-profile-registration', onOpenProfileReg);
+    return () =>
+      window.removeEventListener('skssf:open-profile-registration', onOpenProfileReg);
+  }, []);
+
+  // Keep gameSubTab valid when Study-Only or Quizzes OFF is active
+  useEffect(() => {
+    if (studyOnlyTrack && gameSubTab === 'instant') {
+      setGameSubTab('lessons');
+    } else if (!featureSettings.features.quizzes && gameSubTab === 'arena') {
+      setGameSubTab('lessons');
+    }
+  }, [studyOnlyTrack, featureSettings.features.quizzes, gameSubTab]);
+
+  // Ask 2-Choice Learning Path once at startup; NEVER ask 2D/3D for Study-Only learners!
   useEffect(() => {
     if (
-      !showIntro &&
-      !showWelcomeGiftFlow &&
-      !hasChosenGraphicsMode() &&
-      !graphicsModePromptOpen &&
-      activeBottomTab === 'game'
+      showIntro ||
+      showWelcomeGiftFlow ||
+      graphicsModePromptOpen ||
+      activeBottomTab !== 'game'
     ) {
+      return;
+    }
+    if (!featureSettings.hasChosenStartupPath) {
+      setStartupModalStep('path');
+      setGraphicsModePromptOpen(true);
+      return;
+    }
+    if (!studyOnlyTrack && !hasChosenGraphicsMode()) {
+      setStartupModalStep('graphics');
       setGraphicsModePromptOpen(true);
     }
-  }, [showIntro, showWelcomeGiftFlow, graphicsModePromptOpen, activeBottomTab]);
+  }, [
+    showIntro,
+    showWelcomeGiftFlow,
+    graphicsModePromptOpen,
+    activeBottomTab,
+    featureSettings.hasChosenStartupPath,
+    studyOnlyTrack,
+  ]);
 
   const isOnline = useOnlineStatus();
   const { isInstallable, isInstalled, install } = usePWAInstall();
@@ -1773,25 +1888,32 @@ function AppInner() {
     [completedLessonIds]
   );
 
-  // Progressive Unlock Sync + 1-Step Spotlight Tutorial Queue Listener
+  // Progressive Unlock Sync + 1-Step Spotlight Tutorial Queue Listener (Suppressed in Study-Only mode!)
   useEffect(() => {
+    if (studyOnlyTrack || !featureSettings.features.allGames) {
+      setActiveUnlockSpotlightId(null);
+      return;
+    }
     const { state: st } = syncFeatureUnlocks({
       completedLessonsCount: canonicalCompletedCount,
     });
     if (!showWelcomeGiftFlow && st.pendingSpotlightQueue.length > 0) {
       setActiveUnlockSpotlightId(st.pendingSpotlightQueue[0]);
     }
-  }, [canonicalCompletedCount, showWelcomeGiftFlow]);
+  }, [canonicalCompletedCount, showWelcomeGiftFlow, studyOnlyTrack, featureSettings.features.allGames]);
 
   useEffect(() => {
     const syncQueue = () => {
-      if (showWelcomeGiftFlow) return;
+      if (showWelcomeGiftFlow || studyOnlyTrack || !featureSettings.features.allGames) {
+        setActiveUnlockSpotlightId(null);
+        return;
+      }
       const st = loadFeatureUnlockState();
       setActiveUnlockSpotlightId(st.pendingSpotlightQueue[0] || null);
     };
     window.addEventListener(FEATURE_UNLOCKS_UPDATED_EVENT, syncQueue);
     return () => window.removeEventListener(FEATURE_UNLOCKS_UPDATED_EVENT, syncQueue);
-  }, [showWelcomeGiftFlow]);
+  }, [showWelcomeGiftFlow, studyOnlyTrack, featureSettings.features.allGames]);
 
   const activeLessonTitle = useMemo(
     () => ALL_LESSONS.find((l) => l.id === activeLessonId)?.title,
@@ -2066,7 +2188,7 @@ function AppInner() {
   );
 
   const handleUnlockBadge = (badge: string) => {
-    if (devUnlocked || isPreviewMode) return;
+    if (devUnlocked || isPreviewMode || !certAndBadgeEligible) return;
     setBadges((prev) => (prev.includes(badge) ? prev : [...prev, badge]));
   };
 
@@ -2698,8 +2820,10 @@ function AppInner() {
   ]);
 
   // Auto-popup Lesson 5 Official Starter Badge & Permanent Name Lock modal
+  // If already registered in Profile, automatically syncs & unlocks without asking Name/Place twice!
   useEffect(() => {
     if (
+      certAndBadgeEligible &&
       canonicalCompletedCount >= 5 &&
       !ecoState.identity.nameLocked &&
       !dailyState.profile.lockedCertificateName &&
@@ -2709,26 +2833,47 @@ function AppInner() {
       !lesson5BadgeModalOpen &&
       !isAnyModalOpen
     ) {
-      setLesson5NameInput(
-        (dailyState.profile.playerName || ecoState.identity.displayName || '').trim()
-      );
-      setLesson5UnitInput((dailyState.profile.unitName || '').trim());
+      const regName = (dailyState.profile.playerName || ecoState.identity.displayName || '').trim();
+      const regPlace = (dailyState.profile.unitName || dailyState.profile.district || '').trim();
+      const hasValidRegisteredName =
+        regName.length >= 2 && !['പഠിതാവ്', 'Learner', 'SKSSF പഠിതാവ്'].includes(regName);
+      if (hasValidRegisteredName) {
+        const lockRes = lockDisplayNamePermanently(regName.slice(0, 40), 'lesson5_badge');
+        if (lockRes.ok) {
+          const updatedDaily = lockCertificateName(regName.slice(0, 40), regPlace || undefined);
+          setDailyState(updatedDaily);
+          handleUnlockBadge('ആദ്യ ഔദ്യോഗിക ബാഡ്ജ് (പാഠം 5)');
+          setLesson5BadgeDismissed(true);
+          sound.playRewardCelebration('big');
+          showEcoToast(
+            `🏅 പാഠം 5 ഔദ്യോഗിക ബാഡ്ജ് അൺലോക്ക് ആയി! നിങ്ങളുടെ രജിസ്റ്റർ ചെയ്ത പേര് (${regName}) സ്ഥിരീകരിച്ചു.`
+          );
+          return;
+        }
+      }
+      setLesson5NameInput(regName);
+      setLesson5UnitInput(regPlace);
       setLesson5LockError(null);
       setLesson5BadgeModalOpen(true);
       sound.playUnlock();
     }
   }, [
+    certAndBadgeEligible,
     canonicalCompletedCount,
     ecoState.identity.nameLocked,
     ecoState.identity.displayName,
     dailyState.profile.lockedCertificateName,
     dailyState.profile.playerName,
     dailyState.profile.unitName,
+    dailyState.profile.district,
     devUnlocked,
     showIntro,
     lesson5BadgeDismissed,
     lesson5BadgeModalOpen,
     isAnyModalOpen,
+    lockDisplayNamePermanently,
+    handleUnlockBadge,
+    showEcoToast,
   ]);
 
   const handleConfirmLesson5StarterBadge = () => {
@@ -2905,6 +3050,7 @@ function AppInner() {
     giftChestOpen ||
     gameOverOpen ||
     cooldownOpen ||
+    graphicsModePromptOpen ||
     lesson5BadgeModalOpen ||
     bossLevel !== null ||
     Boolean(inspectedPeer) ||
@@ -3012,6 +3158,13 @@ function AppInner() {
           setAlbumOpen(true);
           break;
         case 'certificate_studio':
+          if (!certAndBadgeEligible) {
+            showEcoToast(
+              getIntegrityLockReasonMl(featureSettings) ||
+                'സർട്ടിഫിക്കറ്റും ബാഡ്ജും ലഭിക്കാൻ സെറ്റിംഗ്സിൽ പ്രധാന ഫീച്ചറുകൾ ഓൺ ആക്കണം.'
+            );
+            break;
+          }
           setBadgeStudioPreset('starter_member');
           setBadgeStudioOpen(true);
           break;
@@ -3044,7 +3197,7 @@ function AppInner() {
           break;
       }
     },
-    []
+    [certAndBadgeEligible, featureSettings, showEcoToast]
   );
 
   return (
@@ -3096,28 +3249,30 @@ function AppInner() {
           </button>
 
           <div className="flex flex-nowrap items-center justify-end gap-1.5 sm:gap-2 shrink-0">
-            {/* Top-Right Direct Full-Screen Chat Icon */}
-            <button
-              type="button"
-              onClick={() => {
-                sound.unlockAudio();
-                sound.playClick();
-                setSelectedChatPeer(null);
-                setOpenDirectChatInbox(true);
-                setActiveBottomTab('community');
-              }}
-              aria-label="നേരിട്ട് ചാറ്റ് തുറക്കുക"
-              title="ചാറ്റ് & സന്ദേശങ്ങൾ"
-              className="relative inline-flex items-center justify-center w-11 h-11 rounded-xl border border-emerald-200 dark:border-emerald-700 bg-white dark:bg-slate-800 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-50 hover:border-emerald-400 shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
-            >
-              <MessageCircle className="w-5 h-5" />
-              {hasSocialUnreadDot && (
-                <span
-                  aria-hidden="true"
-                  className="absolute top-2 right-2 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-slate-800"
-                />
-              )}
-            </button>
+            {/* Top-Right Direct Full-Screen Chat Icon (hidden when Chat feature is OFF) */}
+            {featureSettings.features.chat && (
+              <button
+                type="button"
+                onClick={() => {
+                  sound.unlockAudio();
+                  sound.playClick();
+                  setSelectedChatPeer(null);
+                  setOpenDirectChatInbox(true);
+                  setActiveBottomTab('community');
+                }}
+                aria-label="നേരിട്ട് ചാറ്റ് തുറക്കുക"
+                title="ചാറ്റ് & സന്ദേശങ്ങൾ"
+                className="relative inline-flex items-center justify-center w-11 h-11 rounded-xl border border-emerald-200 dark:border-emerald-700 bg-white dark:bg-slate-800 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-50 hover:border-emerald-400 shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+              >
+                <MessageCircle className="w-5 h-5" />
+                {hasSocialUnreadDot && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute top-2 right-2 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-slate-800"
+                  />
+                )}
+              </button>
+            )}
 
             {/* Top-Right Notification Bell with Live Unread Badge */}
             <button
@@ -3151,6 +3306,7 @@ function AppInner() {
             {/* Top-Right Settings Gear */}
             <button
               type="button"
+              data-tour-target="settings-gear"
               onClick={() => {
                 sound.unlockAudio();
                 sound.playClick();
@@ -3166,6 +3322,7 @@ function AppInner() {
           </div>
         </div>
       </header>
+      <StudyTrackFlowSync studyOnly={studyOnlyTrack} />
 
       {/* Real-Element Cutout-Hole Blur Spotlight Walkthrough (5 Live DOM Targets, ZERO Fake Center Pills) */}
       <AppSpotlightWalkthrough enabled={!showWelcomeGiftFlow && !hasAnyOverlayOpen} />
@@ -3382,6 +3539,12 @@ function AppInner() {
                   onClearInitialChatPeer={() => setSelectedChatPeer(null)}
                   initialOpenChatInbox={openDirectChatInbox}
                   onClearInitialOpenChatInbox={() => setOpenDirectChatInbox(false)}
+                  initialMessengerTab={initialMessengerTab}
+                  initialOpenStudyCircle={initialOpenStudyCircle}
+                  onClearInitialMessengerRoute={() => {
+                    setInitialMessengerTab(null);
+                    setInitialOpenStudyCircle(null);
+                  }}
                   onDeleteAllProfileData={handleClearAllSavedData}
                   onSyncExternalProfileName={(newName) =>
                     handleUpdateUnitProfile({ playerName: newName })
@@ -3421,6 +3584,13 @@ function AppInner() {
                 onUpdateUnitProfile={handleUpdateUnitProfile}
                 onOpenDailyChallenge={() => setDailyModalOpen(true)}
                 onOpenBadgeStudio={() => {
+                  if (!certAndBadgeEligible) {
+                    showEcoToast(
+                      getIntegrityLockReasonMl(featureSettings) ||
+                        'സർട്ടിഫിക്കറ്റും ബാഡ്ജും ലഭിക്കാൻ സെറ്റിംഗ്സിൽ പ്രധാന ഫീച്ചറുകൾ ഓൺ ആക്കണം.'
+                    );
+                    return;
+                  }
                   setBadgeStudioPreset('starter_member');
                   setBadgeStudioOpen(true);
                 }}
@@ -3489,19 +3659,23 @@ function AppInner() {
               className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-2.5 py-1.5 sm:px-3 sm:py-2 flex flex-wrap items-center justify-between gap-1.5 sm:gap-2 shadow-2xs"
             >
               <div className="flex items-center gap-1.5 flex-wrap">
-                <TopWalletButton xp={xp} onOpenWallet={() => setMarketOpen(true)} />
-                <button
-                  type="button"
-                  onClick={() => {
-                    sound.unlockAudio();
-                    sound.playClick();
-                    setPackRewardOpen(true);
-                  }}
-                  className="min-h-[38px] px-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-950 text-xs font-black inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Gift className="w-3.5 h-3.5 text-amber-700 shrink-0" />
-                  <span>ലക്കി വോൾട്ട്</span>
-                </button>
+                {featureSettings.features.coinsRewards && (
+                  <>
+                    <TopWalletButton xp={xp} onOpenWallet={() => setMarketOpen(true)} />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sound.unlockAudio();
+                        sound.playClick();
+                        setPackRewardOpen(true);
+                      }}
+                      className="min-h-[38px] px-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-950 text-xs font-black inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Gift className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+                      <span>ലക്കി വോൾട്ട്</span>
+                    </button>
+                  </>
+                )}
               </div>
               <div className="flex items-center gap-1.5">
                 <ModeAwareHeaderModeSwitch />
@@ -3520,54 +3694,234 @@ function AppInner() {
               </div>
             </div>
 
-            {/* Story Mode <-> Quick Game <-> Quiz Game Top Segmented Toggle inside Game Tab */}
-            <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-emerald-950/10 border border-emerald-200">
-              <button
-                type="button"
-                onClick={() => {
-                  sound.playClick();
-                  setGameSubTab('lessons');
-                }}
-                className={`min-h-[42px] px-2 rounded-xl text-[11px] sm:text-sm font-black inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap ${
-                  gameSubTab === 'lessons'
-                    ? 'bg-emerald-700 text-white shadow-xs'
-                    : 'text-emerald-950 hover:bg-white/70'
+            {/* First Page Mode Selector: 3 Visual Cards with Subtle Shaded Matching Art (or Clean Study-Only Strip) */}
+            {studyOnlyTrack ? (
+              <div
+                data-tour-target="play-game-cta"
+                className="relative overflow-hidden rounded-2xl border-2 border-emerald-300 bg-white dark:bg-slate-900 p-3.5 sm:p-4 shadow-2xs"
+              >
+                <img
+                  src={cardStudyQuizImg}
+                  alt=""
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-15"
+                />
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 bg-gradient-to-r from-white/95 via-white/88 to-emerald-50/80 dark:from-slate-900/95 dark:via-slate-900/88 dark:to-emerald-950/75"
+                />
+                <div className="relative z-10 flex flex-wrap items-center justify-between gap-2.5">
+                  <div className="min-w-0">
+                    <p className="text-xs sm:text-sm font-black text-emerald-950 dark:text-emerald-200">
+                      📖 പാഠവും ക്വിസ്സും മാത്രം ({canonicalCompletedCount}/{ALL_LESSONS.length})
+                    </p>
+                    <p className="text-[11px] font-bold text-slate-700 dark:text-slate-300">
+                      ഗെയിമുകൾ ഇല്ലാതെ നേരിട്ട് പാഠം വായിച്ച് ക്വിസ് വിജയിച്ച് സർട്ടിഫിക്കറ്റ് നേടാം.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {featureSettings.features.quizzes && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          sound.playClick();
+                          setGameSubTab((cur) => (cur === 'arena' ? 'lessons' : 'arena'));
+                        }}
+                        className={`min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-black border cursor-pointer ${
+                          gameSubTab === 'arena'
+                            ? 'bg-amber-400 text-slate-950 border-amber-500'
+                            : 'bg-emerald-700 text-white border-emerald-800'
+                        }`}
+                      >
+                        {gameSubTab === 'arena' ? '📖 പാഠങ്ങളിലേക്ക്' : '🏆 ക്വിസ് ഗെയിം'}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div
+                className={`grid gap-2 ${
+                  featureSettings.features.quizzes ? 'grid-cols-3' : 'grid-cols-2'
                 }`}
               >
-                <BookOpen className="w-4 h-4 shrink-0" />
-                <span>സ്റ്റോറി മോഡ് ({canonicalCompletedCount}/{ALL_LESSONS.length})</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  sound.playClick();
-                  setGameSubTab('instant');
-                }}
-                className={`min-h-[42px] px-2 rounded-xl text-[11px] sm:text-sm font-black inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap ${
-                  gameSubTab === 'instant'
-                    ? 'bg-amber-400 text-slate-950 shadow-xs'
-                    : 'text-emerald-950 hover:bg-white/70'
-                }`}
-              >
-                <Zap className="w-4 h-4 shrink-0" />
-                <span>ക്വിക്ക് ഗെയിം</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  sound.playClick();
-                  setGameSubTab('arena');
-                }}
-                className={`min-h-[42px] px-2 rounded-xl text-[11px] sm:text-sm font-black inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap ${
-                  gameSubTab === 'arena'
-                    ? 'bg-amber-400 text-slate-950 shadow-xs'
-                    : 'text-emerald-950 hover:bg-white/70'
-                }`}
-              >
-                <Trophy className="w-4 h-4 shrink-0" />
-                <span>ക്വിസ് ഗെയിം</span>
-              </button>
-            </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playClick();
+                    setGameSubTab('lessons');
+                  }}
+                  className={`group relative overflow-hidden min-h-[76px] sm:min-h-[84px] p-2.5 sm:p-3 rounded-2xl border-2 text-left flex flex-col justify-between transition-all cursor-pointer shadow-xs ${
+                    gameSubTab === 'lessons'
+                      ? 'border-emerald-600 ring-2 ring-emerald-400/50 bg-emerald-950 text-white'
+                      : 'border-emerald-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-emerald-950 dark:text-emerald-100 hover:border-emerald-400'
+                  }`}
+                >
+                  <img
+                    src={cardGameWorldImg}
+                    alt=""
+                    aria-hidden="true"
+                    className={`pointer-events-none absolute inset-0 w-full h-full object-cover transition-transform duration-300 group-hover:scale-105 ${
+                      gameSubTab === 'lessons' ? 'opacity-30' : 'opacity-18'
+                    }`}
+                  />
+                  <div
+                    aria-hidden="true"
+                    className={`pointer-events-none absolute inset-0 ${
+                      gameSubTab === 'lessons'
+                        ? 'bg-gradient-to-t from-emerald-950/92 via-emerald-950/68 to-emerald-900/45'
+                        : 'bg-gradient-to-t from-white/94 via-white/82 to-emerald-50/70 dark:from-slate-950/92 dark:via-slate-900/80 dark:to-slate-900/65'
+                    }`}
+                  />
+                  <div className="relative z-10 flex items-center justify-between gap-1">
+                    <span
+                      className={`w-7 h-7 rounded-lg inline-flex items-center justify-center shrink-0 ${
+                        gameSubTab === 'lessons'
+                          ? 'bg-amber-400 text-slate-950'
+                          : 'bg-emerald-700 text-white'
+                      }`}
+                    >
+                      <BookOpen className="w-4 h-4" />
+                    </span>
+                    <span
+                      className={`text-[10px] font-black tabular-nums ${
+                        gameSubTab === 'lessons' ? 'text-amber-300' : 'text-emerald-800 dark:text-emerald-300'
+                      }`}
+                    >
+                      {canonicalCompletedCount}/{ALL_LESSONS.length}
+                    </span>
+                  </div>
+                  <div className="relative z-10 mt-1">
+                    <p className="text-[11px] sm:text-sm font-black leading-tight">സ്റ്റോറി മോഡ്</p>
+                    <p
+                      className={`text-[9.5px] sm:text-[11px] font-bold truncate mt-0.5 ${
+                        gameSubTab === 'lessons' ? 'text-emerald-100' : 'text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      പാഠവും ദൗത്യങ്ങളും
+                    </p>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playClick();
+                    setGameSubTab('instant');
+                  }}
+                  className={`group relative overflow-hidden min-h-[76px] sm:min-h-[84px] p-2.5 sm:p-3 rounded-2xl border-2 text-left flex flex-col justify-between transition-all cursor-pointer shadow-xs ${
+                    gameSubTab === 'instant'
+                      ? 'border-amber-500 ring-2 ring-amber-400/50 bg-slate-950 text-white'
+                      : 'border-amber-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-emerald-950 dark:text-amber-100 hover:border-amber-400'
+                  }`}
+                >
+                  <img
+                    src={card2dClassicImg}
+                    alt=""
+                    aria-hidden="true"
+                    className={`pointer-events-none absolute inset-0 w-full h-full object-cover transition-transform duration-300 group-hover:scale-105 ${
+                      gameSubTab === 'instant' ? 'opacity-30' : 'opacity-18'
+                    }`}
+                  />
+                  <div
+                    aria-hidden="true"
+                    className={`pointer-events-none absolute inset-0 ${
+                      gameSubTab === 'instant'
+                        ? 'bg-gradient-to-t from-slate-950/92 via-slate-950/70 to-amber-950/50'
+                        : 'bg-gradient-to-t from-white/94 via-white/82 to-amber-50/70 dark:from-slate-950/92 dark:via-slate-900/80 dark:to-slate-900/65'
+                    }`}
+                  />
+                  <div className="relative z-10 flex items-center justify-between gap-1">
+                    <span
+                      className={`w-7 h-7 rounded-lg inline-flex items-center justify-center shrink-0 ${
+                        gameSubTab === 'instant'
+                          ? 'bg-amber-400 text-slate-950'
+                          : 'bg-amber-500 text-slate-950'
+                      }`}
+                    >
+                      <Zap className="w-4 h-4" />
+                    </span>
+                    <span
+                      className={`text-[10px] font-black ${
+                        gameSubTab === 'instant' ? 'text-amber-300' : 'text-amber-800 dark:text-amber-300'
+                      }`}
+                    >
+                      3D · 2D
+                    </span>
+                  </div>
+                  <div className="relative z-10 mt-1">
+                    <p className="text-[11px] sm:text-sm font-black leading-tight">ക്വിക്ക് ഗെയിം</p>
+                    <p
+                      className={`text-[9.5px] sm:text-[11px] font-bold truncate mt-0.5 ${
+                        gameSubTab === 'instant' ? 'text-amber-100' : 'text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      നേരിട്ട് കളിക്കാം
+                    </p>
+                  </div>
+                </button>
+
+                {featureSettings.features.quizzes && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sound.playClick();
+                      setGameSubTab('arena');
+                    }}
+                    className={`group relative overflow-hidden min-h-[76px] sm:min-h-[84px] p-2.5 sm:p-3 rounded-2xl border-2 text-left flex flex-col justify-between transition-all cursor-pointer shadow-xs ${
+                      gameSubTab === 'arena'
+                        ? 'border-amber-500 ring-2 ring-amber-400/50 bg-emerald-950 text-white'
+                        : 'border-emerald-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-emerald-950 dark:text-amber-100 hover:border-amber-400'
+                    }`}
+                  >
+                    <img
+                      src={cardQuizTrophyImg}
+                      alt=""
+                      aria-hidden="true"
+                      className={`pointer-events-none absolute inset-0 w-full h-full object-cover transition-transform duration-300 group-hover:scale-105 ${
+                        gameSubTab === 'arena' ? 'opacity-30' : 'opacity-18'
+                      }`}
+                    />
+                    <div
+                      aria-hidden="true"
+                      className={`pointer-events-none absolute inset-0 ${
+                        gameSubTab === 'arena'
+                          ? 'bg-gradient-to-t from-emerald-950/92 via-emerald-950/70 to-amber-950/50'
+                          : 'bg-gradient-to-t from-white/94 via-white/82 to-amber-50/70 dark:from-slate-950/92 dark:via-slate-900/80 dark:to-slate-900/65'
+                      }`}
+                    />
+                    <div className="relative z-10 flex items-center justify-between gap-1">
+                      <span
+                        className={`w-7 h-7 rounded-lg inline-flex items-center justify-center shrink-0 ${
+                          gameSubTab === 'arena'
+                            ? 'bg-amber-400 text-slate-950'
+                            : 'bg-emerald-800 text-amber-300'
+                        }`}
+                      >
+                        <Trophy className="w-4 h-4" />
+                      </span>
+                      <span
+                        className={`text-[10px] font-black ${
+                          gameSubTab === 'arena' ? 'text-amber-300' : 'text-emerald-800 dark:text-amber-300'
+                        }`}
+                      >
+                        ക്വിസ്
+                      </span>
+                    </div>
+                    <div className="relative z-10 mt-1">
+                      <p className="text-[11px] sm:text-sm font-black leading-tight">ക്വിസ് ഗെയിം</p>
+                      <p
+                        className={`text-[9.5px] sm:text-[11px] font-bold truncate mt-0.5 ${
+                          gameSubTab === 'arena' ? 'text-emerald-100' : 'text-slate-600 dark:text-slate-300'
+                        }`}
+                      >
+                        മത്സരവും റാങ്കും
+                      </p>
+                    </div>
+                  </button>
+                )}
+              </div>
+            )}
 
             {gameSubTab === 'instant' ? (
               <AppErrorBoundary
@@ -4347,6 +4701,12 @@ function AppInner() {
             onClearInitialChatPeer={() => setSelectedChatPeer(null)}
             initialOpenChatInbox={openDirectChatInbox}
             onClearInitialOpenChatInbox={() => setOpenDirectChatInbox(false)}
+            initialMessengerTab={initialMessengerTab}
+            initialOpenStudyCircle={initialOpenStudyCircle}
+            onClearInitialMessengerRoute={() => {
+              setInitialMessengerTab(null);
+              setInitialOpenStudyCircle(null);
+            }}
             onDeleteAllProfileData={handleClearAllSavedData}
             onSyncExternalProfileName={(newName) =>
               handleUpdateUnitProfile({ playerName: newName })
@@ -4417,82 +4777,277 @@ function AppInner() {
         </Suspense>
       )}
 
-      {/* PRE-GAME 3D vs 2D GRAPHICS MODE CHOICE MODAL */}
+      {/* 3-STEP STARTUP VISUAL CARD MODAL: 1) Game+Study vs Study+Quiz -> 2) 3D vs 2D (Game track ONLY) -> 3) Game Mode */}
       {graphicsModePromptOpen && (
         <div
-          className="fixed inset-0 z-[135] bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto overscroll-contain"
+          className="fixed inset-0 z-[135] bg-slate-950/82 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto overscroll-contain"
           role="dialog"
           aria-modal="true"
-          aria-label="ഗെയിം മോഡ് തിരഞ്ഞെടുക്കൂ"
+          aria-label="പഠന രീതി തിരഞ്ഞെടുക്കൂ"
         >
-          <div className="max-w-md w-full my-auto rounded-3xl border-2 border-amber-400 bg-white dark:bg-slate-900 shadow-2xl overflow-hidden">
+          <div className="max-w-lg w-full my-auto rounded-3xl border-2 border-amber-400 bg-white dark:bg-slate-900 shadow-2xl overflow-hidden">
             <div className="bg-gradient-to-r from-emerald-950 via-emerald-900 to-teal-900 px-5 py-4 text-white border-b-2 border-amber-400">
               <p className="text-[11px] font-black text-amber-300 tracking-wide">
-                കളി തുടങ്ങുന്നതിന് മുമ്പ് തിരഞ്ഞെടുക്കൂ
+                {startupModalStep === 'path'
+                  ? 'തുടങ്ങുന്നതിന് മുമ്പ് തിരഞ്ഞെടുക്കൂ'
+                  : startupModalStep === 'graphics'
+                  ? 'ഘട്ടം 2 · ഗ്രാഫിക്സ് തിരഞ്ഞെടുക്കാം'
+                  : 'ഘട്ടം 3 · ഗെയിം മോഡ് തിരഞ്ഞെടുക്കാം'}
               </p>
               <h3 className="text-base sm:text-lg font-black mt-0.5 leading-snug">
-                ഏത് മോഡിൽ കളിക്കാൻ ഇഷ്ടപ്പെടുന്നു?
+                {startupModalStep === 'path'
+                  ? 'എങ്ങനെ പഠിക്കാൻ ആഗ്രഹിക്കുന്നു?'
+                  : startupModalStep === 'graphics'
+                  ? '3D വേണോ 2D ക്ലാസിക് വേണോ?'
+                  : 'ഏത് ഗെയിം മോഡിൽ തുടങ്ങാം?'}
               </h3>
               <p className="text-xs font-semibold text-emerald-100 mt-1 leading-relaxed">
-                നിങ്ങളുടെ ഫോണിന്റെ വേഗതയ്ക്കും ഇഷ്ടത്തിനും അനുസരിച്ച് 3D അല്ലെങ്കിൽ എളുപ്പമുള്ള 2D ക്ലാസിക് മോഡ് തിരഞ്ഞെടുക്കാം. പിന്നീട് Settings-ൽ എപ്പോൾ വേണമെങ്കിലും മാറ്റാം!
+                {startupModalStep === 'path'
+                  ? 'ഗെയിം കളിച്ച് പഠിക്കണോ അതോ പാഠം വായിച്ച് ക്വിസ് മാത്രം ചെയ്യണോ എന്ന് തിരഞ്ഞെടുക്കൂ. പിന്നീട് സെറ്റിംഗ്സിൽ മാറ്റാം.'
+                  : startupModalStep === 'graphics'
+                  ? 'നിങ്ങളുടെ ഫോണിന്റെ വേഗതയ്ക്ക് അനുസരിച്ച് 3D അല്ലെങ്കിൽ എളുപ്പമുള്ള 2D ക്ലാസിക് മോഡ് തിരഞ്ഞെടുക്കാം.'
+                  : 'സ്റ്റോറി മോഡ്, ക്വിക്ക് ഗെയിം മോഡ്, ക്വിസ് ഗെയിം എന്നിവയിൽ ഏതും തിരഞ്ഞെടുത്ത് തുടങ്ങാം.'}
               </p>
             </div>
-            <div className="p-4 sm:p-5 space-y-3">
-              <button
-                type="button"
-                onClick={() => {
-                  sound.unlockAudio();
-                  sound.playPop();
-                  setGraphicsMode('3d' as AppGraphicsMode);
-                  setGraphicsModePromptOpen(false);
-                  showEcoToast('3D മോഡ് തിരഞ്ഞെടുത്തു — ആശംസകൾ!');
-                }}
-                className={`w-full rounded-2xl border-2 p-4 text-left transition-all cursor-pointer flex items-start gap-3.5 ${
-                  getGraphicsMode() === '3d'
-                    ? 'border-emerald-500 bg-emerald-50/90 dark:bg-emerald-950/50 shadow-sm'
-                    : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:border-emerald-400'
-                }`}
-              >
-                <span className="w-12 h-12 rounded-2xl bg-emerald-700 text-amber-300 flex items-center justify-center text-2xl shrink-0 shadow-xs">
-                  🚗
-                </span>
-                <div className="min-w-0 flex-1 space-y-0.5">
-                  <p className="text-sm font-black text-emerald-950 dark:text-emerald-100">
-                    3D മോഡ് (ഉയർന്ന ഗ്രാഫിക്സ്)
-                  </p>
-                  <p className="text-xs font-semibold text-slate-600 dark:text-slate-300 leading-snug">
-                    പൂർണ്ണ 3D മഹല്ല് റോഡ്, മേൽപ്പാലം, അടിപ്പാത, 3D പള്ളി ഡ്രോൺ കാഴ്ച &amp; റിയലിസ്റ്റിക് ഡ്രൈവിംഗ്. നല്ല സ്പെക്ക് ഉള്ള ഫോണുകൾക്കും കമ്പ്യൂട്ടറിനും മികച്ചത്.
-                  </p>
-                </div>
-              </button>
 
-              <button
-                type="button"
-                onClick={() => {
-                  sound.unlockAudio();
-                  sound.playPop();
-                  setGraphicsMode('2d' as AppGraphicsMode);
-                  setGraphicsModePromptOpen(false);
-                  showEcoToast('2D ക്ലാസിക് മോഡ് തിരഞ്ഞെടുത്തു — എല്ലാ ഫോണിലും സ്മൂത്ത്!');
-                }}
-                className={`w-full rounded-2xl border-2 p-4 text-left transition-all cursor-pointer flex items-start gap-3.5 ${
-                  getGraphicsMode() === '2d'
-                    ? 'border-amber-500 bg-amber-50/90 dark:bg-amber-950/50 shadow-sm'
-                    : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:border-amber-400'
-                }`}
-              >
-                <span className="w-12 h-12 rounded-2xl bg-amber-400 text-slate-950 flex items-center justify-center text-2xl shrink-0 shadow-xs">
-                  🚐
-                </span>
-                <div className="min-w-0 flex-1 space-y-0.5">
-                  <p className="text-sm font-black text-slate-900 dark:text-amber-100">
-                    2D ക്ലാസിക് മോഡ് (എളുപ്പവും വേഗതയും)
-                  </p>
-                  <p className="text-xs font-semibold text-slate-600 dark:text-slate-300 leading-snug">
-                    3D പ്രയാസമുള്ളവർക്കും സാധാരണ ഫോണുകൾക്കും അനുയോജ്യം! പഴയ ക്ലാസിക് 2D പ്രചാരണ ജീപ്പും ലൈറ്റ്‌വെയ്റ്റ് ഗെയിമുകളും ഹാംഗ് ഇല്ലാതെ കളിക്കാം.
-                  </p>
+            <div className="p-4 sm:p-5 space-y-3">
+              {startupModalStep === 'path' ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sound.unlockAudio();
+                      sound.playPop();
+                      chooseStartupTrack('game_and_study');
+                      if (!hasChosenGraphicsMode()) {
+                        setStartupModalStep('graphics');
+                      } else {
+                        setStartupModalStep('mode');
+                      }
+                    }}
+                    className="group relative overflow-hidden w-full rounded-2xl border-2 border-emerald-500 bg-emerald-950 text-white p-4 text-left transition-all cursor-pointer shadow-md"
+                  >
+                    <img
+                      src={cardGameWorldImg}
+                      alt=""
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-28 group-hover:opacity-38 group-hover:scale-105 transition-all duration-300"
+                    />
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 bg-gradient-to-r from-emerald-950/92 via-emerald-950/75 to-slate-950/60"
+                    />
+                    <div className="relative z-10 flex items-start gap-3.5">
+                      <span className="w-12 h-12 rounded-2xl bg-amber-400 text-slate-950 flex items-center justify-center text-2xl shrink-0 shadow-xs">
+                        🎮
+                      </span>
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        <p className="text-sm sm:text-base font-black text-white">
+                          ഗെയിം കളിച്ച് പഠിക്കാം
+                        </p>
+                        <p className="text-xs font-semibold text-emerald-100 leading-snug">
+                          3D/2D ദൗത്യങ്ങൾ, പാഠങ്ങൾ, ക്വിസ് — കളിച്ചുകൊണ്ട് പഠിച്ച് സർട്ടിഫിക്കറ്റ് നേടാം.
+                        </p>
+                      </div>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sound.unlockAudio();
+                      sound.playClick();
+                      chooseStartupTrack('study_only');
+                      setGameSubTab('lessons');
+                      setGraphicsModePromptOpen(false);
+                      showEcoToast('പാഠം + ക്വിസ് മോഡ് സജ്ജമാക്കി — നേരിട്ട് പഠിക്കാം!');
+                    }}
+                    className="group relative overflow-hidden w-full rounded-2xl border-2 border-emerald-300 bg-white dark:bg-slate-800 text-emerald-950 dark:text-white p-4 text-left transition-all cursor-pointer shadow-sm hover:border-emerald-500"
+                  >
+                    <img
+                      src={cardStudyQuizImg}
+                      alt=""
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-20 group-hover:opacity-30 group-hover:scale-105 transition-all duration-300"
+                    />
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 bg-gradient-to-r from-white/94 via-white/84 to-emerald-50/75 dark:from-slate-900/94 dark:via-slate-900/82 dark:to-emerald-950/70"
+                    />
+                    <div className="relative z-10 flex items-start gap-3.5">
+                      <span className="w-12 h-12 rounded-2xl bg-emerald-700 text-white flex items-center justify-center text-2xl shrink-0 shadow-xs">
+                        📖
+                      </span>
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        <p className="text-sm sm:text-base font-black text-emerald-950 dark:text-emerald-100">
+                          പാഠം വായിച്ച് ക്വിസ് ചെയ്യാം
+                        </p>
+                        <p className="text-xs font-semibold text-slate-700 dark:text-slate-300 leading-snug">
+                          ഗെയിമുകളോ 2D/3D തിരഞ്ഞെടുപ്പോ ബോണസ് പോപ്പ്-അപ്പുകളോ ഇല്ലാതെ നേരിട്ട് പാഠങ്ങളും ക്വിസ്സും സർട്ടിഫിക്കറ്റും!
+                        </p>
+                      </div>
+                    </div>
+                  </button>
+                </>
+              ) : startupModalStep === 'graphics' ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sound.unlockAudio();
+                      sound.playPop();
+                      setGraphicsMode('3d' as AppGraphicsMode);
+                      setStartupModalStep('mode');
+                    }}
+                    className="group relative overflow-hidden w-full rounded-2xl border-2 border-emerald-500 bg-emerald-950 text-white p-4 text-left transition-all cursor-pointer shadow-md"
+                  >
+                    <img
+                      src={cardGameWorldImg}
+                      alt=""
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-28 group-hover:opacity-38 transition-opacity"
+                    />
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 bg-gradient-to-r from-emerald-950/92 via-emerald-950/75 to-slate-950/60"
+                    />
+                    <div className="relative z-10 flex items-start gap-3.5">
+                      <span className="w-12 h-12 rounded-2xl bg-emerald-600 text-amber-300 flex items-center justify-center text-2xl shrink-0 shadow-xs">
+                        🚗
+                      </span>
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        <p className="text-sm sm:text-base font-black text-white">
+                          3D മോഡ് (ഉയർന്ന ഗ്രാഫിക്സ്)
+                        </p>
+                        <p className="text-xs font-semibold text-emerald-100 leading-snug">
+                          പൂർണ്ണ 3D മഹല്ല് റോഡ്, പൂന്തോട്ടം, ഡ്രോൺ കാഴ്ച &amp; റിയലിസ്റ്റിക് ഡ്രൈവിംഗ്.
+                        </p>
+                      </div>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sound.unlockAudio();
+                      sound.playPop();
+                      setGraphicsMode('2d' as AppGraphicsMode);
+                      setStartupModalStep('mode');
+                    }}
+                    className="group relative overflow-hidden w-full rounded-2xl border-2 border-amber-400 bg-white dark:bg-slate-800 text-slate-950 dark:text-white p-4 text-left transition-all cursor-pointer shadow-sm"
+                  >
+                    <img
+                      src={card2dClassicImg}
+                      alt=""
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-22 group-hover:opacity-32 transition-opacity"
+                    />
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 bg-gradient-to-r from-white/94 via-white/84 to-amber-50/75 dark:from-slate-900/94 dark:via-slate-900/82 dark:to-amber-950/65"
+                    />
+                    <div className="relative z-10 flex items-start gap-3.5">
+                      <span className="w-12 h-12 rounded-2xl bg-amber-400 text-slate-950 flex items-center justify-center text-2xl shrink-0 shadow-xs">
+                        🚐
+                      </span>
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        <p className="text-sm sm:text-base font-black text-slate-950 dark:text-amber-100">
+                          2D ക്ലാസിക് മോഡ് (എളുപ്പവും വേഗതയും)
+                        </p>
+                        <p className="text-xs font-semibold text-slate-700 dark:text-slate-300 leading-snug">
+                          സാധാരണ ഫോണുകൾക്കും എളുപ്പമുള്ള കളിക്കും — ക്ലാസിക് 2D ഗെയിമുകളും ലളിത ക്വിസ്സും.
+                        </p>
+                      </div>
+                    </div>
+                  </button>
+                </>
+              ) : (
+                <div className="space-y-2.5">
+                  {(
+                    [
+                      {
+                        id: 'lessons' as const,
+                        title: 'സ്റ്റോറി മോഡ്',
+                        subtitle: 'ക്രമമായി 62 പാഠങ്ങളും ഗെയിമുകളും ക്വിസ്സും പൂർത്തിയാക്കാം',
+                        emoji: '📖',
+                        img: cardGameWorldImg,
+                        dark: true,
+                      },
+                      {
+                        id: 'instant' as const,
+                        title: 'ക്വിക്ക് ഗെയിം മോഡ്',
+                        subtitle: 'കാത്തിരിക്കാതെ നേരിട്ട് 3D / 2D ദൗത്യങ്ങൾ കളിക്കാം',
+                        emoji: '⚡',
+                        img: card2dClassicImg,
+                        dark: false,
+                      },
+                      {
+                        id: 'arena' as const,
+                        title: 'ക്വിസ് ഗെയിം',
+                        subtitle: 'വിജ്ഞാന മത്സരങ്ങളും സുഹൃത്തുക്കളുമായി ക്വിസ് പോരാട്ടവും',
+                        emoji: '🏆',
+                        img: cardQuizTrophyImg,
+                        dark: false,
+                      },
+                    ] as const
+                  ).map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => {
+                        sound.unlockAudio();
+                        sound.playPop();
+                        setGameSubTab(item.id);
+                        setGraphicsModePromptOpen(false);
+                        showEcoToast(`${item.title} തിരഞ്ഞെടുത്തു — ആശംസകൾ!`);
+                      }}
+                      className={`group relative overflow-hidden w-full rounded-2xl border-2 p-3.5 text-left transition-all cursor-pointer shadow-sm ${
+                        item.dark
+                          ? 'border-emerald-500 bg-emerald-950 text-white'
+                          : 'border-amber-300 bg-white dark:bg-slate-800 text-slate-950 dark:text-white'
+                      }`}
+                    >
+                      <img
+                        src={item.img}
+                        alt=""
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-25 group-hover:opacity-35 transition-opacity"
+                      />
+                      <div
+                        aria-hidden="true"
+                        className={`pointer-events-none absolute inset-0 ${
+                          item.dark
+                            ? 'bg-gradient-to-r from-emerald-950/92 via-emerald-950/75 to-slate-950/60'
+                            : 'bg-gradient-to-r from-white/94 via-white/84 to-amber-50/75 dark:from-slate-900/94 dark:via-slate-900/82 dark:to-slate-900/65'
+                        }`}
+                      />
+                      <div className="relative z-10 flex items-center gap-3">
+                        <span
+                          className={`w-11 h-11 rounded-2xl flex items-center justify-center text-xl shrink-0 shadow-xs ${
+                            item.dark
+                              ? 'bg-amber-400 text-slate-950'
+                              : 'bg-emerald-700 text-white'
+                          }`}
+                        >
+                          {item.emoji}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm font-black">{item.title}</p>
+                          <p
+                            className={`text-xs font-semibold leading-snug ${
+                              item.dark
+                                ? 'text-emerald-100'
+                                : 'text-slate-700 dark:text-slate-300'
+                            }`}
+                          >
+                            {item.subtitle}
+                          </p>
+                        </div>
+                      </div>
+                    </button>
+                  ))}
                 </div>
-              </button>
+              )}
             </div>
           </div>
         </div>
@@ -4642,9 +5197,13 @@ function AppInner() {
         </Suspense>
       )}
 
-      {/* 1-STEP PROGRESSIVE UNLOCK SPOTLIGHT TUTORIAL MODAL */}
+      {/* 1-STEP PROGRESSIVE UNLOCK SPOTLIGHT TUTORIAL MODAL (Suppressed in Study-Only mode) */}
       <FeatureUnlockSpotlightModal
-        featureId={!showWelcomeGiftFlow ? activeUnlockSpotlightId : null}
+        featureId={
+          !showWelcomeGiftFlow && !studyOnlyTrack && featureSettings.features.allGames
+            ? activeUnlockSpotlightId
+            : null
+        }
         onTryNow={(fid, vehicleId) => {
           dismissSpotlightTutorial(fid);
           setActiveUnlockSpotlightId(null);
@@ -4709,37 +5268,16 @@ function AppInner() {
                 </p>
               </div>
 
-              <div className="space-y-2.5">
-                <label className="block">
-                  <span className="block text-xs font-black text-slate-800 mb-1">
-                    നിങ്ങളുടെ മുഴുവൻ പേര് (ബാഡ്ജ് &amp; സർട്ടിഫിക്കറ്റ്):
-                  </span>
-                  <input
-                    type="text"
-                    value={lesson5NameInput}
-                    onChange={(e) => {
-                      setLesson5NameInput(e.target.value);
-                      setLesson5LockError(null);
-                    }}
-                    maxLength={40}
-                    placeholder="ഉദാ: മുഹമ്മദ് റാഷിദ്"
-                    className="w-full rounded-xl border-2 border-slate-300 focus:border-emerald-600 focus:outline-none px-3.5 py-2.5 text-sm font-bold text-slate-900"
-                  />
-                </label>
-
-                <label className="block">
-                  <span className="block text-xs font-black text-slate-800 mb-1">
-                    സ്ഥലം / യൂണിറ്റ് (ഓപ്ഷണൽ):
-                  </span>
-                  <input
-                    type="text"
-                    value={lesson5UnitInput}
-                    onChange={(e) => setLesson5UnitInput(e.target.value)}
-                    maxLength={60}
-                    placeholder="ഉദാ: കോഴിക്കോട് / തിരൂർ യൂണിറ്റ്"
-                    className="w-full rounded-xl border-2 border-slate-200 focus:border-emerald-600 focus:outline-none px-3.5 py-2.5 text-sm font-bold text-slate-900"
-                  />
-                </label>
+              <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-3.5 space-y-2">
+                <p className="text-xs font-black text-emerald-950">
+                  നിങ്ങളുടെ പേരും സ്ഥലവും പ്രൊഫൈലിൽ ഒരിക്കൽ മാത്രം രജിസ്റ്റർ ചെയ്താൽ മതി — എല്ലാ ബാഡ്ജുകളിലും സർട്ടിഫിക്കറ്റുകളിലും പോസ്റ്റുകളിലും അത് തനിയെ വരും.
+                </p>
+                {lesson5NameInput.trim().length >= 2 && (
+                  <p className="text-xs font-extrabold text-slate-800">
+                    നിലവിലെ പേര്: <span className="text-emerald-800">{lesson5NameInput}</span>
+                    {lesson5UnitInput.trim() ? ` · ${lesson5UnitInput}` : ''}
+                  </p>
+                )}
               </div>
 
               {lesson5LockError && (
@@ -4748,19 +5286,28 @@ function AppInner() {
                 </p>
               )}
 
-              <p className="text-[11px] font-bold text-slate-600 leading-relaxed">
-                തുടർന്ന് തുറക്കുന്ന ബാഡ്ജ് സ്റ്റുഡിയോയിൽ താൽക്കാലിക ഫോട്ടോ ചേർത്ത് <strong>1-ടാപ്പ് Social DP Frame (1080×1080 PNG)</strong> ഡൗൺലോഡ് ചെയ്യാനും കഴിയും.
-              </p>
-
               <div className="flex flex-col sm:flex-row gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={handleConfirmLesson5StarterBadge}
-                  className="flex-1 min-h-[46px] px-4 py-2.5 rounded-2xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs sm:text-sm font-black shadow-sm inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                >
-                  <CheckCircle2 className="w-4 h-4 shrink-0" />
-                  <span>സ്ഥിരീകരിച്ച് ബാഡ്ജ് &amp; DP ഉണ്ടാക്കാം</span>
-                </button>
+                {lesson5NameInput.trim().length >= 2 ? (
+                  <button
+                    type="button"
+                    onClick={handleConfirmLesson5StarterBadge}
+                    className="flex-1 min-h-[46px] px-4 py-2.5 rounded-2xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs sm:text-sm font-black shadow-sm inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                    <span>സ്ഥിരീകരിച്ച് ബാഡ്ജ് &amp; DP ഉണ്ടാക്കാം</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sound.playClick();
+                      window.dispatchEvent(new CustomEvent('skssf:open-profile-registration'));
+                    }}
+                    className="flex-1 min-h-[46px] px-4 py-2.5 rounded-2xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs sm:text-sm font-black shadow-sm inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <span>🪪 പ്രൊഫൈലിൽ പേരും സ്ഥലവും രജിസ്റ്റർ ചെയ്യാം →</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {
@@ -4777,8 +5324,8 @@ function AppInner() {
         </div>
       )}
 
-      {/* AUTHORIZED APP-SK-CHAT-04 PLUGIN DOCK SLOT */}
-      <EcosystemChatDockSlot />
+      {/* AUTHORIZED APP-SK-CHAT-04 PLUGIN DOCK SLOT (Hidden when Chat is OFF) */}
+      {featureSettings.features.chat && <EcosystemChatDockSlot />}
 
       <footer className="border-t border-slate-200 bg-white pt-4 pb-24 sm:pb-24 px-4 sm:px-6 text-center text-xs text-slate-500 space-y-2">
         <p className="inline-flex flex-wrap items-center justify-center gap-x-2 gap-y-1.5">
@@ -4879,15 +5426,26 @@ function AppInner() {
           aria-label="പ്രധാന നാവിഗേഷൻ"
           className={`fixed bottom-0 left-0 right-0 ${Z_CLASS.BOTTOM_NAV} bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 shadow-[0_-4px_18px_rgba(15,23,42,0.08)] pb-[env(safe-area-inset-bottom)]`}
         >
-          <div className="max-w-2xl mx-auto grid grid-cols-4 h-16 px-1">
+          <div
+            className="max-w-2xl mx-auto grid h-16 px-1"
+            style={{
+              gridTemplateColumns: `repeat(${
+                1 +
+                (onlineCommunityEligible ? 1 : 0) +
+                (featureSettings.features.chat ? 1 : 0) +
+                1
+              }, minmax(0, 1fr))`,
+            }}
+          >
             {(
               [
                 {
                   id: 'game' as const,
-                  label: 'ഗെയിം',
-                  Icon: Gamepad2,
+                  label: studyOnlyTrack ? 'പഠനം' : 'ഗെയിം',
+                  Icon: studyOnlyTrack ? BookOpen : Gamepad2,
                   dot: false,
                   tourTarget: undefined,
+                  visible: true,
                 },
                 {
                   id: 'home' as const,
@@ -4895,6 +5453,7 @@ function AppInner() {
                   Icon: Globe,
                   dot: false,
                   tourTarget: 'community-tab',
+                  visible: onlineCommunityEligible,
                 },
                 {
                   id: 'community' as const,
@@ -4902,6 +5461,7 @@ function AppInner() {
                   Icon: Users,
                   dot: hasSocialUnreadDot,
                   tourTarget: undefined,
+                  visible: featureSettings.features.chat,
                 },
                 {
                   id: 'profile' as const,
@@ -4909,9 +5469,12 @@ function AppInner() {
                   Icon: User,
                   dot: false,
                   tourTarget: 'profile-tab',
+                  visible: true,
                 },
               ] as const
-            ).map((item) => {
+            )
+              .filter((item) => item.visible)
+              .map((item) => {
               const active = activeBottomTab === item.id;
               const TabIcon = item.Icon;
               return (

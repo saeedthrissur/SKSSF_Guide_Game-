@@ -146,31 +146,13 @@ export const CelebrationMilestoneModal: React.FC<CelebrationMilestoneModalProps>
 
   const handleClickPost = () => {
     sound.unlockAudio();
-    if (needsIdentity && !showProfileStep) {
+    if (needsIdentity) {
       sound.playClick();
       setShowProfileStep(true);
       return;
     }
-    const finalName = (needsIdentity ? nameInput : cleanExistingName).trim().slice(0, 40);
-    const finalPlace = (needsIdentity ? placeInput : cleanExistingPlace).trim().slice(0, 45);
-    if (finalName.length < 2 || finalPlace.length < 2) {
-      sound.playError();
-      setErrorMsg('പോസ്റ്റ് ചെയ്യാൻ നിങ്ങളുടെ പേരും സ്ഥലവും നൽകുക.');
-      return;
-    }
-    if (needsIdentity) {
-      onUpdateProfile({
-        playerName: finalName,
-        district: KERALA_AND_BORDER_DISTRICTS.includes(
-          finalPlace as (typeof KERALA_AND_BORDER_DISTRICTS)[number]
-        )
-          ? finalPlace
-          : undefined,
-        unitName: finalPlace,
-      });
-    }
     setErrorMsg(null);
-    doPublish(finalName, finalPlace);
+    doPublish(cleanExistingName.slice(0, 40), (cleanExistingPlace || 'കേരളം').slice(0, 45));
   };
 
   const handleDownloadSquarePng = async () => {
@@ -408,32 +390,21 @@ export const CelebrationMilestoneModal: React.FC<CelebrationMilestoneModalProps>
           )}
 
           {showProfileStep && needsIdentity && !posted && (
-            <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-3.5 space-y-2.5">
-              <p className="text-xs font-black text-emerald-950">
-                എന്റെ പേജിലും ഫീഡിലും കാണിക്കാൻ പേരും സ്ഥലവും ചേർക്കൂ:
+            <div className="rounded-2xl border border-emerald-200 bg-emerald-50/75 p-3.5 space-y-2.5">
+              <p className="text-xs font-black text-emerald-950 leading-relaxed">
+                പോസ്റ്റ് ചെയ്യാൻ ആദ്യം പ്രൊഫൈലിൽ നിങ്ങളുടെ പേരും സ്ഥലവും ഒരു തവണ രജിസ്റ്റർ ചെയ്യൂ — പിന്നീട് എവിടെയും വീണ്ടും ചോദിക്കില്ല!
               </p>
-              <input
-                type="text"
-                value={nameInput}
-                onChange={(e) => {
-                  setNameInput(e.target.value);
-                  setErrorMsg(null);
+              <button
+                type="button"
+                onClick={() => {
+                  sound.playClick();
+                  onClose();
+                  window.dispatchEvent(new CustomEvent('skssf:open-profile-registration'));
                 }}
-                placeholder="നിങ്ങളുടെ പേര് (ഉദാ: മുഹമ്മദ് അനസ്)"
-                maxLength={40}
-                className="w-full min-h-[42px] px-3 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-900 focus:border-emerald-600 focus:outline-none"
-              />
-              <input
-                type="text"
-                value={placeInput}
-                onChange={(e) => {
-                  setPlaceInput(e.target.value);
-                  setErrorMsg(null);
-                }}
-                placeholder="സ്ഥലം / ജില്ല (ഉദാ: പാണ്ടിക്കാട്, മലപ്പുറം)"
-                maxLength={45}
-                className="w-full min-h-[42px] px-3 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-900 focus:border-emerald-600 focus:outline-none"
-              />
+                className="w-full min-h-[42px] px-3.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-black inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <span>🪪 പ്രൊഫൈലിൽ പേരും സ്ഥലവും രജിസ്റ്റർ ചെയ്യൂ →</span>
+              </button>
             </div>
           )}
 
@@ -450,18 +421,16 @@ export const CelebrationMilestoneModal: React.FC<CelebrationMilestoneModalProps>
             </div>
           ) : (
             <div className="space-y-2">
-              <button
-                type="button"
-                onClick={handleClickPost}
-                className="w-full min-h-[44px] px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs sm:text-sm font-black inline-flex items-center justify-center gap-2 cursor-pointer shadow-xs"
-              >
-                <Share2 className="w-4 h-4 shrink-0" />
-                <span>
-                  {showProfileStep
-                    ? 'സേവ് ചെയ്ത് എന്റെ പേജിലേക്ക് പങ്കുവെക്കാം'
-                    : 'എന്റെ പേജിലേക്ക് പോസ്റ്റ് ചെയ്യാം'}
-                </span>
-              </button>
+              {(!showProfileStep || !needsIdentity) && (
+                <button
+                  type="button"
+                  onClick={handleClickPost}
+                  className="w-full min-h-[44px] px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs sm:text-sm font-black inline-flex items-center justify-center gap-2 cursor-pointer shadow-xs"
+                >
+                  <Share2 className="w-4 h-4 shrink-0" />
+                  <span>എന്റെ പേജിലേക്ക് പോസ്റ്റ് ചെയ്യാം</span>
+                </button>
+              )}
 
               <div className="grid grid-cols-3 gap-2">
                 <a

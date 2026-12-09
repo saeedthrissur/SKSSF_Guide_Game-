@@ -42,6 +42,7 @@ import {
   ProtectedEmblemCanvas,
   SpeedRewardTimerBar,
 } from './VisualQuizWidgets';
+import { useAppFeatureSettings } from '../utils/appFeatureSettings';
 
 /**
  * Smart scroll: if the current page has an unconfirmed Lesson Drawer, guide the user
@@ -253,13 +254,22 @@ export const LessonCheckQuiz: React.FC<LessonCheckQuizProps> = ({
     recordLessonMastery,
   } = useEcosystem();
 
+  const featureSettings = useAppFeatureSettings();
+  const quizzesEnabled = featureSettings.features.quizzes;
+  const coinsEnabled = featureSettings.features.coinsRewards;
+  const simpleOneQuestionMode =
+    featureSettings.appVersion === 'classic_2d' || featureSettings.perGame.quizSimpleOneQuestion;
+
   const [shakeTick, setShakeTick] = useState(0);
   const [isOpen, setIsOpen] = useState(true);
   const [showInfo, setShowInfo] = useState(false);
   const resultRef = useRef<HTMLDivElement | null>(null);
 
-  // Build full 5-question pack for this lesson (MCQ + Emblem/Flag + Timeline + Story + Reinforcement)
-  const fiveQuestions = useMemo(() => buildFiveQuestionLessonQuiz(lessonId), [lessonId]);
+  // Build 5-question pack (or 1 primary question in Classic 2D / Simple Quiz mode)
+  const fiveQuestions = useMemo(() => {
+    const full = buildFiveQuestionLessonQuiz(lessonId);
+    return simpleOneQuestionMode ? full.slice(0, 1) : full;
+  }, [lessonId, simpleOneQuestionMode]);
 
   // Multi-question progression state (0..4)
   const [qIdx, setQIdx] = useState(0);
@@ -403,7 +413,31 @@ export const LessonCheckQuiz: React.FC<LessonCheckQuizProps> = ({
   // Show Quiz strictly on Screen 2 ('study': Lesson + Quiz)
   if (!baseQuiz || !activeQuestion || lessonViewStep !== 'study') return null;
 
-  const totalQuestions = fiveQuestions.length; // Always 5
+  if (!quizzesEnabled) {
+    return (
+      <section
+        data-lesson-quiz="true"
+        className="rounded-2xl border-2 border-amber-300 bg-amber-50/90 p-4 sm:p-5 space-y-2.5 shadow-2xs"
+      >
+        <div className="flex items-start gap-3">
+          <span className="w-10 h-10 rounded-xl bg-amber-600 text-white flex items-center justify-center shrink-0">
+            <Lock className="w-5 h-5" />
+          </span>
+          <div className="space-y-1">
+            <h3 className="text-sm sm:text-base font-black text-amber-950">
+              ക്വിസ് ഫീച്ചർ സെറ്റിംഗ്സിൽ ഓഫ് ആണ്
+            </h3>
+            <p className="text-xs font-bold text-amber-900 leading-relaxed">
+              ക്വിസ് ഓഫ് ആക്കിയിരിക്കുന്നതിനാൽ അടുത്ത പാഠത്തിലേക്കുള്ള വിജയം, ബാഡ്ജുകൾ, ഔദ്യോഗിക സർട്ടിഫിക്കറ്റ് എന്നിവ ലോക്കായിരിക്കും. സെറ്റിംഗ്സ് → ഫീച്ചറുകൾ ഓൺ/ഓഫ് എന്നതിൽ ക്വിസ് ഓൺ ആക്കി തുടരാം.
+            </p>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  const totalQuestions = fiveQuestions.length; // 5 (Updated 3D) or 1 (Classic 2D)
+  const passThreshold = totalQuestions <= 1 ? 1 : 3;
   const safeOptions = Array.isArray(activeQuestion.options) ? activeQuestion.options : [];
   const correctOptionText = safeOptions[activeQuestion.correctIdx] ?? '';
   const safeNextLabel = typeof nextLessonLabel === 'string' ? nextLessonLabel : 'അടുത്ത പാഠം';
@@ -628,13 +662,13 @@ export const LessonCheckQuiz: React.FC<LessonCheckQuizProps> = ({
       return;
     }
 
-    // All 5 questions completed! Evaluate summary
+    // All questions completed! Evaluate summary
     const correctCount = questionResults.filter(Boolean).length;
     const avgSec = Math.max(1, Math.round(sessionTotalSec / totalQuestions));
     const earnedStars: 1 | 2 | 3 =
-      correctCount >= 5 && avgSec <= 15
+      correctCount >= totalQuestions && avgSec <= 15
         ? 3
-        : correctCount >= 4 && avgSec <= 24
+        : correctCount >= Math.max(1, totalQuestions - 1) && avgSec <= 24
         ? 2
         : 1;
 
@@ -644,36 +678,37 @@ export const LessonCheckQuiz: React.FC<LessonCheckQuizProps> = ({
       setCurrentFeedback(null);
       setQIdx(0);
       setQuestionResults([]);
-      if (correctCount >= 4) {
+      const replayGoal = totalQuestions <= 1 ? 1 : 4;
+      if (correctCount >= replayGoal) {
         const mastery = recordLessonMastery(lessonId, earnedStars, true);
         sound.playSuccess(2);
         setSpeedReplayMsg(
-          mastery.silverEarned > 0
-            ? `സ്പീഡ് മാസ്റ്ററി വിജയം (${correctCount}/5 · ${sessionTotalSec}s · ${earnedStars}★)! +${mastery.silverEarned + sessionSpeedSilver} വെള്ളി ലഭിച്ചു.`
-            : `സ്പീഡ് മാസ്റ്ററി വിജയം (${correctCount}/5 · ${sessionTotalSec}s · ${earnedStars}★)! സ്പീഡ് ബോണസ്: +${sessionSpeedSilver} വെള്ളി.`
+          coinsEnabled && mastery.silverEarned > 0
+            ? `സ്പീഡ് മാസ്റ്ററി വിജയം (${correctCount}/${totalQuestions} · ${sessionTotalSec}s · ${earnedStars}★)! +${mastery.silverEarned + sessionSpeedSilver} വെള്ളി ലഭിച്ചു.`
+            : `സ്പീഡ് മാസ്റ്ററി വിജയം (${correctCount}/${totalQuestions} · ${sessionTotalSec}s · ${earnedStars}★)!`
         );
       } else {
         setSpeedReplayMsg(
-          `5 ചോദ്യങ്ങളിൽ ${correctCount}/5 ശരി (${sessionTotalSec}s). 4/5 നേടിയാൽ സ്പീഡ് മാസ്റ്ററി നാണയം സ്വന്തമാക്കാം!`
+          `${totalQuestions} ചോദ്യങ്ങളിൽ ${correctCount}/${totalQuestions} ശരി (${sessionTotalSec}s). ${replayGoal}/${totalQuestions} നേടിയാൽ സ്പീഡ് മാസ്റ്ററി സ്വന്തമാക്കാം!`
         );
       }
       return;
     }
 
-    // Fresh lesson completion: pass at >= 3/5
-    if (correctCount >= 3) {
+    // Fresh lesson completion: pass at >= passThreshold (1/1 in Classic 2D, 3/5 in Updated)
+    if (correctCount >= passThreshold) {
       const mastery = recordLessonMastery(lessonId, earnedStars, false);
-      const comboBonusSilver = comboStreak >= 3 ? 10 : comboStreak === 2 ? 5 : 0;
+      const comboBonusSilver = coinsEnabled ? (comboStreak >= 3 ? 10 : comboStreak === 2 ? 5 : 0) : 0;
       if (comboBonusSilver > 0) {
         transactCurrency({
           action: `quiz_combo_finish_${lessonId}`,
           deltaSilver: comboBonusSilver,
-          meta: `combo:${comboStreak},score:${correctCount}/5`,
+          meta: `combo:${comboStreak},score:${correctCount}/${totalQuestions}`,
         });
       }
       sound.playUnlock();
       onAnswered(lessonId, primarySelectedIdx, true);
-      const totalSilver = mastery.silverEarned + sessionSpeedSilver + comboBonusSilver;
+      const totalSilver = coinsEnabled ? mastery.silverEarned + sessionSpeedSilver + comboBonusSilver : 0;
       const parts: string[] = [`${correctCount}/${totalQuestions} ശരി · ${sessionTotalSec}s`];
       if (totalSilver > 0) parts.push(`+${totalSilver} വെള്ളി`);
       parts.push(`${earnedStars}★`);
@@ -761,7 +796,9 @@ export const LessonCheckQuiz: React.FC<LessonCheckQuizProps> = ({
           </span>
           <div className="min-w-0 flex-1 space-y-0.5">
             <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold text-slate-600">
-              <span className="font-extrabold text-emerald-800">5-ചോദ്യ വിജ്ഞാന ക്വിസ്</span>
+              <span className="font-extrabold text-emerald-800">
+                {totalQuestions === 1 ? 'ക്ലാസിക് വിജ്ഞാന ക്വിസ്' : '5-ചോദ്യ വിജ്ഞാന ക്വിസ്'}
+              </span>
               <span aria-hidden="true">·</span>
               <span className="tabular-nums">
                 {isCompletedSaved
@@ -936,7 +973,7 @@ export const LessonCheckQuiz: React.FC<LessonCheckQuizProps> = ({
                   </div>
 
                   {/* FREE ONE-SHOT MASTERY BONUS QUESTION (+30 Gold + 1 Diamond) */}
-                  {isPassed && !bonusAttempted && !bonusOpen && (
+                  {coinsEnabled && isPassed && !bonusAttempted && !bonusOpen && (
                     <div className="rounded-xl border border-amber-300 bg-gradient-to-r from-amber-50 via-white to-sky-50 p-3 flex flex-wrap items-center justify-between gap-2">
                       <div className="space-y-0.5">
                         <p className="text-xs font-black text-emerald-950 flex items-center gap-1">
@@ -1029,10 +1066,10 @@ export const LessonCheckQuiz: React.FC<LessonCheckQuizProps> = ({
               <div className="p-4 sm:p-5 space-y-3">
                 <div className="rounded-2xl border-2 border-amber-300 bg-amber-50/70 p-4 space-y-2.5 text-center">
                   <p className="text-sm sm:text-base font-extrabold text-amber-950">
-                    നല്ല ശ്രമം! 5 ചോദ്യങ്ങളിൽ {sessionFailedSummary.correct}/5 ശരിയായി ({sessionFailedSummary.totalSec}s)
+                    നല്ല ശ്രമം! {sessionFailedSummary.total} ചോദ്യങ്ങളിൽ {sessionFailedSummary.correct}/{sessionFailedSummary.total} ശരിയായി ({sessionFailedSummary.totalSec}s)
                   </p>
                   <p className="text-xs font-semibold text-slate-700 leading-relaxed">
-                    പാഠം വിജയിക്കാൻ കുറഞ്ഞത് <strong>3/5</strong> ശരിയുത്തരങ്ങൾ നേടണം. മുകളിലെ പാഠം ഒരിക്കൽ കൂടി വായിച്ച് വീണ്ടും ശ്രമിക്കാം!
+                    പാഠം വിജയിക്കാൻ കുറഞ്ഞത് <strong>{passThreshold}/{sessionFailedSummary.total}</strong> ശരിയുത്തരങ്ങൾ നേടണം. മുകളിലെ പാഠം ഒരിക്കൽ കൂടി വായിച്ച് വീണ്ടും ശ്രമിക്കാം!
                   </p>
                   <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
                     <button
@@ -1041,7 +1078,11 @@ export const LessonCheckQuiz: React.FC<LessonCheckQuizProps> = ({
                       className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs sm:text-sm font-extrabold border-b-4 border-emerald-950 cursor-pointer"
                     >
                       <RotateCcw className="w-4 h-4" />
-                      <span>വീണ്ടും 5 ചോദ്യങ്ങൾ ശ്രമിക്കാം</span>
+                      <span>
+                        {sessionFailedSummary.total === 1
+                          ? 'വീണ്ടും ശ്രമിക്കാം'
+                          : `വീണ്ടും ${sessionFailedSummary.total} ചോദ്യങ്ങൾ ശ്രമിക്കാം`}
+                      </span>
                     </button>
                     <button
                       type="button"
