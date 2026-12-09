@@ -862,7 +862,7 @@ function createParkedVehicleAtLandmark(
 export const MAHALLU_PARKED_VEHICLES: MahalluParkedVehicleSpec[] = [
   createParkedVehicleAtLandmark('parked_skssf_car', 'skssf_office', 'car', 'SKSSF ഓഫീസ് കാർ', '🚗', 11.4, 5.2),
   createParkedVehicleAtLandmark('parked_sahachari_car', 'sahachari_center', 'car', 'സഹചാരി കാർ', '🚗', 11.5, 4.0),
-  createParkedVehicleAtLandmark('parked_madrasa_cycle', 'madrasa', 'cycle', 'മദ്രസ സൈക്കിൾ', '🚲', 15.75, 9.2),
+  createParkedVehicleAtLandmark('parked_madrasa_cycle', 'madrasa', 'cycle', 'മദ്രസ സൈക്കിൾ', '🚲', 15.75, 10.2),
   createParkedVehicleAtLandmark('parked_hospital_ambulance', 'hospital', 'ambulance', 'ആംബുലൻസ്', '🚑', 11.6, 3.8),
   createParkedVehicleAtLandmark('parked_fire_truck', 'fire_station', 'fireforce', 'ഫയർ ഫോഴ്സ്', '🚒', 11.8, 0),
   createParkedVehicleAtLandmark('parked_auditorium_jcb', 'auditorium', 'jcb', 'സമ്മേളന JCB', '🚜', 11.4, -4.4),
@@ -949,6 +949,16 @@ export const MAHALLU_INTERIOR_SPOTS: MahalluInteriorSpotSpec[] = [
     3.0,
     15,
     'മദ്രസ ഹാജർ'
+  ),
+  createInteriorSpotAtLandmark(
+    'shop_supermarket_kits',
+    'supermarket',
+    '🛒 റിലീഫ് ഭക്ഷ്യക്കിറ്റ് ഒരുക്കൂ',
+    '✓ സൂപ്പർമാർക്കറ്റിൽ നിന്ന് സഹചാരി റിലീഫ് ഭക്ഷ്യക്കിറ്റുകൾ തയ്യാറാക്കി! (+15 XP)',
+    0.4,
+    0,
+    15,
+    'സൂപ്പർമാർക്കറ്റ് കിറ്റ്'
   ),
 ];
 

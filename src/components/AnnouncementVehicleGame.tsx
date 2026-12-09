@@ -79,7 +79,6 @@ import {
   loadGameWorldCalendar,
   markWorldMissionCompleted,
   subscribeGameWorldCalendar,
-  toggleWorldDayNight,
   type AdhanScheduleEntry,
   type GameWorldCalendarState,
 } from '../utils/gameWorldCalendar';
@@ -3056,6 +3055,13 @@ const MADRASA_WATER_TAP_WORLD = {
   wz: MADRASA_GARDEN_ZONE.gateZ - -9.6 * MADRASA_PORTAL_TRANSFORM.sinR + -9.8 * MADRASA_PORTAL_TRANSFORM.cosR,
 };
 
+// Exact world pose of the Player's outfitted SKSSF Jeep parked inside Al-Birr Madrasa right-side parking lot alongside the Cycle!
+const MADRASA_PARKED_JEEP_WORLD = {
+  wx: MADRASA_GARDEN_ZONE.gateX + 6.4 * MADRASA_PORTAL_TRANSFORM.cosR + -6.0 * MADRASA_PORTAL_TRANSFORM.sinR,
+  wz: MADRASA_GARDEN_ZONE.gateZ - 6.4 * MADRASA_PORTAL_TRANSFORM.sinR + -6.0 * MADRASA_PORTAL_TRANSFORM.cosR,
+  headingRad: Math.atan2(MADRASA_PORTAL_TRANSFORM.inX, MADRASA_PORTAL_TRANSFORM.inZ),
+};
+
 const MADRASA_GARDEN_SPOTS: {
   id: string;
   labelMl: string;
@@ -3759,15 +3765,47 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     isOwnParked: boolean;
   } | null>(null);
 
+  // Mission 1 -> Mission 2 Player Jeep Persistence & Post-Watering Drive-Out Flow at Al-Birr Madrasa!
+  const [playerJeepParkedAtMadrasa, setPlayerJeepParkedAtMadrasa] = useState<boolean>(() => {
+    try {
+      return (
+        window.localStorage.getItem('skssf_player_jeep_at_madrasa_v1') === '1' ||
+        worldCalendar.completedMissions.includes('announcement_jeep')
+      );
+    } catch {
+      return worldCalendar.completedMissions.includes('announcement_jeep');
+    }
+  });
+  const [gardenReadyForJeepDriveOut, setGardenReadyForJeepDriveOut] = useState<boolean>(false);
+  const gardenReadyForJeepDriveOutRef = useRef<boolean>(false);
+  gardenReadyForJeepDriveOutRef.current = gardenReadyForJeepDriveOut;
+  const [gardenDrivingJeepOut, setGardenDrivingJeepOut] = useState<boolean>(false);
+  const gardenDrivingJeepOutRef = useRef<boolean>(false);
+  gardenDrivingJeepOutRef.current = gardenDrivingJeepOut;
+  const [nearMadrasaParkedJeep, setNearMadrasaParkedJeep] = useState<boolean>(false);
+  const nearMadrasaParkedJeepRef = useRef<boolean>(false);
+  nearMadrasaParkedJeepRef.current = nearMadrasaParkedJeep;
+
+  // Roundabout & Zebra-Crossing Navigation Stability Refs (prevents premature route switches inside junctions!)
+  const navCommittedEdgeRef = useRef<MahalluEdgeId | null>(null);
+  const navCandidateEdgeRef = useRef<MahalluEdgeId | null>(null);
+  const navCandidateEnteredAtRef = useRef<number>(0);
+  const navCandidateEntryPosRef = useRef<{ x: number; z: number } | null>(null);
+  const navLastStableRef = useRef<NavigationGuidance | null>(null);
+  const navLastGoalKeyRef = useRef<string>('');
+
   // Unified Quick Mode, Story 3D Garden, 2P/4P Full-Map Race inside the Mahallu 3D world
-  const isGardenMode = activeQuickMission === 'garden';
-  const isRaceMode = isQuickMode && !isGardenMode && (quickPlayerCount === 2 || quickPlayerCount === 4);
+  const isGardenMission = activeQuickMission === 'garden';
+  const isGardenMode = isGardenMission && !gardenDrivingJeepOut;
+  const isRaceMode = isQuickMode && !isGardenMission && (quickPlayerCount === 2 || quickPlayerCount === 4);
   const activeVehicleKind: KeralaCityVehicleId =
     vehicleOverrideKind ??
     (!activeQuickMission
       ? 'car'
       : activeQuickMission === 'garden'
-      ? 'cycle'
+      ? gardenDrivingJeepOut
+        ? 'car'
+        : 'cycle'
       : activeQuickMission);
   const isQuickModeRef = useRef(isQuickMode);
   isQuickModeRef.current = isQuickMode;
@@ -4344,7 +4382,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         setPrayerState('called');
         setAzanIntroActive(true);
         showToast(
-          `${completeToast} 🕌 ഇനി ${deferredAdhan.nameMl}-ന്റെ നിസ്കാരത്തിനായി പള്ളിയിലേക്ക് പോകാം!`
+          `${completeToast} 🕌 അടിയന്തര ദൗത്യം വേഗം പൂർത്തിയായി — ഇനി ${deferredAdhan.nameMl} നിസ്കാരത്തിനായി പള്ളിയിലേക്ക് പോകാം!`
         );
         return;
       }
@@ -5235,19 +5273,52 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
           : `💧 ${spot.labelMl} നനച്ചു! (${nextList.length}/${MADRASA_GARDEN_SPOTS.length})`
       );
       if (nextList.length >= MADRASA_GARDEN_SPOTS.length && !driveCompletedCalledRef.current) {
-        driveCompletedCalledRef.current = true;
-        speedRef.current = 0;
-        gasRef.current = false;
-        brakeRef.current = false;
-        walkInputRef.current = { fwd: false, back: false, left: false, right: false };
-        setSpeedKmh(0);
-        setGasPressed(false);
-        setBrakePressed(false);
-        onDriveCompleteRef.current();
+        // After watering all Al-Birr garden spots, unlock the gate & let the player take their parked SKSSF Jeep from the parking lot!
+        setGardenReadyForJeepDriveOut(true);
+        gardenReadyForJeepDriveOutRef.current = true;
+        madrasaGateOpenRef.current = true;
+        sound.playSuccess(2);
+        showToast(
+          '🌿 പൂന്തോട്ടം നനയ്ക്കൽ പൂർത്തിയായി! ഇനി പാർക്കിംഗിൽ സൈക്കിളിന് അരികിലുള്ള നിങ്ങളുടെ ജീപ്പിൽ കയറി പുറത്തേക്ക് ഓടിക്കാം!'
+        );
       }
     },
     [showToast]
   );
+
+  // Board the player's outfitted SKSSF Jeep parked beside the cycle in Al-Birr Madrasa to drive out to the next stage!
+  const handleBoardMadrasaParkedJeep = useCallback(() => {
+    if (!gardenReadyForJeepDriveOutRef.current || gardenDrivingJeepOutRef.current || driveCompletedCalledRef.current) {
+      return;
+    }
+    sound.unlockAudio();
+    sound.playSuccess(2);
+    triggerHaptic([18, 24]);
+    walkInputRef.current = { fwd: false, back: false, left: false, right: false };
+    lookInputRef.current = { up: false, down: false, left: false, right: false };
+    setGardenDrivingJeepOut(true);
+    gardenDrivingJeepOutRef.current = true;
+    isGardenModeRef.current = false;
+    setVehicleOverrideKind('car');
+    setCameraMode('chase');
+    setEngineOn(true);
+    engineOnRef.current = true;
+    setGearMode('D');
+    gearRef.current = 'D';
+    setHandbrakeOn(false);
+    handbrakeRef.current = false;
+    madrasaGateOpenRef.current = true;
+    const jeepStartPose: Jeep2DPose = {
+      x: MADRASA_PARKED_JEEP_WORLD.wx,
+      z: MADRASA_PARKED_JEEP_WORLD.wz,
+      headingRad: MADRASA_PARKED_JEEP_WORLD.headingRad,
+      y: 0,
+      pitchRad: 0,
+    };
+    jeepPoseRef.current = { ...jeepStartPose };
+    setJeepPoseUi({ ...jeepStartPose });
+    showToast('🚙 ജീപ്പിൽ കയറി! തുറന്ന മദ്രസ ഗേറ്റിലൂടെ റോഡിലേക്ക് ഇറങ്ങി അടുത്ത ഘട്ടത്തിലേക്ക് പോകാം.');
+  }, [showToast]);
 
   const waterGardenSpotRef = useRef(waterGardenSpot);
   waterGardenSpotRef.current = waterGardenSpot;
@@ -5257,6 +5328,12 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   const handleGardenContextAction = useCallback(() => {
     if (!isGardenModeRef.current || driveCompletedCalledRef.current) return;
     if (gardenActionStateRef.current !== 'idle') return;
+
+    // Step 4: All garden spots watered -> Board the player's parked SKSSF Jeep in the parking lot!
+    if (gardenReadyForJeepDriveOutRef.current) {
+      handleBoardMadrasaParkedJeep();
+      return;
+    }
 
     // Step 1: Must pick up the Watering Can from the Madrasa veranda first!
     if (!gardenHasCanRef.current) {
@@ -5324,7 +5401,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     }
 
     showToast('🌸 തിളങ്ങുന്ന ഏതെങ്കിലും ചെടിച്ചട്ടിക്ക് അരികിലേക്ക് നടക്കൂ!');
-  }, [showToast]);
+  }, [showToast, handleBoardMadrasaParkedJeep]);
 
   const handleGardenContextActionRef = useRef(handleGardenContextAction);
   handleGardenContextActionRef.current = handleGardenContextAction;
@@ -5343,6 +5420,12 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     gardenWaterLevelRef.current = 0;
     setGardenActionState('idle');
     gardenActionStateRef.current = 'idle';
+    setGardenReadyForJeepDriveOut(false);
+    gardenReadyForJeepDriveOutRef.current = false;
+    setGardenDrivingJeepOut(false);
+    gardenDrivingJeepOutRef.current = false;
+    setNearMadrasaParkedJeep(false);
+    nearMadrasaParkedJeepRef.current = false;
     setNearWaterTap(false);
     nearWaterTapRef.current = false;
     setNearGardenSpot(null);
@@ -6062,7 +6145,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
           pendingEmergencyAdhanRef.current = scheduledAdhan;
           setPendingEmergencyAdhan(scheduledAdhan);
           showToast(
-            `🕌 ${scheduledAdhan.nameMl} (${scheduledAdhan.timeText})! അടിയന്തര രക്ഷാദൗത്യം വേഗം പൂർത്തിയാക്കി പള്ളിയിലേക്ക് പോകാം.`
+            `🚨 അടിയന്തര ദൗത്യം തുടരുന്നു — ${scheduledAdhan.nameMl} (${scheduledAdhan.timeText}) ബാങ്ക് വിളിച്ചു! രക്ഷാദൗത്യം വേഗം പൂർത്തിയാക്കി നിസ്കാരത്തിന് പോകാം.`
           );
         } else if (prayerStateRef.current === 'idle') {
           // Regular Mission Pause: Hold current mission & open Masjid gate for prayer!
@@ -6073,7 +6156,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
           setGasPressed(false);
           setAzanIntroActive(true);
           showToast(
-            `🕌 ${scheduledAdhan.nameMl} (${scheduledAdhan.timeText})! മിഷൻ താൽക്കാലികമായി നിർത്തി പള്ളിയിലേക്ക് പോകാം.`
+            `⏸️ സാധാരണ മിഷൻ താൽക്കാലികമായി നിർത്തി — ${scheduledAdhan.nameMl} (${scheduledAdhan.timeText}) നിസ്കാരത്തിനായി പള്ളിയിലേക്ക് പോകാം.`
           );
         }
 
@@ -6256,6 +6339,22 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
               : null;
             nearGardenSpotRef.current = nextVal;
             setNearGardenSpot(nextVal);
+          }
+
+          // After watering finishes, detect proximity to the player's outfitted jeep parked alongside the cycle!
+          if (gardenReadyForJeepDriveOutRef.current) {
+            const distParkedJeep = Math.hypot(
+              pose.x - MADRASA_PARKED_JEEP_WORLD.wx,
+              pose.z - MADRASA_PARKED_JEEP_WORLD.wz
+            );
+            const jeepClose = distParkedJeep <= 4.3;
+            if (jeepClose !== nearMadrasaParkedJeepRef.current) {
+              nearMadrasaParkedJeepRef.current = jeepClose;
+              setNearMadrasaParkedJeep(jeepClose);
+            }
+            if (distParkedJeep <= 2.35 && !gardenDrivingJeepOutRef.current) {
+              handleBoardMadrasaParkedJeep();
+            }
           }
         }
 
@@ -6923,22 +7022,37 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
           const vrx = -vfz;
           const vrz = vfx;
 
-          // Gently brake if player's Jeep is directly ahead in the roundabout ring
+          // Proactively brake & stop well BEFORE reaching the player or another AI bot in the roundabout ring!
           const dxP = pose.x - curX;
           const dzP = pose.z - curZ;
           const sameDeck = Math.abs((pose.y ?? 0) - 0) < 2.2;
           const pAhead = dxP * vfx + dzP * vfz;
           const pLat = dxP * vrx + dzP * vrz;
-          let targetOrbitSpd = Math.min(20, baseSpd * 0.85);
-          if (sameDeck && pAhead > 1.0 && pAhead < 18 && Math.abs(pLat) < 3.0) {
-            targetOrbitSpd = pAhead < 7.5 ? 0 : targetOrbitSpd * ((pAhead - 7.5) / 10.5);
+          let targetOrbitSpd = Math.min(19, baseSpd * 0.8);
+          if (sameDeck && pAhead > 0.5 && pAhead < 24 && Math.abs(pLat) < 3.4) {
+            targetOrbitSpd =
+              pAhead < 10.5 ? 0 : targetOrbitSpd * Math.max(0, (pAhead - 10.5) / 13.5);
+          }
+          // Maintain clean spacing behind any other orbiting AI bot in the same roundabout
+          for (let j = 0; j < vehicles.length; j++) {
+            if (j === i) continue;
+            const other = vehicles[j];
+            if (!other.orbit || other.orbit.nodeId !== v.orbit.nodeId) continue;
+            const dAng = (other.orbit.angleRad - curA + TAU_LOCAL) % TAU_LOCAL;
+            const arcGapM = dAng * curR;
+            if (arcGapM > 0.5 && arcGapM < 15) {
+              targetOrbitSpd =
+                arcGapM < 8.5 ? 0 : Math.min(targetOrbitSpd, targetOrbitSpd * ((arcGapM - 8.5) / 6.5));
+            }
           }
 
           const curSpd = v.currentSpeedKmh ?? targetOrbitSpd;
-          const nextSpd = curSpd + (targetOrbitSpd - curSpd) * Math.min(1, dt * 5.0);
-          v.currentSpeedKmh = nextSpd;
+          // Crisp asymmetric braking so bots NEVER ram into a slowed/stopped player
+          const orbitAccelRate = targetOrbitSpd < curSpd ? 8.5 : 3.0;
+          const nextSpd = curSpd + (targetOrbitSpd - curSpd) * Math.min(1, dt * orbitAccelRate);
+          v.currentSpeedKmh = nextSpd < 0.35 && targetOrbitSpd === 0 ? 0 : nextSpd;
 
-          const stepM = nextSpd * 0.38 * dt;
+          const stepM = (v.currentSpeedKmh ?? 0) * 0.38 * dt;
           // Blend smoothly toward 14.2m while orbiting, then out to 18.8m right before exit!
           const goalR = v.orbit.remainingRad < 0.45 ? RB_RING_ENTRY_DIST : RB_ORBIT_TARGET_R;
           v.orbit.radiusM += (goalR - v.orbit.radiusM) * Math.min(1, dt * 4.2);
@@ -7002,34 +7116,64 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
           let targetLane = baseLane;
           let targetSpeed = baseSpd;
 
+          // Smooth cornering slowdown when approaching junctions or roundabouts
+          const eLenPre = getEdgeLength(v.edgeId);
+          const distToEndPre = v.dir === 1 ? eLenPre - v.distM : v.distM;
+          if (distToEndPre < 26) {
+            const cornerCap = 13 + (Math.max(0, distToEndPre) / 26) * 11;
+            targetSpeed = Math.min(targetSpeed, cornerCap);
+          }
+
+          // Check whether passing lane is clear before allowing an overtake maneuver
+          const passingLaneClear = !vehicles.some((other, j) => {
+            if (j === i || other.orbit || other.edgeId !== v.edgeId) return false;
+            const ox = other.worldX ?? 0;
+            const oz = other.worldZ ?? 0;
+            const dAheadO = (ox - vx) * vfx + (oz - vz) * vfz;
+            return dAheadO > -6 && dAheadO < 26;
+          });
+
+          // Wider proactive safety envelope whenever the player is slow or stopped
+          const safetyLatHalfWidth = absSpd < 14 ? 3.25 : 2.75;
+
           if ((v.yieldTimer ?? 0) > 0) {
             targetLane = baseLane + (v.dir === 1 ? -1.15 : 1.15);
-            targetSpeed = Math.min(36, baseSpd + 7);
+            targetSpeed = Math.min(34, baseSpd + 6);
             v.blockedTimer = 0;
           } else if ((v.overtakeTimer ?? 0) > 0) {
             const passSign = playerLatFromAi <= 0 ? 1 : -1;
-            targetLane = Math.max(-3.4, Math.min(3.4, baseLane + v.dir * passSign * 2.85));
-            targetSpeed = Math.min(34, baseSpd + 6);
-            if (playerAheadOfAi < -7.5) {
-              v.overtakeTimer = Math.min(v.overtakeTimer ?? 0, 0.45);
+            targetLane = Math.max(-3.45, Math.min(3.45, baseLane + v.dir * passSign * 3.0));
+            // Keep safe speed while gliding out until laterally clear of the player!
+            const laterallyClear = Math.abs(playerLatFromAi) > 2.65 || playerAheadOfAi < -2;
+            if (sameDeckAsAi && !laterallyClear && playerAheadOfAi > 0.5 && playerAheadOfAi < 12.5) {
+              targetSpeed = 0;
+            } else {
+              targetSpeed = Math.min(32, baseSpd + 5);
+            }
+            if (playerAheadOfAi < -8.5) {
+              v.overtakeTimer = Math.min(v.overtakeTimer ?? 0, 0.4);
             }
           } else if (
             sameDeckAsAi &&
-            playerAheadOfAi > 1.5 &&
-            playerAheadOfAi < 28 &&
-            Math.abs(playerLatFromAi) < 2.55
+            playerAheadOfAi > 0.5 &&
+            playerAheadOfAi < 38 &&
+            Math.abs(playerLatFromAi) < safetyLatHalfWidth
           ) {
-            if (dotSameDir > 0.25) {
-              if (playerAheadOfAi < 9.5) {
+            if (dotSameDir > 0.2) {
+              // Proactive early deceleration & full stop well before touching the player!
+              if (playerAheadOfAi < 12.0) {
                 targetSpeed = 0;
               } else {
-                const gapRatio = Math.max(0, (playerAheadOfAi - 9.5) / 18.5);
-                targetSpeed = Math.min(baseSpd, Math.max(0, absSpd * 0.85 + gapRatio * baseSpd));
+                const gapRatio = Math.max(0, (playerAheadOfAi - 12.0) / 26.0);
+                targetSpeed = Math.min(
+                  targetSpeed,
+                  Math.max(0, absSpd * 0.72 + gapRatio * gapRatio * baseSpd)
+                );
               }
-              if (!surf.inParkingBay && absSpd < 14 && playerAheadOfAi < 19) {
+              if (!surf.inParkingBay && absSpd < 14 && playerAheadOfAi < 22) {
                 v.blockedTimer = (v.blockedTimer ?? 0) + dt;
                 if ((v.hornCooldown ?? 0) <= 0) {
-                  v.hornCooldown = 3.5;
+                  v.hornCooldown = 4.2;
                   jeepAudio.playTrafficHorn(
                     v.kind === 'van' || v.kind === 'fireforce' || v.kind === 'jcb' ? 'van' : 'car'
                   );
@@ -7042,29 +7186,54 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                     rearHornTimerRef.current = null;
                   }, 2200);
                 }
-                if ((v.blockedTimer ?? 0) >= 1.35) {
-                  v.overtakeTimer = 4.6;
+                if ((v.blockedTimer ?? 0) >= 1.55 && passingLaneClear && distToEndPre > 26) {
+                  v.overtakeTimer = 5.2;
                   v.blockedTimer = 0;
                 }
               }
             } else {
-              targetLane = baseLane + (v.dir === 1 ? -1.1 : 1.1);
-              targetSpeed = Math.max(8, baseSpd * 0.55);
+              // Oncoming or cross-angled player in bot's lane: yield smoothly & brake proactively!
+              targetLane = baseLane + (v.dir === 1 ? -1.35 : 1.35);
+              if (playerAheadOfAi < 14.0 && Math.abs(playerLatFromAi) < 2.6) {
+                targetSpeed = 0;
+              } else {
+                targetSpeed = Math.min(targetSpeed, Math.max(6, baseSpd * 0.45));
+              }
             }
           } else {
             v.blockedTimer = Math.max(0, (v.blockedTimer ?? 0) - dt * 1.5);
           }
 
-          // Smooth, natural lateral lane gliding & calm acceleration (zero sudden jerks!)
-          const maxLatStep = 1.55 * dt;
-          const desiredLatStep = (targetLane - v.laneOffsetM) * Math.min(1, dt * 1.65);
+          // AI-to-AI spacing check on same edge & direction so traffic queues smoothly behind stopped bots!
+          for (let j = 0; j < vehicles.length; j++) {
+            if (j === i) continue;
+            const other = vehicles[j];
+            if (other.orbit || other.edgeId !== v.edgeId || other.dir !== v.dir) continue;
+            const aheadGap = (other.distM - v.distM) * v.dir;
+            const latGap = Math.abs((other.laneOffsetM ?? 0) - v.laneOffsetM);
+            if (aheadGap > 0.5 && aheadGap < 22 && latGap < 2.2) {
+              if (aheadGap < 10.0) {
+                targetSpeed = 0;
+              } else {
+                targetSpeed = Math.min(
+                  targetSpeed,
+                  Math.max(0, (other.currentSpeedKmh ?? 0) * 0.9 + ((aheadGap - 10.0) / 12.0) * 14)
+                );
+              }
+            }
+          }
+
+          // Smooth lateral lane gliding + crisp asymmetric braking (stops fast before obstacles, accelerates calmly!)
+          const maxLatStep = ((v.overtakeTimer ?? 0) > 0 ? 1.95 : 1.55) * dt;
+          const desiredLatStep = (targetLane - v.laneOffsetM) * Math.min(1, dt * 2.1);
           v.laneOffsetM += Math.max(-maxLatStep, Math.min(maxLatStep, desiredLatStep));
           const curSpd = v.currentSpeedKmh ?? baseSpd;
-          const nextSpd = curSpd + (targetSpeed - curSpd) * Math.min(1, dt * 2.25);
-          v.currentSpeedKmh = nextSpd;
+          const accelLambda = targetSpeed < curSpd ? 8.2 : 2.1;
+          const nextSpd = curSpd + (targetSpeed - curSpd) * Math.min(1, dt * accelLambda);
+          v.currentSpeedKmh = nextSpd < 0.35 && targetSpeed === 0 ? 0 : nextSpd;
 
           const eLen = getEdgeLength(v.edgeId);
-          const stepM = nextSpd * 0.38 * dt;
+          const stepM = (v.currentSpeedKmh ?? 0) * 0.38 * dt;
           v.distM += v.dir * stepM;
           v.wheelTravelM = (v.wheelTravelM ?? 0) + stepM;
 
@@ -7119,7 +7288,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
             v.worldHeadingRad = Math.atan2(Math.sin(aStart), -Math.cos(aStart));
             v.worldPitchRad = 0;
           } else if ((v.dir === 1 && v.distM >= eLen) || (v.dir === -1 && v.distM <= 0)) {
-            // Smooth T-junction transition
+            // Smooth T-junction transition (keeps continuity so renderer glides through the turn with zero snap!)
             const arrivedNode = approachingNode;
             const nextEdge =
               v.dir === 1 ? TRAFFIC_NEXT_EDGE[v.edgeId].forward : TRAFFIC_NEXT_EDGE[v.edgeId].backward;
@@ -7165,7 +7334,8 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
           if (dotAhead > 0 && dCol < 13) {
             activeWarn = '🚗 അകലം പാലിക്കൂ!';
           }
-          if (!freeRoamRef.current && pulledOutStartBayRef.current && dCol < 3.85) {
+          const bothStopped = absSpd < 2.2 && (v.currentSpeedKmh ?? 0) < 2.5;
+          if (!freeRoamRef.current && pulledOutStartBayRef.current && !bothStopped && dCol < 3.85) {
             const jrx = Math.cos(pose.headingRad);
             const jrz = -Math.sin(pose.headingRad);
             const relX = nvx - pose.x;
@@ -7259,7 +7429,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
             onDriveCompleteRef.current();
             return;
           }
-          showToast('🕌 പള്ളി ഗേറ്റ് അടഞ്ഞു · ഇനി നിർത്തിവെച്ച മിഷൻ തുടരാം!');
+          showToast('▶️ നിസ്കാരം പൂർത്തിയായി · താൽക്കാലികമായി നിർത്തിവെച്ച മിഷൻ വീണ്ടും തുടരാം!');
         }
       }
 
@@ -7603,12 +7773,36 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
           azanViolationTimerRef.current = 0;
         }
 
+        // 9f-garden: After watering the Al-Birr garden & boarding the parked player Jeep, driving out of the gate completes Mission 2!
+        if (gardenDrivingJeepOutRef.current && !driveCompletedCalledRef.current) {
+          const distFromMadGate = Math.hypot(
+            pose.x - MADRASA_GARDEN_ZONE.gateX,
+            pose.z - MADRASA_GARDEN_ZONE.gateZ
+          );
+          if (!surf.inMadrasaCourtyard && distFromMadGate > 8.5) {
+            driveCompletedCalledRef.current = true;
+            speedRef.current = 0;
+            gasRef.current = false;
+            brakeRef.current = false;
+            setSpeedKmh(0);
+            setGasPressed(false);
+            setBrakePressed(false);
+            showToast('🚙 അൽബിർ പൂന്തോട്ടം പൂർത്തിയാക്കി ജീപ്പിൽ അടുത്ത ഘട്ടത്തിലേക്ക് പുറപ്പെട്ടു!');
+            onDriveCompleteRef.current();
+            return;
+          }
+        }
+
         // 9f. Final Mission Goal: Unlock Madrasa Gate when all 4 Bays OR >=90% road coverage is done,
         // then complete cleanly once parked beside the Al-Birr Madrasa Garden!
         const coverageRatio = coveredCountRef.current / TOTAL_COVERAGE_SEGMENTS;
         const readyForMadrasa =
           completedBaysRef.current.size >= ANNOUNCEMENT_BAYS.length || coverageRatio >= 0.9;
-        if (!isGardenModeRef.current && readyForMadrasa && !madrasaGateOpenRef.current) {
+        if (
+          activeQuickMissionRef.current !== 'garden' &&
+          readyForMadrasa &&
+          !madrasaGateOpenRef.current
+        ) {
           madrasaGateOpenRef.current = true;
           if (!madrasaOpenAnnouncedRef.current) {
             madrasaOpenAnnouncedRef.current = true;
@@ -7618,7 +7812,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         }
 
         if (
-          !isGardenModeRef.current &&
+          activeQuickMissionRef.current !== 'garden' &&
           madrasaGateOpenRef.current &&
           surf.inMadrasaParkZone &&
           !driveCompletedCalledRef.current
@@ -7631,6 +7825,13 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
           setGasPressed(false);
           setBrakePressed(false);
           if (announcementRef.current) setAnnouncementOn(false);
+          // Mark player's outfitted jeep as visibly parked at Al-Birr Madrasa ground for Mission 2 & beyond!
+          try {
+            window.localStorage.setItem('skssf_player_jeep_at_madrasa_v1', '1');
+          } catch {
+            // ignore storage errors
+          }
+          setPlayerJeepParkedAtMadrasa(true);
           onDriveCompleteRef.current();
           return;
         }
@@ -7832,51 +8033,139 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     distToNextVehicleStop <= (nextVehicleStop?.radiusM ?? 10) &&
     prayerState !== 'called';
 
-  // Live Dijkstra shortest-path route dynamically targeting Masjid (during prayer pause),
-  // Distinct Vehicle Mission Stops, Madrasa Al-Birr Garden, Next Parking Bay, or unvisited roads!
+  // Live Dijkstra shortest-path route with Roundabout & Zebra-Crossing Navigation Stability Delay!
+  // Never flips routes prematurely while circling inside a roundabout; only updates after entering
+  // a new road, passing its entry zebra crossing, plus a short forward-movement delay!
   const navGuidance = useMemo(() => {
-    if (prayerState === 'called') {
-      return computeNavigationToMasjid(
+    const computeFreshNav = (): NavigationGuidance => {
+      if (prayerState === 'called') {
+        return computeNavigationToMasjid(
+          jeepPoseUi.x,
+          jeepPoseUi.z,
+          jeepPoseUi.headingRad,
+          jeepPoseUi.y ?? 0
+        );
+      }
+      if (nextVehicleStop && !isRaceMode && !isGardenMission) {
+        return computeNavigationToMissionStop(
+          jeepPoseUi.x,
+          jeepPoseUi.z,
+          jeepPoseUi.headingRad,
+          nextVehicleStop,
+          jeepPoseUi.y ?? 0,
+          activeVehicleKind === 'helicopter'
+        );
+      }
+      if (madrasaGateOpen && prayerState === 'idle' && !isRaceMode && !isGardenMission && distinctMissionStops.length === 0) {
+        return computeNavigationToMadrasa(
+          jeepPoseUi.x,
+          jeepPoseUi.z,
+          jeepPoseUi.headingRad,
+          jeepPoseUi.y ?? 0
+        );
+      }
+      if (!isRaceMode && !isGardenMission && distinctMissionStops.length === 0 && nextPendingBay) {
+        return computeNavigationToBay(
+          jeepPoseUi.x,
+          jeepPoseUi.z,
+          jeepPoseUi.headingRad,
+          nextPendingBay,
+          jeepPoseUi.y ?? 0
+        );
+      }
+      return computeNavigationToUnvisited(
         jeepPoseUi.x,
         jeepPoseUi.z,
         jeepPoseUi.headingRad,
+        coveredBits,
         jeepPoseUi.y ?? 0
       );
+    };
+
+    const goalKey =
+      prayerState === 'called'
+        ? 'masjid'
+        : nextVehicleStop && !isRaceMode && !isGardenMission
+        ? `stop_${nextVehicleStop.id}`
+        : madrasaGateOpen && prayerState === 'idle' && !isRaceMode && !isGardenMission && distinctMissionStops.length === 0
+        ? 'madrasa'
+        : !isRaceMode && !isGardenMission && distinctMissionStops.length === 0 && nextPendingBay
+        ? `bay_${nextPendingBay.id}`
+        : 'unvisited';
+
+    const curEdge = currentSurface.edgeId;
+    const goalChanged = goalKey !== navLastGoalKeyRef.current;
+
+    // Immediate recompute when target goal changes, first load, helicopter flight, or garden mode
+    if (goalChanged || !navLastStableRef.current || activeVehicleKind === 'helicopter' || isGardenMission) {
+      const fresh = computeFreshNav();
+      navLastStableRef.current = fresh;
+      navLastGoalKeyRef.current = goalKey;
+      navCommittedEdgeRef.current = curEdge;
+      navCandidateEdgeRef.current = null;
+      navCandidateEntryPosRef.current = null;
+      return fresh;
     }
-    if (nextVehicleStop && !isRaceMode && !isGardenMode) {
-      return computeNavigationToMissionStop(
-        jeepPoseUi.x,
-        jeepPoseUi.z,
-        jeepPoseUi.headingRad,
-        nextVehicleStop,
-        jeepPoseUi.y ?? 0,
-        activeVehicleKind === 'helicopter'
-      );
+
+    // 1. Inside or closely approaching RB_N / RB_S roundabout ring: hold committed route so passing road mouths NEVER flips GPS!
+    const distRbN = Math.hypot(jeepPoseUi.x - ROAD_NODES.RB_N.x, jeepPoseUi.z - ROAD_NODES.RB_N.z);
+    const distRbS = Math.hypot(jeepPoseUi.x - ROAD_NODES.RB_S.x, jeepPoseUi.z - ROAD_NODES.RB_S.z);
+    const insideRoundaboutZone =
+      Math.min(distRbN, distRbS) < ROUNDABOUT_OUTER_RADIUS + 7.0;
+    if (insideRoundaboutZone) {
+      navCandidateEdgeRef.current = null;
+      navCandidateEntryPosRef.current = null;
+      return navLastStableRef.current;
     }
-    if (madrasaGateOpen && prayerState === 'idle' && !isRaceMode && distinctMissionStops.length === 0) {
-      return computeNavigationToMadrasa(
-        jeepPoseUi.x,
-        jeepPoseUi.z,
-        jeepPoseUi.headingRad,
-        jeepPoseUi.y ?? 0
-      );
+
+    // 2. Entered a new road edge: wait until past the junction mouth, past any entry zebra crossing, AND short forward movement delay!
+    if (navCommittedEdgeRef.current && curEdge !== navCommittedEdgeRef.current) {
+      const nowMs = performance.now();
+      if (navCandidateEdgeRef.current !== curEdge) {
+        navCandidateEdgeRef.current = curEdge;
+        navCandidateEnteredAtRef.current = nowMs;
+        navCandidateEntryPosRef.current = { x: jeepPoseUi.x, z: jeepPoseUi.z };
+        return navLastStableRef.current;
+      }
+      const entryPos = navCandidateEntryPosRef.current ?? { x: jeepPoseUi.x, z: jeepPoseUi.z };
+      const movedOnNewRoadM = Math.hypot(jeepPoseUi.x - entryPos.x, jeepPoseUi.z - entryPos.z);
+      const elapsedSec = (nowMs - navCandidateEnteredAtRef.current) / 1000;
+      const edgeLen = getEdgeLength(curEdge);
+      const curDistM = currentSurface.t * edgeLen;
+      const distFromNearestMouth = Math.min(curDistM, edgeLen - curDistM);
+
+      // Check if an entry zebra crossing sits ahead near the road mouth (within 34m of the mouth we entered from)
+      const enteredFromStart = curDistM <= edgeLen * 0.5;
+      let passedEntryZebra = true;
+      for (const zc of ZEBRA_CROSSINGS) {
+        if (zc.edgeId !== curEdge) continue;
+        const zcDistM = zc.t * edgeLen;
+        if (enteredFromStart && zcDistM < 36 && curDistM < zcDistM + 5.5) {
+          passedEntryZebra = false;
+        } else if (!enteredFromStart && edgeLen - zcDistM < 36 && curDistM > zcDistM - 5.5) {
+          passedEntryZebra = false;
+        }
+      }
+
+      const readyToSwitchRoad =
+        distFromNearestMouth >= 14.0 &&
+        passedEntryZebra &&
+        movedOnNewRoadM >= 9.0 &&
+        elapsedSec >= 0.85;
+
+      if (!readyToSwitchRoad) {
+        return navLastStableRef.current;
+      }
+
+      // Confirmed new road choice -> commit and update minimap navigation!
+      navCommittedEdgeRef.current = curEdge;
+      navCandidateEdgeRef.current = null;
+      navCandidateEntryPosRef.current = null;
     }
-    if (!isRaceMode && !isGardenMode && distinctMissionStops.length === 0 && nextPendingBay) {
-      return computeNavigationToBay(
-        jeepPoseUi.x,
-        jeepPoseUi.z,
-        jeepPoseUi.headingRad,
-        nextPendingBay,
-        jeepPoseUi.y ?? 0
-      );
-    }
-    return computeNavigationToUnvisited(
-      jeepPoseUi.x,
-      jeepPoseUi.z,
-      jeepPoseUi.headingRad,
-      coveredBits,
-      jeepPoseUi.y ?? 0
-    );
+
+    const fresh = computeFreshNav();
+    navLastStableRef.current = fresh;
+    return fresh;
   }, [
     prayerState,
     nextVehicleStop,
@@ -7884,8 +8173,10 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     activeVehicleKind,
     madrasaGateOpen,
     isRaceMode,
-    isGardenMode,
+    isGardenMission,
     nextPendingBay,
+    currentSurface.edgeId,
+    currentSurface.t,
     jeepPoseUi.x,
     jeepPoseUi.z,
     jeepPoseUi.headingRad,
@@ -7896,6 +8187,9 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   // Exact GTA-style small hot-pink target square point on Minimap & Full Map
   const nextTargetPoint = useMemo<{ x: number; z: number } | null>(() => {
     if (isGardenMode) {
+      if (gardenReadyForJeepDriveOut) {
+        return { x: MADRASA_PARKED_JEEP_WORLD.wx, z: MADRASA_PARKED_JEEP_WORLD.wz };
+      }
       if (!gardenHasCan) {
         return { x: MADRASA_PICKUP_CAN_WORLD.wx, z: MADRASA_PICKUP_CAN_WORLD.wz };
       }
@@ -7907,6 +8201,9 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       }
       const nextSpot = MADRASA_GARDEN_SPOTS.find((sp) => !wateredGardenIds.includes(sp.id));
       return nextSpot ? { x: nextSpot.wx, z: nextSpot.wz } : null;
+    }
+    if (gardenDrivingJeepOut) {
+      return { x: MADRASA_GARDEN_ZONE.roadX, z: MADRASA_GARDEN_ZONE.roadZ };
     }
     if (routeToPetrolPump && activeVehicleKind !== 'cycle') {
       return { x: PETROL_PUMP_ZONE.refuelX, z: PETROL_PUMP_ZONE.refuelZ };
@@ -7925,6 +8222,8 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     return navGuidance.targetPoint ?? null;
   }, [
     isGardenMode,
+    gardenReadyForJeepDriveOut,
+    gardenDrivingJeepOut,
     gardenHasCan,
     wateredGardenIds,
     gardenWaterLevel,
@@ -8368,13 +8667,20 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
             masjidGateOpen={masjidGateOpen}
             madrasaBeaconActive={
               madrasaGateOpen &&
-              !isGardenMode &&
+              !isGardenMission &&
               !missionDone &&
               !freeRoam &&
               !currentSurface.inMadrasaParkZone
             }
             masjidBeaconActive={
               (prayerState === 'called' || azanIntroActive) && !currentSurface.inMasjidParkZone
+            }
+            showParkedPlayerJeepAtMadrasa={
+              !gardenDrivingJeepOut &&
+              (isGardenMode || (playerJeepParkedAtMadrasa && activeVehicleKind !== 'car'))
+            }
+            madrasaParkedJeepBeaconActive={
+              isGardenMode && gardenReadyForJeepDriveOut && !gardenDrivingJeepOut && !missionDone
             }
             isNightMode={isNightMode}
             gameHourRef={gameHourRef}
@@ -8597,11 +8903,13 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
               <div className="inline-flex items-center gap-1">
                 <button
                   type="button"
-                  title="24 മണിക്കൂർ സമയം (6 മിനിറ്റ് = 1 മണിക്കൂർ — ദിവസങ്ങൾ കൃത്യമായി മാറും)"
+                  title="24 മണിക്കൂർ ഓട്ടോമാറ്റിക് പകൽ/രാത്രി സമയം (6 മിനിറ്റ് = 1 മണിക്കൂർ)"
                   onClick={() => {
                     sound.playClick();
                     showToast(
-                      `📅 ${formattedWorldDate.badgeTextMl} · ⏰ ${formattedWorldDate.clockText} (6 മിനിറ്റ് = 1 മണിക്കൂർ)`
+                      `📅 ${formattedWorldDate.badgeTextMl} · ⏰ ${formattedWorldDate.clockText} (${
+                        isNightMode ? 'രാത്രി' : 'പകൽ'
+                      } · ഓട്ടോമാറ്റിക്)`
                     );
                   }}
                   className={`hidden sm:inline-flex items-center gap-1 px-2 min-h-[28px] rounded-xl text-[9.5px] font-black shadow-md whitespace-nowrap cursor-pointer transition-colors ${
@@ -8610,6 +8918,11 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                       : 'bg-slate-950/92 hover:bg-slate-900 text-emerald-100 border border-emerald-500/45'
                   }`}
                 >
+                  {isNightMode ? (
+                    <Moon className="w-3 h-3 shrink-0 text-amber-300" />
+                  ) : (
+                    <Sun className="w-3 h-3 shrink-0 text-amber-300" />
+                  )}
                   <Calendar className="w-3 h-3 shrink-0" />
                   <span>{formattedWorldDate.badgeTextMl}</span>
                   <span className="opacity-80 tabular-nums border-l border-current/30 pl-1">
@@ -8651,21 +8964,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                     <span>🕌 {completedInteriorIds.length}/{MAHALLU_INTERIOR_SPOTS.length}</span>
                   </span>
                 )}
-                <button
-                  type="button"
-                  title={isNightMode ? 'പകൽ ആക്കാം' : 'രാത്രി ആക്കാം'}
-                  onClick={() => {
-                    sound.playClick();
-                    const toggled = toggleWorldDayNight();
-                    worldCalendarRef.current = toggled;
-                    gameHourRef.current = getFormattedGameDate(toggled).hourFloat;
-                    setWorldCalendar(toggled);
-                  }}
-                  className="inline-flex items-center gap-1 px-2 min-h-[28px] rounded-xl bg-slate-950/92 hover:bg-slate-900 border border-amber-400/55 text-amber-300 text-[9.5px] font-black shadow-md cursor-pointer whitespace-nowrap"
-                >
-                  {isNightMode ? <Moon className="w-3 h-3 shrink-0" /> : <Sun className="w-3 h-3 shrink-0" />}
-                  <span>{isNightMode ? 'രാത്രി' : 'പകൽ'}</span>
-                </button>
+                {/* Automatic Day/Night follows the 10x Game Clock — manual Day/Night toggle intentionally removed! */}
                 {/* Persistent Compact "i" Info Log Button (opens timestamped GTA-style instruction history) */}
                 <button
                   type="button"
@@ -10815,33 +11114,56 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
             <div className="pointer-events-auto flex items-end gap-2">
               {isGardenMode ? (
                 (() => {
-                  const canPickUp = !gardenHasCan && nearPickupCan;
+                  const readyForJeep = gardenReadyForJeepDriveOut;
+                  const canPickUp = !readyForJeep && !gardenHasCan && nearPickupCan;
                   const canRefill =
-                    gardenHasCan && (gardenWaterLevel < 50 || (nearWaterTap && gardenWaterLevel < 100));
-                  const canClearLeaf = gardenHasCan && nearGardenSpot?.kind === 'leaves';
+                    !readyForJeep &&
+                    gardenHasCan &&
+                    (gardenWaterLevel < 50 || (nearWaterTap && gardenWaterLevel < 100));
+                  const canClearLeaf = !readyForJeep && gardenHasCan && nearGardenSpot?.kind === 'leaves';
                   const canWaterPot =
-                    gardenHasCan && nearGardenSpot?.kind === 'flower' && gardenWaterLevel >= 50;
+                    !readyForJeep &&
+                    gardenHasCan &&
+                    nearGardenSpot?.kind === 'flower' &&
+                    gardenWaterLevel >= 50;
                   const busy = gardenActionState !== 'idle';
-                  const actionReady = canPickUp || canRefill || canClearLeaf || canWaterPot;
-                  const btnLabel =
-                    gardenActionState === 'refilling'
-                      ? '💧 നിറയുന്നു...'
-                      : gardenActionState === 'pouring'
-                      ? '💧 ഒഴിക്കുന്നു...'
-                      : !gardenHasCan
-                      ? canPickUp
-                        ? '🪣 പാത്രം എടുക്കൂ'
-                        : '🪣 സ്റ്റെപ്പ് കയറൂ'
-                      : canRefill
-                      ? '💧 വെള്ളം നിറയ്ക്കൂ'
-                      : canClearLeaf
-                      ? '🍂 കരിയില മാറ്റൂ'
-                      : canWaterPot
-                      ? '🚿 ചെടി നനയ്ക്കൂ'
-                      : '🌸 ചെടിച്ചട്ടിയിലേക്ക്';
+                  const actionReady = readyForJeep || canPickUp || canRefill || canClearLeaf || canWaterPot;
+                  const btnLabel = readyForJeep
+                    ? nearMadrasaParkedJeep
+                      ? '🚙 ജീപ്പിൽ കയറൂ!'
+                      : '🚙 ജീപ്പിൽ കയറി പുറപ്പെടാം'
+                    : gardenActionState === 'refilling'
+                    ? '💧 നിറയുന്നു...'
+                    : gardenActionState === 'pouring'
+                    ? '💧 ഒഴിക്കുന്നു...'
+                    : !gardenHasCan
+                    ? canPickUp
+                      ? '🪣 പാത്രം എടുക്കൂ'
+                      : '🪣 സ്റ്റെപ്പ് കയറൂ'
+                    : canRefill
+                    ? '💧 വെള്ളം നിറയ്ക്കൂ'
+                    : canClearLeaf
+                    ? '🍂 കരിയില മാറ്റൂ'
+                    : canWaterPot
+                    ? '🚿 ചെടി നനയ്ക്കൂ'
+                    : '🌸 ചെടിച്ചട്ടിയിലേക്ക്';
                   return (
                     <div className="flex flex-col items-end gap-1.5">
-                      {gardenHasCan && (
+                      {readyForJeep && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (driveCompletedCalledRef.current) return;
+                            driveCompletedCalledRef.current = true;
+                            sound.playSuccess(2);
+                            onDriveCompleteRef.current();
+                          }}
+                          className="px-2.5 py-1 rounded-xl bg-slate-950/92 hover:bg-slate-800 border border-emerald-400/75 text-emerald-200 text-[9.5px] font-black shadow-lg cursor-pointer whitespace-nowrap"
+                        >
+                          ⏭ അടുത്ത ഘട്ടത്തിലേക്ക് →
+                        </button>
+                      )}
+                      {gardenHasCan && !readyForJeep && (
                         <div className="w-36 px-2.5 py-1 rounded-xl bg-slate-950/90 border border-sky-400/60 shadow-lg text-white">
                           <div className="flex items-center justify-between text-[9px] font-black mb-0.5">
                             <span className="text-sky-300">💧 വെള്ളം</span>
@@ -10864,6 +11186,8 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                         className={`min-h-[48px] px-3.5 py-2.5 rounded-2xl border-2 text-[11px] sm:text-xs font-black shadow-2xl cursor-pointer transition-all whitespace-nowrap ${
                           busy
                             ? 'bg-sky-600 text-white border-sky-200 animate-pulse'
+                            : readyForJeep
+                            ? 'bg-gradient-to-b from-amber-300 to-emerald-500 text-slate-950 border-white ring-4 ring-amber-200/80'
                             : canPickUp
                             ? 'bg-gradient-to-b from-amber-300 to-amber-500 text-slate-950 border-white ring-4 ring-amber-200/75'
                             : canRefill

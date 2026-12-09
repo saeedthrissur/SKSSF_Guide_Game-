@@ -24,7 +24,6 @@ import {
   loadGameWorldCalendar,
   markWorldMissionCompleted,
   subscribeGameWorldCalendar,
-  toggleWorldDayNight,
   type GameWorldCalendarState,
 } from '../utils/gameWorldCalendar';
 import {
@@ -1748,32 +1747,20 @@ export const AlbirrGardenWateringGame: React.FC<AlbirrGardenWateringGameProps> =
             </div>
           )}
 
-          {/* Read-Only Continuous 24h Calendar + Live Clock (NEVER skips days on tap!) */}
+          {/* Read-Only Continuous 24h Calendar + Automatic Day/Night Live Clock */}
           <span
-            title="24 മണിക്കൂർ സമയം (6 മിനിറ്റ് = 1 മണിക്കൂർ)"
+            title="24 മണിക്കൂർ ഓട്ടോമാറ്റിക് പകൽ/രാത്രി സമയം (6 മിനിറ്റ് = 1 മണിക്കൂർ)"
             className={`hidden md:inline-flex items-center gap-1 px-2 py-1 rounded-xl text-[10px] font-black tabular-nums ${
               formattedDate.isFridayJumuah
                 ? 'bg-amber-400 text-slate-950'
                 : 'bg-slate-800 text-emerald-100 border border-emerald-700/70'
             }`}
           >
+            {isNight ? <Moon className="w-3 h-3 shrink-0 text-amber-300" /> : <Sun className="w-3 h-3 shrink-0 text-amber-300" />}
             <Calendar className="w-3 h-3 shrink-0" />
             <span>{formattedDate.badgeTextMl}</span>
             <span className="opacity-80 border-l border-current/30 pl-1">{formattedDate.clockText}</span>
           </span>
-
-          {/* Day / Night Toggle */}
-          <button
-            type="button"
-            onClick={() => {
-              sound.playClick();
-              setCalendar(toggleWorldDayNight());
-            }}
-            className="min-h-[30px] px-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 text-[11px] font-black inline-flex items-center gap-1 cursor-pointer"
-          >
-            {isNight ? <Moon className="w-3.5 h-3.5" /> : <Sun className="w-3.5 h-3.5" />}
-            <span className="hidden sm:inline">{isNight ? 'രാത്രി' : 'പകൽ'}</span>
-          </button>
 
           {/* 3D / 2D Graphics Toggle */}
           <button

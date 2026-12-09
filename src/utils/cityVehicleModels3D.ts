@@ -578,11 +578,16 @@ export function buildSculptedCityVehicle(
     return { root, bodyGroup, wheels };
   }
 
-  /* ==================== 4. SCULPTED SKSSF JEEP / SUV (CURVED HOOD, FENDER FLARES, ROOF RACK & PA HORNS) ==================== */
+  /* ==================== 4. SCULPTED PLAIN KERALA SUV / REGULAR JEEP (NO FLAG, NO PA HORNS, NO AMP, NO STICKERS) ==================== */
   if (kind === 'car') {
-    root.add(makeContactShadow(2.45, 4.4));
+    root.add(makeContactShadow(2.45, 4.45));
     const paintMat = makeCarPaint(tintOverride ?? 0x047857, 0.45, 0.18);
-    const roofMat = makeCarPaint(0xf8fafc, 0.15, 0.25);
+    const roofMat = makeCarPaint(0xf8fafc, 0.16, 0.24);
+    const chromeTrimMat = new THREE.MeshStandardMaterial({
+      color: 0xe2e8f0,
+      roughness: 0.14,
+      metalness: 0.92,
+    });
 
     for (const wx of [-0.94, 0.94]) {
       for (const wz of [1.24, -1.18]) {
@@ -590,54 +595,73 @@ export function buildSculptedCityVehicle(
       }
     }
 
-    // Sculpted lower SUV hull with curved nose, wheel clearance & chamfered fenders
+    // Sculpted lower SUV hull with curved nose, hood contour & chamfered wheel clearances
     const lowerBody = new THREE.Mesh(
       extrudeSideProfile(
         [
-          [-1.84, 0.46],
+          [-1.86, 0.46],
           [1.82, 0.46],
-          [1.92, 0.66],
-          [1.86, 1.12],
-          [0.72, 1.2],
-          [-1.82, 1.2],
+          [1.96, 0.68],
+          [1.88, 1.12],
+          [1.56, 1.18],
+          [0.74, 1.22],
+          [-1.84, 1.2],
         ],
         1.86,
-        0.09,
-        0.09
+        0.1,
+        0.1
       ),
       paintMat
     );
     lowerBody.castShadow = true;
     bodyGroup.add(lowerBody);
 
-    // Sculpted sloped-windshield upper cabin
+    // Subtle sculpted hood power-dome bulge (automotive silhouette depth)
+    const hoodBulge = new THREE.Mesh(
+      extrudeSideProfile(
+        [
+          [0.72, 1.18],
+          [1.72, 1.12],
+          [1.64, 1.23],
+          [0.78, 1.27],
+        ],
+        1.16,
+        0.04,
+        0.04
+      ),
+      paintMat
+    );
+    bodyGroup.add(hoodBulge);
+
+    // Sculpted sloped-windshield upper cabin with rounded roofline
     const cabin = new THREE.Mesh(
       extrudeSideProfile(
         [
-          [-1.62, 1.18],
+          [-1.64, 1.18],
           [0.74, 1.18],
-          [0.42, 1.94],
-          [-1.48, 1.94],
+          [0.42, 1.92],
+          [-0.08, 1.96],
+          [-1.44, 1.94],
         ],
-        1.68,
-        0.08,
-        0.08
+        1.66,
+        0.09,
+        0.09
       ),
       roofMat
     );
     cabin.castShadow = true;
     bodyGroup.add(cabin);
 
-    // Flush tinted windshield & side windows
+    // Flush glossy jet-black tinted windshield, side windows & rear tailgate glass
     const glassWrap = new THREE.Mesh(
       extrudeSideProfile(
         [
           [-1.52, 1.28],
           [0.66, 1.28],
           [0.4, 1.84],
-          [-1.4, 1.84],
+          [-1.38, 1.84],
         ],
-        1.74,
+        1.72,
         0.04,
         0.04
       ),
@@ -645,11 +669,43 @@ export function buildSculptedCityVehicle(
     );
     bodyGroup.add(glassWrap);
 
-    // Matte-black fender flares + bumpers + spare rear tire
+    // Subtle B & C window pillars + body-colored door handles + sculpted side wing mirrors
+    for (const sx of [-1, 1] as const) {
+      for (const pz of [-0.18, -1.04]) {
+        const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.56, 0.1), darkTrimMat);
+        pillar.position.set(sx * 0.875, 1.56, pz);
+        bodyGroup.add(pillar);
+      }
+      // Side running board / foot step
+      const stepBoard = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.08, 1.56), darkTrimMat);
+      stepBoard.position.set(sx * 0.98, 0.44, 0.03);
+      bodyGroup.add(stepBoard);
+      // Door handles
+      for (const hz of [0.22, -0.68]) {
+        const handle = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.05, 0.18), chromeTrimMat);
+        handle.position.set(sx * 0.96, 1.06, hz);
+        bodyGroup.add(handle);
+      }
+      // Sculpted aerodynamic side wing mirrors
+      const stalk = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.05, 0.06), darkTrimMat);
+      stalk.position.set(sx * 0.95, 1.32, 0.62);
+      bodyGroup.add(stalk);
+      const mirrorHousing = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), paintMat);
+      mirrorHousing.scale.set(1.15, 0.78, 0.72);
+      mirrorHousing.position.set(sx * 1.08, 1.35, 0.62);
+      bodyGroup.add(mirrorHousing);
+      // Standard sleek low-profile SUV roof rails (plain stock vehicle, zero PA horns/rack/flag!)
+      const roofRail = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 1.48, 8), chromeTrimMat);
+      roofRail.rotation.x = Math.PI / 2;
+      roofRail.position.set(sx * 0.62, 2.02, -0.52);
+      bodyGroup.add(roofRail);
+    }
+
+    // Matte-black fender flares + wrap-around front/rear bumpers + skid plate + plain spare rear wheel
     for (const fx of [-0.96, 0.96]) {
       for (const fz of [1.24, -1.18]) {
         const arch = new THREE.Mesh(
-          new THREE.TorusGeometry(0.52, 0.08, 8, 14, Math.PI),
+          new THREE.TorusGeometry(0.52, 0.085, 8, 14, Math.PI),
           darkTrimMat
         );
         arch.rotation.y = Math.PI / 2;
@@ -657,46 +713,44 @@ export function buildSculptedCityVehicle(
         bodyGroup.add(arch);
       }
     }
-    const frontBumper = new THREE.Mesh(new THREE.BoxGeometry(1.96, 0.24, 0.22), darkTrimMat);
-    frontBumper.position.set(0, 0.52, 1.94);
+    const frontBumper = new THREE.Mesh(new THREE.BoxGeometry(1.98, 0.24, 0.24), darkTrimMat);
+    frontBumper.position.set(0, 0.52, 1.95);
     bodyGroup.add(frontBumper);
-    const spare = createDetailedWheel(0.4, 0.24, tireMat, alloyMat, darkTrimMat);
+    const skidPlate = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.14, 0.08), chromeTrimMat);
+    skidPlate.position.set(0, 0.44, 2.05);
+    bodyGroup.add(skidPlate);
+    const rearBumper = new THREE.Mesh(new THREE.BoxGeometry(1.96, 0.22, 0.2), darkTrimMat);
+    rearBumper.position.set(0, 0.52, -1.9);
+    bodyGroup.add(rearBumper);
+
+    const spare = createDetailedWheel(0.39, 0.22, tireMat, alloyMat, darkTrimMat);
     spare.rotation.y = Math.PI / 2;
-    spare.position.set(0, 1.05, -1.94);
+    spare.position.set(0, 1.05, -1.96);
     bodyGroup.add(spare);
 
-    // Roof announcement rack + twin PA speaker cones + hood SKSSF flag
-    const rack = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.09, 1.65), goldAccentMat);
-    rack.position.set(0, 2.02, -0.45);
-    bodyGroup.add(rack);
-    for (const hx of [-0.36, 0.36]) {
-      const horn = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.38, 12, 1, true), alloyMat);
-      horn.rotation.x = -Math.PI / 2;
-      horn.position.set(hx, 2.22, 0.25);
-      bodyGroup.add(horn);
+    // Multi-slat recessed front grille + round headlamps + fog lamps + sculpted brake lights
+    const grilleFrame = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.38, 0.08), darkTrimMat);
+    grilleFrame.position.set(0, 0.9, 1.93);
+    bodyGroup.add(grilleFrame);
+    for (let s = -2; s <= 2; s++) {
+      const slat = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.3, 0.09), chromeTrimMat);
+      slat.position.set(s * 0.18, 0.9, 1.95);
+      bodyGroup.add(slat);
     }
-
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.15, 8), alloyMat);
-    pole.position.set(0.76, 1.65, 1.56);
-    bodyGroup.add(pole);
-    const flag = new THREE.Mesh(
-      new THREE.BoxGeometry(0.04, 0.36, 0.58),
-      makeCarPaint(0x0284c7, 0.2, 0.45)
-    );
-    flag.position.set(0.76, 2.04, 1.28);
-    bodyGroup.add(flag);
-
-    // Chrome Grille + Twin Headlamps + Brake Lights
-    const grille = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.34, 0.08), alloyMat);
-    grille.position.set(0, 0.88, 1.93);
-    bodyGroup.add(grille);
-    for (const lx of [-0.66, 0.66]) {
+    for (const lx of [-0.68, 0.68]) {
+      const hlRing = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.025, 8, 14), chromeTrimMat);
+      hlRing.position.set(lx, 0.92, 1.95);
+      bodyGroup.add(hlRing);
       const hl = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.08, 14), headlampMat);
       hl.rotation.x = Math.PI / 2;
-      hl.position.set(lx, 0.9, 1.93);
+      hl.position.set(lx, 0.92, 1.93);
       bodyGroup.add(hl);
-      const tl = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.2, 0.08), tailLampMat);
-      tl.position.set(lx, 0.88, -1.89);
+      const fog = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.06, 10), headlampMat);
+      fog.rotation.x = Math.PI / 2;
+      fog.position.set(lx * 1.08, 0.54, 2.04);
+      bodyGroup.add(fog);
+      const tl = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.32, 0.09), tailLampMat);
+      tl.position.set(lx * 1.04, 0.92, -1.9);
       bodyGroup.add(tl);
     }
 

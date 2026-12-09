@@ -30,7 +30,6 @@ import {
   loadGameWorldCalendar,
   markWorldMissionCompleted,
   subscribeGameWorldCalendar,
-  toggleWorldDayNight,
   type GameWorldCalendarState,
 } from '../utils/gameWorldCalendar';
 import {
@@ -2354,22 +2353,11 @@ export const KeralaCityVehicleFleet3D: React.FC<KeralaCityVehicleFleet3DProps> =
           )}
 
           <span className="hidden xl:inline-flex items-center gap-1 px-2 py-1 rounded-xl bg-slate-800 text-emerald-100 text-[10px] font-black tabular-nums">
+            {isNight ? <Moon className="w-3 h-3 text-amber-300" /> : <Sun className="w-3 h-3 text-amber-300" />}
             <Calendar className="w-3 h-3" />
             <span>{formattedDate.badgeTextMl}</span>
             <span className="opacity-80 border-l border-emerald-500/35 pl-1">{formattedDate.clockText}</span>
           </span>
-
-          <button
-            type="button"
-            onClick={() => {
-              sound.playClick();
-              setCalendar(toggleWorldDayNight());
-            }}
-            aria-label="പകൽ രാത്രി മാറ്റുക"
-            className="min-h-[30px] px-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 text-[11px] font-black inline-flex items-center cursor-pointer"
-          >
-            {isNight ? <Moon className="w-3.5 h-3.5" /> : <Sun className="w-3.5 h-3.5" />}
-          </button>
 
           <button
             type="button"

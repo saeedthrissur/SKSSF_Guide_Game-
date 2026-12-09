@@ -181,6 +181,8 @@ export interface AnnouncementJeep3DSceneProps {
   masjidGateOpen?: boolean;
   madrasaBeaconActive?: boolean;
   masjidBeaconActive?: boolean;
+  showParkedPlayerJeepAtMadrasa?: boolean;
+  madrasaParkedJeepBeaconActive?: boolean;
   isNightMode?: boolean;
   gameHourRef?: React.MutableRefObject<number>;
   masjidPrayerDroneActive?: boolean;
@@ -236,6 +238,11 @@ const _camGoalLook = new THREE.Vector3();
 const _camCurrentLook = new THREE.Vector3();
 const _dummyObj = new THREE.Object3D();
 const _tmpColor = new THREE.Color();
+const _planePosNow = new THREE.Vector3();
+const _planePosNext = new THREE.Vector3();
+const _planePosAhead = new THREE.Vector3();
+const _planeTanNow = new THREE.Vector3();
+const _planeTanAhead = new THREE.Vector3();
 
 function dampAngle(current: number, target: number, lambda: number, dt: number): number {
   const diff = ((((target - current + Math.PI) % TAU) + TAU) % TAU) - Math.PI;
@@ -1323,63 +1330,136 @@ function createKeralaHouseFacadeTexture(
   ctx.clearRect(0, 0, 256, 192);
 
   if (style === 'malabar_tile') {
-    ctx.fillStyle = '#f8efe0';
-    ctx.fillRect(24, 72, 208, 120);
-    ctx.fillStyle = '#57534e';
-    ctx.fillRect(44, 108, 168, 84);
+    // Full-height traditional Malabar house walls & pillared verandah (real 3D pitched Mangalore tile roof sits on top!)
+    ctx.fillStyle = '#fbf3e4';
+    ctx.fillRect(0, 0, 256, 192);
+    // Warm laterite plinth band at base
+    ctx.fillStyle = '#9a3412';
+    ctx.fillRect(0, 166, 256, 26);
+    // Recessed shady verandah (സിറ്റൗട്ട്)
+    ctx.fillStyle = '#78716c';
+    ctx.fillRect(26, 74, 204, 94);
+    ctx.fillStyle = '#e7e5e4';
+    ctx.fillRect(26, 74, 204, 12);
+    // Carved teak main door
     ctx.fillStyle = '#78350f';
-    ctx.fillRect(112, 130, 32, 62);
-    for (const wx of [62, 162]) {
+    ctx.fillRect(108, 98, 40, 70);
+    ctx.strokeStyle = '#d97706';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(114, 106, 28, 26);
+    ctx.strokeRect(114, 138, 28, 24);
+    // Classic Malabar wooden-shuttered twin windows + upper ventilation louvers
+    for (const wx of [48, 168]) {
       ctx.fillStyle = '#0ea5e9';
-      ctx.fillRect(wx, 124, 32, 30);
+      ctx.fillRect(wx, 102, 40, 38);
       ctx.strokeStyle = '#78350f';
-      ctx.lineWidth = 3;
-      ctx.strokeRect(wx, 124, 32, 30);
+      ctx.lineWidth = 4;
+      ctx.strokeRect(wx, 102, 40, 38);
+      ctx.beginPath();
+      ctx.moveTo(wx + 20, 102);
+      ctx.lineTo(wx + 20, 140);
+      ctx.stroke();
+      ctx.fillStyle = '#78350f';
+      ctx.fillRect(wx + 2, 24, 36, 28);
+      ctx.fillStyle = '#bae6fd';
+      ctx.fillRect(wx + 7, 29, 26, 18);
     }
-    for (const px of [40, 96, 152, 208]) {
-      ctx.fillStyle = '#f1f5f9';
-      ctx.fillRect(px, 106, 9, 86);
+    // Verandah stone columns
+    for (const px of [24, 86, 162, 224]) {
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(px, 74, 10, 94);
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillRect(px - 2, 74, 14, 7);
     }
-    const roofGrad = ctx.createLinearGradient(0, 16, 0, 76);
-    roofGrad.addColorStop(0, '#dc2626');
-    roofGrad.addColorStop(1, '#7c2d12');
-    ctx.fillStyle = roofGrad;
-    ctx.beginPath();
-    ctx.moveTo(8, 76);
-    ctx.lineTo(58, 20);
-    ctx.lineTo(198, 20);
-    ctx.lineTo(248, 76);
-    ctx.closePath();
-    ctx.fill();
+    // Top plaster cornice molding
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillRect(0, 0, 256, 10);
   } else if (style === 'modern_villa') {
     ctx.fillStyle = '#f8fafc';
-    ctx.fillRect(22, 24, 212, 168);
+    ctx.fillRect(0, 0, 256, 192);
+    // Contemporary teak cladding accent block
     ctx.fillStyle = '#b45309';
-    ctx.fillRect(140, 32, 84, 72);
-    ctx.fillStyle = '#0f172a';
-    ctx.fillRect(12, 16, 232, 12);
-    ctx.fillStyle = '#047857';
-    ctx.fillRect(18, 102, 220, 8);
-    ctx.fillStyle = '#0284c7';
-    ctx.fillRect(36, 38, 88, 34);
-    ctx.fillRect(152, 44, 58, 44);
-    ctx.fillRect(36, 120, 72, 46);
-    ctx.fillRect(158, 120, 56, 42);
-    ctx.fillStyle = '#78350f';
-    ctx.fillRect(118, 126, 30, 66);
-  } else {
-    ctx.fillStyle = '#f1f5f9';
-    ctx.fillRect(18, 42, 220, 150);
-    ctx.fillStyle = '#0f766e';
-    ctx.fillRect(14, 26, 228, 24);
-    for (let x = 14; x < 242; x += 19) {
-      ctx.fillStyle = ((x - 14) / 19) % 2 === 0 ? '#059669' : '#f8fafc';
-      ctx.fillRect(x, 62, 19, 20);
+    ctx.fillRect(142, 16, 98, 82);
+    for (let y = 24; y < 94; y += 10) {
+      ctx.fillStyle = '#92400e';
+      ctx.fillRect(144, y, 94, 3);
     }
-    ctx.fillStyle = '#38bdf8';
-    ctx.fillRect(32, 102, 84, 58);
-    ctx.fillStyle = '#cbd5e1';
-    ctx.fillRect(134, 98, 90, 94);
+    // Mid-floor emerald cantilever band & glass balcony rail
+    ctx.fillStyle = '#047857';
+    ctx.fillRect(0, 96, 256, 10);
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.45)';
+    ctx.fillRect(24, 72, 102, 24);
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(24, 72, 102, 24);
+    // Crisp dark-framed corner windows
+    for (const [wx, wy, ww, wh] of [
+      [28, 22, 92, 42],
+      [158, 30, 66, 52],
+      [26, 118, 76, 48],
+      [164, 118, 66, 44],
+    ]) {
+      ctx.fillStyle = '#0284c7';
+      ctx.fillRect(wx, wy, ww, wh);
+      ctx.fillStyle = 'rgba(255,255,255,0.22)';
+      ctx.fillRect(wx + 6, wy + 4, 14, wh - 8);
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(wx, wy, ww, wh);
+    }
+    ctx.fillStyle = '#78350f';
+    ctx.fillRect(114, 122, 34, 70);
+  } else {
+    // Glass-front neighborhood Mini-Supermarket exterior (pure architecture/glass reflection — zero people!)
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(0, 0, 256, 192);
+    // Bold modern teal/emerald supermarket fascia
+    ctx.fillStyle = '#0f766e';
+    ctx.fillRect(0, 0, 256, 44);
+    ctx.fillStyle = '#fbbf24';
+    ctx.fillRect(0, 44, 256, 6);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 20px sans-serif';
+    ctx.fillText('FRESH MART', 62, 30);
+    // Wide reflective tinted glass storefront window (exterior-only architectural glass sheen)
+    const glassGrad = ctx.createLinearGradient(0, 60, 256, 188);
+    glassGrad.addColorStop(0, '#0ea5e9');
+    glassGrad.addColorStop(0.45, '#0369a1');
+    glassGrad.addColorStop(1, '#0c4a6e');
+    ctx.fillStyle = glassGrad;
+    ctx.fillRect(14, 64, 134, 108);
+    // Automatic sliding glass entry doors on right
+    ctx.fillStyle = '#0284c7';
+    ctx.fillRect(160, 64, 82, 124);
+    // Crisp diagonal glass sky reflections (aniconic)
+    ctx.fillStyle = 'rgba(255,255,255,0.22)';
+    ctx.beginPath();
+    ctx.moveTo(26, 64);
+    ctx.lineTo(54, 64);
+    ctx.lineTo(22, 172);
+    ctx.lineTo(14, 172);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(172, 64);
+    ctx.lineTo(192, 64);
+    ctx.lineTo(164, 188);
+    ctx.lineTo(160, 188);
+    ctx.closePath();
+    ctx.fill();
+    // Aluminum storefront mullions & kickplate
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(14, 64, 134, 108);
+    ctx.strokeRect(160, 64, 82, 124);
+    ctx.beginPath();
+    ctx.moveTo(81, 64);
+    ctx.lineTo(81, 172);
+    ctx.moveTo(201, 64);
+    ctx.lineTo(201, 188);
+    ctx.stroke();
+    ctx.fillStyle = '#475569';
+    ctx.fillRect(0, 174, 156, 18);
   }
 
   const tex = new THREE.CanvasTexture(canvas);
@@ -3036,7 +3116,7 @@ function buildAniconicTrafficMesh(
   const bodyGeo = createExtrudedSideProfile(vanProfile, bodyWidth, 0.065);
   g.add(new THREE.Mesh(bodyGeo, paintMat));
 
-  // Glossy black windshield & side/rear windows
+  // Glossy black windshield & side/rear windows + sculpted pillars, wing mirrors, wheel arches & handles
   const ws = new THREE.Mesh(new THREE.BoxGeometry(bodyWidth * 0.86, 0.66, 0.06), tintedGlassMat);
   ws.position.set(0, 1.44, -1.39);
   ws.rotation.x = -0.58;
@@ -3048,9 +3128,38 @@ function buildAniconicTrafficMesh(
     const sw = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.56, 2.55), tintedGlassMat);
     sw.position.set(sx * (bodyWidth * 0.495), 1.44, 0.25);
     g.add(sw);
+    // B & C window pillars
+    for (const pz of [-0.36, 0.58]) {
+      const pil = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.58, 0.1), paintMat);
+      pil.position.set(sx * (bodyWidth * 0.5), 1.44, pz);
+      g.add(pil);
+    }
+    // Side wing mirrors
+    const mirrorArm = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.06, 0.08), trimBlackMat);
+    mirrorArm.position.set(sx * (bodyWidth * 0.54), 1.18, -1.12);
+    g.add(mirrorArm);
+    const mirrorCap = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.14, 0.14), paintMat);
+    mirrorCap.position.set(sx * (bodyWidth * 0.62), 1.2, -1.1);
+    g.add(mirrorCap);
+    // Sculpted side door handles & beltline rub strip
+    for (const hz of [-0.52, 0.36]) {
+      const hdl = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.05, 0.18), chromeMat);
+      hdl.position.set(sx * (bodyWidth * 0.515), 1.0, hz);
+      g.add(hdl);
+    }
+    const rubStrip = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.08, 2.6), trimBlackMat);
+    rubStrip.position.set(sx * (bodyWidth * 0.505), 0.72, 0.02);
+    g.add(rubStrip);
+    // Wheel-well fender arches
+    for (const wz of [wheelZFront, wheelZRear]) {
+      const arch = new THREE.Mesh(new THREE.TorusGeometry(wheelRadius + 0.07, 0.05, 7, 14, Math.PI), trimBlackMat);
+      arch.rotation.y = Math.PI / 2;
+      arch.position.set(sx * (bodyWidth * 0.5), wheelRadius + 0.03, wz);
+      g.add(arch);
+    }
   }
 
-  // Grille, Bumpers, Headlights & Taillights
+  // Grille, Bumpers, Fog Lamps, Headlights & Taillights
   const grilleMesh = new THREE.Mesh(
     new THREE.PlaneGeometry(0.96, 0.24),
     new THREE.MeshStandardMaterial({ map: grilleTex, roughness: 0.3 })
@@ -3058,18 +3167,25 @@ function buildAniconicTrafficMesh(
   grilleMesh.position.set(0, 0.72, -2.06);
   grilleMesh.rotation.y = Math.PI;
   g.add(grilleMesh);
-  const fBump = new THREE.Mesh(new THREE.BoxGeometry(bodyWidth * 1.01, 0.18, 0.16), trimBlackMat);
+  const fBump = new THREE.Mesh(new THREE.BoxGeometry(bodyWidth * 1.02, 0.2, 0.2), trimBlackMat);
   fBump.position.set(0, 0.46, -2.04);
   g.add(fBump);
-  const rBump = new THREE.Mesh(new THREE.BoxGeometry(bodyWidth * 1.01, 0.18, 0.16), trimBlackMat);
+  const rBump = new THREE.Mesh(new THREE.BoxGeometry(bodyWidth * 1.02, 0.2, 0.2), trimBlackMat);
   rBump.position.set(0, 0.46, 2.0);
   g.add(rBump);
+  const frontSkid = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.1, 0.12), alloyMat);
+  frontSkid.position.set(0, 0.36, -2.1);
+  g.add(frontSkid);
   for (const lx of [-0.68, 0.68]) {
     const hl = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.18, 0.08), headlightMat);
     hl.position.set(lx, 0.76, -2.04);
     g.add(hl);
-    const tl = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.36, 0.08), taillightMat);
-    tl.position.set(lx, 0.84, 2.0);
+    const fog = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.06, 10), headlightMat);
+    fog.rotation.x = Math.PI / 2;
+    fog.position.set(lx * 0.92, 0.48, -2.13);
+    g.add(fog);
+    const tl = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.38, 0.08), taillightMat);
+    tl.position.set(lx, 0.86, 2.0);
     g.add(tl);
   }
   for (const rx of [-0.56, 0.56]) {
@@ -3134,7 +3250,14 @@ interface MalabarWorldHandles {
   skyHelicopter: SculptedVehicleBundle;
   airportAirplane: THREE.Group;
   airportAirplaneWingLightMat: THREE.MeshBasicMaterial;
+  airportFlightCurve: THREE.CatmullRomCurve3;
   madrasaParkedJeep: THREE.Group;
+  madrasaParkedJeepBeacon: PinkParkingBeaconBundle;
+  supermarketInteriorGroup: THREE.Group | null;
+  supermarketExteriorVeil: THREE.Mesh | null;
+  supermarketDoorLeft: THREE.Mesh | null;
+  supermarketDoorRight: THREE.Mesh | null;
+  supermarketCenter: { x: number; z: number; headingRad: number } | null;
   landmarkFlagCloths: Array<{
     geo: THREE.PlaneGeometry;
     rest: Float32Array;
@@ -4487,6 +4610,10 @@ function buildVennCircleMahalluWorld(
   const gateBuckets: { x: number; y: number; z: number; rotY: number }[][] = [[], [], [], [], []];
   const houseBuckets: { x: number; y: number; z: number; rotY: number }[][] = [[], [], []];
   const houseBackList: { x: number; y: number; z: number; rotY: number }[] = [];
+  const houseTileRoofList: { x: number; y: number; z: number; rotY: number }[] = [];
+  const houseTileRidgeList: { x: number; y: number; z: number; rotY: number }[] = [];
+  const houseVillaSlabList: { x: number; y: number; z: number; rotY: number }[] = [];
+  const houseShopCanopyList: { x: number; y: number; z: number; rotY: number }[] = [];
 
   const nearAnyLandmark = (x: number, z: number, distM: number) =>
     MAHALLU_LANDMARKS.some((lm) => Math.hypot(x - lm.x, z - lm.z) < distM);
@@ -4643,27 +4770,63 @@ function buildVennCircleMahalluWorld(
           }
         }
 
-        // Place authentic Kerala houses & village shops cleanly behind the compound walls
-        if (!lm && i % 4 === 2 && (plotGroup + (side > 0 ? 1 : 0)) % 2 === 0) {
-          const hx = s.x + s.rx * side * 14.8;
-          const hz = s.z + s.rz * side * 14.8;
+        // Place authentic 3D Kerala houses & glass-front mini-supermarkets cleanly behind the compound walls
+        if (!lm && (i % 4 === 2 || (i % 6 === 0 && (plotGroup + (side > 0 ? 1 : 0)) % 2 === 1))) {
+          const hx = s.x + s.rx * side * 14.2;
+          const hz = s.z + s.rz * side * 14.2;
           if (
-            minDistanceToAnyRoad(hx, hz) >= 11.5 &&
-            !nearAnyLandmark(hx, hz, 24) &&
+            minDistanceToAnyRoad(hx, hz) >= 11.2 &&
+            !nearAnyLandmark(hx, hz, 23) &&
             !inGradeSeparatedCorridor(hx, hz, 12.2)
           ) {
-            houseBuckets[(plotGroup * 5 + (side > 0 ? 2 : 0)) % 3].push({
+            const styleIdx = (plotGroup * 5 + i + (side > 0 ? 2 : 0)) % 3; // 0: malabar_tile, 1: modern_villa, 2: village_shop (glass mini-mart)
+            const faceRotY = s.headingRad + (side < 0 ? Math.PI / 2 : -Math.PI / 2);
+            const bodyCenterX = hx + s.rx * side * 2.55;
+            const bodyCenterZ = hz + s.rz * side * 2.55;
+            const facadeH = styleIdx === 0 ? 4.4 : styleIdx === 1 ? 5.6 : 4.8;
+            houseBuckets[styleIdx].push({
               x: hx,
-              y: 3.6,
+              y: facadeH * 0.5,
               z: hz,
-              rotY: s.headingRad + (side < 0 ? Math.PI / 2 : -Math.PI / 2),
+              rotY: faceRotY,
             });
             houseBackList.push({
-              x: hx + s.rx * side * 2.15,
-              y: 2.6,
-              z: hz + s.rz * side * 2.15,
+              x: bodyCenterX,
+              y: facadeH * 0.5,
+              z: bodyCenterZ,
               rotY: s.headingRad,
             });
+            if (styleIdx === 0) {
+              // Real 3D pitched Mangalore terracotta hip roof + ridge beam (replaces flat flex-board roof!)
+              houseTileRoofList.push({
+                x: bodyCenterX,
+                y: facadeH + 1.28,
+                z: bodyCenterZ,
+                rotY: s.headingRad,
+              });
+              houseTileRidgeList.push({
+                x: bodyCenterX,
+                y: facadeH + 2.52,
+                z: bodyCenterZ,
+                rotY: s.headingRad,
+              });
+            } else if (styleIdx === 1) {
+              // Modern cantilevered 3D villa roof slab
+              houseVillaSlabList.push({
+                x: bodyCenterX,
+                y: facadeH + 0.22,
+                z: bodyCenterZ,
+                rotY: s.headingRad,
+              });
+            } else {
+              // Glass-front mini-supermarket 3D entrance canopy & parapet cap
+              houseShopCanopyList.push({
+                x: hx - s.rx * side * 0.55,
+                y: 3.45,
+                z: hz - s.rz * side * 0.55,
+                rotY: s.headingRad,
+              });
+            }
           }
         }
       }
@@ -4789,17 +4952,42 @@ function buildVennCircleMahalluWorld(
       emissiveMap: tex,
       emissive: 0xffe4a3,
       emissiveIntensity: 0.06,
-      transparent: true,
-      alphaTest: 0.2,
-      side: THREE.DoubleSide,
+      roughness: idx === 2 ? 0.22 : 0.65,
+      metalness: idx === 2 ? 0.18 : 0.02,
+      side: THREE.FrontSide,
     });
     nightWindowMats.push(hMat);
-    addInstancedBatch(new THREE.PlaneGeometry(9.6, 7.2), hMat, houseBuckets[idx]);
+    const facadeH = idx === 0 ? 4.4 : idx === 1 ? 5.6 : 4.8;
+    addInstancedBatch(new THREE.PlaneGeometry(8.2, facadeH), hMat, houseBuckets[idx]);
   });
   addInstancedBatch(
-    new THREE.BoxGeometry(4.2, 5.2, 7.8),
-    new THREE.MeshStandardMaterial({ color: 0xd6d3d1, roughness: 0.85 }),
+    new THREE.BoxGeometry(5.0, 4.75, 8.22),
+    new THREE.MeshStandardMaterial({ color: 0xf1ece3, roughness: 0.82 }),
     houseBackList
+  );
+  // Real 3D pitched Mangalore terracotta hip roofs on traditional Malabar houses (zero flat flex-board look!)
+  const tileRoofGeo = new THREE.ConeGeometry(4.8, 2.55, 4);
+  tileRoofGeo.rotateY(Math.PI / 4);
+  tileRoofGeo.scale(0.92, 1.0, 1.44);
+  addInstancedBatch(
+    tileRoofGeo,
+    new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.72 }),
+    houseTileRoofList
+  );
+  addInstancedBatch(
+    new THREE.BoxGeometry(0.36, 0.24, 3.2),
+    new THREE.MeshStandardMaterial({ color: 0x7c2d12, roughness: 0.65 }),
+    houseTileRidgeList
+  );
+  addInstancedBatch(
+    new THREE.BoxGeometry(5.7, 0.42, 8.9),
+    new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45 }),
+    houseVillaSlabList
+  );
+  addInstancedBatch(
+    new THREE.BoxGeometry(1.45, 0.22, 8.5),
+    new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.35 }),
+    houseShopCanopyList
   );
 
   // ---- 5b. ROADSIDE 3D STREETLIGHTS ALONG ALL MAHALLU ROADS & JUNCTIONS (ILLUMINATE AT NIGHT!) ----
@@ -5135,6 +5323,12 @@ function buildVennCircleMahalluWorld(
   const indigoLibMat = new THREE.MeshStandardMaterial({ color: 0x4f46e5, roughness: 0.4 });
   const cardboardMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.85 });
 
+  let supermarketInteriorGroup: THREE.Group | null = null;
+  let supermarketExteriorVeil: THREE.Mesh | null = null;
+  let supermarketDoorLeft: THREE.Mesh | null = null;
+  let supermarketDoorRight: THREE.Mesh | null = null;
+  let supermarketCenter: { x: number; z: number; headingRad: number } | null = null;
+
   for (const lm of MAHALLU_LANDMARKS) {
     const g = new THREE.Group();
     g.position.set(lm.x, 0, lm.z);
@@ -5161,22 +5355,166 @@ function buildVennCircleMahalluWorld(
       banner.position.set(0, 5.05, 5.1);
       g.add(banner);
     } else if (lm.id === 'supermarket') {
-      // 2. സൂപ്പർമാർക്കറ്റ് — Vibrant Modern Kerala Supermarket with Wide Glass Front & Striped Canopy
-      const shopBody = new THREE.Mesh(new THREE.BoxGeometry(15.6, 5.4, 10.6), whiteStuccoMat);
-      shopBody.position.set(0, 2.85, -1.0);
-      g.add(shopBody);
+      // 2. സൂപ്പർമാർക്കറ്റ് — Walkable Glass-Front Supermarket (Exterior-only glass view outside; full 3D interior revealed ONLY when entered; zero people!)
+      supermarketCenter = { x: lm.x, z: lm.z, headingRad: lm.headingRad };
+      const smWallMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.45 });
+      const smFloorMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.32 });
+      const smFrameMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.3, metalness: 0.65 });
+      const smGlassMat = new THREE.MeshPhysicalMaterial({
+        color: 0x7dd3fc,
+        roughness: 0.08,
+        metalness: 0.25,
+        transparent: true,
+        opacity: 0.42,
+        clearcoat: 1.0,
+      });
+      const smVeilMat = new THREE.MeshPhysicalMaterial({
+        color: 0x0c4a6e,
+        emissive: 0x0369a1,
+        emissiveIntensity: 0.16,
+        roughness: 0.12,
+        metalness: 0.42,
+        clearcoat: 1.0,
+        side: THREE.DoubleSide,
+      });
+      nightWindowMats.push(smVeilMat);
+
+      // Hollow walkable shell: tiled floor, roof slab, back wall, left & right side walls
+      const smFloor = new THREE.Mesh(new THREE.BoxGeometry(15.6, 0.26, 10.6), smFloorMat);
+      smFloor.position.set(0, 0.32, -1.0);
+      g.add(smFloor);
+      const smRoof = new THREE.Mesh(new THREE.BoxGeometry(16.0, 0.48, 11.0), smWallMat);
+      smRoof.position.set(0, 5.28, -1.0);
+      g.add(smRoof);
+      const backWall = new THREE.Mesh(new THREE.BoxGeometry(15.6, 5.0, 0.36), smWallMat);
+      backWall.position.set(0, 2.8, -6.12);
+      g.add(backWall);
+      for (const sx of [-7.62, 7.62]) {
+        const sideWall = new THREE.Mesh(new THREE.BoxGeometry(0.36, 5.0, 10.6), smWallMat);
+        sideWall.position.set(sx, 2.8, -1.0);
+        g.add(sideWall);
+      }
+      // Vibrant pink-magenta supermarket fascia + amber entrance awning
       const fasciaMat = new THREE.MeshStandardMaterial({ color: 0xbe185d, roughness: 0.35 });
-      const fascia = new THREE.Mesh(new THREE.BoxGeometry(16.2, 1.35, 11.1), fasciaMat);
-      fascia.position.set(0, 5.6, -0.9);
+      const fascia = new THREE.Mesh(new THREE.BoxGeometry(16.3, 1.32, 11.2), fasciaMat);
+      fascia.position.set(0, 5.9, -0.95);
       g.add(fascia);
       const awningMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.45 });
-      const awning = new THREE.Mesh(new THREE.BoxGeometry(14.8, 0.35, 2.4), awningMat);
-      awning.position.set(0, 3.7, 5.1);
-      awning.rotation.x = 0.22;
+      const awning = new THREE.Mesh(new THREE.BoxGeometry(15.2, 0.32, 2.45), awningMat);
+      awning.position.set(0, 4.15, 5.25);
+      awning.rotation.x = 0.2;
       g.add(awning);
-      const showWindow = new THREE.Mesh(new THREE.BoxGeometry(13.2, 2.9, 0.25), glassBlueMat);
-      showWindow.position.set(0, 1.85, 4.35);
-      g.add(showWindow);
+
+      // Wide front glass panels flanking a central 3.6m automatic sliding glass doorway (x ∈ [-1.8, +1.8])
+      for (const gx of [-4.75, 4.75]) {
+        const winGlass = new THREE.Mesh(new THREE.BoxGeometry(5.6, 3.65, 0.1), smGlassMat);
+        winGlass.position.set(gx, 2.25, 4.25);
+        g.add(winGlass);
+        const kick = new THREE.Mesh(new THREE.BoxGeometry(5.75, 0.42, 0.24), smFrameMat);
+        kick.position.set(gx, 0.52, 4.25);
+        g.add(kick);
+      }
+      // Front glass transom above sliding doors + aluminum mullions
+      const transom = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.9, 0.12), smGlassMat);
+      transom.position.set(0, 3.65, 4.25);
+      g.add(transom);
+      for (const mx of [-7.55, -1.9, 1.9, 7.55]) {
+        const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.18, 4.8, 0.22), smFrameMat);
+        mullion.position.set(mx, 2.75, 4.25);
+        g.add(mullion);
+      }
+      // Animated sliding glass entry doors
+      supermarketDoorLeft = new THREE.Mesh(new THREE.BoxGeometry(1.78, 2.85, 0.08), smGlassMat);
+      supermarketDoorLeft.position.set(-0.9, 1.84, 4.22);
+      g.add(supermarketDoorLeft);
+      supermarketDoorRight = new THREE.Mesh(new THREE.BoxGeometry(1.78, 2.85, 0.08), smGlassMat);
+      supermarketDoorRight.position.set(0.9, 1.84, 4.22);
+      g.add(supermarketDoorRight);
+
+      // Exterior-only opaque reflective glass curtain right behind front glass (visible ONLY when outside so interior is hidden until entered!)
+      supermarketExteriorVeil = new THREE.Mesh(new THREE.PlaneGeometry(14.9, 4.35), smVeilMat);
+      supermarketExteriorVeil.position.set(0, 2.45, 3.92);
+      g.add(supermarketExteriorVeil);
+
+      // Detailed 3D Supermarket Interior (STRICTLY ANICONIC: aisles, produce crates, chiller, checkout desk — ZERO people! Revealed ONLY when entered!)
+      supermarketInteriorGroup = new THREE.Group();
+      supermarketInteriorGroup.visible = false;
+      const shelfFrameMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.4, metalness: 0.4 });
+      const shelfBoardMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.55 });
+      const itemMats = [
+        new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.55 }),
+        new THREE.MeshStandardMaterial({ color: 0x10b981, roughness: 0.55 }),
+        new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.55 }),
+        new THREE.MeshStandardMaterial({ color: 0x3b82f6, roughness: 0.55 }),
+        new THREE.MeshStandardMaterial({ color: 0xa855f7, roughness: 0.55 }),
+      ];
+      // 3 Stocked Grocery Aisle Gondolas
+      for (const ax of [-4.6, -1.3, 2.0]) {
+        const gondola = new THREE.Mesh(new THREE.BoxGeometry(0.95, 2.15, 5.4), shelfFrameMat);
+        gondola.position.set(ax, 1.52, -2.0);
+        supermarketInteriorGroup.add(gondola);
+        for (let lv = 0; lv < 3; lv++) {
+          const sy = 0.92 + lv * 0.62;
+          const board = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.06, 5.35), shelfBoardMat);
+          board.position.set(ax, sy, -2.0);
+          supermarketInteriorGroup.add(board);
+          for (let bi = 0; bi < 6; bi++) {
+            const box = new THREE.Mesh(
+              new THREE.BoxGeometry(0.42, 0.34, 0.58),
+              itemMats[(bi + lv + Math.abs(Math.round(ax))) % itemMats.length]
+            );
+            box.position.set(ax + (bi % 2 === 0 ? -0.34 : 0.34), sy + 0.2, -4.1 + bi * 0.82);
+            supermarketInteriorGroup.add(box);
+          }
+        }
+      }
+      // Rear Refrigerated Chiller Cabinet (glowing cool cyan shelves)
+      const chillerMat = new THREE.MeshStandardMaterial({
+        color: 0xe0f2fe,
+        emissive: 0x38bdf8,
+        emissiveIntensity: 0.45,
+        roughness: 0.2,
+      });
+      const chillerBody = new THREE.Mesh(new THREE.BoxGeometry(11.6, 2.5, 0.95), shelfFrameMat);
+      chillerBody.position.set(0, 1.7, -5.42);
+      supermarketInteriorGroup.add(chillerBody);
+      const chillerDisplay = new THREE.Mesh(new THREE.BoxGeometry(11.0, 1.95, 0.14), chillerMat);
+      chillerDisplay.position.set(0, 1.78, -4.92);
+      supermarketInteriorGroup.add(chillerDisplay);
+
+      // Fresh Produce Wooden Crates on right wall
+      const crateWoodMat = new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.78 });
+      for (let pi = 0; pi < 3; pi++) {
+        const crate = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.85, 1.35), crateWoodMat);
+        crate.position.set(5.9, 0.86, -3.6 + pi * 1.9);
+        supermarketInteriorGroup.add(crate);
+        const produce = new THREE.Mesh(
+          new THREE.BoxGeometry(1.15, 0.26, 1.15),
+          itemMats[(pi + 1) % 3]
+        );
+        produce.position.set(5.9, 1.36, -3.6 + pi * 1.9);
+        supermarketInteriorGroup.add(produce);
+      }
+
+      // Automated Self-Checkout Counter + Monitor near front-right (empty counter, zero characters)
+      const counter = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.02, 0.88), tealReliefMat);
+      counter.position.set(4.5, 0.95, 2.15);
+      supermarketInteriorGroup.add(counter);
+      const posScreen = new THREE.Mesh(
+        new THREE.BoxGeometry(0.46, 0.34, 0.08),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+      );
+      posScreen.position.set(4.1, 1.66, 2.15);
+      supermarketInteriorGroup.add(posScreen);
+
+      // Bright interior ceiling LED strips
+      const ledStripMat = new THREE.MeshBasicMaterial({ color: 0xfffbeb });
+      for (const lz of [-3.6, -0.6, 2.2]) {
+        const strip = new THREE.Mesh(new THREE.BoxGeometry(12.2, 0.08, 0.26), ledStripMat);
+        strip.position.set(0, 4.98, lz);
+        supermarketInteriorGroup.add(strip);
+      }
+      g.add(supermarketInteriorGroup);
     } else if (lm.id === 'madrasa') {
       // 3. മദ്രസ — Detailed Two-Story Kerala Sunni Madrasa (അൽബിർ) for close-up compound arrival!
       const madBody = new THREE.Mesh(new THREE.BoxGeometry(15.6, 6.8, 10.2), warmCreamMat);
@@ -6036,40 +6374,46 @@ function buildVennCircleMahalluWorld(
   backLn.position.set(0, 0.08, -9.25);
   madrasaPortalGroup.add(backLn);
 
-  // Mission 2: Visibly park our exact SKSSF Announcement Jeep in the Al-Birr courtyard parking box!
-  const madrasaParkedJeepBundle = buildModernSkssfJeep(maxAnisotropy, texturesToDispose);
-  const madrasaParkedJeep = madrasaParkedJeepBundle.root;
-  madrasaParkedJeep.position.set(0, 0.06, -6.15);
-  madrasaParkedJeep.rotation.y = 0; // Nose facing straight inward toward the Al-Birr Madrasa building
-  madrasaParkedJeepBundle.flagRigGroup.visible = true;
-  madrasaParkedJeepBundle.speakerRigGroup.visible = true;
-  madrasaParkedJeepBundle.stickerRigGroup.visible = true;
-  madrasaParkedJeepBundle.ampRigGroup.visible = true;
-  madrasaParkedJeepBundle.headlightBeamsGroup.visible = false;
-  madrasaParkedJeep.visible = false; // Shown automatically during Mission 2 Garden Mode!
-  madrasaPortalGroup.add(madrasaParkedJeep);
-
-  // Dedicated Right-Side Madrasa Parking Zone (x ∈ [+6.4, +11.8], z ∈ [-2.4, -9.6]) — ONLY Cycle is parked here!
+  // Dedicated Widened Right-Side Madrasa Parking Lot (x ∈ [+4.2, +12.2], z ∈ [-2.4, -9.6]) — Player's Outfitted Jeep parked alongside Cycle!
   const rightParkingPad = new THREE.Mesh(
-    new THREE.PlaneGeometry(5.2, 7.2),
+    new THREE.PlaneGeometry(8.0, 7.2),
     new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.85 })
   );
   rightParkingPad.rotation.x = -Math.PI / 2;
-  rightParkingPad.position.set(9.1, 0.068, -6.0);
+  rightParkingPad.position.set(8.2, 0.068, -6.0);
   rightParkingPad.renderOrder = 3;
   madrasaPortalGroup.add(rightParkingPad);
 
   const whiteStripeMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
-  for (const px of [6.55, 11.65]) {
+  for (const px of [4.28, 8.6, 12.12]) {
     const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.022, 7.1), whiteStripeMat);
     stripe.position.set(px, 0.082, -6.0);
     madrasaPortalGroup.add(stripe);
   }
   for (const pz of [-2.45, -9.55]) {
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(5.25, 0.022, 0.16), whiteStripeMat);
-    stripe.position.set(9.1, 0.082, pz);
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(8.0, 0.022, 0.16), whiteStripeMat);
+    stripe.position.set(8.2, 0.082, pz);
     madrasaPortalGroup.add(stripe);
   }
+
+  // Player's exact outfitted SKSSF Announcement Jeep parked neatly inside Al-Birr Madrasa parking lot alongside the Cycle!
+  const madrasaParkedJeepBundle = buildModernSkssfJeep(maxAnisotropy, texturesToDispose);
+  const madrasaParkedJeep = madrasaParkedJeepBundle.root;
+  madrasaParkedJeep.position.set(6.4, 0.06, -6.0);
+  madrasaParkedJeep.rotation.y = Math.PI; // Nose facing toward Al-Birr exit gate, ready to drive out after watering!
+  madrasaParkedJeepBundle.flagRigGroup.visible = true;
+  madrasaParkedJeepBundle.speakerRigGroup.visible = true;
+  madrasaParkedJeepBundle.stickerRigGroup.visible = true;
+  madrasaParkedJeepBundle.ampRigGroup.visible = true;
+  madrasaParkedJeepBundle.headlightBeamsGroup.visible = false;
+  madrasaParkedJeep.visible = false; // Shown after Mission 1 & during Mission 2 Garden Mode!
+  madrasaPortalGroup.add(madrasaParkedJeep);
+
+  // Hot-pink beacon over the parked player jeep after watering completes so player knows to board & drive out!
+  const madrasaParkedJeepBeacon = createSculptedPinkTargetBeacon(2.35, 3.15);
+  madrasaParkedJeepBeacon.group.position.set(6.4, 0.08, -6.0);
+  madrasaParkedJeepBeacon.group.visible = false;
+  madrasaPortalGroup.add(madrasaParkedJeepBeacon.group);
 
   // 5) PROTECTIVE HALF-WALL & CHILDREN'S MARBLE STEPS (അരമതിൽ & സ്റ്റെപ്പുകൾ) at local z = -11.6
   const madHalfWallZ = -(MADRASA_GARDEN_ZONE.halfWallInwardM - 7.45); // -11.6m
@@ -6783,6 +7127,28 @@ function buildVennCircleMahalluWorld(
   });
   scene.add(airportAirplane);
 
+  // Continuous closed 3D spline flight loop (zero snaps or jumps: smooth scenic cruise -> banking approach -> touch-and-go runway roll -> smooth climb-out!)
+  const rwCX = MAHALLU_BOUNDS.centerX + 20;
+  const rwZLine = MAHALLU_BOUNDS.minZ - 58;
+  const airportFlightCurve = new THREE.CatmullRomCurve3(
+    [
+      new THREE.Vector3(rwCX - 280, 46, rwZLine + 24),
+      new THREE.Vector3(rwCX - 175, 22, rwZLine + 4),
+      new THREE.Vector3(rwCX - 86, 2.4, rwZLine),
+      new THREE.Vector3(rwCX + 4, 2.1, rwZLine),
+      new THREE.Vector3(rwCX + 86, 2.4, rwZLine),
+      new THREE.Vector3(rwCX + 185, 24, rwZLine - 6),
+      new THREE.Vector3(rwCX + 305, 54, rwZLine - 48),
+      new THREE.Vector3(rwCX + 270, 62, MAHALLU_BOUNDS.centerZ + 45),
+      new THREE.Vector3(rwCX + 40, 58, MAHALLU_BOUNDS.centerZ + 145),
+      new THREE.Vector3(rwCX - 245, 58, MAHALLU_BOUNDS.centerZ + 65),
+      new THREE.Vector3(rwCX - 335, 54, rwZLine + 78),
+    ],
+    true,
+    'centripetal',
+    0.5
+  );
+
   // Sky Helicopter cruising smoothly just above the Mahallu coconut trees (y ≈ 20-23m)!
   const skyHelicopter = buildSculptedCityVehicle('helicopter', 0x059669);
   skyHelicopter.root.scale.setScalar(1.22);
@@ -7165,7 +7531,14 @@ function buildVennCircleMahalluWorld(
     skyHelicopter,
     airportAirplane,
     airportAirplaneWingLightMat,
+    airportFlightCurve,
     madrasaParkedJeep,
+    madrasaParkedJeepBeacon,
+    supermarketInteriorGroup,
+    supermarketExteriorVeil,
+    supermarketDoorLeft,
+    supermarketDoorRight,
+    supermarketCenter,
     landmarkFlagCloths,
     treeMeshes,
     trafficSignals,
@@ -7231,6 +7604,8 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
   masjidGateOpen = false,
   madrasaBeaconActive,
   masjidBeaconActive,
+  showParkedPlayerJeepAtMadrasa = false,
+  madrasaParkedJeepBeaconActive = false,
   isNightMode = false,
   gameHourRef,
   masjidPrayerDroneActive = false,
@@ -7295,6 +7670,8 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     masjidGateOpen,
     madrasaBeaconActive,
     masjidBeaconActive,
+    showParkedPlayerJeepAtMadrasa,
+    madrasaParkedJeepBeaconActive,
     isNightMode,
     masjidPrayerDroneActive,
     completedBays,
@@ -7334,6 +7711,8 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     masjidGateOpen,
     madrasaBeaconActive,
     masjidBeaconActive,
+    showParkedPlayerJeepAtMadrasa,
+    madrasaParkedJeepBeaconActive,
     isNightMode,
     masjidPrayerDroneActive,
     completedBays,
@@ -7608,7 +7987,20 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     let smoothWheelTurnRad = 0;
     let smoothMadrasaGateRad = 0;
     let smoothMasjidGateRad = 0;
+    let smoothSupermarketDoor = 0;
     let smoothTiltRoll = 0;
+    let smoothPlaneYaw = Math.PI * 0.5;
+    let smoothPlanePitch = 0;
+    let smoothPlaneRoll = 0;
+    // Runtime Adaptive Performance Monitor: preserves FULL visual fidelity on capable desktops/offline/fast browsers;
+    // dynamically steps down quality ONLY if sustained runtime FPS drops on slower devices/browsers, and restores if FPS recovers!
+    const baseDpr = isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2);
+    let adaptivePerfTier: 0 | 1 | 2 = 0; // 0 = Full Detail, 1 = Balanced, 2 = Smooth Low-Power
+    let fpsSampleFrames = 0;
+    let fpsSampleSec = 0;
+    let lowFpsStreakSec = 0;
+    let highFpsStreakSec = 0;
+    let renderFrameIdx = 0;
     const tmpBayBeaconPos = new THREE.Vector3();
     let smoothNightBlend = propsRef.current.isNightMode ? 1 : 0;
     const dayFogColor = new THREE.Color(0xd9f0f7);
@@ -7648,6 +8040,8 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         masjidGateOpen: curMasjidGateOpen = false,
         madrasaBeaconActive: curMadrasaBeaconActive,
         masjidBeaconActive: curMasjidBeaconActive,
+        showParkedPlayerJeepAtMadrasa: curShowParkedPlayerJeep = false,
+        madrasaParkedJeepBeaconActive: curMadrasaJeepBeacon = false,
         isNightMode: curNightMode = false,
         masjidPrayerDroneActive: curMasjidDrone = false,
         completedBays: curCompletedBays = [],
@@ -7923,7 +8317,10 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
           bundle.headlightMat.emissiveIntensity = trafficNightOn ? 3.2 : 0.4;
         }
         if (bundle.taillightMat) {
-          bundle.taillightMat.emissiveIntensity = trafficNightOn ? 2.4 : 0.55;
+          const isBotBraking =
+            typeof tv.currentSpeedKmh === 'number' &&
+            tv.currentSpeedKmh < (tv.baseSpeedKmh ?? tv.speedKmh) * 0.62;
+          bundle.taillightMat.emissiveIntensity = isBotBraking ? 3.3 : trafficNightOn ? 2.4 : 0.55;
         }
         if (bundle.sirenRed && bundle.sirenBlue) {
           const flash = Math.sin(visualElapsed * 12 + tv.distM) > 0;
@@ -8131,8 +8528,41 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         }
       }
 
-      // Mission 2: Keep our SKSSF Announcement Jeep visibly parked inside Al-Birr courtyard during Garden Mode!
-      world.madrasaParkedJeep.visible = curGardenMode;
+      // Keep player's outfitted SKSSF Announcement Jeep visibly parked at Al-Birr Madrasa parking lot (after Mission 1 & during Mission 2 Garden Mode!)
+      world.madrasaParkedJeep.visible = curGardenMode || curShowParkedPlayerJeep;
+      world.madrasaParkedJeepBeacon.group.visible = curMadrasaJeepBeacon;
+      if (world.madrasaParkedJeepBeacon.group.visible) {
+        world.madrasaParkedJeepBeacon.arrowGroup.position.y = 3.2 + Math.sin(visualElapsed * 4.8) * 0.42;
+        world.madrasaParkedJeepBeacon.arrowGroup.rotation.y = visualElapsed * 1.9;
+        world.madrasaParkedJeepBeacon.outerRing.scale.setScalar(1.0 + Math.sin(visualElapsed * 5.2) * 0.09);
+      }
+
+      // Walkable Glass-Front Supermarket: Exterior-only view from outside; smoothly slide doors & reveal 3D interior ONLY when player enters inside!
+      if (world.supermarketCenter && world.supermarketInteriorGroup && world.supermarketExteriorVeil) {
+        const dxSm = jeepX - world.supermarketCenter.x;
+        const dzSm = jeepZ - world.supermarketCenter.z;
+        const cosSm = Math.cos(-world.supermarketCenter.headingRad);
+        const sinSm = Math.sin(-world.supermarketCenter.headingRad);
+        const localSmX = dxSm * cosSm - dzSm * sinSm;
+        const localSmZ = dxSm * sinSm + dzSm * cosSm;
+        const nearDoors = Math.abs(localSmX) < 4.4 && localSmZ > -2.5 && localSmZ < 8.4;
+        const insideSupermarket =
+          Math.abs(localSmX) < 7.5 && localSmZ > -6.0 && localSmZ < 4.25;
+        smoothSupermarketDoor = THREE.MathUtils.damp(
+          smoothSupermarketDoor,
+          nearDoors || insideSupermarket ? 1.55 : 0,
+          7.0,
+          rawDt
+        );
+        if (world.supermarketDoorLeft) {
+          world.supermarketDoorLeft.position.x = -0.9 - smoothSupermarketDoor;
+        }
+        if (world.supermarketDoorRight) {
+          world.supermarketDoorRight.position.x = 0.9 + smoothSupermarketDoor;
+        }
+        world.supermarketInteriorGroup.visible = insideSupermarket;
+        world.supermarketExteriorVeil.visible = !insideSupermarket;
+      }
 
       // Gentle backwater bobbing on the moored boat & coastal ship + ocean shimmer
       world.mooredBoat.position.y = 0.7 + Math.sin(visualElapsed * 2.0) * 0.15;
@@ -8175,69 +8605,42 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         if (world.skyHelicopter.tailRotor) world.skyHelicopter.tailRotor.rotation.x += rawDt * 30.0;
       }
 
-      // Large Commercial Airport Airliner: Sky Cruise -> Approach Descent -> Runway Touchdown -> Turnaround -> Takeoff Climb!
+      // Large Commercial Airport Airliner: Continuous Smooth CatmullRomCurve3 Flight Loop (ZERO jumps/snaps, natural banking turns!)
       {
-        const cycleSec = 58;
-        const t = visualElapsed % cycleSec;
-        const rwCenterX = MAHALLU_BOUNDS.centerX + 20;
-        const rwZ = MAHALLU_BOUNDS.minZ - 58;
+        const cycleSec = 68;
+        const u = (visualElapsed % cycleSec) / cycleSec;
+        const uNext = (u + 0.008) % 1;
+        const uAhead = (u + 0.035) % 1;
+        world.airportFlightCurve.getPointAt(u, _planePosNow);
+        world.airportFlightCurve.getPointAt(uNext, _planePosNext);
+        world.airportFlightCurve.getPointAt(uAhead, _planePosAhead);
+        _planeTanNow.subVectors(_planePosNext, _planePosNow).normalize();
+        _planeTanAhead.subVectors(_planePosAhead, _planePosNext).normalize();
+
+        const targetYaw = Math.atan2(_planeTanNow.x, _planeTanNow.z);
+        const horizLen = Math.max(0.001, Math.hypot(_planeTanNow.x, _planeTanNow.z));
+        const targetPitch = -Math.atan2(_planeTanNow.y, horizLen);
+        // Compute curvature for smooth aerodynamic bank roll only when airborne
+        const nextYaw = Math.atan2(_planeTanAhead.x, _planeTanAhead.z);
+        const yawDelta = ((((nextYaw - targetYaw + Math.PI) % TAU) + TAU) % TAU) - Math.PI;
+        const airFactor = THREE.MathUtils.clamp((_planePosNow.y - 4.0) / 14.0, 0, 1);
+        const targetRoll = THREE.MathUtils.clamp(-yawDelta * 1.45, -0.34, 0.34) * airFactor;
+
+        smoothPlaneYaw = firstFrame ? targetYaw : dampAngle(smoothPlaneYaw, targetYaw, 5.2, rawDt);
+        smoothPlanePitch = firstFrame
+          ? targetPitch
+          : THREE.MathUtils.damp(smoothPlanePitch, targetPitch, 4.8, rawDt);
+        smoothPlaneRoll = firstFrame
+          ? targetRoll
+          : THREE.MathUtils.damp(smoothPlaneRoll, targetRoll, 3.6, rawDt);
+
         const plane = world.airportAirplane;
+        plane.rotation.order = 'YXZ';
+        plane.position.copy(_planePosNow);
+        plane.rotation.set(smoothPlanePitch, smoothPlaneYaw, smoothPlaneRoll);
         world.airportAirplaneWingLightMat.color.setHex(
           Math.sin(visualElapsed * 10) > 0.35 ? 0xffffff : 0xef4444
         );
-
-        if (t < 16) {
-          // 1) High-altitude scenic flyover across the Mahallu sky (y ≈ 52-58m)
-          const p = t / 16;
-          const ang = p * Math.PI * 1.45 - 0.55;
-          const px = rwCenterX + Math.cos(ang) * 280;
-          const pz = MAHALLU_BOUNDS.centerZ - 40 + Math.sin(ang) * 210;
-          const py = 54 + Math.sin(p * Math.PI) * 5;
-          const dx = -Math.sin(ang) * 280;
-          const dz = Math.cos(ang) * 210;
-          plane.position.set(px, py, pz);
-          plane.rotation.set(0, Math.atan2(dx, dz), -0.18);
-        } else if (t < 27) {
-          // 2) Glide slope approach from West descending smoothly to West runway threshold
-          const p = (t - 16) / 11;
-          const ease = p * p * (3 - 2 * p);
-          const px = THREE.MathUtils.lerp(rwCenterX - 360, rwCenterX - 78, ease);
-          const py = THREE.MathUtils.lerp(52, 2.1, ease);
-          plane.position.set(px, py, rwZ);
-          plane.rotation.set(THREE.MathUtils.lerp(0.11, -0.04, p), Math.PI * 0.5, 0);
-        } else if (t < 35) {
-          // 3) Runway touchdown & smooth deceleration rollout Eastward
-          const p = (t - 27) / 8;
-          const decel = 1 - (1 - p) * (1 - p);
-          const px = THREE.MathUtils.lerp(rwCenterX - 78, rwCenterX + 76, decel);
-          plane.position.set(px, 2.1, rwZ);
-          plane.rotation.set(0, Math.PI * 0.5, 0);
-        } else if (t < 41) {
-          // 4) Smooth 180-degree turnaround at East runway pad
-          const p = (t - 35) / 6;
-          const ease = p * p * (3 - 2 * p);
-          const yaw = THREE.MathUtils.lerp(Math.PI * 0.5, -Math.PI * 0.5, ease);
-          plane.position.set(rwCenterX + 76, 2.1, rwZ + Math.sin(p * Math.PI) * 4.5);
-          plane.rotation.set(0, yaw, 0);
-        } else if (t < 50) {
-          // 5) Takeoff acceleration roll Westward -> Liftoff & Steep Climb!
-          const p = (t - 41) / 9;
-          const accel = p * p;
-          const px = THREE.MathUtils.lerp(rwCenterX + 76, rwCenterX - 240, accel);
-          const liftP = Math.max(0, (p - 0.42) / 0.58);
-          const py = 2.1 + liftP * liftP * 48;
-          const pitchUp = liftP > 0 ? -Math.min(0.24, liftP * 0.28) : 0;
-          plane.position.set(px, py, rwZ);
-          plane.rotation.set(pitchUp, -Math.PI * 0.5, 0);
-        } else {
-          // 6) Climbing sweeping turn back into high-altitude cruise
-          const p = (t - 50) / 8;
-          const px = THREE.MathUtils.lerp(rwCenterX - 240, rwCenterX + 240, p);
-          const pz = THREE.MathUtils.lerp(rwZ, MAHALLU_BOUNDS.centerZ - 140, p);
-          const py = THREE.MathUtils.lerp(50, 54, p);
-          plane.position.set(px, py, pz);
-          plane.rotation.set(0, Math.atan2(480, MAHALLU_BOUNDS.centerZ - 140 - rwZ), 0.14);
-        }
       }
 
       // Phase 3: Hide any building-specific parked vehicle currently driven by the player!
@@ -8592,18 +8995,64 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         posAttr.needsUpdate = true;
       }
 
-      // Gentle breeze on layered trees (throttled every 2nd frame for ultra-smooth FPS!)
-      for (const tm of world.treeMeshes) {
-        for (let i = 0; i < tm.seeds.length; i++) {
-          const sd = tm.seeds[i];
-          const sway = Math.sin(elapsed * 1.4 + sd.x * 0.08 + sd.z * 0.08) * 0.032;
-          _dummyObj.position.set(sd.x, sd.y, sd.z);
-          _dummyObj.rotation.set(sway, sd.rot, sway * 0.6);
-          _dummyObj.scale.setScalar(sd.scale);
-          _dummyObj.updateMatrix();
-          tm.mesh.setMatrixAt(i, _dummyObj.matrix);
+      // Gentle breeze on layered trees (full smoothness on capable devices; throttled only if adaptive perf tier steps down!)
+      renderFrameIdx = (renderFrameIdx + 1) % 4;
+      const runTreeSway =
+        adaptivePerfTier === 0 ||
+        (adaptivePerfTier === 1 && renderFrameIdx % 2 === 0) ||
+        (adaptivePerfTier === 2 && renderFrameIdx === 0);
+      if (runTreeSway) {
+        for (const tm of world.treeMeshes) {
+          for (let i = 0; i < tm.seeds.length; i++) {
+            const sd = tm.seeds[i];
+            const sway = Math.sin(elapsed * 1.4 + sd.x * 0.08 + sd.z * 0.08) * 0.032;
+            _dummyObj.position.set(sd.x, sd.y, sd.z);
+            _dummyObj.rotation.set(sway, sd.rot, sway * 0.6);
+            _dummyObj.scale.setScalar(sd.scale);
+            _dummyObj.updateMatrix();
+            tm.mesh.setMatrixAt(i, _dummyObj.matrix);
+          }
+          tm.mesh.instanceMatrix.needsUpdate = true;
         }
-        tm.mesh.instanceMatrix.needsUpdate = true;
+      }
+
+      // Runtime Adaptive Performance Monitor (GPU renderers only; preserves full detail by default on capable desktops & offline play!)
+      if (!isSoftwareGl && !curPaused && document.visibilityState === 'visible') {
+        fpsSampleFrames += 1;
+        fpsSampleSec += rawDt;
+        if (fpsSampleSec >= 0.85) {
+          const measuredFps = fpsSampleFrames / fpsSampleSec;
+          if (measuredFps < 28) {
+            lowFpsStreakSec += fpsSampleSec;
+            highFpsStreakSec = 0;
+            if (lowFpsStreakSec >= 2.5 && adaptivePerfTier < 2) {
+              adaptivePerfTier = (adaptivePerfTier + 1) as 0 | 1 | 2;
+              lowFpsStreakSec = 0;
+              const targetDpr =
+                adaptivePerfTier === 1 ? Math.min(baseDpr, 1.35) : Math.min(baseDpr, 1.0);
+              activeRenderer.setPixelRatio(targetDpr);
+              if (adaptivePerfTier === 2) {
+                activeRenderer.shadowMap.autoUpdate = false;
+                activeRenderer.shadowMap.needsUpdate = true;
+              }
+            }
+          } else if (measuredFps >= 48) {
+            highFpsStreakSec += fpsSampleSec;
+            lowFpsStreakSec = 0;
+            if (highFpsStreakSec >= 5.0 && adaptivePerfTier > 0) {
+              adaptivePerfTier = (adaptivePerfTier - 1) as 0 | 1 | 2;
+              highFpsStreakSec = 0;
+              const targetDpr = adaptivePerfTier === 0 ? baseDpr : Math.min(baseDpr, 1.35);
+              activeRenderer.setPixelRatio(targetDpr);
+              activeRenderer.shadowMap.autoUpdate = true;
+            }
+          } else {
+            lowFpsStreakSec = Math.max(0, lowFpsStreakSec - fpsSampleSec * 0.5);
+            highFpsStreakSec = Math.max(0, highFpsStreakSec - fpsSampleSec * 0.5);
+          }
+          fpsSampleFrames = 0;
+          fpsSampleSec = 0;
+        }
       }
 
       // PA Sound Rings

@@ -1,0 +1,177 @@
+================================================================================
+SKSSF GUIDE GAME — UNIFIED DEVELOPER LOG, ARCHITECTURE & CODEBASE AUDIT
+================================================================================
+Consolidated Single Source of Truth (Replaces the 5 older separate .txt logs:
+AUDIT_REPORT_100_MEMBERS.txt, COMPLETE_APP_DOCUMENTATION.txt,
+FILE_INVENTORY_AND_AUDIT.txt, MASTER_PAST_PRESENT_FUTURE_ROADMAP.txt, and
+PROJECT_STATUS_AND_EVOLUTION_LOG.txt)
+
+1. CORE PRODUCT OVERVIEW & DESIGN PRINCIPLES
+--------------------------------------------------------------------------------
+- Application: SKSSF Guide Game (3D Mahallu Interactive Learning & Service Game)
+- Stack: React 19, TypeScript, Vite 8 (base: './'), Tailwind CSS 4, Three.js,
+  Express (`server.ts`), PWA (`vite-plugin-pwa`), `@google/genai`.
+- Game Modes (Home Hub):
+  1) Story Mode (`StoryIntroAndBoard.tsx` + 62-lesson curriculum & mini-games)
+  2) Quick Game Mode (`InstantPlayHub.tsx` + Vehicle Missions + 2P/4P Race)
+  3) Quiz Game Mode (Interactive Malayalam quiz challenges)
+- Strict Visual Rule: 100% ANICONIC visuals everywhere — ZERO human faces,
+  people/characters, or living creatures in 3D scenes, interiors, vehicles,
+  or UI animations.
+- Player Context Framing: The game defines no in-game home, job, or family;
+  entering the game represents a player stepping into community service during
+  free time after fulfilling real-life responsibilities.
+- Offline & Path Resilience: Vite uses `base: './'`, HTML uses `./` asset paths,
+  `copy-unbundled-src-assets` bundles `src/assets` into `dist/src/assets`, and
+  `README.md` documents ZIP extraction, offline play, and path-resilient desktop
+  launchers (Windows/macOS/Linux).
+
+2. COMPLETED SYSTEM MILESTONES (PAST -> PRESENT)
+--------------------------------------------------------------------------------
+[Core World & Gameplay]
+- Unified 3D Mahallu Twin-Loop World (`AnnouncementJeep3DScene.tsx` +
+  `AnnouncementVehicleGame.tsx` + `mahalluLoopRoute.ts`):
+  * 2 Roundabouts (`RB_N`, `RB_S`), 4 T-Junctions, Overpass + Underpass,
+    Zebra Crossings, Traffic Signals, Compound Walls, Trees, Streetlights.
+  * Iconic Landmarks: Auditorium, Walkable Glass Supermarket, Al-Birr Madrasa,
+    Regular SKIMVB Madrasa, Masjid, Hospital, School, SKSSF Office
+    ("എസ്കെഎസ്എസ്എഫ് ഓഫീസ്"), Samastha Office ("സമസ്ത ഓഫീസ്"), Petrol Pump,
+    Sahachari Relief Center, Library, South Boat Jetty (Phase 4 locked),
+    North Airport Runway (Phase 4 locked).
+  * Official Branding & Flag Rules:
+    - SKSSF official flag on SKSSF Office & Player's outfitted Jeep ONLY.
+    - Samastha official flag on Samastha Office.
+    - SKIMVB official logo (`./assets/aistudio/image_52ac759d.png`) & dynamic
+      user-location signboard (fallback: "മലബാർ, കേരള") on regular & Al-Birr
+      madrasas; Al-Birr logo (`./assets/aistudio/image_d5faca3e.png`).
+    - All other traffic/parked jeeps are plain sculpted standard vehicles with
+      NO flag, NO PA loudspeaker, NO amplifier, and NO SKSSF stickers.
+- 10x Game Clock & 5 Daily Adhan Schedule (`gameWorldCalendar.ts`):
+  * 6 real minutes = 1 in-game hour (2h 24m real = 24h in-game day).
+  * Automatic East->West solar/lunar arc & automatic Day/Night transition
+    (manual Day/Night toggle button removed from HUD).
+  * 5 Daily Adhan Times: Fajr 05:00, Dhuhr 12:30, Asr 16:00, Maghrib 18:30,
+    Isha 20:00 — audio plays at 1.0x normal real-world duration.
+  * Regular missions pause cleanly for Masjid prayer with explicit `"i"` log
+    status; Emergency missions (Ambulance, Fire Force, Helicopter Flood Relief)
+    finish quickly first before routing to prayer, also logged in `"i"` history.
+- Vehicle Fleet & Early Mission Flow:
+  * Mission 1 (Announcement Jeep): Rig flag/speaker/sticker/amp -> announce at
+    4 bays -> park at Al-Birr Madrasa ground (persists parked player jeep).
+  * Mission 2 (Al-Birr Madrasa Garden): First-person POV watering flow; player's
+    outfitted Jeep sits in the widened right-side parking lot alongside the
+    Cycle; after watering all 6 spots, gate unlocks and player boards their
+    parked Jeep to drive out onto the road to proceed (with optional instant
+    continue button).
+  * Mission 3 Verified: Story Mode progresses cleanly to `prologue_ch2`
+    (`p0_prophet`); Quick Game progresses naturally via `MISSION_PROGRESSION_ORDER`
+    to `bike` (Suprabhatham Newspaper Delivery) -> `scooter` -> `cycle` ->
+    `ambulance` -> `fireforce` -> `helicopter` -> `jcb`.
+  * Vehicle Controls & Cameras: Bike/scooter back-push reverse, Chase/Front/Top/
+    Corner/Side/POV cameras, 10-20s auto-hide secondary switches to edge tab,
+    full-page landscape settings pause, animation skip button.
+
+[Latest Polish & Upgrades (Current Release)]
+1. Smoother AI Traffic Bots & Proactive Avoidance:
+   - Asymmetric crisp braking (stops well before reaching slow/stopped player),
+     wider safety envelope for stopped players, AI-to-AI spacing, cornering
+     slowdown before junctions, lane-clear overtake check, brake-light glow,
+     and continuous closed `CatmullRomCurve3` flight path for airport airliner.
+2. Sculpted Standard Vehicles & Unique Player Jeep Outfitting:
+   - Plain standard `'car'`/`'jeep'` & `'van'` upgraded with hood contour,
+     window pillars, side mirrors, wheel arches, fog lamps, door handles, and
+     roof rails; SKSSF flag/speaker/amp/stickers strictly on player's jeep only.
+3. Player Jeep Placement & Al-Birr Post-Watering Drive-Out Flow (verified above).
+4. Automatic Day/Night Transition (manual top-HUD Day/Night toggle removed).
+5. Roundabout & Zebra-Crossing Navigation Stability Delay:
+   - Holds committed route inside `RB_N`/`RB_S` roundabouts; only recalculates
+     after entering a new road, clearing its entry zebra crossing, and driving
+     forward past a short stabilization delay.
+6. Houses, Real 3D Pitched Roofs & Walkable Glass Supermarket:
+   - Removed flat pasted flex-board roof from `malabar_tile` facades and added
+     real 3D pitched Mangalore terracotta hip roofs + ridge beams, plus 3D roof
+     slabs on modern villas and 3D canopies on glass-front mini-supermarkets.
+   - Rebuilt main `supermarket` landmark as a walkable glass-front store with
+     animated sliding doors, exterior-only reflective glass curtain outside,
+     and aniconic 3D interior (aisles, produce crates, chiller, self-checkout)
+     revealed ONLY when entered.
+7. Adaptive Performance & Clear `"i"` Log Prayer Status:
+   - Full detail preserved on capable desktops/offline/fast browsers; runtime
+     FPS monitor dynamically scales DPR/tree sway/shadow updates ONLY if
+     sustained FPS drops below 28 FPS, restoring if FPS recovers above 48 FPS.
+8. Desktop Users `README.md` & `.gitignore` (`!README.md`) added.
+9. Consolidated Developer Log & Full Codebase Audit (this document).
+
+3. FULL CODEBASE AUDIT (132 TypeScript/React Files in `src/`)
+--------------------------------------------------------------------------------
+A) UNWIRED / DISCONNECTED / PARTIALLY COMPLETE FILES & FEATURES
+1. `src/components/AlbirrGardenWateringGame.tsx` (2,087 lines)
+   - Status: COMPLETELY UNIMPORTED / ORPHANED.
+   - Reason: Superseded by the unified Al-Birr Garden POV mode inside
+     `AnnouncementVehicleGame.tsx` + `AnnouncementJeep3DScene.tsx`.
+2. `src/data/level1Data.ts` (201 lines)
+   - Status: COMPLETELY UNIMPORTED / ORPHANED.
+   - Reason: Legacy Level 1 prototype superseded by `src/data/lessonStorylines.tsx`.
+3. `src/components/KeralaCityVehicleFleet3D.tsx` (2,912 lines)
+   - Status: MOSTLY DEAD (~2,750 unused lines of legacy 3D component code).
+   - Reason: Only its metadata exports (`VEHICLE_MISSIONS`, `ALL_CITY_MISSION_IDS`,
+     `CityWorldMissionId`) are imported by `InstantPlayHub.tsx` and
+     `AnnouncementVehicleGame.tsx`. Extracting metadata to a small `src/data/`
+     file would allow safely removing ~2,750 lines of dead code.
+4. Gemini TTS Server Route & Pre-Rendered Voice Clips (`server.ts`,
+   `src/utils/narrator.ts`, `src/data/voiceManifest.ts`, `public/assets/voice-gemini/`):
+   - Status: PARTIALLY WIRED / NEEDS MODEL ID UPDATE.
+   - Pre-rendered offline clips: 58 Malayalam MP3 clips exist in
+     `public/assets/voice-gemini/` covering core lessons/announcements.
+   - Runtime cache `.tts-cache/`: Currently 0 cached files.
+   - IMPORTANT ISSUE in `server.ts` (lines 107 & 257): References
+     `'gemini-3.8-flash-lite-tts'` and `'gemini-3.8-flash-tts'`. When wiring
+     live Gemini TTS next, update these to valid supported `@google/genai` TTS
+     model IDs (e.g., `gemini-2.5-flash-preview-tts`) and add offline MP3 clips
+     for newer missions/prompts if desired.
+5. Phase 4 Playable Sea & Air Missions:
+   - South Boat Jetty (moored boat & coastal ship) and North Airport Runway
+     (continuous flying airliner) are visually built behind locked gates in
+     `AnnouncementJeep3DScene.tsx`, awaiting playable Phase 4 Boat/Ship/Plane
+     mission mechanics.
+
+B) UNUSED / REDUNDANT ASSETS SAFE TO CLEAN UP (ON USER APPROVAL)
+1. `public/assets/aistudio/` — 15 unused uploaded reference/screenshot images:
+   - `IMG_1539_c5b27bd0.png`, `IMG_1546_b44409fd.png`, `IMG_1547_ff5b18e8.png`,
+     `IMG_1548_0edc3931.png`, `IMG_1550_9313ee3e.png`, `IMG_1551_9e35492d.png`,
+     `IMG_1554_e332b2de.jpeg`, `IMG_1566_18d201ea.png`, `IMG_1567_a8a95131.png`,
+     `IMG_1569_1b9bd369.png`, `IMG_1588_493ffe37.png`, `IMG_1589_0c07e5ac.png`,
+     `IMG_1590_549f3d12.png`, `IMG_1591_ad20d07a.jpeg`, `image_81bb8957.jpeg`.
+   - KEEP ONLY: `image_52ac759d.png` (SKIMVB logo) & `image_d5faca3e.png`
+     (Al-Birr logo).
+2. `src/assets/images/skssf_social_banner_1795867074151.jpg` — unreferenced.
+
+C) AREAS NEEDING CAREFUL ATTENTION GOING FORWARD
+1. Monolith File Size & Maintainability:
+   - `AnnouncementVehicleGame.tsx` (~11,700 lines) and
+     `AnnouncementJeep3DScene.tsx` (~9,200 lines) handle HUD, physics, traffic,
+     navigation, audio, and 3D world construction in two large files. Future
+     features should prefer modular helpers in `src/utils/` and subcomponents.
+2. External Browser & Offline Asset Safety:
+   - Always keep relative `./assets/...` paths, never rely on AI Studio
+     preview-only APIs, and keep `localStorage` / WebAudio / WebGL guarded.
+3. Strict Aniconic Enforcement:
+   - Verify any future interior (Hospital, School, Offices, Airport Terminal)
+     and any future mission cutscene maintains zero human faces/characters/creatures.
+4. Gemini TTS Activation & Audio Sync:
+   - Verify `GEMINI_API_KEY` server-side env config, update `server.ts` TTS
+     model IDs, and ensure TTS never collides with active 1.0x Masjid Adhan audio.
+5. `toggleWorldDayNight` helper in `src/utils/gameWorldCalendar.ts`:
+   - Still exported in `gameWorldCalendar.ts` (currently uncalled since manual
+     toggle buttons were removed); keep or remove cleanly once confirmed.
+
+4. UPCOMING ROADMAP CANDIDATES
+--------------------------------------------------------------------------------
+- Live Gemini TTS model fix (`server.ts`) + expanded Malayalam voice narration
+  pack for newer missions & prompts.
+- Dead-code & unused-asset cleanup (removing orphaned `AlbirrGardenWateringGame.tsx`,
+  `level1Data.ts`, dead 3D code in `KeralaCityVehicleFleet3D.tsx`, and the 15+1
+  unused reference images to shrink ZIP/PWA download size).
+- Phase 4 Unlock: Playable Boat/Ship coastal relief & Airport Airplane missions.
+- Additional walkable building interiors (Hospital, Library, Sahachari Center).
+================================================================================
