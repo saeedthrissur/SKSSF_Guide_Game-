@@ -65,17 +65,52 @@ export default defineConfig(() => {
             /\/assets\//,
             /\.(?:js|mjs|css|map|png|jpg|jpeg|webp|svg|ico|mp3|wav|woff2|json)$/i,
           ],
-          globPatterns: ['**/*.{js,css,html,ico,svg,webp,png,jpg,jpeg,woff2}'],
-          globIgnores: ['**/assets/voice-gemini/**', '**/assets/audio/**', '**/assets/aistudio/**', '**/*.pdf'],
-          maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
+          globPatterns: ['**/*.{html,css,ico,svg,woff2}'],
+          globIgnores: [
+            '**/assets/voice-gemini/**',
+            '**/assets/audio/**',
+            '**/assets/aistudio/**',
+            '**/assets/*vendor-three*',
+            '**/assets/*game-3d-*',
+            '**/*.pdf',
+          ],
+          maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
           runtimeCaching: [
+            {
+              urlPattern: /\/assets\/.*\.js$/i,
+              handler: 'StaleWhileRevalidate',
+              options: {
+                cacheName: 'skssf-js-chunks-v2',
+                expiration: {
+                  maxEntries: 60,
+                  maxAgeSeconds: 60 * 60 * 24 * 14,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
             {
               urlPattern: /\/assets\/(?:audio|voice-gemini)\/.*\.mp3$/i,
               handler: 'CacheFirst',
               options: {
-                cacheName: 'skssf-audio-cache-v1',
+                cacheName: 'skssf-audio-cache-v2',
                 expiration: {
-                  maxEntries: 80,
+                  maxEntries: 90,
+                  maxAgeSeconds: 60 * 60 * 24 * 30,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
+            {
+              urlPattern: /\.(?:png|jpg|jpeg|webp)$/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'skssf-image-cache-v2',
+                expiration: {
+                  maxEntries: 60,
                   maxAgeSeconds: 60 * 60 * 24 * 30,
                 },
                 cacheableResponse: {
@@ -129,6 +164,15 @@ export default defineConfig(() => {
             }
             if (id.includes('node_modules/three')) {
               return 'vendor-three';
+            }
+            if (
+              id.includes('AnnouncementJeep3DScene') ||
+              id.includes('cityVehicleModels3D')
+            ) {
+              return 'game-3d-scene';
+            }
+            if (id.includes('AnnouncementVehicleGame') || id.includes('/components/vehicleGame/')) {
+              return 'game-3d-engine';
             }
             return undefined;
           },

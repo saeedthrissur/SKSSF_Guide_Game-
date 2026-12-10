@@ -174,4 +174,62 @@ C) AREAS NEEDING CAREFUL ATTENTION GOING FORWARD
   unused reference images to shrink ZIP/PWA download size).
 - Phase 4 Unlock: Playable Boat/Ship coastal relief & Airport Airplane missions.
 - Additional walkable building interiors (Hospital, Library, Sahachari Center).
+
+5. LATEST RELEASE LOG — GITHUB PAGES FAST SHELL, AUDIO FIX & 3D SIMULATION OVERHAUL
+--------------------------------------------------------------------------------
+[A. Fast Initial Shell, Progress Feedback & Audio/PA Fix]
+- Extracted lightweight mission catalog (`src/data/cityVehicleMissions.ts`) and lazy-loaded
+  3D engine (`src/components/LazyAnnouncementVehicleActivity.tsx` + `GameLoadingProgressCard.tsx`)
+  so home/2D/story/quiz modes launch instantaneously on GitHub Pages without blocking on Three.js.
+- Updated `vite.config.ts` to code-split `vendor-three`, `game-3d-scene`, and `game-3d-engine`
+  out of initial PWA precache, and upgraded `index.html` splash with live progress bar, ETA,
+  Retry, and Clear Cache & Reload recovery.
+- Fixed silent game audio & Jeep PA announcements (`src/utils/jeepAudioEngine.ts`): added
+  global user-gesture AudioContext unlocker, HTMLAudioElement fallback when Web Audio is
+  suspended, relative `./assets/audio/...` paths, sound mute-state sync, and automatic yielding
+  of narration/PA to Masjid Adhan.
+- `src/utils/narrator.ts`: strictly plays pre-rendered static Gemini TTS clips (no failing
+  `./api/tts` calls on static hosts) and yields cleanly to Adhan.
+
+[B. 8-Part 3D Open-World Simulation Overhaul (Strictly Aniconic — ZERO NPCs)]
+1. Expanded International Airport (`src/components/vehicleGame/airportAndRailway3D.ts`):
+   - Relocated obstructing northern flood mountains West/South-West & cleared northern horizon
+     hills so the widened airport runway & approach are 100% unobstructed.
+   - Added city-to-terminal access road, toll-booth security gate with animated auto-lifting
+     boom barriers & CCTV cameras, Arrivals/Departures/Domestic terminal exterior signage,
+     strictly aniconic walkable interior check-in counters, outdoor car park, 3 jet bridges,
+     ground support vehicles (baggage carts, shuttle bus, tow tug, airport fire truck), and
+     4 simultaneous dynamic AI airliners (approach -> land -> taxi -> gate -> pushback -> takeoff).
+2. Complete Railway System & Fuel Logistics:
+   - Closed-loop twin-rail track with 2 arched rock mountain tunnels (West & East flanks),
+     Station A & Station B passenger platforms with live rideable Passenger Train (board at A,
+     ride through tunnels, disembark at B), plus Cargo & Fuel Logistics Yard with separate
+     Goods Oil Tanker Train and fuel tanker truck.
+3. Open Petrol Pump & Fuel System (No Game Over):
+   - 3-sided boundary walls (Left, Right, Back ONLY — 100% open front entrance & exit).
+   - Interactive `RefuelPromptModal` when stopped at pump -> "OK" refills tank to 100% for free.
+   - Fuel consumption enabled on ALL vehicles including Helicopter + "Low Fuel! Refuel immediately"
+     warning; 0% fuel cuts engine & coasts to stop (NO Game Over), allowing exit on foot.
+4. Vehicle Ownership, Persistence & 10-Minute AI Auto-Return (`VehiclePersistenceManager.ts`):
+   - Stationary-only vehicle entry (never hijack moving AI traffic).
+   - Exited vehicles persist where abandoned; untouched vehicles auto-return to home stations
+     after 10 minutes via invisible AI (hidden behind one-way black glass); reset restores all.
+5. Ocean World Wrapping:
+   - Expanded ocean geometry and replaced invisible ocean wall with seamless wrapping at
+     `OCEAN_WRAP_RADIUS = 560` facing back toward the shoreline while fuel keeps draining.
+6. Vehicle Roster, Models & One-Way Tinted Glass:
+   - Removed all two-wheelers (`cycle`, `scooter`, `bike`) across fleet, unlocks, and UI.
+   - Applied uniform one-way jet-black exterior / POV-transparent glass to all vehicles
+     (including Ambulance side/door/rear windows & Helicopter enclosed cockpit).
+   - Polished Helicopter tapered beveled tail boom & twin-turbine cowling; added full
+     articulated JCB Rear Backhoe/Excavator (stabilizers, swing, boom, dipper, toothed bucket).
+7. Map Geometry Polish:
+   - Fixed roadside compound wall "X"-shape junction overlaps via dual-endpoint clearance
+     checks and kept Petrol Pump frontage & Airport access road clear.
+8. Context-Aware Smart Controls & UI Overhaul:
+   - Ground vehicles: Steering Wheel + Pedals; JCB: Front Loader vs Rear Backhoe switcher
+     (`JcbAttachmentDeck.tsx`); Helicopter: 6-DOF Flight Deck (`HelicopterFlightDeck.tsx` +
+     WASD/QE/Space/Shift); On-Foot POV: Left semi-transparent Virtual Joystick + Right
+     touch-and-drag Look (`OnFootTouchControls.tsx`, preserving PC WASD + Mouse look).
 ================================================================================
+

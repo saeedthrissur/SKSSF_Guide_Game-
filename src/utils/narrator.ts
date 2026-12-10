@@ -145,7 +145,7 @@ class MaleStoryNarrator {
 
     const handleGesture = () => {
       sound.unlockAudio();
-      if (this.pendingSpeech && this.enabled && !sound.isMuted()) {
+      if (this.pendingSpeech && this.enabled && !sound.isMuted() && !sound.getSnapshot().adhanPlaying) {
         const queued = this.pendingSpeech;
         this.pendingSpeech = null;
         this.awaitingUnlock = false;
@@ -154,8 +154,15 @@ class MaleStoryNarrator {
       }
     };
 
+    const handleAzanStarted = () => {
+      this.pendingSpeech = null;
+      this.awaitingUnlock = false;
+      this.stop();
+    };
+
     window.addEventListener('pointerdown', handleGesture, true);
     window.addEventListener('keydown', handleGesture, true);
+    window.addEventListener('skssf:masjid_azan_started', handleAzanStarted);
   }
 
   public subscribe(fn: Listener): () => void {
@@ -235,9 +242,9 @@ class MaleStoryNarrator {
     this.emit();
 
     if (!this.enabled || sound.isMuted() || !cleanText) return;
+    // Never interrupt an active Adhan call to prayer
+    if (sound.getSnapshot().adhanPlaying) return;
 
-    // Respectfully stop active Quran recitation or Adhan before narration begins
-    sound.stopSpiritualAudio();
     this.stop();
     const mySeq = this.requestSeq;
     this.lastSpeechText = text;
@@ -292,72 +299,8 @@ class MaleStoryNarrator {
       }
     }
 
-    // 3. Live Google Gemini TTS Male ('Charon') via server /api/tts
-    if (!this.serverTtsUnavailable) {
-      const controller = new AbortController();
-      this.abortController = controller;
-      this.loading = true;
-      this.speaking = false;
-      sound.setAmbienceDucked(true);
-      this.emit();
-
-      const timeoutId = window.setTimeout(() => {
-        controller.abort();
-      }, 8500);
-
-      try {
-        const res = await fetch('./api/tts', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ text: cleanText }),
-          signal: controller.signal,
-        });
-        window.clearTimeout(timeoutId);
-
-        if (mySeq !== this.requestSeq || controller.signal.aborted) {
-          this.finishSilentOnFailure(mySeq);
-          return;
-        }
-
-        const contentType = res.headers.get('content-type') || '';
-        if (res.ok && contentType.includes('application/json')) {
-          const data = (await res.json()) as {
-            audioBase64?: string;
-            mimeType?: string;
-            provider?: string;
-          };
-          if (mySeq !== this.requestSeq || controller.signal.aborted) {
-            this.finishSilentOnFailure(mySeq);
-            return;
-          }
-
-          if (data.audioBase64) {
-            const mimeType = data.mimeType || 'audio/wav';
-            const blob = base64ToBlob(data.audioBase64, mimeType);
-            const entry: CachedAudioBlob = { blob, mimeType };
-
-            this.storeInMemory(keyHash, entry);
-            void writeIdbClip(keyHash, entry);
-
-            await this.playBlob(entry, cleanText, captionDisplay, mySeq);
-            return;
-          }
-        } else if (res.status === 404 || res.status === 405 || contentType.includes('text/html')) {
-          // Static host without /api/tts backend — fail silently (never use browser/robotic voice)
-          this.serverTtsUnavailable = true;
-        }
-      } catch (err) {
-        window.clearTimeout(timeoutId);
-        if (mySeq !== this.requestSeq) return;
-        if ((err as Error)?.name === 'AbortError') {
-          this.finishSilentOnFailure(mySeq);
-          return;
-        }
-      }
-    }
-
-    // 4. Fail silently immediately — NEVER fall back to browser/female/robotic speechSynthesis
-    this.finishSilentOnFailure(mySeq, this.serverTtsUnavailable);
+    // 3. Strictly pre-rendered Gemini clips ONLY (no live /api/tts requests on static hosts like GitHub Pages)
+    this.finishSilentOnFailure(mySeq, false);
   }
 
   private storeInMemory(keyHash: string, entry: CachedAudioBlob) {

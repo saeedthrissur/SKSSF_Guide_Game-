@@ -55,7 +55,9 @@ import {
   AnnouncementJeep3DScene,
   BayCelebrationCameraState,
   DriverSideMode,
+  HelicopterFlightPose,
   HeliSupplyDropAnimState,
+  JcbControlState,
   Jeep2DPose,
   Jeep3DCameraMode,
   JeepGearMode,
@@ -69,8 +71,20 @@ import { Classic2DAnnouncementJeepGame } from './Classic2DAnnouncementJeepGame';
 import {
   VEHICLE_MISSIONS,
   type CityWorldMissionId,
-} from './KeralaCityVehicleFleet3D';
+} from '../data/cityVehicleMissions';
 import type { KeralaCityVehicleId } from '../utils/featureUnlockStore';
+import type { LivePassengerTrainSnapshot } from './vehicleGame/airportAndRailway3D';
+import { HelicopterFlightDeck, type HelicopterInputState } from './vehicleGame/HelicopterFlightDeck';
+import { JcbAttachmentDeck } from './vehicleGame/JcbAttachmentDeck';
+import { OnFootTouchControls, type OnFootJoystickVector } from './vehicleGame/OnFootTouchControls';
+import { RefuelPromptModal } from './vehicleGame/RefuelPromptModal';
+import { getDefaultControlProfile } from './vehicleGame/vehicleControlsConfig';
+import {
+  type AbandonedVehicleRecord,
+  findNearestEnterableStationaryVehicle,
+  resolveHomeStation,
+  stepAbandonedVehiclesAi,
+} from './vehicleGame/VehiclePersistenceManager';
 import {
   advanceWorldClockByRealSeconds,
   getFormattedGameDate,
@@ -89,6 +103,7 @@ import {
   type AppGraphicsMode,
 } from '../utils/graphicsModePrefs';
 import {
+  AIRPORT_WORLD_SPEC,
   ANNOUNCEMENT_BAYS,
   AnnouncementBaySpec,
   CROSS_WEST_ZONES,
@@ -104,7 +119,9 @@ import {
   MASJID_COMPOUND_ZONE,
   MASJID_LANDMARK,
   MISSION_PROGRESSION_ORDER,
+  OCEAN_WRAP_RADIUS,
   PETROL_PUMP_ZONE,
+  RAILWAY_WORLD_SPEC,
   MahalluEdgeId,
   MahalluInteriorSpotSpec,
   NavigationGuidance,
@@ -3803,9 +3820,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     (!activeQuickMission
       ? 'car'
       : activeQuickMission === 'garden'
-      ? gardenDrivingJeepOut
-        ? 'car'
-        : 'cycle'
+      ? 'car'
       : activeQuickMission);
   const isQuickModeRef = useRef(isQuickMode);
   isQuickModeRef.current = isQuickMode;
@@ -3818,7 +3833,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   const activeQuickMissionRef = useRef<CityWorldMissionId | null>(activeQuickMission);
   activeQuickMissionRef.current = activeQuickMission;
 
-  // Distinct Per-Vehicle Mission State (Bike 5 Houses, Heli Flood Relief, Ambulance Medicine, Fire Force Ladder, Scooter, Cycle, JCB)
+  // Distinct Per-Vehicle Mission State (Heli Flood Relief, Ambulance Medicine, Fire Force Ladder, JCB)
   const distinctMissionKey: DistinctVehicleMissionKey | null =
     !isRaceMode &&
     !isGardenMode &&
@@ -3845,9 +3860,80 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   const missionCompleteSpinRef = useRef<MissionCompleteSpinState | null>(null);
   const [missionSpinActive, setMissionSpinActive] = useState(false);
 
-  // Two-wheeler dedicated Back-Push Reverse ref & UI state
-  const backPushRef = useRef<boolean>(false);
-  const [backPushPressed, setBackPushPressed] = useState<boolean>(false);
+  // Persistent Abandoned Vehicles + 10-Minute AI Auto-Return + Interactive Free Petrol Refuel Prompt
+  const abandonedVehiclesRef = useRef<AbandonedVehicleRecord[]>([]);
+  const [takenHomeVehicleIds, setTakenHomeVehicleIds] = useState<string[]>([]);
+  const takenHomeVehicleIdsRef = useRef<string[]>([]);
+  takenHomeVehicleIdsRef.current = takenHomeVehicleIds;
+  const [refuelPromptOpen, setRefuelPromptOpen] = useState<boolean>(false);
+  const refuelPromptOpenRef = useRef<boolean>(false);
+  refuelPromptOpenRef.current = refuelPromptOpen;
+  const refuelPromptDismissedAtPumpRef = useRef<boolean>(false);
+
+  // Live Passenger Railway Train Snapshot + Ride State
+  const passengerTrainRef = useRef<LivePassengerTrainSnapshot>({
+    x: RAILWAY_WORLD_SPEC.stations[0].x,
+    y: 0,
+    z: RAILWAY_WORLD_SPEC.stations[0].z,
+    headingRad: 0,
+    dockedStation: null,
+    nextStation: RAILWAY_WORLD_SPEC.stations[0],
+    speedMps: 0,
+  });
+  const [ridingTrain, setRidingTrain] = useState<boolean>(false);
+  const ridingTrainRef = useRef<boolean>(false);
+  ridingTrainRef.current = ridingTrain;
+  const [trainDockPrompt, setTrainDockPrompt] = useState<{
+    canBoard: boolean;
+    canDisembark: boolean;
+    stationLabel: string;
+  } | null>(null);
+  const trainDockPromptKeyRef = useRef<string>('');
+
+  // Context-Aware JCB Front/Rear Backhoe State, Helicopter 6-DOF Flight State & On-Foot Virtual Joystick
+  const [jcbMode, setJcbMode] = useState<'front' | 'rear'>('front');
+  const jcbControlRef = useRef<JcbControlState>({
+    mode: 'front',
+    frontLift: 0.12,
+    frontCurl: 0,
+    rearSwing: 0,
+    rearBoom: 0.35,
+    rearDipper: 0.35,
+    rearBucket: 0.35,
+  });
+  const heliFlightRef = useRef<HelicopterFlightPose>({
+    altitudeM: 7.4,
+    pitchRad: 0,
+    rollRad: 0,
+  });
+  const heliInputRef = useRef<HelicopterInputState>({
+    altitudeDir: 0,
+    thrustDir: 0,
+    strafeDir: 0,
+    yawDir: 0,
+  });
+  const [heliAltUi, setHeliAltUi] = useState<number>(7);
+  const onFootJoystickRef = useRef<OnFootJoystickVector>({ x: 0, y: 0 });
+  const prevContextVehicleRef = useRef<KeralaCityVehicleId | null>(null);
+
+  // Auto-switch default control layout when entering a different vehicle (still allows manual customization)
+  useEffect(() => {
+    if (prevContextVehicleRef.current !== activeVehicleKind) {
+      prevContextVehicleRef.current = activeVehicleKind;
+      const profile = getDefaultControlProfile(activeVehicleKind, onFootMode);
+      if (activeVehicleKind !== 'helicopter' && !onFootMode) {
+        setSteeringMode(profile.defaultSteering);
+      }
+      if (activeVehicleKind === 'jcb') {
+        jcbControlRef.current.mode = 'front';
+        setJcbMode('front');
+      }
+      if (activeVehicleKind === 'helicopter') {
+        heliFlightRef.current = { altitudeM: 6.5, pitchRad: 0, rollRad: 0 };
+        setHeliAltUi(7);
+      }
+    }
+  }, [activeVehicleKind, onFootMode]);
 
   // Scheduled 5-Daily Adhan tracking + Emergency Mission Deferral Queue
   const [activeAdhanEntry, setActiveAdhanEntry] = useState<AdhanScheduleEntry | null>(null);
@@ -4559,12 +4645,9 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
 
       if (doneList.length >= stops.length) {
         const doneMsgMap: Record<DistinctVehicleMissionKey, string> = {
-          bike: '📰 5 വീടുകളിലും പ്രഭാത പത്രം കൃത്യമായി എത്തിച്ചു!',
           ambulance: '🚑 ആശുപത്രിയിൽ നിന്നുള്ള മരുന്നുകൾ എല്ലാ കേന്ദ്രങ്ങളിലും എത്തിച്ചു!',
           fireforce: '🚒 തീയണയ്ക്കൽ ദൗത്യം വിജയിച്ചു!',
           helicopter: '🚁 പ്രളയ ദുരിതാശ്വാസ വിതരണം പൂർത്തിയായി!',
-          scooter: '📦 സഹചാരി റിലീഫ് കിറ്റുകൾ എല്ലാ സ്ഥലങ്ങളിലും എത്തിച്ചു!',
-          cycle: '📰 മഹല്ല് അറിയിപ്പുകൾ എല്ലാ കേന്ദ്രങ്ങളിലും വിതരണം ചെയ്തു!',
           jcb: '🚜 എല്ലാ റോഡ് തടസ്സങ്ങളും നീക്കി ഗതാഗതം സുഗമമാക്കി!',
         };
         finishDistinctVehicleMission(doneMsgMap[mKey]);
@@ -4598,7 +4681,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     showToast('✨ മിഷൻ ആക്ഷൻ പൂർത്തിയാക്കി!');
   }, [activeVehicleKind, fireLadderDeploying, finishDistinctVehicleMission, showToast]);
 
-  // Phase 3: Step out of current parked/stopped vehicle into First-Person POV walking!
+  // Phase 3: Step out of current stopped vehicle — persists RIGHT WHERE LEFT & auto-returns via AI after 10 min!
   const handleStepOutOfVehicle = useCallback(() => {
     if (isGardenModeRef.current || isRaceModeRef.current || onFootModeRef.current) return;
     if (Math.abs(speedRef.current) > 8) {
@@ -4606,6 +4689,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       return;
     }
     sound.unlockAudio();
+    jeepAudio.unlockAudio();
     sound.playClick();
     triggerHaptic(14);
     const pose = jeepPoseRef.current;
@@ -4620,14 +4704,49 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     setSirenOn(false);
     jeepAudio.setEmergencySiren(false);
 
-    // Leave the player's vehicle visibly parked right here!
+    const sourceHomeId = hiddenParkedVehicleIdRef.current;
+    const bay0Sample = getBaySpawnPose(0);
+    const homePose = resolveHomeStation(sourceHomeId, {
+      x: bay0Sample.x,
+      y: 0,
+      z: bay0Sample.z,
+      headingRad: bay0Sample.headingRad,
+    });
+    const recordId = sourceHomeId || `abandoned_${activeVehicleKind}_${Date.now()}`;
+    const existingIdx = abandonedVehiclesRef.current.findIndex((r) => r.id === recordId);
+    const newRec: AbandonedVehicleRecord = {
+      id: recordId,
+      sourceHomeId,
+      vehicleKind: activeVehicleKind,
+      x: pose.x,
+      y: activeVehicleKind === 'helicopter' ? 0 : pose.y ?? 0,
+      z: pose.z,
+      headingRad: pose.headingRad,
+      homeX: homePose.x,
+      homeY: homePose.y,
+      homeZ: homePose.z,
+      homeHeadingRad: homePose.headingRad,
+      abandonedAtMs: Date.now(),
+      fuelPct: fuelPctRef.current,
+      isReturningAi: false,
+    };
+    if (existingIdx >= 0) abandonedVehiclesRef.current[existingIdx] = newRec;
+    else abandonedVehiclesRef.current.push(newRec);
+
+    if (sourceHomeId && !takenHomeVehicleIdsRef.current.includes(sourceHomeId)) {
+      const nextTaken = [...takenHomeVehicleIdsRef.current, sourceHomeId];
+      takenHomeVehicleIdsRef.current = nextTaken;
+      setTakenHomeVehicleIds(nextTaken);
+    }
+
+    // Also keep quick reference to last exited vehicle
     parkedPlayerVehicleRef.current = {
       x: pose.x,
-      y: pose.y ?? 0,
+      y: activeVehicleKind === 'helicopter' ? 0 : pose.y ?? 0,
       z: pose.z,
       headingRad: pose.headingRad,
       vehicleKind: activeVehicleKind,
-      sourceParkedId: hiddenParkedVehicleIdRef.current,
+      sourceParkedId: sourceHomeId,
     };
 
     // Step player 2.8m cleanly to the left side of the vehicle so camera never clips inside it
@@ -4643,22 +4762,35 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     jeepPoseRef.current = footPose;
     setJeepPoseUi({ ...footPose });
     walkInputRef.current = { fwd: false, back: false, left: false, right: false };
+    onFootJoystickRef.current = { x: 0, y: 0 };
     onFootModeRef.current = true;
     setOnFootMode(true);
-    showToast('🚶 വാഹനത്തിൽ നിന്ന് ഇറങ്ങി! ഓഫീസ്, വായനശാല, പള്ളി എന്നിവിടങ്ങളിലേക്ക് നടക്കാം.');
+    setRefuelPromptOpen(false);
+    showToast('🚶 വാഹനം ഇവിടെ പാർക്ക് ചെയ്തു! (10 മിനിറ്റ് ഉപയോഗിച്ചില്ലെങ്കിൽ AI സ്വയം സ്റ്റേഷനിലേക്ക് തിരികെ എത്തിക്കും.)');
   }, [activeVehicleKind, showToast]);
 
-  // Phase 3: Mount either player's own parked vehicle or any building's dedicated parked vehicle!
+  // Phase 3: Mount ONLY stationary vehicles (abandoned vehicles OR stationed fleet vehicles — NEVER moving AI traffic!)
   const handleEnterNearbyVehicle = useCallback(
     (forceOwnParked = false) => {
-      const target = forceOwnParked ? null : nearParkedVehicleRef.current;
+      const pose = jeepPoseRef.current;
+      const nearest = forceOwnParked
+        ? null
+        : findNearestEnterableStationaryVehicle(
+            pose.x,
+            pose.z,
+            abandonedVehiclesRef.current,
+            takenHomeVehicleIdsRef.current,
+            6.5
+          );
       const own = parkedPlayerVehicleRef.current;
-      if (!target && !own) return;
+      if (!nearest && !own) return;
 
       sound.unlockAudio();
+      jeepAudio.unlockAudio();
       sound.playSuccess(1);
       triggerHaptic(18);
       walkInputRef.current = { fwd: false, back: false, left: false, right: false };
+      onFootJoystickRef.current = { x: 0, y: 0 };
       speedRef.current = 0;
       gasRef.current = false;
       brakeRef.current = false;
@@ -4670,56 +4802,148 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       handbrakeRef.current = false;
       setGearMode('D');
       gearRef.current = 'D';
-      setEngineOn(true);
-      engineOnRef.current = true;
 
-      if (!target || target.isOwnParked) {
-        if (own) {
-          const restored: Jeep2DPose = {
-            x: own.x,
-            y: own.y,
-            z: own.z,
-            headingRad: own.headingRad,
-            pitchRad: 0,
-          };
-          jeepPoseRef.current = restored;
-          setJeepPoseUi({ ...restored });
-        }
+      if (nearest && nearest.origin === 'abandoned') {
+        const rec = nearest.record;
+        const idx = abandonedVehiclesRef.current.findIndex((r) => r.id === rec.id);
+        if (idx >= 0) abandonedVehiclesRef.current.splice(idx, 1);
+        setVehicleOverrideKind(rec.vehicleKind);
+        hiddenParkedVehicleIdRef.current = rec.sourceHomeId;
+        setHiddenParkedVehicleId(rec.sourceHomeId);
+        fuelPctRef.current = rec.fuelPct;
+        setFuelPct(Math.round(rec.fuelPct));
+        const hasFuelHere = rec.fuelPct > 0.05;
+        setEngineOn(hasFuelHere);
+        engineOnRef.current = hasFuelHere;
         parkedPlayerVehicleRef.current = null;
+        const mountedPose: Jeep2DPose = {
+          x: rec.x,
+          y: rec.y,
+          z: rec.z,
+          headingRad: rec.headingRad,
+          pitchRad: 0,
+        };
+        jeepPoseRef.current = mountedPose;
+        setJeepPoseUi({ ...mountedPose });
         onFootModeRef.current = false;
         setOnFootMode(false);
         nearInteriorSpotRef.current = null;
         setNearInteriorSpot(null);
         nearParkedVehicleRef.current = null;
         setNearParkedVehicle(null);
-        showToast('🚗 വാഹനത്തിൽ കയറി! യാത്ര തുടങ്ങാം!');
+        showToast(
+          hasFuelHere
+            ? '🚗 വാഹനത്തിൽ കയറി! യാത്ര തുടങ്ങാം!'
+            : '⛽ ഈ വാഹനത്തിൽ ഇന്ധനം 0% ആണ് — ഓടിക്കാൻ കഴിയില്ല!'
+        );
         return;
       }
 
-      // Mount a building-specific parked vehicle across the Mahallu!
-      setVehicleOverrideKind(target.vehicleKind);
-      hiddenParkedVehicleIdRef.current = target.id;
-      setHiddenParkedVehicleId(target.id);
+      if (nearest && nearest.origin === 'home_station') {
+        const pv = nearest.homeVehicle;
+        setVehicleOverrideKind(pv.vehicleKind);
+        hiddenParkedVehicleIdRef.current = pv.id;
+        setHiddenParkedVehicleId(pv.id);
+        if (!takenHomeVehicleIdsRef.current.includes(pv.id)) {
+          const nextTaken = [...takenHomeVehicleIdsRef.current, pv.id];
+          takenHomeVehicleIdsRef.current = nextTaken;
+          setTakenHomeVehicleIds(nextTaken);
+        }
+        fuelPctRef.current = 100;
+        setFuelPct(100);
+        lowFuelAlertShownRef.current = false;
+        emptyFuelAlertShownRef.current = false;
+        setEngineOn(true);
+        engineOnRef.current = true;
+        parkedPlayerVehicleRef.current = null;
+        const mountedPose: Jeep2DPose = {
+          x: pv.x,
+          z: pv.z,
+          headingRad: pv.headingRad,
+          y: 0,
+          pitchRad: 0,
+        };
+        jeepPoseRef.current = mountedPose;
+        setJeepPoseUi({ ...mountedPose });
+        onFootModeRef.current = false;
+        setOnFootMode(false);
+        nearInteriorSpotRef.current = null;
+        setNearInteriorSpot(null);
+        nearParkedVehicleRef.current = null;
+        setNearParkedVehicle(null);
+        showToast(`${pv.emoji} ${pv.nameMl}-ൽ കയറി! യാത്ര തുടങ്ങാം!`);
+        return;
+      }
+
+      // Fallback: re-enter player's own last parked vehicle
+      if (own) {
+        const idx = abandonedVehiclesRef.current.findIndex(
+          (r) => Math.hypot(r.x - own.x, r.z - own.z) < 2.0
+        );
+        const rec = idx >= 0 ? abandonedVehiclesRef.current.splice(idx, 1)[0] : null;
+        const nextFuel = rec ? rec.fuelPct : fuelPctRef.current;
+        fuelPctRef.current = nextFuel;
+        setFuelPct(Math.round(nextFuel));
+        const hasFuelHere = nextFuel > 0.05;
+        setEngineOn(hasFuelHere);
+        engineOnRef.current = hasFuelHere;
+        const restored: Jeep2DPose = {
+          x: own.x,
+          y: own.y,
+          z: own.z,
+          headingRad: own.headingRad,
+          pitchRad: 0,
+        };
+        jeepPoseRef.current = restored;
+        setJeepPoseUi({ ...restored });
+      }
       parkedPlayerVehicleRef.current = null;
-      const mountedPose: Jeep2DPose = {
-        x: target.x,
-        z: target.z,
-        headingRad: target.headingRad,
-        y: 0,
-        pitchRad: 0,
-      };
-      jeepPoseRef.current = mountedPose;
-      setJeepPoseUi({ ...mountedPose });
       onFootModeRef.current = false;
       setOnFootMode(false);
       nearInteriorSpotRef.current = null;
       setNearInteriorSpot(null);
       nearParkedVehicleRef.current = null;
       setNearParkedVehicle(null);
-      showToast(`${target.emoji} ${target.nameMl}-ൽ കയറി! യാത്ര തുടങ്ങാം!`);
+      showToast('🚗 വാഹനത്തിൽ കയറി! യാത്ര തുടങ്ങാം!');
     },
     [showToast]
   );
+
+  const handleBoardPassengerTrain = useCallback(() => {
+    const tr = passengerTrainRef.current;
+    if (!tr.dockedStation) return;
+    sound.unlockAudio();
+    jeepAudio.unlockAudio();
+    sound.playSuccess(2);
+    ridingTrainRef.current = true;
+    setRidingTrain(true);
+    showToast(`🚂 പാസഞ്ചർ ട്രെയിനിൽ കയറി (${tr.dockedStation.nameMl})! മല തുരങ്കങ്ങളിലൂടെയുള്ള യാത്ര ആസ്വദിക്കൂ.`);
+  }, [showToast]);
+
+  const handleDisembarkPassengerTrain = useCallback(() => {
+    const tr = passengerTrainRef.current;
+    if (!tr.dockedStation) {
+      showToast('🚂 ട്രെയിൻ സ്റ്റേഷനിൽ നിർത്തുന്നതുവരെ കാത്തിരിക്കൂ!');
+      return;
+    }
+    sound.unlockAudio();
+    sound.playClick();
+    const platform = tr.dockedStation;
+    const disembarkPose: Jeep2DPose = {
+      x: platform.platformX,
+      z: platform.platformZ,
+      headingRad: platform.id === 'station_north' ? Math.PI : 0,
+      y: 0,
+      pitchRad: 0,
+    };
+    jeepPoseRef.current = disembarkPose;
+    setJeepPoseUi({ ...disembarkPose });
+    ridingTrainRef.current = false;
+    setRidingTrain(false);
+    onFootModeRef.current = true;
+    setOnFootMode(true);
+    showToast(`🚉 ${platform.nameMl}-ൽ സുരക്ഷിതമായി ഇറങ്ങി!`);
+  }, [showToast]);
 
   // Phase 3: Dynamic On-Foot Context Action Button (Walkable Interiors OR Mounting Parked Vehicles!)
   const handleOnFootContextAction = useCallback(() => {
@@ -4886,6 +5110,14 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     onFootModeRef.current = false;
     setOnFootMode(false);
     parkedPlayerVehicleRef.current = null;
+    abandonedVehiclesRef.current = [];
+    takenHomeVehicleIdsRef.current = [];
+    setTakenHomeVehicleIds([]);
+    ridingTrainRef.current = false;
+    setRidingTrain(false);
+    setTrainDockPrompt(null);
+    setRefuelPromptOpen(false);
+    refuelPromptDismissedAtPumpRef.current = false;
     setVehicleOverrideKind(null);
     hiddenParkedVehicleIdRef.current = null;
     setHiddenParkedVehicleId(null);
@@ -4998,6 +5230,11 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   const toggleEngine = useCallback(() => {
     if (stagePhase !== 'driving' || failed) return;
     sound.unlockAudio();
+    jeepAudio.unlockAudio();
+    if (!engineOnRef.current && fuelPctRef.current <= 0.05) {
+      showToast('⛽ ഇന്ധനം 0% ആണ് — എൻജിൻ സ്റ്റാർട്ട് ആകില്ല! വാഹനത്തിൽ നിന്ന് ഇറങ്ങൂ.');
+      return;
+    }
     setEngineOn((prev) => {
       const next = !prev;
       if (next) {
@@ -5018,11 +5255,12 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       }
       return next;
     });
-  }, [stagePhase, failed, advanceTutorialFrom]);
+  }, [stagePhase, failed, advanceTutorialFrom, showToast]);
 
   const handleHornStart = useCallback(() => {
     if (stagePhase !== 'driving' || failed || stagePaused) return;
     sound.unlockAudio();
+    jeepAudio.unlockAudio();
     hornActiveRef.current = true;
     setHornPressed(true);
     jeepAudio.startHorn();
@@ -5046,6 +5284,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   const toggleHeadlights = useCallback(() => {
     if (stagePhase !== 'driving' || failed) return;
     sound.unlockAudio();
+    jeepAudio.unlockAudio();
     sound.playPop();
     triggerHaptic(12);
     setHeadlightsOn((prev) => !prev);
@@ -5053,6 +5292,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
 
   const toggleTurnSignal = useCallback((dir: 'left' | 'right') => {
     sound.unlockAudio();
+    jeepAudio.unlockAudio();
     sound.playClick();
     triggerHaptic(10);
     setTurnSignal((prev) => (prev === dir ? 'none' : dir));
@@ -5061,6 +5301,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   const toggleAnnouncement = useCallback(() => {
     if (stagePhase !== 'driving' || failed) return;
     sound.unlockAudio();
+    jeepAudio.unlockAudio();
     setAnnouncementOn((prev) => {
       const next = !prev;
       if (next) {
@@ -5621,23 +5862,17 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         const sp = sampleEdgeAtT('c2_top_mid', 0.24);
         startPose = { x: sp.x, z: sp.z, headingRad: sp.headingRad, y: sp.y, pitchRad: 0 };
       } else if (activeQuickMission === 'helicopter') {
-        startPose = { x: -24, z: -124, headingRad: Math.PI, y: 0, pitchRad: 0 };
-      } else if (activeQuickMission === 'bike') {
-        const sp = sampleEdgeAtT('c1_outer_n', 0.14);
-        startPose = { x: sp.x, z: sp.z, headingRad: sp.headingRad, y: sp.y, pitchRad: 0 };
+        startPose = { x: AIRPORT_WORLD_SPEC.helipadX, z: AIRPORT_WORLD_SPEC.helipadZ, headingRad: Math.PI, y: 0, pitchRad: 0 };
       }
       jeepPoseRef.current = { ...startPose };
       setJeepPoseUi({ ...startPose });
 
       const vm = VEHICLE_MISSIONS[activeQuickMission];
       const introMap: Partial<Record<CityWorldMissionId, string>> = {
-        bike: '🏍️ പ്രഭാത പത്രവിതരണം! 5 വീടുകൾക്ക് മുന്നിൽ നിർത്തി പത്രം നൽകൂ.',
         helicopter: '🚁 പ്രളയ രക്ഷാദൗത്യം! മലയിൽ നിന്നൊഴുകുന്ന കായലിലെ 5 വീടുകൾക്ക് മുകളിൽ സഹായ പെട്ടി ഇറക്കൂ.',
         ambulance: '🚑 അടിയന്തര മരുന്ന് വിതരണം! ആദ്യം ആശുപത്രി ഫാർമസിയിൽ നിന്ന് മരുന്ന് എടുക്കൂ.',
         fireforce: '🚒 തീപിടിത്തം! മഹല്ല് ഓഡിറ്റോറിയത്തിൽ എത്തി ലാഡർ ഉയർത്തി തീയണയ്ക്കൂ.',
-        scooter: '🛵 സഹചാരി കിറ്റ് വിതരണം! 4 കേന്ദ്രങ്ങളിൽ പാഴ്സൽ എത്തിക്കൂ.',
-        cycle: '🚲 പ്രഭാത സൈക്കിൾ റൗണ്ട്! 4 പ്രധാന കേന്ദ്രങ്ങളിൽ നോട്ടീസ് നൽകൂ.',
-        jcb: '🚜 റോഡ് തടസ്സം നീക്കൽ! 4 സ്ഥലങ്ങളിലെ മണ്ണും മരച്ചില്ലകളും നീക്കൂ.',
+        jcb: '🚜 റോഡ് തടസ്സം നീക്കൽ! ഫ്രണ്ട് ലോഡറും ബാക്ക് എക്സ്കവേറ്ററും ഉപയോഗിച്ച് തടസ്സങ്ങൾ നീക്കൂ.',
       };
       showToast(introMap[activeQuickMission] ?? `${vm.emoji} ${vm.nameMl} റെഡി! പിങ്ക് ലക്ഷ്യത്തിലേക്ക് ഓടിക്കൂ!`);
     }
@@ -5707,16 +5942,22 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   }, [showToast]);
 
   const handleRefuelAtPump = useCallback(() => {
+    sound.unlockAudio();
+    jeepAudio.unlockAudio();
     sound.playSuccess(2);
     fuelPctRef.current = 100;
     setFuelPct(100);
+    setRefuelPromptOpen(false);
+    refuelPromptDismissedAtPumpRef.current = true;
     setRouteToPetrolPump(false);
     lowFuelAlertShownRef.current = false;
     emptyFuelAlertShownRef.current = false;
-    showToast('⛽ ഫുൾ ടാങ്ക് (100%) പെട്രോൾ നിറച്ചു! സുരക്ഷിതമായി യാത്ര തുടരാം.');
+    showToast('⛽ ഫുൾ ടാങ്ക് (100%) സൗജന്യമായി നിറച്ചു! സുരക്ഷിതമായി യാത്ര തുടരാം.');
   }, [showToast]);
 
   const handleTowToPetrolPump = useCallback(() => {
+    sound.unlockAudio();
+    jeepAudio.unlockAudio();
     sound.playSuccess(2);
     const s = sampleEdgeAtT(PETROL_PUMP_ZONE.edgeId, PETROL_PUMP_ZONE.t);
     jeepPoseRef.current.x = PETROL_PUMP_ZONE.refuelX;
@@ -5727,6 +5968,9 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     speedRef.current = 0;
     fuelPctRef.current = 100;
     setFuelPct(100);
+    setEngineOn(true);
+    engineOnRef.current = true;
+    setRefuelPromptOpen(false);
     setRouteToPetrolPump(false);
     lowFuelAlertShownRef.current = false;
     emptyFuelAlertShownRef.current = false;
@@ -5959,6 +6203,43 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         return;
       }
 
+      // Helicopter 6-DOF Keyboard Flight Bindings (WASD/Arrows = Pitch & Strafe, Q/E = Yaw, Space/Shift = Altitude!)
+      if (activeVehicleKindRef.current === 'helicopter') {
+        if (key === 'w' || key === 'arrowup') {
+          e.preventDefault();
+          heliInputRef.current.thrustDir = 1;
+          return;
+        } else if (key === 's' || key === 'arrowdown') {
+          e.preventDefault();
+          heliInputRef.current.thrustDir = -1;
+          return;
+        } else if (key === 'a' || key === 'arrowleft') {
+          e.preventDefault();
+          heliInputRef.current.strafeDir = -1;
+          return;
+        } else if (key === 'd' || key === 'arrowright') {
+          e.preventDefault();
+          heliInputRef.current.strafeDir = 1;
+          return;
+        } else if (key === 'q') {
+          e.preventDefault();
+          heliInputRef.current.yawDir = -1;
+          return;
+        } else if (key === 'e') {
+          e.preventDefault();
+          heliInputRef.current.yawDir = 1;
+          return;
+        } else if (key === ' ' || key === 'r') {
+          e.preventDefault();
+          heliInputRef.current.altitudeDir = 1;
+          return;
+        } else if (key === 'shift' || key === 'f') {
+          e.preventDefault();
+          heliInputRef.current.altitudeDir = -1;
+          return;
+        }
+      }
+
       if (matchesAction('engine', key, e.code) && !e.repeat) {
         e.preventDefault();
         toggleEngine();
@@ -6035,6 +6316,17 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         else if (key === 'd' || key === 'arrowright') walkInputRef.current.right = false;
         return;
       }
+      if (activeVehicleKindRef.current === 'helicopter') {
+        if (key === 'w' || key === 'arrowup' || key === 's' || key === 'arrowdown') {
+          heliInputRef.current.thrustDir = 0;
+        } else if (key === 'a' || key === 'arrowleft' || key === 'd' || key === 'arrowright') {
+          heliInputRef.current.strafeDir = 0;
+        } else if (key === 'q' || key === 'e') {
+          heliInputRef.current.yawDir = 0;
+        } else if (key === ' ' || key === 'r' || key === 'shift' || key === 'f') {
+          heliInputRef.current.altitudeDir = 0;
+        }
+      }
       if (matchesAction('gas', key, e.code, 'arrowup')) {
         gasRef.current = false;
         setGasPressed(false);
@@ -6056,6 +6348,8 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       keySteerDirRef.current = 0;
       btnSteerDirRef.current = 0;
       walkInputRef.current = { fwd: false, back: false, left: false, right: false };
+      onFootJoystickRef.current = { x: 0, y: 0 };
+      heliInputRef.current = { altitudeDir: 0, thrustDir: 0, strafeDir: 0, yawDir: 0 };
       setGasPressed(false);
       setBrakePressed(false);
       handleHornStop();
@@ -6238,16 +6532,20 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
           );
         }
 
-        // Left Walk D-Pad moves Forward/Backward AND Strafes Left/Right cleanly!
-        const moveFwd = busyAction ? 0 : (wi.fwd ? 1 : 0) - (wi.back ? 1 : 0);
-        const moveStrafe = busyAction ? 0 : (wi.right ? 1 : 0) - (wi.left ? 1 : 0);
+        // Left Virtual Joystick + PC WASD moves Forward/Backward AND Strafes Left/Right cleanly!
+        const joyG = onFootJoystickRef.current;
+        const rawFwdG = (wi.fwd ? 1 : 0) - (wi.back ? 1 : 0) + joyG.y;
+        const rawStrafeG = (wi.right ? 1 : 0) - (wi.left ? 1 : 0) + joyG.x;
+        const moveFwd = busyAction ? 0 : Math.max(-1, Math.min(1, rawFwdG));
+        const moveStrafe = busyAction ? 0 : Math.max(-1, Math.min(1, rawStrafeG));
         const mag = Math.hypot(moveFwd, moveStrafe);
         const walkSpeed = 4.2;
-        speedRef.current = (mag > 0.01 ? walkSpeed : 0) * 3.6;
+        speedRef.current = (mag > 0.01 ? walkSpeed * Math.min(1, mag) : 0) * 3.6;
 
         if (mag > 0.01) {
-          const nf = moveFwd / mag;
-          const ns = moveStrafe / mag;
+          const norm = Math.max(1, mag);
+          const nf = moveFwd / norm;
+          const ns = moveStrafe / norm;
           const fx = -Math.sin(pose.headingRad);
           const fz = -Math.cos(pose.headingRad);
           const rx = Math.cos(pose.headingRad);
@@ -6374,7 +6672,47 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         return;
       }
 
-      // 0B. PHASE 3: FREE MAHALLU FIRST-PERSON POV WALKING ENGINE (Walkable Interiors + Dedicated Parked Fleet!)
+      // Advance 10-Minute Abandoned Vehicle AI Auto-Return on every frame!
+      if (abandonedVehiclesRef.current.length > 0) {
+        const aiStep = stepAbandonedVehiclesAi(abandonedVehiclesRef.current, Date.now(), dt);
+        if (aiStep.changedList && aiStep.returnedIds.length > 0) {
+          const nextTaken = takenHomeVehicleIdsRef.current.filter(
+            (id) => !aiStep.returnedIds.includes(id)
+          );
+          takenHomeVehicleIdsRef.current = nextTaken;
+          setTakenHomeVehicleIds(nextTaken);
+          showToast('🤖 ഉപേക്ഷിച്ച വാഹനം 10 മിനിറ്റിന് ശേഷം AI സുരക്ഷിതമായി സ്റ്റേഷനിൽ തിരികെ എത്തിച്ചു.');
+        }
+      }
+
+      // 0A-TRAIN: LIVE PASSENGER TRAIN RIDE (Through 2 Arched Mountain Tunnels between Station A & Station B!)
+      if (ridingTrainRef.current) {
+        const tr = passengerTrainRef.current;
+        jeepPoseRef.current.x = tr.x;
+        jeepPoseRef.current.z = tr.z;
+        jeepPoseRef.current.headingRad = tr.headingRad + Math.PI;
+        jeepPoseRef.current.y = 0;
+        speedRef.current = tr.speedMps * 3.6;
+        const dockKey = tr.dockedStation ? `ride_dock_${tr.dockedStation.id}` : 'ride_moving';
+        if (trainDockPromptKeyRef.current !== dockKey) {
+          trainDockPromptKeyRef.current = dockKey;
+          setTrainDockPrompt(
+            tr.dockedStation
+              ? { canBoard: false, canDisembark: true, stationLabel: tr.dockedStation.nameMl }
+              : { canBoard: false, canDisembark: false, stationLabel: 'യാത്രയിലാണ്...' }
+          );
+        }
+        uiSyncAccum += dt;
+        if (uiSyncAccum >= 0.08) {
+          uiSyncAccum = 0;
+          setJeepPoseUi({ ...jeepPoseRef.current });
+          setTrafficClockSec(tClock);
+        }
+        rafId = window.requestAnimationFrame(tick);
+        return;
+      }
+
+      // 0B. PHASE 3: FREE MAHALLU FIRST-PERSON POV WALKING ENGINE (Virtual Joystick + PC WASD + Airport & Railway!)
       if (onFootModeRef.current) {
         jeepAudio.updateEngine({
           engineOn: false,
@@ -6388,6 +6726,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         const pose = jeepPoseRef.current;
         const wi = walkInputRef.current;
         const li = lookInputRef.current;
+        const joy = onFootJoystickRef.current;
         const lookYawDir = (li.left ? 1 : 0) - (li.right ? 1 : 0);
         const lookPitchDir = (li.up ? 1 : 0) - (li.down ? 1 : 0);
         pose.headingRad += lookYawDir * 2.05 * dt;
@@ -6398,26 +6737,30 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
           );
         }
 
-        const moveFwd = (wi.fwd ? 1 : 0) - (wi.back ? 1 : 0);
-        const moveStrafe = (wi.right ? 1 : 0) - (wi.left ? 1 : 0);
+        const rawFwd = (wi.fwd ? 1 : 0) - (wi.back ? 1 : 0) + joy.y;
+        const rawStrafe = (wi.right ? 1 : 0) - (wi.left ? 1 : 0) + joy.x;
+        const moveFwd = Math.max(-1, Math.min(1, rawFwd));
+        const moveStrafe = Math.max(-1, Math.min(1, rawStrafe));
         const mag = Math.hypot(moveFwd, moveStrafe);
-        const walkSpeed = 5.6;
-        speedRef.current = (mag > 0.01 ? walkSpeed : 0) * 3.6;
+        const walkSpeed = 5.8;
+        speedRef.current = (mag > 0.01 ? walkSpeed * Math.min(1, mag) : 0) * 3.6;
 
         if (mag > 0.01) {
-          const nf = moveFwd / mag;
-          const ns = moveStrafe / mag;
+          const norm = Math.max(1, mag);
+          const nf = moveFwd / norm;
+          const ns = moveStrafe / norm;
           const fx = -Math.sin(pose.headingRad);
           const fz = -Math.cos(pose.headingRad);
           const rx = Math.cos(pose.headingRad);
           const rz = -Math.sin(pose.headingRad);
+          // Allow walking across Mahallu, Airport Terminal Interior, and Railway Stations A & B!
           const candX = Math.max(
-            MAHALLU_BOUNDS.minX - 28,
-            Math.min(MAHALLU_BOUNDS.maxX + 28, pose.x + (fx * nf + rx * ns) * walkSpeed * dt)
+            MAHALLU_BOUNDS.minX - 240,
+            Math.min(MAHALLU_BOUNDS.maxX + 240, pose.x + (fx * nf + rx * ns) * walkSpeed * dt)
           );
           const candZ = Math.max(
-            MAHALLU_BOUNDS.minZ - 28,
-            Math.min(MAHALLU_BOUNDS.maxZ + 28, pose.z + (fz * nf + rz * ns) * walkSpeed * dt)
+            AIRPORT_WORLD_SPEC.runwayZ - 35,
+            Math.min(MAHALLU_BOUNDS.maxZ + 220, pose.z + (fz * nf + rz * ns) * walkSpeed * dt)
           );
 
           // Strict Compound Perimeter Wall & Closed-Gate Enforcement (NEVER walk through walls or closed gates!)
@@ -6606,80 +6949,61 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
           setNearInteriorSpot(nextSpot);
         }
 
-        // Proximity 2: Own Parked Vehicle OR Any Building's Dedicated Parked Vehicle
-        let closestVeh: {
-          id: string;
-          vehicleKind: KeralaCityVehicleId;
-          nameMl: string;
-          emoji: string;
-          x: number;
-          z: number;
-          headingRad: number;
-          isOwnParked: boolean;
-          d: number;
-        } | null = null;
-
-        const own = parkedPlayerVehicleRef.current;
-        if (own) {
-          const dOwn = Math.hypot(pose.x - own.x, pose.z - own.z);
-          if (dOwn <= 5.2) {
-            const ownNameMap: Partial<Record<KeralaCityVehicleId, string>> = {
-              car: 'നിങ്ങളുടെ വാഹനം',
-              cycle: 'സൈക്കിൾ',
-              scooter: 'സ്കൂട്ടർ',
-              bike: 'ബൈക്ക്',
-              ambulance: 'ആംബുലൻസ്',
-              fireforce: 'ഫയർ ഫോഴ്സ്',
-              jcb: 'JCB',
-              helicopter: 'ഹെലികോപ്റ്റർ',
-            };
-            closestVeh = {
-              id: 'own_parked_vehicle',
-              vehicleKind: own.vehicleKind,
-              nameMl: ownNameMap[own.vehicleKind] ?? 'നിങ്ങളുടെ വാഹനം',
-              emoji: '🚗',
-              x: own.x,
-              z: own.z,
-              headingRad: own.headingRad,
-              isOwnParked: true,
-              d: dOwn,
-            };
-          }
-        }
-
-        for (const pv of MAHALLU_PARKED_VEHICLES) {
-          if (pv.id === hiddenParkedVehicleIdRef.current) continue;
-          const d = Math.hypot(pose.x - pv.x, pose.z - pv.z);
-          if (d <= 5.2 && (!closestVeh || d < closestVeh.d)) {
-            closestVeh = {
-              id: pv.id,
-              vehicleKind: pv.vehicleKind,
-              nameMl: pv.nameMl,
-              emoji: pv.emoji,
-              x: pv.x,
-              z: pv.z,
-              headingRad: pv.headingRad,
-              isOwnParked: false,
-              d,
-            };
-          }
-        }
-
-        const nextVehVal = closestVeh
-          ? {
-              id: closestVeh.id,
-              vehicleKind: closestVeh.vehicleKind,
-              nameMl: closestVeh.nameMl,
-              emoji: closestVeh.emoji,
-              x: closestVeh.x,
-              z: closestVeh.z,
-              headingRad: closestVeh.headingRad,
-              isOwnParked: closestVeh.isOwnParked,
-            }
+        // Proximity 2: Stationary Abandoned Vehicles OR Stationed Fleet Vehicles (NEVER moving AI traffic!)
+        const nearestStat = findNearestEnterableStationaryVehicle(
+          pose.x,
+          pose.z,
+          abandonedVehiclesRef.current,
+          takenHomeVehicleIdsRef.current,
+          6.2
+        );
+        const ownNameMap: Partial<Record<KeralaCityVehicleId, string>> = {
+          car: 'വാഹനം',
+          ambulance: 'ആംബുലൻസ്',
+          fireforce: 'ഫയർ ഫോഴ്സ്',
+          jcb: 'JCB',
+          helicopter: 'ഹെലികോപ്റ്റർ',
+        };
+        const nextVehVal = nearestStat
+          ? nearestStat.origin === 'abandoned'
+            ? {
+                id: nearestStat.record.id,
+                vehicleKind: nearestStat.record.vehicleKind,
+                nameMl: ownNameMap[nearestStat.record.vehicleKind] ?? 'നിങ്ങളുടെ വാഹനം',
+                emoji: nearestStat.record.vehicleKind === 'helicopter' ? '🚁' : '🚗',
+                x: nearestStat.record.x,
+                z: nearestStat.record.z,
+                headingRad: nearestStat.record.headingRad,
+                isOwnParked: true,
+              }
+            : {
+                id: nearestStat.homeVehicle.id,
+                vehicleKind: nearestStat.homeVehicle.vehicleKind,
+                nameMl: nearestStat.homeVehicle.nameMl,
+                emoji: nearestStat.homeVehicle.emoji,
+                x: nearestStat.homeVehicle.x,
+                z: nearestStat.homeVehicle.z,
+                headingRad: nearestStat.homeVehicle.headingRad,
+                isOwnParked: false,
+              }
           : null;
         if ((nearParkedVehicleRef.current?.id ?? null) !== (nextVehVal?.id ?? null)) {
           nearParkedVehicleRef.current = nextVehVal;
           setNearParkedVehicle(nextVehVal);
+        }
+
+        // Proximity 3: Live Docked Passenger Train at Station A or Station B!
+        const trSnap = passengerTrainRef.current;
+        const distTrain = Math.hypot(pose.x - trSnap.x, pose.z - trSnap.z);
+        const canBoardTrain = trSnap.dockedStation !== null && distTrain < 24;
+        const dockKey = canBoardTrain && trSnap.dockedStation ? `board_${trSnap.dockedStation.id}` : 'none';
+        if (trainDockPromptKeyRef.current !== dockKey) {
+          trainDockPromptKeyRef.current = dockKey;
+          setTrainDockPrompt(
+            canBoardTrain && trSnap.dockedStation
+              ? { canBoard: true, canDisembark: false, stationLabel: trSnap.dockedStation.nameMl }
+              : null
+          );
         }
 
         uiSyncAccum += dt;
@@ -6698,7 +7022,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         return;
       }
 
-      // 1. Speed & Gearbox Physics (scaled by user-adjustable gentle Acceleration Sensitivity!)
+      // 1. Speed & Gearbox Physics (ALL vehicles consume fuel; NO Game Over on 0% fuel!)
       let spd = speedRef.current;
       const g = gearRef.current;
       const hb = handbrakeRef.current;
@@ -6710,28 +7034,56 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         return 0;
       };
 
-      const usesFuel = activeVehicleKindRef.current !== 'cycle';
-      const hasFuel = !usesFuel || fuelPctRef.current > 0.05;
+      const isHeliFlyingNow = activeVehicleKindRef.current === 'helicopter';
+      const hasFuel = fuelPctRef.current > 0.05;
 
-      const isTwoWheelerNow =
-        activeVehicleKindRef.current === 'bike' ||
-        activeVehicleKindRef.current === 'scooter' ||
-        activeVehicleKindRef.current === 'cycle';
-      if (hb || g === 'P') {
+      if (isHeliFlyingNow) {
+        // Dedicated 6-DOF Helicopter Flight Physics (Altitude Collective + Cyclic Pitch/Strafe + Yaw Rudder)
+        const hi = heliInputRef.current;
+        const hp = heliFlightRef.current;
+        const activeThrust = eng && hasFuel ? hi.thrustDir : 0;
+        const activeStrafe = eng && hasFuel ? hi.strafeDir : 0;
+        const activeYaw = eng && hasFuel ? hi.yawDir : 0;
+        const activeAlt = eng && hasFuel ? hi.altitudeDir : hp.altitudeM > 0.15 ? -1 : 0;
+
+        // Smooth altitude collective [0.0..75m] (auto-descends gently if out of fuel!)
+        const altRate = activeAlt > 0 ? 11.5 : activeAlt < 0 ? (hasFuel ? -10.5 : -6.5) : 0;
+        hp.altitudeM = Math.max(0, Math.min(75, hp.altitudeM + altRate * dt));
+
+        // Smooth yaw rotation
+        jeepPoseRef.current.headingRad -= activeYaw * 1.65 * dt;
+
+        // Forward/Backward & Left/Right Strafe movement
+        const targetSpd = activeThrust * 62;
+        spd = spd + (targetSpd - spd) * Math.min(1, dt * 3.6);
+        speedRef.current = spd;
+
+        const fx = -Math.sin(jeepPoseRef.current.headingRad);
+        const fz = -Math.cos(jeepPoseRef.current.headingRad);
+        const rx = Math.cos(jeepPoseRef.current.headingRad);
+        const rz = -Math.sin(jeepPoseRef.current.headingRad);
+        const fwdMps = spd * 0.48;
+        const strafeMps = activeStrafe * 18.5;
+        jeepPoseRef.current.x += (fx * fwdMps + rx * strafeMps) * dt;
+        jeepPoseRef.current.z += (fz * fwdMps + rz * strafeMps) * dt;
+        totalTravelledRef.current += Math.hypot(fwdMps, strafeMps) * dt;
+
+        // Aerodynamic pitch & roll tilt
+        const targetPitch = -activeThrust * 0.2;
+        const targetRoll = -activeStrafe * 0.24;
+        hp.pitchRad += (targetPitch - hp.pitchRad) * Math.min(1, dt * 5.5);
+        hp.rollRad += (targetRoll - hp.rollRad) * Math.min(1, dt * 5.5);
+      } else if (hb || g === 'P') {
         spd = decelToZero(104);
-      } else if (isTwoWheelerNow && backPushRef.current) {
-        // Dedicated gentle foot back-push reverse for Bike, Scooter & Cycle (never gets stuck on curbs!)
-        if (spd > 0) spd = Math.max(0, spd - 68 * dt);
-        else spd = Math.max(-9.5, spd - 24 * dt);
       } else if (brakeRef.current) {
         spd = decelToZero(86);
       } else if (eng && gasRef.current && hasFuel) {
         if (g === 'D') {
           if (spd < 0) spd = Math.min(0, spd + 62 * dt);
-          else spd = Math.min(activeVehicleKindRef.current === 'helicopter' ? 66 : 54, spd + 34 * accMul * dt);
+          else spd = Math.min(56, spd + 34 * accMul * dt);
         } else if (g === 'S') {
           if (spd < 0) spd = Math.min(0, spd + 74 * dt);
-          else spd = Math.min(76, spd + 50 * accMul * dt);
+          else spd = Math.min(78, spd + 50 * accMul * dt);
         } else if (g === 'R') {
           if (spd > 0) spd = Math.max(0, spd - 62 * dt);
           else spd = Math.max(-18, spd - 24 * accMul * dt);
@@ -6739,14 +7091,26 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
           spd = decelToZero(10);
         }
       } else {
-        spd = decelToZero(eng && hasFuel ? 15 : 28);
+        spd = decelToZero(eng && hasFuel ? 15 : 22);
       }
       speedRef.current = spd;
 
-      // Live Fuel Consumption & Petrol Pump Proximity Detection
-      if (usesFuel && eng && fuelPctRef.current > 0) {
+      // Live Fuel Consumption for ALL Vehicles (INCLUDING Helicopter!) — NO Game Over at 0% fuel!
+      if (eng && fuelPctRef.current > 0) {
         const speedFrac = Math.min(1.4, Math.abs(spd) / 55);
-        const drainRate = gasRef.current ? 0.14 + speedFrac * 0.28 : 0.045;
+        const heliActive =
+          isHeliFlyingNow &&
+          (heliFlightRef.current.altitudeM > 0.3 ||
+            heliInputRef.current.altitudeDir !== 0 ||
+            heliInputRef.current.thrustDir !== 0 ||
+            heliInputRef.current.strafeDir !== 0);
+        const drainRate = isHeliFlyingNow
+          ? heliActive
+            ? 0.24 + speedFrac * 0.22
+            : 0.08
+          : gasRef.current
+          ? 0.14 + speedFrac * 0.28
+          : 0.045;
         const nextFuel = Math.max(0, fuelPctRef.current - drainRate * dt);
         const prevRounded = Math.round(fuelPctRef.current);
         fuelPctRef.current = nextFuel;
@@ -6755,30 +7119,53 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         }
         if (nextFuel <= 20 && !lowFuelAlertShownRef.current) {
           lowFuelAlertShownRef.current = true;
-          showToast('⛽ പെട്രോൾ കുറവാണ് (20%)! പെട്രോൾ പമ്പിൽ പോയി ഫ്യൂവൽ നിറയ്ക്കൂ.');
+          showToast('⚠️ Low Fuel! Refuel immediately · ഇന്ധനം കുറവാണ് (20%)! പെട്രോൾ പമ്പിൽ നിറയ്ക്കൂ.');
         }
         if (nextFuel <= 0.05 && !emptyFuelAlertShownRef.current) {
           emptyFuelAlertShownRef.current = true;
           fuelPctRef.current = 0;
           setFuelPct(0);
-          showToast('⛽ പെട്രോൾ തീർന്നു! വണ്ടി നിന്നുപോയി — പമ്പിലേക്ക് ടോവ് ചെയ്യൂ.');
+          // Engine cuts out cleanly — NO Game Over! Vehicle coasts to a halt and player can step out on foot!
+          setEngineOn(false);
+          engineOnRef.current = false;
+          gasRef.current = false;
+          setGasPressed(false);
+          jeepAudio.playEngineStop();
+          showToast('⛽ ഇന്ധനം തീർന്നു (0%)! എൻജിൻ നിന്നു — വാഹനത്തിൽ നിന്ന് ഇറങ്ങി നടക്കൂ അല്ലെങ്കിൽ മറ്റൊരു വാഹനം എടുക്കൂ.');
         }
       }
+
+      // Open Petrol Pump Proximity + Interactive Free Refill Modal when stopped at the pump!
       const distToPump = Math.min(
         Math.hypot(jeepPoseRef.current.x - PETROL_PUMP_ZONE.refuelX, jeepPoseRef.current.z - PETROL_PUMP_ZONE.refuelZ),
         Math.hypot(jeepPoseRef.current.x - PETROL_PUMP_ZONE.pumpX, jeepPoseRef.current.z - PETROL_PUMP_ZONE.pumpZ)
       );
-      const isNearPump = usesFuel && distToPump <= PETROL_PUMP_ZONE.refuelRadiusM;
+      const isNearPump = distToPump <= PETROL_PUMP_ZONE.refuelRadiusM + 3.5;
       if (isNearPump !== nearPetrolPumpRef.current) {
         nearPetrolPumpRef.current = isNearPump;
         setNearPetrolPump(isNearPump);
+        if (!isNearPump) {
+          refuelPromptDismissedAtPumpRef.current = false;
+          if (refuelPromptOpenRef.current) setRefuelPromptOpen(false);
+        }
+      }
+      if (
+        isNearPump &&
+        Math.abs(spd) < 2.0 &&
+        fuelPctRef.current < 98.5 &&
+        !refuelPromptOpenRef.current &&
+        !refuelPromptDismissedAtPumpRef.current
+      ) {
+        setRefuelPromptOpen(true);
       }
 
       // 2. Live RPM
       const absSpd = Math.abs(spd);
       let targetRpm = 0;
-      if (eng) {
-        if (g === 'N' || g === 'P') {
+      if (eng && hasFuel) {
+        if (isHeliFlyingNow) {
+          targetRpm = 3800 + Math.min(1800, absSpd * 24 + (heliInputRef.current.altitudeDir > 0 ? 700 : 0));
+        } else if (g === 'N' || g === 'P') {
           targetRpm = gasRef.current ? 5400 : 900;
         } else if (g === 'R') {
           targetRpm = 1100 + (absSpd / 18) * 3200 + (gasRef.current ? 450 : 0);
@@ -6792,10 +7179,10 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       rpmRef.current += (targetRpm - rpmRef.current) * Math.min(1, dt * 9);
 
       jeepAudio.updateEngine({
-        engineOn: eng,
+        engineOn: eng && hasFuel,
         speedKmh: spd,
         rpm: rpmRef.current,
-        gasPressed: gasRef.current,
+        gasPressed: gasRef.current || (isHeliFlyingNow && heliInputRef.current.altitudeDir > 0),
         brakePressed: brakeRef.current,
         handbrakeOn: hb,
         gearMode: g,
@@ -6813,7 +7200,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       }
       steerAngleRef.current = sAngle;
 
-      // 4. TRUE FREE 2D BICYCLE-MODEL KINEMATICS (ONLY TURNS WHEN PLAYER STEERS!)
+      // 4. TRUE FREE 2D BICYCLE-MODEL KINEMATICS (Ground Vehicles Only; Helicopter already moved in 6-DOF above)
       const pose = jeepPoseRef.current;
       const prevX = pose.x;
       const prevZ = pose.z;
@@ -6821,7 +7208,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       const speedMps = spd * 0.44;
       wheelRef.current = (wheelRef.current + spd * dt * 16.5 + 360) % 360;
 
-      if (Math.abs(speedMps) > 0.04) {
+      if (!isHeliFlyingNow && Math.abs(speedMps) > 0.04) {
         if (Math.abs(sAngle) > 0.12) {
           const steerRad = (sAngle * Math.PI) / 180;
           const WHEELBASE = 8.4;
@@ -6835,8 +7222,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         totalTravelledRef.current += Math.abs(speedMps * dt);
       }
 
-      // 5. Query Exact Multi-Level Road Surface (Helicopter flies freely over the flooded valley & houses!)
-      const isHeliFlyingNow = activeVehicleKindRef.current === 'helicopter';
+      // 5. Query Road Surface + Drivable Airport Zone + Seamless Ocean World Wrapping (ZERO invisible ocean wall!)
       const surf = queryRoadSurface(
         pose.x,
         pose.z,
@@ -6844,82 +7230,83 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         madrasaGateOpenRef.current,
         masjidGateOpenRef.current
       );
+      const onAirportGround =
+        pose.z < MAHALLU_BOUNDS.minZ + 14 &&
+        pose.z > AIRPORT_WORLD_SPEC.runwayZ - 36 &&
+        Math.abs(pose.x - AIRPORT_WORLD_SPEC.centerX) < 200;
+      const dxOcean = pose.x - MAHALLU_BOUNDS.centerX;
+      const dzOcean = pose.z - MAHALLU_BOUNDS.centerZ;
+      const distFromCenter = Math.hypot(dxOcean, dzOcean);
+
+      // Seamless Ocean Wrapping: Crossing OCEAN_WRAP_RADIUS smoothly wraps to opposite ocean side facing shoreline!
+      if (distFromCenter > OCEAN_WRAP_RADIUS) {
+        const nx = dxOcean / distFromCenter;
+        const nz = dzOcean / distFromCenter;
+        pose.x = MAHALLU_BOUNDS.centerX - nx * (OCEAN_WRAP_RADIUS * 0.9);
+        pose.z = MAHALLU_BOUNDS.centerZ - nz * (OCEAN_WRAP_RADIUS * 0.9);
+        // Orient vehicle/helicopter smoothly back toward the island shoreline
+        pose.headingRad = Math.atan2(pose.x - MAHALLU_BOUNDS.centerX, pose.z - MAHALLU_BOUNDS.centerZ);
+      }
+
       if (isHeliFlyingNow) {
-        // Clamp helicopter smoothly within Mahallu island airspace so it can fly freely over flood river & houses
-        const dxC = pose.x - MAHALLU_BOUNDS.centerX;
-        const dzC = pose.z - MAHALLU_BOUNDS.centerZ;
-        const distC = Math.hypot(dxC, dzC);
-        const maxAirR = MAHALLU_ISLAND_COAST_RADIUS + 40;
-        if (distC > maxAirR) {
-          pose.x = MAHALLU_BOUNDS.centerX + (dxC / distC) * maxAirR;
-          pose.z = MAHALLU_BOUNDS.centerZ + (dzC / distC) * maxAirR;
+        pose.y = 0;
+        pose.pitchRad = 0;
+        if (Math.round(heliFlightRef.current.altitudeM) !== heliAltUi) {
+          setHeliAltUi(Math.round(heliFlightRef.current.altitudeM));
         }
+      } else if (onAirportGround || distFromCenter > MAHALLU_ISLAND_COAST_RADIUS - 14) {
+        // Freely drivable Airport Access Road, Parking Lot, Apron & Coastal Ocean Crossing (no invisible ocean walls!)
         pose.y = 0;
         pose.pitchRad = 0;
       } else if (!surf.onRoad) {
-        // If two-wheeler is actively holding Back-Push Reverse, gently pull toward nearest road center so it frees off curbs!
-        if (isTwoWheelerNow && backPushRef.current) {
-          const pullDx = surf.sample.x - prevX;
-          const pullDz = surf.sample.z - prevZ;
-          const pullDist = Math.hypot(pullDx, pullDz);
-          if (pullDist > 0.05) {
-            pose.x = prevX + (pullDx / pullDist) * Math.min(pullDist, 4.2 * dt);
-            pose.z = prevZ + (pullDz / pullDist) * Math.min(pullDist, 4.2 * dt);
-          } else {
-            pose.x = prevX;
-            pose.z = prevZ;
-          }
-          pose.y = prevY;
-        } else {
-          // Solid wall / roundabout monument / protective half-wall / kerb bounce-stop
-          pose.x = prevX;
-          pose.z = prevZ;
-          pose.y = prevY;
-          if (Math.abs(speedRef.current) > 3) {
-            jeepAudio.playWallBump();
-          }
-          const impactSpd = absSpd;
-          speedRef.current = -Math.sign(speedRef.current || 1) * Math.min(4.5, impactSpd * 0.22);
+        // Solid wall / roundabout monument / protective half-wall / kerb bounce-stop
+        pose.x = prevX;
+        pose.z = prevZ;
+        pose.y = prevY;
+        if (Math.abs(speedRef.current) > 3) {
+          jeepAudio.playWallBump();
+        }
+        const impactSpd = absSpd;
+        speedRef.current = -Math.sign(speedRef.current || 1) * Math.min(4.5, impactSpd * 0.22);
 
-          if (!freeRoamRef.current) {
-            if (surf.hitRoundaboutIsland) {
-              if (collisionCooldownRef.current <= 0) {
-                collisionCooldownRef.current = 2.4;
-                const heavy = impactSpd >= 42;
-                onShieldCollisionRef.current(
-                  heavy
-                    ? '🏛️ വേഗതയിൽ റൗണ്ട് എബൗട്ട് സ്തൂപത്തിൽ ഇടിച്ചു! (-1 ഷീൽഡ്)'
-                    : '🏛️ റൗണ്ട് എബൗട്ട് സ്തൂപത്തിൽ തട്ടി! (1/3 ഷീൽഡ്)',
-                  heavy
-                );
-              }
-            } else if (surf.hitMasjidWall) {
-              if (collisionCooldownRef.current <= 0) {
-                collisionCooldownRef.current = 2.4;
-                const heavy = impactSpd >= 42;
-                onShieldCollisionRef.current(
-                  heavy
-                    ? '🕌 പള്ളി സംരക്ഷണ അരമതിലിൽ ശക്തമായി ഇടിച്ചു! (-1 ഷീൽഡ്)'
-                    : '🕌 പള്ളി സംരക്ഷണ അരമതിലിൽ തട്ടി! (1/3 ഷീൽഡ്)',
-                  heavy
-                );
-              }
-            } else if (surf.hitMadrasaWall) {
-              if (collisionCooldownRef.current <= 0) {
-                collisionCooldownRef.current = 2.4;
-                const heavy = impactSpd >= 42;
-                onShieldCollisionRef.current(
-                  heavy
-                    ? '🏫 മദ്രസ സംരക്ഷണ അരമതിലിൽ ശക്തമായി ഇടിച്ചു! (-1 ഷീൽഡ്)'
-                    : '🏫 മദ്രസ സംരക്ഷണ അരമതിലിൽ തട്ടി! (1/3 ഷീൽഡ്)',
-                  heavy
-                );
-              }
-            } else if (footpathCooldownRef.current <= 0) {
-              // Normal kerb / footpath touch -> XP deduction ONLY (never loses a Shield!)
-              footpathCooldownRef.current = 2.6;
-              onXpPenaltyRef.current('⚠️ ഫുട്പാത്തിൽ തട്ടി (-5 XP · റോഡിലേക്ക്!)', 5);
+        if (!freeRoamRef.current) {
+          if (surf.hitRoundaboutIsland) {
+            if (collisionCooldownRef.current <= 0) {
+              collisionCooldownRef.current = 2.4;
+              const heavy = impactSpd >= 42;
+              onShieldCollisionRef.current(
+                heavy
+                  ? '🏛️ വേഗതയിൽ റൗണ്ട് എബൗട്ട് സ്തൂപത്തിൽ ഇടിച്ചു! (-1 ഷീൽഡ്)'
+                  : '🏛️ റൗണ്ട് എബൗട്ട് സ്തൂപത്തിൽ തട്ടി! (1/3 ഷീൽഡ്)',
+                heavy
+              );
             }
+          } else if (surf.hitMasjidWall) {
+            if (collisionCooldownRef.current <= 0) {
+              collisionCooldownRef.current = 2.4;
+              const heavy = impactSpd >= 42;
+              onShieldCollisionRef.current(
+                heavy
+                  ? '🕌 പള്ളി സംരക്ഷണ അരമതിലിൽ ശക്തമായി ഇടിച്ചു! (-1 ഷീൽഡ്)'
+                  : '🕌 പള്ളി സംരക്ഷണ അരമതിലിൽ തട്ടി! (1/3 ഷീൽഡ്)',
+                heavy
+              );
+            }
+          } else if (surf.hitMadrasaWall) {
+            if (collisionCooldownRef.current <= 0) {
+              collisionCooldownRef.current = 2.4;
+              const heavy = impactSpd >= 42;
+              onShieldCollisionRef.current(
+                heavy
+                  ? '🏫 മദ്രസ സംരക്ഷണ അരമതിലിൽ ശക്തമായി ഇടിച്ചു! (-1 ഷീൽഡ്)'
+                  : '🏫 മദ്രസ സംരക്ഷണ അരമതിലിൽ തട്ടി! (1/3 ഷീൽഡ്)',
+                heavy
+              );
+            }
+          } else if (footpathCooldownRef.current <= 0) {
+            // Normal kerb / footpath touch -> XP deduction ONLY (never loses a Shield!)
+            footpathCooldownRef.current = 2.6;
+            onXpPenaltyRef.current('⚠️ ഫുട്പാത്തിൽ തട്ടി (-5 XP · റോഡിലേക്ക്!)', 5);
           }
         }
       } else {
@@ -8205,7 +8592,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     if (gardenDrivingJeepOut) {
       return { x: MADRASA_GARDEN_ZONE.roadX, z: MADRASA_GARDEN_ZONE.roadZ };
     }
-    if (routeToPetrolPump && activeVehicleKind !== 'cycle') {
+    if (routeToPetrolPump) {
       return { x: PETROL_PUMP_ZONE.refuelX, z: PETROL_PUMP_ZONE.refuelZ };
     }
     if (prayerState === 'called') {
@@ -8313,17 +8700,9 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     </div>
   );
 
-  // Vehicle-Specific Pedals: Hide car gearbox on Cycle, Scooter & Bike!
-  const hideCarGearbox =
-    activeVehicleKind === 'cycle' ||
-    activeVehicleKind === 'scooter' ||
-    activeVehicleKind === 'bike';
+  const hideCarGearbox = activeVehicleKind === 'helicopter';
   const gasPedalLabel =
-    activeVehicleKind === 'cycle'
-      ? 'പെഡൽ'
-      : activeVehicleKind === 'scooter' || activeVehicleKind === 'bike'
-      ? 'ത്രോട്ടിൽ'
-      : activeVehicleKind === 'helicopter'
+    activeVehicleKind === 'helicopter'
       ? 'പറക്കാം'
       : gearMode === 'S'
       ? 'ബൂസ്റ്റ്'
@@ -8435,50 +8814,6 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       )}
 
       <div className="flex items-end gap-2">
-        {hideCarGearbox && (
-          <button
-            type="button"
-            onContextMenu={(e) => e.preventDefault()}
-            onDoubleClick={(e) => e.preventDefault()}
-            onMouseDown={(e) => e.preventDefault()}
-            onPointerDown={(e) => {
-              e.preventDefault();
-              clearBrowserSelection();
-              sound.unlockAudio();
-              try {
-                e.currentTarget.setPointerCapture(e.pointerId);
-              } catch {
-                // Ignore
-              }
-              if (handbrakeRef.current) setHandbrakeOn(false);
-              backPushRef.current = true;
-              setBackPushPressed(true);
-            }}
-            onPointerUp={(e) => {
-              e.preventDefault();
-              backPushRef.current = false;
-              setBackPushPressed(false);
-            }}
-            onPointerLeave={() => {
-              backPushRef.current = false;
-              setBackPushPressed(false);
-            }}
-            onPointerCancel={() => {
-              backPushRef.current = false;
-              setBackPushPressed(false);
-            }}
-            aria-label="പിന്നോട്ട് തള്ളുക (റിവേഴ്സ്)"
-            title="ഫുട്പാത്തിൽ കുടുങ്ങിയാൽ പിന്നോട്ട് മാറ്റാൻ അമർത്തിപ്പിടിക്കൂ"
-            className={`game-no-select min-w-[58px] min-h-[52px] sm:min-w-[64px] sm:min-h-[56px] px-2 py-1.5 rounded-xl border-2 flex flex-col items-center justify-between text-[10px] font-black select-none touch-none transition-transform cursor-pointer ${
-              backPushPressed
-                ? 'bg-amber-400 border-white text-slate-950 scale-95'
-                : 'bg-gradient-to-b from-slate-700 via-slate-800 to-amber-950 border-amber-400/80 text-amber-100 border-b-4 border-b-amber-800'
-            }`}
-          >
-            <ArrowDown className="w-3.5 h-3.5 pointer-events-none" />
-            <span className="pointer-events-none">പിന്നോട്ട്</span>
-          </button>
-        )}
         <button
           type="button"
           onContextMenu={(e) => e.preventDefault()}
@@ -8728,6 +9063,12 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
             onFootMode={onFootMode}
             parkedPlayerVehicleRef={parkedPlayerVehicleRef}
             hiddenParkedVehicleId={hiddenParkedVehicleId}
+            takenHomeVehicleIds={takenHomeVehicleIds}
+            abandonedVehiclesRef={abandonedVehiclesRef}
+            passengerTrainRef={passengerTrainRef}
+            ridingTrain={ridingTrain}
+            jcbControlRef={jcbControlRef}
+            heliFlightRef={heliFlightRef}
             completedInteriorIds={completedInteriorIds}
             stagePaused={stagePaused}
             failed={failed}
@@ -8929,7 +9270,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                     {formattedWorldDate.clockText}
                   </span>
                 </button>
-                {stagePhase === 'driving' && !isGardenMode && !onFootMode && activeVehicleKind !== 'cycle' && (
+                {stagePhase === 'driving' && !isGardenMode && !onFootMode && (
                   <button
                     type="button"
                     title="പെട്രോൾ അളവ് — പമ്പിലേക്ക് GPS കാണാൻ തൊടൂ"
@@ -9417,36 +9758,45 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                   </div>
                 )}
 
-                {/* PETROL PUMP REFUEL / LOW FUEL / EMPTY TANK RECOVERY CHIPS */}
-                {stagePhase === 'driving' && !isGardenMode && !onFootMode && activeVehicleKind !== 'cycle' && nearPetrolPump && fuelPct < 98 && (
+                {/* PETROL PUMP REFUEL / LOW FUEL / EMPTY TANK STEP-OUT CHIPS (NO GAME OVER AT 0% FUEL!) */}
+                {stagePhase === 'driving' && !isGardenMode && !onFootMode && nearPetrolPump && fuelPct < 98 && (
                   <button
                     type="button"
-                    onClick={handleRefuelAtPump}
+                    onClick={() => setRefuelPromptOpen(true)}
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 border-2 border-white text-[10.5px] font-black shadow-2xl cursor-pointer"
                   >
-                    <span>⛽ പെട്രോൾ നിറയ്ക്കൂ (100%)</span>
+                    <span>⛽ പെട്രോൾ നിറയ്ക്കൂ (Free 100%)</span>
                   </button>
                 )}
-                {stagePhase === 'driving' && !isGardenMode && !onFootMode && activeVehicleKind !== 'cycle' && fuelPct <= 0 && (
-                  <button
-                    type="button"
-                    onClick={handleTowToPetrolPump}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white border-2 border-amber-300 text-[10.5px] font-black shadow-2xl cursor-pointer"
-                  >
-                    <span>⛽ പെട്രോൾ തീർന്നു — പമ്പിലേക്ക് ടോവ് ചെയ്യൂ</span>
-                  </button>
+                {stagePhase === 'driving' && !isGardenMode && !onFootMode && fuelPct <= 0 && (
+                  <div className="inline-flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={handleStepOutOfVehicle}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 border-2 border-white text-[10.5px] font-black shadow-2xl cursor-pointer"
+                    >
+                      <span>🚶 ഇന്ധനം 0% · വാഹനത്തിൽ നിന്ന് ഇറങ്ങൂ</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleTowToPetrolPump}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-900/90 hover:bg-slate-800 text-amber-200 border border-amber-400/70 text-[10px] font-black shadow-xl cursor-pointer"
+                    >
+                      <span>⛽ പമ്പിലേക്ക് ടോവ്</span>
+                    </button>
+                  </div>
                 )}
-                {stagePhase === 'driving' && !isGardenMode && !onFootMode && activeVehicleKind !== 'cycle' && fuelPct > 0 && fuelPct <= 20 && !nearPetrolPump && (
+                {stagePhase === 'driving' && !isGardenMode && !onFootMode && fuelPct > 0 && fuelPct <= 20 && !nearPetrolPump && (
                   <button
                     type="button"
                     onClick={() => {
                       sound.playClick();
                       setRouteToPetrolPump(true);
-                      showToast('⛽ പെട്രോൾ പമ്പിലേക്ക് മാപ്പിൽ ലക്ഷ്യം കാണിക്കുന്നു!');
+                      showToast('⚠️ Low Fuel! Refuel immediately · പെട്രോൾ പമ്പിലേക്ക് മാപ്പിൽ ലക്ഷ്യം കാണിക്കുന്നു!');
                     }}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 border-2 border-white text-[10px] font-black shadow-xl cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-rose-600 hover:bg-rose-500 text-white border-2 border-amber-300 text-[10px] font-black shadow-xl cursor-pointer animate-pulse"
                   >
-                    <span>⛽ പെട്രോൾ കുറവ് ({fuelPct}%) — പമ്പിലേക്ക്</span>
+                    <span>⚠️ Low Fuel ({fuelPct}%) · ഉടൻ ഇന്ധനം നിറയ്ക്കൂ</span>
                   </button>
                 )}
 
@@ -10802,10 +11152,6 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                       <span>
                         {nextVehicleStop
                           ? nextVehicleStop.actionLabelMl
-                          : activeVehicleKind === 'cycle'
-                          ? '📰 നോട്ടീസ്'
-                          : activeVehicleKind === 'scooter' || activeVehicleKind === 'bike'
-                          ? '📰 പത്രം നൽകൂ'
                           : activeVehicleKind === 'ambulance'
                           ? '💊 മരുന്ന്'
                           : activeVehicleKind === 'fireforce'
@@ -10843,9 +11189,9 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                       }}
                       onPointerLeave={handleHornStop}
                       onPointerCancel={handleHornStop}
-                      aria-label={activeVehicleKind === 'cycle' ? 'സൈക്കിൾ ബെൽ' : 'ഹോൺ (H)'}
+                      aria-label="ഹോൺ (H)"
                       aria-pressed={hornPressed}
-                      title={activeVehicleKind === 'cycle' ? 'സൈക്കിൾ ബെൽ (H)' : 'ഹോൺ (H)'}
+                      title="ഹോൺ (H)"
                       className={`game-no-select min-h-[30px] inline-flex items-center justify-center gap-1 px-2 py-1 rounded-xl border text-[9.5px] font-black shadow-lg cursor-pointer select-none touch-none transition-transform ${
                         hornPressed
                           ? 'bg-amber-400 text-slate-950 border-white scale-95 shadow-[0_0_16px_rgba(251,191,36,0.85)]'
@@ -10853,39 +11199,35 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                       }`}
                     >
                       <Megaphone className="w-3.5 h-3.5 shrink-0 pointer-events-none" />
-                      <span className="pointer-events-none">
-                        {activeVehicleKind === 'cycle' ? '🔔' : 'ഹോൺ'}
-                      </span>
+                      <span className="pointer-events-none">ഹോൺ</span>
                     </button>
 
-                    {activeVehicleKind !== 'cycle' && (
-                      <button
-                        type="button"
-                        onClick={toggleHeadlights}
-                        aria-pressed={headlightsOn}
-                        title="ലൈറ്റ് (L)"
-                        className={`min-h-[30px] inline-flex items-center justify-center p-1.5 rounded-xl border shadow-lg cursor-pointer transition-colors ${
-                          headlightsOn
-                            ? 'bg-amber-400 text-slate-950 border-white'
-                            : 'bg-slate-950/90 hover:bg-slate-800 text-slate-200 border-slate-700'
-                        }`}
-                      >
-                        <Lightbulb className="w-3.5 h-3.5 shrink-0" />
-                      </button>
-                    )}
-
-                    {/* Phase 3: Seamless Step-Out On-Foot Button when vehicle is stopped/parked! */}
-                    {!isRaceMode && Math.abs(speedKmh) < 6 && (isQuickMode || hasPulledOutOfStartBay || freeRoam) && (
-                      <button
-                        type="button"
-                        onClick={handleStepOutOfVehicle}
-                        title="വാഹനത്തിൽ നിന്ന് ഇറങ്ങി ഓഫീസ്, വായനശാല, പള്ളി എന്നിവിടങ്ങളിലേക്ക് നടക്കാം"
-                        className="min-h-[30px] inline-flex items-center justify-center gap-1 px-2 py-1 rounded-xl bg-slate-950/92 hover:bg-emerald-900 border border-emerald-400/75 text-emerald-200 text-[9.5px] font-black shadow-lg cursor-pointer whitespace-nowrap transition-transform active:scale-95"
-                      >
-                        <span>🚶 ഇറങ്ങൂ</span>
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      onClick={toggleHeadlights}
+                      aria-pressed={headlightsOn}
+                      title="ലൈറ്റ് (L)"
+                      className={`min-h-[30px] inline-flex items-center justify-center p-1.5 rounded-xl border shadow-lg cursor-pointer transition-colors ${
+                        headlightsOn
+                          ? 'bg-amber-400 text-slate-950 border-white'
+                          : 'bg-slate-950/90 hover:bg-slate-800 text-slate-200 border-slate-700'
+                      }`}
+                    >
+                      <Lightbulb className="w-3.5 h-3.5 shrink-0" />
+                    </button>
                   </>
+                )}
+
+                {/* Phase 3: Seamless Step-Out On-Foot Button when vehicle is stopped/parked (even if out of fuel!) */}
+                {!isRaceMode && Math.abs(speedKmh) < 6 && (engineOn || fuelPct <= 0 || isQuickMode || hasPulledOutOfStartBay || freeRoam) && (
+                  <button
+                    type="button"
+                    onClick={handleStepOutOfVehicle}
+                    title="വാഹനത്തിൽ നിന്ന് ഇറങ്ങി നടക്കാം (10 മിനിറ്റിന് ശേഷം AI തിരികെ എത്തിക്കും)"
+                    className="min-h-[30px] inline-flex items-center justify-center gap-1 px-2 py-1 rounded-xl bg-slate-950/92 hover:bg-emerald-900 border border-emerald-400/75 text-emerald-200 text-[9.5px] font-black shadow-lg cursor-pointer whitespace-nowrap transition-transform active:scale-95"
+                  >
+                    <span>🚶 ഇറങ്ങൂ</span>
+                  </button>
                 )}
               </HudDraggableBlock>
             )}
@@ -11007,111 +11349,53 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
           </div>
         )}
 
-        {/* BOTTOM CONTROLS: DUAL WALK PAD (LEFT) + HEAD-LOOK PAD & DYNAMIC CONTEXT ACTION (RIGHT) IN GARDEN OR ON-FOOT MODE */}
-        {stagePhase === 'driving' && !failed && !cinematicActive && (isGardenMode || onFootMode) && !missionDone && (
-          <motion.div
-            initial={{ opacity: 0, y: 18 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.22 }}
-            className="pointer-events-none absolute inset-x-0 bottom-0 z-20 p-2 sm:p-3 flex items-end justify-between gap-2"
-          >
-            {/* Bottom-Left: Dedicated WALKING / MOVEMENT D-Pad (Forward / Backward / Side-Step Left & Right) */}
-            <div className="pointer-events-auto flex flex-col items-center gap-1">
-              <span className="px-2 py-0.5 rounded-md bg-slate-950/85 text-emerald-300 text-[9px] font-black tracking-wide border border-emerald-500/40">
-                🚶 നടക്കാൻ
-              </span>
-              <div className="grid grid-cols-3 gap-1 p-1.5 rounded-2xl bg-slate-950/88 border-2 border-emerald-400/60 shadow-2xl select-none touch-none">
-                <div />
-                <button
-                  type="button"
-                  aria-label="മുന്നോട്ട് നടക്കൂ"
-                  onContextMenu={(e) => e.preventDefault()}
-                  onPointerDown={(e) => {
-                    e.preventDefault();
-                    walkInputRef.current.fwd = true;
-                  }}
-                  onPointerUp={() => {
-                    walkInputRef.current.fwd = false;
-                  }}
-                  onPointerLeave={() => {
-                    walkInputRef.current.fwd = false;
-                  }}
-                  onPointerCancel={() => {
-                    walkInputRef.current.fwd = false;
-                  }}
-                  className="w-11 h-11 rounded-xl bg-slate-800 active:bg-emerald-500 active:text-slate-950 border border-slate-600 text-white flex items-center justify-center shadow-lg cursor-pointer"
-                >
-                  <ArrowUp className="w-5 h-5" />
-                </button>
-                <div />
-                <button
-                  type="button"
-                  aria-label="ഇടത്തോട്ട് നീങ്ങൂ"
-                  onContextMenu={(e) => e.preventDefault()}
-                  onPointerDown={(e) => {
-                    e.preventDefault();
-                    walkInputRef.current.left = true;
-                  }}
-                  onPointerUp={() => {
-                    walkInputRef.current.left = false;
-                  }}
-                  onPointerLeave={() => {
-                    walkInputRef.current.left = false;
-                  }}
-                  onPointerCancel={() => {
-                    walkInputRef.current.left = false;
-                  }}
-                  className="w-11 h-11 rounded-xl bg-slate-800 active:bg-emerald-500 active:text-slate-950 border border-slate-600 text-white flex items-center justify-center shadow-lg cursor-pointer"
-                >
-                  <ArrowLeft className="w-5 h-5" />
-                </button>
-                <button
-                  type="button"
-                  aria-label="പിന്നോട്ട് നടക്കൂ"
-                  onContextMenu={(e) => e.preventDefault()}
-                  onPointerDown={(e) => {
-                    e.preventDefault();
-                    walkInputRef.current.back = true;
-                  }}
-                  onPointerUp={() => {
-                    walkInputRef.current.back = false;
-                  }}
-                  onPointerLeave={() => {
-                    walkInputRef.current.back = false;
-                  }}
-                  onPointerCancel={() => {
-                    walkInputRef.current.back = false;
-                  }}
-                  className="w-11 h-11 rounded-xl bg-slate-800 active:bg-emerald-500 active:text-slate-950 border border-slate-600 text-white flex items-center justify-center shadow-lg cursor-pointer"
-                >
-                  <ArrowDown className="w-5 h-5" />
-                </button>
-                <button
-                  type="button"
-                  aria-label="വലത്തോട്ട് നീങ്ങൂ"
-                  onContextMenu={(e) => e.preventDefault()}
-                  onPointerDown={(e) => {
-                    e.preventDefault();
-                    walkInputRef.current.right = true;
-                  }}
-                  onPointerUp={() => {
-                    walkInputRef.current.right = false;
-                  }}
-                  onPointerLeave={() => {
-                    walkInputRef.current.right = false;
-                  }}
-                  onPointerCancel={() => {
-                    walkInputRef.current.right = false;
-                  }}
-                  className="w-11 h-11 rounded-xl bg-slate-800 active:bg-emerald-500 active:text-slate-950 border border-slate-600 text-white flex items-center justify-center shadow-lg cursor-pointer"
-                >
-                  <ArrowRight className="w-5 h-5" />
-                </button>
-              </div>
-            </div>
+        {/* PASSENGER TRAIN RIDE HUD (Board at Station A -> Ride through 2 Mountain Tunnels -> Disembark at Station B!) */}
+        {stagePhase === 'driving' && !failed && ridingTrain && (
+          <div className="pointer-events-auto fixed left-1/2 bottom-6 -translate-x-1/2 z-30 flex items-center gap-3 rounded-2xl bg-slate-950/88 px-4 py-2.5 border-2 border-sky-400/70 text-white shadow-2xl backdrop-blur-md">
+            <span className="text-xs font-extrabold text-sky-300">
+              🚂 പാസഞ്ചർ ട്രെയിൻ · {trainDockPrompt?.stationLabel || 'യാത്രയിലാണ്...'}
+            </span>
+            <button
+              type="button"
+              onClick={handleDisembarkPassengerTrain}
+              disabled={!trainDockPrompt?.canDisembark}
+              className="rounded-xl bg-emerald-400 px-3 py-1.5 text-xs font-black text-slate-950 shadow disabled:opacity-45 cursor-pointer"
+            >
+              🚉 ഇറങ്ങാം (Disembark)
+            </button>
+          </div>
+        )}
 
-            {/* Bottom-Right: Dynamic Context Action Button + Dedicated HEAD-LOOK / CAMERA D-Pad (Up / Down / Turn Left & Right) */}
-            <div className="pointer-events-auto flex items-end gap-2">
+        {/* ON-FOOT / GARDEN POV CONTROLS: Left Semi-Transparent Virtual Joystick + Right Touch-Drag Look (PC WASD + Mouse Preserved!) */}
+        {stagePhase === 'driving' && !failed && !cinematicActive && (isGardenMode || onFootMode) && !ridingTrain && !missionDone && (
+          <>
+            <OnFootTouchControls
+              joystickRef={onFootJoystickRef}
+              onLookDelta={(dYaw, dPitch) => {
+                jeepPoseRef.current.headingRad += dYaw;
+                povLookPitchRef.current = Math.max(
+                  -0.46,
+                  Math.min(0.42, povLookPitchRef.current + dPitch)
+                );
+              }}
+              onUnlockAudio={() => {
+                sound.unlockAudio();
+                jeepAudio.unlockAudio();
+              }}
+            />
+
+            {/* Floating Context Action Cluster (Bottom-Right above drag look hint) */}
+            <div className="pointer-events-auto fixed right-4 bottom-12 sm:right-7 sm:bottom-14 z-30 flex flex-col items-end gap-2">
+              {trainDockPrompt?.canBoard && !isGardenMode && (
+                <button
+                  type="button"
+                  onClick={handleBoardPassengerTrain}
+                  className="min-h-[44px] px-4 py-2 rounded-2xl bg-sky-400 hover:bg-sky-300 text-slate-950 border-2 border-white text-xs font-black shadow-2xl cursor-pointer animate-pulse"
+                >
+                  🚂 ട്രെയിനിൽ കയറാം ({trainDockPrompt.stationLabel})
+                </button>
+              )}
+
               {isGardenMode ? (
                 (() => {
                   const readyForJeep = gardenReadyForJeepDriveOut;
@@ -11236,161 +11520,131 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                   </motion.button>
                 </div>
               )}
-
-              {/* Dedicated HEAD-LOOK / CAMERA D-Pad (Look Up / Look Down / Turn Head Left & Right) */}
-              <div className="flex flex-col items-center gap-1">
-                <span className="px-2 py-0.5 rounded-md bg-slate-950/85 text-sky-300 text-[9px] font-black tracking-wide border border-sky-500/40">
-                  👀 നോക്കാൻ
-                </span>
-                <div className="grid grid-cols-3 gap-1 p-1.5 rounded-2xl bg-slate-950/88 border-2 border-sky-400/60 shadow-2xl select-none touch-none">
-                  <div />
-                  <button
-                    type="button"
-                    aria-label="മുകളിലേക്ക് നോക്കൂ"
-                    onContextMenu={(e) => e.preventDefault()}
-                    onPointerDown={(e) => {
-                      e.preventDefault();
-                      lookInputRef.current.up = true;
-                    }}
-                    onPointerUp={() => {
-                      lookInputRef.current.up = false;
-                    }}
-                    onPointerLeave={() => {
-                      lookInputRef.current.up = false;
-                    }}
-                    onPointerCancel={() => {
-                      lookInputRef.current.up = false;
-                    }}
-                    className="w-11 h-11 rounded-xl bg-slate-800 active:bg-sky-400 active:text-slate-950 border border-slate-600 text-sky-200 flex items-center justify-center shadow-lg cursor-pointer"
-                  >
-                    <ArrowUp className="w-5 h-5" />
-                  </button>
-                  <div />
-                  <button
-                    type="button"
-                    aria-label="ഇടത്തേക്ക് തിരിഞ്ഞു നോക്കൂ"
-                    onContextMenu={(e) => e.preventDefault()}
-                    onPointerDown={(e) => {
-                      e.preventDefault();
-                      lookInputRef.current.left = true;
-                    }}
-                    onPointerUp={() => {
-                      lookInputRef.current.left = false;
-                    }}
-                    onPointerLeave={() => {
-                      lookInputRef.current.left = false;
-                    }}
-                    onPointerCancel={() => {
-                      lookInputRef.current.left = false;
-                    }}
-                    className="w-11 h-11 rounded-xl bg-slate-800 active:bg-sky-400 active:text-slate-950 border border-slate-600 text-sky-200 flex items-center justify-center shadow-lg cursor-pointer"
-                  >
-                    <ArrowLeft className="w-5 h-5" />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="താഴേക്ക് നോക്കൂ"
-                    onContextMenu={(e) => e.preventDefault()}
-                    onPointerDown={(e) => {
-                      e.preventDefault();
-                      lookInputRef.current.down = true;
-                    }}
-                    onPointerUp={() => {
-                      lookInputRef.current.down = false;
-                    }}
-                    onPointerLeave={() => {
-                      lookInputRef.current.down = false;
-                    }}
-                    onPointerCancel={() => {
-                      lookInputRef.current.down = false;
-                    }}
-                    className="w-11 h-11 rounded-xl bg-slate-800 active:bg-sky-400 active:text-slate-950 border border-slate-600 text-sky-200 flex items-center justify-center shadow-lg cursor-pointer"
-                  >
-                    <ArrowDown className="w-5 h-5" />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="വലത്തേക്ക് തിരിഞ്ഞു നോക്കൂ"
-                    onContextMenu={(e) => e.preventDefault()}
-                    onPointerDown={(e) => {
-                      e.preventDefault();
-                      lookInputRef.current.right = true;
-                    }}
-                    onPointerUp={() => {
-                      lookInputRef.current.right = false;
-                    }}
-                    onPointerLeave={() => {
-                      lookInputRef.current.right = false;
-                    }}
-                    onPointerCancel={() => {
-                      lookInputRef.current.right = false;
-                    }}
-                    className="w-11 h-11 rounded-xl bg-slate-800 active:bg-sky-400 active:text-slate-950 border border-slate-600 text-sky-200 flex items-center justify-center shadow-lg cursor-pointer"
-                  >
-                    <ArrowRight className="w-5 h-5" />
-                  </button>
-                </div>
-              </div>
             </div>
-          </motion.div>
+          </>
         )}
 
-        {stagePhase === 'driving' && !failed && !isGardenMode && !onFootMode && engineOn && !cinematicActive && (
-          <motion.div
-            initial={{ opacity: 0, y: 18 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.24 }}
-            className="pointer-events-none absolute inset-x-0 bottom-0 z-20 p-1.5 sm:p-2 flex items-end justify-between gap-2"
-          >
-            {driverSide === 'left' ? (
-              <>
-                <HudDraggableBlock
-                  blockId="steering"
-                  label="സ്റ്റിയറിംഗ്"
-                  editMode={layoutEditMode}
-                  offset={hudOffsets.steering}
-                  onDragDelta={handleHudDragDelta}
-                  onDragEnd={handleHudDragEnd}
-                >
-                  {steeringDeckNode}
-                </HudDraggableBlock>
-                <HudDraggableBlock
-                  blockId="pedals"
-                  label="പെഡലുകൾ"
-                  editMode={layoutEditMode}
-                  offset={hudOffsets.pedals}
-                  onDragDelta={handleHudDragDelta}
-                  onDragEnd={handleHudDragEnd}
-                >
-                  {pedalsDeckNode}
-                </HudDraggableBlock>
-              </>
-            ) : (
-              <>
-                <HudDraggableBlock
-                  blockId="pedals"
-                  label="പെഡലുകൾ"
-                  editMode={layoutEditMode}
-                  offset={hudOffsets.pedals}
-                  onDragDelta={handleHudDragDelta}
-                  onDragEnd={handleHudDragEnd}
-                >
-                  {pedalsDeckNode}
-                </HudDraggableBlock>
-                <HudDraggableBlock
-                  blockId="steering"
-                  label="സ്റ്റിയറിംഗ്"
-                  editMode={layoutEditMode}
-                  offset={hudOffsets.steering}
-                  onDragDelta={handleHudDragDelta}
-                  onDragEnd={handleHudDragEnd}
-                >
-                  {steeringDeckNode}
-                </HudDraggableBlock>
-              </>
-            )}
-          </motion.div>
-        )}
+        {/* CONTEXT-AWARE HELICOPTER 6-DOF FLIGHT DECK (Shown automatically when flying Helicopter!) */}
+        {stagePhase === 'driving' &&
+          !failed &&
+          !isGardenMode &&
+          !onFootMode &&
+          !ridingTrain &&
+          !cinematicActive &&
+          activeVehicleKind === 'helicopter' && (
+            <HelicopterFlightDeck
+              heliInputRef={heliInputRef}
+              altitudeM={heliAltUi}
+              fuelPct={fuelPct}
+              engineOn={engineOn}
+              onUnlockAudio={() => {
+                sound.unlockAudio();
+                jeepAudio.unlockAudio();
+              }}
+              onStabilizeHover={() => {
+                heliInputRef.current = { altitudeDir: 0, thrustDir: 0, strafeDir: 0, yawDir: 0 };
+                speedRef.current = 0;
+                setSpeedKmh(0);
+              }}
+            />
+          )}
+
+        {/* CONTEXT-AWARE JCB FRONT LOADER vs REAR BACKHOE EXCAVATOR CONTROLS */}
+        {stagePhase === 'driving' &&
+          !failed &&
+          !isGardenMode &&
+          !onFootMode &&
+          !ridingTrain &&
+          engineOn &&
+          !cinematicActive &&
+          activeVehicleKind === 'jcb' && (
+            <JcbAttachmentDeck
+              mode={jcbMode}
+              onModeChange={(nextMode) => setJcbMode(nextMode)}
+              jcbControlRef={jcbControlRef}
+              onUnlockAudio={() => {
+                sound.unlockAudio();
+                jeepAudio.unlockAudio();
+              }}
+            />
+          )}
+
+        {/* GROUND VEHICLES: STEERING WHEEL + PEDALS DECK (Cars, Ambulance, Fire Force, JCB) */}
+        {stagePhase === 'driving' &&
+          !failed &&
+          !isGardenMode &&
+          !onFootMode &&
+          !ridingTrain &&
+          engineOn &&
+          !cinematicActive &&
+          activeVehicleKind !== 'helicopter' && (
+            <motion.div
+              initial={{ opacity: 0, y: 18 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.24 }}
+              className="pointer-events-none absolute inset-x-0 bottom-0 z-20 p-1.5 sm:p-2 flex items-end justify-between gap-2"
+            >
+              {driverSide === 'left' ? (
+                <>
+                  <HudDraggableBlock
+                    blockId="steering"
+                    label="സ്റ്റിയറിംഗ്"
+                    editMode={layoutEditMode}
+                    offset={hudOffsets.steering}
+                    onDragDelta={handleHudDragDelta}
+                    onDragEnd={handleHudDragEnd}
+                  >
+                    {steeringDeckNode}
+                  </HudDraggableBlock>
+                  <HudDraggableBlock
+                    blockId="pedals"
+                    label="പെഡലുകൾ"
+                    editMode={layoutEditMode}
+                    offset={hudOffsets.pedals}
+                    onDragDelta={handleHudDragDelta}
+                    onDragEnd={handleHudDragEnd}
+                  >
+                    {pedalsDeckNode}
+                  </HudDraggableBlock>
+                </>
+              ) : (
+                <>
+                  <HudDraggableBlock
+                    blockId="pedals"
+                    label="പെഡലുകൾ"
+                    editMode={layoutEditMode}
+                    offset={hudOffsets.pedals}
+                    onDragDelta={handleHudDragDelta}
+                    onDragEnd={handleHudDragEnd}
+                  >
+                    {pedalsDeckNode}
+                  </HudDraggableBlock>
+                  <HudDraggableBlock
+                    blockId="steering"
+                    label="സ്റ്റിയറിംഗ്"
+                    editMode={layoutEditMode}
+                    offset={hudOffsets.steering}
+                    onDragDelta={handleHudDragDelta}
+                    onDragEnd={handleHudDragEnd}
+                  >
+                    {steeringDeckNode}
+                  </HudDraggableBlock>
+                </>
+              )}
+            </motion.div>
+          )}
+
+        {/* INTERACTIVE PETROL PUMP FREE REFILL PROMPT ("OK" refills tank cleanly to 100%!) */}
+        <RefuelPromptModal
+          open={refuelPromptOpen}
+          currentFuelPct={fuelPct}
+          vehicleLabel={VEHICLE_MISSIONS[activeVehicleKind]?.nameMl ?? 'വാഹനം'}
+          onConfirmOk={handleRefuelAtPump}
+          onDismiss={() => {
+            setRefuelPromptOpen(false);
+            refuelPromptDismissedAtPumpRef.current = true;
+          }}
+        />
 
         {/* TAP-TO-EXPAND FULL MAIN MAP MODAL (ONLY SHOWN WHEN NAVIGATION IS ON & USER OPENS IT!) */}
         <AnimatePresence>

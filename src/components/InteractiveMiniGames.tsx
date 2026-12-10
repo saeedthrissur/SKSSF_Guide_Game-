@@ -11,7 +11,7 @@ import { OFFICIAL_FLAG_ASSETS } from './SvgArtwork';
 export {
   AnnouncementVehicleActivity,
   type AnnouncementVehicleActivityProps,
-} from './AnnouncementVehicleGame';
+} from './LazyAnnouncementVehicleActivity';
 
 /* ============================================================================
  * 2. MID-GAME MINI-ACTIVITY: 1951 SKIMVB INTERACTIVE MADRASA BLACKBOARD & MILESTONE BUILDER

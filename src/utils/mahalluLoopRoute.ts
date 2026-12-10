@@ -177,9 +177,6 @@ export interface MahalluLandmarkSpec {
 }
 
 export type ParkedFleetKind =
-  | 'cycle'
-  | 'scooter'
-  | 'bike'
   | 'car'
   | 'ambulance'
   | 'fireforce'
@@ -857,17 +854,121 @@ function createParkedVehicleAtLandmark(
   };
 }
 
+// Expanded North Airport, Railway Network (2 Passenger Stations + Cargo/Fuel Yard), and Seamless Ocean Wrap constants
+export const AIRPORT_WORLD_SPEC = {
+  /** Center of the huge unobstructed North Airport apron & runway complex */
+  centerX: 16,
+  centerZ: MAHALLU_BOUNDS.minZ - 122,
+  /** Main access road connecting the city's North Roundabout (RB_N) straight to the Airport Terminal */
+  accessRoadX: -24,
+  accessRoadStartZ: MAHALLU_BOUNDS.minZ + 6,
+  accessRoadEndZ: MAHALLU_BOUNDS.minZ - 82,
+  /** Security Toll-Booth Gate with Boom Barriers & CCTV Cameras */
+  securityGateX: -24,
+  securityGateZ: MAHALLU_BOUNDS.minZ - 48,
+  /** Main Terminal Building (Arrivals / Departures / Domestic + Walkable Interior Check-in) */
+  terminalX: 16,
+  terminalZ: MAHALLU_BOUNDS.minZ - 98,
+  terminalWidth: 88,
+  terminalDepth: 24,
+  /** Outdoor Airport Car Parking Lot right in front of the terminal */
+  parkingX: -48,
+  parkingZ: MAHALLU_BOUNDS.minZ - 94,
+  /** Wide unobstructed E-W Runway north of the terminal & taxiway */
+  runwayZ: MAHALLU_BOUNDS.minZ - 168,
+  runwayLength: 310,
+  runwayWidth: 26,
+  taxiwayZ: MAHALLU_BOUNDS.minZ - 134,
+  /** Airport Rescue Helipad */
+  helipadX: 108,
+  helipadZ: MAHALLU_BOUNDS.minZ - 102,
+} as const;
+
+export interface RailwayStationSpec {
+  id: 'station_north' | 'station_south';
+  nameMl: string;
+  shortMl: string;
+  /** Parametric angle along the closed railway oval [0, 2*PI) */
+  trackAngleRad: number;
+  x: number;
+  z: number;
+  platformX: number;
+  platformZ: number;
+}
+
+export const RAILWAY_WORLD_SPEC = {
+  /** Large scenic outer oval track encircling the island with 2 arched mountain tunnels */
+  centerX: -6,
+  centerZ: 18,
+  radiusX: 306,
+  radiusZ: 214,
+  /** Two distinct Passenger Railway Stations (Player boards at A, rides live, disembarks at B!) */
+  stations: [
+    {
+      id: 'station_north' as const,
+      nameMl: 'സ്റ്റേഷൻ A · മഹല്ല് നോർത്ത് ജംഗ്ഷൻ',
+      shortMl: 'നോർത്ത് സ്റ്റേഷൻ (A)',
+      trackAngleRad: -Math.PI * 0.14,
+      x: -6 + Math.cos(-Math.PI * 0.14) * 306,
+      z: 18 + Math.sin(-Math.PI * 0.14) * 214,
+      platformX: -6 + Math.cos(-Math.PI * 0.14) * 294,
+      platformZ: 18 + Math.sin(-Math.PI * 0.14) * 204,
+    },
+    {
+      id: 'station_south' as const,
+      nameMl: 'സ്റ്റേഷൻ B · തീരദേശ സെൻട്രൽ സ്റ്റേഷൻ',
+      shortMl: 'സെൻട്രൽ സ്റ്റേഷൻ (B)',
+      trackAngleRad: Math.PI * 0.56,
+      x: -6 + Math.cos(Math.PI * 0.56) * 306,
+      z: 18 + Math.sin(Math.PI * 0.56) * 214,
+      platformX: -6 + Math.cos(Math.PI * 0.56) * 294,
+      platformZ: 18 + Math.sin(Math.PI * 0.56) * 204,
+    },
+  ] as readonly RailwayStationSpec[],
+  /** Dedicated Cargo & Fuel Logistics Yard (Goods Train + Oil/Fuel Tanker Wagons) */
+  cargoYardX: -272,
+  cargoYardZ: 122,
+  /** Two mountain tunnels along the railway (well away from the North Airport runway!) */
+  tunnels: [
+    { id: 'tunnel_west', angleRad: Math.PI * 0.92, halfSpanRad: 0.13 },
+    { id: 'tunnel_east', angleRad: Math.PI * 0.18, halfSpanRad: 0.13 },
+  ] as const,
+} as const;
+
+/** Outer hidden ocean trigger radius for seamless wrap-around (no invisible solid ocean wall!) */
+export const OCEAN_WRAP_RADIUS = 560;
+
 // Phase 3: Realistic Building-Specific Dedicated Parked Vehicles across the Mahallu!
-// NOTE: SKSSF Office has a distinct SKSSF Service Car parked neatly at side (NOT a duplicate of player's announcement Jeep!)
+// STRICTLY 4-wheel / heavy / aviation vehicles — ZERO two-wheelers!
+// Players can ONLY board these stationary institution vehicles (never moving AI traffic).
 export const MAHALLU_PARKED_VEHICLES: MahalluParkedVehicleSpec[] = [
   createParkedVehicleAtLandmark('parked_skssf_car', 'skssf_office', 'car', 'SKSSF ഓഫീസ് കാർ', '🚗', 11.4, 5.2),
   createParkedVehicleAtLandmark('parked_sahachari_car', 'sahachari_center', 'car', 'സഹചാരി കാർ', '🚗', 11.5, 4.0),
-  createParkedVehicleAtLandmark('parked_madrasa_cycle', 'madrasa', 'cycle', 'മദ്രസ സൈക്കിൾ', '🚲', 15.75, 10.2),
-  createParkedVehicleAtLandmark('parked_hospital_ambulance', 'hospital', 'ambulance', 'ആംബുലൻസ്', '🚑', 11.6, 3.8),
-  createParkedVehicleAtLandmark('parked_fire_truck', 'fire_station', 'fireforce', 'ഫയർ ഫോഴ്സ്', '🚒', 11.8, 0),
+  createParkedVehicleAtLandmark('parked_hospital_ambulance', 'hospital', 'ambulance', 'വിഖായ ആംബുലൻസ്', '🚑', 11.6, 3.8),
+  createParkedVehicleAtLandmark('parked_fire_truck', 'fire_station', 'fireforce', 'ഫയർ ഫോഴ്സ് എൻജിൻ', '🚒', 11.8, 0),
   createParkedVehicleAtLandmark('parked_auditorium_jcb', 'auditorium', 'jcb', 'സമ്മേളന JCB', '🚜', 11.4, -4.4),
-  createParkedVehicleAtLandmark('parked_library_scooter', 'library', 'scooter', 'വായനശാല സ്കൂട്ടർ', '🛵', 10.8, 4.2),
-  createParkedVehicleAtLandmark('parked_supermarket_bike', 'supermarket', 'bike', 'മഹല്ല് ബൈക്ക്', '🏍️', 11.2, -4.0),
+  createParkedVehicleAtLandmark('parked_construction_jcb', 'construction_site', 'jcb', 'നിർമ്മാണ JCB', '🚜', 11.8, 2.2),
+  createParkedVehicleAtLandmark('parked_library_car', 'library', 'car', 'മഹല്ല് സർവീസ് കാർ', '🚗', 11.2, 4.2),
+  {
+    id: 'parked_airport_car',
+    buildingId: 'auditorium',
+    vehicleKind: 'car',
+    nameMl: 'എയർപോർട്ട് പാർക്കിംഗ് കാർ',
+    emoji: '🚗',
+    x: AIRPORT_WORLD_SPEC.parkingX + 4,
+    z: AIRPORT_WORLD_SPEC.parkingZ + 4,
+    headingRad: 0,
+  },
+  {
+    id: 'parked_airport_heli',
+    buildingId: 'hospital',
+    vehicleKind: 'helicopter',
+    nameMl: 'എയർപോർട്ട് റെസ്ക്യൂ ഹെലികോപ്റ്റർ',
+    emoji: '🚁',
+    x: AIRPORT_WORLD_SPEC.helipadX,
+    z: AIRPORT_WORLD_SPEC.helipadZ,
+    headingRad: Math.PI,
+  },
 ];
 
 function createInteriorSpotAtLandmark(
@@ -2632,9 +2733,6 @@ function makeLandmarkStop(
 }
 
 export type DistinctVehicleMissionKey =
-  | 'cycle'
-  | 'scooter'
-  | 'bike'
   | 'ambulance'
   | 'fireforce'
   | 'jcb'
@@ -2643,155 +2741,12 @@ export type DistinctVehicleMissionKey =
 /**
  * Distinct, non-parking objectives tailored to every vehicle!
  * Strictly aniconic (vehicles, houses, structures, supplies, water, fire, equipment — zero humans/animals).
+ * Strictly 4-wheel / heavy / aviation vehicles — ZERO two-wheelers.
  */
 export const MAHALLU_VEHICLE_MISSION_STOPS: Record<
   DistinctVehicleMissionKey,
   VehicleMissionStopSpec[]
 > = {
-  // Bike: Newspaper Delivery to 5 individual village houses along the Mahallu roads!
-  bike: [
-    makeVehicleStop(
-      'bike_h1',
-      'വീട് 1 · പടിഞ്ഞാറൻ റോഡ്',
-      'വീട് 1',
-      '📰 പത്രം നൽകൂ',
-      '📰 വീട് 1-ൽ പത്രം സുരക്ഷിതമായി എത്തിച്ചു!',
-      'c1_outer_n',
-      0.34,
-      -1,
-      'newspaper_house',
-      { propOffsetM: 13.5, radiusM: 9.5 }
-    ),
-    makeVehicleStop(
-      'bike_h2',
-      'വീട് 2 · തെക്കുപടിഞ്ഞാറൻ റോഡ്',
-      'വീട് 2',
-      '📰 പത്രം നൽകൂ',
-      '📰 വീട് 2-ൽ പത്രം എത്തിച്ചു!',
-      'c1_outer_s',
-      0.36,
-      -1,
-      'newspaper_house',
-      { propOffsetM: 13.5, radiusM: 9.5 }
-    ),
-    makeVehicleStop(
-      'bike_h3',
-      'വീട് 3 · സെൻട്രൽ അവന്യൂ',
-      'വീട് 3',
-      '📰 പത്രം നൽകൂ',
-      '📰 വീട് 3-ൽ പത്രം എത്തിച്ചു!',
-      'chord_vert_s',
-      0.32,
-      1,
-      'newspaper_house',
-      { propOffsetM: 13.5, radiusM: 9.5 }
-    ),
-    makeVehicleStop(
-      'bike_h4',
-      'വീട് 4 · കിഴക്കൻ മഹല്ല്',
-      'വീട് 4',
-      '📰 പത്രം നൽകൂ',
-      '📰 വീട് 4-ൽ പത്രം എത്തിച്ചു!',
-      'c2_bot_mid',
-      0.52,
-      -1,
-      'newspaper_house',
-      { propOffsetM: 13.5, radiusM: 9.5 }
-    ),
-    makeVehicleStop(
-      'bike_h5',
-      'വീട് 5 · വടക്കൻ റോഡ്',
-      'വീട് 5',
-      '📰 പത്രം നൽകൂ',
-      '📰 വീട് 5-ലും പത്രം എത്തിച്ചു! പത്രവിതരണം പൂർത്തിയായി!',
-      'c2_top_mid',
-      0.74,
-      -1,
-      'newspaper_house',
-      { propOffsetM: 13.5, radiusM: 9.5 }
-    ),
-  ],
-
-  // Cycle: Mahallu Community Notice / Pamphlet Round
-  cycle: [
-    makeLandmarkStop(
-      'cyc_lib',
-      'library',
-      'പൊതുവായനശാല നോട്ടീസ്',
-      'വായനശാല',
-      '📰 നോട്ടീസ് നൽകൂ',
-      '📰 പൊതുവായനശാലയിൽ നോട്ടീസ് എത്തിച്ചു!',
-      'notice_stop'
-    ),
-    makeLandmarkStop(
-      'cyc_school',
-      'school',
-      'മഹല്ല് സ്കൂൾ ഗേറ്റ്',
-      'സ്കൂൾ',
-      '📰 നോട്ടീസ് നൽകൂ',
-      '📰 മഹല്ല് സ്കൂൾ ബോർഡിൽ അറിയിപ്പ് എത്തിച്ചു!',
-      'notice_stop'
-    ),
-    makeLandmarkStop(
-      'cyc_skssf',
-      'skssf_office',
-      'എസ്കെഎസ്എസ്എഫ് ഓഫീസ്',
-      'എസ്കെഎസ്എസ്എഫ് ഓഫീസ്',
-      '📰 നോട്ടീസ് നൽകൂ',
-      '📰 SKSSF ഓഫീസിൽ നോട്ടീസ് കൈമാറി!',
-      'notice_stop'
-    ),
-    makeLandmarkStop(
-      'cyc_samastha',
-      'samastha_office',
-      'സമസ്ത ഓഫീസ്',
-      'സമസ്ത ഓഫീസ്',
-      '📰 നോട്ടീസ് നൽകൂ',
-      '📰 സമസ്ത ഓഫീസിൽ അറിയിപ്പ് എത്തിച്ചു! ദൗത്യം പൂർത്തിയായി!',
-      'notice_stop'
-    ),
-  ],
-
-  // Scooter: Sahachari Relief Parcel Delivery
-  scooter: [
-    makeLandmarkStop(
-      'sct_pick',
-      'sahachari_center',
-      'സഹചാരി സെന്റർ (പാഴ്സൽ എടുക്കൂ)',
-      'സഹചാരി',
-      '📦 പാഴ്സൽ എടുക്കൂ',
-      '📦 സഹചാരി റിലീഫ് പാഴ്സലുകൾ സ്കൂട്ടറിൽ എടുത്തു!',
-      'parcel_drop'
-    ),
-    makeLandmarkStop(
-      'sct_madrasa',
-      'general_madrasa',
-      'മഹല്ല് മദ്രസ (SKIMVB)',
-      'മദ്രസ',
-      '📦 പാഴ്സൽ നൽകൂ',
-      '📦 മഹല്ല് മദ്രസയിൽ പാഴ്സൽ എത്തിച്ചു!',
-      'parcel_drop'
-    ),
-    makeLandmarkStop(
-      'sct_aud',
-      'auditorium',
-      'മഹല്ല് ഓഡിറ്റോറിയം',
-      'ഓഡിറ്റോറിയം',
-      '📦 പാഴ്സൽ നൽകൂ',
-      '📦 ഓഡിറ്റോറിയത്തിൽ പാഴ്സൽ എത്തിച്ചു!',
-      'parcel_drop'
-    ),
-    makeLandmarkStop(
-      'sct_super',
-      'supermarket',
-      'മഹല്ല് സൂപ്പർമാർക്കറ്റ്',
-      'സൂപ്പർമാർക്കറ്റ്',
-      '📦 പാഴ്സൽ നൽകൂ',
-      '📦 എല്ലാ സഹചാരി പാഴ്സലുകളും സുരക്ഷിതമായി എത്തിച്ചു!',
-      'parcel_drop'
-    ),
-  ],
-
   // Ambulance: Medical Supply Pickup at Hospital Pharmacy + Urgent Medicine Deliveries
   ambulance: [
     makeLandmarkStop(
@@ -2967,13 +2922,10 @@ export const MAHALLU_VEHICLE_MISSION_STOPS: Record<
 
 /** Sequential mission progression order so finishing one vehicle unlocks/offers the next distinct mission! */
 export const MISSION_PROGRESSION_ORDER: readonly DistinctVehicleMissionKey[] = [
-  'bike',
-  'scooter',
-  'cycle',
   'ambulance',
   'fireforce',
-  'helicopter',
   'jcb',
+  'helicopter',
 ];
 
 /** Emergency missions receive the Adhan exception: finish emergency quickly first, then go to mosque to pray! */

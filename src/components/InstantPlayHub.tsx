@@ -20,12 +20,12 @@ import {
   WifiOff,
   Zap,
 } from 'lucide-react';
-import { AnnouncementVehicleActivity } from './AnnouncementVehicleGame';
+import { AnnouncementVehicleActivity } from './LazyAnnouncementVehicleActivity';
 import {
   ALL_CITY_MISSION_IDS,
   VEHICLE_MISSIONS,
   type CityWorldMissionId,
-} from './KeralaCityVehicleFleet3D';
+} from '../data/cityVehicleMissions';
 import type { KeralaCityVehicleId } from '../utils/featureUnlockStore';
 import { LESSON_QUIZZES } from '../data/lessonQuizzes';
 import {
@@ -967,14 +967,14 @@ export const InstantPlayHub: React.FC<InstantPlayHubProps> = ({
     }[] = [
       {
         id: 'kerala_city_fleet',
-        title: '🛵 ഗ്രാമം & സിറ്റി (3D ഓപ്പൺ വേൾഡ്)',
+        title: '🚙 ഗ്രാമം & സിറ്റി (3D ഓപ്പൺ വേൾഡ്)',
         subtitle:
-          'അൽബിർ പൂന്തോട്ടം, സൈക്കിൾ, സ്കൂട്ടർ, ജീപ്പ്, ആംബുലൻസ്, ഫയർഫോഴ്സ്, JCB, ഹെലികോപ്റ്റർ എല്ലാം ഒരൊറ്റ 3D മാപ്പിൽ!',
+          'അൽബിർ പൂന്തോട്ടം, കാർ/ജീപ്പ്, ആംബുലൻസ്, ഫയർഫോഴ്സ്, JCB, ഹെലികോപ്റ്റർ, എയർപോർട്ട് & റെയിൽവേ എല്ലാം ഒരൊറ്റ 3D മാപ്പിൽ!',
         duration: '3D ഗെയിം',
         accentClass: 'bg-amber-400 text-slate-950',
         Icon: Compass,
         onOpen: () => {
-          setSelectedCityMissionId('scooter');
+          setSelectedCityMissionId('car');
           launchMode('kerala_city_fleet');
         },
       },
@@ -1249,7 +1249,7 @@ export const InstantPlayHub: React.FC<InstantPlayHubProps> = ({
   /* ==================== UNIFIED MAHALLU 3D OPEN-WORLD QUICK GAME (ALL VEHICLES + AL-BIRR GARDEN) ==================== */
   if (activeMode === 'kerala_city_fleet' || activeMode === 'albirr_garden') {
     const launchMissionId: CityWorldMissionId =
-      activeMode === 'albirr_garden' ? 'garden' : selectedCityMissionId || 'scooter';
+      activeMode === 'albirr_garden' ? 'garden' : selectedCityMissionId || 'car';
     return (
       <div className="space-y-3">
         <div className="flex items-center justify-between gap-2">

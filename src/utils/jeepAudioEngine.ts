@@ -111,6 +111,53 @@ class JeepAudioEngine {
   private inFlightFetch = new Map<string, Promise<AudioBuffer | null>>();
   private listeners = new Set<AnnouncementListener>();
 
+  private gestureUnlockerAttached = false;
+  private pendingPaResumeAfterUnlock = false;
+
+  constructor() {
+    this.attachGestureUnlocker();
+    sound.subscribe((snap) => {
+      this.applyPaMixParams();
+      if (snap.muted) {
+        if (this.paFallbackAudio) this.paFallbackAudio.muted = true;
+        if (this.azanAudio) this.azanAudio.muted = true;
+      } else {
+        if (this.paFallbackAudio) this.paFallbackAudio.muted = false;
+        if (this.azanAudio) this.azanAudio.muted = false;
+      }
+      if (this.azanActive) {
+        this.updateMasjidAzanDistance(this.azanDistanceM);
+      }
+    });
+  }
+
+  private attachGestureUnlocker(): void {
+    if (typeof window === 'undefined' || this.gestureUnlockerAttached) return;
+    this.gestureUnlockerAttached = true;
+    const onGesture = () => {
+      this.unlockAudio();
+    };
+    window.addEventListener('pointerdown', onGesture, { capture: true, passive: true });
+    window.addEventListener('keydown', onGesture, { capture: true, passive: true });
+    window.addEventListener('touchstart', onGesture, { capture: true, passive: true });
+  }
+
+  /** Call directly inside any button click/pointer gesture so Web Audio + PA Announcements are never suspended */
+  public unlockAudio(): void {
+    const ctx = this.ensureContext();
+    if (ctx && ctx.state === 'suspended') {
+      ctx.resume().then(() => {
+        if (this.pendingPaResumeAfterUnlock && this.paActive && this.paAudioUrls.length > 0) {
+          this.pendingPaResumeAfterUnlock = false;
+          void this.playTrackAt(this.paCurrentIdx, this.paSessionId);
+        }
+      }).catch(() => {});
+    } else if (this.pendingPaResumeAfterUnlock && this.paActive && this.paAudioUrls.length > 0) {
+      this.pendingPaResumeAfterUnlock = false;
+      void this.playTrackAt(this.paCurrentIdx, this.paSessionId);
+    }
+  }
+
   private ensureContext(): AudioContext | null {
     if (typeof window === 'undefined') return null;
     if (!this.ctx) {
@@ -243,9 +290,6 @@ class JeepAudioEngine {
     this.stopHorn();
     if (kind !== 'ambulance' && kind !== 'fireforce') {
       this.setEmergencySiren(false);
-    }
-    if (kind === 'cycle') {
-      this.teardownEngineGraph();
     }
   }
 
@@ -568,13 +612,8 @@ class JeepAudioEngine {
     this.engineRunning = false;
   }
 
-  /** Vehicle-aware realistic ignition / spool-up sound (silent for bicycle!) */
+  /** Vehicle-aware realistic ignition / spool-up sound */
   public playEngineStart(): void {
-    // Bicycle has ZERO engine! Give a light metallic pedal/bell click instead
-    if (this.vehicleKind === 'cycle') {
-      this.playCyclePedalTick(12);
-      return;
-    }
     const ctx = this.ensureContext();
     const scale = this.getSfxScale();
     if (!ctx || scale <= 0) return;
@@ -597,43 +636,6 @@ class JeepAudioEngine {
         tGain.connect(ctx.destination);
         turb.start(now);
         turb.stop(now + 1.05);
-      } catch {
-        // Ignore
-      }
-      return;
-    }
-
-    // Scooter / Bike crisp quick electric self-start
-    if (this.vehicleKind === 'scooter' || this.vehicleKind === 'bike') {
-      try {
-        const isBike = this.vehicleKind === 'bike';
-        const starter = ctx.createOscillator();
-        const sGain = ctx.createGain();
-        starter.type = 'triangle';
-        starter.frequency.setValueAtTime(isBike ? 175 : 220, now);
-        starter.frequency.linearRampToValueAtTime(isBike ? 245 : 310, now + 0.28);
-        sGain.gain.setValueAtTime(0.0001, now);
-        sGain.gain.linearRampToValueAtTime(0.11 * scale, now + 0.03);
-        sGain.gain.exponentialRampToValueAtTime(0.0005, now + 0.34);
-        starter.connect(sGain);
-        sGain.connect(ctx.destination);
-        starter.start(now);
-        starter.stop(now + 0.36);
-
-        if (this.engMasterGain && this.engOscMain && this.engOscSub && this.engOscHarm && this.engFilter) {
-          const base = isBike ? 64 : 92;
-          const gBase = (isBike ? 0.12 : 0.085) * scale;
-          this.engMasterGain.gain.cancelScheduledValues(now);
-          this.engMasterGain.gain.setValueAtTime(0.0001, now);
-          this.engMasterGain.gain.setValueAtTime(0.0001, now + 0.24);
-          this.engMasterGain.gain.linearRampToValueAtTime(gBase * 1.4, now + 0.36);
-          this.engMasterGain.gain.exponentialRampToValueAtTime(gBase * 0.8, now + 0.72);
-          this.engOscMain.frequency.setValueAtTime(base * 1.35, now + 0.28);
-          this.engOscMain.frequency.exponentialRampToValueAtTime(base, now + 0.72);
-          this.engOscSub.frequency.setValueAtTime(base * 0.5, now + 0.28);
-          this.engOscHarm.frequency.setValueAtTime(base * 2, now + 0.28);
-          this.engFilter.frequency.setValueAtTime(isBike ? 520 : 680, now + 0.28);
-        }
       } catch {
         // Ignore
       }
@@ -802,24 +804,6 @@ class JeepAudioEngine {
     const scale = this.getSfxScale();
     const absSpd = Math.abs(params.speedKmh);
 
-    // BICYCLE: ZERO engine sound! Only light mechanical chain/pedal ticks when moving
-    if (this.vehicleKind === 'cycle') {
-      if (this.engineRunning) {
-        this.teardownEngineGraph();
-      }
-      if (scale > 0 && absSpd > 1.8) {
-        const nowMs = performance.now();
-        const intervalMs = Math.max(95, 340 - absSpd * 8.5);
-        if (nowMs - this.lastCycleClickAt >= intervalMs) {
-          this.lastCycleClickAt = nowMs;
-          this.playCyclePedalTick(absSpd);
-        }
-      }
-      this.prevSpeedAbs = absSpd;
-      this.prevBrakePressed = params.brakePressed || params.handbrakeOn;
-      return;
-    }
-
     if (!params.engineOn || scale <= 0) {
       if (this.engineRunning && this.engMasterGain && this.ctx) {
         this.engMasterGain.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.08);
@@ -875,21 +859,7 @@ class JeepAudioEngine {
     let noiseAmt = 0.18 + speedNorm * 0.28 + throttleBoost * 0.14;
     let masterMul = 1.0;
 
-    if (this.vehicleKind === 'scooter') {
-      baseFreq = 86 + rpmNorm * 82 + speedNorm * 38;
-      chugRate = 18 + rpmNorm * 20;
-      chugDepth = 18;
-      cutoff = 360 + rpmNorm * 520 + throttleBoost * 240;
-      noiseAmt = 0.1 + speedNorm * 0.15;
-      masterMul = 0.72;
-    } else if (this.vehicleKind === 'bike') {
-      baseFreq = 58 + rpmNorm * 96 + speedNorm * 34;
-      chugRate = 16 + rpmNorm * 32;
-      chugDepth = 42;
-      cutoff = 340 + rpmNorm * 680 + throttleBoost * 420;
-      noiseAmt = 0.16 + speedNorm * 0.22 + throttleBoost * 0.16;
-      masterMul = 0.88;
-    } else if (this.vehicleKind === 'jcb') {
+    if (this.vehicleKind === 'jcb') {
       baseFreq = 25 + rpmNorm * 36 + speedNorm * 12;
       chugRate = 7.5 + rpmNorm * 14;
       chugDepth = 75;
@@ -967,12 +937,6 @@ class JeepAudioEngine {
    * ======================================================================== */
 
   public startHorn(): void {
-    // Bicycle triggers authentic metallic "Tring-Tring" bicycle bell!
-    if (this.vehicleKind === 'cycle') {
-      this.playBicycleBell();
-      return;
-    }
-
     const ctx = this.ensureContext();
     const scale = this.getSfxScale();
     if (!ctx || scale <= 0) return;
@@ -996,17 +960,7 @@ class JeepAudioEngine {
       let formantHz = 1120;
       let vol = 0.22;
 
-      if (this.vehicleKind === 'scooter') {
-        freqA = 545;
-        freqB = 548;
-        formantHz = 1520;
-        vol = 0.16;
-      } else if (this.vehicleKind === 'bike') {
-        freqA = 472;
-        freqB = 594;
-        formantHz = 1380;
-        vol = 0.19;
-      } else if (this.vehicleKind === 'jcb' || this.vehicleKind === 'fireforce') {
+      if (this.vehicleKind === 'jcb' || this.vehicleKind === 'fireforce') {
         freqA = 258;
         freqB = 326;
         formantHz = 760;
@@ -1451,51 +1405,65 @@ class JeepAudioEngine {
       const ctx = this.ensureContext();
       if (!ctx || !this.paActive || session !== this.paSessionId) return;
 
-      try {
-        const busInput = this.ensurePaEchoBus(ctx);
-        const src = ctx.createBufferSource();
-        src.buffer = buffer;
-        src.connect(busInput);
+      // Ensure AudioContext is genuinely running — NEVER silently play into a suspended AudioContext!
+      if (ctx.state === 'suspended') {
+        try {
+          await ctx.resume();
+        } catch {
+          // Ignore; check state below
+        }
+      }
+      if (!this.paActive || session !== this.paSessionId) return;
 
-        const startOffset =
-          this.paPausedOffsetSec > 0 && this.paPausedOffsetSec < buffer.duration - 0.5
-            ? this.paPausedOffsetSec
-            : 0;
+      if (ctx.state === 'running') {
+        try {
+          const busInput = this.ensurePaEchoBus(ctx);
+          this.applyPaMixParams();
+          const src = ctx.createBufferSource();
+          src.buffer = buffer;
+          src.connect(busInput);
 
-        this.paSource = src;
-        this.paStartedAtCtxTime = ctx.currentTime - startOffset;
-        this.paStatus = 'playing';
-        this.paErrorMsg = null;
-        this.emit();
+          const startOffset =
+            this.paPausedOffsetSec > 0 && this.paPausedOffsetSec < buffer.duration - 0.5
+              ? this.paPausedOffsetSec
+              : 0;
 
-        src.onended = () => {
-          if (this.paSource === src) {
-            this.paSource = null;
-          }
-          if (!this.paActive || session !== this.paSessionId) return;
-          // Natural 0.7s echo tail before next paragraph!
-          this.paPausedOffsetSec = 0;
-          const nextIdx = (safeIdx + 1) % this.paAudioUrls.length;
-          this.paCurrentIdx = nextIdx;
-          this.paRetryTimer = window.setTimeout(() => {
-            this.paRetryTimer = null;
-            if (this.paActive && session === this.paSessionId) {
-              void this.playTrackAt(nextIdx, session);
+          this.paSource = src;
+          this.paStartedAtCtxTime = ctx.currentTime - startOffset;
+          this.pendingPaResumeAfterUnlock = false;
+          this.paStatus = 'playing';
+          this.paErrorMsg = null;
+          this.emit();
+
+          src.onended = () => {
+            if (this.paSource === src) {
+              this.paSource = null;
             }
-          }, 700);
-        };
+            if (!this.paActive || session !== this.paSessionId) return;
+            // Natural 0.7s echo tail before next paragraph!
+            this.paPausedOffsetSec = 0;
+            const nextIdx = (safeIdx + 1) % this.paAudioUrls.length;
+            this.paCurrentIdx = nextIdx;
+            this.paRetryTimer = window.setTimeout(() => {
+              this.paRetryTimer = null;
+              if (this.paActive && session === this.paSessionId) {
+                void this.playTrackAt(nextIdx, session);
+              }
+            }, 700);
+          };
 
-        src.start(0, startOffset);
-        return;
-      } catch {
-        // Fall through to HTMLAudioElement direct fallback below
+          src.start(0, startOffset);
+          return;
+        } catch {
+          // Fall through to HTMLAudioElement direct fallback below
+        }
       }
     }
 
-    // Rock-solid HTMLAudioElement fallback if Web Audio decode failed for any reason
+    // Rock-solid HTMLAudioElement fallback if Web Audio context is suspended or decode failed
     try {
       const el = new Audio(url);
-      el.volume = Math.min(1, this.getVoiceScale());
+      el.volume = Math.max(0.05, Math.min(1, this.getVoiceScale()));
       if (this.paPausedOffsetSec > 0) {
         el.currentTime = this.paPausedOffsetSec;
       }
@@ -1515,9 +1483,11 @@ class JeepAudioEngine {
         void this.playTrackAt(nextIdx, session);
       };
       await el.play();
+      this.pendingPaResumeAfterUnlock = false;
     } catch {
+      this.pendingPaResumeAfterUnlock = true;
       this.paStatus = 'error';
-      this.paErrorMsg = 'ശബ്ദം പ്ലേ ചെയ്യാൻ ടാപ്പ് ചെയ്യൂ';
+      this.paErrorMsg = 'ശബ്ദം കേൾക്കാൻ സ്ക്രീനിൽ തൊടൂ';
       this.emit();
     }
   }
@@ -1589,10 +1559,10 @@ class JeepAudioEngine {
   private azanEndedCallback: (() => void) | null = null;
 
   private readonly AZAN_CANDIDATE_URLS = [
-    '/assets/audio/adhan_full.mp3',
     './assets/audio/adhan_full.mp3',
-    '/assets/audio/adhan_call.mp3',
     './assets/audio/adhan_call.mp3',
+    '/assets/audio/adhan_full.mp3',
+    '/assets/audio/adhan_call.mp3',
   ];
 
   public isMasjidAzanPlaying(): boolean {
@@ -1686,6 +1656,13 @@ class JeepAudioEngine {
 
   public startMasjidAzan(distanceM: number, onEnded?: () => void): void {
     this.azanDistanceM = distanceM;
+    // Respectfully yield active PA announcements & voice narration immediately when Adhan sounds
+    if (this.paActive) {
+      this.stopAnnouncement(false);
+    }
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('skssf:masjid_azan_started'));
+    }
     if (this.azanActive && (this.azanSource || this.azanAudio)) {
       this.updateMasjidAzanDistance(distanceM);
       return;
@@ -1712,15 +1689,16 @@ class JeepAudioEngine {
       }
       if (!this.azanActive || this.azanSessionId !== session) return;
 
-      if (buf && !this.azanPaused) {
+      const ctx = this.ensureContext();
+      if (buf && !this.azanPaused && ctx && ctx.state === 'running') {
         if (this.playAzanBufferFromOffset(buf, this.azanOffsetSec, session)) {
           return;
         }
       }
 
-      // 2. Fallback path: HTMLAudioElement if Web Audio decode was unavailable
+      // 2. Fallback path: HTMLAudioElement (relative path first for GitHub Pages compatibility)
       try {
-        const audio = new Audio('/assets/audio/adhan_full.mp3');
+        const audio = new Audio('./assets/audio/adhan_full.mp3');
         audio.playbackRate = 1.0;
         audio.volume = this.computeAzanVolume(this.azanDistanceM);
         audio.onended = () => {

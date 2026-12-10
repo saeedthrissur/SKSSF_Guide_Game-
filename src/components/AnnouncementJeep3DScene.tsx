@@ -12,6 +12,7 @@ import type { KeralaCityVehicleId } from '../utils/featureUnlockStore';
 import { computeAlignedSolarArc } from '../utils/gameWorldCalendar';
 import {
   ADVANCE_DIRECTION_SIGNS,
+  AIRPORT_WORLD_SPEC,
   ANNOUNCEMENT_BAYS,
   CROSS_WEST_ZONES,
   EDGE_IDS,
@@ -42,6 +43,11 @@ import {
   sampleEdgeAtDistance,
   sampleEdgeAtT,
 } from '../utils/mahalluLoopRoute';
+import {
+  buildAirportAndRailwayWorld,
+  type AirportAndRailwayBundle,
+  type LivePassengerTrainSnapshot,
+} from './vehicleGame/airportAndRailway3D';
 
 export type Jeep3DPartId = 'flag' | 'speaker' | 'sticker' | 'amp';
 export type Jeep3DCameraMode =
@@ -164,6 +170,32 @@ export interface ActiveMissionTarget3D {
   isAerial?: boolean;
 }
 
+export interface JcbControlState {
+  mode: 'front' | 'rear';
+  frontLift: number; // 0..1
+  frontCurl: number; // -1..1
+  rearSwing: number; // -1..1
+  rearBoom: number; // 0..1
+  rearDipper: number; // 0..1
+  rearBucket: number; // 0..1
+}
+
+export interface HelicopterFlightPose {
+  altitudeM: number;
+  pitchRad: number;
+  rollRad: number;
+}
+
+export interface PersistentVehicleEntry {
+  id: string;
+  vehicleKind: KeralaCityVehicleId;
+  x: number;
+  y: number;
+  z: number;
+  headingRad: number;
+  isReturningAi?: boolean;
+}
+
 export interface AnnouncementJeep3DSceneProps {
   placed: Record<Jeep3DPartId, boolean>;
   stagePhase: 'rigging' | 'mic_setup' | 'driving' | 'done';
@@ -205,6 +237,12 @@ export interface AnnouncementJeep3DSceneProps {
   onFootMode?: boolean;
   parkedPlayerVehicleRef?: React.MutableRefObject<ParkedPlayerVehicleState | null>;
   hiddenParkedVehicleId?: string | null;
+  takenHomeVehicleIds?: string[];
+  abandonedVehiclesRef?: React.MutableRefObject<PersistentVehicleEntry[]>;
+  passengerTrainRef?: React.MutableRefObject<LivePassengerTrainSnapshot>;
+  ridingTrain?: boolean;
+  jcbControlRef?: React.MutableRefObject<JcbControlState>;
+  heliFlightRef?: React.MutableRefObject<HelicopterFlightPose>;
   completedInteriorIds?: string[];
   wateredGardenIds?: string[];
   gardenHasCan?: boolean;
@@ -238,11 +276,6 @@ const _camGoalLook = new THREE.Vector3();
 const _camCurrentLook = new THREE.Vector3();
 const _dummyObj = new THREE.Object3D();
 const _tmpColor = new THREE.Color();
-const _planePosNow = new THREE.Vector3();
-const _planePosNext = new THREE.Vector3();
-const _planePosAhead = new THREE.Vector3();
-const _planeTanNow = new THREE.Vector3();
-const _planeTanAhead = new THREE.Vector3();
 
 function dampAngle(current: number, target: number, lambda: number, dt: number): number {
   const diff = ((((target - current + Math.PI) % TAU) + TAU) % TAU) - Math.PI;
@@ -3248,9 +3281,7 @@ interface MalabarWorldHandles {
   streetLightPoolMat: THREE.MeshBasicMaterial;
   oceanMesh: THREE.Mesh;
   skyHelicopter: SculptedVehicleBundle;
-  airportAirplane: THREE.Group;
-  airportAirplaneWingLightMat: THREE.MeshBasicMaterial;
-  airportFlightCurve: THREE.CatmullRomCurve3;
+  airportAndRail: AirportAndRailwayBundle;
   madrasaParkedJeep: THREE.Group;
   madrasaParkedJeepBeacon: PinkParkingBeaconBundle;
   supermarketInteriorGroup: THREE.Group | null;
@@ -3521,7 +3552,7 @@ function buildVennCircleMahalluWorld(
   // ---- 1b. EXPANSIVE SURROUNDING ARABIAN SEA OCEAN & COASTAL SAND COLLAR AROUND MAHALLU ISLAND ----
   const coastRadius = MAHALLU_ISLAND_COAST_RADIUS;
   const oceanMesh = new THREE.Mesh(
-    new THREE.RingGeometry(coastRadius - 8, 1550, 64),
+    new THREE.RingGeometry(coastRadius - 8, 2800, 64),
     new THREE.MeshPhysicalMaterial({
       color: 0x0369a1,
       roughness: 0.18,
@@ -4690,15 +4721,33 @@ function buildVennCircleMahalluWorld(
         const wx = s.x + s.rx * side * 7.45;
         const wz = s.z + s.rz * side * 7.45;
 
-        // Only skip segments that would physically land inside a roundabout tarmac, T-junction apron, underpass trench, or another ground road's tarmac!
-        if (
-          nearAnyRoundabout(wx, wz, 1.8) ||
-          nearAnyTJunction(wx, wz, 1.5) ||
-          distToAnyEdgeCenterline(wx, wz) < ROAD_HALF_WIDTH + 1.55 ||
+        // Check BOTH endpoints of the 5.35m wall segment so perpendicular walls NEVER protrude past each other in an "X" shape!
+        const halfSeg = 2.68;
+        const wx1 = wx - halfSeg * sinH;
+        const wz1 = wz - halfSeg * cosH;
+        const wx2 = wx + halfSeg * sinH;
+        const wz2 = wz + halfSeg * cosH;
+        const ptBlocked = (px: number, pz: number) =>
+          nearAnyRoundabout(px, pz, 2.5) ||
+          nearAnyTJunction(px, pz, 2.4) ||
+          distToAnyEdgeCenterline(px, pz) < ROAD_HALF_WIDTH + 1.85 ||
           (eid !== 'cross_west' &&
-            wx > CROSS_WEST_ZONES.underpassWestRampEndX - 1 &&
-            wx < CROSS_WEST_ZONES.underpassEastRampStartX + 1 &&
-            Math.abs(wz) < CROSS_WEST_ZONES.trenchHalfWidthZ + 1.8)
+            px > CROSS_WEST_ZONES.underpassWestRampEndX - 1 &&
+            px < CROSS_WEST_ZONES.underpassEastRampStartX + 1 &&
+            Math.abs(pz) < CROSS_WEST_ZONES.trenchHalfWidthZ + 1.8);
+
+        // Keep Petrol Pump front entrance & exit completely unobstructed, and keep Airport Access Road junction open!
+        const nearPetrolPumpFront =
+          Math.hypot(wx - PETROL_PUMP_ZONE.pumpX, wz - PETROL_PUMP_ZONE.pumpZ) < 16.5;
+        const nearAirportAccessRoad =
+          Math.abs(wx - AIRPORT_WORLD_SPEC.accessRoadX) < 12.5 && wz < MAHALLU_BOUNDS.minZ + 18;
+
+        if (
+          ptBlocked(wx, wz) ||
+          ptBlocked(wx1, wz1) ||
+          ptBlocked(wx2, wz2) ||
+          nearPetrolPumpFront ||
+          nearAirportAccessRoad
         ) {
           continue;
         }
@@ -4758,7 +4807,7 @@ function buildVennCircleMahalluWorld(
             rotY: s.headingRad + (side < 0 ? Math.PI / 2 : -Math.PI / 2),
           });
         } else {
-          // Solid overlapping 5.35m compound wall block anchored cleanly into grass (ZERO gap!)
+          // Solid cleanly-trimmed compound wall block anchored into grass (NO X-crossing protrusions!)
           wallBuckets[wallIdx].push({
             x: wx,
             y: 0.86,
@@ -5984,6 +6033,24 @@ function buildVennCircleMahalluWorld(
       );
       pumpSign.position.set(0, 5.72, 6.28);
       g.add(pumpSign);
+      // 3-sided boundary walls ONLY (Left, Right, and Back) — front road entrance & exit stay 100% OPEN!
+      const ppBackWall = new THREE.Mesh(new THREE.BoxGeometry(19.6, 2.0, 0.36), whiteStuccoMat);
+      ppBackWall.position.set(0, 1.0, -8.8);
+      g.add(ppBackWall);
+      const ppBackCap = new THREE.Mesh(new THREE.BoxGeometry(19.8, 0.24, 0.44), canopyMat);
+      ppBackCap.position.set(0, 2.08, -8.8);
+      g.add(ppBackCap);
+      for (const sx of [-9.6, 9.6]) {
+        const sideW = new THREE.Mesh(new THREE.BoxGeometry(0.36, 2.0, 14.6), whiteStuccoMat);
+        sideW.position.set(sx, 1.0, -1.5);
+        g.add(sideW);
+        const sideC = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.24, 14.8), canopyMat);
+        sideC.position.set(sx, 2.08, -1.5);
+        g.add(sideC);
+        const endPil = new THREE.Mesh(new THREE.BoxGeometry(0.68, 2.4, 0.68), amberBandMat);
+        endPil.position.set(sx, 1.2, 5.8);
+        g.add(endPil);
+      }
     } else if (lm.id === 'sahachari_center') {
       // 8. സഹചാരി റിലീഫ് സെന്റർ — Open Humanitarian Aid Bay + Relief Kits & Collection Desk!
       const mainHall = new THREE.Mesh(new THREE.BoxGeometry(14.6, 5.2, 6.0), warmCreamMat);
@@ -7019,135 +7086,11 @@ function buildVennCircleMahalluWorld(
   jettyGroup.add(jettyBoard);
   scene.add(jettyGroup);
 
-  // NORTH AIRPORT RUNWAY & CONTROL TOWER (Visible from north Mahallu roads behind closed gate!)
-  const airportGroup = new THREE.Group();
-  airportGroup.position.set(MAHALLU_BOUNDS.centerX + 20, 0, MAHALLU_BOUNDS.minZ - 26);
-  const runwayMesh = new THREE.Mesh(
-    new THREE.BoxGeometry(190, 0.16, 26),
-    new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85 })
-  );
-  runwayMesh.position.set(0, 0.08, -32);
-  airportGroup.add(runwayMesh);
-  for (let rx = -78; rx <= 78; rx += 14) {
-    const dash = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.04, 0.85), lockBarrierWhiteMat);
-    dash.position.set(rx, 0.19, -32);
-    airportGroup.add(dash);
+  // EXPANDED INTERNATIONAL AIRPORT + COMPLETE RAILWAY SYSTEM & FUEL LOGISTICS YARD
+  const airportAndRail = buildAirportAndRailwayWorld(scene);
+  for (const tex of airportAndRail.texturesToDispose) {
+    texturesToDispose.push(tex);
   }
-  const atcShaft = new THREE.Mesh(
-    new THREE.CylinderGeometry(2.6, 3.8, 19, 12),
-    new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.5 })
-  );
-  atcShaft.position.set(42, 9.5, -54);
-  airportGroup.add(atcShaft);
-  const atcCab = new THREE.Mesh(
-    new THREE.CylinderGeometry(5.6, 3.8, 4.2, 12),
-    new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.14, metalness: 0.72 })
-  );
-  atcCab.position.set(42, 20.5, -54);
-  airportGroup.add(atcCab);
-  const airportHangar = new THREE.Mesh(
-    new THREE.CylinderGeometry(11.5, 11.5, 24, 16, 1, false, 0, Math.PI),
-    new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.45, metalness: 0.45 })
-  );
-  airportHangar.rotation.z = Math.PI / 2;
-  airportHangar.position.set(-38, 0.2, -55);
-  airportGroup.add(airportHangar);
-  // Sculpted Helicopter & Twin-Engine Airplane stationed visibly on the North Airport Apron & Runway!
-  const apronHeli = buildSculptedCityVehicle('helicopter');
-  apronHeli.root.position.set(-16, 0.16, -52);
-  apronHeli.root.rotation.y = Math.PI * 0.25;
-  airportGroup.add(apronHeli.root);
-
-  // Large Detailed Commercial Airliner that continuously flies high, lands on the Airport Runway, turns around & takes off!
-  const airportAirplane = new THREE.Group();
-  const airlinerWhiteMat = new THREE.MeshPhysicalMaterial({
-    color: 0xf8fafc,
-    roughness: 0.22,
-    metalness: 0.28,
-    clearcoat: 0.85,
-  });
-  const airlinerAccentMat = new THREE.MeshStandardMaterial({ color: 0x059669, roughness: 0.28 });
-  const airlinerWingMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.3, metalness: 0.45 });
-  const airlinerVisorMat = new THREE.MeshPhysicalMaterial({ color: 0x04060a, roughness: 0.08, metalness: 0.45 });
-  const airportAirplaneWingLightMat = new THREE.MeshBasicMaterial({ color: 0xfffbeb });
-
-  // Fuselage aligned along +Z (nose at +Z, tail at -Z)
-  const planeFuselage = new THREE.Mesh(new THREE.CylinderGeometry(1.75, 1.55, 24.0, 16), airlinerWhiteMat);
-  planeFuselage.rotation.x = Math.PI / 2;
-  airportAirplane.add(planeFuselage);
-  const planeNose = new THREE.Mesh(new THREE.SphereGeometry(1.75, 14, 12), airlinerWhiteMat);
-  planeNose.scale.set(1, 0.92, 1.9);
-  planeNose.position.set(0, -0.05, 12.0);
-  airportAirplane.add(planeNose);
-  const planeTailCone = new THREE.Mesh(new THREE.ConeGeometry(1.55, 5.2, 14), airlinerWhiteMat);
-  planeTailCone.rotation.x = -Math.PI / 2;
-  planeTailCone.position.set(0, 0.15, -14.5);
-  airportAirplane.add(planeTailCone);
-  const cockpitVisor = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.65, 1.3), airlinerVisorMat);
-  cockpitVisor.position.set(0, 0.62, 12.1);
-  airportAirplane.add(cockpitVisor);
-  // Emerald airline livery stripe + black cabin window row
-  for (const sx of [-1.72, 1.72]) {
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.42, 22.5), airlinerAccentMat);
-    stripe.position.set(sx, 0.15, 0);
-    airportAirplane.add(stripe);
-    const winRow = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.34, 17.5), airlinerVisorMat);
-    winRow.position.set(sx, 0.56, 0.6);
-    airportAirplane.add(winRow);
-  }
-  // Swept Main Wings + Twin Under-Wing Turbofan Engines + Wingtip Strobe Lights
-  for (const sx of [-1, 1] as const) {
-    const wing = new THREE.Mesh(new THREE.BoxGeometry(13.2, 0.38, 3.6), airlinerWingMat);
-    wing.position.set(sx * 7.1, -0.35, -0.4);
-    wing.rotation.y = sx * 0.24;
-    airportAirplane.add(wing);
-    const winglet = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.75, 1.45), airlinerAccentMat);
-    winglet.position.set(sx * 13.5, 0.45, -1.9);
-    airportAirplane.add(winglet);
-    const engine = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.78, 3.4, 12), airlinerWingMat);
-    engine.rotation.x = Math.PI / 2;
-    engine.position.set(sx * 5.2, -1.15, 0.8);
-    airportAirplane.add(engine);
-    const strobe = new THREE.Mesh(new THREE.SphereGeometry(0.32, 8, 6), airportAirplaneWingLightMat);
-    strobe.position.set(sx * 13.7, 0.25, -1.8);
-    airportAirplane.add(strobe);
-  }
-  // Tall Vertical Tail Fin + Horizontal Stabilizers
-  const planeTailFin = new THREE.Mesh(new THREE.BoxGeometry(0.42, 5.8, 3.8), airlinerAccentMat);
-  planeTailFin.position.set(0, 3.1, -12.6);
-  planeTailFin.rotation.x = -0.28;
-  airportAirplane.add(planeTailFin);
-  const planeHStab = new THREE.Mesh(new THREE.BoxGeometry(9.2, 0.28, 2.0), airlinerWingMat);
-  planeHStab.position.set(0, 0.45, -13.2);
-  airportAirplane.add(planeHStab);
-  airportAirplane.position.set(MAHALLU_BOUNDS.centerX + 20, 48, MAHALLU_BOUNDS.minZ - 58);
-  airportAirplane.frustumCulled = false;
-  airportAirplane.traverse((o) => {
-    o.frustumCulled = false;
-  });
-  scene.add(airportAirplane);
-
-  // Continuous closed 3D spline flight loop (zero snaps or jumps: smooth scenic cruise -> banking approach -> touch-and-go runway roll -> smooth climb-out!)
-  const rwCX = MAHALLU_BOUNDS.centerX + 20;
-  const rwZLine = MAHALLU_BOUNDS.minZ - 58;
-  const airportFlightCurve = new THREE.CatmullRomCurve3(
-    [
-      new THREE.Vector3(rwCX - 280, 46, rwZLine + 24),
-      new THREE.Vector3(rwCX - 175, 22, rwZLine + 4),
-      new THREE.Vector3(rwCX - 86, 2.4, rwZLine),
-      new THREE.Vector3(rwCX + 4, 2.1, rwZLine),
-      new THREE.Vector3(rwCX + 86, 2.4, rwZLine),
-      new THREE.Vector3(rwCX + 185, 24, rwZLine - 6),
-      new THREE.Vector3(rwCX + 305, 54, rwZLine - 48),
-      new THREE.Vector3(rwCX + 270, 62, MAHALLU_BOUNDS.centerZ + 45),
-      new THREE.Vector3(rwCX + 40, 58, MAHALLU_BOUNDS.centerZ + 145),
-      new THREE.Vector3(rwCX - 245, 58, MAHALLU_BOUNDS.centerZ + 65),
-      new THREE.Vector3(rwCX - 335, 54, rwZLine + 78),
-    ],
-    true,
-    'centripetal',
-    0.5
-  );
 
   // Sky Helicopter cruising smoothly just above the Mahallu coconut trees (y ≈ 20-23m)!
   const skyHelicopter = buildSculptedCityVehicle('helicopter', 0x059669);
@@ -7157,42 +7100,18 @@ function buildVennCircleMahalluWorld(
     o.frustumCulled = false;
   });
   scene.add(skyHelicopter.root);
-  // Closed Locked Gate + Highway Signboard facing South toward Mahallu roads
-  for (const gx of [-6.0, 6.0]) {
-    const pil = new THREE.Mesh(new THREE.BoxGeometry(1.1, 4.4, 1.1), lockPillarMat);
-    pil.position.set(gx, 2.2, -2.0);
-    airportGroup.add(pil);
-  }
-  const aBar = new THREE.Mesh(new THREE.BoxGeometry(11.6, 0.48, 0.34), lockBarrierRedMat);
-  aBar.position.set(0, 1.9, -2.0);
-  airportGroup.add(aBar);
-  for (const sx of [-3.6, 0, 3.6]) {
-    const st = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.5, 0.38), lockBarrierWhiteMat);
-    st.position.set(sx, 1.9, -2.0);
-    airportGroup.add(st);
-  }
-  const airportSignTex = createGreenHighwaySignTexture(
-    '🔒 എയർപോർട്ട് റൺവേ',
-    'അടുത്ത മിഷനിൽ തുറക്കും',
-    'parking',
-    maxAnisotropy
-  );
-  texturesToDispose.push(airportSignTex);
-  const airportBoard = new THREE.Mesh(
-    new THREE.BoxGeometry(11.4, 2.8, 0.35),
-    new THREE.MeshStandardMaterial({ map: airportSignTex, roughness: 0.35 })
-  );
-  airportBoard.position.set(0, 4.9, -2.0);
-  airportGroup.add(airportBoard);
-  scene.add(airportGroup);
 
-  // ---- 9. DISTANT COASTAL ISLANDS ON HORIZON (SURROUNDED BY ARABIAN SEA!) ----
+  // ---- 9. DISTANT COASTAL ISLANDS ON HORIZON (KEEPING NORTHERN AIRPORT APPROACH 100% CLEAR!) ----
   const hillMat = new THREE.MeshStandardMaterial({ color: 0x0f5a3a, roughness: 0.96 });
   for (let i = 0; i < 10; i++) {
     const ang = (i / 10) * TAU + 0.25;
-    const r = 640 + (i % 3) * 75;
+    const r = 680 + (i % 3) * 80;
     const hx = MAHALLU_BOUNDS.centerX + Math.cos(ang) * r;
     const hz = MAHALLU_BOUNDS.centerZ + Math.sin(ang) * r;
+    // Never place mountains/hills in the northern airport runway & flight approach corridor!
+    if (hz < MAHALLU_BOUNDS.minZ - 35 && Math.abs(hx - AIRPORT_WORLD_SPEC.centerX) < 380) {
+      continue;
+    }
     const hr = 52 + (i % 3) * 14;
     const hh = 26 + (i % 3) * 8;
     const hill = new THREE.Mesh(new THREE.ConeGeometry(hr, hh, 10), hillMat);
@@ -7200,21 +7119,21 @@ function buildVennCircleMahalluWorld(
     scene.add(hill);
   }
 
-  // ---- 10. MONSOON FLOOD RIVER (MOUNTAIN -> KAYAL -> SEA), RAIN & SUPPLY DROP (HELICOPTER MISSION) ----
+  // ---- 10. MONSOON FLOOD RIVER (WESTERN HILLS -> KAYAL -> SEA, ZERO AIRPORT OBSTRUCTION!), RAIN & SUPPLY DROP ----
   const floodGroup = new THREE.Group();
   floodGroup.visible = false;
 
-  // Northern Monsoon Mountain Peak feeding the river/kayal
+  // Relocated Western/South-Western Monsoon Peaks (far clear of the northern Airport runway!)
   const floodMountainMat = new THREE.MeshStandardMaterial({ color: 0x1e4d3a, roughness: 0.94 });
   const floodPeakRockMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.9 });
-  const mainPeak = new THREE.Mesh(new THREE.ConeGeometry(54, 48, 9), floodMountainMat);
-  mainPeak.position.set(-22, 22, -210);
+  const mainPeak = new THREE.Mesh(new THREE.ConeGeometry(50, 44, 9), floodMountainMat);
+  mainPeak.position.set(-245, 20, -42);
   floodGroup.add(mainPeak);
-  const subPeakL = new THREE.Mesh(new THREE.ConeGeometry(38, 34, 8), floodPeakRockMat);
-  subPeakL.position.set(-64, 15, -196);
+  const subPeakL = new THREE.Mesh(new THREE.ConeGeometry(36, 32, 8), floodPeakRockMat);
+  subPeakL.position.set(-275, 14, -10);
   floodGroup.add(subPeakL);
-  const subPeakR = new THREE.Mesh(new THREE.ConeGeometry(42, 37, 8), floodMountainMat);
-  subPeakR.position.set(22, 16, -200);
+  const subPeakR = new THREE.Mesh(new THREE.ConeGeometry(38, 34, 8), floodMountainMat);
+  subPeakR.position.set(-228, 15, -82);
   floodGroup.add(subPeakR);
 
   // Flowing River/Kayal texture (animated UV scroll each frame!)
@@ -7247,14 +7166,14 @@ function buildVennCircleMahalluWorld(
   floodRiverTex.colorSpace = THREE.SRGBColorSpace;
   texturesToDispose.push(floodRiverTex);
 
-  // Winding River/Kayal ribbon from mountain summit down through village valleys into Arabian Sea!
+  // Winding River/Kayal ribbon from Western mountain summit down through village valleys into Arabian Sea!
   const riverWaypoints: [number, number, number][] = [
-    [-22, 34.0, -206],
-    [-20, 14.0, -172],
-    [-16, 1.4, -138],
-    [-24, 0.58, -96],
-    [-46, 0.55, -56],
-    [-28, 0.55, -18],
+    [-238, 30.0, -40],
+    [-185, 11.0, -34],
+    [-125, 1.3, -28],
+    [-78, 0.58, -22],
+    [-46, 0.55, -20],
+    [-24, 0.55, -12],
     [12, 0.55, 14],
     [42, 0.55, 48],
     [18, 0.52, 92],
@@ -7529,9 +7448,7 @@ function buildVennCircleMahalluWorld(
     streetLightPoolMat,
     oceanMesh,
     skyHelicopter,
-    airportAirplane,
-    airportAirplaneWingLightMat,
-    airportFlightCurve,
+    airportAndRail,
     madrasaParkedJeep,
     madrasaParkedJeepBeacon,
     supermarketInteriorGroup,
@@ -7628,6 +7545,12 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
   onFootMode = false,
   parkedPlayerVehicleRef,
   hiddenParkedVehicleId = null,
+  takenHomeVehicleIds = [],
+  abandonedVehiclesRef,
+  passengerTrainRef,
+  ridingTrain = false,
+  jcbControlRef,
+  heliFlightRef,
   completedInteriorIds = [],
   wateredGardenIds = [],
   gardenHasCan = true,
@@ -7686,6 +7609,8 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     gardenModeActive,
     onFootMode,
     hiddenParkedVehicleId,
+    takenHomeVehicleIds,
+    ridingTrain,
     completedInteriorIds,
     wateredGardenIds,
     gardenHasCan,
@@ -7727,6 +7652,8 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     gardenModeActive,
     onFootMode,
     hiddenParkedVehicleId,
+    takenHomeVehicleIds,
+    ridingTrain,
     completedInteriorIds,
     wateredGardenIds,
     gardenHasCan,
@@ -7915,6 +7842,12 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
       { group: THREE.Group; bundle: SculptedVehicleBundle; kind: KeralaCityVehicleId; halo: THREE.Mesh }
     >();
 
+    // Persistent Abandoned Vehicles left anywhere on the map (and returning autonomously via AI after 10 minutes!)
+    const abandonedMeshMap = new Map<
+      string,
+      { group: THREE.Group; bundle: SculptedVehicleBundle; kind: KeralaCityVehicleId }
+    >();
+
     let contextLost = false;
     const onLost = (e: Event) => {
       e.preventDefault();
@@ -7989,9 +7922,6 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     let smoothMasjidGateRad = 0;
     let smoothSupermarketDoor = 0;
     let smoothTiltRoll = 0;
-    let smoothPlaneYaw = Math.PI * 0.5;
-    let smoothPlanePitch = 0;
-    let smoothPlaneRoll = 0;
     // Runtime Adaptive Performance Monitor: preserves FULL visual fidelity on capable desktops/offline/fast browsers;
     // dynamically steps down quality ONLY if sustained runtime FPS drops on slower devices/browsers, and restores if FPS recovers!
     const baseDpr = isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2);
@@ -8056,6 +7986,8 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         gardenModeActive: curGardenMode = false,
         onFootMode: curOnFootMode = false,
         hiddenParkedVehicleId: curHiddenParkedId = null,
+        takenHomeVehicleIds: curTakenHomeIds = [],
+        ridingTrain: curRidingTrain = false,
         completedInteriorIds: curCompletedInteriors = [],
         wateredGardenIds: curWateredGardenIds = [],
         gardenHasCan: curGardenHasCan = true,
@@ -8180,9 +8112,12 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
       );
       jeep.steeringWheel.rotation.z = smoothWheelTurnRad;
 
-      // Sync Sculpted Quick-Game Vehicle (Cycle, Scooter, Bike, Ambulance, Fire Force, JCB, Helicopter)
+      // Sync Sculpted Quick-Game Vehicle (Ambulance, Fire Force, JCB with Rear Backhoe, 6-DOF Helicopter)
       const isHeliActive = mountedCustomKind === 'helicopter' && !curOnFootMode && !curGardenMode;
-      const activeCustomHoverY = isHeliActive ? 7.4 + Math.sin(visualElapsed * 3.2) * 0.24 : 0;
+      const heliPose = heliFlightRef?.current;
+      const activeCustomHoverY = isHeliActive
+        ? Math.max(0, (heliPose ? heliPose.altitudeM : 7.4) + (curEngineOn ? Math.sin(visualElapsed * 3.2) * 0.14 : 0))
+        : 0;
       if (customVehicleBundle && customVehicleHolder.visible) {
         const isHeli = mountedCustomKind === 'helicopter';
         const customHoverY = activeCustomHoverY;
@@ -8194,31 +8129,99 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         customVehicleHolder.rotation.x = curOnFootMode
           ? 0
           : isHeli
-          ? -Math.min(0.18, absSpeed * 0.004)
+          ? heliPose
+            ? heliPose.pitchRad
+            : -Math.min(0.18, absSpeed * 0.004)
           : -smoothRoadPitch;
-        const leanFactor =
-          mountedCustomKind === 'bike' || mountedCustomKind === 'scooter' || mountedCustomKind === 'cycle'
-            ? 0.22
-            : 0.05;
+        const targetBodyRoll =
+          isHeli && heliPose && !curOnFootMode
+            ? heliPose.rollRad
+            : THREE.MathUtils.degToRad(steerDeg) * 0.05 * Math.min(1, absSpeed / 12);
         customVehicleBundle.bodyGroup.rotation.z = THREE.MathUtils.damp(
           customVehicleBundle.bodyGroup.rotation.z,
-          THREE.MathUtils.degToRad(steerDeg) * leanFactor * Math.min(1, absSpeed / 12),
+          targetBodyRoll,
           8,
           rawDt
         );
         for (const cw of customVehicleBundle.wheels) cw.rotation.x = -wheelRad;
-        if (customVehicleBundle.mainRotor) customVehicleBundle.mainRotor.rotation.y += rawDt * 20.0;
-        if (customVehicleBundle.tailRotor) customVehicleBundle.tailRotor.rotation.x += rawDt * 24.0;
+        if (customVehicleBundle.mainRotor) {
+          customVehicleBundle.mainRotor.rotation.y += rawDt * (curEngineOn || activeCustomHoverY > 0.35 ? 22.0 : 0.0);
+        }
+        if (customVehicleBundle.tailRotor) {
+          customVehicleBundle.tailRotor.rotation.x += rawDt * (curEngineOn || activeCustomHoverY > 0.35 ? 26.0 : 0.0);
+        }
         if (customVehicleBundle.sirenRed && customVehicleBundle.sirenBlue) {
           const flash = Math.sin(visualElapsed * 14) > 0;
           customVehicleBundle.sirenRed.emissiveIntensity = flash ? 2.5 : 0.2;
           customVehicleBundle.sirenBlue.emissiveIntensity = flash ? 0.2 : 2.5;
         }
+        const jcbCtrl = jcbControlRef?.current;
         if (customVehicleBundle.jcbArm) {
+          const frontLiftTarget = jcbCtrl ? -jcbCtrl.frontLift * 0.85 : announceOn ? -0.68 : 0;
           customVehicleBundle.jcbArm.rotation.x = THREE.MathUtils.damp(
             customVehicleBundle.jcbArm.rotation.x,
-            announceOn ? -0.68 : 0,
+            frontLiftTarget,
             7,
+            rawDt
+          );
+        }
+        if (customVehicleBundle.jcbFrontBucket && jcbCtrl) {
+          customVehicleBundle.jcbFrontBucket.rotation.x = THREE.MathUtils.damp(
+            customVehicleBundle.jcbFrontBucket.rotation.x,
+            jcbCtrl.frontCurl * 0.72,
+            8,
+            rawDt
+          );
+        }
+        if (customVehicleBundle.jcbStabilizers && jcbCtrl) {
+          const targetY = jcbCtrl.mode === 'rear' ? 0.56 : 0.82;
+          customVehicleBundle.jcbStabilizers.position.y = THREE.MathUtils.damp(
+            customVehicleBundle.jcbStabilizers.position.y,
+            targetY,
+            6,
+            rawDt
+          );
+          const stabSplay = jcbCtrl.mode === 'rear' ? 0.42 : 0.28;
+          for (const st of customVehicleBundle.jcbStabilizers.children) {
+            if (Math.abs(st.position.x) < 0.95) {
+              st.rotation.z = THREE.MathUtils.damp(
+                st.rotation.z,
+                st.position.x < 0 ? -stabSplay : stabSplay,
+                6,
+                rawDt
+              );
+            }
+          }
+        }
+        if (customVehicleBundle.jcbRearSwingGroup && jcbCtrl) {
+          customVehicleBundle.jcbRearSwingGroup.rotation.y = THREE.MathUtils.damp(
+            customVehicleBundle.jcbRearSwingGroup.rotation.y,
+            jcbCtrl.rearSwing * 0.88,
+            7,
+            rawDt
+          );
+        }
+        if (customVehicleBundle.jcbRearBoom && jcbCtrl) {
+          customVehicleBundle.jcbRearBoom.rotation.x = THREE.MathUtils.damp(
+            customVehicleBundle.jcbRearBoom.rotation.x,
+            -0.55 + jcbCtrl.rearBoom * 1.15,
+            7,
+            rawDt
+          );
+        }
+        if (customVehicleBundle.jcbRearDipper && jcbCtrl) {
+          customVehicleBundle.jcbRearDipper.rotation.x = THREE.MathUtils.damp(
+            customVehicleBundle.jcbRearDipper.rotation.x,
+            0.35 + jcbCtrl.rearDipper * 1.25,
+            7,
+            rawDt
+          );
+        }
+        if (customVehicleBundle.jcbRearBucket && jcbCtrl) {
+          customVehicleBundle.jcbRearBucket.rotation.x = THREE.MathUtils.damp(
+            customVehicleBundle.jcbRearBucket.rotation.x,
+            -0.4 + jcbCtrl.rearBucket * 1.45,
+            8,
             rawDt
           );
         }
@@ -8605,47 +8608,55 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         if (world.skyHelicopter.tailRotor) world.skyHelicopter.tailRotor.rotation.x += rawDt * 30.0;
       }
 
-      // Large Commercial Airport Airliner: Continuous Smooth CatmullRomCurve3 Flight Loop (ZERO jumps/snaps, natural banking turns!)
-      {
-        const cycleSec = 68;
-        const u = (visualElapsed % cycleSec) / cycleSec;
-        const uNext = (u + 0.008) % 1;
-        const uAhead = (u + 0.035) % 1;
-        world.airportFlightCurve.getPointAt(u, _planePosNow);
-        world.airportFlightCurve.getPointAt(uNext, _planePosNext);
-        world.airportFlightCurve.getPointAt(uAhead, _planePosAhead);
-        _planeTanNow.subVectors(_planePosNext, _planePosNow).normalize();
-        _planeTanAhead.subVectors(_planePosAhead, _planePosNext).normalize();
+      // Expanded Airport (4 Simultaneous Dynamic AI Airplanes, Security Boom Gate, Ground Vehicles)
+      // + Complete Railway System (Passenger Train through 2 Mountain Tunnels + Oil Tanker Goods Train!)
+      world.airportAndRail.update({
+        visualElapsed,
+        rawDt,
+        playerX: jeepX,
+        playerZ: jeepZ,
+        onFootMode: curOnFootMode,
+        trainSnapshotOut: passengerTrainRef?.current,
+      });
 
-        const targetYaw = Math.atan2(_planeTanNow.x, _planeTanNow.z);
-        const horizLen = Math.max(0.001, Math.hypot(_planeTanNow.x, _planeTanNow.z));
-        const targetPitch = -Math.atan2(_planeTanNow.y, horizLen);
-        // Compute curvature for smooth aerodynamic bank roll only when airborne
-        const nextYaw = Math.atan2(_planeTanAhead.x, _planeTanAhead.z);
-        const yawDelta = ((((nextYaw - targetYaw + Math.PI) % TAU) + TAU) % TAU) - Math.PI;
-        const airFactor = THREE.MathUtils.clamp((_planePosNow.y - 4.0) / 14.0, 0, 1);
-        const targetRoll = THREE.MathUtils.clamp(-yawDelta * 1.45, -0.34, 0.34) * airFactor;
-
-        smoothPlaneYaw = firstFrame ? targetYaw : dampAngle(smoothPlaneYaw, targetYaw, 5.2, rawDt);
-        smoothPlanePitch = firstFrame
-          ? targetPitch
-          : THREE.MathUtils.damp(smoothPlanePitch, targetPitch, 4.8, rawDt);
-        smoothPlaneRoll = firstFrame
-          ? targetRoll
-          : THREE.MathUtils.damp(smoothPlaneRoll, targetRoll, 3.6, rawDt);
-
-        const plane = world.airportAirplane;
-        plane.rotation.order = 'YXZ';
-        plane.position.copy(_planePosNow);
-        plane.rotation.set(smoothPlanePitch, smoothPlaneYaw, smoothPlaneRoll);
-        world.airportAirplaneWingLightMat.color.setHex(
-          Math.sin(visualElapsed * 10) > 0.35 ? 0xffffff : 0xef4444
-        );
+      // Phase 3: Hide any building-specific parked vehicle currently driven OR abandoned elsewhere by the player!
+      for (const pv of world.parkedFleetMeshes) {
+        const isTaken = pv.id === curHiddenParkedId || curTakenHomeIds.includes(pv.id);
+        pv.group.visible = !isTaken;
       }
 
-      // Phase 3: Hide any building-specific parked vehicle currently driven by the player!
-      for (const pv of world.parkedFleetMeshes) {
-        pv.group.visible = pv.id !== curHiddenParkedId;
+      // Render Persistent Abandoned Vehicles left anywhere on the map (and AI auto-returning after 10 minutes!)
+      if (abandonedVehiclesRef) {
+        const activeAbandoned = abandonedVehiclesRef.current;
+        const activeIds = new Set<string>();
+        for (const av of activeAbandoned) {
+          activeIds.add(av.id);
+          let entry = abandonedMeshMap.get(av.id);
+          if (!entry || entry.kind !== av.vehicleKind) {
+            if (entry) scene.remove(entry.group);
+            const bundle = buildSculptedCityVehicle(av.vehicleKind);
+            bundle.root.rotation.order = 'YXZ';
+            bundle.root.traverse((o) => {
+              o.frustumCulled = false;
+            });
+            scene.add(bundle.root);
+            entry = { group: bundle.root, bundle, kind: av.vehicleKind };
+            abandonedMeshMap.set(av.id, entry);
+          }
+          entry.group.position.set(av.x, av.y, av.z);
+          entry.group.rotation.y = av.headingRad + Math.PI;
+          if (av.isReturningAi) {
+            for (const w of entry.bundle.wheels) w.rotation.x += rawDt * 9.0;
+            if (entry.bundle.mainRotor) entry.bundle.mainRotor.rotation.y += rawDt * 20.0;
+            if (entry.bundle.tailRotor) entry.bundle.tailRotor.rotation.x += rawDt * 24.0;
+          }
+        }
+        for (const [id, entry] of abandonedMeshMap.entries()) {
+          if (!activeIds.has(id)) {
+            scene.remove(entry.group);
+            abandonedMeshMap.delete(id);
+          }
+        }
       }
 
       // Phase 3: Animate Walkable Building Interior Interactive Markers (Hidden during Garden Mode so only watering arrows shine!)
@@ -9308,6 +9319,27 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         _camGoalLook.set(tmpBayBeaconPos.x, 0.56, tmpBayBeaconPos.z);
         targetFov = 48;
         dampLambda = 6.8;
+      } else if (curRidingTrain && passengerTrainRef?.current) {
+        // Scenic Railway Passenger Ride Camera through the 2 Mountain Tunnels!
+        const tr = passengerTrainRef.current;
+        const trFwdX = Math.sin(tr.headingRad);
+        const trFwdZ = Math.cos(tr.headingRad);
+        const trRightX = Math.cos(tr.headingRad);
+        const trRightZ = -Math.sin(tr.headingRad);
+        if (curCamMode === 'pov') {
+          _camGoalPos.set(tr.x + trFwdX * 3.8, 3.15, tr.z + trFwdZ * 3.8);
+          _camGoalLook.set(tr.x + trFwdX * 26.0, 2.55, tr.z + trFwdZ * 26.0);
+          targetFov = 64;
+        } else {
+          _camGoalPos.set(
+            tr.x - trFwdX * 14.5 + trRightX * 4.2,
+            7.4,
+            tr.z - trFwdZ * 14.5 + trRightZ * 4.2
+          );
+          _camGoalLook.set(tr.x + trFwdX * 10.0, 2.4, tr.z + trFwdZ * 10.0);
+          targetFov = 58;
+        }
+        dampLambda = 8.5;
       } else if (curGardenMode || curOnFootMode) {
         // Smooth First-Person POV Walking Camera with Two-Handed Clamped Pitch/Yaw Look-Around!
         // Pitch stays gently clamped [-0.46..+0.42] so the player can look up at Madrasa, side-to-side, or down at pots/tap!
@@ -9326,53 +9358,47 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         targetFov = 62;
         dampLambda = 16.0;
       } else if (curCamMode === 'chase') {
-        // Vehicle-Specific Chase Camera Profiles (Helicopter sits ABOVE & behind looking slightly downward!)
-        const isTwoWheelerCam =
-          mountedCustomKind === 'bike' ||
-          mountedCustomKind === 'scooter' ||
-          mountedCustomKind === 'cycle';
+        // Vehicle-Specific Chase Camera Profiles (including Rear Backhoe View for JCB!)
         const isHeavyCam = mountedCustomKind === 'fireforce' || mountedCustomKind === 'jcb';
         const isAmbCam = mountedCustomKind === 'ambulance';
+        const isJcbRearMode = mountedCustomKind === 'jcb' && jcbControlRef?.current?.mode === 'rear';
 
-        const baseBack = isHeliActive
-          ? 11.6
-          : isHeavyCam
-          ? 8.5
-          : isAmbCam
-          ? 7.3
-          : isTwoWheelerCam
-          ? 4.65
-          : 6.8;
-        const baseCamH = isHeliActive
-          ? 5.8
-          : isHeavyCam
-          ? 4.35
-          : isAmbCam
-          ? 3.75
-          : isTwoWheelerCam
-          ? 2.22
-          : 3.55;
-        const baseLookFwd = isHeliActive ? 16.5 : isTwoWheelerCam ? 10.5 : 13.5;
-        const baseLookY = isHeliActive ? -2.2 : isHeavyCam ? 1.85 : isTwoWheelerCam ? 1.08 : 1.32;
         const vehFocusY = jeepY + activeCustomHoverY;
+        if (isJcbRearMode) {
+          // Swing chase camera cleanly behind & slightly offset to view the articulated Rear Backhoe Excavator!
+          const rearDist = 8.2 * distScale;
+          _camGoalPos.set(
+            jeepX - fwdX * rearDist + rightX * 3.1,
+            vehFocusY + 4.4 * heightScale,
+            jeepZ - fwdZ * rearDist + rightZ * 3.1
+          );
+          _camGoalLook.set(jeepX - fwdX * 2.2, vehFocusY + 1.35, jeepZ - fwdZ * 2.2);
+          targetFov = 56;
+          dampLambda = 7.5;
+        } else {
+          const baseBack = isHeliActive ? 12.2 : isHeavyCam ? 8.5 : isAmbCam ? 7.3 : 6.8;
+          const baseCamH = isHeliActive ? 5.8 : isHeavyCam ? 4.35 : isAmbCam ? 3.75 : 3.55;
+          const baseLookFwd = isHeliActive ? 16.5 : 13.5;
+          const baseLookY = isHeliActive ? -2.2 : isHeavyCam ? 1.85 : 1.32;
 
-        const backDist = (baseBack + (absSpeed / 75) * (isHeliActive ? 1.6 : 1.1)) * distScale;
-        const steerLag = -(steerDeg / 55) * (isTwoWheelerCam ? 0.32 : 0.48);
-        _camGoalPos.set(
-          jeepX - fwdX * backDist + rightX * steerLag,
-          vehFocusY + (baseCamH + (absSpeed / 75) * 0.25) * heightScale + (isHeliActive ? 0 : roadBounce * 0.25),
-          jeepZ - fwdZ * backDist + rightZ * steerLag
-        );
-        const steerLook = (steerDeg / 55) * (isTwoWheelerCam ? 0.95 : 1.25);
-        _camGoalLook.set(
-          jeepX + fwdX * baseLookFwd + rightX * steerLook,
-          vehFocusY + baseLookY,
-          jeepZ + fwdZ * baseLookFwd + rightZ * steerLook
-        );
-        const baseFov = isHeliActive ? 58 : isTwoWheelerCam ? 55 : 54;
-        targetFov = THREE.MathUtils.clamp((baseFov + (absSpeed / 75) * 9) * (0.9 + 0.1 * distScale), 36, 76);
-        dampLambda = prevCamMode !== 'chase' ? 6.5 : isHeliActive ? 8.2 : 10.5;
-        bankTilt = THREE.MathUtils.degToRad(steerDeg * 0.02) * Math.min(1, absSpeed / 25);
+          const backDist = (baseBack + (absSpeed / 75) * (isHeliActive ? 1.6 : 1.1)) * distScale;
+          const steerLag = -(steerDeg / 55) * 0.48;
+          _camGoalPos.set(
+            jeepX - fwdX * backDist + rightX * steerLag,
+            vehFocusY + (baseCamH + (absSpeed / 75) * 0.25) * heightScale + (isHeliActive ? 0 : roadBounce * 0.25),
+            jeepZ - fwdZ * backDist + rightZ * steerLag
+          );
+          const steerLook = (steerDeg / 55) * 1.25;
+          _camGoalLook.set(
+            jeepX + fwdX * baseLookFwd + rightX * steerLook,
+            vehFocusY + baseLookY,
+            jeepZ + fwdZ * baseLookFwd + rightZ * steerLook
+          );
+          const baseFov = isHeliActive ? 58 : 54;
+          targetFov = THREE.MathUtils.clamp((baseFov + (absSpeed / 75) * 9) * (0.9 + 0.1 * distScale), 36, 76);
+          dampLambda = prevCamMode !== 'chase' ? 6.5 : isHeliActive ? 8.2 : 10.5;
+          bankTilt = THREE.MathUtils.degToRad(steerDeg * 0.02) * Math.min(1, absSpeed / 25);
+        }
       } else if (curCamMode === 'front') {
         const vehFocusY = jeepY + activeCustomHoverY;
         const frontDist = (isHeliActive ? 10.2 : 6.2) * distScale;
@@ -9447,15 +9473,11 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         targetFov = THREE.MathUtils.clamp((48 + (absSpeed / 75) * 5) * (0.9 + 0.1 * distScale), 34, 74);
         dampLambda = prevCamMode !== 'side' ? 6.5 : 12.5;
       } else {
-        // Vehicle-Specific Driver / Pilot POV
+        // Vehicle-Specific Driver / Pilot POV (One-way tinted glass is transparent from inside!)
         const vehFocusY = jeepY + activeCustomHoverY;
-        const isTwoWheelerCam =
-          mountedCustomKind === 'bike' ||
-          mountedCustomKind === 'scooter' ||
-          mountedCustomKind === 'cycle';
-        const povSeatX = isTwoWheelerCam || isHeliActive ? 0 : seatX;
-        const povEyeH = isHeliActive ? 1.15 : isTwoWheelerCam ? 1.48 : 1.62;
-        const povFwdOff = isHeliActive ? 1.15 : isTwoWheelerCam ? 0.12 : -0.24;
+        const povSeatX = isHeliActive ? 0 : seatX;
+        const povEyeH = isHeliActive ? 1.45 : mountedCustomKind === 'jcb' ? 2.15 : 1.62;
+        const povFwdOff = isHeliActive ? 1.15 : -0.24;
         _camGoalPos.set(
           jeepX + rightX * povSeatX + fwdX * povFwdOff,
           vehFocusY + povEyeH + (isHeliActive ? 0 : roadBounce * 0.65),
@@ -9464,7 +9486,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         const turnLook = (steerDeg / 55) * 2.4;
         _camGoalLook.set(
           jeepX + rightX * (povSeatX * 0.65 + turnLook) + fwdX * 20,
-          vehFocusY + (isHeliActive ? -2.4 : 1.38),
+          vehFocusY + (isHeliActive ? -2.2 : 1.38),
           jeepZ + rightZ * (povSeatX * 0.65 + turnLook) + fwdZ * 20
         );
         targetFov = THREE.MathUtils.clamp((62 + (absSpeed / 75) * 8) * distScale, 36, 78);

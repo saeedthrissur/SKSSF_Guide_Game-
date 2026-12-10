@@ -9,10 +9,7 @@
  */
 
 export type UnlockableFeatureId =
-  | 'vehicle_cycle'
-  | 'vehicle_scooter'
   | 'animated_stickers'
-  | 'vehicle_bike'
   | 'vehicle_car'
   | 'custom_sticker_studio'
   | 'vehicle_ambulance'
@@ -21,9 +18,6 @@ export type UnlockableFeatureId =
   | 'vehicle_helicopter';
 
 export type KeralaCityVehicleId =
-  | 'cycle'
-  | 'scooter'
-  | 'bike'
   | 'car'
   | 'ambulance'
   | 'fireforce'
@@ -49,32 +43,18 @@ export interface UnlockableFeatureSpec {
 
 export const UNLOCKABLE_FEATURES: UnlockableFeatureSpec[] = [
   {
-    id: 'vehicle_cycle',
+    id: 'vehicle_car',
     category: 'vehicle',
-    vehicleId: 'cycle',
-    emoji: '🚲',
-    titleMl: 'SKSSF സൈക്കിൾ (3D)',
-    subtitleMl: 'കേരള സിറ്റിയിലൂടെ സൈക്കിൾ ഓടിച്ച് നോട്ടീസും കിതാബും വിതരണം ചെയ്യാം',
-    howToUseMl: 'താഴെ "5-മിനിറ്റ് പ്ലേ" → "കേരള സിറ്റി 3D" തുറന്ന് സൈക്കിൾ ഓടിക്കാം!',
-    buttonLabelMl: '🚲 സൈക്കിൾ ഓടിക്കാം',
+    vehicleId: 'car',
+    emoji: '🚙',
+    titleMl: 'SKSSF കാർ / ജീപ്പ് (3D)',
+    subtitleMl: 'പതാക ഉയർത്തി കേരള സൗഹൃദ സന്ദർശനവും അനൗൺസ്‌മെന്റും നടത്താം',
+    howToUseMl: 'കേരള സിറ്റി 3D ഗാരേജിൽ "🚙 കാർ/ജീപ്പ്" തിരഞ്ഞെടുത്ത് യാത്ര തുടങ്ങാം!',
+    buttonLabelMl: '🚙 കാർ / ജീപ്പ് ഓടിക്കാം',
     unlockRequirementMl: 'തുടക്കത്തിൽ തന്നെ സൗജന്യം',
     requiredLessons: 0,
     coinUnlockCostSilver: 0,
     alwaysUnlocked: true,
-  },
-  {
-    id: 'vehicle_scooter',
-    category: 'vehicle',
-    vehicleId: 'scooter',
-    emoji: '🛵',
-    titleMl: 'മദ്രസാ സ്കൂട്ടർ (3D)',
-    subtitleMl: 'അൽബിർ മദ്രസയിലേക്കും വീടുകളിലേക്കും പഠന കിറ്റ് എത്തിക്കാം',
-    howToUseMl: 'കേരള സിറ്റി 3D ഗാരേജിൽ "🛵 സ്കൂട്ടർ" തിരഞ്ഞെടുത്ത് മിഷൻ തുടങ്ങാം!',
-    buttonLabelMl: '🛵 സ്കൂട്ടർ ഓടിക്കാം',
-    unlockRequirementMl: '1 പാഠം അല്ലെങ്കിൽ 1 സിറ്റി മിഷൻ (അല്ലെങ്കിൽ 25 വെള്ളി)',
-    requiredLessons: 1,
-    requiredCityMissions: 1,
-    coinUnlockCostSilver: 25,
   },
   {
     id: 'animated_stickers',
@@ -88,34 +68,6 @@ export const UNLOCKABLE_FEATURES: UnlockableFeatureSpec[] = [
     requiredLessons: 1,
     requiredGifts: 1,
     coinUnlockCostSilver: 20,
-  },
-  {
-    id: 'vehicle_bike',
-    category: 'vehicle',
-    vehicleId: 'bike',
-    emoji: '🏍️',
-    titleMl: 'എക്സ്പ്രസ് ബൈക്ക് (3D)',
-    subtitleMl: 'അതിവേഗം പഠന സന്ദേശങ്ങൾ നഗരമെങ്ങും എത്തിക്കാം',
-    howToUseMl: 'കേരള സിറ്റി 3D ഗാരേജിൽ "🏍️ ബൈക്ക്" തിരഞ്ഞെടുത്ത് ഓടിക്കാം!',
-    buttonLabelMl: '🏍️ ബൈക്ക് ഓടിക്കാം',
-    unlockRequirementMl: '2 പാഠങ്ങൾ അല്ലെങ്കിൽ 1 സിറ്റി മിഷൻ (അല്ലെങ്കിൽ 35 വെള്ളി)',
-    requiredLessons: 2,
-    requiredCityMissions: 1,
-    coinUnlockCostSilver: 35,
-  },
-  {
-    id: 'vehicle_car',
-    category: 'vehicle',
-    vehicleId: 'car',
-    emoji: '🚙',
-    titleMl: 'SKSSF കാർ / ജീപ്പ് (3D)',
-    subtitleMl: 'പതാക ഉയർത്തി കേരള സൗഹൃദ സന്ദർശന റാലി നടത്താം',
-    howToUseMl: 'കേരള സിറ്റി 3D ഗാരേജിൽ "🚙 കാർ/ജീപ്പ്" തിരഞ്ഞെടുത്ത് റാലി തുടങ്ങാം!',
-    buttonLabelMl: '🚙 കാർ / ജീപ്പ് ഓടിക്കാം',
-    unlockRequirementMl: '3 പാഠങ്ങൾ അല്ലെങ്കിൽ 2 സിറ്റി മിഷനുകൾ (അല്ലെങ്കിൽ 45 വെള്ളി)',
-    requiredLessons: 3,
-    requiredCityMissions: 2,
-    coinUnlockCostSilver: 45,
   },
   {
     id: 'custom_sticker_studio',
@@ -136,13 +88,13 @@ export const UNLOCKABLE_FEATURES: UnlockableFeatureSpec[] = [
     vehicleId: 'ambulance',
     emoji: '🚑',
     titleMl: 'വിഖായ ആംബുലൻസ് (3D)',
-    subtitleMl: 'സൈറൺ മുഴക്കി രോഗികളെ സുരക്ഷിതമായി വിഖായ ആശുപത്രിയിൽ എത്തിക്കാം!',
+    subtitleMl: 'സൈറൺ മുഴക്കി മരുന്നുകളും മെഡിക്കൽ കിറ്റുകളും ആശുപത്രിയിൽ നിന്ന് എത്തിക്കാം!',
     howToUseMl: 'കേരള സിറ്റി 3D-യിൽ "🚑 ആംബുലൻസ്" എടുത്ത് അത്യാഹിത രക്ഷാദൗത്യം നടത്താം!',
     buttonLabelMl: '🚑 ആംബുലൻസ് ഓടിക്കാം',
-    unlockRequirementMl: '4 പാഠങ്ങൾ അല്ലെങ്കിൽ 3 സിറ്റി മിഷനുകൾ (അല്ലെങ്കിൽ 55 വെള്ളി)',
-    requiredLessons: 4,
-    requiredCityMissions: 3,
-    coinUnlockCostSilver: 55,
+    unlockRequirementMl: '2 പാഠങ്ങൾ അല്ലെങ്കിൽ 1 സിറ്റി മിഷൻ (അല്ലെങ്കിൽ 45 വെള്ളി)',
+    requiredLessons: 2,
+    requiredCityMissions: 1,
+    coinUnlockCostSilver: 45,
   },
   {
     id: 'vehicle_fireforce',
@@ -150,27 +102,27 @@ export const UNLOCKABLE_FEATURES: UnlockableFeatureSpec[] = [
     vehicleId: 'fireforce',
     emoji: '🚒',
     titleMl: 'ഫയർ ഫോഴ്സ് എൻജിൻ (3D)',
-    subtitleMl: 'വെള്ളം പമ്പ് ചെയ്ത് അഗ്നിരക്ഷാ ദൗത്യം പൂർത്തിയാക്കാം!',
+    subtitleMl: 'ലാഡറും വെള്ളവും ഉപയോഗിച്ച് അഗ്നിരക്ഷാ ദൗത്യം പൂർത്തിയാക്കാം!',
     howToUseMl: 'കേരള സിറ്റി 3D-യിൽ "🚒 ഫയർ ഫോഴ്സ്" എടുത്ത് തീ അണയ്ക്കാൻ ആക്ഷൻ ബട്ടൺ തൊടൂ!',
     buttonLabelMl: '🚒 ഫയർ ഫോഴ്സ് ഓടിക്കാം',
-    unlockRequirementMl: '5 പാഠങ്ങൾ അല്ലെങ്കിൽ 4 സിറ്റി മിഷനുകൾ (അല്ലെങ്കിൽ 65 വെള്ളി)',
-    requiredLessons: 5,
-    requiredCityMissions: 4,
-    coinUnlockCostSilver: 65,
+    unlockRequirementMl: '3 പാഠങ്ങൾ അല്ലെങ്കിൽ 2 സിറ്റി മിഷനുകൾ (അല്ലെങ്കിൽ 55 വെള്ളി)',
+    requiredLessons: 3,
+    requiredCityMissions: 2,
+    coinUnlockCostSilver: 55,
   },
   {
     id: 'vehicle_jcb',
     category: 'vehicle',
     vehicleId: 'jcb',
     emoji: '🚜',
-    titleMl: 'ജെസിബി / റെസ്ക്യൂ ക്രെയിൻ (3D)',
-    subtitleMl: 'മഴയിൽ വീണ തടസ്സങ്ങൾ ബക്കറ്റ് ഉപയോഗിച്ച് നീക്കി റോഡ് തുറക്കാം!',
+    titleMl: 'ജെസിബി / ബാക്ക്ഹോ എക്സ്കവേറ്റർ (3D)',
+    subtitleMl: 'മുന്നിലെ ലോഡറും പിന്നിലെ എക്സ്കവേറ്ററും ഉപയോഗിച്ച് റോഡ് തടസ്സങ്ങൾ നീക്കാം!',
     howToUseMl: 'കേരള സിറ്റി 3D-യിൽ "🚜 ജെസിബി" എടുത്ത് റോഡിലെ തടസ്സങ്ങൾ നീക്കൂ!',
     buttonLabelMl: '🚜 ജെസിബി ഓടിക്കാം',
-    unlockRequirementMl: '6 പാഠങ്ങൾ അല്ലെങ്കിൽ 5 സിറ്റി മിഷനുകൾ (അല്ലെങ്കിൽ 75 വെള്ളി)',
-    requiredLessons: 6,
-    requiredCityMissions: 5,
-    coinUnlockCostSilver: 75,
+    unlockRequirementMl: '4 പാഠങ്ങൾ അല്ലെങ്കിൽ 3 സിറ്റി മിഷനുകൾ (അല്ലെങ്കിൽ 65 വെള്ളി)',
+    requiredLessons: 4,
+    requiredCityMissions: 3,
+    coinUnlockCostSilver: 65,
   },
   {
     id: 'vehicle_helicopter',
@@ -181,10 +133,10 @@ export const UNLOCKABLE_FEATURES: UnlockableFeatureSpec[] = [
     subtitleMl: 'കേരള സിറ്റിക്ക് മുകളിലൂടെ പറന്ന് ദുരിതാശ്വാസ കിറ്റുകൾ ഇറക്കാം!',
     howToUseMl: 'കേരള സിറ്റി 3D-യിൽ "🚁 ഹെലികോപ്റ്റർ" തിരഞ്ഞെടുത്ത് ആകാശദൗത്യം തുടങ്ങൂ!',
     buttonLabelMl: '🚁 ഹെലികോപ്റ്റർ പറത്താം',
-    unlockRequirementMl: '8 പാഠങ്ങൾ അല്ലെങ്കിൽ 6 സിറ്റി മിഷനുകൾ (അല്ലെങ്കിൽ 90 വെള്ളി)',
-    requiredLessons: 8,
-    requiredCityMissions: 6,
-    coinUnlockCostSilver: 90,
+    unlockRequirementMl: '5 പാഠങ്ങൾ അല്ലെങ്കിൽ 4 സിറ്റി മിഷനുകൾ (അല്ലെങ്കിൽ 80 വെള്ളി)',
+    requiredLessons: 5,
+    requiredCityMissions: 4,
+    coinUnlockCostSilver: 80,
   },
 ];
 
@@ -199,9 +151,11 @@ export interface FeatureUnlockState {
 const STORAGE_KEY = 'skssf_feature_unlocks_v1';
 export const FEATURE_UNLOCKS_UPDATED_EVENT = 'skssf-feature-unlocks-updated';
 
+const VALID_UNLOCK_IDS = new Set<string>(UNLOCKABLE_FEATURES.map((f) => f.id));
+
 const DEFAULT_STATE: FeatureUnlockState = {
-  unlockedIds: ['vehicle_cycle'],
-  seenTutorialIds: ['vehicle_cycle'],
+  unlockedIds: ['vehicle_car'],
+  seenTutorialIds: ['vehicle_car'],
   pendingSpotlightQueue: [],
   cityMissionsCompleted: 0,
   giftsSentCount: 0,
@@ -219,17 +173,18 @@ export function loadFeatureUnlockState(): FeatureUnlockState {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return { ...DEFAULT_STATE };
     const parsed = JSON.parse(raw) as Partial<FeatureUnlockState>;
-    const unlockedSet = new Set<UnlockableFeatureId>(
-      Array.isArray(parsed.unlockedIds) ? parsed.unlockedIds : ['vehicle_cycle']
-    );
-    unlockedSet.add('vehicle_cycle');
+    const rawUnlocked: UnlockableFeatureId[] = Array.isArray(parsed.unlockedIds)
+      ? parsed.unlockedIds.filter((id): id is UnlockableFeatureId => VALID_UNLOCK_IDS.has(id))
+      : ['vehicle_car'];
+    const unlockedSet = new Set<UnlockableFeatureId>(rawUnlocked);
+    unlockedSet.add('vehicle_car');
     return {
       unlockedIds: Array.from(unlockedSet),
       seenTutorialIds: Array.isArray(parsed.seenTutorialIds)
-        ? parsed.seenTutorialIds
-        : ['vehicle_cycle'],
+        ? parsed.seenTutorialIds.filter((id): id is UnlockableFeatureId => VALID_UNLOCK_IDS.has(id))
+        : (['vehicle_car'] as UnlockableFeatureId[]),
       pendingSpotlightQueue: Array.isArray(parsed.pendingSpotlightQueue)
-        ? parsed.pendingSpotlightQueue
+        ? parsed.pendingSpotlightQueue.filter((id): id is UnlockableFeatureId => VALID_UNLOCK_IDS.has(id))
         : [],
       cityMissionsCompleted:
         typeof parsed.cityMissionsCompleted === 'number' ? parsed.cityMissionsCompleted : 0,
@@ -258,7 +213,7 @@ export function getFeatureSpec(id: UnlockableFeatureId): UnlockableFeatureSpec {
 
 export function getFeatureIdForVehicle(vehicleId: KeralaCityVehicleId): UnlockableFeatureId {
   const found = UNLOCKABLE_FEATURES.find((f) => f.vehicleId === vehicleId);
-  return found ? found.id : 'vehicle_cycle';
+  return found ? found.id : 'vehicle_car';
 }
 
 export function isFeatureUnlocked(id: UnlockableFeatureId, state?: FeatureUnlockState): boolean {

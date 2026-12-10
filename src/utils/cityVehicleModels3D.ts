@@ -1,10 +1,17 @@
 /**
- * Sculpted Automotive-Grade Procedural 3D Vehicles & GTA-Style Glowing Pink Parking Beacons
+ * Sculpted Automotive-Grade Procedural 3D Vehicles, Aviation & Railway Rolling Stock,
+ * and GTA-Style Glowing Pink Parking Beacons.
  *
- * Uses beveled ExtrudeGeometry silhouettes, LatheGeometry rims/domes/fenders,
- * TubeGeometry tubular frames/handlebars/exhausts, and MeshPhysicalMaterial clearcoat paint
- * so every vehicle looks sleek, curved, and authentic (ZERO cardboard-box primitives,
- * strictly aniconic, bottom-center grounded, facing +Z forward).
+ * Key Architectural Rules:
+ * - Strictly ZERO two-wheelers (no bicycles, scooters, or motorcycles).
+ * - Strictly aniconic (no human faces, drivers, passengers, or living creatures anywhere).
+ * - Uniform One-Way Tinted Automotive Glass on ALL vehicles:
+ *     Opaque glossy jet-black from the exterior (side: THREE.FrontSide outward normals)
+ *     so empty interiors are never seen from outside, while completely transparent from
+ *     inside in First-Person (POV) camera!
+ * - Articulated JCB Front Loader + Rear Backhoe/Excavator assembly.
+ * - Aerodynamic Sculpted Helicopter with beveled tapered tail boom (NO cylinder tube),
+ *   twin-turbine cowling, stabilizers, ventral fin, landing skids, and enclosed cockpit/door glass.
  */
 
 import * as THREE from 'three';
@@ -14,11 +21,20 @@ export interface SculptedVehicleBundle {
   root: THREE.Group;
   bodyGroup: THREE.Group;
   wheels: THREE.Object3D[];
+  glassMeshes?: THREE.Object3D[];
   mainRotor?: THREE.Object3D;
   tailRotor?: THREE.Object3D;
   sirenRed?: THREE.MeshStandardMaterial;
   sirenBlue?: THREE.MeshStandardMaterial;
+  /** Front JCB loader boom + articulated bucket */
   jcbArm?: THREE.Group;
+  jcbFrontBucket?: THREE.Group;
+  /** Rear JCB Backhoe / Excavator articulated assembly */
+  jcbStabilizers?: THREE.Group;
+  jcbRearSwingGroup?: THREE.Group;
+  jcbRearBoom?: THREE.Group;
+  jcbRearDipper?: THREE.Group;
+  jcbRearBucket?: THREE.Group;
   waterJetGroup?: THREE.Group;
   waterDrops?: THREE.Mesh[];
   airdropCrate?: THREE.Mesh;
@@ -35,7 +51,6 @@ export interface PinkParkingBeaconBundle {
 
 /**
  * Builds a sleek GTA-style Glowing Hot-Pink Parking Circle + Sculpted Glossy Bobbing Downward Arrow.
- * Instantly communicates "Park / Stop here!" without needing walls of text.
  */
 export function createSculptedPinkTargetBeacon(
   ringRadius = 2.15,
@@ -67,7 +82,6 @@ export function createSculptedPinkTargetBeacon(
     depthWrite: false,
   });
 
-  // Glowing ground parking circle (outer neon ring + crisp inner rim + soft pink fill)
   const outerRing = new THREE.Mesh(
     new THREE.RingGeometry(ringRadius * 0.84, ringRadius, 40),
     new THREE.MeshBasicMaterial({
@@ -95,12 +109,10 @@ export function createSculptedPinkTargetBeacon(
   innerDisc.position.y = 0.085;
   group.add(innerDisc);
 
-  // Sculpted Extruded Downward Arrow (beveled sleek chevron-arrow silhouette)
   const arrowGroup = new THREE.Group();
   arrowGroup.position.y = arrowHeight;
 
   const arrowShape = new THREE.Shape();
-  // Clean downward-pointing arrow centered at (0,0) with tip at y = -1.05
   arrowShape.moveTo(0, -1.05);
   arrowShape.lineTo(0.76, -0.1);
   arrowShape.lineTo(0.32, -0.1);
@@ -123,7 +135,6 @@ export function createSculptedPinkTargetBeacon(
 
   const arrowMesh = new THREE.Mesh(arrowGeo, pinkNeonMat);
   arrowGroup.add(arrowMesh);
-
   group.add(arrowGroup);
 
   return { group, arrowGroup, outerRing, innerDisc };
@@ -150,7 +161,6 @@ function extrudeSideProfile(
     bevelSegments: 3,
     curveSegments: 10,
   });
-  // Rotate so shape's X becomes world Z (+Z forward), shape's Y stays world Y, depth centers on X
   geo.rotateY(-Math.PI / 2);
   geo.translate((width - bevelThickness * 2) * 0.5, 0, 0);
   geo.computeVertexNormals();
@@ -191,7 +201,6 @@ function createDetailedWheel(
   darkMat: THREE.Material
 ): THREE.Group {
   const wg = new THREE.Group();
-  // Rounded tire profile via LatheGeometry
   const rOut = radius;
   const rIn = radius * 0.62;
   const hw = width * 0.5;
@@ -227,7 +236,6 @@ function createDetailedWheel(
   rimRingL.position.x = -hw * 0.78;
   wg.add(rimRingL);
 
-  // 5-spoke star alloy spokes
   for (let s = 0; s < 5; s++) {
     const ang = (s / 5) * Math.PI * 2;
     const spoke = new THREE.Mesh(
@@ -260,8 +268,35 @@ function makeCarPaint(hex: number, metalness = 0.48, roughness = 0.22): THREE.Me
 }
 
 /**
- * Builds sculpted realistic 3D vehicles for all 8 vehicle classes.
+ * Shared One-Way Tinted Automotive Glass Material:
+ * - Opaque glossy jet-black from the outside (`side: THREE.FrontSide`) so empty interiors are never seen.
+ * - Completely transparent when viewed from inside the cabin in First-Person (POV) camera!
+ */
+export function createOneWayBlackGlassMaterial(): THREE.MeshPhysicalMaterial {
+  return new THREE.MeshPhysicalMaterial({
+    color: 0x030508,
+    roughness: 0.06,
+    metalness: 0.54,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.04,
+    side: THREE.FrontSide,
+  });
+}
+
+/** Helper: Creates an outward-facing single-sided tinted window pane (opaque outside, invisible from inside!) */
+function makeOneWayWindowPane(
+  w: number,
+  h: number,
+  mat: THREE.Material
+): THREE.Mesh {
+  const pane = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+  return pane;
+}
+
+/**
+ * Builds sculpted realistic 3D vehicles for all 5 4-wheel / heavy / aviation classes.
  * All vehicles face +Z forward and pivot cleanly at y = 0.
+ * ZERO two-wheelers exist anywhere in this builder.
  */
 export function buildSculptedCityVehicle(
   kind: KeralaCityVehicleId,
@@ -271,17 +306,12 @@ export function buildSculptedCityVehicle(
   const bodyGroup = new THREE.Group();
   root.add(bodyGroup);
   const wheels: THREE.Object3D[] = [];
+  const glassMeshes: THREE.Object3D[] = [];
 
   const tireMat = new THREE.MeshStandardMaterial({ color: 0x18212f, roughness: 0.88, metalness: 0.06 });
   const alloyMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.18, metalness: 0.88 });
   const darkTrimMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.62, metalness: 0.35 });
-  const glassMat = new THREE.MeshPhysicalMaterial({
-    color: 0x04060a,
-    roughness: 0.08,
-    metalness: 0.42,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.05,
-  });
+  const glassMat = createOneWayBlackGlassMaterial();
   const goldAccentMat = makeCarPaint(0xf59e0b, 0.72, 0.24);
   const headlampMat = new THREE.MeshStandardMaterial({
     color: 0xfef9c3,
@@ -304,281 +334,7 @@ export function buildSculptedCityVehicle(
     return wh;
   };
 
-  /* ==================== 1. SCULPTED SKSSF CYCLE (TUBULAR FRAME + FENDERS + BASKET) ==================== */
-  if (kind === 'cycle') {
-    root.add(makeContactShadow(1.3, 2.35));
-    const paintMat = makeCarPaint(tintOverride ?? 0x059669, 0.62, 0.2);
-
-    const makeCycleWheel = (zPos: number) => {
-      const wg = new THREE.Group();
-      wg.position.set(0, 0.48, zPos);
-      const t = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.055, 12, 26), tireMat);
-      t.rotation.y = Math.PI / 2;
-      t.castShadow = true;
-      wg.add(t);
-      const r = new THREE.Mesh(new THREE.TorusGeometry(0.39, 0.024, 10, 24), alloyMat);
-      r.rotation.y = Math.PI / 2;
-      wg.add(r);
-      for (let i = 0; i < 6; i++) {
-        const sp = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.78, 4), alloyMat);
-        sp.rotation.x = (i / 6) * Math.PI;
-        wg.add(sp);
-      }
-      root.add(wg);
-      wheels.push(wg);
-    };
-    makeCycleWheel(0.82);
-    makeCycleWheel(-0.82);
-
-    // Curved mudguard fenders
-    for (const fz of [0.82, -0.82]) {
-      const fender = new THREE.Mesh(
-        new THREE.TorusGeometry(0.51, 0.04, 8, 18, Math.PI * 0.62),
-        paintMat
-      );
-      fender.rotation.y = Math.PI / 2;
-      fender.rotation.z = Math.PI * 0.19;
-      fender.position.set(0, 0.48, fz);
-      bodyGroup.add(fender);
-    }
-
-    // Tubular diamond frame using TubeGeometry
-    const addTube = (pts: Array<[number, number, number]>, r: number, mat: THREE.Material) => {
-      const curve = new THREE.CatmullRomCurve3(pts.map(([x, y, z]) => new THREE.Vector3(x, y, z)));
-      const m = new THREE.Mesh(new THREE.TubeGeometry(curve, 14, r, 8, false), mat);
-      m.castShadow = true;
-      bodyGroup.add(m);
-    };
-    addTube([[0, 0.5, -0.82], [0, 0.52, -0.14], [0, 1.05, 0.58], [0, 1.08, -0.34], [0, 0.5, -0.82]], 0.032, paintMat);
-    addTube([[0, 0.52, -0.14], [0, 1.24, -0.36]], 0.032, paintMat);
-    addTube([[0, 0.48, 0.82], [0, 1.38, 0.58]], 0.03, alloyMat);
-    // Curved ergonomic cruiser handlebars
-    addTube([[-0.44, 1.36, 0.46], [-0.24, 1.4, 0.58], [0, 1.4, 0.6], [0.24, 1.4, 0.58], [0.44, 1.36, 0.46]], 0.026, alloyMat);
-
-    // Sculpted saddle
-    const saddle = new THREE.Mesh(
-      extrudeSideProfile([[-0.22, 0], [0.22, 0.02], [0.18, 0.09], [-0.18, 0.1]], 0.24, 0.03, 0.03),
-      darkTrimMat
-    );
-    saddle.position.set(0, 1.24, -0.36);
-    bodyGroup.add(saddle);
-
-    // Chrome headlight & woven golden rear kit carrier
-    const lampBowl = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 10), alloyMat);
-    lampBowl.position.set(0, 1.18, 0.72);
-    bodyGroup.add(lampBowl);
-    const lens = new THREE.Mesh(new THREE.CircleGeometry(0.085, 12), headlampMat);
-    lens.position.set(0, 1.18, 0.835);
-    bodyGroup.add(lens);
-
-    const carrier = new THREE.Mesh(
-      extrudeSideProfile([[-0.26, 0], [0.26, 0], [0.24, 0.34], [-0.24, 0.34]], 0.42, 0.04, 0.04),
-      goldAccentMat
-    );
-    carrier.position.set(0, 0.94, -0.78);
-    bodyGroup.add(carrier);
-
-    return { root, bodyGroup, wheels };
-  }
-
-  /* ==================== 2. SCULPTED RETRO KERALA SCOOTER (CURVED APRON + FAIRING + HANDLEBAR COWL) ==================== */
-  if (kind === 'scooter') {
-    root.add(makeContactShadow(1.45, 2.55));
-    const paintMat = makeCarPaint(tintOverride ?? 0x0d9488, 0.52, 0.18);
-    const creamMat = makeCarPaint(0xfef3c7, 0.25, 0.25);
-
-    addWheel(0.36, 0.24, 0, 0.36, 0.86);
-    addWheel(0.36, 0.26, 0, 0.36, -0.78);
-
-    // Curved step-through scooter lower chassis + aerodynamic front leg shield
-    const scooterBody = new THREE.Mesh(
-      extrudeSideProfile(
-        [
-          [-1.08, 0.45],
-          [-0.96, 0.35],
-          [0.42, 0.34],
-          [0.98, 0.56],
-          [0.88, 1.18],
-          [0.62, 1.26],
-          [0.44, 0.62],
-          [-0.1, 0.62],
-          [-0.24, 0.96],
-          [-1.04, 0.92],
-        ],
-        0.74,
-        0.09,
-        0.09
-      ),
-      paintMat
-    );
-    scooterBody.castShadow = true;
-    bodyGroup.add(scooterBody);
-
-    // Curved front wheel mudguard
-    const frontMudguard = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.42, 0.44, 0.32, 16, 1, false, -Math.PI * 0.45, Math.PI * 0.9),
-      creamMat
-    );
-    frontMudguard.rotation.z = Math.PI / 2;
-    frontMudguard.position.set(0, 0.38, 0.86);
-    bodyGroup.add(frontMudguard);
-
-    // Side cream retro fairing pods
-    for (const sx of [-0.36, 0.36]) {
-      const pod = new THREE.Mesh(new THREE.SphereGeometry(0.38, 14, 12), creamMat);
-      pod.scale.set(0.36, 0.72, 1.55);
-      pod.position.set(sx, 0.72, -0.58);
-      bodyGroup.add(pod);
-    }
-
-    // Contoured leather double seat
-    const seat = new THREE.Mesh(
-      extrudeSideProfile(
-        [
-          [-0.88, 0.94],
-          [0.02, 0.95],
-          [-0.04, 1.14],
-          [-0.78, 1.16],
-        ],
-        0.58,
-        0.06,
-        0.06
-      ),
-      darkTrimMat
-    );
-    bodyGroup.add(seat);
-
-    // Sculpted handlebar cowl + chrome mirrors + round headlamp
-    const cowl = new THREE.Mesh(new THREE.SphereGeometry(0.24, 14, 12), paintMat);
-    cowl.scale.set(1.55, 0.75, 0.95);
-    cowl.position.set(0, 1.38, 0.66);
-    bodyGroup.add(cowl);
-
-    const visor = new THREE.Mesh(
-      extrudeSideProfile([[0, 0], [0.18, 0.32], [0.12, 0.34], [-0.04, 0.02]], 0.56, 0.02, 0.02),
-      glassMat
-    );
-    visor.position.set(0, 1.44, 0.68);
-    bodyGroup.add(visor);
-
-    const hl = new THREE.Mesh(new THREE.SphereGeometry(0.14, 14, 12), headlampMat);
-    hl.scale.set(1.1, 1.0, 0.6);
-    hl.position.set(0, 1.38, 0.87);
-    bodyGroup.add(hl);
-
-    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.14, 0.08), tailLampMat);
-    tail.position.set(0, 0.82, -1.12);
-    bodyGroup.add(tail);
-
-    // Rear top-box for Madrasa study kits
-    const kitBox = new THREE.Mesh(
-      extrudeSideProfile([[-0.22, 0], [0.22, 0], [0.19, 0.34], [-0.19, 0.34]], 0.48, 0.05, 0.05),
-      goldAccentMat
-    );
-    kitBox.position.set(0, 1.16, -0.96);
-    bodyGroup.add(kitBox);
-
-    return { root, bodyGroup, wheels };
-  }
-
-  /* ==================== 3. SCULPTED SPORT-COMMUTER MOTORCYCLE ==================== */
-  if (kind === 'bike') {
-    root.add(makeContactShadow(1.45, 2.75));
-    const paintMat = makeCarPaint(tintOverride ?? 0x0284c7, 0.65, 0.16);
-
-    addWheel(0.46, 0.24, 0, 0.46, 0.98);
-    addWheel(0.48, 0.28, 0, 0.48, -0.92);
-
-    // Sculpted teardrop fuel tank + sport tail cowling
-    const tank = new THREE.Mesh(
-      extrudeSideProfile(
-        [
-          [-0.2, 0.92],
-          [0.54, 0.96],
-          [0.64, 1.24],
-          [0.22, 1.38],
-          [-0.18, 1.16],
-        ],
-        0.54,
-        0.08,
-        0.08
-      ),
-      paintMat
-    );
-    tank.castShadow = true;
-    bodyGroup.add(tank);
-
-    const tailCowl = new THREE.Mesh(
-      extrudeSideProfile(
-        [
-          [-1.06, 1.02],
-          [-0.15, 0.94],
-          [-0.18, 1.12],
-          [-0.94, 1.22],
-        ],
-        0.42,
-        0.05,
-        0.05
-      ),
-      paintMat
-    );
-    bodyGroup.add(tailCowl);
-
-    // Engine block & chrome twin exhaust
-    const engine = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.32, 0.46, 12), darkTrimMat);
-    engine.rotation.z = Math.PI / 2;
-    engine.position.set(0, 0.66, 0.04);
-    bodyGroup.add(engine);
-
-    const exCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0.24, 0.62, 0.28),
-      new THREE.Vector3(0.32, 0.44, -0.15),
-      new THREE.Vector3(0.34, 0.56, -0.96),
-    ]);
-    bodyGroup.add(new THREE.Mesh(new THREE.TubeGeometry(exCurve, 16, 0.062, 10, false), alloyMat));
-
-    // Telescopic front forks + sculpted fairing + windscreen
-    for (const fx of [-0.18, 0.18]) {
-      const fork = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.042, 1.08, 10), alloyMat);
-      fork.position.set(fx, 0.92, 0.84);
-      fork.rotation.x = 0.28;
-      bodyGroup.add(fork);
-    }
-
-    const fairing = new THREE.Mesh(
-      extrudeSideProfile(
-        [
-          [0.54, 1.06],
-          [1.04, 1.18],
-          [0.86, 1.48],
-          [0.54, 1.38],
-        ],
-        0.48,
-        0.06,
-        0.06
-      ),
-      paintMat
-    );
-    bodyGroup.add(fairing);
-
-    const screen = new THREE.Mesh(
-      extrudeSideProfile([[0.76, 1.42], [1.02, 1.28], [0.84, 1.62], [0.68, 1.56]], 0.38, 0.02, 0.02),
-      glassMat
-    );
-    bodyGroup.add(screen);
-
-    const hl = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.16, 0.08), headlampMat);
-    hl.position.set(0, 1.26, 1.06);
-    bodyGroup.add(hl);
-
-    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.12, 0.08), tailLampMat);
-    tail.position.set(0, 1.12, -1.08);
-    bodyGroup.add(tail);
-
-    return { root, bodyGroup, wheels };
-  }
-
-  /* ==================== 4. SCULPTED PLAIN KERALA SUV / REGULAR JEEP (NO FLAG, NO PA HORNS, NO AMP, NO STICKERS) ==================== */
+  /* ==================== 1. SCULPTED PLAIN KERALA SUV / REGULAR JEEP ==================== */
   if (kind === 'car') {
     root.add(makeContactShadow(2.45, 4.45));
     const paintMat = makeCarPaint(tintOverride ?? 0x047857, 0.45, 0.18);
@@ -595,7 +351,6 @@ export function buildSculptedCityVehicle(
       }
     }
 
-    // Sculpted lower SUV hull with curved nose, hood contour & chamfered wheel clearances
     const lowerBody = new THREE.Mesh(
       extrudeSideProfile(
         [
@@ -616,7 +371,6 @@ export function buildSculptedCityVehicle(
     lowerBody.castShadow = true;
     bodyGroup.add(lowerBody);
 
-    // Subtle sculpted hood power-dome bulge (automotive silhouette depth)
     const hoodBulge = new THREE.Mesh(
       extrudeSideProfile(
         [
@@ -633,7 +387,6 @@ export function buildSculptedCityVehicle(
     );
     bodyGroup.add(hoodBulge);
 
-    // Sculpted sloped-windshield upper cabin with rounded roofline
     const cabin = new THREE.Mesh(
       extrudeSideProfile(
         [
@@ -652,7 +405,7 @@ export function buildSculptedCityVehicle(
     cabin.castShadow = true;
     bodyGroup.add(cabin);
 
-    // Flush glossy jet-black tinted windshield, side windows & rear tailgate glass
+    // Uniform One-Way Glossy Black Tinted Greenhouse Wrap (opaque outside, clear from inside POV)
     const glassWrap = new THREE.Mesh(
       extrudeSideProfile(
         [
@@ -668,25 +421,22 @@ export function buildSculptedCityVehicle(
       glassMat
     );
     bodyGroup.add(glassWrap);
+    glassMeshes.push(glassWrap);
 
-    // Subtle B & C window pillars + body-colored door handles + sculpted side wing mirrors
     for (const sx of [-1, 1] as const) {
       for (const pz of [-0.18, -1.04]) {
         const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.56, 0.1), darkTrimMat);
         pillar.position.set(sx * 0.875, 1.56, pz);
         bodyGroup.add(pillar);
       }
-      // Side running board / foot step
       const stepBoard = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.08, 1.56), darkTrimMat);
       stepBoard.position.set(sx * 0.98, 0.44, 0.03);
       bodyGroup.add(stepBoard);
-      // Door handles
       for (const hz of [0.22, -0.68]) {
         const handle = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.05, 0.18), chromeTrimMat);
         handle.position.set(sx * 0.96, 1.06, hz);
         bodyGroup.add(handle);
       }
-      // Sculpted aerodynamic side wing mirrors
       const stalk = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.05, 0.06), darkTrimMat);
       stalk.position.set(sx * 0.95, 1.32, 0.62);
       bodyGroup.add(stalk);
@@ -694,14 +444,12 @@ export function buildSculptedCityVehicle(
       mirrorHousing.scale.set(1.15, 0.78, 0.72);
       mirrorHousing.position.set(sx * 1.08, 1.35, 0.62);
       bodyGroup.add(mirrorHousing);
-      // Standard sleek low-profile SUV roof rails (plain stock vehicle, zero PA horns/rack/flag!)
       const roofRail = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 1.48, 8), chromeTrimMat);
       roofRail.rotation.x = Math.PI / 2;
       roofRail.position.set(sx * 0.62, 2.02, -0.52);
       bodyGroup.add(roofRail);
     }
 
-    // Matte-black fender flares + wrap-around front/rear bumpers + skid plate + plain spare rear wheel
     for (const fx of [-0.96, 0.96]) {
       for (const fz of [1.24, -1.18]) {
         const arch = new THREE.Mesh(
@@ -728,7 +476,6 @@ export function buildSculptedCityVehicle(
     spare.position.set(0, 1.05, -1.96);
     bodyGroup.add(spare);
 
-    // Multi-slat recessed front grille + round headlamps + fog lamps + sculpted brake lights
     const grilleFrame = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.38, 0.08), darkTrimMat);
     grilleFrame.position.set(0, 0.9, 1.93);
     bodyGroup.add(grilleFrame);
@@ -754,10 +501,10 @@ export function buildSculptedCityVehicle(
       bodyGroup.add(tl);
     }
 
-    return { root, bodyGroup, wheels, headlampMat, tailLampMat };
+    return { root, bodyGroup, wheels, glassMeshes, headlampMat, tailLampMat };
   }
 
-  /* ==================== 5. SCULPTED SAHACHARI AMBULANCE VAN ==================== */
+  /* ==================== 2. SCULPTED SAHACHARI AMBULANCE VAN (COMPLETE ONE-WAY TINTED WINDOWS!) ==================== */
   if (kind === 'ambulance') {
     root.add(makeContactShadow(2.6, 4.9));
     const whitePaint = makeCarPaint(tintOverride ?? 0xf8fafc, 0.18, 0.16);
@@ -787,7 +534,6 @@ export function buildSculptedCityVehicle(
       }
     }
 
-    // Streamlined curved aerodynamic ambulance silhouette
     const vanHull = new THREE.Mesh(
       extrudeSideProfile(
         [
@@ -809,24 +555,90 @@ export function buildSculptedCityVehicle(
     vanHull.castShadow = true;
     bodyGroup.add(vanHull);
 
-    // Flush angled windshield
+    // 1. Flush angled front windshield (one-way glossy black outside, transparent inside POV)
     const wind = new THREE.Mesh(
-      extrudeSideProfile([[1.62, 1.24], [2.22, 1.26], [1.72, 1.94], [1.45, 1.94]], 1.88, 0.04, 0.04),
+      extrudeSideProfile([[1.62, 1.24], [2.25, 1.27], [1.72, 1.96], [1.45, 1.96]], 1.94, 0.04, 0.04),
       glassMat
     );
     bodyGroup.add(wind);
+    glassMeshes.push(wind);
 
-    // Emerald stripe + medical plus emblems + glowing roof lightbar
+    // 2. COMPLETE Side Cab Door Windows + Side Medical Bay Tinted Windows + Wing Mirrors!
+    for (const sx of [-1, 1] as const) {
+      // Front cab door tinted window (matching sloped A-pillar!)
+      const cabWin = new THREE.Mesh(
+        extrudeSideProfile(
+          [
+            [0.86, 1.28],
+            [1.92, 1.28],
+            [1.62, 1.9],
+            [0.86, 1.9],
+          ],
+          0.06,
+          0.015,
+          0.015
+        ),
+        glassMat
+      );
+      cabWin.position.set(sx * 1.015, 0, 0);
+      bodyGroup.add(cabWin);
+      glassMeshes.push(cabWin);
+
+      // Rear medical bay panoramic tinted window
+      const bayWin = makeOneWayWindowPane(1.38, 0.56, glassMat);
+      bayWin.rotation.y = sx > 0 ? Math.PI / 2 : -Math.PI / 2;
+      bayWin.position.set(sx * 1.035, 1.64, -1.24);
+      bodyGroup.add(bayWin);
+      glassMeshes.push(bayWin);
+
+      // Matte window trim frame around rear medical bay window
+      const bayFrame = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.62, 1.44), darkTrimMat);
+      bayFrame.position.set(sx * 1.015, 1.64, -1.24);
+      bodyGroup.add(bayFrame);
+
+      // Wing mirrors & door handles
+      const mirror = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.24, 0.09), darkTrimMat);
+      mirror.position.set(sx * 1.13, 1.48, 1.72);
+      bodyGroup.add(mirror);
+      const handle = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.18), darkTrimMat);
+      handle.position.set(sx * 1.04, 1.12, 1.05);
+      bodyGroup.add(handle);
+    }
+
+    // 3. Rear Double-Door One-Way Tinted Windows!
+    for (const rx of [-0.46, 0.46]) {
+      const rearWin = makeOneWayWindowPane(0.74, 0.58, glassMat);
+      rearWin.rotation.y = Math.PI;
+      rearWin.position.set(rx, 1.66, -2.205);
+      bodyGroup.add(rearWin);
+      glassMeshes.push(rearWin);
+      const rearFrame = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.64, 0.04), darkTrimMat);
+      rearFrame.position.set(rx, 1.66, -2.18);
+      bodyGroup.add(rearFrame);
+    }
+    // Rear double-door vertical seam + step bumper
+    const rearSeam = new THREE.Mesh(new THREE.BoxGeometry(0.04, 1.56, 0.04), darkTrimMat);
+    rearSeam.position.set(0, 1.32, -2.19);
+    bodyGroup.add(rearSeam);
+    const rearStep = new THREE.Mesh(new THREE.BoxGeometry(1.98, 0.18, 0.24), darkTrimMat);
+    rearStep.position.set(0, 0.46, -2.24);
+    bodyGroup.add(rearStep);
+
+    // Emerald stripe + medical plus emblems + glowing roof lightbar + front grille
     const band = new THREE.Mesh(new THREE.BoxGeometry(2.08, 0.24, 4.22), greenStripe);
     band.position.set(0, 0.98, -0.02);
     bodyGroup.add(band);
 
+    const frontGrille = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.34, 0.08), darkTrimMat);
+    frontGrille.position.set(0, 0.88, 2.29);
+    bodyGroup.add(frontGrille);
+
     for (const sx of [-1.04, 1.04]) {
-      const pV = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.56, 0.18), plusMat);
-      pV.position.set(sx, 1.56, -0.42);
+      const pV = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.54, 0.16), plusMat);
+      pV.position.set(sx, 1.56, 0.12);
       bodyGroup.add(pV);
-      const pH = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.18, 0.56), plusMat);
-      pH.position.set(sx, 1.56, -0.42);
+      const pH = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.16, 0.54), plusMat);
+      pH.position.set(sx, 1.56, 0.12);
       bodyGroup.add(pH);
     }
 
@@ -848,10 +660,10 @@ export function buildSculptedCityVehicle(
       bodyGroup.add(tl);
     }
 
-    return { root, bodyGroup, wheels, sirenRed, sirenBlue, headlampMat, tailLampMat };
+    return { root, bodyGroup, wheels, glassMeshes, sirenRed, sirenBlue, headlampMat, tailLampMat };
   }
 
-  /* ==================== 6. SCULPTED FIRE FORCE RESCUE TRUCK ==================== */
+  /* ==================== 3. SCULPTED FIRE FORCE RESCUE TRUCK ==================== */
   if (kind === 'fireforce') {
     root.add(makeContactShadow(2.75, 5.4));
     const redPaint = makeCarPaint(tintOverride ?? 0xdc2626, 0.42, 0.18);
@@ -874,7 +686,6 @@ export function buildSculptedCityVehicle(
       }
     }
 
-    // Beveled cab + curved water-tank body
     const cab = new THREE.Mesh(
       extrudeSideProfile(
         [
@@ -911,18 +722,41 @@ export function buildSculptedCityVehicle(
     tank.castShadow = true;
     bodyGroup.add(tank);
 
-    // Metallic shutter compartments along sides + curved roof ladder
-    for (const sx of [-1.06, 1.06]) {
+    // Metallic shutter compartments + One-Way Tinted Cab Front & Side Door Windows
+    for (const sx of [-1, 1] as const) {
       const shutter = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.0, 2.4), alloyMat);
-      shutter.position.set(sx, 1.32, -0.88);
+      shutter.position.set(sx * 1.06, 1.32, -0.88);
       bodyGroup.add(shutter);
+
+      const cabSideWin = makeOneWayWindowPane(1.18, 0.68, glassMat);
+      cabSideWin.rotation.y = sx > 0 ? Math.PI / 2 : -Math.PI / 2;
+      cabSideWin.position.set(sx * 1.085, 1.72, 1.54);
+      bodyGroup.add(cabSideWin);
+      glassMeshes.push(cabSideWin);
+
+      const mirror = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.36, 0.08), darkTrimMat);
+      mirror.position.set(sx * 1.2, 1.68, 2.18);
+      bodyGroup.add(mirror);
     }
-    const wind = new THREE.Mesh(new THREE.BoxGeometry(1.94, 0.7, 0.16), glassMat);
-    wind.position.set(0, 1.72, 2.38);
+
+    const wind = makeOneWayWindowPane(1.94, 0.72, glassMat);
+    wind.position.set(0, 1.72, 2.445);
+    wind.rotation.x = -0.18;
     bodyGroup.add(wind);
+    glassMeshes.push(wind);
+
     const grille = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.48, 0.12), alloyMat);
     grille.position.set(0, 0.98, 2.44);
     bodyGroup.add(grille);
+
+    for (const lx of [-0.74, 0.74]) {
+      const hl = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.2, 0.08), headlampMat);
+      hl.position.set(lx, 0.88, 2.46);
+      bodyGroup.add(hl);
+      const tl = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.36, 0.08), tailLampMat);
+      tl.position.set(lx, 0.96, -2.44);
+      bodyGroup.add(tl);
+    }
 
     // Dual rail roof extension ladder
     for (const rx of [-0.3, 0.3]) {
@@ -961,13 +795,14 @@ export function buildSculptedCityVehicle(
     waterJetGroup.visible = false;
     bodyGroup.add(waterJetGroup);
 
-    return { root, bodyGroup, wheels, sirenRed, sirenBlue, waterJetGroup, waterDrops, headlampMat, tailLampMat };
+    return { root, bodyGroup, wheels, glassMeshes, sirenRed, sirenBlue, waterJetGroup, waterDrops, headlampMat, tailLampMat };
   }
 
-  /* ==================== 7. SCULPTED VIQAYA JCB LOADER ==================== */
+  /* ==================== 4. SCULPTED JCB BACKHOE LOADER (FRONT LOADER + ARTICULATED REAR EXCAVATOR!) ==================== */
   if (kind === 'jcb') {
-    root.add(makeContactShadow(2.65, 4.4));
+    root.add(makeContactShadow(2.75, 5.1));
     const yellowPaint = makeCarPaint(tintOverride ?? 0xf59e0b, 0.34, 0.24);
+    const hydraulicMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.14, metalness: 0.94 });
 
     addWheel(0.74, 0.46, -1.06, 0.74, -0.82);
     addWheel(0.74, 0.46, 1.06, 0.74, -0.82);
@@ -977,11 +812,11 @@ export function buildSculptedCityVehicle(
     const hull = new THREE.Mesh(
       extrudeSideProfile(
         [
-          [-1.38, 0.62],
+          [-1.44, 0.62],
           [1.56, 0.62],
           [1.64, 1.24],
           [0.36, 1.54],
-          [-1.38, 1.48],
+          [-1.44, 1.48],
         ],
         1.72,
         0.08,
@@ -992,55 +827,195 @@ export function buildSculptedCityVehicle(
     hull.castShadow = true;
     bodyGroup.add(hull);
 
-    // Panoramic glass operator cab + beacon
+    // Exhaust stack & front work lamps
+    const exhaust = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.075, 1.05, 10), darkTrimMat);
+    exhaust.position.set(0.56, 1.92, 0.78);
+    bodyGroup.add(exhaust);
+
+    for (const lx of [-0.62, 0.62]) {
+      const hl = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.16, 0.08), headlampMat);
+      hl.position.set(lx, 1.12, 1.66);
+      bodyGroup.add(hl);
+    }
+
+    // Panoramic One-Way Black Tinted Operator Cab (opaque outside, crystal-clear inside POV!)
     const cab = new THREE.Mesh(
-      extrudeSideProfile([[-1.22, 1.44], [0.22, 1.44], [0.02, 2.66], [-1.14, 2.66]], 1.48, 0.06, 0.06),
+      extrudeSideProfile([[-1.24, 1.44], [0.24, 1.44], [0.04, 2.66], [-1.14, 2.66]], 1.48, 0.06, 0.06),
       glassMat
     );
     bodyGroup.add(cab);
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.16, 1.54), yellowPaint);
+    glassMeshes.push(cab);
+
+    // ROPS steel cab frame pillars + yellow canopy roof + amber rotating beacon
+    for (const px of [-0.74, 0.74]) {
+      for (const pz of [-1.14, 0.04]) {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.26, 0.08), darkTrimMat);
+        post.position.set(px, 2.06, pz);
+        bodyGroup.add(post);
+      }
+    }
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.16, 1.58), yellowPaint);
     roof.position.set(0, 2.74, -0.56);
     bodyGroup.add(roof);
+    const roofBeacon = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.12, 0.14, 0.2, 10),
+      new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xf59e0b, emissiveIntensity: 1.4 })
+    );
+    roofBeacon.position.set(0, 2.9, -0.52);
+    bodyGroup.add(roofBeacon);
 
-    // Articulated hydraulic loader boom + curved scoop bucket
+    // ---- FRONT LOADER ARM + ARTICULATED SCOOP BUCKET ----
     const jcbArm = new THREE.Group();
-    jcbArm.position.set(0, 1.22, 1.14);
+    jcbArm.position.set(0, 1.24, 1.12);
     for (const ax of [-0.74, 0.74]) {
       const boomCurve = new THREE.CatmullRomCurve3([
         new THREE.Vector3(ax, 0, 0),
         new THREE.Vector3(ax, 0.18, 0.92),
-        new THREE.Vector3(ax, -0.44, 1.72),
+        new THREE.Vector3(ax, -0.44, 1.66),
       ]);
       jcbArm.add(new THREE.Mesh(new THREE.TubeGeometry(boomCurve, 12, 0.11, 8, false), yellowPaint));
+      const cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 0.96, 8), hydraulicMat);
+      cyl.position.set(ax, -0.22, 0.56);
+      cyl.rotation.x = 1.12;
+      jcbArm.add(cyl);
     }
-    const bucket = new THREE.Mesh(
-      extrudeSideProfile([[1.42, -0.78], [2.22, -0.78], [1.96, -0.18], [1.46, -0.22]], 2.02, 0.05, 0.05),
+    const crossBar = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 1.52, 8), darkTrimMat);
+    crossBar.rotation.z = Math.PI / 2;
+    crossBar.position.set(0, -0.18, 1.18);
+    jcbArm.add(crossBar);
+
+    const jcbFrontBucket = new THREE.Group();
+    jcbFrontBucket.position.set(0, -0.46, 1.66);
+    const frontBucketMesh = new THREE.Mesh(
+      extrudeSideProfile([[-0.18, -0.34], [0.62, -0.34], [0.36, 0.26], [-0.14, 0.22]], 2.04, 0.05, 0.05),
       darkTrimMat
     );
-    bucket.castShadow = true;
-    jcbArm.add(bucket);
+    frontBucketMesh.castShadow = true;
+    jcbFrontBucket.add(frontBucketMesh);
+    jcbArm.add(jcbFrontBucket);
     bodyGroup.add(jcbArm);
 
-    return { root, bodyGroup, wheels, jcbArm, headlampMat, tailLampMat };
+    // ---- REAR BACKHOE / EXCAVATOR ATTACHMENT (STABILIZERS + SWING KINGPOST + BOOM + DIPPER + TOOTHED BUCKET!) ----
+    const rearMountingFrame = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.72, 0.26), darkTrimMat);
+    rearMountingFrame.position.set(0, 1.02, -1.56);
+    bodyGroup.add(rearMountingFrame);
+
+    // Deployable hydraulic outrigger stabilizer legs
+    const jcbStabilizers = new THREE.Group();
+    jcbStabilizers.position.set(0, 0.82, -1.6);
+    for (const sx of [-1, 1] as const) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.78, 0.18), yellowPaint);
+      leg.position.set(sx * 0.88, -0.24, 0);
+      leg.rotation.z = sx * 0.28;
+      jcbStabilizers.add(leg);
+      const pad = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.1, 0.34), darkTrimMat);
+      pad.position.set(sx * 1.02, -0.62, 0);
+      jcbStabilizers.add(pad);
+    }
+    bodyGroup.add(jcbStabilizers);
+
+    // Kingpost swing turret (rotates around Y for left/right excavation swing)
+    const jcbRearSwingGroup = new THREE.Group();
+    jcbRearSwingGroup.position.set(0, 1.04, -1.72);
+    const kingpost = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 0.72, 12), darkTrimMat);
+    jcbRearSwingGroup.add(kingpost);
+
+    // Rear Boom (rotates around X to raise/lower excavator boom)
+    const jcbRearBoom = new THREE.Group();
+    jcbRearBoom.position.set(0, 0.12, -0.06);
+    const rearBoomCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(0, 1.25, -0.58),
+      new THREE.Vector3(0, 1.65, -1.55),
+    ]);
+    const rearBoomMesh = new THREE.Mesh(new THREE.TubeGeometry(rearBoomCurve, 14, 0.14, 8, false), yellowPaint);
+    rearBoomMesh.castShadow = true;
+    jcbRearBoom.add(rearBoomMesh);
+    const boomCyl = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, 1.08, 8), hydraulicMat);
+    boomCyl.position.set(0, 0.65, -0.45);
+    boomCyl.rotation.x = -0.58;
+    jcbRearBoom.add(boomCyl);
+
+    // Rear Dipper Stick (rotates around X at boom tip to extend/retract digging reach)
+    const jcbRearDipper = new THREE.Group();
+    jcbRearDipper.position.set(0, 1.65, -1.55);
+    const dipperStick = new THREE.Mesh(new THREE.BoxGeometry(0.22, 1.48, 0.24), darkTrimMat);
+    dipperStick.position.set(0, -0.7, -0.18);
+    dipperStick.rotation.x = 0.24;
+    dipperStick.castShadow = true;
+    jcbRearDipper.add(dipperStick);
+    const dipperCyl = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 0.92, 8), hydraulicMat);
+    dipperCyl.position.set(0, -0.22, -0.36);
+    dipperCyl.rotation.x = 0.24;
+    jcbRearDipper.add(dipperCyl);
+
+    // Rear Digging Bucket with hardened steel excavator teeth!
+    const jcbRearBucket = new THREE.Group();
+    jcbRearBucket.position.set(0, -1.36, -0.34);
+    const digBucketMesh = new THREE.Mesh(
+      extrudeSideProfile(
+        [
+          [0.14, 0.12],
+          [-0.46, 0.04],
+          [-0.58, -0.36],
+          [-0.12, -0.56],
+          [0.24, -0.32],
+        ],
+        0.64,
+        0.03,
+        0.03
+      ),
+      darkTrimMat
+    );
+    digBucketMesh.castShadow = true;
+    jcbRearBucket.add(digBucketMesh);
+    for (const tx of [-0.22, -0.07, 0.07, 0.22]) {
+      const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.22, 6), alloyMat);
+      tooth.rotation.x = Math.PI * 0.68;
+      tooth.position.set(tx, -0.48, 0.24);
+      jcbRearBucket.add(tooth);
+    }
+    jcbRearDipper.add(jcbRearBucket);
+    jcbRearBoom.add(jcbRearDipper);
+    jcbRearSwingGroup.add(jcbRearBoom);
+    bodyGroup.add(jcbRearSwingGroup);
+
+    return {
+      root,
+      bodyGroup,
+      wheels,
+      glassMeshes,
+      jcbArm,
+      jcbFrontBucket,
+      jcbStabilizers,
+      jcbRearSwingGroup,
+      jcbRearBoom,
+      jcbRearDipper,
+      jcbRearBucket,
+      headlampMat,
+      tailLampMat,
+    };
   }
 
-  /* ==================== 8. SCULPTED AERODYNAMIC RESCUE HELICOPTER ==================== */
-  const heliPaint = makeCarPaint(tintOverride ?? 0x059669, 0.52, 0.18);
-  const bladeMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.3, metalness: 0.75 });
+  /* ==================== 5. POLISHED AERODYNAMIC RESCUE HELICOPTER (TAPERED TAIL BOOM + ONE-WAY TINTED COCKPIT!) ==================== */
+  const heliPaint = makeCarPaint(tintOverride ?? 0x059669, 0.5, 0.16);
+  const whiteBellyPaint = makeCarPaint(0xf8fafc, 0.22, 0.2);
+  const bladeMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.28, metalness: 0.78 });
 
-  // Streamlined teardrop helicopter fuselage
+  // Sculpted streamlined main fuselage
   const fuselage = new THREE.Mesh(
     extrudeSideProfile(
       [
-        [-1.65, 0.88],
-        [1.15, 0.62],
-        [2.38, 0.94],
-        [2.04, 1.56],
-        [0.85, 1.98],
-        [-1.18, 1.92],
-        [-1.72, 1.38],
+        [-1.78, 0.92],
+        [-0.75, 0.64],
+        [1.18, 0.62],
+        [2.46, 0.92],
+        [2.18, 1.54],
+        [1.1, 2.02],
+        [-1.18, 1.98],
+        [-1.82, 1.46],
       ],
-      1.72,
+      1.78,
       0.16,
       0.16
     ),
@@ -1049,66 +1024,563 @@ export function buildSculptedCityVehicle(
   fuselage.castShadow = true;
   bodyGroup.add(fuselage);
 
-  // Curved bubble cockpit canopy
-  const canopy = new THREE.Mesh(new THREE.SphereGeometry(0.96, 18, 14), glassMat);
-  canopy.scale.set(0.88, 0.64, 1.25);
-  canopy.position.set(0, 1.32, 1.32);
+  // White lower belly & rescue stripe accent
+  const bellyStrip = new THREE.Mesh(
+    extrudeSideProfile(
+      [
+        [-1.62, 0.84],
+        [-0.72, 0.62],
+        [1.16, 0.6],
+        [2.32, 0.86],
+        [2.16, 1.04],
+        [-1.58, 1.04],
+      ],
+      1.84,
+      0.06,
+      0.06
+    ),
+    whiteBellyPaint
+  );
+  bodyGroup.add(bellyStrip);
+
+  // Twin-turbine sculpted upper engine cowling + dual metallic exhaust nozzles
+  const cowling = new THREE.Mesh(
+    extrudeSideProfile(
+      [
+        [-1.36, 1.92],
+        [0.86, 1.94],
+        [0.52, 2.34],
+        [-1.18, 2.32],
+      ],
+      0.92,
+      0.08,
+      0.08
+    ),
+    whiteBellyPaint
+  );
+  bodyGroup.add(cowling);
+  for (const ex of [-0.34, 0.34]) {
+    const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.15, 0.44, 12), darkTrimMat);
+    nozzle.rotation.x = Math.PI / 2;
+    nozzle.position.set(ex, 2.12, -1.44);
+    bodyGroup.add(nozzle);
+  }
+
+  // Enclosed One-Way Black Tinted Bubble Cockpit Canopy + Side Crew Door Windows!
+  const canopy = new THREE.Mesh(new THREE.SphereGeometry(0.98, 20, 16), glassMat);
+  canopy.scale.set(0.92, 0.68, 1.28);
+  canopy.position.set(0, 1.38, 1.34);
   bodyGroup.add(canopy);
+  glassMeshes.push(canopy);
 
-  // Tapered tail boom + sculpted tail fin
-  const tailBoom = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.42, 3.45, 14), heliPaint);
-  tailBoom.rotation.x = Math.PI / 2;
-  tailBoom.position.set(0, 1.36, -2.95);
-  bodyGroup.add(tailBoom);
+  for (const sx of [-1, 1] as const) {
+    // Cockpit side door window
+    const pilotDoorWin = makeOneWayWindowPane(0.96, 0.56, glassMat);
+    pilotDoorWin.rotation.y = sx > 0 ? Math.PI / 2 : -Math.PI / 2;
+    pilotDoorWin.position.set(sx * 0.915, 1.48, 0.72);
+    bodyGroup.add(pilotDoorWin);
+    glassMeshes.push(pilotDoorWin);
 
+    // Cabin sliding door window
+    const cabinDoorWin = makeOneWayWindowPane(1.12, 0.54, glassMat);
+    cabinDoorWin.rotation.y = sx > 0 ? Math.PI / 2 : -Math.PI / 2;
+    cabinDoorWin.position.set(sx * 0.915, 1.48, -0.46);
+    bodyGroup.add(cabinDoorWin);
+    glassMeshes.push(cabinDoorWin);
+
+    // Sleek dark window trim border
+    const winTrim = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.62, 2.24), darkTrimMat);
+    winTrim.position.set(sx * 0.895, 1.48, 0.14);
+    bodyGroup.add(winTrim);
+  }
+
+  // Tapered Aerodynamic Tail Boom (Sculpted beveled ExtrudeGeometry — NO plain cylinder stick!)
+  const taperedTailBoom = new THREE.Mesh(
+    extrudeSideProfile(
+      [
+        [-4.95, 1.38],
+        [-1.65, 1.04],
+        [-1.58, 1.84],
+        [-4.95, 1.62],
+      ],
+      0.46,
+      0.07,
+      0.07
+    ),
+    heliPaint
+  );
+  taperedTailBoom.castShadow = true;
+  bodyGroup.add(taperedTailBoom);
+
+  // Tapered dorsal ridge fairing along tail boom
+  const tailStripe = new THREE.Mesh(
+    extrudeSideProfile(
+      [
+        [-4.82, 1.54],
+        [-1.65, 1.72],
+        [-1.65, 1.86],
+        [-4.82, 1.64],
+      ],
+      0.24,
+      0.03,
+      0.03
+    ),
+    goldAccentMat
+  );
+  bodyGroup.add(tailStripe);
+
+  // Horizontal tailplane stabilizers + vertical endplates
+  const hStab = new THREE.Mesh(new THREE.BoxGeometry(1.76, 0.08, 0.44), whiteBellyPaint);
+  hStab.position.set(0, 1.5, -3.72);
+  bodyGroup.add(hStab);
+  for (const sx of [-0.88, 0.88]) {
+    const endplate = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.42, 0.46), goldAccentMat);
+    endplate.position.set(sx, 1.54, -3.72);
+    bodyGroup.add(endplate);
+  }
+
+  // Swept vertical upper tail fin + lower ventral tail bumper fin
   const tailFin = new THREE.Mesh(
-    extrudeSideProfile([[-4.68, 1.12], [-4.05, 1.12], [-4.38, 2.38], [-4.72, 2.38]], 0.14, 0.03, 0.03),
+    extrudeSideProfile([[-5.08, 1.44], [-4.32, 1.44], [-4.68, 2.66], [-5.14, 2.62]], 0.16, 0.03, 0.03),
     goldAccentMat
   );
   bodyGroup.add(tailFin);
+  const ventralFin = new THREE.Mesh(
+    extrudeSideProfile([[-4.96, 1.4], [-4.36, 1.4], [-4.62, 0.82], [-4.94, 0.88]], 0.12, 0.02, 0.02),
+    darkTrimMat
+  );
+  bodyGroup.add(ventralFin);
 
-  // Tubular curved landing skids
-  for (const sx of [-0.9, 0.9]) {
+  // Arched cross-tube landing skids + boarding steps
+  for (const sx of [-0.94, 0.94]) {
     const skidCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(sx, 0.18, -1.42),
-      new THREE.Vector3(sx, 0.16, 1.32),
-      new THREE.Vector3(sx, 0.42, 1.88),
+      new THREE.Vector3(sx, 0.16, -1.56),
+      new THREE.Vector3(sx, 0.14, 1.38),
+      new THREE.Vector3(sx, 0.44, 1.98),
     ]);
-    bodyGroup.add(new THREE.Mesh(new THREE.TubeGeometry(skidCurve, 14, 0.058, 8, false), alloyMat));
-    for (const sz of [-0.62, 0.84]) {
-      const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.72, 8), alloyMat);
-      strut.position.set(sx * 0.82, 0.48, sz);
-      strut.rotation.z = sx > 0 ? 0.24 : -0.24;
+    bodyGroup.add(new THREE.Mesh(new THREE.TubeGeometry(skidCurve, 16, 0.058, 8, false), alloyMat));
+    for (const sz of [-0.68, 0.86]) {
+      const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.78, 8), alloyMat);
+      strut.position.set(sx * 0.8, 0.48, sz);
+      strut.rotation.z = sx > 0 ? 0.28 : -0.28;
       bodyGroup.add(strut);
     }
+    const step = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.04, 1.1), darkTrimMat);
+    step.position.set(sx * 0.96, 0.56, 0.12);
+    bodyGroup.add(step);
   }
 
-  // Spinning 4-blade overhead main rotor + hub dome
+  // Nose landing searchlight + nav strobe lights
+  const noseLamp = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), headlampMat);
+  noseLamp.position.set(0, 0.82, 2.42);
+  bodyGroup.add(noseLamp);
+
+  // Spinning 4-blade overhead main rotor with gold tip stripes + mast hub dome
   const mainRotor = new THREE.Group();
-  mainRotor.position.set(0, 2.08, 0.18);
-  mainRotor.add(new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 0.36, 12), alloyMat));
-  const hubCap = new THREE.Mesh(new THREE.SphereGeometry(0.26, 12, 10), goldAccentMat);
-  hubCap.scale.set(1, 0.55, 1);
-  hubCap.position.y = 0.22;
+  mainRotor.position.set(0, 2.34, 0.08);
+  mainRotor.add(new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.17, 0.42, 12), alloyMat));
+  const hubCap = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 10), goldAccentMat);
+  hubCap.scale.set(1, 0.52, 1);
+  hubCap.position.y = 0.24;
   mainRotor.add(hubCap);
   for (let b = 0; b < 4; b++) {
-    const blade = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.045, 0.24), bladeMat);
-    blade.position.set(Math.cos((b * Math.PI) / 2) * 1.7, 0.18, Math.sin((b * Math.PI) / 2) * 1.7);
-    blade.rotation.y = -(b * Math.PI) / 2;
-    mainRotor.add(blade);
+    const bladeGrp = new THREE.Group();
+    bladeGrp.rotation.y = -(b * Math.PI) / 2;
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.042, 0.24), bladeMat);
+    blade.position.set(1.82, 0.2, 0);
+    bladeGrp.add(blade);
+    const tip = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.046, 0.245), goldAccentMat);
+    tip.position.set(3.46, 0.2, 0);
+    bladeGrp.add(tip);
+    mainRotor.add(bladeGrp);
   }
   bodyGroup.add(mainRotor);
 
-  // Spinning tail rotor
+  // Tail gearbox + 4-blade spinning tail rotor
+  const tailHub = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.26, 10), darkTrimMat);
+  tailHub.rotation.z = Math.PI / 2;
+  tailHub.position.set(0.14, 2.02, -4.84);
+  bodyGroup.add(tailHub);
+
   const tailRotor = new THREE.Group();
-  tailRotor.position.set(0.22, 1.82, -4.48);
-  tailRotor.add(new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.2, 0.14), goldAccentMat));
-  tailRotor.add(new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.14, 1.2), goldAccentMat));
+  tailRotor.position.set(0.26, 2.02, -4.84);
+  tailRotor.add(new THREE.Mesh(new THREE.BoxGeometry(0.045, 1.24, 0.13), bladeMat));
+  tailRotor.add(new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.13, 1.24), goldAccentMat));
   bodyGroup.add(tailRotor);
 
   const airdropCrate = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.68, 0.78), goldAccentMat);
   airdropCrate.visible = false;
   bodyGroup.add(airdropCrate);
 
-  return { root, bodyGroup, wheels, mainRotor, tailRotor, airdropCrate };
+  return { root, bodyGroup, wheels, glassMeshes, mainRotor, tailRotor, airdropCrate, headlampMat, tailLampMat };
+}
+
+/* ============================================================================
+ * COMMERCIAL AIRLINER, AIRPORT GROUND VEHICLES & RAILWAY ROLLING STOCK
+ * (Strictly Aniconic · Uniform One-Way Black Tinted Windows!)
+ * ========================================================================== */
+
+/** Commercial twin-engine passenger airliner facing +Z forward (wingspan ~22m, length ~23m) */
+export function buildCommercialAirliner(liveryHex = 0x0284c7, tailHex = 0x047857): THREE.Group {
+  const g = new THREE.Group();
+  const whiteMat = makeCarPaint(0xf8fafc, 0.24, 0.18);
+  const liveryMat = makeCarPaint(liveryHex, 0.42, 0.2);
+  const tailMat = makeCarPaint(tailHex, 0.42, 0.2);
+  const metalMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.25, metalness: 0.85 });
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7 });
+  const glassMat = createOneWayBlackGlassMaterial();
+
+  // Fuselage cylinder + tapered nose & tail cones
+  const fuse = new THREE.Mesh(new THREE.CylinderGeometry(1.55, 1.55, 16.5, 18), whiteMat);
+  fuse.rotation.x = Math.PI / 2;
+  fuse.position.set(0, 2.45, 0);
+  fuse.castShadow = true;
+  g.add(fuse);
+
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(1.55, 18, 12), whiteMat);
+  nose.scale.set(1, 0.95, 2.2);
+  nose.position.set(0, 2.42, 8.2);
+  g.add(nose);
+
+  const tailCone = new THREE.Mesh(new THREE.ConeGeometry(1.54, 5.2, 16), whiteMat);
+  tailCone.rotation.x = -Math.PI / 2;
+  tailCone.position.set(0, 2.52, -10.8);
+  g.add(tailCone);
+
+  // Livery belly stripe
+  const stripe = new THREE.Mesh(new THREE.CylinderGeometry(1.58, 1.58, 15.8, 16, 1, true, 0, Math.PI * 2), liveryMat);
+  stripe.rotation.x = Math.PI / 2;
+  stripe.scale.set(1, 1, 0.18);
+  stripe.position.set(0, 2.1, 0);
+  g.add(stripe);
+
+  // One-way black cockpit wrap windshield + passenger window strip
+  const cockpitWin = new THREE.Mesh(new THREE.SphereGeometry(1.32, 14, 10), glassMat);
+  cockpitWin.scale.set(0.98, 0.42, 1.22);
+  cockpitWin.position.set(0, 2.84, 9.25);
+  g.add(cockpitWin);
+
+  for (const sx of [-1, 1] as const) {
+    const winLine = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.34, 13.6), glassMat);
+    winLine.position.set(sx * 1.55, 2.78, 0.4);
+    g.add(winLine);
+  }
+
+  // Swept wings + winglets + twin underwing turbofan engines
+  for (const sx of [-1, 1] as const) {
+    const wing = new THREE.Mesh(new THREE.BoxGeometry(10.2, 0.24, 3.2), metalMat);
+    wing.position.set(sx * 5.6, 1.88, -0.4);
+    wing.rotation.y = sx * -0.28;
+    wing.rotation.z = sx * 0.06;
+    wing.castShadow = true;
+    g.add(wing);
+
+    const winglet = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.35, 1.1), tailMat);
+    winglet.position.set(sx * 10.6, 2.68, -1.9);
+    winglet.rotation.z = sx * -0.22;
+    g.add(winglet);
+
+    const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.62, 2.6, 14), liveryMat);
+    pod.rotation.x = Math.PI / 2;
+    pod.position.set(sx * 4.2, 1.24, 0.65);
+    g.add(pod);
+    const intake = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.56, 0.15, 12), darkMat);
+    intake.rotation.x = Math.PI / 2;
+    intake.position.set(sx * 4.2, 1.24, 1.92);
+    g.add(intake);
+
+    // Nav wingtip lights (red port, green starboard)
+    const navLight = new THREE.Mesh(
+      new THREE.SphereGeometry(0.18, 8, 6),
+      new THREE.MeshBasicMaterial({ color: sx < 0 ? 0xef4444 : 0x22c55e })
+    );
+    navLight.position.set(sx * 10.7, 2.2, -1.75);
+    g.add(navLight);
+  }
+
+  // Vertical tail stabilizer & horizontal tailplanes
+  const vTail = new THREE.Mesh(
+    extrudeSideProfile([[-12.2, 2.8], [-8.8, 2.8], [-10.8, 7.2], [-12.6, 7.2]], 0.36, 0.05, 0.05),
+    tailMat
+  );
+  g.add(vTail);
+  for (const sx of [-1, 1] as const) {
+    const hTail = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.16, 1.6), metalMat);
+    hTail.position.set(sx * 2.1, 2.95, -10.8);
+    hTail.rotation.y = sx * -0.26;
+    g.add(hTail);
+  }
+
+  // Tricycle landing gear
+  const gearCoords: Array<[number, number]> = [
+    [0, 7.4],
+    [-2.4, -0.6],
+    [2.4, -0.6],
+  ];
+  for (const [gx, gz] of gearCoords) {
+    const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 1.5, 8), metalMat);
+    strut.position.set(gx, 0.95, gz);
+    g.add(strut);
+    const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.34, 12), darkMat);
+    wheel.rotation.z = Math.PI / 2;
+    wheel.position.set(gx, 0.42, gz);
+    g.add(wheel);
+  }
+
+  return g;
+}
+
+/** Airport Ground Support Vehicles (strictly aniconic with one-way tinted black windows) */
+export function buildAirportGroundVehicle(
+  kind: 'baggage_cart' | 'shuttle_bus' | 'tow_tug' | 'airport_fire'
+): THREE.Group {
+  const g = new THREE.Group();
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.72 });
+  const alloyMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.2, metalness: 0.85 });
+  const glassMat = createOneWayBlackGlassMaterial();
+
+  const wheelAt = (x: number, y: number, z: number, r = 0.36) => {
+    const w = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.24, 12), darkMat);
+    w.rotation.z = Math.PI / 2;
+    w.position.set(x, y, z);
+    g.add(w);
+  };
+
+  if (kind === 'shuttle_bus') {
+    const busMat = makeCarPaint(0x0ea5e9, 0.35, 0.2);
+    const body = new THREE.Mesh(new THREE.BoxGeometry(2.5, 2.15, 8.2), busMat);
+    body.position.set(0, 1.52, 0);
+    body.castShadow = true;
+    g.add(body);
+    const winBand = new THREE.Mesh(new THREE.BoxGeometry(2.54, 0.92, 7.6), glassMat);
+    winBand.position.set(0, 1.92, 0.15);
+    g.add(winBand);
+    const roofAc = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.28, 3.2), alloyMat);
+    roofAc.position.set(0, 2.74, 0);
+    g.add(roofAc);
+    for (const wx of [-1.2, 1.2]) {
+      for (const wz of [-2.6, 2.6]) wheelAt(wx, 0.48, wz, 0.48);
+    }
+    return g;
+  }
+
+  if (kind === 'tow_tug') {
+    const tugMat = makeCarPaint(0xf59e0b, 0.38, 0.25);
+    const body = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.95, 3.4), tugMat);
+    body.position.set(0, 0.78, 0);
+    body.castShadow = true;
+    g.add(body);
+    const cab = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.72, 1.45), glassMat);
+    cab.position.set(0, 1.48, 0.2);
+    g.add(cab);
+    const towBar = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 2.8, 8), alloyMat);
+    towBar.rotation.x = Math.PI / 2;
+    towBar.position.set(0, 0.42, 3.0);
+    g.add(towBar);
+    for (const wx of [-0.95, 0.95]) {
+      for (const wz of [-1.1, 1.1]) wheelAt(wx, 0.4, wz, 0.4);
+    }
+    return g;
+  }
+
+  if (kind === 'airport_fire') {
+    const redMat = makeCarPaint(0xef4444, 0.4, 0.2);
+    const neonYellow = makeCarPaint(0xd9f99d, 0.3, 0.22);
+    const body = new THREE.Mesh(new THREE.BoxGeometry(2.6, 2.2, 7.4), redMat);
+    body.position.set(0, 1.62, 0);
+    body.castShadow = true;
+    g.add(body);
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.64, 0.34, 7.44), neonYellow);
+    stripe.position.set(0, 1.28, 0);
+    g.add(stripe);
+    const cabWin = new THREE.Mesh(new THREE.BoxGeometry(2.38, 0.86, 1.7), glassMat);
+    cabWin.position.set(0, 2.08, 2.88);
+    g.add(cabWin);
+    const cannon = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 1.8, 10), alloyMat);
+    cannon.rotation.x = Math.PI / 2.4;
+    cannon.position.set(0, 3.05, 1.6);
+    g.add(cannon);
+    for (const wx of [-1.28, 1.28]) {
+      for (const wz of [-2.4, 0, 2.4]) wheelAt(wx, 0.56, wz, 0.56);
+    }
+    return g;
+  }
+
+  // baggage_cart: tractor + 2 towed luggage trailers loaded with colorful suitcases
+  const tractorMat = makeCarPaint(0xeab308, 0.35, 0.24);
+  const tractor = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.9, 2.1), tractorMat);
+  tractor.position.set(0, 0.72, 2.6);
+  g.add(tractor);
+  const tCab = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.75, 1.1), glassMat);
+  tCab.position.set(0, 1.48, 2.55);
+  g.add(tCab);
+  for (const wx of [-0.7, 0.7]) {
+    wheelAt(wx, 0.32, 3.25, 0.32);
+    wheelAt(wx, 0.32, 1.95, 0.32);
+  }
+  const bagColors = [0x1d4ed8, 0xdc2626, 0x059669, 0x7c3aed, 0xd97706];
+  for (let tr = 0; tr < 2; tr++) {
+    const tz = -0.35 - tr * 2.85;
+    const bed = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.2, 2.2), alloyMat);
+    bed.position.set(0, 0.44, tz);
+    g.add(bed);
+    for (const wx of [-0.72, 0.72]) {
+      wheelAt(wx, 0.26, tz + 0.7, 0.26);
+      wheelAt(wx, 0.26, tz - 0.7, 0.26);
+    }
+    for (let b = 0; b < 4; b++) {
+      const bag = new THREE.Mesh(
+        new THREE.BoxGeometry(0.56, 0.42, 0.76),
+        makeCarPaint(bagColors[(tr * 4 + b) % bagColors.length], 0.2, 0.5)
+      );
+      bag.position.set(b % 2 === 0 ? -0.34 : 0.34, 0.75 + Math.floor(b / 2) * 0.42, tz + (b < 2 ? 0.42 : -0.42));
+      g.add(bag);
+    }
+  }
+  return g;
+}
+
+/** Single Passenger Train Car or Locomotive (for articulated track-following passenger train) */
+export function buildPassengerTrainUnit(isLocomotive: boolean): THREE.Group {
+  const g = new THREE.Group();
+  const bodyMat = makeCarPaint(isLocomotive ? 0x0f766e : 0x0284c7, 0.45, 0.2);
+  const creamMat = makeCarPaint(0xf8fafc, 0.2, 0.22);
+  const goldMat = makeCarPaint(0xf59e0b, 0.6, 0.25);
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.75 });
+  const glassMat = createOneWayBlackGlassMaterial();
+
+  const len = isLocomotive ? 13.4 : 14.2;
+  const chassis = new THREE.Mesh(new THREE.BoxGeometry(3.05, 0.55, len), darkMat);
+  chassis.position.set(0, 0.82, 0);
+  g.add(chassis);
+
+  const hull = new THREE.Mesh(new THREE.BoxGeometry(3.12, 2.65, len - 0.4), bodyMat);
+  hull.position.set(0, 2.4, 0);
+  hull.castShadow = true;
+  g.add(hull);
+
+  const upperBand = new THREE.Mesh(new THREE.BoxGeometry(3.16, 0.92, len - 0.35), creamMat);
+  upperBand.position.set(0, 2.75, 0);
+  g.add(upperBand);
+
+  const stripe = new THREE.Mesh(new THREE.BoxGeometry(3.18, 0.22, len - 0.3), goldMat);
+  stripe.position.set(0, 2.15, 0);
+  g.add(stripe);
+
+  // Uniform One-Way Black Tinted Windows along both sides + aerodynamic nose cab
+  const winBand = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.78, len - 1.8), glassMat);
+  winBand.position.set(0, 2.76, 0);
+  g.add(winBand);
+
+  if (isLocomotive) {
+    const nose = new THREE.Mesh(
+      extrudeSideProfile(
+        [
+          [6.4, 0.95],
+          [7.8, 1.15],
+          [7.4, 2.35],
+          [6.4, 3.65],
+        ],
+        3.08,
+        0.1,
+        0.1
+      ),
+      bodyMat
+    );
+    g.add(nose);
+    const cabWind = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.95, 0.16), glassMat);
+    cabWind.position.set(0, 2.9, 7.12);
+    cabWind.rotation.x = -0.32;
+    g.add(cabWind);
+    const lamp = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.24, 0.24, 0.14, 12),
+      new THREE.MeshBasicMaterial({ color: 0xfef08a })
+    );
+    lamp.rotation.x = Math.PI / 2;
+    lamp.position.set(0, 1.85, 7.72);
+    g.add(lamp);
+  }
+
+  // Bogie wheels
+  for (const bz of [-4.4, 4.4]) {
+    for (const bx of [-1.25, 1.25]) {
+      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.46, 0.22, 12), darkMat);
+      wheel.rotation.z = Math.PI / 2;
+      wheel.position.set(bx, 0.48, bz);
+      g.add(wheel);
+    }
+  }
+  return g;
+}
+
+/** Freight / Goods Oil Tanker Wagon or Freight Locomotive */
+export function buildGoodsTrainUnit(kind: 'freight_loco' | 'oil_tanker' | 'cargo_flat'): THREE.Group {
+  const g = new THREE.Group();
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.78 });
+  const steelMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.35, metalness: 0.82 });
+  const glassMat = createOneWayBlackGlassMaterial();
+
+  const chassis = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.45, 12.6), darkMat);
+  chassis.position.set(0, 0.78, 0);
+  g.add(chassis);
+
+  for (const bz of [-4.0, 4.0]) {
+    for (const bx of [-1.25, 1.25]) {
+      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.44, 0.22, 12), darkMat);
+      wheel.rotation.z = Math.PI / 2;
+      wheel.position.set(bx, 0.46, bz);
+      g.add(wheel);
+    }
+  }
+
+  if (kind === 'freight_loco') {
+    const locoMat = makeCarPaint(0xb91c1c, 0.4, 0.26);
+    const stripeMat = makeCarPaint(0xfacc15, 0.45, 0.25);
+    const body = new THREE.Mesh(new THREE.BoxGeometry(3.02, 2.55, 11.8), locoMat);
+    body.position.set(0, 2.28, 0);
+    body.castShadow = true;
+    g.add(body);
+    const band = new THREE.Mesh(new THREE.BoxGeometry(3.06, 0.38, 11.85), stripeMat);
+    band.position.set(0, 1.55, 0);
+    g.add(band);
+    const cabWin = new THREE.Mesh(new THREE.BoxGeometry(2.74, 0.78, 0.14), glassMat);
+    cabWin.position.set(0, 2.92, 5.95);
+    g.add(cabWin);
+    return g;
+  }
+
+  if (kind === 'oil_tanker') {
+    const tankMat = makeCarPaint(0x334155, 0.55, 0.26);
+    const orangeBand = makeCarPaint(0xea580c, 0.4, 0.24);
+    const tank = new THREE.Mesh(new THREE.CylinderGeometry(1.36, 1.36, 10.6, 18), tankMat);
+    tank.rotation.x = Math.PI / 2;
+    tank.position.set(0, 2.32, 0);
+    tank.castShadow = true;
+    g.add(tank);
+    for (const endZ of [-5.3, 5.3]) {
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(1.36, 16, 10), tankMat);
+      dome.scale.set(1, 1, 0.45);
+      dome.position.set(0, 2.32, endZ);
+      g.add(dome);
+    }
+    const fuelStripe = new THREE.Mesh(new THREE.CylinderGeometry(1.39, 1.39, 1.8, 16), orangeBand);
+    fuelStripe.rotation.x = Math.PI / 2;
+    fuelStripe.position.set(0, 2.32, 0);
+    g.add(fuelStripe);
+    const hatch = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.48, 0.36, 12), steelMat);
+    hatch.position.set(0, 3.76, 0);
+    g.add(hatch);
+    return g;
+  }
+
+  // cargo_flat: shipping containers
+  const c1 = new THREE.Mesh(new THREE.BoxGeometry(2.72, 2.25, 5.2), makeCarPaint(0x1d4ed8, 0.3, 0.45));
+  c1.position.set(0, 2.15, 2.9);
+  c1.castShadow = true;
+  g.add(c1);
+  const c2 = new THREE.Mesh(new THREE.BoxGeometry(2.72, 2.25, 5.2), makeCarPaint(0x047857, 0.3, 0.45));
+  c2.position.set(0, 2.15, -2.9);
+  c2.castShadow = true;
+  g.add(c2);
+  return g;
 }

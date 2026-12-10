@@ -247,19 +247,6 @@ export function advanceWorldClockByRealSeconds(
   return next;
 }
 
-export function toggleWorldDayNight(): GameWorldCalendarState {
-  const cur = loadGameWorldCalendar();
-  const isCurrentlyNight = deriveTimeOfDayFromMinutes(cur.gameMinutesOfDay) === 'night';
-  const nextMins = isCurrentlyNight ? 9 * 60 : 20 * 60 + 30;
-  const next: GameWorldCalendarState = {
-    ...cur,
-    gameMinutesOfDay: nextMins,
-    timeOfDay: isCurrentlyNight ? 'day' : 'night',
-  };
-  saveGameWorldCalendar(next);
-  return next;
-}
-
 export function setWorldTimeOfDay(timeOfDay: WorldTimeOfDay): GameWorldCalendarState {
   const cur = loadGameWorldCalendar();
   const nextMins = timeOfDay === 'night' ? 20 * 60 + 30 : 9 * 60;
