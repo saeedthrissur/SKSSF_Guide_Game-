@@ -13,6 +13,11 @@ import type {
   CoverBannerConfigId,
   CoverBannerThemeId,
 } from '../types/appContracts';
+import {
+  isWipingData,
+  markBackupExportedNow,
+  markProgressMutatedNow,
+} from './siteDataReset';
 
 export interface QuizAnswerRecord {
   selectedIdx: number;
@@ -213,6 +218,17 @@ const BACKUP_EXTRA_STORAGE_KEYS = {
   goldCelebrationsRaw: 'skssf_gold_celebrations_v1',
   hapticsEnabledRaw: 'skssf_haptics_enabled_v1',
   learningMode: 'skssf_learning_mode_v1',
+  careerStoryChapter: 'skssf_career_story_chapter_v1',
+  featureUnlocksRaw: 'skssf_feature_unlocks_v1',
+  worldCalendarRaw: 'skssf_world_calendar_v1',
+  hudOffsetsRaw: 'skssf_jeep_hud_offsets_v1',
+  hudControlVisibilityRaw: 'skssf_hud_control_visibility_v1',
+  hudControlScaleRaw: 'skssf_hud_control_scale_v1',
+  steerSensRaw: 'skssf_jeep_steer_sens_v1',
+  steeringModeRaw: 'skssf_jeep_steering_mode_v1',
+  driverSideRaw: 'skssf_jeep_driver_side_v1',
+  hudAutoHideRaw: 'skssf_jeep_hud_autohide_v1',
+  graphicsModeRaw: 'skssf_graphics_mode_v1',
 } as const;
 
 const JSON_EXTRA_FIELDS = new Set<keyof typeof BACKUP_EXTRA_STORAGE_KEYS>([
@@ -228,6 +244,11 @@ const JSON_EXTRA_FIELDS = new Set<keyof typeof BACKUP_EXTRA_STORAGE_KEYS>([
   'unseenSectionsRaw',
   'profileLikesRaw',
   'goldCelebrationsRaw',
+  'featureUnlocksRaw',
+  'worldCalendarRaw',
+  'hudOffsetsRaw',
+  'hudControlVisibilityRaw',
+  'hudAutoHideRaw',
 ]);
 
 function sanitizeCoverBannerId(raw: unknown): CoverBannerConfigId | undefined {
@@ -378,7 +399,11 @@ export function loadSavedGameState(): SavedGameState | null {
 }
 
 export function saveGameState(state: SavedGameState): void {
+  if (isWipingData()) return;
   safeStorageSet(SAVE_KEY, JSON.stringify({ ...state, version: 2, savedAt: Date.now() }));
+  if (state.xp > 0 || state.completedLessonIds.length > 0) {
+    markProgressMutatedNow();
+  }
 }
 
 export function clearSavedGameState(): void {
@@ -723,6 +748,7 @@ export function loadDailyAndProfileState(): DailyAndProfileState {
 }
 
 export function saveDailyAndProfileState(state: DailyAndProfileState): void {
+  if (isWipingData()) return;
   safeStorageSet(DAILY_KEY, JSON.stringify(state));
 }
 
@@ -922,6 +948,17 @@ function captureBackupExtrasSnapshot(profile: UnitProfile): BackupExtrasSnapshot
     goldCelebrationsRaw: safeStorageGet(BACKUP_EXTRA_STORAGE_KEYS.goldCelebrationsRaw),
     hapticsEnabledRaw: safeStorageGet(BACKUP_EXTRA_STORAGE_KEYS.hapticsEnabledRaw),
     learningMode: safeStorageGet(BACKUP_EXTRA_STORAGE_KEYS.learningMode),
+    careerStoryChapter: safeStorageGet(BACKUP_EXTRA_STORAGE_KEYS.careerStoryChapter),
+    featureUnlocksRaw: safeStorageGet(BACKUP_EXTRA_STORAGE_KEYS.featureUnlocksRaw),
+    worldCalendarRaw: safeStorageGet(BACKUP_EXTRA_STORAGE_KEYS.worldCalendarRaw),
+    hudOffsetsRaw: safeStorageGet(BACKUP_EXTRA_STORAGE_KEYS.hudOffsetsRaw),
+    hudControlVisibilityRaw: safeStorageGet(BACKUP_EXTRA_STORAGE_KEYS.hudControlVisibilityRaw),
+    hudControlScaleRaw: safeStorageGet(BACKUP_EXTRA_STORAGE_KEYS.hudControlScaleRaw),
+    steerSensRaw: safeStorageGet(BACKUP_EXTRA_STORAGE_KEYS.steerSensRaw),
+    steeringModeRaw: safeStorageGet(BACKUP_EXTRA_STORAGE_KEYS.steeringModeRaw),
+    driverSideRaw: safeStorageGet(BACKUP_EXTRA_STORAGE_KEYS.driverSideRaw),
+    hudAutoHideRaw: safeStorageGet(BACKUP_EXTRA_STORAGE_KEYS.hudAutoHideRaw),
+    graphicsModeRaw: safeStorageGet(BACKUP_EXTRA_STORAGE_KEYS.graphicsModeRaw),
     coverBannerId: profile.coverBannerId ?? null,
   };
 }
@@ -1203,6 +1240,17 @@ function applyRestoredBackupBundle(decoded: Partial<BackupBundleV2>): RestoreBac
         if (rawVal.length <= 64) {
           txEntries.push({ key: BACKUP_EXTRA_STORAGE_KEYS[field], value: rawVal });
         }
+      } else if (
+        field === 'careerStoryChapter' ||
+        field === 'hudControlScaleRaw' ||
+        field === 'steerSensRaw' ||
+        field === 'steeringModeRaw' ||
+        field === 'driverSideRaw' ||
+        field === 'graphicsModeRaw'
+      ) {
+        if (rawVal.length <= 64) {
+          txEntries.push({ key: BACKUP_EXTRA_STORAGE_KEYS[field], value: rawVal });
+        }
       }
     }
   }
@@ -1310,6 +1358,7 @@ export async function exportProgressBackupCodeAsync(
     const plainBytes = new TextEncoder().encode(JSON.stringify(bundle));
     const cipherBuf = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, aesKey, plainBytes);
     const cipherBytes = new Uint8Array(cipherBuf);
+    markBackupExportedNow();
     return {
       ok: true,
       ownerName: cleanName,
@@ -1415,6 +1464,90 @@ export async function importProgressBackupCodeAsync(
     return {
       ok: false,
       error: 'തെറ്റായ പാസ്‌വേഡ് അല്ലെങ്കിൽ അപൂർണ്ണമായ ബാക്കപ്പ് ഫയൽ. വീണ്ടും പരിശോധിക്കുക.',
+    };
+  }
+}
+
+export interface BackupPreviewResult {
+  ok: boolean;
+  error?: string;
+  ownerName?: string;
+  exportedAt?: number;
+  xp?: number;
+  completedLessons?: number;
+  quizzesCorrect?: number;
+  badgesCount?: number;
+  streakDays?: number;
+}
+
+/**
+ * Validates and decrypts a `.skbkp` backup file in-memory to show verified stats
+ * BEFORE overwriting local progress.
+ */
+export async function previewProgressBackupAsync(
+  rawInput: string,
+  secretPassword: string
+): Promise<BackupPreviewResult> {
+  const trimmed = rawInput.trim();
+  const cleanSecret = secretPassword.trim();
+  const bk3Match = trimmed.match(/SKSSF-BK3:[A-Za-z0-9+/=\s]+:[A-Za-z0-9+/=\s]+:[A-Za-z0-9+/=\s]+/);
+  if (!bk3Match) {
+    return {
+      ok: false,
+      error: 'സാധുവായ .skbkp (SKSSF-BK3) ബാക്കപ്പ് ഫയൽ തിരഞ്ഞെടുക്കുക.',
+    };
+  }
+  if (!isValidBackupPassword(cleanSecret)) {
+    return {
+      ok: false,
+      error: 'സാധുവായ ബാക്കപ്പ് പാസ്‌വേഡ് നൽകുക.',
+    };
+  }
+  if (typeof crypto === 'undefined' || !crypto.subtle) {
+    return {
+      ok: false,
+      error: 'ഈ ബ്രൗസറിൽ എൻക്രിപ്ഷൻ പിന്തുണയില്ല.',
+    };
+  }
+  try {
+    const body = bk3Match[0].slice(BACKUP_V3_PREFIX.length).replace(/\s+/g, '');
+    const parts = body.split(':');
+    if (parts.length !== 3 || !parts[0] || !parts[1] || !parts[2] || parts[2].length > MAX_BACKUP_CIPHER_CHARS) {
+      return { ok: false, error: 'ബാക്കപ്പ് ഫയൽ അപൂർണ്ണമാണ്.' };
+    }
+    const rawSalt = base64ToBytes(parts[0]);
+    const rawIv = base64ToBytes(parts[1]);
+    const rawCipher = base64ToBytes(parts[2]);
+    const salt = new Uint8Array(new ArrayBuffer(rawSalt.length));
+    salt.set(rawSalt);
+    const iv = new Uint8Array(new ArrayBuffer(rawIv.length));
+    iv.set(rawIv);
+    const cipher = new Uint8Array(new ArrayBuffer(rawCipher.length));
+    cipher.set(rawCipher);
+    const aesKey = await deriveAesGcmKey(cleanSecret, salt);
+    const plainBuf = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, aesKey, cipher);
+    const decoded = JSON.parse(new TextDecoder().decode(new Uint8Array(plainBuf))) as Partial<BackupBundleV2>;
+    if (!decoded || decoded.v !== 2 || typeof decoded.ownerName !== 'string') {
+      return { ok: false, error: 'തെറ്റായ പാസ്‌വേഡ് അല്ലെങ്കിൽ തകരാറുള്ള ബാക്കപ്പ് ഫയൽ!' };
+    }
+    const cleanGame = decoded.game ? sanitizeSavedGameState(decoded.game) : null;
+    const quizzesCorrect = cleanGame
+      ? Object.values(cleanGame.quizAnswers).filter((q) => q.isCorrect).length
+      : 0;
+    return {
+      ok: true,
+      ownerName: decoded.ownerName.trim(),
+      exportedAt: decoded.exportedAt,
+      xp: cleanGame?.xp ?? 0,
+      completedLessons: cleanGame?.completedLessonIds.length ?? 0,
+      quizzesCorrect,
+      badgesCount: cleanGame?.badges.length ?? 0,
+      streakDays: decoded.daily?.streakDays ?? 0,
+    };
+  } catch {
+    return {
+      ok: false,
+      error: 'തെറ്റായ പാസ്‌വേഡ് അല്ലെങ്കിൽ തകരാറുള്ള .skbkp ഫയൽ. പരിശോധിക്കുക.',
     };
   }
 }

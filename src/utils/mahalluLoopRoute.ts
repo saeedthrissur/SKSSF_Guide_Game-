@@ -816,8 +816,20 @@ export const MAHALLU_LANDMARKS: MahalluLandmarkSpec[] = [
   createLandmark('samastha_office', 'സമസ്ത ഓഫീസ്', 'സമസ്ത ഓഫീസ്', 'chord_vert_s', 0.68, -1, 20.5, '#881337'),
   // 9. സാധാരണ മദ്രസ (South-West Avenue — Noorul Islam / Mahallu Madrasa under SKIMVB!)
   createLandmark('general_madrasa', 'മഹല്ല് മദ്രസ (SKIMVB)', 'മദ്രസ', 'c1_outer_s', 0.74, -1, 21.5, '#0369a1'),
-  // 10. പെട്രോൾ പമ്പ് (North-East Avenue — 24x7 Mahallu Fuel Station!)
-  createLandmark('petrol_pump', 'മഹല്ല് പെട്രോൾ പമ്പ്', 'പെട്രോൾ പമ്പ്', 'c2_top_mid', 0.16, 1, 18.5, '#ea580c'),
+  // 10. പെട്രോൾ പമ്പ് (NW 90-degree Corner Lot at TJ_E — flat cross_west IN & chord_vert_n OUT, zero walls on road sides!)
+  {
+    id: 'petrol_pump',
+    nameMl: 'മഹല്ല് പെട്രോൾ പമ്പ്',
+    shortMl: 'പെട്രോൾ പമ്പ്',
+    edgeId: 'cross_west',
+    t: 0.048,
+    side: 1,
+    offsetM: 18.5,
+    color: '#ea580c',
+    x: 122.5,
+    z: -18.5,
+    headingRad: 0,
+  },
   // 11. സഹചാരി സെന്റർ (East Avenue between Hospital & Masjid — Relief Collection & Parked Car!)
   createLandmark('sahachari_center', 'സഹചാരി റിലീഫ് സെന്റർ', 'സഹചാരി', 'c2_outer_right', 0.50, -1, 21.5, '#0d9488'),
   // 12. ഫയർ സ്റ്റേഷൻ (South-West Avenue — Fire Force Bay & Parked Fire Truck!)
@@ -897,47 +909,91 @@ export interface RailwayStationSpec {
   platformZ: number;
 }
 
+export const AIRPORT_SECURITY_WALL_SPEC = {
+  /** Perimeter bounding box enclosing runway, taxiways, and aircraft apron */
+  minX: -145,
+  maxX: 182,
+  minZ: AIRPORT_WORLD_SPEC.runwayZ - 32,
+  /** South fence meets both ends of Main Terminal cleanly at terminalZ */
+  southWallZ: AIRPORT_WORLD_SPEC.terminalZ,
+  /** Main Terminal building span along X (security wall connects seamlessly to both ends!) */
+  terminalLeftX: AIRPORT_WORLD_SPEC.terminalX - AIRPORT_WORLD_SPEC.terminalWidth * 0.5,
+  terminalRightX: AIRPORT_WORLD_SPEC.terminalX + AIRPORT_WORLD_SPEC.terminalWidth * 0.5,
+  /** Jet bridge boarding corridor X-ranges through Terminal interior (ONLY airside pedestrian exit!) */
+  jetBridgeDoorsX: [-12, 16, 44] as readonly number[],
+} as const;
+
+export function isInsideAirportAirside(x: number, z: number): boolean {
+  return (
+    x >= AIRPORT_SECURITY_WALL_SPEC.minX &&
+    x <= AIRPORT_SECURITY_WALL_SPEC.maxX &&
+    z >= AIRPORT_SECURITY_WALL_SPEC.minZ &&
+    z < AIRPORT_SECURITY_WALL_SPEC.southWallZ - 11.5
+  );
+}
+
 export const RAILWAY_WORLD_SPEC = {
-  /** Large scenic outer oval track encircling the island with 2 arched mountain tunnels */
+  /** Large scenic twin-track outer oval sitting 100% on solid flat ground (never floating over water!) */
   centerX: -6,
-  centerZ: 18,
-  radiusX: 306,
-  radiusZ: 214,
-  /** Two distinct Passenger Railway Stations (Player boards at A, rides live, disembarks at B!) */
+  centerZ: 12,
+  radiusX: 298,
+  radiusZ: 202,
+  /** Twin parallel tracks: Up-line (-2.25m) & Down-line (+2.25m) on a unified gravel ballast bed */
+  trackHalfSpacingM: 2.25,
+  /** Strict 25-meter obstacle-free corridor on both sides of the railway */
+  clearCorridorRadiusM: 25,
+  /** Two distinct Passenger Railway Stations connected cleanly to city roads */
   stations: [
     {
       id: 'station_north' as const,
       nameMl: 'സ്റ്റേഷൻ A · മഹല്ല് നോർത്ത് ജംഗ്ഷൻ',
       shortMl: 'നോർത്ത് സ്റ്റേഷൻ (A)',
       trackAngleRad: -Math.PI * 0.14,
-      x: -6 + Math.cos(-Math.PI * 0.14) * 306,
-      z: 18 + Math.sin(-Math.PI * 0.14) * 214,
-      platformX: -6 + Math.cos(-Math.PI * 0.14) * 294,
-      platformZ: 18 + Math.sin(-Math.PI * 0.14) * 204,
+      x: -6 + Math.cos(-Math.PI * 0.14) * 298,
+      z: 12 + Math.sin(-Math.PI * 0.14) * 202,
+      platformX: -6 + Math.cos(-Math.PI * 0.14) * 284,
+      platformZ: 12 + Math.sin(-Math.PI * 0.14) * 191,
     },
     {
       id: 'station_south' as const,
       nameMl: 'സ്റ്റേഷൻ B · തീരദേശ സെൻട്രൽ സ്റ്റേഷൻ',
       shortMl: 'സെൻട്രൽ സ്റ്റേഷൻ (B)',
-      trackAngleRad: Math.PI * 0.56,
-      x: -6 + Math.cos(Math.PI * 0.56) * 306,
-      z: 18 + Math.sin(Math.PI * 0.56) * 214,
-      platformX: -6 + Math.cos(Math.PI * 0.56) * 294,
-      platformZ: 18 + Math.sin(Math.PI * 0.56) * 204,
+      trackAngleRad: Math.PI * 0.54,
+      x: -6 + Math.cos(Math.PI * 0.54) * 298,
+      z: 12 + Math.sin(Math.PI * 0.54) * 202,
+      platformX: -6 + Math.cos(Math.PI * 0.54) * 284,
+      platformZ: 12 + Math.sin(Math.PI * 0.54) * 191,
     },
   ] as readonly RailwayStationSpec[],
   /** Dedicated Cargo & Fuel Logistics Yard (Goods Train + Oil/Fuel Tanker Wagons) */
-  cargoYardX: -272,
-  cargoYardZ: 122,
-  /** Two mountain tunnels along the railway (well away from the North Airport runway!) */
+  cargoYardX: -270,
+  cargoYardZ: 118,
+  /** Complete enclosed hollow arch tunnel passing through the smooth northern ridge (clear of airport & city!) */
   tunnels: [
-    { id: 'tunnel_west', angleRad: Math.PI * 0.92, halfSpanRad: 0.13 },
-    { id: 'tunnel_east', angleRad: Math.PI * 0.18, halfSpanRad: 0.13 },
+    { id: 'tunnel_north_ridge', angleRad: -Math.PI * 0.72, halfSpanRad: 0.14 },
   ] as const,
 } as const;
 
+/** Exact shortest distance (meters) from world point (x,z) to the twin-track railway centerline */
+export function minDistanceToRailwayTrack(x: number, z: number): number {
+  const { centerX, centerZ, radiusX, radiusZ } = RAILWAY_WORLD_SPEC;
+  const dx = x - centerX;
+  const dz = z - centerZ;
+  const ang = Math.atan2(dz / radiusZ, dx / radiusX);
+  let best = Infinity;
+  // Refine over local arc neighborhood for accurate ellipse distance
+  for (let k = -2; k <= 2; k++) {
+    const a = ang + k * 0.06;
+    const rx = centerX + Math.cos(a) * radiusX;
+    const rz = centerZ + Math.sin(a) * radiusZ;
+    const d = Math.hypot(x - rx, z - rz);
+    if (d < best) best = d;
+  }
+  return best;
+}
+
 /** Outer hidden ocean trigger radius for seamless wrap-around (no invisible solid ocean wall!) */
-export const OCEAN_WRAP_RADIUS = 560;
+export const OCEAN_WRAP_RADIUS = 580;
 
 // Phase 3: Realistic Building-Specific Dedicated Parked Vehicles across the Mahallu!
 // STRICTLY 4-wheel / heavy / aviation vehicles — ZERO two-wheelers!
@@ -1129,19 +1185,54 @@ export const PETROL_PUMP_LANDMARK: MahalluLandmarkSpec = MAHALLU_LANDMARKS.find(
   (lm) => lm.id === 'petrol_pump'
 )!;
 
-const _petrolEdgeSample = sampleEdgeAtT(PETROL_PUMP_LANDMARK.edgeId, PETROL_PUMP_LANDMARK.t);
 export const PETROL_PUMP_ZONE = {
   edgeId: PETROL_PUMP_LANDMARK.edgeId,
   t: PETROL_PUMP_LANDMARK.t,
   side: PETROL_PUMP_LANDMARK.side,
-  roadX: _petrolEdgeSample.x,
-  roadZ: _petrolEdgeSample.z,
-  pumpX: PETROL_PUMP_LANDMARK.x,
-  pumpZ: PETROL_PUMP_LANDMARK.z,
-  refuelX: _petrolEdgeSample.x + _petrolEdgeSample.rx * PETROL_PUMP_LANDMARK.side * 11.0,
-  refuelZ: _petrolEdgeSample.z + _petrolEdgeSample.rz * PETROL_PUMP_LANDMARK.side * 11.0,
+  roadX: 122.5,
+  roadZ: 0,
+  pumpX: 122.5,
+  pumpZ: -18.5,
+  refuelX: 122.5,
+  refuelZ: -17.5,
   refuelRadiusM: 12.5,
+  /** 90-degree corner lot bounds: South (z=-4.9) faces cross_west (IN), East (x=136.0) faces chord_vert_n (OUT) */
+  lotMinX: 109.0,
+  lotMaxX: 136.2,
+  lotMinZ: -32.0,
+  lotMaxZ: -4.8,
+  /** Dedicated road IN entrance (South) & OUT exit (East) */
+  inEntrance: { x: 121.0, z: -6.2 },
+  outExit: { x: 134.8, z: -18.5 },
+  /** Prominent tall Price Pylon / Totem Sign right at outer SE road corner */
+  pylonPos: { x: 133.8, z: -7.2 },
+  /** Precision small pink trigger boxes strictly beside each of the 3 fuel dispenser machines */
+  dispenserTriggers: [
+    { id: 'disp_1', label: 'Pump 1', x: 117.5, z: -17.2, halfW: 1.75, halfD: 2.35 },
+    { id: 'disp_2', label: 'Pump 2', x: 122.5, z: -17.2, halfW: 1.75, halfD: 2.35 },
+    { id: 'disp_3', label: 'Pump 3', x: 127.5, z: -17.2, halfW: 1.75, halfD: 2.35 },
+  ] as const,
 } as const;
+
+/** Check whether vehicle (x,z) is parked cleanly inside one of the small dispenser-side pink refuel boxes */
+export function isInsidePetrolDispenserBox(x: number, z: number): boolean {
+  for (const box of PETROL_PUMP_ZONE.dispenserTriggers) {
+    if (Math.abs(x - box.x) <= box.halfW && Math.abs(z - box.z) <= box.halfD) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Check whether a world point sits along the two open road-facing borders of the Petrol Station corner lot */
+export function isNearPetrolCornerOpenFrontage(x: number, z: number): boolean {
+  const zLot = PETROL_PUMP_ZONE;
+  // South frontage along cross_west (z near 0, x in [107, 139])
+  const southOpen = x >= zLot.lotMinX - 2.5 && x <= zLot.lotMaxX + 4.5 && z >= -10.5 && z <= 2.0;
+  // East frontage along chord_vert_n (x near 141, z in [-34, -2])
+  const eastOpen = x >= zLot.lotMaxX - 3.5 && x <= zLot.lotMaxX + 11.0 && z >= zLot.lotMinZ - 2.5 && z <= 2.0;
+  return southOpen || eastOpen;
+}
 
 /** Coastal Airport Runway & Terminal on outer North-East Mahallu Coastline (for large airliner takeoff & landing!) */
 export const AIRPORT_RUNWAY_ZONE = {
@@ -1152,8 +1243,8 @@ export const AIRPORT_RUNWAY_ZONE = {
   headingRad: 0.42, // Oriented cleanly along NE coastal strip
 } as const;
 
-/** Island coastline radius beyond which the Arabian Sea surrounds the entire Mahallu world! */
-export const MAHALLU_ISLAND_COAST_RADIUS = 335;
+/** Island coastline radius beyond which the Arabian Sea surrounds the entire Mahallu world! (Extended to keep twin railway 100% on flat land!) */
+export const MAHALLU_ISLAND_COAST_RADIUS = 375;
 
 // Quiet Zones (School, Hospital & Masjid Front — Mic OFF!)
 export const SCHOOL_QUIET_EDGE: MahalluEdgeId = 'c2_bot_mid';
@@ -1642,6 +1733,14 @@ export function queryRoadSurface(
     }
   }
 
+  // 3d. Petrol Station 90-degree Corner Lot Forecourt (100% flush with cross_west IN & chord_vert_n OUT, zero curbs!)
+  const inPetrolCornerForecourt =
+    Math.abs(currentY) < 1.5 &&
+    x >= PETROL_PUMP_ZONE.lotMinX + 0.9 &&
+    x <= PETROL_PUMP_ZONE.lotMaxX + 2.8 &&
+    z >= PETROL_PUMP_ZONE.lotMinZ + 0.9 &&
+    z <= PETROL_PUMP_ZONE.lotMaxZ + 2.2;
+
   // 4. Determine exact On-Road vs Footpath / Bridge Barrier status
   const allowHalfWidth = bestEdge === 'cross_west' && Math.abs(sample.y) > 0.25 ? ROAD_HALF_WIDTH - 0.15 : ROAD_HALF_WIDTH + 0.35;
   let onEdgeTarmac = distFromCenter <= allowHalfWidth;
@@ -1656,7 +1755,12 @@ export function queryRoadSurface(
   const onRoad =
     hitRoundaboutIsland || hitMasjidWall || hitMadrasaWall
       ? false
-      : inMadrasaCourtyard || inMasjidCourtyard || onRoundaboutTarmac || onTJunctionPad || onEdgeTarmac;
+      : inPetrolCornerForecourt ||
+        inMadrasaCourtyard ||
+        inMasjidCourtyard ||
+        onRoundaboutTarmac ||
+        onTJunctionPad ||
+        onEdgeTarmac;
 
   return {
     onRoad,

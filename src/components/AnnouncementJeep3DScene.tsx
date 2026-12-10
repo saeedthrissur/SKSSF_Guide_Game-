@@ -38,8 +38,10 @@ import {
   getCrossWestElevation,
   getEdgeLength,
   getTrafficLightState,
+  isNearPetrolCornerOpenFrontage,
   isParkingBayAt,
   minDistanceToAnyRoad,
+  minDistanceToRailwayTrack,
   sampleEdgeAtDistance,
   sampleEdgeAtT,
 } from '../utils/mahalluLoopRoute';
@@ -3739,6 +3741,8 @@ function buildVennCircleMahalluWorld(
       if (nearAnyRoundabout(x, z, 3.2) || nearAnyTJunction(x, z, 2.8)) return true;
       const bay = isParkingBayAt(eid, t);
       if (bay && bay.side === side) return true;
+      // Keep BOTH road-facing sides of Petrol Station 90-degree corner lot 100% flat & open (zero footpaths/curbs!)
+      if (isNearPetrolCornerOpenFrontage(x, z)) return true;
       // On cross_west, skip ground footpaths across Overpass Bridge & Underpass Tunnel (dedicated concrete parapets & retaining walls!)
       if (eid === 'cross_west' && Math.abs(getCrossWestElevation(x).y) > 0.1) return true;
       // On lens_left, skip standard footpath directly over the Underpass Trench (dedicated bridge deck curbs/parapets!)
@@ -4800,18 +4804,23 @@ function buildVennCircleMahalluWorld(
             px < CROSS_WEST_ZONES.underpassEastRampStartX + 1 &&
             Math.abs(pz) < CROSS_WEST_ZONES.trenchHalfWidthZ + 1.8);
 
-        // Keep Petrol Pump front entrance & exit completely unobstructed, and keep Airport Access Road junction open!
+        // Keep BOTH road-facing sides of Petrol Pump corner lot 100% unobstructed, keep Airport Access Road open, and respect strict 25m railway corridor!
         const nearPetrolPumpFront =
+          isNearPetrolCornerOpenFrontage(wx, wz) ||
+          isNearPetrolCornerOpenFrontage(wx1, wz1) ||
+          isNearPetrolCornerOpenFrontage(wx2, wz2) ||
           Math.hypot(wx - PETROL_PUMP_ZONE.pumpX, wz - PETROL_PUMP_ZONE.pumpZ) < 16.5;
         const nearAirportAccessRoad =
           Math.abs(wx - AIRPORT_WORLD_SPEC.accessRoadX) < 12.5 && wz < MAHALLU_BOUNDS.minZ + 18;
+        const inRailCorridor = minDistanceToRailwayTrack(wx, wz) < 25;
 
         if (
           ptBlocked(wx, wz) ||
           ptBlocked(wx1, wz1) ||
           ptBlocked(wx2, wz2) ||
           nearPetrolPumpFront ||
-          nearAirportAccessRoad
+          nearAirportAccessRoad ||
+          inRailCorridor
         ) {
           continue;
         }
@@ -4820,6 +4829,7 @@ function buildVennCircleMahalluWorld(
         const plotGroup = Math.floor(i / 4);
         const isLandmarkGate =
           lm !== null &&
+          lm.id !== 'petrol_pump' &&
           lm.edgeId === eid &&
           lm.side === side &&
           Math.abs(t - lm.t) < 0.55 / segCount;
@@ -4857,9 +4867,19 @@ function buildVennCircleMahalluWorld(
           continue;
         }
 
-        const isRegularGate = !lm && i % 4 === 2 && i > 1 && i < segCount - 2 && !nearAnyDirSign(wx, wz, 5.5);
+        // Floating-Gate Prevention Audit: ONLY allow a gate when BOTH adjacent wall spans exist (never standalone floating gates!)
+        const prevNeighborBlocked =
+          ptBlocked(wx - 5.1 * sinH, wz - 5.1 * cosH) ||
+          isNearPetrolCornerOpenFrontage(wx - 5.1 * sinH, wz - 5.1 * cosH);
+        const nextNeighborBlocked =
+          ptBlocked(wx + 5.1 * sinH, wz + 5.1 * cosH) ||
+          isNearPetrolCornerOpenFrontage(wx + 5.1 * sinH, wz + 5.1 * cosH);
+        const canAttachGateCleanly = !prevNeighborBlocked && !nextNeighborBlocked;
 
-        if (isLandmarkGate || isRegularGate) {
+        const isRegularGate =
+          canAttachGateCleanly && !lm && i % 4 === 2 && i > 1 && i < segCount - 2 && !nearAnyDirSign(wx, wz, 5.5);
+
+        if ((isLandmarkGate && canAttachGateCleanly) || isRegularGate) {
           // Closed decorative gate spanning the full 4.6m bay between two heavy capped stone pillars (ZERO gap!)
           for (const pz of [-2.3, 2.3]) {
             pushPillarWithCap(wx + pz * sinH, wz + pz * cosH, s.headingRad, true);
@@ -4889,6 +4909,7 @@ function buildVennCircleMahalluWorld(
           const hz = s.z + s.rz * side * 14.2;
           if (
             minDistanceToAnyRoad(hx, hz) >= 11.2 &&
+            minDistanceToRailwayTrack(hx, hz) >= 25 &&
             !nearAnyLandmark(hx, hz, 23) &&
             !inGradeSeparatedCorridor(hx, hz, 12.2)
           ) {
@@ -5186,7 +5207,9 @@ function buildVennCircleMahalluWorld(
         const tz = s.z + s.rz * side * dist;
         if (
           minDistanceToAnyRoad(tx, tz) < 10.5 ||
-          nearAnyLandmark(tx, tz, 20) ||
+          minDistanceToRailwayTrack(tx, tz) < 25 ||
+          isNearPetrolCornerOpenFrontage(tx, tz) ||
+          nearAnyLandmark(tx, tz, 22) ||
           inGradeSeparatedCorridor(tx, tz, 11.2)
         )
           continue;
@@ -6028,9 +6051,10 @@ function buildVennCircleMahalluWorld(
       addLandmarkFlagpole(g, 7.4, 6.5, lmSamasthaFrontTex, lmSamasthaBackTex, 7.8, 3.3);
       addLandmarkCompoundWalls(g, royalBlueMat);
     } else if (lm.id === 'petrol_pump') {
-      // 7d. മഹല്ല് പെട്രോൾ പമ്പ് — Brightly Illuminated 3D Fuel Station (Vehicle Refueling!)
+      // 7d. മഹല്ല് പെട്രോൾ പമ്പ് — Open 90-Degree Corner-Lot Fuel Station (IN from cross_west South, OUT to chord_vert_n East!)
       const canopyMat = new THREE.MeshStandardMaterial({ color: 0x059669, roughness: 0.3 });
       const amberBandMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.28 });
+      const forecourtMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.78 });
       const canopyLightMat = new THREE.MeshStandardMaterial({
         color: 0xffffff,
         emissive: 0xfef08a,
@@ -6038,83 +6062,168 @@ function buildVennCircleMahalluWorld(
         roughness: 0.15,
       });
       nightWindowMats.push(canopyLightMat);
+
+      // Flush flat corner-lot concrete forecourt (27m × 27m, y = 0.03 — ZERO curbs, ZERO walls on South & East road edges!)
+      const forecourt = new THREE.Mesh(new THREE.BoxGeometry(27.2, 0.08, 27.2), forecourtMat);
+      forecourt.position.set(0, 0.03, 0);
+      forecourt.receiveShadow = true;
+      g.add(forecourt);
+
+      // Painted IN (South cross_west edge) & OUT (East chord_vert_n edge) directional lane arrows
+      const laneArrowMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+      const inArrowStem = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.03, 3.2), laneArrowMat);
+      inArrowStem.position.set(-1.5, 0.09, 10.6);
+      g.add(inArrowStem);
+      const outArrowStem = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.03, 0.55), laneArrowMat);
+      outArrowStem.position.set(10.6, 0.09, 0.5);
+      g.add(outArrowStem);
+
       // Canopy roof + glowing underside LED panel
-      const roof = new THREE.Mesh(new THREE.BoxGeometry(16.2, 1.15, 11.4), canopyMat);
-      roof.position.set(0, 5.65, 0.5);
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(17.6, 1.15, 11.4), canopyMat);
+      roof.position.set(0, 5.65, -0.5);
       g.add(roof);
-      const trim = new THREE.Mesh(new THREE.BoxGeometry(16.4, 0.38, 11.6), amberBandMat);
-      trim.position.set(0, 5.05, 0.5);
+      const trim = new THREE.Mesh(new THREE.BoxGeometry(17.8, 0.38, 11.6), amberBandMat);
+      trim.position.set(0, 5.05, -0.5);
       g.add(trim);
-      const underGlow = new THREE.Mesh(new THREE.PlaneGeometry(14.8, 9.8), canopyLightMat);
+      const underGlow = new THREE.Mesh(new THREE.PlaneGeometry(16.0, 9.8), canopyLightMat);
       underGlow.rotation.x = Math.PI / 2;
-      underGlow.position.set(0, 5.04, 0.5);
+      underGlow.position.set(0, 5.04, -0.5);
       g.add(underGlow);
+
       // 4 Canopy columns
-      for (const cx of [-6.4, 6.4]) {
-        for (const cz of [-3.4, 4.2]) {
+      for (const cx of [-7.2, 7.2]) {
+        for (const cz of [-4.4, 3.2]) {
           const col = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 5.0, 10), whiteStuccoMat);
-          col.position.set(cx, 2.65, cz);
+          col.position.set(cx, 2.55, cz);
           g.add(col);
         }
       }
-      // 3 Fuel Dispenser Islands with bright LED screens
-      for (const dx of [-4.2, 0, 4.2]) {
-        const island = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.32, 4.0), rbCurbMat);
-        island.position.set(dx, 0.42, 0.8);
+
+      // 3 Fuel Dispenser Islands + Precision Small Pink Trigger Boxes strictly beside each dispenser!
+      const pinkBoxEdgeMat = new THREE.MeshBasicMaterial({
+        color: 0xec4899,
+        transparent: true,
+        opacity: 0.72,
+        side: THREE.DoubleSide,
+      });
+      const pinkBoxFillMat = new THREE.MeshBasicMaterial({
+        color: 0xf472b6,
+        transparent: true,
+        opacity: 0.24,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      for (const dx of [-5.0, 0, 5.0]) {
+        const island = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.28, 3.2), rbCurbMat);
+        island.position.set(dx, 0.20, -1.6);
         g.add(island);
-        const disp = new THREE.Mesh(new THREE.BoxGeometry(1.05, 2.05, 0.68), fireRedMat);
-        disp.position.set(dx, 1.58, 0.8);
+        const disp = new THREE.Mesh(new THREE.BoxGeometry(1.05, 2.05, 0.72), fireRedMat);
+        disp.position.set(dx, 1.36, -1.6);
         g.add(disp);
-        const screen = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.52, 0.72), canopyLightMat);
-        screen.position.set(dx, 2.08, 0.8);
+        const screen = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.52, 0.76), canopyLightMat);
+        screen.position.set(dx, 1.88, -1.6);
         g.add(screen);
+
+        // Small glowing pink trigger box strictly beside this dispenser (local z = +1.3 -> world z = -17.2!)
+        const pFill = new THREE.Mesh(new THREE.PlaneGeometry(3.3, 4.4), pinkBoxFillMat);
+        pFill.rotation.x = -Math.PI / 2;
+        pFill.position.set(dx, 0.11, 1.3);
+        g.add(pFill);
+        for (const [bx, bz, bw, bd] of [
+          [dx, 1.3 - 2.2, 3.3, 0.14],
+          [dx, 1.3 + 2.2, 3.3, 0.14],
+          [dx - 1.65, 1.3, 0.14, 4.4],
+          [dx + 1.65, 1.3, 0.14, 4.4],
+        ]) {
+          const edgeBar = new THREE.Mesh(new THREE.BoxGeometry(bw, 0.05, bd), pinkBoxEdgeMat);
+          edgeBar.position.set(bx, 0.12, bz);
+          g.add(edgeBar);
+        }
       }
-      // Back office cabin with lit windows
-      const cabin = new THREE.Mesh(new THREE.BoxGeometry(9.6, 3.8, 3.4), whiteStuccoMat);
-      cabin.position.set(0, 2.05, -5.6);
+
+      // Back office cabin tucked cleanly along the inner North wall
+      const cabin = new THREE.Mesh(new THREE.BoxGeometry(10.8, 3.8, 3.4), whiteStuccoMat);
+      cabin.position.set(-1.5, 1.95, -9.8);
       g.add(cabin);
-      const cabinWin = new THREE.Mesh(new THREE.BoxGeometry(7.2, 1.65, 0.24), glassBlueMat);
-      cabinWin.position.set(0, 2.25, -3.86);
+      const cabinWin = new THREE.Mesh(new THREE.BoxGeometry(7.8, 1.65, 0.24), glassBlueMat);
+      cabinWin.position.set(-1.5, 2.15, -8.06);
       g.add(cabinWin);
-      // Glowing green refuel stop marker pad in front
-      const refuelPad = new THREE.Mesh(
-        new THREE.RingGeometry(2.1, 2.65, 32),
-        new THREE.MeshBasicMaterial({ color: 0x10b981, side: THREE.DoubleSide })
-      );
-      refuelPad.rotation.x = -Math.PI / 2;
-      refuelPad.position.set(0, 0.38, 5.6);
-      g.add(refuelPad);
+
+      // Canopy Fascia Signboard facing BOTH open road sides (South & East!)
       const pumpSignTex = createGreenHighwaySignTexture(
         '⛽ മഹല്ല് പെട്രോൾ പമ്പ്',
-        '24×7 പെട്രോൾ & ഡീസൽ · ഫ്യുവൽ സ്റ്റേഷൻ',
+        'IN (തെക്ക്) · OUT (കിഴക്ക്) · 24×7 FUEL',
         'parking',
         maxAnisotropy
       );
       texturesToDispose.push(pumpSignTex);
-      const pumpSign = new THREE.Mesh(
-        new THREE.BoxGeometry(9.4, 1.6, 0.28),
-        new THREE.MeshStandardMaterial({ map: pumpSignTex, emissiveMap: pumpSignTex, emissive: 0xffffff, emissiveIntensity: 0.45 })
+      const pumpSignMat = new THREE.MeshStandardMaterial({
+        map: pumpSignTex,
+        emissiveMap: pumpSignTex,
+        emissive: 0xffffff,
+        emissiveIntensity: 0.45,
+      });
+      const pumpSignSouth = new THREE.Mesh(new THREE.BoxGeometry(10.4, 1.5, 0.26), pumpSignMat);
+      pumpSignSouth.position.set(0, 5.72, 5.28);
+      g.add(pumpSignSouth);
+      const pumpSignEast = new THREE.Mesh(new THREE.BoxGeometry(0.26, 1.5, 9.2), pumpSignMat);
+      pumpSignEast.position.set(8.88, 5.72, -0.5);
+      g.add(pumpSignEast);
+
+      // TALL, PROMINENT PRICE PYLON / TOTEM SIGN RIGHT AT OUTER SE ROAD CORNER (+11.3, +11.3)!
+      const pylonGrp = new THREE.Group();
+      pylonGrp.position.set(11.3, 0, 11.3);
+      pylonGrp.rotation.y = Math.PI * 0.25;
+      const pylonBase = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.6, 1.3), rbCurbMat);
+      pylonBase.position.set(0, 0.3, 0);
+      pylonGrp.add(pylonBase);
+      const pylonBody = new THREE.Mesh(new THREE.BoxGeometry(2.2, 8.6, 0.85), canopyMat);
+      pylonBody.position.set(0, 4.6, 0);
+      pylonBody.castShadow = true;
+      pylonGrp.add(pylonBody);
+      const pylonCrown = new THREE.Mesh(new THREE.BoxGeometry(2.45, 0.6, 1.05), amberBandMat);
+      pylonCrown.position.set(0, 9.0, 0);
+      pylonGrp.add(pylonCrown);
+      const pylonPriceTex = createGreenHighwaySignTexture(
+        '⛽ PETROL ₹105 · DIESEL ₹94',
+        'മഹല്ല് ഫ്യുവൽ സ്റ്റേഷൻ · IN ⬇ · OUT ➡',
+        'parking',
+        maxAnisotropy
       );
-      pumpSign.position.set(0, 5.72, 6.28);
-      g.add(pumpSign);
-      // 3-sided boundary walls ONLY (Left, Right, and Back) — front road entrance & exit stay 100% OPEN!
-      const ppBackWall = new THREE.Mesh(new THREE.BoxGeometry(19.6, 2.0, 0.36), whiteStuccoMat);
-      ppBackWall.position.set(0, 1.0, -8.8);
-      g.add(ppBackWall);
-      const ppBackCap = new THREE.Mesh(new THREE.BoxGeometry(19.8, 0.24, 0.44), canopyMat);
-      ppBackCap.position.set(0, 2.08, -8.8);
-      g.add(ppBackCap);
-      for (const sx of [-9.6, 9.6]) {
-        const sideW = new THREE.Mesh(new THREE.BoxGeometry(0.36, 2.0, 14.6), whiteStuccoMat);
-        sideW.position.set(sx, 1.0, -1.5);
-        g.add(sideW);
-        const sideC = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.24, 14.8), canopyMat);
-        sideC.position.set(sx, 2.08, -1.5);
-        g.add(sideC);
-        const endPil = new THREE.Mesh(new THREE.BoxGeometry(0.68, 2.4, 0.68), amberBandMat);
-        endPil.position.set(sx, 1.2, 5.8);
-        g.add(endPil);
-      }
+      texturesToDispose.push(pylonPriceTex);
+      const pylonFace = new THREE.Mesh(
+        new THREE.BoxGeometry(2.05, 5.8, 0.92),
+        new THREE.MeshStandardMaterial({
+          map: pylonPriceTex,
+          emissiveMap: pylonPriceTex,
+          emissive: 0xffffff,
+          emissiveIntensity: 0.72,
+        })
+      );
+      pylonFace.position.set(0, 5.2, 0);
+      pylonGrp.add(pylonFace);
+      g.add(pylonGrp);
+
+      // SOLID CONTINUOUS L-SHAPED INNER BACK BOUNDARY WALLS ONLY (NORTH -Z & WEST -X)!
+      // Two outer road-facing sides (South +Z & East +X) remain 100% OPEN!
+      const ppNorthWall = new THREE.Mesh(new THREE.BoxGeometry(27.2, 2.3, 0.45), whiteStuccoMat);
+      ppNorthWall.position.set(0, 1.15, -13.4);
+      g.add(ppNorthWall);
+      const ppNorthCap = new THREE.Mesh(new THREE.BoxGeometry(27.4, 0.26, 0.56), canopyMat);
+      ppNorthCap.position.set(0, 2.38, -13.4);
+      g.add(ppNorthCap);
+
+      const ppWestWall = new THREE.Mesh(new THREE.BoxGeometry(0.45, 2.3, 27.2), whiteStuccoMat);
+      ppWestWall.position.set(-13.4, 1.15, 0);
+      g.add(ppWestWall);
+      const ppWestCap = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.26, 27.4), canopyMat);
+      ppWestCap.position.set(-13.4, 2.38, 0);
+      g.add(ppWestCap);
+
+      // Clean corner anchor pillar where North & West inner walls meet
+      const nwCornerPil = new THREE.Mesh(new THREE.BoxGeometry(0.85, 2.65, 0.85), amberBandMat);
+      nwCornerPil.position.set(-13.4, 1.32, -13.4);
+      g.add(nwCornerPil);
     } else if (lm.id === 'sahachari_center') {
       // 8. സഹചാരി റിലീഫ് സെന്റർ — Open Humanitarian Aid Bay + Relief Kits & Collection Desk!
       const mainHall = new THREE.Mesh(new THREE.BoxGeometry(14.6, 5.2, 6.0), warmCreamMat);
@@ -7054,13 +7163,13 @@ function buildVennCircleMahalluWorld(
   const lockBarrierWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4 });
   const lockPillarMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.55 });
 
-  // SOUTH BOAT JETTY & BACKWATER (Visible from south Mahallu roads behind closed gate!)
+  // SOUTH BOAT JETTY & BACKWATER (Cleanly south of the twin-track railway loop at z >= 246 so tracks sit 100% on solid ground!)
   const jettyBaseX = MAHALLU_BOUNDS.centerX + 20;
-  const jettyBaseZ = MAHALLU_BOUNDS.maxZ + 22;
+  const jettyBaseZ = 246;
   const jettyGroup = new THREE.Group();
   jettyGroup.position.set(jettyBaseX, 0, jettyBaseZ);
   const backwaterPlane = new THREE.Mesh(
-    new THREE.PlaneGeometry(340, 120),
+    new THREE.PlaneGeometry(420, 140),
     new THREE.MeshPhysicalMaterial({
       color: 0x0284c7,
       roughness: 0.14,
@@ -7069,10 +7178,10 @@ function buildVennCircleMahalluWorld(
     })
   );
   backwaterPlane.rotation.x = -Math.PI / 2;
-  backwaterPlane.position.set(0, 0.04, 68);
+  backwaterPlane.position.set(0, 0.04, 78);
   jettyGroup.add(backwaterPlane);
   const jettySeawall = new THREE.Mesh(
-    new THREE.BoxGeometry(280, 1.3, 2.8),
+    new THREE.BoxGeometry(300, 1.3, 2.8),
     new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.88 })
   );
   jettySeawall.position.set(0, 0.65, 10);
@@ -7087,12 +7196,10 @@ function buildVennCircleMahalluWorld(
   mooredBoat.position.set(8.5, 0.32, 27);
   mooredBoat.rotation.y = Math.PI;
   jettyGroup.add(mooredBoat);
-  // Sculpted Coastal Relief Passenger Ship moored further along the South Sea Jetty!
   const mooredShip = buildCargoPassengerShip3D('passenger');
   mooredShip.position.set(-20.5, 0.25, 44);
   mooredShip.rotation.y = Math.PI * 0.15;
   jettyGroup.add(mooredShip);
-  // Open Coastal Jetty Signboard facing North toward Mahallu roads (fully open waterway access!)
   const jettySignTex = createGreenHighwaySignTexture(
     '⚓ ബോട്ട് ജെട്ടി & കായൽ',
     'തുറന്ന ജലപാത — റെസ്ക്യൂ & യാത്ര',
@@ -7109,13 +7216,13 @@ function buildVennCircleMahalluWorld(
   jettyGroup.add(jettyBoard);
   scene.add(jettyGroup);
 
-  // YEAR-ROUND NATURAL WATERWAYS, HIGHLAND WATERFALL, CITY CANALS, STONE GHATS & AI MARINE TRAFFIC!
+  // YEAR-ROUND NATURAL WATERWAYS, CITY CANALS, 2 CANAL JETTIES, COASTAL JETTY, SHIP HARBOR & AI MARINE TRAFFIC!
   const waterwaysAndMarine = buildWaterwaysAndMarineWorld(scene);
   for (const tex of waterwaysAndMarine.texturesToDispose) {
     texturesToDispose.push(tex);
   }
 
-  // EXPANDED INTERNATIONAL AIRPORT + COMPLETE RAILWAY SYSTEM & FUEL LOGISTICS YARD
+  // EXPANDED INTERNATIONAL AIRPORT (WITH PERIMETER SECURITY WALL) + TWIN-TRACK RAILWAY & HOLLOW ARCH TUNNEL
   const airportAndRail = buildAirportAndRailwayWorld(scene);
   for (const tex of airportAndRail.texturesToDispose) {
     texturesToDispose.push(tex);
@@ -7130,21 +7237,21 @@ function buildVennCircleMahalluWorld(
   });
   scene.add(skyHelicopter.root);
 
-  // ---- 9. DISTANT COASTAL ISLANDS ON HORIZON (KEEPING NORTHERN AIRPORT APPROACH 100% CLEAR!) ----
-  const hillMat = new THREE.MeshStandardMaterial({ color: 0x0f5a3a, roughness: 0.96 });
-  for (let i = 0; i < 10; i++) {
-    const ang = (i / 10) * TAU + 0.25;
-    const r = 680 + (i % 3) * 80;
-    const hx = MAHALLU_BOUNDS.centerX + Math.cos(ang) * r;
-    const hz = MAHALLU_BOUNDS.centerZ + Math.sin(ang) * r;
-    // Never place mountains/hills in the northern airport runway & flight approach corridor!
-    if (hz < MAHALLU_BOUNDS.minZ - 35 && Math.abs(hx - AIRPORT_WORLD_SPEC.centerX) < 380) {
-      continue;
-    }
-    const hr = 52 + (i % 3) * 14;
-    const hh = 26 + (i % 3) * 8;
-    const hill = new THREE.Mesh(new THREE.ConeGeometry(hr, hh, 10), hillMat);
-    hill.position.set(hx, hh * 0.42 - 1.2, hz);
+  // ---- 9. SMOOTH ORGANIC ROLLING HILLS STRICTLY ALONG THE FAR NORTHERN HORIZON ONLY (ZERO SHARP CONES, ZERO HILLS NEAR CRANE/CITY!) ----
+  const farHillMat = new THREE.MeshStandardMaterial({ color: 0x165b3d, roughness: 0.96 });
+  const organicDomeGeo = new THREE.SphereGeometry(1, 28, 16, 0, Math.PI * 2, 0, Math.PI * 0.5);
+  const northernHorizonHills: [number, number, number, number, number][] = [
+    [-490, -495, 118, 48, 86],
+    [-365, -515, 132, 56, 92],
+    [-255, -505, 96, 38, 76],
+    [285, -510, 108, 44, 82],
+    [415, -520, 136, 58, 96],
+    [540, -488, 114, 46, 84],
+  ];
+  for (const [hx, hz, sx, sy, sz] of northernHorizonHills) {
+    const hill = new THREE.Mesh(organicDomeGeo, farHillMat);
+    hill.scale.set(sx, sy, sz);
+    hill.position.set(hx, -1.5, hz);
     scene.add(hill);
   }
 
@@ -7616,8 +7723,12 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     canvasEl.className = `block w-full h-full ${PROTECTED_CANVAS_CLASS}`;
     canvasEl.setAttribute('draggable', 'false');
     const blockCtx = (e: Event) => e.preventDefault();
+    const onWebglContextLost = (e: Event) => {
+      e.preventDefault();
+    };
     canvasEl.addEventListener('contextmenu', blockCtx);
     canvasEl.addEventListener('dragstart', blockCtx);
+    canvasEl.addEventListener('webglcontextlost', onWebglContextLost, false);
     container.appendChild(canvasEl);
 
     const maxAnisotropy = Math.min(8, activeRenderer.capabilities.getMaxAnisotropy());
@@ -8119,7 +8230,8 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
           customVehicleBundle.heliSearchlightCone.visible = Boolean(extras?.heliSearchlightOn);
         }
         if (customVehicleBundle.heliSlidingDoor) {
-          const doorSlideZ = extras?.heliDoorOpen || (extras?.heliWinchProgress ?? 0) > 0.01 ? -1.05 : 0;
+          // Closed position is z = -0.46; slides smoothly rearward along rail to z = -1.66 when open or winching!
+          const doorSlideZ = extras?.heliDoorOpen || (extras?.heliWinchProgress ?? 0) > 0.01 ? -1.66 : -0.46;
           customVehicleBundle.heliSlidingDoor.position.z = THREE.MathUtils.damp(
             customVehicleBundle.heliSlidingDoor.position.z,
             doorSlideZ,
@@ -8139,13 +8251,14 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
           customVehicleBundle.heliWinchCable.visible = winchActive;
           customVehicleBundle.heliWinchCrate.visible = winchActive && wp < 0.92;
           if (winchActive) {
+            // Lower cable & relief crate directly OUT of the open rear side doorway (x = 1.28, z = -0.46 — never from belly!)
             const ropeLen = Math.max(0.5, Math.min(18, (activeCustomHoverY + 1.2) * wp));
             customVehicleBundle.heliWinchCable.scale.set(1, ropeLen, 1);
-            customVehicleBundle.heliWinchCable.position.y = 1.6 - ropeLen * 0.5;
+            customVehicleBundle.heliWinchCable.position.set(1.28, 1.88 - ropeLen * 0.5, -0.46);
             customVehicleBundle.heliWinchCrate.position.set(
-              1.15 + Math.sin(visualElapsed * 3.8) * 0.08,
-              1.6 - ropeLen - 0.28,
-              0.35
+              1.28 + Math.sin(visualElapsed * 3.8) * 0.07,
+              1.88 - ropeLen - 0.24,
+              -0.46
             );
             customVehicleBundle.heliWinchCrate.rotation.y = visualElapsed * 1.4;
           }

@@ -17,6 +17,7 @@
 
 import * as THREE from 'three';
 import {
+  AIRPORT_SECURITY_WALL_SPEC,
   AIRPORT_WORLD_SPEC,
   RAILWAY_WORLD_SPEC,
   type RailwayStationSpec,
@@ -119,6 +120,30 @@ function getRailPoint(angleRad: number, radiusScale = 1.0): {
   const tx = dx / len;
   const tz = dz / len;
   return { x, z, tx, tz, heading: Math.atan2(tx, tz) };
+}
+
+/** Exact point on parallel Up-line (-lateralOffsetM) or Down-line (+lateralOffsetM) of the twin-track railway */
+function getRailOffsetPoint(angleRad: number, lateralOffsetM: number): {
+  x: number;
+  z: number;
+  tx: number;
+  tz: number;
+  nx: number;
+  nz: number;
+  heading: number;
+} {
+  const c = getRailPoint(angleRad, 1.0);
+  const nx = -c.tz;
+  const nz = c.tx;
+  return {
+    x: c.x + nx * lateralOffsetM,
+    z: c.z + nz * lateralOffsetM,
+    tx: c.tx,
+    tz: c.tz,
+    nx,
+    nz,
+    heading: c.heading,
+  };
 }
 
 export function buildAirportAndRailwayWorld(scene: THREE.Scene): AirportAndRailwayBundle {
@@ -527,25 +552,98 @@ export function buildAirportAndRailwayWorld(scene: THREE.Scene): AirportAndRailw
     return { ...def, mesh };
   });
 
+  // ---- CONTINUOUS AIRPORT PERIMETER SECURITY WALL (CONNECTS SEAMLESSLY TO BOTH ENDS OF MAIN TERMINAL!) ----
+  const SW = AIRPORT_SECURITY_WALL_SPEC;
+  const secWallBaseMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.85 });
+  const secFenceMat = new THREE.MeshStandardMaterial({
+    color: 0x334155,
+    roughness: 0.5,
+    metalness: 0.65,
+    transparent: true,
+    opacity: 0.78,
+  });
+  const addAirportWallSpan = (x1: number, z1: number, x2: number, z2: number) => {
+    const dx = x2 - x1;
+    const dz = z2 - z1;
+    const len = Math.hypot(dx, dz);
+    if (len < 1.0) return;
+    const midX = (x1 + x2) * 0.5;
+    const midZ = (z1 + z2) * 0.5;
+    const yaw = Math.atan2(dx, dz);
+    const spanGroup = new THREE.Group();
+    spanGroup.position.set(midX, 0, midZ);
+    spanGroup.rotation.y = yaw;
+
+    // Lower solid reinforced concrete security wall (2.4m tall)
+    const lowerWall = new THREE.Mesh(new THREE.BoxGeometry(0.65, 2.4, len), secWallBaseMat);
+    lowerWall.position.set(0, 1.2, 0);
+    lowerWall.castShadow = true;
+    lowerWall.receiveShadow = true;
+    spanGroup.add(lowerWall);
+
+    // Upper steel security mesh fence + yellow caution stripe (total 4.3m tall)
+    const upperFence = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.75, len), secFenceMat);
+    upperFence.position.set(0, 3.28, 0);
+    spanGroup.add(upperFence);
+    const topRail = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.2, len), yellowMat);
+    topRail.position.set(0, 4.22, 0);
+    spanGroup.add(topRail);
+
+    // Periodic security concrete pillars every ~16m
+    const pillarCount = Math.max(2, Math.floor(len / 16));
+    for (let pi = 0; pi <= pillarCount; pi++) {
+      const pz = -len * 0.5 + (pi / pillarCount) * len;
+      const pil = new THREE.Mesh(new THREE.BoxGeometry(0.95, 4.45, 0.95), concreteMat);
+      pil.position.set(0, 2.22, pz);
+      spanGroup.add(pil);
+    }
+    airportRoot.add(spanGroup);
+  };
+
+  // South-West wall: from West perimeter corner right into the Left wall of Main Terminal
+  addAirportWallSpan(SW.minX, SW.southWallZ, SW.terminalLeftX + 0.4, SW.southWallZ);
+  // South-East wall: from Right wall of Main Terminal right to East perimeter corner (leaving helipad access cleanly south)
+  addAirportWallSpan(SW.terminalRightX - 0.4, SW.southWallZ, SW.maxX, SW.southWallZ);
+  // West, North, and East perimeter walls sealing the entire runway, taxiways & apron
+  addAirportWallSpan(SW.minX, SW.southWallZ, SW.minX, SW.minZ);
+  addAirportWallSpan(SW.minX, SW.minZ, SW.maxX, SW.minZ);
+  addAirportWallSpan(SW.maxX, SW.minZ, SW.maxX, SW.southWallZ);
+
+  const airsideWarnTex = makeSignTexture('RESTRICTED AIRSIDE', 'BOARD VIA TERMINAL JET BRIDGES ONLY', '#991b1b', '#facc15');
+  texturesToDispose.push(airsideWarnTex);
+  for (const wx of [SW.terminalLeftX - 14, SW.terminalRightX + 14]) {
+    const wSign = new THREE.Mesh(
+      new THREE.BoxGeometry(6.2, 1.4, 0.16),
+      new THREE.MeshStandardMaterial({ map: airsideWarnTex, roughness: 0.4 })
+    );
+    wSign.position.set(wx, 2.7, SW.southWallZ + 0.5);
+    airportRoot.add(wSign);
+  }
+
   root.add(airportRoot);
 
   /* ==========================================================================
-   * 2. COMPLETE RAILWAY SYSTEM, 2 MOUNTAIN TUNNELS, 2 STATIONS & GOODS FUEL YARD
+   * 2. TWIN-TRACK PARALLEL RAILWAY, ENCLOSED HOLLOW ARCH TUNNEL, STATIONS & YARD
    * ======================================================================== */
   const railRoot = new THREE.Group();
   const ballastMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.94 });
   const sleeperMat = new THREE.MeshStandardMaterial({ color: 0x573b22, roughness: 0.9 });
   const railSteelMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.28, metalness: 0.88 });
-  const rockMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.92 });
-  const mountainGreenMat = new THREE.MeshStandardMaterial({ color: 0x1e4d3a, roughness: 0.94 });
+  const tunnelStoneMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.88 });
+  const tunnelDarkVaultMat = new THREE.MeshStandardMaterial({
+    color: 0x111827,
+    roughness: 0.96,
+    side: THREE.DoubleSide,
+  });
+  const mountainGreenMat = new THREE.MeshStandardMaterial({ color: 0x22543d, roughness: 0.94 });
 
-  // Closed-loop twin-rail track + timber sleepers + gravel ballast
-  const trackSamples = 220;
-  const leftRailPts: THREE.Vector3[] = [];
-  const rightRailPts: THREE.Vector3[] = [];
+  // Unified wide gravel ballast bed + TWO parallel twin tracks (Up-line: -2.25m & Down-line: +2.25m)
+  const trackSamples = 240;
+  const halfTrack = RAILWAY_WORLD_SPEC.trackHalfSpacingM; // 2.25m
   const ballastPts: THREE.Vector3[] = [];
-  const sleeperGeo = new THREE.BoxGeometry(3.4, 0.14, 0.34);
-  const sleeperInst = new THREE.InstancedMesh(sleeperGeo, sleeperMat, trackSamples);
+  const railCurvesPts: THREE.Vector3[][] = [[], [], [], []];
+  const sleeperGeo = new THREE.BoxGeometry(3.2, 0.14, 0.34);
+  const sleeperInst = new THREE.InstancedMesh(sleeperGeo, sleeperMat, trackSamples * 2);
   const dummy = new THREE.Object3D();
 
   for (let i = 0; i < trackSamples; i++) {
@@ -554,91 +652,178 @@ export function buildAirportAndRailwayWorld(scene: THREE.Scene): AirportAndRailw
     const nx = -p.tz;
     const nz = p.tx;
     ballastPts.push(new THREE.Vector3(p.x, 0.08, p.z));
-    leftRailPts.push(new THREE.Vector3(p.x + nx * 1.05, 0.28, p.z + nz * 1.05));
-    rightRailPts.push(new THREE.Vector3(p.x - nx * 1.05, 0.28, p.z - nz * 1.05));
 
-    dummy.position.set(p.x, 0.16, p.z);
+    // Up-line track (-halfTrack): left & right steel rails
+    railCurvesPts[0].push(new THREE.Vector3(p.x + nx * (-halfTrack - 0.82), 0.28, p.z + nz * (-halfTrack - 0.82)));
+    railCurvesPts[1].push(new THREE.Vector3(p.x + nx * (-halfTrack + 0.82), 0.28, p.z + nz * (-halfTrack + 0.82)));
+    // Down-line track (+halfTrack): left & right steel rails
+    railCurvesPts[2].push(new THREE.Vector3(p.x + nx * (halfTrack - 0.82), 0.28, p.z + nz * (halfTrack - 0.82)));
+    railCurvesPts[3].push(new THREE.Vector3(p.x + nx * (halfTrack + 0.82), 0.28, p.z + nz * (halfTrack + 0.82)));
+
+    // Timber sleepers under BOTH parallel tracks
+    dummy.position.set(p.x - nx * halfTrack, 0.16, p.z - nz * halfTrack);
     dummy.rotation.set(0, p.heading, 0);
     dummy.updateMatrix();
-    sleeperInst.setMatrixAt(i, dummy.matrix);
+    sleeperInst.setMatrixAt(i * 2, dummy.matrix);
+
+    dummy.position.set(p.x + nx * halfTrack, 0.16, p.z + nz * halfTrack);
+    dummy.rotation.set(0, p.heading, 0);
+    dummy.updateMatrix();
+    sleeperInst.setMatrixAt(i * 2 + 1, dummy.matrix);
   }
   sleeperInst.instanceMatrix.needsUpdate = true;
   railRoot.add(sleeperInst);
 
   const ballastCurve = new THREE.CatmullRomCurve3(ballastPts, true);
-  const ballastMesh = new THREE.Mesh(new THREE.TubeGeometry(ballastCurve, 180, 2.3, 6, true), ballastMat);
-  ballastMesh.scale.set(1, 0.12, 1);
+  const ballastMesh = new THREE.Mesh(new THREE.TubeGeometry(ballastCurve, 200, 4.75, 6, true), ballastMat);
+  ballastMesh.scale.set(1, 0.09, 1);
   railRoot.add(ballastMesh);
 
-  for (const pts of [leftRailPts, rightRailPts]) {
+  for (const pts of railCurvesPts) {
     const rCurve = new THREE.CatmullRomCurve3(pts, true);
-    railRoot.add(new THREE.Mesh(new THREE.TubeGeometry(rCurve, 180, 0.11, 6, true), railSteelMat));
+    railRoot.add(new THREE.Mesh(new THREE.TubeGeometry(rCurve, 200, 0.1, 6, true), railSteelMat));
   }
 
-  // ---- 2 ARCHED ROCK MOUNTAIN TUNNELS (WEST & EAST FLANKS — CLEAR OF AIRPORT RUNWAY!) ----
+  // ---- COMPLETE SYMMETRICAL ENCLOSED HOLLOW ARCH TUNNEL (BOTH ENTRY & EXIT PORTALS + ARCH VAULT + ORGANIC HILL) ----
+  // Extruded horseshoe-arch concrete portal shape (hollow opening: 11.4m wide × 7.6m high to clear BOTH twin tracks!)
+  const portalShape = new THREE.Shape();
+  portalShape.moveTo(-9.2, 0);
+  portalShape.lineTo(9.2, 0);
+  portalShape.lineTo(9.2, 9.8);
+  portalShape.quadraticCurveTo(0, 12.2, -9.2, 9.8);
+  portalShape.closePath();
+
+  const archHole = new THREE.Path();
+  archHole.moveTo(-5.7, 0);
+  archHole.lineTo(-5.7, 3.8);
+  archHole.absarc(0, 3.8, 5.7, Math.PI, 0, true);
+  archHole.lineTo(5.7, 0);
+  archHole.closePath();
+  portalShape.holes.push(archHole);
+
+  const portalExtrudeGeo = new THREE.ExtrudeGeometry(portalShape, {
+    depth: 2.2,
+    bevelEnabled: true,
+    bevelThickness: 0.25,
+    bevelSize: 0.22,
+    bevelSegments: 2,
+    curveSegments: 20,
+  });
+  portalExtrudeGeo.translate(0, 0, -1.1);
+
   for (const tun of RAILWAY_WORLD_SPEC.tunnels) {
     const pMid = getRailPoint(tun.angleRad);
-    const mountain = new THREE.Group();
-    mountain.position.set(pMid.x, 0, pMid.z);
-    mountain.rotation.y = pMid.heading;
+    const tunnelGroup = new THREE.Group();
+    tunnelGroup.position.set(pMid.x, 0, pMid.z);
+    tunnelGroup.rotation.y = pMid.heading;
 
-    // Two rocky mountain shoulders straddling the railway + massive ridge arch overhead (hollow passage inside!)
+    const tunnelLen = 48;
+
+    // 1. Symmetrical Horseshoe-Arch Concrete/Stone Portals at BOTH Entry (-24m) and Exit (+24m)!
+    for (const pz of [-tunnelLen * 0.5, tunnelLen * 0.5]) {
+      const portal = new THREE.Mesh(portalExtrudeGeo, tunnelStoneMat);
+      portal.position.set(0, 0, pz);
+      portal.castShadow = true;
+      portal.receiveShadow = true;
+      tunnelGroup.add(portal);
+
+      // Decorative keystone parapet cap & yellow clearance marker on BOTH ends
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(19.2, 0.85, 2.7), concreteMat);
+      cap.position.set(0, 10.6, pz);
+      tunnelGroup.add(cap);
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(8.4, 0.35, 2.55), yellowMat);
+      stripe.position.set(0, 9.8, pz);
+      tunnelGroup.add(stripe);
+    }
+
+    // 2. Complete Hollow Arched Interior Vault Ceiling & Side Walls enclosing the full 48m bore!
+    const vaultRoof = new THREE.Mesh(
+      new THREE.CylinderGeometry(5.75, 5.75, tunnelLen, 24, 1, true, 0, Math.PI),
+      tunnelDarkVaultMat
+    );
+    vaultRoof.rotation.z = Math.PI / 2;
+    vaultRoof.rotation.x = Math.PI / 2;
+    vaultRoof.position.set(0, 3.8, 0);
+    tunnelGroup.add(vaultRoof);
+
     for (const sx of [-1, 1] as const) {
-      const flank = new THREE.Mesh(new THREE.ConeGeometry(28, 36, 9), mountainGreenMat);
-      flank.position.set(sx * 20, 16, 0);
-      mountain.add(flank);
-      const rockSide = new THREE.Mesh(new THREE.BoxGeometry(10, 11, 42), rockMat);
-      rockSide.position.set(sx * 8.2, 5.5, 0);
-      mountain.add(rockSide);
+      const innerSideWall = new THREE.Mesh(
+        new THREE.BoxGeometry(0.9, 4.0, tunnelLen),
+        tunnelDarkVaultMat
+      );
+      innerSideWall.position.set(sx * 6.1, 2.0, 0);
+      tunnelGroup.add(innerSideWall);
     }
-    const bridgeCap = new THREE.Mesh(new THREE.CylinderGeometry(16, 22, 44, 10), mountainGreenMat);
-    bridgeCap.rotation.x = Math.PI / 2;
-    bridgeCap.position.set(0, 18, 0);
-    mountain.add(bridgeCap);
 
-    // Concrete horseshoe tunnel portals at both ends
-    for (const pz of [-21, 21]) {
-      const lintel = new THREE.Mesh(new THREE.BoxGeometry(11.5, 2.6, 1.8), concreteMat);
-      lintel.position.set(0, 7.6, pz);
-      mountain.add(lintel);
-      for (const px of [-4.6, 4.6]) {
-        const jamb = new THREE.Mesh(new THREE.BoxGeometry(2.2, 7.2, 1.8), concreteMat);
-        jamb.position.set(px, 3.6, pz);
-        mountain.add(jamb);
-      }
+    // 3. Smooth Multi-Segmented Organic Earth Hill draped over the tunnel (ZERO sharp cones!)
+    const hillDomeGeo = new THREE.SphereGeometry(26, 28, 16, 0, Math.PI * 2, 0, Math.PI * 0.52);
+    const mainRidge = new THREE.Mesh(hillDomeGeo, mountainGreenMat);
+    mainRidge.scale.set(1.25, 0.72, 0.92);
+    mainRidge.position.set(0, 10.2, 0);
+    mainRidge.receiveShadow = true;
+    tunnelGroup.add(mainRidge);
+
+    // Gentle side earth embankments sloping smoothly down to ground level outside BOTH flanks
+    for (const sx of [-1, 1] as const) {
+      const flankMound = new THREE.Mesh(hillDomeGeo, mountainGreenMat);
+      flankMound.scale.set(0.85, 0.68, 0.98);
+      flankMound.position.set(sx * 18.5, -0.4, 0);
+      flankMound.receiveShadow = true;
+      tunnelGroup.add(flankMound);
     }
-    railRoot.add(mountain);
+
+    railRoot.add(tunnelGroup);
   }
 
-  // ---- 2 DISTINCT PASSENGER RAILWAY STATIONS (STATION A & STATION B — ZERO NPCs!) ----
+  // ---- 2 DISTINCT PASSENGER RAILWAY STATIONS (STATION A & STATION B — ROAD-CONNECTED + CANOPY + PARKING!) ----
   for (const st of RAILWAY_WORLD_SPEC.stations) {
     const p = getRailPoint(st.trackAngleRad);
     const stGroup = new THREE.Group();
     stGroup.position.set(st.platformX, 0, st.platformZ);
     stGroup.rotation.y = p.heading;
 
-    // Raised concrete boarding platform
-    const plat = new THREE.Mesh(new THREE.BoxGeometry(7.2, 1.1, 44), concreteMat);
+    // Raised concrete boarding platform cleanly aligned beside the inner Up-line passenger track
+    const plat = new THREE.Mesh(new THREE.BoxGeometry(7.6, 1.1, 46), concreteMat);
     plat.position.set(0, 0.55, 0);
     plat.receiveShadow = true;
     stGroup.add(plat);
     // Yellow safety edge stripe
-    const edge = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1.14, 44), yellowMat);
-    edge.position.set(3.4, 0.56, 0);
+    const edge = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1.14, 46), yellowMat);
+    edge.position.set(3.6, 0.56, 0);
     stGroup.add(edge);
     // Steel canopy shelter & support columns
-    const canopy = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.38, 34), emeraldMat);
-    canopy.position.set(-0.4, 5.1, 0);
+    const canopy = new THREE.Mesh(new THREE.BoxGeometry(7.4, 0.38, 36), emeraldMat);
+    canopy.position.set(-0.3, 5.1, 0);
     stGroup.add(canopy);
-    for (let cz = -14; cz <= 14; cz += 7) {
+    for (let cz = -15; cz <= 15; cz += 7.5) {
       const col = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.2, 4.4, 8), steelMat);
       col.position.set(-0.8, 2.8, cz);
       stGroup.add(col);
     }
-    // Station Ticket Building (aniconic exterior)
-    const ticketHall = new THREE.Mesh(new THREE.BoxGeometry(5.5, 4.2, 12), whiteMat);
-    ticketHall.position.set(-5.6, 2.1, 0);
+    // Station Ticket Building & Waiting Shelter (strictly aniconic)
+    const ticketHall = new THREE.Mesh(new THREE.BoxGeometry(6.2, 4.4, 14), whiteMat);
+    ticketHall.position.set(-6.0, 2.2, 0);
     stGroup.add(ticketHall);
+    const ticketRoof = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.45, 15.2), emeraldMat);
+    ticketRoof.position.set(-6.0, 4.55, 0);
+    stGroup.add(ticketRoof);
+
+    // Station Car Parking Apron + Paved Access Driveway connecting smoothly toward the city road loop
+    const stParking = new THREE.Mesh(new THREE.BoxGeometry(16, 0.14, 24), asphaltMat);
+    stParking.position.set(-16.5, 0.07, 0);
+    stParking.receiveShadow = true;
+    stGroup.add(stParking);
+    for (let pz = -8; pz <= 8; pz += 4) {
+      const pLine = new THREE.Mesh(new THREE.BoxGeometry(5.5, 0.04, 0.18), whiteMat);
+      pLine.position.set(-16.5, 0.15, pz);
+      stGroup.add(pLine);
+    }
+    // Connecting paved road spur reaching toward inner city road network
+    const accessSpur = new THREE.Mesh(new THREE.BoxGeometry(36, 0.13, 8.6), asphaltMat);
+    accessSpur.position.set(-38, 0.065, 0);
+    accessSpur.receiveShadow = true;
+    stGroup.add(accessSpur);
+
     const signTex = makeSignTexture(
       st.id === 'station_north' ? 'STATION A · NORTH' : 'STATION B · COASTAL',
       st.shortMl,
@@ -650,7 +835,7 @@ export function buildAirportAndRailwayWorld(scene: THREE.Scene): AirportAndRailw
       new THREE.BoxGeometry(0.24, 1.5, 11.5),
       new THREE.MeshStandardMaterial({ map: signTex, emissiveMap: signTex, emissive: 0xffffff, emissiveIntensity: 0.45 })
     );
-    board.position.set(2.9, 5.5, 0);
+    board.position.set(3.0, 5.5, 0);
     stGroup.add(board);
 
     railRoot.add(stGroup);
@@ -953,12 +1138,12 @@ export function buildAirportAndRailwayWorld(scene: THREE.Scene): AirportAndRailw
 
     for (let ci = 0; ci < passengerTrainCars.length; ci++) {
       const carAng = trainAngle - ci * 0.062;
-      const cp = getRailPoint(carAng);
+      const cp = getRailOffsetPoint(carAng, -RAILWAY_WORLD_SPEC.trackHalfSpacingM);
       passengerTrainCars[ci].position.set(cp.x, 0.14, cp.z);
       passengerTrainCars[ci].rotation.y = cp.heading;
     }
 
-    // 6. SEPARATE GOODS & OIL TANKER TRAIN (AUTO OR MANUAL DRIVER MODE!)
+    // 6. SEPARATE GOODS & OIL TANKER TRAIN ON PARALLEL DOWN-LINE TRACK (+2.25m)!
     if (drivingGoods && trainDriverControl) {
       const targetG = trainDriverControl.braking ? 0 : trainDriverControl.throttle * 0.095;
       manualGoodsOmega = THREE.MathUtils.damp(manualGoodsOmega, targetG, trainDriverControl.braking ? 4.2 : 1.5, rawDt);
@@ -968,7 +1153,7 @@ export function buildAirportAndRailwayWorld(scene: THREE.Scene): AirportAndRailw
     goodsAngle = (goodsAngle - manualGoodsOmega * rawDt + Math.PI * 2) % (Math.PI * 2);
     for (let gi = 0; gi < goodsTrainCars.length; gi++) {
       const carAng = goodsAngle + gi * 0.052;
-      const gp = getRailPoint(carAng, 1.032);
+      const gp = getRailOffsetPoint(carAng, +RAILWAY_WORLD_SPEC.trackHalfSpacingM);
       goodsTrainCars[gi].position.set(gp.x, 0.14, gp.z);
       goodsTrainCars[gi].rotation.y = gp.heading + Math.PI;
     }

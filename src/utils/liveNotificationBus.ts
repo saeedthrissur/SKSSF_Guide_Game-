@@ -54,6 +54,9 @@ export function saveNotificationPrefs(patch: Partial<NotificationPreferences>): 
     ...patch,
   };
   if (typeof window !== 'undefined') {
+    if ((window as unknown as { __IS_WIPING_DATA__?: boolean }).__IS_WIPING_DATA__) {
+      return next;
+    }
     try {
       window.localStorage.setItem(NOTIFICATION_PREFS_KEY, JSON.stringify(next));
     } catch {
@@ -251,6 +254,7 @@ export function loadLiveNotifications(): LiveNotificationItem[] {
 
 function saveLiveNotifications(items: LiveNotificationItem[]): void {
   if (typeof window === 'undefined') return;
+  if ((window as unknown as { __IS_WIPING_DATA__?: boolean }).__IS_WIPING_DATA__) return;
   try {
     window.localStorage.setItem(
       LIVE_NOTIFICATIONS_STORAGE_KEY,
@@ -259,6 +263,15 @@ function saveLiveNotifications(items: LiveNotificationItem[]): void {
   } catch {
     // Ignore quota errors
   }
+}
+
+export function resetLiveNotificationBusMemory(): void {
+  fullscreenPendingQueue = [];
+  if (fullscreenExitFlushTimer !== null && typeof window !== 'undefined') {
+    window.clearTimeout(fullscreenExitFlushTimer);
+    fullscreenExitFlushTimer = null;
+  }
+  dispatchUpdated();
 }
 
 export function getUnreadLiveNotificationCount(): number {
@@ -344,8 +357,12 @@ export function pushLiveNotification(input: PushLiveNotificationInput): LiveNoti
   const id =
     input.id || `ln_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 
-  // Master Notifications OFF: suppress completely (no sound, no banner, no inbox item)
-  if (!prefs.allEnabled) {
+  // Master Notifications OFF or Factory Wipe in progress: suppress completely
+  if (
+    !prefs.allEnabled ||
+    (typeof window !== 'undefined' &&
+      (window as unknown as { __IS_WIPING_DATA__?: boolean }).__IS_WIPING_DATA__)
+  ) {
     return {
       id,
       category: input.category,

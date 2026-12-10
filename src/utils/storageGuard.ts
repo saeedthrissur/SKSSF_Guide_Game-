@@ -45,6 +45,9 @@ export function safeStorageSet(key: string, value: string): StorageWriteResult {
   if (typeof window === 'undefined' || !key) {
     return { ok: false, error: 'Storage unavailable' };
   }
+  if ((window as unknown as { __IS_WIPING_DATA__?: boolean }).__IS_WIPING_DATA__) {
+    return { ok: false, error: 'Wipe in progress' };
+  }
   try {
     window.localStorage.setItem(key, value);
     return { ok: true };
@@ -105,6 +108,9 @@ export function commitStorageTransaction(
 ): StorageWriteResult {
   if (typeof window === 'undefined') {
     return { ok: false, error: 'Storage unavailable' };
+  }
+  if ((window as unknown as { __IS_WIPING_DATA__?: boolean }).__IS_WIPING_DATA__) {
+    return { ok: false, error: 'Wipe in progress' };
   }
 
   const snapshots: Array<{ key: string; prev: string | null }> = [];

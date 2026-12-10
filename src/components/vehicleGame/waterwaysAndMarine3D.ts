@@ -27,13 +27,17 @@ export interface FloodDeliveryTargetSpec {
 }
 
 export const WATERWAY_SPECS = {
-  /** High Western Highland Spring & Cascading Waterfall (completely clear of North Airport!) */
-  spring: { x: -232, y: 23.5, z: -26 },
+  /** Flat Natural Village Spring Pool feeding the river (100% clear of Crane/Construction Yard & roads!) */
+  spring: { x: -206, y: 0.45, z: -20 },
   waterfallBase: { x: -206, y: 0.45, z: -20 },
-  /** Sahachari / Viqaya Main Canal Boat Jetty (Stone Ghat / Kadav) */
+  /** Canal Boat Jetty 1: Sahachari / Viqaya Main Canal Boat Jetty (Stone Ghat / Kadav) */
   boatJetty: { x: -124, z: 36, headingRad: 0.35, dockX: -118, dockZ: 42 },
-  /** Secondary South Coastal Jetty */
-  coastalJetty: { x: 8, z: 214 },
+  /** Canal Boat Jetty 2: East City Canal Boat Jetty */
+  eastCanalJetty: { x: 40, z: 128, headingRad: -0.68, dockX: 34, dockZ: 134 },
+  /** Coastal Boat Jetty: South Sandy Beach Boat Jetty (cleanly south of twin-track railway!) */
+  coastalJetty: { x: 8, z: 256, dockX: 8, dockZ: 266 },
+  /** Deep-Water Ship Harbor / Seaport exclusively for large cargo & passenger ships */
+  shipHarbor: { x: 192, z: 286 },
   /** Village Flood Zone bounding center & radius (Helicopter rotor-wash restricted!) */
   villageFloodZone: { centerX: -168, centerZ: 10, radiusM: 58 },
   /** Winding Rural Village River (Waterfall Base -> Village -> City Canal Split) */
@@ -130,15 +134,16 @@ function isNearWaterPath(
  *  - Overflowed Village Flood Lanes when floodLevel > 0.35
  */
 export function isNavigableWaterAt(x: number, z: number, floodLevel = 0): boolean {
-  // Open Ocean around the island
-  if (Math.hypot(x, z) > 296 || z > 206) return true;
-  const floodExpand = floodLevel > 0.25 ? floodLevel * 14 : 2.5;
-  if (isNearWaterPath(x, z, WATERWAY_SPECS.villageRiverPath, floodExpand)) return true;
-  if (isNearWaterPath(x, z, WATERWAY_SPECS.cityCanalWest, floodExpand * 0.65)) return true;
-  if (isNearWaterPath(x, z, WATERWAY_SPECS.cityCanalEast, floodExpand * 0.65)) return true;
-  if (floodLevel > 0.35) {
+  // Open Arabian Sea around the extended 375m island coastline & south beach bay
+  if (Math.hypot(x, z) > 362 || z > 250) return true;
+  // Strict inner canal/river width in dry weather (-0.8m shoreline clearance) so boats NEVER clip onto roads/land!
+  const canalMargin = floodLevel > 0.25 ? floodLevel * 10 : -0.8;
+  if (isNearWaterPath(x, z, WATERWAY_SPECS.villageRiverPath, canalMargin)) return true;
+  if (isNearWaterPath(x, z, WATERWAY_SPECS.cityCanalWest, canalMargin)) return true;
+  if (isNearWaterPath(x, z, WATERWAY_SPECS.cityCanalEast, canalMargin)) return true;
+  if (floodLevel > 0.4) {
     const vz = WATERWAY_SPECS.villageFloodZone;
-    if (Math.hypot(x - vz.centerX, z - vz.centerZ) <= vz.radiusM + 10) return true;
+    if (Math.hypot(x - vz.centerX, z - vz.centerZ) <= vz.radiusM + 4) return true;
   }
   return false;
 }
@@ -685,80 +690,34 @@ export function buildWaterwaysAndMarineWorld(scene: THREE.Scene): WaterwaysAndMa
     opacity: 0.92,
   });
 
-  // 1. PERMANENT WESTERN HIGHLAND PEAKS, NATURAL SPRING & CASCADING WATERFALL (ALWAYS VISIBLE!)
-  const peakMat = new THREE.MeshStandardMaterial({ color: 0x165b3d, roughness: 0.94 });
-  const cliffMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.9 });
-  const peaks: [number, number, number, number, number][] = [
-    [-254, 24, -30, 48, 52],
-    [-278, 17, 4, 38, 38],
-    [-236, 18, -68, 40, 40],
-  ];
-  for (const [px, py, pz, pr, ph] of peaks) {
-    const pMesh = new THREE.Mesh(new THREE.ConeGeometry(pr, ph, 10), peakMat);
-    pMesh.position.set(px, py, pz);
-    root.add(pMesh);
-  }
-  const cliffFace = new THREE.Mesh(new THREE.BoxGeometry(16, 26, 24), cliffMat);
-  cliffFace.position.set(-224, 12.5, -24);
-  cliffFace.rotation.y = 0.25;
-  root.add(cliffFace);
-
-  // Bubbling High Mountain Spring Pool
+  // 1. CLEAN FLAT TERRACED NATURAL SPRING POOL (ZERO CONE MOUNTAINS NEAR CRANE / CONSTRUCTION YARD OR ROADS!)
   const sp = WATERWAY_SPECS.spring;
+  const springBorderMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.9 });
+  const springRim = new THREE.Mesh(new THREE.RingGeometry(7.0, 9.4, 24), springBorderMat);
+  springRim.rotation.x = -Math.PI / 2;
+  springRim.position.set(sp.x, 0.26, sp.z);
+  root.add(springRim);
+
   const springPool = new THREE.Mesh(
     new THREE.CircleGeometry(7.2, 24),
     new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.14, metalness: 0.22 })
   );
   springPool.rotation.x = -Math.PI / 2;
-  springPool.position.set(sp.x, sp.y, sp.z);
+  springPool.position.set(sp.x, 0.34, sp.z);
   root.add(springPool);
 
-  // Cascading Multi-Tier Waterfall Sheet + Base Mist Ring
-  const wfCanvas = document.createElement('canvas');
-  wfCanvas.width = 64;
-  wfCanvas.height = 256;
-  const wfCtx = wfCanvas.getContext('2d');
-  if (wfCtx) {
-    wfCtx.fillStyle = '#38bdf8';
-    wfCtx.fillRect(0, 0, 64, 256);
-    wfCtx.fillStyle = 'rgba(240,249,255,0.78)';
-    for (let i = 0; i < 16; i++) {
-      wfCtx.fillRect(4 + (i % 6) * 10, (i * 19) % 256, 5, 28);
-    }
-  }
-  const waterfallTex = new THREE.CanvasTexture(wfCanvas);
-  waterfallTex.wrapS = THREE.RepeatWrapping;
-  waterfallTex.wrapT = THREE.RepeatWrapping;
-  waterfallTex.colorSpace = THREE.SRGBColorSpace;
-  texturesToDispose.push(waterfallTex);
-
-  const waterfallMesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(8.2, 28),
-    new THREE.MeshStandardMaterial({
-      map: waterfallTex,
-      roughness: 0.16,
-      transparent: true,
-      opacity: 0.9,
-      side: THREE.DoubleSide,
-    })
-  );
-  waterfallMesh.position.set(-215, 12.2, -22.5);
-  waterfallMesh.rotation.y = Math.PI * 0.44;
-  waterfallMesh.rotation.x = -0.58;
-  root.add(waterfallMesh);
-
   const mistPool = new THREE.Mesh(
-    new THREE.RingGeometry(4.0, 9.2, 24),
+    new THREE.RingGeometry(2.6, 6.2, 24),
     new THREE.MeshBasicMaterial({
       color: 0xe0f2fe,
       transparent: true,
-      opacity: 0.55,
+      opacity: 0.45,
       side: THREE.DoubleSide,
       depthWrite: false,
     })
   );
   mistPool.rotation.x = -Math.PI / 2;
-  mistPool.position.set(WATERWAY_SPECS.waterfallBase.x, 0.52, WATERWAY_SPECS.waterfallBase.z);
+  mistPool.position.set(sp.x, 0.38, sp.z);
   root.add(mistPool);
 
   // 2. PERMANENT RIVER + TWIN CITY CANAL BRANCHES + CONCRETE RETAINING WALLS + STONE GHATS + BRIDGES
@@ -835,6 +794,169 @@ export function buildWaterwaysAndMarineWorld(scene: THREE.Scene): WaterwaysAndMa
   jettyGrp.add(jSignBoard);
   root.add(jettyGrp);
 
+  const makeMarineSignBoard = (mlTitle: string, enSub: string, bgHex: string, accentHex: string) => {
+    const c = document.createElement('canvas');
+    c.width = 512;
+    c.height = 128;
+    const ctx = c.getContext('2d');
+    if (ctx) {
+      ctx.fillStyle = bgHex;
+      ctx.fillRect(0, 0, 512, 128);
+      ctx.strokeStyle = accentHex;
+      ctx.lineWidth = 8;
+      ctx.strokeRect(6, 6, 500, 116);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 32px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(mlTitle, 256, 56);
+      ctx.fillStyle = accentHex;
+      ctx.font = 'bold 21px system-ui, sans-serif';
+      ctx.fillText(enSub, 256, 98);
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    texturesToDispose.push(tex);
+    return new THREE.Mesh(
+      new THREE.BoxGeometry(6.8, 1.75, 0.24),
+      new THREE.MeshStandardMaterial({ map: tex, roughness: 0.4 })
+    );
+  };
+
+  // 3B. CANAL BOAT JETTY 2: EAST CITY CANAL JETTY (STONE GHAT + TIMBER PIER)
+  const ej = WATERWAY_SPECS.eastCanalJetty;
+  const eastJettyGrp = new THREE.Group();
+  eastJettyGrp.position.set(ej.x, 0, ej.z);
+  eastJettyGrp.rotation.y = ej.headingRad;
+  const ejDeck = new THREE.Mesh(new THREE.BoxGeometry(10.2, 0.9, 6.8), stoneStepMat);
+  ejDeck.position.set(0, 0.45, -3.2);
+  eastJettyGrp.add(ejDeck);
+  for (let st = 0; st < 4; st++) {
+    const step = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.22, 0.95), concreteWallMat);
+    step.position.set(0, 0.75 - st * 0.2, 0.3 + st * 0.9);
+    eastJettyGrp.add(step);
+  }
+  const ejPier = new THREE.Mesh(
+    new THREE.BoxGeometry(3.8, 0.32, 10.5),
+    new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.82 })
+  );
+  ejPier.position.set(0, 0.6, 5.8);
+  eastJettyGrp.add(ejPier);
+  const ejBoard = makeMarineSignBoard('കിഴക്കൻ കനാൽ ബോട്ട് ജെട്ടി', 'CANAL BOAT JETTY #2', '#0f766e', '#fde68a');
+  ejBoard.position.set(0, 3.0, -5.2);
+  eastJettyGrp.add(ejBoard);
+  root.add(eastJettyGrp);
+
+  // 3C. COASTAL BOAT JETTY (SOUTH SANDY BEACH PIER FOR SEA BOATS & CANOES)
+  const cj = WATERWAY_SPECS.coastalJetty;
+  const coastJettyGrp = new THREE.Group();
+  coastJettyGrp.position.set(cj.x, 0, cj.z);
+  const beachDeck = new THREE.Mesh(
+    new THREE.BoxGeometry(14, 0.45, 7),
+    new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.92 })
+  );
+  beachDeck.position.set(0, 0.22, -4.5);
+  coastJettyGrp.add(beachDeck);
+  const coastPier = new THREE.Mesh(
+    new THREE.BoxGeometry(4.8, 0.38, 19),
+    new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.84 })
+  );
+  coastPier.position.set(0, 0.72, 7.5);
+  coastJettyGrp.add(coastPier);
+  for (const px of [-2.1, 2.1]) {
+    for (let pz = 0; pz <= 16; pz += 4) {
+      const pile = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.22, 0.24, 1.8, 8),
+        new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.88 })
+      );
+      pile.position.set(px, 0.5, pz);
+      coastJettyGrp.add(pile);
+    }
+  }
+  const cjBoard = makeMarineSignBoard('തീരദേശ ബോട്ട് ജെട്ടി', 'COASTAL BEACH BOAT JETTY', '#0369a1', '#facc15');
+  cjBoard.position.set(0, 3.1, -6.5);
+  coastJettyGrp.add(cjBoard);
+  const mooredBeachBoat = buildMotorboat3D(0x0284c7);
+  mooredBeachBoat.position.set(4.8, 0.24, 11.5);
+  mooredBeachBoat.rotation.y = Math.PI * 0.1;
+  coastJettyGrp.add(mooredBeachBoat);
+  root.add(coastJettyGrp);
+
+  // 3D. SEPARATE DEEP-WATER SHIP HARBOR / SEAPORT (QUAYS, GANTRY CRANE, SHIPPING CONTAINERS & MOORED LARGE SHIPS!)
+  const sh = WATERWAY_SPECS.shipHarbor;
+  const harborGrp = new THREE.Group();
+  harborGrp.position.set(sh.x, 0, sh.z);
+
+  // Heavy reinforced concrete deep-water quay pier & seawall apron
+  const quayDeck = new THREE.Mesh(new THREE.BoxGeometry(58, 2.2, 24), concreteWallMat);
+  quayDeck.position.set(0, 0.9, -12);
+  quayDeck.receiveShadow = true;
+  harborGrp.add(quayDeck);
+  const quayApronEdge = new THREE.Mesh(
+    new THREE.BoxGeometry(58, 0.3, 0.8),
+    new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.5 })
+  );
+  quayApronEdge.position.set(0, 2.05, -0.2);
+  harborGrp.add(quayApronEdge);
+
+  // Mooring bollards along quay edge
+  for (let bx = -24; bx <= 24; bx += 8) {
+    const bol = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.32, 0.4, 0.9, 10),
+      new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.45, metalness: 0.4 })
+    );
+    bol.position.set(bx, 2.4, -1.2);
+    harborGrp.add(bol);
+  }
+
+  // Stacked colorful shipping containers on the harbor quay
+  const containerColors = [0x0284c7, 0xdc2626, 0x059669, 0xd97706, 0x1d4ed8];
+  for (let row = 0; row < 2; row++) {
+    for (let col = 0; col < 5; col++) {
+      const cMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(6.8, 2.7, 2.7),
+        new THREE.MeshStandardMaterial({ color: containerColors[(col + row * 2) % containerColors.length], roughness: 0.65 })
+      );
+      cMesh.position.set(-22 + col * 8.2, 3.35 + row * 2.72, -16.5);
+      cMesh.castShadow = true;
+      harborGrp.add(cMesh);
+    }
+  }
+
+  // Tall Harbor Container Gantry Crane spanning over the ship berth
+  const craneYellowMat = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.4, metalness: 0.5 });
+  const craneDarkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6, metalness: 0.5 });
+  for (const lx of [12, 22]) {
+    for (const lz of [-11, -3]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.85, 16, 0.85), craneYellowMat);
+      leg.position.set(lx, 10, lz);
+      harborGrp.add(leg);
+    }
+  }
+  const craneBoom = new THREE.Mesh(new THREE.BoxGeometry(11.5, 1.3, 28), craneYellowMat);
+  craneBoom.position.set(17, 17.5, 2);
+  harborGrp.add(craneBoom);
+  const craneTrolley = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.2, 3.2), craneDarkMat);
+  craneTrolley.position.set(17, 16.4, 9);
+  harborGrp.add(craneTrolley);
+
+  // Harbor Signboard
+  const shBoard = makeMarineSignBoard('മഹല്ല് തുറമുഖം · ഷിപ്പ് ഹാർബർ', 'DEEP-WATER SEAPORT & SHIP HARBOR', '#1e3a8a', '#facc15');
+  shBoard.position.set(-14, 5.2, -21.5);
+  harborGrp.add(shBoard);
+
+  // Moored Large Cargo Ship & Passenger Ship strictly at the Deep-Water Ship Harbor berth!
+  const mooredCargoShip = buildCargoPassengerShip3D('cargo');
+  mooredCargoShip.position.set(-10, 0.1, 11.5);
+  mooredCargoShip.rotation.y = Math.PI * 0.5;
+  harborGrp.add(mooredCargoShip);
+
+  const mooredFerryShip = buildCargoPassengerShip3D('passenger');
+  mooredFerryShip.position.set(18, 0.1, 12.5);
+  mooredFerryShip.rotation.y = -Math.PI * 0.5;
+  harborGrp.add(mooredFerryShip);
+
+  root.add(harborGrp);
+
   // 4. RIVERSIDE VILLAGE NEIGHBORHOOD HOUSES (SLOPED CLAY-TILE KERALA ROOFS — FLOODED BY RIVER OVERFLOW!)
   const houseWallMat = new THREE.MeshStandardMaterial({ color: 0xfef9c3, roughness: 0.82 });
   const houseWall2Mat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.82 });
@@ -897,9 +1019,9 @@ export function buildWaterwaysAndMarineWorld(scene: THREE.Scene): WaterwaysAndMa
     { mesh: buildMotorboat3D(0x0284c7), mode: 'canal_west', phase: 0.68, speed: 0.042 },
     { mesh: buildTraditionalVanchi3D(), mode: 'canal_east', phase: 0.18, speed: 0.025 },
     { mesh: buildMotorboat3D(0x059669), mode: 'canal_east', phase: 0.62, speed: 0.045 },
-    { mesh: buildCargoPassengerShip3D('cargo'), mode: 'ocean', phase: 0.15, speed: 0.011, orbitRadius: 395 },
-    { mesh: buildCargoPassengerShip3D('passenger'), mode: 'ocean', phase: 0.58, speed: 0.014, orbitRadius: 438 },
-    { mesh: buildMotorboat3D(0xd97706), mode: 'ocean', phase: 0.82, speed: 0.032, orbitRadius: 348 },
+    { mesh: buildCargoPassengerShip3D('cargo'), mode: 'ocean', phase: 0.15, speed: 0.011, orbitRadius: 422 },
+    { mesh: buildCargoPassengerShip3D('passenger'), mode: 'ocean', phase: 0.58, speed: 0.014, orbitRadius: 456 },
+    { mesh: buildMotorboat3D(0xd97706), mode: 'ocean', phase: 0.82, speed: 0.032, orbitRadius: 402 },
   ];
   for (const v of aiVessels) {
     root.add(v.mesh);
@@ -912,9 +1034,8 @@ export function buildWaterwaysAndMarineWorld(scene: THREE.Scene): WaterwaysAndMa
   const update: WaterwaysAndMarineBundle['update'] = ({ visualElapsed, rawDt, floodActive }) => {
     const dt = Math.min(0.1, Math.max(0.001, rawDt));
 
-    // Animate year-round flowing waterfall & river/canal currents
+    // Animate year-round flowing river/canal currents & spring ripples
     waterTex.offset.y = -(visualElapsed * (floodActive ? 0.62 : 0.28)) % 1;
-    waterfallTex.offset.y = (visualElapsed * (floodActive ? 1.45 : 0.92)) % 1;
     const mistScale = 0.92 + Math.sin(visualElapsed * 3.4) * 0.14;
     mistPool.scale.set(mistScale, mistScale, 1);
 

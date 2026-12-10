@@ -72,31 +72,32 @@
     <div id="root">
       <div
         id="skssf-boot-splash"
-        style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;font-family:'Noto Serif Malayalam',system-ui,sans-serif;background:linear-gradient(155deg,#f8fafc 0%,#ecfdf5 100%);color:#064e3b;"
+        style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;font-family:'Noto Serif Malayalam',system-ui,sans-serif;background:linear-gradient(155deg,#f8fafc 0%,#ecfdf5 100%);color:#064e3b;"
       >
         <div style="font-size:20px;font-weight:900;letter-spacing:-0.01em;">SKSSF ഗൈഡ് ഗെയിം</div>
-        <div id="skssf-boot-stage" style="font-size:13px;font-weight:700;color:#0f766e;">ആപ്പ് തുടങ്ങുന്നു...</div>
-        <div style="width:min(280px,84vw);height:10px;border-radius:999px;background:#cbd5e1;overflow:hidden;">
+        <div id="skssf-boot-stage" style="font-size:13px;font-weight:700;color:#0f766e;">പ്രധാന മെനു തുറക്കുന്നു...</div>
+        <div style="width:min(280px,84vw);height:8px;border-radius:999px;background:#cbd5e1;overflow:hidden;">
           <div
             id="skssf-boot-bar"
-            style="height:100%;width:14%;border-radius:999px;background:linear-gradient(90deg,#059669,#14b8a6,#f59e0b);transition:width 240ms ease-out;"
+            style="height:100%;width:28%;border-radius:999px;background:linear-gradient(90deg,#059669,#14b8a6,#f59e0b);transition:width 180ms ease-out;"
           ></div>
         </div>
-        <div id="skssf-boot-meta" style="font-size:11px;font-weight:700;color:#475569;">14% · ഏകദേശം ~3 സെക്കൻഡ്</div>
-        <div id="skssf-boot-actions" style="display:none;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:6px;">
+        <div id="skssf-boot-meta" style="font-size:11px;font-weight:700;color:#475569;">ഉടൻ തുറക്കും...</div>
+        <div id="skssf-boot-actions" style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:10px;max-width:460px;">
           <button
             type="button"
-            onclick="window.location.reload()"
-            style="padding:8px 14px;border-radius:10px;border:none;background:#047857;color:#fff;font-weight:800;font-size:12px;cursor:pointer;"
+            onclick="window.location.replace((window.location.pathname||'/')+'?v='+Date.now())"
+            style="padding:9px 15px;border-radius:10px;border:none;background:#047857;color:#fff;font-weight:800;font-size:12px;cursor:pointer;"
           >
             വീണ്ടും ശ്രമിക്കൂ
           </button>
           <button
+            id="skssf-boot-hard-reset"
             type="button"
-            onclick="(async()=>{try{if('serviceWorker'in navigator){const rs=await navigator.serviceWorker.getRegistrations();await Promise.all(rs.map(r=>r.unregister()));}if('caches'in window){const ks=await caches.keys();await Promise.all(ks.map(k=>caches.delete(k)));}}catch(e){}location.reload();})()"
-            style="padding:8px 14px;border-radius:10px;border:1px solid #047857;background:#fff;color:#047857;font-weight:800;font-size:12px;cursor:pointer;"
+            onclick="(async function(btn){if(btn.dataset.armed!=='1'){btn.dataset.armed='1';btn.textContent='⚠️ ഉറപ്പാക്കാൻ വീണ്ടും അമർത്തൂ — എല്ലാം ഡിലീറ്റ് ചെയ്ത് റീലോഡ് ചെയ്യും';btn.style.background='#991b1b';return;}btn.disabled=true;btn.textContent='ഡാറ്റയും കാഷെയും ക്ലിയർ ചെയ്യുന്നു...';window.__IS_WIPING_DATA__=true;try{if(window.Storage&&window.Storage.prototype){window.Storage.prototype.setItem=function(){};}}catch(e){}try{localStorage.clear();}catch(e){}try{sessionStorage.clear();}catch(e){}try{var cs=document.cookie?document.cookie.split(';'):[];for(var c=0;c<cs.length;c++){var n=cs[c].split('=')[0].trim();if(n){document.cookie=n+'=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=/';}}}catch(e){}try{if(window.indexedDB&&window.indexedDB.databases){var dbs=await window.indexedDB.databases();for(var i=0;i<dbs.length;i++){if(dbs[i].name)window.indexedDB.deleteDatabase(dbs[i].name);}}}catch(e){}try{if('serviceWorker'in navigator){var rs=await navigator.serviceWorker.getRegistrations();await Promise.all(rs.map(function(r){return r.unregister();}));}}catch(e){}try{if('caches'in window){var ks=await window.caches.keys();await Promise.all(ks.map(function(k){return window.caches.delete(k);}));}}catch(e){}try{localStorage.clear();sessionStorage.clear();}catch(e){}window.location.replace((window.location.pathname||'/')+'?v='+Date.now());})(this)"
+            style="padding:9px 15px;border-radius:10px;border:1px solid #991b1b;background:#dc2626;color:#fff;font-weight:800;font-size:12px;cursor:pointer;box-shadow:0 4px 12px rgba(220,38,38,0.28);"
           >
-            കാഷെ റീസെറ്റ് ചെയ്യൂ
+            🗑️ Full Wipe &amp; Clear Cache (പുതിയ അപ്‌ഡേറ്റിനായി എല്ലാം ഡിലീറ്റ് ചെയ്യുക)
           </button>
         </div>
       </div>
@@ -106,26 +107,21 @@
         var t0 = Date.now();
         var timer = setInterval(function () {
           var splash = document.getElementById('skssf-boot-splash');
-          if (!splash) { clearInterval(timer); return; }
+          if (!splash || window.__SKSSF_APP_MOUNTED__) { clearInterval(timer); return; }
           var sec = (Date.now() - t0) / 1000;
-          var pct = Math.min(94, Math.round(14 + 80 * (1 - Math.exp(-sec / 2.2))));
+          var pct = Math.min(99, Math.round(28 + 71 * (1 - Math.exp(-sec / 1.4))));
           var bar = document.getElementById('skssf-boot-bar');
           var stage = document.getElementById('skssf-boot-stage');
           var meta = document.getElementById('skssf-boot-meta');
-          var actions = document.getElementById('skssf-boot-actions');
           if (bar) bar.style.width = pct + '%';
           if (stage) {
             stage.textContent =
-              pct < 42 ? 'പ്രധാന സ്ക്രീൻ ലോഡ് ചെയ്യുന്നു...'
-              : pct < 75 ? 'പാഠങ്ങളും ക്വിസും സജ്ജമാക്കുന്നു...'
-              : 'ഗെയിം തുറക്കുന്നു...';
+              sec < 3 ? 'പ്രധാന മെനു തുറക്കുന്നു...' : 'നെറ്റ്‌വർക്ക് പതുക്കെയാണ് — കാഷെ റീസെറ്റ് ചെയ്യാം';
           }
           if (meta) {
-            var rem = Math.max(1, Math.ceil(4 - sec));
-            meta.textContent = sec < 6 ? pct + '% · ഏകദേശം ~' + rem + ' സെക്കൻഡ്' : pct + '% · നെറ്റ്‌വർക്ക് വേഗത കുറവാണ്...';
+            meta.textContent = sec < 4 ? pct + '% · ഹോം സ്ക്രീൻ സജ്ജമാക്കുന്നു' : 'ലോഡിംഗ് വൈകുന്നുണ്ടെങ്കിൽ താഴെ റീസെറ്റ് അമർത്തൂ';
           }
-          if (actions && sec >= 6.5) actions.style.display = 'flex';
-        }, 200);
+        }, 180);
       })();
     </script>
     <noscript>

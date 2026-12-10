@@ -12,7 +12,15 @@ if (typeof window !== 'undefined') {
     try {
       if (window.sessionStorage.getItem(CHUNK_RELOAD_FLAG) === '1') return;
       window.sessionStorage.setItem(CHUNK_RELOAD_FLAG, '1');
-      window.location.reload();
+      if ('caches' in window && window.caches) {
+        window.caches
+          .keys()
+          .then((ks) => Promise.all(ks.map((k) => window.caches.delete(k).catch(() => false))))
+          .catch(() => {})
+          .finally(() => window.location.reload());
+      } else {
+        window.location.reload();
+      }
     } catch {
       // Ignore sessionStorage restrictions in private browsing
     }
@@ -35,7 +43,17 @@ if (typeof window !== 'undefined') {
         reasonText
       )
     ) {
+      ev.preventDefault();
       triggerOneShotChunkReload();
+      return;
+    }
+    // Suppress benign Safari/iOS WebKit autoplay, WebGL context, or audio resume rejections
+    if (
+      /NotAllowedError|AbortError|AudioContext|play\(\) failed|user didn't interact/i.test(
+        reasonText
+      )
+    ) {
+      ev.preventDefault();
     }
   });
 }
@@ -56,6 +74,8 @@ function mountApp(): void {
     document.body.appendChild(rootEl);
   }
   if (!rootEl) return;
+
+  (window as unknown as { __SKSSF_APP_MOUNTED__?: boolean }).__SKSSF_APP_MOUNTED__ = true;
 
   createRoot(rootEl).render(
     <AppErrorBoundary isRoot>

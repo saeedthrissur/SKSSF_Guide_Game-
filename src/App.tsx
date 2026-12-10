@@ -41,9 +41,17 @@ import { WhatsAppBrandSvg } from './components/WhatsAppBrandSvg';
 import {
   getUnreadLiveNotificationCount,
   pushLiveNotification,
+  resetLiveNotificationBusMemory,
   subscribeLiveNotifications,
   type LiveNotificationRoute,
 } from './utils/liveNotificationBus';
+import {
+  NUCLEAR_WIPE_EVENT,
+  dismissFirstStartPrompt,
+  hasUnbackedUpProgress,
+  isFreshInstallNeedingStartPrompt,
+  isWipingData,
+} from './utils/siteDataReset';
 import { startLiveCommunityPulse } from './utils/liveCommunityPulse';
 import { ModalHistoryStackProvider, useRegisterModal } from './utils/modalStack';
 import { Z_CLASS } from './utils/zIndexScale';
@@ -1793,8 +1801,13 @@ function AppInner() {
       : getInitialTabForLesson<L4Tab>(savedInit?.activeLessonId, 'world', 4)
   );
 
-  // Sync completed lessons to legacy key & auto-save full progress to browser localStorage
+  const [showFirstStartPrompt, setShowFirstStartPrompt] = useState<boolean>(() =>
+    isFreshInstallNeedingStartPrompt()
+  );
+
+  // Sync completed lessons to legacy key & auto-save full progress to browser localStorage (blocked during nuclear wipe!)
   useEffect(() => {
+    if (isWipingData()) return;
     saveCompletedLessonIds(completedLessonIds);
   }, [completedLessonIds]);
 
@@ -1808,6 +1821,7 @@ function AppInner() {
   );
 
   useEffect(() => {
+    if (isWipingData()) return;
     const frontierIdx = getSequentialFrontierIndex(completedLessonIds);
     const frontierLesson = ALL_LESSONS[frontierIdx] ?? ALL_LESSONS[0];
     // Never overwrite the learner's real saved stage/lesson position while previewing a locked shared link
@@ -1857,6 +1871,7 @@ function AppInner() {
   ]);
 
   useEffect(() => {
+    if (isWipingData()) return;
     saveDailyAndProfileState(dailyState);
   }, [dailyState]);
 
@@ -2358,6 +2373,9 @@ function AppInner() {
   };
 
   const handleClearAllSavedData = async () => {
+    resetLiveNotificationBusMemory();
+    setUnreadLiveCount(0);
+    setHasSocialUnreadDot(false);
     clearAllAppStorage();
     deleteProfileAndResetEcosystem();
     displayPrefs.resetToDefaults();
@@ -2395,6 +2413,21 @@ function AppInner() {
     setAttemptKey((k) => k + 1);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
+
+  useEffect(() => {
+    const onNuclearWipe = () => {
+      resetLiveNotificationBusMemory();
+      setUnreadLiveCount(0);
+      setHasSocialUnreadDot(false);
+      setXp(0);
+      setBadges([]);
+      setCompletedLessonIds([]);
+      setQuizAnswers({});
+      setRunHistory([]);
+    };
+    window.addEventListener(NUCLEAR_WIPE_EVENT, onNuclearWipe);
+    return () => window.removeEventListener(NUCLEAR_WIPE_EVENT, onNuclearWipe);
+  }, []);
 
   const handleClaimDailyMission = useCallback(
     (missionId: string, rewardXp: number) => {
@@ -2861,9 +2894,14 @@ function AppInner() {
       refreshSocialUnreadState();
     };
 
-    const startDelay = window.setTimeout(runPoll, 5000);
-    const intervalId = window.setInterval(runPoll, 15000);
+    const startDelay = window.setTimeout(() => {
+      if (!isWipingData()) runPoll();
+    }, 5000);
+    const intervalId = window.setInterval(() => {
+      if (!isWipingData()) runPoll();
+    }, 15000);
     const onVisible = () => {
+      if (isWipingData()) return;
       if (document.visibilityState === 'visible') runPoll();
     };
     document.addEventListener('visibilitychange', onVisible);
@@ -3374,7 +3412,7 @@ function AppInner() {
               ) : null}
             </button>
 
-            {/* Top-Right Settings Gear */}
+            {/* Top-Right Settings Gear (with subtle Amber Unsaved-Backup Reminder Dot when progress isn't backed up!) */}
             <button
               type="button"
               data-tour-target="settings-gear"
@@ -3385,10 +3423,16 @@ function AppInner() {
                 setSettingsOpen(true);
               }}
               aria-label="Settings"
-              title="Settings"
-              className="inline-flex items-center justify-center w-11 h-11 rounded-xl border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-900 dark:text-emerald-200 hover:bg-emerald-100 shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+              title={hasUnbackedUpProgress() ? 'Settings · പുതിയ പുരോഗതി .skbkp ബാക്കപ്പ് ചെയ്യൂ' : 'Settings'}
+              className="relative inline-flex items-center justify-center w-11 h-11 rounded-xl border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-900 dark:text-emerald-200 hover:bg-emerald-100 shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
             >
               <Settings className="w-5 h-5" />
+              {hasUnbackedUpProgress() && (
+                <span
+                  aria-hidden="true"
+                  className="absolute top-1.5 right-1.5 w-2.5 h-2.5 rounded-full bg-amber-400 ring-2 ring-white dark:ring-slate-900"
+                />
+              )}
             </button>
           </div>
         </div>
@@ -5631,6 +5675,70 @@ function AppInner() {
             })}
           </div>
         </nav>
+      )}
+      {/* First-Time Fresh Install Welcome Prompt: Restore Existing .skbkp Backup vs Start New Game */}
+      {showFirstStartPrompt && !settingsOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="SKSSF ഗൈഡ് ഗെയിം സ്വാഗതം"
+          className="fixed inset-0 z-[125] bg-slate-950/78 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div className="w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 border-2 border-emerald-500 shadow-2xl p-5 space-y-4">
+            <div className="flex items-start justify-between gap-2">
+              <div className="space-y-1">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 text-[11px] font-black">
+                  <Sparkles className="w-3.5 h-3.5" /> SKSSF ഗൈഡ് ഗെയിം
+                </span>
+                <h2 className="text-lg font-black text-slate-900 dark:text-white leading-snug">
+                  സ്വാഗതം! എങ്ങനെ തുടങ്ങാം?
+                </h2>
+              </div>
+              <button
+                type="button"
+                aria-label="അടയ്ക്കുക"
+                onClick={() => {
+                  dismissFirstStartPrompt();
+                  setShowFirstStartPrompt(false);
+                }}
+                className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-200 flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-xs font-semibold text-slate-600 dark:text-slate-300 leading-relaxed">
+              നിങ്ങളുടെ പക്കൽ മുൻപ് സേവ് ചെയ്ത <strong className="text-emerald-700 dark:text-emerald-300">.skbkp ബാക്കപ്പ് ഫയൽ</strong> ഉണ്ടെങ്കിൽ ഇപ്പോൾ തന്നെ മുഴുവൻ പുരോഗതിയും തിരിച്ചെടുക്കാം, അല്ലെങ്കിൽ പുതിയ യാത്ര തുടങ്ങാം.
+            </p>
+            <div className="grid grid-cols-1 gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  sound.unlockAudio();
+                  sound.playClick();
+                  dismissFirstStartPrompt();
+                  setShowFirstStartPrompt(false);
+                  setSettingsInitialSection('backup');
+                  setSettingsOpen(true);
+                }}
+                className="min-h-[46px] px-4 py-2.5 rounded-2xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs sm:text-sm font-black inline-flex items-center justify-center gap-2 cursor-pointer shadow-sm"
+              >
+                <span>📂 പഴയ .skbkp ബാക്കപ്പ് റീസ്റ്റോർ ചെയ്യൂ</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  sound.unlockAudio();
+                  sound.playPop();
+                  dismissFirstStartPrompt();
+                  setShowFirstStartPrompt(false);
+                }}
+                className="min-h-[46px] px-4 py-2.5 rounded-2xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs sm:text-sm font-black inline-flex items-center justify-center gap-2 cursor-pointer shadow-sm"
+              >
+                <span>🚀 പുതിയ ഗെയിം തുടങ്ങൂ</span>
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
     </LessonFlowProvider>

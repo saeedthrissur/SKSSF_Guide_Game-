@@ -146,33 +146,41 @@ class JeepAudioEngine {
 
   /** Call directly inside any button click/pointer gesture so Web Audio + PA Announcements are never suspended */
   public unlockAudio(): void {
-    const ctx = this.ensureContext();
-    if (ctx && ctx.state === 'suspended') {
-      ctx.resume().then(() => {
-        if (this.pendingPaResumeAfterUnlock && this.paActive && this.paAudioUrls.length > 0) {
-          this.pendingPaResumeAfterUnlock = false;
-          void this.playTrackAt(this.paCurrentIdx, this.paSessionId);
-        }
-      }).catch(() => {});
-    } else if (this.pendingPaResumeAfterUnlock && this.paActive && this.paAudioUrls.length > 0) {
-      this.pendingPaResumeAfterUnlock = false;
-      void this.playTrackAt(this.paCurrentIdx, this.paSessionId);
+    try {
+      const ctx = this.ensureContext();
+      if (ctx && ctx.state === 'suspended') {
+        ctx.resume().then(() => {
+          if (this.pendingPaResumeAfterUnlock && this.paActive && this.paAudioUrls.length > 0) {
+            this.pendingPaResumeAfterUnlock = false;
+            void this.playTrackAt(this.paCurrentIdx, this.paSessionId);
+          }
+        }).catch(() => {});
+      } else if (this.pendingPaResumeAfterUnlock && this.paActive && this.paAudioUrls.length > 0) {
+        this.pendingPaResumeAfterUnlock = false;
+        void this.playTrackAt(this.paCurrentIdx, this.paSessionId);
+      }
+    } catch {
+      // Ignore WebKit AudioContext unlock errors
     }
   }
 
   private ensureContext(): AudioContext | null {
     if (typeof window === 'undefined') return null;
-    if (!this.ctx) {
-      const AudioCtx =
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-      if (!AudioCtx) return null;
-      this.ctx = new AudioCtx();
+    try {
+      if (!this.ctx) {
+        const AudioCtx =
+          window.AudioContext ||
+          (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+        if (!AudioCtx) return null;
+        this.ctx = new AudioCtx();
+      }
+      if (this.ctx.state === 'suspended') {
+        this.ctx.resume().catch(() => {});
+      }
+      return this.ctx;
+    } catch {
+      return null;
     }
-    if (this.ctx.state === 'suspended') {
-      this.ctx.resume().catch(() => {});
-    }
-    return this.ctx;
   }
 
   private getNoiseBuffer(ctx: AudioContext): AudioBuffer {

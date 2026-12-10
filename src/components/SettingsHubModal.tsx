@@ -42,10 +42,17 @@ import {
   generateCryptoBackupPassword,
   importProgressBackupCodeAsync,
   isValidNewBackupPassword,
+  previewProgressBackupAsync,
+  type BackupPreviewResult,
   type DailyAndProfileState,
   type ProfilePrivacySettings,
   type UnitProfile,
 } from '../utils/gameStorage';
+import {
+  hasUnbackedUpProgress,
+  performFullSiteDataHardReset,
+} from '../utils/siteDataReset';
+import { resetLiveNotificationBusMemory } from '../utils/liveNotificationBus';
 import { useEcosystem } from '../utils/ecosystemStore';
 import {
   displayPrefs,
@@ -240,10 +247,14 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
   const [backupPwd, setBackupPwd] = useState(() => generateCryptoBackupPassword(10));
   const [copiedPwd, setCopiedPwd] = useState(false);
   const [restorePwd, setRestorePwd] = useState('');
+  const [pendingRestoreRaw, setPendingRestoreRaw] = useState<string | null>(null);
+  const [restorePreview, setRestorePreview] = useState<BackupPreviewResult | null>(null);
   const [backupBusy, setBackupBusy] = useState(false);
   const [backupNotice, setBackupNotice] = useState<{ ok: boolean; text: string } | null>(null);
   const [confirmResetGame, setConfirmResetGame] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [wipingAllNow, setWipingAllNow] = useState(false);
+  const needsBackupReminder = hasUnbackedUpProgress();
 
   useEffect(() => {
     const unsubDisp = displayPrefs.subscribe(setPrefs);
@@ -844,7 +855,6 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
                         <span>ഗെയിം മാത്രം റീസെറ്റ് (പ്രൊഫൈൽ നിലനിൽക്കും)</span>
                       </button>
                     )}
-                    {onDeleteAllProfileData && (
                       <button
                         type="button"
                         onClick={() => {
@@ -852,12 +862,11 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
                           setActiveSection('backup');
                           setConfirmDelete(true);
                         }}
-                        className="min-h-[42px] px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 border border-rose-300 dark:border-rose-800 text-rose-800 dark:text-rose-200 text-xs font-black inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                        className="min-h-[42px] px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 border border-rose-500 text-white text-xs font-black inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-sm"
                       >
                         <Trash2 className="w-4 h-4 shrink-0" />
-                        <span>ബ്രൗസർ ഡാറ്റ മുഴുവൻ മായ്ക്കൂ</span>
+                        <span>Full Wipe &amp; Clear Cache (പുതിയ അപ്‌ഡേറ്റിനായി എല്ലാം ഡിലീറ്റ് ചെയ്യുക)</span>
                       </button>
-                    )}
                   </div>
                 </div>
               )}
@@ -1822,8 +1831,15 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
                 </button>
               </div>
 
-              {/* Import / Restore — സേവ് ചെയ്ത ഗെയിം തിരിച്ചെടുക്കുക */}
-              <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 p-3 space-y-2">
+              {needsBackupReminder && (
+                <div className="rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-400 px-3 py-2 text-[11px] font-bold text-amber-950 dark:text-amber-200 flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                  <span>പുതിയ പുരോഗതി ബാക്കപ്പ് ചെയ്തിട്ടില്ല! സുരക്ഷയ്ക്കായി ഒരു `.skbkp` ഫയൽ സേവ് ചെയ്തുവെക്കൂ.</span>
+                </div>
+              )}
+
+              {/* Import / Restore — സേവ് ചെയ്ത ഗെയിം തിരിച്ചെടുക്കുക (with Verified Stats Preview!) */}
+              <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 p-3 space-y-2.5">
                 <p className="text-xs font-black text-slate-800 dark:text-slate-200">
                   📂 സേവ് ചെയ്ത ഗെയിം തിരിച്ചെടുക്കുക (പഴയ സേവ് തിരിച്ചെടുക്കുക)
                 </p>
@@ -1831,13 +1847,17 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
                   <input
                     type="text"
                     value={restorePwd}
-                    onChange={(e) => setRestorePwd(e.target.value.slice(0, 32))}
+                    onChange={(e) => {
+                      setRestorePwd(e.target.value.slice(0, 32));
+                      setRestorePreview(null);
+                      setPendingRestoreRaw(null);
+                    }}
                     placeholder="സേവ് ചെയ്ത 10-അക്ക പാസ്‌വേഡ് നൽകുക"
                     className="flex-1 min-h-[42px] px-3 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 font-mono text-xs font-bold text-slate-900 dark:text-slate-100"
                   />
                   <label className="min-h-[42px] px-4 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0">
                     <Upload className="w-4 h-4 shrink-0" />
-                    <span>പഴയ സേവ് ഫയൽ തിരഞ്ഞെടുക്കാം</span>
+                    <span>പഴയ സേവ് ഫയൽ പരിശോധിക്കൂ</span>
                     <input
                       type="file"
                       accept=".skbkp,.txt,text/plain"
@@ -1853,27 +1873,90 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
                         }
                         setBackupBusy(true);
                         const text = await file.text();
-                        const res = await importProgressBackupCodeAsync(text, restorePwd.trim());
+                        const preview = await previewProgressBackupAsync(text, restorePwd.trim());
                         setBackupBusy(false);
-                        if (res.ok) {
-                          sound.playUnlock();
-                          syncRestoredBackupLock();
-                          onRestoredBackup?.();
-                          setBackupNotice({
-                            ok: true,
-                            text: `${res.restoredName} — ${res.restoredLessons ?? 0} പാഠങ്ങൾ റീസ്റ്റോർ ചെയ്തു!`,
-                          });
+                        if (preview.ok) {
+                          sound.playClick();
+                          setPendingRestoreRaw(text);
+                          setRestorePreview(preview);
+                          setBackupNotice(null);
                         } else {
+                          setPendingRestoreRaw(null);
+                          setRestorePreview(null);
                           sound.playError();
                           setBackupNotice({
                             ok: false,
-                            text: res.error || 'ഫയൽ റീസ്റ്റോർ ചെയ്യാൻ കഴിഞ്ഞില്ല.',
+                            text: preview.error || 'ഫയൽ പരിശോധിക്കാൻ കഴിഞ്ഞില്ല.',
                           });
                         }
                       }}
                     />
                   </label>
                 </div>
+
+                {/* Verified Preview Card before applying Restore */}
+                {restorePreview && restorePreview.ok && pendingRestoreRaw && (
+                  <div className="rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border-2 border-emerald-400 p-3 space-y-2">
+                    <p className="text-xs font-black text-emerald-950 dark:text-emerald-200">
+                      ✓ ബാക്കപ്പ് പരിശോധിച്ചു — ഉറപ്പുവരുത്തൂ:
+                    </p>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-[11px] font-black text-slate-800 dark:text-slate-100">
+                      <div className="rounded-lg bg-white/80 dark:bg-slate-900 px-2 py-1">
+                        👤 {restorePreview.ownerName}
+                      </div>
+                      <div className="rounded-lg bg-white/80 dark:bg-slate-900 px-2 py-1">
+                        ⭐ {restorePreview.xp ?? 0} XP
+                      </div>
+                      <div className="rounded-lg bg-white/80 dark:bg-slate-900 px-2 py-1">
+                        📘 {restorePreview.completedLessons ?? 0} പാഠങ്ങൾ
+                      </div>
+                      <div className="rounded-lg bg-white/80 dark:bg-slate-900 px-2 py-1">
+                        🏅 {restorePreview.badgesCount ?? 0} ബാഡ്ജുകൾ
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      <button
+                        type="button"
+                        disabled={backupBusy}
+                        onClick={async () => {
+                          setBackupBusy(true);
+                          const res = await importProgressBackupCodeAsync(pendingRestoreRaw, restorePwd.trim());
+                          setBackupBusy(false);
+                          if (res.ok) {
+                            sound.playUnlock();
+                            syncRestoredBackupLock();
+                            onRestoredBackup?.();
+                            setPendingRestoreRaw(null);
+                            setRestorePreview(null);
+                            setBackupNotice({
+                              ok: true,
+                              text: `${res.restoredName} — ${res.restoredLessons ?? 0} പാഠങ്ങളും മുഴുവൻ സെറ്റിംഗ്സും റീസ്റ്റോർ ചെയ്തു!`,
+                            });
+                          } else {
+                            sound.playError();
+                            setBackupNotice({
+                              ok: false,
+                              text: res.error || 'ഫയൽ റീസ്റ്റോർ ചെയ്യാൻ കഴിഞ്ഞില്ല.',
+                            });
+                          }
+                        }}
+                        className="min-h-[38px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black cursor-pointer"
+                      >
+                        ✓ ഇപ്പോൾ റീസ്റ്റോർ ചെയ്യൂ
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPendingRestoreRaw(null);
+                          setRestorePreview(null);
+                        }}
+                        className="min-h-[38px] px-3 rounded-xl bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-slate-100 text-xs font-black cursor-pointer"
+                      >
+                        റദ്ദാക്കാം
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
 
               {backupNotice && (
@@ -1941,58 +2024,61 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
                 </div>
               )}
 
-              {/* Clear All Browser Data & Delete Profile */}
-              {onDeleteAllProfileData && (
-                <div className="rounded-xl border border-rose-200 dark:border-rose-900 bg-rose-50/70 dark:bg-rose-950/30 p-3.5 space-y-2.5">
-                  <div className="space-y-0.5">
-                    <p className="text-xs font-black text-rose-900 dark:text-rose-200 flex items-center gap-1.5">
-                      <Trash2 className="w-4 h-4 shrink-0" />
-                      <span>ബ്രൗസർ ഡാറ്റ മുഴുവൻ മായ്ക്കൂ (Clear Browser Data &amp; Profile)</span>
-                    </p>
-                    <p className="text-[11px] font-semibold text-rose-800/90 dark:text-rose-300/90 leading-snug">
-                      ബ്രൗസറിൽ സേവ് ചെയ്ത പ്രൊഫൈൽ, പുരോഗതി, സെറ്റിംഗ്സ്, വോയ്സ് കാഷ് എന്നിവ പൂർണ്ണമായും മായ്ച്ച് ആപ്പ് പുതിയതുപോലെ തുടങ്ങാം.
-                    </p>
-                  </div>
-                  {!confirmDelete ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        sound.playClick();
-                        setConfirmDelete(true);
-                      }}
-                      className="min-h-[40px] px-4 rounded-xl bg-white dark:bg-slate-900 border border-rose-300 text-rose-700 text-xs font-black cursor-pointer"
-                    >
-                      ബ്രൗസർ ഡാറ്റ മുഴുവൻ മായ്ക്കൂ
-                    </button>
-                  ) : (
-                    <div className="space-y-2">
-                      <p className="text-[11px] font-bold text-rose-800 dark:text-rose-200">
-                        ഉറപ്പാണോ? .skbkp ബാക്കപ്പ് ഇല്ലാതെ പ്രൊഫൈലും ബ്രൗസർ ഡാറ്റയും തിരികെ ലഭിക്കില്ല.
-                      </p>
-                      <div className="flex flex-wrap gap-2">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            sound.playError();
-                            onDeleteAllProfileData();
-                            onClose();
-                          }}
-                          className="min-h-[38px] px-3.5 rounded-xl bg-rose-700 hover:bg-rose-800 text-white text-xs font-black cursor-pointer"
-                        >
-                          അതെ, മുഴുവൻ മായ്ക്കൂ
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setConfirmDelete(false)}
-                          className="min-h-[38px] px-3.5 rounded-xl bg-slate-200 text-slate-800 text-xs font-black cursor-pointer"
-                        >
-                          റദ്ദാക്കാം
-                        </button>
-                      </div>
-                    </div>
-                  )}
+              {/* Deep Factory Wipe & Cache Purger (Data & Updates — Prevents stale data & 9+ notifications from returning!) */}
+              <div className="rounded-xl border-2 border-rose-400 dark:border-rose-700 bg-rose-50/85 dark:bg-rose-950/40 p-3.5 space-y-2.5">
+                <div className="space-y-0.5">
+                  <p className="text-xs font-black text-rose-900 dark:text-rose-200 flex items-center gap-1.5">
+                    <Trash2 className="w-4 h-4 shrink-0" />
+                    <span>Full Wipe &amp; Clear Cache (പുതിയ അപ്‌ഡേറ്റിനായി എല്ലാം ഡിലീറ്റ് ചെയ്യുക)</span>
+                  </p>
+                  <p className="text-[11px] font-semibold text-rose-800/90 dark:text-rose-300/90 leading-snug">
+                    പഴയ കാഷ്, Service Worker, IndexedDB, പ്രൊഫൈൽ, നോട്ടിഫിക്കേഷനുകൾ, സെറ്റിംഗ്സ് എന്നിവ പൂർണ്ണമായും മായ്ച്ച് പുതിയ അപ്‌ഡേറ്റ് ക്ലീനായി ലോഡ് ചെയ്യും.
+                  </p>
                 </div>
-              )}
+                {!confirmDelete ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sound.playClick();
+                      setConfirmDelete(true);
+                    }}
+                    className="min-h-[42px] px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-white border border-rose-500 text-xs font-black cursor-pointer shadow-sm"
+                  >
+                    🗑️ Full Wipe &amp; Clear Cache (പുതിയ അപ്‌ഡേറ്റിനായി എല്ലാം ഡിലീറ്റ് ചെയ്യുക)
+                  </button>
+                ) : (
+                  <div className="space-y-2">
+                    <p className="text-[11px] font-bold text-rose-900 dark:text-rose-200">
+                      ഉറപ്പാണോ? .skbkp ബാക്കപ്പ് ഇല്ലാതെ പ്രൊഫൈലും പുരോഗതിയും തിരികെ ലഭിക്കില്ല. എല്ലാ കാഷും മായ്ച്ച് ആപ്പ് റീലോഡ് ആകും.
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        disabled={wipingAllNow}
+                        onClick={async () => {
+                          setWipingAllNow(true);
+                          sound.playError();
+                          await performFullSiteDataHardReset(() => {
+                            resetLiveNotificationBusMemory();
+                            onDeleteAllProfileData?.();
+                          });
+                        }}
+                        className="min-h-[40px] px-4 rounded-xl bg-rose-700 hover:bg-rose-800 text-white text-xs font-black cursor-pointer disabled:opacity-60"
+                      >
+                        {wipingAllNow ? 'മായ്ക്കുന്നു... കാത്തിരിക്കൂ' : '✓ അതെ, എല്ലാം ഡിലീറ്റ് ചെയ്ത് റീലോഡ് ചെയ്യൂ'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={wipingAllNow}
+                        onClick={() => setConfirmDelete(false)}
+                        className="min-h-[40px] px-3.5 rounded-xl bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-slate-100 text-xs font-black cursor-pointer"
+                      >
+                        റദ്ദാക്കാം
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
             </section>
           )}
 

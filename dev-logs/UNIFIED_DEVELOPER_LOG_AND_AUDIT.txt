@@ -259,5 +259,27 @@ C) AREAS NEEDING CAREFUL ATTENTION GOING FORWARD
    - JCB: Desktop I/J/K/L + U/O backhoe bindings, ISO/SAE Dual-Stick Virtual Excavator Joystick, Manual Stabilizers, Fold & Transport, Debris Scoop/Dump, Rear Work-Lamp.
    - Helicopter: Auto-Hover, Auto-Land Pad Alignment, Night Searchlight, Rotor Power Start/Spool-Down, Dual-Thumb Analog Flight Sticks, Airspeed & VSI HUD, 4-Crate Winch & Village Warning.
    - Train: 360° Interior Coach POV look-around, automatic station-approach Horn/Bell, Driver Mode (Passenger & Goods Fuel Train), live Station A & B Timetable.
-   - On-Foot POV: Sprint (`Shift`/toggle), Jump/Step-Up (`Space`/button), Garden Watering Hose spray, Flashlight, Quick-Map Waypoint Ping beacon, Desktop Pointer Lock, Look-Sensitivity Slider.
+262:    - On-Foot POV: Sprint (`Shift`/toggle), Jump/Step-Up (`Space`/button), Garden Watering Hose spray, Flashlight, Quick-Map Waypoint Ping beacon, Desktop Pointer Lock, Look-Sensitivity Slider.
+[D. Runtime Audit, Deep Factory Wipe, Spatial Layout Overhaul, Universal HUD Controls & Smart Autopilot]
+1. Cross-Browser Stability, Instant Main Menu & Deep Factory Wipe (`siteDataReset.ts`, `storageGuard.ts`, `liveNotificationBus.ts`, `index.html`, `main.tsx`, `App.tsx`, `SettingsHubModal.tsx`):
+   - Hardened Safari/iOS WebKit AudioContext & WebGL context-lost guards; verified zero static Three.js imports in `App.tsx` for <0.5s Home Screen launch.
+   - Added prominent red "Full Wipe & Clear Cache (പുതിയ അപ്‌ഡേറ്റിനായി എല്ലാം ഡിലീറ്റ് ചെയ്യുക)" in BOTH startup splash (`index.html`) and Settings -> Data & Updates (`SettingsHubModal.tsx`).
+   - Nuclear wipe sets `window.__IS_WIPING_DATA__ = true`, locks `Storage.prototype.setItem`, clears in-memory state + live notifications (`0` unread), purges `localStorage`, `sessionStorage`, cookies, all `IndexedDB` databases, unregisters all Service Workers, deletes all `CacheStorage` buckets, and reloads with `?v=<timestamp>`.
+2. 90° Corner Petrol Station & Precision Dispenser Trigger (`mahalluLoopRoute.ts`, `AnnouncementJeep3DScene.tsx`, `AnnouncementVehicleGame.tsx`):
+   - Relocated Petrol Station onto a flat 90° NW corner lot (`TJ_E`) with L-shaped North/West walls ONLY, completely flush South (IN) & East (OUT) open street frontages, tall 8.8m corner Price Pylon Sign, and 3 small dispenser-side refuel trigger boxes.
+3. World Spatial Audit, Zero Misplaced Crane-Yard Mountains, Twin-Track Railway & Airport Perimeter Security Wall (`waterwaysAndMarine3D.ts`, `airportAndRailway3D.ts`, `AnnouncementJeep3DScene.tsx`):
+   - Removed all misplaced cone hills/mountains near Crane / Construction Yard & city roads; restricted smooth organic domes strictly to far northern horizon.
+   - Rebuilt railway with twin parallel Up/Down tracks on solid land, 25m clear corridor free of houses/trees/walls, complete symmetrical hollow arch tunnel on both ends, paved Station A & B driveways/parking, and continuous 4.3m Airport Perimeter Security Wall blocking ground vehicles from the runway/apron (on-foot terminal access only).
+4. Marine Hubs & Water-Only Boats (`waterwaysAndMarine3D.ts`, `AnnouncementVehicleGame.tsx`):
+   - Added 2 Canal Boat Jetties, 1 Coastal Beach Jetty, and 1 Deep-Water Ship Harbor with crane/containers/moored ships; tightened water-only boundaries & boat home-hub spawning.
+5. Helicopter Physics & Model Overhaul (`cityVehicleModels3D.ts`, `AnnouncementJeep3DScene.tsx`, `AnnouncementVehicleGame.tsx`):
+   - Fixed inverted pitch/roll tilt signs; scaled helicopter 1.24× with curved forward-protruding glass canopy, sculpted empty interior (zero NPCs), 3D chrome door handles, sliding rear cargo door, and side-doorway winch alignment.
+6. Strict Vehicle-Class Traffic Rules, Home-Hub Spawning & 100% Fuel Reset on Retry (`AnnouncementVehicleGame.tsx`):
+   - Gated all traffic lights, zebra crossings, road lane proximity alerts, and road speed limits strictly to road vehicles (`car`, `ambulance`, `fireforce`, `jcb`).
+   - Always resets fuel tank to 100% on mission retry/restart; strict home-hub spawning for every vehicle.
+7. Universal HUD Control Visibility (`hudControlRegistry.ts`), Collapsible `⚙️` Slide-Drawer, Collapsible Map Legend, Auto-Ride & Mission Auto-Play (`AnnouncementVehicleGame.tsx`):
+   - Added 3-state visibility (`HUD | Drawer | Hidden`) for ALL vehicles and ALL controls including Steering & Pedals, HUD scale slider (75–125%), universal Auto-Hide & drag-and-drop compliance, collapsible `i Map Legend` (closed by default), minimal 2.8s single-line toasts logged to `"i"`, Auto-Ride AI destination driver, and full Mission Auto-Play walkthrough with 1-tap manual takeover.
+8. 100% `.skbkp` Backup Preview, Unsaved-Backup Badge & First-Time Restore Prompt (`gameStorage.ts`, `appContracts.ts`, `SettingsHubModal.tsx`, `App.tsx`):
+   - Expanded `.skbkp` backup to include HUD control visibility/scale, career chapter, calendar, unlocks, and graphics prefs; added verified stats preview before restore, Settings gear amber badge for unsaved progress, and First-Time Welcome Prompt (Restore `.skbkp` vs Start New Game).
 ================================================================================
+

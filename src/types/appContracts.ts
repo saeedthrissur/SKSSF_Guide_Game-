@@ -152,4 +152,15 @@ export interface BackupExtrasSnapshot {
   coverBannerId?: string | null;
   hapticsEnabledRaw?: string | null;
   learningMode?: string | null;
+  careerStoryChapter?: string | null;
+  featureUnlocksRaw?: string | null;
+  worldCalendarRaw?: string | null;
+  hudOffsetsRaw?: string | null;
+  hudControlVisibilityRaw?: string | null;
+  hudControlScaleRaw?: string | null;
+  steerSensRaw?: string | null;
+  steeringModeRaw?: string | null;
+  driverSideRaw?: string | null;
+  hudAutoHideRaw?: string | null;
+  graphicsModeRaw?: string | null;
 }
