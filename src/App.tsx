@@ -176,6 +176,10 @@ const ArenaHubView = lazy(() =>
   }))
 );
 import { InstantPlayHub } from './components/InstantPlayHub';
+import {
+  CareerCampaignLauncher,
+  FreeRoamLauncher,
+} from './components/vehicleGame/CareerAndFreeRoamLauncher';
 const NotificationsDrawer = lazy(() =>
   import('./components/NotificationsDrawer').then((m) => ({
     default: m.NotificationsDrawer,
@@ -1509,7 +1513,7 @@ function AppInner() {
   const [lesson5UnitInput, setLesson5UnitInput] = useState<string>('');
   const [lesson5LockError, setLesson5LockError] = useState<string | null>(null);
   const [activeBottomTab, setActiveBottomTab] = useState<'home' | 'game' | 'community' | 'profile'>('game');
-  const [gameSubTab, setGameSubTab] = useState<'lessons' | 'instant' | 'arena'>('lessons');
+  const [gameSubTab, setGameSubTab] = useState<'lessons' | 'career' | 'instant' | 'arena' | 'free_roam'>('career');
   const [profileInitialTab, setProfileInitialTab] = useState<'profile' | 'ranks' | 'collections' | 'settings'>('profile');
   const [settingsInitialSection, setSettingsInitialSection] = useState<SettingsHubSection>('all');
   const [sideDrawerOpen, setSideDrawerOpen] = useState<boolean>(false);
@@ -1670,10 +1674,10 @@ function AppInner() {
 
   // Keep gameSubTab valid when Study-Only or Quizzes OFF is active
   useEffect(() => {
-    if (studyOnlyTrack && gameSubTab === 'instant') {
+    if (studyOnlyTrack && (gameSubTab === 'instant' || gameSubTab === 'career' || gameSubTab === 'free_roam')) {
       setGameSubTab('lessons');
     } else if (!featureSettings.features.quizzes && gameSubTab === 'arena') {
-      setGameSubTab('lessons');
+      setGameSubTab('career');
     }
   }, [studyOnlyTrack, featureSettings.features.quizzes, gameSubTab]);
 
@@ -3809,77 +3813,19 @@ function AppInner() {
             ) : (
               <div
                 className={`grid gap-2 ${
-                  featureSettings.features.quizzes ? 'grid-cols-3' : 'grid-cols-2'
+                  featureSettings.features.quizzes ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3'
                 }`}
               >
                 <button
                   type="button"
                   onClick={() => {
                     sound.playClick();
-                    setGameSubTab('lessons');
-                  }}
-                  className={`group relative overflow-hidden min-h-[76px] sm:min-h-[84px] p-2.5 sm:p-3 rounded-2xl border-2 text-left flex flex-col justify-between transition-all cursor-pointer shadow-xs ${
-                    gameSubTab === 'lessons'
-                      ? 'border-emerald-600 ring-2 ring-emerald-400/50 bg-emerald-950 text-white'
-                      : 'border-emerald-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-emerald-950 dark:text-emerald-100 hover:border-emerald-400'
-                  }`}
-                >
-                  <img
-                    src={cardGameWorldImg}
-                    alt=""
-                    aria-hidden="true"
-                    className={`pointer-events-none absolute inset-0 w-full h-full object-cover transition-transform duration-300 group-hover:scale-105 ${
-                      gameSubTab === 'lessons' ? 'opacity-30' : 'opacity-18'
-                    }`}
-                  />
-                  <div
-                    aria-hidden="true"
-                    className={`pointer-events-none absolute inset-0 ${
-                      gameSubTab === 'lessons'
-                        ? 'bg-gradient-to-t from-emerald-950/92 via-emerald-950/68 to-emerald-900/45'
-                        : 'bg-gradient-to-t from-white/94 via-white/82 to-emerald-50/70 dark:from-slate-950/92 dark:via-slate-900/80 dark:to-slate-900/65'
-                    }`}
-                  />
-                  <div className="relative z-10 flex items-center justify-between gap-1">
-                    <span
-                      className={`w-7 h-7 rounded-lg inline-flex items-center justify-center shrink-0 ${
-                        gameSubTab === 'lessons'
-                          ? 'bg-amber-400 text-slate-950'
-                          : 'bg-emerald-700 text-white'
-                      }`}
-                    >
-                      <BookOpen className="w-4 h-4" />
-                    </span>
-                    <span
-                      className={`text-[10px] font-black tabular-nums ${
-                        gameSubTab === 'lessons' ? 'text-amber-300' : 'text-emerald-800 dark:text-emerald-300'
-                      }`}
-                    >
-                      {canonicalCompletedCount}/{ALL_LESSONS.length}
-                    </span>
-                  </div>
-                  <div className="relative z-10 mt-1">
-                    <p className="text-[11px] sm:text-sm font-black leading-tight">സ്റ്റോറി മോഡ്</p>
-                    <p
-                      className={`text-[9.5px] sm:text-[11px] font-bold truncate mt-0.5 ${
-                        gameSubTab === 'lessons' ? 'text-emerald-100' : 'text-slate-600 dark:text-slate-300'
-                      }`}
-                    >
-                      പാഠവും ദൗത്യങ്ങളും
-                    </p>
-                  </div>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    sound.playClick();
                     setGameSubTab('instant');
                   }}
-                  className={`group relative overflow-hidden min-h-[76px] sm:min-h-[84px] p-2.5 sm:p-3 rounded-2xl border-2 text-left flex flex-col justify-between transition-all cursor-pointer shadow-xs ${
+                  className={`group relative overflow-hidden min-h-[82px] p-2.5 sm:p-3 rounded-2xl border-2 text-left flex flex-col justify-between transition-all cursor-pointer shadow-xs ${
                     gameSubTab === 'instant'
                       ? 'border-amber-500 ring-2 ring-amber-400/50 bg-slate-950 text-white'
-                      : 'border-amber-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-emerald-950 dark:text-amber-100 hover:border-amber-400'
+                      : 'border-amber-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-950 dark:text-amber-100 hover:border-amber-400'
                   }`}
                 >
                   <img
@@ -3894,36 +3840,22 @@ function AppInner() {
                     aria-hidden="true"
                     className={`pointer-events-none absolute inset-0 ${
                       gameSubTab === 'instant'
-                        ? 'bg-gradient-to-t from-slate-950/92 via-slate-950/70 to-amber-950/50'
+                        ? 'bg-gradient-to-t from-slate-950/92 via-slate-950/72 to-amber-950/50'
                         : 'bg-gradient-to-t from-white/94 via-white/82 to-amber-50/70 dark:from-slate-950/92 dark:via-slate-900/80 dark:to-slate-900/65'
                     }`}
                   />
                   <div className="relative z-10 flex items-center justify-between gap-1">
-                    <span
-                      className={`w-7 h-7 rounded-lg inline-flex items-center justify-center shrink-0 ${
-                        gameSubTab === 'instant'
-                          ? 'bg-amber-400 text-slate-950'
-                          : 'bg-amber-500 text-slate-950'
-                      }`}
-                    >
+                    <span className="w-7 h-7 rounded-lg inline-flex items-center justify-center shrink-0 bg-amber-500 text-slate-950">
                       <Zap className="w-4 h-4" />
                     </span>
-                    <span
-                      className={`text-[10px] font-black ${
-                        gameSubTab === 'instant' ? 'text-amber-300' : 'text-amber-800 dark:text-amber-300'
-                      }`}
-                    >
-                      3D · 2D
+                    <span className={`text-[10px] font-bold ${gameSubTab === 'instant' ? 'text-amber-300' : 'text-amber-800 dark:text-amber-300'}`}>
+                      5-Min
                     </span>
                   </div>
                   <div className="relative z-10 mt-1">
-                    <p className="text-[11px] sm:text-sm font-black leading-tight">ക്വിക്ക് ഗെയിം</p>
-                    <p
-                      className={`text-[9.5px] sm:text-[11px] font-bold truncate mt-0.5 ${
-                        gameSubTab === 'instant' ? 'text-amber-100' : 'text-slate-600 dark:text-slate-300'
-                      }`}
-                    >
-                      നേരിട്ട് കളിക്കാം
+                    <p className="text-[11px] sm:text-sm font-black leading-tight">ക്വിക്ക് പ്ലേ</p>
+                    <p className={`text-[9.5px] sm:text-[11px] font-semibold truncate mt-0.5 ${gameSubTab === 'instant' ? 'text-amber-100' : 'text-slate-600 dark:text-slate-300'}`}>
+                      Quick Play ചലഞ്ചുകൾ
                     </p>
                   </div>
                 </button>
@@ -3935,7 +3867,7 @@ function AppInner() {
                       sound.playClick();
                       setGameSubTab('arena');
                     }}
-                    className={`group relative overflow-hidden min-h-[76px] sm:min-h-[84px] p-2.5 sm:p-3 rounded-2xl border-2 text-left flex flex-col justify-between transition-all cursor-pointer shadow-xs ${
+                    className={`group relative overflow-hidden min-h-[82px] p-2.5 sm:p-3 rounded-2xl border-2 text-left flex flex-col justify-between transition-all cursor-pointer shadow-xs ${
                       gameSubTab === 'arena'
                         ? 'border-amber-500 ring-2 ring-amber-400/50 bg-emerald-950 text-white'
                         : 'border-emerald-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-emerald-950 dark:text-amber-100 hover:border-amber-400'
@@ -3958,39 +3890,133 @@ function AppInner() {
                       }`}
                     />
                     <div className="relative z-10 flex items-center justify-between gap-1">
-                      <span
-                        className={`w-7 h-7 rounded-lg inline-flex items-center justify-center shrink-0 ${
-                          gameSubTab === 'arena'
-                            ? 'bg-amber-400 text-slate-950'
-                            : 'bg-emerald-800 text-amber-300'
-                        }`}
-                      >
+                      <span className={`w-7 h-7 rounded-lg inline-flex items-center justify-center shrink-0 ${gameSubTab === 'arena' ? 'bg-amber-400 text-slate-950' : 'bg-emerald-800 text-amber-300'}`}>
                         <Trophy className="w-4 h-4" />
                       </span>
-                      <span
-                        className={`text-[10px] font-black ${
-                          gameSubTab === 'arena' ? 'text-amber-300' : 'text-emerald-800 dark:text-amber-300'
-                        }`}
-                      >
-                        ക്വിസ്
+                      <span className={`text-[10px] font-bold ${gameSubTab === 'arena' ? 'text-amber-300' : 'text-emerald-800 dark:text-amber-300'}`}>
+                        Quiz
                       </span>
                     </div>
                     <div className="relative z-10 mt-1">
-                      <p className="text-[11px] sm:text-sm font-black leading-tight">ക്വിസ് ഗെയിം</p>
-                      <p
-                        className={`text-[9.5px] sm:text-[11px] font-bold truncate mt-0.5 ${
-                          gameSubTab === 'arena' ? 'text-emerald-100' : 'text-slate-600 dark:text-slate-300'
-                        }`}
-                      >
-                        മത്സരവും റാങ്കും
+                      <p className="text-[11px] sm:text-sm font-black leading-tight">നോളജ് ക്വിസ്</p>
+                      <p className={`text-[9.5px] sm:text-[11px] font-semibold truncate mt-0.5 ${gameSubTab === 'arena' ? 'text-emerald-100' : 'text-slate-600 dark:text-slate-300'}`}>
+                        Knowledge Quiz
                       </p>
                     </div>
                   </button>
                 )}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playClick();
+                    setGameSubTab('career');
+                  }}
+                  className={`group relative overflow-hidden min-h-[82px] p-2.5 sm:p-3 rounded-2xl border-2 text-left flex flex-col justify-between transition-all cursor-pointer shadow-xs ${
+                    gameSubTab === 'career' || gameSubTab === 'lessons'
+                      ? 'border-emerald-600 ring-2 ring-emerald-400/50 bg-emerald-950 text-white'
+                      : 'border-emerald-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-emerald-950 dark:text-emerald-100 hover:border-emerald-400'
+                  }`}
+                >
+                  <img
+                    src={cardGameWorldImg}
+                    alt=""
+                    aria-hidden="true"
+                    className={`pointer-events-none absolute inset-0 w-full h-full object-cover transition-transform duration-300 group-hover:scale-105 ${
+                      gameSubTab === 'career' || gameSubTab === 'lessons' ? 'opacity-30' : 'opacity-18'
+                    }`}
+                  />
+                  <div
+                    aria-hidden="true"
+                    className={`pointer-events-none absolute inset-0 ${
+                      gameSubTab === 'career' || gameSubTab === 'lessons'
+                        ? 'bg-gradient-to-t from-emerald-950/92 via-emerald-950/68 to-emerald-900/45'
+                        : 'bg-gradient-to-t from-white/94 via-white/82 to-emerald-50/70 dark:from-slate-950/92 dark:via-slate-900/80 dark:to-slate-900/65'
+                    }`}
+                  />
+                  <div className="relative z-10 flex items-center justify-between gap-1">
+                    <span className={`w-7 h-7 rounded-lg inline-flex items-center justify-center shrink-0 ${gameSubTab === 'career' || gameSubTab === 'lessons' ? 'bg-amber-400 text-slate-950' : 'bg-emerald-700 text-white'}`}>
+                      <BookOpen className="w-4 h-4" />
+                    </span>
+                    <span className={`text-[10px] font-bold tabular-nums ${gameSubTab === 'career' || gameSubTab === 'lessons' ? 'text-amber-300' : 'text-emerald-800 dark:text-emerald-300'}`}>
+                      9 Chapters
+                    </span>
+                  </div>
+                  <div className="relative z-10 mt-1">
+                    <p className="text-[11px] sm:text-sm font-black leading-tight">കരിയർ & സ്റ്റോറി</p>
+                    <p className={`text-[9.5px] sm:text-[11px] font-semibold truncate mt-0.5 ${gameSubTab === 'career' || gameSubTab === 'lessons' ? 'text-emerald-100' : 'text-slate-600 dark:text-slate-300'}`}>
+                      Career & Story Missions
+                    </p>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playClick();
+                    setGameSubTab('free_roam');
+                  }}
+                  className={`group relative overflow-hidden min-h-[82px] p-2.5 sm:p-3 rounded-2xl border-2 text-left flex flex-col justify-between transition-all cursor-pointer shadow-xs ${
+                    gameSubTab === 'free_roam'
+                      ? 'border-sky-500 ring-2 ring-sky-400/50 bg-slate-950 text-white'
+                      : 'border-sky-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-950 dark:text-sky-100 hover:border-sky-400'
+                  }`}
+                >
+                  <img
+                    src={cardGameWorldImg}
+                    alt=""
+                    aria-hidden="true"
+                    className={`pointer-events-none absolute inset-0 w-full h-full object-cover transition-transform duration-300 group-hover:scale-105 ${
+                      gameSubTab === 'free_roam' ? 'opacity-30' : 'opacity-18'
+                    }`}
+                  />
+                  <div
+                    aria-hidden="true"
+                    className={`pointer-events-none absolute inset-0 ${
+                      gameSubTab === 'free_roam'
+                        ? 'bg-gradient-to-t from-slate-950/92 via-sky-950/75 to-sky-900/45'
+                        : 'bg-gradient-to-t from-white/94 via-white/82 to-sky-50/70 dark:from-slate-950/92 dark:via-slate-900/80 dark:to-slate-900/65'
+                    }`}
+                  />
+                  <div className="relative z-10 flex items-center justify-between gap-1">
+                    <span className="w-7 h-7 rounded-lg inline-flex items-center justify-center shrink-0 bg-sky-600 text-white">
+                      <Compass className="w-4 h-4" />
+                    </span>
+                    <span className={`text-[10px] font-bold ${gameSubTab === 'free_roam' ? 'text-sky-300' : 'text-sky-800 dark:text-sky-300'}`}>
+                      Sandbox
+                    </span>
+                  </div>
+                  <div className="relative z-10 mt-1">
+                    <p className="text-[11px] sm:text-sm font-black leading-tight">ഫ്രീ റോം</p>
+                    <p className={`text-[9.5px] sm:text-[11px] font-semibold truncate mt-0.5 ${gameSubTab === 'free_roam' ? 'text-sky-100' : 'text-slate-600 dark:text-slate-300'}`}>
+                      Open-World Free Roam
+                    </p>
+                  </div>
+                </button>
               </div>
             )}
 
-            {gameSubTab === 'instant' ? (
+            {gameSubTab === 'career' ? (
+              <AppErrorBoundary onReset={() => setGameSubTab('career')}>
+                <CareerCampaignLauncher
+                  playerDisplayName={effectivePlayerName || 'പഠിതാവ്'}
+                  onAwardXp={handleAwardXp}
+                  onToast={showEcoToast}
+                  onOpenLessonsPath={() => {
+                    setGameSubTab('lessons');
+                    setShowIntro(false);
+                  }}
+                />
+              </AppErrorBoundary>
+            ) : gameSubTab === 'free_roam' ? (
+              <AppErrorBoundary onReset={() => setGameSubTab('free_roam')}>
+                <FreeRoamLauncher
+                  playerDisplayName={effectivePlayerName || 'പഠിതാവ്'}
+                  onAwardXp={handleAwardXp}
+                  onToast={showEcoToast}
+                />
+              </AppErrorBoundary>
+            ) : gameSubTab === 'instant' ? (
               <AppErrorBoundary
                 resetKey={`instant_${attemptKey}`}
                 onReset={() => setAttemptKey((k) => k + 1)}
@@ -5033,28 +5059,36 @@ function AppInner() {
                   {(
                     [
                       {
-                        id: 'lessons' as const,
-                        title: 'സ്റ്റോറി മോഡ്',
-                        subtitle: 'ക്രമമായി 62 പാഠങ്ങളും ഗെയിമുകളും ക്വിസ്സും പൂർത്തിയാക്കാം',
-                        emoji: '📖',
-                        img: cardGameWorldImg,
-                        dark: true,
-                      },
-                      {
                         id: 'instant' as const,
-                        title: 'ക്വിക്ക് ഗെയിം മോഡ്',
-                        subtitle: 'കാത്തിരിക്കാതെ നേരിട്ട് 3D / 2D ദൗത്യങ്ങൾ കളിക്കാം',
+                        title: 'Quick Play · ക്വിക്ക് പ്ലേ (5-മിനിറ്റ് ചലഞ്ചുകൾ)',
+                        subtitle: 'വേഗത്തിലുള്ള 3D/2D ഡ്രൈവിംഗ് & റെസ്ക്യൂ മിനി-ഗെയിമുകൾ',
                         emoji: '⚡',
                         img: card2dClassicImg,
                         dark: false,
                       },
                       {
                         id: 'arena' as const,
-                        title: 'ക്വിസ് ഗെയിം',
-                        subtitle: 'വിജ്ഞാന മത്സരങ്ങളും സുഹൃത്തുക്കളുമായി ക്വിസ് പോരാട്ടവും',
+                        title: 'Knowledge Quiz · നോളജ് ക്വിസ്',
+                        subtitle: 'വിജ്ഞാന മത്സരങ്ങളും സാമൂഹിക പാഠ്യ ക്വിസ്സുകളും',
                         emoji: '🏆',
                         img: cardQuizTrophyImg,
                         dark: false,
+                      },
+                      {
+                        id: 'career' as const,
+                        title: 'Career & Story Missions · കരിയർ & സ്റ്റോറി',
+                        subtitle: 'മദ്രസ ജീപ്പ് -> പൂന്തോട്ടം -> ആംബുലൻസ് -> JCB -> പ്രളയ രക്ഷാദൗത്യം',
+                        emoji: '📖',
+                        img: cardGameWorldImg,
+                        dark: true,
+                      },
+                      {
+                        id: 'free_roam' as const,
+                        title: 'Open-World Free Roam · ഓപ്പൺ വേൾഡ് ഫ്രീ റോം',
+                        subtitle: 'നഗരം, ഗ്രാമം, കനാൽ, നദി & കടൽ സ്വതന്ത്ര സഞ്ചാരവും ഓപ്ഷണൽ മിഷനുകളും',
+                        emoji: '🗺️',
+                        img: cardGameWorldImg,
+                        dark: true,
                       },
                     ] as const
                   ).map((item) => (

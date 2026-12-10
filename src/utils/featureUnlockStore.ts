@@ -15,14 +15,16 @@ export type UnlockableFeatureId =
   | 'vehicle_ambulance'
   | 'vehicle_fireforce'
   | 'vehicle_jcb'
-  | 'vehicle_helicopter';
+  | 'vehicle_helicopter'
+  | 'vehicle_boat';
 
 export type KeralaCityVehicleId =
   | 'car'
   | 'ambulance'
   | 'fireforce'
   | 'jcb'
-  | 'helicopter';
+  | 'helicopter'
+  | 'boat';
 
 export interface UnlockableFeatureSpec {
   id: UnlockableFeatureId;
@@ -137,6 +139,20 @@ export const UNLOCKABLE_FEATURES: UnlockableFeatureSpec[] = [
     requiredLessons: 5,
     requiredCityMissions: 4,
     coinUnlockCostSilver: 80,
+  },
+  {
+    id: 'vehicle_boat',
+    category: 'vehicle',
+    vehicleId: 'boat',
+    emoji: '🚤',
+    titleMl: 'വിഖായ റെസ്ക്യൂ ബോട്ട് (3D)',
+    subtitleMl: 'നദിയിലൂടെയും കനാലുകളിലൂടെയും ഗ്രാമീണ പ്രളയ വീടുകളിലേക്ക് റിലീഫ് എത്തിക്കാം!',
+    howToUseMl: 'ബോട്ട് ജെട്ടിയിൽ (കടവ്) എത്തി റെസ്ക്യൂ ബോട്ടിൽ കയറി ജലയാത്ര തുടങ്ങൂ!',
+    buttonLabelMl: '🚤 ബോട്ട് ഓടിക്കാം',
+    unlockRequirementMl: 'തുടക്കത്തിൽ തന്നെ സൗജന്യം',
+    requiredLessons: 0,
+    coinUnlockCostSilver: 0,
+    alwaysUnlocked: true,
   },
 ];
 

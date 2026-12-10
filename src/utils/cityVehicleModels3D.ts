@@ -40,6 +40,28 @@ export interface SculptedVehicleBundle {
   airdropCrate?: THREE.Mesh;
   headlampMat?: THREE.MeshStandardMaterial;
   tailLampMat?: THREE.MeshStandardMaterial;
+  /** Ambulance animated rear doors + stretcher/supply crate */
+  ambulanceRearDoorLeft?: THREE.Group;
+  ambulanceRearDoorRight?: THREE.Group;
+  ambulanceStretcher?: THREE.Group;
+  /** Fire Force manual ladder turntable, stabilizers & high-beam floodlight */
+  fireTurntable?: THREE.Group;
+  fireLadderBoom?: THREE.Group;
+  fireStabilizers?: THREE.Group;
+  fireFloodlightCone?: THREE.Mesh;
+  /** JCB rear work lamp & bucket scooped debris */
+  jcbRearWorkLampCone?: THREE.Mesh;
+  jcbBucketDebrisMesh?: THREE.Mesh;
+  /** Helicopter sliding cargo door, 4 scaled cabin crates, winch cable + crate, night searchlight */
+  heliSlidingDoor?: THREE.Group;
+  heliCabinCrates?: THREE.Mesh[];
+  heliWinchCable?: THREE.Mesh;
+  heliWinchCrate?: THREE.Group;
+  heliSearchlightCone?: THREE.Mesh;
+  /** Rescue Boat spotlight, 6 deck crates, propeller */
+  boatSpotlightCone?: THREE.Mesh;
+  boatCargoCrates?: THREE.Mesh[];
+  boatPropellerGroup?: THREE.Group;
 }
 
 export interface PinkParkingBeaconBundle {
@@ -333,6 +355,169 @@ export function buildSculptedCityVehicle(
     wheels.push(wh);
     return wh;
   };
+
+  /* ==================== 0. SCULPTED SAHACHARI / VIQAYA RESCUE BOAT ==================== */
+  if (kind === 'boat') {
+    const hullMat = makeCarPaint(tintOverride ?? 0xea580c, 0.28, 0.24);
+    const hullLowerMat = makeCarPaint(0x0f172a, 0.35, 0.32);
+    const deckMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.52, metalness: 0.08 });
+    const railMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.22, metalness: 0.85 });
+    const pontoonMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.44, metalness: 0.1 });
+    const whiteStripeMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.28 });
+    const greenStripeMat = new THREE.MeshStandardMaterial({ color: 0x047857, roughness: 0.3 });
+
+    // Sculpted V-hull (bow at +Z, stern at -Z)
+    const hullShape = new THREE.Shape();
+    hullShape.moveTo(0, 3.05);
+    hullShape.quadraticCurveTo(1.22, 1.85, 1.32, -0.35);
+    hullShape.lineTo(1.24, -2.55);
+    hullShape.lineTo(-1.24, -2.55);
+    hullShape.lineTo(-1.32, -0.35);
+    hullShape.quadraticCurveTo(-1.22, 1.85, 0, 3.05);
+
+    const hullGeo = new THREE.ExtrudeGeometry(hullShape, {
+      depth: 0.72,
+      bevelEnabled: true,
+      bevelThickness: 0.14,
+      bevelSize: 0.12,
+      bevelSegments: 2,
+    });
+    hullGeo.rotateX(Math.PI / 2);
+    const hull = new THREE.Mesh(hullGeo, hullMat);
+    hull.position.y = 0.78;
+    hull.castShadow = true;
+    bodyGroup.add(hull);
+
+    // Dark waterline keel
+    const keelGeo = new THREE.ExtrudeGeometry(hullShape, {
+      depth: 0.28,
+      bevelEnabled: true,
+      bevelThickness: 0.06,
+      bevelSize: 0.06,
+      bevelSegments: 1,
+    });
+    keelGeo.rotateX(Math.PI / 2);
+    const keel = new THREE.Mesh(keelGeo, hullLowerMat);
+    keel.scale.set(0.95, 1, 0.95);
+    keel.position.y = 0.22;
+    bodyGroup.add(keel);
+
+    // Anti-slip deck floor
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.1, 4.1), deckMat);
+    deck.position.set(0, 0.86, -0.32);
+    bodyGroup.add(deck);
+
+    // Side inflatable rescue fenders / tubes
+    for (const sx of [-1.26, 1.26]) {
+      const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 4.0, 12), pontoonMat);
+      tube.rotation.x = Math.PI / 2;
+      tube.position.set(sx, 0.76, -0.2);
+      bodyGroup.add(tube);
+
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.14, 3.4), whiteStripeMat);
+      stripe.position.set(sx + (sx > 0 ? 0.2 : -0.2), 0.78, -0.2);
+      bodyGroup.add(stripe);
+
+      const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 3.5, 8), railMat);
+      rail.rotation.x = Math.PI / 2;
+      rail.position.set(sx * 0.82, 1.26, -0.35);
+      bodyGroup.add(rail);
+    }
+
+    // Enclosed Rescue Pilot Cabin with uniform One-Way Jet-Black Glass (opaque outside, transparent inside POV)
+    const cabinBase = new THREE.Mesh(new THREE.BoxGeometry(1.74, 0.65, 1.85), deckMat);
+    cabinBase.position.set(0, 1.22, 0.42);
+    bodyGroup.add(cabinBase);
+
+    const cabinStripe = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.16, 1.88), greenStripeMat);
+    cabinStripe.position.set(0, 1.06, 0.42);
+    bodyGroup.add(cabinStripe);
+
+    const cabinGlass = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.68, 1.72), glassMat);
+    cabinGlass.position.set(0, 1.82, 0.42);
+    bodyGroup.add(cabinGlass);
+    glassMeshes.push(cabinGlass);
+
+    const cabinRoof = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.12, 2.02), hullMat);
+    cabinRoof.position.set(0, 2.2, 0.4);
+    bodyGroup.add(cabinRoof);
+
+    // Roof amber/red rescue lightbar & spotlight housing
+    const beaconBar = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.14, 0.24), headlampMat);
+    beaconBar.position.set(0, 2.34, 0.82);
+    bodyGroup.add(beaconBar);
+
+    // Night Marine Spotlight Cone (toggled via Marine Controls)
+    const spotMat = new THREE.MeshBasicMaterial({
+      color: 0xfef08a,
+      transparent: true,
+      opacity: 0.28,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const boatSpotlightCone = new THREE.Mesh(new THREE.ConeGeometry(2.6, 15, 16, 1, true), spotMat);
+    boatSpotlightCone.rotation.x = -Math.PI / 2 + 0.14;
+    boatSpotlightCone.position.set(0, 1.55, 8.6);
+    boatSpotlightCone.visible = false;
+    bodyGroup.add(boatSpotlightCone);
+
+    // 6 Compact Scaled Relief Supply Crates neatly stowed on aft cargo deck
+    const boatCargoCrates: THREE.Mesh[] = [];
+    const crateMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.48, metalness: 0.08 });
+    const crateCrossMat = new THREE.MeshStandardMaterial({ color: 0x047857, roughness: 0.35 });
+    const crateOffsets: Array<[number, number, number]> = [
+      [-0.44, 1.15, -0.82],
+      [0.44, 1.15, -0.82],
+      [-0.44, 1.15, -1.56],
+      [0.44, 1.15, -1.56],
+      [-0.44, 1.62, -1.18],
+      [0.44, 1.62, -1.18],
+    ];
+    for (const [cx, cy, cz] of crateOffsets) {
+      const crate = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.44, 0.58), crateMat);
+      crate.position.set(cx, cy, cz);
+      const band = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.1, 0.6), crateCrossMat);
+      crate.add(band);
+      crate.visible = false;
+      bodyGroup.add(crate);
+      boatCargoCrates.push(crate);
+    }
+
+    // Twin Outboard Motors + Rotating Propeller Group at Stern
+    const motorHousing = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.84, 0.42), darkTrimMat);
+    motorHousing.position.set(0, 0.86, -2.72);
+    bodyGroup.add(motorHousing);
+
+    const boatPropellerGroup = new THREE.Group();
+    boatPropellerGroup.position.set(0, 0.34, -2.92);
+    for (let i = 0; i < 3; i++) {
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.38, 0.05), alloyMat);
+      blade.rotation.z = (i * Math.PI * 2) / 3;
+      boatPropellerGroup.add(blade);
+    }
+    bodyGroup.add(boatPropellerGroup);
+
+    // Life-ring buoys mounted on rear cabin sides (inanimate rescue gear)
+    const ringMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.45 });
+    for (const sx of [-0.94, 0.94]) {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.065, 8, 16), ringMat);
+      ring.rotation.y = Math.PI / 2;
+      ring.position.set(sx, 1.32, 0.15);
+      bodyGroup.add(ring);
+    }
+
+    return {
+      root,
+      bodyGroup,
+      wheels,
+      glassMeshes,
+      headlampMat,
+      tailLampMat,
+      boatSpotlightCone,
+      boatCargoCrates,
+      boatPropellerGroup,
+    };
+  }
 
   /* ==================== 1. SCULPTED PLAIN KERALA SUV / REGULAR JEEP ==================== */
   if (kind === 'car') {
@@ -660,7 +845,47 @@ export function buildSculptedCityVehicle(
       bodyGroup.add(tl);
     }
 
-    return { root, bodyGroup, wheels, glassMeshes, sirenRed, sirenBlue, headlampMat, tailLampMat };
+    // Animated Rear Ambulance Double Doors + Deployable Stretcher / Medical Supply Crate
+    const ambulanceRearDoorLeft = new THREE.Group();
+    ambulanceRearDoorLeft.position.set(-0.96, 1.38, -2.18);
+    const doorMeshL = new THREE.Mesh(new THREE.BoxGeometry(0.94, 1.26, 0.1), whitePaint);
+    doorMeshL.position.set(0.47, 0, 0);
+    ambulanceRearDoorLeft.add(doorMeshL);
+    bodyGroup.add(ambulanceRearDoorLeft);
+
+    const ambulanceRearDoorRight = new THREE.Group();
+    ambulanceRearDoorRight.position.set(0.96, 1.38, -2.18);
+    const doorMeshR = new THREE.Mesh(new THREE.BoxGeometry(0.94, 1.26, 0.1), whitePaint);
+    doorMeshR.position.set(-0.47, 0, 0);
+    ambulanceRearDoorRight.add(doorMeshR);
+    bodyGroup.add(ambulanceRearDoorRight);
+
+    const ambulanceStretcher = new THREE.Group();
+    ambulanceStretcher.position.set(0, 0.86, -1.2);
+    const bedFrame = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.12, 1.85), alloyMat);
+    ambulanceStretcher.add(bedFrame);
+    const medCrate = new THREE.Mesh(
+      new THREE.BoxGeometry(0.56, 0.36, 0.62),
+      new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.4 })
+    );
+    medCrate.position.set(0, 0.24, -0.35);
+    ambulanceStretcher.add(medCrate);
+    ambulanceStretcher.visible = false;
+    bodyGroup.add(ambulanceStretcher);
+
+    return {
+      root,
+      bodyGroup,
+      wheels,
+      glassMeshes,
+      sirenRed,
+      sirenBlue,
+      headlampMat,
+      tailLampMat,
+      ambulanceRearDoorLeft,
+      ambulanceRearDoorRight,
+      ambulanceStretcher,
+    };
   }
 
   /* ==================== 3. SCULPTED FIRE FORCE RESCUE TRUCK ==================== */
@@ -758,18 +983,51 @@ export function buildSculptedCityVehicle(
       bodyGroup.add(tl);
     }
 
-    // Dual rail roof extension ladder
+    // Manual Rotatable Fire Ladder Turntable + Elevating Boom + Deployable Stabilizer Jacks + Floodlight!
+    const fireTurntable = new THREE.Group();
+    fireTurntable.position.set(0, 2.26, -1.15);
+    const turretBase = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.72, 0.26, 14), darkTrimMat);
+    fireTurntable.add(turretBase);
+
+    const fireLadderBoom = new THREE.Group();
+    fireLadderBoom.position.set(0, 0.18, 0);
     for (const rx of [-0.3, 0.3]) {
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.14, 3.4), alloyMat);
-      rail.position.set(rx, 2.26, -0.68);
-      bodyGroup.add(rail);
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.14, 3.6), alloyMat);
+      rail.position.set(rx, 0, 1.35);
+      fireLadderBoom.add(rail);
     }
-    for (let r = -2.1; r <= 0.8; r += 0.42) {
+    for (let r = -0.2; r <= 2.9; r += 0.42) {
       const rung = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.62, 6), alloyMat);
       rung.rotation.z = Math.PI / 2;
-      rung.position.set(0, 2.26, r);
-      bodyGroup.add(rung);
+      rung.position.set(0, 0, r);
+      fireLadderBoom.add(rung);
     }
+    fireTurntable.add(fireLadderBoom);
+    bodyGroup.add(fireTurntable);
+
+    const fireStabilizers = new THREE.Group();
+    fireStabilizers.position.set(0, 0.56, -1.25);
+    for (const sx of [-1.22, 1.22]) {
+      const jack = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.72, 0.2), goldAccentMat);
+      jack.position.set(sx, 0, 0);
+      fireStabilizers.add(jack);
+    }
+    bodyGroup.add(fireStabilizers);
+
+    const fireFloodlightCone = new THREE.Mesh(
+      new THREE.ConeGeometry(4.6, 22, 16, 1, true),
+      new THREE.MeshBasicMaterial({
+        color: 0xfef9c3,
+        transparent: true,
+        opacity: 0.22,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    fireFloodlightCone.rotation.x = -Math.PI / 2 - 0.12;
+    fireFloodlightCone.position.set(0, 2.2, 13.0);
+    fireFloodlightCone.visible = false;
+    bodyGroup.add(fireFloodlightCone);
 
     const beaconA = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 0.26, 12), sirenRed);
     beaconA.position.set(-0.56, 2.38, 1.82);
@@ -795,7 +1053,22 @@ export function buildSculptedCityVehicle(
     waterJetGroup.visible = false;
     bodyGroup.add(waterJetGroup);
 
-    return { root, bodyGroup, wheels, glassMeshes, sirenRed, sirenBlue, waterJetGroup, waterDrops, headlampMat, tailLampMat };
+    return {
+      root,
+      bodyGroup,
+      wheels,
+      glassMeshes,
+      sirenRed,
+      sirenBlue,
+      waterJetGroup,
+      waterDrops,
+      headlampMat,
+      tailLampMat,
+      fireTurntable,
+      fireLadderBoom,
+      fireStabilizers,
+      fireFloodlightCone,
+    };
   }
 
   /* ==================== 4. SCULPTED JCB BACKHOE LOADER (FRONT LOADER + ARTICULATED REAR EXCAVATOR!) ==================== */
@@ -980,6 +1253,31 @@ export function buildSculptedCityVehicle(
     jcbRearSwingGroup.add(jcbRearBoom);
     bodyGroup.add(jcbRearSwingGroup);
 
+    // JCB Rear Work-Lamp Cone + Scooped Debris Mound inside Front/Rear Bucket
+    const jcbRearWorkLampCone = new THREE.Mesh(
+      new THREE.ConeGeometry(2.6, 11, 12, 1, true),
+      new THREE.MeshBasicMaterial({
+        color: 0xfef08a,
+        transparent: true,
+        opacity: 0.22,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    jcbRearWorkLampCone.rotation.x = Math.PI / 2 + 0.32;
+    jcbRearWorkLampCone.position.set(0, 1.75, -6.5);
+    jcbRearWorkLampCone.visible = false;
+    bodyGroup.add(jcbRearWorkLampCone);
+
+    const jcbBucketDebrisMesh = new THREE.Mesh(
+      new THREE.DodecahedronGeometry(0.42, 0),
+      new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.94 })
+    );
+    jcbBucketDebrisMesh.scale.set(1.8, 0.72, 1.0);
+    jcbBucketDebrisMesh.position.set(0, 0.18, 0.24);
+    jcbBucketDebrisMesh.visible = false;
+    jcbFrontBucket.add(jcbBucketDebrisMesh);
+
     return {
       root,
       bodyGroup,
@@ -992,6 +1290,8 @@ export function buildSculptedCityVehicle(
       jcbRearBoom,
       jcbRearDipper,
       jcbRearBucket,
+      jcbRearWorkLampCone,
+      jcbBucketDebrisMesh,
       headlampMat,
       tailLampMat,
     };
@@ -1208,11 +1508,87 @@ export function buildSculptedCityVehicle(
   tailRotor.add(new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.13, 1.24), goldAccentMat));
   bodyGroup.add(tailRotor);
 
-  const airdropCrate = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.68, 0.78), goldAccentMat);
+  // Realistic Side Sliding Cargo Door + 4 Properly Scaled Relief Boxes inside Cabin + Winch Hoist Cable & Lowering Box + Night Searchlight!
+  const heliSlidingDoor = new THREE.Group();
+  heliSlidingDoor.position.set(0.93, 1.24, -0.46);
+  const doorPanel = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.96, 1.18), heliPaint);
+  heliSlidingDoor.add(doorPanel);
+  bodyGroup.add(heliSlidingDoor);
+
+  const heliCabinCrates: THREE.Mesh[] = [];
+  const compactCrateMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.42 });
+  const compactBandMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3 });
+  const cabinSlots: [number, number, number][] = [
+    [-0.24, 1.02, -0.22],
+    [0.24, 1.02, -0.22],
+    [-0.24, 1.02, -0.72],
+    [0.24, 1.02, -0.72],
+  ];
+  for (const [cx, cy, cz] of cabinSlots) {
+    const box = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.34, 0.42), compactCrateMat);
+    box.position.set(cx, cy, cz);
+    box.add(new THREE.Mesh(new THREE.BoxGeometry(0.43, 0.08, 0.43), compactBandMat));
+    bodyGroup.add(box);
+    heliCabinCrates.push(box);
+  }
+
+  // Extending Winch Hoist Arm + Vertical Cable + Compact Properly-Scaled Lowering Crate (NO giant box bug!)
+  const hoistArm = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.08, 0.08), alloyMat);
+  hoistArm.position.set(1.06, 1.94, -0.46);
+  bodyGroup.add(hoistArm);
+
+  const heliWinchCable = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.018, 0.018, 1.0, 6),
+    new THREE.MeshBasicMaterial({ color: 0xe2e8f0 })
+  );
+  heliWinchCable.position.set(1.28, 1.44, -0.46);
+  heliWinchCable.visible = false;
+  bodyGroup.add(heliWinchCable);
+
+  const heliWinchCrate = new THREE.Group();
+  heliWinchCrate.position.set(1.28, 1.0, -0.46);
+  const wBox = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.38, 0.48), compactCrateMat);
+  wBox.add(new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.09, 0.5), compactBandMat));
+  heliWinchCrate.add(wBox);
+  heliWinchCrate.visible = false;
+  bodyGroup.add(heliWinchCrate);
+
+  // Night Rescue Searchlight Beam Cone
+  const heliSearchlightCone = new THREE.Mesh(
+    new THREE.ConeGeometry(5.5, 28, 16, 1, true),
+    new THREE.MeshBasicMaterial({
+      color: 0xfef9c3,
+      transparent: true,
+      opacity: 0.2,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    })
+  );
+  heliSearchlightCone.position.set(0, -13.2, 4.5);
+  heliSearchlightCone.rotation.x = 0.25;
+  heliSearchlightCone.visible = false;
+  bodyGroup.add(heliSearchlightCone);
+
+  const airdropCrate = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.36, 0.44), compactCrateMat);
   airdropCrate.visible = false;
   bodyGroup.add(airdropCrate);
 
-  return { root, bodyGroup, wheels, glassMeshes, mainRotor, tailRotor, airdropCrate, headlampMat, tailLampMat };
+  return {
+    root,
+    bodyGroup,
+    wheels,
+    glassMeshes,
+    mainRotor,
+    tailRotor,
+    airdropCrate,
+    headlampMat,
+    tailLampMat,
+    heliSlidingDoor,
+    heliCabinCrates,
+    heliWinchCable,
+    heliWinchCrate,
+    heliSearchlightCone,
+  };
 }
 
 /* ============================================================================

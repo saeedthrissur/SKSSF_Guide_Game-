@@ -2,6 +2,7 @@ import { sound } from './sound';
 import type { KeralaCityVehicleId } from './featureUnlockStore';
 
 export type JeepAnnouncementStatus = 'idle' | 'loading' | 'playing' | 'error';
+export type SirenTonePattern = 'wail' | 'yelp' | 'priority';
 
 export interface JeepAnnouncementSnapshot {
   status: JeepAnnouncementStatus;
@@ -75,6 +76,7 @@ class JeepAudioEngine {
 
   // --- Emergency Siren Nodes (Ambulance & Fire Force) ---
   private sirenActive = false;
+  private sirenTone: SirenTonePattern = 'wail';
   private sirenOsc: OscillatorNode | null = null;
   private sirenLfo: OscillatorNode | null = null;
   private sirenLfoGain: GainNode | null = null;
@@ -428,11 +430,14 @@ class JeepAudioEngine {
       const gain = ctx.createGain();
 
       osc.type = isFire ? 'sawtooth' : 'triangle';
-      osc.frequency.setValueAtTime(isFire ? 610 : 860, now);
+      const baseFreq = isFire ? 610 : this.sirenTone === 'priority' ? 980 : this.sirenTone === 'yelp' ? 920 : 860;
+      const lfoFreq = isFire ? 1.35 : this.sirenTone === 'priority' ? 5.2 : this.sirenTone === 'yelp' ? 2.6 : 0.72;
+      const lfoDepth = isFire ? 150 : this.sirenTone === 'priority' ? 190 : 250;
+      osc.frequency.setValueAtTime(baseFreq, now);
 
-      lfo.type = isFire ? 'square' : 'sine';
-      lfo.frequency.setValueAtTime(isFire ? 1.35 : 0.72, now);
-      lfoGain.gain.setValueAtTime(isFire ? 150 : 250, now);
+      lfo.type = isFire || this.sirenTone === 'priority' ? 'square' : 'sine';
+      lfo.frequency.setValueAtTime(lfoFreq, now);
+      lfoGain.gain.setValueAtTime(lfoDepth, now);
 
       lfo.connect(lfoGain);
       lfoGain.connect(osc.frequency);
@@ -456,6 +461,117 @@ class JeepAudioEngine {
       this.sirenLfoGain = lfoGain;
       this.sirenGain = gain;
       this.sirenActive = true;
+    } catch {
+      // Ignore
+    }
+  }
+
+  public setEmergencySirenTone(tone: SirenTonePattern): void {
+    this.sirenTone = tone;
+    if (this.sirenActive) {
+      this.setEmergencySiren(false);
+      this.setEmergencySiren(true);
+    }
+  }
+
+  public playYieldHornPulse(): void {
+    const ctx = this.ensureContext();
+    const scale = this.getSfxScale();
+    if (!ctx || scale <= 0) return;
+    const now = ctx.currentTime;
+    try {
+      for (const offset of [0, 0.22]) {
+        const t0 = now + offset;
+        const osc1 = ctx.createOscillator();
+        const osc2 = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc1.type = 'sawtooth';
+        osc2.type = 'sawtooth';
+        osc1.frequency.setValueAtTime(420, t0);
+        osc2.frequency.setValueAtTime(530, t0);
+        gain.gain.setValueAtTime(0.0001, t0);
+        gain.gain.linearRampToValueAtTime(0.12 * scale, t0 + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.17);
+        osc1.connect(gain);
+        osc2.connect(gain);
+        gain.connect(ctx.destination);
+        osc1.start(t0);
+        osc2.start(t0);
+        osc1.stop(t0 + 0.18);
+        osc2.stop(t0 + 0.18);
+      }
+    } catch {
+      // Ignore
+    }
+  }
+
+  public playBoatHorn(): void {
+    const ctx = this.ensureContext();
+    const scale = this.getSfxScale();
+    if (!ctx || scale <= 0) return;
+    const now = ctx.currentTime;
+    try {
+      const osc1 = ctx.createOscillator();
+      const osc2 = ctx.createOscillator();
+      const filter = ctx.createBiquadFilter();
+      const gain = ctx.createGain();
+      osc1.type = 'sawtooth';
+      osc2.type = 'triangle';
+      osc1.frequency.setValueAtTime(165, now);
+      osc2.frequency.setValueAtTime(220, now);
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(520, now);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(0.15 * scale, now + 0.08);
+      gain.gain.setValueAtTime(0.14 * scale, now + 0.55);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.85);
+      osc1.connect(filter);
+      osc2.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+      osc1.start(now);
+      osc2.start(now);
+      osc1.stop(now + 0.9);
+      osc2.stop(now + 0.9);
+    } catch {
+      // Ignore
+    }
+  }
+
+  public playTrainHornBell(): void {
+    const ctx = this.ensureContext();
+    const scale = this.getSfxScale();
+    if (!ctx || scale <= 0) return;
+    const now = ctx.currentTime;
+    try {
+      // Dual-chime railway locomotive horn + station warning bell
+      for (const freq of [277, 349, 415]) {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(freq, now);
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.linearRampToValueAtTime(0.055 * scale, now + 0.06);
+        gain.gain.setValueAtTime(0.05 * scale, now + 0.6);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.95);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 1.0);
+      }
+      for (const offset of [0.1, 0.42]) {
+        const t0 = now + offset;
+        const bell = ctx.createOscillator();
+        const bg = ctx.createGain();
+        bell.type = 'sine';
+        bell.frequency.setValueAtTime(1180, t0);
+        bg.gain.setValueAtTime(0.07 * scale, t0);
+        bg.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.28);
+        bell.connect(bg);
+        bg.connect(ctx.destination);
+        bell.start(t0);
+        bell.stop(t0 + 0.3);
+      }
     } catch {
       // Ignore
     }

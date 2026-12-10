@@ -27,6 +27,7 @@ export const ALL_CITY_MISSION_IDS: readonly CityWorldMissionId[] = [
   'fireforce',
   'jcb',
   'helicopter',
+  'boat',
 ] as const;
 
 export const VEHICLE_MISSIONS: Record<CityWorldMissionId, CityVehicleMission> = {
@@ -100,6 +101,18 @@ export const VEHICLE_MISSIONS: Record<CityWorldMissionId, CityVehicleMission> = 
     rewardXp: 85,
     rewardSilver: 45,
     accentHex: '#0ea5e9',
+  },
+  boat: {
+    id: 'boat',
+    vehicleKind: 'boat',
+    emoji: '🚤',
+    nameMl: 'വിഖായ റെസ്ക്യൂ ബോട്ട്',
+    missionTitleMl: 'നദിയും കനാലും കടന്ന് ഗ്രാമീണ പ്രളയ വീടുകളിലേക്ക് ബോട്ട് റിലീഫ്',
+    subtitleMl: 'ബോട്ട് ജെട്ടിയിൽ നിന്ന് റിലീഫ് ബോക്സുകൾ കയറ്റി നദീതീര ഗ്രാമീണ വീടുകളിൽ എത്തിക്കാം',
+    actionLabelMl: '🚤 ബോട്ട് മിഷൻ',
+    rewardXp: 80,
+    rewardSilver: 42,
+    accentHex: '#0284c7',
   },
 };
 

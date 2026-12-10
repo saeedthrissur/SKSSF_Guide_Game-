@@ -47,7 +47,14 @@ import {
   buildAirportAndRailwayWorld,
   type AirportAndRailwayBundle,
   type LivePassengerTrainSnapshot,
+  type TrainDriverControlInput,
 } from './vehicleGame/airportAndRailway3D';
+import {
+  buildCargoPassengerShip3D,
+  buildRescueBoat3D,
+  buildWaterwaysAndMarineWorld,
+  type WaterwaysAndMarineBundle,
+} from './vehicleGame/waterwaysAndMarine3D';
 
 export type Jeep3DPartId = 'flag' | 'speaker' | 'sticker' | 'amp';
 export type Jeep3DCameraMode =
@@ -178,6 +185,37 @@ export interface JcbControlState {
   rearBoom: number; // 0..1
   rearDipper: number; // 0..1
   rearBucket: number; // 0..1
+  stabilizersOverride?: boolean;
+  rearWorkLampOn?: boolean;
+  bucketHasDebris?: boolean;
+}
+
+export interface VehicleControlExtrasState {
+  wipersOn: boolean;
+  hazardLightsOn: boolean;
+  ambulanceRearDoorsOpen: boolean;
+  ambulanceStretcherOut: boolean;
+  fireTurntableYawDeg: number;
+  fireLadderElevDeg: number;
+  fireStabilizersDeployed: boolean;
+  fireCannonYawDeg: number;
+  fireCannonPitchDeg: number;
+  fireHighPressure: boolean;
+  fireFloodlightOn: boolean;
+  fireWaterSpraying: boolean;
+  heliRotorRunning: boolean;
+  heliSearchlightOn: boolean;
+  heliCratesLoaded: number;
+  heliWinchProgress: number;
+  heliDoorOpen: boolean;
+  boatSpotlightOn: boolean;
+  boatCratesLoaded: number;
+  boatAnchored: boolean;
+  onFootFlashlightOn: boolean;
+  onFootHoseSpraying: boolean;
+  waypointPing: { x: number; z: number } | null;
+  trainInteriorYawRad: number;
+  trainInteriorPitchRad: number;
 }
 
 export interface HelicopterFlightPose {
@@ -265,6 +303,9 @@ export interface AnnouncementJeep3DSceneProps {
   rivalVehiclesRef?: React.MutableRefObject<RivalRaceVehicleState[]>;
   /** Player's registered location (unit/place/district) for SKIMVB madrasa signboards; defaults to 'മലബാർ, കേരള' */
   playerLocationLabel?: string;
+  vehicleExtrasRef?: React.MutableRefObject<VehicleControlExtrasState>;
+  trainDriverControlRef?: React.MutableRefObject<TrainDriverControlInput>;
+  floodLevelOutRef?: React.MutableRefObject<number>;
   onWebGLFallback?: () => void;
 }
 
@@ -2159,6 +2200,8 @@ interface ModernJeepHandles {
   rightTurnMat: THREE.MeshBasicMaterial;
   ambientStripMat: THREE.MeshStandardMaterial;
   ampLedMat: THREE.MeshStandardMaterial;
+  wiperLeft: THREE.Group;
+  wiperRight: THREE.Group;
 }
 
 function buildDetailedAlloyWheel(
@@ -2702,6 +2745,25 @@ function buildModernSkssfJeep(
   const windshieldInner = new THREE.Mesh(new THREE.PlaneGeometry(1.74, 0.72), oneWayInnerClearGlassMat);
   windshieldInner.position.z = 0.008;
   windshieldPivot.add(windshieldInner);
+
+  // Functional 3D Windshield Wipers mounted on bottom cowl (sweep smoothly in rain/floods!)
+  const wiperMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.45, metalness: 0.55 });
+  const buildWiperArm = (pivotX: number) => {
+    const g = new THREE.Group();
+    g.position.set(pivotX, -0.32, -0.025);
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.54, 0.022), wiperMat);
+    arm.position.set(0, 0.27, 0);
+    g.add(arm);
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.36, 0.018), wiperMat);
+    blade.position.set(0, 0.36, 0.008);
+    g.add(blade);
+    g.rotation.z = 0.92;
+    windshieldPivot.add(g);
+    return g;
+  };
+  const wiperLeft = buildWiperArm(-0.42);
+  const wiperRight = buildWiperArm(0.28);
+
   bodyGroup.add(windshieldPivot);
 
   // ---- 5. DASHBOARD & SWAPPABLE STEERING COLUMN/WHEEL ----
@@ -2969,6 +3031,8 @@ function buildModernSkssfJeep(
     rightTurnMat,
     ambientStripMat,
     ampLedMat,
+    wiperLeft,
+    wiperRight,
   };
 }
 
@@ -3282,6 +3346,8 @@ interface MalabarWorldHandles {
   oceanMesh: THREE.Mesh;
   skyHelicopter: SculptedVehicleBundle;
   airportAndRail: AirportAndRailwayBundle;
+  waterwaysAndMarine: WaterwaysAndMarineBundle;
+  waypointPingBeacon: PinkParkingBeaconBundle;
   madrasaParkedJeep: THREE.Group;
   madrasaParkedJeepBeacon: PinkParkingBeaconBundle;
   supermarketInteriorGroup: THREE.Group | null;
@@ -3331,8 +3397,6 @@ interface MalabarWorldHandles {
   nextBayPinkBeacon: PinkParkingBeaconBundle;
   bayVisuals: BayWallVisualHandle[];
   floodGroup: THREE.Group;
-  floodRiverTex: THREE.CanvasTexture;
-  floodSheet: THREE.Mesh;
   rainLines: THREE.LineSegments;
   rainSeeds: Float32Array;
   heliSupplyDropGroup: THREE.Group;
@@ -7019,60 +7083,19 @@ function buildVennCircleMahalluWorld(
   );
   woodenPier.position.set(0, 0.95, 22);
   jettyGroup.add(woodenPier);
-  const mooredBoat = new THREE.Group();
-  mooredBoat.position.set(8.5, 0.7, 27);
-  const boatHull = new THREE.Mesh(
-    new THREE.CylinderGeometry(1.6, 2.2, 10.5, 12),
-    new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.3, metalness: 0.22 })
-  );
-  boatHull.rotation.x = Math.PI / 2;
-  boatHull.scale.set(1.0, 1.0, 0.55);
-  mooredBoat.add(boatHull);
-  const boatCabin = new THREE.Mesh(
-    new THREE.BoxGeometry(2.8, 1.65, 5.0),
-    new THREE.MeshStandardMaterial({ color: 0x059669, roughness: 0.45 })
-  );
-  boatCabin.position.set(0, 1.35, -0.4);
-  mooredBoat.add(boatCabin);
+  const mooredBoat = buildRescueBoat3D(0x059669).root;
+  mooredBoat.position.set(8.5, 0.32, 27);
+  mooredBoat.rotation.y = Math.PI;
   jettyGroup.add(mooredBoat);
-  // Larger Coastal Relief Ship moored further along the South Sea Jetty!
-  const mooredShip = new THREE.Group();
-  mooredShip.position.set(-18.5, 1.2, 42);
-  const shipHull = new THREE.Mesh(
-    new THREE.BoxGeometry(5.6, 2.8, 22.0),
-    new THREE.MeshStandardMaterial({ color: 0x1e3a8a, roughness: 0.38, metalness: 0.25 })
-  );
-  mooredShip.add(shipHull);
-  const shipDeck = new THREE.Mesh(
-    new THREE.BoxGeometry(5.2, 1.8, 11.0),
-    new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35 })
-  );
-  shipDeck.position.set(0, 2.2, -2.5);
-  mooredShip.add(shipDeck);
-  const shipBridge = new THREE.Mesh(
-    new THREE.BoxGeometry(4.2, 2.2, 4.4),
-    new THREE.MeshStandardMaterial({ color: 0x059669, roughness: 0.35 })
-  );
-  shipBridge.position.set(0, 4.0, -4.5);
-  mooredShip.add(shipBridge);
+  // Sculpted Coastal Relief Passenger Ship moored further along the South Sea Jetty!
+  const mooredShip = buildCargoPassengerShip3D('passenger');
+  mooredShip.position.set(-20.5, 0.25, 44);
+  mooredShip.rotation.y = Math.PI * 0.15;
   jettyGroup.add(mooredShip);
-  // Closed Locked Gate + Highway Signboard facing North toward Mahallu roads
-  for (const gx of [-6.0, 6.0]) {
-    const pil = new THREE.Mesh(new THREE.BoxGeometry(1.1, 4.4, 1.1), lockPillarMat);
-    pil.position.set(gx, 2.2, 2.0);
-    jettyGroup.add(pil);
-  }
-  const jBar = new THREE.Mesh(new THREE.BoxGeometry(11.6, 0.48, 0.34), lockBarrierRedMat);
-  jBar.position.set(0, 1.9, 2.0);
-  jettyGroup.add(jBar);
-  for (const sx of [-3.6, 0, 3.6]) {
-    const st = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.5, 0.38), lockBarrierWhiteMat);
-    st.position.set(sx, 1.9, 2.0);
-    jettyGroup.add(st);
-  }
+  // Open Coastal Jetty Signboard facing North toward Mahallu roads (fully open waterway access!)
   const jettySignTex = createGreenHighwaySignTexture(
-    '🔒 ബോട്ട് ജെട്ടി & കായൽ',
-    'അടുത്ത മിഷനിൽ തുറക്കും',
+    '⚓ ബോട്ട് ജെട്ടി & കായൽ',
+    'തുറന്ന ജലപാത — റെസ്ക്യൂ & യാത്ര',
     'parking',
     maxAnisotropy
   );
@@ -7085,6 +7108,12 @@ function buildVennCircleMahalluWorld(
   jettyBoard.rotation.y = Math.PI;
   jettyGroup.add(jettyBoard);
   scene.add(jettyGroup);
+
+  // YEAR-ROUND NATURAL WATERWAYS, HIGHLAND WATERFALL, CITY CANALS, STONE GHATS & AI MARINE TRAFFIC!
+  const waterwaysAndMarine = buildWaterwaysAndMarineWorld(scene);
+  for (const tex of waterwaysAndMarine.texturesToDispose) {
+    texturesToDispose.push(tex);
+  }
 
   // EXPANDED INTERNATIONAL AIRPORT + COMPLETE RAILWAY SYSTEM & FUEL LOGISTICS YARD
   const airportAndRail = buildAirportAndRailwayWorld(scene);
@@ -7119,114 +7148,9 @@ function buildVennCircleMahalluWorld(
     scene.add(hill);
   }
 
-  // ---- 10. MONSOON FLOOD RIVER (WESTERN HILLS -> KAYAL -> SEA, ZERO AIRPORT OBSTRUCTION!), RAIN & SUPPLY DROP ----
+  // ---- 10. MONSOON RAIN STREAKS (FLOODING COMES NATURALLY FROM RISING PERMANENT RIVER & CITY CANALS!) ----
   const floodGroup = new THREE.Group();
   floodGroup.visible = false;
-
-  // Relocated Western/South-Western Monsoon Peaks (far clear of the northern Airport runway!)
-  const floodMountainMat = new THREE.MeshStandardMaterial({ color: 0x1e4d3a, roughness: 0.94 });
-  const floodPeakRockMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.9 });
-  const mainPeak = new THREE.Mesh(new THREE.ConeGeometry(50, 44, 9), floodMountainMat);
-  mainPeak.position.set(-245, 20, -42);
-  floodGroup.add(mainPeak);
-  const subPeakL = new THREE.Mesh(new THREE.ConeGeometry(36, 32, 8), floodPeakRockMat);
-  subPeakL.position.set(-275, 14, -10);
-  floodGroup.add(subPeakL);
-  const subPeakR = new THREE.Mesh(new THREE.ConeGeometry(38, 34, 8), floodMountainMat);
-  subPeakR.position.set(-228, 15, -82);
-  floodGroup.add(subPeakR);
-
-  // Flowing River/Kayal texture (animated UV scroll each frame!)
-  const riverCanvas = document.createElement('canvas');
-  riverCanvas.width = 128;
-  riverCanvas.height = 256;
-  const rctx = riverCanvas.getContext('2d');
-  if (rctx) {
-    const rg = rctx.createLinearGradient(0, 0, 128, 0);
-    rg.addColorStop(0, '#38bdf8');
-    rg.addColorStop(0.25, '#0369a1');
-    rg.addColorStop(0.5, '#0c4a6e');
-    rg.addColorStop(0.75, '#0369a1');
-    rg.addColorStop(1, '#38bdf8');
-    rctx.fillStyle = rg;
-    rctx.fillRect(0, 0, 128, 256);
-    rctx.strokeStyle = 'rgba(224,242,254,0.45)';
-    rctx.lineWidth = 4;
-    for (let y = 12; y < 256; y += 28) {
-      rctx.beginPath();
-      rctx.moveTo(16, y);
-      rctx.quadraticCurveTo(64, y + 10, 112, y - 4);
-      rctx.stroke();
-    }
-  }
-  const floodRiverTex = new THREE.CanvasTexture(riverCanvas);
-  floodRiverTex.wrapS = THREE.RepeatWrapping;
-  floodRiverTex.wrapT = THREE.RepeatWrapping;
-  floodRiverTex.repeat.set(1, 18);
-  floodRiverTex.colorSpace = THREE.SRGBColorSpace;
-  texturesToDispose.push(floodRiverTex);
-
-  // Winding River/Kayal ribbon from Western mountain summit down through village valleys into Arabian Sea!
-  const riverWaypoints: [number, number, number][] = [
-    [-238, 30.0, -40],
-    [-185, 11.0, -34],
-    [-125, 1.3, -28],
-    [-78, 0.58, -22],
-    [-46, 0.55, -20],
-    [-24, 0.55, -12],
-    [12, 0.55, 14],
-    [42, 0.55, 48],
-    [18, 0.52, 92],
-    [-10, 0.45, 142],
-    [-4, 0.25, 198],
-    [2, 0.12, 265],
-  ];
-  const riverPosArr: number[] = [];
-  const riverUvArr: number[] = [];
-  const riverIdxArr: number[] = [];
-  const riverHalfW = 9.5;
-  for (let i = 0; i < riverWaypoints.length; i++) {
-    const [wx, wy, wz] = riverWaypoints[i];
-    const widthMul = i === 0 ? 0.35 : i === riverWaypoints.length - 1 ? 2.4 : 1.0 + (i / riverWaypoints.length) * 0.55;
-    const hw = riverHalfW * widthMul;
-    riverPosArr.push(wx - hw, wy, wz, wx + hw, wy, wz);
-    const v = i / (riverWaypoints.length - 1);
-    riverUvArr.push(0, v, 1, v);
-    if (i < riverWaypoints.length - 1) {
-      const a = i * 2;
-      const b = a + 1;
-      const c = a + 2;
-      const d = a + 3;
-      riverIdxArr.push(a, c, b, b, c, d);
-    }
-  }
-  const riverGeo = new THREE.BufferGeometry();
-  riverGeo.setAttribute('position', new THREE.Float32BufferAttribute(riverPosArr, 3));
-  riverGeo.setAttribute('uv', new THREE.Float32BufferAttribute(riverUvArr, 2));
-  riverGeo.setIndex(riverIdxArr);
-  riverGeo.computeVertexNormals();
-  const floodRiverMat = new THREE.MeshStandardMaterial({
-    map: floodRiverTex,
-    roughness: 0.22,
-    metalness: 0.12,
-    transparent: true,
-    opacity: 0.9,
-  });
-  const floodRiverMesh = new THREE.Mesh(riverGeo, floodRiverMat);
-  floodGroup.add(floodRiverMesh);
-
-  // Rising floodwater sheet lapping around low-lying village houses during monsoon flood
-  const floodSheetMat = new THREE.MeshStandardMaterial({
-    color: 0x0e7490,
-    roughness: 0.26,
-    metalness: 0.18,
-    transparent: true,
-    opacity: 0.62,
-  });
-  const floodSheet = new THREE.Mesh(new THREE.CircleGeometry(156, 36), floodSheetMat);
-  floodSheet.rotation.x = -Math.PI / 2;
-  floodSheet.position.set(MAHALLU_BOUNDS.centerX, 0.42, MAHALLU_BOUNDS.centerZ);
-  floodGroup.add(floodSheet);
 
   // Falling 3D Monsoon Rain Streaks (280 recycled line segments around player — zero GC!)
   const RAIN_DROP_COUNT = 280;
@@ -7258,39 +7182,14 @@ function buildVennCircleMahalluWorld(
   floodGroup.add(rainLines);
   scene.add(floodGroup);
 
-  // Helicopter Animated Falling Relief Supply Crate + Canopy (strictly inanimate supplies!)
+  // Compact Waypoint Ping Beacon (placed dynamically via On-Foot Quick-Map Waypoint Ping)
+  const waypointPingBeacon = createSculptedPinkTargetBeacon(1.65, 3.4);
+  waypointPingBeacon.group.visible = false;
+  scene.add(waypointPingBeacon.group);
+
+  // Kept empty stub for backwards prop compatibility (Helicopter now uses integrated sliding door + winch rope + 4 compact cabin crates!)
   const heliSupplyDropGroup = new THREE.Group();
   heliSupplyDropGroup.visible = false;
-  const dropCrateMat = new THREE.MeshStandardMaterial({
-    color: 0xf97316,
-    emissive: 0x7c2d12,
-    emissiveIntensity: 0.4,
-    roughness: 0.45,
-  });
-  const dropStripeMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35 });
-  const dropCrate = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.85, 1.15), dropCrateMat);
-  heliSupplyDropGroup.add(dropCrate);
-  const dropStripe = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.22, 1.2), dropStripeMat);
-  heliSupplyDropGroup.add(dropStripe);
-  const dropCanopy = new THREE.Mesh(
-    new THREE.SphereGeometry(1.35, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.52),
-    new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.65, side: THREE.DoubleSide })
-  );
-  dropCanopy.position.y = 2.05;
-  heliSupplyDropGroup.add(dropCanopy);
-  const cordMat = new THREE.MeshBasicMaterial({ color: 0xe2e8f0 });
-  for (const [cx, cz] of [
-    [-0.45, -0.45],
-    [0.45, -0.45],
-    [-0.45, 0.45],
-    [0.45, 0.45],
-  ]) {
-    const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.9, 5), cordMat);
-    cord.position.set(cx * 1.1, 1.25, cz * 1.1);
-    cord.rotation.z = -cx * 0.42;
-    cord.rotation.x = cz * 0.42;
-    heliSupplyDropGroup.add(cord);
-  }
   scene.add(heliSupplyDropGroup);
 
   // ---- 11. FIRE FORCE BUILDING BLAZE & ANIMATED EXTENDABLE LADDER (ANICONIC) ----
@@ -7380,6 +7279,13 @@ function buildVennCircleMahalluWorld(
   const medCrossMat = new THREE.MeshStandardMaterial({ color: 0x10b981, emissive: 0x059669, emissiveIntensity: 0.5 });
   const debrisRockMat = new THREE.MeshStandardMaterial({ color: 0x78716c, roughness: 0.92 });
   const debrisBranchMat = new THREE.MeshStandardMaterial({ color: 0x573b26, roughness: 0.9 });
+  const dropCrateMat = new THREE.MeshStandardMaterial({
+    color: 0xf97316,
+    emissive: 0x7c2d12,
+    emissiveIntensity: 0.4,
+    roughness: 0.45,
+  });
+  const dropStripeMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35 });
 
   for (const [mKey, stops] of Object.entries(MAHALLU_VEHICLE_MISSION_STOPS)) {
     for (const st of stops) {
@@ -7449,6 +7355,8 @@ function buildVennCircleMahalluWorld(
     oceanMesh,
     skyHelicopter,
     airportAndRail,
+    waterwaysAndMarine,
+    waypointPingBeacon,
     madrasaParkedJeep,
     madrasaParkedJeepBeacon,
     supermarketInteriorGroup,
@@ -7484,8 +7392,6 @@ function buildVennCircleMahalluWorld(
     nextBayPinkBeacon,
     bayVisuals,
     floodGroup,
-    floodRiverTex,
-    floodSheet,
     rainLines,
     rainSeeds,
     heliSupplyDropGroup,
@@ -7572,6 +7478,9 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
   trafficVehiclesRef,
   rivalVehiclesRef,
   playerLocationLabel,
+  vehicleExtrasRef,
+  trainDriverControlRef,
+  floodLevelOutRef,
   onWebGLFallback,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -7782,6 +7691,28 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     povWateringCan.rotation.set(0.08, 0.18, 0.04);
     povWateringCan.visible = false;
     camera.add(povWateringCan);
+
+    // On-Foot First-Person Flashlight + Garden Watering Hose Spray (attached cleanly to POV camera!)
+    const onFootFlashlight = new THREE.PointLight(0xfef3c7, 0, 26, 1.5);
+    onFootFlashlight.position.set(0, -0.1, -0.4);
+    camera.add(onFootFlashlight);
+
+    const povHoseGroup = new THREE.Group();
+    const hoseNozzle = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.026, 0.032, 0.36, 10),
+      new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.45 })
+    );
+    hoseNozzle.rotation.x = Math.PI * 0.46;
+    hoseNozzle.position.set(0.28, -0.24, -0.56);
+    povHoseGroup.add(hoseNozzle);
+    const povHoseDrops: THREE.Mesh[] = [];
+    for (let d = 0; d < 8; d++) {
+      const hm = new THREE.Mesh(dropGeo, canWaterMat);
+      povHoseGroup.add(hm);
+      povHoseDrops.push(hm);
+    }
+    povHoseGroup.visible = false;
+    camera.add(povHoseGroup);
 
     const hemiLight = new THREE.HemisphereLight(0xc2e9ff, 0x164e33, 0.98);
     scene.add(hemiLight);
@@ -8112,14 +8043,36 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
       );
       jeep.steeringWheel.rotation.z = smoothWheelTurnRad;
 
-      // Sync Sculpted Quick-Game Vehicle (Ambulance, Fire Force, JCB with Rear Backhoe, 6-DOF Helicopter)
+      // Sync Sculpted City Vehicle (Ambulance, Fire Force, JCB with Rear Backhoe, Helicopter, Rescue Boat!)
+      const extras = vehicleExtrasRef?.current;
       const isHeliActive = mountedCustomKind === 'helicopter' && !curOnFootMode && !curGardenMode;
+      const isBoatActive = mountedCustomKind === 'boat' && !curOnFootMode && !curGardenMode;
       const heliPose = heliFlightRef?.current;
-      const activeCustomHoverY = isHeliActive
-        ? Math.max(0, (heliPose ? heliPose.altitudeM : 7.4) + (curEngineOn ? Math.sin(visualElapsed * 3.2) * 0.14 : 0))
+      const currentFloodLvl = world.waterwaysAndMarine.getFloodLevel();
+      const boatFloatY = isBoatActive
+        ? 0.24 + currentFloodLvl * 0.82 + Math.sin(visualElapsed * 2.6) * 0.08
         : 0;
+      const activeCustomHoverY = isHeliActive
+        ? Math.max(
+            0,
+            (heliPose ? heliPose.altitudeM : 7.4) +
+              (curEngineOn && (extras?.heliRotorRunning ?? true) ? Math.sin(visualElapsed * 3.2) * 0.14 : 0)
+          )
+        : boatFloatY;
+
+      // Jeep Windshield Wipers animation (functional in rain/floods or anytime toggled!)
+      if (extras?.wipersOn) {
+        const wipeAngle = 0.22 + Math.sin(visualElapsed * 6.5) * 0.72;
+        jeep.wiperLeft.rotation.z = wipeAngle;
+        jeep.wiperRight.rotation.z = wipeAngle;
+      } else {
+        jeep.wiperLeft.rotation.z = THREE.MathUtils.damp(jeep.wiperLeft.rotation.z, 0.92, 9, rawDt);
+        jeep.wiperRight.rotation.z = THREE.MathUtils.damp(jeep.wiperRight.rotation.z, 0.92, 9, rawDt);
+      }
+
       if (customVehicleBundle && customVehicleHolder.visible) {
         const isHeli = mountedCustomKind === 'helicopter';
+        const isBoat = mountedCustomKind === 'boat';
         const customHoverY = activeCustomHoverY;
         customVehicleHolder.position.set(vehPosX, vehPosY + customHoverY, vehPosZ);
         // Sculpted models face +Z locally while jeepPose faces -Z locally
@@ -8132,10 +8085,14 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
           ? heliPose
             ? heliPose.pitchRad
             : -Math.min(0.18, absSpeed * 0.004)
+          : isBoat
+          ? -Math.min(0.11, absSpeed * 0.003) + Math.sin(visualElapsed * 2.1) * 0.028
           : -smoothRoadPitch;
         const targetBodyRoll =
           isHeli && heliPose && !curOnFootMode
             ? heliPose.rollRad
+            : isBoat
+            ? Math.sin(visualElapsed * 1.7) * 0.045 - THREE.MathUtils.degToRad(steerDeg) * 0.12
             : THREE.MathUtils.degToRad(steerDeg) * 0.05 * Math.min(1, absSpeed / 12);
         customVehicleBundle.bodyGroup.rotation.z = THREE.MathUtils.damp(
           customVehicleBundle.bodyGroup.rotation.z,
@@ -8144,17 +8101,136 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
           rawDt
         );
         for (const cw of customVehicleBundle.wheels) cw.rotation.x = -wheelRad;
+
+        // Helicopter Rotor Engine Spool, Searchlight, Sliding Door, 4 Scaled Cabin Crates & Winch Rope!
+        const heliRotorSpin =
+          curEngineOn && (extras ? extras.heliRotorRunning : true)
+            ? 23.0
+            : activeCustomHoverY > 0.35
+            ? 14.0
+            : 0.0;
         if (customVehicleBundle.mainRotor) {
-          customVehicleBundle.mainRotor.rotation.y += rawDt * (curEngineOn || activeCustomHoverY > 0.35 ? 22.0 : 0.0);
+          customVehicleBundle.mainRotor.rotation.y += rawDt * heliRotorSpin;
         }
         if (customVehicleBundle.tailRotor) {
-          customVehicleBundle.tailRotor.rotation.x += rawDt * (curEngineOn || activeCustomHoverY > 0.35 ? 26.0 : 0.0);
+          customVehicleBundle.tailRotor.rotation.x += rawDt * heliRotorSpin * 1.18;
         }
+        if (customVehicleBundle.heliSearchlightCone) {
+          customVehicleBundle.heliSearchlightCone.visible = Boolean(extras?.heliSearchlightOn);
+        }
+        if (customVehicleBundle.heliSlidingDoor) {
+          const doorSlideZ = extras?.heliDoorOpen || (extras?.heliWinchProgress ?? 0) > 0.01 ? -1.05 : 0;
+          customVehicleBundle.heliSlidingDoor.position.z = THREE.MathUtils.damp(
+            customVehicleBundle.heliSlidingDoor.position.z,
+            doorSlideZ,
+            6.5,
+            rawDt
+          );
+        }
+        if (customVehicleBundle.heliCabinCrates) {
+          const loaded = extras ? extras.heliCratesLoaded : 4;
+          for (let ci = 0; ci < customVehicleBundle.heliCabinCrates.length; ci++) {
+            customVehicleBundle.heliCabinCrates[ci].visible = ci < loaded;
+          }
+        }
+        if (customVehicleBundle.heliWinchCable && customVehicleBundle.heliWinchCrate) {
+          const wp = THREE.MathUtils.clamp(extras?.heliWinchProgress ?? 0, 0, 1);
+          const winchActive = wp > 0.01;
+          customVehicleBundle.heliWinchCable.visible = winchActive;
+          customVehicleBundle.heliWinchCrate.visible = winchActive && wp < 0.92;
+          if (winchActive) {
+            const ropeLen = Math.max(0.5, Math.min(18, (activeCustomHoverY + 1.2) * wp));
+            customVehicleBundle.heliWinchCable.scale.set(1, ropeLen, 1);
+            customVehicleBundle.heliWinchCable.position.y = 1.6 - ropeLen * 0.5;
+            customVehicleBundle.heliWinchCrate.position.set(
+              1.15 + Math.sin(visualElapsed * 3.8) * 0.08,
+              1.6 - ropeLen - 0.28,
+              0.35
+            );
+            customVehicleBundle.heliWinchCrate.rotation.y = visualElapsed * 1.4;
+          }
+        }
+
+        // Rescue Boat Spotlight, Rotating Propeller & 6 Deck Crates
+        if (customVehicleBundle.boatSpotlightCone) {
+          customVehicleBundle.boatSpotlightCone.visible = Boolean(extras?.boatSpotlightOn);
+        }
+        if (customVehicleBundle.boatPropellerGroup) {
+          const propSpeed = extras?.boatAnchored ? 0 : Math.max(2.5, absSpeed * 1.8);
+          customVehicleBundle.boatPropellerGroup.rotation.z += rawDt * (curEngineOn ? propSpeed : 0);
+        }
+        if (customVehicleBundle.boatCargoCrates) {
+          const bLoaded = extras ? extras.boatCratesLoaded : 0;
+          for (let bi = 0; bi < customVehicleBundle.boatCargoCrates.length; bi++) {
+            customVehicleBundle.boatCargoCrates[bi].visible = bi < bLoaded;
+          }
+        }
+
+        // Ambulance Rear Doors + Stretcher/Supply-Crate Deploy Animation
+        if (customVehicleBundle.ambulanceRearDoorLeft && customVehicleBundle.ambulanceRearDoorRight) {
+          const doorTarget = extras?.ambulanceRearDoorsOpen ? Math.PI * 0.62 : 0;
+          customVehicleBundle.ambulanceRearDoorLeft.rotation.y = THREE.MathUtils.damp(
+            customVehicleBundle.ambulanceRearDoorLeft.rotation.y,
+            -doorTarget,
+            6.5,
+            rawDt
+          );
+          customVehicleBundle.ambulanceRearDoorRight.rotation.y = THREE.MathUtils.damp(
+            customVehicleBundle.ambulanceRearDoorRight.rotation.y,
+            doorTarget,
+            6.5,
+            rawDt
+          );
+        }
+        if (customVehicleBundle.ambulanceStretcher) {
+          const stretcherZ = extras?.ambulanceStretcherOut ? -3.45 : -1.45;
+          customVehicleBundle.ambulanceStretcher.position.z = THREE.MathUtils.damp(
+            customVehicleBundle.ambulanceStretcher.position.z,
+            stretcherZ,
+            5.8,
+            rawDt
+          );
+        }
+
+        // Fire Force Truck Manual Turntable Rotation, Ladder Elevation, Stabilizer Jacks & Floodlight
+        if (customVehicleBundle.fireTurntable) {
+          const yawTarget = THREE.MathUtils.degToRad(extras?.fireTurntableYawDeg ?? 0);
+          customVehicleBundle.fireTurntable.rotation.y = THREE.MathUtils.damp(
+            customVehicleBundle.fireTurntable.rotation.y,
+            yawTarget,
+            6.5,
+            rawDt
+          );
+        }
+        if (customVehicleBundle.fireLadderBoom) {
+          const elevTarget = -THREE.MathUtils.degToRad(extras?.fireLadderElevDeg ?? 8);
+          customVehicleBundle.fireLadderBoom.rotation.x = THREE.MathUtils.damp(
+            customVehicleBundle.fireLadderBoom.rotation.x,
+            elevTarget,
+            6.5,
+            rawDt
+          );
+        }
+        if (customVehicleBundle.fireStabilizers) {
+          const jackY = extras?.fireStabilizersDeployed ? 0.05 : 0.42;
+          customVehicleBundle.fireStabilizers.position.y = THREE.MathUtils.damp(
+            customVehicleBundle.fireStabilizers.position.y,
+            jackY,
+            7,
+            rawDt
+          );
+        }
+        if (customVehicleBundle.fireFloodlightCone) {
+          customVehicleBundle.fireFloodlightCone.visible = Boolean(extras?.fireFloodlightOn);
+        }
+
         if (customVehicleBundle.sirenRed && customVehicleBundle.sirenBlue) {
           const flash = Math.sin(visualElapsed * 14) > 0;
           customVehicleBundle.sirenRed.emissiveIntensity = flash ? 2.5 : 0.2;
           customVehicleBundle.sirenBlue.emissiveIntensity = flash ? 0.2 : 2.5;
         }
+
+        // JCB Articulated Controls + Stabilizer Override + Rear Work-Lamp + Bucket Debris
         const jcbCtrl = jcbControlRef?.current;
         if (customVehicleBundle.jcbArm) {
           const frontLiftTarget = jcbCtrl ? -jcbCtrl.frontLift * 0.85 : announceOn ? -0.68 : 0;
@@ -8174,14 +8250,15 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
           );
         }
         if (customVehicleBundle.jcbStabilizers && jcbCtrl) {
-          const targetY = jcbCtrl.mode === 'rear' ? 0.56 : 0.82;
+          const deployStab = Boolean(jcbCtrl.stabilizersOverride) || jcbCtrl.mode === 'rear';
+          const targetY = deployStab ? 0.54 : 0.84;
           customVehicleBundle.jcbStabilizers.position.y = THREE.MathUtils.damp(
             customVehicleBundle.jcbStabilizers.position.y,
             targetY,
             6,
             rawDt
           );
-          const stabSplay = jcbCtrl.mode === 'rear' ? 0.42 : 0.28;
+          const stabSplay = deployStab ? 0.44 : 0.26;
           for (const st of customVehicleBundle.jcbStabilizers.children) {
             if (Math.abs(st.position.x) < 0.95) {
               st.rotation.z = THREE.MathUtils.damp(
@@ -8225,15 +8302,29 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
             rawDt
           );
         }
+        if (customVehicleBundle.jcbRearWorkLampCone) {
+          customVehicleBundle.jcbRearWorkLampCone.visible = Boolean(jcbCtrl?.rearWorkLampOn);
+        }
+        if (customVehicleBundle.jcbBucketDebrisMesh) {
+          customVehicleBundle.jcbBucketDebrisMesh.visible = Boolean(jcbCtrl?.bucketHasDebris);
+        }
+
+        // Fire Force Water Cannon Manual Aim (Pitch/Yaw) + High/Low Pressure Jet
         if (customVehicleBundle.waterJetGroup && customVehicleBundle.waterDrops) {
-          customVehicleBundle.waterJetGroup.visible = announceOn;
-          if (announceOn) {
+          const spraying = announceOn || Boolean(extras?.fireWaterSpraying);
+          customVehicleBundle.waterJetGroup.visible = spraying;
+          if (spraying) {
+            const cannonYaw = THREE.MathUtils.degToRad(extras?.fireCannonYawDeg ?? 0);
+            const cannonPitch = THREE.MathUtils.degToRad(extras?.fireCannonPitchDeg ?? 12);
+            const rangeMul = extras?.fireHighPressure ? 1.55 : 1.0;
+            customVehicleBundle.waterJetGroup.rotation.y = cannonYaw;
+            customVehicleBundle.waterJetGroup.rotation.x = -cannonPitch;
             for (let wi = 0; wi < customVehicleBundle.waterDrops.length; wi++) {
-              const ph = (visualElapsed * 3.2 + wi / customVehicleBundle.waterDrops.length) % 1;
+              const ph = (visualElapsed * (extras?.fireHighPressure ? 4.4 : 3.0) + wi / customVehicleBundle.waterDrops.length) % 1;
               customVehicleBundle.waterDrops[wi].position.set(
-                Math.sin(wi * 1.7 + visualElapsed * 4) * 0.16,
-                ph * 0.8 - ph * ph * 2.1,
-                ph * 5.2
+                Math.sin(wi * 1.7 + visualElapsed * 4) * 0.14,
+                ph * 0.9 * rangeMul - ph * ph * 1.9,
+                ph * 5.6 * rangeMul
               );
             }
           }
@@ -8608,8 +8699,43 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         if (world.skyHelicopter.tailRotor) world.skyHelicopter.tailRotor.rotation.x += rawDt * 30.0;
       }
 
+      // Year-Round Waterways, Waterfall, Rising River-Overflow Floods & Active Unmanned AI Marine Traffic!
+      world.waterwaysAndMarine.update({
+        visualElapsed,
+        rawDt,
+        floodActive: curFloodActive,
+        playerX: jeepX,
+        playerZ: jeepZ,
+      });
+      if (floodLevelOutRef) {
+        floodLevelOutRef.current = world.waterwaysAndMarine.getFloodLevel();
+      }
+
+      // On-Foot Flashlight, Garden Watering Hose Spray & Waypoint Ping Beacon
+      onFootFlashlight.intensity = (curOnFootMode || curGardenMode) && extras?.onFootFlashlightOn ? 6.5 : 0;
+      const showPovHose = (curOnFootMode || curGardenMode) && Boolean(extras?.onFootHoseSpraying);
+      povHoseGroup.visible = showPovHose;
+      if (showPovHose) {
+        for (let hi = 0; hi < povHoseDrops.length; hi++) {
+          const ph = (visualElapsed * 4.2 + hi / povHoseDrops.length) % 1;
+          povHoseDrops[hi].position.set(
+            0.28 + Math.sin(hi * 1.9 + visualElapsed * 6) * 0.03,
+            -0.22 + ph * 0.14 - ph * ph * 0.62,
+            -0.74 - ph * 1.35
+          );
+        }
+      }
+      if (extras?.waypointPing) {
+        world.waypointPingBeacon.group.visible = true;
+        world.waypointPingBeacon.group.position.set(extras.waypointPing.x, 0.12, extras.waypointPing.z);
+        world.waypointPingBeacon.arrowGroup.position.y = 3.2 + Math.sin(visualElapsed * 5.2) * 0.45;
+        world.waypointPingBeacon.arrowGroup.rotation.y = visualElapsed * 2.1;
+      } else {
+        world.waypointPingBeacon.group.visible = false;
+      }
+
       // Expanded Airport (4 Simultaneous Dynamic AI Airplanes, Security Boom Gate, Ground Vehicles)
-      // + Complete Railway System (Passenger Train through 2 Mountain Tunnels + Oil Tanker Goods Train!)
+      // + Complete Railway System (Passenger Train through 2 Mountain Tunnels + Oil Tanker Goods Train + Driver Mode!)
       world.airportAndRail.update({
         visualElapsed,
         rawDt,
@@ -8617,6 +8743,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         playerZ: jeepZ,
         onFootMode: curOnFootMode,
         trainSnapshotOut: passengerTrainRef?.current,
+        trainDriverControl: trainDriverControlRef?.current,
       });
 
       // Phase 3: Hide any building-specific parked vehicle currently driven OR abandoned elsewhere by the player!
@@ -8768,11 +8895,9 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         }
       }
 
-      // ---- C4. MONSOON FLOOD RIVER/RAIN, HELI SUPPLY DROP, FIRE BLAZE & LADDER, VEHICLE STOP PROPS ----
+      // ---- C4. MONSOON RAIN STREAKS (OVERFLOW WATER IS MANAGED BY waterwaysAndMarine!), FIRE BLAZE & LADDER ----
       world.floodGroup.visible = curFloodActive;
       if (curFloodActive) {
-        world.floodRiverTex.offset.y = -(visualElapsed * 0.52) % 1;
-        world.floodSheet.position.y = 0.42 + Math.sin(visualElapsed * 1.4) * 0.08;
         const rainPosAttr = world.rainLines.geometry.attributes.position as THREE.BufferAttribute;
         const rainArr = rainPosAttr.array as Float32Array;
         const rSeeds = world.rainSeeds;
@@ -8794,21 +8919,8 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         rainPosAttr.needsUpdate = true;
       }
 
-      const supplyAnim = heliSupplyDropAnimRef?.current ?? null;
-      if (supplyAnim && supplyAnim.active) {
-        world.heliSupplyDropGroup.visible = true;
-        const sp = THREE.MathUtils.clamp(supplyAnim.progress, 0, 1);
-        const dropEase = sp * (2 - sp);
-        world.heliSupplyDropGroup.position.set(
-          THREE.MathUtils.lerp(supplyAnim.startX, supplyAnim.targetX, dropEase),
-          THREE.MathUtils.lerp(supplyAnim.startY, 1.05, sp * sp),
-          THREE.MathUtils.lerp(supplyAnim.startZ, supplyAnim.targetZ, dropEase)
-        );
-        world.heliSupplyDropGroup.rotation.y = visualElapsed * 1.6;
-        world.heliSupplyDropGroup.rotation.z = Math.sin(visualElapsed * 4.2) * 0.14 * (1 - sp);
-      } else {
-        world.heliSupplyDropGroup.visible = false;
-      }
+      // Legacy oversized crate disabled — Helicopter uses integrated sliding door + winch rope + 4 compact crates!
+      world.heliSupplyDropGroup.visible = false;
 
       // Fire Force Building Blaze + Animated Extendable Ladder
       const ladderP = THREE.MathUtils.clamp(fireLadderProgressRef?.current ?? 0, 0, 1);
@@ -8949,8 +9061,9 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
       for (const rm of jeep.reverseLightMats) rm.emissiveIntensity = revGlow;
 
       const blinkOn = Math.sin(elapsed * 14) > 0;
-      jeep.leftTurnMat.color.setHex(curTurnSignal === 'left' && blinkOn ? 0xffb703 : 0x5c2d0c);
-      jeep.rightTurnMat.color.setHex(curTurnSignal === 'right' && blinkOn ? 0xffb703 : 0x5c2d0c);
+      const hazardOn = Boolean(extras?.hazardLightsOn);
+      jeep.leftTurnMat.color.setHex((hazardOn || curTurnSignal === 'left') && blinkOn ? 0xffb703 : 0x5c2d0c);
+      jeep.rightTurnMat.color.setHex((hazardOn || curTurnSignal === 'right') && blinkOn ? 0xffb703 : 0x5c2d0c);
 
       // Position Sky Dome, East->West Sun Disc, East->West Moon Disc & Directional Shadow Light!
       world.skyDome.position.set(jeepX, 0, jeepZ);
@@ -9320,16 +9433,25 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         targetFov = 48;
         dampLambda = 6.8;
       } else if (curRidingTrain && passengerTrainRef?.current) {
-        // Scenic Railway Passenger Ride Camera through the 2 Mountain Tunnels!
+        // Scenic Railway Passenger Ride Camera with 360° Interior Coach POV Look-Around through 2 Mountain Tunnels!
         const tr = passengerTrainRef.current;
         const trFwdX = Math.sin(tr.headingRad);
         const trFwdZ = Math.cos(tr.headingRad);
         const trRightX = Math.cos(tr.headingRad);
         const trRightZ = -Math.sin(tr.headingRad);
         if (curCamMode === 'pov') {
-          _camGoalPos.set(tr.x + trFwdX * 3.8, 3.15, tr.z + trFwdZ * 3.8);
-          _camGoalLook.set(tr.x + trFwdX * 26.0, 2.55, tr.z + trFwdZ * 26.0);
-          targetFov = 64;
+          const lookYaw = tr.headingRad + (extras?.trainInteriorYawRad ?? 0);
+          const lookPitch = THREE.MathUtils.clamp(extras?.trainInteriorPitchRad ?? -0.04, -0.45, 0.45);
+          const camX = tr.x - trFwdX * 3.2 + trRightX * 0.55;
+          const camY = 2.95;
+          const camZ = tr.z - trFwdZ * 3.2 + trRightZ * 0.55;
+          _camGoalPos.set(camX, camY, camZ);
+          _camGoalLook.set(
+            camX + Math.sin(lookYaw) * Math.cos(lookPitch) * 20.0,
+            camY + Math.sin(lookPitch) * 20.0,
+            camZ + Math.cos(lookYaw) * Math.cos(lookPitch) * 20.0
+          );
+          targetFov = 68;
         } else {
           _camGoalPos.set(
             tr.x - trFwdX * 14.5 + trRightX * 4.2,
@@ -9339,7 +9461,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
           _camGoalLook.set(tr.x + trFwdX * 10.0, 2.4, tr.z + trFwdZ * 10.0);
           targetFov = 58;
         }
-        dampLambda = 8.5;
+        dampLambda = 9.5;
       } else if (curGardenMode || curOnFootMode) {
         // Smooth First-Person POV Walking Camera with Two-Handed Clamped Pitch/Yaw Look-Around!
         // Pitch stays gently clamped [-0.46..+0.42] so the player can look up at Madrasa, side-to-side, or down at pots/tap!
@@ -9473,11 +9595,11 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         targetFov = THREE.MathUtils.clamp((48 + (absSpeed / 75) * 5) * (0.9 + 0.1 * distScale), 34, 74);
         dampLambda = prevCamMode !== 'side' ? 6.5 : 12.5;
       } else {
-        // Vehicle-Specific Driver / Pilot POV (One-way tinted glass is transparent from inside!)
+        // Vehicle-Specific Driver / Pilot / Boat Captain POV (One-way tinted glass is transparent from inside!)
         const vehFocusY = jeepY + activeCustomHoverY;
-        const povSeatX = isHeliActive ? 0 : seatX;
-        const povEyeH = isHeliActive ? 1.45 : mountedCustomKind === 'jcb' ? 2.15 : 1.62;
-        const povFwdOff = isHeliActive ? 1.15 : -0.24;
+        const povSeatX = isHeliActive || isBoatActive ? 0 : seatX;
+        const povEyeH = isHeliActive ? 1.45 : isBoatActive ? 1.72 : mountedCustomKind === 'jcb' ? 2.15 : 1.62;
+        const povFwdOff = isHeliActive ? 1.15 : isBoatActive ? 0.52 : -0.24;
         _camGoalPos.set(
           jeepX + rightX * povSeatX + fwdX * povFwdOff,
           vehFocusY + povEyeH + (isHeliActive ? 0 : roadBounce * 0.65),
@@ -9486,7 +9608,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         const turnLook = (steerDeg / 55) * 2.4;
         _camGoalLook.set(
           jeepX + rightX * (povSeatX * 0.65 + turnLook) + fwdX * 20,
-          vehFocusY + (isHeliActive ? -2.2 : 1.38),
+          vehFocusY + (isHeliActive ? -2.2 : isBoatActive ? 1.48 : 1.38),
           jeepZ + rightZ * (povSeatX * 0.65 + turnLook) + fwdZ * 20
         );
         targetFov = THREE.MathUtils.clamp((62 + (absSpeed / 75) * 8) * distScale, 36, 78);

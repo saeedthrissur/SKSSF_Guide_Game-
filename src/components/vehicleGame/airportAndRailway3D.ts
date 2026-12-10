@@ -38,6 +38,16 @@ export interface LivePassengerTrainSnapshot {
   dockedStation: RailwayStationSpec | null;
   nextStation: RailwayStationSpec;
   speedMps: number;
+  etaStationASec?: number;
+  etaStationBSec?: number;
+  approachingStationHorn?: boolean;
+}
+
+export interface TrainDriverControlInput {
+  enabled: boolean;
+  trainType: 'passenger' | 'goods';
+  throttle: number; // 0..1
+  braking: boolean;
 }
 
 export interface AirportAndRailwayBundle {
@@ -56,6 +66,7 @@ export interface AirportAndRailwayBundle {
     playerZ: number;
     onFootMode: boolean;
     trainSnapshotOut?: LivePassengerTrainSnapshot;
+    trainDriverControl?: TrainDriverControlInput;
   }) => void;
 }
 
@@ -738,6 +749,10 @@ export function buildAirportAndRailwayWorld(scene: THREE.Scene): AirportAndRailw
   let lastDockedStationId: string | null = RAILWAY_WORLD_SPEC.stations[0].id;
   let goodsAngle = Math.PI * 0.78;
 
+  let manualPassOmega = 0;
+  let manualGoodsOmega = 0.042;
+  let lastHornStationKey = '';
+
   const update: AirportAndRailwayBundle['update'] = ({
     visualElapsed,
     rawDt,
@@ -745,6 +760,7 @@ export function buildAirportAndRailwayWorld(scene: THREE.Scene): AirportAndRailw
     playerZ,
     onFootMode,
     trainSnapshotOut,
+    trainDriverControl,
   }) => {
     // 1. Airport Security Gate Boom Barriers (lift smoothly when player approaches!)
     const distToGate = Math.hypot(playerX - A.securityGateX, playerZ - A.securityGateZ);
@@ -870,16 +886,35 @@ export function buildAirportAndRailwayWorld(scene: THREE.Scene): AirportAndRailw
       pushbackTug.rotation.y = Math.PI * 0.5;
     }
 
-    // 5. LIVE PASSENGER TRAIN (STOPS AT STATION A & STATION B FOR BOARDING / DISEMBARKING!)
+    // 5. LIVE PASSENGER TRAIN (AUTO TIMETABLE OR MANUAL DRIVER MODE!)
     let dockedStation: RailwayStationSpec | null = null;
     let trainSpeedRad = 0;
+    let approachingHorn = false;
+    const drivingPass = Boolean(trainDriverControl?.enabled && trainDriverControl.trainType === 'passenger');
+    const drivingGoods = Boolean(trainDriverControl?.enabled && trainDriverControl.trainType === 'goods');
 
-    if (trainDwellTimer > 0) {
+    if (drivingPass && trainDriverControl) {
+      const targetOmega = trainDriverControl.braking ? 0 : trainDriverControl.throttle * 0.125;
+      manualPassOmega = THREE.MathUtils.damp(manualPassOmega, targetOmega, trainDriverControl.braking ? 4.5 : 1.8, rawDt);
+      trainSpeedRad = manualPassOmega;
+      trainAngle = (trainAngle + trainSpeedRad * rawDt) % (Math.PI * 2);
+      // Detect station docking if stopped near Station A or B
+      if (trainSpeedRad < 0.012) {
+        for (const st of RAILWAY_WORLD_SPEC.stations) {
+          const stNorm = ((st.trackAngleRad % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+          const curNorm = ((trainAngle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+          const distAng = Math.abs(Math.atan2(Math.sin(curNorm - stNorm), Math.cos(curNorm - stNorm)));
+          if (distAng < 0.14) {
+            dockedStation = st;
+            break;
+          }
+        }
+      }
+    } else if (trainDwellTimer > 0) {
       trainDwellTimer = Math.max(0, trainDwellTimer - rawDt);
       dockedStation =
         RAILWAY_WORLD_SPEC.stations.find((s) => s.id === lastDockedStationId) ?? null;
     } else {
-      // Cruise smoothly along the oval (~26 m/s) and decelerate smoothly approaching either station
       const baseOmega = 0.088;
       trainSpeedRad = baseOmega;
       const nextAngle = (trainAngle + trainSpeedRad * rawDt) % (Math.PI * 2);
@@ -890,9 +925,14 @@ export function buildAirportAndRailwayWorld(scene: THREE.Scene): AirportAndRailw
         let diff = targetAng - curNorm;
         if (diff < -Math.PI) diff += Math.PI * 2;
         if (diff > Math.PI) diff -= Math.PI * 2;
+        // Automatic Station-Approach Train Horn/Bell trigger!
+        if (diff > 0.06 && diff < 0.24 && lastHornStationKey !== `${st.id}_${Math.floor(visualElapsed / 25)}`) {
+          lastHornStationKey = `${st.id}_${Math.floor(visualElapsed / 25)}`;
+          approachingHorn = true;
+        }
         if (diff > 0 && diff <= trainSpeedRad * rawDt + 0.008 && st.id !== lastDockedStationId) {
           trainAngle = targetAng;
-          trainDwellTimer = 12.0; // 12 seconds boarding/disembarking dwell window!
+          trainDwellTimer = 12.0;
           lastDockedStationId = st.id;
           dockedStation = st;
           trainSpeedRad = 0;
@@ -901,7 +941,6 @@ export function buildAirportAndRailwayWorld(scene: THREE.Scene): AirportAndRailw
       }
       if (trainSpeedRad > 0) {
         trainAngle = nextAngle;
-        // Reset lastDockedStationId once we've moved well clear of it
         const curNorm = ((trainAngle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
         const lastSt = RAILWAY_WORLD_SPEC.stations.find((s) => s.id === lastDockedStationId);
         if (lastSt) {
@@ -912,7 +951,6 @@ export function buildAirportAndRailwayWorld(scene: THREE.Scene): AirportAndRailw
       }
     }
 
-    // Position articulated passenger train locomotive & 3 coaches cleanly along the curve
     for (let ci = 0; ci < passengerTrainCars.length; ci++) {
       const carAng = trainAngle - ci * 0.062;
       const cp = getRailPoint(carAng);
@@ -920,28 +958,47 @@ export function buildAirportAndRailwayWorld(scene: THREE.Scene): AirportAndRailw
       passengerTrainCars[ci].rotation.y = cp.heading;
     }
 
-    if (trainSnapshotOut) {
-      const lead = getRailPoint(trainAngle);
-      const nextStation =
-        dockedStation?.id === 'station_north'
-          ? RAILWAY_WORLD_SPEC.stations[1]
-          : RAILWAY_WORLD_SPEC.stations[0];
-      trainSnapshotOut.x = lead.x;
-      trainSnapshotOut.y = 0.2;
-      trainSnapshotOut.z = lead.z;
-      trainSnapshotOut.headingRad = lead.heading;
-      trainSnapshotOut.dockedStation = dockedStation;
-      trainSnapshotOut.nextStation = nextStation;
-      trainSnapshotOut.speedMps = trainSpeedRad * 260;
+    // 6. SEPARATE GOODS & OIL TANKER TRAIN (AUTO OR MANUAL DRIVER MODE!)
+    if (drivingGoods && trainDriverControl) {
+      const targetG = trainDriverControl.braking ? 0 : trainDriverControl.throttle * 0.095;
+      manualGoodsOmega = THREE.MathUtils.damp(manualGoodsOmega, targetG, trainDriverControl.braking ? 4.2 : 1.5, rawDt);
+    } else {
+      manualGoodsOmega = 0.042;
     }
-
-    // 6. SEPARATE GOODS & OIL TANKER TRAIN (OUTER FREIGHT LOOP SERVICING THE CARGO & FUEL YARD)
-    goodsAngle = (goodsAngle - 0.042 * rawDt + Math.PI * 2) % (Math.PI * 2);
+    goodsAngle = (goodsAngle - manualGoodsOmega * rawDt + Math.PI * 2) % (Math.PI * 2);
     for (let gi = 0; gi < goodsTrainCars.length; gi++) {
       const carAng = goodsAngle + gi * 0.052;
       const gp = getRailPoint(carAng, 1.032);
       goodsTrainCars[gi].position.set(gp.x, 0.14, gp.z);
       goodsTrainCars[gi].rotation.y = gp.heading + Math.PI;
+    }
+
+    if (trainSnapshotOut) {
+      const lead = drivingGoods ? getRailPoint(goodsAngle, 1.032) : getRailPoint(trainAngle);
+      const nextStation =
+        dockedStation?.id === 'station_north'
+          ? RAILWAY_WORLD_SPEC.stations[1]
+          : RAILWAY_WORLD_SPEC.stations[0];
+
+      const curNorm = ((trainAngle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+      const etaTo = (st: RailwayStationSpec) => {
+        if (dockedStation?.id === st.id) return 0;
+        const stNorm = ((st.trackAngleRad % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+        let d = stNorm - curNorm;
+        if (d < 0) d += Math.PI * 2;
+        return Math.max(1, Math.round(d / 0.088));
+      };
+
+      trainSnapshotOut.x = lead.x;
+      trainSnapshotOut.y = 0.2;
+      trainSnapshotOut.z = lead.z;
+      trainSnapshotOut.headingRad = drivingGoods ? lead.heading + Math.PI : lead.heading;
+      trainSnapshotOut.dockedStation = dockedStation;
+      trainSnapshotOut.nextStation = nextStation;
+      trainSnapshotOut.speedMps = (drivingGoods ? manualGoodsOmega : trainSpeedRad) * 260;
+      trainSnapshotOut.etaStationASec = etaTo(RAILWAY_WORLD_SPEC.stations[0]);
+      trainSnapshotOut.etaStationBSec = etaTo(RAILWAY_WORLD_SPEC.stations[1]);
+      trainSnapshotOut.approachingStationHorn = approachingHorn;
     }
   };
 

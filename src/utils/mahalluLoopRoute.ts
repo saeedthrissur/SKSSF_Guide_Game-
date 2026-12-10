@@ -181,7 +181,8 @@ export type ParkedFleetKind =
   | 'ambulance'
   | 'fireforce'
   | 'jcb'
-  | 'helicopter';
+  | 'helicopter'
+  | 'boat';
 
 export interface MahalluParkedVehicleSpec {
   id: string;
@@ -968,6 +969,16 @@ export const MAHALLU_PARKED_VEHICLES: MahalluParkedVehicleSpec[] = [
     x: AIRPORT_WORLD_SPEC.helipadX,
     z: AIRPORT_WORLD_SPEC.helipadZ,
     headingRad: Math.PI,
+  },
+  {
+    id: 'parked_jetty_rescue_boat',
+    buildingId: 'sahachari_center',
+    vehicleKind: 'boat',
+    nameMl: 'സഹചാരി റെസ്ക്യൂ ബോട്ട് (കടവ്)',
+    emoji: '🚤',
+    x: -118,
+    z: 42,
+    headingRad: 0.35,
   },
 ];
 

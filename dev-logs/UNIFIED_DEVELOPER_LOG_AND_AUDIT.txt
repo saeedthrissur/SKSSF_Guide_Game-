@@ -233,3 +233,31 @@ C) AREAS NEEDING CAREFUL ATTENTION GOING FORWARD
      touch-and-drag Look (`OnFootTouchControls.tsx`, preserving PC WASD + Mouse look).
 ================================================================================
 
+
+
+[C. Main Menu Redesign, Natural Waterways, Marine Traffic, Flood Logistics & Complete Vehicle Controls Upgrade]
+1. Main Menu Redesign & 4 Structured Modes (`App.tsx`, `careerCampaignConfig.ts`, `CareerAndFreeRoamLauncher.tsx`):
+   - Replaced legacy 3-tab launcher with 4 structured modes:
+     (1) Quick Play (5-Min Instant Challenges),
+     (2) Knowledge Quiz,
+     (3) Career & Story Missions (9-chapter connected sequential campaign from Mahallu Announcement & Madrasa Garden through Ambulance, JCB, Hospital Medicine, Sahachari Kit Packing, Supply Haul, City Helicopter Winch Relief, and Village Boat Relief),
+     (4) Open-World Free Roam (GTA-style sandbox with optional mission prompts on entering parked institution vehicles).
+2. Year-Round Natural Waterways, City Canals & Realistic River-Overflow Floods (`waterwaysAndMarine3D.ts`, `AnnouncementJeep3DScene.tsx`):
+   - Removed mountain-top landslide flood chute.
+   - Added permanent Western highland spring -> waterfall -> village river -> concrete-lined twin city canals with stone Boat Jetties (ghats) and overhead bridges -> dual river mouths feeding the Arabian Sea.
+   - Flood events realistically elevate river & canal water surfaces to overflow embankments during monsoon rain.
+3. Sculpted 3D Watercraft, Marine Traffic & Boat Controls (`waterwaysAndMarine3D.ts`, `BoatControlDeck.tsx`, `cityVehicleModels3D.ts`):
+   - Built multi-part sculpted Rescue Boat, wooden Vanchi canoe, motorboat, and coastal cargo/passenger ships with one-way black exterior / POV-transparent glass; zero human NPCs.
+   - Added unmanned AI canal/river boats and coastal ships, plus auto-selected `BoatControlDeck` (throttle/reverse, rudder, anchor, marine horn, searchlight, dock/load/deliver crates).
+4. Sahachari / Viqaya Flood Relief Logistics Chain (`SahachariReliefLogisticsModal.tsx`, `HelicopterFlightDeck.tsx`):
+   - Hospital medicine pickup -> Sahachari Center kit packing modal -> Jeep transport to Helipad & Boat Jetty.
+   - Replaced oversized helicopter crate with 4 scaled interior cabin crates, sliding cargo door, winch rope lowering onto flooded City rooftops, Helipad reload loop, and Village Rotor-Wash Danger Warning restricting village relief to the Rescue Boat (6 crates/trip).
+5. Complete Vehicle & On-Foot Controls Upgrade (`AdvancedVehicleControlDecks.tsx`, `JcbAttachmentDeck.tsx`, `OnFootTouchControls.tsx`, `jeepAudioEngine.ts`, `airportAndRailway3D.ts`):
+   - Jeep/Car: Cruise Control, animated 3D Windshield Wipers, 4-Way Hazards, PA Volume & Steering Sensitivity sliders, Auto-Align Parking.
+   - Ambulance: Multi-Tone Siren (Wail/Yelp/Priority), Traffic-Yield Horn Pulse, animated Rear Doors & Stretcher/Supply Crate, Medical Checklist, Hospital GPS Reroute.
+   - Fire Force: Anytime Manual Turntable Rotation & Ladder Elevation, Stabilizer Jacks, Manual Water-Cannon Aim & High/Normal Pressure, Water-Tank Gauge & Hydrant/River/Canal Refill, Floodlight.
+   - JCB: Desktop I/J/K/L + U/O backhoe bindings, ISO/SAE Dual-Stick Virtual Excavator Joystick, Manual Stabilizers, Fold & Transport, Debris Scoop/Dump, Rear Work-Lamp.
+   - Helicopter: Auto-Hover, Auto-Land Pad Alignment, Night Searchlight, Rotor Power Start/Spool-Down, Dual-Thumb Analog Flight Sticks, Airspeed & VSI HUD, 4-Crate Winch & Village Warning.
+   - Train: 360° Interior Coach POV look-around, automatic station-approach Horn/Bell, Driver Mode (Passenger & Goods Fuel Train), live Station A & B Timetable.
+   - On-Foot POV: Sprint (`Shift`/toggle), Jump/Step-Up (`Space`/button), Garden Watering Hose spray, Flashlight, Quick-Map Waypoint Ping beacon, Desktop Pointer Lock, Look-Sensitivity Slider.
+================================================================================
