@@ -48,7 +48,7 @@ import { computePlayerRank } from '../utils/rankSystem';
 import { copyTextToClipboard, getAppShareUrl, getWhatsAppShareHref } from '../utils/shareLink';
 import { sound } from '../utils/sound';
 import { MIN_LESSONS_FOR_MULTIPLAYER } from '../utils/studyCirclesStore';
-import { InstantPlayHub } from './InstantPlayHub';
+import { InstantPlayHub } from '../education/minigames/instant-play/InstantPlayHub';
 import { StudyGroupsAndDistrictsView } from './StudyGroupsAndDistrictsView';
 
 export interface ArenaHubViewProps {

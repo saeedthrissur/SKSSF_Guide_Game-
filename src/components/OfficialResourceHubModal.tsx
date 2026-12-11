@@ -31,7 +31,7 @@ import {
   OfficialLogoGuideEntry,
 } from '../data/officialLogos';
 import { sound } from '../utils/sound';
-import { WingsScenarioChallenge } from './WingsScenarioChallenge';
+import { WingsScenarioChallenge } from '../education/minigames/wings-scenario/WingsScenarioChallenge';
 
 const KIND_BADGE: Record<OfficialLinkItem['kind'], { label: string; cls: string; cta: string; btnCls: string }> = {
   website: {

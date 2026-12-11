@@ -167,11 +167,21 @@ export default defineConfig(() => {
             }
             if (
               id.includes('AnnouncementJeep3DScene') ||
-              id.includes('cityVehicleModels3D')
+              id.includes('cityVehicleModels3D') ||
+              id.includes('/src/world/') ||
+              id.includes('/src/vehicles/')
             ) {
               return 'game-3d-scene';
             }
-            if (id.includes('AnnouncementVehicleGame') || id.includes('/components/vehicleGame/')) {
+            if (
+              id.includes('AnnouncementVehicleGame') ||
+              id.includes('VehicleSimulationHost') ||
+              id.includes('/components/vehicleGame/') ||
+              id.includes('/src/controls/') ||
+              id.includes('/src/missions/') ||
+              id.includes('/src/ui/maps/') ||
+              id.includes('/src/ui/hud/')
+            ) {
               return 'game-3d-engine';
             }
             return undefined;

@@ -1,0 +1,66 @@
+/**
+ * Unified 3D Vehicle Factory — Dispatches to medium-specific vehicle modules
+ * (land, marine, aviation, rail). Strictly Aniconic & ZERO Two-Wheelers.
+ */
+import type { KeralaCityVehicleId } from '../utils/featureUnlockStore';
+import {
+  createVehicleBuilderContext,
+  createOneWayBlackGlassMaterial,
+  createSculptedPinkTargetBeacon,
+  makeCarPaint,
+  buildDetailedAlloyWheel,
+  createExtrudedSideProfile,
+  type PinkParkingBeaconBundle,
+  type SculptedVehicleBundle,
+} from './shared/materials';
+import { buildModernSkssfJeep, buildRegularCarSuvModel, type ModernJeepHandles } from './land/skssf-jeep/model3D';
+import { buildAmbulanceModel } from './land/ambulance/model3D';
+import { buildFireTruckModel } from './land/fire-truck/model3D';
+import { buildJcbExcavatorModel } from './land/jcb-excavator/model3D';
+import { buildAniconicTrafficMesh, type TrafficMeshBundle } from './land/ai-traffic/model3D';
+import { buildRescueBoatModel } from './marine/rescue-boat/model3D';
+import { buildRescueHelicopterModel } from './aviation/rescue-helicopter/model3D';
+import { buildCommercialAirliner } from './aviation/commercial-airliners/model3D';
+import { buildAirportGroundVehicle } from './aviation/airport-ground-support/model3D';
+import { buildPassengerTrainUnit } from './rail/passenger-train/model3D';
+import { buildGoodsTrainUnit } from './rail/goods-fuel-train/model3D';
+
+export {
+  createOneWayBlackGlassMaterial,
+  createSculptedPinkTargetBeacon,
+  makeCarPaint,
+  buildDetailedAlloyWheel,
+  createExtrudedSideProfile,
+  buildModernSkssfJeep,
+  buildRegularCarSuvModel,
+  buildAmbulanceModel,
+  buildFireTruckModel,
+  buildJcbExcavatorModel,
+  buildAniconicTrafficMesh,
+  buildRescueBoatModel,
+  buildRescueHelicopterModel,
+  buildCommercialAirliner,
+  buildAirportGroundVehicle,
+  buildPassengerTrainUnit,
+  buildGoodsTrainUnit,
+};
+
+export type {
+  PinkParkingBeaconBundle,
+  SculptedVehicleBundle,
+  ModernJeepHandles,
+  TrafficMeshBundle,
+};
+
+export function buildSculptedCityVehicle(
+  kind: KeralaCityVehicleId,
+  tintOverride?: number
+): SculptedVehicleBundle {
+  const ctx = createVehicleBuilderContext();
+  if (kind === 'boat') return buildRescueBoatModel(ctx, tintOverride);
+  if (kind === 'car') return buildRegularCarSuvModel(ctx, tintOverride);
+  if (kind === 'ambulance') return buildAmbulanceModel(ctx, tintOverride);
+  if (kind === 'fireforce') return buildFireTruckModel(ctx, tintOverride);
+  if (kind === 'jcb') return buildJcbExcavatorModel(ctx, tintOverride);
+  return buildRescueHelicopterModel(ctx, tintOverride);
+}

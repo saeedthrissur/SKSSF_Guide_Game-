@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import { sound } from '../utils/sound';
 import { useLessonFlow } from '../utils/lessonFlowContext';
-import { getLessonThemeBrief } from './LessonAnimatedBanner';
+import { getLessonThemeBrief } from '../education/lessons/LessonAnimatedBanner';
 import {
   GeometricOnboardingOverlay,
   OnboardingHintReplayButton,

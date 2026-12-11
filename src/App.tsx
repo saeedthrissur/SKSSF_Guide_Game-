@@ -66,10 +66,10 @@ import {
   type CelebrationMilestonePayload,
 } from './components/CelebrationMilestoneModal';
 import type { SettingsHubSection } from './components/SettingsHubModal';
-import type { L1Tab } from './components/Level1Story';
-import type { L2GameTab } from './components/Level2Ecosystem';
-import type { L3Tab } from './components/Level3Organizer';
-import type { L4Tab } from './components/Level4Strategy';
+import type { L1Tab } from './education/lessons/Level1Story';
+import type { L2GameTab } from './education/lessons/Level2Ecosystem';
+import type { L3Tab } from './education/lessons/Level3Organizer';
+import type { L4Tab } from './education/lessons/Level4Strategy';
 import {
   GeometricSpotlightPointer,
   MinimalFlagIconBadge,
@@ -77,28 +77,30 @@ import {
 } from './components/SpotlightTutorialKit';
 
 const Level1Story = lazy(() =>
-  import('./components/Level1Story').then((m) => ({ default: m.Level1Story }))
+  import('./education/lessons/Level1Story').then((m) => ({ default: m.Level1Story }))
 );
 const Level2Ecosystem = lazy(() =>
-  import('./components/Level2Ecosystem').then((m) => ({ default: m.Level2Ecosystem }))
+  import('./education/lessons/Level2Ecosystem').then((m) => ({ default: m.Level2Ecosystem }))
 );
 const Level3Organizer = lazy(() =>
-  import('./components/Level3Organizer').then((m) => ({ default: m.Level3Organizer }))
+  import('./education/lessons/Level3Organizer').then((m) => ({ default: m.Level3Organizer }))
 );
 const Level4Strategy = lazy(() =>
-  import('./components/Level4Strategy').then((m) => ({ default: m.Level4Strategy }))
+  import('./education/lessons/Level4Strategy').then((m) => ({ default: m.Level4Strategy }))
 );
 const StoryPrologueTheater = lazy(() =>
-  import('./components/StoryIntroAndBoard').then((m) => ({ default: m.StoryPrologueTheater }))
+  import('./education/lessons/StoryIntro').then((m) => ({ default: m.StoryPrologueTheater }))
 );
 const VisualStoryboardArena = lazy(() =>
-  import('./components/StoryIntroAndBoard').then((m) => ({ default: m.VisualStoryboardArena }))
+  import('./education/lessons/StoryBoard').then((m) => ({ default: m.VisualStoryboardArena }))
 );
 const SkssfPovJourneyGame = lazy(() =>
-  import('./components/SkssfPovJourneyGame').then((m) => ({ default: m.SkssfPovJourneyGame }))
+  import('./education/minigames/pov-journey/SkssfPovJourneyGame').then((m) => ({
+    default: m.SkssfPovJourneyGame,
+  }))
 );
 const AllLessonsMapPage = lazy(() =>
-  import('./components/AllLessonsMapPage').then((m) => ({ default: m.AllLessonsMapPage }))
+  import('./education/lessons/AllLessonsMapPage').then((m) => ({ default: m.AllLessonsMapPage }))
 );
 const ShareableBadgeStudio = lazy(() =>
   import('./components/ShareableBadgeStudio').then((m) => ({ default: m.ShareableBadgeStudio }))
@@ -109,7 +111,7 @@ const OfficialResourceHubModal = lazy(() =>
   }))
 );
 const DailyChallengeModal = lazy(() =>
-  import('./components/DailyChallengeModal').then((m) => ({
+  import('./education/minigames/daily-challenge/DailyChallengeModal').then((m) => ({
     default: m.DailyChallengeModal,
   }))
 );
@@ -183,7 +185,7 @@ const ArenaHubView = lazy(() =>
     default: m.ArenaHubView,
   }))
 );
-import { InstantPlayHub } from './components/InstantPlayHub';
+import { InstantPlayHub } from './education/minigames/instant-play/InstantPlayHub';
 import {
   CareerCampaignLauncher,
   FreeRoamLauncher,
@@ -237,7 +239,7 @@ import {
   type UnlockableFeatureId,
 } from './utils/featureUnlockStore';
 import { FeatureUnlockSpotlightModal } from './components/FeatureUnlockSpotlightModal';
-import type { InstantPlayModeId } from './components/InstantPlayHub';
+import type { InstantPlayModeId } from './education/minigames/instant-play/InstantPlayHub';
 import {
   DiamondGemSvg,
   GoldCoinSvg,
@@ -249,7 +251,7 @@ import {
 import { CoinFlyGlobalOverlay, emitXpRewardBurst } from './components/CoinRewardAnimator';
 import { WelcomeGiftBoxExperience } from './components/WelcomeGiftBoxExperience';
 import { EcosystemChatDockSlot } from './components/FriendsAndChatHub';
-import { getTodaySpecialGame } from './components/DailyChallengeModal';
+import { getTodaySpecialGame } from './education/minigames/daily-challenge/DailyChallengeModal';
 import {
   AudioLoadingFloatBadge,
   EASTER_EGG_ITEMS,
@@ -319,7 +321,7 @@ import {
   useLessonFlow,
 } from './utils/lessonFlowContext';
 import { GuideGameAboutModal, GuideGameBrandLogo } from './components/GameLivesHud';
-import { LessonStorylineCard } from './data/lessonStorylines';
+import { LessonStorylineCard } from './education/lessons/lessonStorylines';
 import {
   copyAppShareLink,
   copyLessonShareLink,
@@ -333,1053 +335,29 @@ import {
 } from './utils/shareLink';
 import { AppErrorBoundary } from './components/AppErrorBoundary';
 import { displayPrefs } from './utils/displayPrefs';
-
-const StageLoadingFallback: React.FC = () => (
-  <div className="rounded-3xl border border-emerald-200 bg-white p-8 sm:p-10 text-center shadow-2xs space-y-3">
-    <div className="w-9 h-9 rounded-full border-3 border-emerald-200 border-t-emerald-700 animate-spin mx-auto" />
-    <p className="text-xs sm:text-sm font-extrabold text-emerald-950">
-      പാഠവും ഗെയിമും തയ്യാറാക്കുന്നു...
-    </p>
-  </div>
-);
-
-type LevelNumber = 1 | 2 | 3 | 4;
-type AppStage = 'prologue' | 'storyboard' | 'world' | 'pov';
-
-const LEVEL_META: { id: LevelNumber; short: string; full: string; introSpeech: string }[] = [
-  {
-    id: 1,
-    short: '⛵ 1. യൂണിറ്റ് തലം',
-    full: 'ഘട്ടം 1 · യൂണിറ്റ് തലം — ചരിത്ര വേരുകളും ഔദ്യോഗിക പതാകകളും',
-    introSpeech:
-      'യൂണിറ്റ് തലത്തിലേക്ക് സ്വാഗതം! ചരിത്ര യാത്രയിലെ 5 വ്യത്യസ്ത ഗെയിമുകളിലൂടെ സമസ്തയുടെ പാരമ്പര്യവും ഔദ്യോഗിക പതാകകളും പഠിക്കാം!',
-  },
-  {
-    id: 2,
-    short: '🏛️ 2. ക്ലസ്റ്റർ & മേഖല',
-    full: 'ഘട്ടം 2 · ക്ലസ്റ്റർ & മേഖലാ തലം — യൂണിറ്റ്–കമ്മിറ്റി രൂപീകരണവും 17 വിങ്ങുകളും',
-    introSpeech:
-      'ക്ലസ്റ്റർ, മേഖലാ തലത്തിലേക്ക് സ്വാഗതം! ഇവിടെ യൂണിറ്റ് എങ്ങനെ കൊണ്ടുനടക്കണം, കമ്മിറ്റിയിലെ സ്ഥാനങ്ങൾ എന്തെല്ലാം, 17 വിങ്ങുകളുടെ ദൗത്യങ്ങൾ എന്തെല്ലാം എന്ന് പരിചയപ്പെടാം!',
-  },
-  {
-    id: 3,
-    short: '🎈 3. ജില്ലാ തലം',
-    full: 'ഘട്ടം 3 · ജില്ലാ തലം — ആദർശ കവചം, ജ്ഞാനച്ചുരുൾ, ഓഫീസ് ഡെസ്ക് & ന്യൂസ്‌റൂം',
-    introSpeech:
-      'ജില്ലാ തലത്തിലേക്ക് സ്വാഗതം! നല്ല ഗുണങ്ങൾ പിടിച്ചെടുക്കാം, ഒരു എസ്കെഎസ്എസ്എഫ് ഓഫീസ് ഡെസ്കിലെ ഉത്തരവാദിത്തങ്ങളും ന്യൂസ്‌റൂം കലയും പഠിക്കാം!',
-  },
-  {
-    id: 4,
-    short: '🗼 4. സ്റ്റേറ്റ് & ഗ്ലോബൽ',
-    full: 'ഘട്ടം 4 · സ്റ്റേറ്റ് & ഗ്ലോബൽ തലം — ശാഖ മുതൽ SIC വരെ, സൈബർ ഷീൽഡ് & സാക്ഷ്യപത്രം',
-    introSpeech:
-      'സ്റ്റേറ്റ് & ഗ്ലോബൽ തലത്തിലേക്ക് സ്വാഗതം! ശാഖ മുതൽ ഗ്ലോബൽ വരെയുള്ള ഘടന കയറി നിങ്ങളുടെ പേരിലുള്ള SKSSF ഗൈഡ് സാക്ഷ്യപത്രം സ്വന്തമാക്കൂ!',
-  },
-];
-
-function getInitialTabForLesson<T extends string>(
-  lessonId: string | undefined,
-  stage: AppStage,
-  level?: LevelNumber
-): T | undefined {
-  if (!lessonId) return undefined;
-  const match = ALL_LESSONS.find((l) => l.id === lessonId);
-  if (!match || match.stage !== stage) return undefined;
-  if (level && match.level !== level) return undefined;
-  return match.tab as T | undefined;
-}
-
-interface WelcomeIntroScreenProps {
-  xp: number;
-  completedCount: number;
-  totalLessons: number;
-  activeLessonTitle?: string;
-  streakDays: number;
-  todaySpecialGameDone: boolean;
-  onStartJourney: () => void;
-  onOpenAllLessons: () => void;
-  onOpenBadgeStudio: () => void;
-  onOpenDailyChallenge: () => void;
-  onOpenSupport: () => void;
-  onOpenWallet: () => void;
-  onOpenInstantPlay: () => void;
-}
-
-const WelcomeIntroScreen: React.FC<WelcomeIntroScreenProps> = ({
-  xp,
-  completedCount,
-  totalLessons,
-  activeLessonTitle,
-  streakDays,
-  todaySpecialGameDone,
-  onStartJourney,
-  onOpenAllLessons,
-  onOpenBadgeStudio,
-  onOpenDailyChallenge,
-  onOpenSupport,
-  onOpenWallet,
-  onOpenInstantPlay,
-}) => {
-  const { state: ecoState } = useEcosystem();
-  const hasSavedProgress = xp > 0 || completedCount > 0;
-  const [heroImgFailed, setHeroImgFailed] = useState(false);
-  const [shareCopied, setShareCopied] = useState(false);
-  const [localFileNotice, setLocalFileNotice] = useState(false);
-  const todaySpecial = getTodaySpecialGame();
-  const progressPct = Math.round((completedCount / Math.max(1, totalLessons)) * 100);
-
-  const handleQuickShare = async () => {
-    sound.unlockAudio();
-    sound.playClick();
-    if (isLocalFileProtocol()) {
-      setLocalFileNotice(true);
-      return;
-    }
-    const shareUrl = getAppShareUrl();
-    const shareText = `SKSSF ഗൈഡ് ഗെയിം — ${ALL_LESSONS.length} ദൗത്യങ്ങളും മിനി-ഗെയിമുകളും കളിച്ച് സ്വർണ്ണവും വജ്രവും സാക്ഷ്യപത്രവും നേടാം!`;
-    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
-      try {
-        await navigator.share({
-          title: 'SKSSF ഗൈഡ് ഗെയിം',
-          text: shareText,
-          url: shareUrl,
-        });
-        return;
-      } catch {
-        // User cancelled or native share unsupported — fall back to clipboard copy
-      }
-    }
-    const ok = await copyAppShareLink();
-    if (ok) {
-      setShareCopied(true);
-      window.setTimeout(() => setShareCopied(false), 2600);
-    }
-  };
-
-  return (
-    <section className="max-w-3xl mx-auto py-1 sm:py-4">
-      <div className="rounded-3xl border-2 border-emerald-300 bg-white shadow-md overflow-hidden">
-        {/* Top Game-First Hero Band — Crisp Title, Zero Text Wall, Live Coins/Diamonds & Start-to-Finish Flag Route */}
-        <div className="relative bg-gradient-to-br from-emerald-950 via-emerald-900 to-slate-950 px-4 sm:px-7 py-4 sm:py-6 text-white border-b-4 border-amber-400 overflow-hidden">
-          {!heroImgFailed && (
-            <img
-              src="./assets/og-guide-game.jpg"
-              alt="SKSSF ഗൈഡ് ഗെയിം"
-              referrerPolicy="no-referrer"
-              onError={() => setHeroImgFailed(true)}
-              className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-20"
-            />
-          )}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 bg-gradient-to-r from-emerald-950/92 via-emerald-950/84 to-slate-950/78"
-          />
-          <div className="relative z-10 space-y-2.5 sm:space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-400 text-slate-950 text-[11px] font-black tracking-wide shadow-xs">
-                <Gamepad2 className="w-3.5 h-3.5" />
-                <span>SKSSF ഗൈഡ് ഗെയിം · {totalLessons} ദൗത്യങ്ങൾ</span>
-              </span>
-              <span className="text-[11px] font-extrabold text-emerald-200 tracking-wide">
-                വിജ്ഞാനം · വിനയം · സേവനം
-              </span>
-            </div>
-
-            <div>
-              <h1
-                className="text-lg sm:text-3xl font-black leading-snug text-white"
-                style={{ textWrap: 'balance' }}
-              >
-                കളിച്ചു ജയിക്കാം — വിജ്ഞാന യാത്ര!
-              </h1>
-              <p className="mt-1 text-xs sm:text-sm text-emerald-100/95 font-bold leading-snug">
-                മിനി-ഗെയിമുകൾ കളിച്ച് സ്വർണ്ണവും വജ്രവും നേടി 62/62 കിരീടവും സാക്ഷ്യപത്രവും സ്വന്തമാക്കൂ!
-              </p>
-            </div>
-
-            {/* Live Game Wallet & Mission HUD Strip */}
-            <div className="grid grid-cols-3 gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  sound.unlockAudio();
-                  sound.playClick();
-                  onOpenWallet();
-                }}
-                title="Wallet & Market തുറക്കാം"
-                className="rounded-xl bg-white/10 hover:bg-white/15 active:scale-[0.98] border border-amber-300/40 px-2.5 py-2 flex items-center gap-2 text-left transition-all cursor-pointer"
-              >
-                <GoldCoinSvg className="w-6 h-6 shrink-0" />
-                <div className="min-w-0">
-                  <p className="text-[10px] font-bold text-amber-200 leading-none">സ്വർണ്ണം</p>
-                  <p className="text-sm sm:text-base font-black text-white tabular-nums mt-0.5">
-                    {ecoState.wallet.gold}
-                  </p>
-                </div>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  sound.unlockAudio();
-                  sound.playClick();
-                  onOpenWallet();
-                }}
-                title="Wallet & Market തുറക്കാം"
-                className="rounded-xl bg-white/10 hover:bg-white/15 active:scale-[0.98] border border-sky-300/40 px-2.5 py-2 flex items-center gap-2 text-left transition-all cursor-pointer"
-              >
-                <DiamondGemSvg className="w-6 h-6 shrink-0" />
-                <div className="min-w-0">
-                  <p className="text-[10px] font-bold text-sky-200 leading-none">വജ്രം</p>
-                  <p className="text-sm sm:text-base font-black text-white tabular-nums mt-0.5">
-                    {ecoState.wallet.diamond}
-                  </p>
-                </div>
-              </button>
-              <div className="rounded-xl bg-white/10 border border-emerald-300/40 px-2.5 py-2 flex items-center gap-2">
-                <span className="w-6 h-6 rounded-lg bg-emerald-500/30 border border-emerald-300/60 flex items-center justify-center text-xs font-black text-amber-300 shrink-0">
-                  🏆
-                </span>
-                <div className="min-w-0">
-                  <p className="text-[10px] font-bold text-emerald-200 leading-none">ദൗത്യങ്ങൾ</p>
-                  <p className="text-sm sm:text-base font-black text-white tabular-nums mt-0.5">
-                    {completedCount}/{totalLessons}
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            {/* Visual Start Flag -> Finish Flag Mission Route Preview (Zero Reading Needed) */}
-            <div className="rounded-2xl bg-slate-950/75 border border-emerald-400/60 px-3 py-2.5 space-y-2 shadow-inner">
-              <div className="flex items-center justify-between gap-1.5">
-                <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-emerald-500 text-slate-950 text-[10px] sm:text-[11px] font-black shadow-[0_0_10px_rgba(16,185,129,0.7)] shrink-0">
-                  <MinimalFlagIconBadge size="xs" />
-                  <span>തുടക്കം · പാഠം 1</span>
-                </span>
-                <div className="flex-1 flex items-center gap-1 px-1">
-                  <div className="h-2 flex-1 rounded-full bg-slate-800 overflow-hidden border border-emerald-500/40">
-                    <div
-                      style={{ width: `${Math.max(8, progressPct)}%` }}
-                      className="h-full bg-gradient-to-r from-emerald-400 via-amber-300 to-amber-400 rounded-full transition-all duration-300"
-                    />
-                  </div>
-                </div>
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-400 text-slate-950 text-[10px] sm:text-[11px] font-black shadow-[0_0_10px_rgba(251,191,36,0.7)] shrink-0">
-                  🏁 ലക്ഷ്യം · 62/62
-                </span>
-              </div>
-              <div className="flex items-center justify-between text-[10px] sm:text-[11px] font-extrabold text-emerald-100/90 px-0.5">
-                <span>🚐 പ്രചാരണ വാഹനം</span>
-                <span className="text-amber-300">→</span>
-                <span>🏛️ 17 വിങ്ങുകൾ</span>
-                <span className="text-amber-300">→</span>
-                <span>👑 കിരീടം & സാക്ഷ്യപത്രം</span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Primary Game Actions + Next Milestone Banner Above the Fold */}
-        <div className="p-3.5 sm:p-5 space-y-2.5 sm:space-y-3.5">
-          {/* Primary Play Mission CTA + 5-Minute Instant Play + Level Map CTAs immediately visible above the fold */}
-          <div className="space-y-2">
-            <button
-              type="button"
-              onClick={onStartJourney}
-              className="w-full min-h-[52px] px-4 py-3 rounded-2xl bg-gradient-to-b from-emerald-600 via-emerald-700 to-emerald-800 hover:from-emerald-500 hover:to-emerald-700 active:scale-[0.99] text-white font-black text-sm sm:text-lg shadow-md border-b-4 border-emerald-950 ring-2 ring-amber-300/60 flex items-center justify-center gap-2 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2"
-            >
-              <Gamepad2 className="w-5 h-5 shrink-0 text-amber-300" />
-              <span>
-                {hasSavedProgress
-                  ? 'വിജ്ഞാന യാത്ര തുടരാം · Play Mission'
-                  : 'വിജ്ഞാന യാത്ര തുടങ്ങാം · Play Mission'}
-              </span>
-            </button>
-
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={onOpenInstantPlay}
-                className="min-h-[46px] px-3 py-2.5 rounded-2xl bg-amber-400 hover:bg-amber-300 border-b-4 border-amber-700 text-slate-950 font-black text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-              >
-                <Zap className="w-4 h-4 shrink-0" />
-                <span>5-മിനിറ്റ് പ്ലേ</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={onOpenAllLessons}
-                className="min-h-[46px] px-3 py-2.5 rounded-2xl bg-amber-100 hover:bg-amber-200 border-2 border-amber-400 text-amber-950 font-black text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-              >
-                <BookOpen className="w-4 h-4 shrink-0 text-amber-800" />
-                <span>ലെവൽ മാപ്പ് ({totalLessons})</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Dynamic Next-Milestone Pull directly above the fold */}
-          <NextMilestonePullBanner
-            completedLessons={completedCount}
-            replayMasteryCount={ecoState.progression.replayMasteryCount ?? 0}
-            gold={ecoState.wallet.gold}
-            silver={ecoState.wallet.silver}
-            xp={xp}
-            variant="compact"
-            onActionClick={(kind) => {
-              sound.unlockAudio();
-              sound.playClick();
-              if (kind === 'coin_diamond') {
-                onOpenWallet();
-              } else {
-                onStartJourney();
-              }
-            }}
-          />
-
-          {/* Returning User Progress Strip */}
-          {hasSavedProgress && (
-            <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs font-extrabold text-emerald-950 tabular-nums">
-              <span className="truncate">
-                അടുത്ത ദൗത്യം: {activeLessonTitle || `പാഠം ${completedCount + 1}`}
-              </span>
-              <span className="text-emerald-700 shrink-0">{xp} XP · {progressPct}%</span>
-            </div>
-          )}
-
-          {/* Daily Streak & Today's Special Game Strip */}
-          <div className="rounded-2xl border border-amber-200 bg-gradient-to-r from-amber-50 via-orange-50/60 to-white px-3.5 py-2.5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <span className="w-9 h-9 rounded-xl bg-amber-400 text-slate-950 flex items-center justify-center shrink-0">
-                <Flame className="w-5 h-5" />
-              </span>
-              <div className="min-w-0">
-                <p className="text-xs font-black text-slate-900 leading-snug">
-                  {streakDays} ദിവസം സ്ട്രീക്ക് · {todaySpecial.title}
-                </p>
-                <p className="text-[11px] font-semibold text-slate-600 leading-snug">
-                  {todaySpecialGameDone
-                    ? 'ഇന്നത്തെ സ്പെഷ്യൽ ഗെയിം പൂർത്തിയാക്കി!'
-                    : 'ഇന്നത്തെ ബോണസ് ഗെയിം കളിച്ച് +35 XP നേടാം!'}
-                </p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={onOpenDailyChallenge}
-              className="w-full sm:w-auto min-h-[40px] px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black shrink-0 cursor-pointer transition-colors"
-            >
-              {todaySpecialGameDone ? 'സ്ട്രീക്ക് കാണാം' : 'ബോണസ് കളിക്കാം'}
-            </button>
-          </div>
-
-          {localFileNotice && (
-            <div className="rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs font-bold text-amber-950 leading-snug">
-              {LOCAL_FILE_SHARE_NOTICE_ML}
-            </div>
-          )}
-
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-1 text-xs font-bold text-slate-600">
-            <span>❤️ 3 ഹൃദയങ്ങൾ · 17 വിങ്ങുകൾ · 🏆 സാക്ഷ്യപത്രം</span>
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-              <button
-                type="button"
-                onClick={onOpenBadgeStudio}
-                className="text-amber-700 hover:text-amber-900 underline underline-offset-4 font-extrabold cursor-pointer"
-              >
-                ഫോട്ടോ ബാഡ്ജ്
-              </button>
-              <button
-                type="button"
-                onClick={handleQuickShare}
-                className="inline-flex items-center gap-1 text-slate-700 hover:text-emerald-900 underline underline-offset-4 font-extrabold cursor-pointer"
-              >
-                <Share2 className="w-3.5 h-3.5" />
-                <span>{shareCopied ? 'ലിങ്ക് കോപ്പി ചെയ്തു!' : 'ലിങ്ക് ഷെയർ ചെയ്യാം'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={onOpenSupport}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-950 font-extrabold transition-colors cursor-pointer"
-              >
-                <span>🎁 ഒരു ഹദിയ നൽകാം</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-  );
-};
-
-interface LessonWorkspaceFrameProps {
-  completedCount: number;
-  totalLessons: number;
-  isPreviewMode?: boolean;
-  devUnlocked?: boolean;
-  nextSequentialLesson?: { number: number; id: string; title: string; emoji: string } | null;
-  onReturnToMyProgress?: () => void;
-  children: React.ReactNode;
-}
-
-const LessonWorkspaceFrame: React.FC<LessonWorkspaceFrameProps> = ({
-  completedCount,
-  totalLessons,
-  isPreviewMode = false,
-  devUnlocked = false,
-  nextSequentialLesson = null,
-  onReturnToMyProgress,
-  children,
-}) => {
-  const {
-    activeLessonId,
-    learningMode,
-    lessonViewStep,
-    goToPlayStep,
-    goToStudyStep,
-    hasGameOnPage,
-    isGameDone,
-  } = useLessonFlow();
-  const { state: ecoState, transactCurrency, authorizeLessonShareLink } = useEcosystem();
-  const currentGameDone = isGameDone(activeLessonId);
-  const [lessonCopied, setLessonCopied] = useState(false);
-  const [shareBoxOpen, setShareBoxOpen] = useState(false);
-  const [shareAuthorizedMode, setShareAuthorizedMode] = useState<'link' | 'official_card' | null>(null);
-  const [shareNotice, setShareNotice] = useState<{ ok: boolean; text: string } | null>(null);
-  const [shareCooldownSec, setShareCooldownSec] = useState(0);
-  const [skipTries, setSkipTries] = useState(0);
-  const [skipBypassed, setSkipBypassed] = useState(false);
-  const [skipWarn, setSkipWarn] = useState<string | null>(null);
-  const lessonIdx = ALL_LESSONS.findIndex((l) => l.id === activeLessonId);
-  const activeLesson = lessonIdx >= 0 ? ALL_LESSONS[lessonIdx] : null;
-  const progressPct = Math.round((completedCount / Math.max(1, totalLessons)) * 100);
-  const lessonShareUrl = activeLesson ? getLessonShareUrl(activeLesson.id) : '';
-  const isLessonShareAlreadyPaid = Boolean(
-    activeLesson && (ecoState.progression.paidShareLessonIds ?? []).includes(activeLesson.id)
-  );
-
-  const canEnterStudyFreely =
-    learningMode === 'study' ||
-    currentGameDone ||
-    devUnlocked ||
-    skipBypassed ||
-    ecoState.inventory.freeRoamStageUnlocked;
-
-  /** Spotlight Interactive Tutorial active strictly on Lessons 1 & 2; auto-disabled from Lesson 3 onward */
-  const spotlightTutorialOn = isSpotlightTutorialLesson(activeLessonId);
-  const spotlightProceedToStudy =
-    spotlightTutorialOn && currentGameDone && lessonViewStep === 'play' && hasGameOnPage;
-
-  useEffect(() => {
-    setShareBoxOpen(false);
-    setShareAuthorizedMode(null);
-    setShareNotice(null);
-    setLessonCopied(false);
-    setSkipTries(0);
-    setSkipBypassed(false);
-    setSkipWarn(null);
-  }, [activeLessonId]);
-
-  useEffect(() => {
-    if (!shareBoxOpen) return;
-    const computeRemaining = () => {
-      const elapsed = Date.now() - (ecoState.progression.lastLessonShareAt || 0);
-      if (elapsed >= ANTI_INFLATION_CAPS.LESSON_SHARE_COOLDOWN_MS) return 0;
-      return Math.max(
-        0,
-        Math.ceil((ANTI_INFLATION_CAPS.LESSON_SHARE_COOLDOWN_MS - elapsed) / 1000)
-      );
-    };
-    setShareCooldownSec(computeRemaining());
-    const id = window.setInterval(() => {
-      setShareCooldownSec(computeRemaining());
-    }, 1000);
-    return () => window.clearInterval(id);
-  }, [shareBoxOpen, ecoState.progression.lastLessonShareAt]);
-
-  useEffect(() => {
-    if (!spotlightProceedToStudy) return;
-    const timer = window.setTimeout(() => {
-      const ctaEl = document.querySelector<HTMLElement>('[data-spotlight-study-cta="true"]');
-      if (ctaEl) {
-        ctaEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }
-    }, 1150);
-    return () => window.clearTimeout(timer);
-  }, [spotlightProceedToStudy]);
-
-  const handleRequestStudyStep = () => {
-    sound.unlockAudio();
-    if (canEnterStudyFreely) {
-      sound.playClick();
-      setSkipWarn(null);
-      goToStudyStep();
-      return;
-    }
-    const nextTries = skipTries + 1;
-    setSkipTries(nextTries);
-    sound.playError();
-    const skipSilver = ANTI_INFLATION_CAPS.GAME_SKIP_SILVER;
-    const skipGold = ANTI_INFLATION_CAPS.GAME_SKIP_GOLD;
-    if (nextTries < 2) {
-      setSkipWarn(
-        `🎮 ആദ്യം ഈ ചെറിയ ഗെയിം കളിച്ചു പൂർത്തിയാക്കൂ! (2 ശ്രമത്തിന് ശേഷം ${skipSilver} വെള്ളി അല്ലെങ്കിൽ ${skipGold} സ്വർണ്ണം നൽകി സ്കിപ്പ് ചെയ്യാം, അല്ലെങ്കിൽ മുകളിൽ 📖 പാഠം മോഡ് തിരഞ്ഞെടുക്കാം)`
-      );
-    } else {
-      setSkipWarn(
-        `🪙 ഗെയിം പൂർത്തിയാക്കാതെ മുന്നോട്ട് പോകാൻ താഴത്തെ "${skipSilver} വെള്ളി" അല്ലെങ്കിൽ "${skipGold} സ്വർണ്ണം" സ്കിപ്പ് ബട്ടൺ ഉപയോഗിക്കാം.`
-      );
-    }
-  };
-
-  const handlePaidSkip = (currency: 'silver' | 'gold') => {
-    sound.unlockAudio();
-    const skipSilver = ANTI_INFLATION_CAPS.GAME_SKIP_SILVER;
-    const skipGold = ANTI_INFLATION_CAPS.GAME_SKIP_GOLD;
-    const res =
-      currency === 'silver'
-        ? transactCurrency({
-            action: 'skip_minigame_40s',
-            deltaSilver: -skipSilver,
-            meta: activeLessonId,
-          })
-        : transactCurrency({
-            action: 'skip_minigame_gold',
-            deltaGold: -skipGold,
-            meta: activeLessonId,
-          });
-    if (!res.ok) {
-      sound.playError();
-      setSkipWarn(
-        currency === 'silver'
-          ? `⚠️ സ്കിപ്പ് ചെയ്യാൻ ${skipSilver} വെള്ളി നാണയം ആവശ്യമാണ് (കയ്യിലുള്ളത്: ${ecoState.wallet.silver}). ഗെയിം കളിച്ചു പൂർത്തിയാക്കാം!`
-          : `⚠️ സ്കിപ്പ് ചെയ്യാൻ ${skipGold} സ്വർണ്ണ നാണയം ആവശ്യമാണ് (കയ്യിലുള്ളത്: ${ecoState.wallet.gold}). ഗെയിം കളിച്ചു പൂർത്തിയാക്കാം!`
-      );
-      return;
-    }
-    sound.playUnlock();
-    setSkipBypassed(true);
-    setSkipWarn(null);
-    goToStudyStep();
-  };
-
-  const handleToggleShareDrawer = () => {
-    if (!activeLesson) return;
-    sound.unlockAudio();
-    sound.playClick();
-    setShareBoxOpen((prev) => !prev);
-  };
-
-  const handleAuthorizeLessonShare = (
-    mode: 'link' | 'official_card',
-    payWith: 'silver' | 'gold' = 'silver'
-  ) => {
-    if (!activeLesson) return;
-    sound.unlockAudio();
-    const res = authorizeLessonShareLink(activeLesson.id, mode, payWith);
-    if (!res.ok) {
-      sound.playError();
-      if (res.cooldownRemainingSec) setShareCooldownSec(res.cooldownRemainingSec);
-      setShareNotice({ ok: false, text: res.message });
-      return;
-    }
-    sound.playUnlock();
-    setShareAuthorizedMode(mode);
-    setShareNotice({ ok: true, text: res.message });
-  };
-
-  const handleCopyAuthorizedLink = async () => {
-    if (!activeLesson) return;
-    sound.unlockAudio();
-    const ok = await copyLessonShareLink(activeLesson.id);
-    if (ok) {
-      sound.playSuccess(2);
-      setLessonCopied(true);
-      window.setTimeout(() => setLessonCopied(false), 2400);
-    }
-  };
-
-  const handleNativeShareAuthorized = async () => {
-    if (!activeLesson || isLocalFileProtocol()) return;
-    const url = getLessonShareUrl(activeLesson.id);
-    const shareText =
-      shareAuthorizedMode === 'official_card'
-        ? `🏅 ഒഫീഷ്യൽ പാഠം കാർഡ് · പാഠം ${lessonIdx + 1}/${totalLessons}: ${activeLesson.title} — SKSSF ഗൈഡ് ഗെയിമിൽ പഠിക്കൂ!`
-        : `പാഠം ${lessonIdx + 1}: ${activeLesson.title} — SKSSF ഗൈഡ് ഗെയിമിൽ കളിച്ചു പഠിക്കൂ!`;
-    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
-      try {
-        await navigator.share({
-          title: `SKSSF ഗൈഡ് ഗെയിം — ${activeLesson.title}`,
-          text: shareText,
-          url,
-        });
-        return;
-      } catch {
-        // Fallback to copy
-      }
-    }
-    await handleCopyAuthorizedLink();
-  };
-
-  return (
-    <div className="space-y-4">
-      {/* Guest Preview Banner when viewing a locked lesson via a shared direct link (Earned Mastery Guard) */}
-      {isPreviewMode && activeLesson && (
-        <div className="rounded-2xl border-2 border-amber-400 bg-gradient-to-r from-amber-50 via-white to-emerald-50 px-4 py-3 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-          <div className="min-w-0 space-y-1">
-            <p className="text-xs font-black text-amber-900">
-              🔗 ഷെയർ ലിങ്ക് പ്രിവ്യൂ (പരിശീലന മോഡ്) · പാഠം {lessonIdx + 1}/{totalLessons}
-            </p>
-            <p className="text-xs font-semibold text-slate-700 leading-relaxed">
-              ഈ പാഠം ഇപ്പോൾ വായിക്കാനും ഗെയിമും ക്വിസും പരീക്ഷിക്കാനും സാധിക്കും. എന്നാൽ യഥാർത്ഥ XP, ലെവൽ പുരോഗതി,
-              സാക്ഷ്യപത്രം, Leaderboard യോഗ്യത (Earned Mastery) എന്നിവ ലഭിക്കാൻ മുമ്പത്തെ പാഠങ്ങൾ ക്രമമായി
-              {nextSequentialLesson
-                ? ` പാഠം ${nextSequentialLesson.number} (${nextSequentialLesson.title}) മുതൽ പൂർത്തിയാക്കേണ്ടതുണ്ട്.`
-                : ' പൂർത്തിയാക്കേണ്ടതുണ്ട്.'}
-            </p>
-          </div>
-          {onReturnToMyProgress && nextSequentialLesson && (
-            <button
-              type="button"
-              onClick={() => {
-                sound.unlockAudio();
-                sound.playClick();
-                onReturnToMyProgress();
-              }}
-              className="px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-black text-center sm:whitespace-nowrap shrink-0 cursor-pointer shadow-xs"
-            >
-              {nextSequentialLesson.emoji} പാഠം {nextSequentialLesson.number} മുതൽ തുടരാം →
-            </button>
-          )}
-        </div>
-      )}
-
-      {/* Compact Lesson Progress & 2-Step Indicator Strip */}
-      {activeLesson && (
-        <div className="relative isolate rounded-2xl border border-slate-200 bg-white px-3.5 py-2.5 shadow-2xs space-y-2">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="min-w-0 flex-1 flex items-center gap-2">
-              <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-500 tabular-nums min-w-0">
-                <span className="font-extrabold text-emerald-700 shrink-0">
-                  പാഠം {lessonIdx + 1}/{totalLessons}
-                </span>
-                <span aria-hidden="true">·</span>
-                <span className="truncate">{activeLesson.title}</span>
-              </div>
-              <button
-                type="button"
-                onClick={handleToggleShareDrawer}
-                aria-label="ഈ പാഠത്തിന്റെ ലിങ്ക് ഷെയർ ചെയ്യാം"
-                aria-expanded={shareBoxOpen}
-                title={lessonCopied ? 'ലിങ്ക് കോപ്പി ചെയ്തു!' : 'ഈ പാഠം ഷെയർ ചെയ്യാം'}
-                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[10px] font-extrabold transition-colors shrink-0 cursor-pointer ${
-                  shareBoxOpen
-                    ? 'border-emerald-400 bg-emerald-50 text-emerald-900'
-                    : 'border-slate-200 bg-slate-50 hover:bg-emerald-50 hover:border-emerald-300 text-slate-600 hover:text-emerald-800'
-                }`}
-              >
-                {lessonCopied ? (
-                  <>
-                    <Check className="w-3 h-3 text-emerald-700" />
-                    <span className="text-emerald-800">കോപ്പി ചെയ്തു</span>
-                  </>
-                ) : (
-                  <>
-                    <Share2 className="w-3 h-3" />
-                    <span className="hidden sm:inline">ഷെയർ</span>
-                  </>
-                )}
-              </button>
-            </div>
-
-            {/* Interactive 2-Step Segmented Switcher */}
-            {hasGameOnPage && (
-              <div
-                className="inline-flex items-center gap-1 p-0.5 rounded-xl bg-slate-100 border border-slate-200 shrink-0"
-                role="tablist"
-                aria-label="പാഠത്തിന്റെ ഘട്ടങ്ങൾ"
-              >
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={lessonViewStep === 'play'}
-                  onClick={() => {
-                    sound.unlockAudio();
-                    sound.playClick();
-                    goToPlayStep();
-                  }}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    lessonViewStep === 'play'
-                      ? 'bg-emerald-700 text-white shadow-2xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  1. ഗെയിം
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={lessonViewStep === 'study'}
-                  onClick={handleRequestStudyStep}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    lessonViewStep === 'study'
-                      ? 'bg-amber-400 text-slate-950 shadow-2xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  2. പാഠം + ക്വിസ് {!canEnterStudyFreely && '🔒'}
-                </button>
-              </div>
-            )}
-          </div>
-
-          {shareBoxOpen && lessonShareUrl && (
-            <div className="space-y-2.5 pt-2 border-t border-slate-100">
-              <div className="flex items-start justify-between gap-2">
-                <div className="space-y-0.5">
-                  <p className="text-xs font-black text-emerald-950">
-                    🔗 പാഠം ലിങ്ക് ഷെയർ (സ്പാം-സുരക്ഷിത സംവിധാനം)
-                  </p>
-                  <p className="text-[11px] font-semibold text-slate-600 leading-snug">
-                    ലിങ്ക് വഴി തുറക്കുന്നവർക്ക് ഈ പാഠം വായിച്ച് പരിശീലിക്കാം; യഥാർത്ഥ സർട്ടിഫിക്കറ്റും ലീഡർബോർഡും ക്രമമായി പഠിക്കുമ്പോഴേ ലഭിക്കൂ.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setShareBoxOpen(false)}
-                  aria-label="അടയ്ക്കുക"
-                  className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer shrink-0"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </div>
-
-              {shareCooldownSec > 0 && (
-                <div className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-1.5 text-[11px] font-extrabold text-amber-950">
-                  ⏳ തുടർച്ചയായ ലിങ്ക് ഷെയറിംഗ് തടയാൻ {shareCooldownSec} സെക്കൻഡ് കാത്തിരിക്കുക.
-                </div>
-              )}
-
-              {shareNotice && (
-                <div
-                  className={`rounded-xl border px-3 py-1.5 text-[11px] font-extrabold ${
-                    shareNotice.ok
-                      ? 'bg-emerald-50 border-emerald-300 text-emerald-950'
-                      : 'bg-rose-50 border-rose-300 text-rose-950'
-                  }`}
-                >
-                  {shareNotice.text}
-                </div>
-              )}
-
-              {/* Option 1 & Option 2: Coin Fee Authorization */}
-              {!shareAuthorizedMode && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-2.5 space-y-2">
-                    <div>
-                      <p className="text-[11px] font-black text-slate-900">
-                        🔗 സാധാരണ പാഠം ലിങ്ക്
-                      </p>
-                      <p className="text-[10px] font-bold text-slate-600">
-                        {isLessonShareAlreadyPaid
-                          ? '✅ ആദ്യ ഫീസ് അടച്ച പാഠം — വീണ്ടും ഷെയർ ചെയ്യാം'
-                          : `ആദ്യ തവണ മാത്രം: 🪙 ${ANTI_INFLATION_CAPS.LESSON_SHARE_FIRST_SILVER} വെള്ളി (കൈവശം: ${ecoState.wallet.silver})`}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      disabled={shareCooldownSec > 0}
-                      onClick={() => handleAuthorizeLessonShare('link', 'silver')}
-                      className="w-full min-h-[36px] px-2.5 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 disabled:bg-slate-200 disabled:text-slate-500 text-white text-[11px] font-black cursor-pointer disabled:cursor-not-allowed"
-                    >
-                      {isLessonShareAlreadyPaid
-                        ? '🔗 പാഠം ലിങ്ക് തുറക്കാം'
-                        : `🪙 ${ANTI_INFLATION_CAPS.LESSON_SHARE_FIRST_SILVER} വെള്ളി → ലിങ്ക് തുറക്കാം`}
-                    </button>
-                  </div>
-
-                  <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-2.5 space-y-2">
-                    <div>
-                      <p className="text-[11px] font-black text-amber-950 flex items-center gap-1">
-                        <Award className="w-3.5 h-3.5 text-amber-700" />
-                        <span>ഒഫീഷ്യൽ ഷെയർ കാർഡ്</span>
-                      </p>
-                      <p className="text-[10px] font-bold text-amber-900">
-                        🥇 {ANTI_INFLATION_CAPS.OFFICIAL_SHARE_CARD_GOLD} സ്വർണ്ണം അല്ലെങ്കിൽ 🪙 {ANTI_INFLATION_CAPS.OFFICIAL_SHARE_CARD_SILVER} വെള്ളി (10:1)
-                      </p>
-                    </div>
-                    <div className="grid grid-cols-2 gap-1.5">
-                      <button
-                        type="button"
-                        disabled={shareCooldownSec > 0}
-                        onClick={() => handleAuthorizeLessonShare('official_card', 'gold')}
-                        className="min-h-[36px] px-2 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 disabled:bg-slate-200 disabled:text-slate-500 text-slate-950 text-[10px] font-black cursor-pointer disabled:cursor-not-allowed"
-                      >
-                        🥇 {ANTI_INFLATION_CAPS.OFFICIAL_SHARE_CARD_GOLD} സ്വർണ്ണം ({ecoState.wallet.gold})
-                      </button>
-                      <button
-                        type="button"
-                        disabled={shareCooldownSec > 0}
-                        onClick={() => handleAuthorizeLessonShare('official_card', 'silver')}
-                        className="min-h-[36px] px-2 py-1.5 rounded-lg bg-white hover:bg-amber-100 disabled:bg-slate-200 disabled:text-slate-500 border border-amber-300 text-amber-950 text-[10px] font-black cursor-pointer disabled:cursor-not-allowed"
-                      >
-                        🪙 {ANTI_INFLATION_CAPS.OFFICIAL_SHARE_CARD_SILVER} വെള്ളി ({ecoState.wallet.silver})
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* Authorized Share Link & Official Card Actions */}
-              {shareAuthorizedMode && (
-                <div className="space-y-2">
-                  {shareAuthorizedMode === 'official_card' && (
-                    <div className="rounded-xl border-2 border-amber-300 bg-gradient-to-r from-emerald-950 via-emerald-900 to-teal-900 p-3 text-white space-y-1">
-                      <p className="text-[10px] font-extrabold text-amber-300">
-                        🏅 SKSSF ഗൈഡ് ഗെയിം · ഒഫീഷ്യൽ പാഠം ഷെയർ കാർഡ്
-                      </p>
-                      <p className="text-xs font-black">
-                        പാഠം {lessonIdx + 1}/{totalLessons}: {activeLesson.title}
-                      </p>
-                      <p className="text-[10px] font-semibold text-emerald-100">
-                        വിജ്ഞാനം · വിനയം · സേവനം — ഈ ലിങ്ക് വഴി നേരിട്ട് പാഠം വായിക്കാം!
-                      </p>
-                    </div>
-                  )}
-
-                  {isLocalFileProtocol() && (
-                    <p className="text-[11px] font-bold text-amber-950 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5 leading-snug">
-                      {LOCAL_FILE_SHARE_NOTICE_ML}
-                    </p>
-                  )}
-
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <input
-                      type="text"
-                      readOnly
-                      value={lessonShareUrl}
-                      onFocus={(e) => e.currentTarget.select()}
-                      aria-label="പാഠത്തിന്റെ ഡയറക്ട് ലിങ്ക്"
-                      className="flex-1 min-w-[160px] px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-700"
-                    />
-                    <button
-                      type="button"
-                      onClick={handleCopyAuthorizedLink}
-                      className="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-black cursor-pointer whitespace-nowrap"
-                    >
-                      {lessonCopied ? '✓ കോപ്പി ചെയ്തു' : '📋 കോപ്പി'}
-                    </button>
-                    {!isLocalFileProtocol() &&
-                      typeof navigator !== 'undefined' &&
-                      typeof navigator.share === 'function' && (
-                        <button
-                          type="button"
-                          onClick={handleNativeShareAuthorized}
-                          className="px-2.5 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-black cursor-pointer whitespace-nowrap"
-                        >
-                          📤 ഷെയർ
-                        </button>
-                      )}
-                    <a
-                      href={getWhatsAppShareHref(
-                        shareAuthorizedMode === 'official_card'
-                          ? `🏅 ഒഫീഷ്യൽ പാഠം കാർഡ് · പാഠം ${lessonIdx + 1}/${totalLessons}: ${activeLesson.title} — SKSSF ഗൈഡ് ഗെയിമിൽ പഠിക്കൂ!`
-                          : `പാഠം ${lessonIdx + 1}: ${activeLesson.title} — SKSSF ഗൈഡ് ഗെയിമിൽ പഠിക്കൂ!`,
-                        lessonShareUrl
-                      )}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="px-2.5 py-1.5 rounded-lg bg-[#25D366] hover:bg-[#1ebe5d] text-slate-950 text-[11px] font-black inline-flex items-center gap-1 whitespace-nowrap"
-                    >
-                      <WhatsAppBrandSvg variant="glyph" className="w-3.5 h-3.5 shrink-0" />
-                      <span>WhatsApp</span>
-                    </a>
-                  </div>
-                </div>
-              )}
-
-              <p className="text-[10px] font-semibold text-slate-500">
-                💡 സ്വന്തം നേട്ടങ്ങളും ബാഡ്ജുകളും പ്രൊഫൈലിൽ നിന്നോ കമ്മ്യൂണിറ്റിയിൽ നിന്നോ ഓപ്ഷണലായി പങ്കുവെക്കാം.
-              </p>
-            </div>
-          )}
-
-          <div className="w-full h-1.5 rounded-full bg-slate-100 overflow-hidden">
-            <div
-              style={{ width: `${Math.max(progressPct, isPreviewMode ? 0 : Math.round(((lessonIdx + 1) / Math.max(1, totalLessons)) * 100) * 0.25)}%` }}
-              className="h-full bg-gradient-to-r from-emerald-600 to-amber-400 transition-all duration-300"
-            />
-          </div>
-        </div>
-      )}
-
-      {/* Screen 1 ('play'): Item 1 — Compact Storyline Card at the top */}
-      {lessonViewStep === 'play' && hasGameOnPage && (
-        <LessonStorylineCard lessonId={activeLessonId} />
-      )}
-
-      {/* Active View Content:
-          - On 'play': Renders ONLY the Game (Item 2)
-          - On 'study': Renders ONLY Lesson (Item 1) + Quiz (Item 2) */}
-      {children}
-
-      {/* Screen 1 ('play'): Clean Bottom Bar with Anti-Skip Protection & Lesson 1-2 Spotlight Guide */}
-      {lessonViewStep === 'play' && hasGameOnPage && (
-        <div
-          data-spotlight-study-cta="true"
-          className={`rounded-2xl border-2 px-4 py-3 space-y-2.5 transition-all ${
-            spotlightProceedToStudy
-              ? 'border-amber-400 bg-gradient-to-r from-amber-50 via-white to-emerald-50 shadow-[0_0_24px_rgba(251,191,36,0.45)] ring-4 ring-amber-300/60'
-              : 'border-emerald-200 bg-white shadow-2xs'
-          }`}
-        >
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-2.5">
-            <p className="text-xs font-bold text-slate-700 text-center sm:text-left">
-              {canEnterStudyFreely
-                ? 'ഗെയിം പൂർത്തിയായി! ഇനി പാഠവും ക്വിസ്സും തുറന്ന് മുന്നോട്ട് പോകാം.'
-                : 'ആദ്യം മുകളിലെ ചെറിയ ഗെയിം കളിച്ചു പൂർത്തിയാക്കാം!'}
-            </p>
-            <div className="relative flex flex-wrap items-center justify-center gap-2 w-full sm:w-auto">
-              <button
-                type="button"
-                onClick={handleRequestStudyStep}
-                className={`relative w-full sm:w-auto min-h-[46px] px-5 py-2.5 rounded-xl font-black text-xs sm:text-sm inline-flex items-center justify-center gap-2 transition-all active:scale-95 cursor-pointer shrink-0 ${
-                  spotlightProceedToStudy
-                    ? 'bg-gradient-to-b from-amber-300 via-amber-400 to-amber-500 text-slate-950 border-2 border-amber-700 shadow-lg ring-4 ring-amber-300/80'
-                    : canEnterStudyFreely
-                    ? 'bg-amber-400 hover:bg-amber-300 text-slate-950 border border-amber-500 shadow-xs'
-                    : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-300'
-                }`}
-              >
-                <BookOpen className="w-4 h-4 shrink-0" />
-                <span>
-                  {canEnterStudyFreely ? 'പാഠത്തിലേക്ക് പോകാം · ക്വിസ്' : 'പാഠത്തിലേക്ക് (ഗെയിം ആദ്യം)'}
-                </span>
-                {spotlightProceedToStudy && (
-                  <GeometricSpotlightPointer direction="left" compact className="ml-1" />
-                )}
-              </button>
-              {!canEnterStudyFreely && skipTries >= 2 && (
-                <div className="flex flex-wrap items-center justify-center gap-2 w-full sm:w-auto">
-                  <button
-                    type="button"
-                    onClick={() => handlePaidSkip('silver')}
-                    className="flex-1 sm:flex-initial min-h-[44px] px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-900 text-xs font-black inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                  >
-                    <SilverCoinSvg className="w-4 h-4 shrink-0" />
-                    <span>
-                      {ANTI_INFLATION_CAPS.GAME_SKIP_SILVER} വെള്ളി (കയ്യിലുള്ളത്: {ecoState.wallet.silver})
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handlePaidSkip('gold')}
-                    className="flex-1 sm:flex-initial min-h-[44px] px-3 py-2 rounded-xl bg-amber-100 hover:bg-amber-200 border border-amber-300 text-amber-950 text-xs font-black inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                  >
-                    <GoldCoinSvg className="w-4 h-4 shrink-0" />
-                    <span>
-                      {ANTI_INFLATION_CAPS.GAME_SKIP_GOLD} സ്വർണ്ണം (കയ്യിലുള്ളത്: {ecoState.wallet.gold})
-                    </span>
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
-          {skipWarn && (
-            <p className="text-xs font-extrabold text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 text-center sm:text-left">
-              {skipWarn}
-            </p>
-          )}
-        </div>
-      )}
-    </div>
-  );
-};
-
-const StudyTrackFlowSync: React.FC<{ studyOnly: boolean }> = ({ studyOnly }) => {
-  const { learningMode, setLearningMode } = useLessonFlow();
-  useEffect(() => {
-    if (studyOnly && learningMode !== 'study') {
-      setLearningMode('study');
-    } else if (!studyOnly && learningMode !== 'game') {
-      setLearningMode('game');
-    }
-  }, [studyOnly, learningMode, setLearningMode]);
-  return null;
-};
-
-const ModeAwareHeaderModeSwitch: React.FC<{
-  onModeSelected?: (mode: 'game' | 'study') => void;
-}> = ({ onModeSelected }) => {
-  const { learningMode, setLearningMode } = useLessonFlow();
-  const handleSelect = (mode: 'game' | 'study') => {
-    sound.unlockAudio();
-    sound.playClick();
-    setLearningMode(mode);
-    chooseStartupTrack(mode === 'study' ? 'study_only' : 'game_and_study');
-    if (onModeSelected) onModeSelected(mode);
-  };
-  return (
-    <div
-      role="group"
-      aria-label="പഠന രീതി: ഗെയിം അല്ലെങ്കിൽ പാഠം"
-      className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-100 p-0.5 shrink-0 h-10"
-    >
-      <button
-        type="button"
-        onClick={() => handleSelect('game')}
-        aria-pressed={learningMode === 'game'}
-        title="ഗെയിം മോഡ്"
-        className={`h-full px-2 sm:px-2.5 rounded-[10px] text-[11px] font-black inline-flex items-center gap-1 transition-all cursor-pointer ${
-          learningMode === 'game'
-            ? 'bg-emerald-700 text-white shadow-2xs'
-            : 'text-slate-600 hover:text-slate-900'
-        }`}
-      >
-        <Gamepad2 className="w-3.5 h-3.5 shrink-0" />
-        <span className="hidden md:inline">ഗെയിം</span>
-      </button>
-      <button
-        type="button"
-        onClick={() => handleSelect('study')}
-        aria-pressed={learningMode === 'study'}
-        title="പാഠം മാത്രം മോഡ്"
-        className={`h-full px-2 sm:px-2.5 rounded-[10px] text-[11px] font-black inline-flex items-center gap-1 transition-all cursor-pointer ${
-          learningMode === 'study'
-            ? 'bg-amber-500 text-slate-950 shadow-2xs'
-            : 'text-slate-600 hover:text-slate-900'
-        }`}
-      >
-        <BookOpen className="w-3.5 h-3.5 shrink-0" />
-        <span className="hidden md:inline">പാഠം</span>
-      </button>
-    </div>
-  );
-};
-
-const ModeAwareWelcomeGiftBox: React.FC<{
-  totalLessons: number;
-  onClaimWelcomeBonus: () => boolean;
-  onEnterGame: () => void;
-  onEnterStudy: () => void;
-}> = ({ totalLessons, onClaimWelcomeBonus, onEnterGame, onEnterStudy }) => {
-  const { setLearningMode } = useLessonFlow();
-  return (
-    <WelcomeGiftBoxExperience
-      totalLessons={totalLessons}
-      onClaimWelcomeBonus={onClaimWelcomeBonus}
-      onChooseGameMode={() => {
-        chooseStartupTrack('game_and_study');
-        setLearningMode('game');
-        onEnterGame();
-      }}
-      onChooseStudyGuide={() => {
-        chooseStartupTrack('study_only');
-        setLearningMode('study');
-        onEnterStudy();
-      }}
-    />
-  );
-};
-
+import {
+  LessonWorkspaceFrame,
+  ModeAwareWelcomeGiftBox,
+  WelcomeIntroScreen,
+} from './app/home-screen';
+import {
+  AppFooter,
+  AppTopHeader,
+  BottomTabBar,
+  LEVEL_META,
+  LevelAndLessonFooterNav,
+  ModeAwareHeaderModeSwitch,
+  StageLoadingFallback,
+  StudyTrackFlowSync,
+  getInitialTabForLesson,
+  type AppStage,
+  type LevelNumber,
+} from './app/navigation';
+import {
+  FreshInstallBackupModal,
+  StarterBadgeLockModal,
+  StartupOnboardingModal,
+} from './app/modals-host';
 function AppInner() {
   const {
     state: ecoState,
@@ -2110,18 +1088,20 @@ function AppInner() {
   useEffect(() => {
     if (!showIntro) return;
     const timer = window.setTimeout(() => {
-      if (stage === 'prologue' || stage === 'storyboard') {
-        void import('./components/StoryIntroAndBoard');
+      if (stage === 'prologue') {
+        void import('./education/lessons/StoryIntro');
+      } else if (stage === 'storyboard') {
+        void import('./education/lessons/StoryBoard');
       } else if (stage === 'pov') {
-        void import('./components/SkssfPovJourneyGame');
+        void import('./education/minigames/pov-journey/SkssfPovJourneyGame');
       } else if (currentLevel === 1) {
-        void import('./components/Level1Story');
+        void import('./education/lessons/Level1Story');
       } else if (currentLevel === 2) {
-        void import('./components/Level2Ecosystem');
+        void import('./education/lessons/Level2Ecosystem');
       } else if (currentLevel === 3) {
-        void import('./components/Level3Organizer');
+        void import('./education/lessons/Level3Organizer');
       } else {
-        void import('./components/Level4Strategy');
+        void import('./education/lessons/Level4Strategy');
       }
     }, 900);
     return () => window.clearTimeout(timer);
@@ -3332,167 +2312,42 @@ function AppInner() {
       {/* Mobile-Style Top Drop-Down Notification Toast Banner (Auto-suppressed during Fullscreen Games & Batched on Exit) */}
       <PhoneNotificationBanner onNavigate={handleNavigateNotificationRoute} />
 
-      {/* Universal Minimal Top Header — Left: App Logo (Side Drawer Trigger) · Right: Notification Bell + Settings */}
-      <header
-        className={`sticky top-0 ${Z_CLASS.STICKY_HEADER} bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 shadow-2xs`}
-      >
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 py-1.5 flex flex-nowrap items-center justify-between gap-2">
-          <button
-            type="button"
-            data-tour-target="menu-drawer"
-            onClick={() => {
-              sound.unlockAudio();
-              sound.playClick();
-              setSideDrawerOpen(true);
-            }}
-            aria-label="പ്രധാന മെനു തുറക്കാം"
-            aria-expanded={sideDrawerOpen}
-            aria-controls="app-side-drawer"
-            title="പ്രധാന മെനു"
-            className="inline-flex items-center gap-2 text-left shrink-0 min-h-[44px] pr-2 rounded-xl hover:bg-emerald-50/70 dark:hover:bg-slate-800 active:scale-95 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
-          >
-            <span className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-emerald-50 dark:bg-emerald-950/70 border border-emerald-200/80 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 shrink-0">
-              <Menu className="w-4 h-4" />
-            </span>
-            <GuideGameBrandLogo size="sm" />
-          </button>
-
-          <div className="flex flex-nowrap items-center justify-end gap-1.5 sm:gap-2 shrink-0">
-            {/* Top-Right Direct Full-Screen Chat Icon (hidden when Chat feature is OFF) */}
-            {featureSettings.features.chat && (
-              <button
-                type="button"
-                onClick={() => {
-                  sound.unlockAudio();
-                  sound.playClick();
-                  setSelectedChatPeer(null);
-                  setOpenDirectChatInbox(true);
-                  setActiveBottomTab('community');
-                }}
-                aria-label="നേരിട്ട് ചാറ്റ് തുറക്കുക"
-                title="ചാറ്റ് & സന്ദേശങ്ങൾ"
-                className="relative inline-flex items-center justify-center w-11 h-11 rounded-xl border border-emerald-200 dark:border-emerald-700 bg-white dark:bg-slate-800 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-50 hover:border-emerald-400 shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
-              >
-                <MessageCircle className="w-5 h-5" />
-                {hasSocialUnreadDot && (
-                  <span
-                    aria-hidden="true"
-                    className="absolute top-2 right-2 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-slate-800"
-                  />
-                )}
-              </button>
-            )}
-
-            {/* Top-Right Notification Bell with Live Unread Badge */}
-            <button
-              type="button"
-              data-tour-target="bell"
-              onClick={() => {
-                sound.unlockAudio();
-                sound.playClick();
-                setNotificationsOpen(true);
-              }}
-              aria-label="അറിയിപ്പുകൾ തുറക്കുക"
-              title="അറിയിപ്പുകൾ"
-              className="relative inline-flex items-center justify-center w-11 h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-100 hover:bg-emerald-50 hover:border-emerald-300 shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
-            >
-              <Bell className="w-5 h-5 text-emerald-800 dark:text-emerald-300" />
-              {unreadLiveCount > 0 ? (
-                <span
-                  aria-hidden="true"
-                  className="absolute -top-1 -right-1 min-w-[19px] h-[19px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-black leading-none flex items-center justify-center ring-2 ring-white dark:ring-slate-800 tabular-nums"
-                >
-                  {unreadLiveCount > 9 ? '9+' : unreadLiveCount}
-                </span>
-              ) : (hasSocialUnreadDot || isFridayDoubleXp) ? (
-                <span
-                  aria-hidden="true"
-                  className="absolute top-2 right-2 w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-white dark:ring-slate-800"
-                />
-              ) : null}
-            </button>
-
-            {/* Top-Right Settings Gear (with subtle Amber Unsaved-Backup Reminder Dot when progress isn't backed up!) */}
-            <button
-              type="button"
-              data-tour-target="settings-gear"
-              onClick={() => {
-                sound.unlockAudio();
-                sound.playClick();
-                setSettingsInitialSection('all');
-                setSettingsOpen(true);
-              }}
-              aria-label="Settings"
-              title={hasUnbackedUpProgress() ? 'Settings · പുതിയ പുരോഗതി .skbkp ബാക്കപ്പ് ചെയ്യൂ' : 'Settings'}
-              className="relative inline-flex items-center justify-center w-11 h-11 rounded-xl border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-900 dark:text-emerald-200 hover:bg-emerald-100 shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
-            >
-              <Settings className="w-5 h-5" />
-              {hasUnbackedUpProgress() && (
-                <span
-                  aria-hidden="true"
-                  className="absolute top-1.5 right-1.5 w-2.5 h-2.5 rounded-full bg-amber-400 ring-2 ring-white dark:ring-slate-900"
-                />
-              )}
-            </button>
-          </div>
-        </div>
-      </header>
+      {/* Universal Minimal Top Header + Offline Banner + Ephemeral Ticker */}
+      <AppTopHeader
+        sideDrawerOpen={sideDrawerOpen}
+        onOpenSideDrawer={() => setSideDrawerOpen(true)}
+        chatEnabled={featureSettings.features.chat}
+        onOpenDirectChat={() => {
+          setSelectedChatPeer(null);
+          setOpenDirectChatInbox(true);
+          setActiveBottomTab('community');
+        }}
+        hasSocialUnreadDot={hasSocialUnreadDot}
+        unreadLiveCount={unreadLiveCount}
+        isFridayDoubleXp={isFridayDoubleXp}
+        onOpenNotifications={() => setNotificationsOpen(true)}
+        onOpenSettings={() => {
+          setSettingsInitialSection('all');
+          setSettingsOpen(true);
+        }}
+        isOnline={isOnline}
+        showRegistrationTicker={
+          !showWelcomeGiftFlow && !tickerDismissed && showRegistrationTickerSetting && tickerVisible
+        }
+        tickerEvent={tickerEvent}
+        onInspectTickerPeer={(peer) => {
+          setTickerVisible(false);
+          handleInspectPeerOrSelf(peer, true);
+        }}
+        onDismissTicker={() => {
+          setTickerVisible(false);
+          setTickerDismissed(true);
+        }}
+      />
       <StudyTrackFlowSync studyOnly={studyOnlyTrack} />
 
       {/* Real-Element Cutout-Hole Blur Spotlight Walkthrough (5 Live DOM Targets, ZERO Fake Center Pills) */}
       <AppSpotlightWalkthrough enabled={!showWelcomeGiftFlow && !hasAnyOverlayOpen} />
-
-      {/* Offline Mode Indicator Banner */}
-      {!isOnline && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="bg-amber-50 border-b border-amber-300 px-3 py-1.5 text-center text-[11px] sm:text-xs font-extrabold text-amber-950 flex items-center justify-center gap-1.5"
-        >
-          <WifiOff className="w-3.5 h-3.5 text-amber-700 shrink-0" />
-          <span>Offline മോഡ് — സേവ് ചെയ്ത പാഠങ്ങളും ഗെയിമുകളും ഇന്റർനെറ്റില്ലാതെ തുടരാം</span>
-        </div>
-      )}
-
-      {/* Ephemeral 2-Second New Registration Banner (Auto-hides after 2s; Tap opens Full-Screen Profile naturally) */}
-      {!showWelcomeGiftFlow && !tickerDismissed && showRegistrationTickerSetting && tickerVisible && (
-        <div className="bg-emerald-50/95 border-b border-emerald-200/80 px-3 sm:px-6 py-1.5 transition-opacity duration-300">
-          <div className="max-w-7xl mx-auto flex items-center justify-between gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                sound.unlockAudio();
-                sound.playClick();
-                setTickerVisible(false);
-                handleInspectPeerOrSelf(tickerEvent.peer, true);
-              }}
-              className="flex items-center gap-2 min-w-0 text-left group cursor-pointer"
-              title="Profile കാണാൻ തൊടുക"
-            >
-              <ProfileAvatarBadge
-                avatarEmblemId={tickerEvent.peer.avatarEmblemId}
-                displayName={tickerEvent.peer.displayName}
-                rankTier={tickerEvent.peer.rankTier}
-                size="sm"
-              />
-              <span className="text-[11px] sm:text-xs font-bold text-emerald-950 truncate group-hover:underline">
-                {tickerEvent.textMl}
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setTickerVisible(false);
-                setTickerDismissed(true);
-              }}
-              aria-label="രജിസ്ട്രേഷൻ അറിയിപ്പ് മറയ്ക്കുക"
-              className="w-7 h-7 rounded-lg text-emerald-700 hover:bg-emerald-100 inline-flex items-center justify-center shrink-0 cursor-pointer"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
-      )}
 
       {/* Non-blocking Floating Top-Right Audio Loader */}
       <AudioLoadingFloatBadge />
@@ -4460,151 +3315,23 @@ function AppInner() {
             />
 
             {/* NAVIGATION MAP & ALL-LESSONS OVERVIEW TRIGGER STRICTLY BELOW THE GAME & LESSON */}
-            <nav
-              aria-label="സംഘടനാ ഘട്ടങ്ങൾ"
-              className="mt-3 rounded-2xl border border-slate-200 bg-white p-2.5 shadow-2xs space-y-2"
-            >
-              <div className="flex flex-wrap items-center justify-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    sound.unlockAudio();
-                    sound.playClick();
-                    setLessonsMapOpen(true);
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
-                  }}
-                  aria-label="എല്ലാ പാഠങ്ങളുടെയും പട്ടിക കാണാം"
-                  className="inline-flex items-center gap-1.5 px-3.5 h-10 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-amber-300 text-xs sm:text-sm font-extrabold shadow-xs transition-all tabular-nums"
-                >
-                  <span>🗺️</span>
-                  <span>
-                    പാഠങ്ങൾ ({canonicalCompletedCount}/{ALL_LESSONS.length})
-                  </span>
-                </button>
-
-                {(storyboardUnlocked || povUnlocked || world1Unlocked) && (
-                  <>
-                    <button
-                      type="button"
-                      aria-label="ആമുഖം"
-                      title="ആമുഖം"
-                      onClick={() => {
-                        sound.unlockAudio();
-                        sound.playClick();
-                        setTouchedNavLabel('🚐 ആമുഖം');
-                        setStage('prologue');
-                        window.scrollTo({ top: 0, behavior: 'smooth' });
-                      }}
-                      className={`w-10 h-10 rounded-xl flex items-center justify-center text-lg transition-all ${
-                        stage === 'prologue'
-                          ? 'bg-emerald-700 text-white shadow-sm scale-105'
-                          : 'bg-slate-100 text-slate-700 hover:bg-emerald-50'
-                      }`}
-                    >
-                      <Compass className="w-5 h-5" />
-                    </button>
-
-                    {storyboardUnlocked && (
-                      <button
-                        type="button"
-                        aria-label="സാഹചര്യങ്ങൾ"
-                        title="സാഹചര്യങ്ങൾ"
-                        onClick={() => {
-                          sound.unlockAudio();
-                          sound.playClick();
-                          setTouchedNavLabel('📖 സാഹചര്യ ബോർഡ്');
-                          setStage('storyboard');
-                          window.scrollTo({ top: 0, behavior: 'smooth' });
-                        }}
-                        className={`w-10 h-10 rounded-xl flex items-center justify-center text-lg transition-all relative ${
-                          stage === 'storyboard'
-                            ? 'bg-amber-400 text-slate-950 shadow-sm scale-105'
-                            : 'bg-slate-100 text-slate-700 hover:bg-amber-50'
-                        }`}
-                      >
-                        <BookOpen className="w-5 h-5" />
-                        {completedLessonIds.includes('storyboard') && stage !== 'storyboard' && (
-                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 absolute -top-1 -right-1 bg-white rounded-full" />
-                        )}
-                      </button>
-                    )}
-
-                    {povUnlocked && (
-                      <button
-                        type="button"
-                        aria-label="POV യാത്ര"
-                        title="POV യാത്ര"
-                        onClick={() => {
-                          sound.unlockAudio();
-                          sound.playClick();
-                          setTouchedNavLabel('🧭 POV യാത്ര');
-                          setStage('pov');
-                          window.scrollTo({ top: 0, behavior: 'smooth' });
-                        }}
-                        className={`w-10 h-10 rounded-xl flex items-center justify-center text-lg transition-all relative ${
-                          stage === 'pov'
-                            ? 'bg-emerald-700 text-white shadow-sm scale-105'
-                            : 'bg-emerald-50 text-emerald-900 hover:bg-emerald-100'
-                        }`}
-                      >
-                        <span>🧭</span>
-                        {completedLessonIds.includes('pov_journey') && stage !== 'pov' && (
-                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 absolute -top-1 -right-1 bg-white rounded-full" />
-                        )}
-                      </button>
-                    )}
-
-                    {LEVEL_META.map((lvl) => {
-                      const unlocked =
-                        devUnlocked || (lvl.id === 1 ? world1Unlocked : unlockedLevels.includes(lvl.id));
-                      if (!unlocked) return null;
-                      const completed = completedLevels.includes(lvl.id);
-                      const active = stage === 'world' && currentLevel === lvl.id;
-                      const lvlEmoji = lvl.id === 1 ? '⛵' : lvl.id === 2 ? '🏛️' : lvl.id === 3 ? '🎈' : '🗼';
-                      return (
-                        <button
-                          key={lvl.id}
-                          type="button"
-                          aria-label={lvl.full}
-                          title={lvl.short}
-                          onClick={() => {
-                            setTouchedNavLabel(lvl.short);
-                            handleSwitchLevel(lvl.id);
-                          }}
-                          className={`w-10 h-10 rounded-xl flex items-center justify-center text-lg transition-all relative ${
-                            active
-                              ? 'bg-emerald-700 text-white shadow-sm scale-105'
-                              : 'bg-slate-100 text-slate-700 hover:bg-emerald-50'
-                          }`}
-                        >
-                          <span>{lvlEmoji}</span>
-                          <span className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-slate-900 text-amber-300 text-[9px] font-extrabold flex items-center justify-center">
-                            {lvl.id}
-                          </span>
-                          {completed && !active && (
-                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 absolute -top-1 -right-1 bg-white rounded-full" />
-                          )}
-                        </button>
-                      );
-                    })}
-                  </>
-                )}
-              </div>
-
-              {touchedNavLabel && (
-                <div className="flex items-center justify-between gap-2 px-3 py-1 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-extrabold text-emerald-950">
-                  <span>{touchedNavLabel}</span>
-                  <button
-                    type="button"
-                    onClick={() => setTouchedNavLabel(null)}
-                    className="text-emerald-700 px-1"
-                    aria-label="അടയ്ക്കുക"
-                  >
-                    ✕
-                  </button>
-                </div>
-              )}
-            </nav>
+            <LevelAndLessonFooterNav
+              canonicalCompletedCount={canonicalCompletedCount}
+              stage={stage}
+              currentLevel={currentLevel}
+              devUnlocked={devUnlocked}
+              storyboardUnlocked={storyboardUnlocked}
+              povUnlocked={povUnlocked}
+              world1Unlocked={world1Unlocked}
+              unlockedLevels={unlockedLevels}
+              completedLevels={completedLevels}
+              completedLessonIds={completedLessonIds}
+              touchedNavLabel={touchedNavLabel}
+              onSetTouchedNavLabel={setTouchedNavLabel}
+              onOpenLessonsMap={() => setLessonsMapOpen(true)}
+              onSelectStage={(nextStage) => setStage(nextStage)}
+              onSwitchLevel={handleSwitchLevel}
+            />
           </>
             )}
           </div>
@@ -4914,289 +3641,22 @@ function AppInner() {
         </Suspense>
       )}
 
-      {/* 3-STEP STARTUP VISUAL CARD MODAL: 1) Game+Study vs Study+Quiz -> 2) 3D vs 2D (Game track ONLY) -> 3) Game Mode */}
-      {graphicsModePromptOpen && (
-        <div
-          className="fixed inset-0 z-[135] bg-slate-950/82 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto overscroll-contain"
-          role="dialog"
-          aria-modal="true"
-          aria-label="പഠന രീതി തിരഞ്ഞെടുക്കൂ"
-        >
-          <div className="max-w-lg w-full my-auto rounded-3xl border-2 border-amber-400 bg-white dark:bg-slate-900 shadow-2xl overflow-hidden">
-            <div className="bg-gradient-to-r from-emerald-950 via-emerald-900 to-teal-900 px-5 py-4 text-white border-b-2 border-amber-400">
-              <p className="text-[11px] font-black text-amber-300 tracking-wide">
-                {startupModalStep === 'path'
-                  ? 'തുടങ്ങുന്നതിന് മുമ്പ് തിരഞ്ഞെടുക്കൂ'
-                  : startupModalStep === 'graphics'
-                  ? 'ഘട്ടം 2 · ഗ്രാഫിക്സ് തിരഞ്ഞെടുക്കാം'
-                  : 'ഘട്ടം 3 · ഗെയിം മോഡ് തിരഞ്ഞെടുക്കാം'}
-              </p>
-              <h3 className="text-base sm:text-lg font-black mt-0.5 leading-snug">
-                {startupModalStep === 'path'
-                  ? 'എങ്ങനെ പഠിക്കാൻ ആഗ്രഹിക്കുന്നു?'
-                  : startupModalStep === 'graphics'
-                  ? '3D വേണോ 2D ക്ലാസിക് വേണോ?'
-                  : 'ഏത് ഗെയിം മോഡിൽ തുടങ്ങാം?'}
-              </h3>
-              <p className="text-xs font-semibold text-emerald-100 mt-1 leading-relaxed">
-                {startupModalStep === 'path'
-                  ? 'ഗെയിം കളിച്ച് പഠിക്കണോ അതോ പാഠം വായിച്ച് ക്വിസ് മാത്രം ചെയ്യണോ എന്ന് തിരഞ്ഞെടുക്കൂ. പിന്നീട് സെറ്റിംഗ്സിൽ മാറ്റാം.'
-                  : startupModalStep === 'graphics'
-                  ? 'നിങ്ങളുടെ ഫോണിന്റെ വേഗതയ്ക്ക് അനുസരിച്ച് 3D അല്ലെങ്കിൽ എളുപ്പമുള്ള 2D ക്ലാസിക് മോഡ് തിരഞ്ഞെടുക്കാം.'
-                  : 'സ്റ്റോറി മോഡ്, ക്വിക്ക് ഗെയിം മോഡ്, ക്വിസ് ഗെയിം എന്നിവയിൽ ഏതും തിരഞ്ഞെടുത്ത് തുടങ്ങാം.'}
-              </p>
-            </div>
-
-            <div className="p-4 sm:p-5 space-y-3">
-              {startupModalStep === 'path' ? (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      sound.unlockAudio();
-                      sound.playPop();
-                      chooseStartupTrack('game_and_study');
-                      if (!hasChosenGraphicsMode()) {
-                        setStartupModalStep('graphics');
-                      } else {
-                        setStartupModalStep('mode');
-                      }
-                    }}
-                    className="group relative overflow-hidden w-full rounded-2xl border-2 border-emerald-500 bg-emerald-950 text-white p-4 text-left transition-all cursor-pointer shadow-md"
-                  >
-                    <img
-                      src={cardGameWorldImg}
-                      alt=""
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-28 group-hover:opacity-38 group-hover:scale-105 transition-all duration-300"
-                    />
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-0 bg-gradient-to-r from-emerald-950/92 via-emerald-950/75 to-slate-950/60"
-                    />
-                    <div className="relative z-10 flex items-start gap-3.5">
-                      <span className="w-12 h-12 rounded-2xl bg-amber-400 text-slate-950 flex items-center justify-center text-2xl shrink-0 shadow-xs">
-                        🎮
-                      </span>
-                      <div className="min-w-0 flex-1 space-y-0.5">
-                        <p className="text-sm sm:text-base font-black text-white">
-                          ഗെയിം കളിച്ച് പഠിക്കാം
-                        </p>
-                        <p className="text-xs font-semibold text-emerald-100 leading-snug">
-                          3D/2D ദൗത്യങ്ങൾ, പാഠങ്ങൾ, ക്വിസ് — കളിച്ചുകൊണ്ട് പഠിച്ച് സർട്ടിഫിക്കറ്റ് നേടാം.
-                        </p>
-                      </div>
-                    </div>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      sound.unlockAudio();
-                      sound.playClick();
-                      chooseStartupTrack('study_only');
-                      setGameSubTab('lessons');
-                      setGraphicsModePromptOpen(false);
-                      showEcoToast('പാഠം + ക്വിസ് മോഡ് സജ്ജമാക്കി — നേരിട്ട് പഠിക്കാം!');
-                    }}
-                    className="group relative overflow-hidden w-full rounded-2xl border-2 border-emerald-300 bg-white dark:bg-slate-800 text-emerald-950 dark:text-white p-4 text-left transition-all cursor-pointer shadow-sm hover:border-emerald-500"
-                  >
-                    <img
-                      src={cardStudyQuizImg}
-                      alt=""
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-20 group-hover:opacity-30 group-hover:scale-105 transition-all duration-300"
-                    />
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-0 bg-gradient-to-r from-white/94 via-white/84 to-emerald-50/75 dark:from-slate-900/94 dark:via-slate-900/82 dark:to-emerald-950/70"
-                    />
-                    <div className="relative z-10 flex items-start gap-3.5">
-                      <span className="w-12 h-12 rounded-2xl bg-emerald-700 text-white flex items-center justify-center text-2xl shrink-0 shadow-xs">
-                        📖
-                      </span>
-                      <div className="min-w-0 flex-1 space-y-0.5">
-                        <p className="text-sm sm:text-base font-black text-emerald-950 dark:text-emerald-100">
-                          പാഠം വായിച്ച് ക്വിസ് ചെയ്യാം
-                        </p>
-                        <p className="text-xs font-semibold text-slate-700 dark:text-slate-300 leading-snug">
-                          ഗെയിമുകളോ 2D/3D തിരഞ്ഞെടുപ്പോ ബോണസ് പോപ്പ്-അപ്പുകളോ ഇല്ലാതെ നേരിട്ട് പാഠങ്ങളും ക്വിസ്സും സർട്ടിഫിക്കറ്റും!
-                        </p>
-                      </div>
-                    </div>
-                  </button>
-                </>
-              ) : startupModalStep === 'graphics' ? (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      sound.unlockAudio();
-                      sound.playPop();
-                      setGraphicsMode('3d' as AppGraphicsMode);
-                      setStartupModalStep('mode');
-                    }}
-                    className="group relative overflow-hidden w-full rounded-2xl border-2 border-emerald-500 bg-emerald-950 text-white p-4 text-left transition-all cursor-pointer shadow-md"
-                  >
-                    <img
-                      src={cardGameWorldImg}
-                      alt=""
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-28 group-hover:opacity-38 transition-opacity"
-                    />
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-0 bg-gradient-to-r from-emerald-950/92 via-emerald-950/75 to-slate-950/60"
-                    />
-                    <div className="relative z-10 flex items-start gap-3.5">
-                      <span className="w-12 h-12 rounded-2xl bg-emerald-600 text-amber-300 flex items-center justify-center text-2xl shrink-0 shadow-xs">
-                        🚗
-                      </span>
-                      <div className="min-w-0 flex-1 space-y-0.5">
-                        <p className="text-sm sm:text-base font-black text-white">
-                          3D മോഡ് (ഉയർന്ന ഗ്രാഫിക്സ്)
-                        </p>
-                        <p className="text-xs font-semibold text-emerald-100 leading-snug">
-                          പൂർണ്ണ 3D മഹല്ല് റോഡ്, പൂന്തോട്ടം, ഡ്രോൺ കാഴ്ച &amp; റിയലിസ്റ്റിക് ഡ്രൈവിംഗ്.
-                        </p>
-                      </div>
-                    </div>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      sound.unlockAudio();
-                      sound.playPop();
-                      setGraphicsMode('2d' as AppGraphicsMode);
-                      setStartupModalStep('mode');
-                    }}
-                    className="group relative overflow-hidden w-full rounded-2xl border-2 border-amber-400 bg-white dark:bg-slate-800 text-slate-950 dark:text-white p-4 text-left transition-all cursor-pointer shadow-sm"
-                  >
-                    <img
-                      src={card2dClassicImg}
-                      alt=""
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-22 group-hover:opacity-32 transition-opacity"
-                    />
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-0 bg-gradient-to-r from-white/94 via-white/84 to-amber-50/75 dark:from-slate-900/94 dark:via-slate-900/82 dark:to-amber-950/65"
-                    />
-                    <div className="relative z-10 flex items-start gap-3.5">
-                      <span className="w-12 h-12 rounded-2xl bg-amber-400 text-slate-950 flex items-center justify-center text-2xl shrink-0 shadow-xs">
-                        🚐
-                      </span>
-                      <div className="min-w-0 flex-1 space-y-0.5">
-                        <p className="text-sm sm:text-base font-black text-slate-950 dark:text-amber-100">
-                          2D ക്ലാസിക് മോഡ് (എളുപ്പവും വേഗതയും)
-                        </p>
-                        <p className="text-xs font-semibold text-slate-700 dark:text-slate-300 leading-snug">
-                          സാധാരണ ഫോണുകൾക്കും എളുപ്പമുള്ള കളിക്കും — ക്ലാസിക് 2D ഗെയിമുകളും ലളിത ക്വിസ്സും.
-                        </p>
-                      </div>
-                    </div>
-                  </button>
-                </>
-              ) : (
-                <div className="space-y-2.5">
-                  {(
-                    [
-                      {
-                        id: 'instant' as const,
-                        title: 'Quick Play · ക്വിക്ക് പ്ലേ (5-മിനിറ്റ് ചലഞ്ചുകൾ)',
-                        subtitle: 'വേഗത്തിലുള്ള 3D/2D ഡ്രൈവിംഗ് & റെസ്ക്യൂ മിനി-ഗെയിമുകൾ',
-                        emoji: '⚡',
-                        img: card2dClassicImg,
-                        dark: false,
-                      },
-                      {
-                        id: 'arena' as const,
-                        title: 'Knowledge Quiz · നോളജ് ക്വിസ്',
-                        subtitle: 'വിജ്ഞാന മത്സരങ്ങളും സാമൂഹിക പാഠ്യ ക്വിസ്സുകളും',
-                        emoji: '🏆',
-                        img: cardQuizTrophyImg,
-                        dark: false,
-                      },
-                      {
-                        id: 'career' as const,
-                        title: 'Career & Story Missions · കരിയർ & സ്റ്റോറി',
-                        subtitle: 'മദ്രസ ജീപ്പ് -> പൂന്തോട്ടം -> ആംബുലൻസ് -> JCB -> പ്രളയ രക്ഷാദൗത്യം',
-                        emoji: '📖',
-                        img: cardGameWorldImg,
-                        dark: true,
-                      },
-                      {
-                        id: 'free_roam' as const,
-                        title: 'Open-World Free Roam · ഓപ്പൺ വേൾഡ് ഫ്രീ റോം',
-                        subtitle: 'നഗരം, ഗ്രാമം, കനാൽ, നദി & കടൽ സ്വതന്ത്ര സഞ്ചാരവും ഓപ്ഷണൽ മിഷനുകളും',
-                        emoji: '🗺️',
-                        img: cardGameWorldImg,
-                        dark: true,
-                      },
-                    ] as const
-                  ).map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => {
-                        sound.unlockAudio();
-                        sound.playPop();
-                        setGameSubTab(item.id);
-                        setGraphicsModePromptOpen(false);
-                        showEcoToast(`${item.title} തിരഞ്ഞെടുത്തു — ആശംസകൾ!`);
-                      }}
-                      className={`group relative overflow-hidden w-full rounded-2xl border-2 p-3.5 text-left transition-all cursor-pointer shadow-sm ${
-                        item.dark
-                          ? 'border-emerald-500 bg-emerald-950 text-white'
-                          : 'border-amber-300 bg-white dark:bg-slate-800 text-slate-950 dark:text-white'
-                      }`}
-                    >
-                      <img
-                        src={item.img}
-                        alt=""
-                        aria-hidden="true"
-                        className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-25 group-hover:opacity-35 transition-opacity"
-                      />
-                      <div
-                        aria-hidden="true"
-                        className={`pointer-events-none absolute inset-0 ${
-                          item.dark
-                            ? 'bg-gradient-to-r from-emerald-950/92 via-emerald-950/75 to-slate-950/60'
-                            : 'bg-gradient-to-r from-white/94 via-white/84 to-amber-50/75 dark:from-slate-900/94 dark:via-slate-900/82 dark:to-slate-900/65'
-                        }`}
-                      />
-                      <div className="relative z-10 flex items-center gap-3">
-                        <span
-                          className={`w-11 h-11 rounded-2xl flex items-center justify-center text-xl shrink-0 shadow-xs ${
-                            item.dark
-                              ? 'bg-amber-400 text-slate-950'
-                              : 'bg-emerald-700 text-white'
-                          }`}
-                        >
-                          {item.emoji}
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <p className="text-sm font-black">{item.title}</p>
-                          <p
-                            className={`text-xs font-semibold leading-snug ${
-                              item.dark
-                                ? 'text-emerald-100'
-                                : 'text-slate-700 dark:text-slate-300'
-                            }`}
-                          >
-                            {item.subtitle}
-                          </p>
-                        </div>
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
+      {/* 3-STEP STARTUP VISUAL CARD MODAL: 1) Game+Study vs Study+Quiz -> 2) 3D vs 2D -> 3) Game Mode */}
+      <StartupOnboardingModal
+        isOpen={graphicsModePromptOpen}
+        step={startupModalStep}
+        onChangeStep={setStartupModalStep}
+        onSelectStudyOnly={() => {
+          setGameSubTab('lessons');
+          setGraphicsModePromptOpen(false);
+          showEcoToast('പാഠം + ക്വിസ് മോഡ് സജ്ജമാക്കി — നേരിട്ട് പഠിക്കാം!');
+        }}
+        onSelectGameMode={(modeId, titleMl) => {
+          setGameSubTab(modeId);
+          setGraphicsModePromptOpen(false);
+          showEcoToast(`${titleMl} തിരഞ്ഞെടുത്തു — ആശംസകൾ!`);
+        }}
+      />
 
       {grandFinaleOpen && (
         <Suspense fallback={null}>
@@ -5370,182 +3830,32 @@ function AppInner() {
       />
 
       {/* AUTO-POPUP LESSON 5 OFFICIAL STARTER BADGE & PERMANENT NAME LOCK MODAL */}
-      {lesson5BadgeModalOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
-          role="dialog"
-          aria-modal="true"
-          aria-label="പാഠം 5 ഔദ്യോഗിക ബാഡ്ജ് & സ്ഥിരമായ പേര് ലോക്ക്"
-        >
-          <div className="w-full max-w-md rounded-3xl bg-white border-2 border-amber-400 shadow-2xl overflow-hidden my-auto">
-            <div className="bg-gradient-to-br from-emerald-950 via-emerald-900 to-teal-900 text-white px-5 py-4 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <span className="w-10 h-10 rounded-2xl bg-amber-400 text-slate-950 inline-flex items-center justify-center shrink-0 shadow-md">
-                  <Award className="w-6 h-6" />
-                </span>
-                <div className="min-w-0">
-                  <p className="text-[11px] font-black text-amber-300 uppercase tracking-wider">
-                    പാഠം 5 പൂർത്തിയായി!
-                  </p>
-                  <h2 className="text-base sm:text-lg font-black leading-tight">
-                    ആദ്യ ഔദ്യോഗിക ബാഡ്ജ് അൺലോക്ക്!
-                  </h2>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setLesson5BadgeModalOpen(false);
-                  setLesson5BadgeDismissed(true);
-                }}
-                aria-label="പിന്നീട്"
-                className="p-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white cursor-pointer shrink-0"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="p-4 sm:p-5 space-y-3.5">
-              <div className="rounded-2xl border-2 border-amber-300 bg-amber-50 px-3.5 py-2.5 flex items-start gap-2.5">
-                <Lock className="w-4 h-4 text-amber-800 shrink-0 mt-0.5" />
-                <p className="text-xs font-black text-amber-950 leading-relaxed">
-                  ഈ പേര് നിങ്ങളുടെ 32-അക്ക ID-യുമായി സ്ഥിരമായി ലോക്ക് ആകും — പിന്നീട് മാറ്റാൻ കഴിയില്ല!
-                </p>
-              </div>
-
-              <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-3.5 space-y-2">
-                <p className="text-xs font-black text-emerald-950">
-                  നിങ്ങളുടെ പേരും സ്ഥലവും പ്രൊഫൈലിൽ ഒരിക്കൽ മാത്രം രജിസ്റ്റർ ചെയ്താൽ മതി — എല്ലാ ബാഡ്ജുകളിലും സർട്ടിഫിക്കറ്റുകളിലും പോസ്റ്റുകളിലും അത് തനിയെ വരും.
-                </p>
-                {lesson5NameInput.trim().length >= 2 && (
-                  <p className="text-xs font-extrabold text-slate-800">
-                    നിലവിലെ പേര്: <span className="text-emerald-800">{lesson5NameInput}</span>
-                    {lesson5UnitInput.trim() ? ` · ${lesson5UnitInput}` : ''}
-                  </p>
-                )}
-              </div>
-
-              {lesson5LockError && (
-                <p className="text-xs font-extrabold text-rose-800 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">
-                  {lesson5LockError}
-                </p>
-              )}
-
-              <div className="flex flex-col sm:flex-row gap-2 pt-1">
-                {lesson5NameInput.trim().length >= 2 ? (
-                  <button
-                    type="button"
-                    onClick={handleConfirmLesson5StarterBadge}
-                    className="flex-1 min-h-[46px] px-4 py-2.5 rounded-2xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs sm:text-sm font-black shadow-sm inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                  >
-                    <CheckCircle2 className="w-4 h-4 shrink-0" />
-                    <span>സ്ഥിരീകരിച്ച് ബാഡ്ജ് &amp; DP ഉണ്ടാക്കാം</span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      sound.playClick();
-                      window.dispatchEvent(new CustomEvent('skssf:open-profile-registration'));
-                    }}
-                    className="flex-1 min-h-[46px] px-4 py-2.5 rounded-2xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs sm:text-sm font-black shadow-sm inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                  >
-                    <span>🪪 പ്രൊഫൈലിൽ പേരും സ്ഥലവും രജിസ്റ്റർ ചെയ്യാം →</span>
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setLesson5BadgeModalOpen(false);
-                    setLesson5BadgeDismissed(true);
-                  }}
-                  className="min-h-[44px] px-3.5 py-2 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-black cursor-pointer"
-                >
-                  പിന്നീട്
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+      <StarterBadgeLockModal
+        isOpen={lesson5BadgeModalOpen}
+        nameInput={lesson5NameInput}
+        unitInput={lesson5UnitInput}
+        lockError={lesson5LockError}
+        onConfirmLock={handleConfirmLesson5StarterBadge}
+        onDismiss={() => {
+          setLesson5BadgeModalOpen(false);
+          setLesson5BadgeDismissed(true);
+        }}
+      />
 
       {/* AUTHORIZED APP-SK-CHAT-04 PLUGIN DOCK SLOT (Hidden when Chat is OFF) */}
       {featureSettings.features.chat && <EcosystemChatDockSlot />}
 
-      <footer className="border-t border-slate-200 bg-white pt-4 pb-24 sm:pb-24 px-4 sm:px-6 text-center text-xs text-slate-500 space-y-2">
-        <p className="inline-flex flex-wrap items-center justify-center gap-x-2 gap-y-1.5">
-          <span>SKSSF ഗൈഡ് ഗെയിം · “വിജ്ഞാനം, വിനയം, സേവനം”</span>
-          <span aria-hidden="true">·</span>
-          <button
-            type="button"
-            onClick={() => {
-              sound.unlockAudio();
-              sound.playClick();
-              setLegalModalOpen(true);
-            }}
-            className="inline-flex items-center gap-1 text-emerald-800 hover:text-emerald-950 font-bold underline underline-offset-4 transition-colors cursor-pointer"
-          >
-            <Scale className="w-3.5 h-3.5" />
-            <span>സ്വകാര്യത, നിബന്ധനകൾ &amp; കോപ്പിറൈറ്റ്</span>
-          </button>
-          {!isInstalled && (
-            <>
-              <span aria-hidden="true">·</span>
-              <button
-                type="button"
-                onClick={async () => {
-                  sound.unlockAudio();
-                  sound.playPop();
-                  if (isInstallable) {
-                    await install();
-                  } else {
-                    setFooterIosHint((v) => !v);
-                  }
-                }}
-                className="inline-flex items-center gap-1 text-emerald-800 hover:text-emerald-950 font-extrabold underline underline-offset-4 transition-colors cursor-pointer"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>ആപ്പ് ഇൻസ്റ്റാൾ</span>
-              </button>
-            </>
-          )}
-          {!(showIntro && !lessonsMapOpen) && (
-            <>
-              <span aria-hidden="true">·</span>
-              <button
-                type="button"
-                onClick={() => {
-                  sound.unlockAudio();
-                  sound.playClick();
-                  setSupportModalOpen(true);
-                }}
-                className="text-amber-800 hover:text-emerald-900 font-bold underline underline-offset-4 transition-colors cursor-pointer"
-              >
-                🎁 ഒരു ഹദിയ നൽകാം
-              </button>
-            </>
-          )}
-          <HiddenTreasureStar
-            starId="star_footer_vault"
-            onClaimed={showEcoToast}
-          />
-        </p>
-        {footerIosHint && !isInstallable && !isInstalled && (
-          <p className="max-w-md mx-auto text-[11px] font-bold text-emerald-950 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2 leading-relaxed">
-            {detectBrowserInstallEnvironment() === 'ios_safari' ? (
-              <>
-                iPhone Safari-ൽ താഴെയുള്ള <strong>Share</strong> ബട്ടൺ അമർത്തി{' '}
-                <strong>“Add to Home Screen”</strong> തിരഞ്ഞെടുത്താൽ ഓഫ്‌ലൈൻ ആപ്പായി ഇൻസ്റ്റാൾ ആകും.
-              </>
-            ) : (
-              <>
-                Chrome ബ്രൗസറിന്റെ മുകളിലെ <strong>മെനു (⋮)</strong> തുറന്ന്{' '}
-                <strong>“ആപ്പ് ഇൻസ്റ്റാൾ ചെയ്യുക”</strong> തിരഞ്ഞെടുത്താൽ ഓഫ്‌ലൈൻ ആപ്പായി ഇൻസ്റ്റാൾ ആകും.
-              </>
-            )}
-          </p>
-        )}
-      </footer>
+      <AppFooter
+        isInstalled={isInstalled}
+        isInstallable={isInstallable}
+        showSupportLink={!(showIntro && !lessonsMapOpen)}
+        footerIosHint={footerIosHint}
+        onOpenLegal={() => setLegalModalOpen(true)}
+        onInstallApp={install}
+        onToggleIosHint={() => setFooterIosHint((v) => !v)}
+        onOpenSupport={() => setSupportModalOpen(true)}
+        onStarClaimed={showEcoToast}
+      />
 
       {/* SLIDE-OUT NAVIGATION SIDE DRAWER (Triggered from Top-Left App Logo) */}
       <AppSideDrawer
@@ -5565,181 +3875,39 @@ function AppInner() {
         royalTickets={ecoState.progression.royalTickets ?? 0}
       />
 
-      {/* CLEAN 4-TAB BOTTOM NAVIGATION BAR (1: ഗെയിം Default · 2: കമ്മ്യൂണിറ്റി · 3: സൗഹൃദം · 4: User Geometric SVG Avatar) */}
-      {!showWelcomeGiftFlow && (
-        <nav
-          aria-label="പ്രധാന നാവിഗേഷൻ"
-          className={`fixed bottom-0 left-0 right-0 ${Z_CLASS.BOTTOM_NAV} bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 shadow-[0_-4px_18px_rgba(15,23,42,0.08)] pb-[env(safe-area-inset-bottom)]`}
-        >
-          <div
-            className="max-w-2xl mx-auto grid h-16 px-1"
-            style={{
-              gridTemplateColumns: `repeat(${
-                1 +
-                (onlineCommunityEligible ? 1 : 0) +
-                (featureSettings.features.chat ? 1 : 0) +
-                1
-              }, minmax(0, 1fr))`,
-            }}
-          >
-            {(
-              [
-                {
-                  id: 'game' as const,
-                  label: studyOnlyTrack ? 'പഠനം' : 'ഗെയിം',
-                  Icon: studyOnlyTrack ? BookOpen : Gamepad2,
-                  dot: false,
-                  tourTarget: undefined,
-                  visible: true,
-                },
-                {
-                  id: 'home' as const,
-                  label: 'കമ്മ്യൂണിറ്റി',
-                  Icon: Globe,
-                  dot: false,
-                  tourTarget: 'community-tab',
-                  visible: onlineCommunityEligible,
-                },
-                {
-                  id: 'community' as const,
-                  label: 'സൗഹൃദം',
-                  Icon: Users,
-                  dot: hasSocialUnreadDot,
-                  tourTarget: undefined,
-                  visible: featureSettings.features.chat,
-                },
-                {
-                  id: 'profile' as const,
-                  label: 'Profile',
-                  Icon: User,
-                  dot: false,
-                  tourTarget: 'profile-tab',
-                  visible: true,
-                },
-              ] as const
-            )
-              .filter((item) => item.visible)
-              .map((item) => {
-              const active = activeBottomTab === item.id;
-              const TabIcon = item.Icon;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  data-tour-target={item.tourTarget}
-                  onClick={() => {
-                    sound.unlockAudio();
-                    sound.playClick();
-                    if (item.id === 'game' && activeBottomTab === 'game' && lessonsMapOpen) {
-                      setLessonsMapOpen(false);
-                    }
-                    if (item.id === 'profile' && activeBottomTab !== 'profile') {
-                      setProfileInitialTab('profile');
-                    }
-                    setActiveBottomTab(item.id);
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
-                  }}
-                  aria-current={active ? 'page' : undefined}
-                  className={`relative flex flex-col items-center justify-center gap-0.5 rounded-xl mx-0.5 my-1 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 ${
-                    active
-                      ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-900 dark:text-emerald-200 font-black'
-                      : 'text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 font-bold'
-                  }`}
-                >
-                  {active && (
-                    <span
-                      aria-hidden="true"
-                      className="absolute top-0 left-1/2 -translate-x-1/2 w-8 h-1 rounded-full bg-emerald-700"
-                    />
-                  )}
-                  <span className="relative inline-flex items-center justify-center">
-                    {item.id === 'profile' ? (
-                      <ProfileAvatarBadge
-                        avatarEmblemId={dailyState.profile.avatarEmblemId}
-                        displayName={effectivePlayerName || 'പഠിതാവ്'}
-                        rankTier={computedPlayerRank.current.tier}
-                        size="xs"
-                      />
-                    ) : (
-                      <TabIcon className="w-5 h-5" />
-                    )}
-                    {item.dot && (
-                      <span className="absolute -top-0.5 -right-1.5 w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-white" />
-                    )}
-                  </span>
-                  <span className="text-[11px] leading-tight truncate max-w-full px-1">
-                    {item.label}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </nav>
-      )}
+      {/* CLEAN 4-TAB BOTTOM NAVIGATION BAR */}
+      <BottomTabBar
+        visible={!showWelcomeGiftFlow}
+        activeBottomTab={activeBottomTab}
+        studyOnlyTrack={studyOnlyTrack}
+        onlineCommunityEligible={onlineCommunityEligible}
+        chatEnabled={featureSettings.features.chat}
+        hasSocialUnreadDot={hasSocialUnreadDot}
+        avatarEmblemId={dailyState.profile.avatarEmblemId}
+        playerDisplayName={effectivePlayerName || 'പഠിതാവ്'}
+        rankTier={computedPlayerRank.current.tier}
+        onSelectTab={(tabId) => {
+          if (tabId === 'game' && activeBottomTab === 'game' && lessonsMapOpen) {
+            setLessonsMapOpen(false);
+          }
+          if (tabId === 'profile' && activeBottomTab !== 'profile') {
+            setProfileInitialTab('profile');
+          }
+          setActiveBottomTab(tabId);
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
+      />
+
       {/* First-Time Fresh Install Welcome Prompt: Restore Existing .skbkp Backup vs Start New Game */}
-      {showFirstStartPrompt && !settingsOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="SKSSF ഗൈഡ് ഗെയിം സ്വാഗതം"
-          className="fixed inset-0 z-[125] bg-slate-950/78 backdrop-blur-xs flex items-center justify-center p-4"
-        >
-          <div className="w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 border-2 border-emerald-500 shadow-2xl p-5 space-y-4">
-            <div className="flex items-start justify-between gap-2">
-              <div className="space-y-1">
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 text-[11px] font-black">
-                  <Sparkles className="w-3.5 h-3.5" /> SKSSF ഗൈഡ് ഗെയിം
-                </span>
-                <h2 className="text-lg font-black text-slate-900 dark:text-white leading-snug">
-                  സ്വാഗതം! എങ്ങനെ തുടങ്ങാം?
-                </h2>
-              </div>
-              <button
-                type="button"
-                aria-label="അടയ്ക്കുക"
-                onClick={() => {
-                  dismissFirstStartPrompt();
-                  setShowFirstStartPrompt(false);
-                }}
-                className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-200 flex items-center justify-center cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <p className="text-xs font-semibold text-slate-600 dark:text-slate-300 leading-relaxed">
-              നിങ്ങളുടെ പക്കൽ മുൻപ് സേവ് ചെയ്ത <strong className="text-emerald-700 dark:text-emerald-300">.skbkp ബാക്കപ്പ് ഫയൽ</strong> ഉണ്ടെങ്കിൽ ഇപ്പോൾ തന്നെ മുഴുവൻ പുരോഗതിയും തിരിച്ചെടുക്കാം, അല്ലെങ്കിൽ പുതിയ യാത്ര തുടങ്ങാം.
-            </p>
-            <div className="grid grid-cols-1 gap-2.5">
-              <button
-                type="button"
-                onClick={() => {
-                  sound.unlockAudio();
-                  sound.playClick();
-                  dismissFirstStartPrompt();
-                  setShowFirstStartPrompt(false);
-                  setSettingsInitialSection('backup');
-                  setSettingsOpen(true);
-                }}
-                className="min-h-[46px] px-4 py-2.5 rounded-2xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs sm:text-sm font-black inline-flex items-center justify-center gap-2 cursor-pointer shadow-sm"
-              >
-                <span>📂 പഴയ .skbkp ബാക്കപ്പ് റീസ്റ്റോർ ചെയ്യൂ</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  sound.unlockAudio();
-                  sound.playPop();
-                  dismissFirstStartPrompt();
-                  setShowFirstStartPrompt(false);
-                }}
-                className="min-h-[46px] px-4 py-2.5 rounded-2xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs sm:text-sm font-black inline-flex items-center justify-center gap-2 cursor-pointer shadow-sm"
-              >
-                <span>🚀 പുതിയ ഗെയിം തുടങ്ങൂ</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <FreshInstallBackupModal
+        isOpen={showFirstStartPrompt && !settingsOpen}
+        onDismiss={() => setShowFirstStartPrompt(false)}
+        onRestoreBackup={() => {
+          setShowFirstStartPrompt(false);
+          setSettingsInitialSection('backup');
+          setSettingsOpen(true);
+        }}
+      />
     </div>
     </LessonFlowProvider>
     </GameLivesProvider>

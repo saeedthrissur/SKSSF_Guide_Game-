@@ -13,13 +13,13 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import { LESSON_QUIZZES } from '../data/lessonQuizzes';
+import { LESSON_QUIZZES } from '../education/quizzes/lessonQuizzes';
 import {
   EMBLEM_MATCH_QUESTIONS,
   RichQuizQuestion,
   STORY_CONTEXT_QUESTIONS,
   TIMELINE_ORDER_QUESTIONS,
-} from '../data/visualQuizPack';
+} from '../education/quizzes/visualQuizPack';
 import { ALL_LESSONS } from '../utils/lessonTracker';
 import { createOriginLockedCardPayload } from '../utils/ecosystemCrypto';
 import { drawCanvasProtectionWatermark } from '../utils/canvasProtection';
@@ -30,7 +30,7 @@ import {
   InteractiveTimelinePicker,
   ProtectedEmblemCanvas,
   SpeedRewardTimerBar,
-} from './VisualQuizWidgets';
+} from '../education/quizzes/VisualQuizWidgets';
 
 // ==================== 10-QUESTION LEVEL FINAL CHALLENGE (UP-COUNTING SPEED TIMER) ====================
 

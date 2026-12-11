@@ -13,7 +13,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import { LESSON_QUIZZES } from '../data/lessonQuizzes';
+import { LESSON_QUIZZES } from '../education/quizzes/lessonQuizzes';
 import {
   createSignedDuelLink,
   SignedDuelChallenge,

@@ -73,8 +73,8 @@ import { sanitizeFinalPlayerText, sanitizePlayerText } from '../utils/sanitize';
 import { usePWAInstall } from '../utils/usePWAInstall';
 import { OfficialSamasthaFlagImg, OfficialSkssfFlagImg } from './SvgArtwork';
 import { useLessonFlow } from '../utils/lessonFlowContext';
-import { scrollDirectToQuiz } from './LessonCheckQuiz';
-import { LessonAnimatedBanner } from './LessonAnimatedBanner';
+import { scrollDirectToQuiz } from '../education/quizzes/LessonCheckQuiz';
+import { LessonAnimatedBanner } from '../education/lessons/LessonAnimatedBanner';
 import { GuideGameBrandLogo } from './GameLivesHud';
 
 interface GlitterBurstProps {

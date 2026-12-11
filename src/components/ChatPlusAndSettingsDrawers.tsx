@@ -63,7 +63,7 @@ import {
 import type { CommunityPeerProfile, IncomingDiscoveryInvite } from '../utils/communityPeersEngine';
 import { ProfileAvatarBadge, type AvatarEmblemId } from '../utils/profileAvatar';
 import { FlexibleIconBadge } from '../utils/skssfSubWings';
-import { LESSON_QUIZZES } from '../data/lessonQuizzes';
+import { LESSON_QUIZZES } from '../education/quizzes/lessonQuizzes';
 import {
   dispatchBrowserNotification,
   getBrowserNotificationPermission,

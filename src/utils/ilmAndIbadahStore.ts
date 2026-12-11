@@ -22,7 +22,7 @@ import { type PostCardThemeId } from '../types/appContracts';
 import { type RankTierNumber } from './rankSystem';
 import { containsAbusiveLanguage, sanitizeFinalPlayerText } from './sanitize';
 import { getChatDisappearingTtlMs } from './chatPreferencesStore';
-import { LESSON_QUIZZES } from '../data/lessonQuizzes';
+import { LESSON_QUIZZES } from '../education/quizzes/lessonQuizzes';
 
 import {
   CURATED_QUICK_MESSAGES,

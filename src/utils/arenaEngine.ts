@@ -10,7 +10,7 @@
  */
 
 import { ALL_LESSONS } from './lessonTracker';
-import { LESSON_QUIZZES } from '../data/lessonQuizzes';
+import { LESSON_QUIZZES } from '../education/quizzes/lessonQuizzes';
 
 export type ArenaBattleMode = 'lone_wolf_1v1' | 'squad_4v4' | 'speed_sprint';
 

@@ -1,0 +1,40 @@
+/**
+ * World Infrastructure — Roads, Intersections, Signals, Zebra Crossings & Speed Zones
+ */
+export {
+  ROAD_NODES,
+  EDGE_IDS,
+  ROAD_HALF_WIDTH,
+  ROUNDABOUT_ISLAND_RADIUS,
+  ROUNDABOUT_OUTER_RADIUS,
+  TJUNCTION_NODE_IDS,
+  TRAFFIC_SIGNALS,
+  ZEBRA_CROSSINGS,
+  SPEED_LIMIT_SIGNS,
+  ADVANCE_DIRECTION_SIGNS,
+  ANNOUNCEMENT_BAYS,
+  CROSS_WEST_ZONES,
+  getEdgeLength,
+  sampleEdgeAtT,
+  sampleEdgeAtDistance,
+  queryRoadSurface,
+  getTrafficLightState,
+  getCrossWestElevation,
+  isParkingBayAt,
+  isNearPetrolCornerOpenFrontage,
+  minDistanceToAnyRoad,
+} from '../../../utils/mahalluLoopRoute';
+export type {
+  MahalluNodeId,
+  MahalluEdgeId,
+  TrafficLightColor,
+  RoadNodeSpec,
+  RoadEdgeSample,
+  RoadEdgeMeta,
+  RoadSurfaceQuery,
+  AnnouncementBaySpec,
+  TrafficSignalPoint,
+  ZebraCrossingPoint,
+  SpeedLimitZone,
+  AdvanceDirectionSign,
+} from '../../../utils/mahalluLoopRoute';

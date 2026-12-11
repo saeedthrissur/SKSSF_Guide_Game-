@@ -34,7 +34,7 @@ import {
   type IlmWallReply,
   type WallReactionEmoji,
 } from '../utils/ilmAndIbadahStore';
-import { LESSON_QUIZZES } from '../data/lessonQuizzes';
+import { LESSON_QUIZZES } from '../education/quizzes/lessonQuizzes';
 import { NewLearnersSpotlightCard } from './NewLearnersSpotlightCard';
 import { SafePostCommentKeyboard } from './SafeChatKeyboard';
 import { detectPostCommentContext } from '../data/islamicChatKeyboardData';
