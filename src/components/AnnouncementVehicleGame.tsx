@@ -104,6 +104,7 @@ import {
 } from './vehicleGame/careerCampaignConfig';
 import {
   WATERWAY_SPECS,
+  isInsideMarineFuelZone,
   isNavigableWaterAt,
   isNearFireWaterSource,
   isOverFloodedVillageZone,
@@ -151,6 +152,7 @@ import {
   MISSION_PROGRESSION_ORDER,
   OCEAN_WRAP_RADIUS,
   PETROL_PUMP_ZONE,
+  RAILWAY_LOOP_SAMPLES,
   RAILWAY_WORLD_SPEC,
   MahalluEdgeId,
   MahalluInteriorSpotSpec,
@@ -178,6 +180,7 @@ import {
   getMapEdgePolylines,
   isEmergencyVehicleMission,
   isInsideAirportAirside,
+  isInsideAviationFuelZone,
   isInsidePetrolDispenserBox,
   getQuietZoneAt,
   getSpeedLimitAt,
@@ -185,6 +188,7 @@ import {
   queryRoadSurface,
   sampleEdgeAtDistance,
   sampleEdgeAtT,
+  sampleRailwayLoop,
 } from '../utils/mahalluLoopRoute';
 import {
   getControlsForVehicle,
@@ -1230,6 +1234,71 @@ const CompactNavigationMinimap: React.FC<{
               <circle cx={cx} cy={cy} r={radarR * 0.48} fill="none" stroke="#1E293B" strokeWidth="0.8" />
               <circle cx={cx} cy={cy} r={radarR * 0.82} fill="none" stroke="#1E293B" strokeWidth="0.8" />
 
+              {/* Permanent Waterways (Village River & West/East Canals) on Minimap */}
+              {[
+                WATERWAY_SPECS.villageRiverPath,
+                WATERWAY_SPECS.cityCanalWest,
+                WATERWAY_SPECS.cityCanalEast,
+              ].map((wPath, wi) => {
+                const ptsStr = wPath
+                  .map((p) => {
+                    const lp = toLocal(p.x, p.z);
+                    return `${lp.mx.toFixed(1)},${lp.my.toFixed(1)}`;
+                  })
+                  .join(' ');
+                return (
+                  <polyline
+                    key={`mm_water_${wi}`}
+                    points={ptsStr}
+                    fill="none"
+                    stroke="#0284C7"
+                    strokeWidth="4.6"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    opacity="0.72"
+                  />
+                );
+              })}
+
+              {/* Scenic Mixed Straight+Curved Closed-Loop Railway Track on Minimap */}
+              {(() => {
+                const railStr = RAILWAY_LOOP_SAMPLES.filter((_, idx) => idx % 3 === 0)
+                  .map((s) => {
+                    const lp = toLocal(s.x, s.z);
+                    return `${lp.mx.toFixed(1)},${lp.my.toFixed(1)}`;
+                  })
+                  .join(' ');
+                return (
+                  <g opacity="0.9">
+                    <polygon points={railStr} fill="none" stroke="#475569" strokeWidth="3.2" />
+                    <polygon
+                      points={railStr}
+                      fill="none"
+                      stroke="#CBD5E1"
+                      strokeWidth="1.4"
+                      strokeDasharray="2.5 2.5"
+                    />
+                  </g>
+                );
+              })()}
+
+              {/* Railway Stations A & B markers on Minimap */}
+              {RAILWAY_WORLD_SPEC.stations.map((st) => {
+                const sp = toLocal(st.x, st.z);
+                if (Math.hypot(sp.mx - cx, sp.my - cy) > radarR + 2) return null;
+                return (
+                  <circle
+                    key={`mm_st_${st.id}`}
+                    cx={sp.mx}
+                    cy={sp.my}
+                    r="3.2"
+                    fill="#F59E0B"
+                    stroke="#0F172A"
+                    strokeWidth="1"
+                  />
+                );
+              })}
+
               {/* 3-Layer Grade-Separated Roads: Coverage Paint ONLY in 2P/4P Full-Map Race Mode! */}
               {(['underpass', 'ground', 'overpass'] as const).map((layer) =>
                 EDGE_IDS.map((eid) => {
@@ -1779,20 +1848,24 @@ const FullMainMapModal: React.FC<{
     startZoom: number;
   }>({ active: false, startDist: 0, startZoom: 1 });
 
-  // Generous padding + clamped landmark X so Malayalam labels NEVER clip at edges!
-  const pad = 58;
+  // Full 560m Circular Island Projection (shows Airport + Runway + Helipad + Railway Loop + Rivers/Canals + Jetties + Ship Harbor!)
+  const pad = 26;
   const vbW = 560;
-  const vbH = 380;
-  const spanX = Math.max(1, MAHALLU_BOUNDS.width);
-  const spanZ = Math.max(1, MAHALLU_BOUNDS.depth);
+  const vbH = 440;
+  const mapMinX = MAHALLU_BOUNDS.centerX - MAHALLU_ISLAND_COAST_RADIUS - 35;
+  const mapMaxX = MAHALLU_BOUNDS.centerX + MAHALLU_ISLAND_COAST_RADIUS + 35;
+  const mapMinZ = MAHALLU_BOUNDS.centerZ - MAHALLU_ISLAND_COAST_RADIUS - 25;
+  const mapMaxZ = MAHALLU_BOUNDS.centerZ + MAHALLU_ISLAND_COAST_RADIUS + 40;
+  const spanX = Math.max(1, mapMaxX - mapMinX);
+  const spanZ = Math.max(1, mapMaxZ - mapMinZ);
   const scale = Math.min((vbW - pad * 2) / spanX, (vbH - pad * 2) / spanZ);
   const offX = (vbW - spanX * scale) * 0.5;
   const offY = (vbH - spanZ * scale) * 0.5;
 
   const clampPan = useCallback(
     (nx: number, ny: number, zoomVal: number) => {
-      const maxX = ((vbW - vbW / zoomVal) * 0.52);
-      const maxY = ((vbH - vbH / zoomVal) * 0.52);
+      const maxX = (vbW - vbW / zoomVal) * 0.54;
+      const maxY = (vbH - vbH / zoomVal) * 0.54;
       return {
         x: Math.max(-maxX, Math.min(maxX, nx)),
         y: Math.max(-maxY, Math.min(maxY, ny)),
@@ -1803,7 +1876,7 @@ const FullMainMapModal: React.FC<{
 
   const applyZoom = useCallback(
     (nextZoomRaw: number) => {
-      const nextZoom = Math.max(1, Math.min(3.2, Math.round(nextZoomRaw * 100) / 100));
+      const nextZoom = Math.max(1, Math.min(4.2, Math.round(nextZoomRaw * 100) / 100));
       setMapZoom(nextZoom);
       setMapPan((prev) => clampPan(prev.x, prev.y, nextZoom));
     },
@@ -1816,8 +1889,8 @@ const FullMainMapModal: React.FC<{
   const curVbY = (vbH - curVbH) * 0.5 - mapPan.y;
 
   const proj = (wx: number, wz: number) => ({
-    mx: offX + (wx - MAHALLU_BOUNDS.minX) * scale,
-    my: offY + (wz - MAHALLU_BOUNDS.minZ) * scale,
+    mx: offX + (wx - mapMinX) * scale,
+    my: offY + (wz - mapMinZ) * scale,
   });
 
   const jeepPt = proj(jeepPose.x, jeepPose.z);
@@ -1993,7 +2066,107 @@ const FullMainMapModal: React.FC<{
             className={`w-full h-auto max-h-[60vh] block ${mapZoom > 1.02 ? 'cursor-grab active:cursor-grabbing' : ''}`}
             aria-label="മഹല്ല് പ്രധാന മാപ്പ്"
           >
-            <rect x="0" y="0" width={vbW} height={vbH} fill="#1E293B" />
+            {/* Arabian Sea Ocean Background + Circular Mahallu Island Coastline */}
+            <rect x="0" y="0" width={vbW} height={vbH} fill="#082F49" />
+            {(() => {
+              const cPt = proj(MAHALLU_BOUNDS.centerX, MAHALLU_BOUNDS.centerZ);
+              const rPx = MAHALLU_ISLAND_COAST_RADIUS * scale;
+              return (
+                <g>
+                  <circle cx={cPt.mx} cy={cPt.my} r={rPx + 2.5} fill="#D6C296" opacity="0.55" />
+                  <circle cx={cPt.mx} cy={cPt.my} r={rPx} fill="#14332B" stroke="#34D399" strokeOpacity="0.28" strokeWidth="1.2" />
+                </g>
+              );
+            })()}
+
+            {/* Natural Village River & Structured West/East Canals */}
+            {[
+              WATERWAY_SPECS.villageRiverPath,
+              WATERWAY_SPECS.cityCanalWest,
+              WATERWAY_SPECS.cityCanalEast,
+            ].map((wPath, wi) => {
+              const ptsStr = wPath
+                .map((p) => {
+                  const pp = proj(p.x, p.z);
+                  return `${pp.mx.toFixed(1)},${pp.my.toFixed(1)}`;
+                })
+                .join(' ');
+              return (
+                <polyline
+                  key={`fullmap_water_${wi}`}
+                  points={ptsStr}
+                  fill="none"
+                  stroke="#0284C7"
+                  strokeWidth={wi === 0 ? '6.5' : '5.5'}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  opacity="0.92"
+                />
+              );
+            })}
+
+            {/* Scenic Mixed Straight+Curved Closed-Loop Twin-Track Railway */}
+            {(() => {
+              const railPoly = RAILWAY_LOOP_SAMPLES.filter((_, idx) => idx % 2 === 0)
+                .map((s) => {
+                  const pp = proj(s.x, s.z);
+                  return `${pp.mx.toFixed(1)},${pp.my.toFixed(1)}`;
+                })
+                .join(' ');
+              const tunnelSample = sampleRailwayLoop(RAILWAY_WORLD_SPEC.tunnels[0].trackU);
+              const tunnelPt = proj(tunnelSample.x, tunnelSample.z);
+              return (
+                <g>
+                  <polygon points={railPoly} fill="none" stroke="#0F172A" strokeWidth="5.4" />
+                  <polygon points={railPoly} fill="none" stroke="#94A3B8" strokeWidth="2.8" />
+                  <polygon
+                    points={railPoly}
+                    fill="none"
+                    stroke="#F8FAFC"
+                    strokeWidth="1.3"
+                    strokeDasharray="3.5 3.5"
+                  />
+                  {/* NW Mountain Tunnel Marker */}
+                  <g transform={`translate(${tunnelPt.mx.toFixed(1)}, ${tunnelPt.my.toFixed(1)})`}>
+                    <rect x="-24" y="-8" width="48" height="14" rx="5" fill="#1E293B" stroke="#A78BFA" strokeWidth="1" />
+                    <text x="0" y="2.2" textAnchor="middle" fill="#DDD6FE" fontSize="6.8" fontWeight="900">
+                      🚇 തുരങ്കം
+                    </text>
+                  </g>
+                </g>
+              );
+            })()}
+
+            {/* North Airport Runway, Apron, Terminal, Airside Helipad & Aviation Fuel Depot */}
+            {(() => {
+              const rwyLeft = proj(AIRPORT_WORLD_SPEC.centerX - AIRPORT_WORLD_SPEC.runwayLength * 0.5, AIRPORT_WORLD_SPEC.runwayZ);
+              const rwyRight = proj(AIRPORT_WORLD_SPEC.centerX + AIRPORT_WORLD_SPEC.runwayLength * 0.5, AIRPORT_WORLD_SPEC.runwayZ);
+              const termPt = proj(AIRPORT_WORLD_SPEC.terminalX, AIRPORT_WORLD_SPEC.terminalZ);
+              const heliPt = proj(AIRPORT_WORLD_SPEC.helipadX, AIRPORT_WORLD_SPEC.helipadZ);
+              const avFuelPt = proj(AIRPORT_WORLD_SPEC.aviationFuelX, AIRPORT_WORLD_SPEC.aviationFuelZ);
+              const accStart = proj(AIRPORT_WORLD_SPEC.accessRoadX, AIRPORT_WORLD_SPEC.accessRoadStartZ);
+              const accEnd = proj(AIRPORT_WORLD_SPEC.accessRoadX, AIRPORT_WORLD_SPEC.accessRoadEndZ);
+              return (
+                <g>
+                  {/* Airport Access Road */}
+                  <line x1={accStart.mx} y1={accStart.my} x2={accEnd.mx} y2={accEnd.my} stroke="#64748B" strokeWidth="4.5" />
+                  {/* Runway Strip */}
+                  <line x1={rwyLeft.mx} y1={rwyLeft.my} x2={rwyRight.mx} y2={rwyRight.my} stroke="#0F172A" strokeWidth="11" strokeLinecap="butt" />
+                  <line x1={rwyLeft.mx} y1={rwyLeft.my} x2={rwyRight.mx} y2={rwyRight.my} stroke="#E2E8F0" strokeWidth="1.2" strokeDasharray="4 4" />
+                  {/* Terminal */}
+                  <rect x={termPt.mx - 15} y={termPt.my - 4.5} width="30" height="9" rx="2" fill="#38BDF8" stroke="#0F172A" strokeWidth="1" />
+                  <text x={termPt.mx} y={termPt.my - 8} textAnchor="middle" fill="#E0F2FE" fontSize="7.2" fontWeight="900" stroke="#0F172A" strokeWidth="2.4" paintOrder="stroke">
+                    ✈️ എയർപോർട്ട്
+                  </text>
+                  {/* Helipad */}
+                  <circle cx={heliPt.mx} cy={heliPt.my} r="5.5" fill="#0F172A" stroke="#FBBF24" strokeWidth="1.4" />
+                  <text x={heliPt.mx} y={heliPt.my + 2.3} textAnchor="middle" fill="#FDE047" fontSize="6.5" fontWeight="900">H</text>
+                  {/* Aviation Fuel */}
+                  <circle cx={avFuelPt.mx} cy={avFuelPt.my} r="4.5" fill="#059669" stroke="#FEF08A" strokeWidth="1.1" />
+                  <text x={avFuelPt.mx} y={avFuelPt.my + 10} textAnchor="middle" fill="#A7F3D0" fontSize="6.2" fontWeight="900">⛽Jet</text>
+                </g>
+              );
+            })()}
 
             {/* 3-Layer Grade-Separated Main Map Roads */}
             {(['underpass', 'ground', 'overpass'] as const).map((layer) => (
@@ -2159,20 +2332,52 @@ const FullMainMapModal: React.FC<{
               );
             })()}
 
-            {/* Locked Future Perimeter Landmarks: North Airport (✈️) & South Boat Jetty (⛵) */}
-            <g opacity="0.72">
-              <g transform={`translate(${(vbW * 0.5).toFixed(1)}, 20)`}>
-                <rect x="-56" y="-11" width="112" height="20" rx="10" fill="#0F172A" stroke="#64748B" strokeWidth="1.2" />
-                <text x="0" y="2.5" textAnchor="middle" fill="#CBD5E1" fontSize="9.5" fontWeight="900">
-                  ✈️ എയർപോർട്ട് 🔒
-                </text>
-              </g>
-              <g transform={`translate(${(vbW * 0.5).toFixed(1)}, ${(vbH - 18).toFixed(1)})`}>
-                <rect x="-56" y="-11" width="112" height="20" rx="10" fill="#0F172A" stroke="#38BDF8" strokeWidth="1.2" />
-                <text x="0" y="2.5" textAnchor="middle" fill="#BAE6FD" fontSize="9.5" fontWeight="900">
-                  ⛵ ബോട്ട് ജെട്ടി 🔒
-                </text>
-              </g>
+            {/* Railway Stations A & B + Boat Jetties + Marine Fuel Dock + Ship Harbor */}
+            <g>
+              {RAILWAY_WORLD_SPEC.stations.map((st, idx) => {
+                const sp = proj(st.x, st.z);
+                return (
+                  <g key={`fm_st_${st.id}`} transform={`translate(${sp.mx.toFixed(1)}, ${sp.my.toFixed(1)})`}>
+                    <rect x="-20" y="-7.5" width="40" height="14" rx="5" fill="#0F172A" stroke="#F59E0B" strokeWidth="1.2" />
+                    <text x="0" y="2.2" textAnchor="middle" fill="#FDE68A" fontSize="6.8" fontWeight="900">
+                      🚉 സ്റ്റേഷൻ {idx === 0 ? 'A' : 'B'}
+                    </text>
+                  </g>
+                );
+              })}
+
+              {(() => {
+                const jPt = proj(WATERWAY_SPECS.boatJetty.x, WATERWAY_SPECS.boatJetty.z);
+                const mfPt = proj(WATERWAY_SPECS.marineFuelDock.x, WATERWAY_SPECS.marineFuelDock.z);
+                const cPt = proj(WATERWAY_SPECS.coastalJetty.x, WATERWAY_SPECS.coastalJetty.z);
+                const hPt = proj(WATERWAY_SPECS.shipHarbor.x, WATERWAY_SPECS.shipHarbor.z);
+                return (
+                  <>
+                    <g transform={`translate(${jPt.mx.toFixed(1)}, ${jPt.my.toFixed(1)})`}>
+                      <rect x="-25" y="-7" width="50" height="13" rx="5" fill="#0F172A" stroke="#38BDF8" strokeWidth="1.1" />
+                      <text x="0" y="2" textAnchor="middle" fill="#BAE6FD" fontSize="6.5" fontWeight="900">
+                        🚤 ബോട്ട് ജെട്ടി
+                      </text>
+                    </g>
+                    <g transform={`translate(${mfPt.mx.toFixed(1)}, ${mfPt.my.toFixed(1)})`}>
+                      <circle cx="0" cy="0" r="4.2" fill="#059669" stroke="#FDE047" strokeWidth="1" />
+                      <text x="0" y="9.5" textAnchor="middle" fill="#A7F3D0" fontSize="5.8" fontWeight="900">⛽ബോട്ട്</text>
+                    </g>
+                    <g transform={`translate(${cPt.mx.toFixed(1)}, ${cPt.my.toFixed(1)})`}>
+                      <rect x="-24" y="-7" width="48" height="13" rx="5" fill="#0F172A" stroke="#38BDF8" strokeWidth="1.1" />
+                      <text x="0" y="2" textAnchor="middle" fill="#7DD3FC" fontSize="6.4" fontWeight="900">
+                        🏖️ കടൽ ജെട്ടി
+                      </text>
+                    </g>
+                    <g transform={`translate(${hPt.mx.toFixed(1)}, ${hPt.my.toFixed(1)})`}>
+                      <rect x="-28" y="-7" width="56" height="13" rx="5" fill="#0F172A" stroke="#60A5FA" strokeWidth="1.1" />
+                      <text x="0" y="2" textAnchor="middle" fill="#93C5FD" fontSize="6.4" fontWeight="900">
+                        ⚓ കപ്പൽ ഹാർബർ
+                      </text>
+                    </g>
+                  </>
+                );
+              })()}
             </g>
 
             {/* Two Realistic Roundabouts (RB_N & RB_S) */}
@@ -4014,7 +4219,9 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   const heliRotorRunningRef = useRef<boolean>(true);
   heliRotorRunningRef.current = heliRotorRunning;
   const [heliSearchlightOn, setHeliSearchlightOn] = useState<boolean>(false);
+  const [heliDualStickMode, setHeliDualStickMode] = useState<boolean>(false);
   const [heliOverVillageWarn, setHeliOverVillageWarn] = useState<boolean>(false);
+  const heliOverVillageWarnRef = useRef<boolean>(false);
   const [heliWinchActive, setHeliWinchActive] = useState<boolean>(false);
   const heliWinchTargetRef = useRef<string | null>(null);
   const heliWinchProgressRef = useRef<number>(0);
@@ -4807,7 +5014,16 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         ...prev,
       ].slice(0, 40);
     });
-    setUnreadInfoCount((c) => Math.min(99, c + 1));
+    // Only increment unread badge for genuine critical alerts (capped cleanly at 5 so 13+ spam never appears!)
+    const isImportantAlert =
+      msg.startsWith('⚠️') ||
+      msg.startsWith('🚨') ||
+      msg.startsWith('⛽') ||
+      msg.startsWith('🔒') ||
+      msg.startsWith('🕌');
+    if (isImportantAlert) {
+      setUnreadInfoCount((c) => Math.min(5, c + 1));
+    }
     if (toastTimerRef.current !== null) {
       window.clearTimeout(toastTimerRef.current);
     }
@@ -7267,17 +7483,17 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
           const fz = -Math.cos(pose.headingRad);
           const rx = Math.cos(pose.headingRad);
           const rz = -Math.sin(pose.headingRad);
-          // Allow walking across Mahallu, Airport Terminal Interior, and Railway Stations A & B!
-          const candX = Math.max(
-            MAHALLU_BOUNDS.minX - 240,
-            Math.min(MAHALLU_BOUNDS.maxX + 240, pose.x + (fx * nf + rx * ns) * walkSpeed * dt)
-          );
-          const candZ = Math.max(
-            AIRPORT_WORLD_SPEC.runwayZ - 35,
-            Math.min(MAHALLU_BOUNDS.maxZ + 220, pose.z + (fz * nf + rz * ns) * walkSpeed * dt)
-          );
+          // Allow walking across the entire 560m Circular Island (Mahallu, Airport Terminal & Airside, Railway Stations A & B, Jetties!)
+          let candX = pose.x + (fx * nf + rx * ns) * walkSpeed * dt;
+          let candZ = pose.z + (fz * nf + rz * ns) * walkSpeed * dt;
+          const distCenterWalk = Math.hypot(candX - MAHALLU_BOUNDS.centerX, candZ - MAHALLU_BOUNDS.centerZ);
+          const maxWalkRadius = MAHALLU_ISLAND_COAST_RADIUS - 10;
+          if (distCenterWalk > maxWalkRadius) {
+            candX = MAHALLU_BOUNDS.centerX + ((candX - MAHALLU_BOUNDS.centerX) / distCenterWalk) * maxWalkRadius;
+            candZ = MAHALLU_BOUNDS.centerZ + ((candZ - MAHALLU_BOUNDS.centerZ) / distCenterWalk) * maxWalkRadius;
+          }
 
-          // Strict Compound Perimeter Wall & Closed-Gate Enforcement (NEVER walk through walls or closed gates!)
+          // Strict Compound Perimeter Wall & Closed-Gate Enforcement (In Free Roam ALL building gates & airport airside are OPEN!)
           let blockedByWallOrGate: string | null = null;
           const WALLED_IDS = new Set([
             'masjid',
@@ -7287,7 +7503,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
             'skssf_office',
             'samastha_office',
             'general_madrasa',
-            'sahachari',
+            'sahachari_center',
             'library',
           ]);
           for (const lm of MAHALLU_LANDMARKS) {
@@ -7302,25 +7518,20 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
             const nextAlong = cx * edgeS.tx + cz * edgeS.tz;
             const nextInward = (cx * edgeS.rx + cz * edgeS.rz) * lm.side;
 
-            // Only evaluate if near this compound footprint
-            if (
-              Math.abs(nextAlong) > 14.5 &&
-              Math.abs(prevAlong) > 14.5
-            ) {
+            if (Math.abs(nextAlong) > 14.5 && Math.abs(prevAlong) > 14.5) {
               continue;
             }
             if (nextInward < 5.5 && prevInward < 5.5) continue;
             if (nextInward > 26.5 && prevInward > 26.5) continue;
 
             const isGateOpen =
-              lm.id === 'madrasa'
+              freeRoamRef.current ||
+              (lm.id === 'madrasa'
                 ? madrasaGateOpenRef.current
                 : lm.id === 'masjid'
-                ? masjidGateOpenRef.current ||
-                  freeRoamRef.current ||
-                  liveCalFmt.isFridayJumuah
-                : true;
-            const gateHalfW = 3.55;
+                ? masjidGateOpenRef.current || liveCalFmt.isFridayJumuah
+                : true);
+            const gateHalfW = 3.65;
             const wallLineFront = 7.6;
             const wallLineBack = 24.2;
             const wallHalfSide = 12.2;
@@ -7367,6 +7578,19 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
             if (crossedBack && Math.abs(nextAlong) <= wallHalfSide + 0.6) {
               blockedByWallOrGate = '🧱 പിൻമതിൽ — പ്രധാന ഗേറ്റിലൂടെ മാത്രം പ്രവേശിക്കൂ!';
               break;
+            }
+          }
+
+          // Block walking straight into deep River / Canal / Ocean water (allow road bridges & boat jetty piers!)
+          if (!blockedByWallOrGate && isNavigableWaterAt(candX, candZ, 0)) {
+            const onBridgeOrRoad = queryRoadSurface(candX, candZ, 0, true, true).onRoad;
+            const onEastCanalBridge = Math.abs(candX - 15) < 12 && Math.abs(candZ - 276) < 14;
+            const nearJettyPier =
+              Math.hypot(candX - WATERWAY_SPECS.boatJetty.x, candZ - WATERWAY_SPECS.boatJetty.z) < 15 ||
+              Math.hypot(candX - WATERWAY_SPECS.eastCanalJetty.x, candZ - WATERWAY_SPECS.eastCanalJetty.z) < 13 ||
+              Math.hypot(candX - WATERWAY_SPECS.coastalJetty.x, candZ - WATERWAY_SPECS.coastalJetty.z) < 18;
+            if (!onBridgeOrRoad && !onEastCanalBridge && !nearJettyPier) {
+              blockedByWallOrGate = '🌊 ആഴമുള്ള വെള്ളത്തിലേക്ക് നടക്കാനാവില്ല — ബോട്ട് ജെട്ടിയിൽ നിന്ന് ബോട്ടിൽ കയറൂ!';
             }
           }
 
@@ -7642,11 +7866,12 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         jeepPoseRef.current.z += (fz * fwdMps + rz * strafeMps) * dt;
         totalTravelledRef.current += Math.hypot(fwdMps, strafeMps) * dt;
 
-        // Check Village Rotor-Wash Danger Zone!
+        // Check Village Rotor-Wash Danger Zone! (Uses ref so warning clears IMMEDIATELY when climbing >= 28m or leaving village!)
         const overVillage =
           hp.altitudeM < 28 &&
           isOverFloodedVillageZone(jeepPoseRef.current.x, jeepPoseRef.current.z);
-        if (overVillage !== heliOverVillageWarn) {
+        if (overVillage !== heliOverVillageWarnRef.current) {
+          heliOverVillageWarnRef.current = overVillage;
           setHeliOverVillageWarn(overVillage);
         }
 
@@ -7745,12 +7970,21 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         }
       }
 
-      // Precision Dispenser-Side Petrol Pump Trigger ONLY (never triggers across compound or street!)
+      // Dedicated Refueling Triggers across ALL 3 Transport Domains:
+      // 1) Road Vehicles -> Flush City Petrol Pump Dispenser Box
+      // 2) Helicopter -> Airport Aviation Fuel Depot (Jet-A1 Pad)
+      // 3) Rescue Boat -> Main Jetty Marine Fuel Dock
       const isNearPump =
-        !isHeliFlyingNow &&
-        !isBoatSailingNow &&
         !onFootModeRef.current &&
-        isInsidePetrolDispenserBox(jeepPoseRef.current.x, jeepPoseRef.current.z);
+        (isHeliFlyingNow
+          ? isInsideAviationFuelZone(
+              jeepPoseRef.current.x,
+              jeepPoseRef.current.z,
+              heliFlightRef.current.altitudeM
+            )
+          : isBoatSailingNow
+          ? isInsideMarineFuelZone(jeepPoseRef.current.x, jeepPoseRef.current.z)
+          : isInsidePetrolDispenserBox(jeepPoseRef.current.x, jeepPoseRef.current.z));
       if (isNearPump !== nearPetrolPumpRef.current) {
         nearPetrolPumpRef.current = isNearPump;
         setNearPetrolPump(isNearPump);
@@ -7761,7 +7995,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       }
       if (
         isNearPump &&
-        Math.abs(spd) < 2.2 &&
+        Math.abs(spd) < 3.0 &&
         fuelPctRef.current < 98.5 &&
         !refuelPromptOpenRef.current &&
         !refuelPromptDismissedAtPumpRef.current
@@ -7769,7 +8003,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         setRefuelPromptOpen(true);
       }
 
-      // SMART AUTOPILOT ENGINE: Auto-Ride (Destination Only) & Full Mission Auto-Play Walkthrough!
+      // SMART AUTOPILOT ENGINE: Road-Graph Following Auto-Ride & Full Mission Auto-Play Walkthrough!
       if (airportWallWarnCooldownRef.current > 0) airportWallWarnCooldownRef.current -= dt;
       if (autoPlayActionCooldownRef.current > 0) autoPlayActionCooldownRef.current -= dt;
       const aiAutopilotOn = autoRideActiveRef.current || missionAutoPlayRef.current;
@@ -7799,11 +8033,11 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
           const adz = aiTarget.z - jeepPoseRef.current.z;
           const adist = Math.hypot(adx, adz);
           if (adist > 9.0) {
-            const desiredHeading = Math.atan2(-adx, -adz);
-            let diff = desiredHeading - jeepPoseRef.current.headingRad;
-            while (diff > Math.PI) diff -= Math.PI * 2;
-            while (diff < -Math.PI) diff += Math.PI * 2;
             if (isHeliFlyingNow) {
+              const desiredHeading = Math.atan2(-adx, -adz);
+              let diff = desiredHeading - jeepPoseRef.current.headingRad;
+              while (diff > Math.PI) diff -= Math.PI * 2;
+              while (diff < -Math.PI) diff += Math.PI * 2;
               const hp = heliFlightRef.current;
               const cruiseAlt = 22;
               if (hp.altitudeM < cruiseAlt - 1) hp.altitudeM = Math.min(cruiseAlt, hp.altitudeM + 10.5 * dt);
@@ -7816,6 +8050,10 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
               jeepPoseRef.current.z += fzh * flySpd * 0.45 * dt;
               hp.pitchRad += (0.18 - hp.pitchRad) * Math.min(1, dt * 4);
             } else if (isBoatSailingNow) {
+              const desiredHeading = Math.atan2(-adx, -adz);
+              let diff = desiredHeading - jeepPoseRef.current.headingRad;
+              while (diff > Math.PI) diff -= Math.PI * 2;
+              while (diff < -Math.PI) diff += Math.PI * 2;
               jeepPoseRef.current.headingRad += Math.max(-1.4 * dt, Math.min(1.4 * dt, diff));
               const candBx = jeepPoseRef.current.x - Math.sin(jeepPoseRef.current.headingRad) * 14 * dt;
               const candBz = jeepPoseRef.current.z - Math.cos(jeepPoseRef.current.headingRad) * 14 * dt;
@@ -7825,11 +8063,76 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                 speedRef.current = 30;
               }
             } else {
-              // Road Vehicle smooth steering + safe city speed
-              const steerTarget = Math.max(-42, Math.min(42, (-diff * 180) / Math.PI));
-              steerAngleRef.current += (steerTarget - steerAngleRef.current) * Math.min(1, dt * 6);
-              const safeCruise = Math.abs(diff) > 0.6 ? 18 : adist < 22 ? 20 : 34;
-              speedRef.current += (safeCruise - speedRef.current) * Math.min(1, dt * 3.5);
+              // Road-Graph Following Autopilot: pick lookahead waypoint 16..22m ahead along Dijkstra nav path!
+              const navPts = navLastStableRef.current?.pathPoints ?? [];
+              let aimX = aiTarget.x;
+              let aimZ = aiTarget.z;
+              if (navPts.length >= 2) {
+                // Find closest vertex on route then walk forward 18m along polyline
+                let nearestIdx = 0;
+                let nearestDist = Infinity;
+                for (let pi = 0; pi < navPts.length; pi++) {
+                  const d = Math.hypot(navPts[pi].x - jeepPoseRef.current.x, navPts[pi].z - jeepPoseRef.current.z);
+                  if (d < nearestDist) {
+                    nearestDist = d;
+                    nearestIdx = pi;
+                  }
+                }
+                let accum = 0;
+                let lookIdx = nearestIdx;
+                while (lookIdx < navPts.length - 1 && accum < 18) {
+                  accum += Math.hypot(
+                    navPts[lookIdx + 1].x - navPts[lookIdx].x,
+                    navPts[lookIdx + 1].z - navPts[lookIdx].z
+                  );
+                  lookIdx++;
+                }
+                const ptA = navPts[Math.max(0, lookIdx - 1)];
+                const ptB = navPts[lookIdx];
+                const segDx = ptB.x - ptA.x;
+                const segDz = ptB.z - ptA.z;
+                const segLen = Math.hypot(segDx, segDz) || 1;
+                // Offset gently into Kerala Left-Hand Lane (-1.9m lateral relative to segment forward)
+                const leftNx = segDz / segLen;
+                const leftNz = -segDx / segLen;
+                aimX = ptB.x + leftNx * 1.9;
+                aimZ = ptB.z + leftNz * 1.9;
+              }
+              const wdx = aimX - jeepPoseRef.current.x;
+              const wdz = aimZ - jeepPoseRef.current.z;
+              const desiredHeading = Math.atan2(-wdx, -wdz);
+              let diff = desiredHeading - jeepPoseRef.current.headingRad;
+              while (diff > Math.PI) diff -= Math.PI * 2;
+              while (diff < -Math.PI) diff += Math.PI * 2;
+
+              // Respect Red Traffic Lights ahead while Auto-Riding!
+              let stopForRedLight = false;
+              const fxAuto = -Math.sin(jeepPoseRef.current.headingRad);
+              const fzAuto = -Math.cos(jeepPoseRef.current.headingRad);
+              for (const sig of TRAFFIC_SIGNALS) {
+                const st = getTrafficLightState(trafficClockRef.current, sig.cycleOffsetSec);
+                if (st.color !== 'red') continue;
+                const sp = sampleEdgeAtT(sig.edgeId, sig.t);
+                const sdx = sp.x - jeepPoseRef.current.x;
+                const sdz = sp.z - jeepPoseRef.current.z;
+                const sDist = Math.hypot(sdx, sdz);
+                const sAhead = sdx * fxAuto + sdz * fzAuto;
+                if (sDist < 17 && sAhead > 3.5) {
+                  stopForRedLight = true;
+                  break;
+                }
+              }
+
+              const steerTarget = Math.max(-44, Math.min(44, (-diff * 180) / Math.PI));
+              steerAngleRef.current += (steerTarget - steerAngleRef.current) * Math.min(1, dt * 7.5);
+              const safeCruise = stopForRedLight
+                ? 0
+                : Math.abs(diff) > 0.55
+                ? 17
+                : adist < 22
+                ? 19
+                : 32;
+              speedRef.current += (safeCruise - speedRef.current) * Math.min(1, dt * (stopForRedLight ? 7.5 : 3.5));
             }
           } else {
             // Arrived smoothly at destination!
@@ -7940,10 +8243,13 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         pose.headingRad = Math.atan2(pose.x - MAHALLU_BOUNDS.centerX, pose.z - MAHALLU_BOUNDS.centerZ);
       }
 
-      // Enforce Airport Perimeter Security Wall for ground vehicles!
-      // Road vehicles may drive up to Main Terminal & Car Parking, NEVER past the wall onto the runway/apron!
+      // Enforce Airport Perimeter Security Wall for ground vehicles during Career/Story missions;
+      // in Open-World Free Roam the Airport Airside Service Gate & Terminal Airside are OPEN!
       const hitAirportPerimeterWall =
-        !isHeliFlyingNow && !isBoatSailingNow && isInsideAirportAirside(pose.x, pose.z);
+        !freeRoamRef.current &&
+        !isHeliFlyingNow &&
+        !isBoatSailingNow &&
+        isInsideAirportAirside(pose.x, pose.z);
       if (hitAirportPerimeterWall) {
         pose.x = prevX;
         pose.z = prevZ;
@@ -7952,7 +8258,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         if (airportWallWarnCooldownRef.current <= 0) {
           airportWallWarnCooldownRef.current = 4.0;
           jeepAudio.playWallBump();
-          showToast('✈️ എയർപോർട്ട് സുരക്ഷാ മതിൽ! റൺവേയിലേക്ക് ടെർമിനൽ വഴി നടന്നുമാത്രം പ്രവേശിക്കാം.');
+          showToast('✈️ എയർപോർട്ട് സുരക്ഷാ മതിൽ! ഫ്രീ റോമിലോ ഹെലികോപ്റ്റർ മിഷനിലോ റൺവേ തുറക്കും.');
         }
       } else if (isHeliFlyingNow) {
         pose.y = 0;
@@ -8297,6 +8603,19 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
             v.blockedTimer = Math.max(0, (v.blockedTimer ?? 0) - dt * 1.5);
           }
 
+          // AI Traffic obeys Red Traffic Signals cleanly!
+          const eLenSig = getEdgeLength(v.edgeId);
+          for (const sig of TRAFFIC_SIGNALS) {
+            if (sig.edgeId !== v.edgeId) continue;
+            const st = getTrafficLightState(trafficClockRef.current, sig.cycleOffsetSec);
+            if (st.color !== 'red') continue;
+            const sigDistM = sig.t * eLenSig;
+            const aheadToSig = (sigDistM - v.distM) * v.dir;
+            if (aheadToSig > 2.5 && aheadToSig < 19.0) {
+              targetSpeed = aheadToSig < 8.5 ? 0 : Math.min(targetSpeed, ((aheadToSig - 8.5) / 10.5) * 14);
+            }
+          }
+
           // AI-to-AI spacing check on same edge & direction so traffic queues smoothly behind stopped bots!
           for (let j = 0; j < vehicles.length; j++) {
             if (j === i) continue;
@@ -8316,17 +8635,22 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
             }
           }
 
-          // Smooth lateral lane gliding + crisp asymmetric braking (stops fast before obstacles, accelerates calmly!)
-          const maxLatStep = ((v.overtakeTimer ?? 0) > 0 ? 1.95 : 1.55) * dt;
-          const desiredLatStep = (targetLane - v.laneOffsetM) * Math.min(1, dt * 2.1);
-          v.laneOffsetM += Math.max(-maxLatStep, Math.min(maxLatStep, desiredLatStep));
+          // Smooth speed update FIRST, then velocity-gated lateral lane steering (ZERO sideways crab-sliding when stopped!)
           const curSpd = v.currentSpeedKmh ?? baseSpd;
           const accelLambda = targetSpeed < curSpd ? 8.2 : 2.1;
           const nextSpd = curSpd + (targetSpeed - curSpd) * Math.min(1, dt * accelLambda);
           v.currentSpeedKmh = nextSpd < 0.35 && targetSpeed === 0 ? 0 : nextSpd;
 
+          const fwdMps = (v.currentSpeedKmh ?? 0) * 0.38;
+          const maxLatRate = Math.min((v.overtakeTimer ?? 0) > 0 ? 1.85 : 1.45, fwdMps * 0.28);
+          const maxLatStep = maxLatRate * dt;
+          const desiredLatStep = (targetLane - v.laneOffsetM) * Math.min(1, dt * 2.1);
+          const appliedLatStep = Math.max(-maxLatStep, Math.min(maxLatStep, desiredLatStep));
+          v.laneOffsetM += appliedLatStep;
+          const latVelMps = dt > 0.0001 ? appliedLatStep / dt : 0;
+
           const eLen = getEdgeLength(v.edgeId);
-          const stepM = (v.currentSpeedKmh ?? 0) * 0.38 * dt;
+          const stepM = fwdMps * dt;
           v.distM += v.dir * stepM;
           v.wheelTravelM = (v.wheelTravelM ?? 0) + stepM;
 
@@ -8411,7 +8735,10 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
             v.worldX = tsNow.x + tsNow.rx * v.laneOffsetM;
             v.worldY = tsNow.y;
             v.worldZ = tsNow.z + tsNow.rz * v.laneOffsetM;
-            v.worldHeadingRad = Math.atan2(-(tsNow.tx * v.dir), -(tsNow.tz * v.dir));
+            // True Tire-Aligned Velocity Heading: vehicle nose smoothly angles into lane changes instead of crab-sliding!
+            const velX = tsNow.tx * v.dir * Math.max(0.8, fwdMps) + tsNow.rx * latVelMps;
+            const velZ = tsNow.tz * v.dir * Math.max(0.8, fwdMps) + tsNow.rz * latVelMps;
+            v.worldHeadingRad = Math.atan2(-velX, -velZ);
             v.worldPitchRad = tsNow.slopeRad * v.dir;
           }
         }
@@ -8993,7 +9320,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         worldCalendar.permissions.madrasaGardenGateUnlocked ||
         (!missionDone &&
           (completedBays.length >= ANNOUNCEMENT_BAYS.length || coveragePct >= 90));
-  const masjidGateOpen = prayerState === 'called' || prayerState === 'exiting';
+  const masjidGateOpen = freeRoam || prayerState === 'called' || prayerState === 'exiting';
   madrasaGateOpenRef.current = madrasaGateOpen;
   masjidGateOpenRef.current = masjidGateOpen;
 
@@ -9525,7 +9852,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         driverSide === 'left' ? 'items-end' : 'items-start'
       }`}
     >
-      {!hideCarGearbox && (
+      {!hideCarGearbox && visOf('gear_shifter') === 'hud' && (
         <ModernGearShifter
           gearMode={gearMode}
           handbrakeOn={handbrakeOn}
@@ -9712,6 +10039,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
             })()}
             placed={placed}
             stagePhase={stagePhase}
+            freeRoam={freeRoam}
             cameraMode={cameraMode}
             cameraZoom={cameraZoom}
             gearMode={gearMode}
@@ -10107,6 +10435,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
             </HudDraggableBlock>
 
             {stagePhase !== 'rigging' &&
+              visOf('minimap') === 'hud' &&
               (hudAutoHidePrefs.keepMapPinned || secondaryHudAwake || layoutEditMode ? (
                 <HudDraggableBlock
                   blockId="minimap"
@@ -10946,7 +11275,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
             )}
 
             {/* ROW 2: Compact Route Preview + Camera + Zoom Bar */}
-            {showCameraSlot && !sidebarOpen && !layoutEditMode && (
+            {showCameraSlot && visOf('camera') === 'hud' && !sidebarOpen && !layoutEditMode && (
               <div
                 className={`inline-flex items-center gap-0.5 px-1 py-0.5 rounded-xl bg-slate-950/88 border border-slate-700/80 shadow-lg text-white transition-opacity ${
                   showStartBayMicOnly ? 'opacity-0 pointer-events-none' : 'pointer-events-auto'
@@ -11805,6 +12134,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                 className="pointer-events-auto flex flex-row flex-wrap items-center justify-end gap-1"
               >
                 {activeVehicleKind === 'car' ? (
+                  (visOf('pa_mic') === 'hud' || showMicTutorialArrow || showStartBayMicOnly) && (
                   <div
                     className={`relative flex flex-row items-center gap-1 rounded-xl bg-slate-950/92 border p-1 shadow-xl transition-all ${
                       quietZoneViolating
@@ -11899,9 +12229,11 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                       </>
                     )}
                   </div>
+                  )
                 ) : (
                   <div className="flex flex-row items-center gap-1">
-                    {(activeVehicleKind === 'ambulance' || activeVehicleKind === 'fireforce') && (
+                    {(activeVehicleKind === 'ambulance' || activeVehicleKind === 'fireforce') &&
+                      visOf('siren') === 'hud' && (
                       <button
                         type="button"
                         onClick={() => {
@@ -11953,53 +12285,64 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
 
                 {engineOn && (
                   <>
-                    <button
-                      type="button"
-                      onContextMenu={(e) => e.preventDefault()}
-                      onDoubleClick={(e) => e.preventDefault()}
-                      onMouseDown={(e) => e.preventDefault()}
-                      onPointerDown={(e) => {
-                        e.preventDefault();
-                        clearBrowserSelection();
-                        try {
-                          e.currentTarget.setPointerCapture(e.pointerId);
-                        } catch {
-                          // Ignore
-                        }
-                        handleHornStart();
-                      }}
-                      onPointerUp={(e) => {
-                        e.preventDefault();
-                        handleHornStop();
-                      }}
-                      onPointerLeave={handleHornStop}
-                      onPointerCancel={handleHornStop}
-                      aria-label="ഹോൺ (H)"
-                      aria-pressed={hornPressed}
-                      title="ഹോൺ (H)"
-                      className={`game-no-select min-h-[30px] inline-flex items-center justify-center gap-1 px-2 py-1 rounded-xl border text-[9.5px] font-black shadow-lg cursor-pointer select-none touch-none transition-transform ${
-                        hornPressed
-                          ? 'bg-amber-400 text-slate-950 border-white scale-95 shadow-[0_0_16px_rgba(251,191,36,0.85)]'
-                          : 'bg-slate-950/90 hover:bg-slate-800 text-amber-300 border-amber-400/70'
-                      }`}
-                    >
-                      <Megaphone className="w-3.5 h-3.5 shrink-0 pointer-events-none" />
-                      <span className="pointer-events-none">ഹോൺ</span>
-                    </button>
+                    {activeVehicleKind !== 'helicopter' && visOf('horn') === 'hud' && (
+                      <button
+                        type="button"
+                        onContextMenu={(e) => e.preventDefault()}
+                        onDoubleClick={(e) => e.preventDefault()}
+                        onMouseDown={(e) => e.preventDefault()}
+                        onPointerDown={(e) => {
+                          e.preventDefault();
+                          clearBrowserSelection();
+                          try {
+                            e.currentTarget.setPointerCapture(e.pointerId);
+                          } catch {
+                            // Ignore
+                          }
+                          handleHornStart();
+                        }}
+                        onPointerUp={(e) => {
+                          e.preventDefault();
+                          handleHornStop();
+                        }}
+                        onPointerLeave={handleHornStop}
+                        onPointerCancel={handleHornStop}
+                        aria-label="ഹോൺ (H)"
+                        aria-pressed={hornPressed}
+                        title="ഹോൺ (H)"
+                        className={`game-no-select min-h-[30px] inline-flex items-center justify-center gap-1 px-2 py-1 rounded-xl border text-[9.5px] font-black shadow-lg cursor-pointer select-none touch-none transition-transform ${
+                          hornPressed
+                            ? 'bg-amber-400 text-slate-950 border-white scale-95 shadow-[0_0_16px_rgba(251,191,36,0.85)]'
+                            : 'bg-slate-950/90 hover:bg-slate-800 text-amber-300 border-amber-400/70'
+                        }`}
+                      >
+                        <Megaphone className="w-3.5 h-3.5 shrink-0 pointer-events-none" />
+                        <span className="pointer-events-none">ഹോൺ</span>
+                      </button>
+                    )}
 
-                    <button
-                      type="button"
-                      onClick={toggleHeadlights}
-                      aria-pressed={headlightsOn}
-                      title="ലൈറ്റ് (L)"
-                      className={`min-h-[30px] inline-flex items-center justify-center p-1.5 rounded-xl border shadow-lg cursor-pointer transition-colors ${
-                        headlightsOn
-                          ? 'bg-amber-400 text-slate-950 border-white'
-                          : 'bg-slate-950/90 hover:bg-slate-800 text-slate-200 border-slate-700'
-                      }`}
-                    >
-                      <Lightbulb className="w-3.5 h-3.5 shrink-0" />
-                    </button>
+                    {visOf('lights') === 'hud' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (activeVehicleKind === 'helicopter') {
+                            setHeliSearchlightOn((v) => !v);
+                            sound.playClick();
+                          } else {
+                            toggleHeadlights();
+                          }
+                        }}
+                        aria-pressed={activeVehicleKind === 'helicopter' ? heliSearchlightOn : headlightsOn}
+                        title={activeVehicleKind === 'helicopter' ? 'സെർച്ച്‌ലൈറ്റ്' : 'ലൈറ്റ് (L)'}
+                        className={`min-h-[30px] inline-flex items-center justify-center p-1.5 rounded-xl border shadow-lg cursor-pointer transition-colors ${
+                          (activeVehicleKind === 'helicopter' ? heliSearchlightOn : headlightsOn)
+                            ? 'bg-amber-400 text-slate-950 border-white'
+                            : 'bg-slate-950/90 hover:bg-slate-800 text-slate-200 border-slate-700'
+                        }`}
+                      >
+                        <Lightbulb className="w-3.5 h-3.5 shrink-0" />
+                      </button>
+                    )}
                   </>
                 )}
 
@@ -12131,7 +12474,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         {/* ====================================================================
          * PROGRESSIVE BOTTOM DRIVING COCKPIT (ANNOUNCE VIA REAL HUD BUTTON -> THEN START ENGINE!)
          * ==================================================================== */}
-        {stagePhase === 'driving' && !failed && !engineOn && !cinematicActive && (
+        {stagePhase === 'driving' && !failed && !engineOn && !cinematicActive && visOf('engine_ignition') === 'hud' && (
           <div className="pointer-events-none absolute inset-x-0 bottom-4 z-20 flex flex-col items-center gap-2 px-3">
             {!startBayAnnounced ? (
               announcementOn ? (
@@ -12324,6 +12667,10 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
               vehicleExtrasRef.current.trainInteriorYawRad += deltaRad;
             }}
             onDisembark={handleDisembarkPassengerTrain}
+            showCamera={visOf('camera') === 'hud'}
+            showPedals={visOf('pedals') === 'hud'}
+            showHorn={visOf('horn') === 'hud'}
+            showExitBoard={visOf('exit_board') === 'hud'}
           />
         )}
 
@@ -12391,6 +12738,9 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                 sound.unlockAudio();
                 jeepAudio.unlockAudio();
               }}
+              showJoystick={visOf('steering') === 'hud'}
+              showActions={visOf('pedals') === 'hud'}
+              showAuxBar={visOf('onfoot_aux') === 'hud'}
             />
 
             {/* Floating Context Action Cluster (Bottom-Right above drag look hint) */}
@@ -12607,6 +12957,12 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                     showToast('⚓ ബോട്ട് ജെട്ടിയിൽ നിന്ന് 6 സഹചാരി റിലീഫ് ബോക്സുകൾ ബോട്ടിൽ കയറ്റി!');
                   }
                 }}
+                showSteering={visOf('steering') === 'hud'}
+                showThrottle={visOf('pedals') === 'hud'}
+                showHorn={visOf('horn') === 'hud'}
+                showLights={visOf('lights') === 'hud'}
+                showBoatAux={visOf('boat_aux') === 'hud'}
+                showCamera={visOf('camera') === 'hud'}
               />
             );
           })()}
@@ -12701,6 +13057,15 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                     showToast(`📦 ${nearestCityRoof.shortMl}-ലേക്ക് വിഞ്ച് റോപ്പ് ഇറക്കുന്നു...`);
                   }
                 }}
+                showLeftCluster={visOf('steering') === 'hud'}
+                showRightCluster={visOf('pedals') === 'hud'}
+                showCenterAux={visOf('heli_flight_aux') === 'hud'}
+                showWinchBanner={visOf('heli_winch') !== 'hidden'}
+                dualStickMode={heliDualStickMode}
+                onToggleDualStickMode={() => {
+                  setHeliDualStickMode((v) => !v);
+                  sound.playClick();
+                }}
               />
             );
           })()}
@@ -12713,7 +13078,8 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
           !ridingTrain &&
           engineOn &&
           !cinematicActive &&
-          activeVehicleKind === 'jcb' && (
+          activeVehicleKind === 'jcb' &&
+          visOf('jcb_controls') === 'hud' && (
             <JcbAttachmentDeck
               mode={jcbMode}
               onModeChange={(nextMode) => setJcbMode(nextMode)}
@@ -12721,7 +13087,11 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
               stabilizersOverride={jcbStabilizersOverride}
               rearWorkLampOn={jcbRearWorkLampOn}
               bucketHasDebris={jcbBucketHasDebris}
-              nearDebrisPile={true}
+              nearDebrisPile={Boolean(
+                (MAHALLU_VEHICLE_MISSION_STOPS.jcb ?? []).some(
+                  (s) => Math.hypot(jeepPoseUi.x - s.x, jeepPoseUi.z - s.z) < 22
+                ) || Math.hypot(jeepPoseUi.x - (-154), jeepPoseUi.z - 22) < 26
+              )}
               onToggleStabilizers={() => {
                 setJcbStabilizersOverride((v) => {
                   const next = !v;
@@ -12911,6 +13281,393 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                         )}
                       </div>
 
+                      {/* Universal Drawer Switches (when moved to 'drawer' via Control Manager) */}
+                      <div className="grid grid-cols-2 gap-1.5">
+                        {visOf('engine_ignition') === 'drawer' && !isGardenMode && !onFootMode && !ridingTrain && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              sound.playClick();
+                              toggleEngine();
+                            }}
+                            className={`py-1.5 px-2 rounded-xl border text-[10px] font-black cursor-pointer ${
+                              engineOn
+                                ? 'bg-emerald-500 text-slate-950 border-white'
+                                : 'bg-slate-900 hover:bg-slate-800 text-emerald-200 border-emerald-400/50'
+                            }`}
+                          >
+                            🔑 എൻജിൻ {engineOn ? 'ON' : 'OFF'}
+                          </button>
+                        )}
+                        {visOf('camera') === 'drawer' && !isGardenMode && (
+                          <button
+                            type="button"
+                            onClick={cycleCameraMode}
+                            className="py-1.5 px-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-emerald-400/50 text-emerald-200 text-[10px] font-black cursor-pointer"
+                          >
+                            📷 ക്യാമറ മാറ്റൂ
+                          </button>
+                        )}
+                        {visOf('minimap') === 'drawer' && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setControlsDrawerOpen(false);
+                              handleTapNavigationMinimap();
+                            }}
+                            className="py-1.5 px-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-sky-400/50 text-sky-200 text-[10px] font-black cursor-pointer"
+                          >
+                            🗺️ ഫുൾ മാപ്പ്
+                          </button>
+                        )}
+                        {visOf('lights') === 'drawer' && !isGardenMode && !onFootMode && !ridingTrain && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (activeVehicleKind === 'helicopter') {
+                                setHeliSearchlightOn((v) => !v);
+                                sound.playClick();
+                              } else if (activeVehicleKind === 'boat') {
+                                const next = !boatSpotlightOn;
+                                boatInputRef.current.spotlightOn = next;
+                                setBoatSpotlightOn(next);
+                                sound.playClick();
+                              } else {
+                                toggleHeadlights();
+                              }
+                            }}
+                            className={`py-1.5 px-2 rounded-xl border text-[10px] font-black cursor-pointer ${
+                              (activeVehicleKind === 'helicopter'
+                                ? heliSearchlightOn
+                                : activeVehicleKind === 'boat'
+                                ? boatSpotlightOn
+                                : headlightsOn)
+                                ? 'bg-amber-400 text-slate-950 border-white'
+                                : 'bg-slate-900 hover:bg-slate-800 text-amber-200 border-amber-400/50'
+                            }`}
+                          >
+                            💡 ലൈറ്റ്{' '}
+                            {(activeVehicleKind === 'helicopter'
+                              ? heliSearchlightOn
+                              : activeVehicleKind === 'boat'
+                              ? boatSpotlightOn
+                              : headlightsOn)
+                              ? 'ON'
+                              : 'OFF'}
+                          </button>
+                        )}
+                        {visOf('horn') === 'drawer' &&
+                          activeVehicleKind !== 'helicopter' &&
+                          !isGardenMode &&
+                          !onFootMode && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (ridingTrain) {
+                                  jeepAudio.playTrainHornBell();
+                                } else if (activeVehicleKind === 'boat') {
+                                  jeepAudio.playBoatHorn();
+                                } else {
+                                  handleHornStart();
+                                  window.setTimeout(handleHornStop, 320);
+                                }
+                              }}
+                              className="py-1.5 px-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-amber-400/50 text-amber-200 text-[10px] font-black cursor-pointer"
+                            >
+                              📯 ഹോൺ / വിസിൽ
+                            </button>
+                          )}
+                        {visOf('pa_mic') === 'drawer' && activeVehicleKind === 'car' && !isGardenMode && !onFootMode && (
+                          <button
+                            type="button"
+                            onClick={toggleAnnouncement}
+                            className={`py-1.5 px-2 rounded-xl border text-[10px] font-black cursor-pointer ${
+                              announcementOn
+                                ? 'bg-emerald-500 text-slate-950 border-white'
+                                : 'bg-slate-900 hover:bg-slate-800 text-emerald-200 border-emerald-400/50'
+                            }`}
+                          >
+                            📢 മൈക്ക് {announcementOn ? 'ON' : 'OFF'}
+                          </button>
+                        )}
+                        {visOf('siren') === 'drawer' &&
+                          (activeVehicleKind === 'ambulance' || activeVehicleKind === 'fireforce') &&
+                          !isGardenMode &&
+                          !onFootMode && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                sound.unlockAudio();
+                                sound.playClick();
+                                setSirenOn((v) => !v);
+                              }}
+                              className={`py-1.5 px-2 rounded-xl border text-[10px] font-black cursor-pointer ${
+                                sirenOn
+                                  ? 'bg-rose-600 text-white border-amber-300'
+                                  : 'bg-slate-900 hover:bg-slate-800 text-rose-200 border-rose-500/50'
+                              }`}
+                            >
+                              🚨 സൈറൺ {sirenOn ? 'ON' : 'OFF'}
+                            </button>
+                          )}
+                      </div>
+
+                      {/* Compact Gear Shifter in Drawer when moved out of main HUD */}
+                      {!hideCarGearbox &&
+                        visOf('gear_shifter') === 'drawer' &&
+                        !isGardenMode &&
+                        !onFootMode &&
+                        !ridingTrain &&
+                        activeVehicleKind !== 'boat' && (
+                          <div className="flex items-center justify-between gap-1 rounded-xl bg-slate-900 border border-slate-700 p-1.5">
+                            <span className="text-[9.5px] font-black text-slate-300">⚙️ ഗിയർ</span>
+                            <div className="flex items-center gap-1">
+                              {(['P', 'R', 'N', 'D', 'S'] as const).map((g) => (
+                                <button
+                                  key={g}
+                                  type="button"
+                                  onClick={() => {
+                                    setGearMode(g);
+                                    if (g === 'D' || g === 'S' || g === 'R') setHandbrakeOn(false);
+                                    sound.playClick();
+                                  }}
+                                  className={`w-6 h-6 rounded-lg text-[10px] font-black cursor-pointer ${
+                                    gearMode === g
+                                      ? 'bg-emerald-400 text-slate-950'
+                                      : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                                  }`}
+                                >
+                                  {g}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                      {/* Helicopter Flight Aux Panel cleanly housed INSIDE Slide-Drawer (keeps center viewport 100% open!) */}
+                      {!isGardenMode &&
+                        !onFootMode &&
+                        !ridingTrain &&
+                        activeVehicleKind === 'helicopter' &&
+                        visOf('heli_flight_aux') !== 'hidden' && (
+                          <div className="rounded-xl bg-slate-900/95 border border-sky-400/50 p-2 flex flex-col gap-1.5">
+                            <div className="flex items-center justify-between text-[10px] font-black text-sky-300">
+                              <span>🚁 ഹെലികോപ്റ്റർ ഫ്ലൈറ്റ് പാനൽ</span>
+                              <span className="text-amber-300 tabular-nums">📦 {heliCratesLoaded}/4</span>
+                            </div>
+                            <div className="grid grid-cols-2 gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setHeliRotorRunning((v) => !v);
+                                  sound.playClick();
+                                }}
+                                className={`py-1.5 px-2 rounded-lg border text-[10px] font-black cursor-pointer ${
+                                  heliRotorRunning
+                                    ? 'bg-emerald-500 text-slate-950 border-white'
+                                    : 'bg-slate-800 text-slate-200 border-slate-600'
+                                }`}
+                              >
+                                ⏻ റോടർ {heliRotorRunning ? 'ON' : 'OFF'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setHeliAutoHover((v) => !v);
+                                  sound.playClick();
+                                }}
+                                className={`py-1.5 px-2 rounded-lg border text-[10px] font-black cursor-pointer ${
+                                  heliAutoHover
+                                    ? 'bg-sky-400 text-slate-950 border-white'
+                                    : 'bg-slate-800 text-sky-200 border-sky-500/40'
+                                }`}
+                              >
+                                ⚖️ ഹോവർ {heliAutoHover ? 'ON' : 'OFF'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setHeliAutoLandActive((v) => !v);
+                                  sound.playClick();
+                                  showToast('🚁 ഓട്ടോ-ലാൻഡ് പാഡ് അലൈൻമെന്റ് പ്രവർത്തനക്ഷമമായി...');
+                                }}
+                                className={`py-1.5 px-2 rounded-lg border text-[10px] font-black cursor-pointer ${
+                                  heliAutoLandActive
+                                    ? 'bg-amber-400 text-slate-950 border-white'
+                                    : 'bg-slate-800 text-amber-200 border-amber-500/40'
+                                }`}
+                              >
+                                🛬 ഓട്ടോ-ലാൻഡ്
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setHeliSearchlightOn((v) => !v);
+                                  sound.playClick();
+                                }}
+                                className={`py-1.5 px-2 rounded-lg border text-[10px] font-black cursor-pointer ${
+                                  heliSearchlightOn
+                                    ? 'bg-amber-300 text-slate-950 border-white'
+                                    : 'bg-slate-800 text-slate-200 border-slate-600'
+                                }`}
+                              >
+                                ☀️ സെർച്ച്‌ലൈറ്റ്
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setHeliDualStickMode((v) => !v);
+                                  sound.playClick();
+                                }}
+                                className="col-span-2 py-1.5 px-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 text-[10px] font-black cursor-pointer"
+                              >
+                                {heliDualStickMode ? '🕹️ ഡ്യുവൽ സ്റ്റിക്ക് മോഡ്' : '🎛️ ബട്ടൺ ഫ്ലൈറ്റ് മോഡ്'}
+                              </button>
+                            </div>
+                          </div>
+                        )}
+
+                      {/* Boat Aux Panel inside Slide-Drawer */}
+                      {!isGardenMode &&
+                        !onFootMode &&
+                        !ridingTrain &&
+                        activeVehicleKind === 'boat' &&
+                        visOf('boat_aux') === 'drawer' && (
+                          <div className="rounded-xl bg-slate-900/95 border border-cyan-400/50 p-2 flex flex-col gap-1.5">
+                            <div className="flex items-center justify-between text-[10px] font-black text-cyan-300">
+                              <span>🚤 ബോട്ട് മറൈൻ പാനൽ</span>
+                              <span className="text-amber-300 tabular-nums">📦 {boatCratesLoaded}/6</span>
+                            </div>
+                            <div className="grid grid-cols-2 gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const next = !boatAnchored;
+                                  boatInputRef.current.anchored = next;
+                                  setBoatAnchored(next);
+                                  if (next) {
+                                    boatInputRef.current.throttle = 0;
+                                    setBoatThrottleUi(0);
+                                  }
+                                  sound.playClick();
+                                }}
+                                className={`py-1.5 px-2 rounded-lg border text-[10px] font-black cursor-pointer ${
+                                  boatAnchored
+                                    ? 'bg-amber-400 text-slate-950 border-white'
+                                    : 'bg-slate-800 text-cyan-200 border-cyan-500/40'
+                                }`}
+                              >
+                                ⚓ ആങ്കർ {boatAnchored ? 'ON' : 'OFF'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const next = !boatSpotlightOn;
+                                  boatInputRef.current.spotlightOn = next;
+                                  setBoatSpotlightOn(next);
+                                  sound.playClick();
+                                }}
+                                className={`py-1.5 px-2 rounded-lg border text-[10px] font-black cursor-pointer ${
+                                  boatSpotlightOn
+                                    ? 'bg-amber-300 text-slate-950 border-white'
+                                    : 'bg-slate-800 text-slate-200 border-slate-600'
+                                }`}
+                              >
+                                ☀️ സ്പോട്ട്‌ലൈറ്റ്
+                              </button>
+                            </div>
+                          </div>
+                        )}
+
+                      {/* On-Foot Aux Panel inside Slide-Drawer */}
+                      {(onFootMode || isGardenMode) && !ridingTrain && visOf('onfoot_aux') === 'drawer' && (
+                        <div className="rounded-xl bg-slate-900/95 border border-emerald-400/50 p-2 grid grid-cols-2 gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setOnFootFlashlightOn((v) => !v);
+                              sound.playClick();
+                            }}
+                            className={`py-1.5 px-2 rounded-lg border text-[10px] font-black cursor-pointer ${
+                              onFootFlashlightOn
+                                ? 'bg-amber-400 text-slate-950 border-white'
+                                : 'bg-slate-800 text-slate-200 border-slate-600'
+                            }`}
+                          >
+                            🔦 ടോർച്ച് {onFootFlashlightOn ? 'ON' : 'OFF'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const fx = -Math.sin(jeepPoseRef.current.headingRad);
+                              const fz = -Math.cos(jeepPoseRef.current.headingRad);
+                              setWaypointPing({
+                                x: jeepPoseRef.current.x + fx * 18,
+                                z: jeepPoseRef.current.z + fz * 18,
+                              });
+                              sound.playClick();
+                              showToast('📍 മാപ്പ് വേപോയിന്റ് പിംഗ് സ്ഥാപിച്ചു!');
+                            }}
+                            className="py-1.5 px-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-sky-400/50 text-sky-200 text-[10px] font-black cursor-pointer"
+                          >
+                            📍 വേപോയിന്റ് പിൻ
+                          </button>
+                        </div>
+                      )}
+
+                      {/* JCB Compact Controls inside Slide-Drawer when set to 'drawer' */}
+                      {!isGardenMode &&
+                        !onFootMode &&
+                        !ridingTrain &&
+                        engineOn &&
+                        activeVehicleKind === 'jcb' &&
+                        visOf('jcb_controls') === 'drawer' && (
+                          <div className="rounded-xl bg-slate-900/95 border border-amber-400/60 p-2 flex flex-col gap-1.5">
+                            <span className="text-[10px] font-black text-amber-300">🚜 JCB ബൂം &amp; സ്റ്റെബിലൈസർ</span>
+                            <div className="grid grid-cols-2 gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => setJcbMode(jcbMode === 'front' ? 'rear' : 'front')}
+                                className="py-1.5 px-2 rounded-lg bg-amber-400 text-slate-950 text-[10px] font-black cursor-pointer"
+                              >
+                                {jcbMode === 'front' ? '🔄 ബാക്ക്‌ഹോ മോഡ്' : '🔄 ഫ്രണ്ട് ലോഡർ'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setJcbStabilizersOverride((v) => {
+                                    const next = !v;
+                                    jcbControlRef.current.stabilizersOverride = next;
+                                    return next;
+                                  });
+                                  sound.playClick();
+                                }}
+                                className={`py-1.5 px-2 rounded-lg border text-[10px] font-black cursor-pointer ${
+                                  jcbStabilizersOverride
+                                    ? 'bg-emerald-500 text-slate-950 border-white'
+                                    : 'bg-slate-800 text-slate-200 border-slate-600'
+                                }`}
+                              >
+                                🦵 സ്റ്റെബിലൈസർ
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setJcbBucketHasDebris((prev) => {
+                                    const next = !prev;
+                                    jcbControlRef.current.bucketHasDebris = next;
+                                    sound.playClick();
+                                    return next;
+                                  });
+                                }}
+                                className="col-span-2 py-1.5 px-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-amber-400/50 text-amber-200 text-[10px] font-black cursor-pointer"
+                              >
+                                {jcbBucketHasDebris ? '⬇️ അവശിഷ്ടം തള്ളൂ' : '🪨 ബക്കറ്റിൽ കോരൂ'}
+                              </button>
+                            </div>
+                          </div>
+                        )}
+
                       {/* Vehicle-Specific Advanced Bars cleanly housed INSIDE Slide-Drawer (zero center screen clutter!) */}
                       {!isGardenMode && !onFootMode && !ridingTrain && engineOn && activeVehicleKind === 'car' && (
                         <JeepAdvancedBar
@@ -13030,7 +13787,12 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                         />
                       )}
 
-                      {!isGardenMode && !onFootMode && !ridingTrain && engineOn && activeVehicleKind === 'fireforce' && (
+                      {!isGardenMode &&
+                        !onFootMode &&
+                        !ridingTrain &&
+                        engineOn &&
+                        activeVehicleKind === 'fireforce' &&
+                        visOf('fire_cannon') !== 'hidden' && (
                         <FireForceAdvancedBar
                           state={fireCtrl}
                           nearWaterSourceLabel={isNearFireWaterSource(jeepPoseUi.x, jeepPoseUi.z)}
@@ -13340,11 +14102,18 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
           </div>
         )}
 
-        {/* INTERACTIVE PETROL PUMP FREE REFILL PROMPT ("OK" refills tank cleanly to 100%!) */}
+        {/* INTERACTIVE FUEL DEPOT FREE REFILL PROMPT (Petrol Pump / Aviation Jet-A1 / Marine Fuel Dock) */}
         <RefuelPromptModal
           open={refuelPromptOpen}
           currentFuelPct={fuelPct}
           vehicleLabel={VEHICLE_MISSIONS[activeVehicleKind]?.nameMl ?? 'വാഹനം'}
+          stationTitle={
+            activeVehicleKind === 'helicopter'
+              ? '✈️ എയർപോർട്ട് ഏവിയേഷൻ ഫ്യുവൽ (Jet-A1)'
+              : activeVehicleKind === 'boat'
+              ? '⚓ ജെട്ടി മറൈൻ ഫ്യുവൽ ഡോക്ക്'
+              : '⛽ മഹല്ല് പെട്രോൾ പമ്പ്'
+          }
           onConfirmOk={handleRefuelAtPump}
           onDismiss={() => {
             setRefuelPromptOpen(false);

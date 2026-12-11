@@ -52,8 +52,6 @@ import {
   type TrainDriverControlInput,
 } from './vehicleGame/airportAndRailway3D';
 import {
-  buildCargoPassengerShip3D,
-  buildRescueBoat3D,
   buildWaterwaysAndMarineWorld,
   type WaterwaysAndMarineBundle,
 } from './vehicleGame/waterwaysAndMarine3D';
@@ -308,6 +306,8 @@ export interface AnnouncementJeep3DSceneProps {
   vehicleExtrasRef?: React.MutableRefObject<VehicleControlExtrasState>;
   trainDriverControlRef?: React.MutableRefObject<TrainDriverControlInput>;
   floodLevelOutRef?: React.MutableRefObject<number>;
+  /** Free Roam unlocks all building doors, airport terminal airside doors, and airport service gate */
+  freeRoam?: boolean;
   onWebGLFallback?: () => void;
 }
 
@@ -3382,8 +3382,6 @@ interface MalabarWorldHandles {
   madrasaTapValve: THREE.Mesh;
   madrasaTapFillingCan: THREE.Group;
   madrasaTapCanWaterDisc: THREE.Mesh;
-  mooredBoat: THREE.Group;
-  mooredShip: THREE.Group;
   constructionCraneJib: THREE.Group | null;
   parkedFleetMeshes: Array<{ id: string; group: THREE.Group }>;
   interiorSpotVisuals: Array<{
@@ -3615,10 +3613,10 @@ function buildVennCircleMahalluWorld(
   const starField = new THREE.Points(starGeo, starMat);
   scene.add(starField);
 
-  // ---- 1b. EXPANSIVE SURROUNDING ARABIAN SEA OCEAN & COASTAL SAND COLLAR AROUND MAHALLU ISLAND ----
+  // ---- 1b. EXPANSIVE SURROUNDING ARABIAN SEA OCEAN & COASTAL SAND COLLAR AROUND CIRCULAR MAHALLU ISLAND ----
   const coastRadius = MAHALLU_ISLAND_COAST_RADIUS;
   const oceanMesh = new THREE.Mesh(
-    new THREE.RingGeometry(coastRadius - 8, 2800, 64),
+    new THREE.RingGeometry(coastRadius - 10, 3200, 96),
     new THREE.MeshPhysicalMaterial({
       color: 0x0369a1,
       roughness: 0.18,
@@ -3633,14 +3631,14 @@ function buildVennCircleMahalluWorld(
   scene.add(oceanMesh);
 
   const beachCollar = new THREE.Mesh(
-    new THREE.RingGeometry(coastRadius - 22, coastRadius + 4, 64),
+    new THREE.RingGeometry(coastRadius - 20, coastRadius + 6, 96),
     new THREE.MeshStandardMaterial({ color: 0xe6cf9e, roughness: 0.94 })
   );
   beachCollar.rotation.x = -Math.PI / 2;
   beachCollar.position.set(MAHALLU_BOUNDS.centerX, -0.18, MAHALLU_BOUNDS.centerZ);
   scene.add(beachCollar);
 
-  // ---- 2. LUSH KERALA ISLAND GROUND WITH SEAMLESS 4-PANEL OPENING FOR UNDERPASS TRENCH ----
+  // ---- 2. TRUE CIRCULAR KERALA ISLAND GROUND WITH UNDERPASS TRENCH OPENING (ZERO SQUARE CORNERS OVER OCEAN!) ----
   const groundMat = new THREE.MeshStandardMaterial({
     map: groundTex,
     roughness: 0.94,
@@ -3648,46 +3646,44 @@ function buildVennCircleMahalluWorld(
     polygonOffsetFactor: 3,
     polygonOffsetUnits: 4,
   });
-  const gHalf = Math.max(332, coastRadius - 4);
-  const gSize = gHalf * 2;
-  const gMinX = MAHALLU_BOUNDS.centerX - gHalf;
-  const gMaxX = MAHALLU_BOUNDS.centerX + gHalf;
-  const gMinZ = MAHALLU_BOUNDS.centerZ - gHalf;
-  const gMaxZ = MAHALLU_BOUNDS.centerZ + gHalf;
+  const islandRadius = coastRadius - 5;
+  const cx = MAHALLU_BOUNDS.centerX;
+  const cz = MAHALLU_BOUNDS.centerZ;
   const holeX0 = CROSS_WEST_ZONES.underpassWestRampEndX;
   const holeX1 = CROSS_WEST_ZONES.underpassEastRampStartX;
   const holeZ0 = -CROSS_WEST_ZONES.trenchHalfWidthZ;
   const holeZ1 = CROSS_WEST_ZONES.trenchHalfWidthZ;
 
-  const addGroundPanel = (x0: number, x1: number, z0: number, z1: number) => {
-    const w = x1 - x0;
-    const h = z1 - z0;
-    if (w <= 0.01 || h <= 0.01) return;
-    const geo = new THREE.PlaneGeometry(w, h);
-    const uvAttr = geo.attributes.uv as THREE.BufferAttribute;
-    const u0 = (x0 - gMinX) / gSize;
-    const u1 = (x1 - gMinX) / gSize;
-    const vTop = (gMaxZ - z0) / gSize;
-    const vBot = (gMaxZ - z1) / gSize;
-    // PlaneGeometry vertex order: 0=top-left (x0,z0), 1=top-right (x1,z0), 2=bottom-left (x0,z1), 3=bottom-right (x1,z1)
-    uvAttr.setXY(0, u0, vTop);
-    uvAttr.setXY(1, u1, vTop);
-    uvAttr.setXY(2, u0, vBot);
-    uvAttr.setXY(3, u1, vBot);
-    uvAttr.needsUpdate = true;
+  const islandShape = new THREE.Shape();
+  islandShape.absarc(0, 0, islandRadius, 0, Math.PI * 2, false);
+  const hx0 = holeX0 - cx;
+  const hx1 = holeX1 - cx;
+  const hy0 = cz - holeZ1;
+  const hy1 = cz - holeZ0;
+  const trenchHole = new THREE.Path();
+  trenchHole.moveTo(hx0, hy0);
+  trenchHole.lineTo(hx0, hy1);
+  trenchHole.lineTo(hx1, hy1);
+  trenchHole.lineTo(hx1, hy0);
+  trenchHole.closePath();
+  islandShape.holes.push(trenchHole);
 
-    const panel = new THREE.Mesh(geo, groundMat);
-    panel.rotation.x = -Math.PI / 2;
-    panel.position.set((x0 + x1) * 0.5, -0.14, (z0 + z1) * 0.5);
-    panel.receiveShadow = true;
-    panel.renderOrder = 0;
-    scene.add(panel);
-  };
+  const islandGeo = new THREE.ShapeGeometry(islandShape, 96);
+  const uvAttr = islandGeo.attributes.uv as THREE.BufferAttribute;
+  const invDiameter = 1 / (islandRadius * 2);
+  for (let i = 0; i < uvAttr.count; i++) {
+    const sx = uvAttr.getX(i);
+    const sy = uvAttr.getY(i);
+    uvAttr.setXY(i, (sx + islandRadius) * invDiameter, (sy + islandRadius) * invDiameter);
+  }
+  uvAttr.needsUpdate = true;
 
-  addGroundPanel(gMinX, gMaxX, gMinZ, holeZ0); // North of underpass trench
-  addGroundPanel(gMinX, gMaxX, holeZ1, gMaxZ); // South of underpass trench
-  addGroundPanel(gMinX, holeX0, holeZ0, holeZ1); // West of underpass trench
-  addGroundPanel(holeX1, gMaxX, holeZ0, holeZ1); // East of underpass trench
+  const islandGroundMesh = new THREE.Mesh(islandGeo, groundMat);
+  islandGroundMesh.rotation.x = -Math.PI / 2;
+  islandGroundMesh.position.set(cx, -0.14, cz);
+  islandGroundMesh.receiveShadow = true;
+  islandGroundMesh.renderOrder = 0;
+  scene.add(islandGroundMesh);
 
   // Helper: check if world point (x, z) lies inside any roundabout/T-junction apron
   const nearAnyRoundabout = (x: number, z: number, margin: number) => {
@@ -5470,10 +5466,12 @@ function buildVennCircleMahalluWorld(
     g.position.set(lm.x, 0, lm.z);
     g.rotation.y = lm.headingRad;
 
-    // Clean courtyard plinth anchored cleanly into grass
-    const base = new THREE.Mesh(new THREE.BoxGeometry(20, 0.54, 16), rbCurbMat);
-    base.position.y = 0.08;
-    g.add(base);
+    // Clean courtyard plinth anchored cleanly into grass (SKIP for petrol_pump so vehicles drive flush onto asphalt forecourt!)
+    if (lm.id !== 'petrol_pump') {
+      const base = new THREE.Mesh(new THREE.BoxGeometry(20, 0.54, 16), rbCurbMat);
+      base.position.y = 0.08;
+      g.add(base);
+    }
 
     if (lm.id === 'auditorium') {
       // 1. ഓഡിറ്റോറിയം — Grand Kerala Convention Auditorium with Glass Portico & SKSSF Banner
@@ -6063,19 +6061,19 @@ function buildVennCircleMahalluWorld(
       });
       nightWindowMats.push(canopyLightMat);
 
-      // Flush flat corner-lot concrete forecourt (27m × 27m, y = 0.03 — ZERO curbs, ZERO walls on South & East road edges!)
-      const forecourt = new THREE.Mesh(new THREE.BoxGeometry(27.2, 0.08, 27.2), forecourtMat);
-      forecourt.position.set(0, 0.03, 0);
+      // Flush flat corner-lot concrete forecourt (27.2m × 27.2m, top flush at y = 0.04 matching road asphalt — ZERO raised step!)
+      const forecourt = new THREE.Mesh(new THREE.BoxGeometry(27.2, 0.04, 27.2), forecourtMat);
+      forecourt.position.set(0, 0.02, 0);
       forecourt.receiveShadow = true;
       g.add(forecourt);
 
       // Painted IN (South cross_west edge) & OUT (East chord_vert_n edge) directional lane arrows
       const laneArrowMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
-      const inArrowStem = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.03, 3.2), laneArrowMat);
-      inArrowStem.position.set(-1.5, 0.09, 10.6);
+      const inArrowStem = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.015, 3.2), laneArrowMat);
+      inArrowStem.position.set(-1.5, 0.048, 10.6);
       g.add(inArrowStem);
-      const outArrowStem = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.03, 0.55), laneArrowMat);
-      outArrowStem.position.set(10.6, 0.09, 0.5);
+      const outArrowStem = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.015, 0.55), laneArrowMat);
+      outArrowStem.position.set(10.6, 0.048, 0.5);
       g.add(outArrowStem);
 
       // Canopy roof + glowing underside LED panel
@@ -6094,7 +6092,7 @@ function buildVennCircleMahalluWorld(
       for (const cx of [-7.2, 7.2]) {
         for (const cz of [-4.4, 3.2]) {
           const col = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 5.0, 10), whiteStuccoMat);
-          col.position.set(cx, 2.55, cz);
+          col.position.set(cx, 2.52, cz);
           g.add(col);
         }
       }
@@ -6103,7 +6101,7 @@ function buildVennCircleMahalluWorld(
       const pinkBoxEdgeMat = new THREE.MeshBasicMaterial({
         color: 0xec4899,
         transparent: true,
-        opacity: 0.72,
+        opacity: 0.78,
         side: THREE.DoubleSide,
       });
       const pinkBoxFillMat = new THREE.MeshBasicMaterial({
@@ -6114,20 +6112,20 @@ function buildVennCircleMahalluWorld(
         depthWrite: false,
       });
       for (const dx of [-5.0, 0, 5.0]) {
-        const island = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.28, 3.2), rbCurbMat);
-        island.position.set(dx, 0.20, -1.6);
+        const island = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.22, 3.2), rbCurbMat);
+        island.position.set(dx, 0.15, -1.6);
         g.add(island);
         const disp = new THREE.Mesh(new THREE.BoxGeometry(1.05, 2.05, 0.72), fireRedMat);
-        disp.position.set(dx, 1.36, -1.6);
+        disp.position.set(dx, 1.28, -1.6);
         g.add(disp);
         const screen = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.52, 0.76), canopyLightMat);
-        screen.position.set(dx, 1.88, -1.6);
+        screen.position.set(dx, 1.8, -1.6);
         g.add(screen);
 
-        // Small glowing pink trigger box strictly beside this dispenser (local z = +1.3 -> world z = -17.2!)
+        // Small glowing pink trigger box strictly beside this dispenser (flush above y = 0.04 forecourt!)
         const pFill = new THREE.Mesh(new THREE.PlaneGeometry(3.3, 4.4), pinkBoxFillMat);
         pFill.rotation.x = -Math.PI / 2;
-        pFill.position.set(dx, 0.11, 1.3);
+        pFill.position.set(dx, 0.055, 1.3);
         g.add(pFill);
         for (const [bx, bz, bw, bd] of [
           [dx, 1.3 - 2.2, 3.3, 0.14],
@@ -6135,8 +6133,8 @@ function buildVennCircleMahalluWorld(
           [dx - 1.65, 1.3, 0.14, 4.4],
           [dx + 1.65, 1.3, 0.14, 4.4],
         ]) {
-          const edgeBar = new THREE.Mesh(new THREE.BoxGeometry(bw, 0.05, bd), pinkBoxEdgeMat);
-          edgeBar.position.set(bx, 0.12, bz);
+          const edgeBar = new THREE.Mesh(new THREE.BoxGeometry(bw, 0.03, bd), pinkBoxEdgeMat);
+          edgeBar.position.set(bx, 0.06, bz);
           g.add(edgeBar);
         }
       }
@@ -7156,73 +7154,13 @@ function buildVennCircleMahalluWorld(
   nextBayPinkBeacon.group.visible = false;
   scene.add(nextBayPinkBeacon.group);
 
-  // 8b) VISIBLE LOCKED FUTURE PERIMETER ZONES INSIDE THIS SAME MAHALLU 3D WORLD:
-  //     - SOUTH: Boat Jetty & Kerala Backwater ("🔒 ബോട്ട് ജെട്ടി · അടുത്ത മിഷനിൽ തുറക്കും")
-  //     - NORTH: Kerala Airport Runway & Control Tower ("🔒 എയർപോർട്ട് · അടുത്ത മിഷനിൽ തുറക്കും")
-  const lockBarrierRedMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.35 });
-  const lockBarrierWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4 });
-  const lockPillarMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.55 });
-
-  // SOUTH BOAT JETTY & BACKWATER (Cleanly south of the twin-track railway loop at z >= 246 so tracks sit 100% on solid ground!)
-  const jettyBaseX = MAHALLU_BOUNDS.centerX + 20;
-  const jettyBaseZ = 246;
-  const jettyGroup = new THREE.Group();
-  jettyGroup.position.set(jettyBaseX, 0, jettyBaseZ);
-  const backwaterPlane = new THREE.Mesh(
-    new THREE.PlaneGeometry(420, 140),
-    new THREE.MeshPhysicalMaterial({
-      color: 0x0284c7,
-      roughness: 0.14,
-      metalness: 0.18,
-      clearcoat: 0.9,
-    })
-  );
-  backwaterPlane.rotation.x = -Math.PI / 2;
-  backwaterPlane.position.set(0, 0.04, 78);
-  jettyGroup.add(backwaterPlane);
-  const jettySeawall = new THREE.Mesh(
-    new THREE.BoxGeometry(300, 1.3, 2.8),
-    new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.88 })
-  );
-  jettySeawall.position.set(0, 0.65, 10);
-  jettyGroup.add(jettySeawall);
-  const woodenPier = new THREE.Mesh(
-    new THREE.BoxGeometry(8.5, 0.55, 24),
-    new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.86 })
-  );
-  woodenPier.position.set(0, 0.95, 22);
-  jettyGroup.add(woodenPier);
-  const mooredBoat = buildRescueBoat3D(0x059669).root;
-  mooredBoat.position.set(8.5, 0.32, 27);
-  mooredBoat.rotation.y = Math.PI;
-  jettyGroup.add(mooredBoat);
-  const mooredShip = buildCargoPassengerShip3D('passenger');
-  mooredShip.position.set(-20.5, 0.25, 44);
-  mooredShip.rotation.y = Math.PI * 0.15;
-  jettyGroup.add(mooredShip);
-  const jettySignTex = createGreenHighwaySignTexture(
-    '⚓ ബോട്ട് ജെട്ടി & കായൽ',
-    'തുറന്ന ജലപാത — റെസ്ക്യൂ & യാത്ര',
-    'parking',
-    maxAnisotropy
-  );
-  texturesToDispose.push(jettySignTex);
-  const jettyBoard = new THREE.Mesh(
-    new THREE.BoxGeometry(11.4, 2.8, 0.35),
-    new THREE.MeshStandardMaterial({ map: jettySignTex, roughness: 0.35 })
-  );
-  jettyBoard.position.set(0, 4.9, 2.0);
-  jettyBoard.rotation.y = Math.PI;
-  jettyGroup.add(jettyBoard);
-  scene.add(jettyGroup);
-
-  // YEAR-ROUND NATURAL WATERWAYS, CITY CANALS, 2 CANAL JETTIES, COASTAL JETTY, SHIP HARBOR & AI MARINE TRAFFIC!
+  // 8b) YEAR-ROUND NATURAL WATERWAYS, CITY CANALS, MARINE FUEL DOCK, COASTAL JETTY, SHIP HARBOR & AI MARINE TRAFFIC!
   const waterwaysAndMarine = buildWaterwaysAndMarineWorld(scene);
   for (const tex of waterwaysAndMarine.texturesToDispose) {
     texturesToDispose.push(tex);
   }
 
-  // EXPANDED INTERNATIONAL AIRPORT (WITH PERIMETER SECURITY WALL) + TWIN-TRACK RAILWAY & HOLLOW ARCH TUNNEL
+  // EXPANDED INTERNATIONAL AIRPORT (AIRSIDE HELIPAD & AVIATION FUEL DEPOT) + SCENIC MIXED STRAIGHT/CURVED RAILWAY LOOP & WALK-THROUGH STATIONS
   const airportAndRail = buildAirportAndRailwayWorld(scene);
   for (const tex of airportAndRail.texturesToDispose) {
     texturesToDispose.push(tex);
@@ -7237,16 +7175,16 @@ function buildVennCircleMahalluWorld(
   });
   scene.add(skyHelicopter.root);
 
-  // ---- 9. SMOOTH ORGANIC ROLLING HILLS STRICTLY ALONG THE FAR NORTHERN HORIZON ONLY (ZERO SHARP CONES, ZERO HILLS NEAR CRANE/CITY!) ----
+  // ---- 9. SMOOTH ORGANIC ROLLING HILLS STRICTLY ALONG THE DISTANT FAR-NORTHERN HORIZON (WELL NORTH OF THE EXPANDED AIRPORT!) ----
   const farHillMat = new THREE.MeshStandardMaterial({ color: 0x165b3d, roughness: 0.96 });
   const organicDomeGeo = new THREE.SphereGeometry(1, 28, 16, 0, Math.PI * 2, 0, Math.PI * 0.5);
   const northernHorizonHills: [number, number, number, number, number][] = [
-    [-490, -495, 118, 48, 86],
-    [-365, -515, 132, 56, 92],
-    [-255, -505, 96, 38, 76],
-    [285, -510, 108, 44, 82],
-    [415, -520, 136, 58, 96],
-    [540, -488, 114, 46, 84],
+    [-580, -660, 128, 52, 92],
+    [-420, -695, 146, 60, 98],
+    [-250, -690, 110, 44, 82],
+    [290, -690, 118, 48, 86],
+    [455, -700, 148, 62, 102],
+    [605, -665, 124, 50, 90],
   ];
   for (const [hx, hz, sx, sy, sz] of northernHorizonHills) {
     const hill = new THREE.Mesh(organicDomeGeo, farHillMat);
@@ -7487,8 +7425,6 @@ function buildVennCircleMahalluWorld(
     madrasaTapValve: tapHandle,
     madrasaTapFillingCan,
     madrasaTapCanWaterDisc,
-    mooredBoat,
-    mooredShip,
     constructionCraneJib,
     parkedFleetMeshes,
     interiorSpotVisuals,
@@ -7588,6 +7524,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
   vehicleExtrasRef,
   trainDriverControlRef,
   floodLevelOutRef,
+  freeRoam = false,
   onWebGLFallback,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -7634,6 +7571,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     gardenActionState,
     stagePaused,
     failed,
+    freeRoam,
   });
   propsRef.current = {
     placed,
@@ -7677,6 +7615,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     gardenActionState,
     stagePaused,
     failed,
+    freeRoam,
   };
 
   const onFallbackRef = useRef(onWebGLFallback);
@@ -7958,6 +7897,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     let smoothHeading = jeepPoseRef.current.headingRad;
     let smoothRoadPitch = jeepPoseRef.current.pitchRad ?? 0;
     let smoothPovPitch = -0.06;
+    let smoothHeliRotorSpin = 0;
     let smoothFrontSteerRad = 0;
     let smoothWheelTurnRad = 0;
     let smoothMadrasaGateRad = 0;
@@ -8213,18 +8153,24 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         );
         for (const cw of customVehicleBundle.wheels) cw.rotation.x = -wheelRad;
 
-        // Helicopter Rotor Engine Spool, Searchlight, Sliding Door, 4 Scaled Cabin Crates & Winch Rope!
-        const heliRotorSpin =
+        // Helicopter Rotor Engine Smooth RPM Spool-Up / Spool-Down Inertia, Searchlight, Sliding Door, 4 Scaled Cabin Crates & Winch Rope!
+        const targetRotorSpin =
           curEngineOn && (extras ? extras.heliRotorRunning : true)
-            ? 23.0
+            ? 24.5
             : activeCustomHoverY > 0.35
-            ? 14.0
+            ? 15.0
             : 0.0;
+        smoothHeliRotorSpin = THREE.MathUtils.damp(
+          smoothHeliRotorSpin,
+          targetRotorSpin,
+          targetRotorSpin > smoothHeliRotorSpin ? 2.4 : 1.6,
+          rawDt
+        );
         if (customVehicleBundle.mainRotor) {
-          customVehicleBundle.mainRotor.rotation.y += rawDt * heliRotorSpin;
+          customVehicleBundle.mainRotor.rotation.y += rawDt * smoothHeliRotorSpin;
         }
         if (customVehicleBundle.tailRotor) {
-          customVehicleBundle.tailRotor.rotation.x += rawDt * heliRotorSpin * 1.18;
+          customVehicleBundle.tailRotor.rotation.x += rawDt * smoothHeliRotorSpin * 1.24;
         }
         if (customVehicleBundle.heliSearchlightCone) {
           customVehicleBundle.heliSearchlightCone.visible = Boolean(extras?.heliSearchlightOn);
@@ -8771,10 +8717,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         world.supermarketExteriorVeil.visible = !insideSupermarket;
       }
 
-      // Gentle backwater bobbing on the moored boat & coastal ship + ocean shimmer
-      world.mooredBoat.position.y = 0.7 + Math.sin(visualElapsed * 2.0) * 0.15;
-      world.mooredBoat.rotation.z = Math.sin(visualElapsed * 1.5) * 0.05;
-      world.mooredShip.position.y = 1.2 + Math.sin(visualElapsed * 1.4 + 1.0) * 0.14;
+      // Gentle ocean shimmer (real deep-water harbor boats & ships animate inside waterwaysAndMarine3D)
       world.oceanMesh.position.y = -0.32 + Math.sin(visualElapsed * 1.1) * 0.08;
       if (world.constructionCraneJib) {
         world.constructionCraneJib.rotation.y = Math.sin(visualElapsed * 0.28) * 0.65;
@@ -8855,6 +8798,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         playerX: jeepX,
         playerZ: jeepZ,
         onFootMode: curOnFootMode,
+        freeRoam: Boolean(propsRef.current.freeRoam),
         trainSnapshotOut: passengerTrainRef?.current,
         trainDriverControl: trainDriverControlRef?.current,
       });

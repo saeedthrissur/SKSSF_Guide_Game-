@@ -1,7 +1,8 @@
 /**
- * Year-Round Natural Waterways, Structured City Canals, Stone Ghats (Boat Jetties),
- * Riverside Village Flood Zone, Realistic River-Overflow Floods, Sculpted 3D Watercraft,
- * and Unmanned AI Canal/River/Ocean Marine Traffic.
+ * Year-Round Natural Waterways, Structured South/East Canals, Stone Ghats (Boat Jetties),
+ * Dedicated Marine Fuel Station at Boat Jetty, Coastal Beach Jetty & Deep-Water Ship Harbor
+ * aligned cleanly to the 560m Circular Island Coastline (ZERO building/road/underpass overlaps,
+ * ZERO dry-land boats!).
  *
  * Strictly Aniconic: ZERO human NPCs, characters, or living creatures anywhere.
  * All enclosed boat/ship cabins use uniform One-Way Jet-Black Glass (opaque outside, POV-transparent inside).
@@ -9,6 +10,7 @@
 
 import * as THREE from 'three';
 import { createOneWayBlackGlassMaterial } from '../../utils/cityVehicleModels3D';
+import { MAHALLU_BOUNDS, MAHALLU_ISLAND_COAST_RADIUS } from '../../utils/mahalluLoopRoute';
 
 export interface WaterwayPoint {
   x: number;
@@ -27,55 +29,57 @@ export interface FloodDeliveryTargetSpec {
 }
 
 export const WATERWAY_SPECS = {
-  /** Flat Natural Village Spring Pool feeding the river (100% clear of Crane/Construction Yard & roads!) */
-  spring: { x: -206, y: 0.45, z: -20 },
-  waterfallBase: { x: -206, y: 0.45, z: -20 },
-  /** Canal Boat Jetty 1: Sahachari / Viqaya Main Canal Boat Jetty (Stone Ghat / Kadav) */
-  boatJetty: { x: -124, z: 36, headingRad: 0.35, dockX: -118, dockZ: 42 },
-  /** Canal Boat Jetty 2: East City Canal Boat Jetty */
-  eastCanalJetty: { x: 40, z: 128, headingRad: -0.68, dockX: 34, dockZ: 134 },
-  /** Coastal Boat Jetty: South Sandy Beach Boat Jetty (cleanly south of twin-track railway!) */
-  coastalJetty: { x: 8, z: 256, dockX: 8, dockZ: 266 },
-  /** Deep-Water Ship Harbor / Seaport exclusively for large cargo & passenger ships */
-  shipHarbor: { x: 192, z: 286 },
-  /** Village Flood Zone bounding center & radius (Helicopter rotor-wash restricted!) */
-  villageFloodZone: { centerX: -168, centerZ: 10, radiusM: 58 },
-  /** Winding Rural Village River (Waterfall Base -> Village -> City Canal Split) */
+  /** Clean Natural Village Spring Pool in open West Meadow (60m+ clear of Construction Yard, roads & West Railway!) */
+  spring: { x: -322, y: 0.45, z: -26 },
+  waterfallBase: { x: -322, y: 0.45, z: -26 },
+  /** Main Sahachari / Viqaya Boat Jetty (Stone Ghat / Kadav) on scenic West River bank with road spur! */
+  boatJetty: { x: -248, z: 222, headingRad: 0.55, dockX: -242, dockZ: 222 },
+  /** Dedicated Marine Fuel Pump Dock right beside Main Boat Jetty (Boats refuel cleanly here!) */
+  marineFuelDock: { x: -234, z: 242, radiusM: 18 },
+  /** Canal Boat Jetty 2: South-East Canal Boat Jetty */
+  eastCanalJetty: { x: 64, z: 282, headingRad: -0.35, dockX: 60, dockZ: 286 },
+  /** Coastal Boat Jetty: True South Circular Beach Pier (r ≈ 550m coastline -> pier extends into open sea!) */
+  coastalJetty: { x: -24, z: 548, dockX: -24, dockZ: 564 },
+  /** Deep-Water Ship Harbor / Seaport on SE Circular Coastline (r ≈ 555m, ships moored 100% in deep ocean!) */
+  shipHarbor: { x: 245, z: 500 },
+  /** Village Flood Zone bounding center & radius along West Meadow River (Helicopter rotor-wash restricted!) */
+  villageFloodZone: { centerX: -312, centerZ: 88, radiusM: 58 },
+  /** Winding Rural Village River (Open West Meadow — 55m+ clear of all city roads, buildings & underpass!) */
   villageRiverPath: [
-    { x: -206, z: -20, halfWidth: 7.5 },
-    { x: -186, z: -8, halfWidth: 8.5 },
-    { x: -166, z: 8, halfWidth: 9.5 },
-    { x: -146, z: 24, halfWidth: 10.0 },
-    { x: -124, z: 38, halfWidth: 10.5 },
-    { x: -102, z: 54, halfWidth: 10.0 },
+    { x: -322, z: -26, halfWidth: 8.5 },
+    { x: -322, z: 32, halfWidth: 9.5 },
+    { x: -316, z: 92, halfWidth: 10.5 },
+    { x: -292, z: 158, halfWidth: 11.5 },
+    { x: -252, z: 222, halfWidth: 12.5 },
+    { x: -222, z: 276, halfWidth: 13.0 },
   ] as readonly WaterwayPoint[],
-  /** Structured City Canal West Branch (Concrete walls -> Stone Ghats -> West River Mouth -> Ocean) */
+  /** Structured West River Mouth Channel (Passes under West Steel Railway Bridge at z=342 -> Arabian Sea at r=560m!) */
   cityCanalWest: [
-    { x: -102, z: 54, halfWidth: 8.5 },
-    { x: -96, z: 92, halfWidth: 8.0 },
-    { x: -98, z: 136, halfWidth: 8.5 },
-    { x: -106, z: 184, halfWidth: 11.5 },
-    { x: -116, z: 242, halfWidth: 18.0 },
-    { x: -128, z: 320, halfWidth: 28.0 },
+    { x: -222, z: 276, halfWidth: 13.0 },
+    { x: -202, z: 342, halfWidth: 14.5 },
+    { x: -190, z: 425, halfWidth: 18.0 },
+    { x: -182, z: 525, halfWidth: 26.0 },
+    { x: -178, z: 575, halfWidth: 34.0 },
   ] as readonly WaterwayPoint[],
-  /** Structured City Canal East Branch (Concrete walls -> Bridges -> East River Mouth -> Ocean) */
+  /** Structured East City Canal (Cleanly South of School & Library — passes under East Railway Bridge at z=342 -> Sea!) */
   cityCanalEast: [
-    { x: -102, z: 54, halfWidth: 8.5 },
-    { x: -58, z: 74, halfWidth: 7.5 },
-    { x: -12, z: 98, halfWidth: 7.5 },
-    { x: 34, z: 134, halfWidth: 8.5 },
-    { x: 74, z: 186, halfWidth: 12.0 },
-    { x: 104, z: 248, halfWidth: 19.0 },
-    { x: 128, z: 320, halfWidth: 28.0 },
+    { x: -222, z: 276, halfWidth: 10.0 },
+    { x: -115, z: 276, halfWidth: 9.5 },
+    { x: 15, z: 276, halfWidth: 9.5 },
+    { x: 58, z: 282, halfWidth: 10.5 },
+    { x: 76, z: 342, halfWidth: 13.5 },
+    { x: 96, z: 430, halfWidth: 18.0 },
+    { x: 112, z: 525, halfWidth: 26.0 },
+    { x: 120, z: 575, halfWidth: 34.0 },
   ] as readonly WaterwayPoint[],
-  /** Flooded Riverside Village Houses (Boat Delivery ONLY — Helicopter Rotor-Wash Restricted!) */
+  /** Flooded Riverside Village Houses along open West Meadow River (Boat Delivery ONLY!) */
   villageFloodHouses: [
-    { id: 'vil_house_1', labelMl: 'നദീതീര ഗ്രാമീണ വീട് 1 (പടിഞ്ഞാറൻ കടവ്)', shortMl: 'ഗ്രാമ വീട് 1', x: -182, y: 0.4, z: -20, zone: 'village_house' as const },
-    { id: 'vil_house_2', labelMl: 'നദീതീര ഗ്രാമീണ വീട് 2 (വെള്ളച്ചാട്ട താഴ്‌വര)', shortMl: 'ഗ്രാമ വീട് 2', x: -176, y: 0.4, z: 14, zone: 'village_house' as const },
-    { id: 'vil_house_3', labelMl: 'നദീതീര ഗ്രാമീണ വീട് 3 (മധ്യ പുഴയോരം)', shortMl: 'ഗ്രാമ വീട് 3', x: -158, y: 0.4, z: -4, zone: 'village_house' as const },
-    { id: 'vil_house_4', labelMl: 'നദീതീര ഗ്രാമീണ വീട് 4 (തെക്കൻ പുഴയോരം)', shortMl: 'ഗ്രാമ വീട് 4', x: -152, y: 0.4, z: 34, zone: 'village_house' as const },
-    { id: 'vil_house_5', labelMl: 'നദീതീര ഗ്രാമീണ വീട് 5 (കനാൽ മുനമ്പ്)', shortMl: 'ഗ്രാമ വീട് 5', x: -136, y: 0.4, z: 18, zone: 'village_house' as const },
-    { id: 'vil_house_6', labelMl: 'നദീതീര ഗ്രാമീണ വീട് 6 (പടിഞ്ഞാറൻ കനാൽക്കര)', shortMl: 'ഗ്രാമ വീട് 6', x: -112, y: 0.4, z: 76, zone: 'village_house' as const },
+    { id: 'vil_house_1', labelMl: 'നദീതീര ഗ്രാമീണ വീട് 1 (പടിഞ്ഞാറൻ കടവ്)', shortMl: 'ഗ്രാമ വീട് 1', x: -338, y: 0.4, z: 8, zone: 'village_house' as const },
+    { id: 'vil_house_2', labelMl: 'നദീതീര ഗ്രാമീണ വീട് 2 (താഴ്‌വര)', shortMl: 'ഗ്രാമ വീട് 2', x: -302, y: 0.4, z: 48, zone: 'village_house' as const },
+    { id: 'vil_house_3', labelMl: 'നദീതീര ഗ്രാമീണ വീട് 3 (മധ്യ പുഴയോരം)', shortMl: 'ഗ്രാമ വീട് 3', x: -336, y: 0.4, z: 96, zone: 'village_house' as const },
+    { id: 'vil_house_4', labelMl: 'നദീതീര ഗ്രാമീണ വീട് 4 (തെക്കൻ പുഴയോരം)', shortMl: 'ഗ്രാമ വീട് 4', x: -274, y: 0.4, z: 142, zone: 'village_house' as const },
+    { id: 'vil_house_5', labelMl: 'നദീതീര ഗ്രാമീണ വീട് 5 (കനാൽ മുനമ്പ്)', shortMl: 'ഗ്രാമ വീട് 5', x: -314, y: 0.4, z: 182, zone: 'village_house' as const },
+    { id: 'vil_house_6', labelMl: 'നദീതീര ഗ്രാമീണ വീട് 6 (പടിഞ്ഞാറൻ കനാൽക്കര)', shortMl: 'ഗ്രാമ വീട് 6', x: -268, y: 0.4, z: 256, zone: 'village_house' as const },
   ] as readonly FloodDeliveryTargetSpec[],
   /** Flooded City Concrete Rooftops / Terraces (Helicopter Winch Rope Delivery Targets!) */
   cityFloodRooftops: [
@@ -83,14 +87,14 @@ export const WATERWAY_SPECS = {
     { id: 'city_roof_2', labelMl: 'നഗര ടെറസ് 2 (സൂപ്പർമാർക്കറ്റ് ബ്ലോക്ക്)', shortMl: 'നഗര ടെറസ് 2', x: -52, y: 7.8, z: 46, zone: 'city_rooftop' as const },
     { id: 'city_roof_3', labelMl: 'നഗര ടെറസ് 3 (മധ്യ അങ്ങാടി കെട്ടിടം)', shortMl: 'നഗര ടെറസ് 3', x: 8, y: 8.5, z: -26, zone: 'city_rooftop' as const },
     { id: 'city_roof_4', labelMl: 'നഗര ടെറസ് 4 (സ്കൂൾ റോഡ് അപ്പാർട്ട്മെന്റ്)', shortMl: 'നഗര ടെറസ് 4', x: 46, y: 8.0, z: 54, zone: 'city_rooftop' as const },
-    { id: 'city_roof_5', labelMl: 'നഗര ടെറസ് 5 (കിഴക്കൻ കനാൽ ടവർ)', shortMl: 'നഗര ടെറസ് 5', x: 76, y: 8.4, z: 22, zone: 'city_rooftop' as const },
+    { id: 'city_roof_5', labelMl: 'നഗര ടെറസ് 5 (കിഴക്കൻ ടവർ)', shortMl: 'നഗര ടെറസ് 5', x: 76, y: 8.4, z: 22, zone: 'city_rooftop' as const },
   ] as readonly FloodDeliveryTargetSpec[],
   /** Fire Hydrant & Canal Water Refill Points for Fire Force Truck */
   waterRefillPoints: [
-    { id: 'refill_canal_jetty', labelMl: 'കനാൽ കടവ് ജലസ്രോതസ്സ്', x: -116, z: 44 },
-    { id: 'refill_east_bridge', labelMl: 'കിഴക്കൻ കനാൽ ഹൈഡ്രന്റ്', x: -12, z: 98 },
-    { id: 'refill_fire_hydrant', labelMl: 'ഫയർ സ്റ്റേഷൻ ഹൈഡ്രന്റ്', x: -72, z: 68 },
-    { id: 'refill_hospital_hydrant', labelMl: 'ആശുപത്രി ഫയർ ഹൈഡ്രന്റ്', x: 102, z: -48 },
+    { id: 'refill_canal_jetty', labelMl: 'കനാൽ കടവ് ജലസ്രോതസ്സ്', x: -242, z: 222 },
+    { id: 'refill_east_bridge', labelMl: 'കിഴക്കൻ കനാൽ ഹൈഡ്രന്റ്', x: 15, z: 276 },
+    { id: 'refill_fire_hydrant', labelMl: 'ഫയർ സ്റ്റേഷൻ ഹൈഡ്രന്റ്', x: -84, z: 162 },
+    { id: 'refill_hospital_hydrant', labelMl: 'ആശുപത്രി ഫയർ ഹൈഡ്രന്റ്', x: 215, z: -115 },
   ] as const,
 } as const;
 
@@ -128,23 +132,32 @@ function isNearWaterPath(
 }
 
 /**
- * Returns true if (x, z) is navigable by a player boat:
- *  - Open Arabian Sea (beyond coastline)
- *  - Permanent Village River, West City Canal Branch, or East City Canal Branch
- *  - Overflowed Village Flood Lanes when floodLevel > 0.35
+ * Exact 100% land-safe navigable water check matching the TRUE 560m Circular Island Coastline:
+ *  - Open Arabian Sea strictly OUTSIDE circular coastline (r >= coastRadius - 6)
+ *  - Permanent Village River, West River Mouth, and East City Canal (strictly inside canal banks!)
+ *  - Overflowed Village Flood Meadow ONLY when floodLevel > 0.4
+ * ZERO dry-land boating possible!
  */
 export function isNavigableWaterAt(x: number, z: number, floodLevel = 0): boolean {
-  // Open Arabian Sea around the extended 375m island coastline & south beach bay
-  if (Math.hypot(x, z) > 362 || z > 250) return true;
-  // Strict inner canal/river width in dry weather (-0.8m shoreline clearance) so boats NEVER clip onto roads/land!
-  const canalMargin = floodLevel > 0.25 ? floodLevel * 10 : -0.8;
+  const distFromIslandCenter = Math.hypot(x - MAHALLU_BOUNDS.centerX, z - MAHALLU_BOUNDS.centerZ);
+  if (distFromIslandCenter >= MAHALLU_ISLAND_COAST_RADIUS - 6) return true;
+  const canalMargin = floodLevel > 0.25 ? floodLevel * 8 : -1.0;
   if (isNearWaterPath(x, z, WATERWAY_SPECS.villageRiverPath, canalMargin)) return true;
   if (isNearWaterPath(x, z, WATERWAY_SPECS.cityCanalWest, canalMargin)) return true;
   if (isNearWaterPath(x, z, WATERWAY_SPECS.cityCanalEast, canalMargin)) return true;
   if (floodLevel > 0.4) {
     const vz = WATERWAY_SPECS.villageFloodZone;
-    if (Math.hypot(x - vz.centerX, z - vz.centerZ) <= vz.radiusM + 4) return true;
+    if (Math.hypot(x - vz.centerX, z - vz.centerZ) <= vz.radiusM) return true;
   }
+  return false;
+}
+
+/** Check whether a player boat is docked inside any Marine Fuel Station zone (Main Jetty or Coastal Jetty) */
+export function isInsideMarineFuelZone(x: number, z: number): boolean {
+  const mf = WATERWAY_SPECS.marineFuelDock;
+  if (Math.hypot(x - mf.x, z - mf.z) <= mf.radiusM) return true;
+  const cj = WATERWAY_SPECS.coastalJetty;
+  if (Math.hypot(x - cj.dockX, z - cj.dockZ) <= 18) return true;
   return false;
 }
 
@@ -192,9 +205,9 @@ function makeHullGeometry(length: number, beam: number, depth: number): THREE.Bu
   const shape = new THREE.Shape();
   const hl = length * 0.5;
   const hb = beam * 0.5;
-  shape.moveTo(0, hl); // Sharp hydrodynamic bow (+Z)
+  shape.moveTo(0, hl);
   shape.quadraticCurveTo(hb * 0.92, hl * 0.42, hb, -hl * 0.15);
-  shape.lineTo(hb * 0.86, -hl); // Tapered stern (-Z)
+  shape.lineTo(hb * 0.86, -hl);
   shape.lineTo(-hb * 0.86, -hl);
   shape.lineTo(-hb, -hl * 0.15);
   shape.quadraticCurveTo(-hb * 0.92, hl * 0.42, 0, hl);
@@ -214,11 +227,6 @@ function makeHullGeometry(length: number, beam: number, depth: number): THREE.Bu
   return geo;
 }
 
-/**
- * 1. Viqaya / Sahachari Flood-Rescue Boat (Player & Jetty Hero Watercraft!)
- *    - V-hull with flared bow, rubber fender rub-rail, enclosed cabin with one-way black glass,
- *      twin outboard engines, bow rescue spotlight beam, life rings, and 6 toggleable deck relief crates!
- */
 export function buildRescueBoat3D(accentHex = 0xea580c): SculptedBoatBundle {
   const root = new THREE.Group();
   const hullGroup = new THREE.Group();
@@ -235,7 +243,6 @@ export function buildRescueBoat3D(accentHex = 0xea580c): SculptedBoatBundle {
   const chromeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.18, metalness: 0.85 });
   const oneWayGlass = createOneWayBlackGlassMaterial();
 
-  // Main flared hull + lower waterline keel
   const hull = new THREE.Mesh(makeHullGeometry(7.6, 2.75, 0.95), whiteHullMat);
   hull.position.y = 0.08;
   hull.castShadow = true;
@@ -253,7 +260,6 @@ export function buildRescueBoat3D(accentHex = 0xea580c): SculptedBoatBundle {
   deck.position.set(0, 0.98, -0.35);
   hullGroup.add(deck);
 
-  // Enclosed forward pilot cabin with One-Way Black Glass
   const cabinBase = new THREE.Mesh(new THREE.BoxGeometry(1.96, 1.12, 2.15), whiteHullMat);
   cabinBase.position.set(0, 1.56, 0.85);
   hullGroup.add(cabinBase);
@@ -262,7 +268,6 @@ export function buildRescueBoat3D(accentHex = 0xea580c): SculptedBoatBundle {
   cabinRoof.position.set(0, 2.18, 0.82);
   hullGroup.add(cabinRoof);
 
-  // One-way black cabin windshields (front + sides + rear)
   const frontWin = new THREE.Mesh(new THREE.PlaneGeometry(1.72, 0.64), oneWayGlass);
   frontWin.position.set(0, 1.72, 1.94);
   frontWin.rotation.x = -0.18;
@@ -282,7 +287,6 @@ export function buildRescueBoat3D(accentHex = 0xea580c): SculptedBoatBundle {
   hullGroup.add(rearWin);
   glassMeshes.push(rearWin);
 
-  // Navigation mast + rescue beacon + spotlight cone
   const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 1.1, 8), chromeMat);
   mast.position.set(0, 2.75, 0.55);
   hullGroup.add(mast);
@@ -307,7 +311,6 @@ export function buildRescueBoat3D(accentHex = 0xea580c): SculptedBoatBundle {
   spotlightCone.visible = false;
   hullGroup.add(spotlightCone);
 
-  // Twin outboard motors + spinning propellers
   const propellerGroup = new THREE.Group();
   for (const ox of [-0.55, 0.55]) {
     const cowl = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.62, 0.54), rubberFenderMat);
@@ -322,7 +325,6 @@ export function buildRescueBoat3D(accentHex = 0xea580c): SculptedBoatBundle {
   }
   hullGroup.add(propellerGroup);
 
-  // 6 Properly Scaled Relief Cargo Boxes stacked neatly on the aft deck!
   const crateMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.45 });
   const crateStrapMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.35 });
   const crateOffsets: [number, number, number][] = [
@@ -342,7 +344,6 @@ export function buildRescueBoat3D(accentHex = 0xea580c): SculptedBoatBundle {
     cargoCrateMeshes.push(crate);
   }
 
-  // Animated foam wake trail behind stern
   const wakeMesh = new THREE.Mesh(
     new THREE.PlaneGeometry(2.6, 7.2),
     new THREE.MeshBasicMaterial({
@@ -359,9 +360,6 @@ export function buildRescueBoat3D(accentHex = 0xea580c): SculptedBoatBundle {
   return { root, hullGroup, glassMeshes, spotlightCone, cargoCrateMeshes, wakeMesh, propellerGroup };
 }
 
-/**
- * 2. Traditional Kerala Wooden Canoe (Vanchi / Vallam) for Canal & River Traffic
- */
 export function buildTraditionalVanchi3D(): THREE.Group {
   const g = new THREE.Group();
   const teakMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.72, metalness: 0.05 });
@@ -372,20 +370,17 @@ export function buildTraditionalVanchi3D(): THREE.Group {
   hull.position.y = 0.04;
   g.add(hull);
 
-  // Upturned wooden prow & stern ornament
   const prow = new THREE.Mesh(new THREE.ConeGeometry(0.22, 1.35, 8), darkWoodMat);
   prow.rotation.x = 0.45;
   prow.position.set(0, 0.85, 3.35);
   g.add(prow);
 
-  // Wooden benches
   for (const bz of [-1.2, 0, 1.2]) {
     const bench = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.08, 0.32), darkWoodMat);
     bench.position.set(0, 0.55, bz);
     g.add(bench);
   }
 
-  // Arched woven bamboo shade canopy over center
   const arch = new THREE.Mesh(
     new THREE.CylinderGeometry(0.72, 0.72, 2.2, 12, 1, true, 0, Math.PI),
     bambooCanopyMat
@@ -398,9 +393,6 @@ export function buildTraditionalVanchi3D(): THREE.Group {
   return g;
 }
 
-/**
- * 3. Sleek Motorboat for City Canal & Coastal Cruising (One-way black glass windshield)
- */
 export function buildMotorboat3D(colorHex = 0x0284c7): THREE.Group {
   const g = new THREE.Group();
   const hullMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.25, metalness: 0.18 });
@@ -434,9 +426,6 @@ export function buildMotorboat3D(colorHex = 0x0284c7): THREE.Group {
   return g;
 }
 
-/**
- * 4. Large Ocean Cargo / Passenger Ship (Sculpted Flared Bow, Tiered Bridge with One-Way Black Glass, Containers)
- */
 export function buildCargoPassengerShip3D(variant: 'cargo' | 'passenger' = 'cargo'): THREE.Group {
   const g = new THREE.Group();
   const hullColor = variant === 'cargo' ? 0x1e3a8a : 0x0f766e;
@@ -453,7 +442,6 @@ export function buildCargoPassengerShip3D(variant: 'cargo' | 'passenger' = 'carg
   upperHull.position.y = 1.05;
   g.add(upperHull);
 
-  // Superstructure bridge at stern
   const deck1 = new THREE.Mesh(new THREE.BoxGeometry(7.4, 2.4, 9.5), whiteMat);
   deck1.position.set(0, 4.8, -8.2);
   g.add(deck1);
@@ -487,7 +475,6 @@ export function buildCargoPassengerShip3D(variant: 'cargo' | 'passenger' = 'carg
       }
     }
   } else {
-    // Passenger cruise decks with continuous one-way black window bands
     const pDeck = new THREE.Mesh(new THREE.BoxGeometry(7.2, 2.6, 15.0), whiteMat);
     pDeck.position.set(0, 4.9, 3.2);
     g.add(pDeck);
@@ -503,13 +490,12 @@ export function buildCargoPassengerShip3D(variant: 'cargo' | 'passenger' = 'carg
 }
 
 /* ============================================================================
- * COMPLETE YEAR-ROUND WATERWAYS + RIVER-OVERFLOW FLOOD + AI MARINE TRAFFIC BUILDER
+ * COMPLETE ZERO-OVERLAP WATERWAYS + MARINE FUEL STATION + HARBOR + AI MARINE TRAFFIC
  * ========================================================================== */
 
 export interface WaterwaysAndMarineBundle {
   root: THREE.Group;
   texturesToDispose: THREE.Texture[];
-  /** Current dynamic floodwater rise (0m in clear weather -> 1.15m during monsoon flood) */
   getFloodLevel: () => number;
   update: (params: {
     visualElapsed: number;
@@ -574,8 +560,6 @@ function addCanalWallsAndGhats(
   path: readonly WaterwayPoint[],
   wallMat: THREE.Material,
   stepMat: THREE.Material,
-  bridgeMat: THREE.Material,
-  bridgeIndices: number[],
   ghatIndices: number[]
 ): void {
   for (let i = 0; i < path.length - 1; i++) {
@@ -593,44 +577,26 @@ function addCanalWallsAndGhats(
     const hw = (a.halfWidth + b.halfWidth) * 0.5;
     const yaw = Math.atan2(dx, dz);
 
-    // Concrete retaining walls on structured city canal stretches (not the wide ocean mouth)
+    // Concrete embankments along structured inner canal segments (open at river mouth)
     if (i < path.length - 2) {
       for (const side of [-1, 1] as const) {
-        const wall = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.45, segLen + 0.8), wallMat);
-        wall.position.set(midX + rx * side * (hw + 0.45), 0.62, midZ + rz * side * (hw + 0.45));
+        const wall = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.35, segLen + 0.6), wallMat);
+        wall.position.set(midX + rx * side * (hw + 0.45), 0.52, midZ + rz * side * (hw + 0.45));
         wall.rotation.y = yaw;
         parent.add(wall);
       }
     }
 
-    // Stone Ghats / Steps descending cleanly into the canal water
     if (ghatIndices.includes(i)) {
       const ghatGrp = new THREE.Group();
-      ghatGrp.position.set(midX + rx * (hw + 1.2), 0.1, midZ + rz * (hw + 1.2));
+      ghatGrp.position.set(midX + rx * (hw + 1.1), 0.08, midZ + rz * (hw + 1.1));
       ghatGrp.rotation.y = yaw;
       for (let s = 0; s < 5; s++) {
         const step = new THREE.Mesh(new THREE.BoxGeometry(2.6 - s * 0.35, 0.24, 9.5), stepMat);
-        step.position.set(-s * 0.42, 0.95 - s * 0.2, 0);
+        step.position.set(-s * 0.42, 0.9 - s * 0.2, 0);
         ghatGrp.add(step);
       }
       parent.add(ghatGrp);
-    }
-
-    // Overhead road traffic bridges crossing the structured city canal
-    if (bridgeIndices.includes(i)) {
-      const bridgeGrp = new THREE.Group();
-      bridgeGrp.position.set(midX, 0, midZ);
-      bridgeGrp.rotation.y = yaw + Math.PI / 2;
-      const span = hw * 2 + 6.5;
-      const deck = new THREE.Mesh(new THREE.BoxGeometry(10.5, 0.55, span), bridgeMat);
-      deck.position.y = 2.65;
-      bridgeGrp.add(deck);
-      for (const px of [-4.9, 4.9]) {
-        const parapet = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.92, span), wallMat);
-        parapet.position.set(px, 3.25, 0);
-        bridgeGrp.add(parapet);
-      }
-      parent.add(bridgeGrp);
     }
   }
 }
@@ -653,7 +619,6 @@ export function buildWaterwaysAndMarineWorld(scene: THREE.Scene): WaterwaysAndMa
   const root = new THREE.Group();
   const texturesToDispose: THREE.Texture[] = [];
 
-  // Flowing procedural river/canal surface texture
   const waterCanvas = document.createElement('canvas');
   waterCanvas.width = 128;
   waterCanvas.height = 256;
@@ -690,20 +655,48 @@ export function buildWaterwaysAndMarineWorld(scene: THREE.Scene): WaterwaysAndMa
     opacity: 0.92,
   });
 
-  // 1. CLEAN FLAT TERRACED NATURAL SPRING POOL (ZERO CONE MOUNTAINS NEAR CRANE / CONSTRUCTION YARD OR ROADS!)
+  const makeMarineSignBoard = (mlTitle: string, enSub: string, bgHex: string, accentHex: string) => {
+    const c = document.createElement('canvas');
+    c.width = 512;
+    c.height = 128;
+    const ctx = c.getContext('2d');
+    if (ctx) {
+      ctx.fillStyle = bgHex;
+      ctx.fillRect(0, 0, 512, 128);
+      ctx.strokeStyle = accentHex;
+      ctx.lineWidth = 8;
+      ctx.strokeRect(6, 6, 500, 116);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 30px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(mlTitle, 256, 56);
+      ctx.fillStyle = accentHex;
+      ctx.font = 'bold 20px system-ui, sans-serif';
+      ctx.fillText(enSub, 256, 98);
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    texturesToDispose.push(tex);
+    return new THREE.Mesh(
+      new THREE.BoxGeometry(6.8, 1.75, 0.24),
+      new THREE.MeshStandardMaterial({ map: tex, roughness: 0.4 })
+    );
+  };
+
+  // 1. CLEAN FLAT TERRACED NATURAL SPRING POOL (60m+ CLEAR OF ALL CITY BUILDINGS & ROADS!)
   const sp = WATERWAY_SPECS.spring;
   const springBorderMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.9 });
-  const springRim = new THREE.Mesh(new THREE.RingGeometry(7.0, 9.4, 24), springBorderMat);
+  const springRim = new THREE.Mesh(new THREE.RingGeometry(7.2, 9.8, 24), springBorderMat);
   springRim.rotation.x = -Math.PI / 2;
-  springRim.position.set(sp.x, 0.26, sp.z);
+  springRim.position.set(sp.x, 0.24, sp.z);
   root.add(springRim);
 
   const springPool = new THREE.Mesh(
-    new THREE.CircleGeometry(7.2, 24),
+    new THREE.CircleGeometry(7.5, 24),
     new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.14, metalness: 0.22 })
   );
   springPool.rotation.x = -Math.PI / 2;
-  springPool.position.set(sp.x, 0.34, sp.z);
+  springPool.position.set(sp.x, 0.32, sp.z);
   root.add(springPool);
 
   const mistPool = new THREE.Mesh(
@@ -717,45 +710,64 @@ export function buildWaterwaysAndMarineWorld(scene: THREE.Scene): WaterwaysAndMa
     })
   );
   mistPool.rotation.x = -Math.PI / 2;
-  mistPool.position.set(sp.x, 0.38, sp.z);
+  mistPool.position.set(sp.x, 0.36, sp.z);
   root.add(mistPool);
 
-  // 2. PERMANENT RIVER + TWIN CITY CANAL BRANCHES + CONCRETE RETAINING WALLS + STONE GHATS + BRIDGES
+  // 2. PERMANENT ZERO-OVERLAP VILLAGE RIVER + WEST RIVER MOUTH + EAST CITY CANAL
   const waterSurfaceGroup = new THREE.Group();
-  const riverMesh = new THREE.Mesh(buildWaterRibbonGeometry(WATERWAY_SPECS.villageRiverPath, 0.24), waterMat);
-  const canalWestMesh = new THREE.Mesh(buildWaterRibbonGeometry(WATERWAY_SPECS.cityCanalWest, 0.22), waterMat);
-  const canalEastMesh = new THREE.Mesh(buildWaterRibbonGeometry(WATERWAY_SPECS.cityCanalEast, 0.22), waterMat);
+  const riverMesh = new THREE.Mesh(buildWaterRibbonGeometry(WATERWAY_SPECS.villageRiverPath, 0.22), waterMat);
+  const canalWestMesh = new THREE.Mesh(buildWaterRibbonGeometry(WATERWAY_SPECS.cityCanalWest, 0.2), waterMat);
+  const canalEastMesh = new THREE.Mesh(buildWaterRibbonGeometry(WATERWAY_SPECS.cityCanalEast, 0.2), waterMat);
   waterSurfaceGroup.add(riverMesh, canalWestMesh, canalEastMesh);
   root.add(waterSurfaceGroup);
 
   const concreteWallMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.88 });
   const stoneStepMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.92 });
-  const bridgeDeckMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.85 });
+  const asphaltMat = new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.86 });
 
-  addCanalWallsAndGhats(root, WATERWAY_SPECS.cityCanalWest, concreteWallMat, stoneStepMat, bridgeDeckMat, [1, 2], [0, 2]);
-  addCanalWallsAndGhats(root, WATERWAY_SPECS.cityCanalEast, concreteWallMat, stoneStepMat, bridgeDeckMat, [1, 3], [0, 2]);
+  addCanalWallsAndGhats(root, WATERWAY_SPECS.cityCanalWest, concreteWallMat, stoneStepMat, [0]);
+  addCanalWallsAndGhats(root, WATERWAY_SPECS.cityCanalEast, concreteWallMat, stoneStepMat, [1, 2]);
 
-  // 3. SAHACHARI / VIQAYA BOAT JETTY (STONE GHAT / KADAV) WITH TIMBER PIER & SIGNBOARD
+  // Exact Road Bridge ONLY where Station B's Connecting Road (x = 15) crosses the East-West Coastal Canal (z = 276)!
+  const stationBridge = new THREE.Group();
+  stationBridge.position.set(15, 0, 276);
+  const bDeck = new THREE.Mesh(new THREE.BoxGeometry(10.6, 0.45, 23), asphaltMat);
+  bDeck.position.set(0, 1.35, 0);
+  stationBridge.add(bDeck);
+  for (const bx of [-5.1, 5.1]) {
+    const para = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.95, 23), concreteWallMat);
+    para.position.set(bx, 1.9, 0);
+    stationBridge.add(para);
+  }
+  for (const bz of [-15.5, 15.5]) {
+    const ramp = new THREE.Mesh(new THREE.BoxGeometry(10.4, 0.28, 9.5), asphaltMat);
+    ramp.position.set(0, 0.65, bz);
+    ramp.rotation.x = bz < 0 ? -0.14 : 0.14;
+    stationBridge.add(ramp);
+  }
+  root.add(stationBridge);
+
+  // 3. SAHACHARI / VIQAYA BOAT JETTY + DEDICATED MARINE FUEL PUMP DOCK + ROAD ACCESS SPUR!
   const jetty = WATERWAY_SPECS.boatJetty;
   const jettyGrp = new THREE.Group();
   jettyGrp.position.set(jetty.x, 0, jetty.z);
   jettyGrp.rotation.y = jetty.headingRad;
 
-  const ghatDeck = new THREE.Mesh(new THREE.BoxGeometry(11.5, 0.95, 7.5), stoneStepMat);
-  ghatDeck.position.set(0, 0.45, -3.5);
+  const ghatDeck = new THREE.Mesh(new THREE.BoxGeometry(12.5, 0.85, 8.0), stoneStepMat);
+  ghatDeck.position.set(0, 0.42, -3.5);
   jettyGrp.add(ghatDeck);
   for (let st = 0; st < 4; st++) {
-    const step = new THREE.Mesh(new THREE.BoxGeometry(10.8, 0.22, 1.05), concreteWallMat);
-    step.position.set(0, 0.78 - st * 0.2, 0.4 + st * 0.95);
+    const step = new THREE.Mesh(new THREE.BoxGeometry(11.4, 0.22, 1.05), concreteWallMat);
+    step.position.set(0, 0.72 - st * 0.2, 0.4 + st * 0.95);
     jettyGrp.add(step);
   }
   const timberPier = new THREE.Mesh(
-    new THREE.BoxGeometry(4.2, 0.34, 11.5),
+    new THREE.BoxGeometry(4.4, 0.34, 12.5),
     new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.82 })
   );
-  timberPier.position.set(0, 0.62, 6.2);
+  timberPier.position.set(0, 0.6, 6.4);
   jettyGrp.add(timberPier);
-  for (const bx of [-1.85, 1.85]) {
+  for (const bx of [-1.9, 1.9]) {
     for (const bz of [2.5, 6.5, 10.5]) {
       const bollard = new THREE.Mesh(
         new THREE.CylinderGeometry(0.18, 0.2, 1.25, 8),
@@ -765,76 +777,75 @@ export function buildWaterwaysAndMarineWorld(scene: THREE.Scene): WaterwaysAndMa
       jettyGrp.add(bollard);
     }
   }
-  const jSignCanvas = document.createElement('canvas');
-  jSignCanvas.width = 512;
-  jSignCanvas.height = 128;
-  const jctx = jSignCanvas.getContext('2d');
-  if (jctx) {
-    jctx.fillStyle = '#065f46';
-    jctx.fillRect(0, 0, 512, 128);
-    jctx.strokeStyle = '#fbbf24';
-    jctx.lineWidth = 8;
-    jctx.strokeRect(6, 6, 500, 116);
-    jctx.fillStyle = '#ffffff';
-    jctx.font = 'bold 34px system-ui, sans-serif';
-    jctx.textAlign = 'center';
-    jctx.fillText('സഹചാരി ബോട്ട് ജെട്ടി · കടവ്', 256, 56);
-    jctx.fillStyle = '#fde68a';
-    jctx.font = 'bold 22px system-ui, sans-serif';
-    jctx.fillText('BOAT JETTY & RELIEF GHAT', 256, 98);
-  }
-  const jSignTex = new THREE.CanvasTexture(jSignCanvas);
-  jSignTex.colorSpace = THREE.SRGBColorSpace;
-  texturesToDispose.push(jSignTex);
-  const jSignBoard = new THREE.Mesh(
-    new THREE.BoxGeometry(6.8, 1.75, 0.24),
-    new THREE.MeshStandardMaterial({ map: jSignTex, roughness: 0.4 })
-  );
-  jSignBoard.position.set(0, 3.1, -5.8);
+  const jSignBoard = makeMarineSignBoard('സഹചാരി ബോട്ട് ജെട്ടി · കടവ്', 'BOAT JETTY & MARINE FUEL', '#065f46', '#fbbf24');
+  jSignBoard.position.set(0, 3.1, -6.2);
   jettyGrp.add(jSignBoard);
   root.add(jettyGrp);
 
-  const makeMarineSignBoard = (mlTitle: string, enSub: string, bgHex: string, accentHex: string) => {
-    const c = document.createElement('canvas');
-    c.width = 512;
-    c.height = 128;
-    const ctx = c.getContext('2d');
-    if (ctx) {
-      ctx.fillStyle = bgHex;
-      ctx.fillRect(0, 0, 512, 128);
-      ctx.strokeStyle = accentHex;
-      ctx.lineWidth = 8;
-      ctx.strokeRect(6, 6, 500, 116);
-      ctx.fillStyle = '#ffffff';
-      ctx.font = 'bold 32px system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(mlTitle, 256, 56);
-      ctx.fillStyle = accentHex;
-      ctx.font = 'bold 21px system-ui, sans-serif';
-      ctx.fillText(enSub, 256, 98);
-    }
-    const tex = new THREE.CanvasTexture(c);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    texturesToDispose.push(tex);
-    return new THREE.Mesh(
-      new THREE.BoxGeometry(6.8, 1.75, 0.24),
-      new THREE.MeshStandardMaterial({ map: tex, roughness: 0.4 })
-    );
-  };
+  // Clean paved access road connecting Supermarket Road (-185, 162) to Boat Jetty (-248, 222)
+  const jRoadDx = -185 - jetty.x;
+  const jRoadDz = 162 - jetty.z;
+  const jRoadLen = Math.hypot(jRoadDx, jRoadDz);
+  const jettyAccessRoad = new THREE.Mesh(new THREE.BoxGeometry(8.5, 0.08, jRoadLen), asphaltMat);
+  jettyAccessRoad.position.set((jetty.x - 185) * 0.5 + 8, 0.03, (jetty.z + 162) * 0.5 - 6);
+  jettyAccessRoad.rotation.y = Math.atan2(jRoadDx, jRoadDz);
+  root.add(jettyAccessRoad);
 
-  // 3B. CANAL BOAT JETTY 2: EAST CITY CANAL JETTY (STONE GHAT + TIMBER PIER)
+  // ---- 3A. DEDICATED MARINE FUEL PUMP STATION BESIDE BOAT JETTY (BOAT REFUELING!) ----
+  const mf = WATERWAY_SPECS.marineFuelDock;
+  const marineFuelGrp = new THREE.Group();
+  marineFuelGrp.position.set(mf.x, 0, mf.z);
+  const mfDeck = new THREE.Mesh(new THREE.BoxGeometry(8.6, 0.72, 6.8), concreteWallMat);
+  mfDeck.position.set(5.2, 0.36, 0);
+  marineFuelGrp.add(mfDeck);
+  const mfCanopy = new THREE.Mesh(
+    new THREE.BoxGeometry(7.8, 0.45, 5.8),
+    new THREE.MeshStandardMaterial({ color: 0x0369a1, roughness: 0.35 })
+  );
+  mfCanopy.position.set(5.2, 4.1, 0);
+  marineFuelGrp.add(mfCanopy);
+  for (const cx of [2.0, 8.2]) {
+    for (const cz of [-2.2, 2.2]) {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.2, 3.6, 8), concreteWallMat);
+      post.position.set(cx, 2.2, cz);
+      marineFuelGrp.add(post);
+    }
+  }
+  const mfTank = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.3, 1.3, 4.6, 16),
+    new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35 })
+  );
+  mfTank.rotation.x = Math.PI / 2;
+  mfTank.position.set(7.6, 1.9, 0);
+  marineFuelGrp.add(mfTank);
+  const mfPump = new THREE.Mesh(
+    new THREE.BoxGeometry(0.95, 1.85, 0.78),
+    new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.35 })
+  );
+  mfPump.position.set(2.4, 1.62, 0);
+  marineFuelGrp.add(mfPump);
+  // Floating Glowing Marine Refuel Buoy Ring in the water right beside the Marine Pump!
+  const mfRing = new THREE.Mesh(
+    new THREE.RingGeometry(4.2, 5.1, 24),
+    new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide })
+  );
+  mfRing.rotation.x = -Math.PI / 2;
+  mfRing.position.set(-4.0, 0.32, 0);
+  marineFuelGrp.add(mfRing);
+  const mfBoard = makeMarineSignBoard('⛽ ബോട്ട് ഫ്യുവൽ സ്റ്റേഷൻ', 'MARINE DIESEL & PETROL DOCK', '#0c4a6e', '#38bdf8');
+  mfBoard.position.set(5.2, 5.2, 0);
+  mfBoard.rotation.y = -Math.PI / 2;
+  marineFuelGrp.add(mfBoard);
+  root.add(marineFuelGrp);
+
+  // 3B. EAST CANAL BOAT JETTY #2
   const ej = WATERWAY_SPECS.eastCanalJetty;
   const eastJettyGrp = new THREE.Group();
   eastJettyGrp.position.set(ej.x, 0, ej.z);
   eastJettyGrp.rotation.y = ej.headingRad;
-  const ejDeck = new THREE.Mesh(new THREE.BoxGeometry(10.2, 0.9, 6.8), stoneStepMat);
-  ejDeck.position.set(0, 0.45, -3.2);
+  const ejDeck = new THREE.Mesh(new THREE.BoxGeometry(10.2, 0.85, 6.8), stoneStepMat);
+  ejDeck.position.set(0, 0.42, -3.2);
   eastJettyGrp.add(ejDeck);
-  for (let st = 0; st < 4; st++) {
-    const step = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.22, 0.95), concreteWallMat);
-    step.position.set(0, 0.75 - st * 0.2, 0.3 + st * 0.9);
-    eastJettyGrp.add(step);
-  }
   const ejPier = new THREE.Mesh(
     new THREE.BoxGeometry(3.8, 0.32, 10.5),
     new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.82 })
@@ -846,59 +857,60 @@ export function buildWaterwaysAndMarineWorld(scene: THREE.Scene): WaterwaysAndMa
   eastJettyGrp.add(ejBoard);
   root.add(eastJettyGrp);
 
-  // 3C. COASTAL BOAT JETTY (SOUTH SANDY BEACH PIER FOR SEA BOATS & CANOES)
+  // 3C. COASTAL BEACH BOAT JETTY ON TRUE SOUTH CIRCULAR COASTLINE (r = 550m -> pier extends into open sea!)
   const cj = WATERWAY_SPECS.coastalJetty;
   const coastJettyGrp = new THREE.Group();
   coastJettyGrp.position.set(cj.x, 0, cj.z);
   const beachDeck = new THREE.Mesh(
-    new THREE.BoxGeometry(14, 0.45, 7),
+    new THREE.BoxGeometry(16, 0.42, 8),
     new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.92 })
   );
-  beachDeck.position.set(0, 0.22, -4.5);
+  beachDeck.position.set(0, 0.2, -4.5);
   coastJettyGrp.add(beachDeck);
   const coastPier = new THREE.Mesh(
-    new THREE.BoxGeometry(4.8, 0.38, 19),
+    new THREE.BoxGeometry(5.2, 0.38, 24),
     new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.84 })
   );
-  coastPier.position.set(0, 0.72, 7.5);
+  coastPier.position.set(0, 0.72, 10);
   coastJettyGrp.add(coastPier);
-  for (const px of [-2.1, 2.1]) {
-    for (let pz = 0; pz <= 16; pz += 4) {
+  for (const px of [-2.2, 2.2]) {
+    for (let pz = 0; pz <= 20; pz += 4) {
       const pile = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.22, 0.24, 1.8, 8),
+        new THREE.CylinderGeometry(0.22, 0.24, 1.9, 8),
         new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.88 })
       );
-      pile.position.set(px, 0.5, pz);
+      pile.position.set(px, 0.45, pz);
       coastJettyGrp.add(pile);
     }
   }
-  const cjBoard = makeMarineSignBoard('തീരദേശ ബോട്ട് ജെട്ടി', 'COASTAL BEACH BOAT JETTY', '#0369a1', '#facc15');
-  cjBoard.position.set(0, 3.1, -6.5);
+  const cjBoard = makeMarineSignBoard('തീരദേശ ബോട്ട് ജെട്ടി & ഫ്യുവൽ', 'COASTAL BEACH JETTY & SEA FUEL', '#0369a1', '#facc15');
+  cjBoard.position.set(0, 3.2, -6.8);
   coastJettyGrp.add(cjBoard);
   const mooredBeachBoat = buildMotorboat3D(0x0284c7);
-  mooredBeachBoat.position.set(4.8, 0.24, 11.5);
+  mooredBeachBoat.position.set(5.4, 0.16, 15.5);
   mooredBeachBoat.rotation.y = Math.PI * 0.1;
   coastJettyGrp.add(mooredBeachBoat);
   root.add(coastJettyGrp);
 
-  // 3D. SEPARATE DEEP-WATER SHIP HARBOR / SEAPORT (QUAYS, GANTRY CRANE, SHIPPING CONTAINERS & MOORED LARGE SHIPS!)
+  // 3D. DEEP-WATER SHIP HARBOR / SEAPORT ON TRUE SE CIRCULAR COASTLINE (SHIPS 100% IN OPEN OCEAN!)
   const sh = WATERWAY_SPECS.shipHarbor;
   const harborGrp = new THREE.Group();
   harborGrp.position.set(sh.x, 0, sh.z);
+  // Orient quay cleanly tangent to the circular island shoreline so ships float strictly outward in open ocean!
+  const shRadialAngle = Math.atan2(sh.x - MAHALLU_BOUNDS.centerX, sh.z - MAHALLU_BOUNDS.centerZ);
+  harborGrp.rotation.y = shRadialAngle;
 
-  // Heavy reinforced concrete deep-water quay pier & seawall apron
-  const quayDeck = new THREE.Mesh(new THREE.BoxGeometry(58, 2.2, 24), concreteWallMat);
+  const quayDeck = new THREE.Mesh(new THREE.BoxGeometry(62, 2.2, 24), concreteWallMat);
   quayDeck.position.set(0, 0.9, -12);
   quayDeck.receiveShadow = true;
   harborGrp.add(quayDeck);
   const quayApronEdge = new THREE.Mesh(
-    new THREE.BoxGeometry(58, 0.3, 0.8),
+    new THREE.BoxGeometry(62, 0.3, 0.8),
     new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.5 })
   );
   quayApronEdge.position.set(0, 2.05, -0.2);
   harborGrp.add(quayApronEdge);
 
-  // Mooring bollards along quay edge
   for (let bx = -24; bx <= 24; bx += 8) {
     const bol = new THREE.Mesh(
       new THREE.CylinderGeometry(0.32, 0.4, 0.9, 10),
@@ -908,7 +920,6 @@ export function buildWaterwaysAndMarineWorld(scene: THREE.Scene): WaterwaysAndMa
     harborGrp.add(bol);
   }
 
-  // Stacked colorful shipping containers on the harbor quay
   const containerColors = [0x0284c7, 0xdc2626, 0x059669, 0xd97706, 0x1d4ed8];
   for (let row = 0; row < 2; row++) {
     for (let col = 0; col < 5; col++) {
@@ -922,7 +933,6 @@ export function buildWaterwaysAndMarineWorld(scene: THREE.Scene): WaterwaysAndMa
     }
   }
 
-  // Tall Harbor Container Gantry Crane spanning over the ship berth
   const craneYellowMat = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.4, metalness: 0.5 });
   const craneDarkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6, metalness: 0.5 });
   for (const lx of [12, 22]) {
@@ -939,25 +949,23 @@ export function buildWaterwaysAndMarineWorld(scene: THREE.Scene): WaterwaysAndMa
   craneTrolley.position.set(17, 16.4, 9);
   harborGrp.add(craneTrolley);
 
-  // Harbor Signboard
   const shBoard = makeMarineSignBoard('മഹല്ല് തുറമുഖം · ഷിപ്പ് ഹാർബർ', 'DEEP-WATER SEAPORT & SHIP HARBOR', '#1e3a8a', '#facc15');
   shBoard.position.set(-14, 5.2, -21.5);
   harborGrp.add(shBoard);
 
-  // Moored Large Cargo Ship & Passenger Ship strictly at the Deep-Water Ship Harbor berth!
+  // Ships berthed outward (+Z = deep open sea!)
   const mooredCargoShip = buildCargoPassengerShip3D('cargo');
-  mooredCargoShip.position.set(-10, 0.1, 11.5);
+  mooredCargoShip.position.set(-12, 0.05, 14.5);
   mooredCargoShip.rotation.y = Math.PI * 0.5;
   harborGrp.add(mooredCargoShip);
 
   const mooredFerryShip = buildCargoPassengerShip3D('passenger');
-  mooredFerryShip.position.set(18, 0.1, 12.5);
+  mooredFerryShip.position.set(18, 0.05, 15.5);
   mooredFerryShip.rotation.y = -Math.PI * 0.5;
   harborGrp.add(mooredFerryShip);
-
   root.add(harborGrp);
 
-  // 4. RIVERSIDE VILLAGE NEIGHBORHOOD HOUSES (SLOPED CLAY-TILE KERALA ROOFS — FLOODED BY RIVER OVERFLOW!)
+  // 4. RIVERSIDE VILLAGE NEIGHBORHOOD HOUSES (Cleanly along open West Meadow River!)
   const houseWallMat = new THREE.MeshStandardMaterial({ color: 0xfef9c3, roughness: 0.82 });
   const houseWall2Mat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.82 });
   const clayRoofMat = new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.78 });
@@ -966,7 +974,7 @@ export function buildWaterwaysAndMarineWorld(scene: THREE.Scene): WaterwaysAndMa
   WATERWAY_SPECS.villageFloodHouses.forEach((vh, idx) => {
     const hGrp = new THREE.Group();
     hGrp.position.set(vh.x, 0, vh.z);
-    hGrp.rotation.y = (idx % 2 === 0 ? 0.35 : -0.42);
+    hGrp.rotation.y = idx % 2 === 0 ? 0.35 : -0.42;
     const plinth = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.55, 6.2), stoneStepMat);
     plinth.position.y = 0.27;
     hGrp.add(plinth);
@@ -983,7 +991,7 @@ export function buildWaterwaysAndMarineWorld(scene: THREE.Scene): WaterwaysAndMa
     root.add(hGrp);
   });
 
-  // 5. REALISTIC RIVER-OVERFLOW FLOOD WATER SHEET (RISES GRADUALLY FROM CANAL & RIVER BANKS DURING FLOODS!)
+  // 5. REALISTIC RIVER-OVERFLOW FLOOD WATER SHEETS
   const overflowMat = new THREE.MeshStandardMaterial({
     color: 0x0e7490,
     roughness: 0.22,
@@ -991,21 +999,17 @@ export function buildWaterwaysAndMarineWorld(scene: THREE.Scene): WaterwaysAndMa
     transparent: true,
     opacity: 0.0,
   });
-  const villageOverflowSheet = new THREE.Mesh(new THREE.CircleGeometry(78, 36), overflowMat);
+  const villageOverflowSheet = new THREE.Mesh(new THREE.CircleGeometry(72, 36), overflowMat);
   villageOverflowSheet.rotation.x = -Math.PI / 2;
-  villageOverflowSheet.position.set(
-    WATERWAY_SPECS.villageFloodZone.centerX + 8,
-    -0.2,
-    WATERWAY_SPECS.villageFloodZone.centerZ + 12
-  );
+  villageOverflowSheet.position.set(WATERWAY_SPECS.villageFloodZone.centerX, -0.2, WATERWAY_SPECS.villageFloodZone.centerZ);
   root.add(villageOverflowSheet);
 
-  const cityOverflowSheet = new THREE.Mesh(new THREE.CircleGeometry(142, 36), overflowMat);
+  const cityOverflowSheet = new THREE.Mesh(new THREE.CircleGeometry(132, 36), overflowMat);
   cityOverflowSheet.rotation.x = -Math.PI / 2;
-  cityOverflowSheet.position.set(-14, -0.25, 48);
+  cityOverflowSheet.position.set(0, -0.25, 28);
   root.add(cityOverflowSheet);
 
-  // 6. ACTIVE UNMANNED AI CANAL BOATS, WOODEN CANOES (VANCHIS), AND OCEAN CARGO/PASSENGER SHIPS!
+  // 6. ACTIVE UNMANNED AI CANAL BOATS, VANCHIS & OPEN-OCEAN SHIPS (STRICTLY > 605m IN DEEP SEA — NEVER ON LAND!)
   interface AiVessel {
     mesh: THREE.Group;
     mode: 'canal_west' | 'canal_east' | 'river' | 'ocean';
@@ -1019,27 +1023,24 @@ export function buildWaterwaysAndMarineWorld(scene: THREE.Scene): WaterwaysAndMa
     { mesh: buildMotorboat3D(0x0284c7), mode: 'canal_west', phase: 0.68, speed: 0.042 },
     { mesh: buildTraditionalVanchi3D(), mode: 'canal_east', phase: 0.18, speed: 0.025 },
     { mesh: buildMotorboat3D(0x059669), mode: 'canal_east', phase: 0.62, speed: 0.045 },
-    { mesh: buildCargoPassengerShip3D('cargo'), mode: 'ocean', phase: 0.15, speed: 0.011, orbitRadius: 422 },
-    { mesh: buildCargoPassengerShip3D('passenger'), mode: 'ocean', phase: 0.58, speed: 0.014, orbitRadius: 456 },
-    { mesh: buildMotorboat3D(0xd97706), mode: 'ocean', phase: 0.82, speed: 0.032, orbitRadius: 402 },
+    { mesh: buildCargoPassengerShip3D('cargo'), mode: 'ocean', phase: 0.15, speed: 0.0085, orbitRadius: 630 },
+    { mesh: buildCargoPassengerShip3D('passenger'), mode: 'ocean', phase: 0.58, speed: 0.0105, orbitRadius: 668 },
+    { mesh: buildMotorboat3D(0xd97706), mode: 'ocean', phase: 0.82, speed: 0.024, orbitRadius: 604 },
   ];
   for (const v of aiVessels) {
     root.add(v.mesh);
   }
 
   scene.add(root);
-
   let currentFloodLevel = 0;
 
   const update: WaterwaysAndMarineBundle['update'] = ({ visualElapsed, rawDt, floodActive }) => {
     const dt = Math.min(0.1, Math.max(0.001, rawDt));
 
-    // Animate year-round flowing river/canal currents & spring ripples
     waterTex.offset.y = -(visualElapsed * (floodActive ? 0.62 : 0.28)) % 1;
     const mistScale = 0.92 + Math.sin(visualElapsed * 3.4) * 0.14;
     mistPool.scale.set(mistScale, mistScale, 1);
 
-    // Smoothly raise/lower river & canal water level during flood events (Realistic River-Overflow!)
     const targetFlood = floodActive ? 1.05 : 0;
     currentFloodLevel = THREE.MathUtils.damp(currentFloodLevel, targetFlood, 0.85, dt);
     waterSurfaceGroup.position.y = currentFloodLevel * 0.82;
@@ -1056,18 +1057,17 @@ export function buildWaterwaysAndMarineWorld(scene: THREE.Scene): WaterwaysAndMa
       cityOverflowSheet.visible = false;
     }
 
-    const canalY = 0.24 + currentFloodLevel * 0.82;
+    const canalY = 0.22 + currentFloodLevel * 0.82;
 
-    // Update unmanned AI boats, canoes, and ocean ships
     for (let i = 0; i < aiVessels.length; i++) {
       const v = aiVessels[i];
       const bob = Math.sin(visualElapsed * 2.1 + i * 1.3) * 0.08;
       if (v.mode === 'ocean') {
         const ang = (visualElapsed * v.speed + v.phase * Math.PI * 2) % (Math.PI * 2);
-        const r = v.orbitRadius ?? 390;
-        const ox = Math.cos(ang) * r;
-        const oz = Math.sin(ang) * r;
-        v.mesh.position.set(ox, 0.06 + bob, oz);
+        const r = v.orbitRadius ?? 625;
+        const ox = MAHALLU_BOUNDS.centerX + Math.cos(ang) * r;
+        const oz = MAHALLU_BOUNDS.centerZ + Math.sin(ang) * r;
+        v.mesh.position.set(ox, 0.04 + bob, oz);
         v.mesh.rotation.y = Math.atan2(-Math.sin(ang), Math.cos(ang));
       } else {
         const path =
@@ -1076,7 +1076,6 @@ export function buildWaterwaysAndMarineWorld(scene: THREE.Scene): WaterwaysAndMa
             : v.mode === 'canal_west'
             ? WATERWAY_SPECS.cityCanalWest
             : WATERWAY_SPECS.cityCanalEast;
-        // Ping-pong smoothly along canal/river without leaving water!
         const rawCycle = (visualElapsed * v.speed + v.phase) % 2;
         const t = rawCycle <= 1 ? rawCycle : 2 - rawCycle;
         const pt = samplePathAtT(path, 0.06 + t * 0.88);

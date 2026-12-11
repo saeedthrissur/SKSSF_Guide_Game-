@@ -1,5 +1,5 @@
 import type { KeralaCityVehicleId } from '../../utils/featureUnlockStore';
-import { MAHALLU_PARKED_VEHICLES } from '../../utils/mahalluLoopRoute';
+import { MAHALLU_PARKED_VEHICLES, ROAD_NODES, queryRoadSurface } from '../../utils/mahalluLoopRoute';
 import type { PersistentVehicleEntry } from '../AnnouncementJeep3DScene';
 
 /** 10 real-world minutes = 600,000 ms before an untouched abandoned vehicle autonomously returns home */
@@ -32,15 +32,18 @@ export function resolveHomeStation(
   return fallbackPose;
 }
 
+function dampAngleRad(cur: number, target: number, lambda: number, dt: number): number {
+  const tau = Math.PI * 2;
+  const diff = ((((target - cur + Math.PI) % tau) + tau) % tau) - Math.PI;
+  return cur + diff * (1 - Math.exp(-lambda * dt));
+}
+
 /**
  * Advances all abandoned vehicles:
  * - Vehicles remain parked right where the player left them for up to 10 minutes.
  * - After 10 minutes untouched, an invisible AI bot (hidden behind one-way black glass!)
- *   autonomously drives/flies the vehicle back to its designated home station.
- * - Upon arrival at its home station, the abandoned record is removed and its home slot
- *   becomes available again.
- *
- * Returns `{ changedTakenHomeIds: boolean, returnedLabels: string[] }`
+ *   autonomously drives/flies the vehicle back to its designated home station,
+ *   following road corridors for ground vehicles so they never clip through buildings.
  */
 export function stepAbandonedVehiclesAi(
   records: AbandonedVehicleRecord[],
@@ -57,24 +60,57 @@ export function stepAbandonedVehiclesAi(
     }
     if (!rec.isReturningAi) continue;
 
-    const dx = rec.homeX - rec.x;
-    const dz = rec.homeZ - rec.z;
-    const dist = Math.hypot(dx, dz);
+    const dxHome = rec.homeX - rec.x;
+    const dzHome = rec.homeZ - rec.z;
+    const distHome = Math.hypot(dxHome, dzHome);
 
-    if (dist <= 2.4) {
+    if (distHome <= 2.6) {
       returnedIds.push(rec.sourceHomeId || rec.id);
       records.splice(i, 1);
       changedList = true;
       continue;
     }
 
-    const travelSpeedMps = rec.vehicleKind === 'helicopter' ? 18.0 : 11.5;
-    const step = Math.min(dist, travelSpeedMps * dtSec);
+    const isAirOrSea = rec.vehicleKind === 'helicopter' || rec.vehicleKind === 'boat';
+    let aimX = rec.homeX;
+    let aimZ = rec.homeZ;
+
+    if (!isAirOrSea && distHome > 26) {
+      // Steer along road centerline / intermediate road nodes so returning cars stay on streets!
+      const surf = queryRoadSurface(rec.x, rec.z, rec.y, true, true);
+      if (surf.distFromCenter > 6.5) {
+        // Pull back onto nearest road surface first
+        aimX = surf.sample.x;
+        aimZ = surf.sample.z;
+      } else {
+        // Pick the road junction node closest to the line between current pos and home
+        let bestNode: { x: number; z: number } | null = null;
+        let bestScore = distHome;
+        for (const n of Object.values(ROAD_NODES)) {
+          const dCur = Math.hypot(n.x - rec.x, n.z - rec.z);
+          const dEnd = Math.hypot(rec.homeX - n.x, rec.homeZ - n.z);
+          if (dCur > 14 && dEnd < distHome - 8 && dCur + dEnd < bestScore + 28) {
+            bestScore = dCur + dEnd;
+            bestNode = n;
+          }
+        }
+        if (bestNode) {
+          aimX = bestNode.x;
+          aimZ = bestNode.z;
+        }
+      }
+    }
+
+    const dx = aimX - rec.x;
+    const dz = aimZ - rec.z;
+    const dist = Math.max(0.001, Math.hypot(dx, dz));
+    const travelSpeedMps = rec.vehicleKind === 'helicopter' ? 18.0 : 10.5;
+    const step = Math.min(distHome, travelSpeedMps * dtSec);
     const targetHeading = Math.atan2(-dx, -dz);
-    rec.headingRad = targetHeading;
-    rec.x += (dx / dist) * step;
-    rec.z += (dz / dist) * step;
-    rec.y = rec.vehicleKind === 'helicopter' ? Math.min(12, Math.max(0, (dist - 3) * 0.35)) : 0;
+    rec.headingRad = dampAngleRad(rec.headingRad, targetHeading, 4.5, dtSec);
+    rec.x += -Math.sin(rec.headingRad) * step;
+    rec.z += -Math.cos(rec.headingRad) * step;
+    rec.y = rec.vehicleKind === 'helicopter' ? Math.min(14, Math.max(0, (distHome - 3) * 0.35)) : 0;
   }
 
   return { changedList, returnedIds };

@@ -411,6 +411,10 @@ export interface TrainControlDeckProps {
   nextStationLabel: string;
   etaStationASec: number;
   etaStationBSec: number;
+  showCamera?: boolean;
+  showPedals?: boolean;
+  showHorn?: boolean;
+  showExitBoard?: boolean;
   onToggleDriverMode: () => void;
   onSwitchTrainType: (t: 'passenger' | 'goods') => void;
   onToggleInteriorPov: () => void;
@@ -432,6 +436,10 @@ export const TrainControlDeck: React.FC<TrainControlDeckProps> = ({
   nextStationLabel,
   etaStationASec,
   etaStationBSec,
+  showCamera = true,
+  showPedals = true,
+  showHorn = true,
+  showExitBoard = true,
   onToggleDriverMode,
   onSwitchTrainType,
   onToggleInteriorPov,
@@ -441,6 +449,7 @@ export const TrainControlDeck: React.FC<TrainControlDeckProps> = ({
   onLookYaw,
   onDisembark,
 }) => {
+  const canSafelyDisembark = Boolean(dockedStationLabel) || speedKmh < 2.5;
   return (
     <div className="pointer-events-none fixed inset-x-0 bottom-3 z-30 flex flex-col items-center gap-2 px-3">
       {/* Live Station A & B Timetable Widget */}
@@ -450,10 +459,10 @@ export const TrainControlDeck: React.FC<TrainControlDeckProps> = ({
           <span>സ്റ്റേഷൻ ടൈംടേബിൾ</span>
         </span>
         <span className="tabular-nums">
-          സ്റ്റേഷൻ A (നോർത്ത്): <b>{etaStationASec <= 2 ? 'പ്ലാറ്റ്‌ഫോമിൽ' : `${etaStationASec}s`}</b>
+          സ്റ്റേഷൻ A (കിഴക്ക്): <b>{etaStationASec <= 2 ? 'പ്ലാറ്റ്‌ഫോമിൽ' : `${etaStationASec}s`}</b>
         </span>
         <span className="tabular-nums">
-          സ്റ്റേഷൻ B (സെൻട്രൽ): <b>{etaStationBSec <= 2 ? 'പ്ലാറ്റ്‌ഫോമിൽ' : `${etaStationBSec}s`}</b>
+          സ്റ്റേഷൻ B (തെക്ക്): <b>{etaStationBSec <= 2 ? 'പ്ലാറ്റ്‌ഫോമിൽ' : `${etaStationBSec}s`}</b>
         </span>
         <span className="text-sky-300 font-bold tabular-nums">
           {Math.round(speedKmh)} km/h · അടുത്തത്: {nextStationLabel}
@@ -462,18 +471,20 @@ export const TrainControlDeck: React.FC<TrainControlDeckProps> = ({
 
       {/* Interactive Passenger / Driver Controls */}
       <div className="pointer-events-auto rounded-2xl bg-slate-950/92 border border-sky-400/40 p-2.5 text-white shadow-2xl flex flex-wrap items-center justify-center gap-2 text-xs">
-        <button
-          type="button"
-          onClick={onToggleInteriorPov}
-          className={`min-h-[38px] px-3 rounded-xl font-bold inline-flex items-center gap-1.5 cursor-pointer ${
-            interiorPov ? 'bg-sky-400 text-slate-950' : 'bg-slate-800 hover:bg-slate-700'
-          }`}
-        >
-          <Compass className="w-3.5 h-3.5" />
-          <span>{interiorPov ? 'കോച്ച് POV (360°)' : 'പുറം ക്യാമറ'}</span>
-        </button>
+        {showCamera && (
+          <button
+            type="button"
+            onClick={onToggleInteriorPov}
+            className={`min-h-[38px] px-3 rounded-xl font-bold inline-flex items-center gap-1.5 cursor-pointer ${
+              interiorPov ? 'bg-sky-400 text-slate-950' : 'bg-slate-800 hover:bg-slate-700'
+            }`}
+          >
+            <Compass className="w-3.5 h-3.5" />
+            <span>{interiorPov ? 'കോച്ച് POV (360°)' : 'പുറം ക്യാമറ'}</span>
+          </button>
+        )}
 
-        {interiorPov && (
+        {showCamera && interiorPov && (
           <div className="inline-flex items-center gap-1">
             <button
               type="button"
@@ -492,17 +503,19 @@ export const TrainControlDeck: React.FC<TrainControlDeckProps> = ({
           </div>
         )}
 
-        <button
-          type="button"
-          onClick={onToggleDriverMode}
-          className={`min-h-[38px] px-3 rounded-xl font-black cursor-pointer ${
-            driverMode ? 'bg-amber-400 text-slate-950' : 'bg-slate-800 hover:bg-slate-700'
-          }`}
-        >
-          🚂 {driverMode ? 'ഡ്രൈവർ മോഡ്: ON' : 'ഡ്രൈവർ മോഡ്'}
-        </button>
+        {showPedals && (
+          <button
+            type="button"
+            onClick={onToggleDriverMode}
+            className={`min-h-[38px] px-3 rounded-xl font-black cursor-pointer ${
+              driverMode ? 'bg-amber-400 text-slate-950' : 'bg-slate-800 hover:bg-slate-700'
+            }`}
+          >
+            🚂 {driverMode ? 'ഡ്രൈവർ മോഡ്: ON' : 'ഡ്രൈവർ മോഡ്'}
+          </button>
+        )}
 
-        {driverMode && (
+        {showPedals && driverMode && (
           <>
             <button
               type="button"
@@ -537,25 +550,36 @@ export const TrainControlDeck: React.FC<TrainControlDeckProps> = ({
           </>
         )}
 
-        <button
-          type="button"
-          onClick={onWhistle}
-          className="min-h-[38px] px-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black cursor-pointer"
-        >
-          📯 വിസിൽ
-        </button>
+        {showHorn && (
+          <button
+            type="button"
+            onClick={onWhistle}
+            className="min-h-[38px] px-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black cursor-pointer"
+          >
+            📯 വിസിൽ
+          </button>
+        )}
 
-        <button
-          type="button"
-          onClick={onDisembark}
-          className={`min-h-[38px] px-3 rounded-xl font-black cursor-pointer ${
-            dockedStationLabel
-              ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'
-              : 'bg-slate-700 hover:bg-slate-600 text-slate-200'
-          }`}
-        >
-          {dockedStationLabel ? `🚉 ഇറങ്ങൂ (${dockedStationLabel})` : '🚉 ഇറങ്ങൂ'}
-        </button>
+        {showExitBoard && (
+          <button
+            type="button"
+            onClick={onDisembark}
+            className={`min-h-[38px] px-3 rounded-xl font-black cursor-pointer ${
+              dockedStationLabel
+                ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'
+                : canSafelyDisembark
+                ? 'bg-amber-500 hover:bg-amber-400 text-slate-950'
+                : 'bg-slate-800 text-slate-400 opacity-75'
+            }`}
+            title={
+              dockedStationLabel
+                ? `${dockedStationLabel} പ്ലാറ്റ്‌ഫോമിൽ ഇറങ്ങാം`
+                : 'സ്റ്റേഷനിൽ ട്രെയിൻ നിർത്തുമ്പോൾ മാത്രം ഇറങ്ങാം'
+            }
+          >
+            {dockedStationLabel ? `🚉 ഇറങ്ങൂ (${dockedStationLabel})` : '🔒 സ്റ്റേഷനിൽ നിർത്തൂ'}
+          </button>
+        )}
       </div>
     </div>
   );

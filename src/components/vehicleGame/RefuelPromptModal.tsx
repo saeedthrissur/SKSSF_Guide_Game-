@@ -5,19 +5,21 @@ interface RefuelPromptModalProps {
   open: boolean;
   currentFuelPct: number;
   vehicleLabel: string;
+  stationTitle?: string;
   onConfirmOk: () => void;
   onDismiss: () => void;
 }
 
 /**
- * Interactive Petrol Pump Refuel Prompt:
- * Appears automatically when the player pulls into the open Petrol Pump canopy
- * and comes to a stop. Clicking "OK" refills the fuel tank cleanly to 100% for free!
+ * Interactive Fuel Depot Refuel Prompt:
+ * Works for Road Vehicles at the City Petrol Pump, Helicopter at Airport Aviation Fuel Depot,
+ * and Rescue Boat at Jetty Marine Fuel Dock. Clicking "OK" refills the tank cleanly to 100% for free!
  */
 export const RefuelPromptModal: React.FC<RefuelPromptModalProps> = ({
   open,
   currentFuelPct,
   vehicleLabel,
+  stationTitle = 'മഹല്ല് പെട്രോൾ പമ്പ്',
   onConfirmOk,
   onDismiss,
 }) => {
@@ -34,7 +36,7 @@ export const RefuelPromptModal: React.FC<RefuelPromptModalProps> = ({
             </div>
             <div>
               <h3 className="text-base font-extrabold text-emerald-300">
-                മഹല്ല് പെട്രോൾ പമ്പ്
+                {stationTitle}
               </h3>
               <p className="text-xs text-slate-300">
                 {vehicleLabel} · സൗജന്യ ഇന്ധനം (Free Refill)

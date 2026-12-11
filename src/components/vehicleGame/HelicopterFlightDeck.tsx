@@ -39,6 +39,13 @@ interface HelicopterFlightDeckProps {
   canWinchDeploy?: boolean;
   winchTargetLabel?: string;
   winchActive?: boolean;
+  /** Visibility controls from universal HUD control registry */
+  showLeftCluster?: boolean;
+  showRightCluster?: boolean;
+  showCenterAux?: boolean;
+  showWinchBanner?: boolean;
+  dualStickMode?: boolean;
+  onToggleDualStickMode?: () => void;
   onUnlockAudio?: () => void;
   onStabilizeHover?: () => void;
   onToggleAutoHover?: () => void;
@@ -81,7 +88,7 @@ const DualThumbStick: React.FC<DualThumbStickProps> = ({
   const baseRef = useRef<HTMLDivElement | null>(null);
   const pidRef = useRef<number | null>(null);
   const [knob, setKnob] = useState({ x: 0, y: 0 });
-  const R = 36;
+  const R = 32;
 
   const update = (cx: number, cy: number) => {
     const el = baseRef.current;
@@ -124,16 +131,16 @@ const DualThumbStick: React.FC<DualThumbStickProps> = ({
           if (pidRef.current === e.pointerId) reset();
         }}
         onPointerCancel={reset}
-        className={`relative h-24 w-24 rounded-full bg-slate-900/85 border-2 border-white/30 flex items-center justify-center touch-none ${
+        className={`relative h-20 w-20 sm:h-24 sm:w-24 rounded-full bg-slate-900/85 border-2 border-white/30 flex items-center justify-center touch-none ${
           disabled ? 'opacity-40' : ''
         }`}
       >
         <div
           style={{ transform: `translate3d(${knob.x}px, ${knob.y}px, 0)` }}
-          className={`h-10 w-10 rounded-full border-2 border-white shadow-lg pointer-events-none ${accentClass}`}
+          className={`h-9 w-9 sm:h-10 sm:w-10 rounded-full border-2 border-white shadow-lg pointer-events-none ${accentClass}`}
         />
       </div>
-      <span className="text-[9.5px] font-bold text-slate-300">{label}</span>
+      <span className="text-[9px] font-bold text-slate-300">{label}</span>
     </div>
   );
 };
@@ -155,6 +162,12 @@ export const HelicopterFlightDeck: React.FC<HelicopterFlightDeckProps> = ({
   canWinchDeploy = false,
   winchTargetLabel,
   winchActive = false,
+  showLeftCluster = true,
+  showRightCluster = true,
+  showCenterAux = false,
+  showWinchBanner = true,
+  dualStickMode: controlledDualStick,
+  onToggleDualStickMode,
   onUnlockAudio,
   onStabilizeHover,
   onToggleAutoHover,
@@ -163,7 +176,10 @@ export const HelicopterFlightDeck: React.FC<HelicopterFlightDeckProps> = ({
   onAutoLandAlign,
   onWinchDeployOrReload,
 }) => {
-  const [dualStickMode, setDualStickMode] = useState(false);
+  const [internalDualStick, setInternalDualStick] = useState(false);
+  const dualStickMode = controlledDualStick ?? internalDualStick;
+  const toggleDualStick = onToggleDualStickMode ?? (() => setInternalDualStick((v) => !v));
+
   const outOfFuel = fuelPct <= 0.01;
   const powered = engineOn && rotorRunning && !outOfFuel;
 
@@ -172,245 +188,264 @@ export const HelicopterFlightDeck: React.FC<HelicopterFlightDeckProps> = ({
   };
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-3 z-30 flex flex-col items-center gap-2 px-3 sm:px-5 select-none">
-      {/* Rotor-Wash Village Danger Warning */}
+    <>
+      {/* Sleek Non-Blocking Top Warning Banner when hovering low over village roofs (never blocks helicopter!) */}
       {overVillageRestricted && (
-        <div className="pointer-events-auto rounded-xl bg-rose-950/95 border border-rose-400 px-3.5 py-2 text-rose-100 text-xs font-black flex items-center gap-2 shadow-xl max-w-lg text-center">
-          <AlertTriangle className="w-4 h-4 text-amber-300 shrink-0" />
-          <span>
-            ⚠️ ഗ്രാമീണ വീടുകളുടെ മേൽക്കൂരയ്ക്ക് ഹെലികോപ്റ്റർ കാറ്റ് അപകടമാണ്! ഗ്രാമത്തിൽ റിലീഫ് എത്തിക്കാൻ റെസ്ക്യൂ ബോട്ട് ഉപയോഗിക്കൂ.
-          </span>
-        </div>
-      )}
-
-      {/* Winch Lower / Helipad Reload Action Banner */}
-      {(canWinchDeploy || (nearHelipad && cratesLoaded < maxCrates)) && onWinchDeployOrReload && (
-        <button
-          type="button"
-          disabled={winchActive}
-          onClick={() => {
-            onUnlockAudio?.();
-            onWinchDeployOrReload();
-          }}
-          className="pointer-events-auto min-h-[44px] px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs sm:text-sm font-black shadow-xl inline-flex items-center gap-2 cursor-pointer"
-        >
-          <Package className="w-4 h-4" />
-          <span>
-            {nearHelipad && cratesLoaded < maxCrates
-              ? `📦 ഹെലിപാഡിൽ നിന്ന് ബോക്സുകൾ നിറയ്ക്കൂ (${maxCrates}/${maxCrates})`
-              : winchActive
-              ? '🪢 വിഞ്ച് റോപ്പ് വഴി കിറ്റ് ഇറക്കുന്നു...'
-              : `🪢 വിഞ്ച് റോപ്പ് വഴി കിറ്റ് ഇറക്കൂ (${winchTargetLabel || 'നഗര ടെറസ്'})`}
-          </span>
-        </button>
-      )}
-
-      <div className="w-full flex items-end justify-between gap-2">
-        {/* LEFT CLUSTER: Collective + Yaw (Buttons or Analog Stick) */}
-        <div className="pointer-events-auto flex flex-col items-center gap-1.5 rounded-2xl bg-slate-950/88 p-2.5 border border-emerald-400/35 shadow-xl">
-          <div className="flex items-center gap-2 text-[10px] font-bold text-emerald-300 tabular-nums">
-            <Compass className="w-3.5 h-3.5" />
-            <span>ALT {Math.round(altitudeM)}m</span>
-            <span className="text-sky-300">SPD {Math.round(airspeedKmh)}</span>
-            <span className={vsiMps >= 0 ? 'text-emerald-300' : 'text-amber-300'}>
-              VSI {vsiMps >= 0 ? '+' : ''}
-              {vsiMps.toFixed(1)}
+        <div className="pointer-events-none fixed top-16 inset-x-0 z-30 flex justify-center px-3">
+          <div className="rounded-xl bg-rose-950/92 border border-rose-400/70 px-3 py-1.5 text-rose-100 text-[11px] font-bold flex items-center gap-1.5 shadow-lg max-w-md text-center">
+            <AlertTriangle className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+            <span>
+              ഗ്രാമീണ മേൽക്കൂരയിൽ കാറ്റ് അപകടം — ബോട്ട് ഉപയോഗിക്കൂ / ഉയരത്തിലേക്ക് കയറൂ
             </span>
           </div>
-
-          {dualStickMode ? (
-            <DualThumbStick
-              label="COLLECTIVE / YAW"
-              accentClass="bg-emerald-400"
-              disabled={!powered}
-              onUnlockAudio={onUnlockAudio}
-              onVector={(x, y) => {
-                setField('yawDir', x);
-                setField('altitudeDir', y);
-              }}
-            />
-          ) : (
-            <>
-              <button
-                type="button"
-                disabled={!powered}
-                {...bindHold((a) => setField('altitudeDir', a ? 1 : 0), onUnlockAudio)}
-                className="flex h-11 w-24 items-center justify-center gap-1 rounded-xl bg-emerald-600/90 text-white font-bold text-xs shadow active:scale-95 disabled:opacity-40 cursor-pointer"
-              >
-                <ChevronUp className="w-5 h-5" />
-                <span>ഉയരാം UP</span>
-              </button>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  disabled={!powered}
-                  {...bindHold((a) => setField('yawDir', a ? -1 : 0), onUnlockAudio)}
-                  className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-800 text-sky-200 border border-sky-400/35 active:bg-sky-600 disabled:opacity-40 cursor-pointer"
-                  aria-label="Yaw Left"
-                >
-                  <RotateCcw className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  disabled={!powered}
-                  {...bindHold((a) => setField('yawDir', a ? 1 : 0), onUnlockAudio)}
-                  className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-800 text-sky-200 border border-sky-400/35 active:bg-sky-600 disabled:opacity-40 cursor-pointer"
-                  aria-label="Yaw Right"
-                >
-                  <RotateCw className="w-4 h-4" />
-                </button>
-              </div>
-              <button
-                type="button"
-                {...bindHold((a) => setField('altitudeDir', a ? -1 : 0), onUnlockAudio)}
-                className="flex h-11 w-24 items-center justify-center gap-1 rounded-xl bg-amber-600/90 text-white font-bold text-xs shadow active:scale-95 cursor-pointer"
-              >
-                <ChevronDown className="w-5 h-5" />
-                <span>താഴാം DN</span>
-              </button>
-            </>
-          )}
         </div>
+      )}
 
-        {/* CENTER UTILITY BAR: Rotor Start, Auto-Hover, Auto-Land, Searchlight, Crates, Dual-Stick Toggle */}
-        <div className="pointer-events-auto rounded-2xl bg-slate-950/90 border border-slate-700 p-2 text-white shadow-xl flex flex-wrap items-center justify-center gap-1.5 max-w-[360px]">
-          <span className="px-2 py-1 rounded-lg bg-slate-900 text-[11px] font-black text-amber-300 tabular-nums inline-flex items-center gap-1">
-            <Package className="w-3.5 h-3.5" />
-            <span>
-              {cratesLoaded}/{maxCrates} Crates
+      <div className="pointer-events-none fixed inset-x-0 bottom-2.5 z-30 flex flex-col items-center gap-1.5 px-2 sm:px-4 select-none">
+        {/* Winch Lower / Helipad Reload Action Banner */}
+        {showWinchBanner &&
+          (canWinchDeploy || (nearHelipad && cratesLoaded < maxCrates)) &&
+          onWinchDeployOrReload && (
+            <button
+              type="button"
+              disabled={winchActive}
+              onClick={() => {
+                onUnlockAudio?.();
+                onWinchDeployOrReload();
+              }}
+              className="pointer-events-auto min-h-[40px] px-3.5 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black shadow-xl inline-flex items-center gap-2 cursor-pointer"
+            >
+              <Package className="w-4 h-4" />
+              <span>
+                {nearHelipad && cratesLoaded < maxCrates
+                  ? `📦 ഹെലിപാഡിൽ ബോക്സ് നിറയ്ക്കൂ (${maxCrates}/${maxCrates})`
+                  : winchActive
+                  ? '🪢 വിഞ്ച് റോപ്പ് ഇറക്കുന്നു...'
+                  : `🪢 കിറ്റ് ഇറക്കൂ (${winchTargetLabel || 'നഗര ടെറസ്'})`}
+              </span>
+            </button>
+          )}
+
+        {/* OPTIONAL CENTER UTILITY BAR — ONLY shown on main screen when user pins heli_flight_aux='hud'!
+            By default it lives cleanly inside the ⚙️ Slide-Drawer so the helicopter stays 100% unobstructed! */}
+        {showCenterAux && (
+          <div className="pointer-events-auto rounded-2xl bg-slate-950/88 border border-slate-700/90 px-2 py-1.5 text-white shadow-xl flex flex-wrap items-center justify-center gap-1 max-w-[94vw] sm:max-w-[420px]">
+            <span className="px-2 py-1 rounded-lg bg-slate-900 text-[10px] font-black text-amber-300 tabular-nums inline-flex items-center gap-1">
+              <Package className="w-3 h-3" />
+              <span>
+                {cratesLoaded}/{maxCrates}
+              </span>
             </span>
-          </span>
 
-          {onToggleRotorPower && (
-            <button
-              type="button"
-              onClick={() => {
-                onUnlockAudio?.();
-                onToggleRotorPower();
-              }}
-              className={`min-h-[34px] px-2.5 rounded-lg text-[11px] font-black inline-flex items-center gap-1 cursor-pointer ${
-                rotorRunning ? 'bg-emerald-500 text-slate-950' : 'bg-rose-600 text-white'
-              }`}
-            >
-              <Power className="w-3.5 h-3.5" />
-              <span>{rotorRunning ? 'റോടർ ON' : 'റോടർ OFF'}</span>
-            </button>
-          )}
-
-          {onToggleAutoHover && (
-            <button
-              type="button"
-              onClick={() => {
-                onUnlockAudio?.();
-                onToggleAutoHover();
-                onStabilizeHover?.();
-              }}
-              className={`min-h-[34px] px-2.5 rounded-lg text-[11px] font-bold cursor-pointer ${
-                autoHover ? 'bg-sky-400 text-slate-950' : 'bg-slate-800 hover:bg-slate-700'
-              }`}
-            >
-              ⚖️ ഓട്ടോ-ഹോവർ
-            </button>
-          )}
-
-          {onAutoLandAlign && (
-            <button
-              type="button"
-              onClick={() => {
-                onUnlockAudio?.();
-                onAutoLandAlign();
-              }}
-              className="min-h-[34px] px-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-[11px] font-black cursor-pointer"
-            >
-              🛬 ഓട്ടോ-ലാൻഡ്
-            </button>
-          )}
-
-          {onToggleSearchlight && (
-            <button
-              type="button"
-              onClick={() => {
-                onUnlockAudio?.();
-                onToggleSearchlight();
-              }}
-              className={`min-h-[34px] px-2.5 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer ${
-                searchlightOn ? 'bg-amber-300 text-slate-950' : 'bg-slate-800 hover:bg-slate-700'
-              }`}
-            >
-              <Sun className="w-3.5 h-3.5" />
-              <span>സെർച്ച്‌ലൈറ്റ്</span>
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={() => setDualStickMode((v) => !v)}
-            className={`min-h-[34px] px-2.5 rounded-lg text-[11px] font-bold cursor-pointer ${
-              dualStickMode ? 'bg-sky-500 text-slate-950' : 'bg-slate-800 hover:bg-slate-700'
-            }`}
-          >
-            🕹️ {dualStickMode ? 'ഡ്യുവൽ സ്റ്റിക്ക്' : 'ബട്ടൺ മോഡ്'}
-          </button>
-        </div>
-
-        {/* RIGHT CLUSTER: Cyclic Pitch & Strafe (Buttons or Analog Stick) */}
-        <div className="pointer-events-auto flex flex-col items-center gap-1.5 rounded-2xl bg-slate-950/88 p-2.5 border border-sky-400/35 shadow-xl">
-          <div className="text-[10px] font-bold tracking-wide text-sky-300">CYCLIC · PITCH / ROLL</div>
-          {dualStickMode ? (
-            <DualThumbStick
-              label="CYCLIC STICK"
-              accentClass="bg-sky-400"
-              disabled={!powered}
-              onUnlockAudio={onUnlockAudio}
-              onVector={(x, y) => {
-                setField('strafeDir', x);
-                setField('thrustDir', y);
-              }}
-            />
-          ) : (
-            <>
+            {onToggleRotorPower && (
               <button
                 type="button"
-                disabled={!powered}
-                {...bindHold((a) => setField('thrustDir', a ? 1 : 0), onUnlockAudio)}
-                className="flex h-11 w-14 items-center justify-center rounded-xl bg-sky-600/90 text-white shadow active:scale-95 disabled:opacity-40 cursor-pointer"
-                aria-label="Fly Forward"
+                onClick={() => {
+                  onUnlockAudio?.();
+                  onToggleRotorPower();
+                }}
+                className={`min-h-[30px] px-2 rounded-lg text-[10px] font-black inline-flex items-center gap-1 cursor-pointer ${
+                  rotorRunning ? 'bg-emerald-500 text-slate-950' : 'bg-rose-600 text-white'
+                }`}
               >
-                <ArrowUp className="w-5 h-5" />
+                <Power className="w-3 h-3" />
+                <span>{rotorRunning ? 'റോടർ ON' : 'റോടർ OFF'}</span>
               </button>
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  disabled={!powered}
-                  {...bindHold((a) => setField('strafeDir', a ? -1 : 0), onUnlockAudio)}
-                  className="flex h-11 w-11 items-center justify-center rounded-xl bg-slate-800 text-white border border-sky-400/35 active:bg-sky-600 disabled:opacity-40 cursor-pointer"
-                  aria-label="Strafe Left"
-                >
-                  <ArrowLeft className="w-5 h-5" />
-                </button>
-                <button
-                  type="button"
-                  disabled={!powered}
-                  {...bindHold((a) => setField('thrustDir', a ? -1 : 0), onUnlockAudio)}
-                  className="flex h-11 w-11 items-center justify-center rounded-xl bg-slate-800 text-white border border-sky-400/35 active:bg-sky-600 disabled:opacity-40 cursor-pointer"
-                  aria-label="Fly Backward"
-                >
-                  <ArrowDown className="w-5 h-5" />
-                </button>
-                <button
-                  type="button"
-                  disabled={!powered}
-                  {...bindHold((a) => setField('strafeDir', a ? 1 : 0), onUnlockAudio)}
-                  className="flex h-11 w-11 items-center justify-center rounded-xl bg-slate-800 text-white border border-sky-400/35 active:bg-sky-600 disabled:opacity-40 cursor-pointer"
-                  aria-label="Strafe Right"
-                >
-                  <ArrowRight className="w-5 h-5" />
-                </button>
+            )}
+
+            {onToggleAutoHover && (
+              <button
+                type="button"
+                onClick={() => {
+                  onUnlockAudio?.();
+                  onToggleAutoHover();
+                  onStabilizeHover?.();
+                }}
+                className={`min-h-[30px] px-2 rounded-lg text-[10px] font-bold cursor-pointer ${
+                  autoHover ? 'bg-sky-400 text-slate-950' : 'bg-slate-800 hover:bg-slate-700'
+                }`}
+              >
+                ⚖️ ഹോവർ
+              </button>
+            )}
+
+            {onAutoLandAlign && (
+              <button
+                type="button"
+                onClick={() => {
+                  onUnlockAudio?.();
+                  onAutoLandAlign();
+                }}
+                className="min-h-[30px] px-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-[10px] font-black cursor-pointer"
+              >
+                🛬 ലാൻഡ്
+              </button>
+            )}
+
+            {onToggleSearchlight && (
+              <button
+                type="button"
+                onClick={() => {
+                  onUnlockAudio?.();
+                  onToggleSearchlight();
+                }}
+                className={`min-h-[30px] px-2 rounded-lg text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer ${
+                  searchlightOn ? 'bg-amber-300 text-slate-950' : 'bg-slate-800 hover:bg-slate-700'
+                }`}
+              >
+                <Sun className="w-3 h-3" />
+                <span>ലൈറ്റ്</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={toggleDualStick}
+              className={`min-h-[30px] px-2 rounded-lg text-[10px] font-bold cursor-pointer ${
+                dualStickMode ? 'bg-sky-500 text-slate-950' : 'bg-slate-800 hover:bg-slate-700'
+              }`}
+            >
+              🕹️ {dualStickMode ? 'സ്റ്റിക്ക്' : 'ബട്ടൺ'}
+            </button>
+          </div>
+        )}
+
+        {(showLeftCluster || showRightCluster) && (
+          <div className="w-full flex items-end justify-between gap-2">
+            {/* LEFT CLUSTER: Collective + Yaw (Compact, Portrait-Safe, Center 100% Open!) */}
+            {showLeftCluster ? (
+              <div className="pointer-events-auto flex flex-col items-center gap-1 rounded-2xl bg-slate-950/82 p-2 border border-emerald-400/35 shadow-xl max-w-[44vw]">
+                <div className="flex items-center gap-1.5 text-[9.5px] font-bold text-emerald-300 tabular-nums whitespace-nowrap">
+                  <Compass className="w-3 h-3 shrink-0" />
+                  <span>{Math.round(altitudeM)}m</span>
+                  <span className="text-sky-300">{Math.round(airspeedKmh)}k</span>
+                  <span className={vsiMps >= 0 ? 'text-emerald-300' : 'text-amber-300'}>
+                    {vsiMps >= 0 ? '+' : ''}
+                    {vsiMps.toFixed(1)}
+                  </span>
+                </div>
+
+                {dualStickMode ? (
+                  <DualThumbStick
+                    label="ALT / YAW"
+                    accentClass="bg-emerald-400"
+                    disabled={!powered}
+                    onUnlockAudio={onUnlockAudio}
+                    onVector={(x, y) => {
+                      setField('yawDir', x);
+                      setField('altitudeDir', y);
+                    }}
+                  />
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      disabled={!powered}
+                      {...bindHold((a) => setField('altitudeDir', a ? 1 : 0), onUnlockAudio)}
+                      className="flex h-10 w-24 items-center justify-center gap-1 rounded-xl bg-emerald-600/90 text-white font-bold text-[11px] shadow active:scale-95 disabled:opacity-40 cursor-pointer"
+                    >
+                      <ChevronUp className="w-4 h-4" />
+                      <span>ഉയരാം</span>
+                    </button>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={!powered}
+                        {...bindHold((a) => setField('yawDir', a ? -1 : 0), onUnlockAudio)}
+                        className="flex h-10 w-11 items-center justify-center rounded-xl bg-slate-800 text-sky-200 border border-sky-400/40 active:bg-sky-600 disabled:opacity-40 cursor-pointer"
+                        aria-label="Turn Left (Yaw)"
+                      >
+                        <RotateCcw className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!powered}
+                        {...bindHold((a) => setField('yawDir', a ? 1 : 0), onUnlockAudio)}
+                        className="flex h-10 w-11 items-center justify-center rounded-xl bg-slate-800 text-sky-200 border border-sky-400/40 active:bg-sky-600 disabled:opacity-40 cursor-pointer"
+                        aria-label="Turn Right (Yaw)"
+                      >
+                        <RotateCw className="w-4 h-4" />
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      {...bindHold((a) => setField('altitudeDir', a ? -1 : 0), onUnlockAudio)}
+                      className="flex h-10 w-24 items-center justify-center gap-1 rounded-xl bg-amber-600/90 text-white font-bold text-[11px] shadow active:scale-95 cursor-pointer"
+                    >
+                      <ChevronDown className="w-4 h-4" />
+                      <span>താഴാം</span>
+                    </button>
+                  </>
+                )}
               </div>
-            </>
-          )}
-        </div>
+            ) : (
+              <div />
+            )}
+
+            {/* RIGHT CLUSTER: Cyclic Pitch & Strafe (Compact, Portrait-Safe, Never Clips!) */}
+            {showRightCluster ? (
+              <div className="pointer-events-auto flex flex-col items-center gap-1 rounded-2xl bg-slate-950/82 p-2 border border-sky-400/35 shadow-xl max-w-[46vw]">
+                <div className="text-[9.5px] font-bold tracking-wide text-sky-300">CYCLIC</div>
+                {dualStickMode ? (
+                  <DualThumbStick
+                    label="PITCH / ROLL"
+                    accentClass="bg-sky-400"
+                    disabled={!powered}
+                    onUnlockAudio={onUnlockAudio}
+                    onVector={(x, y) => {
+                      setField('strafeDir', x);
+                      setField('thrustDir', y);
+                    }}
+                  />
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      disabled={!powered}
+                      {...bindHold((a) => setField('thrustDir', a ? 1 : 0), onUnlockAudio)}
+                      className="flex h-10 w-12 items-center justify-center rounded-xl bg-sky-600/90 text-white shadow active:scale-95 disabled:opacity-40 cursor-pointer"
+                      aria-label="Fly Forward"
+                    >
+                      <ArrowUp className="w-5 h-5" />
+                    </button>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        disabled={!powered}
+                        {...bindHold((a) => setField('strafeDir', a ? -1 : 0), onUnlockAudio)}
+                        className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-800 text-white border border-sky-400/35 active:bg-sky-600 disabled:opacity-40 cursor-pointer"
+                        aria-label="Strafe Left"
+                      >
+                        <ArrowLeft className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!powered}
+                        {...bindHold((a) => setField('thrustDir', a ? -1 : 0), onUnlockAudio)}
+                        className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-800 text-white border border-sky-400/35 active:bg-sky-600 disabled:opacity-40 cursor-pointer"
+                        aria-label="Fly Backward"
+                      >
+                        <ArrowDown className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!powered}
+                        {...bindHold((a) => setField('strafeDir', a ? 1 : 0), onUnlockAudio)}
+                        className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-800 text-white border border-sky-400/35 active:bg-sky-600 disabled:opacity-40 cursor-pointer"
+                        aria-label="Strafe Right"
+                      >
+                        <ArrowRight className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            ) : (
+              <div />
+            )}
+          </div>
+        )}
       </div>
-    </div>
+    </>
   );
 };
