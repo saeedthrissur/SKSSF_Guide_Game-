@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Award, CheckCircle2, Download, Palette, RotateCcw, Share2, Sparkles, X } from 'lucide-react';
 import { type PostCardThemeId } from '../types/appContracts';
 import { KERALA_AND_BORDER_DISTRICTS } from '../utils/communityPeersEngine';
-import { publishPlayerWallPost } from '../utils/ilmAndIbadahStore';
+import { publishPlayerWallPost } from '../social/ilm-wall/ilmWallStore';
 import {
   buildCardSurfaceStyle,
   getPostCardThemeDef,
@@ -16,8 +16,8 @@ import { type AvatarEmblemId } from '../utils/profileAvatar';
 import { type RankTierNumber } from '../utils/rankSystem';
 import { containsAbusiveLanguage, sanitizeFinalPlayerText, sanitizePlayerText } from '../utils/sanitize';
 import { getAppShareUrl, getWhatsAppShareHref } from '../utils/shareLink';
-import { sound } from '../utils/sound';
-import { WhatsAppBrandSvg } from './WhatsAppBrandSvg';
+import { sound } from '../audio/ui-sfx/sound';
+import { WhatsAppBrandSvg } from '../ui/artwork/WhatsAppBrandSvg';
 
 export interface CelebrationMilestonePayload {
   id: string;

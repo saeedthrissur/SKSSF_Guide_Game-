@@ -13,7 +13,7 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
-import { sound } from '../utils/sound';
+import { sound } from '../audio/ui-sfx/sound';
 import { useGameStagePortal } from './GameFullscreenShell';
 import guideLogoUrl from '../assets/images/skssf_guide_logo_3d_1795802338366.jpg';
 

@@ -1,4 +1,4 @@
-import type { KeralaCityVehicleId } from '../../utils/featureUnlockStore';
+import type { KeralaCityVehicleId } from '../../storage/passes-rewards/featureUnlockStore';
 
 export type ContextSteeringScheme = 'wheel' | 'buttons' | 'tilt';
 export type ContextControlDeckMode =

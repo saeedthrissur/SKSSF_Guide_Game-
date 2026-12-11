@@ -2,7 +2,7 @@
  * Lightweight 3D City Vehicle Mission Catalog (Zero Three.js imports!).
  * Strictly 4-wheel / heavy / aviation vehicles — ZERO two-wheelers (no bicycles, scooters, or motorcycles).
  */
-import type { KeralaCityVehicleId } from '../utils/featureUnlockStore';
+import type { KeralaCityVehicleId } from '../storage/passes-rewards/featureUnlockStore';
 
 export type CityWorldMissionId = 'garden' | KeralaCityVehicleId;
 export type CityMissionId = CityWorldMissionId;

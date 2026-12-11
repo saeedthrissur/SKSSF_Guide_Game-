@@ -6,14 +6,14 @@ import {
   Info,
   RotateCcw,
 } from 'lucide-react';
-import { sound } from '../../../utils/sound';
-import { narrator } from '../../../utils/narrator';
+import { sound } from '../../../audio/ui-sfx/sound';
+import { narrator } from '../../../audio/malayalam-narrator/narrator';
 import { scrollToActiveQuiz } from '../../quizzes/LessonCheckQuiz';
-import { OfficialSkssfFlagImg } from '../../../components/SvgArtwork';
+import { OfficialSkssfFlagImg } from '../../../ui/artwork/SvgArtwork';
 import { GameDefeatBurstOverlay, GameShatterLives } from '../../../components/GameLivesHud';
 import { useGameStagePaused, useGameStagePortal } from '../../../components/GameFullscreenShell';
 import { OFFICIAL_WING_LOGOS } from '../../../data/officialLogos';
-import { MinimalFlagIconBadge } from '../../../components/SpotlightTutorialKit';
+import { MinimalFlagIconBadge } from '../../../ui/onboarding/SpotlightTutorialKit';
 import { PROTECTED_CANVAS_CLASS, protectedCanvasHandlers } from '../../../utils/canvasProtection';
 
 export interface PracticalGameProps {

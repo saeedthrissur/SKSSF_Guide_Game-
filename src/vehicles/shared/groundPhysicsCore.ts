@@ -26,6 +26,7 @@ export interface GroundPhysicsInput {
   headingRad: number;
   speedMs: number;
   steerAngleRad: number;
+  yawVelRad?: number;
   gear: GroundGearMode;
   engineOn: boolean;
   handbrakeOn: boolean;
@@ -43,6 +44,9 @@ export interface GroundPhysicsResult {
   headingRad: number;
   speedMs: number;
   steerAngleRad: number;
+  yawVelRad: number;
+  pitchOffsetRad: number;
+  rollOffsetRad: number;
   distanceDeltaM: number;
   fuelBurnPct: number;
 }
@@ -67,7 +71,7 @@ export function clamp(val: number, min: number, max: number): number {
 }
 
 /**
- * Pure 2D bicycle-model step with zero automatic curve turning.
+ * Smooth bicycle-model step with yaw angular momentum & body banking (zero automatic curve turning).
  */
 export function stepGroundVehiclePhysics(
   input: GroundPhysicsInput,
@@ -76,10 +80,11 @@ export function stepGroundVehiclePhysics(
   const dt = clamp(input.dt, 0.001, 0.06);
   const sens = clamp(input.steeringSensitivity ?? 1.0, 0.4, 2.0);
   const targetSteer = clamp(input.steerInput * sens, -1, 1) * tuning.maxSteerRad;
-  const steerLerp = Math.min(1, dt * 11.5);
-  const steerAngleRad = input.steerAngleRad + (targetSteer - input.steerAngleRad) * steerLerp;
+  const steerAlpha = 1 - Math.exp(-9.2 * dt);
+  const steerAngleRad = input.steerAngleRad + (targetSteer - input.steerAngleRad) * steerAlpha;
 
-  let speedMs = input.speedMs;
+  const prevSpeedMs = input.speedMs;
+  let speedMs = prevSpeedMs;
   const canDrive = input.engineOn && !input.handbrakeOn && input.gear !== 'P' && input.gear !== 'N';
   const maxForward = input.gear === 'S' ? tuning.maxSportSpeedMs : tuning.maxForwardSpeedMs;
 
@@ -116,9 +121,18 @@ export function stepGroundVehiclePhysics(
     else speedMs -= Math.sign(speedMs) * decel;
   }
 
-  // Pure bicycle-model yaw rate (zero auto-centering onto curves)
-  const angularVel = (speedMs / Math.max(1.5, tuning.wheelbaseM)) * Math.tan(steerAngleRad);
-  const headingRad = input.headingRad + angularVel * dt;
+  // Smooth yaw angular momentum (damped bicycle-model yaw rate; zero auto-centering onto curves)
+  const targetAngularVel = (speedMs / Math.max(1.5, tuning.wheelbaseM)) * Math.tan(steerAngleRad);
+  const prevYawVel = input.yawVelRad ?? targetAngularVel;
+  const yawAlpha = 1 - Math.exp(-8.5 * dt);
+  const yawVelRad = prevYawVel + (targetAngularVel - prevYawVel) * yawAlpha;
+  const headingRad = input.headingRad + yawVelRad * dt;
+
+  // Longitudinal squat/dive pitch & lateral cornering roll telemetry
+  const accelMs2 = (speedMs - prevSpeedMs) / dt;
+  const pitchOffsetRad = clamp(accelMs2 * 0.0042, -0.055, 0.045);
+  const latAccel = yawVelRad * speedMs;
+  const rollOffsetRad = clamp(latAccel * 0.0085, -0.095, 0.095);
 
   const dx = Math.sin(headingRad) * speedMs * dt;
   const dz = Math.cos(headingRad) * speedMs * dt;
@@ -134,6 +148,9 @@ export function stepGroundVehiclePhysics(
     headingRad,
     speedMs,
     steerAngleRad,
+    yawVelRad,
+    pitchOffsetRad,
+    rollOffsetRad,
     distanceDeltaM,
     fuelBurnPct,
   };

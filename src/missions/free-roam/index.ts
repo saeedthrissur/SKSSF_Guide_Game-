@@ -1,4 +1,4 @@
-import type { KeralaCityVehicleId } from '../../utils/featureUnlockStore';
+import type { KeralaCityVehicleId } from '../../storage/passes-rewards/featureUnlockStore';
 import type { FreeRoamInstitutionMission } from '../shared/careerCampaignTypes';
 
 /**

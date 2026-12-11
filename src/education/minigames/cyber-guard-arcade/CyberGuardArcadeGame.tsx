@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { sound } from '../../../utils/sound';
-import { narrator } from '../../../utils/narrator';
+import { sound } from '../../../audio/ui-sfx/sound';
+import { narrator } from '../../../audio/malayalam-narrator/narrator';
 import { useGameFullscreen } from '../../../components/GameFullscreenShell';
 import { GameShatterLives } from '../../../components/GameLivesHud';
 import { InStageFailOverlay } from '../shared/sceneUiControls';

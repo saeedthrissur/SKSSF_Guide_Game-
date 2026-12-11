@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
-import { sound } from '../../../utils/sound';
-import { narrator } from '../../../utils/narrator';
+import { sound } from '../../../audio/ui-sfx/sound';
+import { narrator } from '../../../audio/malayalam-narrator/narrator';
 import { useGameFullscreen, useGameStagePaused } from '../../../components/GameFullscreenShell';
 import { GameDefeatBurstOverlay, GameShatterLives } from '../../../components/GameLivesHud';
 import { OFFICIAL_WING_LOGOS } from '../../../data/officialLogos';

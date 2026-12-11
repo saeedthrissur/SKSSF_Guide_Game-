@@ -4,7 +4,7 @@
  * (e.g., announcement broadcast, medical drop, fire cannon spray, winch drop, or boat delivery).
  */
 
-import type { KeralaCityVehicleId } from '../../utils/featureUnlockStore';
+import type { KeralaCityVehicleId } from '../../storage/passes-rewards/featureUnlockStore';
 
 export type AutoPlayActionKind =
   | 'drive_to_stop'

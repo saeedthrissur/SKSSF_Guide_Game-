@@ -36,11 +36,11 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
-import { narrator, NarratorState } from '../utils/narrator';
+import { narrator, NarratorState } from '../audio/malayalam-narrator/narrator';
 import {
   GeometricSpotlightPointer,
   isSpotlightTutorialLesson,
-} from './SpotlightTutorialKit';
+} from '../ui/onboarding/SpotlightTutorialKit';
 import {
   BackgroundMode,
   QURAN_TRACKS,
@@ -48,12 +48,12 @@ import {
   SOUND_PACKS,
   SoundPreset,
   SoundStateSnapshot,
-} from '../utils/sound';
+} from '../audio/ui-sfx/sound';
 import {
   displayPrefs,
   DisplayPrefsSnapshot,
   FONT_LEVEL_META,
-} from '../utils/displayPrefs';
+} from '../storage/prefs/displayPrefs';
 import {
   DAILY_MISSIONS,
   DailyAndProfileState,
@@ -71,7 +71,7 @@ import {
 } from '../utils/shareLink';
 import { sanitizeFinalPlayerText, sanitizePlayerText } from '../utils/sanitize';
 import { usePWAInstall } from '../utils/usePWAInstall';
-import { OfficialSamasthaFlagImg, OfficialSkssfFlagImg } from './SvgArtwork';
+import { OfficialSamasthaFlagImg, OfficialSkssfFlagImg } from '../ui/artwork/SvgArtwork';
 import { useLessonFlow } from '../utils/lessonFlowContext';
 import { scrollDirectToQuiz } from '../education/quizzes/LessonCheckQuiz';
 import { LessonAnimatedBanner } from '../education/lessons/LessonAnimatedBanner';

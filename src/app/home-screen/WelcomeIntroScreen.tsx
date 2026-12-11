@@ -1,12 +1,12 @@
 import React, { useState } from 'react';
 import { BookOpen, Flame, Gamepad2, Share2, Zap } from 'lucide-react';
 import { NextMilestonePullBanner } from '../../components/NextMilestonePullBanner';
-import { MinimalFlagIconBadge } from '../../components/SpotlightTutorialKit';
-import { DiamondGemSvg, GoldCoinSvg } from '../../components/CurrencyIcons';
+import { MinimalFlagIconBadge } from '../../ui/onboarding/SpotlightTutorialKit';
+import { DiamondGemSvg, GoldCoinSvg } from '../../ui/artwork/CurrencyIcons';
 import { getTodaySpecialGame } from '../../education/minigames/daily-challenge/DailyChallengeModal';
-import { useEcosystem } from '../../utils/ecosystemStore';
+import { useEcosystem } from '../../storage/ecosystemStore';
 import { ALL_LESSONS } from '../../utils/lessonTracker';
-import { sound } from '../../utils/sound';
+import { sound } from '../../audio/ui-sfx/sound';
 import {
   copyAppShareLink,
   getAppShareUrl,

@@ -12,4 +12,4 @@ export {
   type AirportAndRailwayBundle,
   type LivePassengerTrainSnapshot,
   type TrainDriverControlInput,
-} from '../../../components/vehicleGame/airportAndRailway3D';
+} from '../../buildings/airport/airportRailwayWorld3D';

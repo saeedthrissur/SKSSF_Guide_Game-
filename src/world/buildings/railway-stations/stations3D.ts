@@ -8,6 +8,6 @@ export {
   buildAirportAndRailwayWorld,
   type LivePassengerTrainSnapshot,
   type TrainDriverControlInput,
-} from '../../../components/vehicleGame/airportAndRailway3D';
+} from '../airport/airportRailwayWorld3D';
 
 export const RAILWAY_STATIONS_SPEC = RAILWAY_WORLD_SPEC.stations;

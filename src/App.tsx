@@ -33,11 +33,11 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import { AppSpotlightWalkthrough } from './components/GentleCoachMark';
+import { AppSpotlightWalkthrough } from './ui/onboarding/GentleCoachMark';
 import { AppSideDrawer, type SideDrawerActionId } from './components/AppSideDrawer';
 import { NextMilestonePullBanner } from './components/NextMilestonePullBanner';
-import { PhoneNotificationBanner } from './components/PhoneNotificationBanner';
-import { WhatsAppBrandSvg } from './components/WhatsAppBrandSvg';
+import { PhoneNotificationBanner } from './ui/notifications/PhoneNotificationBanner';
+import { WhatsAppBrandSvg } from './ui/artwork/WhatsAppBrandSvg';
 import {
   getUnreadLiveNotificationCount,
   pushLiveNotification,
@@ -51,7 +51,7 @@ import {
   hasUnbackedUpProgress,
   isFreshInstallNeedingStartPrompt,
   isWipingData,
-} from './utils/siteDataReset';
+} from './storage/nuclear-cache-reset/siteDataReset';
 import { startLiveCommunityPulse } from './utils/liveCommunityPulse';
 import { ModalHistoryStackProvider, useRegisterModal } from './utils/modalStack';
 import { Z_CLASS } from './utils/zIndexScale';
@@ -60,12 +60,12 @@ import {
   getTutorialCompletedAt,
   resetAllCoachMarks,
   subscribeOnboardingHints,
-} from './utils/onboardingHints';
+} from './storage/prefs/onboardingHints';
 import {
   CelebrationMilestoneModal,
   type CelebrationMilestonePayload,
 } from './components/CelebrationMilestoneModal';
-import type { SettingsHubSection } from './components/SettingsHubModal';
+import type { SettingsHubSection } from './ui/settings-hub/SettingsHubModal';
 import type { L1Tab } from './education/lessons/Level1Story';
 import type { L2GameTab } from './education/lessons/Level2Ecosystem';
 import type { L3Tab } from './education/lessons/Level3Organizer';
@@ -74,7 +74,7 @@ import {
   GeometricSpotlightPointer,
   MinimalFlagIconBadge,
   isSpotlightTutorialLesson,
-} from './components/SpotlightTutorialKit';
+} from './ui/onboarding/SpotlightTutorialKit';
 
 const Level1Story = lazy(() =>
   import('./education/lessons/Level1Story').then((m) => ({ default: m.Level1Story }))
@@ -103,10 +103,12 @@ const AllLessonsMapPage = lazy(() =>
   import('./education/lessons/AllLessonsMapPage').then((m) => ({ default: m.AllLessonsMapPage }))
 );
 const ShareableBadgeStudio = lazy(() =>
-  import('./components/ShareableBadgeStudio').then((m) => ({ default: m.ShareableBadgeStudio }))
+  import('./profile/badge-studio/ShareableBadgeStudio').then((m) => ({
+    default: m.ShareableBadgeStudio,
+  }))
 );
 const OfficialResourceHubModal = lazy(() =>
-  import('./components/OfficialResourceHubModal').then((m) => ({
+  import('./ui/official-resources/OfficialResourceHubModal').then((m) => ({
     default: m.OfficialResourceHubModal,
   }))
 );
@@ -116,97 +118,95 @@ const DailyChallengeModal = lazy(() =>
   }))
 );
 const KnowledgeMarketModal = lazy(() =>
-  import('./components/KnowledgeMarketModal').then((m) => ({
+  import('./profile/knowledge-market/KnowledgeMarketModal').then((m) => ({
     default: m.KnowledgeMarketModal,
   }))
 );
 const HeritageAlbumModal = lazy(() =>
-  import('./components/HeritageAndPassModals').then((m) => ({
+  import('./profile/heritage-album/HeritageAlbumModal').then((m) => ({
     default: m.HeritageAlbumModal,
   }))
 );
 const KnowledgePass14Modal = lazy(() =>
-  import('./components/HeritageAndPassModals').then((m) => ({
+  import('./profile/knowledge-pass/KnowledgePass14Modal').then((m) => ({
     default: m.KnowledgePass14Modal,
   }))
 );
 const EveryThreeLessonsPackModal = lazy(() =>
-  import('./components/HeritageAndPassModals').then((m) => ({
+  import('./profile/lucky-vault/EveryThreeLessonsPackModal').then((m) => ({
     default: m.EveryThreeLessonsPackModal,
   }))
 );
 const AnnualSeasonalEventModal = lazy(() =>
-  import('./components/HeritageAndPassModals').then((m) => ({
+  import('./profile/seasonal-event/AnnualSeasonalEventModal').then((m) => ({
     default: m.AnnualSeasonalEventModal,
   }))
 );
 const FriendsAndChatHubModal = lazy(() =>
-  import('./components/FriendsAndChatHub').then((m) => ({
-    default: m.FriendsAndChatHubModal,
+  import('./social/friends/FriendsListHub').then((m) => ({
+    default: m.FriendsListHubModal,
   }))
 );
 const MultiplayerDuelModal = lazy(() =>
-  import('./components/MultiplayerDuelModal').then((m) => ({
+  import('./social/arena/MultiplayerDuelModal').then((m) => ({
     default: m.MultiplayerDuelModal,
   }))
 );
 const CardQrVerifierModal = lazy(() =>
-  import('./components/CardQrVerifierModal').then((m) => ({
+  import('./profile/qr-verifier/CardQrVerifierModal').then((m) => ({
     default: m.CardQrVerifierModal,
   }))
 );
 const GreetingGiftCardStudioModal = lazy(() =>
-  import('./components/GreetingGiftCardStudio').then((m) => ({
+  import('./profile/greeting-cards/GreetingGiftCardStudio').then((m) => ({
     default: m.GreetingGiftCardStudioModal,
   }))
 );
 const LevelBossChallengeModal = lazy(() =>
-  import('./components/GrandFinaleAndBossModals').then((m) => ({
+  import('./profile/boss-challenge/LevelBossChallengeModal').then((m) => ({
     default: m.LevelBossChallengeModal,
   }))
 );
 const SmartCooldownGateModal = lazy(() =>
-  import('./components/GrandFinaleAndBossModals').then((m) => ({
+  import('./profile/cooldown-gate/SmartCooldownGateModal').then((m) => ({
     default: m.SmartCooldownGateModal,
   }))
 );
 const GrandFinaleVaultModal = lazy(() =>
-  import('./components/GrandFinaleAndBossModals').then((m) => ({
+  import('./profile/grand-finale/GrandFinaleVaultModal').then((m) => ({
     default: m.GrandFinaleVaultModal,
   }))
 );
 const UnifiedProfileModal = lazy(() =>
-  import('./components/UnifiedProfileModal').then((m) => ({
+  import('./profile/unified-profile/UnifiedProfileModal').then((m) => ({
     default: m.UnifiedProfileModal,
   }))
 );
 const ArenaHubView = lazy(() =>
-  import('./components/ArenaHubView').then((m) => ({
+  import('./social/arena/ArenaHubView').then((m) => ({
     default: m.ArenaHubView,
   }))
 );
 import { InstantPlayHub } from './education/minigames/instant-play/InstantPlayHub';
-import {
-  CareerCampaignLauncher,
-  FreeRoamLauncher,
-} from './components/vehicleGame/CareerAndFreeRoamLauncher';
+import { CareerCampaignLauncher } from "./missions/shared/CareerCampaignLauncher";
+import { FreeRoamLauncher } from "./missions/shared/FreeRoamLauncher";
 const NotificationsDrawer = lazy(() =>
-  import('./components/NotificationsDrawer').then((m) => ({
+  import('./ui/notifications/NotificationsDrawer').then((m) => ({
     default: m.NotificationsDrawer,
   }))
 );
 const PublicProfileShowcaseModal = lazy(() =>
-  import('./components/PublicProfileShowcaseModal').then((m) => ({
+  import('./profile/public-showcase/PublicProfileShowcaseModal').then((m) => ({
     default: m.PublicProfileShowcaseModal,
   }))
 );
 const IlmCommunityWallTab = lazy(() =>
-  import('./components/IlmWallAndIbadahTabs').then((m) => ({
+  import('./social/ilm-wall/IlmWallTab').then((m) => ({
     default: m.IlmCommunityWallTab,
   }))
 );
 const SettingsHubModal = lazy(() =>
-  import('./components/SettingsHubModal').then((m) => ({
+  import('./ui/settings-hub/SettingsHubModal').then((m) => ({
     default: m.SettingsHubModal,
   }))
 );
@@ -216,7 +216,7 @@ import {
   ecosystemSyncAdapter,
   sendAnonymousVisitPing,
   useEcosystem,
-} from './utils/ecosystemStore';
+} from './storage/ecosystemStore';
 import { computePlayerRank, RankProgressBar } from './utils/rankSystem';
 import {
   detectBrowserInstallEnvironment,
@@ -237,7 +237,7 @@ import {
   syncFeatureUnlocks,
   type KeralaCityVehicleId,
   type UnlockableFeatureId,
-} from './utils/featureUnlockStore';
+} from './storage/passes-rewards/featureUnlockStore';
 import { FeatureUnlockSpotlightModal } from './components/FeatureUnlockSpotlightModal';
 import type { InstantPlayModeId } from './education/minigames/instant-play/InstantPlayHub';
 import {
@@ -247,10 +247,10 @@ import {
   HiddenTreasureStar,
   SilverCoinSvg,
   TopWalletButton,
-} from './components/CurrencyIcons';
-import { CoinFlyGlobalOverlay, emitXpRewardBurst } from './components/CoinRewardAnimator';
+} from './ui/artwork/CurrencyIcons';
+import { CoinFlyGlobalOverlay, emitXpRewardBurst } from './ui/rewards/CoinRewardAnimator';
 import { WelcomeGiftBoxExperience } from './components/WelcomeGiftBoxExperience';
-import { EcosystemChatDockSlot } from './components/FriendsAndChatHub';
+import { EcosystemChatDockSlot } from './social/chat/ChatHub';
 import { getTodaySpecialGame } from './education/minigames/daily-challenge/DailyChallengeModal';
 import {
   AudioLoadingFloatBadge,
@@ -262,8 +262,8 @@ import {
   SurpriseGiftChestModal,
   UnseenLessonBanner,
 } from './components/GameEffects';
-import { SupportDeveloperModal } from './components/SupportDeveloperModal';
-import { LegalPrivacyModal } from './components/LegalPrivacyModal';
+import { SupportDeveloperModal } from './ui/support-developer/SupportDeveloperModal';
+import { LegalPrivacyModal } from './ui/legal-privacy/LegalPrivacyModal';
 import {
   ALL_LESSONS,
   getAllUnseenLessons,
@@ -290,14 +290,14 @@ import {
   UnitProfile,
 } from './utils/gameStorage';
 import { useOnlineStatus, usePWAInstall } from './utils/usePWAInstall';
-import { sound } from './utils/sound';
-import { narrator } from './utils/narrator';
+import { sound } from './audio/ui-sfx/sound';
+import { narrator } from './audio/malayalam-narrator/narrator';
 import {
   getGraphicsMode,
   hasChosenGraphicsMode,
   setGraphicsMode,
   type AppGraphicsMode,
-} from './utils/graphicsModePrefs';
+} from './storage/prefs/graphicsModePrefs';
 import {
   chooseStartupTrack,
   getIntegrityLockReasonMl,
@@ -305,7 +305,7 @@ import {
   isOnlineCommunityEligible,
   isStudyOnlyTrack,
   useAppFeatureSettings,
-} from './utils/appFeatureSettings';
+} from './storage/prefs/appFeatureSettings';
 import cardGameWorldImg from './assets/images/card_game_world_1796807188577.jpg';
 import cardStudyQuizImg from './assets/images/card_study_quiz_1796807188680.jpg';
 import card2dClassicImg from './assets/images/card_2d_classic_1796807189401.jpg';
@@ -334,7 +334,7 @@ import {
   syncLessonUrl,
 } from './utils/shareLink';
 import { AppErrorBoundary } from './components/AppErrorBoundary';
-import { displayPrefs } from './utils/displayPrefs';
+import { displayPrefs } from './storage/prefs/displayPrefs';
 import {
   LessonWorkspaceFrame,
   ModeAwareWelcomeGiftBox,

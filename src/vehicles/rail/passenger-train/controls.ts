@@ -8,4 +8,4 @@ export {
 export type {
   LivePassengerTrainSnapshot,
   TrainDriverControlInput,
-} from '../../../components/vehicleGame/airportAndRailway3D';
+} from '../../../world/buildings/airport/airportRailwayWorld3D';

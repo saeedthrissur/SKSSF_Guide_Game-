@@ -2,8 +2,8 @@ import React from 'react';
 import { motion } from 'motion/react';
 import { getOfficialLogosForLesson } from '../../data/officialLogos';
 import { getLinksForLesson } from '../../data/officialLinks';
-import { InlineOfficialLinksStrip } from '../../components/OfficialResourceHubModal';
-import { OFFICIAL_FLAG_ASSETS } from '../../components/SvgArtwork';
+import { InlineOfficialLinksStrip } from '../../ui/official-resources/OfficialResourceHubModal';
+import { OFFICIAL_FLAG_ASSETS } from '../../ui/artwork/SvgArtwork';
 
 type BannerTheme =
   | 'mosque_heritage'

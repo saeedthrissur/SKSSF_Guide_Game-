@@ -1,6 +1,6 @@
 import React from 'react';
 import { WelcomeGiftBoxExperience } from '../../components/WelcomeGiftBoxExperience';
-import { chooseStartupTrack } from '../../utils/appFeatureSettings';
+import { chooseStartupTrack } from '../../storage/prefs/appFeatureSettings';
 import { useLessonFlow } from '../../utils/lessonFlowContext';
 
 export interface ModeAwareWelcomeGiftBoxProps {

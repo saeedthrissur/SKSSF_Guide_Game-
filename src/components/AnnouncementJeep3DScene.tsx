@@ -11,10 +11,17 @@ import {
   type SculptedVehicleBundle,
   type TrafficMeshBundle,
 } from '../vehicles';
-import type { KeralaCityVehicleId } from '../utils/featureUnlockStore';
+import type { KeralaCityVehicleId } from '../storage/passes-rewards/featureUnlockStore';
 import { computeAlignedSolarArc } from '../world/gameWorldCalendar';
 import { ChunkStreamManager } from '../world/streaming/ChunkStreamManager';
 import { DistanceFogController } from '../world/streaming/DistanceFogController';
+import {
+  getActiveGraphicsProfile,
+  GRAPHICS_TIER_PROFILES,
+  subscribeGraphicsQuality,
+  type GraphicsRuntimeProfile,
+  type GraphicsTierId,
+} from '../storage/prefs/graphicsModePrefs';
 import {
   buildFireStationBuilding3D,
   buildHospitalBuilding3D,
@@ -84,11 +91,11 @@ import {
   type AirportAndRailwayBundle,
   type LivePassengerTrainSnapshot,
   type TrainDriverControlInput,
-} from './vehicleGame/airportAndRailway3D';
+} from '../world/buildings/airport/airportRailwayWorld3D';
 import {
   buildWaterwaysAndMarineWorld,
   type WaterwaysAndMarineBundle,
-} from './vehicleGame/waterwaysAndMarine3D';
+} from '../world/infrastructure/waterways';
 
 export type Jeep3DPartId = 'flag' | 'speaker' | 'sticker' | 'amp';
 export type Jeep3DCameraMode =
@@ -342,6 +349,8 @@ export interface AnnouncementJeep3DSceneProps {
   floodLevelOutRef?: React.MutableRefObject<number>;
   /** Free Roam unlocks all building doors, airport terminal airside doors, and airport service gate */
   freeRoam?: boolean;
+  /** Optional explicit 3D graphics tier override; defaults to live Smart Auto-Detect preference */
+  graphicsTier?: GraphicsTierId;
   onWebGLFallback?: () => void;
 }
 
@@ -4216,6 +4225,9 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     const container = mountRef.current;
     if (!container) return;
 
+    const initialProfile: GraphicsRuntimeProfile = getActiveGraphicsProfile();
+    let activeProfile: GraphicsRuntimeProfile = initialProfile;
+
     let isSoftwareGl = false;
     let renderer: THREE.WebGLRenderer | null = null;
     try {
@@ -4230,10 +4242,11 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         ? String(probeGl.getParameter(debugInfo.UNMASKED_RENDERER_WEBGL) || '')
         : '';
       isSoftwareGl = /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(unmasked);
+      probeGl.getExtension('WEBGL_lose_context')?.loseContext();
 
       renderer = new THREE.WebGLRenderer({
-        antialias: !isSoftwareGl,
-        powerPreference: 'high-performance',
+        antialias: !isSoftwareGl && initialProfile.antialias,
+        powerPreference: initialProfile.tier === 'low' ? 'low-power' : 'high-performance',
         alpha: false,
       });
     } catch {
@@ -4242,11 +4255,14 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     }
 
     const activeRenderer = renderer;
-    activeRenderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+    const computeTierDpr = (prof: GraphicsRuntimeProfile): number =>
+      isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, prof.dprCap);
+    activeRenderer.setPixelRatio(computeTierDpr(initialProfile));
     activeRenderer.outputColorSpace = THREE.SRGBColorSpace;
     activeRenderer.toneMapping = THREE.ACESFilmicToneMapping;
     activeRenderer.toneMappingExposure = 1.1;
-    activeRenderer.shadowMap.enabled = !isSoftwareGl;
+    activeRenderer.shadowMap.enabled = !isSoftwareGl && initialProfile.shadowsEnabled;
+    activeRenderer.shadowMap.autoUpdate = !isSoftwareGl && initialProfile.shadowAutoUpdate;
     activeRenderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
     const canvasEl = activeRenderer.domElement;
@@ -4261,13 +4277,21 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     canvasEl.addEventListener('webglcontextlost', onWebglContextLost, false);
     container.appendChild(canvasEl);
 
-    const maxAnisotropy = Math.min(8, activeRenderer.capabilities.getMaxAnisotropy());
+    const maxAnisotropy = Math.min(
+      initialProfile.maxAnisotropy,
+      activeRenderer.capabilities.getMaxAnisotropy()
+    );
     const scene = new THREE.Scene();
-    const distanceFog = new DistanceFogController(scene, 0xd9f0f7, 200, 600);
+    const distanceFog = new DistanceFogController(
+      scene,
+      0xd9f0f7,
+      Math.round(200 * initialProfile.fogNearScale),
+      Math.round(600 * initialProfile.fogFarScale)
+    );
 
     const pmremGenerator = new THREE.PMREMGenerator(activeRenderer);
     const envTarget = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
-    scene.environment = envTarget.texture;
+    scene.environment = initialProfile.envReflections ? envTarget.texture : null;
     pmremGenerator.dispose();
 
     const initW = Math.max(2, container.clientWidth);
@@ -4395,8 +4419,26 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
       playerLocationLabel
     );
 
-    // GTA San Andreas-style Proximity Chunk Stream Manager (culls distant props cleanly behind horizon fog!)
-    const chunkStreamer = new ChunkStreamManager({ enabled: true });
+    // GTA San Andreas-style Proximity Chunk Stream Manager scaled by active 3D Graphics Tier (High / Medium / Low)
+    const chunkStreamer = new ChunkStreamManager({
+      enabled: true,
+      radiusScale: initialProfile.chunkRadiusScale,
+    });
+    const applyGraphicsProfileLive = (nextProf: GraphicsRuntimeProfile) => {
+      activeProfile = nextProf;
+      activeRenderer.setPixelRatio(computeTierDpr(nextProf));
+      const shadowsOn = !isSoftwareGl && nextProf.shadowsEnabled;
+      activeRenderer.shadowMap.enabled = shadowsOn;
+      activeRenderer.shadowMap.autoUpdate = shadowsOn && nextProf.shadowAutoUpdate;
+      if (shadowsOn) activeRenderer.shadowMap.needsUpdate = true;
+      scene.environment = nextProf.envReflections ? envTarget.texture : null;
+      chunkStreamer.setBaseRadiusScale(nextProf.chunkRadiusScale);
+    };
+    const unsubGraphicsQuality = subscribeGraphicsQuality((_pref, resolvedTier) => {
+      if (resolvedTier !== '2d') {
+        applyGraphicsProfileLive(GRAPHICS_TIER_PROFILES[resolvedTier]);
+      }
+    });
     for (const pf of world.parkedFleetMeshes) {
       chunkStreamer.registerChunk({
         id: `parked_fleet_${pf.id}`,
@@ -4500,6 +4542,10 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     let prevCamMode = propsRef.current.cameraMode;
     let smoothZoom = propsRef.current.cameraZoom ?? 1;
     let smoothHeading = jeepPoseRef.current.headingRad;
+    let camChaseHeading = jeepPoseRef.current.headingRad;
+    let camChaseYawVel = 0;
+    let reverseCamBlend = 0;
+    let smoothAccelPitch = 0;
     let smoothRoadPitch = jeepPoseRef.current.pitchRad ?? 0;
     let smoothPovPitch = -0.06;
     let smoothHeliRotorSpin = 0;
@@ -4511,8 +4557,8 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     let smoothTiltRoll = 0;
     // Runtime Adaptive Performance Monitor: preserves FULL visual fidelity on capable desktops/offline/fast browsers;
     // dynamically steps down quality ONLY if sustained runtime FPS drops on slower devices/browsers, and restores if FPS recovers!
-    const baseDpr = isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2);
-    let adaptivePerfTier: 0 | 1 | 2 = 0; // 0 = Full Detail, 1 = Balanced, 2 = Smooth Low-Power
+    let adaptivePerfTier: 0 | 1 | 2 =
+      initialProfile.tier === 'low' ? 2 : initialProfile.tier === 'medium' ? 1 : 0; // 0 = Full Detail, 1 = Balanced, 2 = Smooth Low-Power
     let fpsSampleFrames = 0;
     let fpsSampleSec = 0;
     let lowFpsStreakSec = 0;
@@ -4672,13 +4718,18 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         absSpeed > 1.5
           ? Math.sin(elapsed * (10 + absSpeed * 0.28)) * 0.015 * Math.min(1, absSpeed / 28)
           : 0;
-      const bodyRoll = THREE.MathUtils.degToRad(steerDeg * 0.11) * Math.min(1, absSpeed / 15) * moveSign;
+      const bodyRoll = THREE.MathUtils.degToRad(steerDeg * 0.125) * Math.min(1, absSpeed / 14) * moveSign;
       const pitchTarget =
-        braking && absSpeed > 2 ? -0.036 * moveSign : gassing ? 0.025 * moveSign : 0;
+        braking && absSpeed > 1.8
+          ? -0.042 * moveSign
+          : gassing && absSpeed < 54
+          ? 0.03 * moveSign
+          : 0;
+      smoothAccelPitch = THREE.MathUtils.damp(smoothAccelPitch, pitchTarget, 6.2, rawDt);
 
       jeep.bodyGroup.position.y = idleVib + roadBounce;
-      jeep.bodyGroup.rotation.z = THREE.MathUtils.damp(jeep.bodyGroup.rotation.z, bodyRoll, 8, rawDt);
-      jeep.bodyGroup.rotation.x = THREE.MathUtils.damp(jeep.bodyGroup.rotation.x, pitchTarget, 8, rawDt);
+      jeep.bodyGroup.rotation.z = THREE.MathUtils.damp(jeep.bodyGroup.rotation.z, bodyRoll, 6.8, rawDt);
+      jeep.bodyGroup.rotation.x = smoothAccelPitch;
 
       const wheelRad = -THREE.MathUtils.degToRad(wheelRef.current);
       for (const w of jeep.wheels) w.rotation.x = wheelRad;
@@ -4686,7 +4737,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
       smoothFrontSteerRad = THREE.MathUtils.damp(
         smoothFrontSteerRad,
         -THREE.MathUtils.degToRad(steerDeg * 0.58),
-        14,
+        12,
         rawDt
       );
       for (const fp of jeep.frontWheelPivots) fp.rotation.y = smoothFrontSteerRad;
@@ -4694,7 +4745,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
       smoothWheelTurnRad = THREE.MathUtils.damp(
         smoothWheelTurnRad,
         -THREE.MathUtils.degToRad(steerDeg * 2.4),
-        14,
+        12,
         rawDt
       );
       jeep.steeringWheel.rotation.z = smoothWheelTurnRad;
@@ -4735,25 +4786,31 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         const customHeading =
           curOnFootMode && parkedPlayerVeh ? parkedPlayerVeh.headingRad : smoothHeading;
         customVehicleHolder.rotation.y = customHeading + Math.PI;
-        customVehicleHolder.rotation.x = curOnFootMode
+        const targetHolderPitch = curOnFootMode
           ? 0
           : isHeli
           ? heliPose
             ? heliPose.pitchRad
             : -Math.min(0.18, absSpeed * 0.004)
           : isBoat
-          ? -Math.min(0.11, absSpeed * 0.003) + Math.sin(visualElapsed * 2.1) * 0.028
-          : -smoothRoadPitch;
+          ? -Math.min(0.12, absSpeed * 0.0032) + Math.sin(visualElapsed * 2.1) * 0.028
+          : -smoothRoadPitch - smoothAccelPitch * 0.85;
+        customVehicleHolder.rotation.x = THREE.MathUtils.damp(
+          customVehicleHolder.rotation.x,
+          targetHolderPitch,
+          isHeli ? 5.6 : 7.5,
+          rawDt
+        );
         const targetBodyRoll =
           isHeli && heliPose && !curOnFootMode
             ? heliPose.rollRad
             : isBoat
-            ? Math.sin(visualElapsed * 1.7) * 0.045 - THREE.MathUtils.degToRad(steerDeg) * 0.12
-            : THREE.MathUtils.degToRad(steerDeg) * 0.05 * Math.min(1, absSpeed / 12);
+            ? Math.sin(visualElapsed * 1.7) * 0.045 - THREE.MathUtils.degToRad(steerDeg) * 0.14
+            : -THREE.MathUtils.degToRad(steerDeg) * 0.095 * Math.min(1, absSpeed / 12) * moveSign;
         customVehicleBundle.bodyGroup.rotation.z = THREE.MathUtils.damp(
           customVehicleBundle.bodyGroup.rotation.z,
           targetBodyRoll,
-          8,
+          isHeli ? 5.2 : 6.8,
           rawDt
         );
         for (const cw of customVehicleBundle.wheels) cw.rotation.x = -wheelRad;
@@ -5557,14 +5614,20 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         }
       }
 
-      // ---- C4. MONSOON RAIN STREAKS (OVERFLOW WATER IS MANAGED BY waterwaysAndMarine!), FIRE BLAZE & LADDER ----
-      world.floodGroup.visible = curFloodActive;
-      if (curFloodActive) {
+      // ---- C4. MONSOON RAIN STREAKS (TIER-SCALED FOR HIGH/MEDIUM/LOW), FIRE BLAZE & LADDER ----
+      const showRainStreaks = curFloodActive && activeProfile.rainEffectsEnabled;
+      world.floodGroup.visible = showRainStreaks;
+      if (showRainStreaks) {
         const rainPosAttr = world.rainLines.geometry.attributes.position as THREE.BufferAttribute;
         const rainArr = rainPosAttr.array as Float32Array;
         const rSeeds = world.rainSeeds;
-        const dropCount = rSeeds.length / 3;
-        for (let ri = 0; ri < dropCount; ri++) {
+        const totalDrops = rSeeds.length / 3;
+        const activeDrops = Math.max(
+          1,
+          Math.floor(totalDrops * activeProfile.rainDensityScale)
+        );
+        world.rainLines.geometry.setDrawRange(0, activeDrops * 2);
+        for (let ri = 0; ri < activeDrops; ri++) {
           const sx = rSeeds[ri * 3];
           const sy = ((rSeeds[ri * 3 + 1] - visualElapsed * 24) % 34 + 34) % 34;
           const sz = rSeeds[ri * 3 + 2];
@@ -5692,6 +5755,8 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         rainActive: curFloodActive,
         altitudeM: playerAltForStream,
         dt: rawDt,
+        nearScale: activeProfile.fogNearScale,
+        farScale: activeProfile.fogFarScale,
       });
       if (renderFrameIdx % 6 === 0) {
         chunkStreamer.update(jeepX, jeepZ, playerAltForStream);
@@ -5792,12 +5857,16 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         posAttr.needsUpdate = true;
       }
 
-      // Gentle breeze on layered trees (full smoothness on capable devices; throttled only if adaptive perf tier steps down!)
+      // Gentle breeze on layered trees (honors both Graphics Tier stride and adaptive FPS monitor)
       renderFrameIdx = (renderFrameIdx + 1) % 4;
+      const effectiveSwayStride = Math.max(
+        activeProfile.treeSwayFrameStride,
+        adaptivePerfTier === 0 ? 1 : adaptivePerfTier === 1 ? 2 : 4
+      );
       const runTreeSway =
-        adaptivePerfTier === 0 ||
-        (adaptivePerfTier === 1 && renderFrameIdx % 2 === 0) ||
-        (adaptivePerfTier === 2 && renderFrameIdx === 0);
+        effectiveSwayStride === 1 ||
+        (effectiveSwayStride === 2 && renderFrameIdx % 2 === 0) ||
+        renderFrameIdx === 0;
       if (runTreeSway) {
         for (const tm of world.treeMeshes) {
           for (let i = 0; i < tm.seeds.length; i++) {
@@ -5813,8 +5882,9 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         }
       }
 
-      // Runtime Adaptive Performance Monitor (GPU renderers only; preserves full detail by default on capable desktops & offline play!)
+      // Runtime Adaptive Performance Monitor (respects active Graphics Tier ceiling; preserves High 3D on capable devices!)
       if (!isSoftwareGl && !curPaused && document.visibilityState === 'visible') {
+        const tierDpr = computeTierDpr(activeProfile);
         fpsSampleFrames += 1;
         fpsSampleSec += rawDt;
         if (fpsSampleSec >= 0.85) {
@@ -5826,9 +5896,9 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
               adaptivePerfTier = (adaptivePerfTier + 1) as 0 | 1 | 2;
               lowFpsStreakSec = 0;
               const targetDpr =
-                adaptivePerfTier === 1 ? Math.min(baseDpr, 1.35) : Math.min(baseDpr, 1.0);
+                adaptivePerfTier === 1 ? Math.min(tierDpr, 1.35) : Math.min(tierDpr, 1.0);
               activeRenderer.setPixelRatio(targetDpr);
-              if (adaptivePerfTier === 2) {
+              if (adaptivePerfTier === 2 && activeProfile.shadowsEnabled) {
                 activeRenderer.shadowMap.autoUpdate = false;
                 activeRenderer.shadowMap.needsUpdate = true;
               }
@@ -5836,12 +5906,16 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
           } else if (measuredFps >= 48) {
             highFpsStreakSec += fpsSampleSec;
             lowFpsStreakSec = 0;
-            if (highFpsStreakSec >= 5.0 && adaptivePerfTier > 0) {
+            const minAdaptiveForTier =
+              activeProfile.tier === 'low' ? 2 : activeProfile.tier === 'medium' ? 1 : 0;
+            if (highFpsStreakSec >= 5.0 && adaptivePerfTier > minAdaptiveForTier) {
               adaptivePerfTier = (adaptivePerfTier - 1) as 0 | 1 | 2;
               highFpsStreakSec = 0;
-              const targetDpr = adaptivePerfTier === 0 ? baseDpr : Math.min(baseDpr, 1.35);
+              const targetDpr = adaptivePerfTier === 0 ? tierDpr : Math.min(tierDpr, 1.35);
               activeRenderer.setPixelRatio(targetDpr);
-              activeRenderer.shadowMap.autoUpdate = true;
+              if (activeProfile.shadowsEnabled) {
+                activeRenderer.shadowMap.autoUpdate = activeProfile.shadowAutoUpdate;
+              }
             }
           } else {
             lowFpsStreakSec = Math.max(0, lowFpsStreakSec - fpsSampleSec * 0.5);
@@ -6153,10 +6227,40 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         targetFov = 62;
         dampLambda = 16.0;
       } else if (curCamMode === 'chase') {
-        // Vehicle-Specific Chase Camera Profiles (including Rear Backhoe View for JCB!)
+        // Vehicle-Specific Chase Camera with Smooth Spring-Damper Lag + Auto-Reverse Rear View!
         const isHeavyCam = mountedCustomKind === 'fireforce' || mountedCustomKind === 'jcb';
         const isAmbCam = mountedCustomKind === 'ambulance';
         const isJcbRearMode = mountedCustomKind === 'jcb' && jcbControlRef?.current?.mode === 'rear';
+
+        // Second-order critically-damped angular spring so the vehicle visibly turns slightly first
+        // before the chase camera sweeps smoothly behind it
+        if (firstFrame || prevCamMode !== 'chase') {
+          camChaseHeading = smoothHeading;
+          camChaseYawVel = 0;
+        } else {
+          let angleDiff = ((smoothHeading - camChaseHeading + Math.PI) % TAU) - Math.PI;
+          if (angleDiff < -Math.PI) angleDiff += TAU;
+          const springOmega = isHeliActive ? 3.1 : isBoatActive ? 3.5 : 4.2;
+          const springZeta = 0.92;
+          const springAcc = angleDiff * springOmega * springOmega - 2 * springZeta * springOmega * camChaseYawVel;
+          camChaseYawVel += springAcc * rawDt;
+          camChaseHeading += camChaseYawVel * rawDt;
+        }
+
+        // Auto-Reverse Camera: smoothly sweeps to face backward when Reverse gear ('R') is engaged!
+        const wantReverseView =
+          !isHeliActive &&
+          !isBoatActive &&
+          !curOnFootMode &&
+          !curGardenMode &&
+          !isJcbRearMode &&
+          (curGear === 'R' || signedSpeed < -1.8);
+        reverseCamBlend = THREE.MathUtils.damp(
+          reverseCamBlend,
+          wantReverseView ? 1 : 0,
+          wantReverseView ? 4.4 : 4.8,
+          rawDt
+        );
 
         const vehFocusY = jeepY + activeCustomHoverY;
         if (isJcbRearMode) {
@@ -6171,28 +6275,43 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
           targetFov = 56;
           dampLambda = 7.5;
         } else {
-          const baseBack = isHeliActive ? 12.2 : isHeavyCam ? 8.5 : isAmbCam ? 7.3 : 6.8;
-          const baseCamH = isHeliActive ? 5.8 : isHeavyCam ? 4.35 : isAmbCam ? 3.75 : 3.55;
+          // Sweep camera yaw smoothly by +PI when reversing so it faces rearward for a clear rear view
+          const chaseYaw = camChaseHeading + reverseCamBlend * Math.PI;
+          const chaseFwdX = -Math.sin(chaseYaw);
+          const chaseFwdZ = -Math.cos(chaseYaw);
+          const chaseRightX = Math.cos(chaseYaw);
+          const chaseRightZ = -Math.sin(chaseYaw);
+
+          const baseBack = isHeliActive ? 12.6 : isHeavyCam ? 8.6 : isAmbCam ? 7.4 : 6.9;
+          const baseCamH = isHeliActive ? 5.9 : isHeavyCam ? 4.35 : isAmbCam ? 3.75 : 3.55;
           const baseLookFwd = isHeliActive ? 16.5 : 13.5;
           const baseLookY = isHeliActive ? -2.2 : isHeavyCam ? 1.85 : 1.32;
 
-          const backDist = (baseBack + (absSpeed / 75) * (isHeliActive ? 1.6 : 1.1)) * distScale;
-          const steerLag = -(steerDeg / 55) * 0.48;
+          // Slightly higher & closer vantage while reversing so bumpers + rear road are crystal clear
+          const revBackAdjust = reverseCamBlend * 0.45;
+          const revHeightAdjust = reverseCamBlend * 0.65;
+          const backDist = (baseBack + revBackAdjust + (absSpeed / 75) * (isHeliActive ? 1.6 : 1.1)) * distScale;
+          const steerLag = -(steerDeg / 55) * 0.52 * (1 - reverseCamBlend * 0.6);
           _camGoalPos.set(
-            jeepX - fwdX * backDist + rightX * steerLag,
-            vehFocusY + (baseCamH + (absSpeed / 75) * 0.25) * heightScale + (isHeliActive ? 0 : roadBounce * 0.25),
-            jeepZ - fwdZ * backDist + rightZ * steerLag
+            jeepX - chaseFwdX * backDist + chaseRightX * steerLag,
+            vehFocusY +
+              (baseCamH + revHeightAdjust + (absSpeed / 75) * 0.25) * heightScale +
+              (isHeliActive ? 0 : roadBounce * 0.22),
+            jeepZ - chaseFwdZ * backDist + chaseRightZ * steerLag
           );
-          const steerLook = (steerDeg / 55) * 1.25;
+          const steerLook = (steerDeg / 55) * 1.15 * (1 - reverseCamBlend * 0.5);
           _camGoalLook.set(
-            jeepX + fwdX * baseLookFwd + rightX * steerLook,
+            jeepX + chaseFwdX * baseLookFwd + chaseRightX * steerLook,
             vehFocusY + baseLookY,
-            jeepZ + fwdZ * baseLookFwd + rightZ * steerLook
+            jeepZ + chaseFwdZ * baseLookFwd + chaseRightZ * steerLook
           );
           const baseFov = isHeliActive ? 58 : 54;
           targetFov = THREE.MathUtils.clamp((baseFov + (absSpeed / 75) * 9) * (0.9 + 0.1 * distScale), 36, 76);
-          dampLambda = prevCamMode !== 'chase' ? 6.5 : isHeliActive ? 8.2 : 10.5;
-          bankTilt = THREE.MathUtils.degToRad(steerDeg * 0.02) * Math.min(1, absSpeed / 25);
+          dampLambda = prevCamMode !== 'chase' ? 5.8 : isHeliActive ? 6.2 : 7.6;
+          bankTilt =
+            THREE.MathUtils.degToRad(steerDeg * 0.022) *
+            Math.min(1, absSpeed / 24) *
+            (1 - reverseCamBlend * 0.7);
         }
       } else if (curCamMode === 'front') {
         const vehFocusY = jeepY + activeCustomHoverY;
@@ -6350,6 +6469,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
 
     return () => {
       disposed = true;
+      unsubGraphicsQuality();
       window.cancelAnimationFrame(rafId);
       window.clearTimeout(timerId);
       resizeObserver.disconnect();

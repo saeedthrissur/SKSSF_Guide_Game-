@@ -1,5 +1,5 @@
-import { sound } from './sound';
-import type { KeralaCityVehicleId } from './featureUnlockStore';
+import { sound } from '../audio/ui-sfx/sound';
+import type { KeralaCityVehicleId } from '../storage/passes-rewards/featureUnlockStore';
 
 export type JeepAnnouncementStatus = 'idle' | 'loading' | 'playing' | 'error';
 export type SirenTonePattern = 'wail' | 'yelp' | 'priority';

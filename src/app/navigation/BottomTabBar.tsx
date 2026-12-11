@@ -2,7 +2,7 @@ import React from 'react';
 import { BookOpen, Gamepad2, Globe, User, Users } from 'lucide-react';
 import { ProfileAvatarBadge, type AvatarEmblemId } from '../../utils/profileAvatar';
 import type { RankTierNumber } from '../../utils/rankSystem';
-import { sound } from '../../utils/sound';
+import { sound } from '../../audio/ui-sfx/sound';
 import { Z_CLASS } from '../../utils/zIndexScale';
 import type { BottomNavTabId } from './levelMeta';
 

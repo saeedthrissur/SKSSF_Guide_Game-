@@ -1,8 +1,8 @@
 import React from 'react';
 import { Download, Scale } from 'lucide-react';
-import { HiddenTreasureStar } from '../../components/CurrencyIcons';
+import { HiddenTreasureStar } from '../../ui/artwork/CurrencyIcons';
 import { detectBrowserInstallEnvironment } from '../../utils/communityPeersEngine';
-import { sound } from '../../utils/sound';
+import { sound } from '../../audio/ui-sfx/sound';
 
 export interface AppFooterProps {
   isInstalled: boolean;

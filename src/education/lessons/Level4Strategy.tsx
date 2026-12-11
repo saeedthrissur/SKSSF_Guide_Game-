@@ -15,7 +15,7 @@ import {
   SOCIAL_ETHICS_CASES,
   STRATEGY_SCENARIOS,
 } from './level4Data';
-import { CertificateGenerator } from '../../components/CertificateGenerator';
+import { CertificateGenerator } from '../../profile/certificates/CertificateGenerator';
 import {
   AnimatedGiraffeMascot,
   CollapsibleLessonDrawer,
@@ -35,11 +35,11 @@ import { GameDefeatBurstOverlay, GameShatterLives } from '../../components/GameL
 import { ViqayaRescueVehicleActivity } from '../minigames/interactive-activities/InteractiveMiniGames';
 import { MiniGameLessonKey, OptionalLessonMiniGame } from '../minigames/OptionalLessonMiniGame';
 import { QuizAnswerMap } from '../../utils/gameStorage';
-import { sound } from '../../utils/sound';
-import { narrator } from '../../utils/narrator';
+import { sound } from '../../audio/ui-sfx/sound';
+import { narrator } from '../../audio/malayalam-narrator/narrator';
 import { OFFICIAL_WING_LOGOS } from '../../data/officialLogos';
 import { OFFICIAL_PDF_GUIDES, getLinksForLesson } from '../../data/officialLinks';
-import { InlineOfficialLinksStrip } from '../../components/OfficialResourceHubModal';
+import { InlineOfficialLinksStrip } from '../../ui/official-resources/OfficialResourceHubModal';
 import { SamasthaPortalRouterGame } from '../minigames/portal-router/PortalGame';
 import { SamasthaMediaStudioGame } from '../minigames/media-studio/MediaGame';
 import { TwalabaConferencePuzzleGame } from '../minigames/twalaba-conference/TwalabaConferenceGame';

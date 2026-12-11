@@ -6,8 +6,8 @@ import {
   protectedCanvasHandlers,
   renderVisualQuizEmblemToCanvas,
 } from '../../utils/canvasProtection';
-import { sound } from '../../utils/sound';
-import { SilverCoinSvg } from '../../components/CurrencyIcons';
+import { sound } from '../../audio/ui-sfx/sound';
+import { SilverCoinSvg } from '../../ui/artwork/CurrencyIcons';
 
 /**
  * Renders an official flag or wing emblem onto a protected <canvas>

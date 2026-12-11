@@ -16,11 +16,11 @@ import {
   X,
 } from 'lucide-react';
 import { GuideGameBrandLogo } from './GameLivesHud';
-import { DiamondGemSvg, GoldCoinSvg, SilverCoinSvg } from './CurrencyIcons';
+import { DiamondGemSvg, GoldCoinSvg, SilverCoinSvg } from '../ui/artwork/CurrencyIcons';
 import { ProfileAvatarBadge } from '../utils/profileAvatar';
 import { useRegisterModal } from '../utils/modalStack';
 import { Z_CLASS } from '../utils/zIndexScale';
-import { sound } from '../utils/sound';
+import { sound } from '../audio/ui-sfx/sound';
 
 export type SideDrawerActionId =
   | 'open_profile'

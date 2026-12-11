@@ -7,7 +7,7 @@ import {
   safeStorageRemove,
   safeStorageSet,
   type StorageTransactionEntry,
-} from './storageGuard';
+} from '../storage/nuclear-cache-reset/storageGuard';
 import type {
   BackupExtrasSnapshot,
   CoverBannerConfigId,
@@ -17,7 +17,7 @@ import {
   isWipingData,
   markBackupExportedNow,
   markProgressMutatedNow,
-} from './siteDataReset';
+} from '../storage/nuclear-cache-reset/siteDataReset';
 
 export interface QuizAnswerRecord {
   selectedIdx: number;

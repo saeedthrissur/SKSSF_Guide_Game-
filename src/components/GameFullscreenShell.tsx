@@ -13,14 +13,14 @@ import {
   Sparkles,
   Trophy,
 } from 'lucide-react';
-import { sound } from '../utils/sound';
+import { sound } from '../audio/ui-sfx/sound';
 import { useLessonFlow } from '../utils/lessonFlowContext';
 import { getLessonThemeBrief } from '../education/lessons/LessonAnimatedBanner';
 import {
   GeometricOnboardingOverlay,
   OnboardingHintReplayButton,
-} from './VisualOnboardingHint';
-import { setGameplayRewardDeferral } from './CoinRewardAnimator';
+} from '../ui/onboarding/VisualOnboardingHint';
+import { setGameplayRewardDeferral } from '../ui/rewards/CoinRewardAnimator';
 
 const GameFullscreenContext = createContext<boolean>(false);
 

@@ -1,6 +1,6 @@
 import React from 'react';
 import type { JeepGearMode } from '../../components/AnnouncementJeep3DScene';
-import { computeDisplayGearLabel } from '../../controls/cameraAndGearSpecs';
+import { computeDisplayGearLabel } from "../../controls/gearSpecs";
 
 export const DigitalSpeedNumberChip: React.FC<{
   speedKmh: number;

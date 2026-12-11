@@ -21,7 +21,7 @@ import {
   OfficialSkimvbLogoImg,
   OfficialSksbvFlagImg,
   OfficialSkssfFlagImg,
-} from '../../components/SvgArtwork';
+} from '../../ui/artwork/SvgArtwork';
 import {
   CollapsibleLessonDrawer,
   EasterEggItem,
@@ -37,8 +37,8 @@ import { LessonCheckQuiz, scrollToActiveQuiz } from '../quizzes/LessonCheckQuiz'
 import { OptionalLessonMiniGame } from '../minigames/OptionalLessonMiniGame';
 import { QuizAnswerMap } from '../../utils/gameStorage';
 import { OFFICIAL_WING_LOGOS } from '../../data/officialLogos';
-import { sound } from '../../utils/sound';
-import { narrator } from '../../utils/narrator';
+import { sound } from '../../audio/ui-sfx/sound';
+import { narrator } from '../../audio/malayalam-narrator/narrator';
 
 export type L1Tab =
   | 'era_1'

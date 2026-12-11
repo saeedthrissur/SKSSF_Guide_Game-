@@ -30,8 +30,8 @@ import { GameFullscreenShell } from '../../components/GameFullscreenShell';
 import { GameDefeatBurstOverlay, GameShatterLives } from '../../components/GameLivesHud';
 import { MiniGameLessonKey, OptionalLessonMiniGame } from '../minigames/OptionalLessonMiniGame';
 import { QuizAnswerMap } from '../../utils/gameStorage';
-import { sound } from '../../utils/sound';
-import { narrator } from '../../utils/narrator';
+import { sound } from '../../audio/ui-sfx/sound';
+import { narrator } from '../../audio/malayalam-narrator/narrator';
 import worldSkyRainbowImg from '../../assets/images/world_sky_rainbow_1794953897546.jpg';
 import worldNewsroomDeskImg from '../../assets/images/world_newsroom_desk_1794953899783.jpg';
 

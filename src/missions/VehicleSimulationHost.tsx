@@ -73,11 +73,11 @@ import {
   VEHICLE_MISSIONS,
   type CityWorldMissionId,
 } from '../data/cityVehicleMissions';
-import type { KeralaCityVehicleId } from '../utils/featureUnlockStore';
+import type { KeralaCityVehicleId } from '../storage/passes-rewards/featureUnlockStore';
 import type {
   LivePassengerTrainSnapshot,
   TrainDriverControlInput,
-} from '../components/vehicleGame/airportAndRailway3D';
+} from '../world/buildings/airport/airportRailwayWorld3D';
 import { HelicopterFlightDeck, type HelicopterInputState } from '../components/vehicleGame/HelicopterFlightDeck';
 import { JcbAttachmentDeck } from '../components/vehicleGame/JcbAttachmentDeck';
 import { OnFootTouchControls, type OnFootJoystickVector } from '../components/vehicleGame/OnFootTouchControls';
@@ -108,7 +108,7 @@ import {
   isNavigableWaterAt,
   isNearFireWaterSource,
   isOverFloodedVillageZone,
-} from '../components/vehicleGame/waterwaysAndMarine3D';
+} from '../world/infrastructure/waterways';
 import { getDefaultControlProfile } from '../components/vehicleGame/vehicleControlsConfig';
 import {
   type AbandonedVehicleRecord,
@@ -116,6 +116,7 @@ import {
   resolveHomeStation,
   stepAbandonedVehiclesAi,
 } from '../components/vehicleGame/VehiclePersistenceManager';
+import { checkSolidWorldCollision } from '../vehicles/shared/onFootPhysics';
 import {
   advanceWorldClockByRealSeconds,
   getFormattedGameDate,
@@ -128,11 +129,10 @@ import {
   type GameWorldCalendarState,
 } from '../utils/gameWorldCalendar';
 import {
-  getGraphicsMode,
-  setGraphicsMode,
-  subscribeGraphicsMode,
-  type AppGraphicsMode,
-} from '../utils/graphicsModePrefs';
+  setGraphicsQualityPref,
+  useGraphicsQuality,
+} from '../storage/prefs/graphicsModePrefs';
+import { GraphicsTierSelector } from '../ui/settings-hub/GraphicsTierSelector';
 import {
   AIRPORT_WORLD_SPEC,
   ANNOUNCEMENT_BAYS,
@@ -202,10 +202,10 @@ import {
   type HudVehicleContext,
   type HudVisibilityMap,
 } from '../utils/hudControlRegistry';
-import { sound } from '../utils/sound';
-import { narrator } from '../utils/narrator';
+import { sound } from '../audio/ui-sfx/sound';
+import { narrator } from '../audio/malayalam-narrator/narrator';
 import { jeepAudio, JeepAnnouncementSnapshot, type SirenTonePattern } from '../utils/jeepAudioEngine';
-import { useEcosystem } from '../utils/ecosystemStore';
+import { useEcosystem } from '../storage/ecosystemStore';
 import type { CommunityPeerProfile } from '../utils/communityPeersEngine';
 import { loadDailyAndProfileState } from '../utils/gameStorage';
 import { ProfileAvatarBadge } from '../utils/profileAvatar';
@@ -215,7 +215,7 @@ import {
   useGameStagePaused,
 } from '../components/GameFullscreenShell';
 import { GameDefeatBurstOverlay, GameShatterLives } from '../components/GameLivesHud';
-import { MinimalFlagIconBadge } from '../components/SpotlightTutorialKit';
+import { MinimalFlagIconBadge } from '../ui/onboarding/SpotlightTutorialKit';
 
 /* ============================================================================
  * SKSSF 3D MAHALLU ANNOUNCEMENT VEHICLE
@@ -275,19 +275,8 @@ import {
   saveHudOffsets,
 } from '../controls/hudLayoutPersistence';
 import { HudDraggableBlock } from '../controls/HudDraggableBlock';
-import {
-  type DrivingTutorialStepId,
-  DRIVING_TUTORIAL_STEPS,
-  GEAR_ORDER,
-  CAMERA_OPTIONS,
-  CORNER_CAMERA_OPTIONS,
-  ALL_CAMERA_CYCLE,
-  MIN_CAMERA_ZOOM,
-  MAX_CAMERA_ZOOM,
-  CAMERA_ZOOM_STEP,
-  computeDisplayGearLabel,
-  TurnIconBadge,
-} from '../controls/cameraAndGearSpecs';
+import { CAMERA_OPTIONS, CORNER_CAMERA_OPTIONS, ALL_CAMERA_CYCLE, MIN_CAMERA_ZOOM, MAX_CAMERA_ZOOM, CAMERA_ZOOM_STEP } from "../controls/cameraSpecs";
+import { type DrivingTutorialStepId, DRIVING_TUTORIAL_STEPS, GEAR_ORDER, computeDisplayGearLabel, TurnIconBadge } from "../controls/gearSpecs";
 import { DigitalSpeedNumberChip } from '../ui/hud/DigitalSpeedNumberChip';
 import { SpeedometerGauge } from '../ui/hud/SpeedometerGauge';
 import { ModernGearShifter } from '../ui/hud/ModernGearShifter';
@@ -385,11 +374,7 @@ export interface AnnouncementVehicleActivityProps {
 }
 
 export const AnnouncementVehicleActivity: React.FC<AnnouncementVehicleActivityProps> = (props) => {
-  const [mode, setMode] = useState<AppGraphicsMode>(() => getGraphicsMode());
-
-  useEffect(() => {
-    return subscribeGraphicsMode(setMode);
-  }, []);
+  const { resolvedTier } = useGraphicsQuality();
 
   // Quick Game 3D, Career Story Campaign, Free Roam Sandbox & Story Mode 3D Mission launch directly into the unified Mahallu 3D world!
   if (
@@ -403,44 +388,10 @@ export const AnnouncementVehicleActivity: React.FC<AnnouncementVehicleActivityPr
 
   return (
     <div className="space-y-2">
-      {/* Compact 3D vs Classic 2D Switcher Bar */}
-      <div className="rounded-xl border border-emerald-200 dark:border-emerald-800 bg-white dark:bg-slate-900 px-3 py-2 flex flex-wrap items-center justify-between gap-2 shadow-2xs">
-        <span className="text-[11px] font-black text-slate-700 dark:text-slate-200">
-          🎮 ഗെയിം മോഡ്: {mode === '3d' ? '3D മഹല്ല് ജീപ്പ്' : '2D ക്ലാസിക് (എളുപ്പം & വേഗത)'}
-        </span>
-        <div className="inline-flex items-center gap-1 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
-          <button
-            type="button"
-            onClick={() => {
-              sound.playClick();
-              setGraphicsMode('3d');
-            }}
-            className={`px-2.5 py-1 rounded-md text-[11px] font-black transition-colors cursor-pointer ${
-              mode === '3d'
-                ? 'bg-emerald-700 text-white shadow-2xs'
-                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
-            }`}
-          >
-            🚗 3D മോഡ്
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              sound.playClick();
-              setGraphicsMode('2d');
-            }}
-            className={`px-2.5 py-1 rounded-md text-[11px] font-black transition-colors cursor-pointer ${
-              mode === '2d'
-                ? 'bg-amber-400 text-slate-950 shadow-2xs'
-                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
-            }`}
-          >
-            🚐 2D ക്ലാസിക്
-          </button>
-        </div>
-      </div>
+      {/* Compact 4-Tier Graphics & 2D Equivalent Switcher Bar */}
+      <GraphicsTierSelector compact />
 
-      {mode === '2d' ? (
+      {resolvedTier === '2d' ? (
         <Classic2DAnnouncementJeepGame
           onComplete={props.onComplete}
           onAwardXp={props.onAwardXp}
@@ -1552,17 +1503,19 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     }>
   >([]);
 
-  // Auto-dismissing HUD alerts (max ~4.2s on screen) + explicit X close switch
+  // Auto-dismissing HUD alerts (3.0s on screen) + explicit X close & swipe-dismiss
   const [dismissedAlertKey, setDismissedAlertKey] = useState<string | null>(null);
   const [autoHiddenAlertKey, setAutoHiddenAlertKey] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const bannerSwipeStartRef = useRef<{ x: number; y: number } | null>(null);
+  const [settingsTab, setSettingsTab] = useState<'game' | 'controller'>('game');
 
-  // Auto-dismiss wrongMsg after 4.0s (in addition to clickable X button)
+  // Auto-dismiss wrongMsg after 3.0s (in addition to clickable X button & swipe-dismiss)
   useEffect(() => {
     if (!wrongMsg) return;
     const tId = window.setTimeout(() => {
       clearWrongMsg();
-    }, 4000);
+    }, 3000);
     return () => window.clearTimeout(tId);
   }, [wrongMsg, clearWrongMsg]);
 
@@ -1743,6 +1696,11 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   const steerAngleRef = useRef(0);
   const speedRef = useRef(0);
   const wheelRef = useRef(0);
+  const heliYawVelRef = useRef(0);
+  const heliAltVelRef = useRef(0);
+  const heliStrafeVelRef = useRef(0);
+  const boatYawVelRef = useRef(0);
+  const groundYawVelRef = useRef(0);
   const announcementRef = useRef(false);
   const hornActiveRef = useRef(false);
   const trafficClockRef = useRef(0);
@@ -2022,7 +1980,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     toastTimerRef.current = window.setTimeout(() => {
       setCivicToast((curr) => (curr === msg ? null : curr));
       toastTimerRef.current = null;
-    }, 2800);
+    }, 3000);
   }, []);
 
   // Helper to complete a distinct vehicle mission (handling Emergency Adhan Prayer Transition cleanly!)
@@ -4485,92 +4443,19 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
             candZ = MAHALLU_BOUNDS.centerZ + ((candZ - MAHALLU_BOUNDS.centerZ) / distCenterWalk) * maxWalkRadius;
           }
 
-          // Strict Compound Perimeter Wall & Closed-Gate Enforcement (In Free Roam ALL building gates & airport airside are OPEN!)
+          // Strict Solid Building Footprints, Compound Perimeter Walls, Closed Gates & Airport Security Wall Enforcement
           let blockedByWallOrGate: string | null = null;
-          const WALLED_IDS = new Set([
-            'masjid',
-            'madrasa',
-            'hospital',
-            'school',
-            'skssf_office',
-            'samastha_office',
-            'general_madrasa',
-            'sahachari_center',
-            'library',
-          ]);
-          for (const lm of MAHALLU_LANDMARKS) {
-            if (!WALLED_IDS.has(lm.id)) continue;
-            const edgeS = sampleEdgeAtT(lm.edgeId, lm.t);
-            const px = pose.x - edgeS.x;
-            const pz = pose.z - edgeS.z;
-            const prevAlong = px * edgeS.tx + pz * edgeS.tz;
-            const prevInward = (px * edgeS.rx + pz * edgeS.rz) * lm.side;
-            const cx = candX - edgeS.x;
-            const cz = candZ - edgeS.z;
-            const nextAlong = cx * edgeS.tx + cz * edgeS.tz;
-            const nextInward = (cx * edgeS.rx + cz * edgeS.rz) * lm.side;
-
-            if (Math.abs(nextAlong) > 14.5 && Math.abs(prevAlong) > 14.5) {
-              continue;
-            }
-            if (nextInward < 5.5 && prevInward < 5.5) continue;
-            if (nextInward > 26.5 && prevInward > 26.5) continue;
-
-            const isGateOpen =
-              freeRoamRef.current ||
-              (lm.id === 'madrasa'
-                ? madrasaGateOpenRef.current
-                : lm.id === 'masjid'
-                ? masjidGateOpenRef.current || liveCalFmt.isFridayJumuah
-                : true);
-            const gateHalfW = 3.65;
-            const wallLineFront = 7.6;
-            const wallLineBack = 24.2;
-            const wallHalfSide = 12.2;
-
-            // 1. Crossing front perimeter line
-            const crossedFront =
-              (prevInward < wallLineFront && nextInward >= wallLineFront) ||
-              (prevInward > wallLineFront && nextInward <= wallLineFront);
-            if (crossedFront && Math.abs(nextAlong) <= wallHalfSide + 0.6) {
-              if (Math.abs(nextAlong) > gateHalfW) {
-                blockedByWallOrGate = '🧱 മതിലിലൂടെ കടക്കാനാവില്ല — പ്രധാന ഗേറ്റിലൂടെ മാത്രം കയറൂ!';
-                break;
-              }
-              if (!isGateOpen) {
-                blockedByWallOrGate =
-                  lm.id === 'madrasa'
-                    ? '🔒 അൽബിർ മദ്രസ ഗേറ്റ് അടച്ചിരിക്കുകയാണ്! ആദ്യ മിഷൻ പൂർത്തിയാക്കൂ.'
-                    : '🔒 ഗേറ്റ് അടച്ചിരിക്കുകയാണ്!';
-                break;
-              }
-            }
-
-            // 2. Crossing side compound walls while within compound depth
-            if (
-              (nextInward >= wallLineFront - 0.3 && nextInward <= wallLineBack + 0.3) ||
-              (prevInward >= wallLineFront - 0.3 && prevInward <= wallLineBack + 0.3)
-            ) {
-              const crossedLeft =
-                (prevAlong < -wallHalfSide && nextAlong >= -wallHalfSide) ||
-                (prevAlong > -wallHalfSide && nextAlong <= -wallHalfSide);
-              const crossedRight =
-                (prevAlong > wallHalfSide && nextAlong <= wallHalfSide) ||
-                (prevAlong < wallHalfSide && nextAlong >= wallHalfSide);
-              if (crossedLeft || crossedRight) {
-                blockedByWallOrGate = '🧱 മതിലിലൂടെ നടക്കാനാവില്ല — മുൻവശത്തെ ഗേറ്റ് ഉപയോഗിക്കൂ!';
-                break;
-              }
-            }
-
-            // 3. Crossing back compound wall
-            const crossedBack =
-              (prevInward < wallLineBack && nextInward >= wallLineBack) ||
-              (prevInward > wallLineBack && nextInward <= wallLineBack);
-            if (crossedBack && Math.abs(nextAlong) <= wallHalfSide + 0.6) {
-              blockedByWallOrGate = '🧱 പിൻമതിൽ — പ്രധാന ഗേറ്റിലൂടെ മാത്രം പ്രവേശിക്കൂ!';
-              break;
-            }
+          const solidWalkHit = checkSolidWorldCollision(pose.x, pose.z, candX, candZ, {
+            freeRoam: freeRoamRef.current,
+            madrasaGateOpen: madrasaGateOpenRef.current,
+            masjidGateOpen: masjidGateOpenRef.current,
+            isFridayJumuah: liveCalFmt.isFridayJumuah,
+            entityRadiusM: 0.65,
+            checkAirportAirside: true,
+          });
+          if (solidWalkHit.blocked) {
+            blockedByWallOrGate =
+              solidWalkHit.reasonMl ?? '🧱 മതിലിലൂടെ കടക്കാനാവില്ല — പ്രധാന ഗേറ്റിലൂടെ മാത്രം കയറൂ!';
           }
 
           // Block walking straight into deep River / Canal / Ocean water (allow road bridges & boat jetty piers!)
@@ -4808,7 +4693,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       }
 
       if (isHeliFlyingNow) {
-        // Dedicated 6-DOF Helicopter Flight Physics + Auto-Hover + Auto-Land Pad Alignment + Rotor Spool!
+        // Dedicated 6-DOF Helicopter Flight Physics with Smooth Angular Inertia, Lift Damping & Coordinated Banking!
         const hi = heliInputRef.current;
         const hp = heliFlightRef.current;
         const rotorOk = eng && hasFuel && heliRotorRunningRef.current;
@@ -4823,12 +4708,13 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
           const dzPad = AIRPORT_WORLD_SPEC.helipadZ - jeepPoseRef.current.z;
           const dPad = Math.hypot(dxPad, dzPad);
           if (dPad > 1.2 && dPad < 48) {
-            jeepPoseRef.current.x += (dxPad / dPad) * Math.min(dPad, 9 * dt);
-            jeepPoseRef.current.z += (dzPad / dPad) * Math.min(dPad, 9 * dt);
+            jeepPoseRef.current.x += (dxPad / dPad) * Math.min(dPad, 8.2 * dt);
+            jeepPoseRef.current.z += (dzPad / dPad) * Math.min(dPad, 8.2 * dt);
           }
-          activeAlt = -0.65;
+          activeAlt = hp.altitudeM > 4.5 ? -0.62 : -0.32;
           if (hp.altitudeM <= 0.15) {
             heliAutoLandRef.current = false;
+            heliAltVelRef.current = 0;
             setHeliAutoLandActive(false);
             showToast('🚁 ഹെലികോപ്റ്റർ സുരക്ഷിതമായി ലാൻഡ് ചെയ്തു!');
           }
@@ -4836,24 +4722,43 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
           activeAlt = -0.18; // gentle realistic drift descent when Auto-Hover is OFF
         }
 
-        const altRate = activeAlt > 0 ? 11.5 * activeAlt : activeAlt < 0 ? (hasFuel ? 10.5 * activeAlt : -6.5) : 0;
-        hp.altitudeM = Math.max(0, Math.min(75, hp.altitudeM + altRate * dt));
-        setHeliVsiUi(Math.round(altRate * 10) / 10);
+        // Smooth vertical lift/descent inertia (damped VSI momentum)
+        const targetAltRate =
+          activeAlt > 0
+            ? 11.2 * activeAlt
+            : activeAlt < 0
+            ? hasFuel
+              ? 10.2 * activeAlt
+              : -6.5
+            : 0;
+        const altAlpha = 1 - Math.exp(-(Math.abs(activeAlt) > 0.04 ? 3.8 : 4.6) * dt);
+        heliAltVelRef.current += (targetAltRate - heliAltVelRef.current) * altAlpha;
+        hp.altitudeM = Math.max(0, Math.min(75, hp.altitudeM + heliAltVelRef.current * dt));
+        if (hp.altitudeM <= 0.01 && heliAltVelRef.current < 0) heliAltVelRef.current = 0;
+        setHeliVsiUi(Math.round(heliAltVelRef.current * 10) / 10);
 
-        // Smooth yaw rotation
-        jeepPoseRef.current.headingRad -= activeYaw * 1.65 * dt;
+        // Smooth yaw angular momentum (eliminates snappy instant-turn rotation)
+        const targetHeliYawVel = activeYaw * 1.48;
+        const yawAlpha = 1 - Math.exp(-(Math.abs(activeYaw) > 0.04 ? 4.2 : 3.2) * dt);
+        heliYawVelRef.current += (targetHeliYawVel - heliYawVelRef.current) * yawAlpha;
+        jeepPoseRef.current.headingRad -= heliYawVelRef.current * dt;
 
-        // Forward/Backward & Left/Right Strafe movement
+        // Smooth forward/backward & lateral strafe momentum
         const targetSpd = activeThrust * 62;
-        spd = spd + (targetSpd - spd) * Math.min(1, dt * 3.6);
+        const thrustAlpha = 1 - Math.exp(-(Math.abs(activeThrust) > 0.04 ? 2.8 : 2.1) * dt);
+        spd = spd + (targetSpd - spd) * thrustAlpha;
         speedRef.current = spd;
+
+        const targetStrafeMps = activeStrafe * 18.0;
+        const strafeAlpha = 1 - Math.exp(-(Math.abs(activeStrafe) > 0.04 ? 3.5 : 2.6) * dt);
+        heliStrafeVelRef.current += (targetStrafeMps - heliStrafeVelRef.current) * strafeAlpha;
 
         const fx = -Math.sin(jeepPoseRef.current.headingRad);
         const fz = -Math.cos(jeepPoseRef.current.headingRad);
         const rx = Math.cos(jeepPoseRef.current.headingRad);
         const rz = -Math.sin(jeepPoseRef.current.headingRad);
         const fwdMps = spd * 0.48;
-        const strafeMps = activeStrafe * 18.5;
+        const strafeMps = heliStrafeVelRef.current;
         jeepPoseRef.current.x += (fx * fwdMps + rx * strafeMps) * dt;
         jeepPoseRef.current.z += (fz * fwdMps + rz * strafeMps) * dt;
         totalTravelledRef.current += Math.hypot(fwdMps, strafeMps) * dt;
@@ -4867,20 +4772,35 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
           setHeliOverVillageWarn(overVillage);
         }
 
-        // Aerodynamic pitch & roll tilt (FIXED: forward thrust pitches nose down-forward, strafe banks naturally into direction!)
-        const targetPitch = activeThrust * 0.22;
-        const targetRoll = activeStrafe * 0.26;
-        hp.pitchRad += (targetPitch - hp.pitchRad) * Math.min(1, dt * 5.5);
-        hp.rollRad += (targetRoll - hp.rollRad) * Math.min(1, dt * 5.5);
+        // Aerodynamic pitch & coordinated roll banking (responds to thrust, speed, strafe, and yaw turns!)
+        const speedNorm = Math.min(1, Math.abs(spd) / 36);
+        const targetPitch = Math.max(
+          -0.28,
+          Math.min(0.28, activeThrust * 0.21 + (spd / 62) * 0.08)
+        );
+        const targetRoll = Math.max(
+          -0.34,
+          Math.min(
+            0.34,
+            (strafeMps / 18.0) * 0.24 +
+              heliYawVelRef.current * 0.14 * (0.3 + 0.7 * speedNorm)
+          )
+        );
+        const tiltAlpha = 1 - Math.exp(-4.6 * dt);
+        hp.pitchRad += (targetPitch - hp.pitchRad) * tiltAlpha;
+        hp.rollRad += (targetRoll - hp.rollRad) * tiltAlpha;
       } else if (isBoatSailingNow) {
-        // Dedicated Marine Boat Physics across Permanent Rivers, City Canals, River Mouths & Open Ocean!
+        // Dedicated Marine Boat Physics with Smooth Rudder Yaw Inertia across Rivers, Canals & Ocean!
         const bi = boatInputRef.current;
         const targetBoatKmh = eng && hasFuel && !bi.anchored ? bi.throttle * 42 : 0;
-        spd = spd + (targetBoatKmh - spd) * Math.min(1, dt * (bi.anchored ? 5.5 : 2.6));
+        const boatThrottleAlpha = 1 - Math.exp(-(bi.anchored ? 5.2 : 2.5) * dt);
+        spd = spd + (targetBoatKmh - spd) * boatThrottleAlpha;
         speedRef.current = spd;
 
-        const rudderRate = Math.abs(spd) > 1.2 ? 1.35 : 0.72;
-        jeepPoseRef.current.headingRad -= bi.rudder * rudderRate * dt;
+        const rudderRate = Math.abs(spd) > 1.2 ? 1.32 : 0.72;
+        const targetBoatYawVel = bi.rudder * rudderRate;
+        boatYawVelRef.current += (targetBoatYawVel - boatYawVelRef.current) * (1 - Math.exp(-4.2 * dt));
+        jeepPoseRef.current.headingRad -= boatYawVelRef.current * dt;
         const fx = -Math.sin(jeepPoseRef.current.headingRad);
         const fz = -Math.cos(jeepPoseRef.current.headingRad);
         const boatMps = spd * 0.44;
@@ -5195,21 +5115,26 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       const speedMps = spd * 0.44;
       wheelRef.current = (wheelRef.current + spd * dt * 16.5 + 360) % 360;
 
-      if (!isHeliFlyingNow && !isBoatSailingNow && Math.abs(speedMps) > 0.04) {
-        if (Math.abs(sAngle) > 0.12) {
-          const steerRad = (sAngle * Math.PI) / 180;
+      if (!isHeliFlyingNow && !isBoatSailingNow) {
+        if (Math.abs(speedMps) > 0.04) {
+          const steerRad = Math.abs(sAngle) > 0.12 ? (sAngle * Math.PI) / 180 : 0;
           const WHEELBASE = 8.4;
-          const angularVel = (speedMps / WHEELBASE) * Math.tan(steerRad * 0.62);
-          pose.headingRad -= angularVel * dt;
+          const targetAngularVel = (speedMps / WHEELBASE) * Math.tan(steerRad * 0.62);
+          // Smooth yaw angular momentum so steering feels weighted and natural
+          groundYawVelRef.current +=
+            (targetAngularVel - groundYawVelRef.current) * (1 - Math.exp(-9.0 * dt));
+          pose.headingRad -= groundYawVelRef.current * dt;
+          const fx = -Math.sin(pose.headingRad);
+          const fz = -Math.cos(pose.headingRad);
+          pose.x += fx * speedMps * dt;
+          pose.z += fz * speedMps * dt;
+          totalTravelledRef.current += Math.abs(speedMps * dt);
+        } else {
+          groundYawVelRef.current *= Math.exp(-10 * dt);
         }
-        const fx = -Math.sin(pose.headingRad);
-        const fz = -Math.cos(pose.headingRad);
-        pose.x += fx * speedMps * dt;
-        pose.z += fz * speedMps * dt;
-        totalTravelledRef.current += Math.abs(speedMps * dt);
       }
 
-      // 5. Query Road Surface + Drivable Airport Zone + Seamless Ocean World Wrapping (ZERO invisible ocean wall!)
+      // 5. Query Road Surface + Drivable Airport Zone + Solid World Collisions + Seamless Ocean World Wrapping
       const surf = queryRoadSurface(
         pose.x,
         pose.z,
@@ -5235,22 +5160,32 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         pose.headingRad = Math.atan2(pose.x - MAHALLU_BOUNDS.centerX, pose.z - MAHALLU_BOUNDS.centerZ);
       }
 
-      // Enforce Airport Perimeter Security Wall for ground vehicles during Career/Story missions;
-      // in Open-World Free Roam the Airport Airside Service Gate & Terminal Airside are OPEN!
-      const hitAirportPerimeterWall =
-        !freeRoamRef.current &&
-        !isHeliFlyingNow &&
-        !isBoatSailingNow &&
-        isInsideAirportAirside(pose.x, pose.z);
-      if (hitAirportPerimeterWall) {
+      // Enforce Solid Building Walls, Compound Walls, Closed Gates & Airport Perimeter Security Wall for ground vehicles!
+      const solidVehicleHit =
+        !isHeliFlyingNow && !isBoatSailingNow
+          ? checkSolidWorldCollision(prevX, prevZ, pose.x, pose.z, {
+              freeRoam: freeRoamRef.current,
+              madrasaGateOpen: madrasaGateOpenRef.current,
+              masjidGateOpen: masjidGateOpenRef.current,
+              isFridayJumuah: liveCalFmt.isFridayJumuah,
+              entityRadiusM: 1.45,
+              checkAirportAirside: true,
+            })
+          : { blocked: false, reasonMl: null, kind: 'none' as const };
+      if (solidVehicleHit.blocked) {
         pose.x = prevX;
         pose.z = prevZ;
         pose.y = prevY;
-        speedRef.current = 0;
+        const bounceSpd = Math.min(4.2, Math.abs(speedRef.current) * 0.2);
+        speedRef.current = -Math.sign(speedRef.current || 1) * bounceSpd;
+        groundYawVelRef.current = 0;
         if (airportWallWarnCooldownRef.current <= 0) {
-          airportWallWarnCooldownRef.current = 4.0;
+          airportWallWarnCooldownRef.current = 3.2;
           jeepAudio.playWallBump();
-          showToast('✈️ എയർപോർട്ട് സുരക്ഷാ മതിൽ! ഫ്രീ റോമിലോ ഹെലികോപ്റ്റർ മിഷനിലോ റൺവേ തുറക്കും.');
+          showToast(
+            solidVehicleHit.reasonMl ??
+              '🧱 മതിലിലൂടെ വാഹനം കടക്കാനാവില്ല — തുറന്ന ഗേറ്റ് വഴി മാത്രം പ്രവേശിക്കൂ!'
+          );
         }
       } else if (isHeliFlyingNow) {
         pose.y = 0;
@@ -6822,14 +6757,11 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   useEffect(() => {
     setAutoHiddenAlertKey(null);
     if (!activeHudAlertKey) return;
-    // Never auto-hide critical red-light or active bay countdown progress while actively happening;
-    // every informational banner auto-clears cleanly within 4.2 seconds!
-    if (activeHudAlertKey.startsWith('active_bay_') || activeHudAlertKey.startsWith('sig_')) {
-      return;
-    }
+    // Auto-dismiss all top informational banners cleanly after 3.0 seconds
+    // (player can also dismiss immediately anytime via X button or swipe gesture!)
     const timer = window.setTimeout(() => {
       setAutoHiddenAlertKey(activeHudAlertKey);
-    }, 4200);
+    }, 3000);
     return () => window.clearTimeout(timer);
   }, [activeHudAlertKey]);
 
@@ -7141,7 +7073,10 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
             vehicleExtrasRef={vehicleExtrasRef}
             trainDriverControlRef={trainDriverControlRef}
             floodLevelOutRef={floodLevelOutRef}
-            onWebGLFallback={() => setWebglFallback(true)}
+            onWebGLFallback={() => {
+              setWebglFallback(true);
+              setGraphicsQualityPref('2d', false);
+            }}
           />
         ) : (
           <div className="absolute inset-0 flex items-center justify-center bg-slate-900 text-slate-200 text-sm font-bold p-6 text-center">
@@ -7619,7 +7554,21 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                   animate={{ opacity: 1, x: 0, scale: 1 }}
                   exit={{ opacity: 0, x: -24, scale: 0.94 }}
                   transition={{ duration: 0.18 }}
-                  className="pointer-events-auto flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-lg bg-slate-950/92 text-slate-100 border-l-4 border-l-emerald-400 border border-slate-700/80 text-[10px] font-bold shadow-xl max-w-[270px] sm:max-w-[320px]"
+                  onPointerDown={(e) => {
+                    bannerSwipeStartRef.current = { x: e.clientX, y: e.clientY };
+                  }}
+                  onPointerUp={(e) => {
+                    const start = bannerSwipeStartRef.current;
+                    bannerSwipeStartRef.current = null;
+                    if (!start) return;
+                    const dx = e.clientX - start.x;
+                    const dy = e.clientY - start.y;
+                    if (Math.abs(dx) >= 28 || dy <= -24) {
+                      setCivicToast(null);
+                    }
+                  }}
+                  title="മറയ്ക്കാൻ X തൊടുകയോ സ്വൈപ്പ് ചെയ്യുകയോ ചെയ്യാം"
+                  className="pointer-events-auto flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-lg bg-slate-950/92 text-slate-100 border-l-4 border-l-emerald-400 border border-slate-700/80 text-[10px] font-bold shadow-xl max-w-[270px] sm:max-w-[320px] touch-pan-x"
                 >
                   <Info className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                   <span className="flex-1 truncate">{civicToast}</span>
@@ -7695,9 +7644,26 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                 : 'bottom-[124px]'
             }`}
           >
-            {/* PRIMARY AUTO-DISMISSING (<=4.2s) HUD ALERTS WITH EXPLICIT X CLOSE SWITCH */}
+            {/* PRIMARY AUTO-DISMISSING (3s) TOP INFO BANNER WITH X CLOSE & SWIPE-DISMISS */}
             {showPrimaryHudAlerts && (
-              <div className="pointer-events-auto inline-flex flex-wrap items-center justify-center gap-1 max-w-full">
+              <div
+                onPointerDown={(e) => {
+                  bannerSwipeStartRef.current = { x: e.clientX, y: e.clientY };
+                }}
+                onPointerUp={(e) => {
+                  const start = bannerSwipeStartRef.current;
+                  bannerSwipeStartRef.current = null;
+                  if (!start) return;
+                  const dx = e.clientX - start.x;
+                  const dy = e.clientY - start.y;
+                  if (Math.abs(dx) >= 30 || dy <= -24) {
+                    sound.playClick();
+                    setDismissedAlertKey(activeHudAlertKey);
+                  }
+                }}
+                title="മറയ്ക്കാൻ X തൊടുകയോ സ്വൈപ്പ് ചെയ്യുകയോ ചെയ്യാം"
+                className="pointer-events-auto inline-flex flex-wrap items-center justify-center gap-1 max-w-full touch-pan-x"
+              >
                 {/* MASJID PRAYER PAUSE MISSION BANNER */}
                 {stagePhase === 'driving' && prayerState === 'called' && (
                   <div className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-emerald-950/96 border-2 border-amber-300 text-amber-200 text-[10px] font-black shadow-2xl">
@@ -8077,7 +8043,22 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
             )}
 
             {wrongMsg && !failed && (
-              <div className="pointer-events-auto inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-xl bg-rose-600 text-white border border-amber-300 text-[10px] font-black shadow-md">
+              <div
+                onPointerDown={(e) => {
+                  bannerSwipeStartRef.current = { x: e.clientX, y: e.clientY };
+                }}
+                onPointerUp={(e) => {
+                  const start = bannerSwipeStartRef.current;
+                  bannerSwipeStartRef.current = null;
+                  if (!start) return;
+                  const dx = e.clientX - start.x;
+                  const dy = e.clientY - start.y;
+                  if (Math.abs(dx) >= 28 || dy <= -24) {
+                    clearWrongMsg();
+                  }
+                }}
+                className="pointer-events-auto inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-xl bg-rose-600 text-white border border-amber-300 text-[10px] font-black shadow-md touch-pan-x"
+              >
                 <AlertTriangle className="w-3 h-3 shrink-0" />
                 <span>{wrongMsg}</span>
                 <button
@@ -8390,173 +8371,69 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                     </div>
                   </div>
 
-                  {/* Scrollable Full-Page Responsive 2-Column Settings Cards (Zero Clipping in Landscape!) */}
+                  {/* Clean 2-Tab Navigation Bar: Game Settings | Controller Settings */}
+                  <div className="shrink-0 bg-slate-900/95 border-b border-slate-800 px-3 sm:px-6 py-2">
+                    <div
+                      role="tablist"
+                      aria-label="സെറ്റിംഗ്സ് വിഭാഗങ്ങൾ"
+                      className="max-w-5xl mx-auto grid grid-cols-2 gap-2"
+                    >
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={settingsTab === 'game'}
+                        onClick={() => {
+                          sound.playClick();
+                          setSettingsTab('game');
+                        }}
+                        className={`min-h-[40px] inline-flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-xs sm:text-sm font-black border-2 transition-colors cursor-pointer ${
+                          settingsTab === 'game'
+                            ? 'bg-emerald-400 text-slate-950 border-white shadow-md'
+                            : 'bg-slate-950 hover:bg-slate-800 text-slate-300 border-slate-700'
+                        }`}
+                      >
+                        <Camera className="w-4 h-4 shrink-0" />
+                        <span>ഗെയിം സെറ്റിംഗ്സ്</span>
+                        <span className="hidden sm:inline text-[10px] opacity-80">(Game)</span>
+                      </button>
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={settingsTab === 'controller'}
+                        onClick={() => {
+                          sound.playClick();
+                          setSettingsTab('controller');
+                        }}
+                        className={`min-h-[40px] inline-flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-xs sm:text-sm font-black border-2 transition-colors cursor-pointer ${
+                          settingsTab === 'controller'
+                            ? 'bg-amber-400 text-slate-950 border-white shadow-md'
+                            : 'bg-slate-950 hover:bg-slate-800 text-slate-300 border-slate-700'
+                        }`}
+                      >
+                        <SlidersHorizontal className="w-4 h-4 shrink-0" />
+                        <span>കൺട്രോളർ സെറ്റിംഗ്സ്</span>
+                        <span className="hidden sm:inline text-[10px] opacity-80">(Controller)</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Scrollable Full-Page Responsive 2-Column Settings Cards */}
                   <div className="flex-1 overflow-y-auto overscroll-contain px-3 sm:px-6 py-3 sm:py-5">
-                    <div className="max-w-5xl mx-auto grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-start">
-                      {/* CARD 1: സ്റ്റിയറിംഗ് & ഡ്രൈവിംഗ് */}
-                      <div className="rounded-2xl border-2 border-emerald-500/40 bg-slate-900/90 p-3.5 sm:p-4 space-y-3 shadow-lg">
-                        <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-800">
-                          <span className="inline-flex items-center gap-2 text-xs sm:text-sm font-black text-emerald-300">
-                            <Gauge className="w-4 h-4 shrink-0" />
-                            <span>സ്റ്റിയറിംഗ് &amp; ഡ്രൈവിംഗ്</span>
-                          </span>
-                          <span className="text-[10px] font-bold text-slate-400">കൺട്രോൾ</span>
-                        </div>
-
-                        {/* 4 Steering Control Modes */}
-                        <div className="space-y-1.5">
-                          <span className="text-[11px] font-bold text-slate-300">സ്റ്റിയറിംഗ് മോഡ്</span>
-                          <div className="grid grid-cols-2 gap-2">
-                            {(
-                              [
-                                { id: 'wheel', label: 'വീൽ', icon: RefreshCw },
-                                { id: 'buttons', label: '◀ ▶ ബട്ടൺ', icon: ArrowLeftRight },
-                                { id: 'slider', label: 'സ്ലൈഡർ', icon: SlidersHorizontal },
-                                { id: 'tilt', label: 'ടിൽറ്റ് (ഫോൺ)', icon: Smartphone },
-                              ] as const
-                            ).map((opt) => {
-                              const Icon = opt.icon;
-                              const active = steeringMode === opt.id;
-                              return (
-                                <button
-                                  key={opt.id}
-                                  type="button"
-                                  onClick={() => selectSteeringMode(opt.id)}
-                                  aria-pressed={active}
-                                  className={`min-h-[38px] inline-flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-xl text-xs font-black border cursor-pointer transition-colors ${
-                                    active
-                                      ? 'bg-emerald-400 text-slate-950 border-white shadow-xs'
-                                      : 'bg-slate-950 hover:bg-slate-800 text-slate-200 border-slate-700'
-                                  }`}
-                                >
-                                  <Icon className="w-3.5 h-3.5 shrink-0" />
-                                  <span>{opt.label}</span>
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-
-                        {/* Acceleration Control Slider (40% - 130%) */}
-                        <div className="space-y-1">
-                          <div className="flex items-center justify-between text-xs font-bold text-slate-200">
-                            <span>ആക്സിലറേഷൻ വേഗത</span>
-                            <span className="text-amber-300 font-black tabular-nums">
-                              {Math.round(accelScale * 100)}%
+                    {settingsTab === 'game' ? (
+                      <div className="max-w-5xl mx-auto grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-start">
+                        {/* GAME TAB — CARD 1: ഗ്രാഫിക്സ് & പെർഫോമൻസ് (4-Tier Auto-Detect Graphics) */}
+                        <div className="rounded-2xl border-2 border-emerald-500/40 bg-slate-900/90 p-3.5 sm:p-4 space-y-3 shadow-lg">
+                          <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-800">
+                            <span className="inline-flex items-center gap-2 text-xs sm:text-sm font-black text-emerald-300">
+                              <Sparkles className="w-4 h-4 shrink-0" />
+                              <span>ഗ്രാഫിക്സ് &amp; ക്വാളിറ്റി</span>
                             </span>
+                            <span className="text-[10px] font-bold text-slate-400">Auto-Detect</span>
                           </div>
-                          <input
-                            type="range"
-                            min={40}
-                            max={130}
-                            step={5}
-                            value={Math.round(accelScale * 100)}
-                            aria-label="ആക്സിലറേഷൻ വേഗത"
-                            onChange={(e) => {
-                              const next = Number(e.target.value) / 100;
-                              setAccelScale(next);
-                              saveAccelScale(next);
-                            }}
-                            className="w-full h-2 accent-emerald-400 cursor-pointer"
-                          />
+                          <GraphicsTierSelector compact />
                         </div>
 
-                        {/* Steering Sensitivity Slider (50% - 160%) */}
-                        <div className="space-y-1">
-                          <div className="flex items-center justify-between text-xs font-bold text-slate-200">
-                            <span>സ്റ്റിയറിംഗ് സെൻസിറ്റിവിറ്റി</span>
-                            <span className="text-sky-300 font-black tabular-nums">
-                              {Math.round(steerSens * 100)}%
-                            </span>
-                          </div>
-                          <input
-                            type="range"
-                            min={50}
-                            max={160}
-                            step={5}
-                            value={Math.round(steerSens * 100)}
-                            aria-label="സ്റ്റിയറിംഗ് സെൻസിറ്റിവിറ്റി"
-                            onChange={(e) => {
-                              const next = Number(e.target.value) / 100;
-                              setSteerSens(next);
-                              saveSteerSens(next);
-                            }}
-                            className="w-full h-2 accent-sky-400 cursor-pointer"
-                          />
-                        </div>
-
-                        {/* Driver Side + HUD Layout Editor + Auto Fit */}
-                        <div className="grid grid-cols-1 gap-2 pt-1 border-t border-slate-800">
-                          <button
-                            type="button"
-                            onClick={toggleDriverSide}
-                            className="min-h-[38px] inline-flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-xl bg-slate-950 hover:bg-slate-800 border border-sky-400/70 text-xs font-black text-sky-200 cursor-pointer"
-                          >
-                            <ArrowLeftRight className="w-3.5 h-3.5 shrink-0" />
-                            <span>കൺട്രോൾ വശം: {driverSide === 'left' ? 'ഇടത്' : 'വലത്'}</span>
-                          </button>
-
-                          <div className="grid grid-cols-3 gap-1.5">
-                            {(
-                              [
-                                { id: 'number', label: 'നമ്പർ' },
-                                { id: 'gauge', label: 'മീറ്റർ' },
-                                { id: 'sidebar_only', label: 'സൈഡ്' },
-                              ] as const
-                            ).map((opt) => (
-                              <button
-                                key={opt.id}
-                                type="button"
-                                onClick={() => selectSpeedDisplayMode(opt.id)}
-                                aria-pressed={speedDisplayMode === opt.id}
-                                className={`min-h-[36px] inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded-xl text-[11px] font-black border cursor-pointer ${
-                                  speedDisplayMode === opt.id
-                                    ? 'bg-emerald-400 text-slate-950 border-white'
-                                    : 'bg-slate-950 hover:bg-slate-800 text-slate-300 border-slate-700'
-                                }`}
-                              >
-                                <Gauge className="w-3 h-3 shrink-0" />
-                                <span>{opt.label}</span>
-                              </button>
-                            ))}
-                          </div>
-
-                          <div className="grid grid-cols-2 gap-2">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                sound.playClick();
-                                setSidebarOpen(false);
-                                setLayoutEditMode(true);
-                              }}
-                              className="min-h-[38px] inline-flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black cursor-pointer"
-                            >
-                              <Move className="w-3.5 h-3.5 shrink-0" />
-                              <span>ബട്ടൺ നീക്കി വെക്കാം</span>
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setAutoAvoidOverlap((v) => !v);
-                                handleAutoArrangeHud();
-                              }}
-                              aria-pressed={autoAvoidOverlap}
-                              className={`min-h-[38px] inline-flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-xl text-xs font-black border cursor-pointer ${
-                                autoAvoidOverlap
-                                  ? 'bg-blue-500 text-white border-blue-200'
-                                  : 'bg-slate-950 text-slate-300 border-slate-700'
-                              }`}
-                            >
-                              <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
-                              <span>ഓട്ടോ ഫിറ്റ്</span>
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* CARD 2: ക്യാമറ & സൂം + ദ്രുത നിയന്ത്രണങ്ങൾ */}
-                      <div className="space-y-3.5">
+                        {/* GAME TAB — CARD 2: ക്യാമറ & സൂം */}
                         <div className="rounded-2xl border-2 border-amber-400/40 bg-slate-900/90 p-3.5 sm:p-4 space-y-3 shadow-lg">
                           <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-800">
                             <span className="inline-flex items-center gap-2 text-xs sm:text-sm font-black text-amber-300">
@@ -8643,7 +8520,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                           </div>
                         </div>
 
-                        {/* CARD 3: മൈക്ക് & ശബ്ദം */}
+                        {/* GAME TAB — CARD 3: മൈക്ക് & ശബ്ദം */}
                         <div className="rounded-2xl border-2 border-sky-400/40 bg-slate-900/90 p-3.5 sm:p-4 space-y-3 shadow-lg">
                           <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-800">
                             <span className="inline-flex items-center gap-2 text-xs sm:text-sm font-black text-sky-300">
@@ -8782,334 +8659,612 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                             <span>ശബ്ദ നിർദ്ദേശം കേൾക്കാം</span>
                           </button>
                         </div>
-                      </div>
 
-                      {/* CARD 4: ദ്രുത നിയന്ത്രണങ്ങൾ (Quick Game Controls) */}
-                      <div className="rounded-2xl border-2 border-slate-700 bg-slate-900/90 p-3.5 sm:p-4 space-y-3 shadow-lg">
-                        <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-800">
-                          <span className="inline-flex items-center gap-2 text-xs sm:text-sm font-black text-emerald-200">
-                            <Navigation className="w-4 h-4 shrink-0" />
-                            <span>ദ്രുത നിയന്ത്രണങ്ങൾ</span>
-                          </span>
-                        </div>
-                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                          <button
-                            type="button"
-                            onClick={handleToggleNavigation}
-                            aria-pressed={navigationOn}
-                            className={`min-h-[40px] inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl text-xs font-black border cursor-pointer ${
-                              navigationOn
-                                ? 'bg-blue-500 text-white border-blue-200'
-                                : 'bg-slate-950 text-slate-200 border-slate-700'
-                            }`}
-                          >
-                            <Navigation className="w-3.5 h-3.5 shrink-0" />
-                            <span>{navigationOn ? 'നാവ് ON' : 'നാവ് OFF'}</span>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setSidebarOpen(false);
-                              handleTapNavigationMinimap();
-                            }}
-                            className="min-h-[40px] inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl bg-slate-950 hover:bg-slate-800 text-blue-200 border border-blue-400/70 text-xs font-black cursor-pointer"
-                          >
-                            <MapIcon className="w-3.5 h-3.5 shrink-0" />
-                            <span>മാപ്പ്</span>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={toggleEngine}
-                            aria-pressed={engineOn}
-                            className={`min-h-[40px] inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl text-xs font-black border cursor-pointer ${
-                              engineOn
-                                ? 'bg-emerald-600 text-white border-emerald-300'
-                                : 'bg-slate-950 text-emerald-300 border-emerald-500/70'
-                            }`}
-                          >
-                            <Power className="w-3.5 h-3.5 shrink-0" />
-                            <span>{engineOn ? 'എഞ്ചിൻ ON' : 'START'}</span>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={toggleHeadlights}
-                            aria-pressed={headlightsOn}
-                            className={`min-h-[40px] inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl text-xs font-black border cursor-pointer ${
-                              headlightsOn
-                                ? 'bg-amber-400 text-slate-950 border-white'
-                                : 'bg-slate-950 text-slate-200 border-slate-700'
-                            }`}
-                          >
-                            <Lightbulb className="w-3.5 h-3.5 shrink-0" />
-                            <span>ലൈറ്റ്</span>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => {
-                              sound.playClick();
-                              setTutorialMode(!tutorialEnabled);
-                            }}
-                            aria-pressed={tutorialEnabled}
-                            className={`min-h-[40px] inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl text-xs font-black border cursor-pointer ${
-                              tutorialEnabled
-                                ? 'bg-amber-400 text-slate-950 border-amber-200'
-                                : 'bg-slate-950 text-slate-300 border-slate-700'
-                            }`}
-                          >
-                            <BookOpen className="w-3.5 h-3.5 shrink-0" />
-                            <span>ഗൈഡ് {tutorialEnabled ? 'ON' : 'OFF'}</span>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => {
-                              sound.playClick();
-                              setSidebarOpen(false);
-                              setControlManagerOpen(true);
-                            }}
-                            className="min-h-[40px] inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 text-sky-200 border border-sky-400/60 text-xs font-black cursor-pointer"
-                          >
-                            <span>🎛️ കൺട്രോൾ വിസിബിലിറ്റി</span>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => {
-                              sound.playClick();
-                              const next = !missionAutoPlayActive;
-                              setMissionAutoPlayActive(next);
-                              missionAutoPlayRef.current = next;
-                              if (next) {
-                                setAutoRideActive(false);
-                                autoRideActiveRef.current = false;
-                                setSidebarOpen(false);
-                                showToast('🤖 മിഷൻ ഓട്ടോ-പ്ലേ ആരംഭിച്ചു! നിയന്ത്രണം ഏറ്റെടുക്കാൻ മുകളിലെ ബട്ടൺ തൊടൂ.');
-                              } else {
-                                showToast('🤖 മിഷൻ ഓട്ടോ-പ്ലേ നിർത്തി.');
-                              }
-                            }}
-                            aria-pressed={missionAutoPlayActive}
-                            className={`min-h-[40px] inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl text-xs font-black border cursor-pointer ${
-                              missionAutoPlayActive
-                                ? 'bg-amber-400 text-slate-950 border-white'
-                                : 'bg-indigo-950/80 hover:bg-indigo-900 text-indigo-200 border-indigo-400/60'
-                            }`}
-                          >
-                            <span>🤖 {missionAutoPlayActive ? 'ഓട്ടോ-പ്ലേ ON' : 'മിഷൻ ഓട്ടോ-പ്ലേ'}</span>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setSidebarOpen(false);
-                              handleReset();
-                            }}
-                            aria-label="വീണ്ടും തുടങ്ങാം"
-                            title="വീണ്ടും തുടങ്ങാം"
-                            className="min-h-[40px] inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl bg-rose-950/70 hover:bg-rose-900 border border-rose-500/60 text-xs font-black text-rose-100 cursor-pointer"
-                          >
-                            <RotateCcw className="w-3.5 h-3.5 shrink-0" />
-                            <span>റീസെറ്റ്</span>
-                          </button>
-                        </div>
-                      </div>
-
-                      {/* CARD 5: സ്വിച്ചുകൾ & സ്ക്രീൻ ക്ലിയർ (10s Auto-Hide) */}
-                      <div className="rounded-2xl border-2 border-emerald-400/50 bg-slate-900/90 p-3.5 sm:p-4 space-y-3 shadow-lg">
-                        <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-800">
-                          <span className="inline-flex items-center gap-2 text-xs sm:text-sm font-black text-emerald-300">
-                            <Eye className="w-4 h-4 shrink-0" />
-                            <span>സ്വിച്ചുകൾ ഓട്ടോ-ഹൈഡ് (സ്ക്രീൻ ക്ലിയർ)</span>
-                          </span>
-                        </div>
-                        <p className="text-[11px] font-semibold text-slate-300 leading-relaxed">
-                          ഉപയോഗിക്കാതെ ഇരിക്കുമ്പോൾ അധിക സ്വിച്ചുകൾ സൈഡിലെ ചെറിയ ബാറിലേക്ക് മാറും. <strong className="text-amber-300">സ്റ്റിയറിംഗ്, ഗിയർ, ബ്രേക്ക്, ആക്സിലറേറ്റർ</strong> എപ്പോഴും സ്ക്രീനിൽ തന്നെ ഉണ്ടാകും.
-                        </p>
-
-                        <div className="space-y-1.5">
-                          <span className="text-[11px] font-bold text-slate-300">ഓട്ടോ-ഹൈഡ് സമയം</span>
-                          <div className="grid grid-cols-4 gap-1.5">
-                            {(
-                              [
-                                { sec: 0, label: 'ഓഫ്' },
-                                { sec: 10, label: '10 സെ' },
-                                { sec: 15, label: '15 സെ' },
-                                { sec: 20, label: '20 സെ' },
-                              ] as const
-                            ).map((opt) => (
-                              <button
-                                key={opt.sec}
-                                type="button"
-                                onClick={() => {
-                                  sound.playClick();
-                                  updateHudAutoHidePrefs({ timeoutSec: opt.sec });
-                                  wakeSecondaryHud();
-                                }}
-                                aria-pressed={hudAutoHidePrefs.timeoutSec === opt.sec}
-                                className={`min-h-[34px] py-1 px-1.5 rounded-xl text-xs font-black border cursor-pointer ${
-                                  hudAutoHidePrefs.timeoutSec === opt.sec
-                                    ? 'bg-emerald-400 text-slate-950 border-white'
-                                    : 'bg-slate-950 hover:bg-slate-800 text-slate-300 border-slate-700'
-                                }`}
-                              >
-                                {opt.label}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-
-                        <div className="space-y-1.5 pt-1 border-t border-slate-800">
-                          <span className="text-[11px] font-bold text-slate-300">
-                            ഓരോ സ്വിച്ചും എങ്ങനെ വേണം?
-                          </span>
-                          {(
-                            [
-                              { key: 'keepMapPinned' as const, label: '🗺️ മിനി മാപ്പ്' },
-                              { key: 'keepSettingsPinned' as const, label: '⚙️ സെറ്റിംഗ്സ് ബട്ടൺ' },
-                              { key: 'keepCameraPinned' as const, label: '📷 ക്യാമറ & വഴി ബാർ' },
-                              { key: 'keepMicPinned' as const, label: '📢 മൈക്ക്, ഹോൺ & ലൈറ്റ്' },
-                              { key: 'keepSpeedPinned' as const, label: '🚗 സ്പീഡ് മീറ്റർ' },
-                            ] as const
-                          ).map((row) => {
-                            const pinned = hudAutoHidePrefs[row.key];
-                            return (
-                              <div
-                                key={row.key}
-                                className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-slate-950/85 border border-slate-800"
-                              >
-                                <span className="text-xs font-bold text-slate-100">{row.label}</span>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    sound.playClick();
-                                    updateHudAutoHidePrefs({ [row.key]: !pinned });
-                                    wakeSecondaryHud();
-                                  }}
-                                  aria-pressed={pinned}
-                                  className={`px-2.5 py-1 rounded-lg text-[10px] font-black border cursor-pointer whitespace-nowrap ${
-                                    pinned
-                                      ? 'bg-emerald-500 text-slate-950 border-emerald-200'
-                                      : 'bg-slate-800 text-amber-300 border-slate-600'
-                                  }`}
-                                >
-                                  {pinned ? 'സ്ഥിരമായി കാണിക്കാം' : 'സൈഡിലേക്ക് മാറ്റാം'}
-                                </button>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-
-                      {/* CARD 6: കീബോർഡ് കൺട്രോളുകൾ (PC) */}
-                      <div className="rounded-2xl border-2 border-purple-400/40 bg-slate-900/90 overflow-hidden shadow-lg">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            sound.playClick();
-                            setRebindingActionId(null);
-                            setOpenSettingSection((cur) => (cur === 'keyboard' ? null : 'keyboard'));
-                          }}
-                          aria-expanded={openSettingSection === 'keyboard'}
-                          className="w-full flex items-center justify-between px-4 py-3 text-xs sm:text-sm font-black text-purple-300 hover:bg-slate-800/80 cursor-pointer"
-                        >
-                          <span className="inline-flex items-center gap-2">
-                            <Keyboard className="w-4 h-4 shrink-0" /> കീബോർഡ് കൺട്രോളുകൾ (PC)
-                          </span>
-                          {openSettingSection === 'keyboard' ? (
-                            <ChevronUp className="w-4 h-4 shrink-0" />
-                          ) : (
-                            <ChevronDown className="w-4 h-4 shrink-0" />
-                          )}
-                        </button>
-
-                        {openSettingSection === 'keyboard' && (
-                          <div className="px-3.5 pb-3.5 pt-2 flex flex-col gap-2 border-t border-slate-800">
-                            <span className="text-[11px] font-bold text-slate-400 leading-snug">
-                              കീ മാറ്റാൻ ബട്ടണിൽ തൊട്ട് പുതിയ കീ അമർത്തൂ (Esc = ക്യാൻസൽ)
+                        {/* GAME TAB — CARD 4: ദ്രുത ഗെയിം നിയന്ത്രണങ്ങൾ (Nav, Map, Guide, Auto-Play, Reset) */}
+                        <div className="rounded-2xl border-2 border-slate-700 bg-slate-900/90 p-3.5 sm:p-4 space-y-3 shadow-lg">
+                          <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-800">
+                            <span className="inline-flex items-center gap-2 text-xs sm:text-sm font-black text-emerald-200">
+                              <Navigation className="w-4 h-4 shrink-0" />
+                              <span>ഗെയിം നിയന്ത്രണങ്ങൾ</span>
                             </span>
-                            <div className="flex flex-col gap-1.5 max-h-[220px] overflow-y-auto pr-1">
-                              {KEY_ACTION_LABELS.map((item) => {
-                                const entry = keyBindings[item.id];
-                                const listening = rebindingActionId === item.id;
-                                return (
-                                  <div
-                                    key={item.id}
-                                    className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-slate-950/85 border border-slate-800"
-                                  >
-                                    <span
-                                      className={`text-xs font-bold truncate ${
-                                        entry.enabled ? 'text-slate-100' : 'text-slate-500 line-through'
-                                      }`}
-                                    >
-                                      {item.label}
-                                    </span>
-                                    <div className="flex items-center gap-1.5 shrink-0">
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          sound.playClick();
-                                          setRebindingActionId(listening ? null : item.id);
-                                        }}
-                                        className={`min-w-[54px] px-2 py-1 rounded-lg text-[11px] font-black border cursor-pointer ${
-                                          listening
-                                            ? 'bg-amber-400 text-slate-950 border-white animate-pulse'
-                                            : 'bg-slate-800 hover:bg-slate-700 text-emerald-300 border-slate-600'
-                                        }`}
-                                      >
-                                        {listening ? 'കീ...' : formatKeyDisplay(entry.key)}
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          sound.playClick();
-                                          setKeyBindings((prev) => {
-                                            const next: KeyBindingsMap = {
-                                              ...prev,
-                                              [item.id]: {
-                                                ...prev[item.id],
-                                                enabled: !prev[item.id].enabled,
-                                              },
-                                            };
-                                            saveKeyBindings(next);
-                                            return next;
-                                          });
-                                        }}
-                                        aria-pressed={entry.enabled}
-                                        className={`px-2 py-1 rounded-lg text-[10px] font-black border cursor-pointer ${
-                                          entry.enabled
-                                            ? 'bg-emerald-500/25 text-emerald-300 border-emerald-500/60'
-                                            : 'bg-slate-900 text-slate-500 border-slate-700'
-                                        }`}
-                                      >
-                                        {entry.enabled ? 'ON' : 'OFF'}
-                                      </button>
-                                    </div>
-                                  </div>
-                                );
-                              })}
-                            </div>
+                          </div>
+                          <div className="grid grid-cols-2 gap-2">
+                            <button
+                              type="button"
+                              onClick={handleToggleNavigation}
+                              aria-pressed={navigationOn}
+                              className={`min-h-[40px] inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl text-xs font-black border cursor-pointer ${
+                                navigationOn
+                                  ? 'bg-blue-500 text-white border-blue-200'
+                                  : 'bg-slate-950 text-slate-200 border-slate-700'
+                              }`}
+                            >
+                              <Navigation className="w-3.5 h-3.5 shrink-0" />
+                              <span>{navigationOn ? 'നാവ് ON' : 'നാവ് OFF'}</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSidebarOpen(false);
+                                handleTapNavigationMinimap();
+                              }}
+                              className="min-h-[40px] inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl bg-slate-950 hover:bg-slate-800 text-blue-200 border border-blue-400/70 text-xs font-black cursor-pointer"
+                            >
+                              <MapIcon className="w-3.5 h-3.5 shrink-0" />
+                              <span>മാപ്പ്</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={toggleEngine}
+                              aria-pressed={engineOn}
+                              className={`min-h-[40px] inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl text-xs font-black border cursor-pointer ${
+                                engineOn
+                                  ? 'bg-emerald-600 text-white border-emerald-300'
+                                  : 'bg-slate-950 text-emerald-300 border-emerald-500/70'
+                              }`}
+                            >
+                              <Power className="w-3.5 h-3.5 shrink-0" />
+                              <span>{engineOn ? 'എഞ്ചിൻ ON' : 'START'}</span>
+                            </button>
+
                             <button
                               type="button"
                               onClick={() => {
                                 sound.playClick();
-                                setRebindingActionId(null);
-                                const fresh: KeyBindingsMap = { ...DEFAULT_KEY_BINDINGS };
-                                setKeyBindings(fresh);
-                                saveKeyBindings(fresh);
+                                setTutorialMode(!tutorialEnabled);
                               }}
-                              className="min-h-[36px] inline-flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-black text-slate-200 cursor-pointer"
+                              aria-pressed={tutorialEnabled}
+                              className={`min-h-[40px] inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl text-xs font-black border cursor-pointer ${
+                                tutorialEnabled
+                                  ? 'bg-amber-400 text-slate-950 border-amber-200'
+                                  : 'bg-slate-950 text-slate-300 border-slate-700'
+                              }`}
+                            >
+                              <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                              <span>ഗൈഡ് {tutorialEnabled ? 'ON' : 'OFF'}</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                sound.playClick();
+                                const next = !missionAutoPlayActive;
+                                setMissionAutoPlayActive(next);
+                                missionAutoPlayRef.current = next;
+                                if (next) {
+                                  setAutoRideActive(false);
+                                  autoRideActiveRef.current = false;
+                                  setSidebarOpen(false);
+                                  showToast('🤖 മിഷൻ ഓട്ടോ-പ്ലേ ആരംഭിച്ചു! നിയന്ത്രണം ഏറ്റെടുക്കാൻ മുകളിലെ ബട്ടൺ തൊടൂ.');
+                                } else {
+                                  showToast('🤖 മിഷൻ ഓട്ടോ-പ്ലേ നിർത്തി.');
+                                }
+                              }}
+                              aria-pressed={missionAutoPlayActive}
+                              className={`min-h-[40px] inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl text-xs font-black border cursor-pointer ${
+                                missionAutoPlayActive
+                                  ? 'bg-amber-400 text-slate-950 border-white'
+                                  : 'bg-indigo-950/80 hover:bg-indigo-900 text-indigo-200 border-indigo-400/60'
+                              }`}
+                            >
+                              <span>🤖 {missionAutoPlayActive ? 'ഓട്ടോ-പ്ലേ ON' : 'മിഷൻ ഓട്ടോ-പ്ലേ'}</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSidebarOpen(false);
+                                handleReset();
+                              }}
+                              aria-label="വീണ്ടും തുടങ്ങാം"
+                              title="വീണ്ടും തുടങ്ങാം"
+                              className="min-h-[40px] inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl bg-rose-950/70 hover:bg-rose-900 border border-rose-500/60 text-xs font-black text-rose-100 cursor-pointer"
                             >
                               <RotateCcw className="w-3.5 h-3.5 shrink-0" />
-                              <span>ഡിഫോൾട്ട് കീകൾ</span>
+                              <span>റീസെറ്റ്</span>
                             </button>
                           </div>
-                        )}
+                        </div>
                       </div>
-                    </div>
+                    ) : (
+                      <div className="max-w-5xl mx-auto grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-start">
+                        {/* CONTROLLER TAB — CARD 1: സ്റ്റിയറിംഗ് & സെൻസിറ്റിവിറ്റി */}
+                        <div className="rounded-2xl border-2 border-emerald-500/40 bg-slate-900/90 p-3.5 sm:p-4 space-y-3 shadow-lg">
+                          <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-800">
+                            <span className="inline-flex items-center gap-2 text-xs sm:text-sm font-black text-emerald-300">
+                              <Gauge className="w-4 h-4 shrink-0" />
+                              <span>സ്റ്റിയറിംഗ് &amp; ഡ്രൈവിംഗ്</span>
+                            </span>
+                            <span className="text-[10px] font-bold text-slate-400">കൺട്രോൾ</span>
+                          </div>
+
+                          {/* 4 Steering Control Modes */}
+                          <div className="space-y-1.5">
+                            <span className="text-[11px] font-bold text-slate-300">സ്റ്റിയറിംഗ് മോഡ്</span>
+                            <div className="grid grid-cols-2 gap-2">
+                              {(
+                                [
+                                  { id: 'wheel', label: 'വീൽ', icon: RefreshCw },
+                                  { id: 'buttons', label: '◀ ▶ ബട്ടൺ', icon: ArrowLeftRight },
+                                  { id: 'slider', label: 'സ്ലൈഡർ', icon: SlidersHorizontal },
+                                  { id: 'tilt', label: 'ടിൽറ്റ് (ഫോൺ)', icon: Smartphone },
+                                ] as const
+                              ).map((opt) => {
+                                const Icon = opt.icon;
+                                const active = steeringMode === opt.id;
+                                return (
+                                  <button
+                                    key={opt.id}
+                                    type="button"
+                                    onClick={() => selectSteeringMode(opt.id)}
+                                    aria-pressed={active}
+                                    className={`min-h-[38px] inline-flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-xl text-xs font-black border cursor-pointer transition-colors ${
+                                      active
+                                        ? 'bg-emerald-400 text-slate-950 border-white shadow-xs'
+                                        : 'bg-slate-950 hover:bg-slate-800 text-slate-200 border-slate-700'
+                                    }`}
+                                  >
+                                    <Icon className="w-3.5 h-3.5 shrink-0" />
+                                    <span>{opt.label}</span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+
+                          {/* Acceleration Control Slider (40% - 130%) */}
+                          <div className="space-y-1">
+                            <div className="flex items-center justify-between text-xs font-bold text-slate-200">
+                              <span>ആക്സിലറേഷൻ വേഗത</span>
+                              <span className="text-amber-300 font-black tabular-nums">
+                                {Math.round(accelScale * 100)}%
+                              </span>
+                            </div>
+                            <input
+                              type="range"
+                              min={40}
+                              max={130}
+                              step={5}
+                              value={Math.round(accelScale * 100)}
+                              aria-label="ആക്സിലറേഷൻ വേഗത"
+                              onChange={(e) => {
+                                const next = Number(e.target.value) / 100;
+                                setAccelScale(next);
+                                saveAccelScale(next);
+                              }}
+                              className="w-full h-2 accent-emerald-400 cursor-pointer"
+                            />
+                          </div>
+
+                          {/* Steering Sensitivity Slider (50% - 160%) */}
+                          <div className="space-y-1">
+                            <div className="flex items-center justify-between text-xs font-bold text-slate-200">
+                              <span>സ്റ്റിയറിംഗ് സെൻസിറ്റിവിറ്റി</span>
+                              <span className="text-sky-300 font-black tabular-nums">
+                                {Math.round(steerSens * 100)}%
+                              </span>
+                            </div>
+                            <input
+                              type="range"
+                              min={50}
+                              max={160}
+                              step={5}
+                              value={Math.round(steerSens * 100)}
+                              aria-label="സ്റ്റിയറിംഗ് സെൻസിറ്റിവിറ്റി"
+                              onChange={(e) => {
+                                const next = Number(e.target.value) / 100;
+                                setSteerSens(next);
+                                saveSteerSens(next);
+                              }}
+                              className="w-full h-2 accent-sky-400 cursor-pointer"
+                            />
+                          </div>
+
+                          {/* Driver Side + Speed Display */}
+                          <div className="grid grid-cols-1 gap-2 pt-1 border-t border-slate-800">
+                            <button
+                              type="button"
+                              onClick={toggleDriverSide}
+                              className="min-h-[38px] inline-flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-xl bg-slate-950 hover:bg-slate-800 border border-sky-400/70 text-xs font-black text-sky-200 cursor-pointer"
+                            >
+                              <ArrowLeftRight className="w-3.5 h-3.5 shrink-0" />
+                              <span>കൺട്രോൾ വശം: {driverSide === 'left' ? 'ഇടത്' : 'വലത്'}</span>
+                            </button>
+
+                            <div className="grid grid-cols-3 gap-1.5">
+                              {(
+                                [
+                                  { id: 'number', label: 'നമ്പർ' },
+                                  { id: 'gauge', label: 'മീറ്റർ' },
+                                  { id: 'sidebar_only', label: 'സൈഡ്' },
+                                ] as const
+                              ).map((opt) => (
+                                <button
+                                  key={opt.id}
+                                  type="button"
+                                  onClick={() => selectSpeedDisplayMode(opt.id)}
+                                  aria-pressed={speedDisplayMode === opt.id}
+                                  className={`min-h-[36px] inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded-xl text-[11px] font-black border cursor-pointer ${
+                                    speedDisplayMode === opt.id
+                                      ? 'bg-emerald-400 text-slate-950 border-white'
+                                      : 'bg-slate-950 hover:bg-slate-800 text-slate-300 border-slate-700'
+                                  }`}
+                                >
+                                  <Gauge className="w-3 h-3 shrink-0" />
+                                  <span>{opt.label}</span>
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* CONTROLLER TAB — CARD 2: വാഹന സ്വിച്ചുകൾ (Secondary Vehicle Switches: Wipers, Lights, Horn, Indicators) */}
+                        <div className="rounded-2xl border-2 border-amber-400/45 bg-slate-900/90 p-3.5 sm:p-4 space-y-3 shadow-lg">
+                          <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-800">
+                            <span className="inline-flex items-center gap-2 text-xs sm:text-sm font-black text-amber-300">
+                              <Lightbulb className="w-4 h-4 shrink-0" />
+                              <span>വാഹന സ്വിച്ചുകൾ (ലൈറ്റ്, വൈപ്പർ, ഹോൺ)</span>
+                            </span>
+                          </div>
+                          <p className="text-[11px] font-semibold text-slate-300 leading-relaxed">
+                            സ്ക്രീൻ വൃത്തിയായി സൂക്ഷിക്കാൻ അധിക സ്വിച്ചുകൾ ഇവിടെ ക്രമീകരിച്ചിരിക്കുന്നു. ആവശ്യമുണ്ടെങ്കിൽ ഹഡ് വിസിബിലിറ്റിയിൽ നിന്ന് സ്ക്രീനിലേക്ക് പിൻ ചെയ്യാം.
+                          </p>
+                          <div className="grid grid-cols-2 gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (activeVehicleKind === 'helicopter') {
+                                  setHeliSearchlightOn((v) => !v);
+                                  sound.playClick();
+                                } else {
+                                  toggleHeadlights();
+                                }
+                              }}
+                              aria-pressed={activeVehicleKind === 'helicopter' ? heliSearchlightOn : headlightsOn}
+                              className={`min-h-[40px] inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl text-xs font-black border cursor-pointer ${
+                                (activeVehicleKind === 'helicopter' ? heliSearchlightOn : headlightsOn)
+                                  ? 'bg-amber-400 text-slate-950 border-white'
+                                  : 'bg-slate-950 hover:bg-slate-800 text-slate-200 border-slate-700'
+                              }`}
+                            >
+                              <Lightbulb className="w-3.5 h-3.5 shrink-0" />
+                              <span>
+                                {activeVehicleKind === 'helicopter'
+                                  ? heliSearchlightOn
+                                    ? 'സെർച്ച്‌ലൈറ്റ് ON'
+                                    : 'സെർച്ച്‌ലൈറ്റ് OFF'
+                                  : headlightsOn
+                                  ? 'ഹെഡ്‌ലൈറ്റ് ON'
+                                  : 'ഹെഡ്‌ലൈറ്റ് OFF'}
+                              </span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                sound.playClick();
+                                setWipersOn((v) => !v);
+                              }}
+                              aria-pressed={wipersOn}
+                              className={`min-h-[40px] inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl text-xs font-black border cursor-pointer ${
+                                wipersOn
+                                  ? 'bg-sky-400 text-slate-950 border-white'
+                                  : 'bg-slate-950 hover:bg-slate-800 text-slate-200 border-slate-700'
+                              }`}
+                            >
+                              <span>🌧️ {wipersOn ? 'വൈപ്പർ ON' : 'വൈപ്പർ OFF'}</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                sound.playClick();
+                                setHazardsOn((v) => !v);
+                              }}
+                              aria-pressed={hazardsOn}
+                              className={`min-h-[40px] inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl text-xs font-black border cursor-pointer ${
+                                hazardsOn
+                                  ? 'bg-rose-500 text-white border-amber-300'
+                                  : 'bg-slate-950 hover:bg-slate-800 text-slate-200 border-slate-700'
+                              }`}
+                            >
+                              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                              <span>{hazardsOn ? 'ഹസാർഡ് ON' : 'ഹസാർഡ് OFF'}</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onPointerDown={() => handleHornStart()}
+                              onPointerUp={() => handleHornStop()}
+                              onPointerLeave={() => handleHornStop()}
+                              onPointerCancel={() => handleHornStop()}
+                              className="min-h-[40px] inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl bg-slate-950 hover:bg-slate-800 text-amber-300 border border-amber-400/60 text-xs font-black cursor-pointer"
+                            >
+                              <Megaphone className="w-3.5 h-3.5 shrink-0" />
+                              <span>ഹോൺ (H)</span>
+                            </button>
+                          </div>
+
+                          {/* Left / Right Turn Indicator Quick Switches */}
+                          <div className="grid grid-cols-3 gap-1.5 pt-1 border-t border-slate-800">
+                            <button
+                              type="button"
+                              onClick={() => toggleTurnSignal('left')}
+                              aria-pressed={turnSignal === 'left'}
+                              className={`min-h-[34px] py-1 px-2 rounded-xl text-[11px] font-black border cursor-pointer ${
+                                turnSignal === 'left'
+                                  ? 'bg-amber-400 text-slate-950 border-white'
+                                  : 'bg-slate-950 hover:bg-slate-800 text-slate-200 border-slate-700'
+                              }`}
+                            >
+                              ◀ ഇടത്
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                sound.playClick();
+                                setTurnSignal('none');
+                              }}
+                              aria-pressed={turnSignal === 'none'}
+                              className={`min-h-[34px] py-1 px-2 rounded-xl text-[11px] font-black border cursor-pointer ${
+                                turnSignal === 'none'
+                                  ? 'bg-slate-700 text-white border-slate-400'
+                                  : 'bg-slate-950 hover:bg-slate-800 text-slate-300 border-slate-700'
+                              }`}
+                            >
+                              ഇൻഡിക്കേറ്റർ OFF
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => toggleTurnSignal('right')}
+                              aria-pressed={turnSignal === 'right'}
+                              className={`min-h-[34px] py-1 px-2 rounded-xl text-[11px] font-black border cursor-pointer ${
+                                turnSignal === 'right'
+                                  ? 'bg-amber-400 text-slate-950 border-white'
+                                  : 'bg-slate-950 hover:bg-slate-800 text-slate-200 border-slate-700'
+                              }`}
+                            >
+                              വലത് ▶
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* CONTROLLER TAB — CARD 3: ഡ്രാഗബിൾ HUD ലേഔട്ട് & വിസിബിലിറ്റി + ഓട്ടോ-ഹൈഡ് */}
+                        <div className="rounded-2xl border-2 border-emerald-400/50 bg-slate-900/90 p-3.5 sm:p-4 space-y-3 shadow-lg">
+                          <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-800">
+                            <span className="inline-flex items-center gap-2 text-xs sm:text-sm font-black text-emerald-300">
+                              <Move className="w-4 h-4 shrink-0" />
+                              <span>HUD ലേഔട്ട് &amp; ഓട്ടോ-ഹൈഡ്</span>
+                            </span>
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                sound.playClick();
+                                setSidebarOpen(false);
+                                setLayoutEditMode(true);
+                              }}
+                              className="min-h-[38px] inline-flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black cursor-pointer"
+                            >
+                              <Move className="w-3.5 h-3.5 shrink-0" />
+                              <span>ബട്ടൺ നീക്കി വെക്കാം</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setAutoAvoidOverlap((v) => !v);
+                                handleAutoArrangeHud();
+                              }}
+                              aria-pressed={autoAvoidOverlap}
+                              className={`min-h-[38px] inline-flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-xl text-xs font-black border cursor-pointer ${
+                                autoAvoidOverlap
+                                  ? 'bg-blue-500 text-white border-blue-200'
+                                  : 'bg-slate-950 text-slate-300 border-slate-700'
+                              }`}
+                            >
+                              <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
+                              <span>ഓട്ടോ ഫിറ്റ്</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                sound.playClick();
+                                setSidebarOpen(false);
+                                setControlManagerOpen(true);
+                              }}
+                              className="col-span-2 min-h-[38px] inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 text-sky-200 border border-sky-400/60 text-xs font-black cursor-pointer"
+                            >
+                              <span>🎛️ കൺട്രോൾ വിസിബിലിറ്റി &amp; സൈസ്</span>
+                            </button>
+                          </div>
+
+                          <div className="space-y-1.5 pt-1 border-t border-slate-800">
+                            <span className="text-[11px] font-bold text-slate-300">ഓട്ടോ-ഹൈഡ് സമയം</span>
+                            <div className="grid grid-cols-4 gap-1.5">
+                              {(
+                                [
+                                  { sec: 0, label: 'ഓഫ്' },
+                                  { sec: 10, label: '10 സെ' },
+                                  { sec: 15, label: '15 സെ' },
+                                  { sec: 20, label: '20 സെ' },
+                                ] as const
+                              ).map((opt) => (
+                                <button
+                                  key={opt.sec}
+                                  type="button"
+                                  onClick={() => {
+                                    sound.playClick();
+                                    updateHudAutoHidePrefs({ timeoutSec: opt.sec });
+                                    wakeSecondaryHud();
+                                  }}
+                                  aria-pressed={hudAutoHidePrefs.timeoutSec === opt.sec}
+                                  className={`min-h-[34px] py-1 px-1.5 rounded-xl text-xs font-black border cursor-pointer ${
+                                    hudAutoHidePrefs.timeoutSec === opt.sec
+                                      ? 'bg-emerald-400 text-slate-950 border-white'
+                                      : 'bg-slate-950 hover:bg-slate-800 text-slate-300 border-slate-700'
+                                  }`}
+                                >
+                                  {opt.label}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+
+                          <div className="space-y-1.5 pt-1 border-t border-slate-800">
+                            <span className="text-[11px] font-bold text-slate-300">
+                              ഓരോ സ്വിച്ചും എങ്ങനെ വേണം?
+                            </span>
+                            {(
+                              [
+                                { key: 'keepMapPinned' as const, label: '🗺️ മിനി മാപ്പ്' },
+                                { key: 'keepSettingsPinned' as const, label: '⚙️ സെറ്റിംഗ്സ് ബട്ടൺ' },
+                                { key: 'keepCameraPinned' as const, label: '📷 ക്യാമറ & വഴി ബാർ' },
+                                { key: 'keepMicPinned' as const, label: '📢 മൈക്ക്, ഹോൺ & ലൈറ്റ്' },
+                                { key: 'keepSpeedPinned' as const, label: '🚗 സ്പീഡ് മീറ്റർ' },
+                              ] as const
+                            ).map((row) => {
+                              const pinned = hudAutoHidePrefs[row.key];
+                              return (
+                                <div
+                                  key={row.key}
+                                  className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-slate-950/85 border border-slate-800"
+                                >
+                                  <span className="text-xs font-bold text-slate-100">{row.label}</span>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      sound.playClick();
+                                      updateHudAutoHidePrefs({ [row.key]: !pinned });
+                                      wakeSecondaryHud();
+                                    }}
+                                    aria-pressed={pinned}
+                                    className={`px-2.5 py-1 rounded-lg text-[10px] font-black border cursor-pointer whitespace-nowrap ${
+                                      pinned
+                                        ? 'bg-emerald-500 text-slate-950 border-emerald-200'
+                                        : 'bg-slate-800 text-amber-300 border-slate-600'
+                                    }`}
+                                  >
+                                    {pinned ? 'സ്ഥിരമായി കാണിക്കാം' : 'സൈഡിലേക്ക് മാറ്റാം'}
+                                  </button>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        {/* CONTROLLER TAB — CARD 4: കീബോർഡ് കൺട്രോളുകൾ (PC) */}
+                        <div className="rounded-2xl border-2 border-purple-400/40 bg-slate-900/90 overflow-hidden shadow-lg">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              sound.playClick();
+                              setRebindingActionId(null);
+                              setOpenSettingSection((cur) => (cur === 'keyboard' ? null : 'keyboard'));
+                            }}
+                            aria-expanded={openSettingSection === 'keyboard'}
+                            className="w-full flex items-center justify-between px-4 py-3 text-xs sm:text-sm font-black text-purple-300 hover:bg-slate-800/80 cursor-pointer"
+                          >
+                            <span className="inline-flex items-center gap-2">
+                              <Keyboard className="w-4 h-4 shrink-0" /> കീബോർഡ് കൺട്രോളുകൾ (PC)
+                            </span>
+                            {openSettingSection === 'keyboard' ? (
+                              <ChevronUp className="w-4 h-4 shrink-0" />
+                            ) : (
+                              <ChevronDown className="w-4 h-4 shrink-0" />
+                            )}
+                          </button>
+
+                          {openSettingSection === 'keyboard' && (
+                            <div className="px-3.5 pb-3.5 pt-2 flex flex-col gap-2 border-t border-slate-800">
+                              <span className="text-[11px] font-bold text-slate-400 leading-snug">
+                                കീ മാറ്റാൻ ബട്ടണിൽ തൊട്ട് പുതിയ കീ അമർത്തൂ (Esc = ക്യാൻസൽ)
+                              </span>
+                              <div className="flex flex-col gap-1.5 max-h-[220px] overflow-y-auto pr-1">
+                                {KEY_ACTION_LABELS.map((item) => {
+                                  const entry = keyBindings[item.id];
+                                  const listening = rebindingActionId === item.id;
+                                  return (
+                                    <div
+                                      key={item.id}
+                                      className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-slate-950/85 border border-slate-800"
+                                    >
+                                      <span
+                                        className={`text-xs font-bold truncate ${
+                                          entry.enabled ? 'text-slate-100' : 'text-slate-500 line-through'
+                                        }`}
+                                      >
+                                        {item.label}
+                                      </span>
+                                      <div className="flex items-center gap-1.5 shrink-0">
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            sound.playClick();
+                                            setRebindingActionId(listening ? null : item.id);
+                                          }}
+                                          className={`min-w-[54px] px-2 py-1 rounded-lg text-[11px] font-black border cursor-pointer ${
+                                            listening
+                                              ? 'bg-amber-400 text-slate-950 border-white animate-pulse'
+                                              : 'bg-slate-800 hover:bg-slate-700 text-emerald-300 border-slate-600'
+                                          }`}
+                                        >
+                                          {listening ? 'കീ...' : formatKeyDisplay(entry.key)}
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            sound.playClick();
+                                            setKeyBindings((prev) => {
+                                              const next: KeyBindingsMap = {
+                                                ...prev,
+                                                [item.id]: {
+                                                  ...prev[item.id],
+                                                  enabled: !prev[item.id].enabled,
+                                                },
+                                              };
+                                              saveKeyBindings(next);
+                                              return next;
+                                            });
+                                          }}
+                                          aria-pressed={entry.enabled}
+                                          className={`px-2 py-1 rounded-lg text-[10px] font-black border cursor-pointer ${
+                                            entry.enabled
+                                              ? 'bg-emerald-500/25 text-emerald-300 border-emerald-500/60'
+                                              : 'bg-slate-900 text-slate-500 border-slate-700'
+                                          }`}
+                                        >
+                                          {entry.enabled ? 'ON' : 'OFF'}
+                                        </button>
+                                      </div>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  sound.playClick();
+                                  setRebindingActionId(null);
+                                  const fresh: KeyBindingsMap = { ...DEFAULT_KEY_BINDINGS };
+                                  setKeyBindings(fresh);
+                                  saveKeyBindings(fresh);
+                                }}
+                                className="min-h-[36px] inline-flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-black text-slate-200 cursor-pointer"
+                              >
+                                <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                                <span>ഡിഫോൾട്ട് കീകൾ</span>
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </motion.div>
               )}

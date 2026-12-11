@@ -23,15 +23,15 @@ import {
   setGraphicsMode,
   subscribeGraphicsMode,
   type AppGraphicsMode,
-} from '../../utils/graphicsModePrefs';
+} from '../../storage/prefs/graphicsModePrefs';
 import {
   canShow2DGames,
   canShow3DGames,
   resolveEffectiveGraphicsMode,
   useAppFeatureSettings,
-} from '../../utils/appFeatureSettings';
-import { sound } from '../../utils/sound';
-import { narrator } from '../../utils/narrator';
+} from '../../storage/prefs/appFeatureSettings';
+import { sound } from '../../audio/ui-sfx/sound';
+import { narrator } from '../../audio/malayalam-narrator/narrator';
 import introHeritageHarborImg from '../../assets/images/intro_heritage_harbor_1794947412830.jpg';
 
 interface PrologueBeat {

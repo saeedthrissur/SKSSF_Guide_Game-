@@ -1,9 +1,9 @@
 import React, { useEffect } from 'react';
 import { BookOpen, Gamepad2 } from 'lucide-react';
-import { chooseStartupTrack } from '../../utils/appFeatureSettings';
+import { chooseStartupTrack } from '../../storage/prefs/appFeatureSettings';
 import { useLessonFlow } from '../../utils/lessonFlowContext';
 import { ALL_LESSONS } from '../../utils/lessonTracker';
-import { sound } from '../../utils/sound';
+import { sound } from '../../audio/ui-sfx/sound';
 
 export type LevelNumber = 1 | 2 | 3 | 4;
 export type AppStage = 'prologue' | 'storyboard' | 'world' | 'pov';

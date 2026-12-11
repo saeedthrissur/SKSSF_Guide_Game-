@@ -150,41 +150,74 @@ export default defineConfig(() => {
       },
     },
     build: {
-      rollupOptions: {
+      rolldownOptions: {
         output: {
-          manualChunks(id) {
-            if (id.includes('node_modules/react') || id.includes('node_modules/react-dom')) {
-              return 'vendor-react';
-            }
-            if (id.includes('node_modules/motion')) {
-              return 'vendor-motion';
-            }
-            if (id.includes('node_modules/lucide-react')) {
-              return 'vendor-icons';
-            }
-            if (id.includes('node_modules/three')) {
-              return 'vendor-three';
-            }
-            if (
-              id.includes('AnnouncementJeep3DScene') ||
-              id.includes('cityVehicleModels3D') ||
-              id.includes('/src/world/') ||
-              id.includes('/src/vehicles/')
-            ) {
-              return 'game-3d-scene';
-            }
-            if (
-              id.includes('AnnouncementVehicleGame') ||
-              id.includes('VehicleSimulationHost') ||
-              id.includes('/components/vehicleGame/') ||
-              id.includes('/src/controls/') ||
-              id.includes('/src/missions/') ||
-              id.includes('/src/ui/maps/') ||
-              id.includes('/src/ui/hud/')
-            ) {
-              return 'game-3d-engine';
-            }
-            return undefined;
+          codeSplitting: {
+            includeDependenciesRecursively: false,
+            groups: [
+              {
+                name: 'vendor-react',
+                test: /node_modules\/(react|react-dom)\//,
+                priority: 40,
+              },
+              {
+                name: 'vendor-motion',
+                test: /node_modules\/motion\//,
+                priority: 35,
+              },
+              {
+                name: 'vendor-icons',
+                test: /node_modules\/lucide-react\//,
+                priority: 35,
+              },
+              {
+                name: 'vendor-three',
+                test: /node_modules\/three\//,
+                priority: 35,
+              },
+              {
+                name: 'game-3d-scene',
+                test: (id: string) => {
+                  const isPureSpec =
+                    id.includes('careerCampaignConfig') ||
+                    id.includes('missionOverrides') ||
+                    id.includes('hudControlRegistry') ||
+                    id.includes('gameWorldCalendar') ||
+                    id.includes('dubaiHubSpec') ||
+                    id.includes('rescue-helicopter/winch');
+                  if (isPureSpec) return false;
+                  return (
+                    id.includes('AnnouncementJeep3DScene') ||
+                    id.includes('cityVehicleModels3D') ||
+                    id.includes('/src/world/') ||
+                    id.includes('/src/vehicles/')
+                  );
+                },
+                priority: 25,
+              },
+              {
+                name: 'game-3d-engine',
+                test: (id: string) => {
+                  const isPureSpec =
+                    id.includes('careerCampaignConfig') ||
+                    id.includes('missionOverrides') ||
+                    id.includes('hudControlRegistry') ||
+                    id.includes('gameWorldCalendar') ||
+                    id.includes('dubaiHubSpec') ||
+                    id.includes('rescue-helicopter/winch');
+                  if (isPureSpec) return false;
+                  return (
+                    id.includes('AnnouncementVehicleGame') ||
+                    id.includes('VehicleSimulationHost') ||
+                    id.includes('/src/controls/') ||
+                    id.includes('/src/ui/maps/') ||
+                    id.includes('/src/ui/hud/') ||
+                    id.includes('/components/vehicleGame/')
+                  );
+                },
+                priority: 20,
+              },
+            ],
           },
         },
       },

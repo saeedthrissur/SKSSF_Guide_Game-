@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { ChevronUp, Info, Play, Sparkles } from 'lucide-react';
-import { sound } from '../../utils/sound';
+import { sound } from '../../audio/ui-sfx/sound';
 
 export interface LessonStorylineItem {
   heading: string;

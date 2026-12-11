@@ -2,7 +2,7 @@
  * Strictly Aniconic AI Traffic Fleet 3D Models (Closed-Cabin Cars, Vans, Jeeps, Emergency & Utility — ZERO Two-Wheelers)
  */
 import * as THREE from 'three';
-import type { KeralaCityVehicleId } from '../../../utils/featureUnlockStore';
+import type { KeralaCityVehicleId } from '../../../storage/passes-rewards/featureUnlockStore';
 import {
   buildDetailedAlloyWheel,
   createExtrudedSideProfile,

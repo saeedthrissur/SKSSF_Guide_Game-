@@ -1,13 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { Award, BookOpen, Check, Share2, X } from 'lucide-react';
-import { WhatsAppBrandSvg } from '../../components/WhatsAppBrandSvg';
+import { WhatsAppBrandSvg } from '../../ui/artwork/WhatsAppBrandSvg';
 import {
   GeometricSpotlightPointer,
   isSpotlightTutorialLesson,
-} from '../../components/SpotlightTutorialKit';
-import { GoldCoinSvg, SilverCoinSvg } from '../../components/CurrencyIcons';
+} from '../../ui/onboarding/SpotlightTutorialKit';
+import { GoldCoinSvg, SilverCoinSvg } from '../../ui/artwork/CurrencyIcons';
 import { LessonStorylineCard } from '../../education/lessons/lessonStorylines';
-import { ANTI_INFLATION_CAPS, useEcosystem } from '../../utils/ecosystemStore';
+import { ANTI_INFLATION_CAPS, useEcosystem } from '../../storage/ecosystemStore';
 import { useLessonFlow } from '../../utils/lessonFlowContext';
 import { ALL_LESSONS } from '../../utils/lessonTracker';
 import {
@@ -17,7 +17,7 @@ import {
   isLocalFileProtocol,
   LOCAL_FILE_SHARE_NOTICE_ML,
 } from '../../utils/shareLink';
-import { sound } from '../../utils/sound';
+import { sound } from '../../audio/ui-sfx/sound';
 
 export interface LessonWorkspaceFrameProps {
   completedCount: number;

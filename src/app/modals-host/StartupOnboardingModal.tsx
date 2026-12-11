@@ -3,13 +3,15 @@ import cardGameWorldImg from '../../assets/images/card_game_world_1796807188577.
 import cardStudyQuizImg from '../../assets/images/card_study_quiz_1796807188680.jpg';
 import card2dClassicImg from '../../assets/images/card_2d_classic_1796807189401.jpg';
 import cardQuizTrophyImg from '../../assets/images/card_quiz_trophy_1796807188825.jpg';
-import { chooseStartupTrack } from '../../utils/appFeatureSettings';
+import { chooseStartupTrack } from '../../storage/prefs/appFeatureSettings';
 import {
   hasChosenGraphicsMode,
   setGraphicsMode,
+  setGraphicsQualityPref,
+  useGraphicsQuality,
   type AppGraphicsMode,
-} from '../../utils/graphicsModePrefs';
-import { sound } from '../../utils/sound';
+} from '../../storage/prefs/graphicsModePrefs';
+import { sound } from '../../audio/ui-sfx/sound';
 
 export type StartupModalStep = 'path' | 'graphics' | 'mode';
 export type StartupGameModeChoice = 'instant' | 'arena' | 'career' | 'free_roam';
@@ -29,6 +31,7 @@ export const StartupOnboardingModal: React.FC<StartupOnboardingModalProps> = ({
   onSelectStudyOnly,
   onSelectGameMode,
 }) => {
+  const { badgeEn, badgeMl } = useGraphicsQuality();
   if (!isOpen) return null;
 
   return (
@@ -147,7 +150,7 @@ export const StartupOnboardingModal: React.FC<StartupOnboardingModalProps> = ({
                 onClick={() => {
                   sound.unlockAudio();
                   sound.playPop();
-                  setGraphicsMode('3d' as AppGraphicsMode);
+                  setGraphicsQualityPref('auto', true);
                   onChangeStep('mode');
                 }}
                 className="group relative overflow-hidden w-full rounded-2xl border-2 border-emerald-500 bg-emerald-950 text-white p-4 text-left transition-all cursor-pointer shadow-md"
@@ -164,14 +167,14 @@ export const StartupOnboardingModal: React.FC<StartupOnboardingModalProps> = ({
                 />
                 <div className="relative z-10 flex items-start gap-3.5">
                   <span className="w-12 h-12 rounded-2xl bg-emerald-600 text-amber-300 flex items-center justify-center text-2xl shrink-0 shadow-xs">
-                    🚗
+                    ⚡
                   </span>
                   <div className="min-w-0 flex-1 space-y-0.5">
                     <p className="text-sm sm:text-base font-black text-white">
-                      3D മോഡ് (ഉയർന്ന ഗ്രാഫിക്സ്)
+                      സ്മാർട്ട് ഓട്ടോ-ഡിറ്റക്റ്റ് ({badgeEn})
                     </p>
                     <p className="text-xs font-semibold text-emerald-100 leading-snug">
-                      പൂർണ്ണ 3D മഹല്ല് റോഡ്, പൂന്തോട്ടം, ഡ്രോൺ കാഴ്ച &amp; റിയലിസ്റ്റിക് ഡ്രൈവിംഗ്.
+                      {badgeMl} — ഉപകരണത്തിന് അനുയോജ്യമായ മികച്ച 3D/2D ഗ്രാഫിക്സ് സ്വയം തിരഞ്ഞെടുക്കുന്നു (സെറ്റിംഗ്സിൽ എപ്പോൾ വേണമെങ്കിലും മാറ്റാം).
                     </p>
                   </div>
                 </div>

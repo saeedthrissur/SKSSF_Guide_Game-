@@ -1,12 +1,12 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Award, CheckCircle2, RotateCcw, Sparkles, Volume2 } from 'lucide-react';
-import { sound } from '../../../utils/sound';
-import { narrator } from '../../../utils/narrator';
+import { sound } from '../../../audio/ui-sfx/sound';
+import { narrator } from '../../../audio/malayalam-narrator/narrator';
 import { GameFullscreenShell, useGameFullscreen, useGameStagePaused } from '../../../components/GameFullscreenShell';
 import { GameDefeatBurstOverlay, GameShatterLives } from '../../../components/GameLivesHud';
 import { OFFICIAL_WING_LOGOS } from '../../../data/officialLogos';
-import { OFFICIAL_FLAG_ASSETS } from '../../../components/SvgArtwork';
+import { OFFICIAL_FLAG_ASSETS } from '../../../ui/artwork/SvgArtwork';
 
 export {
   AnnouncementVehicleActivity,

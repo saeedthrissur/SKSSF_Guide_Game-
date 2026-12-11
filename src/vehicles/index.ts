@@ -2,7 +2,7 @@
  * Unified 3D Vehicle Factory — Dispatches to medium-specific vehicle modules
  * (land, marine, aviation, rail). Strictly Aniconic & ZERO Two-Wheelers.
  */
-import type { KeralaCityVehicleId } from '../utils/featureUnlockStore';
+import type { KeralaCityVehicleId } from '../storage/passes-rewards/featureUnlockStore';
 import {
   createVehicleBuilderContext,
   createOneWayBlackGlassMaterial,

@@ -1,7 +1,7 @@
 /**
  * Kerala Flood Rescue Motor Boat — Marine buoyancy, rudder, throttle, anchor & navigable-water guard.
  */
-import { isNavigableWaterAt } from '../../../components/vehicleGame/waterwaysAndMarine3D';
+import { isNavigableWaterAt } from '../../../world/infrastructure/waterways';
 import { OCEAN_WRAP_RADIUS } from '../../../utils/mahalluLoopRoute';
 
 export interface RescueBoatPose {

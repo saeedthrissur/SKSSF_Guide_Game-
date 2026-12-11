@@ -6,4 +6,4 @@ export {
   type FireForceAdvancedBarProps,
   type FireForceControlState,
 } from '../../../components/vehicleGame/AdvancedVehicleControlDecks';
-export { isNearFireWaterSource } from '../../../components/vehicleGame/waterwaysAndMarine3D';
+export { isNearFireWaterSource } from '../../../world/infrastructure/waterways';

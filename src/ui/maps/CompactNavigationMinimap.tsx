@@ -20,7 +20,7 @@ import {
   type MahalluEdgeId,
   type NavigationGuidance,
 } from '../../utils/mahalluLoopRoute';
-import { TurnIconBadge } from '../../controls/cameraAndGearSpecs';
+import { TurnIconBadge } from "../../controls/gearSpecs";
 import {
   GtaPinkTargetSquareSvg,
   LandmarkMapIconSvg,

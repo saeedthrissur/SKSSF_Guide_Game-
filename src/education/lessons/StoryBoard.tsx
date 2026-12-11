@@ -14,9 +14,9 @@ import {
 import { LessonCheckQuiz } from '../quizzes/LessonCheckQuiz';
 import { MiniGameLessonKey, OptionalLessonMiniGame } from '../minigames/OptionalLessonMiniGame';
 import { QuizAnswerMap } from '../../utils/gameStorage';
-import { useAppFeatureSettings } from '../../utils/appFeatureSettings';
-import { sound } from '../../utils/sound';
-import { narrator } from '../../utils/narrator';
+import { useAppFeatureSettings } from '../../storage/prefs/appFeatureSettings';
+import { sound } from '../../audio/ui-sfx/sound';
+import { narrator } from '../../audio/malayalam-narrator/narrator';
 import story4MosqueHeritageImg from '../../assets/images/story4_mosque_heritage_1794948791130.jpg';
 import story4ProsMosqueCleanImg from '../../assets/images/story4_pros_mosque_clean_1794948809302.jpg';
 import story4ConsDivideImg from '../../assets/images/story4_cons_divide_1794948792657.jpg';

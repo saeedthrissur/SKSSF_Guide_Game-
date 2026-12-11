@@ -21,12 +21,13 @@ import {
   Zap,
 } from 'lucide-react';
 import { AnnouncementVehicleActivity } from '../../../components/LazyAnnouncementVehicleActivity';
+import { GraphicsTierSelector } from '../../../ui/settings-hub/GraphicsTierSelector';
 import {
   ALL_CITY_MISSION_IDS,
   VEHICLE_MISSIONS,
   type CityWorldMissionId,
 } from '../../../data/cityVehicleMissions';
-import type { KeralaCityVehicleId } from '../../../utils/featureUnlockStore';
+import type { KeralaCityVehicleId } from '../../../storage/passes-rewards/featureUnlockStore';
 import { LESSON_QUIZZES } from '../../quizzes/lessonQuizzes';
 import {
   CRISIS_SCENARIOS,
@@ -37,9 +38,9 @@ import {
 } from './instantPlayData';
 import { getCommunityPeerPool, type CommunityPeerProfile } from '../../../utils/communityPeersEngine';
 import { ProfileAvatarBadge } from '../../../utils/profileAvatar';
-import { useEcosystem } from '../../../utils/ecosystemStore';
+import { useEcosystem } from '../../../storage/ecosystemStore';
 import { ALL_LESSONS } from '../../../utils/lessonTracker';
-import { sound } from '../../../utils/sound';
+import { sound } from '../../../audio/ui-sfx/sound';
 
 export type InstantPlayModeId =
   | 'menu'
@@ -849,6 +850,8 @@ export const InstantPlayHub: React.FC<InstantPlayHubProps> = ({
             ))}
           </div>
         </div>
+
+        <GraphicsTierSelector compact onSelectToast={onToast} />
 
         {/* All 9 Unified 3D Village & City Missions (Directly Playable Open Hook!) */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">

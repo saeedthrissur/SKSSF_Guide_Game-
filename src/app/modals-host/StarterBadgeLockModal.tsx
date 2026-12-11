@@ -1,6 +1,6 @@
 import React from 'react';
 import { Award, CheckCircle2, Lock, X } from 'lucide-react';
-import { sound } from '../../utils/sound';
+import { sound } from '../../audio/ui-sfx/sound';
 
 export interface StarterBadgeLockModalProps {
   isOpen: boolean;

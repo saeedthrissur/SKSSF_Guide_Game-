@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
-import { sound } from '../../../utils/sound';
-import { narrator } from '../../../utils/narrator';
+import { sound } from '../../../audio/ui-sfx/sound';
+import { narrator } from '../../../audio/malayalam-narrator/narrator';
 import { useGameFullscreen } from '../../../components/GameFullscreenShell';
 import { GameShatterLives } from '../../../components/GameLivesHud';
-import { MinimalFlagIconBadge } from '../../../components/SpotlightTutorialKit';
+import { MinimalFlagIconBadge } from '../../../ui/onboarding/SpotlightTutorialKit';
 import { InStageFailOverlay, MiniOfficialFlagSvg } from '../shared/sceneUiControls';
 import type { FlagHoistConfig } from '../scene-configs/types';
 

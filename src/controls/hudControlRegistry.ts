@@ -10,7 +10,7 @@
  *  - 'hidden' : Completely hidden (ideal for keyboard / tilt / external controller players)
  */
 
-import { safeStorageGet, safeStorageSet } from '../utils/storageGuard';
+import { safeStorageGet, safeStorageSet } from '../storage/nuclear-cache-reset/storageGuard';
 
 export type HudControlVisibilityMode = 'hud' | 'drawer' | 'hidden';
 
@@ -72,7 +72,7 @@ export const UNIVERSAL_HUD_CONTROLS: readonly HudControlSpec[] = [
   { id: 'auto_ride', labelMl: 'ഓട്ടോ റൈഡ് (AI നാവിഗേഷൻ)', labelEn: 'Auto-Ride Autopilot', icon: '🧭', vehicles: ['car', 'ambulance', 'fireforce', 'jcb', 'helicopter', 'boat'], defaultMode: 'hud' },
   { id: 'auto_play', labelMl: 'മിഷൻ ഓട്ടോ പ്ലേ (മുഴുവൻ AI)', labelEn: 'Mission Auto-Play', icon: '🤖', vehicles: 'all', defaultMode: 'drawer' },
   { id: 'pa_mic', labelMl: 'അനൗൺസ്‌മെന്റ് മൈക്ക്', labelEn: 'PA Mic Switch', icon: '📢', vehicles: ['car'], defaultMode: 'hud' },
-  { id: 'horn', labelMl: 'ഹോൺ / വിസിൽ സ്വിച്ച്', labelEn: 'Horn / Whistle Button', icon: '📯', vehicles: ['car', 'ambulance', 'fireforce', 'jcb', 'boat', 'train'], defaultMode: 'hud' },
+  { id: 'horn', labelMl: 'ഹോൺ / വിസിൽ സ്വിച്ച്', labelEn: 'Horn / Whistle Button', icon: '📯', vehicles: ['car', 'ambulance', 'fireforce', 'jcb', 'boat', 'train'], defaultMode: 'drawer' },
   { id: 'siren', labelMl: 'എമർജൻസി സൈറൺ & ടോൺ', labelEn: 'Siren & Tone Mode', icon: '🚨', vehicles: ['ambulance', 'fireforce'], defaultMode: 'drawer' },
   { id: 'lights', labelMl: 'ഹെഡ്‌ലൈറ്റ് / സെർച്ച്‌ലൈറ്റ്', labelEn: 'Headlights / Spotlight', icon: '💡', vehicles: ['car', 'ambulance', 'fireforce', 'jcb', 'helicopter', 'boat', 'onfoot'], defaultMode: 'drawer' },
   { id: 'wipers', labelMl: 'വൈപ്പർ സ്വിച്ച്', labelEn: 'Windshield Wipers', icon: '🌧️', vehicles: ['car', 'ambulance', 'fireforce'], defaultMode: 'drawer' },

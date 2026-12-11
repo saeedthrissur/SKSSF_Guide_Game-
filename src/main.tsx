@@ -1,7 +1,7 @@
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
-import { displayPrefs } from './utils/displayPrefs';
+import { displayPrefs } from './storage/prefs/displayPrefs';
 import { AppErrorBoundary } from './components/AppErrorBoundary';
 
 const CHUNK_RELOAD_FLAG = 'skssf_chunk_reload_once_v1';

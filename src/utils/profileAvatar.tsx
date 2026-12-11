@@ -3,7 +3,7 @@ import { getRankTierByNumber, RankCrestSvg, type RankTierNumber } from './rankSy
 import {
   isStudioAvatarId,
   StudioAvatarSvg,
-} from '../components/GeometricAvatar';
+} from '../profile/avatar/GeometricAvatar';
 import {
   extractSubWingId,
   isSubWingEmblemId,

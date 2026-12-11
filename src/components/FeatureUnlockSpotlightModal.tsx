@@ -4,8 +4,8 @@ import {
   getFeatureSpec,
   type KeralaCityVehicleId,
   type UnlockableFeatureId,
-} from '../utils/featureUnlockStore';
-import { sound } from '../utils/sound';
+} from '../storage/passes-rewards/featureUnlockStore';
+import { sound } from '../audio/ui-sfx/sound';
 import { Z_CLASS } from '../utils/zIndexScale';
 
 export interface FeatureUnlockSpotlightModalProps {

@@ -1,8 +1,8 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { ArrowRight, Camera, CheckCircle2, Crop, Info, PanelRightClose, PanelRightOpen, RotateCcw, Sparkles } from 'lucide-react';
-import { sound } from '../../../utils/sound';
-import { narrator } from '../../../utils/narrator';
+import { sound } from '../../../audio/ui-sfx/sound';
+import { narrator } from '../../../audio/malayalam-narrator/narrator';
 import { useGameFullscreen, useGameStagePaused, useGameStagePortal } from '../../../components/GameFullscreenShell';
 import { scrollToActiveQuiz } from '../../quizzes/LessonCheckQuiz';
 import { GameDefeatBurstOverlay, GameShatterLives } from '../../../components/GameLivesHud';

@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Smartphone } from 'lucide-react';
 import type { JeepTurnSignal } from '../../components/AnnouncementJeep3DScene';
 import { clearBrowserSelection, type SteeringControlMode } from '../../controls/hudLayoutPersistence';
-import { sound } from '../../utils/sound';
+import { sound } from '../../audio/ui-sfx/sound';
 
 export const FourModeSteeringDeck: React.FC<{
   mode: SteeringControlMode;

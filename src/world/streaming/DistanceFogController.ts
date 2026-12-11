@@ -23,6 +23,10 @@ export interface DistanceFogUpdateParams {
   altitudeM: number;
   /** Frame delta seconds for smooth exponential damping */
   dt: number;
+  /** Optional graphics-tier scale for near fog distance (e.g. 0.58 in Low 3D Lite) */
+  nearScale?: number;
+  /** Optional graphics-tier scale for far fog distance (e.g. 0.56 in Low 3D Lite) */
+  farScale?: number;
 }
 
 export class DistanceFogController {
@@ -47,7 +51,15 @@ export class DistanceFogController {
   }
 
   public update(params: DistanceFogUpdateParams): void {
-    const { horizonColor, nightBlend, rainActive, altitudeM, dt } = params;
+    const {
+      horizonColor,
+      nightBlend,
+      rainActive,
+      altitudeM,
+      dt,
+      nearScale = 1.0,
+      farScale = 1.0,
+    } = params;
 
     // Blend horizon color with subtle monsoon haze when raining
     this.targetColor.copy(horizonColor);
@@ -56,10 +68,12 @@ export class DistanceFogController {
     }
     this.fog.color.copy(this.targetColor);
 
-    // Base ground-level atmospheric envelope tailored for the 560m island & chunk streaming horizon
+    // Base ground-level atmospheric envelope tailored for the 560m island & graphics-tier chunk streaming horizon
     const altBoost = altitudeM > 12 ? Math.min(260, (altitudeM - 12) * 3.8) : 0;
-    const targetNear = (rainActive ? 130 : nightBlend > 0.55 ? 165 : 210) + altBoost * 0.45;
-    const targetFar = (rainActive ? 410 : nightBlend > 0.55 ? 490 : 620) + altBoost;
+    const baseNear = rainActive ? 130 : nightBlend > 0.55 ? 165 : 210;
+    const baseFar = rainActive ? 410 : nightBlend > 0.55 ? 490 : 620;
+    const targetNear = Math.max(55, baseNear * nearScale + altBoost * 0.45 * nearScale);
+    const targetFar = Math.max(targetNear + 95, baseFar * farScale + altBoost * farScale);
 
     this.currentNear = THREE.MathUtils.damp(this.currentNear, targetNear, 2.5, dt);
     this.currentFar = THREE.MathUtils.damp(this.currentFar, targetFar, 2.5, dt);

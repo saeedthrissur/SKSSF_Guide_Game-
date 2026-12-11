@@ -19,13 +19,13 @@ import {
 } from './level2Data';
 import { OFFICIAL_WING_LOGOS, SUBWING_OFFICIAL_LOGO_MAP } from '../../data/officialLogos';
 import { getLinksForSubWing, getLinksForVault } from '../../data/officialLinks';
-import { InlineOfficialLinksStrip } from '../../components/OfficialResourceHubModal';
+import { InlineOfficialLinksStrip } from '../../ui/official-resources/OfficialResourceHubModal';
 import {
   OfficialSamasthaFlagImg,
   OfficialSkimvbLogoImg,
   OfficialSksbvFlagImg,
   OfficialSkssfFlagImg,
-} from '../../components/SvgArtwork';
+} from '../../ui/artwork/SvgArtwork';
 import { GameDefeatBurstOverlay, GameShatterLives } from '../../components/GameLivesHud';
 import {
   CollapsibleLessonDrawer,
@@ -40,8 +40,8 @@ import { GameFullscreenShell } from '../../components/GameFullscreenShell';
 import { MadrasaBoardActivity } from '../minigames/interactive-activities/InteractiveMiniGames';
 import { MiniGameLessonKey, OptionalLessonMiniGame } from '../minigames/OptionalLessonMiniGame';
 import { QuizAnswerMap } from '../../utils/gameStorage';
-import { sound } from '../../utils/sound';
-import { narrator } from '../../utils/narrator';
+import { sound } from '../../audio/ui-sfx/sound';
+import { narrator } from '../../audio/malayalam-narrator/narrator';
 import dawaCommunityLanternsImg from '../../assets/images/dawa_community_lanterns_1794953898121.jpg';
 
 export type L2GameTab =

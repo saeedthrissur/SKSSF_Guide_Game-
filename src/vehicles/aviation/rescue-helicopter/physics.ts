@@ -2,7 +2,7 @@
  * Rescue Helicopter — 6-DOF collective/cyclic flight physics, auto-hover, auto-land,
  * and village-roof rotor downwash safety guard.
  */
-import { isOverFloodedVillageZone } from '../../../components/vehicleGame/waterwaysAndMarine3D';
+import { isOverFloodedVillageZone } from '../../../world/infrastructure/waterways';
 import { OCEAN_WRAP_RADIUS } from '../../../utils/mahalluLoopRoute';
 
 export interface HelicopterPhysicsPose {
@@ -13,6 +13,7 @@ export interface HelicopterPhysicsPose {
   vy: number;
   vz: number;
   yawRad: number;
+  yawVel?: number;
   pitchRad: number;
   rollRad: number;
   rotorRpm: number; // 0..1
@@ -45,10 +46,16 @@ export function stepRescueHelicopterPhysics(
 ): HelicopterStepResult {
   const dt = Math.max(0.001, Math.min(0.06, input.dt));
   const targetRpm = input.rotorOn ? 1 : 0;
-  const rotorRpm = pose.rotorRpm + (targetRpm - pose.rotorRpm) * Math.min(1, dt * (input.rotorOn ? 1.4 : 0.7));
+  const rotorRpm = pose.rotorRpm + (targetRpm - pose.rotorRpm) * (1 - Math.exp(-dt * (input.rotorOn ? 1.6 : 0.85)));
 
   const liftAuthority = rotorRpm > 0.72 ? (rotorRpm - 0.72) / 0.28 : 0;
-  let yawRad = pose.yawRad + input.yawInput * 1.45 * dt * Math.max(0.25, liftAuthority);
+
+  // Smooth yaw angular momentum (no snappy instant rotation)
+  const targetYawVel = input.yawInput * 1.38 * Math.max(0.22, liftAuthority);
+  const yawDamp = Math.abs(input.yawInput) > 0.04 ? 4.4 : 3.4;
+  const prevYawVel = pose.yawVel ?? 0;
+  const yawVel = prevYawVel + (targetYawVel - prevYawVel) * (1 - Math.exp(-yawDamp * dt));
+  const yawRad = pose.yawRad + yawVel * dt;
 
   let vx = pose.vx;
   let vy = pose.vy;
@@ -57,24 +64,20 @@ export function stepRescueHelicopterPhysics(
   let rollRad = pose.rollRad;
 
   if (liftAuthority > 0.05) {
-    const targetPitch = input.autoHover && Math.abs(input.pitchInput) < 0.05 ? 0 : input.pitchInput * 0.34;
-    const targetRoll = input.autoHover && Math.abs(input.rollInput) < 0.05 ? 0 : input.rollInput * 0.34;
-    pitchRad += (targetPitch - pitchRad) * Math.min(1, dt * 6.5);
-    rollRad += (targetRoll - rollRad) * Math.min(1, dt * 6.5);
-
     const fwdX = Math.sin(yawRad);
     const fwdZ = Math.cos(yawRad);
     const rightX = Math.cos(yawRad);
     const rightZ = -Math.sin(yawRad);
 
-    const accelFwd = input.pitchInput * 19.0 * liftAuthority;
-    const accelRight = input.rollInput * 15.5 * liftAuthority;
+    const accelFwd = input.pitchInput * 18.5 * liftAuthority;
+    const accelRight = input.rollInput * 14.5 * liftAuthority;
     vx += (fwdX * accelFwd + rightX * accelRight) * dt;
     vz += (fwdZ * accelFwd + rightZ * accelRight) * dt;
 
-    const drag = input.autoHover ? 2.6 : 0.85;
-    vx *= Math.max(0, 1 - drag * dt);
-    vz *= Math.max(0, 1 - drag * dt);
+    const drag = input.autoHover ? 2.4 : 0.92;
+    const dragFactor = Math.exp(-drag * dt);
+    vx *= dragFactor;
+    vz *= dragFactor;
 
     const hSpeed = Math.hypot(vx, vz);
     if (hSpeed > HELI_MAX_HORIZ_SPEED_MS) {
@@ -83,23 +86,52 @@ export function stepRescueHelicopterPhysics(
       vz *= s;
     }
 
+    // Realistic pitch/roll banking from forward speed, cyclic input, and coordinated yaw banking
+    const fwdVel = vx * fwdX + vz * fwdZ;
+    const latVel = vx * rightX + vz * rightZ;
+    const speedBankFactor = Math.min(1, Math.abs(fwdVel) / 14);
+    const targetPitch =
+      input.autoHover && Math.abs(input.pitchInput) < 0.05
+        ? Math.max(-0.14, Math.min(0.14, (fwdVel / HELI_MAX_HORIZ_SPEED_MS) * 0.16))
+        : Math.max(-0.34, Math.min(0.34, input.pitchInput * 0.28 + (fwdVel / HELI_MAX_HORIZ_SPEED_MS) * 0.08));
+    const targetRoll = Math.max(
+      -0.38,
+      Math.min(
+        0.38,
+        (input.autoHover && Math.abs(input.rollInput) < 0.05 ? 0 : input.rollInput * 0.28) +
+          (latVel / HELI_MAX_HORIZ_SPEED_MS) * 0.08 +
+          yawVel * 0.14 * (0.35 + 0.65 * speedBankFactor)
+      )
+    );
+    pitchRad += (targetPitch - pitchRad) * (1 - Math.exp(-4.8 * dt));
+    rollRad += (targetRoll - rollRad) * (1 - Math.exp(-4.6 * dt));
+
+    // Smooth vertical lift/descent damping
+    let targetVy = vy;
+    let vertLambda = 3.2;
     if (input.autoLand) {
-      vy = -3.8;
+      targetVy = pose.y > 4.5 ? -3.6 : -1.6;
+      vertLambda = 3.6;
     } else if (Math.abs(input.collective) > 0.04) {
-      vy += input.collective * 13.5 * liftAuthority * dt;
-      vy = Math.max(-HELI_MAX_VERT_SPEED_MS, Math.min(HELI_MAX_VERT_SPEED_MS, vy));
+      targetVy = input.collective * HELI_MAX_VERT_SPEED_MS * liftAuthority;
+      vertLambda = 3.8;
     } else if (input.autoHover) {
-      vy *= Math.max(0, 1 - 5.2 * dt);
+      targetVy = 0;
+      vertLambda = 4.5;
     } else {
-      vy -= 1.2 * dt;
+      targetVy = Math.max(-HELI_MAX_VERT_SPEED_MS, vy - 1.2 * dt);
+      vertLambda = 2.5;
     }
+    vy += (targetVy - vy) * (1 - Math.exp(-vertLambda * dt));
+    vy = Math.max(-HELI_MAX_VERT_SPEED_MS, Math.min(HELI_MAX_VERT_SPEED_MS, vy));
   } else {
     // Grounded / descending without rotor lift
     vy -= 9.8 * dt;
-    vx *= Math.max(0, 1 - 3.5 * dt);
-    vz *= Math.max(0, 1 - 3.5 * dt);
-    pitchRad *= Math.max(0, 1 - 5 * dt);
-    rollRad *= Math.max(0, 1 - 5 * dt);
+    const groundDrag = Math.exp(-3.5 * dt);
+    vx *= groundDrag;
+    vz *= groundDrag;
+    pitchRad *= Math.exp(-4.5 * dt);
+    rollRad *= Math.exp(-4.5 * dt);
   }
 
   let x = pose.x + vx * dt;
@@ -122,8 +154,8 @@ export function stepRescueHelicopterPhysics(
     vy = 0;
     vx *= 0.85;
     vz *= 0.85;
-    pitchRad = 0;
-    rollRad = 0;
+    pitchRad *= 0.6;
+    rollRad *= 0.6;
   } else if (y > HELI_MAX_ALTITUDE_M) {
     y = HELI_MAX_ALTITUDE_M;
     vy = Math.min(0, vy);
@@ -132,7 +164,7 @@ export function stepRescueHelicopterPhysics(
   const overVillageRestrictedZone = isOverFloodedVillageZone(x, z);
 
   return {
-    pose: { x, y, z, vx, vy, vz, yawRad, pitchRad, rollRad, rotorRpm },
+    pose: { x, y, z, vx, vy, vz, yawRad, yawVel, pitchRad, rollRad, rotorRpm },
     overVillageRestrictedZone,
     groundAltitudeM: y,
   };

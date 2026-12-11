@@ -8,7 +8,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { SKSSF_SUBWINGS, WingCategory } from '../../lessons/level2Data';
-import { sound } from '../../../utils/sound';
+import { sound } from '../../../audio/ui-sfx/sound';
 
 interface WingScenario {
   id: string;

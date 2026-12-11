@@ -15,7 +15,7 @@ import {
   DailyAndProfileState,
   getLocalDateKey,
 } from '../../../utils/gameStorage';
-import { sound } from '../../../utils/sound';
+import { sound } from '../../../audio/ui-sfx/sound';
 
 export interface DailySpecialGameMeta {
   dayIndex: number; // 0 = Sun ... 6 = Sat

@@ -21,16 +21,8 @@ import {
   loadAsyncSocialQueue,
   type CommunityPeerProfile,
 } from './communityPeersEngine';
-import {
-  appendBotReactionToUserPost,
-  appendBotReplyToUserPost,
-  loadUserWallPosts,
-  logPeerTransactionInChat,
-  pollCuratedQuickMessageRepliesWithDelta,
-  receiveIncomingBotQuickMessage,
-  WALL_UPDATED_EVENT,
-  type WallReactionEmoji,
-} from './ilmAndIbadahStore';
+import { appendBotReactionToUserPost, appendBotReplyToUserPost, loadUserWallPosts, WALL_UPDATED_EVENT, type WallReactionEmoji } from '../social/ilm-wall/ilmWallStore';
+import { logPeerTransactionInChat, pollCuratedQuickMessageRepliesWithDelta, receiveIncomingBotQuickMessage } from '../social/chat/curatedChatStore';
 import {
   detectPostCommentContext,
   pickBotCommentForPostContext,
@@ -40,8 +32,8 @@ import {
   appendBotStudyCircleMessage,
   getUserActiveStudyCircle,
   loadStudyCirclesState,
-} from './studyCirclesStore';
-import { generateLiveNewLearnerEvent } from './newLearnersStore';
+} from '../social/study-circles/studyCirclesStore';
+import { generateLiveNewLearnerEvent } from '../social/new-learners/newLearnersStore';
 
 export interface LiveCommunityPulseConfig {
   getPlayerUserId: () => string;

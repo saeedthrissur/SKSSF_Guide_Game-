@@ -26,23 +26,20 @@ import { buildFiveQuestionLessonQuiz, RichQuizQuestion } from './visualQuizPack'
 import { loadDailyAndProfileState, QuizAnswerRecord } from '../../utils/gameStorage';
 import { HeaderHeartsBar, useGameLives } from '../../utils/gameLivesContext';
 import { useLessonFlow } from '../../utils/lessonFlowContext';
-import { ANTI_INFLATION_CAPS, useEcosystem } from '../../utils/ecosystemStore';
-import {
-  publishQuizQuestionToWall,
-  recordOpenedLessonQuestion,
-  sendCustomActionChatMessage,
-} from '../../utils/ilmAndIbadahStore';
+import { ANTI_INFLATION_CAPS, useEcosystem } from '../../storage/ecosystemStore';
+import { publishQuizQuestionToWall } from '../../social/ilm-wall/ilmWallStore';
+import { recordOpenedLessonQuestion, sendCustomActionChatMessage } from '../../social/chat/curatedChatStore';
 import { proceduralAvatarIdFromString, sanitizeAvatarEmblemId } from '../../utils/profileAvatar';
 import { computePlayerRank } from '../../utils/rankSystem';
-import { sound } from '../../utils/sound';
-import { narrator } from '../../utils/narrator';
-import { CrownStarSvg, DiamondGemSvg, GoldCoinSvg, SilverCoinSvg } from '../../components/CurrencyIcons';
+import { sound } from '../../audio/ui-sfx/sound';
+import { narrator } from '../../audio/malayalam-narrator/narrator';
+import { CrownStarSvg, DiamondGemSvg, GoldCoinSvg, SilverCoinSvg } from '../../ui/artwork/CurrencyIcons';
 import {
   InteractiveTimelinePicker,
   ProtectedEmblemCanvas,
   SpeedRewardTimerBar,
 } from './VisualQuizWidgets';
-import { useAppFeatureSettings } from '../../utils/appFeatureSettings';
+import { useAppFeatureSettings } from '../../storage/prefs/appFeatureSettings';
 
 /**
  * Smart scroll: if the current page has an unconfirmed Lesson Drawer, guide the user

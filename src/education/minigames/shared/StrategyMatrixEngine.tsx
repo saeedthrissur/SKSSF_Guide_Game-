@@ -3,8 +3,8 @@ import { motion } from 'motion/react';
 import { CheckCircle2, ExternalLink, RotateCcw } from 'lucide-react';
 import { GameFullscreenShell } from '../../../components/GameFullscreenShell';
 import { GameDefeatBurstOverlay, GameShatterLives } from '../../../components/GameLivesHud';
-import { sound } from '../../../utils/sound';
-import { narrator } from '../../../utils/narrator';
+import { sound } from '../../../audio/ui-sfx/sound';
+import { narrator } from '../../../audio/malayalam-narrator/narrator';
 
 export interface PuzzleGameProps {
   onAwardXp: (amount: number, actionId: string) => void;

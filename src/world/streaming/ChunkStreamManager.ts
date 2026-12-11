@@ -37,12 +37,15 @@ export class ChunkStreamManager {
   private readonly chunks: InternalChunkRecord[] = [];
   private enabled = true;
   private activeCount = 0;
+  private baseRadiusScale = 1.0;
   private radiusScale = 1.0;
 
   constructor(options?: { enabled?: boolean; radiusScale?: number }) {
     if (options?.enabled !== undefined) this.enabled = options.enabled;
     if (options?.radiusScale !== undefined) {
-      this.radiusScale = Math.max(0.5, Math.min(2.5, options.radiusScale));
+      const clamped = Math.max(0.45, Math.min(2.5, options.radiusScale));
+      this.baseRadiusScale = clamped;
+      this.radiusScale = clamped;
     }
   }
 
@@ -77,10 +80,20 @@ export class ChunkStreamManager {
   }
 
   /**
+   * Set the graphics-tier baseline radius scale (e.g. 1.25 High, 0.92 Medium, 0.52 Low 3D Lite).
+   */
+  public setBaseRadiusScale(scale: number): void {
+    const clamped = Math.max(0.45, Math.min(1.6, scale));
+    if (Math.abs(clamped - this.baseRadiusScale) < 0.02) return;
+    this.baseRadiusScale = clamped;
+    this.setRadiusScale(clamped);
+  }
+
+  /**
    * Dynamically scale streaming draw distance (e.g. expand slightly when flying high in Helicopter).
    */
   public setRadiusScale(scale: number): void {
-    const clamped = Math.max(0.65, Math.min(2.4, scale));
+    const clamped = Math.max(0.45, Math.min(2.4, scale));
     if (Math.abs(clamped - this.radiusScale) < 0.04) return;
     this.radiusScale = clamped;
     for (let i = 0; i < this.chunks.length; i++) {
@@ -100,7 +113,8 @@ export class ChunkStreamManager {
     if (!this.enabled || this.chunks.length === 0) return;
 
     // Expand visibility envelope smoothly when airborne so high-altitude helicopter flights see the island clearly
-    const desiredScale = altitudeM > 14 ? Math.min(2.0, 1.0 + (altitudeM - 14) * 0.018) : 1.0;
+    const altMultiplier = altitudeM > 14 ? Math.min(2.0, 1.0 + (altitudeM - 14) * 0.018) : 1.0;
+    const desiredScale = this.baseRadiusScale * altMultiplier;
     this.setRadiusScale(desiredScale);
 
     let active = 0;

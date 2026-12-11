@@ -12,6 +12,6 @@ export { AppTopHeader, type AppTopHeaderProps } from './AppTopHeader';
 export {
   LevelAndLessonFooterNav,
   type LevelAndLessonFooterNavProps,
-} from './LevelAndLessonFooterNav';
+} from './LessonFooterNav';
 export { AppFooter, type AppFooterProps } from './AppFooter';
 export { BottomTabBar, type BottomTabBarProps } from './BottomTabBar';

@@ -24,8 +24,8 @@ import { LessonCheckQuiz } from '../../quizzes/LessonCheckQuiz';
 import { GameDefeatBurstOverlay } from '../../../components/GameLivesHud';
 import { MiniGameLessonKey, OptionalLessonMiniGame } from '../OptionalLessonMiniGame';
 import { QuizAnswerMap } from '../../../utils/gameStorage';
-import { sound } from '../../../utils/sound';
-import { narrator } from '../../../utils/narrator';
+import { sound } from '../../../audio/ui-sfx/sound';
+import { narrator } from '../../../audio/malayalam-narrator/narrator';
 
 interface PovOption {
   id: string;

@@ -16,9 +16,9 @@ import {
   useGameStagePortal,
 } from './GameFullscreenShell';
 import { GameDefeatBurstOverlay, GameShatterLives } from './GameLivesHud';
-import { setGraphicsMode } from '../utils/graphicsModePrefs';
-import { sound } from '../utils/sound';
-import { narrator } from '../utils/narrator';
+import { setGraphicsMode } from '../storage/prefs/graphicsModePrefs';
+import { sound } from '../audio/ui-sfx/sound';
+import { narrator } from '../audio/malayalam-narrator/narrator';
 import keralaJeepStudioSrc from '../assets/images/kerala_jeep_2d_1796575170009.jpg';
 import keralaCarStudioSrc from '../assets/images/kerala_car_2d_1796575170565.jpg';
 

@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { CheckCircle2, Heart, RotateCcw, Sparkles } from 'lucide-react';
-import { sound } from './sound';
+import { sound } from '../audio/ui-sfx/sound';
 
 export interface HeartBreakEvent {
   id: number;

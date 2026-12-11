@@ -3,8 +3,8 @@ import { Bell, Menu, MessageCircle, Settings, WifiOff, X } from 'lucide-react';
 import { GuideGameBrandLogo } from '../../components/GameLivesHud';
 import type { CommunityPeerProfile } from '../../utils/communityPeersEngine';
 import { ProfileAvatarBadge } from '../../utils/profileAvatar';
-import { hasUnbackedUpProgress } from '../../utils/siteDataReset';
-import { sound } from '../../utils/sound';
+import { hasUnbackedUpProgress } from '../../storage/nuclear-cache-reset/siteDataReset';
+import { sound } from '../../audio/ui-sfx/sound';
 import { Z_CLASS } from '../../utils/zIndexScale';
 
 export interface AppTopHeaderProps {

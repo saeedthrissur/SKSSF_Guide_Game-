@@ -1,8 +1,8 @@
 import React from 'react';
 import type { JeepGearMode } from '../../components/AnnouncementJeep3DScene';
-import { GEAR_ORDER } from '../../controls/cameraAndGearSpecs';
+import { GEAR_ORDER } from "../../controls/gearSpecs";
 import { triggerHaptic } from '../../controls/hudLayoutPersistence';
-import { sound } from '../../utils/sound';
+import { sound } from '../../audio/ui-sfx/sound';
 
 export const ModernGearShifter: React.FC<{
   gearMode: JeepGearMode;

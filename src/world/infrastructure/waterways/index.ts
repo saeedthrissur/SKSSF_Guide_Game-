@@ -1,4 +1,3 @@
-/**
- * World Infrastructure — Highland Spring, Village River, City Canals, Boat Jetties, Marine Fuel Dock & Harbor
- */
-export * from '../../../components/vehicleGame/waterwaysAndMarine3D';
+export * from "./waterwaysSpecs";
+export * from "./marineVessels3D";
+export * from "./waterwaysWorld3D";

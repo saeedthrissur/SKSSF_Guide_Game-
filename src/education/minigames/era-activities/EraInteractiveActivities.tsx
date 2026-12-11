@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { CheckCircle2, RotateCcw, Volume2, X } from 'lucide-react';
-import { sound } from '../../../utils/sound';
-import { narrator } from '../../../utils/narrator';
+import { sound } from '../../../audio/ui-sfx/sound';
+import { narrator } from '../../../audio/malayalam-narrator/narrator';
 import { GameDefeatBurstOverlay, GameShatterLives } from '../../../components/GameLivesHud';
 import { useGameStagePaused, useGameStagePortal } from '../../../components/GameFullscreenShell';
 import { OFFICIAL_WING_LOGOS } from '../../../data/officialLogos';

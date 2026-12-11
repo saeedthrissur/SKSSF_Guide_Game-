@@ -1,0 +1,1370 @@
+/**
+ * Modular 3D World Extension:
+ *  1. Expanded Unobstructed North International Airport:
+ *     - Main Access Road from city -> Gated Railway Level Crossing -> Toll-Booth Security Gate (animated boom barriers + CCTV)
+ *     - Main Terminal Building (ARRIVALS · DEPARTURES · DOMESTIC) with Walkable Interior Check-In Counters & Rear Airside Doors
+ *     - Perimeter Security Wall cleanly connecting to Terminal ends + Airside Service Gate (OPEN in Free Roam, gated in Career!)
+ *     - Airside Rescue Helipad (36m clear NORTH of security wall — ZERO wall collision!)
+ *     - Dedicated Aviation Fuel Depot (AvGas / Jet-A1 Tanks, Bowser Truck & Glowing Refuel Pad inside Airport!)
+ *     - 4 Simultaneous Dynamic AI Airplanes on 4 DISTINCT Gates with Smooth Analytical-Tangent Spline Animation (ZERO yaw snaps!)
+ *  2. Scenic Mixed Straight + Curved Twin-Track Railway Network & Walk-Through Stations:
+ *     - Uniform arc-length Catmull-Rom closed loop with long straight corridors + smooth sweeping turns (55m+ clear of all buildings!)
+ *     - Walk-Through Railway Stations A & B: Road Access -> Car Parking -> Open Entrance -> Walkable Ticket Concourse -> Open Platform Exit -> Raised Trackside Platform!
+ *     - Dedicated Steel Arch Railway River Bridges where South Straight crosses West River & East Canal!
+ *     - Isolated NW Hollow Arch Tunnel (150m clear of Auditorium & 100m clear of Airport)
+ *     - Separate Cargo & Oil Fuel Yard + Live Passenger & Goods Oil Tanker Trains!
+ */
+
+import * as THREE from 'three';
+import {
+  AIRPORT_SECURITY_WALL_SPEC,
+  AIRPORT_WORLD_SPEC,
+  RAILWAY_LOOP_SAMPLES,
+  RAILWAY_TOTAL_LENGTH_M,
+  RAILWAY_WORLD_SPEC,
+  sampleRailwayLoop,
+  sampleRailwayOffset,
+  type RailwayStationSpec,
+} from '../../../utils/mahalluLoopRoute';
+import {
+  buildAirportGroundVehicle,
+  buildCommercialAirliner,
+  buildGoodsTrainUnit,
+  buildPassengerTrainUnit,
+  buildSculptedCityVehicle,
+  createOneWayBlackGlassMaterial,
+} from '../../../utils/cityVehicleModels3D';
+
+export interface LivePassengerTrainSnapshot {
+  x: number;
+  y: number;
+  z: number;
+  headingRad: number;
+  dockedStation: RailwayStationSpec | null;
+  nextStation: RailwayStationSpec;
+  speedMps: number;
+  etaStationASec?: number;
+  etaStationBSec?: number;
+  approachingStationHorn?: boolean;
+}
+
+export interface TrainDriverControlInput {
+  enabled: boolean;
+  trainType: 'passenger' | 'goods';
+  throttle: number; // 0..1
+  braking: boolean;
+}
+
+export interface AirportAndRailwayBundle {
+  root: THREE.Group;
+  texturesToDispose: THREE.Texture[];
+  terminalInteriorGroup: THREE.Group;
+  terminalExteriorVeil: THREE.Mesh;
+  terminalDoorLeft: THREE.Mesh;
+  terminalDoorRight: THREE.Mesh;
+  securityBoomLeft: THREE.Group;
+  securityBoomRight: THREE.Group;
+  update: (params: {
+    visualElapsed: number;
+    rawDt: number;
+    playerX: number;
+    playerZ: number;
+    onFootMode: boolean;
+    freeRoam?: boolean;
+    trainSnapshotOut?: LivePassengerTrainSnapshot;
+    trainDriverControl?: TrainDriverControlInput;
+  }) => void;
+}
+
+function makeSignTexture(
+  title: string,
+  subtitle: string,
+  bgHex: string,
+  accentHex: string
+): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 128;
+  const ctx = c.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = bgHex;
+    ctx.fillRect(0, 0, 512, 128);
+    ctx.strokeStyle = accentHex;
+    ctx.lineWidth = 8;
+    ctx.strokeRect(6, 6, 500, 116);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 40px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(title, 256, subtitle ? 48 : 64);
+    if (subtitle) {
+      ctx.fillStyle = accentHex;
+      ctx.font = '700 22px system-ui, sans-serif';
+      ctx.fillText(subtitle, 256, 94);
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function dampAngle(current: number, target: number, lambda: number, dt: number): number {
+  let diff = target - current;
+  while (diff > Math.PI) diff -= Math.PI * 2;
+  while (diff < -Math.PI) diff += Math.PI * 2;
+  return current + diff * (1 - Math.exp(-lambda * dt));
+}
+
+interface PlaneKeyframe {
+  u: number;
+  x: number;
+  y: number;
+  z: number;
+  pitch?: number;
+  roll?: number;
+  reverse?: boolean;
+  parkedYaw?: number;
+}
+
+function sampleSmoothPlaneRoute(
+  keys: readonly PlaneKeyframe[],
+  u: number
+): { x: number; y: number; z: number; yaw: number; pitch: number; roll: number; reverse: boolean } {
+  let seg = 0;
+  for (let i = 0; i < keys.length - 1; i++) {
+    if (u >= keys[i].u && u <= keys[i + 1].u) {
+      seg = i;
+      break;
+    }
+  }
+  const k0 = keys[Math.max(0, seg - 1)];
+  const k1 = keys[seg];
+  const k2 = keys[Math.min(keys.length - 1, seg + 1)];
+  const k3 = keys[Math.min(keys.length - 1, seg + 2)];
+  const span = Math.max(1e-5, k2.u - k1.u);
+  const rawT = Math.max(0, Math.min(1, (u - k1.u) / span));
+  // Smoothstep blend inside stationary/parked segments, Catmull-Rom across curved ground/flight segments
+  const isParked = Math.hypot(k2.x - k1.x, k2.z - k1.z) < 0.5 && Math.abs(k2.y - k1.y) < 0.5;
+  if (isParked) {
+    return {
+      x: k1.x,
+      y: k1.y,
+      z: k1.z,
+      yaw: k1.parkedYaw ?? 0,
+      pitch: 0,
+      roll: 0,
+      reverse: false,
+    };
+  }
+
+  const evalCatmull = (p0: number, p1: number, p2: number, p3: number, t: number) => {
+    const t2 = t * t;
+    const t3 = t2 * t;
+    return (
+      0.5 *
+      (2 * p1 +
+        (-p0 + p2) * t +
+        (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 +
+        (-p0 + 3 * p1 - 3 * p2 + p3) * t3)
+    );
+  };
+  const evalCatmullDeriv = (p0: number, p1: number, p2: number, p3: number, t: number) => {
+    const t2 = t * t;
+    return (
+      0.5 *
+      ((-p0 + p2) +
+        2 * (2 * p0 - 5 * p1 + 4 * p2 - p3) * t +
+        3 * (-p0 + 3 * p1 - 3 * p2 + p3) * t2)
+    );
+  };
+
+  // Use linear tangent during straight pushback so plane reverses smoothly without loop overshoot
+  const useLinear = Boolean(k1.reverse || k2.reverse);
+  const x = useLinear ? THREE.MathUtils.lerp(k1.x, k2.x, rawT) : evalCatmull(k0.x, k1.x, k2.x, k3.x, rawT);
+  const y = THREE.MathUtils.lerp(k1.y, k2.y, rawT * rawT * (3 - 2 * rawT));
+  const z = useLinear ? THREE.MathUtils.lerp(k1.z, k2.z, rawT) : evalCatmull(k0.z, k1.z, k2.z, k3.z, rawT);
+
+  const dx = useLinear ? k2.x - k1.x : evalCatmullDeriv(k0.x, k1.x, k2.x, k3.x, rawT);
+  const dz = useLinear ? k2.z - k1.z : evalCatmullDeriv(k0.z, k1.z, k2.z, k3.z, rawT);
+
+  let yaw = Math.atan2(dx, dz);
+  if (k1.reverse) {
+    // Nose faces terminal (+Z) while pushing back North (-Z) and gently swinging tail right!
+    yaw = THREE.MathUtils.lerp(0, Math.PI * 0.42, rawT * rawT);
+  }
+  const pitch = THREE.MathUtils.lerp(k1.pitch ?? 0, k2.pitch ?? 0, rawT);
+  const roll = THREE.MathUtils.lerp(k1.roll ?? 0, k2.roll ?? 0, rawT);
+
+  return { x, y, z, yaw, pitch, roll, reverse: Boolean(k1.reverse) };
+}
+
+export function buildAirportAndRailwayWorld(scene: THREE.Scene): AirportAndRailwayBundle {
+  const root = new THREE.Group();
+  const texturesToDispose: THREE.Texture[] = [];
+
+  const asphaltMat = new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.86 });
+  const concreteMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.78 });
+  const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4 });
+  const steelMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.32, metalness: 0.78 });
+  const darkMetalMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.55, metalness: 0.55 });
+  const yellowMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.35 });
+  const redMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.35 });
+  const emeraldMat = new THREE.MeshStandardMaterial({ color: 0x047857, roughness: 0.35 });
+  const terminalGlassMat = createOneWayBlackGlassMaterial();
+
+  /* ==========================================================================
+   * 1. EXPANDED UNOBSTRUCTED NORTH AIRPORT COMPLEX + AIRSIDE HELIPAD & AVIATION FUEL DEPOT
+   * ======================================================================== */
+  const A = AIRPORT_WORLD_SPEC;
+  const SW = AIRPORT_SECURITY_WALL_SPEC;
+  const airportRoot = new THREE.Group();
+
+  // Vast concrete tarmac pad for terminal, parking, taxiway, helipad, aviation fuel bay & runway
+  const tarmacPad = new THREE.Mesh(new THREE.BoxGeometry(384, 0.14, 198), concreteMat);
+  tarmacPad.position.set(A.centerX + 4, 0.03, A.centerZ - 4);
+  tarmacPad.receiveShadow = true;
+  airportRoot.add(tarmacPad);
+
+  // Main Access Road from City North Roundabout straight through Railway Crossing & Security Gate to Terminal Forecourt
+  const roadLen = Math.abs(A.accessRoadEndZ - A.accessRoadStartZ) + 22;
+  const accessRoad = new THREE.Mesh(new THREE.BoxGeometry(15.5, 0.14, roadLen), asphaltMat);
+  accessRoad.position.set(A.accessRoadX, 0.05, (A.accessRoadStartZ + A.accessRoadEndZ) * 0.5 - 4);
+  accessRoad.receiveShadow = true;
+  airportRoot.add(accessRoad);
+
+  // Connecting forecourt boulevard across terminal front & parking lot
+  const forecourtRoad = new THREE.Mesh(new THREE.BoxGeometry(176, 0.14, 15), asphaltMat);
+  forecourtRoad.position.set(A.terminalX - 4, 0.06, A.terminalZ + 22);
+  airportRoot.add(forecourtRoad);
+
+  // Yellow center dashes along access road
+  for (let z = A.accessRoadEndZ; z <= A.accessRoadStartZ; z += 7.5) {
+    if (Math.abs(z - A.railCrossingZ) < 6) continue;
+    const dash = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.03, 3.6), yellowMat);
+    dash.position.set(A.accessRoadX, 0.13, z);
+    airportRoot.add(dash);
+  }
+
+  // ---- GATED RAILWAY LEVEL CROSSING OVER AIRPORT ACCESS ROAD (z = -248) ----
+  const railXingGroup = new THREE.Group();
+  railXingGroup.position.set(A.accessRoadX, 0, A.railCrossingZ);
+  const xingPad = new THREE.Mesh(new THREE.BoxGeometry(17, 0.24, 10.2), concreteMat);
+  xingPad.position.set(0, 0.11, 0);
+  railXingGroup.add(xingPad);
+  const railXingBooms: THREE.Group[] = [];
+  for (const [bx, bz, dir] of [
+    [-8.5, 6.2, 1],
+    [8.5, -6.2, -1],
+  ] as const) {
+    const piv = new THREE.Group();
+    piv.position.set(bx, 1.15, bz);
+    const box = new THREE.Mesh(new THREE.BoxGeometry(0.6, 1.3, 0.6), yellowMat);
+    box.position.y = -0.55;
+    piv.add(box);
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(7.8, 0.16, 0.14), redMat);
+    arm.position.set(dir * 3.9, 0, 0);
+    piv.add(arm);
+    for (let s = 1.0; s <= 7.0; s += 1.6) {
+      const st = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.18, 0.16), whiteMat);
+      st.position.set(dir * s, 0, 0);
+      piv.add(st);
+    }
+    railXingGroup.add(piv);
+    railXingBooms.push(piv);
+  }
+  airportRoot.add(railXingGroup);
+
+  // ---- TOLL-BOOTH STYLE AIRPORT SECURITY GATE + BOOM BARRIERS + CCTV CAMERAS ----
+  const gateGroup = new THREE.Group();
+  gateGroup.position.set(A.securityGateX, 0, A.securityGateZ);
+  const gantryRoof = new THREE.Mesh(new THREE.BoxGeometry(20.5, 1.2, 6.2), emeraldMat);
+  gantryRoof.position.set(0, 5.2, 0);
+  gateGroup.add(gantryRoof);
+  const secSignTex = makeSignTexture('AIRPORT SECURITY GATE', 'TOLL & CHECKPOINT · CCTV ACTIVE', '#0f172a', '#fbbf24');
+  texturesToDispose.push(secSignTex);
+  const secSign = new THREE.Mesh(
+    new THREE.BoxGeometry(15.2, 1.5, 0.22),
+    new THREE.MeshStandardMaterial({ map: secSignTex, roughness: 0.3 })
+  );
+  secSign.position.set(0, 5.3, 3.16);
+  gateGroup.add(secSign);
+  const secSignBack = secSign.clone();
+  secSignBack.position.z = -3.16;
+  secSignBack.rotation.y = Math.PI;
+  gateGroup.add(secSignBack);
+
+  for (const bx of [-8.8, 0, 8.8]) {
+    const booth = new THREE.Mesh(new THREE.BoxGeometry(2.4, 3.1, 3.8), whiteMat);
+    booth.position.set(bx, 1.55, 0);
+    booth.castShadow = true;
+    gateGroup.add(booth);
+    const boothWin = new THREE.Mesh(new THREE.BoxGeometry(2.46, 1.25, 2.8), terminalGlassMat);
+    boothWin.position.set(bx, 2.1, 0);
+    gateGroup.add(boothWin);
+    const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.55, 5.2, 0.55), steelMat);
+    pillar.position.set(bx, 2.6, 2.2);
+    gateGroup.add(pillar);
+  }
+
+  const makeBoomBarrier = (pivotX: number, dirSign: 1 | -1) => {
+    const pivot = new THREE.Group();
+    pivot.position.set(pivotX, 1.22, 1.85);
+    const housing = new THREE.Mesh(new THREE.BoxGeometry(0.65, 1.25, 0.65), yellowMat);
+    housing.position.set(0, -0.55, 0);
+    pivot.add(housing);
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.16, 0.14), redMat);
+    arm.position.set(dirSign * 3.1, 0, 0);
+    pivot.add(arm);
+    for (let s = 0.8; s <= 5.4; s += 1.4) {
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.18, 0.16), whiteMat);
+      stripe.position.set(dirSign * s, 0, 0);
+      pivot.add(stripe);
+    }
+    return pivot;
+  };
+  const securityBoomLeft = makeBoomBarrier(-7.2, 1);
+  const securityBoomRight = makeBoomBarrier(7.2, -1);
+  gateGroup.add(securityBoomLeft);
+  gateGroup.add(securityBoomRight);
+
+  for (const cx of [-9.5, 9.5]) {
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 6.4, 8), darkMetalMat);
+    pole.position.set(cx, 3.2, 3.4);
+    gateGroup.add(pole);
+    const camHead = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.24, 0.62), whiteMat);
+    camHead.position.set(cx, 6.2, 3.65);
+    camHead.rotation.x = 0.35;
+    camHead.rotation.y = cx > 0 ? -0.35 : 0.35;
+    gateGroup.add(camHead);
+    const camLed = new THREE.Mesh(
+      new THREE.SphereGeometry(0.06, 6, 6),
+      new THREE.MeshBasicMaterial({ color: 0xef4444 })
+    );
+    camLed.position.set(cx, 6.22, 3.98);
+    gateGroup.add(camLed);
+  }
+  airportRoot.add(gateGroup);
+
+  // ---- MAIN AIRPORT TERMINAL BUILDING (ARRIVALS · DEPARTURES · DOMESTIC + WALK-THROUGH AIRSIDE EXIT!) ----
+  const termGroup = new THREE.Group();
+  termGroup.position.set(A.terminalX, 0, A.terminalZ);
+
+  const termRoof = new THREE.Mesh(new THREE.BoxGeometry(A.terminalWidth + 6, 1.35, A.terminalDepth + 6), steelMat);
+  termRoof.position.set(0, 10.2, 0);
+  termRoof.castShadow = true;
+  termGroup.add(termRoof);
+  const roofTrim = new THREE.Mesh(new THREE.BoxGeometry(A.terminalWidth + 6.4, 0.45, A.terminalDepth + 6.4), emeraldMat);
+  roofTrim.position.set(0, 9.45, 0);
+  termGroup.add(roofTrim);
+
+  const termFloor = new THREE.Mesh(
+    new THREE.BoxGeometry(A.terminalWidth, 0.2, A.terminalDepth),
+    new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.25 })
+  );
+  termFloor.position.set(0, 0.12, 0);
+  termGroup.add(termFloor);
+
+  for (const sx of [-A.terminalWidth * 0.5, A.terminalWidth * 0.5]) {
+    const endWall = new THREE.Mesh(new THREE.BoxGeometry(0.8, 9.4, A.terminalDepth), whiteMat);
+    endWall.position.set(sx, 4.8, 0);
+    termGroup.add(endWall);
+  }
+
+  // Rear North Concourse Wall with OPEN Central Airside Exit Portal so player can walk straight through to Apron & Helipad!
+  for (const nx of [-27, 27]) {
+    const rearWallSeg = new THREE.Mesh(new THREE.BoxGeometry(34, 9.4, 0.7), whiteMat);
+    rearWallSeg.position.set(nx, 4.8, -A.terminalDepth * 0.5);
+    termGroup.add(rearWallSeg);
+  }
+  const rearTopHeader = new THREE.Mesh(new THREE.BoxGeometry(20, 4.8, 0.7), whiteMat);
+  rearTopHeader.position.set(0, 7.1, -A.terminalDepth * 0.5);
+  termGroup.add(rearTopHeader);
+
+  // Front glass curtain wall sections flanking wide central automatic entrance
+  for (const fx of [-27, 27]) {
+    const frontGlass = new THREE.Mesh(new THREE.BoxGeometry(34, 8.8, 0.35), terminalGlassMat);
+    frontGlass.position.set(fx, 4.6, A.terminalDepth * 0.5);
+    termGroup.add(frontGlass);
+  }
+  const frontTopGlass = new THREE.Mesh(new THREE.BoxGeometry(20, 4.4, 0.35), terminalGlassMat);
+  frontTopGlass.position.set(0, 7.0, A.terminalDepth * 0.5);
+  termGroup.add(frontTopGlass);
+
+  const doorGlassMat = new THREE.MeshPhysicalMaterial({
+    color: 0x0f172a,
+    roughness: 0.1,
+    metalness: 0.35,
+    transparent: true,
+    opacity: 0.62,
+  });
+  const terminalDoorLeft = new THREE.Mesh(new THREE.BoxGeometry(4.2, 4.5, 0.22), doorGlassMat);
+  terminalDoorLeft.position.set(-2.2, 2.4, A.terminalDepth * 0.5);
+  termGroup.add(terminalDoorLeft);
+  const terminalDoorRight = new THREE.Mesh(new THREE.BoxGeometry(4.2, 4.5, 0.22), doorGlassMat);
+  terminalDoorRight.position.set(2.2, 2.4, A.terminalDepth * 0.5);
+  termGroup.add(terminalDoorRight);
+
+  // Rear airside sliding doors (open smoothly when player walks through Terminal in Free Roam or unlocked mission!)
+  const rearDoorLeft = new THREE.Mesh(new THREE.BoxGeometry(4.2, 4.5, 0.22), doorGlassMat);
+  rearDoorLeft.position.set(-2.2, 2.4, -A.terminalDepth * 0.5);
+  termGroup.add(rearDoorLeft);
+  const rearDoorRight = new THREE.Mesh(new THREE.BoxGeometry(4.2, 4.5, 0.22), doorGlassMat);
+  rearDoorRight.position.set(2.2, 2.4, -A.terminalDepth * 0.5);
+  termGroup.add(rearDoorRight);
+
+  const terminalExteriorVeil = new THREE.Mesh(
+    new THREE.PlaneGeometry(18, 4.6),
+    new THREE.MeshBasicMaterial({ color: 0x0b1220, side: THREE.FrontSide })
+  );
+  terminalExteriorVeil.position.set(0, 2.4, A.terminalDepth * 0.5 - 0.35);
+  termGroup.add(terminalExteriorVeil);
+
+  const sectionSpecs: Array<{ x: number; title: string; sub: string; bg: string; accent: string }> = [
+    { x: -28, title: 'ARRIVALS', sub: 'അറൈവൽസ് · GATE A', bg: '#064e3b', accent: '#34d399' },
+    { x: 0, title: 'DEPARTURES', sub: 'ഡിപ്പാർച്ചേഴ്സ് · CHECK-IN', bg: '#0f172a', accent: '#fbbf24' },
+    { x: 28, title: 'DOMESTIC', sub: 'ഡൊമസ്റ്റിക് · GATE C', bg: '#1e3a8a', accent: '#38bdf8' },
+  ];
+  for (const sec of sectionSpecs) {
+    const tex = makeSignTexture(sec.title, sec.sub, sec.bg, sec.accent);
+    texturesToDispose.push(tex);
+    const board = new THREE.Mesh(
+      new THREE.BoxGeometry(20, 2.4, 0.32),
+      new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.4 })
+    );
+    board.position.set(sec.x, 9.9, A.terminalDepth * 0.5 + 3.2);
+    termGroup.add(board);
+  }
+
+  // ---- TERMINAL INTERIOR ONLY: SECURITY CHECK-IN COUNTERS (ZERO HUMAN NPCs!) ----
+  const terminalInteriorGroup = new THREE.Group();
+  terminalInteriorGroup.visible = false;
+
+  const counterBodyMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.35 });
+  const counterTopMat = new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.25 });
+  const screenMat = new THREE.MeshStandardMaterial({
+    color: 0x0284c7,
+    emissive: 0x38bdf8,
+    emissiveIntensity: 0.85,
+  });
+
+  // 4 Check-in counters leaving wide central walk-through corridor open straight to rear airside doors!
+  for (const [ci, cx] of [
+    [1, -32],
+    [2, -18],
+    [3, 18],
+    [4, 32],
+  ] as const) {
+    const desk = new THREE.Mesh(new THREE.BoxGeometry(6.8, 1.15, 1.9), counterBodyMat);
+    desk.position.set(cx, 0.72, -3.5);
+    terminalInteriorGroup.add(desk);
+    const top = new THREE.Mesh(new THREE.BoxGeometry(7.0, 0.14, 2.05), counterTopMat);
+    top.position.set(cx, 1.34, -3.5);
+    terminalInteriorGroup.add(top);
+    for (const mx of [-1.4, 1.4]) {
+      const mon = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.5, 0.08), screenMat);
+      mon.position.set(cx + mx, 1.72, -3.6);
+      terminalInteriorGroup.add(mon);
+    }
+    const belt = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.38, 1.65), darkMetalMat);
+    belt.position.set(cx + 4.4, 0.35, -3.5);
+    terminalInteriorGroup.add(belt);
+    const numTex = makeSignTexture(`CHECK-IN 0${ci}`, 'SECURITY & BAGGAGE', '#0f172a', '#38bdf8');
+    texturesToDispose.push(numTex);
+    const numBoard = new THREE.Mesh(
+      new THREE.BoxGeometry(4.4, 0.95, 0.14),
+      new THREE.MeshStandardMaterial({ map: numTex, emissiveMap: numTex, emissive: 0xffffff, emissiveIntensity: 0.5 })
+    );
+    numBoard.position.set(cx, 3.85, -3.5);
+    terminalInteriorGroup.add(numBoard);
+  }
+
+  for (const sx of [-10, 0, 10]) {
+    for (const px of [-0.95, 0.95]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.24, 2.6, 0.65), steelMat);
+      post.position.set(sx + px, 1.45, 3.2);
+      terminalInteriorGroup.add(post);
+    }
+    const archTop = new THREE.Mesh(new THREE.BoxGeometry(2.14, 0.32, 0.68), darkMetalMat);
+    archTop.position.set(sx, 2.8, 3.2);
+    terminalInteriorGroup.add(archTop);
+    const archLed = new THREE.Mesh(
+      new THREE.BoxGeometry(1.4, 0.1, 0.72),
+      new THREE.MeshBasicMaterial({ color: 0x22c55e })
+    );
+    archLed.position.set(sx, 2.8, 3.2);
+    terminalInteriorGroup.add(archLed);
+    const xrayBox = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.35, 2.2), darkMetalMat);
+    xrayBox.position.set(sx + 2.4, 0.85, 3.2);
+    terminalInteriorGroup.add(xrayBox);
+    const conveyor = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.14, 4.4), steelMat);
+    conveyor.position.set(sx + 2.4, 0.72, 3.2);
+    terminalInteriorGroup.add(conveyor);
+  }
+  for (const lx of [-24, 0, 24]) {
+    const strip = new THREE.Mesh(
+      new THREE.BoxGeometry(16, 0.18, 0.9),
+      new THREE.MeshBasicMaterial({ color: 0xfef9c3 })
+    );
+    strip.position.set(lx, 9.1, 0);
+    terminalInteriorGroup.add(strip);
+  }
+  termGroup.add(terminalInteriorGroup);
+
+  // ---- 4 ELEVATED JET BRIDGES (1 per Airliner — ZERO Gate Sharing!) ----
+  const gateLocalXs = [-34, -12, 12, 34];
+  for (const gx of gateLocalXs) {
+    const tunnel = new THREE.Mesh(new THREE.BoxGeometry(3.2, 3.1, 17.5), steelMat);
+    tunnel.position.set(gx, 4.2, -A.terminalDepth * 0.5 - 8.8);
+    tunnel.castShadow = true;
+    termGroup.add(tunnel);
+    const tunnelWin = new THREE.Mesh(new THREE.BoxGeometry(3.26, 1.1, 14.5), terminalGlassMat);
+    tunnelWin.position.set(gx, 4.4, -A.terminalDepth * 0.5 - 8.8);
+    termGroup.add(tunnelWin);
+    const supportLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.52, 4.0, 10), darkMetalMat);
+    supportLeg.position.set(gx, 2.0, -A.terminalDepth * 0.5 - 14.2);
+    termGroup.add(supportLeg);
+    const dockCollar = new THREE.Mesh(new THREE.BoxGeometry(3.6, 3.4, 1.4), darkMetalMat);
+    dockCollar.position.set(gx, 4.2, -A.terminalDepth * 0.5 - 17.8);
+    termGroup.add(dockCollar);
+  }
+  airportRoot.add(termGroup);
+
+  // ---- LARGE OUTDOOR AIRPORT CAR PARKING LOT ----
+  const parkLot = new THREE.Mesh(new THREE.BoxGeometry(62, 0.12, 34), asphaltMat);
+  parkLot.position.set(A.parkingX, 0.06, A.parkingZ);
+  airportRoot.add(parkLot);
+  const parkedColors = [0x0f766e, 0x1d4ed8, 0xd97706, 0x334155, 0xbe123c, 0x059669];
+  for (let row = 0; row < 2; row++) {
+    for (let col = 0; col < 6; col++) {
+      const sx = A.parkingX - 24 + col * 9.2;
+      const sz = A.parkingZ - 9 + row * 17.5;
+      const line = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.03, 5.2), whiteMat);
+      line.position.set(sx - 4.4, 0.14, sz);
+      airportRoot.add(line);
+      if ((row + col) % 2 === 0 && !(row === 1 && col === 3)) {
+        const parkedCar = buildSculptedCityVehicle('car', parkedColors[(row * 6 + col) % parkedColors.length]);
+        parkedCar.root.position.set(sx, 0.13, sz);
+        parkedCar.root.rotation.y = row === 0 ? 0 : Math.PI;
+        airportRoot.add(parkedCar.root);
+      }
+    }
+  }
+
+  // ---- WIDE UNOBSTRUCTED RUNWAY, TAXIWAY, ATC TOWER, AIRSIDE HELIPAD & AVIATION FUEL DEPOT ----
+  const runwayMesh = new THREE.Mesh(new THREE.BoxGeometry(A.runwayLength, 0.16, A.runwayWidth), asphaltMat);
+  runwayMesh.position.set(A.centerX, 0.08, A.runwayZ);
+  runwayMesh.receiveShadow = true;
+  airportRoot.add(runwayMesh);
+  for (let rx = -144; rx <= 144; rx += 14) {
+    const dash = new THREE.Mesh(new THREE.BoxGeometry(7.5, 0.04, 0.9), whiteMat);
+    dash.position.set(A.centerX + rx, 0.18, A.runwayZ);
+    airportRoot.add(dash);
+  }
+  const taxiwayMesh = new THREE.Mesh(new THREE.BoxGeometry(A.runwayLength - 28, 0.14, 12), asphaltMat);
+  taxiwayMesh.position.set(A.centerX, 0.07, A.taxiwayZ);
+  airportRoot.add(taxiwayMesh);
+  for (const cx of [-126, 0, 126]) {
+    const conn = new THREE.Mesh(new THREE.BoxGeometry(12, 0.14, Math.abs(A.runwayZ - A.taxiwayZ)), asphaltMat);
+    conn.position.set(A.centerX + cx, 0.07, (A.runwayZ + A.taxiwayZ) * 0.5);
+    airportRoot.add(conn);
+  }
+
+  // Modern ATC Control Tower (East side of Terminal, well clear of Helipad!)
+  const atcBase = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 4.6, 22, 12), whiteMat);
+  atcBase.position.set(A.centerX + 76, 11, A.terminalZ - 14);
+  airportRoot.add(atcBase);
+  const atcCab = new THREE.Mesh(new THREE.CylinderGeometry(6.4, 4.2, 4.8, 12), terminalGlassMat);
+  atcCab.position.set(A.centerX + 76, 24, A.terminalZ - 14);
+  airportRoot.add(atcCab);
+  const atcRoof = new THREE.Mesh(new THREE.CylinderGeometry(6.9, 6.9, 0.9, 12), emeraldMat);
+  atcRoof.position.set(A.centerX + 76, 26.8, A.terminalZ - 14);
+  airportRoot.add(atcRoof);
+
+  // Airside Rescue Helipad ("H") — 36m NORTH of south security wall (ZERO wall collision!)
+  const heliPad = new THREE.Mesh(new THREE.CylinderGeometry(10.2, 10.6, 0.16, 28), darkMetalMat);
+  heliPad.position.set(A.helipadX, 0.1, A.helipadZ);
+  airportRoot.add(heliPad);
+  const heliRing = new THREE.Mesh(
+    new THREE.RingGeometry(7.8, 8.9, 32),
+    new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide })
+  );
+  heliRing.rotation.x = -Math.PI / 2;
+  heliRing.position.set(A.helipadX, 0.2, A.helipadZ);
+  airportRoot.add(heliRing);
+  // Crisp white "H" bars on Helipad
+  for (const hx of [-2.4, 2.4]) {
+    const hBar = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.04, 6.4), whiteMat);
+    hBar.position.set(A.helipadX + hx, 0.2, A.helipadZ);
+    airportRoot.add(hBar);
+  }
+  const hCross = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.04, 1.1), whiteMat);
+  hCross.position.set(A.helipadX, 0.2, A.helipadZ);
+  airportRoot.add(hCross);
+
+  // ---- DEDICATED AVIATION FUEL DEPOT (AVGAS / JET-A1 FOR HELICOPTER & AIRPLANES!) ----
+  const avFuelGroup = new THREE.Group();
+  avFuelGroup.position.set(A.aviationFuelX, 0, A.aviationFuelZ);
+  const avPad = new THREE.Mesh(new THREE.CylinderGeometry(13.5, 13.8, 0.12, 28), darkMetalMat);
+  avPad.position.y = 0.08;
+  avFuelGroup.add(avPad);
+  const avRing = new THREE.Mesh(
+    new THREE.RingGeometry(10.8, 12.0, 32),
+    new THREE.MeshBasicMaterial({ color: 0xf97316, side: THREE.DoubleSide })
+  );
+  avRing.rotation.x = -Math.PI / 2;
+  avRing.position.y = 0.17;
+  avFuelGroup.add(avRing);
+  // Twin Horizontal Aviation Jet-A1 / AvGas Storage Tanks on the east side of the pad
+  for (const tz of [-5.2, 5.2]) {
+    const tank = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.1, 8.8, 18), whiteMat);
+    tank.rotation.z = Math.PI / 2;
+    tank.position.set(14.5, 2.4, tz);
+    tank.castShadow = true;
+    avFuelGroup.add(tank);
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(2.16, 2.16, 1.6, 18), yellowMat);
+    band.rotation.z = Math.PI / 2;
+    band.position.set(14.5, 2.4, tz);
+    avFuelGroup.add(band);
+  }
+  // Fuel Dispenser Pillar + Hose + Canopy
+  const avDisp = new THREE.Mesh(new THREE.BoxGeometry(1.5, 2.3, 1.2), redMat);
+  avDisp.position.set(8.8, 1.25, 0);
+  avFuelGroup.add(avDisp);
+  const avSignTex = makeSignTexture('⛽ AVIATION FUEL', 'JET-A1 · HELICOPTER & AIRCRAFT REFUEL', '#7c2d12', '#facc15');
+  texturesToDispose.push(avSignTex);
+  const avSign = new THREE.Mesh(
+    new THREE.BoxGeometry(12.2, 2.2, 0.28),
+    new THREE.MeshStandardMaterial({ map: avSignTex, emissiveMap: avSignTex, emissive: 0xffffff, emissiveIntensity: 0.4 })
+  );
+  avSign.position.set(13.5, 6.4, 0);
+  avSign.rotation.y = -Math.PI / 2;
+  avFuelGroup.add(avSign);
+  // Parked Aviation Refuel Bowser Truck beside the tanks
+  const avBowser = new THREE.Group();
+  avBowser.position.set(8.2, 0.14, -9.2);
+  avBowser.rotation.y = Math.PI * 0.5;
+  const bCab = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.0, 2.4), yellowMat);
+  bCab.position.set(0, 1.4, 3.2);
+  avBowser.add(bCab);
+  const bTank = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.05, 5.6, 14), whiteMat);
+  bTank.rotation.x = Math.PI / 2;
+  bTank.position.set(0, 1.75, -1.0);
+  avBowser.add(bTank);
+  avFuelGroup.add(avBowser);
+  airportRoot.add(avFuelGroup);
+
+  // ---- AIRPORT GROUND SUPPORT VEHICLES ----
+  const baggageCart = buildAirportGroundVehicle('baggage_cart');
+  airportRoot.add(baggageCart);
+
+  const shuttleBus = buildAirportGroundVehicle('shuttle_bus');
+  airportRoot.add(shuttleBus);
+
+  const airportFireTruck = buildAirportGroundVehicle('airport_fire');
+  airportFireTruck.position.set(A.centerX + 86, 0.14, A.taxiwayZ + 12);
+  airportFireTruck.rotation.y = Math.PI * 0.5;
+  airportRoot.add(airportFireTruck);
+
+  const pushbackTug = buildAirportGroundVehicle('tow_tug');
+  airportRoot.add(pushbackTug);
+
+  // ---- 4 SIMULTANEOUS DYNAMIC AI AIRPLANES (4 DISTINCT GATES + SMOOTH ANALYTICAL-TANGENT SPLINES!) ----
+  const airlinerDefs = [
+    { livery: 0x0284c7, tail: 0x047857, gateX: A.terminalX - 34, phaseOffset: 0.0 },
+    { livery: 0x059669, tail: 0xf59e0b, gateX: A.terminalX - 12, phaseOffset: 0.25 },
+    { livery: 0x1d4ed8, tail: 0xef4444, gateX: A.terminalX + 12, phaseOffset: 0.50 },
+    { livery: 0x0f766e, tail: 0x38bdf8, gateX: A.terminalX + 34, phaseOffset: 0.75 },
+  ];
+  const dynamicPlanes = airlinerDefs.map((def) => {
+    const mesh = buildCommercialAirliner(def.livery, def.tail);
+    mesh.scale.setScalar(0.84);
+    mesh.traverse((o) => {
+      o.frustumCulled = false;
+    });
+    airportRoot.add(mesh);
+
+    const gx = def.gateX;
+    const gateZ = A.terminalZ - A.terminalDepth * 0.5 - 22;
+    const taxiZ = A.taxiwayZ;
+    const rwZ = A.runwayZ;
+    // Continuous, smooth curved taxiway/apron/flight keyframes (ZERO instantaneous 90°/180° turns!)
+    const routeKeys: PlaneKeyframe[] = [
+      // Final Approach (West -> East)
+      { u: 0.0, x: A.centerX - 340, y: 52, z: rwZ, pitch: 0.07, roll: 0 },
+      { u: 0.16, x: A.centerX - 140, y: 8.5, z: rwZ, pitch: 0.06, roll: 0 },
+      { u: 0.21, x: A.centerX - 85, y: 0.2, z: rwZ, pitch: 0.01, roll: 0 },
+      // Smooth Runway Deceleration + Curved High-Speed Exit East onto Parallel Taxiway
+      { u: 0.28, x: A.centerX + 108, y: 0.2, z: rwZ, pitch: 0, roll: 0 },
+      { u: 0.31, x: A.centerX + 126, y: 0.2, z: (rwZ + taxiZ) * 0.5, pitch: 0, roll: 0 },
+      { u: 0.34, x: A.centerX + 102, y: 0.2, z: taxiZ, pitch: 0, roll: 0 },
+      // Smooth Taxi West to Gate Turn-In Arc
+      { u: 0.40, x: gx + 14, y: 0.2, z: taxiZ, pitch: 0, roll: 0 },
+      { u: 0.43, x: gx, y: 0.2, z: (taxiZ + gateZ) * 0.5, pitch: 0, roll: 0 },
+      { u: 0.46, x: gx, y: 0.2, z: gateZ, pitch: 0, roll: 0, parkedYaw: 0 },
+      // Parked at Jet Bridge Boarding Gate
+      { u: 0.62, x: gx, y: 0.2, z: gateZ, pitch: 0, roll: 0, parkedYaw: 0 },
+      // Smooth Pushback onto Taxiway
+      { u: 0.69, x: gx, y: 0.2, z: taxiZ, pitch: 0, roll: 0, reverse: true },
+      // Smooth Taxi West along Taxiway & Sweeping Curve onto West Runway Threshold
+      { u: 0.76, x: A.centerX - 102, y: 0.2, z: taxiZ, pitch: 0, roll: 0 },
+      { u: 0.79, x: A.centerX - 126, y: 0.2, z: (taxiZ + rwZ) * 0.5, pitch: 0, roll: 0 },
+      { u: 0.82, x: A.centerX - 110, y: 0.2, z: rwZ, pitch: 0, roll: 0 },
+      // Full-Power Takeoff Roll, Smooth Rotation & Scenic Climbing Bank Out
+      { u: 0.89, x: A.centerX + 45, y: 0.2, z: rwZ, pitch: -0.02, roll: 0 },
+      { u: 0.94, x: A.centerX + 185, y: 22, z: rwZ - 14, pitch: -0.16, roll: 0.08 },
+      { u: 1.0, x: A.centerX + 360, y: 68, z: rwZ - 76, pitch: -0.14, roll: 0.14 },
+    ];
+    return { ...def, mesh, routeKeys, smoothYaw: Math.PI * 0.5, smoothPitch: 0, smoothRoll: 0 };
+  });
+
+  // ---- CONTINUOUS AIRPORT PERIMETER SECURITY WALL (CONNECTS TO TERMINAL + OPEN SERVICE GATE IN FREE ROAM!) ----
+  const secWallBaseMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.85 });
+  const secFenceMat = new THREE.MeshStandardMaterial({
+    color: 0x334155,
+    roughness: 0.5,
+    metalness: 0.65,
+    transparent: true,
+    opacity: 0.78,
+  });
+  const addAirportWallSpan = (x1: number, z1: number, x2: number, z2: number) => {
+    const dx = x2 - x1;
+    const dz = z2 - z1;
+    const len = Math.hypot(dx, dz);
+    if (len < 1.0) return;
+    const midX = (x1 + x2) * 0.5;
+    const midZ = (z1 + z2) * 0.5;
+    const yaw = Math.atan2(dx, dz);
+    const spanGroup = new THREE.Group();
+    spanGroup.position.set(midX, 0, midZ);
+    spanGroup.rotation.y = yaw;
+
+    const lowerWall = new THREE.Mesh(new THREE.BoxGeometry(0.65, 2.4, len), secWallBaseMat);
+    lowerWall.position.set(0, 1.2, 0);
+    lowerWall.castShadow = true;
+    lowerWall.receiveShadow = true;
+    spanGroup.add(lowerWall);
+
+    const upperFence = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.75, len), secFenceMat);
+    upperFence.position.set(0, 3.28, 0);
+    spanGroup.add(upperFence);
+    const topRail = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.2, len), yellowMat);
+    topRail.position.set(0, 4.22, 0);
+    spanGroup.add(topRail);
+
+    const pillarCount = Math.max(2, Math.floor(len / 18));
+    for (let pi = 0; pi <= pillarCount; pi++) {
+      const pz = -len * 0.5 + (pi / pillarCount) * len;
+      const pil = new THREE.Mesh(new THREE.BoxGeometry(0.95, 4.45, 0.95), concreteMat);
+      pil.position.set(0, 2.22, pz);
+      spanGroup.add(pil);
+    }
+    airportRoot.add(spanGroup);
+  };
+
+  // South-West wall: West corner -> Left wall of Main Terminal
+  addAirportWallSpan(SW.minX, SW.southWallZ, SW.terminalLeftX + 0.4, SW.southWallZ);
+  // South-East wall split around Airside Service Gate [serviceGateMinX..serviceGateMaxX] so Free Roam opens cleanly!
+  addAirportWallSpan(SW.terminalRightX - 0.4, SW.southWallZ, SW.serviceGateMinX, SW.southWallZ);
+  addAirportWallSpan(SW.serviceGateMaxX, SW.southWallZ, SW.maxX, SW.southWallZ);
+  // Sliding Airside Service Gate Leaf (automatically slides open in Free Roam!)
+  const airsideGateLeaf = new THREE.Mesh(
+    new THREE.BoxGeometry(SW.serviceGateMaxX - SW.serviceGateMinX, 3.6, 0.42),
+    emeraldMat
+  );
+  airsideGateLeaf.position.set((SW.serviceGateMinX + SW.serviceGateMaxX) * 0.5, 1.85, SW.southWallZ);
+  airportRoot.add(airsideGateLeaf);
+
+  // West, North, and East perimeter walls (36m clear of Helipad & Aviation Fuel Depot!)
+  addAirportWallSpan(SW.minX, SW.southWallZ, SW.minX, SW.minZ);
+  addAirportWallSpan(SW.minX, SW.minZ, SW.maxX, SW.minZ);
+  addAirportWallSpan(SW.maxX, SW.minZ, SW.maxX, SW.southWallZ);
+
+  const airsideSignTex = makeSignTexture('AIRSIDE · HELIPAD & FUEL', 'FREE ROAM OPEN · TERMINAL & GATE', '#065f46', '#facc15');
+  texturesToDispose.push(airsideSignTex);
+  const wSign = new THREE.Mesh(
+    new THREE.BoxGeometry(7.2, 1.5, 0.16),
+    new THREE.MeshStandardMaterial({ map: airsideSignTex, roughness: 0.4 })
+  );
+  wSign.position.set(SW.serviceGateMinX - 6, 3.1, SW.southWallZ + 0.5);
+  airportRoot.add(wSign);
+
+  root.add(airportRoot);
+
+  /* ==========================================================================
+   * 2. MIXED STRAIGHT + CURVED TWIN-TRACK RAILWAY, WALK-THROUGH STATIONS & RIVER BRIDGES
+   * ======================================================================== */
+  const railRoot = new THREE.Group();
+  const ballastMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.94 });
+  const sleeperMat = new THREE.MeshStandardMaterial({ color: 0x573b22, roughness: 0.9 });
+  const railSteelMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.28, metalness: 0.88 });
+  const tunnelStoneMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.88 });
+  const tunnelDarkVaultMat = new THREE.MeshStandardMaterial({
+    color: 0x111827,
+    roughness: 0.96,
+    side: THREE.DoubleSide,
+  });
+  const mountainGreenMat = new THREE.MeshStandardMaterial({ color: 0x22543d, roughness: 0.94 });
+
+  const trackSamples = RAILWAY_LOOP_SAMPLES.length; // 320 uniform arc-length samples
+  const halfTrack = RAILWAY_WORLD_SPEC.trackHalfSpacingM; // 2.25m
+  const ballastPts: THREE.Vector3[] = [];
+  const railCurvesPts: THREE.Vector3[][] = [[], [], [], []];
+  const sleeperGeo = new THREE.BoxGeometry(3.2, 0.14, 0.34);
+  const sleeperInst = new THREE.InstancedMesh(sleeperGeo, sleeperMat, trackSamples * 2);
+  const dummy = new THREE.Object3D();
+
+  for (let i = 0; i < trackSamples; i++) {
+    const p = RAILWAY_LOOP_SAMPLES[i];
+    ballastPts.push(new THREE.Vector3(p.x, 0.08, p.z));
+
+    // Up-line (inner city side: +halfTrack along inward normal nx/nz) & Down-line (outer: -halfTrack)
+    railCurvesPts[0].push(new THREE.Vector3(p.x + p.nx * (halfTrack - 0.82), 0.28, p.z + p.nz * (halfTrack - 0.82)));
+    railCurvesPts[1].push(new THREE.Vector3(p.x + p.nx * (halfTrack + 0.82), 0.28, p.z + p.nz * (halfTrack + 0.82)));
+    railCurvesPts[2].push(new THREE.Vector3(p.x + p.nx * (-halfTrack - 0.82), 0.28, p.z + p.nz * (-halfTrack - 0.82)));
+    railCurvesPts[3].push(new THREE.Vector3(p.x + p.nx * (-halfTrack + 0.82), 0.28, p.z + p.nz * (-halfTrack + 0.82)));
+
+    dummy.position.set(p.x + p.nx * halfTrack, 0.16, p.z + p.nz * halfTrack);
+    dummy.rotation.set(0, p.heading, 0);
+    dummy.updateMatrix();
+    sleeperInst.setMatrixAt(i * 2, dummy.matrix);
+
+    dummy.position.set(p.x - p.nx * halfTrack, 0.16, p.z - p.nz * halfTrack);
+    dummy.rotation.set(0, p.heading, 0);
+    dummy.updateMatrix();
+    sleeperInst.setMatrixAt(i * 2 + 1, dummy.matrix);
+  }
+  sleeperInst.instanceMatrix.needsUpdate = true;
+  railRoot.add(sleeperInst);
+
+  const ballastCurve = new THREE.CatmullRomCurve3(ballastPts, true);
+  const ballastMesh = new THREE.Mesh(new THREE.TubeGeometry(ballastCurve, 280, 4.75, 6, true), ballastMat);
+  ballastMesh.scale.set(1, 0.09, 1);
+  railRoot.add(ballastMesh);
+
+  for (const pts of railCurvesPts) {
+    const rCurve = new THREE.CatmullRomCurve3(pts, true);
+    railRoot.add(new THREE.Mesh(new THREE.TubeGeometry(rCurve, 280, 0.1, 6, true), railSteelMat));
+  }
+
+  // ---- DEDICATED STEEL ARCH RAILWAY BRIDGES WHERE SOUTH STRAIGHT (z=342) CROSSES WEST RIVER & EAST CANAL ----
+  for (const bridgeX of [-202, 76]) {
+    const brGrp = new THREE.Group();
+    brGrp.position.set(bridgeX, 0, 342);
+    const spanW = 46;
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(spanW, 0.55, 11.4), darkMetalMat);
+    deck.position.set(0, 0.06, 0);
+    brGrp.add(deck);
+    for (const sz of [-5.4, 5.4]) {
+      const girder = new THREE.Mesh(new THREE.BoxGeometry(spanW, 1.4, 0.5), steelMat);
+      girder.position.set(0, 1.0, sz);
+      brGrp.add(girder);
+      const arch = new THREE.Mesh(
+        new THREE.TorusGeometry(spanW * 0.44, 0.42, 8, 22, Math.PI),
+        redMat
+      );
+      arch.position.set(0, 0.7, sz);
+      brGrp.add(arch);
+      for (let px = -16; px <= 16; px += 8) {
+        const h = Math.sqrt(Math.max(1, (spanW * 0.44) ** 2 - px * px));
+        const strut = new THREE.Mesh(new THREE.BoxGeometry(0.28, h, 0.28), steelMat);
+        strut.position.set(px, 0.7 + h * 0.5, sz);
+        brGrp.add(strut);
+      }
+    }
+    railRoot.add(brGrp);
+  }
+
+  // ---- ISOLATED NW RIDGE HOLLOW ARCH TUNNEL (150m clear of Auditorium & 100m clear of Airport!) ----
+  const portalShape = new THREE.Shape();
+  portalShape.moveTo(-9.2, 0);
+  portalShape.lineTo(9.2, 0);
+  portalShape.lineTo(9.2, 9.8);
+  portalShape.quadraticCurveTo(0, 12.2, -9.2, 9.8);
+  portalShape.closePath();
+
+  const archHole = new THREE.Path();
+  archHole.moveTo(-5.7, 0);
+  archHole.lineTo(-5.7, 3.8);
+  archHole.absarc(0, 3.8, 5.7, Math.PI, 0, true);
+  archHole.lineTo(5.7, 0);
+  archHole.closePath();
+  portalShape.holes.push(archHole);
+
+  const portalExtrudeGeo = new THREE.ExtrudeGeometry(portalShape, {
+    depth: 2.2,
+    bevelEnabled: true,
+    bevelThickness: 0.25,
+    bevelSize: 0.22,
+    bevelSegments: 2,
+    curveSegments: 20,
+  });
+  portalExtrudeGeo.translate(0, 0, -1.1);
+
+  for (const tun of RAILWAY_WORLD_SPEC.tunnels) {
+    const pMid = sampleRailwayLoop(tun.trackU);
+    const tunnelGroup = new THREE.Group();
+    tunnelGroup.position.set(pMid.x, 0, pMid.z);
+    tunnelGroup.rotation.y = pMid.heading;
+
+    const tunnelLen = 48;
+    for (const pz of [-tunnelLen * 0.5, tunnelLen * 0.5]) {
+      const portal = new THREE.Mesh(portalExtrudeGeo, tunnelStoneMat);
+      portal.position.set(0, 0, pz);
+      portal.castShadow = true;
+      tunnelGroup.add(portal);
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(19.2, 0.85, 2.7), concreteMat);
+      cap.position.set(0, 10.6, pz);
+      tunnelGroup.add(cap);
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(8.4, 0.35, 2.55), yellowMat);
+      stripe.position.set(0, 9.8, pz);
+      tunnelGroup.add(stripe);
+    }
+
+    const vaultRoof = new THREE.Mesh(
+      new THREE.CylinderGeometry(5.75, 5.75, tunnelLen, 24, 1, true, 0, Math.PI),
+      tunnelDarkVaultMat
+    );
+    vaultRoof.rotation.z = Math.PI / 2;
+    vaultRoof.rotation.x = Math.PI / 2;
+    vaultRoof.position.set(0, 3.8, 0);
+    tunnelGroup.add(vaultRoof);
+
+    for (const sx of [-1, 1] as const) {
+      const innerSideWall = new THREE.Mesh(new THREE.BoxGeometry(0.9, 4.0, tunnelLen), tunnelDarkVaultMat);
+      innerSideWall.position.set(sx * 6.1, 2.0, 0);
+      tunnelGroup.add(innerSideWall);
+    }
+
+    const hillDomeGeo = new THREE.SphereGeometry(25, 28, 16, 0, Math.PI * 2, 0, Math.PI * 0.52);
+    const mainRidge = new THREE.Mesh(hillDomeGeo, mountainGreenMat);
+    mainRidge.scale.set(1.22, 0.7, 0.92);
+    mainRidge.position.set(0, 10.0, 0);
+    tunnelGroup.add(mainRidge);
+
+    for (const sx of [-1, 1] as const) {
+      const flankMound = new THREE.Mesh(hillDomeGeo, mountainGreenMat);
+      flankMound.scale.set(0.84, 0.65, 0.96);
+      flankMound.position.set(sx * 18.0, -0.4, 0);
+      tunnelGroup.add(flankMound);
+    }
+    railRoot.add(tunnelGroup);
+  }
+
+  // ---- 2 REALISTIC WALK-THROUGH PASSENGER RAILWAY STATIONS (ROAD -> STATION BUILDING -> PLATFORM -> TRACK!) ----
+  for (const st of RAILWAY_WORLD_SPEC.stations) {
+    const p = sampleRailwayLoop(st.trackU);
+    const stGroup = new THREE.Group();
+    stGroup.position.set(st.platformX, 0, st.platformZ);
+    // Align local +Z with track tangent, local +X with INWARD city-facing normal (nx, nz), local -X toward track!
+    const localRotY = Math.atan2(p.tx, p.tz);
+    stGroup.rotation.y = localRotY;
+
+    // Note: in Three.js with rotation.y = atan2(tx, tz), local +Z = (tx, tz) and local +X = (tz, -tx) = (-nx, -nz) (OUTWARD toward track!)
+    // Therefore: local -X points INWARD toward city road, local +X points OUTWARD toward the Up-line track!
+    // 1. Raised Trackside Concrete Boarding Platform (facing track on +X side!)
+    const plat = new THREE.Mesh(new THREE.BoxGeometry(7.8, 1.05, 52), concreteMat);
+    plat.position.set(0, 0.52, 0);
+    plat.receiveShadow = true;
+    stGroup.add(plat);
+    const yellowSafetyEdge = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.08, 52), yellowMat);
+    yellowSafetyEdge.position.set(3.65, 0.54, 0);
+    stGroup.add(yellowSafetyEdge);
+
+    // Overhead Steel Platform Canopy
+    const canopy = new THREE.Mesh(new THREE.BoxGeometry(8.2, 0.36, 42), emeraldMat);
+    canopy.position.set(-0.2, 5.2, 0);
+    stGroup.add(canopy);
+    for (let cz = -16; cz <= 16; cz += 8) {
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.2, 4.4, 8), steelMat);
+      col.position.set(-1.2, 2.8, cz);
+      stGroup.add(col);
+    }
+
+    // 2. WALK-THROUGH STATION CONCOURSE BUILDING (Local x ∈ [-13.5, -4.0] — OPEN Road Entrance & OPEN Platform Exit!)
+    const hallFloor = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.22, 22), concreteMat);
+    hallFloor.position.set(-8.7, 0.12, 0);
+    stGroup.add(hallFloor);
+    // Gentle sloped pedestrian ramp inside hall up to platform height (+1.05m)
+    const platRamp = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.22, 7.6), concreteMat);
+    platRamp.position.set(-4.8, 0.55, 0);
+    platRamp.rotation.z = 0.28;
+    stGroup.add(platRamp);
+    // Station Roof & Emerald Fascia
+    const hallRoof = new THREE.Mesh(new THREE.BoxGeometry(10.8, 0.55, 23.4), emeraldMat);
+    hallRoof.position.set(-8.7, 5.4, 0);
+    stGroup.add(hallRoof);
+    // North & South solid side walls of station hall
+    for (const sz of [-10.8, 10.8]) {
+      const sideW = new THREE.Mesh(new THREE.BoxGeometry(9.6, 5.2, 0.5), whiteMat);
+      sideW.position.set(-8.7, 2.7, sz);
+      stGroup.add(sideW);
+    }
+    // Front (Road-facing x = -13.4) & Rear (Platform-facing x = -4.0) walls WITH WIDE 6.8m OPEN WALK-THROUGH PORTALS!
+    for (const wx of [-13.4, -4.0]) {
+      for (const wz of [-7.1, 7.1]) {
+        const wSeg = new THREE.Mesh(new THREE.BoxGeometry(0.5, 5.2, 7.4), whiteMat);
+        wSeg.position.set(wx, 2.7, wz);
+        stGroup.add(wSeg);
+      }
+      const header = new THREE.Mesh(new THREE.BoxGeometry(0.55, 1.5, 7.6), emeraldMat);
+      header.position.set(wx, 4.55, 0);
+      stGroup.add(header);
+    }
+    // Interior Ticket Counter & Waiting Benches along North/South sides (center corridor 100% open to walk through!)
+    const ticketDesk = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.1, 5.4), new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.4 }));
+    ticketDesk.position.set(-9.0, 0.65, -7.2);
+    stGroup.add(ticketDesk);
+    for (const bz of [5.8, 8.2]) {
+      const bench = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.52, 0.8), steelMat);
+      bench.position.set(-8.8, 0.4, bz);
+      stGroup.add(bench);
+    }
+
+    // Station Entrance Signboard facing the Road (-X) AND Platform Signboard facing the Track (+X)
+    const signTex = makeSignTexture(
+      st.id === 'station_north' ? 'STATION A · EAST JN' : 'STATION B · SOUTH',
+      `${st.shortMl} · WALK-THROUGH`,
+      '#064e3b',
+      '#fbbf24'
+    );
+    texturesToDispose.push(signTex);
+    const roadBoard = new THREE.Mesh(
+      new THREE.BoxGeometry(0.24, 1.75, 13.0),
+      new THREE.MeshStandardMaterial({ map: signTex, emissiveMap: signTex, emissive: 0xffffff, emissiveIntensity: 0.45 })
+    );
+    roadBoard.position.set(-13.8, 6.2, 0);
+    stGroup.add(roadBoard);
+    const platBoard = roadBoard.clone();
+    platBoard.position.set(3.0, 5.6, 0);
+    stGroup.add(platBoard);
+
+    // 3. Station Car Parking Forecourt & Paved Access Road Connecting Cleanly to Nearest City Road!
+    const stParking = new THREE.Mesh(new THREE.BoxGeometry(18, 0.12, 26), asphaltMat);
+    stParking.position.set(-22.8, 0.06, 0);
+    stParking.receiveShadow = true;
+    stGroup.add(stParking);
+    for (let pz = -8; pz <= 8; pz += 4) {
+      const pLine = new THREE.Mesh(new THREE.BoxGeometry(5.5, 0.03, 0.18), whiteMat);
+      pLine.position.set(-22.8, 0.13, pz);
+      stGroup.add(pLine);
+    }
+    railRoot.add(stGroup);
+
+    // Exact world-space Paved Connecting Road from Station Parking Forecourt directly to City Road Edge!
+    const forecourtX = st.buildingX + p.nx * 14;
+    const forecourtZ = st.buildingZ + p.nz * 14;
+    const rdx = st.roadConnectX - forecourtX;
+    const rdz = st.roadConnectZ - forecourtZ;
+    const rLen = Math.hypot(rdx, rdz);
+    const connRoad = new THREE.Mesh(new THREE.BoxGeometry(9.2, 0.1, rLen + 6), asphaltMat);
+    connRoad.position.set((forecourtX + st.roadConnectX) * 0.5, 0.04, (forecourtZ + st.roadConnectZ) * 0.5);
+    connRoad.rotation.y = Math.atan2(rdx, rdz);
+    connRoad.receiveShadow = true;
+    railRoot.add(connRoad);
+  }
+
+  // ---- DEDICATED CARGO & FUEL LOGISTICS YARD (Cleanly West of West Straight Corridor!) ----
+  const yardGroup = new THREE.Group();
+  yardGroup.position.set(RAILWAY_WORLD_SPEC.cargoYardX, 0, RAILWAY_WORLD_SPEC.cargoYardZ);
+  const yardPad = new THREE.Mesh(new THREE.BoxGeometry(56, 0.16, 42), concreteMat);
+  yardPad.position.set(0, 0.08, 0);
+  yardGroup.add(yardPad);
+
+  for (let ti = 0; ti < 3; ti++) {
+    const tank = new THREE.Mesh(new THREE.CylinderGeometry(4.6, 4.6, 9.2, 20), whiteMat);
+    tank.position.set(-14 + ti * 13, 4.7, -11);
+    tank.castShadow = true;
+    yardGroup.add(tank);
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(4.68, 4.68, 1.4, 20), yellowMat);
+    band.position.set(-14 + ti * 13, 5.8, -11);
+    yardGroup.add(band);
+  }
+  const gantrySpan = new THREE.Mesh(new THREE.BoxGeometry(24, 1.1, 2.4), yellowMat);
+  gantrySpan.position.set(4, 8.8, 7);
+  yardGroup.add(gantrySpan);
+  for (const gx of [-7, 15]) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.9, 8.8, 1.2), darkMetalMat);
+    leg.position.set(gx, 4.4, 7);
+    yardGroup.add(leg);
+  }
+  const yardSignTex = makeSignTexture('CARGO & FUEL YARD', 'OIL TANKER LOGISTICS · PETROL SUPPLY', '#7c2d12', '#facc15');
+  texturesToDispose.push(yardSignTex);
+  const yardSign = new THREE.Mesh(
+    new THREE.BoxGeometry(16, 2.4, 0.3),
+    new THREE.MeshStandardMaterial({ map: yardSignTex, roughness: 0.35 })
+  );
+  yardSign.position.set(4, 10.6, 7);
+  yardGroup.add(yardSign);
+
+  const supplyTruck = new THREE.Group();
+  supplyTruck.position.set(-18, 0.16, 12);
+  const truckCab = new THREE.Mesh(new THREE.BoxGeometry(2.4, 2.2, 2.6), redMat);
+  truckCab.position.set(0, 1.5, 4.2);
+  supplyTruck.add(truckCab);
+  const truckWind = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.85, 0.14), terminalGlassMat);
+  truckWind.position.set(0, 1.95, 5.52);
+  supplyTruck.add(truckWind);
+  const truckTank = new THREE.Mesh(new THREE.CylinderGeometry(1.18, 1.18, 7.2, 16), steelMat);
+  truckTank.rotation.x = Math.PI / 2;
+  truckTank.position.set(0, 1.95, -0.8);
+  supplyTruck.add(truckTank);
+  yardGroup.add(supplyTruck);
+  railRoot.add(yardGroup);
+
+  // ---- LIVE ARTICULATED PASSENGER TRAIN (ON INNER UP-LINE TRACK FACING STATION PLATFORMS!) ----
+  const passengerTrainCars = [
+    buildPassengerTrainUnit(true),
+    buildPassengerTrainUnit(false),
+    buildPassengerTrainUnit(false),
+    buildPassengerTrainUnit(false),
+  ];
+  for (const car of passengerTrainCars) {
+    car.traverse((o) => {
+      o.frustumCulled = false;
+    });
+    railRoot.add(car);
+  }
+
+  // ---- SEPARATE GOODS & OIL TANKER TRAIN (ON OUTER DOWN-LINE TRACK!) ----
+  const goodsTrainCars = [
+    buildGoodsTrainUnit('freight_loco'),
+    buildGoodsTrainUnit('oil_tanker'),
+    buildGoodsTrainUnit('oil_tanker'),
+    buildGoodsTrainUnit('oil_tanker'),
+    buildGoodsTrainUnit('oil_tanker'),
+    buildGoodsTrainUnit('cargo_flat'),
+    buildGoodsTrainUnit('cargo_flat'),
+  ];
+  for (const car of goodsTrainCars) {
+    car.traverse((o) => {
+      o.frustumCulled = false;
+    });
+    railRoot.add(car);
+  }
+
+  root.add(railRoot);
+  scene.add(root);
+
+  // Runtime animation state
+  let smoothBoomLift = 0;
+  let smoothDoorOpen = 0;
+  let smoothRearDoorOpen = 0;
+  let smoothServiceGateSlide = 0;
+  let smoothXingGateDown = 0;
+  let trainU = RAILWAY_WORLD_SPEC.stations[0].trackU;
+  let trainDwellTimer = 6.0;
+  let lastDockedStationId: string | null = RAILWAY_WORLD_SPEC.stations[0].id;
+  let goodsU = 0.62;
+
+  let manualPassSpeedU = 0;
+  let manualGoodsSpeedU = 0.0082;
+  let lastHornStationKey = '';
+
+  const carSpacingU = 17.5 / RAILWAY_TOTAL_LENGTH_M;
+  const goodsCarSpacingU = 14.8 / RAILWAY_TOTAL_LENGTH_M;
+
+  const update: AirportAndRailwayBundle['update'] = ({
+    visualElapsed,
+    rawDt,
+    playerX,
+    playerZ,
+    onFootMode,
+    freeRoam = false,
+    trainSnapshotOut,
+    trainDriverControl,
+  }) => {
+    const dt = Math.min(0.1, Math.max(0.001, rawDt));
+
+    // 1. Airport Security Gate Boom Barriers
+    const distToGate = Math.hypot(playerX - A.securityGateX, playerZ - A.securityGateZ);
+    const wantBoomOpen = distToGate < 22 || freeRoam;
+    smoothBoomLift = THREE.MathUtils.damp(smoothBoomLift, wantBoomOpen ? 1.25 : 0, 5.5, dt);
+    securityBoomLeft.rotation.z = smoothBoomLift;
+    securityBoomRight.rotation.z = -smoothBoomLift;
+
+    // Airside Service Gate slides completely open in Free Roam!
+    smoothServiceGateSlide = THREE.MathUtils.damp(smoothServiceGateSlide, freeRoam ? 11.5 : 0, 4.5, dt);
+    airsideGateLeaf.position.x = (SW.serviceGateMinX + SW.serviceGateMaxX) * 0.5 + smoothServiceGateSlide;
+
+    // 2. Airport Terminal Front & Rear Sliding Doors + Interior Reveal
+    const relTermX = playerX - A.terminalX;
+    const relTermZ = playerZ - A.terminalZ;
+    const nearFrontDoor = Math.abs(relTermX) < 12 && relTermZ > A.terminalDepth * 0.5 - 6 && relTermZ < A.terminalDepth * 0.5 + 12;
+    const nearRearDoor = Math.abs(relTermX) < 12 && relTermZ < -A.terminalDepth * 0.5 + 6 && relTermZ > -A.terminalDepth * 0.5 - 12;
+    const insideTerminal =
+      onFootMode &&
+      Math.abs(relTermX) < A.terminalWidth * 0.49 &&
+      Math.abs(relTermZ) < A.terminalDepth * 0.49;
+    smoothDoorOpen = THREE.MathUtils.damp(smoothDoorOpen, nearFrontDoor || insideTerminal || freeRoam ? 3.4 : 0, 6.5, dt);
+    terminalDoorLeft.position.x = -2.2 - smoothDoorOpen;
+    terminalDoorRight.position.x = 2.2 + smoothDoorOpen;
+    smoothRearDoorOpen = THREE.MathUtils.damp(smoothRearDoorOpen, freeRoam && (nearRearDoor || insideTerminal) ? 3.4 : 0, 6.5, dt);
+    rearDoorLeft.position.x = -2.2 - smoothRearDoorOpen;
+    rearDoorRight.position.x = 2.2 + smoothRearDoorOpen;
+    terminalInteriorGroup.visible = insideTerminal || freeRoam;
+    terminalExteriorVeil.visible = !insideTerminal && !freeRoam;
+
+    // 3. Airport Ground Support Vehicles
+    const bagT = (visualElapsed * 0.085) % 1;
+    const bagAng = bagT * Math.PI * 2;
+    baggageCart.position.set(A.terminalX + Math.cos(bagAng) * 56, 0.14, A.terminalZ - 26 + Math.sin(bagAng) * 14);
+    baggageCart.rotation.y = Math.atan2(-Math.sin(bagAng) * 56, Math.cos(bagAng) * 14);
+
+    const busT = (visualElapsed * 0.06) % 1;
+    const busAng = busT * Math.PI * 2;
+    shuttleBus.position.set(A.terminalX - 18 + Math.cos(busAng) * 48, 0.14, A.terminalZ + 22 + Math.sin(busAng) * 5);
+    shuttleBus.rotation.y = Math.atan2(-Math.sin(busAng) * 48, Math.cos(busAng) * 5);
+
+    // 4. 4 SIMULTANEOUS DYNAMIC AI AIRPLANES (SMOOTH ANALYTICAL-TANGENT SPLINES — ZERO YAW SNAPS!)
+    const cycleDuration = 96;
+    let activeTugPos: { x: number; z: number; yaw: number } | null = null;
+    for (let pi = 0; pi < dynamicPlanes.length; pi++) {
+      const pDef = dynamicPlanes[pi];
+      const u = ((visualElapsed / cycleDuration) + pDef.phaseOffset) % 1;
+      const sample = sampleSmoothPlaneRoute(pDef.routeKeys, u);
+      pDef.smoothYaw = dampAngle(pDef.smoothYaw, sample.yaw, 5.5, dt);
+      pDef.smoothPitch = THREE.MathUtils.damp(pDef.smoothPitch, sample.pitch, 5.5, dt);
+      pDef.smoothRoll = THREE.MathUtils.damp(pDef.smoothRoll, sample.roll, 5.5, dt);
+
+      pDef.mesh.rotation.order = 'YXZ';
+      pDef.mesh.position.set(sample.x, sample.y, sample.z);
+      pDef.mesh.rotation.set(pDef.smoothPitch, pDef.smoothYaw, pDef.smoothRoll);
+
+      if (sample.reverse && !activeTugPos) {
+        activeTugPos = { x: sample.x, z: sample.z + 11.2, yaw: Math.PI };
+      }
+    }
+    const targetTugX = activeTugPos ? activeTugPos.x : A.terminalX + 54;
+    const targetTugZ = activeTugPos ? activeTugPos.z : A.terminalZ - A.terminalDepth * 0.5 - 15;
+    pushbackTug.position.x = THREE.MathUtils.damp(pushbackTug.position.x || targetTugX, targetTugX, 3.5, dt);
+    pushbackTug.position.y = 0.14;
+    pushbackTug.position.z = THREE.MathUtils.damp(pushbackTug.position.z || targetTugZ, targetTugZ, 3.5, dt);
+    pushbackTug.rotation.y = activeTugPos ? activeTugPos.yaw : Math.PI * 0.5;
+
+    // 5. LIVE PASSENGER TRAIN (UNIFORM ARC-LENGTH LOOP — STRAIGHTS + CURVES!)
+    let dockedStation: RailwayStationSpec | null = null;
+    let trainSpeedU = 0;
+    let approachingHorn = false;
+    const drivingPass = Boolean(trainDriverControl?.enabled && trainDriverControl.trainType === 'passenger');
+    const drivingGoods = Boolean(trainDriverControl?.enabled && trainDriverControl.trainType === 'goods');
+
+    if (drivingPass && trainDriverControl) {
+      const targetSpeedU = trainDriverControl.braking ? 0 : trainDriverControl.throttle * 0.022;
+      manualPassSpeedU = THREE.MathUtils.damp(manualPassSpeedU, targetSpeedU, trainDriverControl.braking ? 4.5 : 1.8, dt);
+      trainSpeedU = manualPassSpeedU;
+      trainU = (trainU + trainSpeedU * dt) % 1;
+      if (trainSpeedU < 0.002) {
+        for (const st of RAILWAY_WORLD_SPEC.stations) {
+          let du = Math.abs(trainU - st.trackU);
+          if (du > 0.5) du = 1 - du;
+          if (du * RAILWAY_TOTAL_LENGTH_M < 28) {
+            dockedStation = st;
+            break;
+          }
+        }
+      }
+    } else if (trainDwellTimer > 0) {
+      trainDwellTimer = Math.max(0, trainDwellTimer - dt);
+      dockedStation = RAILWAY_WORLD_SPEC.stations.find((s) => s.id === lastDockedStationId) ?? null;
+    } else {
+      const baseSpeedU = 0.0135; // ~33 m/s scenic express speed
+      trainSpeedU = baseSpeedU;
+      const nextU = (trainU + trainSpeedU * dt) % 1;
+
+      for (const st of RAILWAY_WORLD_SPEC.stations) {
+        let diff = st.trackU - trainU;
+        if (diff < -0.5) diff += 1;
+        if (diff > 0.5) diff -= 1;
+        if (diff > 0.012 && diff < 0.045 && lastHornStationKey !== `${st.id}_${Math.floor(visualElapsed / 25)}`) {
+          lastHornStationKey = `${st.id}_${Math.floor(visualElapsed / 25)}`;
+          approachingHorn = true;
+        }
+        if (diff > 0 && diff <= trainSpeedU * dt + 0.002 && st.id !== lastDockedStationId) {
+          trainU = st.trackU;
+          trainDwellTimer = 12.0;
+          lastDockedStationId = st.id;
+          dockedStation = st;
+          trainSpeedU = 0;
+          break;
+        }
+      }
+      if (trainSpeedU > 0) {
+        trainU = nextU;
+        const lastSt = RAILWAY_WORLD_SPEC.stations.find((s) => s.id === lastDockedStationId);
+        if (lastSt) {
+          let du = Math.abs(trainU - lastSt.trackU);
+          if (du > 0.5) du = 1 - du;
+          if (du > 0.04) lastDockedStationId = null;
+        }
+      }
+    }
+
+    for (let ci = 0; ci < passengerTrainCars.length; ci++) {
+      const cp = sampleRailwayOffset(trainU - ci * carSpacingU, +halfTrack);
+      passengerTrainCars[ci].position.set(cp.x, 0.14, cp.z);
+      passengerTrainCars[ci].rotation.y = cp.heading;
+    }
+
+    // 6. SEPARATE GOODS & OIL TANKER TRAIN ON PARALLEL OUTER DOWN-LINE TRACK (-2.25m)
+    if (drivingGoods && trainDriverControl) {
+      const targetG = trainDriverControl.braking ? 0 : trainDriverControl.throttle * 0.017;
+      manualGoodsSpeedU = THREE.MathUtils.damp(manualGoodsSpeedU, targetG, trainDriverControl.braking ? 4.2 : 1.5, dt);
+    } else {
+      manualGoodsSpeedU = 0.0082;
+    }
+    goodsU = (goodsU - manualGoodsSpeedU * dt + 1) % 1;
+    for (let gi = 0; gi < goodsTrainCars.length; gi++) {
+      const gp = sampleRailwayOffset(goodsU + gi * goodsCarSpacingU, -halfTrack);
+      goodsTrainCars[gi].position.set(gp.x, 0.14, gp.z);
+      goodsTrainCars[gi].rotation.y = gp.heading + Math.PI;
+    }
+
+    // Animate Railway Level Crossing Boom Gates when either train approaches Airport Access Road (-24, -248)
+    const pLead = sampleRailwayOffset(trainU, +halfTrack);
+    const gLead = sampleRailwayOffset(goodsU, -halfTrack);
+    const trainNearXing =
+      Math.hypot(pLead.x - A.accessRoadX, pLead.z - A.railCrossingZ) < 88 ||
+      Math.hypot(gLead.x - A.accessRoadX, gLead.z - A.railCrossingZ) < 95;
+    smoothXingGateDown = THREE.MathUtils.damp(smoothXingGateDown, trainNearXing ? 0 : 1.28, 4.5, dt);
+    if (railXingBooms[0]) railXingBooms[0].rotation.z = smoothXingGateDown;
+    if (railXingBooms[1]) railXingBooms[1].rotation.z = -smoothXingGateDown;
+
+    if (trainSnapshotOut) {
+      const lead = drivingGoods ? gLead : pLead;
+      const nextStation =
+        dockedStation?.id === 'station_north'
+          ? RAILWAY_WORLD_SPEC.stations[1]
+          : RAILWAY_WORLD_SPEC.stations[0];
+
+      const etaTo = (st: RailwayStationSpec) => {
+        if (dockedStation?.id === st.id) return 0;
+        let d = st.trackU - trainU;
+        if (d < 0) d += 1;
+        return Math.max(1, Math.round(d / 0.0135));
+      };
+
+      trainSnapshotOut.x = lead.x;
+      trainSnapshotOut.y = 0.2;
+      trainSnapshotOut.z = lead.z;
+      trainSnapshotOut.headingRad = drivingGoods ? lead.heading + Math.PI : lead.heading;
+      trainSnapshotOut.dockedStation = dockedStation;
+      trainSnapshotOut.nextStation = nextStation;
+      trainSnapshotOut.speedMps = (drivingGoods ? manualGoodsSpeedU : trainSpeedU) * RAILWAY_TOTAL_LENGTH_M;
+      trainSnapshotOut.etaStationASec = etaTo(RAILWAY_WORLD_SPEC.stations[0]);
+      trainSnapshotOut.etaStationBSec = etaTo(RAILWAY_WORLD_SPEC.stations[1]);
+      trainSnapshotOut.approachingStationHorn = approachingHorn;
+    }
+  };
+
+  return {
+    root,
+    texturesToDispose,
+    terminalInteriorGroup,
+    terminalExteriorVeil,
+    terminalDoorLeft,
+    terminalDoorRight,
+    securityBoomLeft,
+    securityBoomRight,
+    update,
+  };
+}

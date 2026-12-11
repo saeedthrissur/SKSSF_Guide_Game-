@@ -1,11 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { Info } from 'lucide-react';
-import { sound } from '../../../utils/sound';
-import { narrator } from '../../../utils/narrator';
+import { sound } from '../../../audio/ui-sfx/sound';
+import { narrator } from '../../../audio/malayalam-narrator/narrator';
 import { useGameFullscreen } from '../../../components/GameFullscreenShell';
-import { GeometricSpotlightPointer, SpotlightDimOverlay } from '../../../components/SpotlightTutorialKit';
-import { REWARD_OVERLAY_STATE_EVENT, isRewardOverlayOpen } from '../../../components/CoinRewardAnimator';
+import { GeometricSpotlightPointer, SpotlightDimOverlay } from '../../../ui/onboarding/SpotlightTutorialKit';
+import { REWARD_OVERLAY_STATE_EVENT, isRewardOverlayOpen } from '../../../ui/rewards/CoinRewardAnimator';
 import { InStageFailOverlay } from '../shared/sceneUiControls';
 import type { TreeRainConfig } from '../scene-configs/types';
 

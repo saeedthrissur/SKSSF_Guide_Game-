@@ -1,4 +1,4 @@
-import type { KeralaCityVehicleId } from '../../utils/featureUnlockStore';
+import type { KeralaCityVehicleId } from '../../storage/passes-rewards/featureUnlockStore';
 import { MAHALLU_PARKED_VEHICLES, ROAD_NODES, queryRoadSurface } from '../../utils/mahalluLoopRoute';
 import type { PersistentVehicleEntry } from '../AnnouncementJeep3DScene';
 
@@ -117,11 +117,28 @@ export function stepAbandonedVehiclesAi(
 }
 
 /**
- * Finds the nearest enterable stationary vehicle within `maxRadiusM`
- * across BOTH (1) persistent abandoned vehicles on the map and
- * (2) stationary fleet vehicles parked at their home institutions/stations.
+ * Authorized SKSSF / service / public fleet vehicle kinds that the player may board and drive.
+ * Strictly excludes ambient AI traffic cars, police vehicles, and two-wheelers.
+ */
+export const AUTHORIZED_PLAYER_FLEET_KINDS: ReadonlySet<KeralaCityVehicleId> = new Set<KeralaCityVehicleId>([
+  'car',
+  'ambulance',
+  'fireforce',
+  'jcb',
+  'helicopter',
+  'boat',
+]);
+
+export function isAuthorizedFleetVehicleKind(kind: string): kind is KeralaCityVehicleId {
+  return AUTHORIZED_PLAYER_FLEET_KINDS.has(kind as KeralaCityVehicleId);
+}
+
+/**
+ * Finds the nearest enterable stationary authorized fleet vehicle within `maxRadiusM`
+ * across BOTH (1) persistent abandoned player vehicles on the map and
+ * (2) stationary SKSSF/service/public fleet vehicles parked at their home institutions/stations.
  *
- * NEVER returns any moving AI traffic vehicle!
+ * NEVER returns any moving/ambient AI traffic vehicle or unauthorized vehicle!
  */
 export function findNearestEnterableStationaryVehicle(
   playerX: number,
@@ -147,8 +164,10 @@ export function findNearestEnterableStationaryVehicle(
     | { origin: 'home_station'; homeVehicle: (typeof MAHALLU_PARKED_VEHICLES)[number]; distM: number }
     | null = null;
 
-  // 1. Check persistent abandoned vehicles first (skip any actively returning via AI or too far)
+  // 1. Check persistent abandoned player vehicles first (only authorized fleet, never returning AI)
   for (const rec of abandonedRecords) {
+    if (rec.isReturningAi) continue;
+    if (!isAuthorizedFleetVehicleKind(rec.vehicleKind)) continue;
     const d = Math.hypot(playerX - rec.x, playerZ - rec.z);
     if (d < bestDist) {
       bestDist = d;
@@ -156,9 +175,10 @@ export function findNearestEnterableStationaryVehicle(
     }
   }
 
-  // 2. Check stationary vehicles currently sitting at their home stations
+  // 2. Check stationary authorized SKSSF/service/public fleet vehicles at their home stations
   for (const pv of MAHALLU_PARKED_VEHICLES) {
     if (takenHomeIds.includes(pv.id)) continue;
+    if (!isAuthorizedFleetVehicleKind(pv.vehicleKind)) continue;
     const d = Math.hypot(playerX - pv.x, playerZ - pv.z);
     if (d < bestDist) {
       bestDist = d;

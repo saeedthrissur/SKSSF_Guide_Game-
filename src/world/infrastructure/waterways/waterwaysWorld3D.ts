@@ -1,0 +1,608 @@
+import * as THREE from "three";
+import { MAHALLU_BOUNDS, MAHALLU_ISLAND_COAST_RADIUS } from "../../../utils/mahalluLoopRoute";
+import {
+  buildCargoPassengerShip3D,
+  buildMotorboat3D,
+  buildTraditionalVanchi3D,
+} from "./marineVessels3D";
+import { WATERWAY_SPECS, type WaterwayPoint } from "./waterwaysSpecs";
+
+export interface WaterwaysAndMarineBundle {
+  root: THREE.Group;
+  texturesToDispose: THREE.Texture[];
+  getFloodLevel: () => number;
+  update: (params: {
+    visualElapsed: number;
+    rawDt: number;
+    floodActive: boolean;
+    playerX: number;
+    playerZ: number;
+  }) => void;
+}
+
+function buildWaterRibbonGeometry(
+  path: readonly WaterwayPoint[],
+  yBase: number
+): THREE.BufferGeometry {
+  const pos: number[] = [];
+  const uv: number[] = [];
+  const idx: number[] = [];
+  let accumLen = 0;
+
+  for (let i = 0; i < path.length; i++) {
+    const p = path[i];
+    const prev = path[Math.max(0, i - 1)];
+    const next = path[Math.min(path.length - 1, i + 1)];
+    const tx = next.x - prev.x;
+    const tz = next.z - prev.z;
+    const len = Math.hypot(tx, tz) || 1;
+    const rx = -tz / len;
+    const rz = tx / len;
+
+    if (i > 0) {
+      accumLen += Math.hypot(p.x - path[i - 1].x, p.z - path[i - 1].z);
+    }
+    pos.push(
+      p.x - rx * p.halfWidth,
+      yBase,
+      p.z - rz * p.halfWidth,
+      p.x + rx * p.halfWidth,
+      yBase,
+      p.z + rz * p.halfWidth
+    );
+    uv.push(0, accumLen * 0.05, 1, accumLen * 0.05);
+
+    if (i < path.length - 1) {
+      const a = i * 2;
+      const b = a + 1;
+      const c = a + 2;
+      const d = a + 3;
+      idx.push(a, c, b, b, c, d);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function addCanalWallsAndGhats(
+  parent: THREE.Group,
+  path: readonly WaterwayPoint[],
+  wallMat: THREE.Material,
+  stepMat: THREE.Material,
+  ghatIndices: number[]
+): void {
+  for (let i = 0; i < path.length - 1; i++) {
+    const a = path[i];
+    const b = path[i + 1];
+    const dx = b.x - a.x;
+    const dz = b.z - a.z;
+    const segLen = Math.hypot(dx, dz) || 1;
+    const tx = dx / segLen;
+    const tz = dz / segLen;
+    const rx = -tz;
+    const rz = tx;
+    const midX = (a.x + b.x) * 0.5;
+    const midZ = (a.z + b.z) * 0.5;
+    const hw = (a.halfWidth + b.halfWidth) * 0.5;
+    const yaw = Math.atan2(dx, dz);
+
+    // Concrete embankments along structured inner canal segments (open at river mouth)
+    if (i < path.length - 2) {
+      for (const side of [-1, 1] as const) {
+        const wall = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.35, segLen + 0.6), wallMat);
+        wall.position.set(midX + rx * side * (hw + 0.45), 0.52, midZ + rz * side * (hw + 0.45));
+        wall.rotation.y = yaw;
+        parent.add(wall);
+      }
+    }
+
+    if (ghatIndices.includes(i)) {
+      const ghatGrp = new THREE.Group();
+      ghatGrp.position.set(midX + rx * (hw + 1.1), 0.08, midZ + rz * (hw + 1.1));
+      ghatGrp.rotation.y = yaw;
+      for (let s = 0; s < 5; s++) {
+        const step = new THREE.Mesh(new THREE.BoxGeometry(2.6 - s * 0.35, 0.24, 9.5), stepMat);
+        step.position.set(-s * 0.42, 0.9 - s * 0.2, 0);
+        ghatGrp.add(step);
+      }
+      parent.add(ghatGrp);
+    }
+  }
+}
+
+function samplePathAtT(path: readonly WaterwayPoint[], t: number): { x: number; z: number; yaw: number } {
+  const clamped = Math.max(0, Math.min(0.9999, t));
+  const f = clamped * (path.length - 1);
+  const idx = Math.floor(f);
+  const local = f - idx;
+  const a = path[idx];
+  const b = path[Math.min(path.length - 1, idx + 1)];
+  return {
+    x: THREE.MathUtils.lerp(a.x, b.x, local),
+    z: THREE.MathUtils.lerp(a.z, b.z, local),
+    yaw: Math.atan2(b.x - a.x, b.z - a.z),
+  };
+}
+
+export function buildWaterwaysAndMarineWorld(scene: THREE.Scene): WaterwaysAndMarineBundle {
+  const root = new THREE.Group();
+  const texturesToDispose: THREE.Texture[] = [];
+
+  const waterCanvas = document.createElement('canvas');
+  waterCanvas.width = 128;
+  waterCanvas.height = 256;
+  const wctx = waterCanvas.getContext('2d');
+  if (wctx) {
+    const g = wctx.createLinearGradient(0, 0, 128, 0);
+    g.addColorStop(0, '#0284c7');
+    g.addColorStop(0.25, '#0369a1');
+    g.addColorStop(0.5, '#0c4a6e');
+    g.addColorStop(0.75, '#0369a1');
+    g.addColorStop(1, '#0284c7');
+    wctx.fillStyle = g;
+    wctx.fillRect(0, 0, 128, 256);
+    wctx.strokeStyle = 'rgba(224,242,254,0.38)';
+    wctx.lineWidth = 3;
+    for (let y = 14; y < 256; y += 30) {
+      wctx.beginPath();
+      wctx.moveTo(12, y);
+      wctx.quadraticCurveTo(64, y + 12, 116, y - 4);
+      wctx.stroke();
+    }
+  }
+  const waterTex = new THREE.CanvasTexture(waterCanvas);
+  waterTex.wrapS = THREE.RepeatWrapping;
+  waterTex.wrapT = THREE.RepeatWrapping;
+  waterTex.colorSpace = THREE.SRGBColorSpace;
+  texturesToDispose.push(waterTex);
+
+  const waterMat = new THREE.MeshStandardMaterial({
+    map: waterTex,
+    roughness: 0.2,
+    metalness: 0.16,
+    transparent: true,
+    opacity: 0.92,
+  });
+
+  const makeMarineSignBoard = (mlTitle: string, enSub: string, bgHex: string, accentHex: string) => {
+    const c = document.createElement('canvas');
+    c.width = 512;
+    c.height = 128;
+    const ctx = c.getContext('2d');
+    if (ctx) {
+      ctx.fillStyle = bgHex;
+      ctx.fillRect(0, 0, 512, 128);
+      ctx.strokeStyle = accentHex;
+      ctx.lineWidth = 8;
+      ctx.strokeRect(6, 6, 500, 116);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 30px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(mlTitle, 256, 56);
+      ctx.fillStyle = accentHex;
+      ctx.font = 'bold 20px system-ui, sans-serif';
+      ctx.fillText(enSub, 256, 98);
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    texturesToDispose.push(tex);
+    return new THREE.Mesh(
+      new THREE.BoxGeometry(6.8, 1.75, 0.24),
+      new THREE.MeshStandardMaterial({ map: tex, roughness: 0.4 })
+    );
+  };
+
+  // 1. CLEAN FLAT TERRACED NATURAL SPRING POOL (60m+ CLEAR OF ALL CITY BUILDINGS & ROADS!)
+  const sp = WATERWAY_SPECS.spring;
+  const springBorderMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.9 });
+  const springRim = new THREE.Mesh(new THREE.RingGeometry(7.2, 9.8, 24), springBorderMat);
+  springRim.rotation.x = -Math.PI / 2;
+  springRim.position.set(sp.x, 0.24, sp.z);
+  root.add(springRim);
+
+  const springPool = new THREE.Mesh(
+    new THREE.CircleGeometry(7.5, 24),
+    new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.14, metalness: 0.22 })
+  );
+  springPool.rotation.x = -Math.PI / 2;
+  springPool.position.set(sp.x, 0.32, sp.z);
+  root.add(springPool);
+
+  const mistPool = new THREE.Mesh(
+    new THREE.RingGeometry(2.6, 6.2, 24),
+    new THREE.MeshBasicMaterial({
+      color: 0xe0f2fe,
+      transparent: true,
+      opacity: 0.45,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    })
+  );
+  mistPool.rotation.x = -Math.PI / 2;
+  mistPool.position.set(sp.x, 0.36, sp.z);
+  root.add(mistPool);
+
+  // 2. PERMANENT ZERO-OVERLAP VILLAGE RIVER + WEST RIVER MOUTH + EAST CITY CANAL
+  const waterSurfaceGroup = new THREE.Group();
+  const riverMesh = new THREE.Mesh(buildWaterRibbonGeometry(WATERWAY_SPECS.villageRiverPath, 0.22), waterMat);
+  const canalWestMesh = new THREE.Mesh(buildWaterRibbonGeometry(WATERWAY_SPECS.cityCanalWest, 0.2), waterMat);
+  const canalEastMesh = new THREE.Mesh(buildWaterRibbonGeometry(WATERWAY_SPECS.cityCanalEast, 0.2), waterMat);
+  waterSurfaceGroup.add(riverMesh, canalWestMesh, canalEastMesh);
+  root.add(waterSurfaceGroup);
+
+  const concreteWallMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.88 });
+  const stoneStepMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.92 });
+  const asphaltMat = new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.86 });
+
+  addCanalWallsAndGhats(root, WATERWAY_SPECS.cityCanalWest, concreteWallMat, stoneStepMat, [0]);
+  addCanalWallsAndGhats(root, WATERWAY_SPECS.cityCanalEast, concreteWallMat, stoneStepMat, [1, 2]);
+
+  // Exact Road Bridge ONLY where Station B's Connecting Road (x = 15) crosses the East-West Coastal Canal (z = 276)!
+  const stationBridge = new THREE.Group();
+  stationBridge.position.set(15, 0, 276);
+  const bDeck = new THREE.Mesh(new THREE.BoxGeometry(10.6, 0.45, 23), asphaltMat);
+  bDeck.position.set(0, 1.35, 0);
+  stationBridge.add(bDeck);
+  for (const bx of [-5.1, 5.1]) {
+    const para = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.95, 23), concreteWallMat);
+    para.position.set(bx, 1.9, 0);
+    stationBridge.add(para);
+  }
+  for (const bz of [-15.5, 15.5]) {
+    const ramp = new THREE.Mesh(new THREE.BoxGeometry(10.4, 0.28, 9.5), asphaltMat);
+    ramp.position.set(0, 0.65, bz);
+    ramp.rotation.x = bz < 0 ? -0.14 : 0.14;
+    stationBridge.add(ramp);
+  }
+  root.add(stationBridge);
+
+  // 3. SAHACHARI / VIQAYA BOAT JETTY + DEDICATED MARINE FUEL PUMP DOCK + ROAD ACCESS SPUR!
+  const jetty = WATERWAY_SPECS.boatJetty;
+  const jettyGrp = new THREE.Group();
+  jettyGrp.position.set(jetty.x, 0, jetty.z);
+  jettyGrp.rotation.y = jetty.headingRad;
+
+  const ghatDeck = new THREE.Mesh(new THREE.BoxGeometry(12.5, 0.85, 8.0), stoneStepMat);
+  ghatDeck.position.set(0, 0.42, -3.5);
+  jettyGrp.add(ghatDeck);
+  for (let st = 0; st < 4; st++) {
+    const step = new THREE.Mesh(new THREE.BoxGeometry(11.4, 0.22, 1.05), concreteWallMat);
+    step.position.set(0, 0.72 - st * 0.2, 0.4 + st * 0.95);
+    jettyGrp.add(step);
+  }
+  const timberPier = new THREE.Mesh(
+    new THREE.BoxGeometry(4.4, 0.34, 12.5),
+    new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.82 })
+  );
+  timberPier.position.set(0, 0.6, 6.4);
+  jettyGrp.add(timberPier);
+  for (const bx of [-1.9, 1.9]) {
+    for (const bz of [2.5, 6.5, 10.5]) {
+      const bollard = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.18, 0.2, 1.25, 8),
+        new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.85 })
+      );
+      bollard.position.set(bx, 0.95, bz);
+      jettyGrp.add(bollard);
+    }
+  }
+  const jSignBoard = makeMarineSignBoard('സഹചാരി ബോട്ട് ജെട്ടി · കടവ്', 'BOAT JETTY & MARINE FUEL', '#065f46', '#fbbf24');
+  jSignBoard.position.set(0, 3.1, -6.2);
+  jettyGrp.add(jSignBoard);
+  root.add(jettyGrp);
+
+  // Clean paved access road connecting Supermarket Road (-185, 162) to Boat Jetty (-248, 222)
+  const jRoadDx = -185 - jetty.x;
+  const jRoadDz = 162 - jetty.z;
+  const jRoadLen = Math.hypot(jRoadDx, jRoadDz);
+  const jettyAccessRoad = new THREE.Mesh(new THREE.BoxGeometry(8.5, 0.08, jRoadLen), asphaltMat);
+  jettyAccessRoad.position.set((jetty.x - 185) * 0.5 + 8, 0.03, (jetty.z + 162) * 0.5 - 6);
+  jettyAccessRoad.rotation.y = Math.atan2(jRoadDx, jRoadDz);
+  root.add(jettyAccessRoad);
+
+  // ---- 3A. DEDICATED MARINE FUEL PUMP STATION BESIDE BOAT JETTY (BOAT REFUELING!) ----
+  const mf = WATERWAY_SPECS.marineFuelDock;
+  const marineFuelGrp = new THREE.Group();
+  marineFuelGrp.position.set(mf.x, 0, mf.z);
+  const mfDeck = new THREE.Mesh(new THREE.BoxGeometry(8.6, 0.72, 6.8), concreteWallMat);
+  mfDeck.position.set(5.2, 0.36, 0);
+  marineFuelGrp.add(mfDeck);
+  const mfCanopy = new THREE.Mesh(
+    new THREE.BoxGeometry(7.8, 0.45, 5.8),
+    new THREE.MeshStandardMaterial({ color: 0x0369a1, roughness: 0.35 })
+  );
+  mfCanopy.position.set(5.2, 4.1, 0);
+  marineFuelGrp.add(mfCanopy);
+  for (const cx of [2.0, 8.2]) {
+    for (const cz of [-2.2, 2.2]) {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.2, 3.6, 8), concreteWallMat);
+      post.position.set(cx, 2.2, cz);
+      marineFuelGrp.add(post);
+    }
+  }
+  const mfTank = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.3, 1.3, 4.6, 16),
+    new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35 })
+  );
+  mfTank.rotation.x = Math.PI / 2;
+  mfTank.position.set(7.6, 1.9, 0);
+  marineFuelGrp.add(mfTank);
+  const mfPump = new THREE.Mesh(
+    new THREE.BoxGeometry(0.95, 1.85, 0.78),
+    new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.35 })
+  );
+  mfPump.position.set(2.4, 1.62, 0);
+  marineFuelGrp.add(mfPump);
+  // Floating Glowing Marine Refuel Buoy Ring in the water right beside the Marine Pump!
+  const mfRing = new THREE.Mesh(
+    new THREE.RingGeometry(4.2, 5.1, 24),
+    new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide })
+  );
+  mfRing.rotation.x = -Math.PI / 2;
+  mfRing.position.set(-4.0, 0.32, 0);
+  marineFuelGrp.add(mfRing);
+  const mfBoard = makeMarineSignBoard('⛽ ബോട്ട് ഫ്യുവൽ സ്റ്റേഷൻ', 'MARINE DIESEL & PETROL DOCK', '#0c4a6e', '#38bdf8');
+  mfBoard.position.set(5.2, 5.2, 0);
+  mfBoard.rotation.y = -Math.PI / 2;
+  marineFuelGrp.add(mfBoard);
+  root.add(marineFuelGrp);
+
+  // 3B. EAST CANAL BOAT JETTY #2
+  const ej = WATERWAY_SPECS.eastCanalJetty;
+  const eastJettyGrp = new THREE.Group();
+  eastJettyGrp.position.set(ej.x, 0, ej.z);
+  eastJettyGrp.rotation.y = ej.headingRad;
+  const ejDeck = new THREE.Mesh(new THREE.BoxGeometry(10.2, 0.85, 6.8), stoneStepMat);
+  ejDeck.position.set(0, 0.42, -3.2);
+  eastJettyGrp.add(ejDeck);
+  const ejPier = new THREE.Mesh(
+    new THREE.BoxGeometry(3.8, 0.32, 10.5),
+    new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.82 })
+  );
+  ejPier.position.set(0, 0.6, 5.8);
+  eastJettyGrp.add(ejPier);
+  const ejBoard = makeMarineSignBoard('കിഴക്കൻ കനാൽ ബോട്ട് ജെട്ടി', 'CANAL BOAT JETTY #2', '#0f766e', '#fde68a');
+  ejBoard.position.set(0, 3.0, -5.2);
+  eastJettyGrp.add(ejBoard);
+  root.add(eastJettyGrp);
+
+  // 3C. COASTAL BEACH BOAT JETTY ON TRUE SOUTH CIRCULAR COASTLINE (r = 550m -> pier extends into open sea!)
+  const cj = WATERWAY_SPECS.coastalJetty;
+  const coastJettyGrp = new THREE.Group();
+  coastJettyGrp.position.set(cj.x, 0, cj.z);
+  const beachDeck = new THREE.Mesh(
+    new THREE.BoxGeometry(16, 0.42, 8),
+    new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.92 })
+  );
+  beachDeck.position.set(0, 0.2, -4.5);
+  coastJettyGrp.add(beachDeck);
+  const coastPier = new THREE.Mesh(
+    new THREE.BoxGeometry(5.2, 0.38, 24),
+    new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.84 })
+  );
+  coastPier.position.set(0, 0.72, 10);
+  coastJettyGrp.add(coastPier);
+  for (const px of [-2.2, 2.2]) {
+    for (let pz = 0; pz <= 20; pz += 4) {
+      const pile = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.22, 0.24, 1.9, 8),
+        new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.88 })
+      );
+      pile.position.set(px, 0.45, pz);
+      coastJettyGrp.add(pile);
+    }
+  }
+  const cjBoard = makeMarineSignBoard('തീരദേശ ബോട്ട് ജെട്ടി & ഫ്യുവൽ', 'COASTAL BEACH JETTY & SEA FUEL', '#0369a1', '#facc15');
+  cjBoard.position.set(0, 3.2, -6.8);
+  coastJettyGrp.add(cjBoard);
+  const mooredBeachBoat = buildMotorboat3D(0x0284c7);
+  mooredBeachBoat.position.set(5.4, 0.16, 15.5);
+  mooredBeachBoat.rotation.y = Math.PI * 0.1;
+  coastJettyGrp.add(mooredBeachBoat);
+  root.add(coastJettyGrp);
+
+  // 3D. DEEP-WATER SHIP HARBOR / SEAPORT ON TRUE SE CIRCULAR COASTLINE (SHIPS 100% IN OPEN OCEAN!)
+  const sh = WATERWAY_SPECS.shipHarbor;
+  const harborGrp = new THREE.Group();
+  harborGrp.position.set(sh.x, 0, sh.z);
+  // Orient quay cleanly tangent to the circular island shoreline so ships float strictly outward in open ocean!
+  const shRadialAngle = Math.atan2(sh.x - MAHALLU_BOUNDS.centerX, sh.z - MAHALLU_BOUNDS.centerZ);
+  harborGrp.rotation.y = shRadialAngle;
+
+  const quayDeck = new THREE.Mesh(new THREE.BoxGeometry(62, 2.2, 24), concreteWallMat);
+  quayDeck.position.set(0, 0.9, -12);
+  quayDeck.receiveShadow = true;
+  harborGrp.add(quayDeck);
+  const quayApronEdge = new THREE.Mesh(
+    new THREE.BoxGeometry(62, 0.3, 0.8),
+    new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.5 })
+  );
+  quayApronEdge.position.set(0, 2.05, -0.2);
+  harborGrp.add(quayApronEdge);
+
+  for (let bx = -24; bx <= 24; bx += 8) {
+    const bol = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.32, 0.4, 0.9, 10),
+      new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.45, metalness: 0.4 })
+    );
+    bol.position.set(bx, 2.4, -1.2);
+    harborGrp.add(bol);
+  }
+
+  const containerColors = [0x0284c7, 0xdc2626, 0x059669, 0xd97706, 0x1d4ed8];
+  for (let row = 0; row < 2; row++) {
+    for (let col = 0; col < 5; col++) {
+      const cMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(6.8, 2.7, 2.7),
+        new THREE.MeshStandardMaterial({ color: containerColors[(col + row * 2) % containerColors.length], roughness: 0.65 })
+      );
+      cMesh.position.set(-22 + col * 8.2, 3.35 + row * 2.72, -16.5);
+      cMesh.castShadow = true;
+      harborGrp.add(cMesh);
+    }
+  }
+
+  const craneYellowMat = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.4, metalness: 0.5 });
+  const craneDarkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6, metalness: 0.5 });
+  for (const lx of [12, 22]) {
+    for (const lz of [-11, -3]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.85, 16, 0.85), craneYellowMat);
+      leg.position.set(lx, 10, lz);
+      harborGrp.add(leg);
+    }
+  }
+  const craneBoom = new THREE.Mesh(new THREE.BoxGeometry(11.5, 1.3, 28), craneYellowMat);
+  craneBoom.position.set(17, 17.5, 2);
+  harborGrp.add(craneBoom);
+  const craneTrolley = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.2, 3.2), craneDarkMat);
+  craneTrolley.position.set(17, 16.4, 9);
+  harborGrp.add(craneTrolley);
+
+  const shBoard = makeMarineSignBoard('മഹല്ല് തുറമുഖം · ഷിപ്പ് ഹാർബർ', 'DEEP-WATER SEAPORT & SHIP HARBOR', '#1e3a8a', '#facc15');
+  shBoard.position.set(-14, 5.2, -21.5);
+  harborGrp.add(shBoard);
+
+  // Ships berthed outward (+Z = deep open sea!)
+  const mooredCargoShip = buildCargoPassengerShip3D('cargo');
+  mooredCargoShip.position.set(-12, 0.05, 14.5);
+  mooredCargoShip.rotation.y = Math.PI * 0.5;
+  harborGrp.add(mooredCargoShip);
+
+  const mooredFerryShip = buildCargoPassengerShip3D('passenger');
+  mooredFerryShip.position.set(18, 0.05, 15.5);
+  mooredFerryShip.rotation.y = -Math.PI * 0.5;
+  harborGrp.add(mooredFerryShip);
+  root.add(harborGrp);
+
+  // 4. RIVERSIDE VILLAGE NEIGHBORHOOD HOUSES (Cleanly along open West Meadow River!)
+  const houseWallMat = new THREE.MeshStandardMaterial({ color: 0xfef9c3, roughness: 0.82 });
+  const houseWall2Mat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.82 });
+  const clayRoofMat = new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.78 });
+  const doorMat = new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.7 });
+
+  WATERWAY_SPECS.villageFloodHouses.forEach((vh, idx) => {
+    const hGrp = new THREE.Group();
+    hGrp.position.set(vh.x, 0, vh.z);
+    hGrp.rotation.y = idx % 2 === 0 ? 0.35 : -0.42;
+    const plinth = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.55, 6.2), stoneStepMat);
+    plinth.position.y = 0.27;
+    hGrp.add(plinth);
+    const walls = new THREE.Mesh(new THREE.BoxGeometry(6.4, 3.0, 5.4), idx % 2 === 0 ? houseWallMat : houseWall2Mat);
+    walls.position.y = 2.02;
+    hGrp.add(walls);
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(5.1, 2.2, 4), clayRoofMat);
+    roof.rotation.y = Math.PI / 4;
+    roof.position.y = 4.62;
+    hGrp.add(roof);
+    const door = new THREE.Mesh(new THREE.BoxGeometry(1.1, 2.0, 0.14), doorMat);
+    door.position.set(0, 1.55, 2.74);
+    hGrp.add(door);
+    root.add(hGrp);
+  });
+
+  // 5. REALISTIC RIVER-OVERFLOW FLOOD WATER SHEETS
+  const overflowMat = new THREE.MeshStandardMaterial({
+    color: 0x0e7490,
+    roughness: 0.22,
+    metalness: 0.16,
+    transparent: true,
+    opacity: 0.0,
+  });
+  const villageOverflowSheet = new THREE.Mesh(new THREE.CircleGeometry(72, 36), overflowMat);
+  villageOverflowSheet.rotation.x = -Math.PI / 2;
+  villageOverflowSheet.position.set(WATERWAY_SPECS.villageFloodZone.centerX, -0.2, WATERWAY_SPECS.villageFloodZone.centerZ);
+  root.add(villageOverflowSheet);
+
+  const cityOverflowSheet = new THREE.Mesh(new THREE.CircleGeometry(132, 36), overflowMat);
+  cityOverflowSheet.rotation.x = -Math.PI / 2;
+  cityOverflowSheet.position.set(0, -0.25, 28);
+  root.add(cityOverflowSheet);
+
+  // 6. ACTIVE UNMANNED AI CANAL BOATS, VANCHIS & OPEN-OCEAN SHIPS (STRICTLY > 605m IN DEEP SEA — NEVER ON LAND!)
+  interface AiVessel {
+    mesh: THREE.Group;
+    mode: 'canal_west' | 'canal_east' | 'river' | 'ocean';
+    phase: number;
+    speed: number;
+    orbitRadius?: number;
+  }
+  const aiVessels: AiVessel[] = [
+    { mesh: buildTraditionalVanchi3D(), mode: 'river', phase: 0.12, speed: 0.022 },
+    { mesh: buildTraditionalVanchi3D(), mode: 'canal_west', phase: 0.25, speed: 0.028 },
+    { mesh: buildMotorboat3D(0x0284c7), mode: 'canal_west', phase: 0.68, speed: 0.042 },
+    { mesh: buildTraditionalVanchi3D(), mode: 'canal_east', phase: 0.18, speed: 0.025 },
+    { mesh: buildMotorboat3D(0x059669), mode: 'canal_east', phase: 0.62, speed: 0.045 },
+    { mesh: buildCargoPassengerShip3D('cargo'), mode: 'ocean', phase: 0.15, speed: 0.0085, orbitRadius: 630 },
+    { mesh: buildCargoPassengerShip3D('passenger'), mode: 'ocean', phase: 0.58, speed: 0.0105, orbitRadius: 668 },
+    { mesh: buildMotorboat3D(0xd97706), mode: 'ocean', phase: 0.82, speed: 0.024, orbitRadius: 604 },
+  ];
+  for (const v of aiVessels) {
+    root.add(v.mesh);
+  }
+
+  scene.add(root);
+  let currentFloodLevel = 0;
+
+  const update: WaterwaysAndMarineBundle['update'] = ({ visualElapsed, rawDt, floodActive }) => {
+    const dt = Math.min(0.1, Math.max(0.001, rawDt));
+
+    waterTex.offset.y = -(visualElapsed * (floodActive ? 0.62 : 0.28)) % 1;
+    const mistScale = 0.92 + Math.sin(visualElapsed * 3.4) * 0.14;
+    mistPool.scale.set(mistScale, mistScale, 1);
+
+    const targetFlood = floodActive ? 1.05 : 0;
+    currentFloodLevel = THREE.MathUtils.damp(currentFloodLevel, targetFlood, 0.85, dt);
+    waterSurfaceGroup.position.y = currentFloodLevel * 0.82;
+
+    if (currentFloodLevel > 0.02) {
+      overflowMat.opacity = Math.min(0.68, currentFloodLevel * 0.68);
+      const waveY = Math.sin(visualElapsed * 1.4) * 0.045;
+      villageOverflowSheet.visible = true;
+      cityOverflowSheet.visible = true;
+      villageOverflowSheet.position.y = -0.1 + currentFloodLevel * 0.98 + waveY;
+      cityOverflowSheet.position.y = -0.18 + currentFloodLevel * 0.72 + waveY;
+    } else {
+      villageOverflowSheet.visible = false;
+      cityOverflowSheet.visible = false;
+    }
+
+    const canalY = 0.22 + currentFloodLevel * 0.82;
+
+    for (let i = 0; i < aiVessels.length; i++) {
+      const v = aiVessels[i];
+      const bob = Math.sin(visualElapsed * 2.1 + i * 1.3) * 0.08;
+      if (v.mode === 'ocean') {
+        const ang = (visualElapsed * v.speed + v.phase * Math.PI * 2) % (Math.PI * 2);
+        const r = v.orbitRadius ?? 625;
+        const ox = MAHALLU_BOUNDS.centerX + Math.cos(ang) * r;
+        const oz = MAHALLU_BOUNDS.centerZ + Math.sin(ang) * r;
+        v.mesh.position.set(ox, 0.04 + bob, oz);
+        v.mesh.rotation.y = Math.atan2(-Math.sin(ang), Math.cos(ang));
+      } else {
+        const path =
+          v.mode === 'river'
+            ? WATERWAY_SPECS.villageRiverPath
+            : v.mode === 'canal_west'
+            ? WATERWAY_SPECS.cityCanalWest
+            : WATERWAY_SPECS.cityCanalEast;
+        const rawCycle = (visualElapsed * v.speed + v.phase) % 2;
+        const t = rawCycle <= 1 ? rawCycle : 2 - rawCycle;
+        const pt = samplePathAtT(path, 0.06 + t * 0.88);
+        v.mesh.position.set(pt.x, canalY + bob * 0.5, pt.z);
+        v.mesh.rotation.y = rawCycle <= 1 ? pt.yaw : pt.yaw + Math.PI;
+      }
+    }
+  };
+
+  return {
+    root,
+    texturesToDispose,
+    getFloodLevel: () => currentFloodLevel,
+    update,
+  };
+}

@@ -14,7 +14,7 @@ import {
   GAME_FULLSCREEN_CHANGED_EVENT,
   isGameFullscreenActive,
 } from './lessonFlowContext';
-import { sound } from './sound';
+import { sound } from '../audio/ui-sfx/sound';
 
 export const LIVE_NOTIFICATIONS_STORAGE_KEY = 'skssf_live_notifications_v1';
 export const LIVE_NOTIFICATIONS_UPDATED_EVENT = 'skssf:live-notifications-updated';

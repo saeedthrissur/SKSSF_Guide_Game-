@@ -1,10 +1,10 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { ArrowRight, BookOpen, Gamepad2, Sparkles } from 'lucide-react';
-import { GoldCoinSvg, SilverCoinSvg } from './CurrencyIcons';
-import { emitCoinRewardBurst, triggerRewardHaptic } from './CoinRewardAnimator';
-import { WelcomeGiftBeaconHint } from './GentleCoachMark';
-import { sound } from '../utils/sound';
+import { GoldCoinSvg, SilverCoinSvg } from '../ui/artwork/CurrencyIcons';
+import { emitCoinRewardBurst, triggerRewardHaptic } from '../ui/rewards/CoinRewardAnimator';
+import { WelcomeGiftBeaconHint } from '../ui/onboarding/GentleCoachMark';
+import { sound } from '../audio/ui-sfx/sound';
 import cardGameWorldImg from '../assets/images/card_game_world_1796807188577.jpg';
 import cardStudyQuizImg from '../assets/images/card_study_quiz_1796807188680.jpg';
 

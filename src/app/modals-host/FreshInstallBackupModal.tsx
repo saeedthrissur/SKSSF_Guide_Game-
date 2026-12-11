@@ -1,7 +1,7 @@
 import React from 'react';
 import { Sparkles, X } from 'lucide-react';
-import { dismissFirstStartPrompt } from '../../utils/siteDataReset';
-import { sound } from '../../utils/sound';
+import { dismissFirstStartPrompt } from '../../storage/nuclear-cache-reset/siteDataReset';
+import { sound } from '../../audio/ui-sfx/sound';
 
 export interface FreshInstallBackupModalProps {
   isOpen: boolean;

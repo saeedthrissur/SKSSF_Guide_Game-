@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowRight, CheckCircle2, Gamepad2, Info, RotateCcw, Sparkles } from 'lucide-react';
-import { sound } from '../../utils/sound';
-import { narrator } from '../../utils/narrator';
+import { sound } from '../../audio/ui-sfx/sound';
+import { narrator } from '../../audio/malayalam-narrator/narrator';
 import { GameFullscreenShell } from '../../components/GameFullscreenShell';
 import { scrollToActiveQuiz } from '../quizzes/LessonCheckQuiz';
 import { getOfficialLogosForLesson } from '../../data/officialLogos';

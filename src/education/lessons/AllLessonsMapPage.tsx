@@ -6,10 +6,10 @@ import {
   getSequentialFrontierIndex,
   LessonDescriptor,
 } from '../../utils/lessonTracker';
-import { SNAKES_AND_LADDERS_NODES, useEcosystem } from '../../utils/ecosystemStore';
-import { CrownStarSvg, HiddenTreasureStar } from '../../components/CurrencyIcons';
-import { MinimalFlagIconBadge } from '../../components/SpotlightTutorialKit';
-import { sound } from '../../utils/sound';
+import { SNAKES_AND_LADDERS_NODES, useEcosystem } from '../../storage/ecosystemStore';
+import { CrownStarSvg, HiddenTreasureStar } from '../../ui/artwork/CurrencyIcons';
+import { MinimalFlagIconBadge } from '../../ui/onboarding/SpotlightTutorialKit';
+import { sound } from '../../audio/ui-sfx/sound';
 
 interface AllLessonsMapPageProps {
   activeLessonId: string;

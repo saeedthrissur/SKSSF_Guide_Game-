@@ -1,0 +1,2014 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  ArrowLeft,
+  Bell,
+  BookOpen,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Copy,
+  Dices,
+  Download,
+  Gamepad2,
+  Globe,
+  HelpCircle,
+  Info,
+  KeyRound,
+  Layers,
+  MessageCircle,
+  Moon,
+  RefreshCw,
+  RotateCcw,
+  Search,
+  ShieldAlert,
+  SlidersHorizontal,
+  Smartphone,
+  Sparkles,
+  Sun,
+  Trash2,
+  Type,
+  Upload,
+  User,
+  Vibrate,
+  Volume2,
+  VolumeX,
+  X,
+} from 'lucide-react';
+import {
+  DEFAULT_PROFILE_PRIVACY,
+  downloadEncryptedBackupFile,
+  exportProgressBackupCodeAsync,
+  generateCryptoBackupPassword,
+  importProgressBackupCodeAsync,
+  isValidNewBackupPassword,
+  previewProgressBackupAsync,
+  type BackupPreviewResult,
+  type DailyAndProfileState,
+  type ProfilePrivacySettings,
+  type UnitProfile,
+} from '../../utils/gameStorage';
+import {
+  hasUnbackedUpProgress,
+  performFullSiteDataHardReset,
+} from '../../storage/nuclear-cache-reset/siteDataReset';
+import { resetLiveNotificationBusMemory } from '../../utils/liveNotificationBus';
+import { useEcosystem } from '../../storage/ecosystemStore';
+import {
+  displayPrefs,
+  FONT_LEVEL_META,
+  type AppLanguageCode,
+  type DisplayPrefsSnapshot,
+} from '../../storage/prefs/displayPrefs';
+import {
+  detectBrowserInstallEnvironment,
+  getNotificationPermissionState,
+  isIosSafariWithoutPwa,
+  requestSocialNotificationPermission,
+} from '../../utils/communityPeersEngine';
+import { resetAllCoachMarks } from '../../storage/prefs/onboardingHints';
+import { copyTextToClipboard } from '../../utils/shareLink';
+import { sound, SOUND_PACKS, type SoundStateSnapshot } from '../../audio/ui-sfx/sound';
+import {
+  getGraphicsMode,
+  setGraphicsMode,
+  subscribeGraphicsMode,
+  type AppGraphicsMode,
+} from '../../storage/prefs/graphicsModePrefs';
+import { GraphicsTierSelector } from './GraphicsTierSelector';
+import {
+  loadNotificationPrefs,
+  NOTIFICATION_PREFS_UPDATED_EVENT,
+  saveNotificationPrefs,
+  type NotificationPreferences,
+} from '../../utils/liveNotificationBus';
+import {
+  getIntegrityLockReasonMl,
+  hasAnyDisabledFeature,
+  resetAllFeatureFlagsToDefault,
+  setAppVersionMode,
+  updateAppFeatureFlags,
+  updatePerGameSettings,
+  useAppFeatureSettings,
+  type AppFeatureFlags,
+} from '../../storage/prefs/appFeatureSettings';
+import {
+  loadChatPreferences,
+  saveChatPreferences,
+  type ChatPreferences,
+} from '../../social/chat/chatPreferencesStore';
+import { ChatSettingsSheet } from '../../social/chat/ChatSettingsDrawer';
+
+export type SettingsHubSection =
+  | 'all'
+  | 'profile'
+  | 'version'
+  | 'features'
+  | 'chat_settings'
+  | 'game_settings'
+  | 'display'
+  | 'audio'
+  | 'privacy'
+  | 'notifications'
+  | 'backup'
+  | 'guide';
+
+export interface SettingsHubModalProps {
+  isOpen: boolean;
+  initialSection?: SettingsHubSection;
+  onClose: () => void;
+  xp: number;
+  completedLessonsCount: number;
+  dailyState: DailyAndProfileState;
+  onUpdateUnitProfile: (patch: Partial<UnitProfile>) => void;
+  onOpenProfileSettings?: () => void;
+  onOpenLegalInfo: () => void;
+  onRestoredBackup?: () => void;
+  onResetGameProgressOnly?: () => void;
+  onDeleteAllProfileData?: () => void;
+  onToast: (msg: string) => void;
+}
+
+const HAPTICS_STORAGE_KEY = 'skssf_haptics_enabled_v1';
+
+function loadHapticsEnabled(): boolean {
+  if (typeof window === 'undefined') return true;
+  try {
+    const v = window.localStorage.getItem(HAPTICS_STORAGE_KEY);
+    return v === null ? true : v === '1';
+  } catch {
+    return true;
+  }
+}
+
+function saveHapticsEnabled(enabled: boolean): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(HAPTICS_STORAGE_KEY, enabled ? '1' : '0');
+  } catch {
+    // Ignore storage error
+  }
+}
+
+interface SwitchRowProps {
+  title: string;
+  desc: string;
+  checked: boolean;
+  accentWarn?: boolean;
+  onToggle: () => void;
+}
+
+const SettingsSwitchRow: React.FC<SwitchRowProps> = ({
+  title,
+  desc,
+  checked,
+  accentWarn = false,
+  onToggle,
+}) => (
+  <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-3.5 py-2.5 flex items-center justify-between gap-3">
+    <div className="min-w-0">
+      <p className="text-xs font-black text-slate-900 dark:text-slate-100 leading-snug">{title}</p>
+      <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
+        {desc}
+      </p>
+    </div>
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={title}
+      onClick={onToggle}
+      className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border transition-colors cursor-pointer ${
+        checked
+          ? accentWarn
+            ? 'bg-amber-600 border-amber-700'
+            : 'bg-emerald-600 border-emerald-700'
+          : 'bg-slate-200 dark:bg-slate-700 border-slate-300 dark:border-slate-600'
+      }`}
+    >
+      <span
+        className={`inline-block h-5 w-5 rounded-full bg-white shadow-xs transition-transform ${
+          checked ? 'translate-x-6' : 'translate-x-1'
+        }`}
+      />
+    </button>
+  </div>
+);
+
+export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
+  isOpen,
+  initialSection = 'all',
+  onClose,
+  dailyState,
+  onUpdateUnitProfile,
+  onOpenProfileSettings,
+  onOpenLegalInfo,
+  onRestoredBackup,
+  onResetGameProgressOnly,
+  onDeleteAllProfileData,
+  onToast,
+}) => {
+  const { state, syncRestoredBackupLock } = useEcosystem();
+
+  const normalizeInitialSection = (sec: SettingsHubSection): SettingsHubSection =>
+    sec === 'profile' || sec === 'privacy' ? 'all' : sec;
+
+  const [activeSection, setActiveSection] = useState<SettingsHubSection>(() =>
+    normalizeInitialSection(initialSection)
+  );
+  const [searchQuery, setSearchQuery] = useState('');
+
+  // Display prefs (Language, Font Size, Dark Mode, 3D/2D Mode)
+  const [prefs, setPrefs] = useState<DisplayPrefsSnapshot>(() => displayPrefs.getSnapshot());
+  const [graphicsMode, setGraphicsModeState] = useState<AppGraphicsMode>(() => getGraphicsMode());
+  const [soundSnap, setSoundSnap] = useState<SoundStateSnapshot>(() => sound.getSnapshot());
+  const [hapticsOn, setHapticsOn] = useState<boolean>(() => loadHapticsEnabled());
+
+  // Master App Version, Feature ON/OFF Controls, Nested Chat & Per-Game Settings
+  const featureSettings = useAppFeatureSettings();
+  const [chatPrefs, setChatPrefs] = useState<ChatPreferences>(() => loadChatPreferences());
+  const [expandedGameSub, setExpandedGameSub] = useState<'jeep' | 'garden' | 'quiz' | 'future' | null>('jeep');
+
+  // Notification preferences stored in privacy object
+  const currentPrivacy: ProfilePrivacySettings = {
+    ...DEFAULT_PROFILE_PRIVACY,
+    ...(dailyState.profile.privacy || {}),
+  };
+
+  // Notifications permission & global Master/DND preferences
+  const [notifPerm, setNotifPerm] = useState<NotificationPermission | 'unsupported'>(() =>
+    getNotificationPermissionState()
+  );
+  const [notifPrefs, setNotifPrefs] = useState<NotificationPreferences>(() =>
+    loadNotificationPrefs()
+  );
+  const iosSafariNeedsPwa = useMemo(() => isIosSafariWithoutPwa(), []);
+
+  // Backup & Reset state
+  const [backupPwd, setBackupPwd] = useState(() => generateCryptoBackupPassword(10));
+  const [copiedPwd, setCopiedPwd] = useState(false);
+  const [restorePwd, setRestorePwd] = useState('');
+  const [pendingRestoreRaw, setPendingRestoreRaw] = useState<string | null>(null);
+  const [restorePreview, setRestorePreview] = useState<BackupPreviewResult | null>(null);
+  const [backupBusy, setBackupBusy] = useState(false);
+  const [backupNotice, setBackupNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  const [confirmResetGame, setConfirmResetGame] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [wipingAllNow, setWipingAllNow] = useState(false);
+  const needsBackupReminder = hasUnbackedUpProgress();
+
+  useEffect(() => {
+    const unsubDisp = displayPrefs.subscribe(setPrefs);
+    const unsubSound = sound.subscribe(setSoundSnap);
+    const unsubGfx = subscribeGraphicsMode(setGraphicsModeState);
+    const syncNotif = () => setNotifPrefs(loadNotificationPrefs());
+    window.addEventListener(NOTIFICATION_PREFS_UPDATED_EVENT, syncNotif);
+    return () => {
+      unsubDisp();
+      unsubSound();
+      unsubGfx();
+      window.removeEventListener(NOTIFICATION_PREFS_UPDATED_EVENT, syncNotif);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setActiveSection(normalizeInitialSection(initialSection));
+    setSearchQuery('');
+    setBackupNotice(null);
+    setConfirmResetGame(false);
+    setConfirmDelete(false);
+    setNotifPerm(getNotificationPermissionState());
+    setNotifPrefs(loadNotificationPrefs());
+    setChatPrefs(loadChatPreferences());
+  }, [isOpen, initialSection]);
+
+  const displayName =
+    dailyState.profile.lockedCertificateName ||
+    dailyState.profile.playerName ||
+    state.identity.displayName ||
+    'പഠിതാവ്';
+
+  if (!isOpen) return null;
+
+  const q = searchQuery.trim().toLowerCase();
+  const isSearching = q.length > 0;
+
+  const matchesQuery = (...keywords: string[]): boolean => {
+    if (!isSearching) return true;
+    return keywords.some((k) => k.toLowerCase().includes(q));
+  };
+
+  const showSection = (sec: Exclude<SettingsHubSection, 'all'>, keywords: string[]): boolean => {
+    if (isSearching) {
+      return matchesQuery(...keywords);
+    }
+    return activeSection === 'all' || activeSection === sec;
+  };
+
+  const togglePrivacyKey = (key: keyof ProfilePrivacySettings) => {
+    sound.unlockAudio();
+    sound.playClick();
+    onUpdateUnitProfile({
+      privacy: {
+        ...currentPrivacy,
+        [key]: !currentPrivacy[key],
+      },
+    });
+  };
+
+  const anyFeatureDisabled = hasAnyDisabledFeature(
+    featureSettings.features,
+    featureSettings.studyTrack
+  );
+  const integrityReasonMl = getIntegrityLockReasonMl(featureSettings);
+
+  const handleToggleFeatureFlag = (key: keyof AppFeatureFlags, labelMl: string) => {
+    sound.playClick();
+    const nextVal = !featureSettings.features[key];
+    updateAppFeatureFlags({ [key]: nextVal });
+    if (!nextVal) {
+      onToast(
+        `${labelMl} ഓഫ് ആക്കി. ശ്രദ്ധിക്കുക: ഫീച്ചറുകൾ ഓഫ് ആകുമ്പോൾ സർട്ടിഫിക്കറ്റ്, ബാഡ്ജ്, ഓൺലൈൻ എന്നിവ ലോക്കായിരിക്കും.`
+      );
+    } else {
+      onToast(`${labelMl} ഓൺ ആക്കി.`);
+    }
+  };
+
+  const SECTION_CARDS: {
+    id: Exclude<SettingsHubSection, 'all' | 'profile' | 'privacy'>;
+    title: string;
+    subtitle: string;
+    Icon: React.ComponentType<{ className?: string }>;
+  }[] = [
+    {
+      id: 'version',
+      title: 'സെലക്ട് വേർഷൻ (Classic 2D / 3D)',
+      subtitle:
+        featureSettings.appVersion === 'classic_2d'
+          ? 'ഇപ്പോൾ: ക്ലാസിക് 2D വേർഷൻ (2D + ലളിത ക്വിസ്)'
+          : 'ഇപ്പോൾ: അപ്‌ഡേറ്റഡ് 3D വേർഷൻ (മുഴുവൻ ഫീച്ചറുകൾ)',
+      Icon: Sparkles,
+    },
+    {
+      id: 'features',
+      title: 'ഫീച്ചർ നിയന്ത്രണം (ON / OFF)',
+      subtitle: anyFeatureDisabled
+        ? 'ചില ഫീച്ചറുകൾ ഓഫ് ആണ് — സർട്ടിഫിക്കറ്റ് ലോക്ക്'
+        : 'ചാറ്റ്, 2D/3D ഗെയിം, ക്വിസ്, കോയിൻ, കമ്മ്യൂണിറ്റി',
+      Icon: SlidersHorizontal,
+    },
+    {
+      id: 'game_settings',
+      title: 'ഗെയിം സെറ്റിംഗ്സ് (ഓരോ ഗെയിമിനും)',
+      subtitle: 'അനൗൺസ്‌മെന്റ് ജീപ്പ്, അൽബിർറ് പൂന്തോട്ടം, ക്വിസ്',
+      Icon: Gamepad2,
+    },
+    {
+      id: 'chat_settings',
+      title: 'ചാറ്റ് സെറ്റിംഗ്സ്',
+      subtitle: 'ചാറ്റ് തീം, വാൾപേപ്പർ, സ്റ്റിക്കർ, ടൈമർ, ടിക്ക്',
+      Icon: MessageCircle,
+    },
+    {
+      id: 'display',
+      title: 'ഭാഷ, ഫോണ്ട് & ഡാർക്ക് മോഡ്',
+      subtitle: 'മലയാളം/English/الْعَرَبِيَّةُ, ഫോണ്ട് സൈസ്, തീം',
+      Icon: Type,
+    },
+    {
+      id: 'audio',
+      title: 'ശബ്ദവും വൈബ്രേഷനും',
+      subtitle: 'ശബ്ദം, വോയ്സ് വായന, സൗണ്ട് പാക്ക്, ഹാപ്റ്റിക്സ്',
+      Icon: Volume2,
+    },
+    {
+      id: 'notifications',
+      title: 'നോട്ടിഫിക്കേഷൻ & ആപ്പ് ഇൻസ്റ്റാൾ',
+      subtitle: '2-സെക്കൻഡ് ബാനർ, അലർട്ടുകൾ, ആപ്പ് ഇൻസ്റ്റാൾ ഗൈഡ്',
+      Icon: Bell,
+    },
+    {
+      id: 'guide',
+      title: 'ആപ്പ് ഗൈഡ് & സുതാര്യത',
+      subtitle: 'ആപ്പ് ഗൈഡ് വീണ്ടും കാണാം, നിയമ വിവരങ്ങൾ',
+      Icon: HelpCircle,
+    },
+    {
+      id: 'backup',
+      title: 'ഗെയിം സേവ് ചെയ്യുക & തിരിച്ചെടുക്കുക',
+      subtitle: 'സേവ് ഫയൽ (.skbkp), പഴയ സേവ് തിരിച്ചെടുക്കുക, റീസെറ്റ്',
+      Icon: KeyRound,
+    },
+  ];
+
+  const showVersionSec = showSection('version', [
+    'version',
+    'select version',
+    'classic',
+    'updated',
+    '3d',
+    '2d',
+    'വേർഷൻ',
+    'ക്ലാസിക്',
+    'അപ്‌ഡേറ്റഡ്',
+  ]);
+  const showFeaturesSec = showSection('features', [
+    'feature',
+    'toggle',
+    'on',
+    'off',
+    'chat',
+    'quiz',
+    'coin',
+    'diamond',
+    'community',
+    'certificate',
+    'badge',
+    'ഫീച്ചർ',
+    'ചാറ്റ്',
+    'ക്വിസ്',
+    'ഗെയിം',
+    'കോയിൻ',
+    'ഡയമണ്ട്',
+    'കമ്മ്യൂണിറ്റി',
+    'സർട്ടിഫിക്കറ്റ്',
+  ]);
+  const showGameSettingsSec = showSection('game_settings', [
+    'game',
+    'jeep',
+    'garden',
+    'steering',
+    'tutorial',
+    'cinematic',
+    'quiz',
+    'ഗെയിം',
+    'ജീപ്പ്',
+    'പൂന്തോട്ടം',
+    'അൽബിർറ്',
+    'സ്റ്റിയറിംഗ്',
+  ]);
+  const showChatSettingsSec = showSection('chat_settings', [
+    'chat',
+    'theme',
+    'wallpaper',
+    'sticker',
+    'tick',
+    'disappearing',
+    'ചാറ്റ്',
+    'തീം',
+    'സ്റ്റിക്കർ',
+    'വാൾപേപ്പർ',
+  ]);
+  const showDisplaySec = showSection('display', [
+    'language',
+    'font',
+    'size',
+    'dark',
+    'mode',
+    'theme',
+    '3d',
+    '2d',
+    'graphics',
+    'classic',
+    'malayalam',
+    'english',
+    'arabic',
+    'ഭാഷ',
+    'ഫോണ്ട്',
+    'സൈസ്',
+    'ഡാർക്ക്',
+    'മോഡ്',
+    'ഗ്രാഫിക്സ്',
+  ]);
+  const showAudioSec = showSection('audio', [
+    'sound',
+    'audio',
+    'mute',
+    'voice',
+    'haptic',
+    'vibrate',
+    'ambience',
+    'ശബ്ദം',
+    'വൈബ്രേഷൻ',
+    'വായന',
+  ]);
+  const showNotifSec = showSection('notifications', [
+    'notification',
+    'alert',
+    'ticker',
+    'banner',
+    'safari',
+    'iphone',
+    'home screen',
+    'pwa',
+    'നോട്ടിഫിക്കേഷൻ',
+    'അറിയിപ്പ്',
+    'രജിസ്ട്രേഷൻ',
+    'എന്റെ പേജ്',
+  ]);
+  const showGuideSec = showSection('guide', [
+    'guide',
+    'walkthrough',
+    'help',
+    'transparency',
+    'legal',
+    'terms',
+    'ഗൈഡ്',
+    'സഹായം',
+    'സുതാര്യത',
+    'നിയമം',
+  ]);
+  const showBackupSec = showSection('backup', [
+    'backup',
+    'save',
+    'skbkp',
+    'export',
+    'import',
+    'restore',
+    'password',
+    'delete',
+    'reset',
+    'clear',
+    'browser',
+    'data',
+    'account',
+    'ബാക്കപ്പ്',
+    'സേവ്',
+    'തിരിച്ചെടുക്കുക',
+    'പാസ്വേർഡ്',
+    'ഡിലീറ്റ്',
+    'റീസ്റ്റോർ',
+    'റീസെറ്റ്',
+    'ബ്രൗസർ',
+    'ഡാറ്റ',
+  ]);
+
+  const anyVisible =
+    showVersionSec ||
+    showFeaturesSec ||
+    showGameSettingsSec ||
+    showChatSettingsSec ||
+    showDisplaySec ||
+    showAudioSec ||
+    showNotifSec ||
+    showGuideSec ||
+    showBackupSec;
+
+  return (
+    <div
+      className="fixed inset-0 z-[130] bg-slate-950/85 backdrop-blur-xs flex items-stretch sm:items-center justify-center p-0 sm:p-3"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Settings"
+      onClick={onClose}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full h-[100dvh] sm:h-[94dvh] sm:max-w-3xl flex flex-col sm:rounded-3xl sm:border-2 border-amber-400/80 bg-slate-50 dark:bg-slate-950 shadow-2xl overflow-hidden"
+      >
+        {/* Top Sticky Header */}
+        <div className="bg-gradient-to-r from-emerald-950 via-emerald-900 to-teal-900 px-3.5 sm:px-5 py-2.5 sm:py-3 text-white border-b-2 border-amber-400 shrink-0 space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <button
+                type="button"
+                onClick={() => {
+                  sound.playClick();
+                  if (activeSection !== 'all' && !isSearching) {
+                    setActiveSection('all');
+                  } else {
+                    onClose();
+                  }
+                }}
+                className="min-h-[36px] px-2.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-black inline-flex items-center gap-1 cursor-pointer shrink-0"
+              >
+                <ArrowLeft className="w-4 h-4 shrink-0" />
+                <span>തിരികെ</span>
+              </button>
+              <div className="min-w-0">
+                <h2 className="text-base sm:text-lg font-black truncate">
+                  {activeSection === 'all' || isSearching
+                    ? 'App Settings'
+                    : SECTION_CARDS.find((s) => s.id === activeSection)?.title || 'Settings'}
+                </h2>
+                <p className="text-[11px] font-semibold text-emerald-100 truncate">
+                  ഭാഷ, ഫോണ്ട്, ഡാർക്ക് മോഡ്, ശബ്ദം &amp; ബാക്കപ്പ്
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="അടയ്ക്കുക"
+              className="w-9 h-9 rounded-xl bg-white/15 hover:bg-white/25 flex items-center justify-center cursor-pointer shrink-0"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+
+          {/* Instant Settings Search Bar */}
+          <div className="relative">
+            <Search className="w-4 h-4 text-emerald-200 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Settings തിരയുക... (ഉദാ: ഫോണ്ട്, ഡാർക്ക് മോഡ്, ശബ്ദം, ബാക്കപ്പ്)"
+              aria-label="Settings തിരയുക"
+              className="w-full min-h-[42px] pl-10 pr-9 rounded-xl bg-white/15 border border-white/25 text-xs sm:text-sm font-bold text-white placeholder:text-emerald-100/75 focus:outline-none focus:bg-white/20 focus:border-amber-300"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label="തിരയൽ മായ്ക്കുക"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-lg hover:bg-white/20 flex items-center justify-center text-emerald-100 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Scrollable Content */}
+        <div className="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-5 space-y-4">
+          {/* Quick Hierarchical Sub-Menu Index (when viewing 'all' and not searching) */}
+          {activeSection === 'all' && !isSearching && (
+            <div className="space-y-3">
+              {/* Direct Link to Profile Settings */}
+              {onOpenProfileSettings && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playClick();
+                    onOpenProfileSettings();
+                  }}
+                  className="w-full rounded-2xl border-2 border-emerald-300 dark:border-emerald-700 bg-gradient-to-r from-emerald-50 via-white to-amber-50/70 dark:from-emerald-950/60 dark:via-slate-900 dark:to-slate-900 hover:border-emerald-500 p-3.5 text-left flex items-center gap-3 cursor-pointer transition-colors shadow-2xs"
+                >
+                  <span className="w-11 h-11 rounded-xl bg-emerald-700 text-amber-300 flex items-center justify-center shrink-0 shadow-xs">
+                    <User className="w-5 h-5" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs sm:text-sm font-black text-emerald-950 dark:text-emerald-100 truncate">
+                      പ്രൊഫൈൽ സെറ്റിംഗ്സ് · {displayName}
+                    </p>
+                    <p className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 leading-snug">
+                      പേര്, യൂണിറ്റ്, ജില്ല, പ്രൈവസി &amp; പ്രൊഫൈൽ വിവരങ്ങൾ മാറ്റാൻ ഇവിടെ അമർത്തൂ
+                    </p>
+                  </div>
+                  <ChevronRight className="w-5 h-5 text-emerald-700 dark:text-emerald-300 shrink-0" />
+                </button>
+              )}
+
+              {/* Quick Version Switcher (Classic 2D vs Updated 3D) */}
+              <div className="rounded-2xl border-2 border-amber-300/80 dark:border-amber-700 bg-gradient-to-br from-amber-50/70 via-white to-emerald-50/50 dark:from-slate-900 dark:to-slate-900 p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Sparkles className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                    <p className="text-xs sm:text-sm font-black text-slate-900 dark:text-slate-100">
+                      സെലക്ട് വേർഷൻ (Select Version)
+                    </p>
+                  </div>
+                  <span className="text-[11px] font-black text-emerald-800 dark:text-emerald-300 shrink-0">
+                    {featureSettings.appVersion === 'classic_2d'
+                      ? 'ക്ലാസിക് 2D'
+                      : 'അപ്‌ഡേറ്റഡ് 3D'}
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sound.playClick();
+                      setAppVersionMode('updated_3d');
+                      onToast('അപ്‌ഡേറ്റഡ് 3D വേർഷൻ തിരഞ്ഞെടുത്തു — മുഴുവൻ 3D + 2D ഫീച്ചറുകളും ലഭ്യമാണ്.');
+                    }}
+                    className={`min-h-[48px] px-3 py-2 rounded-xl border text-left transition-colors cursor-pointer ${
+                      featureSettings.appVersion === 'updated_3d'
+                        ? 'bg-emerald-700 text-white border-emerald-700 shadow-xs'
+                        : 'bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-emerald-400'
+                    }`}
+                  >
+                    <span className="block text-xs font-black">🌟 അപ്‌ഡേറ്റഡ് 3D</span>
+                    <span
+                      className={`block text-[10px] font-semibold mt-0.5 ${
+                        featureSettings.appVersion === 'updated_3d'
+                          ? 'text-emerald-100'
+                          : 'text-slate-500 dark:text-slate-400'
+                      }`}
+                    >
+                      3D ലോകം + മുഴുവൻ ഫീച്ചറുകൾ
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sound.playClick();
+                      setAppVersionMode('classic_2d');
+                      onToast('ക്ലാസിക് 2D വേർഷൻ തിരഞ്ഞെടുത്തു — 2D ഗെയിമുകൾ + പാഠം + ലളിത ക്വിസ്.');
+                    }}
+                    className={`min-h-[48px] px-3 py-2 rounded-xl border text-left transition-colors cursor-pointer ${
+                      featureSettings.appVersion === 'classic_2d'
+                        ? 'bg-amber-400 text-slate-950 border-amber-500 shadow-xs'
+                        : 'bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-amber-400'
+                    }`}
+                  >
+                    <span className="block text-xs font-black">📘 ക്ലാസിക് 2D</span>
+                    <span
+                      className={`block text-[10px] font-semibold mt-0.5 ${
+                        featureSettings.appVersion === 'classic_2d'
+                          ? 'text-amber-950'
+                          : 'text-slate-500 dark:text-slate-400'
+                      }`}
+                    >
+                      2D ഗെയിം + ലളിത ക്വിസ് മാത്രം
+                    </span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Active Integrity Warning Banner when any feature is OFF */}
+              {anyFeatureDisabled && (
+                <div className="rounded-2xl border-2 border-amber-400 bg-amber-50 dark:bg-amber-950/40 p-3 flex items-start gap-2.5">
+                  <ShieldAlert className="w-5 h-5 text-amber-700 dark:text-amber-300 shrink-0 mt-0.5" />
+                  <div className="min-w-0 flex-1 space-y-1.5">
+                    <p className="text-xs font-black text-amber-950 dark:text-amber-100">
+                      ചില ഫീച്ചറുകൾ ഓഫ് ആക്കിയിരിക്കുന്നു
+                    </p>
+                    <p className="text-[11px] font-semibold text-amber-900 dark:text-amber-200 leading-snug">
+                      {integrityReasonMl}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sound.playSuccess(1);
+                        resetAllFeatureFlagsToDefault();
+                        onToast('എല്ലാ ഫീച്ചറുകളും തിരികെ ഓൺ ആക്കി — സർട്ടിഫിക്കറ്റും ബാഡ്ജും സജീവമായി!');
+                      }}
+                      className="min-h-[34px] px-3 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-black cursor-pointer"
+                    >
+                      എല്ലാ ഫീച്ചറുകളും ഓൺ ആക്കൂ
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* 4-Tier Smart Auto-Detect Graphics Mode Selector */}
+              <GraphicsTierSelector onSelectToast={onToast} />
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {SECTION_CARDS.map(({ id, title, subtitle, Icon }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => {
+                      sound.playClick();
+                      setActiveSection(id);
+                    }}
+                    className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-emerald-400 p-3 text-left flex items-center gap-3 cursor-pointer transition-colors"
+                  >
+                    <span className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
+                      <Icon className="w-5 h-5" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs sm:text-sm font-black text-slate-900 dark:text-slate-100 truncate">
+                        {title}
+                      </p>
+                      <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 truncate">
+                        {subtitle}
+                      </p>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+                  </button>
+                ))}
+              </div>
+
+              {/* Direct Quick Access: Reset Game Progress (Keep Profile) & Clear All Browser Data */}
+              {(onResetGameProgressOnly || onDeleteAllProfileData) && (
+                <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-3.5 space-y-2.5">
+                  <p className="text-xs font-black text-slate-800 dark:text-slate-200">
+                    ഗെയിം റീസെറ്റ് &amp; ബ്രൗസർ ഡാറ്റ നിയന്ത്രണം
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {onResetGameProgressOnly && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          sound.playClick();
+                          setActiveSection('backup');
+                          setConfirmResetGame(true);
+                        }}
+                        className="min-h-[42px] px-3 py-2 rounded-xl bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 border border-amber-300 dark:border-amber-800 text-amber-950 dark:text-amber-200 text-xs font-black inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <RotateCcw className="w-4 h-4 shrink-0" />
+                        <span>ഗെയിം മാത്രം റീസെറ്റ് (പ്രൊഫൈൽ നിലനിൽക്കും)</span>
+                      </button>
+                    )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          sound.playClick();
+                          setActiveSection('backup');
+                          setConfirmDelete(true);
+                        }}
+                        className="min-h-[42px] px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 border border-rose-500 text-white text-xs font-black inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-sm"
+                      >
+                        <Trash2 className="w-4 h-4 shrink-0" />
+                        <span>Full Wipe &amp; Clear Cache (പുതിയ അപ്‌ഡേറ്റിനായി എല്ലാം ഡിലീറ്റ് ചെയ്യുക)</span>
+                      </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ==================== 1A. SELECT VERSION (CLASSIC 2D vs UPDATED 3D) ==================== */}
+          {showVersionSec && (activeSection === 'version' || isSearching) && (
+            <section className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 space-y-3.5">
+              <h3 className="text-sm font-black text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-amber-600 shrink-0" />
+                <span>സെലക്ട് വേർഷൻ (Classic 2D / Updated 3D)</span>
+              </h3>
+              <p className="text-xs font-semibold text-slate-600 dark:text-slate-300 leading-relaxed">
+                നിങ്ങളുടെ ഫോണിനും ഇഷ്ടത്തിനും അനുയോജ്യമായ ആപ്പ് വേർഷൻ ഇവിടെ തിരഞ്ഞെടുക്കാം. എപ്പോൾ വേണമെങ്കിലും മാറാൻ കഴിയും — നിങ്ങളുടെ പുരോഗതി നഷ്ടപ്പെടില്ല.
+              </p>
+
+              <div className="space-y-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playSuccess(1);
+                    setAppVersionMode('updated_3d');
+                    onToast('അപ്‌ഡേറ്റഡ് 3D വേർഷൻ സജീവമാക്കി.');
+                  }}
+                  className={`w-full rounded-2xl border-2 p-3.5 text-left space-y-1 cursor-pointer transition-colors ${
+                    featureSettings.appVersion === 'updated_3d'
+                      ? 'border-emerald-600 bg-emerald-50/80 dark:bg-emerald-950/40'
+                      : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 hover:border-emerald-400'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs sm:text-sm font-black text-emerald-950 dark:text-emerald-100">
+                      🌟 അപ്‌ഡേറ്റഡ് 3D വേർഷൻ (Full Edition)
+                    </span>
+                    {featureSettings.appVersion === 'updated_3d' && (
+                      <span className="px-2 py-0.5 rounded-lg bg-emerald-700 text-white text-[10px] font-black">
+                        സജീവം ✓
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 leading-snug">
+                    3D അനൗൺസ്‌മെന്റ് ജീപ്പ്, 3D അൽബിർറ് പൂന്തോട്ടം, 2D/3D സ്വിച്ച്, സമ്പൂർണ്ണ ക്വിസ്, കമ്മ്യൂണിറ്റി, സർട്ടിഫിക്കറ്റുകൾ — എല്ലാ പുതിയ ഫീച്ചറുകളും.
+                  </p>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playSuccess(1);
+                    setAppVersionMode('classic_2d');
+                    onToast('ക്ലാസിക് 2D വേർഷൻ സജീവമാക്കി — 2D ഗെയിമുകളും ലളിത ക്വിസും.');
+                  }}
+                  className={`w-full rounded-2xl border-2 p-3.5 text-left space-y-1 cursor-pointer transition-colors ${
+                    featureSettings.appVersion === 'classic_2d'
+                      ? 'border-amber-500 bg-amber-50/85 dark:bg-amber-950/40'
+                      : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 hover:border-amber-400'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs sm:text-sm font-black text-amber-950 dark:text-amber-100">
+                      📘 ക്ലാസിക് 2D വേർഷൻ (Classic Light Edition)
+                    </span>
+                    {featureSettings.appVersion === 'classic_2d' && (
+                      <span className="px-2 py-0.5 rounded-lg bg-amber-600 text-white text-[10px] font-black">
+                        സജീവം ✓
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 leading-snug">
+                    ശുദ്ധമായ 2D ഗെയിമുകൾ + പാഠങ്ങൾ + ലളിതമായ ഒരു ചോദ്യമുള്ള ക്വിസ്. ആ ക്വിസ് ശരിയായി ജയിച്ചാൽ മാത്രം അടുത്ത പാഠം തുറക്കും. സാധാരണ ഫോണുകളിൽ അതിവേഗം പ്രവർത്തിക്കും.
+                  </p>
+                </button>
+              </div>
+            </section>
+          )}
+
+          {/* ==================== 1B. FEATURE CONTROLS (ON / OFF + STRICT INTEGRITY RULE) ==================== */}
+          {showFeaturesSec && (activeSection === 'features' || isSearching) && (
+            <section className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-black text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                  <SlidersHorizontal className="w-4 h-4 text-emerald-700 shrink-0" />
+                  <span>ഫീച്ചർ നിയന്ത്രണം (ON / OFF)</span>
+                </h3>
+                {anyFeatureDisabled && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sound.playSuccess(1);
+                      resetAllFeatureFlagsToDefault();
+                      onToast('എല്ലാ ഫീച്ചറുകളും തിരികെ ഓൺ ആക്കി!');
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-[10px] font-black cursor-pointer"
+                  >
+                    എല്ലാം ഓൺ ആക്കൂ
+                  </button>
+                )}
+              </div>
+
+              <div
+                className={`rounded-xl border p-3 flex items-start gap-2.5 text-[11px] font-bold leading-relaxed ${
+                  anyFeatureDisabled
+                    ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-300 dark:border-amber-700 text-amber-950 dark:text-amber-100'
+                    : 'bg-emerald-50/80 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800 text-emerald-950 dark:text-emerald-100'
+                }`}
+              >
+                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+                <p>
+                  പ്രധാന നിയമം: താഴെയുള്ള ഏതെങ്കിലും ഒരു ഫീച്ചർ (പ്രത്യേകിച്ച് <strong>ക്വിസ്</strong>) ഓഫ് ആക്കിയാൽ{' '}
+                  <strong>സർട്ടിഫിക്കറ്റ്, ബാഡ്ജുകൾ, കമ്മ്യൂണിറ്റി / ഓൺലൈൻ ഷെയറിംഗ്</strong> എന്നിവ താൽക്കാലികമായി ലോക്ക് ആകും. പാഠങ്ങൾ പഠിച്ചതിന്റെ തെളിവായ ക്വിസ് പൂർത്തിയാക്കിയാൽ മാത്രമേ സർട്ടിഫിക്കറ്റും ബാഡ്ജും ലഭിക്കൂ.
+                </p>
+              </div>
+
+              <div className="space-y-2">
+                <SettingsSwitchRow
+                  title="💬 ചാറ്റ് (Chat Hub)"
+                  desc="ഓഫ് ആക്കിയാൽ ആപ്പിലെ എല്ലാ ചാറ്റ് ബട്ടണുകളും ചാറ്റ് ഹബ്ബും മറയും."
+                  checked={featureSettings.features.chat}
+                  onToggle={() => handleToggleFeatureFlag('chat', 'ചാറ്റ്')}
+                />
+                <SettingsSwitchRow
+                  title="🎮 ഗെയിമുകൾ മൊത്തത്തിൽ (All Games)"
+                  desc="ഓഫ് ആക്കിയാൽ പാഠങ്ങൾക്കുള്ളിലെ ഗെയിമുകളും ക്വിക്ക് ഗെയിമും മറയും — വായനയും ക്വിസും മാത്രം."
+                  checked={featureSettings.features.allGames}
+                  onToggle={() => handleToggleFeatureFlag('allGames', 'ഗെയിമുകൾ മൊത്തത്തിൽ')}
+                />
+                <SettingsSwitchRow
+                  title="🚐 2D ഗെയിമുകൾ (2D Games)"
+                  desc="ഓഫ് ആക്കിയാൽ എവിടെയും 2D ഗെയിം ചോദിക്കുകയോ 2D സ്വിച്ച് കാണിക്കുകയോ ഇല്ല."
+                  checked={featureSettings.features.games2d}
+                  onToggle={() => handleToggleFeatureFlag('games2d', '2D ഗെയിമുകൾ')}
+                />
+                <SettingsSwitchRow
+                  title="🚗 3D ഗെയിമുകൾ (3D Games)"
+                  desc="ഓഫ് ആക്കിയാൽ 3D ഗെയിമുകൾക്ക് പകരം 2D ക്ലാസിക് ഗെയിമുകൾ മാത്രം പ്രവർത്തിക്കും."
+                  checked={featureSettings.features.games3d}
+                  onToggle={() => handleToggleFeatureFlag('games3d', '3D ഗെയിമുകൾ')}
+                />
+                <SettingsSwitchRow
+                  title="📝 ക്വിസ് (Lesson Quizzes)"
+                  desc="ഓഫ് ആക്കിയാൽ ഗെയിം മാത്രം കളിക്കാം; എന്നാൽ ക്വിസ് ഇല്ലാത്തതിനാൽ അടുത്ത പാഠം അൺലോക്ക്, ബാഡ്ജ്, സർട്ടിഫിക്കറ്റ് എന്നിവ ലഭിക്കില്ല."
+                  checked={featureSettings.features.quizzes}
+                  accentWarn={!featureSettings.features.quizzes}
+                  onToggle={() => handleToggleFeatureFlag('quizzes', 'ക്വിസ്')}
+                />
+                <SettingsSwitchRow
+                  title="🪙 കോയിൻ & ഡയമണ്ട് സമ്മാനങ്ങൾ"
+                  desc="ഓഫ് ആക്കിയാൽ വാലറ്റ്, കോയിൻ, ഡയമണ്ട് എന്നിവ സ്ക്രീനിൽ കാണിക്കില്ല."
+                  checked={featureSettings.features.coinsRewards}
+                  onToggle={() => handleToggleFeatureFlag('coinsRewards', 'കോയിൻ & ഡയമണ്ട്')}
+                />
+                <SettingsSwitchRow
+                  title="🌐 കമ്മ്യൂണിറ്റി & ഓൺലൈൻ ഫീച്ചറുകൾ"
+                  desc="ഓഫ് ആക്കിയാൽ കമ്മ്യൂണിറ്റി പോസ്റ്റുകൾ, കൂട്ടായ്മകൾ, ഓൺലൈൻ ഷെയറിംഗ് എന്നിവ മറയും."
+                  checked={featureSettings.features.communityOnline}
+                  onToggle={() => handleToggleFeatureFlag('communityOnline', 'കമ്മ്യൂണിറ്റി & ഓൺലൈൻ')}
+                />
+              </div>
+            </section>
+          )}
+
+          {/* ==================== 1C. NESTED PER-GAME SETTINGS ==================== */}
+          {showGameSettingsSec && (activeSection === 'game_settings' || isSearching) && (
+            <section className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 space-y-3">
+              <h3 className="text-sm font-black text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                <Gamepad2 className="w-4 h-4 text-emerald-700 shrink-0" />
+                <span>ഗെയിം സെറ്റിംഗ്സ് (ഓരോ ഗെയിമിനും പ്രത്യേകം)</span>
+              </h3>
+
+              {/* Game 1: Announcement Jeep */}
+              <div className="rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playClick();
+                    setExpandedGameSub((prev) => (prev === 'jeep' ? null : 'jeep'));
+                  }}
+                  className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800/80 flex items-center justify-between gap-2 text-left cursor-pointer"
+                >
+                  <div className="min-w-0">
+                    <p className="text-xs font-black text-slate-900 dark:text-slate-100">
+                      🚙 പാഠം 1 · അനൗൺസ്‌മെന്റ് ജീപ്പ് ഗെയിം
+                    </p>
+                    <p className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                      സ്റ്റിയറിംഗ്, ട്യൂട്ടോറിയൽ, സിനിമാറ്റിക് ടൂർ വേഗത
+                    </p>
+                  </div>
+                  <ChevronDown
+                    className={`w-4 h-4 text-slate-500 transition-transform ${
+                      expandedGameSub === 'jeep' ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+                {expandedGameSub === 'jeep' && (
+                  <div className="p-3 space-y-2.5 bg-white dark:bg-slate-900">
+                    <div className="space-y-1.5">
+                      <p className="text-[11px] font-black text-slate-700 dark:text-slate-300">
+                        ജീപ്പ് സ്റ്റിയറിംഗ് രീതി
+                      </p>
+                      <div className="grid grid-cols-2 gap-2">
+                        {(
+                          [
+                            { id: 'wheel' as const, label: '🎡 സ്റ്റിയറിംഗ് വീൽ' },
+                            { id: 'arrows' as const, label: '⬅️➡️ ആരോ ബട്ടണുകൾ' },
+                          ] as const
+                        ).map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => {
+                              sound.playClick();
+                              updatePerGameSettings({ jeepSteeringMode: opt.id });
+                            }}
+                            className={`min-h-[38px] px-3 rounded-xl border text-xs font-black cursor-pointer ${
+                              featureSettings.perGame.jeepSteeringMode === opt.id
+                                ? 'bg-emerald-700 text-white border-emerald-700'
+                                : 'bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200 border-slate-200 dark:border-slate-700'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <SettingsSwitchRow
+                      title="പാർക്കിംഗ് മൈക്ക് ഗൈഡ് (Auto Tutorial)"
+                      desc="പാർക്കിംഗ് ബേയിൽ നിൽക്കുമ്പോൾ അനൗൺസ് ബട്ടൺ കാണിക്കുന്ന സൂചന."
+                      checked={featureSettings.perGame.jeepAutoTutorial}
+                      onToggle={() => {
+                        sound.playClick();
+                        updatePerGameSettings({
+                          jeepAutoTutorial: !featureSettings.perGame.jeepAutoTutorial,
+                        });
+                      }}
+                    />
+                    <SettingsSwitchRow
+                      title="സാവധാനമുള്ള സിനിമാറ്റിക് ടൂർ"
+                      desc="അടുത്ത പാർക്കിംഗ് ബേ കാണിക്കുന്ന ആനിമേഷൻ കാണാൻ സൗകര്യപ്രദമായ വേഗതയിൽ."
+                      checked={featureSettings.perGame.jeepSlowCinematic}
+                      onToggle={() => {
+                        sound.playClick();
+                        updatePerGameSettings({
+                          jeepSlowCinematic: !featureSettings.perGame.jeepSlowCinematic,
+                        });
+                      }}
+                    />
+                  </div>
+                )}
+              </div>
+
+              {/* Game 2: Al-Birr Garden */}
+              <div className="rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playClick();
+                    setExpandedGameSub((prev) => (prev === 'garden' ? null : 'garden'));
+                  }}
+                  className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800/80 flex items-center justify-between gap-2 text-left cursor-pointer"
+                >
+                  <div className="min-w-0">
+                    <p className="text-xs font-black text-slate-900 dark:text-slate-100">
+                      🌱 പാഠം 2 · അൽബിർറ് പൂന്തോട്ടം (3D / 2D)
+                    </p>
+                    <p className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                      നടക്കാനും നോക്കാനുമുള്ള ഡ്യുവൽ ഡി-പാഡ് &amp; നോട്ട വേഗത
+                    </p>
+                  </div>
+                  <ChevronDown
+                    className={`w-4 h-4 text-slate-500 transition-transform ${
+                      expandedGameSub === 'garden' ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+                {expandedGameSub === 'garden' && (
+                  <div className="p-3 space-y-2.5 bg-white dark:bg-slate-900">
+                    <div className="space-y-1.5">
+                      <p className="text-[11px] font-black text-slate-700 dark:text-slate-300">
+                        തല തിരിച്ചു നോക്കുന്ന വേഗത
+                      </p>
+                      <div className="grid grid-cols-3 gap-1.5">
+                        {(
+                          [
+                            { id: 'slow' as const, label: 'പതുക്കെ' },
+                            { id: 'normal' as const, label: 'സാധാരണ' },
+                            { id: 'fast' as const, label: 'വേഗം' },
+                          ] as const
+                        ).map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => {
+                              sound.playClick();
+                              updatePerGameSettings({ gardenLookSensitivity: opt.id });
+                            }}
+                            className={`min-h-[36px] px-2 rounded-xl border text-xs font-black cursor-pointer ${
+                              featureSettings.perGame.gardenLookSensitivity === opt.id
+                                ? 'bg-emerald-700 text-white border-emerald-700'
+                                : 'bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200 border-slate-200 dark:border-slate-700'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <SettingsSwitchRow
+                      title="ഡ്യുവൽ ഡി-പാഡ് (നടക്കാൻ + നോക്കാൻ)"
+                      desc="ഇടത് ഭാഗത്ത് നടക്കാനുള്ള കീകളും വലത് ഭാഗത്ത് തല തിരിക്കാനുള്ള കീകളും കാണിക്കുക."
+                      checked={featureSettings.perGame.gardenShowDualPads}
+                      onToggle={() => {
+                        sound.playClick();
+                        updatePerGameSettings({
+                          gardenShowDualPads: !featureSettings.perGame.gardenShowDualPads,
+                        });
+                      }}
+                    />
+                  </div>
+                )}
+              </div>
+
+              {/* Game 3: Quiz & Study Settings */}
+              <div className="rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playClick();
+                    setExpandedGameSub((prev) => (prev === 'quiz' ? null : 'quiz'));
+                  }}
+                  className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800/80 flex items-center justify-between gap-2 text-left cursor-pointer"
+                >
+                  <div className="min-w-0">
+                    <p className="text-xs font-black text-slate-900 dark:text-slate-100">
+                      📝 പാഠം &amp; ക്വിസ് സെറ്റിംഗ്സ്
+                    </p>
+                    <p className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                      ലളിത ക്വിസ് രീതി, ഓട്ടോ വോയ്സ് വായന
+                    </p>
+                  </div>
+                  <ChevronDown
+                    className={`w-4 h-4 text-slate-500 transition-transform ${
+                      expandedGameSub === 'quiz' ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+                {expandedGameSub === 'quiz' && (
+                  <div className="p-3 space-y-2.5 bg-white dark:bg-slate-900">
+                    <SettingsSwitchRow
+                      title="ലളിത ക്വിസ് മോഡ് (1 പ്രധാന ചോദ്യം)"
+                      desc="ക്ലാസിക് വേർഷനിലെ പോലെ ഒരു പ്രധാന ചോദ്യത്തിന് ശരിയുത്തരം നൽകി പാഠം ജയിക്കാം."
+                      checked={
+                        featureSettings.appVersion === 'classic_2d' ||
+                        featureSettings.perGame.quizSimpleOneQuestion
+                      }
+                      onToggle={() => {
+                        sound.playClick();
+                        updatePerGameSettings({
+                          quizSimpleOneQuestion: !featureSettings.perGame.quizSimpleOneQuestion,
+                        });
+                      }}
+                    />
+                    <SettingsSwitchRow
+                      title="പാഠം തുറക്കുമ്പോൾ ഓട്ടോ വായന"
+                      desc="മലയാളം ശബ്ദവായന സ്വയം ആരംഭിക്കാം."
+                      checked={soundSnap.autoNarrate}
+                      onToggle={() => {
+                        sound.playClick();
+                        sound.setAutoNarrate(!soundSnap.autoNarrate);
+                      }}
+                    />
+                  </div>
+                )}
+              </div>
+
+              {/* Upcoming Phase 4 Games Slot */}
+              <div className="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/40 px-3.5 py-2.5">
+                <p className="text-xs font-black text-slate-700 dark:text-slate-300">
+                  🚤✈️ വരാനിരിക്കുന്ന ഗെയിമുകൾ (ബോട്ട് ജെട്ടി &amp; എയർപോർട്ട്)
+                </p>
+                <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-0.5">
+                  അടുത്ത ഘട്ടത്തിൽ പുതിയ ഗെയിമുകൾ ചേർക്കുമ്പോൾ അവയുടെ പ്രത്യേക സെറ്റിംഗ്സും ഇവിടെ ലഭ്യമാകും.
+                </p>
+              </div>
+            </section>
+          )}
+
+          {/* ==================== 1D. NESTED CHAT SETTINGS ==================== */}
+          {showChatSettingsSec && (activeSection === 'chat_settings' || isSearching) && (
+            <section className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-black text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                  <MessageCircle className="w-4 h-4 text-emerald-700 shrink-0" />
+                  <span>ചാറ്റ് സെറ്റിംഗ്സ്</span>
+                </h3>
+                {featureSettings.features.chat && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sound.playClick();
+                      onClose();
+                      window.dispatchEvent(
+                        new CustomEvent('skssf:open-chat-hub', { detail: { tab: 'settings' } })
+                      );
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-[10px] font-black cursor-pointer"
+                  >
+                    ചാറ്റ് ഹബ്ബിൽ തുറക്കൂ →
+                  </button>
+                )}
+              </div>
+              {!featureSettings.features.chat ? (
+                <div className="rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 p-3 text-xs font-bold text-amber-950 dark:text-amber-100 space-y-2">
+                  <p>നിലവിൽ ചാറ്റ് ഫീച്ചർ ഓഫ് ആക്കിയിരിക്കുകയാണ്. ചാറ്റ് ഉപയോഗിക്കാൻ അത് ഓൺ ആക്കൂ.</p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sound.playClick();
+                      updateAppFeatureFlags({ chat: true });
+                      onToast('ചാറ്റ് ഫീച്ചർ ഓൺ ആക്കി!');
+                    }}
+                    className="px-3 py-1.5 rounded-xl bg-emerald-700 text-white text-xs font-black cursor-pointer"
+                  >
+                    ചാറ്റ് ഓൺ ആക്കൂ
+                  </button>
+                </div>
+              ) : (
+                <div className="rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden max-h-[420px] flex flex-col">
+                  <ChatSettingsSheet
+                    prefs={chatPrefs}
+                    onChangePrefs={(next) => {
+                      setChatPrefs(next);
+                      saveChatPreferences(next);
+                    }}
+                    onClose={() => setActiveSection('all')}
+                    embedded
+                  />
+                </div>
+              )}
+            </section>
+          )}
+
+          {/* ==================== 2. LANGUAGE, FONT SIZE & DARK MODE ==================== */}
+          {showDisplaySec && (activeSection === 'display' || isSearching) && (
+            <section className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 space-y-3.5">
+              <h3 className="text-sm font-black text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                <Globe className="w-4 h-4 text-emerald-700 shrink-0" />
+                <span>ഭാഷ, ഫോണ്ട് സൈസ്, ഗ്രാഫിക്സ് &amp; ഡാർക്ക് മോഡ്</span>
+              </h3>
+
+              {/* 4-Tier Smart Auto-Detect Graphics Mode Selector */}
+              <GraphicsTierSelector onSelectToast={onToast} />
+
+              {/* Language Selector */}
+              <div className="space-y-1.5">
+                <p className="text-xs font-black text-slate-700 dark:text-slate-300">
+                  ആപ്പ് ഭാഷ
+                </p>
+                <div className="grid grid-cols-3 gap-2">
+                  {(
+                    [
+                      { code: 'ml' as AppLanguageCode, label: 'മലയാളം' },
+                      { code: 'en' as AppLanguageCode, label: 'English' },
+                      { code: 'ar' as AppLanguageCode, label: 'الْعَرَبِيَّةُ' },
+                    ] as const
+                  ).map(({ code, label }) => {
+                    const active = prefs.language === code;
+                    return (
+                      <button
+                        key={code}
+                        type="button"
+                        onClick={() => {
+                          sound.playClick();
+                          displayPrefs.setLanguage(code);
+                          onToast(`ഭാഷ മാറ്റി: ${label}`);
+                        }}
+                        className={`min-h-[42px] px-3 rounded-xl border text-xs font-black cursor-pointer transition-colors ${
+                          active
+                            ? 'bg-emerald-700 text-white border-emerald-700'
+                            : 'bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-emerald-400'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Font Size Adjuster */}
+              <div className="rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 p-3 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
+                    <Type className="w-4 h-4 text-emerald-700 shrink-0" />
+                    <span className="text-xs font-black text-slate-900 dark:text-slate-100">
+                      ഫോണ്ട് സൈസ് കൂട്ടുക / കുറയ്ക്കുക
+                    </span>
+                  </div>
+                  <span className="text-xs font-black text-emerald-700 dark:text-emerald-300 tabular-nums">
+                    {FONT_LEVEL_META[prefs.fontLevel].label}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={prefs.fontLevel <= 1}
+                    onClick={() => {
+                      sound.playClick();
+                      displayPrefs.stepFontLevel(-1);
+                    }}
+                    className="flex-1 min-h-[42px] rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 text-xs font-black text-slate-900 dark:text-slate-100 cursor-pointer disabled:opacity-40"
+                  >
+                    A- കുറയ്ക്കുക
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sound.playClick();
+                      displayPrefs.setFontLevel(2);
+                    }}
+                    className="min-h-[42px] px-3 rounded-xl bg-slate-200 dark:bg-slate-700 text-xs font-black text-slate-800 dark:text-slate-100 cursor-pointer"
+                  >
+                    100%
+                  </button>
+                  <button
+                    type="button"
+                    disabled={prefs.fontLevel >= 5}
+                    onClick={() => {
+                      sound.playClick();
+                      displayPrefs.stepFontLevel(1);
+                    }}
+                    className="flex-1 min-h-[42px] rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-black cursor-pointer disabled:opacity-40"
+                  >
+                    A+ കൂട്ടുക
+                  </button>
+                </div>
+              </div>
+
+              {/* Dark Mode Toggle */}
+              <div className="rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 px-3.5 py-3 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className="w-9 h-9 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-emerald-700 dark:text-amber-300 shrink-0">
+                    {prefs.darkMode ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-xs font-black text-slate-900 dark:text-slate-100">
+                      ഡാർക്ക് മോഡ്
+                    </p>
+                    <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                      രാത്രി വായനയ്ക്ക് കണ്ണിന് ആയാസരഹിതമായ ഇരുണ്ട തീം
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={prefs.darkMode}
+                  aria-label="ഡാർക്ക് മോഡ്"
+                  onClick={() => {
+                    sound.playClick();
+                    displayPrefs.toggleDarkMode();
+                  }}
+                  className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border transition-colors cursor-pointer ${
+                    prefs.darkMode
+                      ? 'bg-emerald-600 border-emerald-700'
+                      : 'bg-slate-200 border-slate-300'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-5 w-5 rounded-full bg-white shadow-xs transition-transform ${
+                      prefs.darkMode ? 'translate-x-6' : 'translate-x-1'
+                    }`}
+                  />
+                </button>
+              </div>
+            </section>
+          )}
+
+          {/* ==================== 3. SOUND & HAPTICS ==================== */}
+          {showAudioSec && (activeSection === 'audio' || isSearching) && (
+            <section className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 space-y-3">
+              <h3 className="text-sm font-black text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                {soundSnap.muted ? (
+                  <VolumeX className="w-4 h-4 text-rose-600 shrink-0" />
+                ) : (
+                  <Volume2 className="w-4 h-4 text-emerald-700 shrink-0" />
+                )}
+                <span>ശബ്ദവും വൈബ്രേഷനും</span>
+              </h3>
+
+              <SettingsSwitchRow
+                title="എല്ലാ ശബ്ദങ്ങളും നിശ്ശബ്ദമാക്കുക"
+                desc="ഓൺ ആക്കിയാൽ ഗെയിം ശബ്ദങ്ങളും വായനയും നിശ്ശബ്ദമാകും."
+                checked={soundSnap.muted}
+                accentWarn
+                onToggle={() => {
+                  sound.setMuted(!soundSnap.muted);
+                }}
+              />
+
+              <SettingsSwitchRow
+                title="ഓട്ടോ വോയ്സ് വായന"
+                desc="പാഠങ്ങൾ തുറക്കുമ്പോൾ ശബ്ദവായന സ്വയം തുടങ്ങാം."
+                checked={soundSnap.autoNarrate}
+                onToggle={() => {
+                  sound.playClick();
+                  sound.setAutoNarrate(!soundSnap.autoNarrate);
+                }}
+              />
+
+              <SettingsSwitchRow
+                title="ബട്ടൺ & വിജയ ശബ്ദങ്ങൾ"
+                desc="ക്വിസ് ശരിയുത്തരങ്ങൾക്കും സമ്മാനങ്ങൾക്കുമുള്ള ശബ്ദങ്ങൾ."
+                checked={soundSnap.sfxEnabled}
+                onToggle={() => {
+                  sound.setBalance({ sfxEnabled: !soundSnap.sfxEnabled });
+                  sound.playClick();
+                }}
+              />
+
+              <SettingsSwitchRow
+                title="ടച്ച് വൈബ്രേഷൻ"
+                desc="ഉത്തരം തൊടുമ്പോഴും സമ്മാനം ലഭിക്കുമ്പോഴും നേരിയ വൈബ്രേഷൻ."
+                checked={hapticsOn}
+                onToggle={() => {
+                  const next = !hapticsOn;
+                  setHapticsOn(next);
+                  saveHapticsEnabled(next);
+                  if (next && typeof navigator !== 'undefined' && navigator.vibrate) {
+                    navigator.vibrate(25);
+                  }
+                }}
+              />
+
+              <div className="space-y-1.5 pt-1">
+                <p className="text-xs font-black text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                  <Vibrate className="w-3.5 h-3.5 text-emerald-700" />
+                  <span>സൗണ്ട് പാക്ക്</span>
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {SOUND_PACKS.map((pack) => {
+                    const active = soundSnap.soundPack === pack.id;
+                    return (
+                      <button
+                        key={pack.id}
+                        type="button"
+                        onClick={() => {
+                          sound.setSoundPack(pack.id);
+                          sound.playSuccess(1);
+                        }}
+                        className={`min-h-[42px] px-3 py-2 rounded-xl border text-xs font-black cursor-pointer ${
+                          active
+                            ? 'bg-emerald-700 text-white border-emerald-700'
+                            : 'bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200 border-slate-200 dark:border-slate-700'
+                        }`}
+                      >
+                        {pack.label.replace(/^[^\s]+\s/, '')}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </section>
+          )}
+
+          {/* Granular Profile Privacy switches live strictly inside Profile -> Profile Settings */}
+
+          {/* ==================== 5. NOTIFICATION CONTROLS + SAFARI PWA GUIDE ==================== */}
+          {showNotifSec && (activeSection === 'notifications' || isSearching) && (
+            <section className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 space-y-3">
+              <h3 className="text-sm font-black text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                <Bell className="w-4 h-4 text-emerald-700 shrink-0" />
+                <span>നോട്ടിഫിക്കേഷൻ നിയന്ത്രണങ്ങൾ</span>
+              </h3>
+
+              <SettingsSwitchRow
+                title="എല്ലാ നോട്ടിഫിക്കേഷനുകളും (ഓൺ / ഓഫ്)"
+                desc="ഓഫ് ആക്കിയാൽ ചാറ്റ്, സമ്മാനം, സൗഹൃദം, പോസ്റ്റ് ഉൾപ്പെടെ എല്ലാ അറിയിപ്പുകളും പൂർണ്ണമായി നിൽക്കും."
+                checked={notifPrefs.allEnabled}
+                onToggle={() => {
+                  sound.playClick();
+                  const next = saveNotificationPrefs({
+                    ...notifPrefs,
+                    allEnabled: !notifPrefs.allEnabled,
+                  });
+                  setNotifPrefs(next);
+                  onToast(
+                    next.allEnabled
+                      ? 'എല്ലാ നോട്ടിഫിക്കേഷനുകളും ഓൺ ആക്കി.'
+                      : 'എല്ലാ നോട്ടിഫിക്കേഷനുകളും പൂർണ്ണമായി ഓഫ് ആക്കി.'
+                  );
+                }}
+              />
+              <SettingsSwitchRow
+                title="മ്യൂട്ട് / ശല്യപ്പെടുത്തരുത് (DND മോഡ്)"
+                desc="ഫോൺ ഓഫ് ആക്കാതെ ശബ്ദവും മുകളിലെ പോപ്പ്-അപ്പ് ബാനറുകളും മ്യൂട്ട് ചെയ്ത് അറിയിപ്പുകൾ ബെൽ ഐക്കണിൽ മാത്രം ശാന്തമായി സൂക്ഷിക്കും."
+                checked={notifPrefs.dndMuted}
+                accentWarn
+                onToggle={() => {
+                  sound.playClick();
+                  const next = saveNotificationPrefs({
+                    ...notifPrefs,
+                    dndMuted: !notifPrefs.dndMuted,
+                  });
+                  setNotifPrefs(next);
+                  onToast(
+                    next.dndMuted
+                      ? 'മ്യൂട്ട് (DND) മോഡ് ഓൺ ആക്കി — ശബ്ദവും പോപ്പ്-അപ്പും നിശ്ശബ്ദമാക്കി.'
+                      : 'മ്യൂട്ട് (DND) മോഡ് ഓഫ് ആക്കി.'
+                  );
+                }}
+              />
+
+              <SettingsSwitchRow
+                title="2-സെക്കൻഡ് പുതിയ രജിസ്ട്രേഷൻ ബാനർ"
+                desc="പുതിയ പഠിതാക്കൾ ചേരുമ്പോൾ മുകളിൽ 2 സെക്കൻഡ് കാണിക്കുന്ന അറിയിപ്പ്."
+                checked={currentPrivacy.showRegistrationTicker}
+                onToggle={() => togglePrivacyKey('showRegistrationTicker')}
+              />
+              <SettingsSwitchRow
+                title="ഫ്രണ്ട് റിക്വസ്റ്റ് അലർട്ടുകൾ"
+                desc="പുതിയ സൗഹൃദ ക്ഷണങ്ങൾ വരുമ്പോൾ ബെൽ ഐക്കണിൽ അറിയിപ്പ് കാണിക്കുക."
+                checked={currentPrivacy.friendRequestAlerts}
+                onToggle={() => togglePrivacyKey('friendRequestAlerts')}
+              />
+              <SettingsSwitchRow
+                title="കമ്മ്യൂണിറ്റി ഫീഡ് റിയാക്ഷൻ അലർട്ടുകൾ"
+                desc="നിങ്ങളുടെ നേട്ടങ്ങൾക്ക് ദുആയും ആശംസയും ലഭിക്കുമ്പോൾ അറിയിക്കുക."
+                checked={currentPrivacy.wallReactionAlerts}
+                onToggle={() => togglePrivacyKey('wallReactionAlerts')}
+              />
+
+              {/* Browser Push Permission */}
+              {notifPerm !== 'unsupported' && (
+                <div className="rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 p-3 flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs font-bold text-emerald-950 dark:text-emerald-100">
+                    {notifPerm === 'granted'
+                      ? 'ബ്രൗസർ നോട്ടിഫിക്കേഷനുകൾ പ്രവർത്തനസജ്ജമാണ്.'
+                      : 'പുതിയ ക്ഷണങ്ങളും സമ്മാനങ്ങളും ലഭിക്കാൻ ബ്രൗസർ നോട്ടിഫിക്കേഷൻ ഓൺ ആക്കാം.'}
+                  </p>
+                  {notifPerm !== 'granted' && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        sound.playClick();
+                        const p = await requestSocialNotificationPermission();
+                        setNotifPerm(p);
+                        if (p === 'granted') onToast('നോട്ടിഫിക്കേഷൻ ഓൺ ആക്കി!');
+                      }}
+                      className="min-h-[38px] px-3.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-black cursor-pointer"
+                    >
+                      ഓൺ ആക്കൂ
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {/* True Browser-Detected Install Guide (NEVER shows iPhone Safari on Chrome/Android!) */}
+              {(() => {
+                const installEnv = detectBrowserInstallEnvironment();
+                if (installEnv === 'ios_safari') {
+                  return (
+                    <div className="rounded-xl bg-amber-50/90 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 p-3 flex items-start gap-2.5">
+                      <Smartphone className="w-4 h-4 text-amber-700 dark:text-amber-300 shrink-0 mt-0.5" />
+                      <div className="text-[11px] font-semibold text-amber-950 dark:text-amber-100 leading-relaxed">
+                        <p className="font-black">iPhone Safari ഹോം സ്ക്രീൻ ഗൈഡ്</p>
+                        <p className="mt-0.5">
+                          {iosSafariNeedsPwa ? 'ഇപ്പോൾ Safari ബ്രൗസറിലാണ് തുറന്നിരിക്കുന്നത്. ' : ''}
+                          Offline വേഗതയും അറിയിപ്പുകളും ലഭിക്കാൻ താഴെയുള്ള Share ബട്ടൺ അമർത്തി{' '}
+                          <strong>Add to Home Screen</strong> തിരഞ്ഞെടുക്കുക.
+                        </p>
+                      </div>
+                    </div>
+                  );
+                }
+                return (
+                  <div className="rounded-xl bg-emerald-50/90 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 p-3 flex items-start gap-2.5">
+                    <Smartphone className="w-4 h-4 text-emerald-700 dark:text-emerald-300 shrink-0 mt-0.5" />
+                    <div className="text-[11px] font-semibold text-emerald-950 dark:text-emerald-100 leading-relaxed">
+                      <p className="font-black">Chrome ആപ്പ് ഇൻസ്റ്റാൾ ഗൈഡ്</p>
+                      <p className="mt-0.5">
+                        Offline വേഗതയും മികച്ച അനുഭവവും ലഭിക്കാൻ Chrome മെനുവിൽ (⋮) തൊട്ട്{' '}
+                        <strong>Install App</strong> തിരഞ്ഞെടുക്കുക.
+                      </p>
+                    </div>
+                  </div>
+                );
+              })()}
+            </section>
+          )}
+
+          {/* ==================== 6. APP GUIDE & ETHICAL TRANSPARENCY ==================== */}
+          {showGuideSec && (activeSection === 'guide' || isSearching) && (
+            <section className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 space-y-3">
+              <h3 className="text-sm font-black text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                <HelpCircle className="w-4 h-4 text-emerald-700 shrink-0" />
+                <span>ആപ്പ് ഗൈഡും സുതാര്യതയും</span>
+              </h3>
+
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playUnlock();
+                    resetAllCoachMarks();
+                    onToast('ആപ്പ് ഗൈഡ് വീണ്ടും പ്രവർത്തനസജ്ജമാക്കി!');
+                    onClose();
+                  }}
+                  className="min-h-[44px] px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-black inline-flex items-center gap-2 cursor-pointer"
+                >
+                  <RefreshCw className="w-4 h-4 shrink-0" />
+                  <span>ആപ്പ് ഗൈഡ് വീണ്ടും കാണുക</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playClick();
+                    onClose();
+                    onOpenLegalInfo();
+                  }}
+                  className="min-h-[44px] px-4 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-900 dark:text-slate-100 text-xs font-black inline-flex items-center gap-2 cursor-pointer"
+                >
+                  <BookOpen className="w-4 h-4 shrink-0" />
+                  <span>സ്വകാര്യത &amp; നിബന്ധനകൾ</span>
+                </button>
+              </div>
+
+              <div className="rounded-xl bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 p-3.5 flex items-start gap-2.5 text-xs font-semibold text-emerald-950 dark:text-emerald-100 leading-relaxed">
+                <Info className="w-4 h-4 text-emerald-700 dark:text-emerald-300 shrink-0 mt-0.5" />
+                <p>
+                  സുതാര്യതാ അറിയിപ്പ്: ഇതൊരു സൗജന്യ വൈജ്ഞാനിക പരിശീലന വേദിയാണ്. പഠിതാക്കൾക്ക് എപ്പോഴും പരിശീലനം ലഭിക്കുന്നതിനായി സജീവ അംഗങ്ങളോടൊപ്പം സ്മാർട്ട് പരിശീലന പങ്കാളികളും ഈ സംവിധാനത്തിൽ ഉൾപ്പെടുത്തിയിട്ടുണ്ട്.
+                </p>
+              </div>
+            </section>
+          )}
+
+          {/* ==================== 7. GAME SAVE & RESTORE (.SKBKP) & RESET / DELETE ==================== */}
+          {showBackupSec && (activeSection === 'backup' || isSearching) && (
+            <section className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 space-y-3.5">
+              <h3 className="text-sm font-black text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                <KeyRound className="w-4 h-4 text-emerald-700 shrink-0" />
+                <span>ഗെയിം സേവ് ചെയ്യുക &amp; സേവ് ചെയ്ത ഗെയിം തിരിച്ചെടുക്കുക</span>
+              </h3>
+
+              <p className="rounded-xl bg-emerald-950 text-emerald-50 px-3 py-2 text-[11px] font-bold leading-relaxed">
+                നിങ്ങളുടെ ഗെയിം പുരോഗതി സുരക്ഷിതമായി ഫോണിൽ സേവ് ചെയ്യാനും (`.skbkp` ഫയൽ) പുതിയ ഫോണിൽ പഴയ സേവ് തിരിച്ചെടുക്കാനും ഈ 10-അക്ക പാസ്‌വേഡ് ഉപയോഗിക്കാം.
+              </p>
+
+              {/* Export — ഗെയിം സേവ് ചെയ്യുക */}
+              <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 p-3 space-y-2.5">
+                <p className="text-xs font-black text-emerald-950 dark:text-emerald-200">
+                  💾 ഗെയിം സേവ് ചെയ്യുക (Save Game)
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="text"
+                    value={backupPwd}
+                    onChange={(e) => setBackupPwd(e.target.value.slice(0, 32))}
+                    aria-label="10-അക്ക സേവ് പാസ്‌വേഡ്"
+                    className="flex-1 min-w-[140px] min-h-[42px] px-3 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 font-mono text-xs font-black text-emerald-950 dark:text-emerald-200"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sound.playClick();
+                      setBackupPwd(generateCryptoBackupPassword(10));
+                      setCopiedPwd(false);
+                    }}
+                    className="min-h-[42px] px-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Dices className="w-4 h-4 shrink-0" />
+                    <span>പുതിയ പാസ്‌വേഡ്</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      sound.playClick();
+                      const ok = await copyTextToClipboard(backupPwd);
+                      if (ok) {
+                        setCopiedPwd(true);
+                        window.setTimeout(() => setCopiedPwd(false), 1800);
+                      }
+                    }}
+                    className="min-h-[42px] px-3 rounded-xl bg-slate-900 text-white text-xs font-black inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    {copiedPwd ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                    <span>{copiedPwd ? 'കോപ്പി!' : 'കോപ്പി'}</span>
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={backupBusy || !isValidNewBackupPassword(backupPwd)}
+                  onClick={async () => {
+                    sound.unlockAudio();
+                    setBackupBusy(true);
+                    const owner = (displayName || 'SKSSF പഠിതാവ്').slice(0, 50);
+                    const res = await exportProgressBackupCodeAsync(owner, backupPwd.trim());
+                    setBackupBusy(false);
+                    if (!res.ok || !res.code) {
+                      sound.playError();
+                      setBackupNotice({ ok: false, text: res.error || 'ഗെയിം സേവ് ചെയ്യാൻ കഴിഞ്ഞില്ല.' });
+                      return;
+                    }
+                    const dl = downloadEncryptedBackupFile(res.code, res.ownerName || owner);
+                    if (dl) {
+                      sound.playSuccess(2);
+                      setBackupNotice({
+                        ok: true,
+                        text: `ഗെയിം സേവ് ഫയൽ (.skbkp) ഡൗൺലോഡ് ചെയ്തു. പാസ്‌വേഡ് (${backupPwd}) സുരക്ഷിതമായി സൂക്ഷിക്കുക.`,
+                      });
+                    } else {
+                      await copyTextToClipboard(res.code);
+                      sound.playSuccess(2);
+                      setBackupNotice({
+                        ok: true,
+                        text: 'ഗെയിം സേവ് കോഡ് കോപ്പി ചെയ്തു. പാസ്‌വേഡ് സുരക്ഷിതമായി സൂക്ഷിക്കുക.',
+                      });
+                    }
+                  }}
+                  className="w-full min-h-[44px] px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-black inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                >
+                  <Download className="w-4 h-4 shrink-0" />
+                  <span>{backupBusy ? 'ഗെയിം സേവ് ചെയ്യുന്നു...' : 'ഗെയിം സേവ് ചെയ്യുക (.skbkp ഡൗൺലോഡ്)'}</span>
+                </button>
+              </div>
+
+              {needsBackupReminder && (
+                <div className="rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-400 px-3 py-2 text-[11px] font-bold text-amber-950 dark:text-amber-200 flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                  <span>പുതിയ പുരോഗതി ബാക്കപ്പ് ചെയ്തിട്ടില്ല! സുരക്ഷയ്ക്കായി ഒരു `.skbkp` ഫയൽ സേവ് ചെയ്തുവെക്കൂ.</span>
+                </div>
+              )}
+
+              {/* Import / Restore — സേവ് ചെയ്ത ഗെയിം തിരിച്ചെടുക്കുക (with Verified Stats Preview!) */}
+              <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 p-3 space-y-2.5">
+                <p className="text-xs font-black text-slate-800 dark:text-slate-200">
+                  📂 സേവ് ചെയ്ത ഗെയിം തിരിച്ചെടുക്കുക (പഴയ സേവ് തിരിച്ചെടുക്കുക)
+                </p>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="text"
+                    value={restorePwd}
+                    onChange={(e) => {
+                      setRestorePwd(e.target.value.slice(0, 32));
+                      setRestorePreview(null);
+                      setPendingRestoreRaw(null);
+                    }}
+                    placeholder="സേവ് ചെയ്ത 10-അക്ക പാസ്‌വേഡ് നൽകുക"
+                    className="flex-1 min-h-[42px] px-3 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 font-mono text-xs font-bold text-slate-900 dark:text-slate-100"
+                  />
+                  <label className="min-h-[42px] px-4 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0">
+                    <Upload className="w-4 h-4 shrink-0" />
+                    <span>പഴയ സേവ് ഫയൽ പരിശോധിക്കൂ</span>
+                    <input
+                      type="file"
+                      accept=".skbkp,.txt,text/plain"
+                      className="sr-only"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = '';
+                        if (!file) return;
+                        if (!restorePwd.trim()) {
+                          sound.playError();
+                          setBackupNotice({ ok: false, text: 'ആദ്യം ബാക്കപ്പ് പാസ്‌വേഡ് നൽകുക.' });
+                          return;
+                        }
+                        setBackupBusy(true);
+                        const text = await file.text();
+                        const preview = await previewProgressBackupAsync(text, restorePwd.trim());
+                        setBackupBusy(false);
+                        if (preview.ok) {
+                          sound.playClick();
+                          setPendingRestoreRaw(text);
+                          setRestorePreview(preview);
+                          setBackupNotice(null);
+                        } else {
+                          setPendingRestoreRaw(null);
+                          setRestorePreview(null);
+                          sound.playError();
+                          setBackupNotice({
+                            ok: false,
+                            text: preview.error || 'ഫയൽ പരിശോധിക്കാൻ കഴിഞ്ഞില്ല.',
+                          });
+                        }
+                      }}
+                    />
+                  </label>
+                </div>
+
+                {/* Verified Preview Card before applying Restore */}
+                {restorePreview && restorePreview.ok && pendingRestoreRaw && (
+                  <div className="rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border-2 border-emerald-400 p-3 space-y-2">
+                    <p className="text-xs font-black text-emerald-950 dark:text-emerald-200">
+                      ✓ ബാക്കപ്പ് പരിശോധിച്ചു — ഉറപ്പുവരുത്തൂ:
+                    </p>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-[11px] font-black text-slate-800 dark:text-slate-100">
+                      <div className="rounded-lg bg-white/80 dark:bg-slate-900 px-2 py-1">
+                        👤 {restorePreview.ownerName}
+                      </div>
+                      <div className="rounded-lg bg-white/80 dark:bg-slate-900 px-2 py-1">
+                        ⭐ {restorePreview.xp ?? 0} XP
+                      </div>
+                      <div className="rounded-lg bg-white/80 dark:bg-slate-900 px-2 py-1">
+                        📘 {restorePreview.completedLessons ?? 0} പാഠങ്ങൾ
+                      </div>
+                      <div className="rounded-lg bg-white/80 dark:bg-slate-900 px-2 py-1">
+                        🏅 {restorePreview.badgesCount ?? 0} ബാഡ്ജുകൾ
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      <button
+                        type="button"
+                        disabled={backupBusy}
+                        onClick={async () => {
+                          setBackupBusy(true);
+                          const res = await importProgressBackupCodeAsync(pendingRestoreRaw, restorePwd.trim());
+                          setBackupBusy(false);
+                          if (res.ok) {
+                            sound.playUnlock();
+                            syncRestoredBackupLock();
+                            onRestoredBackup?.();
+                            setPendingRestoreRaw(null);
+                            setRestorePreview(null);
+                            setBackupNotice({
+                              ok: true,
+                              text: `${res.restoredName} — ${res.restoredLessons ?? 0} പാഠങ്ങളും മുഴുവൻ സെറ്റിംഗ്സും റീസ്റ്റോർ ചെയ്തു!`,
+                            });
+                          } else {
+                            sound.playError();
+                            setBackupNotice({
+                              ok: false,
+                              text: res.error || 'ഫയൽ റീസ്റ്റോർ ചെയ്യാൻ കഴിഞ്ഞില്ല.',
+                            });
+                          }
+                        }}
+                        className="min-h-[38px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black cursor-pointer"
+                      >
+                        ✓ ഇപ്പോൾ റീസ്റ്റോർ ചെയ്യൂ
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPendingRestoreRaw(null);
+                          setRestorePreview(null);
+                        }}
+                        className="min-h-[38px] px-3 rounded-xl bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-slate-100 text-xs font-black cursor-pointer"
+                      >
+                        റദ്ദാക്കാം
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {backupNotice && (
+                <p
+                  className={`rounded-xl border px-3 py-2 text-xs font-extrabold ${
+                    backupNotice.ok
+                      ? 'bg-emerald-50 border-emerald-300 text-emerald-950'
+                      : 'bg-rose-50 border-rose-300 text-rose-900'
+                  }`}
+                >
+                  {backupNotice.text}
+                </p>
+              )}
+
+              {/* Reset Game Progress Only (Keep Profile Intact) */}
+              {onResetGameProgressOnly && (
+                <div className="rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50/80 dark:bg-amber-950/30 p-3.5 space-y-2.5">
+                  <div className="space-y-0.5">
+                    <p className="text-xs font-black text-amber-950 dark:text-amber-200 flex items-center gap-1.5">
+                      <RotateCcw className="w-4 h-4 shrink-0" />
+                      <span>ഗെയിം പുരോഗതി മാത്രം റീസെറ്റ് ചെയ്യൂ (പ്രൊഫൈൽ നിലനിൽക്കും)</span>
+                    </p>
+                    <p className="text-[11px] font-semibold text-amber-900/90 dark:text-amber-300/90 leading-snug">
+                      നിങ്ങളുടെ പേരും പ്രൊഫൈലും ഡിലീറ്റ് ആകാതെ എല്ലാ പാഠങ്ങളും ഗെയിമുകളും ആദ്യം മുതൽ വീണ്ടും കളിക്കാം.
+                    </p>
+                  </div>
+                  {!confirmResetGame ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sound.playClick();
+                        setConfirmResetGame(true);
+                      }}
+                      className="min-h-[40px] px-4 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black cursor-pointer"
+                    >
+                      ഗെയിം മാത്രം റീസെറ്റ് ചെയ്യാം
+                    </button>
+                  ) : (
+                    <div className="space-y-2">
+                      <p className="text-[11px] font-bold text-amber-950 dark:text-amber-200">
+                        ഉറപ്പാണോ? നിങ്ങളുടെ പ്രൊഫൈൽ നിലനിൽക്കും, പക്ഷേ പാഠങ്ങളും XP-യും ആദ്യം മുതൽ തുടങ്ങും.
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            sound.playPop();
+                            onResetGameProgressOnly();
+                            onClose();
+                          }}
+                          className="min-h-[38px] px-3.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-black cursor-pointer"
+                        >
+                          അതെ, ഗെയിം റീസെറ്റ് ചെയ്യാം
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmResetGame(false)}
+                          className="min-h-[38px] px-3.5 rounded-xl bg-slate-200 text-slate-800 text-xs font-black cursor-pointer"
+                        >
+                          റദ്ദാക്കാം
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Deep Factory Wipe & Cache Purger (Data & Updates — Prevents stale data & 9+ notifications from returning!) */}
+              <div className="rounded-xl border-2 border-rose-400 dark:border-rose-700 bg-rose-50/85 dark:bg-rose-950/40 p-3.5 space-y-2.5">
+                <div className="space-y-0.5">
+                  <p className="text-xs font-black text-rose-900 dark:text-rose-200 flex items-center gap-1.5">
+                    <Trash2 className="w-4 h-4 shrink-0" />
+                    <span>Full Wipe &amp; Clear Cache (പുതിയ അപ്‌ഡേറ്റിനായി എല്ലാം ഡിലീറ്റ് ചെയ്യുക)</span>
+                  </p>
+                  <p className="text-[11px] font-semibold text-rose-800/90 dark:text-rose-300/90 leading-snug">
+                    പഴയ കാഷ്, Service Worker, IndexedDB, പ്രൊഫൈൽ, നോട്ടിഫിക്കേഷനുകൾ, സെറ്റിംഗ്സ് എന്നിവ പൂർണ്ണമായും മായ്ച്ച് പുതിയ അപ്‌ഡേറ്റ് ക്ലീനായി ലോഡ് ചെയ്യും.
+                  </p>
+                </div>
+                {!confirmDelete ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sound.playClick();
+                      setConfirmDelete(true);
+                    }}
+                    className="min-h-[42px] px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-white border border-rose-500 text-xs font-black cursor-pointer shadow-sm"
+                  >
+                    🗑️ Full Wipe &amp; Clear Cache (പുതിയ അപ്‌ഡേറ്റിനായി എല്ലാം ഡിലീറ്റ് ചെയ്യുക)
+                  </button>
+                ) : (
+                  <div className="space-y-2">
+                    <p className="text-[11px] font-bold text-rose-900 dark:text-rose-200">
+                      ഉറപ്പാണോ? .skbkp ബാക്കപ്പ് ഇല്ലാതെ പ്രൊഫൈലും പുരോഗതിയും തിരികെ ലഭിക്കില്ല. എല്ലാ കാഷും മായ്ച്ച് ആപ്പ് റീലോഡ് ആകും.
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        disabled={wipingAllNow}
+                        onClick={async () => {
+                          setWipingAllNow(true);
+                          sound.playError();
+                          await performFullSiteDataHardReset(() => {
+                            resetLiveNotificationBusMemory();
+                            onDeleteAllProfileData?.();
+                          });
+                        }}
+                        className="min-h-[40px] px-4 rounded-xl bg-rose-700 hover:bg-rose-800 text-white text-xs font-black cursor-pointer disabled:opacity-60"
+                      >
+                        {wipingAllNow ? 'മായ്ക്കുന്നു... കാത്തിരിക്കൂ' : '✓ അതെ, എല്ലാം ഡിലീറ്റ് ചെയ്ത് റീലോഡ് ചെയ്യൂ'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={wipingAllNow}
+                        onClick={() => setConfirmDelete(false)}
+                        className="min-h-[40px] px-3.5 rounded-xl bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-slate-100 text-xs font-black cursor-pointer"
+                      >
+                        റദ്ദാക്കാം
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </section>
+          )}
+
+          {!anyVisible && (
+            <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 p-6 text-center space-y-1">
+              <p className="text-sm font-black text-slate-700 dark:text-slate-300">
+                പൊരുത്തമുള്ള Settings കണ്ടെത്താനായില്ല
+              </p>
+              <p className="text-xs font-semibold text-slate-500">
+                ഫോണ്ട്, ഡാർക്ക് മോഡ്, ശബ്ദം, ബാക്കപ്പ് എന്നിങ്ങനെ തിരഞ്ഞുനോക്കൂ.
+              </p>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
