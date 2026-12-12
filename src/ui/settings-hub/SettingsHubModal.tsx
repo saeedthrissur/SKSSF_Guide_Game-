@@ -98,14 +98,34 @@ import {
   type ChatPreferences,
 } from '../../social/chat/chatPreferencesStore';
 import { ChatSettingsSheet } from '../../social/chat/ChatSettingsDrawer';
+import {
+  HUD_CONTROLLER_PREFS_UPDATED_EVENT,
+  loadAccelScale,
+  loadDriverSide,
+  loadShowButtonLabels,
+  loadSpeedDisplayMode,
+  loadSteeringMode,
+  loadSteerSens,
+  loadTutorialPreference,
+  saveAccelScale,
+  saveDriverSide,
+  saveShowButtonLabels,
+  saveSpeedDisplayMode,
+  saveSteeringMode,
+  saveSteerSens,
+  saveTutorialPreference,
+  type SpeedDisplayMode,
+  type SteeringControlMode,
+} from '../../controls/hudLayoutPersistence';
 
 export type SettingsHubSection =
   | 'all'
   | 'profile'
   | 'version'
   | 'features'
-  | 'chat_settings'
   | 'game_settings'
+  | 'controller_settings'
+  | 'chat_settings'
   | 'display'
   | 'audio'
   | 'privacy'
@@ -195,6 +215,80 @@ const SettingsSwitchRow: React.FC<SwitchRowProps> = ({
   </div>
 );
 
+interface SettingsAccordionProps {
+  id: string;
+  title: string;
+  subtitle: string;
+  Icon: React.ComponentType<{ className?: string }>;
+  badgeText?: string;
+  badgeWarn?: boolean;
+  isOpen: boolean;
+  onToggle: () => void;
+  children: React.ReactNode;
+}
+
+const SettingsAccordionSection: React.FC<SettingsAccordionProps> = ({
+  id,
+  title,
+  subtitle,
+  Icon,
+  badgeText,
+  badgeWarn = false,
+  isOpen,
+  onToggle,
+  children,
+}) => (
+  <section
+    id={`settings-accordion-${id}`}
+    className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 overflow-hidden shadow-2xs"
+  >
+    <button
+      type="button"
+      onClick={() => {
+        sound.playClick();
+        onToggle();
+      }}
+      aria-expanded={isOpen}
+      className="w-full px-3.5 py-3 flex items-center gap-3 text-left hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors cursor-pointer"
+    >
+      <span className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
+        <Icon className="w-5 h-5" />
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-2 min-w-0">
+          <p className="text-xs sm:text-sm font-black text-slate-900 dark:text-slate-100 truncate">
+            {title}
+          </p>
+          {badgeText && (
+            <span
+              className={`px-1.5 py-0.5 rounded-md text-[10px] font-black shrink-0 ${
+                badgeWarn
+                  ? 'bg-rose-100 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300'
+                  : 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300'
+              }`}
+            >
+              {badgeText}
+            </span>
+          )}
+        </div>
+        <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 truncate mt-0.5">
+          {subtitle}
+        </p>
+      </div>
+      <ChevronDown
+        className={`w-4 h-4 text-slate-500 shrink-0 transition-transform duration-200 ${
+          isOpen ? 'rotate-180 text-emerald-700 dark:text-emerald-300' : ''
+        }`}
+      />
+    </button>
+    {isOpen && (
+      <div className="px-3.5 pb-4 pt-2 border-t border-slate-100 dark:border-slate-800 space-y-3">
+        {children}
+      </div>
+    )}
+  </section>
+);
+
 export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
   isOpen,
   initialSection = 'all',
@@ -217,6 +311,10 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
     normalizeInitialSection(initialSection)
   );
   const [searchQuery, setSearchQuery] = useState('');
+  const [openAccordions, setOpenAccordions] = useState<Record<string, boolean>>(() => {
+    const norm = normalizeInitialSection(initialSection);
+    return norm !== 'all' ? { [norm]: true } : {};
+  });
 
   // Display prefs (Language, Font Size, Dark Mode, 3D/2D Mode)
   const [prefs, setPrefs] = useState<DisplayPrefsSnapshot>(() => displayPrefs.getSnapshot());
@@ -224,10 +322,23 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
   const [soundSnap, setSoundSnap] = useState<SoundStateSnapshot>(() => sound.getSnapshot());
   const [hapticsOn, setHapticsOn] = useState<boolean>(() => loadHapticsEnabled());
 
+  // Single-source-of-truth 3D/Vehicle Controller Settings (live-synced with VehicleSimulationHost)
+  const [steeringMode, setSteeringModeState] = useState<SteeringControlMode>(() => loadSteeringMode());
+  const [accelScale, setAccelScaleState] = useState<number>(() => loadAccelScale());
+  const [steerSens, setSteerSensState] = useState<number>(() => loadSteerSens());
+  const [driverSide, setDriverSideState] = useState<'left' | 'right'>(() => loadDriverSide());
+  const [speedDisplayMode, setSpeedDisplayModeState] = useState<SpeedDisplayMode>(() =>
+    loadSpeedDisplayMode()
+  );
+  const [showButtonLabels, setShowButtonLabelsState] = useState<boolean>(() => loadShowButtonLabels());
+  const [drivingTutorialOn, setDrivingTutorialOnState] = useState<boolean>(() =>
+    loadTutorialPreference()
+  );
+
   // Master App Version, Feature ON/OFF Controls, Nested Chat & Per-Game Settings
   const featureSettings = useAppFeatureSettings();
   const [chatPrefs, setChatPrefs] = useState<ChatPreferences>(() => loadChatPreferences());
-  const [expandedGameSub, setExpandedGameSub] = useState<'jeep' | 'garden' | 'quiz' | 'future' | null>('jeep');
+  const [expandedGameSub, setExpandedGameSub] = useState<'jeep' | 'garden' | 'quiz' | 'future' | null>(null);
 
   // Notification preferences stored in privacy object
   const currentPrivacy: ProfilePrivacySettings = {
@@ -257,23 +368,37 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
   const [wipingAllNow, setWipingAllNow] = useState(false);
   const needsBackupReminder = hasUnbackedUpProgress();
 
+  const syncControllerStates = () => {
+    setSteeringModeState(loadSteeringMode());
+    setAccelScaleState(loadAccelScale());
+    setSteerSensState(loadSteerSens());
+    setDriverSideState(loadDriverSide());
+    setSpeedDisplayModeState(loadSpeedDisplayMode());
+    setShowButtonLabelsState(loadShowButtonLabels());
+    setDrivingTutorialOnState(loadTutorialPreference());
+  };
+
   useEffect(() => {
     const unsubDisp = displayPrefs.subscribe(setPrefs);
     const unsubSound = sound.subscribe(setSoundSnap);
     const unsubGfx = subscribeGraphicsMode(setGraphicsModeState);
     const syncNotif = () => setNotifPrefs(loadNotificationPrefs());
     window.addEventListener(NOTIFICATION_PREFS_UPDATED_EVENT, syncNotif);
+    window.addEventListener(HUD_CONTROLLER_PREFS_UPDATED_EVENT, syncControllerStates);
     return () => {
       unsubDisp();
       unsubSound();
       unsubGfx();
       window.removeEventListener(NOTIFICATION_PREFS_UPDATED_EVENT, syncNotif);
+      window.removeEventListener(HUD_CONTROLLER_PREFS_UPDATED_EVENT, syncControllerStates);
     };
   }, []);
 
   useEffect(() => {
     if (!isOpen) return;
-    setActiveSection(normalizeInitialSection(initialSection));
+    const norm = normalizeInitialSection(initialSection);
+    setActiveSection(norm);
+    setOpenAccordions(norm !== 'all' ? { [norm]: true } : {});
     setSearchQuery('');
     setBackupNotice(null);
     setConfirmResetGame(false);
@@ -281,6 +406,7 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
     setNotifPerm(getNotificationPermissionState());
     setNotifPrefs(loadNotificationPrefs());
     setChatPrefs(loadChatPreferences());
+    syncControllerStates();
   }, [isOpen, initialSection]);
 
   const displayName =
@@ -366,6 +492,12 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
       Icon: Gamepad2,
     },
     {
+      id: 'controller_settings',
+      title: 'കൺട്രോളർ സെറ്റിംഗ്സ് (Steering & HUD)',
+      subtitle: 'സ്റ്റിയറിംഗ് മോഡ്, വേഗത, ബട്ടൺ പേരുകൾ, ഇടത്/വലത് വശം',
+      Icon: SlidersHorizontal,
+    },
+    {
       id: 'chat_settings',
       title: 'ചാറ്റ് സെറ്റിംഗ്സ്',
       subtitle: 'ചാറ്റ് തീം, വാൾപേപ്പർ, സ്റ്റിക്കർ, ടൈമർ, ടിക്ക്',
@@ -373,20 +505,22 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
     },
     {
       id: 'display',
-      title: 'ഭാഷ, ഫോണ്ട് & ഡാർക്ക് മോഡ്',
-      subtitle: 'മലയാളം/English/الْعَرَبِيَّةُ, ഫോണ്ട് സൈസ്, തീം',
+      title: 'ഡിസ്‌പ്ലേ, ഭാഷ, ഫോണ്ട് & ഗ്രാഫിക്സ്',
+      subtitle: 'ഗ്രാഫിക്സ് ടയർ, മലയാളം/English/الْعَرَبِيَّةُ, ഫോണ്ട്, ഡാർക്ക് മോഡ്',
       Icon: Type,
     },
     {
       id: 'audio',
       title: 'ശബ്ദവും വൈബ്രേഷനും',
-      subtitle: 'ശബ്ദം, വോയ്സ് വായന, സൗണ്ട് പാക്ക്, ഹാപ്റ്റിക്സ്',
+      subtitle: soundSnap.muted
+        ? 'ഇപ്പോൾ: Sound OFF (നിശ്ശബ്ദം)'
+        : 'ശബ്ദം, വോയ്സ് വായന, സൗണ്ട് പാക്ക്, ഹാപ്റ്റിക്സ്',
       Icon: Volume2,
     },
     {
       id: 'notifications',
       title: 'നോട്ടിഫിക്കേഷൻ & ആപ്പ് ഇൻസ്റ്റാൾ',
-      subtitle: '2-സെക്കൻഡ് ബാനർ, അലർട്ടുകൾ, ആപ്പ് ഇൻസ്റ്റാൾ ഗൈഡ്',
+      subtitle: 'അറിയിപ്പുകൾ, DND, ബ്രൗസർ പുഷ്, ആപ്പ് ഇൻസ്റ്റാൾ ഗൈഡ്',
       Icon: Bell,
     },
     {
@@ -397,11 +531,32 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
     },
     {
       id: 'backup',
-      title: 'ഗെയിം സേവ് ചെയ്യുക & തിരിച്ചെടുക്കുക',
-      subtitle: 'സേവ് ഫയൽ (.skbkp), പഴയ സേവ് തിരിച്ചെടുക്കുക, റീസെറ്റ്',
+      title: 'ബാക്കപ്പ്, റീസെറ്റ് & കാഷെ (Backup & Reset)',
+      subtitle: 'സേവ് ഫയൽ (.skbkp), തിരിച്ചെടുക്കുക, റീസെറ്റ്, Full Wipe',
       Icon: KeyRound,
     },
   ];
+
+  const toggleAccordion = (key: string) => {
+    setOpenAccordions((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  const jumpToAccordionSection = (sec: Exclude<SettingsHubSection, 'all' | 'profile' | 'privacy'>) => {
+    setActiveSection('all');
+    setOpenAccordions({ [sec]: true });
+    window.setTimeout(() => {
+      document.getElementById(`settings-accordion-${sec}`)?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'nearest',
+      });
+    }, 40);
+  };
+
+  const isAccordionExpanded = (sec: string): boolean => {
+    if (isSearching) return true;
+    if (activeSection !== 'all' && activeSection === sec) return true;
+    return Boolean(openAccordions[sec]);
+  };
 
   const showVersionSec = showSection('version', [
     'version',
@@ -439,7 +594,6 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
     'game',
     'jeep',
     'garden',
-    'steering',
     'tutorial',
     'cinematic',
     'quiz',
@@ -447,7 +601,23 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
     'ജീപ്പ്',
     'പൂന്തോട്ടം',
     'അൽബിർറ്',
+  ]);
+  const showControllerSettingsSec = showSection('controller_settings', [
+    'controller',
+    'steering',
+    'wheel',
+    'slider',
+    'tilt',
+    'hud',
+    'button',
+    'label',
+    'sensitivity',
+    'accel',
+    'speedometer',
+    'കൺട്രോളർ',
     'സ്റ്റിയറിംഗ്',
+    'ബട്ടൺ',
+    'വേഗത',
   ]);
   const showChatSettingsSec = showSection('chat_settings', [
     'chat',
@@ -549,6 +719,7 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
     showVersionSec ||
     showFeaturesSec ||
     showGameSettingsSec ||
+    showControllerSettingsSec ||
     showChatSettingsSec ||
     showDisplaySec ||
     showAudioSec ||
@@ -632,205 +803,93 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
           </div>
         </div>
 
-        {/* Scrollable Content */}
-        <div className="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-5 space-y-4">
-          {/* Quick Hierarchical Sub-Menu Index (when viewing 'all' and not searching) */}
-          {activeSection === 'all' && !isSearching && (
-            <div className="space-y-3">
-              {/* Direct Link to Profile Settings */}
-              {onOpenProfileSettings && (
+        {/* Scrollable Content — Uniform Collapsible Accordions (Zero loose spotlighted duplicate cards) */}
+        <div className="flex-1 overflow-y-auto overscroll-contain p-3.5 sm:p-5 space-y-2.5">
+          {/* Active Integrity Warning Banner when any feature is OFF */}
+          {anyFeatureDisabled && (
+            <div className="rounded-2xl border border-amber-400 bg-amber-50 dark:bg-amber-950/40 p-3 flex items-start gap-2.5">
+              <ShieldAlert className="w-5 h-5 text-amber-700 dark:text-amber-300 shrink-0 mt-0.5" />
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <p className="text-xs font-black text-amber-950 dark:text-amber-100">
+                  ചില ഫീച്ചറുകൾ ഓഫ് ആക്കിയിരിക്കുന്നു
+                </p>
+                <p className="text-[11px] font-semibold text-amber-900 dark:text-amber-200 leading-snug">
+                  {integrityReasonMl}
+                </p>
                 <button
                   type="button"
                   onClick={() => {
-                    sound.playClick();
-                    onOpenProfileSettings();
+                    sound.playSuccess(1);
+                    resetAllFeatureFlagsToDefault();
+                    onToast('എല്ലാ ഫീച്ചറുകളും തിരികെ ഓൺ ആക്കി — സർട്ടിഫിക്കറ്റും ബാഡ്ജും സജീവമായി!');
                   }}
-                  className="w-full rounded-2xl border-2 border-emerald-300 dark:border-emerald-700 bg-gradient-to-r from-emerald-50 via-white to-amber-50/70 dark:from-emerald-950/60 dark:via-slate-900 dark:to-slate-900 hover:border-emerald-500 p-3.5 text-left flex items-center gap-3 cursor-pointer transition-colors shadow-2xs"
+                  className="min-h-[34px] px-3 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-black cursor-pointer"
                 >
-                  <span className="w-11 h-11 rounded-xl bg-emerald-700 text-amber-300 flex items-center justify-center shrink-0 shadow-xs">
-                    <User className="w-5 h-5" />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-xs sm:text-sm font-black text-emerald-950 dark:text-emerald-100 truncate">
-                      പ്രൊഫൈൽ സെറ്റിംഗ്സ് · {displayName}
-                    </p>
-                    <p className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 leading-snug">
-                      പേര്, യൂണിറ്റ്, ജില്ല, പ്രൈവസി &amp; പ്രൊഫൈൽ വിവരങ്ങൾ മാറ്റാൻ ഇവിടെ അമർത്തൂ
-                    </p>
-                  </div>
-                  <ChevronRight className="w-5 h-5 text-emerald-700 dark:text-emerald-300 shrink-0" />
+                  എല്ലാ ഫീച്ചറുകളും ഓൺ ആക്കൂ
                 </button>
-              )}
-
-              {/* Quick Version Switcher (Classic 2D vs Updated 3D) */}
-              <div className="rounded-2xl border-2 border-amber-300/80 dark:border-amber-700 bg-gradient-to-br from-amber-50/70 via-white to-emerald-50/50 dark:from-slate-900 dark:to-slate-900 p-3.5 space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <Sparkles className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-                    <p className="text-xs sm:text-sm font-black text-slate-900 dark:text-slate-100">
-                      സെലക്ട് വേർഷൻ (Select Version)
-                    </p>
-                  </div>
-                  <span className="text-[11px] font-black text-emerald-800 dark:text-emerald-300 shrink-0">
-                    {featureSettings.appVersion === 'classic_2d'
-                      ? 'ക്ലാസിക് 2D'
-                      : 'അപ്‌ഡേറ്റഡ് 3D'}
-                  </span>
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      sound.playClick();
-                      setAppVersionMode('updated_3d');
-                      onToast('അപ്‌ഡേറ്റഡ് 3D വേർഷൻ തിരഞ്ഞെടുത്തു — മുഴുവൻ 3D + 2D ഫീച്ചറുകളും ലഭ്യമാണ്.');
-                    }}
-                    className={`min-h-[48px] px-3 py-2 rounded-xl border text-left transition-colors cursor-pointer ${
-                      featureSettings.appVersion === 'updated_3d'
-                        ? 'bg-emerald-700 text-white border-emerald-700 shadow-xs'
-                        : 'bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-emerald-400'
-                    }`}
-                  >
-                    <span className="block text-xs font-black">🌟 അപ്‌ഡേറ്റഡ് 3D</span>
-                    <span
-                      className={`block text-[10px] font-semibold mt-0.5 ${
-                        featureSettings.appVersion === 'updated_3d'
-                          ? 'text-emerald-100'
-                          : 'text-slate-500 dark:text-slate-400'
-                      }`}
-                    >
-                      3D ലോകം + മുഴുവൻ ഫീച്ചറുകൾ
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      sound.playClick();
-                      setAppVersionMode('classic_2d');
-                      onToast('ക്ലാസിക് 2D വേർഷൻ തിരഞ്ഞെടുത്തു — 2D ഗെയിമുകൾ + പാഠം + ലളിത ക്വിസ്.');
-                    }}
-                    className={`min-h-[48px] px-3 py-2 rounded-xl border text-left transition-colors cursor-pointer ${
-                      featureSettings.appVersion === 'classic_2d'
-                        ? 'bg-amber-400 text-slate-950 border-amber-500 shadow-xs'
-                        : 'bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-amber-400'
-                    }`}
-                  >
-                    <span className="block text-xs font-black">📘 ക്ലാസിക് 2D</span>
-                    <span
-                      className={`block text-[10px] font-semibold mt-0.5 ${
-                        featureSettings.appVersion === 'classic_2d'
-                          ? 'text-amber-950'
-                          : 'text-slate-500 dark:text-slate-400'
-                      }`}
-                    >
-                      2D ഗെയിം + ലളിത ക്വിസ് മാത്രം
-                    </span>
-                  </button>
-                </div>
               </div>
+            </div>
+          )}
 
-              {/* Active Integrity Warning Banner when any feature is OFF */}
-              {anyFeatureDisabled && (
-                <div className="rounded-2xl border-2 border-amber-400 bg-amber-50 dark:bg-amber-950/40 p-3 flex items-start gap-2.5">
-                  <ShieldAlert className="w-5 h-5 text-amber-700 dark:text-amber-300 shrink-0 mt-0.5" />
-                  <div className="min-w-0 flex-1 space-y-1.5">
-                    <p className="text-xs font-black text-amber-950 dark:text-amber-100">
-                      ചില ഫീച്ചറുകൾ ഓഫ് ആക്കിയിരിക്കുന്നു
-                    </p>
-                    <p className="text-[11px] font-semibold text-amber-900 dark:text-amber-200 leading-snug">
-                      {integrityReasonMl}
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        sound.playSuccess(1);
-                        resetAllFeatureFlagsToDefault();
-                        onToast('എല്ലാ ഫീച്ചറുകളും തിരികെ ഓൺ ആക്കി — സർട്ടിഫിക്കറ്റും ബാഡ്ജും സജീവമായി!');
-                      }}
-                      className="min-h-[34px] px-3 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-black cursor-pointer"
-                    >
-                      എല്ലാ ഫീച്ചറുകളും ഓൺ ആക്കൂ
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {/* 4-Tier Smart Auto-Detect Graphics Mode Selector */}
-              <GraphicsTierSelector onSelectToast={onToast} />
-
+          {/* ==================== 0. ALL SETTINGS & PROFILE SHORTCUTS (COLLAPSIBLE DIRECTORY) ==================== */}
+          {!isSearching && activeSection === 'all' && (
+            <SettingsAccordionSection
+              id="shortcuts"
+              title="എല്ലാ സെറ്റിംഗ്സ് ലിങ്കുകളും (All Settings Links)"
+              subtitle={`പ്രൊഫൈൽ (${displayName}), ഗെയിം, കൺട്രോളർ, ചാറ്റ്, ശബ്ദം, ബാക്കപ്പ്`}
+              Icon={Layers}
+              isOpen={Boolean(openAccordions['shortcuts'])}
+              onToggle={() => toggleAccordion('shortcuts')}
+            >
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {SECTION_CARDS.map(({ id, title, subtitle, Icon }) => (
+                {onOpenProfileSettings && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sound.playClick();
+                      onOpenProfileSettings();
+                    }}
+                    className="rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/40 hover:border-emerald-400 px-3 py-2.5 text-left flex items-center justify-between gap-2 cursor-pointer"
+                  >
+                    <span className="inline-flex items-center gap-2 text-xs font-black text-emerald-950 dark:text-emerald-100 min-w-0 truncate">
+                      <User className="w-4 h-4 text-emerald-700 dark:text-emerald-300 shrink-0" />
+                      <span className="truncate">പ്രൊഫൈൽ &amp; പ്രൈവസി ({displayName})</span>
+                    </span>
+                    <ChevronRight className="w-4 h-4 text-emerald-700 dark:text-emerald-300 shrink-0" />
+                  </button>
+                )}
+                {SECTION_CARDS.map(({ id, title, Icon }) => (
                   <button
                     key={id}
                     type="button"
                     onClick={() => {
                       sound.playClick();
-                      setActiveSection(id);
+                      jumpToAccordionSection(id);
                     }}
-                    className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-emerald-400 p-3 text-left flex items-center gap-3 cursor-pointer transition-colors"
+                    className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 hover:border-emerald-400 px-3 py-2.5 text-left flex items-center justify-between gap-2 cursor-pointer"
                   >
-                    <span className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
-                      <Icon className="w-5 h-5" />
+                    <span className="inline-flex items-center gap-2 text-xs font-black text-slate-900 dark:text-slate-100 min-w-0 truncate">
+                      <Icon className="w-4 h-4 text-emerald-700 dark:text-emerald-300 shrink-0" />
+                      <span className="truncate">{title}</span>
                     </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-xs sm:text-sm font-black text-slate-900 dark:text-slate-100 truncate">
-                        {title}
-                      </p>
-                      <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 truncate">
-                        {subtitle}
-                      </p>
-                    </div>
                     <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
                   </button>
                 ))}
               </div>
-
-              {/* Direct Quick Access: Reset Game Progress (Keep Profile) & Clear All Browser Data */}
-              {(onResetGameProgressOnly || onDeleteAllProfileData) && (
-                <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-3.5 space-y-2.5">
-                  <p className="text-xs font-black text-slate-800 dark:text-slate-200">
-                    ഗെയിം റീസെറ്റ് &amp; ബ്രൗസർ ഡാറ്റ നിയന്ത്രണം
-                  </p>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    {onResetGameProgressOnly && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          sound.playClick();
-                          setActiveSection('backup');
-                          setConfirmResetGame(true);
-                        }}
-                        className="min-h-[42px] px-3 py-2 rounded-xl bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 border border-amber-300 dark:border-amber-800 text-amber-950 dark:text-amber-200 text-xs font-black inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                      >
-                        <RotateCcw className="w-4 h-4 shrink-0" />
-                        <span>ഗെയിം മാത്രം റീസെറ്റ് (പ്രൊഫൈൽ നിലനിൽക്കും)</span>
-                      </button>
-                    )}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          sound.playClick();
-                          setActiveSection('backup');
-                          setConfirmDelete(true);
-                        }}
-                        className="min-h-[42px] px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 border border-rose-500 text-white text-xs font-black inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-sm"
-                      >
-                        <Trash2 className="w-4 h-4 shrink-0" />
-                        <span>Full Wipe &amp; Clear Cache (പുതിയ അപ്‌ഡേറ്റിനായി എല്ലാം ഡിലീറ്റ് ചെയ്യുക)</span>
-                      </button>
-                  </div>
-                </div>
-              )}
-            </div>
+            </SettingsAccordionSection>
           )}
 
           {/* ==================== 1A. SELECT VERSION (CLASSIC 2D vs UPDATED 3D) ==================== */}
-          {showVersionSec && (activeSection === 'version' || isSearching) && (
-            <section className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 space-y-3.5">
-              <h3 className="text-sm font-black text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-amber-600 shrink-0" />
-                <span>സെലക്ട് വേർഷൻ (Classic 2D / Updated 3D)</span>
-              </h3>
+          {showVersionSec && (
+            <SettingsAccordionSection
+              id="version"
+              title="സെലക്ട് വേർഷൻ (Classic 2D / Updated 3D)"
+              subtitle="നിങ്ങളുടെ ഫോണിന് അനുയോജ്യമായ 2D അല്ലെങ്കിൽ 3D വേർഷൻ തിരഞ്ഞെടുക്കുക"
+              Icon={Sparkles}
+              badgeText={featureSettings.appVersion === 'classic_2d' ? '2D' : '3D'}
+              isOpen={isAccordionExpanded('version')}
+              onToggle={() => toggleAccordion('version')}
+            >
               <p className="text-xs font-semibold text-slate-600 dark:text-slate-300 leading-relaxed">
                 നിങ്ങളുടെ ഫോണിനും ഇഷ്ടത്തിനും അനുയോജ്യമായ ആപ്പ് വേർഷൻ ഇവിടെ തിരഞ്ഞെടുക്കാം. എപ്പോൾ വേണമെങ്കിലും മാറാൻ കഴിയും — നിങ്ങളുടെ പുരോഗതി നഷ്ടപ്പെടില്ല.
               </p>
@@ -851,11 +910,11 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs sm:text-sm font-black text-emerald-950 dark:text-emerald-100">
-                      🌟 അപ്‌ഡേറ്റഡ് 3D വേർഷൻ (Full Edition)
+                      അപ്‌ഡേറ്റഡ് 3D വേർഷൻ (Full Edition)
                     </span>
                     {featureSettings.appVersion === 'updated_3d' && (
                       <span className="px-2 py-0.5 rounded-lg bg-emerald-700 text-white text-[10px] font-black">
-                        സജീവം ✓
+                        സജീവം
                       </span>
                     )}
                   </div>
@@ -879,11 +938,11 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs sm:text-sm font-black text-amber-950 dark:text-amber-100">
-                      📘 ക്ലാസിക് 2D വേർഷൻ (Classic Light Edition)
+                      ക്ലാസിക് 2D വേർഷൻ (Classic Light Edition)
                     </span>
                     {featureSettings.appVersion === 'classic_2d' && (
                       <span className="px-2 py-0.5 rounded-lg bg-amber-600 text-white text-[10px] font-black">
-                        സജീവം ✓
+                        സജീവം
                       </span>
                     )}
                   </div>
@@ -892,17 +951,26 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
                   </p>
                 </button>
               </div>
-            </section>
+            </SettingsAccordionSection>
           )}
 
           {/* ==================== 1B. FEATURE CONTROLS (ON / OFF + STRICT INTEGRITY RULE) ==================== */}
-          {showFeaturesSec && (activeSection === 'features' || isSearching) && (
-            <section className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="text-sm font-black text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                  <SlidersHorizontal className="w-4 h-4 text-emerald-700 shrink-0" />
-                  <span>ഫീച്ചർ നിയന്ത്രണം (ON / OFF)</span>
-                </h3>
+          {showFeaturesSec && (
+            <SettingsAccordionSection
+              id="features"
+              title="ഫീച്ചർ നിയന്ത്രണം (ON / OFF)"
+              subtitle={
+                anyFeatureDisabled
+                  ? 'ചില ഫീച്ചറുകൾ ഓഫ് ആണ് — സർട്ടിഫിക്കറ്റ് ലോക്ക്'
+                  : 'ചാറ്റ്, 2D/3D ഗെയിം, ക്വിസ്, കോയിൻ, കമ്മ്യൂണിറ്റി'
+              }
+              Icon={SlidersHorizontal}
+              badgeText={anyFeatureDisabled ? 'ലോക്ക്' : undefined}
+              badgeWarn={anyFeatureDisabled}
+              isOpen={isAccordionExpanded('features')}
+              onToggle={() => toggleAccordion('features')}
+            >
+              <div className="flex items-center justify-end">
                 {anyFeatureDisabled && (
                   <button
                     type="button"
@@ -977,16 +1045,19 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
                   onToggle={() => handleToggleFeatureFlag('communityOnline', 'കമ്മ്യൂണിറ്റി & ഓൺലൈൻ')}
                 />
               </div>
-            </section>
+            </SettingsAccordionSection>
           )}
 
           {/* ==================== 1C. NESTED PER-GAME SETTINGS ==================== */}
-          {showGameSettingsSec && (activeSection === 'game_settings' || isSearching) && (
-            <section className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 space-y-3">
-              <h3 className="text-sm font-black text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                <Gamepad2 className="w-4 h-4 text-emerald-700 shrink-0" />
-                <span>ഗെയിം സെറ്റിംഗ്സ് (ഓരോ ഗെയിമിനും പ്രത്യേകം)</span>
-              </h3>
+          {showGameSettingsSec && (
+            <SettingsAccordionSection
+              id="game_settings"
+              title="ഗെയിം സെറ്റിംഗ്സ് (ഓരോ ഗെയിമിനും)"
+              subtitle="അനൗൺസ്‌മെന്റ് ജീപ്പ്, അൽബിർറ് പൂന്തോട്ടം, ലളിത ക്വിസ്"
+              Icon={Gamepad2}
+              isOpen={isAccordionExpanded('game_settings')}
+              onToggle={() => toggleAccordion('game_settings')}
+            >
 
               {/* Game 1: Announcement Jeep */}
               <div className="rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden">
@@ -1014,35 +1085,17 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
                 </button>
                 {expandedGameSub === 'jeep' && (
                   <div className="p-3 space-y-2.5 bg-white dark:bg-slate-900">
-                    <div className="space-y-1.5">
-                      <p className="text-[11px] font-black text-slate-700 dark:text-slate-300">
-                        ജീപ്പ് സ്റ്റിയറിംഗ് രീതി
-                      </p>
-                      <div className="grid grid-cols-2 gap-2">
-                        {(
-                          [
-                            { id: 'wheel' as const, label: '🎡 സ്റ്റിയറിംഗ് വീൽ' },
-                            { id: 'arrows' as const, label: '⬅️➡️ ആരോ ബട്ടണുകൾ' },
-                          ] as const
-                        ).map((opt) => (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            onClick={() => {
-                              sound.playClick();
-                              updatePerGameSettings({ jeepSteeringMode: opt.id });
-                            }}
-                            className={`min-h-[38px] px-3 rounded-xl border text-xs font-black cursor-pointer ${
-                              featureSettings.perGame.jeepSteeringMode === opt.id
-                                ? 'bg-emerald-700 text-white border-emerald-700'
-                                : 'bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200 border-slate-200 dark:border-slate-700'
-                            }`}
-                          >
-                            {opt.label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sound.playClick();
+                        jumpToAccordionSection('controller_settings');
+                      }}
+                      className="w-full rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/40 px-3 py-2 flex items-center justify-between gap-2 text-xs font-black text-emerald-900 dark:text-emerald-200 cursor-pointer"
+                    >
+                      <span>സ്റ്റിയറിംഗ്, വേഗത &amp; ബട്ടൺ ലേഔട്ട് → കൺട്രോളർ സെറ്റിംഗ്സ്</span>
+                      <ChevronRight className="w-4 h-4 shrink-0" />
+                    </button>
                     <SettingsSwitchRow
                       title="പാർക്കിംഗ് മൈക്ക് ഗൈഡ് (Auto Tutorial)"
                       desc="പാർക്കിംഗ് ബേയിൽ നിൽക്കുമ്പോൾ അനൗൺസ് ബട്ടൺ കാണിക്കുന്ന സൂചന."
@@ -1180,39 +1233,216 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
                         });
                       }}
                     />
-                    <SettingsSwitchRow
-                      title="പാഠം തുറക്കുമ്പോൾ ഓട്ടോ വായന"
-                      desc="മലയാളം ശബ്ദവായന സ്വയം ആരംഭിക്കാം."
-                      checked={soundSnap.autoNarrate}
-                      onToggle={() => {
+                    <button
+                      type="button"
+                      onClick={() => {
                         sound.playClick();
-                        sound.setAutoNarrate(!soundSnap.autoNarrate);
+                        jumpToAccordionSection('audio');
                       }}
-                    />
+                      className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 px-3 py-2 flex items-center justify-between gap-2 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
+                    >
+                      <span>ഓട്ടോ വോയ്സ് വായന &amp; ശബ്ദം → ശബ്ദവും വൈബ്രേഷനും</span>
+                      <ChevronRight className="w-4 h-4 shrink-0" />
+                    </button>
                   </div>
                 )}
               </div>
+            </SettingsAccordionSection>
+          )}
 
-              {/* Upcoming Phase 4 Games Slot */}
-              <div className="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/40 px-3.5 py-2.5">
+          {/* ==================== 1C-2. CONTROLLER SETTINGS (SINGLE SOURCE OF TRUTH WITH 3D HUD) ==================== */}
+          {showControllerSettingsSec && (
+            <SettingsAccordionSection
+              id="controller_settings"
+              title="കൺട്രോളർ സെറ്റിംഗ്സ് (Steering & HUD)"
+              subtitle="3D വാഹന സ്റ്റിയറിംഗ്, ആക്സിലറേഷൻ, ബട്ടൺ പേരുകൾ, ട്യൂട്ടോറിയൽ"
+              Icon={SlidersHorizontal}
+              isOpen={isAccordionExpanded('controller_settings')}
+              onToggle={() => toggleAccordion('controller_settings')}
+            >
+              <div className="space-y-1.5">
                 <p className="text-xs font-black text-slate-700 dark:text-slate-300">
-                  🚤✈️ വരാനിരിക്കുന്ന ഗെയിമുകൾ (ബോട്ട് ജെട്ടി &amp; എയർപോർട്ട്)
+                  സ്റ്റിയറിംഗ് മോഡ് (3D വാഹനങ്ങൾ)
                 </p>
-                <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-0.5">
-                  അടുത്ത ഘട്ടത്തിൽ പുതിയ ഗെയിമുകൾ ചേർക്കുമ്പോൾ അവയുടെ പ്രത്യേക സെറ്റിംഗ്സും ഇവിടെ ലഭ്യമാകും.
-                </p>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {(
+                    [
+                      { id: 'wheel' as const, label: 'സ്റ്റിയറിംഗ് വീൽ' },
+                      { id: 'buttons' as const, label: 'ബട്ടണുകൾ' },
+                      { id: 'slider' as const, label: 'സ്ലൈഡർ' },
+                      { id: 'tilt' as const, label: 'ടിൽറ്റ് (ഫോൺ)' },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        sound.playClick();
+                        setSteeringModeState(opt.id);
+                        saveSteeringMode(opt.id);
+                      }}
+                      className={`min-h-[38px] px-2.5 rounded-xl border text-xs font-black cursor-pointer transition-colors ${
+                        steeringMode === opt.id
+                          ? 'bg-emerald-700 text-white border-emerald-700'
+                          : 'bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200 border-slate-200 dark:border-slate-700'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
               </div>
-            </section>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 p-3 space-y-1.5">
+                  <div className="flex items-center justify-between text-xs font-black text-slate-800 dark:text-slate-200">
+                    <span>ആക്സിലറേഷൻ വേഗത</span>
+                    <span className="text-emerald-700 dark:text-emerald-300 tabular-nums">
+                      {Math.round(accelScale * 100)}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={40}
+                    max={130}
+                    step={5}
+                    value={Math.round(accelScale * 100)}
+                    aria-label="ആക്സിലറേഷൻ വേഗത"
+                    onChange={(e) => {
+                      const next = Number(e.target.value) / 100;
+                      setAccelScaleState(next);
+                      saveAccelScale(next);
+                    }}
+                    className="w-full h-2 accent-emerald-600 cursor-pointer"
+                  />
+                </div>
+
+                <div className="rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 p-3 space-y-1.5">
+                  <div className="flex items-center justify-between text-xs font-black text-slate-800 dark:text-slate-200">
+                    <span>സ്റ്റിയറിംഗ് സെൻസിറ്റിവിറ്റി</span>
+                    <span className="text-emerald-700 dark:text-emerald-300 tabular-nums">
+                      {Math.round(steerSens * 100)}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={50}
+                    max={160}
+                    step={5}
+                    value={Math.round(steerSens * 100)}
+                    aria-label="സ്റ്റിയറിംഗ് സെൻസിറ്റിവിറ്റി"
+                    onChange={(e) => {
+                      const next = Number(e.target.value) / 100;
+                      setSteerSensState(next);
+                      saveSteerSens(next);
+                    }}
+                    className="w-full h-2 accent-emerald-600 cursor-pointer"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="space-y-1.5">
+                  <p className="text-[11px] font-black text-slate-700 dark:text-slate-300">
+                    കൺട്രോൾ വശം (Driver Side)
+                  </p>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {(
+                      [
+                        { id: 'left' as const, label: 'ഇടത് വശം' },
+                        { id: 'right' as const, label: 'വലത് വശം' },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => {
+                          sound.playClick();
+                          setDriverSideState(opt.id);
+                          saveDriverSide(opt.id);
+                        }}
+                        className={`min-h-[36px] px-2.5 rounded-xl border text-xs font-black cursor-pointer ${
+                          driverSide === opt.id
+                            ? 'bg-emerald-700 text-white border-emerald-700'
+                            : 'bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200 border-slate-200 dark:border-slate-700'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <p className="text-[11px] font-black text-slate-700 dark:text-slate-300">
+                    സ്പീഡ് മീറ്റർ രീതി
+                  </p>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {(
+                      [
+                        { id: 'number' as const, label: 'നമ്പർ' },
+                        { id: 'gauge' as const, label: 'മീറ്റർ' },
+                        { id: 'sidebar_only' as const, label: 'സൈഡ്' },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => {
+                          sound.playClick();
+                          setSpeedDisplayModeState(opt.id);
+                          saveSpeedDisplayMode(opt.id);
+                        }}
+                        className={`min-h-[36px] px-2 rounded-xl border text-xs font-black cursor-pointer ${
+                          speedDisplayMode === opt.id
+                            ? 'bg-emerald-700 text-white border-emerald-700'
+                            : 'bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200 border-slate-200 dark:border-slate-700'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <SettingsSwitchRow
+                title="ബട്ടൺ പേരുകൾ കാണിക്കുക (Show Button Labels)"
+                desc="3D ഗെയിമിൽ ഐക്കണുകൾക്കൊപ്പം ചെറിയ മലയാളം പേരുകൾ കാണിക്കാം."
+                checked={showButtonLabels}
+                onToggle={() => {
+                  sound.playClick();
+                  const next = !showButtonLabels;
+                  setShowButtonLabelsState(next);
+                  saveShowButtonLabels(next);
+                }}
+              />
+
+              <SettingsSwitchRow
+                title="ഡ്രൈവിംഗ് ട്യൂട്ടോറിയൽ സൂചനകൾ"
+                desc="പുതിയ വാഹനം ഓടിക്കുമ്പോൾ ഘട്ടംഘട്ടമായ സഹായ സൂചനകൾ കാണിക്കാം."
+                checked={drivingTutorialOn}
+                onToggle={() => {
+                  sound.playClick();
+                  const next = !drivingTutorialOn;
+                  setDrivingTutorialOnState(next);
+                  saveTutorialPreference(next);
+                }}
+              />
+            </SettingsAccordionSection>
           )}
 
           {/* ==================== 1D. NESTED CHAT SETTINGS ==================== */}
-          {showChatSettingsSec && (activeSection === 'chat_settings' || isSearching) && (
-            <section className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="text-sm font-black text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                  <MessageCircle className="w-4 h-4 text-emerald-700 shrink-0" />
-                  <span>ചാറ്റ് സെറ്റിംഗ്സ്</span>
-                </h3>
+          {showChatSettingsSec && (
+            <SettingsAccordionSection
+              id="chat_settings"
+              title="ചാറ്റ് സെറ്റിംഗ്സ്"
+              subtitle="ചാറ്റ് തീം, വാൾപേപ്പർ, സ്റ്റിക്കർ, ടൈമർ, ഫോർവേർഡ് സുരക്ഷ"
+              Icon={MessageCircle}
+              isOpen={isAccordionExpanded('chat_settings')}
+              onToggle={() => toggleAccordion('chat_settings')}
+            >
+              <div className="flex items-center justify-end">
                 {featureSettings.features.chat && (
                   <button
                     type="button"
@@ -1257,16 +1487,19 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
                   />
                 </div>
               )}
-            </section>
+            </SettingsAccordionSection>
           )}
 
-          {/* ==================== 2. LANGUAGE, FONT SIZE & DARK MODE ==================== */}
-          {showDisplaySec && (activeSection === 'display' || isSearching) && (
-            <section className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 space-y-3.5">
-              <h3 className="text-sm font-black text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                <Globe className="w-4 h-4 text-emerald-700 shrink-0" />
-                <span>ഭാഷ, ഫോണ്ട് സൈസ്, ഗ്രാഫിക്സ് &amp; ഡാർക്ക് മോഡ്</span>
-              </h3>
+          {/* ==================== 2. DISPLAY, LANGUAGE, FONT SIZE, GRAPHICS & DARK MODE ==================== */}
+          {showDisplaySec && (
+            <SettingsAccordionSection
+              id="display"
+              title="ഡിസ്‌പ്ലേ, ഭാഷ, ഫോണ്ട് & ഗ്രാഫിക്സ്"
+              subtitle="ഗ്രാഫിക്സ് ടയർ, മലയാളം/English/الْعَرَبِيَّةُ, ഫോണ്ട് സൈസ്, ഡാർക്ക് മോഡ്"
+              Icon={Globe}
+              isOpen={isAccordionExpanded('display')}
+              onToggle={() => toggleAccordion('display')}
+            >
 
               {/* 4-Tier Smart Auto-Detect Graphics Mode Selector */}
               <GraphicsTierSelector onSelectToast={onToast} />
@@ -1393,20 +1626,25 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
                   />
                 </button>
               </div>
-            </section>
+            </SettingsAccordionSection>
           )}
 
           {/* ==================== 3. SOUND & HAPTICS ==================== */}
-          {showAudioSec && (activeSection === 'audio' || isSearching) && (
-            <section className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 space-y-3">
-              <h3 className="text-sm font-black text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                {soundSnap.muted ? (
-                  <VolumeX className="w-4 h-4 text-rose-600 shrink-0" />
-                ) : (
-                  <Volume2 className="w-4 h-4 text-emerald-700 shrink-0" />
-                )}
-                <span>ശബ്ദവും വൈബ്രേഷനും</span>
-              </h3>
+          {showAudioSec && (
+            <SettingsAccordionSection
+              id="audio"
+              title="ശബ്ദവും വൈബ്രേഷനും"
+              subtitle={
+                soundSnap.muted
+                  ? 'ഇപ്പോൾ എല്ലാ ശബ്ദവും നിശ്ശബ്ദമാണ് (Sound OFF)'
+                  : 'മാസ്റ്റർ മ്യൂട്ട്, ഓട്ടോ വോയ്സ് വായന, SFX, സൗണ്ട് പാക്ക്'
+              }
+              Icon={soundSnap.muted ? VolumeX : Volume2}
+              badgeText={soundSnap.muted ? 'OFF' : undefined}
+              badgeWarn={soundSnap.muted}
+              isOpen={isAccordionExpanded('audio')}
+              onToggle={() => toggleAccordion('audio')}
+            >
 
               <SettingsSwitchRow
                 title="എല്ലാ ശബ്ദങ്ങളും നിശ്ശബ്ദമാക്കുക"
@@ -1480,18 +1718,23 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
                   })}
                 </div>
               </div>
-            </section>
+            </SettingsAccordionSection>
           )}
 
           {/* Granular Profile Privacy switches live strictly inside Profile -> Profile Settings */}
 
-          {/* ==================== 5. NOTIFICATION CONTROLS + SAFARI PWA GUIDE ==================== */}
-          {showNotifSec && (activeSection === 'notifications' || isSearching) && (
-            <section className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 space-y-3">
-              <h3 className="text-sm font-black text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                <Bell className="w-4 h-4 text-emerald-700 shrink-0" />
-                <span>നോട്ടിഫിക്കേഷൻ നിയന്ത്രണങ്ങൾ</span>
-              </h3>
+          {/* ==================== 5. NOTIFICATION CONTROLS + PWA INSTALL GUIDE ==================== */}
+          {showNotifSec && (
+            <SettingsAccordionSection
+              id="notifications"
+              title="നോട്ടിഫിക്കേഷൻ & ആപ്പ് ഇൻസ്റ്റാൾ"
+              subtitle="അറിയിപ്പുകൾ, DND, ബ്രൗസർ പുഷ്, ആപ്പ് ഇൻസ്റ്റാൾ ഗൈഡ്"
+              Icon={Bell}
+              badgeText={!notifPrefs.allEnabled ? 'OFF' : notifPrefs.dndMuted ? 'DND' : undefined}
+              badgeWarn={!notifPrefs.allEnabled || notifPrefs.dndMuted}
+              isOpen={isAccordionExpanded('notifications')}
+              onToggle={() => toggleAccordion('notifications')}
+            >
 
               <SettingsSwitchRow
                 title="എല്ലാ നോട്ടിഫിക്കേഷനുകളും (ഓൺ / ഓഫ്)"
@@ -1606,16 +1849,19 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
                   </div>
                 );
               })()}
-            </section>
+            </SettingsAccordionSection>
           )}
 
           {/* ==================== 6. APP GUIDE & ETHICAL TRANSPARENCY ==================== */}
-          {showGuideSec && (activeSection === 'guide' || isSearching) && (
-            <section className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 space-y-3">
-              <h3 className="text-sm font-black text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                <HelpCircle className="w-4 h-4 text-emerald-700 shrink-0" />
-                <span>ആപ്പ് ഗൈഡും സുതാര്യതയും</span>
-              </h3>
+          {showGuideSec && (
+            <SettingsAccordionSection
+              id="guide"
+              title="ആപ്പ് ഗൈഡും സുതാര്യതയും"
+              subtitle="ആപ്പ് ഗൈഡ് വീണ്ടും കാണാം, സ്വകാര്യത & നിബന്ധനകൾ"
+              Icon={HelpCircle}
+              isOpen={isAccordionExpanded('guide')}
+              onToggle={() => toggleAccordion('guide')}
+            >
 
               <div className="flex flex-wrap gap-2">
                 <button
@@ -1652,16 +1898,21 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
                   സുതാര്യതാ അറിയിപ്പ്: ഇതൊരു സൗജന്യ വൈജ്ഞാനിക പരിശീലന വേദിയാണ്. പഠിതാക്കൾക്ക് എപ്പോഴും പരിശീലനം ലഭിക്കുന്നതിനായി സജീവ അംഗങ്ങളോടൊപ്പം സ്മാർട്ട് പരിശീലന പങ്കാളികളും ഈ സംവിധാനത്തിൽ ഉൾപ്പെടുത്തിയിട്ടുണ്ട്.
                 </p>
               </div>
-            </section>
+            </SettingsAccordionSection>
           )}
 
           {/* ==================== 7. GAME SAVE & RESTORE (.SKBKP) & RESET / DELETE ==================== */}
-          {showBackupSec && (activeSection === 'backup' || isSearching) && (
-            <section className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 space-y-3.5">
-              <h3 className="text-sm font-black text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                <KeyRound className="w-4 h-4 text-emerald-700 shrink-0" />
-                <span>ഗെയിം സേവ് ചെയ്യുക &amp; സേവ് ചെയ്ത ഗെയിം തിരിച്ചെടുക്കുക</span>
-              </h3>
+          {showBackupSec && (
+            <SettingsAccordionSection
+              id="backup"
+              title="ബാക്കപ്പ്, റീസെറ്റ് & കാഷെ (Backup & Reset)"
+              subtitle="സേവ് ഫയൽ (.skbkp), തിരിച്ചെടുക്കുക, റീസെറ്റ്, Full Wipe"
+              Icon={KeyRound}
+              badgeText={needsBackupReminder ? 'സേവ് ചെയ്യൂ' : undefined}
+              badgeWarn={needsBackupReminder}
+              isOpen={isAccordionExpanded('backup')}
+              onToggle={() => toggleAccordion('backup')}
+            >
 
               <p className="rounded-xl bg-emerald-950 text-emerald-50 px-3 py-2 text-[11px] font-bold leading-relaxed">
                 നിങ്ങളുടെ ഗെയിം പുരോഗതി സുരക്ഷിതമായി ഫോണിൽ സേവ് ചെയ്യാനും (`.skbkp` ഫയൽ) പുതിയ ഫോണിൽ പഴയ സേവ് തിരിച്ചെടുക്കാനും ഈ 10-അക്ക പാസ്‌വേഡ് ഉപയോഗിക്കാം.
@@ -1994,7 +2245,7 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
                   </div>
                 )}
               </div>
-            </section>
+            </SettingsAccordionSection>
           )}
 
           {!anyVisible && (

@@ -151,6 +151,7 @@ class SoundEngine {
       const raw = window.localStorage.getItem('skssf_guide_audio_v3');
       if (!raw) return;
       const p = JSON.parse(raw) as Partial<{
+        muted: boolean;
         narratorPct: number;
         ambiencePct: number;
         spiritualPct: number;
@@ -161,6 +162,7 @@ class SoundEngine {
         userPausedAmbience: boolean;
         soundPack: SoundPackId;
       }>;
+      if (typeof p.muted === 'boolean') this.muted = p.muted;
       if (typeof p.narratorPct === 'number') this.narratorPct = Math.max(0, Math.min(100, p.narratorPct));
       if (typeof p.ambiencePct === 'number') this.ambiencePct = Math.max(0, Math.min(100, p.ambiencePct));
       if (typeof p.spiritualPct === 'number') this.spiritualPct = Math.max(0, Math.min(100, p.spiritualPct));
@@ -185,6 +187,7 @@ class SoundEngine {
       window.localStorage.setItem(
         'skssf_guide_audio_v3',
         JSON.stringify({
+          muted: this.muted,
           narratorPct: this.narratorPct,
           ambiencePct: this.ambiencePct,
           spiritualPct: this.spiritualPct,
@@ -470,7 +473,15 @@ class SoundEngine {
         }
       });
       this.sfxAudioPool.clear();
+      try {
+        if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+          window.speechSynthesis.cancel();
+        }
+      } catch {
+        // Ignore
+      }
     }
+    this.savePrefs();
     this.onMuteChange?.(muted);
     this.syncActiveVolumes();
     this.emit();

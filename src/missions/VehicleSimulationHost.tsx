@@ -16,6 +16,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronUp,
+  CloudRain,
   Compass,
   CornerUpLeft,
   CornerUpRight,
@@ -282,6 +283,7 @@ import {
   saveSpeedDisplayMode,
   loadHudOffsets,
   saveHudOffsets,
+  HUD_CONTROLLER_PREFS_UPDATED_EVENT,
   loadShowButtonLabels,
   saveShowButtonLabels,
 } from '../controls/hudLayoutPersistence';
@@ -1462,26 +1464,10 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   const lastRecordedZoneKeyRef = useRef<string>('');
 
   // Step 6: Player's Personal In-Game Smartphone OS & 4-Season Weather State
+  // (Memoized selectors & callbacks referencing jeepPoseRef / trafficVehiclesRef / showToast
+  //  are declared below showToast to avoid Temporal Dead Zone initialization errors.)
   const [smartphoneOpen, setSmartphoneOpen] = useState<boolean>(false);
   const [weatherSeason, setWeatherSeason] = useState<WeatherSeason>(() => loadWeatherSeason());
-  const handleChangeWeatherSeason = useCallback(
-    (nextSeason: WeatherSeason) => {
-      sound.playClick();
-      setWeatherSeason(nextSeason);
-      saveWeatherSeason(nextSeason);
-      if (nextSeason === 'monsoon') {
-        setWipersOn(true);
-        showToast('🌧️ മഴക്കാലം സജീവമായി — 3D മഴയും ഓട്ടോ വൈപ്പറും ON!');
-      } else if (nextSeason === 'winter') {
-        showToast('🌫️ മഞ്ഞുകാലം സജീവമായി — മലബാറിൽ തണുത്ത മൂടൽമഞ്ഞ്!');
-      } else if (nextSeason === 'spring') {
-        showToast('🌸 പൂക്കാലം സജീവമായി — സ്വർണ്ണ പ്രകാശവും പൂവിതളുകളും!');
-      } else {
-        showToast('☀️ വേനൽക്കാലം സജീവമായി — തെളിഞ്ഞ കേരള ആകാശം!');
-      }
-    },
-    []
-  );
 
   // Keyboard shortcut 'P' to open/close personal Smartphone OS
   useEffect(() => {
@@ -1498,196 +1484,6 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     window.addEventListener('keydown', onPhoneKey);
     return () => window.removeEventListener('keydown', onPhoneKey);
   }, [stagePhase, missionDone]);
-
-  const currentMalabarLocalityMl = useMemo(() => {
-    const pose = jeepPoseRef.current;
-    let best = MALABAR_DISTINCT_AREAS[0];
-    let bestDist = Infinity;
-    for (const area of MALABAR_DISTINCT_AREAS) {
-      const d = Math.hypot(area.x - pose.x, area.z - pose.z);
-      if (d < bestDist) {
-        bestDist = d;
-        best = area;
-      }
-    }
-    return best?.nameMl ?? 'മലബാർ സെൻട്രൽ';
-  }, [smartphoneOpen, visitedTimeline.length]);
-
-  const capture3DSnapshot = useCallback(
-    (orientation: CameraOrientation): string => {
-      const outW = orientation === 'portrait' ? 360 : 640;
-      const outH = orientation === 'portrait' ? 640 : 360;
-      const outCanvas = document.createElement('canvas');
-      outCanvas.width = outW;
-      outCanvas.height = outH;
-      const ctx = outCanvas.getContext('2d');
-      if (!ctx) return '';
-
-      const srcCanvas = viewportRef.current?.querySelector('canvas') as HTMLCanvasElement | null;
-      let drewLiveFrame = false;
-      if (srcCanvas && srcCanvas.width > 16 && srcCanvas.height > 16) {
-        try {
-          const srcRatio = srcCanvas.width / srcCanvas.height;
-          const dstRatio = outW / outH;
-          let sx = 0;
-          let sy = 0;
-          let sw = srcCanvas.width;
-          let sh = srcCanvas.height;
-          if (srcRatio > dstRatio) {
-            sw = Math.round(srcCanvas.height * dstRatio);
-            sx = Math.round((srcCanvas.width - sw) * 0.5);
-          } else {
-            sh = Math.round(srcCanvas.width / dstRatio);
-            sy = Math.round((srcCanvas.height - sh) * 0.5);
-          }
-          ctx.drawImage(srcCanvas, sx, sy, sw, sh, 0, 0, outW, outH);
-          drewLiveFrame = true;
-        } catch {
-          drewLiveFrame = false;
-        }
-      }
-
-      if (!drewLiveFrame) {
-        const grad = ctx.createLinearGradient(0, 0, 0, outH);
-        grad.addColorStop(0, '#0284c7');
-        grad.addColorStop(0.55, '#38bdf8');
-        grad.addColorStop(0.56, '#065f46');
-        grad.addColorStop(1, '#0f172a');
-        ctx.fillStyle = grad;
-        ctx.fillRect(0, 0, outW, outH);
-      }
-
-      // Subtle authentic game-location watermark bar
-      ctx.fillStyle = 'rgba(2, 6, 23, 0.72)';
-      ctx.fillRect(0, outH - 36, outW, 36);
-      ctx.fillStyle = '#fde68a';
-      ctx.font = 'bold 14px sans-serif';
-      ctx.fillText(`📍 ${currentMalabarLocalityMl} — ദൃശ്യം · SKSSF മലബാർ`, 12, outH - 13);
-
-      try {
-        return outCanvas.toDataURL('image/jpeg', 0.82);
-      } catch {
-        return '';
-      }
-    },
-    [currentMalabarLocalityMl]
-  );
-
-  const handleDispatchServiceVehicle = useCallback(
-    (serviceKind: DispatchServiceKind) => {
-      const pose = jeepPoseRef.current;
-      const mappedKind: KeralaCityVehicleId =
-        serviceKind === 'fireforce'
-          ? 'fireforce'
-          : serviceKind === 'ambulance' || serviceKind === 'sahachari'
-          ? 'ambulance'
-          : 'car';
-      const labelByKind: Record<DispatchServiceKind, string> = {
-        ambulance: 'ആംബുലൻസ്',
-        fireforce: 'ഫയർ ഫോഴ്സ്',
-        sahachari: 'സഹചാരി വാൻ',
-        car_taxi: 'സൗജന്യ കാർ ടാക്സി',
-        auto_taxi: 'സൗജന്യ ഓട്ടോ ടാക്സി',
-      };
-      // Place neatly 4.2m beside the player along road-safe lateral offset so player can immediately board
-      const fwdX = Math.sin(pose.headingRad);
-      const fwdZ = Math.cos(pose.headingRad);
-      const sideX = Math.cos(pose.headingRad);
-      const sideZ = -Math.sin(pose.headingRad);
-      const spawnX = pose.x + sideX * 3.8 + fwdX * 2.2;
-      const spawnZ = pose.z + sideZ * 3.8 + fwdZ * 2.2;
-      const dispatchId = `dispatch_${serviceKind}_${Date.now()}`;
-      abandonedVehiclesRef.current.push({
-        id: dispatchId,
-        sourceHomeId: null,
-        vehicleKind: mappedKind,
-        x: spawnX,
-        y: 0,
-        z: spawnZ,
-        headingRad: pose.headingRad,
-        homeX: spawnX,
-        homeY: 0,
-        homeZ: spawnZ,
-        homeHeadingRad: pose.headingRad,
-        abandonedAtMs: Date.now(),
-        fuelPct: 100,
-        isReturningAi: false,
-      });
-      sound.playSuccess(1);
-      showToast(`🚕 ${labelByKind[serviceKind]} നിങ്ങളുടെ അരികിൽ എത്തി (100% സൗജന്യം)! നടന്ന് വണ്ടിയിൽ കയറാം.`);
-    },
-    []
-  );
-
-  const handleStartMeetingHallPan = useCallback((tierTitleMl: string) => {
-    const pose = jeepPoseRef.current;
-    missionCompleteSpinRef.current = {
-      active: true,
-      focusX: pose.x,
-      focusY: 1.8,
-      focusZ: pose.z,
-      progress: 0,
-      radius: 14.5,
-      height: 7.4,
-    };
-    const startTs = performance.now();
-    const durMs = 2800;
-    const step = (nowTs: number) => {
-      const p = Math.min(1, (nowTs - startTs) / durMs);
-      if (missionCompleteSpinRef.current) {
-        missionCompleteSpinRef.current.progress = p;
-      }
-      if (p < 1) {
-        window.requestAnimationFrame(step);
-        return;
-      }
-      missionCompleteSpinRef.current = null;
-    };
-    window.requestAnimationFrame(step);
-    showToast(`🏛️ ${tierTitleMl} — 360° മീറ്റിംഗ് ഹാൾ സെഷൻ തുടങ്ങി!`);
-  }, []);
-
-  const spottedNearbyPeers: SpottedNearbyPeer[] = useMemo(() => {
-    const px = jeepPoseRef.current.x;
-    const pz = jeepPoseRef.current.z;
-    const LEARNER_POOL = [
-      { name: 'സൽമാൻ മലബാർ', plate: 'KL-11-SK-1420', veh: 'സഹചാരി വാൻ' },
-      { name: 'റാഷിദ് പൊന്മല', plate: 'KL-10-SM-2088', veh: 'മലബാർ കാർ' },
-      { name: 'ഇർഫാൻ കുന്നുമ്മൽ', plate: 'KL-57-AB-4410', veh: 'ലോക്കൽ ബസ്' },
-      { name: 'അനസ് താഴത്തങ്ങാടി', plate: 'KL-14-SK-7731', veh: 'മലബാർ ജീപ്പ്' },
-    ];
-    const out: SpottedNearbyPeer[] = [];
-    const traffic = trafficVehiclesRef.current ?? [];
-    for (let i = 0; i < traffic.length; i++) {
-      const tv = traffic[i];
-      const sp = sampleEdgeAtDistance(tv.edgeId, tv.distM);
-      const d = Math.hypot(sp.x - px, sp.z - pz);
-      if (d <= 78) {
-        const meta = LEARNER_POOL[i % LEARNER_POOL.length];
-        out.push({
-          id: `tv_${tv.id}`,
-          learnerNameMl: tv.driverPeerName || meta.name,
-          plateNumber: meta.plate,
-          vehicleLabelMl: meta.veh,
-          distanceM: d,
-          x: sp.x,
-          z: sp.z,
-        });
-      }
-    }
-    if (out.length === 0) {
-      out.push({
-        id: 'peer_passing_1',
-        learnerNameMl: LEARNER_POOL[0].name,
-        plateNumber: LEARNER_POOL[0].plate,
-        vehicleLabelMl: LEARNER_POOL[0].veh,
-        distanceM: 24,
-        x: px + 14,
-        z: pz + 10,
-      });
-    }
-    return out.sort((a, b) => a.distanceM - b.distanceM).slice(0, 3);
-  }, [smartphoneOpen]);
 
   // Universal 3-State HUD Control Visibility (HUD | Drawer | Hidden), Scale, Show Button Labels, Slide-Drawer & Smart Autopilot
   const [hudVisibilityMap, setHudVisibilityMap] = useState<HudVisibilityMap>(() => loadHudVisibilityMap());
@@ -1741,53 +1537,6 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     onTeleportAtPeak?: () => void;
     onFinish?: () => void;
   } | null>(null);
-
-  const handleTriggerSkipRide = useCallback(() => {
-    const dest = customMapDestinationRef.current ?? nextTargetPointRef.current;
-    if (!dest) {
-      showToast('⏭ സ്കിപ്പ് ചെയ്യാൻ ലക്ഷ്യസ്ഥാനം തിരഞ്ഞെടുക്കൂ.');
-      return;
-    }
-    if (skipRideZoomRef.current?.active) return;
-    sound.playClick();
-    const targetX = dest.x;
-    const targetZ = dest.z;
-    const destLabel =
-      customMapDestinationRef.current?.labelMl ?? 'ലക്ഷ്യസ്ഥാനം';
-    skipRideZoomRef.current = {
-      active: true,
-      progress: 0,
-      teleported: false,
-      onTeleportAtPeak: () => {
-        const surf = queryRoadSurface(targetX, targetZ, jeepPoseRef.current.y ?? 0);
-        const snapX = surf.onRoad ? targetX : surf.sample.x + surf.sample.rx * -1.9;
-        const snapZ = surf.onRoad ? targetZ : surf.sample.z + surf.sample.rz * -1.9;
-        const snapHeading = surf.sample.headingRad;
-        jeepPoseRef.current = {
-          x: snapX,
-          z: snapZ,
-          y: surf.sample.y,
-          headingRad: snapHeading,
-          pitchRad: surf.sample.slopeRad,
-        };
-        setJeepPoseUi({ ...jeepPoseRef.current });
-        speedRef.current = 0;
-        setSpeedKmh(0);
-        steerAngleRef.current = 0;
-        if (autoRideActiveRef.current) {
-          autoRideActiveRef.current = false;
-          setAutoRideActive(false);
-        }
-        if (customMapDestinationRef.current) {
-          setCustomMapDestination(null);
-          customMapDestinationRef.current = null;
-        }
-      },
-      onFinish: () => {
-        showToast(`⏭ ${destLabel}-ൽ സുരക്ഷിതമായി എത്തി!`);
-      },
-    };
-  }, []);
 
   const activeHudVehicleCtx: HudVehicleContext = onFootMode || isGardenMode
     ? 'onfoot'
@@ -2346,6 +2095,285 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     }
     setCivicToast(null);
   }, []);
+
+  // Global Master Sound Mute sync + live Controller Settings sync from Main Gear Settings
+  const [globalAudioMuted, setGlobalAudioMuted] = useState<boolean>(() => sound.isMuted());
+  useEffect(() => {
+    return sound.subscribe((snap) => {
+      setGlobalAudioMuted(snap.muted);
+    });
+  }, []);
+
+  useEffect(() => {
+    const syncControllerPrefs = () => {
+      setSteeringMode(loadSteeringMode());
+      setAccelScale(loadAccelScale());
+      setSteerSens(loadSteerSens());
+      setDriverSide(loadDriverSide());
+      setSpeedDisplayMode(loadSpeedDisplayMode());
+      setShowButtonLabels(loadShowButtonLabels());
+      setTutorialEnabled(loadTutorialPreference());
+    };
+    window.addEventListener(HUD_CONTROLLER_PREFS_UPDATED_EVENT, syncControllerPrefs);
+    return () => window.removeEventListener(HUD_CONTROLLER_PREFS_UPDATED_EVENT, syncControllerPrefs);
+  }, []);
+
+  // Step 6: Smartphone OS & Skip-Ride selectors/callbacks (declared AFTER jeepPoseRef, trafficVehiclesRef & showToast)
+  const handleChangeWeatherSeason = useCallback(
+    (nextSeason: WeatherSeason) => {
+      sound.playClick();
+      setWeatherSeason(nextSeason);
+      saveWeatherSeason(nextSeason);
+      if (nextSeason === 'monsoon') {
+        setWipersOn(true);
+        showToast('🌧️ മഴക്കാലം സജീവമായി — 3D മഴയും ഓട്ടോ വൈപ്പറും ON!');
+      } else if (nextSeason === 'winter') {
+        showToast('🌫️ മഞ്ഞുകാലം സജീവമായി — മലബാറിൽ തണുത്ത മൂടൽമഞ്ഞ്!');
+      } else if (nextSeason === 'spring') {
+        showToast('🌸 പൂക്കാലം സജീവമായി — പൂക്കുന്ന മരങ്ങളും സ്വർണ്ണ പ്രകാശവും!');
+      } else {
+        showToast('☀️ വേനൽക്കാലം സജീവമായി — തെളിഞ്ഞ കേരള ആകാശം!');
+      }
+    },
+    [showToast]
+  );
+
+  const currentMalabarLocalityMl = useMemo(() => {
+    const pose = jeepPoseRef.current;
+    let best = MALABAR_DISTINCT_AREAS[0];
+    let bestDist = Infinity;
+    for (const area of MALABAR_DISTINCT_AREAS) {
+      const d = Math.hypot(area.x - pose.x, area.z - pose.z);
+      if (d < bestDist) {
+        bestDist = d;
+        best = area;
+      }
+    }
+    return best?.nameMl ?? 'മലബാർ സെൻട്രൽ';
+  }, [smartphoneOpen, visitedTimeline.length]);
+
+  const capture3DSnapshot = useCallback(
+    (orientation: CameraOrientation): string => {
+      const outW = orientation === 'portrait' ? 360 : 640;
+      const outH = orientation === 'portrait' ? 640 : 360;
+      const outCanvas = document.createElement('canvas');
+      outCanvas.width = outW;
+      outCanvas.height = outH;
+      const ctx = outCanvas.getContext('2d');
+      if (!ctx) return '';
+
+      const srcCanvas = viewportRef.current?.querySelector('canvas') as HTMLCanvasElement | null;
+      let drewLiveFrame = false;
+      if (srcCanvas && srcCanvas.width > 16 && srcCanvas.height > 16) {
+        try {
+          const srcRatio = srcCanvas.width / srcCanvas.height;
+          const dstRatio = outW / outH;
+          let sx = 0;
+          let sy = 0;
+          let sw = srcCanvas.width;
+          let sh = srcCanvas.height;
+          if (srcRatio > dstRatio) {
+            sw = Math.round(srcCanvas.height * dstRatio);
+            sx = Math.round((srcCanvas.width - sw) * 0.5);
+          } else {
+            sh = Math.round(srcCanvas.width / dstRatio);
+            sy = Math.round((srcCanvas.height - sh) * 0.5);
+          }
+          ctx.drawImage(srcCanvas, sx, sy, sw, sh, 0, 0, outW, outH);
+          drewLiveFrame = true;
+        } catch {
+          drewLiveFrame = false;
+        }
+      }
+
+      if (!drewLiveFrame) {
+        const grad = ctx.createLinearGradient(0, 0, 0, outH);
+        grad.addColorStop(0, '#0284c7');
+        grad.addColorStop(0.55, '#38bdf8');
+        grad.addColorStop(0.56, '#065f46');
+        grad.addColorStop(1, '#0f172a');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, outW, outH);
+      }
+
+      ctx.fillStyle = 'rgba(2, 6, 23, 0.72)';
+      ctx.fillRect(0, outH - 36, outW, 36);
+      ctx.fillStyle = '#fde68a';
+      ctx.font = 'bold 14px sans-serif';
+      ctx.fillText(`📍 ${currentMalabarLocalityMl} — ദൃശ്യം · SKSSF മലബാർ`, 12, outH - 13);
+
+      try {
+        return outCanvas.toDataURL('image/jpeg', 0.82);
+      } catch {
+        return '';
+      }
+    },
+    [currentMalabarLocalityMl]
+  );
+
+  const handleDispatchServiceVehicle = useCallback(
+    (serviceKind: DispatchServiceKind) => {
+      const pose = jeepPoseRef.current;
+      const mappedKind: KeralaCityVehicleId =
+        serviceKind === 'fireforce'
+          ? 'fireforce'
+          : serviceKind === 'ambulance' || serviceKind === 'sahachari'
+          ? 'ambulance'
+          : 'car';
+      const labelByKind: Record<DispatchServiceKind, string> = {
+        ambulance: 'ആംബുലൻസ്',
+        fireforce: 'ഫയർ ഫോഴ്സ്',
+        sahachari: 'സഹചാരി വാൻ',
+        car_taxi: 'സൗജന്യ കാർ ടാക്സി',
+        auto_taxi: 'സൗജന്യ ഓട്ടോ ടാക്സി',
+      };
+      const fwdX = Math.sin(pose.headingRad);
+      const fwdZ = Math.cos(pose.headingRad);
+      const sideX = Math.cos(pose.headingRad);
+      const sideZ = -Math.sin(pose.headingRad);
+      const spawnX = pose.x + sideX * 3.8 + fwdX * 2.2;
+      const spawnZ = pose.z + sideZ * 3.8 + fwdZ * 2.2;
+      const dispatchId = `dispatch_${serviceKind}_${Date.now()}`;
+      abandonedVehiclesRef.current.push({
+        id: dispatchId,
+        sourceHomeId: null,
+        vehicleKind: mappedKind,
+        x: spawnX,
+        y: 0,
+        z: spawnZ,
+        headingRad: pose.headingRad,
+        homeX: spawnX,
+        homeY: 0,
+        homeZ: spawnZ,
+        homeHeadingRad: pose.headingRad,
+        abandonedAtMs: Date.now(),
+        fuelPct: 100,
+        isReturningAi: false,
+      });
+      sound.playSuccess(1);
+      showToast(`🚕 ${labelByKind[serviceKind]} നിങ്ങളുടെ അരികിൽ എത്തി (100% സൗജന്യം)! നടന്ന് വണ്ടിയിൽ കയറാം.`);
+    },
+    [showToast]
+  );
+
+  const handleStartMeetingHallPan = useCallback(
+    (tierTitleMl: string) => {
+      const pose = jeepPoseRef.current;
+      missionCompleteSpinRef.current = {
+        active: true,
+        focusX: pose.x,
+        focusY: 1.8,
+        focusZ: pose.z,
+        progress: 0,
+        radius: 14.5,
+        height: 7.4,
+      };
+      const startTs = performance.now();
+      const durMs = 2800;
+      const step = (nowTs: number) => {
+        const p = Math.min(1, (nowTs - startTs) / durMs);
+        if (missionCompleteSpinRef.current) {
+          missionCompleteSpinRef.current.progress = p;
+        }
+        if (p < 1) {
+          window.requestAnimationFrame(step);
+          return;
+        }
+        missionCompleteSpinRef.current = null;
+      };
+      window.requestAnimationFrame(step);
+      showToast(`🏛️ ${tierTitleMl} — 360° മീറ്റിംഗ് ഹാൾ സെഷൻ തുടങ്ങി!`);
+    },
+    [showToast]
+  );
+
+  const spottedNearbyPeers: SpottedNearbyPeer[] = useMemo(() => {
+    const px = jeepPoseRef.current.x;
+    const pz = jeepPoseRef.current.z;
+    const LEARNER_POOL = [
+      { name: 'സൽമാൻ മലബാർ', plate: 'KL-11-SK-1420', veh: 'സഹചാരി വാൻ' },
+      { name: 'റാഷിദ് പൊന്മല', plate: 'KL-10-SM-2088', veh: 'മലബാർ കാർ' },
+      { name: 'ഇർഫാൻ കുന്നുമ്മൽ', plate: 'KL-57-AB-4410', veh: 'ലോക്കൽ ബസ്' },
+      { name: 'അനസ് താഴത്തങ്ങാടി', plate: 'KL-14-SK-7731', veh: 'മലബാർ ജീപ്പ്' },
+    ];
+    const out: SpottedNearbyPeer[] = [];
+    const traffic = trafficVehiclesRef.current ?? [];
+    for (let i = 0; i < traffic.length; i++) {
+      const tv = traffic[i];
+      const sp = sampleEdgeAtDistance(tv.edgeId, tv.distM);
+      const d = Math.hypot(sp.x - px, sp.z - pz);
+      if (d <= 78) {
+        const meta = LEARNER_POOL[i % LEARNER_POOL.length];
+        out.push({
+          id: `tv_${tv.id}`,
+          learnerNameMl: tv.driverPeerName || meta.name,
+          plateNumber: meta.plate,
+          vehicleLabelMl: meta.veh,
+          distanceM: d,
+          x: sp.x,
+          z: sp.z,
+        });
+      }
+    }
+    if (out.length === 0) {
+      out.push({
+        id: 'peer_passing_1',
+        learnerNameMl: LEARNER_POOL[0].name,
+        plateNumber: LEARNER_POOL[0].plate,
+        vehicleLabelMl: LEARNER_POOL[0].veh,
+        distanceM: 24,
+        x: px + 14,
+        z: pz + 10,
+      });
+    }
+    return out.sort((a, b) => a.distanceM - b.distanceM).slice(0, 3);
+  }, [smartphoneOpen]);
+
+  const handleTriggerSkipRide = useCallback(() => {
+    const dest = customMapDestinationRef.current ?? nextTargetPointRef.current;
+    if (!dest) {
+      showToast('⏭ സ്കിപ്പ് ചെയ്യാൻ ലക്ഷ്യസ്ഥാനം തിരഞ്ഞെടുക്കൂ.');
+      return;
+    }
+    if (skipRideZoomRef.current?.active) return;
+    sound.playClick();
+    const targetX = dest.x;
+    const targetZ = dest.z;
+    const destLabel = customMapDestinationRef.current?.labelMl ?? 'ലക്ഷ്യസ്ഥാനം';
+    skipRideZoomRef.current = {
+      active: true,
+      progress: 0,
+      teleported: false,
+      onTeleportAtPeak: () => {
+        const surf = queryRoadSurface(targetX, targetZ, jeepPoseRef.current.y ?? 0);
+        const snapX = surf.onRoad ? targetX : surf.sample.x + surf.sample.rx * -1.9;
+        const snapZ = surf.onRoad ? targetZ : surf.sample.z + surf.sample.rz * -1.9;
+        const snapHeading = surf.sample.headingRad;
+        jeepPoseRef.current = {
+          x: snapX,
+          z: snapZ,
+          y: surf.sample.y,
+          headingRad: snapHeading,
+          pitchRad: surf.sample.slopeRad,
+        };
+        setJeepPoseUi({ ...jeepPoseRef.current });
+        speedRef.current = 0;
+        setSpeedKmh(0);
+        steerAngleRef.current = 0;
+        if (autoRideActiveRef.current) {
+          autoRideActiveRef.current = false;
+          setAutoRideActive(false);
+        }
+        if (customMapDestinationRef.current) {
+          setCustomMapDestination(null);
+          customMapDestinationRef.current = null;
+        }
+      },
+      onFinish: () => {
+        showToast(`⏭ ${destLabel}-ൽ സുരക്ഷിതമായി എത്തി!`);
+      },
+    };
+  }, [showToast]);
 
   // Reset cinematic Auto-Ride camera back to standard chase when Auto-Ride & Auto-Play both end
   useEffect(() => {
@@ -7872,6 +7900,35 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                     </span>
                   )}
                 </button>
+                {/* Quick Top-Bar Sound Off / Mute All Shortcut */}
+                <button
+                  type="button"
+                  aria-pressed={globalAudioMuted}
+                  aria-label={globalAudioMuted ? 'ശബ്ദം ഓൺ ആക്കുക' : 'എല്ലാ ശബ്ദവും ഓഫ് ആക്കുക'}
+                  title={globalAudioMuted ? 'Sound OFF ആണ് — ഓൺ ആക്കാൻ തൊടുക' : 'Sound OFF (എല്ലാ ശബ്ദവും നിർത്തുക)'}
+                  onClick={() => {
+                    const nextMuted = !globalAudioMuted;
+                    sound.setMuted(nextMuted);
+                    if (!nextMuted) {
+                      sound.unlockAudio();
+                      sound.playClick();
+                    }
+                  }}
+                  className={`inline-flex items-center justify-center gap-1 ${
+                    showButtonLabels ? 'px-2 h-7' : 'w-7 h-7'
+                  } rounded-xl border text-[10px] font-black shadow-md cursor-pointer transition-colors ${
+                    globalAudioMuted
+                      ? 'bg-rose-600 text-white border-rose-200'
+                      : 'bg-slate-950/92 hover:bg-slate-800 text-emerald-300 border-emerald-400/50'
+                  }`}
+                >
+                  {globalAudioMuted ? (
+                    <VolumeX className="w-3.5 h-3.5 shrink-0" />
+                  ) : (
+                    <Volume2 className="w-3.5 h-3.5 shrink-0" />
+                  )}
+                  {showButtonLabels && <span>{globalAudioMuted ? 'മ്യൂട്ട്' : 'ശബ്ദം'}</span>}
+                </button>
               </div>
 
               {freeRoam && (
@@ -9384,7 +9441,8 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                                   : 'bg-indigo-950/80 hover:bg-indigo-900 text-indigo-200 border-indigo-400/60'
                               }`}
                             >
-                              <span>🤖 {missionAutoPlayActive ? 'ഓട്ടോ-പ്ലേ ON' : 'മിഷൻ ഓട്ടോ-പ്ലേ'}</span>
+                              <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                              <span>{missionAutoPlayActive ? 'ഓട്ടോ-പ്ലേ ON' : 'മിഷൻ ഓട്ടോ-പ്ലേ'}</span>
                             </button>
 
                             <button
@@ -9589,7 +9647,8 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                                   : 'bg-slate-950 hover:bg-slate-800 text-slate-200 border-slate-700'
                               }`}
                             >
-                              <span>🌧️ {wipersOn ? 'വൈപ്പർ ON' : 'വൈപ്പർ OFF'}</span>
+                              <CloudRain className="w-3.5 h-3.5 shrink-0" />
+                              <span>{wipersOn ? 'വൈപ്പർ ON' : 'വൈപ്പർ OFF'}</span>
                             </button>
 
                             <button
@@ -9628,13 +9687,14 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                               type="button"
                               onClick={() => toggleTurnSignal('left')}
                               aria-pressed={turnSignal === 'left'}
-                              className={`min-h-[34px] py-1 px-2 rounded-xl text-[11px] font-black border cursor-pointer ${
+                              className={`min-h-[34px] inline-flex items-center justify-center gap-1 py-1 px-2 rounded-xl text-[11px] font-black border cursor-pointer ${
                                 turnSignal === 'left'
                                   ? 'bg-amber-400 text-slate-950 border-white'
                                   : 'bg-slate-950 hover:bg-slate-800 text-slate-200 border-slate-700'
                               }`}
                             >
-                              ◀ ഇടത്
+                              <ChevronLeft className="w-3.5 h-3.5 shrink-0" />
+                              <span>ഇടത്</span>
                             </button>
                             <button
                               type="button"
@@ -9655,13 +9715,14 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                               type="button"
                               onClick={() => toggleTurnSignal('right')}
                               aria-pressed={turnSignal === 'right'}
-                              className={`min-h-[34px] py-1 px-2 rounded-xl text-[11px] font-black border cursor-pointer ${
+                              className={`min-h-[34px] inline-flex items-center justify-center gap-1 py-1 px-2 rounded-xl text-[11px] font-black border cursor-pointer ${
                                 turnSignal === 'right'
                                   ? 'bg-amber-400 text-slate-950 border-white'
                                   : 'bg-slate-950 hover:bg-slate-800 text-slate-200 border-slate-700'
                               }`}
                             >
-                              വലത് ▶
+                              <span>വലത്</span>
+                              <ChevronRight className="w-3.5 h-3.5 shrink-0" />
                             </button>
                           </div>
                         </div>

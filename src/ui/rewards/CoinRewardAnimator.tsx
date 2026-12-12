@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Wallet } from 'lucide-react';
-import { DiamondGemSvg, GoldCoinSvg, SilverCoinSvg } from '../artwork/CurrencyIcons';
+import { DiamondGemSvg, GoldCoinSvg, SilverCoinSvg, WALLET_IMPACT_EVENT } from '../artwork/CurrencyIcons';
 import { useEcosystem } from '../../storage/ecosystemStore';
 import { sound } from '../../audio/ui-sfx/sound';
 import { safeStorageGet } from '../../storage/nuclear-cache-reset/storageGuard';
@@ -21,7 +21,7 @@ const COIN_REWARD_EVENT = 'skssf:coin-reward';
 const GAMEPLAY_REWARD_FLUSH_EVENT = 'skssf:gameplay-reward-flush';
 const GAMEPLAY_REWARD_CLEAR_EVENT = 'skssf:gameplay-reward-clear';
 const HAPTICS_STORAGE_KEY = 'skssf_haptics_enabled_v1';
-export const WALLET_IMPACT_EVENT = 'skssf:wallet-impact';
+export { WALLET_IMPACT_EVENT };
 export const REWARD_OVERLAY_STATE_EVENT = 'skssf:reward-overlay-state';
 
 let lastCoinBurstAt = 0;

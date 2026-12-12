@@ -191,9 +191,21 @@ export function loadAccelScale(): number {
   return DEFAULT_ACCEL_SCALE;
 }
 
+export const HUD_CONTROLLER_PREFS_UPDATED_EVENT = 'skssf:hud-controller-prefs-updated';
+
+function notifyHudControllerPrefsUpdated(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.dispatchEvent(new CustomEvent(HUD_CONTROLLER_PREFS_UPDATED_EVENT));
+  } catch {
+    // ignore
+  }
+}
+
 export function saveAccelScale(val: number): void {
   try {
     window.localStorage.setItem(ACCEL_SCALE_STORAGE_KEY, val.toFixed(2));
+    notifyHudControllerPrefsUpdated();
   } catch {
     // ignore
   }
@@ -215,6 +227,7 @@ export function loadSteerSens(): number {
 export function saveSteerSens(val: number): void {
   try {
     window.localStorage.setItem(STEER_SENS_STORAGE_KEY, val.toFixed(2));
+    notifyHudControllerPrefsUpdated();
   } catch {
     // ignore
   }
@@ -276,6 +289,7 @@ export function loadTutorialPreference(): boolean {
 export function saveTutorialPreference(enabled: boolean): void {
   try {
     window.localStorage.setItem(TUTORIAL_STORAGE_KEY, enabled ? '1' : '0');
+    notifyHudControllerPrefsUpdated();
   } catch {
     // ignore
   }
@@ -294,6 +308,7 @@ export function loadSteeringMode(): SteeringControlMode {
 export function saveSteeringMode(mode: SteeringControlMode): void {
   try {
     window.localStorage.setItem(STEERING_MODE_STORAGE_KEY, mode);
+    notifyHudControllerPrefsUpdated();
   } catch {
     // ignore
   }
@@ -312,6 +327,7 @@ export function loadDriverSide(): DriverSideMode {
 export function saveDriverSide(side: DriverSideMode): void {
   try {
     window.localStorage.setItem(DRIVER_SIDE_STORAGE_KEY, side);
+    notifyHudControllerPrefsUpdated();
   } catch {
     // ignore
   }
@@ -330,6 +346,7 @@ export function loadSpeedDisplayMode(): SpeedDisplayMode {
 export function saveSpeedDisplayMode(mode: SpeedDisplayMode): void {
   try {
     window.localStorage.setItem(SPEED_DISPLAY_MODE_KEY, mode);
+    notifyHudControllerPrefsUpdated();
   } catch {
     // ignore
   }
@@ -383,6 +400,7 @@ export function loadShowButtonLabels(): boolean {
 export function saveShowButtonLabels(enabled: boolean): void {
   try {
     window.localStorage.setItem(SHOW_BUTTON_LABELS_KEY, enabled ? 'true' : 'false');
+    notifyHudControllerPrefsUpdated();
   } catch {
     // ignore
   }

@@ -209,15 +209,9 @@ export const GraphicsTierSelector: React.FC<GraphicsTierSelectorProps> = ({
         })}
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-100 dark:border-slate-800 text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+      <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-100 dark:border-slate-800 text-[10px] font-semibold text-slate-500 dark:text-slate-400">
         <span>
-          സജീവ നില: <strong className="text-slate-800 dark:text-slate-200">{badgeEn}</strong>
-        </span>
-        <span className="tabular-nums">
-          WebGL2: {autoReport.webgl2Supported ? 'OK' : autoReport.webglSupported ? 'WebGL1' : 'No'}
-          {autoReport.deviceMemoryGb !== null ? ` · RAM: ${autoReport.deviceMemoryGb}GB` : ''}
-          {autoReport.hardwareCores !== null ? ` · CPU: ${autoReport.hardwareCores}c` : ''}
-          {autoReport.effectiveNetwork ? ` · Net: ${autoReport.effectiveNetwork.toUpperCase()}` : ''}
+          സജീവ ഗ്രാഫിക്സ് നില: <strong className="text-slate-800 dark:text-slate-200">{badgeEn}</strong>
         </span>
       </div>
     </div>

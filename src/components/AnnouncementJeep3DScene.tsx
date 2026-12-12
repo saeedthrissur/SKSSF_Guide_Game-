@@ -459,6 +459,7 @@ interface MalabarWorldHandles {
     phase: number;
   }>;
   treeMeshes: { mesh: THREE.InstancedMesh; seeds: { x: number; y: number; z: number; scale: number; rot: number }[] }[];
+  springBlossomMesh: THREE.InstancedMesh | null;
   trafficSignals: BrightTrafficSignalHandle[];
   madrasaGateLeft: THREE.Group;
   madrasaGateRight: THREE.Group;
@@ -2340,6 +2341,54 @@ function buildVennCircleMahalluWorld(
   };
   addTreeInst(treeCoconutTex, coconutSeeds, 7.5, 10.0);
   addTreeInst(treeMangoTex, mangoSeeds, 7.2, 8.0);
+
+  // Step 6: Spring (പൂക്കാലം) flowering tree blossoms — single InstancedMesh toggled only during spring
+  let springBlossomMesh: THREE.InstancedMesh | null = null;
+  if (mangoSeeds.length > 0) {
+    const clustersPerTree = 4;
+    const totalBlossoms = mangoSeeds.length * clustersPerTree;
+    const blossomGeo = new THREE.IcosahedronGeometry(0.62, 0);
+    const blossomMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      roughness: 0.65,
+      metalness: 0.02,
+      emissive: 0x3b1224,
+      emissiveIntensity: 0.25,
+    });
+    const inst = new THREE.InstancedMesh(blossomGeo, blossomMat, totalBlossoms);
+    const blossomPalette = [
+      new THREE.Color(0xf472b6), // Vibrant spring pink
+      new THREE.Color(0xfacc15), // Kerala Kanikonna golden yellow
+      new THREE.Color(0xfb7185), // Warm rose blossom
+      new THREE.Color(0xfde047), // Soft sun-gold blossom
+    ];
+    let idx = 0;
+    for (let ti = 0; ti < mangoSeeds.length; ti++) {
+      const s = mangoSeeds[ti];
+      const crownY = s.y + 5.2 * s.scale;
+      for (let ci = 0; ci < clustersPerTree; ci++) {
+        const ang = s.rot + (ci / clustersPerTree) * TAU + (ti % 3) * 0.4;
+        const rad = (1.1 + (ci % 2) * 0.75) * s.scale;
+        _dummyObj.position.set(
+          s.x + Math.cos(ang) * rad,
+          crownY + ((ci % 2 === 0 ? 0.55 : -0.35) * s.scale),
+          s.z + Math.sin(ang) * rad
+        );
+        _dummyObj.rotation.set(ci * 0.6, ang, ci * 0.4);
+        _dummyObj.scale.setScalar((0.75 + (ci % 3) * 0.22) * s.scale);
+        _dummyObj.updateMatrix();
+        inst.setMatrixAt(idx, _dummyObj.matrix);
+        inst.setColorAt(idx, blossomPalette[(ti + ci) % blossomPalette.length]);
+        idx++;
+      }
+    }
+    inst.instanceMatrix.needsUpdate = true;
+    if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+    inst.computeBoundingSphere();
+    inst.visible = false;
+    scene.add(inst);
+    springBlossomMesh = inst;
+  }
 
   // ---- 7. GREEN INDIAN HIGHWAY DIRECTION BOARDS & RED-CIRCLE SPEED LIMIT SIGNS ----
   for (const ds of ADVANCE_DIRECTION_SIGNS) {
@@ -4477,6 +4526,7 @@ function buildVennCircleMahalluWorld(
     supermarketCenter,
     landmarkFlagCloths,
     treeMeshes,
+    springBlossomMesh,
     trafficSignals,
     madrasaGateLeft,
     madrasaGateRight,
@@ -6274,9 +6324,12 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         rainPosAttr.needsUpdate = true;
       }
 
-      // Spring / Blossom floating petals around player
+      // Spring / Blossom flowering trees & floating petals around player
       const showSpringPetals = curWeatherSeason === 'spring' && !isMonsoonRain;
       springPetalPoints.visible = showSpringPetals;
+      if (world.springBlossomMesh) {
+        world.springBlossomMesh.visible = curWeatherSeason === 'spring';
+      }
       if (showSpringPetals) {
         const pAttr = springPetalGeo.attributes.position as THREE.BufferAttribute;
         const pArr = pAttr.array as Float32Array;

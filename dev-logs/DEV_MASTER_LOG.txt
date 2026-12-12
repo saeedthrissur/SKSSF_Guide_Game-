@@ -34,3 +34,21 @@ SKSSF GUIDE GAME & DIGITAL ECOSYSTEM — UNIFIED MASTER LOG
   * Replaced all remaining user-facing `"ഗിൽഡ്"` / `"ക്ലാൻ"` strings across `ChatPlusDrawer.tsx`, `MessengerHubPanels.tsx`, `ForwardMessagesSheet.tsx`, `PublicProfileShowcaseModal.tsx`, `ChatHub.tsx`, and `liveCommunityPulse.ts` with **"പഠന കൂട്ടായ്മ"** (Study Group).
   * Standardized full Arabic tashkeel (`رَضِيَ اللّٰهُ عَنْهُمْ`, `نَوَّرَ اللّٰهُ مَرْقَدَهُ`) in `hudLayoutPersistence.ts`.
 ================================================================================
+
+[TDZ CRASH FIX + SETTINGS AUDIT / UNIFICATION + TOP-BAR SOUND OFF + STEP 6 POLISH — DONE]
+- Fixed `ReferenceError: Cannot access 'Q' before initialization.` in `AnnouncementVehicleGame` (`src/missions/VehicleSimulationHost.tsx`):
+  * Root cause: Step 6 `useMemo` selectors (`currentMalabarLocalityMl` and `spottedNearbyPeers`) and callbacks (`handleChangeWeatherSeason`, `capture3DSnapshot`, `handleDispatchServiceVehicle`, `handleStartMeetingHallPan`, `handleTriggerSkipRide`) were declared at lines 1467–1790 before `jeepPoseRef` (line 2058), `trafficVehiclesRef` (line 2082), `speedRef`, `steerAngleRef`, `setJeepPoseUi`, `setSpeedKmh`, and `showToast` (line 2324).
+  * Relocated all 7 selectors/callbacks below `showToast` and verified zero synchronous TDZ references across all 680 component declarations.
+  * Broke circular module import between `src/ui/artwork/CurrencyIcons.tsx` and `src/ui/rewards/CoinRewardAnimator.tsx` by owning `WALLET_IMPACT_EVENT` in `CurrencyIcons.tsx` and re-exporting it from `CoinRewardAnimator.tsx`.
+- Global Master Mute & Top-Bar Sound Off Shortcut:
+  * Persisted `muted` state in `src/audio/ui-sfx/sound.ts` (`skssf_guide_audio_v3`) and canceled `window.speechSynthesis` immediately on mute.
+  * Added one-tap Sound Off / Mute All toggle buttons (`Volume2` / `VolumeX`, rose active indicator when muted) right next to the Notification Bell and Settings Gear in `src/app/navigation/AppTopHeader.tsx` and in the 3D HUD top bar in `src/missions/VehicleSimulationHost.tsx`.
+  * Guarded `PhoneDialerApp.tsx` (ringing + office speech) and `ProgressiveVoiceNoteCard.tsx` ("ടിം" bell chime + voice playback) with `sound.isMuted()`.
+- Settings Hub Audit, Deduplication & Uniform Collapsible Accordions:
+  * Refactored `src/ui/settings-hub/SettingsHubModal.tsx` so ALL settings sections render inside uniform collapsible accordions (collapsed by default; auto-opened on search or direct section jump), removing all loose spotlighted/duplicate top cards (Version Switcher, top GraphicsTierSelector, top Reset/Wipe block, broken duplicate `jeepSteeringMode`, and duplicate `autoNarrate`).
+  * Added a top collapsible "All Settings Links" directory linking directly to Profile Settings, Game Settings, Controller Settings, Chat Settings, Display & Graphics, Sound & Vibration, Notifications, Feature Controls, App Version, Guide, and Backup & Reset.
+  * Added a dedicated Controller Settings accordion wired to `src/controls/hudLayoutPersistence.ts` with live `HUD_CONTROLLER_PREFS_UPDATED_EVENT` sync into `VehicleSimulationHost.tsx`.
+  * Removed hardware telemetry footer from `GraphicsTierSelector.tsx`, removed duplicate `BrowserNotificationSettingsRow` when `ChatSettingsSheet` is embedded, and replaced remaining emoji/Unicode arrows in the 3D Settings modal with Lucide SVG icons.
+- Step 6 3D Spring Flowering Trees Polish:
+  * Added lightweight `springBlossomMesh` (`THREE.InstancedMesh` of vibrant pink/Kanikonna golden flower clusters on tree crowns) in `src/components/AnnouncementJeep3DScene.tsx`, toggled visibly during `പൂക്കാലം` (Spring) alongside drifting petals.
+================================================================================

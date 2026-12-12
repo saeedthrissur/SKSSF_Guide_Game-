@@ -3,8 +3,9 @@ import { AnimatePresence, motion } from 'motion/react';
 import { BookOpen, Calendar, Flame, Gamepad2, Sparkles, Users, Wallet, Zap } from 'lucide-react';
 import { useEcosystem } from '../../storage/ecosystemStore';
 import { sound } from '../../audio/ui-sfx/sound';
-import { WALLET_IMPACT_EVENT } from '../rewards/CoinRewardAnimator';
 import { ProfileAvatarBadge } from '../../utils/profileAvatar';
+
+export const WALLET_IMPACT_EVENT = 'skssf:wallet-impact';
 import {
   FRIENDS_SECTION_IDS,
   PROFILE_ALL_SECTION_IDS,

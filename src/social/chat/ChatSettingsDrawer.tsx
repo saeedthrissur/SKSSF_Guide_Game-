@@ -384,8 +384,8 @@ export const ChatSettingsSheet: React.FC<ChatSettingsSheetProps> = ({
         </button>
       </div>
 
-      {/* ROW 7: BROWSER NOTIFICATIONS (DESKTOP & MOBILE WEB) */}
-      <BrowserNotificationSettingsRow />
+      {/* ROW 7: BROWSER NOTIFICATIONS (shown only in standalone Chat drawer; inside Main Settings it lives in Notifications) */}
+      {!embedded && <BrowserNotificationSettingsRow />}
 
       {/* Subtle Legal & Safety Notice (Plain text, no emojis) */}
       <div className="pt-3 mt-1 border-t border-slate-200 dark:border-slate-700 px-1 space-y-1.5 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">

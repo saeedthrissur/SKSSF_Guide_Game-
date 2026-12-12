@@ -1,5 +1,5 @@
-import React from 'react';
-import { Bell, Menu, MessageCircle, Settings, WifiOff, X } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Bell, Menu, MessageCircle, Settings, Volume2, VolumeX, WifiOff, X } from 'lucide-react';
 import { GuideGameBrandLogo } from '../../components/GameLivesHud';
 import type { CommunityPeerProfile } from '../../utils/communityPeersEngine';
 import { ProfileAvatarBadge } from '../../utils/profileAvatar';
@@ -40,6 +40,23 @@ export const AppTopHeader: React.FC<AppTopHeaderProps> = ({
   onInspectTickerPeer,
   onDismissTicker,
 }) => {
+  const [isSoundMuted, setIsSoundMuted] = useState<boolean>(() => sound.isMuted());
+
+  useEffect(() => {
+    return sound.subscribe((snap) => {
+      setIsSoundMuted(snap.muted);
+    });
+  }, []);
+
+  const handleToggleMasterSound = () => {
+    const nextMuted = !isSoundMuted;
+    sound.setMuted(nextMuted);
+    if (!nextMuted) {
+      sound.unlockAudio();
+      sound.playClick();
+    }
+  };
+
   return (
     <>
       {/* Universal Minimal Top Header — Left: App Logo (Side Drawer Trigger) · Right: Notification Bell + Settings */}
@@ -118,6 +135,22 @@ export const AppTopHeader: React.FC<AppTopHeaderProps> = ({
                   className="absolute top-2 right-2 w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-white dark:ring-slate-800"
                 />
               ) : null}
+            </button>
+
+            {/* Quick Top-Bar Sound Off / Mute All Shortcut right beside Bell & Settings */}
+            <button
+              type="button"
+              onClick={handleToggleMasterSound}
+              aria-pressed={isSoundMuted}
+              aria-label={isSoundMuted ? 'ശബ്ദം ഓൺ ആക്കുക (Sound ON)' : 'എല്ലാ ശബ്ദവും ഓഫ് ആക്കുക (Sound OFF)'}
+              title={isSoundMuted ? 'Sound OFF ആണ് — ഓൺ ആക്കാൻ തൊടുക' : 'Sound OFF — എല്ലാ ശബ്ദവും ഒറ്റ ടാപ്പിൽ നിർത്തുക'}
+              className={`relative inline-flex items-center justify-center w-11 h-11 rounded-xl border shrink-0 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 ${
+                isSoundMuted
+                  ? 'border-rose-400 dark:border-rose-600 bg-rose-50 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300 hover:bg-rose-100'
+                  : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-50 hover:border-emerald-300'
+              }`}
+            >
+              {isSoundMuted ? <VolumeX className="w-5 h-5" /> : <Volume2 className="w-5 h-5" />}
             </button>
 
             {/* Top-Right Settings Gear (with subtle Amber Unsaved-Backup Reminder Dot when progress isn't backed up!) */}

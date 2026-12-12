@@ -11,6 +11,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Pause, Play, Volume2 } from 'lucide-react';
 import { narrator } from '../../audio/malayalam-narrator/narrator';
+import { sound } from '../../audio/ui-sfx/sound';
 import type { ProgressiveVoicePayload } from './phoneTypes';
 
 let sharedTimAudioCtx: AudioContext | null = null;
@@ -39,6 +40,7 @@ function getTimAudioCtx(): AudioContext | null {
  * Plays a crisp, pleasant "ടിം" (Tim) chime between sequential voice notes in a group thread.
  */
 export function playTimBellChime(): void {
+  if (sound.isMuted()) return;
   const ctx = getTimAudioCtx();
   if (!ctx) return;
   try {
@@ -108,10 +110,10 @@ export const ProgressiveVoiceNoteCard: React.FC<ProgressiveVoiceNoteCardProps> =
     setPlaying(true);
     setProgressPct(4);
 
-    // 1. Try pre-loaded Gemini TTS clip via narrator if available
-    if (voice.clipId) {
+    // 1. Try pre-loaded Gemini TTS clip via narrator if available (respecting global mute)
+    if (!sound.isMuted() && voice.clipId) {
       narrator.speak(voice.transcriptArabicOrMl, voice.clipId);
-    } else if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+    } else if (!sound.isMuted() && typeof window !== 'undefined' && 'speechSynthesis' in window) {
       // 2. Clean gender-neutral speech synthesis with distinct voice profile for Questions vs Answers
       try {
         window.speechSynthesis.cancel();

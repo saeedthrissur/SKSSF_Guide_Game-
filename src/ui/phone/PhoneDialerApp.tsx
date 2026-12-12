@@ -23,6 +23,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { narrator } from '../../audio/malayalam-narrator/narrator';
+import { sound } from '../../audio/ui-sfx/sound';
 import type { DispatchServiceKind } from './phoneTypes';
 
 const OFFICE_REPLY_TEXT_ML =
@@ -75,6 +76,7 @@ const QUICK_SERVICES: readonly QuickServiceEntry[] = [
 ];
 
 function playRingBurst(loudspeaker: boolean): void {
+  if (sound.isMuted()) return;
   try {
     const Ctor =
       window.AudioContext ||
@@ -108,6 +110,7 @@ function playRingBurst(loudspeaker: boolean): void {
 }
 
 function speakOfficeReply(loudspeaker: boolean): void {
+  if (sound.isMuted()) return;
   // Attempt narrator pre-loaded Gemini TTS clip first, then fallback to clean Malayalam speech
   try {
     narrator.speak(OFFICE_REPLY_TEXT_ML, 'phone_dispatch_office_reply');
