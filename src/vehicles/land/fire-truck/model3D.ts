@@ -114,6 +114,17 @@ export function buildFireTruckModel(
       bodyGroup.add(cabSideWin);
       glassMeshes.push(cabSideWin);
 
+      // Front cab door seams + chrome door handle + step tread
+      const doorRearSeam = new THREE.Mesh(new THREE.BoxGeometry(0.03, 1.48, 0.03), darkTrimMat);
+      doorRearSeam.position.set(sx * 1.08, 1.28, 0.88);
+      bodyGroup.add(doorRearSeam);
+      const doorFrontSeam = new THREE.Mesh(new THREE.BoxGeometry(0.03, 1.44, 0.03), darkTrimMat);
+      doorFrontSeam.position.set(sx * 1.08, 1.26, 2.22);
+      bodyGroup.add(doorFrontSeam);
+      const doorHandle = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.05, 0.2), alloyMat);
+      doorHandle.position.set(sx * 1.1, 1.16, 1.08);
+      bodyGroup.add(doorHandle);
+
       const mirror = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.36, 0.08), darkTrimMat);
       mirror.position.set(sx * 1.2, 1.68, 2.18);
       bodyGroup.add(mirror);
@@ -124,6 +135,16 @@ export function buildFireTruckModel(
     wind.rotation.x = -0.18;
     bodyGroup.add(wind);
     glassMeshes.push(wind);
+
+    // Rear cab dark-tinted window + frame
+    const rearCabWin = makeOneWayWindowPane(1.66, 0.56, glassMat);
+    rearCabWin.rotation.y = Math.PI;
+    rearCabWin.position.set(0, 1.74, 0.705);
+    bodyGroup.add(rearCabWin);
+    glassMeshes.push(rearCabWin);
+    const rearCabFrame = new THREE.Mesh(new THREE.BoxGeometry(1.74, 0.62, 0.04), darkTrimMat);
+    rearCabFrame.position.set(0, 1.74, 0.72);
+    bodyGroup.add(rearCabFrame);
 
     const grille = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.48, 0.12), alloyMat);
     grille.position.set(0, 0.98, 2.44);

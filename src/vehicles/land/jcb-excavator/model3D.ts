@@ -91,14 +91,31 @@ export function buildJcbExcavatorModel(
     bodyGroup.add(cab);
     glassMeshes.push(cab);
 
-    // ROPS steel cab frame pillars + yellow canopy roof + amber rotating beacon
+    // ROPS steel cab frame pillars + side cab door frames/handles + front/rear tinted glass panes + yellow canopy roof
     for (const px of [-0.74, 0.74]) {
       for (const pz of [-1.14, 0.04]) {
         const post = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.26, 0.08), darkTrimMat);
         post.position.set(px, 2.06, pz);
         bodyGroup.add(post);
       }
+      // Side cab door bar & handle
+      const doorRail = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.06, 1.18), darkTrimMat);
+      doorRail.position.set(px * 1.03, 1.72, -0.55);
+      bodyGroup.add(doorRail);
+      const doorHdl = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.05, 0.18), alloyMat);
+      doorHdl.position.set(px * 1.06, 1.82, -0.22);
+      bodyGroup.add(doorHdl);
     }
+    const frontCabPane = makeOneWayWindowPane(1.36, 1.08, glassMat);
+    frontCabPane.position.set(0, 2.06, 0.18);
+    frontCabPane.rotation.x = -0.14;
+    bodyGroup.add(frontCabPane);
+    glassMeshes.push(frontCabPane);
+    const rearCabPane = makeOneWayWindowPane(1.36, 1.08, glassMat);
+    rearCabPane.rotation.y = Math.PI;
+    rearCabPane.position.set(0, 2.06, -1.22);
+    bodyGroup.add(rearCabPane);
+    glassMeshes.push(rearCabPane);
     const roof = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.16, 1.58), yellowPaint);
     roof.position.set(0, 2.74, -0.56);
     bodyGroup.add(roof);

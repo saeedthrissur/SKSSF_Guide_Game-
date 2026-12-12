@@ -459,8 +459,10 @@ const AnnouncementVehicle3DActivity: React.FC<AnnouncementVehicleActivityProps> 
 
   const isQuickMode = Boolean(quickModeMissionId);
   const isStoryMission = Boolean(storyModeMissionId);
-  const effectiveAllowFreeRoam = allowFreeRoam ?? isQuickMode;
-  const skipRigging = isQuickMode || isStoryMission || activeQuickMission === 'garden';
+  const isFreeRoamCampaign = campaignMode === 'free_roam';
+  const effectiveAllowFreeRoam = allowFreeRoam ?? (isQuickMode || isFreeRoamCampaign);
+  const skipRigging =
+    isQuickMode || isStoryMission || isFreeRoamCampaign || activeQuickMission === 'garden';
   const [placed, setPlaced] = useState<Record<JeepPartId, boolean>>({
     flag: skipRigging,
     speaker: skipRigging,
@@ -476,7 +478,12 @@ const AnnouncementVehicle3DActivity: React.FC<AnnouncementVehicleActivityProps> 
   const [selectedPresetId, setSelectedPresetId] =
     useState<AnnouncementPreset['id']>('samastha_main');
   const [driveCompleted, setDriveCompleted] = useState(false);
-  const [freeRoam, setFreeRoam] = useState(false);
+  const [freeRoam, setFreeRoam] = useState(isFreeRoamCampaign);
+  useEffect(() => {
+    if (isFreeRoamCampaign) {
+      setFreeRoam(true);
+    }
+  }, [isFreeRoamCampaign]);
   const [celebrated, setCelebrated] = useState(false);
   const [wrongMsg, setWrongMsg] = useState<string | null>(null);
   const [mistakes, setMistakes] = useState(0);
@@ -1000,8 +1007,8 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
 
   // Phase 3: Seamless Foot <-> Vehicle Entry/Exit, Building-Specific Parked Fleet & Walkable Interiors
   const [vehicleOverrideKind, setVehicleOverrideKind] = useState<KeralaCityVehicleId | null>(null);
-  const [onFootMode, setOnFootMode] = useState<boolean>(false);
-  const onFootModeRef = useRef<boolean>(false);
+  const [onFootMode, setOnFootMode] = useState<boolean>(campaignMode === 'free_roam');
+  const onFootModeRef = useRef<boolean>(campaignMode === 'free_roam');
   onFootModeRef.current = onFootMode;
   const parkedPlayerVehicleRef = useRef<ParkedPlayerVehicleState | null>(null);
   const [hiddenParkedVehicleId, setHiddenParkedVehicleId] = useState<string | null>(null);
@@ -1734,13 +1741,31 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     secondaryHudWakeTick,
   ]);
 
+  const getModeInitialPose = useCallback((): Jeep2DPose => {
+    if (campaignMode === 'free_roam') {
+      const skssfLm = MAHALLU_LANDMARKS.find((l) => l.id === 'skssf_office');
+      if (skssfLm) {
+        const fwdX = Math.sin(skssfLm.headingRad);
+        const fwdZ = Math.cos(skssfLm.headingRad);
+        return {
+          x: skssfLm.x + fwdX * 11.4,
+          z: skssfLm.z + fwdZ * 11.4,
+          headingRad: skssfLm.headingRad + Math.PI,
+          y: 0,
+          pitchRad: 0,
+        };
+      }
+    }
+    return getInitialJeepPose();
+  }, [campaignMode]);
+
   // Core vehicle & driving state
   const [engineOn, setEngineOn] = useState<boolean>(false);
   const [headlightsOn, setHeadlightsOn] = useState<boolean>(false);
   const [turnSignal, setTurnSignal] = useState<JeepTurnSignal>('none');
   const [speedKmh, setSpeedKmh] = useState(0);
   const [rpm, setRpm] = useState(0);
-  const [jeepPoseUi, setJeepPoseUi] = useState<Jeep2DPose>(() => getInitialJeepPose());
+  const [jeepPoseUi, setJeepPoseUi] = useState<Jeep2DPose>(() => getModeInitialPose());
   const [steerAngle, setSteerAngle] = useState(0);
   const [trafficClockSec, setTrafficClockSec] = useState(0);
 
@@ -1790,7 +1815,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   const wasInQuietZoneRef = useRef<boolean>(false);
 
   // High-frequency physics refs
-  const jeepPoseRef = useRef<Jeep2DPose>(getInitialJeepPose());
+  const jeepPoseRef = useRef<Jeep2DPose>(getModeInitialPose());
   const engineOnRef = useRef(false);
   const freeRoamRef = useRef(freeRoam);
   freeRoamRef.current = freeRoam;
@@ -2452,24 +2477,24 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     onFootModeRef.current = true;
     setOnFootMode(true);
     setRefuelPromptOpen(false);
-    showToast('🚶 വാഹനം ഇവിടെ പാർക്ക് ചെയ്തു! (10 മിനിറ്റ് ഉപയോഗിച്ചില്ലെങ്കിൽ AI സ്വയം സ്റ്റേഷനിലേക്ക് തിരികെ എത്തിക്കും.)');
+    showToast('🚶 വാഹനം ഇവിടെ പാർക്ക് ചെയ്തു! (10 മിനിറ്റ് ഉപയോഗിച്ചില്ലെങ്കിൽ സ്വയം സ്റ്റേഷനിലേക്ക് തിരികെ എത്തും.)');
   }, [activeVehicleKind, showToast]);
 
-  // Phase 3: Mount ONLY stationary vehicles (abandoned vehicles OR stationed fleet vehicles — NEVER moving AI traffic!)
+  // Phase 3: Mount ONLY the nearest adjacent stationary vehicle (abandoned OR stationed fleet — NEVER teleport back to a distant exited vehicle!)
   const handleEnterNearbyVehicle = useCallback(
-    (forceOwnParked = false) => {
+    () => {
       const pose = jeepPoseRef.current;
-      const nearest = forceOwnParked
-        ? null
-        : findNearestEnterableStationaryVehicle(
-            pose.x,
-            pose.z,
-            abandonedVehiclesRef.current,
-            takenHomeVehicleIdsRef.current,
-            6.5
-          );
-      const own = parkedPlayerVehicleRef.current;
-      if (!nearest && !own) return;
+      const nearest = findNearestEnterableStationaryVehicle(
+        pose.x,
+        pose.z,
+        abandonedVehiclesRef.current,
+        takenHomeVehicleIdsRef.current,
+        7.5
+      );
+      if (!nearest) {
+        showToast('🚶 കയറാൻ അടുത്തുള്ള വാഹനത്തിന് അരികിലേക്ക് നടക്കുക!');
+        return;
+      }
 
       sound.unlockAudio();
       jeepAudio.unlockAudio();
@@ -2489,7 +2514,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       setGearMode('D');
       gearRef.current = 'D';
 
-      if (nearest && nearest.origin === 'abandoned') {
+      if (nearest.origin === 'abandoned') {
         const rec = nearest.record;
         const idx = abandonedVehiclesRef.current.findIndex((r) => r.id === rec.id);
         if (idx >= 0) abandonedVehiclesRef.current.splice(idx, 1);
@@ -2525,81 +2550,47 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         return;
       }
 
-      if (nearest && nearest.origin === 'home_station') {
-        const pv = nearest.homeVehicle;
-        setVehicleOverrideKind(pv.vehicleKind);
-        hiddenParkedVehicleIdRef.current = pv.id;
-        setHiddenParkedVehicleId(pv.id);
-        if (!takenHomeVehicleIdsRef.current.includes(pv.id)) {
-          const nextTaken = [...takenHomeVehicleIdsRef.current, pv.id];
-          takenHomeVehicleIdsRef.current = nextTaken;
-          setTakenHomeVehicleIds(nextTaken);
-        }
-        fuelPctRef.current = 100;
-        setFuelPct(100);
-        lowFuelAlertShownRef.current = false;
-        emptyFuelAlertShownRef.current = false;
-        setEngineOn(true);
-        engineOnRef.current = true;
-        parkedPlayerVehicleRef.current = null;
-        const mountedPose: Jeep2DPose = {
-          x: pv.x,
-          z: pv.z,
-          headingRad: pv.headingRad,
-          y: 0,
-          pitchRad: 0,
-        };
-        jeepPoseRef.current = mountedPose;
-        setJeepPoseUi({ ...mountedPose });
-        onFootModeRef.current = false;
-        setOnFootMode(false);
-        nearInteriorSpotRef.current = null;
-        setNearInteriorSpot(null);
-        nearParkedVehicleRef.current = null;
-        setNearParkedVehicle(null);
-        showToast(`${pv.emoji} ${pv.nameMl}-ൽ കയറി! യാത്ര തുടങ്ങാം!`);
-        // In Open-World Free Roam, entering any stationary institution vehicle offers its optional mission!
-        if (campaignMode === 'free_roam' || freeRoamRef.current) {
-          const optMission = FREE_ROAM_INSTITUTION_MISSIONS[pv.vehicleKind];
-          if (optMission) {
-            setFreeRoamPromptMission(optMission);
-          }
-        }
-        return;
+      const pv = nearest.homeVehicle;
+      setVehicleOverrideKind(pv.vehicleKind);
+      hiddenParkedVehicleIdRef.current = pv.id;
+      setHiddenParkedVehicleId(pv.id);
+      if (!takenHomeVehicleIdsRef.current.includes(pv.id)) {
+        const nextTaken = [...takenHomeVehicleIdsRef.current, pv.id];
+        takenHomeVehicleIdsRef.current = nextTaken;
+        setTakenHomeVehicleIds(nextTaken);
       }
-
-      // Fallback: re-enter player's own last parked vehicle
-      if (own) {
-        const idx = abandonedVehiclesRef.current.findIndex(
-          (r) => Math.hypot(r.x - own.x, r.z - own.z) < 2.0
-        );
-        const rec = idx >= 0 ? abandonedVehiclesRef.current.splice(idx, 1)[0] : null;
-        const nextFuel = rec ? rec.fuelPct : fuelPctRef.current;
-        fuelPctRef.current = nextFuel;
-        setFuelPct(Math.round(nextFuel));
-        const hasFuelHere = nextFuel > 0.05;
-        setEngineOn(hasFuelHere);
-        engineOnRef.current = hasFuelHere;
-        const restored: Jeep2DPose = {
-          x: own.x,
-          y: own.y,
-          z: own.z,
-          headingRad: own.headingRad,
-          pitchRad: 0,
-        };
-        jeepPoseRef.current = restored;
-        setJeepPoseUi({ ...restored });
-      }
+      fuelPctRef.current = 100;
+      setFuelPct(100);
+      lowFuelAlertShownRef.current = false;
+      emptyFuelAlertShownRef.current = false;
+      setEngineOn(true);
+      engineOnRef.current = true;
       parkedPlayerVehicleRef.current = null;
+      const mountedPose: Jeep2DPose = {
+        x: pv.x,
+        z: pv.z,
+        headingRad: pv.headingRad,
+        y: 0,
+        pitchRad: 0,
+      };
+      jeepPoseRef.current = mountedPose;
+      setJeepPoseUi({ ...mountedPose });
       onFootModeRef.current = false;
       setOnFootMode(false);
       nearInteriorSpotRef.current = null;
       setNearInteriorSpot(null);
       nearParkedVehicleRef.current = null;
       setNearParkedVehicle(null);
-      showToast('🚗 വാഹനത്തിൽ കയറി! യാത്ര തുടങ്ങാം!');
+      showToast(`${pv.emoji} ${pv.nameMl}-ൽ കയറി! യാത്ര തുടങ്ങാം!`);
+      // In Open-World Free Roam, entering any stationary institution vehicle offers its optional mission!
+      if (campaignMode === 'free_roam' || freeRoamRef.current) {
+        const optMission = FREE_ROAM_INSTITUTION_MISSIONS[pv.vehicleKind];
+        if (optMission) {
+          setFreeRoamPromptMission(optMission);
+        }
+      }
     },
-    [showToast]
+    [campaignMode, showToast]
   );
 
   const handleBoardPassengerTrain = useCallback(() => {
@@ -2657,7 +2648,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       return;
     }
     if (nearParkedVehicleRef.current) {
-      handleEnterNearbyVehicle(false);
+      handleEnterNearbyVehicle();
       return;
     }
     showToast('🚶 SKSSF ഓഫീസ്, സഹചാരി, വായനശാല, പള്ളി അല്ലെങ്കിൽ പാർക്ക് ചെയ്ത വാഹനത്തിന് അരികിലേക്ക് നടക്കൂ!');
@@ -2716,8 +2707,12 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   // Reset physics, pose & coverage cleanly
   useEffect(() => {
     if (resetEpoch === 0) return;
-    const initPose = getInitialJeepPose();
+    const initPose = getModeInitialPose();
     jeepPoseRef.current = { ...initPose };
+    if (campaignMode === 'free_roam') {
+      onFootModeRef.current = true;
+      setOnFootMode(true);
+    }
     speedRef.current = 0;
     rpmRef.current = 0;
     steerAngleRef.current = 0;
@@ -3086,11 +3081,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     sound.unlockAudio();
     sound.playClick();
     triggerHaptic(10);
-    setNavigationOn((prev) => {
-      const next = !prev;
-      if (!next) setFullMapOpen(false);
-      return next;
-    });
+    setNavigationOn((prev) => !prev);
   }, []);
 
   const triggerBayCelebration = useCallback((bay: AnnouncementBaySpec) => {
@@ -4722,13 +4713,13 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
           setNearInteriorSpot(nextSpot);
         }
 
-        // Proximity 2: Stationary Abandoned Vehicles OR Stationed Fleet Vehicles (NEVER moving AI traffic!)
+        // Proximity 2: Stationary Abandoned Vehicles OR Stationed Fleet Vehicles (strictly nearest within 7.5m!)
         const nearestStat = findNearestEnterableStationaryVehicle(
           pose.x,
           pose.z,
           abandonedVehiclesRef.current,
           takenHomeVehicleIdsRef.current,
-          6.2
+          7.5
         );
         const ownNameMap: Partial<Record<KeralaCityVehicleId, string>> = {
           car: 'വാഹനം',
@@ -7325,15 +7316,17 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
             }
             completedVehicleStopIds={completedVehicleStopIds}
             floodEventActive={
-              floodModeForced ||
-              activeVehicleKind === 'boat' ||
-              (activeVehicleKind === 'helicopter' && !isRaceMode && !isGardenMode) ||
-              (activeCareerChapterId !== null &&
-                (activeCareerChapterId.startsWith('ch5_') ||
-                  activeCareerChapterId === 'ch6_flood_sahachari_pack' ||
-                  activeCareerChapterId === 'ch7_flood_logistics_haul' ||
-                  activeCareerChapterId === 'ch8_flood_heli_city' ||
-                  activeCareerChapterId === 'ch9_flood_boat_village'))
+              ((!freeRoam && campaignMode !== 'free_roam') ||
+                activeFreeRoamMission?.vehicleKind === 'boat') &&
+              (floodModeForced ||
+                activeVehicleKind === 'boat' ||
+                (activeVehicleKind === 'helicopter' && !isRaceMode && !isGardenMode) ||
+                (activeCareerChapterId !== null &&
+                  (activeCareerChapterId.startsWith('ch5_') ||
+                    activeCareerChapterId === 'ch6_flood_sahachari_pack' ||
+                    activeCareerChapterId === 'ch7_flood_logistics_haul' ||
+                    activeCareerChapterId === 'ch8_flood_heli_city' ||
+                    activeCareerChapterId === 'ch9_flood_boat_village')))
             }
             fireMissionActive={activeVehicleKind === 'fireforce' && !isRaceMode && !isGardenMode}
             fireExtinguished={fireExtinguished}
@@ -10479,16 +10472,6 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                 })()
               ) : (
                 <div className="flex flex-col items-end gap-1.5">
-                  {!nearParkedVehicle && parkedPlayerVehicleRef.current && (
-                    <button
-                      type="button"
-                      onClick={() => handleEnterNearbyVehicle(true)}
-                      className="px-2.5 py-1 rounded-xl bg-slate-950/92 hover:bg-slate-800 border border-amber-400/70 text-amber-300 text-[9.5px] font-black shadow-lg cursor-pointer whitespace-nowrap"
-                    >
-                      🚗 വാഹനത്തിലേക്ക്
-                    </button>
-                  )}
-
                   <motion.button
                     type="button"
                     whileTap={nearInteriorSpot || nearParkedVehicle ? { scale: 0.94 } : undefined}
@@ -10504,8 +10487,8 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                     {nearInteriorSpot
                       ? nearInteriorSpot.actionLabelMl
                       : nearParkedVehicle
-                      ? `${nearParkedVehicle.emoji} കയറൂ (${nearParkedVehicle.nameMl})`
-                      : '🚶 ആക്ഷൻ പോയിന്റിലേക്ക്'}
+                      ? `${nearParkedVehicle.emoji} കയറുക (${nearParkedVehicle.nameMl})`
+                      : '🚶 വാഹനത്തിന് അരികിലേക്ക് നടക്കുക'}
                   </motion.button>
                 </div>
               )}
@@ -11752,9 +11735,9 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
           }}
         />
 
-        {/* TAP-TO-EXPAND FULL MAIN MAP MODAL (ONLY SHOWN WHEN NAVIGATION IS ON & USER OPENS IT!) */}
+        {/* TAP-TO-EXPAND 7-LAYER FULL MAIN MAP MODAL */}
         <AnimatePresence>
-          {fullMapOpen && navigationOn && (
+          {fullMapOpen && (
             <FullMainMapModal
               jeepPose={jeepPoseUi}
               coveredBits={coveredBits}
@@ -11766,6 +11749,11 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
               completedBays={completedBays}
               nextTargetPoint={nextTargetPoint}
               activeCustomDestination={customMapDestination}
+              visitedTimeline={visitedTimeline}
+              onClearTimeline={() => {
+                sound.playClick();
+                setVisitedTimeline(clearVisitedPlacesTimeline());
+              }}
               azanActive={azanActive}
               masjidGateOpen={masjidGateOpen}
               madrasaGateOpen={madrasaGateOpen}

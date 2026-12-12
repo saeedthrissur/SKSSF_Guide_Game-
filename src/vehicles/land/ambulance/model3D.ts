@@ -241,3 +241,188 @@ export function buildAmbulanceModel(
       ambulanceStretcher,
     };
 }
+
+/**
+ * Light-Free & Siren-Free Sahachari Palliative Care Van (`സഹചാരി പാലിയേറ്റീവ് കെയർ`):
+ * Clean pearl-white & deep-teal service van with full front windshield, dark-tinted side & rear windows,
+ * side/rear doors, Malayalam livery boards, and ZERO flashing roof lights or sirens.
+ */
+export function buildSahachariPalliativeVanModel(
+  ctx: VehicleBuilderContext,
+  texturesToDispose?: THREE.Texture[]
+): SculptedVehicleBundle {
+  const {
+    root,
+    bodyGroup,
+    wheels,
+    glassMeshes,
+    alloyMat,
+    darkTrimMat,
+    glassMat,
+    headlampMat,
+    tailLampMat,
+    addWheel,
+  } = ctx;
+
+  root.add(makeContactShadow(2.55, 4.85));
+  const whitePaint = makeCarPaint(0xf8fafc, 0.16, 0.18);
+  const tealBandMat = makeCarPaint(0x0d9488, 0.34, 0.2);
+  const goldTrimMat = makeCarPaint(0xd97706, 0.45, 0.26);
+
+  for (const wx of [-0.98, 0.98]) {
+    for (const wz of [1.4, -1.34]) {
+      addWheel(0.46, 0.34, wx, 0.46, wz);
+    }
+  }
+
+  const vanHull = new THREE.Mesh(
+    extrudeSideProfile(
+      [
+        [-2.14, 0.46],
+        [2.12, 0.46],
+        [2.26, 0.72],
+        [2.2, 1.22],
+        [1.66, 1.94],
+        [1.34, 2.12],
+        [-2.02, 2.12],
+        [-2.14, 1.9],
+      ],
+      1.98,
+      0.1,
+      0.1
+    ),
+    whitePaint
+  );
+  vanHull.castShadow = true;
+  bodyGroup.add(vanHull);
+
+  // Full angled front windshield
+  const wind = new THREE.Mesh(
+    extrudeSideProfile([[1.6, 1.22], [2.21, 1.25], [1.7, 1.92], [1.44, 1.92]], 1.9, 0.04, 0.04),
+    glassMat
+  );
+  bodyGroup.add(wind);
+  glassMeshes.push(wind);
+
+  // Side cab doors + dark-tinted side windows + sliding door seams & handles + wing mirrors
+  for (const sx of [-1, 1] as const) {
+    const cabWin = new THREE.Mesh(
+      extrudeSideProfile(
+        [
+          [0.84, 1.26],
+          [1.88, 1.26],
+          [1.6, 1.86],
+          [0.84, 1.86],
+        ],
+        0.06,
+        0.015,
+        0.015
+      ),
+      glassMat
+    );
+    cabWin.position.set(sx * 0.995, 0, 0);
+    bodyGroup.add(cabWin);
+    glassMeshes.push(cabWin);
+
+    const midWin = makeOneWayWindowPane(1.12, 0.56, glassMat);
+    midWin.rotation.y = sx > 0 ? Math.PI / 2 : -Math.PI / 2;
+    midWin.position.set(sx * 1.015, 1.58, 0.08);
+    bodyGroup.add(midWin);
+    glassMeshes.push(midWin);
+
+    const rearSideWin = makeOneWayWindowPane(1.18, 0.56, glassMat);
+    rearSideWin.rotation.y = sx > 0 ? Math.PI / 2 : -Math.PI / 2;
+    rearSideWin.position.set(sx * 1.015, 1.58, -1.26);
+    bodyGroup.add(rearSideWin);
+    glassMeshes.push(rearSideWin);
+
+    for (const seamZ of [0.76, -0.58]) {
+      const seam = new THREE.Mesh(new THREE.BoxGeometry(0.03, 1.38, 0.03), darkTrimMat);
+      seam.position.set(sx * 1.005, 1.2, seamZ);
+      bodyGroup.add(seam);
+    }
+    for (const hz of [1.02, -0.32]) {
+      const handle = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.18), alloyMat);
+      handle.position.set(sx * 1.02, 1.1, hz);
+      bodyGroup.add(handle);
+    }
+    const mirror = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.22, 0.09), darkTrimMat);
+    mirror.position.set(sx * 1.11, 1.44, 1.7);
+    bodyGroup.add(mirror);
+  }
+
+  // Rear double-door dark-tinted windows + central door seam + handles
+  for (const rx of [-0.45, 0.45]) {
+    const rearWin = makeOneWayWindowPane(0.72, 0.56, glassMat);
+    rearWin.rotation.y = Math.PI;
+    rearWin.position.set(rx, 1.62, -2.165);
+    bodyGroup.add(rearWin);
+    glassMeshes.push(rearWin);
+    const rearFrame = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.62, 0.04), darkTrimMat);
+    rearFrame.position.set(rx, 1.62, -2.14);
+    bodyGroup.add(rearFrame);
+  }
+  const rearSeam = new THREE.Mesh(new THREE.BoxGeometry(0.04, 1.5, 0.04), darkTrimMat);
+  rearSeam.position.set(0, 1.28, -2.155);
+  bodyGroup.add(rearSeam);
+
+  // Calm deep-teal & warm-gold Sahachari service band + livery placard (NO siren / NO flashing roof bar!)
+  const tealBand = new THREE.Mesh(new THREE.BoxGeometry(2.04, 0.26, 4.18), tealBandMat);
+  tealBand.position.set(0, 0.94, -0.02);
+  bodyGroup.add(tealBand);
+  const goldPin = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.06, 4.18), goldTrimMat);
+  goldPin.position.set(0, 1.09, -0.02);
+  bodyGroup.add(goldPin);
+
+  // Crisp Malayalam side livery: "സഹചാരി പാലിയേറ്റീവ് കെയർ"
+  const liveryCanvas = document.createElement('canvas');
+  liveryCanvas.width = 512;
+  liveryCanvas.height = 96;
+  const lctx = liveryCanvas.getContext('2d');
+  if (lctx) {
+    lctx.fillStyle = '#0f766e';
+    lctx.fillRect(0, 0, 512, 96);
+    lctx.strokeStyle = '#fbbf24';
+    lctx.lineWidth = 4;
+    lctx.strokeRect(4, 4, 504, 88);
+    lctx.fillStyle = '#ffffff';
+    lctx.font = 'bold 26px system-ui, sans-serif';
+    lctx.textAlign = 'center';
+    lctx.fillText('സഹചാരി പാലിയേറ്റീവ് കെയർ', 256, 45);
+    lctx.fillStyle = '#fde68a';
+    lctx.font = 'bold 17px system-ui, sans-serif';
+    lctx.fillText('SAHACHARI PALLIATIVE CARE · SKSSF', 256, 76);
+  }
+  const liveryTex = new THREE.CanvasTexture(liveryCanvas);
+  liveryTex.colorSpace = THREE.SRGBColorSpace;
+  texturesToDispose?.push(liveryTex);
+  const liveryMat = new THREE.MeshStandardMaterial({ map: liveryTex, roughness: 0.35 });
+  for (const sx of [-1, 1] as const) {
+    const board = new THREE.Mesh(new THREE.PlaneGeometry(2.35, 0.44), liveryMat);
+    board.rotation.y = sx > 0 ? Math.PI / 2 : -Math.PI / 2;
+    board.position.set(sx * 1.028, 0.94, -0.45);
+    bodyGroup.add(board);
+  }
+
+  const frontGrille = new THREE.Mesh(new THREE.BoxGeometry(1.14, 0.32, 0.08), darkTrimMat);
+  frontGrille.position.set(0, 0.86, 2.25);
+  bodyGroup.add(frontGrille);
+  for (const lx of [-0.66, 0.66]) {
+    const hl = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.2, 0.1), headlampMat);
+    hl.position.set(lx, 0.9, 2.28);
+    bodyGroup.add(hl);
+    const tl = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.4, 0.1), tailLampMat);
+    tl.position.set(lx, 1.02, -2.16);
+    bodyGroup.add(tl);
+  }
+
+  return {
+    root,
+    bodyGroup,
+    wheels,
+    glassMeshes,
+    headlampMat,
+    tailLampMat,
+  };
+}
+

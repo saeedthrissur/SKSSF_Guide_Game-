@@ -86,18 +86,18 @@
         <div id="skssf-boot-actions" style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:10px;max-width:460px;">
           <button
             type="button"
-            onclick="window.location.replace((window.location.pathname||'/')+'?v='+Date.now())"
+            onclick="window.location.replace((window.location.pathname||'/')+'?repair='+Date.now())"
             style="padding:9px 15px;border-radius:10px;border:none;background:#047857;color:#fff;font-weight:800;font-size:12px;cursor:pointer;"
           >
-            വീണ്ടും ശ്രമിക്കൂ
+            Retry Load (വീണ്ടും ശ്രമിക്കുക)
           </button>
           <button
             id="skssf-boot-hard-reset"
             type="button"
-            onclick="(async function(btn){if(btn.dataset.armed!=='1'){btn.dataset.armed='1';btn.textContent='⚠️ ഉറപ്പാക്കാൻ വീണ്ടും അമർത്തൂ — എല്ലാം ഡിലീറ്റ് ചെയ്ത് റീലോഡ് ചെയ്യും';btn.style.background='#991b1b';return;}btn.disabled=true;btn.textContent='ഡാറ്റയും കാഷെയും ക്ലിയർ ചെയ്യുന്നു...';window.__IS_WIPING_DATA__=true;try{if(window.Storage&&window.Storage.prototype){window.Storage.prototype.setItem=function(){};}}catch(e){}try{localStorage.clear();}catch(e){}try{sessionStorage.clear();}catch(e){}try{var cs=document.cookie?document.cookie.split(';'):[];for(var c=0;c<cs.length;c++){var n=cs[c].split('=')[0].trim();if(n){document.cookie=n+'=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=/';}}}catch(e){}try{if(window.indexedDB&&window.indexedDB.databases){var dbs=await window.indexedDB.databases();for(var i=0;i<dbs.length;i++){if(dbs[i].name)window.indexedDB.deleteDatabase(dbs[i].name);}}}catch(e){}try{if('serviceWorker'in navigator){var rs=await navigator.serviceWorker.getRegistrations();await Promise.all(rs.map(function(r){return r.unregister();}));}}catch(e){}try{if('caches'in window){var ks=await window.caches.keys();await Promise.all(ks.map(function(k){return window.caches.delete(k);}));}}catch(e){}try{localStorage.clear();sessionStorage.clear();}catch(e){}window.location.replace((window.location.pathname||'/')+'?v='+Date.now());})(this)"
-            style="padding:9px 15px;border-radius:10px;border:1px solid #991b1b;background:#dc2626;color:#fff;font-weight:800;font-size:12px;cursor:pointer;box-shadow:0 4px 12px rgba(220,38,38,0.28);"
+            onclick="(async function(btn){btn.disabled=true;btn.textContent='Wiping Cache & Repairing...';try{sessionStorage.removeItem('skssf_chunk_reload_once_v1');}catch(e){}try{if('serviceWorker'in navigator){var rs=await navigator.serviceWorker.getRegistrations();await Promise.all(rs.map(function(r){return r.unregister();}));}}catch(e){}try{if('caches'in window){var ks=await window.caches.keys();await Promise.all(ks.map(function(k){return window.caches.delete(k);}));}}catch(e){}window.location.replace((window.location.pathname||'/')+'?repair='+Date.now());})(this)"
+            style="padding:9px 15px;border-radius:10px;border:1px solid #0369a1;background:#0284c7;color:#fff;font-weight:800;font-size:12px;cursor:pointer;box-shadow:0 4px 12px rgba(2,132,199,0.24);"
           >
-            🗑️ Full Wipe &amp; Clear Cache (പുതിയ അപ്‌ഡേറ്റിനായി എല്ലാം ഡിലീറ്റ് ചെയ്യുക)
+            Wipe Cache &amp; Repair (Progress Safe)
           </button>
         </div>
       </div>
@@ -116,10 +116,10 @@
           if (bar) bar.style.width = pct + '%';
           if (stage) {
             stage.textContent =
-              sec < 3 ? 'പ്രധാന മെനു തുറക്കുന്നു...' : 'നെറ്റ്‌വർക്ക് പതുക്കെയാണ് — കാഷെ റീസെറ്റ് ചെയ്യാം';
+              sec < 3 ? 'പ്രധാന മെനു തുറക്കുന്നു...' : 'നെറ്റ്‌വർക്ക് പതുക്കെയാണ് — Cache Repair ശ്രമിക്കാം';
           }
           if (meta) {
-            meta.textContent = sec < 4 ? pct + '% · ഹോം സ്ക്രീൻ സജ്ജമാക്കുന്നു' : 'ലോഡിംഗ് വൈകുന്നുണ്ടെങ്കിൽ താഴെ റീസെറ്റ് അമർത്തൂ';
+            meta.textContent = sec < 4 ? pct + '% · ഹോം സ്ക്രീൻ സജ്ജമാക്കുന്നു' : 'ലോഡിംഗ് വൈകുന്നുണ്ടെങ്കിൽ താഴെ Wipe Cache & Repair അമർത്തുക';
           }
         }, 180);
       })();

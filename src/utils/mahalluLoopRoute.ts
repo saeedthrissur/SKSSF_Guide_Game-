@@ -1230,9 +1230,10 @@ export const OCEAN_WRAP_RADIUS = 780;
 // STRICTLY 4-wheel / heavy / aviation vehicles — ZERO two-wheelers!
 // Players can ONLY board these stationary institution vehicles (never moving AI traffic).
 export const MAHALLU_PARKED_VEHICLES: MahalluParkedVehicleSpec[] = [
-  createParkedVehicleAtLandmark('parked_skssf_car', 'skssf_office', 'car', 'SKSSF ഓഫീസ് കാർ', '🚗', 11.4, 5.2),
-  createParkedVehicleAtLandmark('parked_sahachari_car', 'sahachari_center', 'car', 'സഹചാരി കാർ', '🚗', 11.5, 4.0),
-  createParkedVehicleAtLandmark('parked_hospital_ambulance', 'hospital', 'ambulance', 'വിഖായ ആംബുലൻസ്', '🚑', 11.6, 3.8),
+  createParkedVehicleAtLandmark('parked_skssf_car', 'skssf_office', 'car', 'SKSSF ജീപ്പ്', '🚙', 11.4, 5.2),
+  createParkedVehicleAtLandmark('parked_samastha_sedan', 'samastha_office', 'car', 'സമസ്ത ഓഫീസ് സെഡാൻ', '🚗', 11.4, 4.8),
+  createParkedVehicleAtLandmark('parked_sahachari_car', 'sahachari_center', 'car', 'സഹചാരി പാലിയേറ്റീവ് കെയർ വാൻ', '🚐', 11.5, 4.0),
+  createParkedVehicleAtLandmark('parked_hospital_ambulance', 'hospital', 'ambulance', 'ആശുപത്രി എമർജൻസി ആംബുലൻസ്', '🚑', 11.6, 3.8),
   createParkedVehicleAtLandmark('parked_fire_truck', 'fire_station', 'fireforce', 'ഫയർ ഫോഴ്സ് എൻജിൻ', '🚒', 11.8, 0),
   createParkedVehicleAtLandmark('parked_auditorium_jcb', 'auditorium', 'jcb', 'സമ്മേളന JCB', '🚜', 11.4, -4.4),
   createParkedVehicleAtLandmark('parked_construction_jcb', 'construction_site', 'jcb', 'നിർമ്മാണ JCB', '🚜', 11.8, 2.2),

@@ -13,7 +13,7 @@ import {
   createSideBannerTexture,
   createSpareWheelCoverTexture,
 } from '../../../world/infrastructure/textures';
-export { buildRegularCarSuvModel } from './regularSuvModel3D';
+export { buildRegularCarSuvModel, buildRegularSedanModel } from './regularSuvModel3D';
 
 export interface ModernJeepHandles {
   root: THREE.Group;

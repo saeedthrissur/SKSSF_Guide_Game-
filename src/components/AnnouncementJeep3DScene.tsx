@@ -5,8 +5,11 @@ import { PROTECTED_CANVAS_CLASS } from '../utils/canvasProtection';
 import {
   buildAniconicTrafficMesh,
   buildModernSkssfJeep,
+  buildRegularSedanModel,
+  buildSahachariPalliativeVanModel,
   buildSculptedCityVehicle,
   createSculptedPinkTargetBeacon,
+  createVehicleBuilderContext,
   type PinkParkingBeaconBundle,
   type SculptedVehicleBundle,
   type TrafficMeshBundle,
@@ -31,6 +34,7 @@ import {
   buildSahachariCenterBuilding3D,
   type LandmarkBuildContext,
 } from '../world/buildings';
+import { buildDedicatedOrganizationOffices3D } from '../world/buildings/organization-offices/organizationOffices3D';
 import {
   createArchBannerTexture,
   createAsphaltTexture,
@@ -437,7 +441,6 @@ interface MalabarWorldHandles {
   streetLightBulbMat: THREE.MeshStandardMaterial;
   streetLightPoolMat: THREE.MeshBasicMaterial;
   oceanMesh: THREE.Mesh;
-  skyHelicopter: SculptedVehicleBundle;
   airportAndRail: AirportAndRailwayBundle;
   waterwaysAndMarine: WaterwaysAndMarineBundle;
   waypointPingBeacon: PinkParkingBeaconBundle;
@@ -1873,23 +1876,24 @@ function buildVennCircleMahalluWorld(
         const bay = isParkingBayAt(eid, t);
         if (bay && bay.side === side) continue;
 
-        const wx = s.x + s.rx * side * 7.45;
-        const wz = s.z + s.rz * side * 7.45;
+        // Keep compound walls strictly behind the footpath outer curb (8.25m offset; ROAD_HALF_WIDTH + 2.55m clearance)
+        const wx = s.x + s.rx * side * 8.25;
+        const wz = s.z + s.rz * side * 8.25;
 
-        // Check BOTH endpoints of the 5.35m wall segment so perpendicular walls NEVER protrude past each other in an "X" shape!
+        // Check BOTH endpoints of the 5.35m wall segment so perpendicular walls NEVER protrude onto footpaths or roads!
         const halfSeg = 2.68;
         const wx1 = wx - halfSeg * sinH;
         const wz1 = wz - halfSeg * cosH;
         const wx2 = wx + halfSeg * sinH;
         const wz2 = wz + halfSeg * cosH;
         const ptBlocked = (px: number, pz: number) =>
-          nearAnyRoundabout(px, pz, 2.5) ||
-          nearAnyTJunction(px, pz, 2.4) ||
-          distToAnyEdgeCenterline(px, pz) < ROAD_HALF_WIDTH + 1.85 ||
+          nearAnyRoundabout(px, pz, 2.8) ||
+          nearAnyTJunction(px, pz, 2.7) ||
+          distToAnyEdgeCenterline(px, pz) < ROAD_HALF_WIDTH + 2.55 ||
           (eid !== 'cross_west' &&
             px > CROSS_WEST_ZONES.underpassWestRampEndX - 1 &&
             px < CROSS_WEST_ZONES.underpassEastRampStartX + 1 &&
-            Math.abs(pz) < CROSS_WEST_ZONES.trenchHalfWidthZ + 1.8);
+            Math.abs(pz) < CROSS_WEST_ZONES.trenchHalfWidthZ + 2.0);
 
         // Keep BOTH road-facing sides of Petrol Pump corner lot 100% unobstructed, keep Airport Access Road open, and respect strict 25m railway corridor!
         const nearPetrolPumpFront =
@@ -2930,29 +2934,29 @@ function buildVennCircleMahalluWorld(
     parent.add(fg);
   };
 
-  // Compound perimeter wall + open front gate pillars for landmarks (prevents walking through back/sides!)
+  // Compound perimeter wall + open front gate pillars strictly inside landmark plot boundaries (ZERO footpath protrusion!)
   const addLandmarkCompoundWalls = (parent: THREE.Group, accentMat: THREE.Material) => {
     const wallMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.72 });
-    // Back wall (z = -7.8)
-    const backW = new THREE.Mesh(new THREE.BoxGeometry(20.2, 1.55, 0.34), wallMat);
-    backW.position.set(0, 0.85, -7.8);
+    // Back wall (z = -7.6)
+    const backW = new THREE.Mesh(new THREE.BoxGeometry(19.0, 1.5, 0.32), wallMat);
+    backW.position.set(0, 0.82, -7.6);
     parent.add(backW);
-    // Left & Right side walls (x = ±10.0)
-    for (const sx of [-10.0, 10.0]) {
-      const sideW = new THREE.Mesh(new THREE.BoxGeometry(0.34, 1.55, 15.8), wallMat);
-      sideW.position.set(sx, 0.85, 0.0);
+    // Left & Right side walls (x = ±9.4)
+    for (const sx of [-9.4, 9.4]) {
+      const sideW = new THREE.Mesh(new THREE.BoxGeometry(0.32, 1.5, 14.9), wallMat);
+      sideW.position.set(sx, 0.82, -0.2);
       parent.add(sideW);
     }
-    // Front walls with wide central open entry gate (x ∈ [-3.8, +3.8])
+    // Front walls recessed cleanly inside plot boundary (z = +7.2) with wide central open entry gate (x ∈ [-3.7, +3.7])
     for (const sideSign of [-1, 1] as const) {
-      const fw = new THREE.Mesh(new THREE.BoxGeometry(6.1, 1.48, 0.34), wallMat);
-      fw.position.set(sideSign * 6.95, 0.82, 7.8);
+      const fw = new THREE.Mesh(new THREE.BoxGeometry(5.6, 1.44, 0.32), wallMat);
+      fw.position.set(sideSign * 6.6, 0.8, 7.2);
       parent.add(fw);
-      const pil = new THREE.Mesh(new THREE.BoxGeometry(0.66, 2.35, 0.66), accentMat);
-      pil.position.set(sideSign * 3.9, 1.25, 7.8);
+      const pil = new THREE.Mesh(new THREE.BoxGeometry(0.64, 2.28, 0.64), accentMat);
+      pil.position.set(sideSign * 3.75, 1.2, 7.2);
       parent.add(pil);
-      const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), pillarLampMat);
-      lamp.position.set(sideSign * 3.9, 2.55, 7.8);
+      const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.21, 10, 8), pillarLampMat);
+      lamp.position.set(sideSign * 3.75, 2.48, 7.2);
       parent.add(lamp);
     }
   };
@@ -3460,10 +3464,20 @@ function buildVennCircleMahalluWorld(
     scene.add(g);
   }
 
+  // ---- 8a-1b. DEDICATED ORGANIZATION & WING OFFICES (SYS, Viqaya, TREND, Thalaba & Campus Wing, Ibad & Cyber Wing) ----
+  buildDedicatedOrganizationOffices3D(scene, maxAnisotropy, texturesToDispose);
+
   // ---- 8a-2. PHASE 3: DEDICATED BUILDING-SPECIFIC PARKED VEHICLES & WALKABLE INTERIOR MARKERS ----
   const parkedFleetMeshes: Array<{ id: string; group: THREE.Group }> = [];
   for (const pv of MAHALLU_PARKED_VEHICLES) {
-    const bundle = buildSculptedCityVehicle(pv.vehicleKind);
+    const bundle =
+      pv.id === 'parked_sahachari_car'
+        ? buildSahachariPalliativeVanModel(createVehicleBuilderContext(), texturesToDispose)
+        : pv.id === 'parked_samastha_sedan'
+          ? buildRegularSedanModel(createVehicleBuilderContext(), 0x1e293b)
+          : pv.id === 'parked_skssf_car'
+            ? buildSculptedCityVehicle('car', 0x047857)
+            : buildSculptedCityVehicle(pv.vehicleKind);
     bundle.root.position.set(pv.x, 0.02, pv.z);
     bundle.root.rotation.y = pv.headingRad;
     scene.add(bundle.root);
@@ -4224,14 +4238,7 @@ function buildVennCircleMahalluWorld(
     texturesToDispose.push(tex);
   }
 
-  // Sky Helicopter cruising smoothly just above the Mahallu coconut trees (y ≈ 20-23m)!
-  const skyHelicopter = buildSculptedCityVehicle('helicopter', 0x059669);
-  skyHelicopter.root.scale.setScalar(1.22);
-  skyHelicopter.root.position.set(MAHALLU_BOUNDS.centerX, 21, MAHALLU_BOUNDS.centerZ);
-  skyHelicopter.root.traverse((o) => {
-    o.frustumCulled = false;
-  });
-  scene.add(skyHelicopter.root);
+  // Single Rescue Helicopter policy: only the real playable Rescue Helicopter parked on the Airport Helipad exists in the world.
 
   // ---- 9. SMOOTH ORGANIC ROLLING HILLS STRICTLY ALONG THE DISTANT FAR-NORTHERN HORIZON (WELL NORTH OF THE EXPANDED AIRPORT!) ----
   const farHillMat = new THREE.MeshStandardMaterial({ color: 0x165b3d, roughness: 0.96 });
@@ -4456,7 +4463,6 @@ function buildVennCircleMahalluWorld(
     streetLightBulbMat,
     streetLightPoolMat,
     oceanMesh,
-    skyHelicopter,
     airportAndRail,
     waterwaysAndMarine,
     waypointPingBeacon,
@@ -6002,22 +6008,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         posAttr.needsUpdate = true;
       }
 
-      // Sky Helicopter cruising smoothly above the Mahallu coconut trees (y ≈ 20-23m)
-      {
-        const hTheta = visualElapsed * 0.135;
-        const hR = 135;
-        const hx = MAHALLU_BOUNDS.centerX + Math.sin(hTheta) * hR;
-        const hz = MAHALLU_BOUNDS.centerZ + Math.sin(hTheta * 2) * 78;
-        const hy = 21.5 + Math.sin(visualElapsed * 1.1) * 1.4;
-        const vx = Math.cos(hTheta) * hR * 0.135;
-        const vz = Math.cos(hTheta * 2) * 78 * 0.27;
-        world.skyHelicopter.root.position.set(hx, hy, hz);
-        world.skyHelicopter.root.rotation.set(0.08, Math.atan2(vx, vz), -Math.sin(hTheta) * 0.16);
-        if (world.skyHelicopter.mainRotor) world.skyHelicopter.mainRotor.rotation.y += rawDt * 24.0;
-        if (world.skyHelicopter.tailRotor) world.skyHelicopter.tailRotor.rotation.x += rawDt * 30.0;
-      }
-
-      // Year-Round Waterways, Waterfall, Rising River-Overflow Floods & Active Unmanned AI Marine Traffic!
+      // Year-Round Waterways, Kunnummal 3D Waterfalls, Carved Riverbeds & Active Unmanned Marine Traffic!
       world.waterwaysAndMarine.update({
         visualElapsed,
         rawDt,

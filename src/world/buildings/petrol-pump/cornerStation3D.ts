@@ -50,14 +50,43 @@ export function buildPetrolPumpCornerStation3D(ctx: LandmarkBuildContext): void 
   underGlow.position.set(0, 5.04, -0.5);
   g.add(underGlow);
 
-  // 4 Canopy columns
-  for (const cx of [-7.2, 7.2]) {
-    for (const cz of [-4.4, 3.2]) {
-      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 5.0, 10), whiteStuccoMat);
-      col.position.set(cx, 2.52, cz);
-      g.add(col);
+  // Central Support Pillars + Cantilever T-Beams along the central dispenser spine (z = -1.6)
+  // Leaves all 4 corners and IN/OUT turning lanes 100% open and unobstructed!
+  const steelMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.35, metalness: 0.65 });
+  for (const cx of [-2.5, 2.5]) {
+    // Reinforced central plinth sitting cleanly between dispensers (-5, 0, +5)
+    const plinth = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.55, 1.85), rbCurbMat);
+    plinth.position.set(cx, 0.28, -1.6);
+    g.add(plinth);
+
+    // Heavy central structural column
+    const col = new THREE.Mesh(new THREE.BoxGeometry(0.72, 4.75, 0.92), whiteStuccoMat);
+    col.position.set(cx, 2.75, -1.6);
+    col.castShadow = true;
+    g.add(col);
+
+    // Green-and-amber collar sleeve
+    const collar = new THREE.Mesh(new THREE.BoxGeometry(0.78, 1.05, 0.98), canopyMat);
+    collar.position.set(cx, 1.35, -1.6);
+    g.add(collar);
+
+    // Front & rear steel cantilever T-beam arms supporting the overhanging canopy
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.42, 9.6), steelMat);
+    beam.position.set(cx, 4.92, -0.5);
+    g.add(beam);
+
+    // Angled structural gusset struts bracing the cantilever
+    for (const dir of [-1, 1] as const) {
+      const strut = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.24, 3.1), amberBandMat);
+      strut.position.set(cx, 4.25, -1.6 + dir * 1.45);
+      strut.rotation.x = dir * 0.42;
+      g.add(strut);
     }
   }
+  // Longitudinal tie-beam connecting the 2 central columns under the canopy
+  const spineBeam = new THREE.Mesh(new THREE.BoxGeometry(15.6, 0.38, 0.48), steelMat);
+  spineBeam.position.set(0, 4.92, -1.6);
+  g.add(spineBeam);
 
   // 3 Fuel Dispenser Islands + Precision Small Pink Trigger Boxes
   g.add(buildPetrolPumpDispensers3D(ctx, canopyLightMat));

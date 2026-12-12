@@ -211,7 +211,12 @@ export function buildAniconicTrafficMesh(
     const mirrorCap = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.14, 0.14), paintMat);
     mirrorCap.position.set(sx * (bodyWidth * 0.62), 1.2, -1.1);
     g.add(mirrorCap);
-    // Sculpted side door handles & beltline rub strip
+    // Sculpted side door seams, handles & beltline rub strip
+    for (const seamZ of [-1.02, -0.24, 0.72]) {
+      const seam = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.96, 0.03), trimBlackMat);
+      seam.position.set(sx * (bodyWidth * 0.506), 0.92, seamZ);
+      g.add(seam);
+    }
     for (const hz of [-0.52, 0.36]) {
       const hdl = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.05, 0.18), chromeMat);
       hdl.position.set(sx * (bodyWidth * 0.515), 1.0, hz);

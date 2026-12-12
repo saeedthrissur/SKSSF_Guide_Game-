@@ -69,6 +69,74 @@ function buildWaterRibbonGeometry(
   return geo;
 }
 
+/**
+ * Builds carved, recessed earthen/stony riverbed banks flanking a waterway ribbon:
+ * outer ground blend -> raised natural bank lip -> sloped stony embankment -> submerged riverbed floor.
+ */
+function buildCarvedRiverbedGeometry(
+  path: readonly WaterwayPoint[],
+  bankHeightY: number,
+  bedDepthY: number
+): THREE.BufferGeometry {
+  // 6 cross-section stations across the channel:
+  // 0: left outer berm, 1: left bank crest, 2: left submerged floor,
+  // 3: right submerged floor, 4: right bank crest, 5: right outer berm
+  const cols = 6;
+  const pos: number[] = [];
+  const uv: number[] = [];
+  const idx: number[] = [];
+  let accumLen = 0;
+
+  for (let i = 0; i < path.length; i++) {
+    const p = path[i];
+    const prev = path[Math.max(0, i - 1)];
+    const next = path[Math.min(path.length - 1, i + 1)];
+    const tx = next.x - prev.x;
+    const tz = next.z - prev.z;
+    const len = Math.hypot(tx, tz) || 1;
+    const rx = -tz / len;
+    const rz = tx / len;
+
+    if (i > 0) {
+      accumLen += Math.hypot(p.x - path[i - 1].x, p.z - path[i - 1].z);
+    }
+
+    const hw = p.halfWidth;
+    const offsets: [number, number, number][] = [
+      [-(hw + 3.4), 0.02, 0.0],
+      [-(hw + 0.65), bankHeightY, 0.2],
+      [-Math.max(1.2, hw - 1.35), bedDepthY, 0.42],
+      [Math.max(1.2, hw - 1.35), bedDepthY, 0.58],
+      [hw + 0.65, bankHeightY, 0.8],
+      [hw + 3.4, 0.02, 1.0],
+    ];
+
+    for (const [lat, y, u] of offsets) {
+      pos.push(p.x + rx * lat, y, p.z + rz * lat);
+      uv.push(u, accumLen * 0.06);
+    }
+
+    if (i < path.length - 1) {
+      const rowA = i * cols;
+      const rowB = (i + 1) * cols;
+      for (let c = 0; c < cols - 1; c++) {
+        const a = rowA + c;
+        const b = rowA + c + 1;
+        const d = rowB + c;
+        const e = rowB + c + 1;
+        idx.push(a, d, b, b, d, e);
+      }
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  return geo;
+}
+
 function addCanalWallsAndGhats(
   parent: THREE.Group,
   path: readonly WaterwayPoint[],
@@ -197,41 +265,236 @@ export function buildWaterwaysAndMarineWorld(scene: THREE.Scene): WaterwaysAndMa
     );
   };
 
-  // 1. CLEAN FLAT TERRACED NATURAL SPRING POOL (60m+ CLEAR OF ALL CITY BUILDINGS & ROADS!)
+  // Animated cascading waterfall streak texture for Kunnummal Hillside Waterfalls
+  const wfCanvas = document.createElement('canvas');
+  wfCanvas.width = 128;
+  wfCanvas.height = 256;
+  const wfCtx = wfCanvas.getContext('2d');
+  if (wfCtx) {
+    const wg = wfCtx.createLinearGradient(0, 0, 128, 0);
+    wg.addColorStop(0, 'rgba(186,230,253,0.45)');
+    wg.addColorStop(0.22, 'rgba(224,242,254,0.92)');
+    wg.addColorStop(0.5, 'rgba(255,255,255,0.98)');
+    wg.addColorStop(0.78, 'rgba(224,242,254,0.92)');
+    wg.addColorStop(1, 'rgba(186,230,253,0.45)');
+    wfCtx.fillStyle = wg;
+    wfCtx.fillRect(0, 0, 128, 256);
+    for (let s = 0; s < 24; s++) {
+      const sx = (s * 17) % 120 + 4;
+      const sy = (s * 31) % 256;
+      wfCtx.fillStyle = s % 2 === 0 ? 'rgba(255,255,255,0.85)' : 'rgba(56,189,248,0.55)';
+      wfCtx.fillRect(sx, sy, 4 + (s % 4), 42 + (s % 28));
+    }
+  }
+  const waterfallTex = new THREE.CanvasTexture(wfCanvas);
+  waterfallTex.wrapS = THREE.RepeatWrapping;
+  waterfallTex.wrapT = THREE.RepeatWrapping;
+  waterfallTex.colorSpace = THREE.SRGBColorSpace;
+  texturesToDispose.push(waterfallTex);
+
+  const waterfallMat = new THREE.MeshStandardMaterial({
+    map: waterfallTex,
+    color: 0xe0f2fe,
+    emissive: 0x38bdf8,
+    emissiveIntensity: 0.18,
+    roughness: 0.16,
+    metalness: 0.08,
+    transparent: true,
+    opacity: 0.88,
+    side: THREE.DoubleSide,
+  });
+
+  // 1. KUNNUMMAL HILLSIDE 3D WATERFALLS & CARVED PLUNGE POOL (60m+ CLEAR OF ALL BUILDINGS & ROADS!)
   const sp = WATERWAY_SPECS.spring;
+  const wfGroup = new THREE.Group();
+  wfGroup.position.set(sp.x, 0, sp.z);
+  // Orient cliff backdrop toward NW so waterfall cascades cleanly SE into the village river mouth!
+  const riverStart = WATERWAY_SPECS.villageRiverPath[0];
+  const riverNext = WATERWAY_SPECS.villageRiverPath[1];
+  const cascadeYaw = Math.atan2(riverNext.x - riverStart.x, riverNext.z - riverStart.z);
+  wfGroup.rotation.y = cascadeYaw;
+
+  const cliffRockMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.94 });
+  const wetRockMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.52, metalness: 0.08 });
+  const mossyHillMat = new THREE.MeshStandardMaterial({ color: 0x166534, roughness: 0.92 });
   const springBorderMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.9 });
-  const springRim = new THREE.Mesh(new THREE.RingGeometry(7.2, 9.8, 24), springBorderMat);
+
+  // Carved rocky plunge pool rim & turquoise splash basin
+  const springRim = new THREE.Mesh(new THREE.RingGeometry(7.6, 11.2, 28), springBorderMat);
   springRim.rotation.x = -Math.PI / 2;
-  springRim.position.set(sp.x, 0.24, sp.z);
-  root.add(springRim);
+  springRim.position.set(0, 0.24, 0.8);
+  wfGroup.add(springRim);
 
   const springPool = new THREE.Mesh(
-    new THREE.CircleGeometry(7.5, 24),
-    new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.14, metalness: 0.22 })
+    new THREE.CircleGeometry(8.2, 28),
+    new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.14, metalness: 0.22 })
   );
   springPool.rotation.x = -Math.PI / 2;
-  springPool.position.set(sp.x, 0.32, sp.z);
-  root.add(springPool);
+  springPool.position.set(0, 0.3, 0.8);
+  wfGroup.add(springPool);
 
+  // Layered Kunnummal basalt rock cliff & mossy hillside terraces behind the plunge pool (-Z)
+  const mainCliff = new THREE.Mesh(new THREE.DodecahedronGeometry(12.5, 1), cliffRockMat);
+  mainCliff.scale.set(1.55, 1.35, 0.95);
+  mainCliff.position.set(0, 7.6, -13.5);
+  wfGroup.add(mainCliff);
+
+  const leftButtress = new THREE.Mesh(new THREE.DodecahedronGeometry(9.2, 1), cliffRockMat);
+  leftButtress.scale.set(1.2, 1.12, 0.95);
+  leftButtress.position.set(-12.5, 5.4, -10.2);
+  wfGroup.add(leftButtress);
+
+  const rightButtress = new THREE.Mesh(new THREE.DodecahedronGeometry(9.6, 1), cliffRockMat);
+  rightButtress.scale.set(1.22, 1.18, 0.95);
+  rightButtress.position.set(12.2, 5.8, -10.0);
+  wfGroup.add(rightButtress);
+
+  const cliffCrown = new THREE.Mesh(
+    new THREE.SphereGeometry(14, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.5),
+    mossyHillMat
+  );
+  cliffCrown.scale.set(1.5, 0.52, 0.95);
+  cliffCrown.position.set(0, 14.2, -14.2);
+  wfGroup.add(cliffCrown);
+
+  // Stepped wet basalt rock ledges for multi-tier cascades
+  const upperLedge = new THREE.Mesh(new THREE.BoxGeometry(11.5, 2.2, 4.2), wetRockMat);
+  upperLedge.position.set(0, 11.2, -7.8);
+  wfGroup.add(upperLedge);
+
+  const midLedge = new THREE.Mesh(new THREE.BoxGeometry(9.2, 1.8, 3.6), wetRockMat);
+  midLedge.position.set(0, 5.6, -5.8);
+  wfGroup.add(midLedge);
+
+  // 3 Cascading translucent 3D waterfall sheets (Main central + Left/Right stepped falls)
+  const upperCascade = new THREE.Mesh(new THREE.PlaneGeometry(6.8, 6.8), waterfallMat);
+  upperCascade.position.set(0, 8.9, -5.5);
+  upperCascade.rotation.x = -0.18;
+  wfGroup.add(upperCascade);
+
+  const mainCascade = new THREE.Mesh(new THREE.PlaneGeometry(7.6, 6.2), waterfallMat);
+  mainCascade.position.set(0, 3.1, -3.5);
+  mainCascade.rotation.x = -0.2;
+  wfGroup.add(mainCascade);
+
+  const sideCascadeL = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 9.2), waterfallMat);
+  sideCascadeL.position.set(-5.8, 4.8, -4.8);
+  sideCascadeL.rotation.x = -0.22;
+  sideCascadeL.rotation.y = 0.25;
+  wfGroup.add(sideCascadeL);
+
+  const sideCascadeR = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 8.6), waterfallMat);
+  sideCascadeR.position.set(5.6, 4.5, -4.6);
+  sideCascadeR.rotation.x = -0.22;
+  sideCascadeR.rotation.y = -0.25;
+  wfGroup.add(sideCascadeR);
+
+  // Natural mossy boulders framing the waterfall splash pool
+  const boulderCoords: [number, number, number, number][] = [
+    [-8.6, 1.1, -1.8, 2.2],
+    [8.8, 1.0, -1.2, 2.1],
+    [-9.8, 0.8, 3.4, 1.6],
+    [9.4, 0.9, 3.8, 1.8],
+    [-4.2, 0.7, -3.4, 1.35],
+    [4.4, 0.75, -3.2, 1.4],
+  ];
+  for (const [bx, by, bz, br] of boulderCoords) {
+    const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(br, 0), wetRockMat);
+    rock.scale.set(1.25, 0.78, 1.1);
+    rock.position.set(bx, by, bz);
+    wfGroup.add(rock);
+  }
+
+  // Animated frothy splash & rising mist rings at the plunge pool base
   const mistPool = new THREE.Mesh(
-    new THREE.RingGeometry(2.6, 6.2, 24),
+    new THREE.RingGeometry(2.2, 6.8, 28),
     new THREE.MeshBasicMaterial({
-      color: 0xe0f2fe,
+      color: 0xf0f9ff,
       transparent: true,
-      opacity: 0.45,
+      opacity: 0.56,
       side: THREE.DoubleSide,
       depthWrite: false,
     })
   );
   mistPool.rotation.x = -Math.PI / 2;
-  mistPool.position.set(sp.x, 0.36, sp.z);
-  root.add(mistPool);
+  mistPool.position.set(0, 0.38, -2.0);
+  wfGroup.add(mistPool);
 
-  // 2. PERMANENT ZERO-OVERLAP VILLAGE RIVER + WEST RIVER MOUTH + EAST CITY CANAL
+  const mistCloud = new THREE.Mesh(
+    new THREE.CylinderGeometry(4.2, 6.2, 2.8, 18, 1, true),
+    new THREE.MeshBasicMaterial({
+      color: 0xe0f2fe,
+      transparent: true,
+      opacity: 0.24,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    })
+  );
+  mistCloud.position.set(0, 1.5, -2.2);
+  wfGroup.add(mistCloud);
+
+  // Bilingual Kunnummal Waterfalls Signboard beside viewing bank
+  const wfSign = makeMarineSignBoard(
+    'കുന്നുംമൽ വെള്ളച്ചാട്ടം',
+    'KUNNUMMAL WATERFALLS · മലബാർ',
+    '#0f766e',
+    '#fde68a'
+  );
+  wfSign.position.set(10.8, 2.6, 7.6);
+  wfSign.rotation.y = -0.35;
+  wfGroup.add(wfSign);
+  root.add(wfGroup);
+
+  // 2. CARVED RECESSED RIVERBED + SLOPED EARTHEN BANKS + PERMANENT ZERO-OVERLAP RIVER & CITY CANALS
+  const carvedBedMat = new THREE.MeshStandardMaterial({
+    color: 0x5c4a32,
+    roughness: 0.94,
+    polygonOffset: true,
+    polygonOffsetFactor: 1,
+    polygonOffsetUnits: 1,
+  });
+  const carvedCanalBedMat = new THREE.MeshStandardMaterial({
+    color: 0x475569,
+    roughness: 0.9,
+    polygonOffset: true,
+    polygonOffsetFactor: 1,
+    polygonOffsetUnits: 1,
+  });
+
+  const riverBedMesh = new THREE.Mesh(
+    buildCarvedRiverbedGeometry(WATERWAY_SPECS.villageRiverPath, 0.34, -0.78),
+    carvedBedMat
+  );
+  const canalWestBedMesh = new THREE.Mesh(
+    buildCarvedRiverbedGeometry(WATERWAY_SPECS.cityCanalWest, 0.28, -0.68),
+    carvedCanalBedMat
+  );
+  const canalEastBedMesh = new THREE.Mesh(
+    buildCarvedRiverbedGeometry(WATERWAY_SPECS.cityCanalEast, 0.28, -0.68),
+    carvedCanalBedMat
+  );
+  root.add(riverBedMesh, canalWestBedMesh, canalEastBedMesh);
+
+  // Natural riverbank boulders along the village river bends
+  for (let i = 1; i < WATERWAY_SPECS.villageRiverPath.length - 1; i++) {
+    const pt = WATERWAY_SPECS.villageRiverPath[i];
+    const prev = WATERWAY_SPECS.villageRiverPath[i - 1];
+    const tx = pt.x - prev.x;
+    const tz = pt.z - prev.z;
+    const len = Math.hypot(tx, tz) || 1;
+    const rx = -tz / len;
+    const rz = tx / len;
+    const side = i % 2 === 0 ? 1 : -1;
+    const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(1.15 + (i % 3) * 0.35, 0), cliffRockMat);
+    rock.scale.set(1.3, 0.65, 1.1);
+    rock.position.set(pt.x + rx * side * (pt.halfWidth + 0.9), 0.32, pt.z + rz * side * (pt.halfWidth + 0.9));
+    root.add(rock);
+  }
+
   const waterSurfaceGroup = new THREE.Group();
-  const riverMesh = new THREE.Mesh(buildWaterRibbonGeometry(WATERWAY_SPECS.villageRiverPath, 0.22), waterMat);
-  const canalWestMesh = new THREE.Mesh(buildWaterRibbonGeometry(WATERWAY_SPECS.cityCanalWest, 0.2), waterMat);
-  const canalEastMesh = new THREE.Mesh(buildWaterRibbonGeometry(WATERWAY_SPECS.cityCanalEast, 0.2), waterMat);
+  const riverMesh = new THREE.Mesh(buildWaterRibbonGeometry(WATERWAY_SPECS.villageRiverPath, 0.14), waterMat);
+  const canalWestMesh = new THREE.Mesh(buildWaterRibbonGeometry(WATERWAY_SPECS.cityCanalWest, 0.12), waterMat);
+  const canalEastMesh = new THREE.Mesh(buildWaterRibbonGeometry(WATERWAY_SPECS.cityCanalEast, 0.12), waterMat);
   waterSurfaceGroup.add(riverMesh, canalWestMesh, canalEastMesh);
   root.add(waterSurfaceGroup);
 
@@ -552,8 +815,11 @@ export function buildWaterwaysAndMarineWorld(scene: THREE.Scene): WaterwaysAndMa
     const dt = Math.min(0.1, Math.max(0.001, rawDt));
 
     waterTex.offset.y = -(visualElapsed * (floodActive ? 0.62 : 0.28)) % 1;
+    waterfallTex.offset.y = (visualElapsed * (floodActive ? 2.4 : 1.55)) % 1;
     const mistScale = 0.92 + Math.sin(visualElapsed * 3.4) * 0.14;
     mistPool.scale.set(mistScale, mistScale, 1);
+    const cloudScale = 0.94 + Math.cos(visualElapsed * 2.3) * 0.1;
+    mistCloud.scale.set(cloudScale, 1.0 + Math.sin(visualElapsed * 2.8) * 0.12, cloudScale);
 
     const targetFlood = floodActive ? 1.05 : 0;
     currentFloodLevel = THREE.MathUtils.damp(currentFloodLevel, targetFlood, 0.85, dt);

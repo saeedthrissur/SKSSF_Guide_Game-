@@ -71,19 +71,35 @@ export default defineConfig(() => {
             '**/assets/audio/**',
             '**/assets/aistudio/**',
             '**/assets/*vendor-three*',
-            '**/assets/*game-3d-*',
+            '**/assets/*AnnouncementVehicleGame*',
             '**/*.pdf',
           ],
           maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
           runtimeCaching: [
             {
-              urlPattern: /\/assets\/.*\.js$/i,
-              handler: 'StaleWhileRevalidate',
+              urlPattern: ({ request }) => request.mode === 'navigate',
+              handler: 'NetworkFirst',
               options: {
-                cacheName: 'skssf-js-chunks-v2',
+                cacheName: 'skssf-pages-v3',
+                networkTimeoutSeconds: 6,
+                expiration: {
+                  maxEntries: 10,
+                  maxAgeSeconds: 60 * 60 * 24 * 3,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
+            {
+              urlPattern: /\/assets\/.*\.js$/i,
+              handler: 'NetworkFirst',
+              options: {
+                cacheName: 'skssf-js-chunks-v3',
+                networkTimeoutSeconds: 8,
                 expiration: {
                   maxEntries: 60,
-                  maxAgeSeconds: 60 * 60 * 24 * 14,
+                  maxAgeSeconds: 60 * 60 * 24 * 7,
                 },
                 cacheableResponse: {
                   statuses: [0, 200],
@@ -157,7 +173,7 @@ export default defineConfig(() => {
             groups: [
               {
                 name: 'vendor-react',
-                test: /node_modules\/(react|react-dom)\//,
+                test: /node_modules\/(react|react-dom|scheduler)\//,
                 priority: 40,
               },
               {
@@ -174,48 +190,6 @@ export default defineConfig(() => {
                 name: 'vendor-three',
                 test: /node_modules\/three\//,
                 priority: 35,
-              },
-              {
-                name: 'game-3d-scene',
-                test: (id: string) => {
-                  const isPureSpec =
-                    id.includes('careerCampaignConfig') ||
-                    id.includes('missionOverrides') ||
-                    id.includes('hudControlRegistry') ||
-                    id.includes('gameWorldCalendar') ||
-                    id.includes('dubaiHubSpec') ||
-                    id.includes('rescue-helicopter/winch');
-                  if (isPureSpec) return false;
-                  return (
-                    id.includes('AnnouncementJeep3DScene') ||
-                    id.includes('cityVehicleModels3D') ||
-                    id.includes('/src/world/') ||
-                    id.includes('/src/vehicles/')
-                  );
-                },
-                priority: 25,
-              },
-              {
-                name: 'game-3d-engine',
-                test: (id: string) => {
-                  const isPureSpec =
-                    id.includes('careerCampaignConfig') ||
-                    id.includes('missionOverrides') ||
-                    id.includes('hudControlRegistry') ||
-                    id.includes('gameWorldCalendar') ||
-                    id.includes('dubaiHubSpec') ||
-                    id.includes('rescue-helicopter/winch');
-                  if (isPureSpec) return false;
-                  return (
-                    id.includes('AnnouncementVehicleGame') ||
-                    id.includes('VehicleSimulationHost') ||
-                    id.includes('/src/controls/') ||
-                    id.includes('/src/ui/maps/') ||
-                    id.includes('/src/ui/hud/') ||
-                    id.includes('/components/vehicleGame/')
-                  );
-                },
-                priority: 20,
               },
             ],
           },

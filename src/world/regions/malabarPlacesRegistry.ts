@@ -684,7 +684,16 @@ export type GpsTravelMode = 'driving' | 'walking' | 'transit';
 
 export interface SearchableMalabarPlace {
   id: string;
-  category: 'area' | 'landmark' | 'bus_stop' | 'transit' | 'road';
+  category:
+    | 'state'
+    | 'district'
+    | 'local_body'
+    | 'ward'
+    | 'area'
+    | 'landmark'
+    | 'bus_stop'
+    | 'transit'
+    | 'road';
   nameMl: string;
   nameEn: string;
   subtitleMl: string;
@@ -692,14 +701,97 @@ export interface SearchableMalabarPlace {
   z: number;
   icon: string;
   searchBlob: string;
+  /** Preferred semantic zoom value when selected from search */
+  preferredZoom?: number;
 }
 
 /**
- * Returns every searchable place across Malabar (18 Localities, 7 Honorific Roads,
- * Landmarks including Al-Birr Pre-School, 14 Bus Stops, Railway, Water Metro & Airport).
+ * Returns every searchable place across all 7 Semantic Zoom Layers:
+ * State, District, Municipalities/Grama Panchayats, 6 Wards, 18 Localities,
+ * 7 Honorific Roads, Landmarks (Al-Birr Pre-School etc.), 14 Bus Stops, Railway, Water Metro & Airport.
  */
 export function getAllSearchableMalabarPlaces(): SearchableMalabarPlace[] {
-  const results: SearchableMalabarPlace[] = [];
+  const results: SearchableMalabarPlace[] = [
+    {
+      id: 'state_kairali',
+      category: 'state',
+      nameMl: MALABAR_DISTRICT_SPEC.stateMl,
+      nameEn: MALABAR_DISTRICT_SPEC.stateEn,
+      subtitleMl: 'സംസ്ഥാനം · കൈരളി തീരം',
+      x: MALABAR_DISTRICT_SPEC.centerX,
+      z: MALABAR_DISTRICT_SPEC.centerZ,
+      icon: '🏛️',
+      searchBlob: 'kairali state കൈരളി സംസ്ഥാനം kerala'.toLowerCase(),
+      preferredZoom: 1.0,
+    },
+    {
+      id: 'district_malabar',
+      category: 'district',
+      nameMl: MALABAR_DISTRICT_SPEC.nameMl,
+      nameEn: MALABAR_DISTRICT_SPEC.nameEn,
+      subtitleMl: 'ജില്ല · കൈരളി സംസ്ഥാനം',
+      x: MALABAR_DISTRICT_SPEC.centerX,
+      z: MALABAR_DISTRICT_SPEC.centerZ,
+      icon: '🗺️',
+      searchBlob: 'malabar district മലബാർ ജില്ല'.toLowerCase(),
+      preferredZoom: 1.48,
+    },
+    {
+      id: 'lb_kayalkkara_municipality',
+      category: 'local_body',
+      nameMl: 'കായൽക്കര മുനിസിപ്പാലിറ്റി',
+      nameEn: 'Kayalkkara Municipality',
+      subtitleMl: 'മുനിസിപ്പാലിറ്റി · മലബാർ ജില്ല',
+      x: -120,
+      z: -38,
+      icon: '🏢',
+      searchBlob: 'kayalkkara municipality കായൽക്കര മുനിസിപ്പാലിറ്റി നഗരസഭ'.toLowerCase(),
+      preferredZoom: 2.25,
+    },
+    {
+      id: 'lb_kunnummal_grama_panchayat',
+      category: 'local_body',
+      nameMl: 'കുന്നുംമൽ ഗ്രാമപഞ്ചായത്ത്',
+      nameEn: 'Kunnummal Grama Panchayat',
+      subtitleMl: 'ഗ്രാമപഞ്ചായത്ത് · മലബാർ ജില്ല',
+      x: 168,
+      z: -52,
+      icon: '🏡',
+      searchBlob: 'kunnummal grama panchayat കുന്നുംമൽ ഗ്രാമപഞ്ചായത്ത് പഞ്ചായത്ത്'.toLowerCase(),
+      preferredZoom: 2.25,
+    },
+    {
+      id: 'lb_theeranagar_grama_panchayat',
+      category: 'local_body',
+      nameMl: 'തീരനഗർ ഗ്രാമപഞ്ചായത്ത്',
+      nameEn: 'Theeranagar Grama Panchayat',
+      subtitleMl: 'ഗ്രാമപഞ്ചായത്ത് · മലബാർ ജില്ല',
+      x: 14,
+      z: 158,
+      icon: '🌊',
+      searchBlob: 'theeranagar grama panchayat തീരനഗർ ഗ്രാമപഞ്ചായത്ത് പഞ്ചായത്ത്'.toLowerCase(),
+      preferredZoom: 2.25,
+    },
+    ...[
+      { num: 1, ml: 'ഒന്നാം വാർഡ്', lb: 'കായൽക്കര മുനിസിപ്പാലിറ്റി', x: -162, z: -124 },
+      { num: 2, ml: 'രണ്ടാം വാർഡ്', lb: 'കുന്നുംമൽ ഗ്രാമപഞ്ചായത്ത്', x: 176, z: -128 },
+      { num: 3, ml: 'മൂന്നാം വാർഡ്', lb: 'കുന്നുംമൽ ഗ്രാമപഞ്ചായത്ത്', x: 184, z: 34 },
+      { num: 4, ml: 'നാലാം വാർഡ്', lb: 'കായൽക്കര മുനിസിപ്പാലിറ്റി', x: -144, z: 18 },
+      { num: 5, ml: 'അഞ്ചാം വാർഡ്', lb: 'തീരനഗർ ഗ്രാമപഞ്ചായത്ത്', x: -172, z: 112 },
+      { num: 6, ml: 'ആറാം വാർഡ്', lb: 'തീരനഗർ ഗ്രാമപഞ്ചായത്ത്', x: 68, z: 192 },
+    ].map((w) => ({
+      id: `ward_${w.num}`,
+      category: 'ward' as const,
+      nameMl: w.ml,
+      nameEn: `Ward ${w.num}`,
+      subtitleMl: `${w.lb} · വാർഡ് ${w.num}`,
+      x: w.x,
+      z: w.z,
+      icon: '🏷️',
+      searchBlob: `${w.ml} ward ${w.num} വാർഡ് ${w.lb}`.toLowerCase(),
+      preferredZoom: 3.45,
+    })),
+  ];
 
   for (const area of MALABAR_DISTINCT_AREAS) {
     results.push({
@@ -712,6 +804,7 @@ export function getAllSearchableMalabarPlaces(): SearchableMalabarPlace[] {
       z: area.z,
       icon: area.terrainTag === 'industrial' ? '🏭' : area.terrainTag === 'boat_bank' ? '🛶' : '🗺️',
       searchBlob: `${area.nameMl} ${area.nameEn} ${area.keywords.join(' ')} malabar മലബാർ`.toLowerCase(),
+      preferredZoom: 3.6,
     });
   }
 
@@ -726,6 +819,7 @@ export function getAllSearchableMalabarPlaces(): SearchableMalabarPlace[] {
       z: road.anchorZ,
       icon: '🛣️',
       searchBlob: `${road.nameMl} ${road.nameEn} road nagar റോഡ് നഗർ`.toLowerCase(),
+      preferredZoom: 5.2,
     });
   }
 
@@ -901,8 +995,8 @@ export function computeGpsModePlan(
     }
   }
 
-  const walkToBoardM = Math.round(boardDist);
-  const walkFromDropM = Math.round(dropDist);
+  const walkToBoardKm = Math.max(0.1, Number((boardDist / 145).toFixed(1)));
+  const walkFromDropKm = Math.max(0.1, Number((dropDist / 145).toFixed(1)));
   const transitModeLabel =
     dropStop.transitHubKind === 'water_metro' || boardStop.transitHubKind === 'water_metro'
       ? 'ബസ് + വാട്ടർ മെട്രോ'
@@ -922,13 +1016,13 @@ export function computeGpsModePlan(
     stepsMl:
       boardStop.id === dropStop.id
         ? [
-            `ഏറ്റവും അടുത്ത സ്റ്റോപ്പ്: ${boardStop.nameMl} (${walkToBoardM}m).`,
+            `ഏറ്റവും അടുത്ത സ്റ്റോപ്പ്: ${boardStop.nameMl} (${walkToBoardKm.toFixed(1)} km).`,
             `നേരിട്ട് ${destinationLabelMl} ലക്ഷ്യസ്ഥാനത്തേക്ക് നടക്കാം.`,
           ]
         : [
-            `1. ${boardStop.nameMl} സ്റ്റോപ്പിലേക്ക് നടക്കുക (${walkToBoardM}m).`,
+            `1. ${boardStop.nameMl} സ്റ്റോപ്പിലേക്ക് നടക്കുക (${walkToBoardKm.toFixed(1)} km).`,
             `2. ${transitModeLabel} വഴി ${dropStop.nameMl} സ്റ്റോപ്പിൽ ഇറങ്ങുക.`,
-            `3. അവിടെ നിന്ന് ${destinationLabelMl} (${walkFromDropM}m).`,
+            `3. അവിടെ നിന്ന് ${destinationLabelMl} (${walkFromDropKm.toFixed(1)} km).`,
           ],
     nearestBoardStop: boardStop,
     nearestDropStop: dropStop,

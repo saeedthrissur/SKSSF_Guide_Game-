@@ -69,3 +69,49 @@ SKSSF GUIDE GAME & DIGITAL ECOSYSTEM — DEVELOPMENT EVOLUTION LOG
      Active Vehicle, Clock/Adhan, Instruction Log, and Visited Places Timeline
      (`ടൈംലൈൻ`) inside the tap-only `(i)` Info Panel with badge & outside-tap close.
 ================================================================================
+
+[STEP 4 — DONE] (2026-12-12)
+1. Google Maps-Style 7-Layer Progressive Semantic Zoom (`src/ui/maps/semanticZoomLayers.ts`, `FullMainMapModal.tsx`):
+   - Expanded interactive map zoom across `0.55×`..`12.0×` with fixed-size screen labels (`invZoom`)
+     and strict anti-clutter progressive disclosure across all 7 layers:
+     * Layer 0 (`0.55×–0.84×`): Macro-Regions only (`കൈരളി`, `തമിഴകം`, `ഗംഗാവാലി`, `ഡെക്കാൻ`, `دُبَيْ` + flight corridor `SK-1989`).
+     * Layer 1 (`0.85×–1.19×`): State Level (`കൈരളി സംസ്ഥാനം`) at highest regional priority.
+     * Layer 2 (`1.20×–1.84×`): District Level (`മലബാർ ജില്ല`) beneath State + main highway corridors.
+     * Layer 3 (`1.85×–2.79×`): Municipality & Grama Panchayat zones (`കായൽക്കര മുനിസിപ്പാലിറ്റി`, `കുന്നുംമൽ ഗ്രാമപഞ്ചായത്ത്`, `തീരനഗർ ഗ്രാമപഞ്ചായത്ത്`) + major junctions.
+     * Layer 4 (`2.80×–4.39×`): 6 Wards (`ഒന്നാം വാർഡ്`..`ആറാം വാർഡ്`) + 18 terrain-matched localities + landmark pins.
+     * Layer 5 (`4.40×–7.19×`): 14 Landmark Bus Stops, rail/water-metro stations, parking bays & 7 Samastha honorific streets with full Arabic tashkeel.
+     * Layer 6 (`7.20×–12.0×`): Maximum Rooftop & Compound Zoom (`CompoundRooftopLayerSvg.tsx`) revealing building rooftops (`കെട്ടിടത്തിന്റെ മുകൾഭാഗം`), compound walls, open/closed gates, courtyards, gardens, parking aprons, hospital cross, Masjid dome/minarets/wudu pool, Petrol Pump islands, Industrial Area factories, Thonipparambu beached boats & Thazhathangadi market shops.
+2. Place Search, Tap-to-Pin, 3-Mode GPS & Visited Places Timeline (`MapTimelinePanel.tsx`):
+   - Indexed all 7 administrative & transit layers in Malayalam/English Place Search with auto-focus zoom.
+   - Upgraded Tap-to-Pin to display exact Ward & Local Body hierarchy, plus 1-tap `കോമ്പൗണ്ട് കാണൂ (L6)` zoom and visual 3-Mode GPS routing (`ഡ്രൈവിംഗ്`, `നടത്തം`, `പൊതുഗതാഗതം` multi-leg transit preview in `km`).
+   - Added interactive `ടൈംലൈൻ` drawer inside the Full Map with live timestamped visit logs, optional journey path trail overlay, and 1-tap map focus.
+================================================================================
+
+================================================================================
+[PART A — GITHUB PAGES CACHE/CHUNK FIX & SMART DIAGNOSTICS UPGRADE — DONE]
+================================================================================
+- Eliminated circular Vite 8 / Rolldown chunk imports (`vite.config.ts`): included `scheduler` in `vendor-react`, kept `vendor-three` strictly lazy, and removed brittle manual `game-3d-scene` / `game-3d-engine` groups.
+- Switched Workbox navigation and JS chunk runtime caching to `NetworkFirst` (`skssf-pages-v3`, `skssf-js-chunks-v3`) so fresh GitHub Pages deploys never pin users to stale chunks.
+- Upgraded `src/components/AppErrorBoundary.tsx`, `src/main.tsx`, and `index.html`:
+  * Accurate 5-category classification (Offline, Slow Network/Timeout, WebGL/GPU Memory Limit, Stale Cache/Chunk Mismatch, and Module Runtime Error).
+  * Natural English technical terms (`Cache`, `Wipe`, `Repair`, `Retry`, `2D`, `Low 3D`, `Diagnostic Log`) with clear Malayalam root-cause & step-by-step solutions.
+  * Progress-safe full Cache & Service Worker Wipe (awaits all `caches.delete` & `serviceWorker.unregister`, preserves 100% of player coins, lessons, badges, and `.skbkp` / LocalStorage progress, reloads cleanly with `?repair=`).
+  * Added 6 local recovery actions (Retry Load, Wipe Cache & Repair, Switch to 2D Equivalent Mode, Switch to Low 3D Lite Mode, Return to Home Screen, Copy Diagnostic Details) + collapsible Diagnostic Log.
+
+================================================================================
+[STEP 5 — FREE ROAM SPAWN & PROXIMITY BOARDING, CENTRAL-PILLAR PETROL PUMP,
+ RIVERBED CARVING + 3D WATERFALLS, SINGLE HELICOPTER, VEHICLE GLASS/DOORS &
+ DEDICATED ORGANIZATION OFFICES — DONE]
+================================================================================
+- Free Roam Spawn & Nearest-Vehicle Boarding (`src/missions/VehicleSimulationHost.tsx`):
+  * Free Roam spawns player On-Foot (`on_foot`) directly in front of SKSSF Office (`ഓഫീസ്പടി`) with open gates and zero flooding (never forcing Mission 1).
+  * Removed teleport-back fallback; tapping Board (`കയറുക`) strictly boards the nearest adjacent authorized vehicle within 7.5m only.
+- Clean Compound Walls, Central-Pillar Petrol Pump, Riverbeds + Waterfalls & Single Helicopter:
+  * Petrol Pump (`src/world/buildings/petrol-pump/cornerStation3D.ts`): replaced 4 corner pillars with 2 heavy central spine support pillars and cantilever T-beams.
+  * Waterways (`src/world/infrastructure/waterways/waterwaysWorld3D.ts`): carved recessed riverbeds & sloped earthen/stone banks + built cascading Kunnummal 3D Waterfalls (`കുന്നുംമൽ വെള്ളച്ചാട്ടം`) with animated falling water sheets & splash mist.
+  * Compound walls (`src/components/AnnouncementJeep3DScene.tsx`): recessed behind footpath edges (`8.25m` offset, `ROAD_HALF_WIDTH + 2.55m` clearance) and tightened landmark perimeters (`z = ±7.2`, `x = ±9.4`).
+  * Removed duplicate floating `skyHelicopter`; only the single real Rescue Helicopter parked on the Airport Helipad remains.
+- Full Vehicle Glass/Doors & Dedicated Organization Offices:
+  * Audited & completed front windshields, rear windows, dark-tinted side windows, and doors/handles across SUV, Sedan, Ambulance, Sahachari Palliative Van, Fire Truck, JCB, and Utility Van.
+  * Added dedicated light/siren-free `സഹചാരി പാലിയേറ്റീവ് കെയർ` Van parked outside Sahachari Clinic, regular Sedan parked outside Samastha Office, SKSSF Jeep outside SKSSF Office, and emergency Ambulance outside Hospital.
+  * Built 5 new dedicated 3D offices (`src/world/buildings/organization-offices/organizationOffices3D.ts`): SYS, Viqaya, TREND, Thalaba & Campus Wing, and Ibad & Cyber Wing, and updated Al-Birr Pre-School & Sahachari Clinic exterior signboards.

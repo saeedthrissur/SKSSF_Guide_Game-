@@ -24,8 +24,8 @@ export function buildSahachariCenterExterior3D(ctx: LandmarkBuildContext): void 
   }
 
   const sahSignTex = createGreenHighwaySignTexture(
-    'സഹചാരി റിലീഫ് സെന്റർ',
-    'കാരുണ്യ സേവന കേന്ദ്രം',
+    'സഹചാരി ക്ലിനിക്ക് · പാലിയേറ്റീവ് കെയർ',
+    'SAHACHARI CLINIC & RELIEF CENTER',
     'hospital',
     maxAnisotropy
   );

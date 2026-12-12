@@ -12,15 +12,32 @@ if (typeof window !== 'undefined') {
     try {
       if (window.sessionStorage.getItem(CHUNK_RELOAD_FLAG) === '1') return;
       window.sessionStorage.setItem(CHUNK_RELOAD_FLAG, '1');
-      if ('caches' in window && window.caches) {
-        window.caches
-          .keys()
-          .then((ks) => Promise.all(ks.map((k) => window.caches.delete(k).catch(() => false))))
-          .catch(() => {})
-          .finally(() => window.location.reload());
-      } else {
-        window.location.reload();
+      const tasks: Promise<unknown>[] = [];
+      if ('serviceWorker' in navigator && navigator.serviceWorker?.getRegistrations) {
+        tasks.push(
+          navigator.serviceWorker
+            .getRegistrations()
+            .then((regs) => Promise.all(regs.map((r) => r.unregister().catch(() => false))))
+            .catch(() => {})
+        );
       }
+      if ('caches' in window && window.caches?.keys) {
+        tasks.push(
+          window.caches
+            .keys()
+            .then((ks) => Promise.all(ks.map((k) => window.caches.delete(k).catch(() => false))))
+            .catch(() => {})
+        );
+      }
+      Promise.all(tasks).finally(() => {
+        try {
+          const u = new URL(window.location.href);
+          u.searchParams.set('repair', String(Date.now()));
+          window.location.replace(u.toString());
+        } catch {
+          window.location.reload();
+        }
+      });
     } catch {
       // Ignore sessionStorage restrictions in private browsing
     }

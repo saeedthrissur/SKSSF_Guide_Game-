@@ -99,8 +99,8 @@ export function buildMadrasaExterior3D(ctx: LandmarkBuildContext): void {
     {
       regNo: '7678',
       arabicName: 'مدرسة البر الإسلامية',
-      malayalamName: 'അൽബിർ ഇസ്‌ലാമിക് മദ്റസ',
-      englishName: 'AL-BIRR ISLAMIC MADRASA',
+      malayalamName: 'അൽബിർ പ്രീ-സ്കൂൾ',
+      englishName: 'AL-BIRR PRE-SCHOOL',
       locationLine: playerLocationLabel,
     },
     maxAnisotropy

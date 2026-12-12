@@ -13,8 +13,13 @@ import {
   type PinkParkingBeaconBundle,
   type SculptedVehicleBundle,
 } from './shared/materials';
-import { buildModernSkssfJeep, buildRegularCarSuvModel, type ModernJeepHandles } from './land/skssf-jeep/model3D';
-import { buildAmbulanceModel } from './land/ambulance/model3D';
+import {
+  buildModernSkssfJeep,
+  buildRegularCarSuvModel,
+  buildRegularSedanModel,
+  type ModernJeepHandles,
+} from './land/skssf-jeep/model3D';
+import { buildAmbulanceModel, buildSahachariPalliativeVanModel } from './land/ambulance/model3D';
 import { buildFireTruckModel } from './land/fire-truck/model3D';
 import { buildJcbExcavatorModel } from './land/jcb-excavator/model3D';
 import { buildAniconicTrafficMesh, type TrafficMeshBundle } from './land/ai-traffic/model3D';
@@ -26,6 +31,7 @@ import { buildPassengerTrainUnit } from './rail/passenger-train/model3D';
 import { buildGoodsTrainUnit } from './rail/goods-fuel-train/model3D';
 
 export {
+  createVehicleBuilderContext,
   createOneWayBlackGlassMaterial,
   createSculptedPinkTargetBeacon,
   makeCarPaint,
@@ -33,7 +39,9 @@ export {
   createExtrudedSideProfile,
   buildModernSkssfJeep,
   buildRegularCarSuvModel,
+  buildRegularSedanModel,
   buildAmbulanceModel,
+  buildSahachariPalliativeVanModel,
   buildFireTruckModel,
   buildJcbExcavatorModel,
   buildAniconicTrafficMesh,
