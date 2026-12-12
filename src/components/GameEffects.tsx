@@ -3045,7 +3045,7 @@ export const ScoreComparisonModal: React.FC<ScoreComparisonModalProps> = ({
                 onChange={(e) =>
                   onUpdateUnitProfile({ unitName: sanitizePlayerText(e.target.value, 45) })
                 }
-                placeholder="യൂണിറ്റ് (ഉദാ: അഞ്ചങ്ങാടി)"
+                placeholder="യൂണിറ്റ് (ഉദാ: താഴത്തങ്ങാടി)"
                 className="px-3 py-2 rounded-xl border border-emerald-200 bg-white text-xs font-bold text-slate-900 focus:outline-none focus:border-emerald-600"
               />
               <input

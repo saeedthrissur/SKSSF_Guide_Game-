@@ -53,6 +53,7 @@ import {
 } from 'lucide-react';
 import {
   AnnouncementJeep3DScene,
+  type AutoRideCameraAngle,
   BayCelebrationCameraState,
   DriverSideMode,
   HelicopterFlightPose,
@@ -68,6 +69,13 @@ import {
   TrafficVehicleState,
   VehicleControlExtrasState,
 } from '../components/AnnouncementJeep3DScene';
+import { resolveAdministrativeZoneAt } from '../world/regions/borderSignLogic';
+import {
+  clearVisitedPlacesTimeline,
+  loadVisitedPlacesTimeline,
+  recordVisitedPlaceTimeline,
+  type VisitedPlaceTimelineEntry,
+} from '../storage/visitedPlacesTimelineStore';
 import { Classic2DAnnouncementJeepGame } from '../components/Classic2DAnnouncementJeepGame';
 import {
   VEHICLE_MISSIONS,
@@ -154,6 +162,7 @@ import {
   PETROL_PUMP_ZONE,
   RAILWAY_LOOP_SAMPLES,
   RAILWAY_WORLD_SPEC,
+  minDistanceToAnyRoad,
   MahalluEdgeId,
   MahalluInteriorSpotSpec,
   NavigationGuidance,
@@ -273,6 +282,8 @@ import {
   saveSpeedDisplayMode,
   loadHudOffsets,
   saveHudOffsets,
+  loadShowButtonLabels,
+  saveShowButtonLabels,
 } from '../controls/hudLayoutPersistence';
 import { HudDraggableBlock } from '../controls/HudDraggableBlock';
 import { CAMERA_OPTIONS, CORNER_CAMERA_OPTIONS, ALL_CAMERA_CYCLE, MIN_CAMERA_ZOOM, MAX_CAMERA_ZOOM, CAMERA_ZOOM_STEP } from "../controls/cameraSpecs";
@@ -290,7 +301,16 @@ import {
   LandmarkMapIconSvg,
 } from '../ui/maps/MapIconsSvg';
 import { CompactNavigationMinimap } from '../ui/maps/CompactNavigationMinimap';
-import { FullMainMapModal } from '../ui/maps/FullMainMapModal';
+import {
+  FullMainMapModal,
+  type CustomMapDestinationSelection,
+} from '../ui/maps/FullMainMapModal';
+import {
+  computeMultiRayAvoidance,
+  createAutoRideUnstuckState,
+  stepAutoRideUnstuck,
+} from '../vehicles/shared/autoRideNavigator';
+import type { GpsTravelMode } from '../world/regions/malabarPlacesRegistry';
 import {
   createInitialTrafficVehicles,
   TRAFFIC_NEXT_EDGE,
@@ -1415,22 +1435,112 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   >([]);
   const instructionLogSeqRef = useRef<number>(1);
   const [infoLogOpen, setInfoLogOpen] = useState<boolean>(false);
+  const [infoDrawerTab, setInfoDrawerTab] = useState<'status' | 'log' | 'timeline'>('status');
   const [unreadInfoCount, setUnreadInfoCount] = useState<number>(0);
+  const [visitedTimeline, setVisitedTimeline] = useState<VisitedPlaceTimelineEntry[]>(() =>
+    loadVisitedPlacesTimeline()
+  );
+  const lastRecordedZoneKeyRef = useRef<string>('');
 
-  // Universal 3-State HUD Control Visibility (HUD | Drawer | Hidden), Scale, Slide-Drawer & Smart Autopilot (Auto-Ride & Mission Auto-Play)
+  // Universal 3-State HUD Control Visibility (HUD | Drawer | Hidden), Scale, Show Button Labels, Slide-Drawer & Smart Autopilot
   const [hudVisibilityMap, setHudVisibilityMap] = useState<HudVisibilityMap>(() => loadHudVisibilityMap());
   const [hudScale, setHudScale] = useState<number>(() => loadHudScale());
+  const [showButtonLabels, setShowButtonLabels] = useState<boolean>(() => loadShowButtonLabels());
+  const [buttonTutorialOpen, setButtonTutorialOpen] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem('skssf_button_tutorial_seen_v1') !== 'true';
+    } catch {
+      return false;
+    }
+  });
+  const dismissButtonTutorial = useCallback(() => {
+    setButtonTutorialOpen(false);
+    try {
+      window.localStorage.setItem('skssf_button_tutorial_seen_v1', 'true');
+    } catch {
+      // ignore
+    }
+  }, []);
   const [controlsDrawerOpen, setControlsDrawerOpen] = useState<boolean>(false);
   const [controlManagerOpen, setControlManagerOpen] = useState<boolean>(false);
   const [autoRideActive, setAutoRideActive] = useState<boolean>(false);
   const autoRideActiveRef = useRef<boolean>(false);
   autoRideActiveRef.current = autoRideActive;
+  const [autoRideCameraAngle, setAutoRideCameraAngle] = useState<AutoRideCameraAngle>('chase');
   const [missionAutoPlayActive, setMissionAutoPlayActive] = useState<boolean>(false);
   const missionAutoPlayRef = useRef<boolean>(false);
   missionAutoPlayRef.current = missionAutoPlayActive;
   const nextTargetPointRef = useRef<{ x: number; z: number } | null>(null);
   const airportWallWarnCooldownRef = useRef<number>(0);
   const autoPlayActionCooldownRef = useRef<number>(0);
+  const autoRideUnstuckRef = useRef(createAutoRideUnstuckState());
+  const [customMapDestination, setCustomMapDestination] = useState<{
+    x: number;
+    z: number;
+    labelMl: string;
+    mode: GpsTravelMode;
+  } | null>(null);
+  const customMapDestinationRef = useRef<{
+    x: number;
+    z: number;
+    labelMl: string;
+    mode: GpsTravelMode;
+  } | null>(null);
+  customMapDestinationRef.current = customMapDestination;
+  const skipRideZoomRef = useRef<{
+    active: boolean;
+    progress: number;
+    teleported: boolean;
+    onTeleportAtPeak?: () => void;
+    onFinish?: () => void;
+  } | null>(null);
+
+  const handleTriggerSkipRide = useCallback(() => {
+    const dest = customMapDestinationRef.current ?? nextTargetPointRef.current;
+    if (!dest) {
+      showToast('⏭ സ്കിപ്പ് ചെയ്യാൻ ലക്ഷ്യസ്ഥാനം തിരഞ്ഞെടുക്കൂ.');
+      return;
+    }
+    if (skipRideZoomRef.current?.active) return;
+    sound.playClick();
+    const targetX = dest.x;
+    const targetZ = dest.z;
+    const destLabel =
+      customMapDestinationRef.current?.labelMl ?? 'ലക്ഷ്യസ്ഥാനം';
+    skipRideZoomRef.current = {
+      active: true,
+      progress: 0,
+      teleported: false,
+      onTeleportAtPeak: () => {
+        const surf = queryRoadSurface(targetX, targetZ, jeepPoseRef.current.y ?? 0);
+        const snapX = surf.onRoad ? targetX : surf.sample.x + surf.sample.rx * -1.9;
+        const snapZ = surf.onRoad ? targetZ : surf.sample.z + surf.sample.rz * -1.9;
+        const snapHeading = surf.sample.headingRad;
+        jeepPoseRef.current = {
+          x: snapX,
+          z: snapZ,
+          y: surf.sample.y,
+          headingRad: snapHeading,
+          pitchRad: surf.sample.slopeRad,
+        };
+        setJeepPoseUi({ ...jeepPoseRef.current });
+        speedRef.current = 0;
+        setSpeedKmh(0);
+        steerAngleRef.current = 0;
+        if (autoRideActiveRef.current) {
+          autoRideActiveRef.current = false;
+          setAutoRideActive(false);
+        }
+        if (customMapDestinationRef.current) {
+          setCustomMapDestination(null);
+          customMapDestinationRef.current = null;
+        }
+      },
+      onFinish: () => {
+        showToast(`⏭ ${destLabel}-ൽ സുരക്ഷിതമായി എത്തി!`);
+      },
+    };
+  }, []);
 
   const activeHudVehicleCtx: HudVehicleContext = onFootMode || isGardenMode
     ? 'onfoot'
@@ -1947,7 +2057,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   }, [autoAvoidOverlap, resolveHudOverlaps]);
 
   const showToast = useCallback((msg: string) => {
-    setCivicToast(msg);
+    // Zero-Screen-Text HUD Discipline: keep alerts neatly tucked inside top (i) Info button with badge
     const calSnap = getFormattedGameDate(worldCalendarRef.current);
     const entryId = instructionLogSeqRef.current++;
     setInstructionLog((prev) => {
@@ -1964,24 +2074,72 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         ...prev,
       ].slice(0, 40);
     });
-    // Only increment unread badge for genuine critical alerts (capped cleanly at 5 so 13+ spam never appears!)
-    const isImportantAlert =
-      msg.startsWith('⚠️') ||
-      msg.startsWith('🚨') ||
-      msg.startsWith('⛽') ||
-      msg.startsWith('🔒') ||
-      msg.startsWith('🕌');
-    if (isImportantAlert) {
-      setUnreadInfoCount((c) => Math.min(5, c + 1));
-    }
+    setUnreadInfoCount((c) => Math.min(9, c + 1));
     if (toastTimerRef.current !== null) {
       window.clearTimeout(toastTimerRef.current);
-    }
-    toastTimerRef.current = window.setTimeout(() => {
-      setCivicToast((curr) => (curr === msg ? null : curr));
       toastTimerRef.current = null;
-    }, 3000);
+    }
+    setCivicToast(null);
   }, []);
+
+  // Reset cinematic Auto-Ride camera back to standard chase when Auto-Ride & Auto-Play both end
+  useEffect(() => {
+    if (!autoRideActive && !missionAutoPlayActive && autoRideCameraAngle !== 'chase') {
+      setAutoRideCameraAngle('chase');
+    }
+  }, [autoRideActive, missionAutoPlayActive, autoRideCameraAngle]);
+
+  // Live Administrative Zone & Visited Places Timeline (`ടൈംലൈൻ`) tracker (zero 3D screen overlay!)
+  const zoneBucketX = Math.round(jeepPoseUi.x / 8);
+  const zoneBucketZ = Math.round(jeepPoseUi.z / 8);
+  const currentAdminZone = useMemo(
+    () => resolveAdministrativeZoneAt(zoneBucketX * 8, zoneBucketZ * 8),
+    [zoneBucketX, zoneBucketZ]
+  );
+
+  const activeVehicleDisplayMl = useMemo(() => {
+    if (onFootMode) return 'കാൽനട (On-Foot)';
+    if (ridingTrain) return 'മലബാർ പാസഞ്ചർ ട്രെയിൻ';
+    const map: Record<string, string> = {
+      car: 'SKSSF ജീപ്പ്',
+      ambulance: 'സഹചാരി / ആംബുലൻസ്',
+      fireforce: 'ഫയർ ഫോഴ്സ് എൻജിൻ',
+      jcb: 'JCB എക്സ്കവേറ്റർ',
+      bus: 'മലബാർ ബസ്',
+      helicopter: 'റെസ്ക്യൂ ഹെലികോപ്റ്റർ',
+      boat: 'റെസ്ക്യൂ ബോട്ട് / വാട്ടർ മെട്രോ',
+      cargo_van: 'സഹചാരി വാൻ',
+      auto: 'ഓട്ടോറിക്ഷ',
+    };
+    return map[activeVehicleKind] ?? 'SKSSF വാഹനം';
+  }, [activeVehicleKind, onFootMode, ridingTrain]);
+
+  useEffect(() => {
+    const zoneKey = `${currentAdminZone.localityMl}|${currentAdminZone.wardMl}|${currentAdminZone.localBodyMl}`;
+    if (lastRecordedZoneKeyRef.current === zoneKey) return;
+    const isInitialMount = lastRecordedZoneKeyRef.current === '';
+    lastRecordedZoneKeyRef.current = zoneKey;
+
+    const calSnap = getFormattedGameDate(worldCalendarRef.current);
+    const updated = recordVisitedPlaceTimeline({
+      localityMl: currentAdminZone.localityMl,
+      roadNameMl: currentAdminZone.roadNameMl,
+      wardMl: currentAdminZone.wardMl,
+      localBodyMl: currentAdminZone.localBodyMl,
+      districtMl: currentAdminZone.districtMl,
+      stateMl: currentAdminZone.stateMl,
+      vehicleMl: activeVehicleDisplayMl,
+      clockText: calSnap.clockText,
+      dayLabel: calSnap.weekdayMl,
+      x: Math.round(jeepPoseUi.x),
+      z: Math.round(jeepPoseUi.z),
+    });
+    setVisitedTimeline(updated);
+
+    if (!isInitialMount) {
+      setUnreadInfoCount((c) => Math.min(9, c + 1));
+    }
+  }, [currentAdminZone, activeVehicleDisplayMl, jeepPoseUi.x, jeepPoseUi.z]);
 
   // Helper to complete a distinct vehicle mission (handling Emergency Adhan Prayer Transition cleanly!)
   const finishDistinctVehicleMission = useCallback(
@@ -4937,10 +5095,17 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
             engineOnRef.current = true;
             setEngineOn(true);
           }
-          if (g !== 'D' && !isHeliFlyingNow && !isBoatSailingNow) {
-            gearRef.current = 'D';
-            setGearMode('D');
+
+          // Context-Aware Smart Vehicle Automation: Headlights at Night/Evening & Wipers in Rain!
+          const curHourAi = gameHourRef.current;
+          const isEveningOrNightAi = isNightMode || curHourAi >= 18.0 || curHourAi <= 6.2;
+          if (isEveningOrNightAi && !headlightsOn) {
+            setHeadlightsOn(true);
           }
+          if (floodLevelOutRef.current > 0.08 && !vehicleExtrasRef.current.wipersOn) {
+            vehicleExtrasRef.current = { ...vehicleExtrasRef.current, wipersOn: true };
+          }
+
           const adx = aiTarget.x - jeepPoseRef.current.x;
           const adz = aiTarget.z - jeepPoseRef.current.z;
           const adist = Math.hypot(adx, adz);
@@ -4980,7 +5145,6 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
               let aimX = aiTarget.x;
               let aimZ = aiTarget.z;
               if (navPts.length >= 2) {
-                // Find closest vertex on route then walk forward 18m along polyline
                 let nearestIdx = 0;
                 let nearestDist = Infinity;
                 for (let pi = 0; pi < navPts.length; pi++) {
@@ -5004,7 +5168,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                 const segDx = ptB.x - ptA.x;
                 const segDz = ptB.z - ptA.z;
                 const segLen = Math.hypot(segDx, segDz) || 1;
-                // Offset gently into Kerala Left-Hand Lane (-1.9m lateral relative to segment forward)
+                // Offset gently into Kerala Left-Hand Lane
                 const leftNx = segDz / segLen;
                 const leftNz = -segDx / segLen;
                 aimX = ptB.x + leftNx * 1.9;
@@ -5035,21 +5199,97 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                 }
               }
 
-              const steerTarget = Math.max(-44, Math.min(44, (-diff * 180) / Math.PI));
-              steerAngleRef.current += (steerTarget - steerAngleRef.current) * Math.min(1, dt * 7.5);
-              const safeCruise = stopForRedLight
-                ? 0
-                : Math.abs(diff) > 0.55
-                ? 17
-                : adist < 22
-                ? 19
-                : 32;
-              speedRef.current += (safeCruise - speedRef.current) * Math.min(1, dt * (stopForRedLight ? 7.5 : 3.5));
+              // PROACTIVE 5-RAY OBSTACLE & TRAFFIC AVOIDANCE SENSOR (before getting stuck!)
+              const activeTrafficObstacles = trafficVehiclesRef.current
+                .filter((tv) => typeof tv.worldX === 'number' && typeof tv.worldZ === 'number')
+                .map((tv) => ({
+                  x: tv.worldX as number,
+                  z: tv.worldZ as number,
+                  radiusM: tv.kind === 'fireforce' || tv.kind === 'jcb' ? 3.2 : 2.3,
+                }));
+              const multiRay = computeMultiRayAvoidance({
+                vehicleX: jeepPoseRef.current.x,
+                vehicleZ: jeepPoseRef.current.z,
+                vehicleHeadingRad: jeepPoseRef.current.headingRad,
+                obstacles: activeTrafficObstacles,
+                isStaticBlockedAt: (sx, sz) =>
+                  minDistanceToAnyRoad(sx, sz) > ROAD_HALF_WIDTH + 6.5 ||
+                  checkSolidWorldCollision(jeepPoseRef.current.x, jeepPoseRef.current.z, sx, sz, {
+                    madrasaGateOpen: madrasaGateOpenRef.current,
+                    masjidGateOpen: masjidGateOpenRef.current,
+                    freeRoam: freeRoamRef.current,
+                    entityRadiusM: 1.4,
+                    checkAirportAirside: true,
+                  }).blocked,
+              });
+
+              // SMART AUTO-REVERSE UNSTUCK RECOVERY (>1.5s stationary against obstacle -> 3-point Reverse + full counter-steer lock!)
+              const unstuck = stepAutoRideUnstuck(
+                autoRideUnstuckRef.current,
+                jeepPoseRef.current.x,
+                jeepPoseRef.current.z,
+                diff,
+                stopForRedLight,
+                dt
+              );
+
+              if (unstuck.shouldHonk || (multiRay.shouldHonk && autoRideUnstuckRef.current.hornCooldownSec <= 0)) {
+                autoRideUnstuckRef.current.hornCooldownSec = 3.5;
+                jeepAudio.playTrafficHorn('car');
+              }
+
+              if (unstuck.isReversing) {
+                if (gearRef.current !== 'R') {
+                  gearRef.current = 'R';
+                  setGearMode('R');
+                }
+                steerAngleRef.current += (unstuck.reverseSteerDeg - steerAngleRef.current) * Math.min(1, dt * 8.5);
+                speedRef.current += (-13.0 - speedRef.current) * Math.min(1, dt * 5.2);
+              } else {
+                if (gearRef.current !== 'D') {
+                  gearRef.current = 'D';
+                  setGearMode('D');
+                }
+                // Context-aware turn indicators before sharp turns
+                const desiredSignal: JeepTurnSignal =
+                  diff > 0.36 ? 'left' : diff < -0.36 ? 'right' : 'none';
+                if (turnSignalRef.current !== desiredSignal) {
+                  turnSignalRef.current = desiredSignal;
+                  setTurnSignal(desiredSignal);
+                }
+
+                // Combine road-graph waypoint steering with proactive multi-ray obstacle avoidance (full lock ±52°)
+                const baseSteerDeg = (-diff * 180) / Math.PI;
+                const steerTarget = Math.max(-52, Math.min(52, baseSteerDeg + multiRay.steerBiasDeg));
+                steerAngleRef.current += (steerTarget - steerAngleRef.current) * Math.min(1, dt * 8.5);
+                const rawCruise = stopForRedLight
+                  ? 0
+                  : Math.abs(diff) > 0.55
+                  ? 17
+                  : adist < 22
+                  ? 19
+                  : 32;
+                const safeCruise = rawCruise * multiRay.speedScale;
+                speedRef.current += (safeCruise - speedRef.current) * Math.min(1, dt * (stopForRedLight || multiRay.centerBlocked ? 8.2 : 3.6));
+              }
             }
           } else {
             // Arrived smoothly at destination!
             speedRef.current = decelToZero(95);
-            if (autoRideActiveRef.current && !missionAutoPlayRef.current) {
+            if (turnSignalRef.current !== 'none') {
+              turnSignalRef.current = 'none';
+              setTurnSignal('none');
+            }
+            if (customMapDestinationRef.current) {
+              const arrivedLabel = customMapDestinationRef.current.labelMl;
+              setCustomMapDestination(null);
+              customMapDestinationRef.current = null;
+              if (autoRideActiveRef.current) {
+                autoRideActiveRef.current = false;
+                setAutoRideActive(false);
+              }
+              showToast(`📍 ${arrivedLabel}-ൽ എത്തി! ഇനി സ്വയം നിയന്ത്രിക്കാം.`);
+            } else if (autoRideActiveRef.current && !missionAutoPlayRef.current) {
               autoRideActiveRef.current = false;
               setAutoRideActive(false);
               showToast('🧭 ലക്ഷ്യസ്ഥാനത്തെത്തി! ഇനി സ്വയം നിയന്ത്രിക്കാം.');
@@ -5512,16 +5752,26 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                     rearHornTimerRef.current = null;
                   }, 2200);
                 }
-                if ((v.blockedTimer ?? 0) >= 1.55 && passingLaneClear && distToEndPre > 26) {
-                  v.overtakeTimer = 5.2;
+                if ((v.blockedTimer ?? 0) >= 1.55) {
+                  if (passingLaneClear && distToEndPre > 26) {
+                    v.overtakeTimer = 5.2;
+                  } else {
+                    // Auto-Reverse Unstuck Recovery for AI Traffic when blocked >1.5s without clear passing lane!
+                    v.reverseRecoverTimer = 1.45;
+                  }
                   v.blockedTimer = 0;
                 }
               }
             } else {
-              // Oncoming or cross-angled player in bot's lane: yield smoothly & brake proactively!
+              // Oncoming or cross-angled player in AI vehicle's lane: yield smoothly & brake proactively!
               targetLane = baseLane + (v.dir === 1 ? -1.35 : 1.35);
               if (playerAheadOfAi < 14.0 && Math.abs(playerLatFromAi) < 2.6) {
                 targetSpeed = 0;
+                v.blockedTimer = (v.blockedTimer ?? 0) + dt;
+                if ((v.blockedTimer ?? 0) >= 1.55) {
+                  v.reverseRecoverTimer = 1.45;
+                  v.blockedTimer = 0;
+                }
               } else {
                 targetSpeed = Math.min(targetSpeed, Math.max(6, baseSpd * 0.45));
               }
@@ -5543,7 +5793,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
             }
           }
 
-          // AI-to-AI spacing check on same edge & direction so traffic queues smoothly behind stopped bots!
+          // AI-to-AI spacing check on same edge & direction so traffic queues smoothly behind stopped vehicles!
           for (let j = 0; j < vehicles.length; j++) {
             if (j === i) continue;
             const other = vehicles[j];
@@ -5562,14 +5812,21 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
             }
           }
 
+          // Apply active AI Traffic Auto-Reverse Unstuck maneuver (counter-steers backward cleanly!)
+          if ((v.reverseRecoverTimer ?? 0) > 0) {
+            v.reverseRecoverTimer = Math.max(0, (v.reverseRecoverTimer ?? 0) - dt);
+            targetSpeed = -10.0;
+            targetLane = baseLane + (v.dir === 1 ? -1.45 : 1.45);
+          }
+
           // Smooth speed update FIRST, then velocity-gated lateral lane steering (ZERO sideways crab-sliding when stopped!)
           const curSpd = v.currentSpeedKmh ?? baseSpd;
           const accelLambda = targetSpeed < curSpd ? 8.2 : 2.1;
           const nextSpd = curSpd + (targetSpeed - curSpd) * Math.min(1, dt * accelLambda);
-          v.currentSpeedKmh = nextSpd < 0.35 && targetSpeed === 0 ? 0 : nextSpd;
+          v.currentSpeedKmh = Math.abs(nextSpd) < 0.35 && targetSpeed === 0 ? 0 : nextSpd;
 
           const fwdMps = (v.currentSpeedKmh ?? 0) * 0.38;
-          const maxLatRate = Math.min((v.overtakeTimer ?? 0) > 0 ? 1.85 : 1.45, fwdMps * 0.28);
+          const maxLatRate = Math.min((v.overtakeTimer ?? 0) > 0 ? 1.85 : 1.45, Math.abs(fwdMps) * 0.32);
           const maxLatStep = maxLatRate * dt;
           const desiredLatStep = (targetLane - v.laneOffsetM) * Math.min(1, dt * 2.1);
           const appliedLatStep = Math.max(-maxLatStep, Math.min(maxLatStep, desiredLatStep));
@@ -6391,6 +6648,34 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   // a new road, passing its entry zebra crossing, plus a short forward-movement delay!
   const navGuidance = useMemo(() => {
     const computeFreshNav = (): NavigationGuidance => {
+      if (customMapDestination && !isRaceMode && !isGardenMission) {
+        const destSurf = queryRoadSurface(customMapDestination.x, customMapDestination.z, 0);
+        const syntheticStop: VehicleMissionStopSpec = {
+          id: 'custom_map_pin',
+          labelMl: customMapDestination.labelMl,
+          shortMl: customMapDestination.labelMl,
+          actionLabelMl: 'എത്തി',
+          doneToastMl: `${customMapDestination.labelMl}-ൽ എത്തി`,
+          edgeId: destSurf.edgeId,
+          t: destSurf.t,
+          side: 1,
+          x: customMapDestination.x,
+          z: customMapDestination.z,
+          propX: customMapDestination.x,
+          propZ: customMapDestination.z,
+          facingRad: destSurf.sample.headingRad,
+          radiusM: 10,
+          kind: 'notice_stop',
+        };
+        return computeNavigationToMissionStop(
+          jeepPoseUi.x,
+          jeepPoseUi.z,
+          jeepPoseUi.headingRad,
+          syntheticStop,
+          jeepPoseUi.y ?? 0,
+          activeVehicleKind === 'helicopter'
+        );
+      }
       if (prayerState === 'called') {
         return computeNavigationToMasjid(
           jeepPoseUi.x,
@@ -6436,7 +6721,9 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     };
 
     const goalKey =
-      prayerState === 'called'
+      customMapDestination && !isRaceMode && !isGardenMission
+        ? `pin_${Math.round(customMapDestination.x)}_${Math.round(customMapDestination.z)}`
+        : prayerState === 'called'
         ? 'masjid'
         : nextVehicleStop && !isRaceMode && !isGardenMission
         ? `stop_${nextVehicleStop.id}`
@@ -6535,10 +6822,14 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     jeepPoseUi.headingRad,
     jeepPoseUi.y,
     coveredBits,
+    customMapDestination,
   ]);
 
   // Exact GTA-style small hot-pink target square point on Minimap & Full Map
   const nextTargetPoint = useMemo<{ x: number; z: number } | null>(() => {
+    if (customMapDestination && !isRaceMode && !isGardenMode) {
+      return { x: customMapDestination.x, z: customMapDestination.z };
+    }
     if (isGardenMode) {
       if (gardenReadyForJeepDriveOut) {
         return { x: MADRASA_PARKED_JEEP_WORLD.wx, z: MADRASA_PARKED_JEEP_WORLD.wz };
@@ -6574,6 +6865,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     }
     return navGuidance.targetPoint ?? null;
   }, [
+    customMapDestination,
     isGardenMode,
     gardenReadyForJeepDriveOut,
     gardenDrivingJeepOut,
@@ -6674,6 +6966,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         onStepSteer={(dir) => {
           btnSteerDirRef.current = dir;
         }}
+        showButtonLabels={showButtonLabels}
       />
     </div>
   );
@@ -6765,10 +7058,9 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     return () => window.clearTimeout(timer);
   }, [activeHudAlertKey]);
 
-  const showPrimaryHudAlerts =
-    activeHudAlertKey !== null &&
-    activeHudAlertKey !== dismissedAlertKey &&
-    activeHudAlertKey !== autoHiddenAlertKey;
+  // Zero-Screen-Text Discipline: primary mission/place/vehicle banners never auto-float over the 3D screen;
+  // all details are surfaced cleanly inside the top (i) Info button with unread badge indicator!
+  const showPrimaryHudAlerts = false;
 
   const pedalsDeckNode = (
     <div
@@ -6830,7 +7122,11 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
             <span className="w-full h-1 rounded-full bg-rose-300/75" />
             <span className="w-full h-1 rounded-full bg-rose-300/50" />
           </span>
-          <span className="pointer-events-none">ബ്രേക്ക്</span>
+          {showButtonLabels ? (
+            <span className="pointer-events-none">ബ്രേക്ക്</span>
+          ) : (
+            <ArrowDown className="w-4 h-4 pointer-events-none text-rose-200" />
+          )}
         </button>
 
         <button
@@ -6883,7 +7179,11 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
             <span className="w-full h-1 rounded-full bg-slate-950/35" />
             <span className="w-full h-1 rounded-full bg-slate-950/25" />
           </span>
-          <span className="pointer-events-none">{gasPedalLabel}</span>
+          {showButtonLabels ? (
+            <span className="pointer-events-none">{gasPedalLabel}</span>
+          ) : (
+            <ArrowUp className="w-5 h-5 pointer-events-none text-slate-950" />
+          )}
         </button>
       </div>
     </div>
@@ -7073,6 +7373,18 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
             vehicleExtrasRef={vehicleExtrasRef}
             trainDriverControlRef={trainDriverControlRef}
             floodLevelOutRef={floodLevelOutRef}
+            playerPlateName={(() => {
+              try {
+                const prof = loadDailyAndProfileState().profile;
+                const rawName = (prof.playerName || prof.lockedCertificateName || '').trim();
+                return rawName || 'SKSSF MALABAR';
+              } catch {
+                return 'SKSSF MALABAR';
+              }
+            })()}
+            freeLookOrbitEnabled={autoRideActive || missionAutoPlayActive || ridingTrain}
+            autoRideCameraAngle={autoRideCameraAngle}
+            skipRideZoomRef={skipRideZoomRef}
             onWebGLFallback={() => {
               setWebglFallback(true);
               setGraphicsQualityPref('2d', false);
@@ -7242,36 +7554,8 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                 </button>
               )}
 
-              {/* Read-Only Continuous 24h Calendar + Live Clock (NEVER jumps days on click!) + Fuel Gauge + Day/Night */}
+              {/* Clean Top Indicators (Clock tucked cleanly inside (i) Info panel to keep 3D screen clutter-free!) */}
               <div className="inline-flex items-center gap-1">
-                <button
-                  type="button"
-                  title="24 മണിക്കൂർ ഓട്ടോമാറ്റിക് പകൽ/രാത്രി സമയം (6 മിനിറ്റ് = 1 മണിക്കൂർ)"
-                  onClick={() => {
-                    sound.playClick();
-                    showToast(
-                      `📅 ${formattedWorldDate.badgeTextMl} · ⏰ ${formattedWorldDate.clockText} (${
-                        isNightMode ? 'രാത്രി' : 'പകൽ'
-                      } · ഓട്ടോമാറ്റിക്)`
-                    );
-                  }}
-                  className={`hidden sm:inline-flex items-center gap-1 px-2 min-h-[28px] rounded-xl text-[9.5px] font-black shadow-md whitespace-nowrap cursor-pointer transition-colors ${
-                    formattedWorldDate.isFridayJumuah
-                      ? 'bg-amber-400 hover:bg-amber-300 text-slate-950'
-                      : 'bg-slate-950/92 hover:bg-slate-900 text-emerald-100 border border-emerald-500/45'
-                  }`}
-                >
-                  {isNightMode ? (
-                    <Moon className="w-3 h-3 shrink-0 text-amber-300" />
-                  ) : (
-                    <Sun className="w-3 h-3 shrink-0 text-amber-300" />
-                  )}
-                  <Calendar className="w-3 h-3 shrink-0" />
-                  <span>{formattedWorldDate.badgeTextMl}</span>
-                  <span className="opacity-80 tabular-nums border-l border-current/30 pl-1">
-                    {formattedWorldDate.clockText}
-                  </span>
-                </button>
                 {stagePhase === 'driving' && !isGardenMode && !onFootMode && (
                   <button
                     type="button"
@@ -7541,92 +7825,189 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         )}
 
         {/* ====================================================================
-         * COMPACT GTA-STYLE LEFT SIDE PROMPT + EXPANDABLE "i" INFO LOG DRAWER
-         * Appears briefly at the top-left side edge and auto-collapses into "i"
+         * TAP-ONLY (i) INFO DRAWER: CURRENT PLACE / WARD / PANCHAYAT / VEHICLE / LOG / TIMELINE
+         * Hidden by default (zero 3D screen text clutter); closes cleanly on X or outside tap!
          * ==================================================================== */}
-        {!layoutEditMode && !cinematicActive && (civicToast || infoLogOpen) && (
-          <div className="pointer-events-none absolute left-2 top-[42px] sm:top-[44px] z-30 flex flex-col items-start gap-1.5 max-w-[270px] sm:max-w-[300px]">
-            <AnimatePresence>
-              {civicToast && !infoLogOpen && (
-                <motion.div
-                  key={civicToast}
-                  initial={{ opacity: 0, x: -20, scale: 0.96 }}
-                  animate={{ opacity: 1, x: 0, scale: 1 }}
-                  exit={{ opacity: 0, x: -24, scale: 0.94 }}
-                  transition={{ duration: 0.18 }}
-                  onPointerDown={(e) => {
-                    bannerSwipeStartRef.current = { x: e.clientX, y: e.clientY };
-                  }}
-                  onPointerUp={(e) => {
-                    const start = bannerSwipeStartRef.current;
-                    bannerSwipeStartRef.current = null;
-                    if (!start) return;
-                    const dx = e.clientX - start.x;
-                    const dy = e.clientY - start.y;
-                    if (Math.abs(dx) >= 28 || dy <= -24) {
-                      setCivicToast(null);
-                    }
-                  }}
-                  title="മറയ്ക്കാൻ X തൊടുകയോ സ്വൈപ്പ് ചെയ്യുകയോ ചെയ്യാം"
-                  className="pointer-events-auto flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-lg bg-slate-950/92 text-slate-100 border-l-4 border-l-emerald-400 border border-slate-700/80 text-[10px] font-bold shadow-xl max-w-[270px] sm:max-w-[320px] touch-pan-x"
-                >
-                  <Info className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                  <span className="flex-1 truncate">{civicToast}</span>
-                  <button
-                    type="button"
-                    onClick={() => setCivicToast(null)}
-                    aria-label="അറിയിപ്പ് മറയ്ക്കാം"
-                    className="p-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer shrink-0"
-                  >
-                    <X className="w-2.5 h-2.5" />
-                  </button>
-                </motion.div>
-              )}
-            </AnimatePresence>
-
-            {infoLogOpen && (
-              <div className="pointer-events-auto w-[264px] sm:w-[296px] max-h-[235px] flex flex-col rounded-xl bg-slate-950/96 border border-sky-400/65 text-slate-100 shadow-2xl overflow-hidden">
+        {!layoutEditMode && !cinematicActive && infoLogOpen && (
+          <>
+            <div
+              className="fixed inset-0 z-20"
+              aria-hidden="true"
+              onClick={() => setInfoLogOpen(false)}
+            />
+            <div className="pointer-events-none absolute left-2 top-[42px] sm:top-[44px] z-30 flex flex-col items-start gap-1.5 max-w-[292px] sm:max-w-[324px]">
+              <div className="pointer-events-auto w-[286px] sm:w-[320px] max-h-[310px] flex flex-col rounded-xl bg-slate-950/96 border border-sky-400/70 text-slate-100 shadow-2xl overflow-hidden">
                 <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 bg-slate-900 border-b border-slate-800">
                   <div className="flex items-center gap-1.5 min-w-0">
                     <Info className="w-3.5 h-3.5 text-sky-400 shrink-0" />
                     <span className="text-[9.5px] font-black text-sky-200 truncate">
-                      ലോഗ് · അടുത്തത്: {getNextUpcomingAdhan(worldCalendar.gameMinutesOfDay).nameMl} ({getNextUpcomingAdhan(worldCalendar.gameMinutesOfDay).timeText})
+                      {formattedWorldDate.clockText} · അടുത്ത ബാങ്ക്: {getNextUpcomingAdhan(worldCalendar.gameMinutesOfDay).nameMl} ({getNextUpcomingAdhan(worldCalendar.gameMinutesOfDay).timeText})
                     </span>
                   </div>
                   <button
                     type="button"
                     onClick={() => setInfoLogOpen(false)}
+                    aria-label="അടയ്ക്കുക"
                     className="p-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer shrink-0"
                   >
                     <X className="w-3 h-3" />
                   </button>
                 </div>
-                <div className="overflow-y-auto divide-y divide-slate-800/80 p-1.5 space-y-1">
-                  {activeAdhanEntry && pendingEmergencyAdhan && (
-                    <div className="px-2 py-1 rounded-lg bg-amber-500/15 border border-amber-400/40 text-[9.5px] font-bold text-amber-200">
-                      🕌 {pendingEmergencyAdhan.nameMl} ({pendingEmergencyAdhan.timeText}) — അടിയന്തര ദൗത്യം കഴിഞ്ഞാലുടൻ പള്ളിയിലേക്ക്!
-                    </div>
-                  )}
-                  {instructionLog.length === 0 ? (
-                    <p className="text-[9.5px] text-slate-400 px-2 py-3 text-center font-semibold">
-                      ഇതുവരെ അറിയിപ്പുകൾ ഒന്നുമില്ല.
-                    </p>
-                  ) : (
-                    instructionLog.map((item) => (
-                      <div key={item.id} className="px-2 py-1 flex items-start gap-2 text-[9.5px]">
-                        <span className="text-[8.5px] font-black text-sky-300 tabular-nums whitespace-nowrap pt-0.5">
-                          {item.clockText}
-                        </span>
-                        <span className="text-slate-100 font-semibold leading-snug">
-                          {item.message}
+
+                {/* Compact 3-Tab Switcher: Current Location/Vehicle · Log · Visited Timeline */}
+                <div className="grid grid-cols-3 gap-1 px-1.5 py-1 bg-slate-900/70 border-b border-slate-800 text-[9.5px] font-black">
+                  <button
+                    type="button"
+                    onClick={() => setInfoDrawerTab('status')}
+                    className={`py-1 rounded-lg cursor-pointer transition-colors ${
+                      infoDrawerTab === 'status'
+                        ? 'bg-sky-500 text-slate-950'
+                        : 'bg-slate-800/80 text-slate-300 hover:bg-slate-800'
+                    }`}
+                  >
+                    📍 വിവരം
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setInfoDrawerTab('log')}
+                    className={`py-1 rounded-lg cursor-pointer transition-colors ${
+                      infoDrawerTab === 'log'
+                        ? 'bg-sky-500 text-slate-950'
+                        : 'bg-slate-800/80 text-slate-300 hover:bg-slate-800'
+                    }`}
+                  >
+                    📜 ലോഗ് ({instructionLog.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setInfoDrawerTab('timeline')}
+                    className={`py-1 rounded-lg cursor-pointer transition-colors ${
+                      infoDrawerTab === 'timeline'
+                        ? 'bg-emerald-400 text-slate-950'
+                        : 'bg-slate-800/80 text-slate-300 hover:bg-slate-800'
+                    }`}
+                  >
+                    🕒 ടൈംലൈൻ ({visitedTimeline.length})
+                  </button>
+                </div>
+
+                <div className="overflow-y-auto p-2 space-y-1.5">
+                  {infoDrawerTab === 'status' && (
+                    <>
+                      <div className="rounded-lg bg-slate-900/90 border border-emerald-500/35 p-2 space-y-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-black text-emerald-300">
+                            📍 {currentAdminZone.localityMl}
+                          </span>
+                          <span className="text-[9px] font-bold text-amber-200 px-1.5 py-0.5 rounded bg-slate-800">
+                            {currentAdminZone.wardMl}
+                          </span>
+                        </div>
+                        <div className="text-[9.5px] font-bold text-slate-200">
+                          🏛️ {currentAdminZone.localBodyMl}
+                        </div>
+                        <div className="text-[9px] font-semibold text-slate-400">
+                          🗺️ {currentAdminZone.districtMl} · {currentAdminZone.stateMl}
+                        </div>
+                        <div className="pt-1 border-t border-slate-800 text-[9.5px] font-bold text-sky-200">
+                          🛣️ {currentAdminZone.roadNameMl}{' '}
+                          <span className="text-amber-300/90 font-normal">
+                            ({currentAdminZone.roadHonorificAr})
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="rounded-lg bg-slate-900/90 border border-sky-500/30 p-2 flex items-center justify-between gap-2 text-[9.5px]">
+                        <span className="text-slate-400 font-bold">വാഹനം:</span>
+                        <span className="text-white font-black truncate">{activeVehicleDisplayMl}</span>
+                      </div>
+
+                      <div className="rounded-lg bg-slate-900/90 border border-slate-800 p-2 flex items-center justify-between gap-2 text-[9.5px]">
+                        <span className="text-slate-400 font-bold">സമയം & ദിവസം:</span>
+                        <span className="text-emerald-200 font-black tabular-nums">
+                          {formattedWorldDate.badgeTextMl} · {formattedWorldDate.clockText} ({isNightMode ? 'രാത്രി' : 'പകൽ'})
                         </span>
                       </div>
-                    ))
+
+                      {activeAdhanEntry && pendingEmergencyAdhan && (
+                        <div className="px-2 py-1.5 rounded-lg bg-amber-500/15 border border-amber-400/40 text-[9.5px] font-bold text-amber-200">
+                          🕌 {pendingEmergencyAdhan.nameMl} ({pendingEmergencyAdhan.timeText}) — അടിയന്തര ദൗത്യം കഴിഞ്ഞാലുടൻ പള്ളിയിലേക്ക്!
+                        </div>
+                      )}
+                    </>
+                  )}
+
+                  {infoDrawerTab === 'log' && (
+                    <div className="divide-y divide-slate-800/80 space-y-1">
+                      {instructionLog.length === 0 ? (
+                        <p className="text-[9.5px] text-slate-400 px-2 py-3 text-center font-semibold">
+                          ഇതുവരെ അറിയിപ്പുകൾ ഒന്നുമില്ല.
+                        </p>
+                      ) : (
+                        instructionLog.map((item) => (
+                          <div key={item.id} className="px-1 py-1 flex items-start gap-2 text-[9.5px]">
+                            <span className="text-[8.5px] font-black text-sky-300 tabular-nums whitespace-nowrap pt-0.5">
+                              {item.clockText}
+                            </span>
+                            <span className="text-slate-100 font-semibold leading-snug">
+                              {item.message}
+                            </span>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  )}
+
+                  {infoDrawerTab === 'timeline' && (
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between px-1">
+                        <span className="text-[9px] font-black text-emerald-300">
+                          സന്ദർശിച്ച സ്ഥലങ്ങൾ (ടൈംലൈൻ)
+                        </span>
+                        {visitedTimeline.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setVisitedTimeline(clearVisitedPlacesTimeline());
+                            }}
+                            className="text-[8.5px] font-bold text-slate-400 hover:text-rose-300 cursor-pointer"
+                          >
+                            മായ്ക്കുക
+                          </button>
+                        )}
+                      </div>
+                      {visitedTimeline.length === 0 ? (
+                        <p className="text-[9.5px] text-slate-400 px-2 py-3 text-center font-semibold">
+                          യാത്ര തുടങ്ങുമ്പോൾ സന്ദർശിച്ച സ്ഥലങ്ങൾ ഇവിടെ രേഖപ്പെടുത്തും.
+                        </p>
+                      ) : (
+                        <div className="divide-y divide-slate-800/80">
+                          {visitedTimeline.slice(0, 25).map((entry) => (
+                            <div key={entry.id} className="py-1.5 px-1 space-y-0.5 text-[9px]">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-black text-emerald-200 truncate">
+                                  📍 {entry.localityMl}
+                                </span>
+                                <span className="text-[8.5px] font-bold text-sky-300 tabular-nums shrink-0">
+                                  {entry.clockText}
+                                </span>
+                              </div>
+                              <div className="text-slate-300 font-semibold truncate">
+                                {entry.wardMl} · {entry.localBodyMl}
+                              </div>
+                              <div className="text-[8.5px] text-slate-400 truncate">
+                                {entry.districtMl} · {entry.vehicleMl}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
                   )}
                 </div>
               </div>
-            )}
-          </div>
+            </div>
+          </>
         )}
 
         {/* ====================================================================
@@ -9031,13 +9412,48 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                           </div>
                         </div>
 
-                        {/* CONTROLLER TAB — CARD 3: ഡ്രാഗബിൾ HUD ലേഔട്ട് & വിസിബിലിറ്റി + ഓട്ടോ-ഹൈഡ് */}
+                        {/* CONTROLLER TAB — CARD 3: ഡ്രാഗബിൾ HUD ലേഔട്ട്, ബട്ടൺ പേരുകൾ & ട്യൂട്ടോറിയൽ */}
                         <div className="rounded-2xl border-2 border-emerald-400/50 bg-slate-900/90 p-3.5 sm:p-4 space-y-3 shadow-lg">
                           <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-800">
                             <span className="inline-flex items-center gap-2 text-xs sm:text-sm font-black text-emerald-300">
                               <Move className="w-4 h-4 shrink-0" />
-                              <span>HUD ലേഔട്ട് &amp; ഓട്ടോ-ഹൈഡ്</span>
+                              <span>HUD ലേഔട്ട്, ബട്ടൺ പേരുകൾ &amp; ട്യൂട്ടോറിയൽ</span>
                             </span>
+                          </div>
+
+                          {/* Show Button Labels Toggle + Dedicated Button Tutorial Launcher */}
+                          <div className="grid grid-cols-2 gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                sound.playClick();
+                                const next = !showButtonLabels;
+                                setShowButtonLabels(next);
+                                saveShowButtonLabels(next);
+                              }}
+                              aria-pressed={showButtonLabels}
+                              className={`min-h-[38px] inline-flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-xl text-[11px] font-black border cursor-pointer ${
+                                showButtonLabels
+                                  ? 'bg-sky-400 text-slate-950 border-white'
+                                  : 'bg-slate-950 hover:bg-slate-800 text-slate-200 border-slate-700'
+                              }`}
+                            >
+                              <Tag className="w-3.5 h-3.5 shrink-0" />
+                              <span>ബട്ടൺ പേരുകൾ {showButtonLabels ? 'ON' : 'OFF'}</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                sound.playClick();
+                                setSidebarOpen(false);
+                                setButtonTutorialOpen(true);
+                              }}
+                              className="min-h-[38px] inline-flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/60 text-emerald-200 text-[11px] font-black cursor-pointer"
+                            >
+                              <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                              <span>ബട്ടൺ ട്യൂട്ടോറിയൽ</span>
+                            </button>
                           </div>
 
                           <div className="grid grid-cols-2 gap-2">
@@ -9493,7 +9909,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                   </>
                 )}
 
-                {/* Auto-Ride (AI Navigation to Destination) — Obeys universal 3-state visibility & auto-hide! */}
+                {/* Auto-Ride (Smart Navigation to Destination) — Obeys universal 3-state visibility & auto-hide! */}
                 {!isRaceMode && !isGardenMode && !onFootMode && visOf('auto_ride') === 'hud' && (
                   <button
                     type="button"
@@ -9505,13 +9921,13 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                       if (next) {
                         setMissionAutoPlayActive(false);
                         missionAutoPlayRef.current = false;
-                        showToast('🧭 ഓട്ടോ-റൈഡ് ON! AI ലക്ഷ്യസ്ഥാനത്തേക്ക് സുരക്ഷിതമായി കൊണ്ടുപോകും.');
+                        showToast('🧭 ഓട്ടോ-റൈഡ് ON! 360° ചുറ്റും നോക്കാനും സിനിമാറ്റിക് ക്യാമറ മാറ്റാനും സാധിക്കും.');
                       } else {
                         showToast('🧭 ഓട്ടോ-റൈഡ് OFF.');
                       }
                     }}
                     aria-pressed={autoRideActive}
-                    title="ഓട്ടോ-റൈഡ് (AI ലക്ഷ്യസ്ഥാനത്തേക്ക് കൊണ്ടുപോകും)"
+                    title="ഓട്ടോ-റൈഡ് (ലക്ഷ്യസ്ഥാനത്തേക്ക് കൊണ്ടുപോകും)"
                     className={`min-h-[30px] inline-flex items-center justify-center gap-1 px-2 py-1 rounded-xl border text-[9.5px] font-black shadow-lg cursor-pointer whitespace-nowrap transition-transform active:scale-95 ${
                       autoRideActive
                         ? 'bg-sky-400 text-slate-950 border-white'
@@ -9522,6 +9938,73 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                   </button>
                 )}
 
+                {/* Switchable Cinematic Auto-Ride Camera Angle Cycler (Chase · Door-Low · Overhead · Scenic Far · Coconut-Top) */}
+                {!isRaceMode &&
+                  !isGardenMode &&
+                  !onFootMode &&
+                  (autoRideActive || missionAutoPlayActive) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sound.playClick();
+                        const order: AutoRideCameraAngle[] = [
+                          'chase',
+                          'door_low',
+                          'overhead',
+                          'scenic_far',
+                          'coconut_top',
+                        ];
+                        const nextAngle =
+                          order[(order.indexOf(autoRideCameraAngle) + 1) % order.length];
+                        setAutoRideCameraAngle(nextAngle);
+                      }}
+                      aria-label={`ക്യാമറ: ${
+                        autoRideCameraAngle === 'door_low'
+                          ? 'ഡോർ-ലോ'
+                          : autoRideCameraAngle === 'overhead'
+                          ? 'ഓവർഹെഡ്'
+                          : autoRideCameraAngle === 'scenic_far'
+                          ? 'വിദൂര ദൃശ്യം'
+                          : autoRideCameraAngle === 'coconut_top'
+                          ? 'തെങ്ങിൻമുകൾ'
+                          : 'ചേസ്'
+                      }`}
+                      title={`സിനിമാറ്റിക് ക്യാമറ: ${
+                        autoRideCameraAngle === 'door_low'
+                          ? 'ഡോർ-ലോ'
+                          : autoRideCameraAngle === 'overhead'
+                          ? 'ഓവർഹെഡ്'
+                          : autoRideCameraAngle === 'scenic_far'
+                          ? 'വിദൂര ദൃശ്യം'
+                          : autoRideCameraAngle === 'coconut_top'
+                          ? 'തെങ്ങിൻമുകൾ'
+                          : 'ചേസ്'
+                      }`}
+                      className={`min-h-[30px] min-w-[30px] inline-flex items-center justify-center px-2 py-1 rounded-xl border text-[9.5px] font-black shadow-lg cursor-pointer whitespace-nowrap transition-transform active:scale-95 ${
+                        autoRideCameraAngle !== 'chase'
+                          ? 'bg-emerald-400 text-slate-950 border-white'
+                          : 'bg-slate-950/92 hover:bg-slate-800 border-emerald-400/70 text-emerald-200'
+                      }`}
+                    >
+                      <Camera className="w-3.5 h-3.5 shrink-0" />
+                    </button>
+                  )}
+
+                {/* Skip Ride with Smooth Cockpit Steering-Wheel Zoom Teleport (shown during Auto-Ride / Auto-Play / Pinned GPS) */}
+                {!isRaceMode &&
+                  !isGardenMode &&
+                  !onFootMode &&
+                  (autoRideActive || missionAutoPlayActive || Boolean(customMapDestination)) && (
+                    <button
+                      type="button"
+                      onClick={handleTriggerSkipRide}
+                      title="സ്റ്റിയറിംഗ് വീൽ സൂം വഴി ലക്ഷ്യസ്ഥാനത്തേക്ക് വേഗം എത്താം"
+                      className="min-h-[30px] inline-flex items-center justify-center gap-1 px-2.5 py-1 rounded-xl bg-amber-400 hover:bg-amber-300 border border-white text-slate-950 text-[9.5px] font-black shadow-lg cursor-pointer whitespace-nowrap transition-transform active:scale-95"
+                    >
+                      <span>⏭ സ്കിപ്പ് റൈഡ്</span>
+                    </button>
+                  )}
+
                 {/* Phase 3: Seamless Step-Out On-Foot Button — Obeys universal 3-state visibility & auto-hide! */}
                 {!isRaceMode &&
                   visOf('exit_board') === 'hud' &&
@@ -9530,7 +10013,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                     <button
                       type="button"
                       onClick={handleStepOutOfVehicle}
-                      title="വാഹനത്തിൽ നിന്ന് ഇറങ്ങി നടക്കാം (10 മിനിറ്റിന് ശേഷം AI തിരികെ എത്തിക്കും)"
+                      title="വാഹനത്തിൽ നിന്ന് ഇറങ്ങി നടക്കാം (10 മിനിറ്റിന് ശേഷം ഓട്ടോ-റിട്ടേൺ വഴി തിരികെ എത്തിക്കും)"
                       className="min-h-[30px] inline-flex items-center justify-center gap-1 px-2 py-1 rounded-xl bg-slate-950/92 hover:bg-emerald-900 border border-emerald-400/75 text-emerald-200 text-[9.5px] font-black shadow-lg cursor-pointer whitespace-nowrap transition-transform active:scale-95"
                     >
                       <span>🚶 ഇറങ്ങൂ</span>
@@ -10155,6 +10638,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                 canWinchDeploy={canDeployWinch}
                 winchTargetLabel={nearestCityRoof?.shortMl}
                 winchActive={heliWinchActive}
+                showButtonLabels={showButtonLabels}
                 onUnlockAudio={() => {
                   sound.unlockAudio();
                   jeepAudio.unlockAudio();
@@ -11281,6 +11765,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
               missedMicCount={missedMicCount}
               completedBays={completedBays}
               nextTargetPoint={nextTargetPoint}
+              activeCustomDestination={customMapDestination}
               azanActive={azanActive}
               masjidGateOpen={masjidGateOpen}
               madrasaGateOpen={madrasaGateOpen}
@@ -11289,6 +11774,39 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
               navGuidance={navGuidance}
               trafficClockSec={trafficClockSec}
               onToggleNavigation={handleToggleNavigation}
+              onSelectCustomDestination={(sel: CustomMapDestinationSelection | null) => {
+                sound.playClick();
+                if (!sel) {
+                  setCustomMapDestination(null);
+                  customMapDestinationRef.current = null;
+                  showToast('📍 മാപ്പ് പിൻ നീക്കി.');
+                  return;
+                }
+                const nextDest = {
+                  x: sel.x,
+                  z: sel.z,
+                  labelMl: sel.labelMl,
+                  mode: sel.mode,
+                };
+                setCustomMapDestination(nextDest);
+                customMapDestinationRef.current = nextDest;
+                if (!navigationOn) handleToggleNavigation();
+                if (sel.startAutoRide && !isRaceMode && !isGardenMode && !onFootMode) {
+                  setAutoRideActive(true);
+                  autoRideActiveRef.current = true;
+                  setMissionAutoPlayActive(false);
+                  missionAutoPlayRef.current = false;
+                  showToast(`🧭 ${sel.labelMl}-ലേക്ക് ഓട്ടോ-റൈഡ് തുടങ്ങി! 360° ചുറ്റും നോക്കാം അല്ലെങ്കിൽ ⏭ സ്കിപ്പ് റൈഡ് തൊടൂ.`);
+                } else {
+                  const modeTxt =
+                    sel.mode === 'walking'
+                      ? 'നടത്തം'
+                      : sel.mode === 'transit'
+                      ? 'പൊതുഗതാഗതം'
+                      : 'ഡ്രൈവിംഗ്';
+                  showToast(`📍 ${sel.labelMl} (${modeTxt}) GPS ലക്ഷ്യമാക്കി സെറ്റ് ചെയ്തു!`);
+                }
+              }}
               onClose={() => {
                 sound.playClick();
                 setFullMapOpen(false);
@@ -11593,6 +12111,89 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                   <Award className="w-4 h-4 shrink-0" /> ബാഡ്ജ്
                 </button>
               )}
+            </div>
+          </div>
+        )}
+
+        {/* FIRST-TIME & ON-DEMAND ICON-ONLY BUTTON TUTORIAL MODAL */}
+        {buttonTutorialOpen && (
+          <div
+            className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-3"
+            onClick={dismissButtonTutorial}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-md rounded-2xl bg-slate-900 border-2 border-emerald-400/70 text-slate-100 shadow-2xl overflow-hidden"
+            >
+              <div className="flex items-center justify-between px-4 py-3 bg-slate-950 border-b border-slate-800">
+                <div className="inline-flex items-center gap-2 text-sm font-black text-emerald-300">
+                  <BookOpen className="w-4 h-4 shrink-0" />
+                  <span>കൺട്രോൾ ബട്ടൺ ഗൈഡ്</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={dismissButtonTutorial}
+                  aria-label="അടയ്ക്കുക"
+                  className="p-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="p-4 space-y-2.5 text-xs">
+                <p className="text-slate-300 font-semibold leading-relaxed">
+                  സ്ക്രീൻ വൃത്തിയായി കാണാൻ ഡ്രൈവിംഗ്/ഫ്ലൈറ്റ് ബട്ടണുകൾ ഐക്കൺ മാത്രമായി ക്രമീകരിച്ചിരിക്കുന്നു. ആവശ്യമെങ്കിൽ <strong className="text-sky-300">കൺട്രോളർ സെറ്റിംഗ്സ്</strong> വഴി ബട്ടൺ പേരുകൾ ON ആക്കാം.
+                </p>
+                <div className="grid grid-cols-2 gap-2 text-[11px] font-bold">
+                  <div className="flex items-center gap-2 rounded-xl bg-slate-950/90 border border-slate-800 p-2">
+                    <ArrowUp className="w-4 h-4 text-emerald-400 shrink-0" />
+                    <span>വേഗം / മുന്നോട്ട്</span>
+                  </div>
+                  <div className="flex items-center gap-2 rounded-xl bg-slate-950/90 border border-slate-800 p-2">
+                    <ArrowDown className="w-4 h-4 text-rose-400 shrink-0" />
+                    <span>ബ്രേക്ക് / പിന്നോട്ട്</span>
+                  </div>
+                  <div className="flex items-center gap-2 rounded-xl bg-slate-950/90 border border-slate-800 p-2">
+                    <ArrowLeft className="w-4 h-4 text-amber-300 shrink-0" />
+                    <span>ഇടത് ഇൻഡിക്കേറ്റർ</span>
+                  </div>
+                  <div className="flex items-center gap-2 rounded-xl bg-slate-950/90 border border-slate-800 p-2">
+                    <ArrowRight className="w-4 h-4 text-amber-300 shrink-0" />
+                    <span>വലത് ഇൻഡിക്കേറ്റർ</span>
+                  </div>
+                  <div className="flex items-center gap-2 rounded-xl bg-slate-950/90 border border-slate-800 p-2">
+                    <Info className="w-4 h-4 text-sky-400 shrink-0" />
+                    <span>സ്ഥലം, വാഹനം &amp; ടൈംലൈൻ</span>
+                  </div>
+                  <div className="flex items-center gap-2 rounded-xl bg-slate-950/90 border border-slate-800 p-2">
+                    <Camera className="w-4 h-4 text-emerald-300 shrink-0" />
+                    <span>സിനിമാറ്റിക് ക്യാമറ</span>
+                  </div>
+                </div>
+                <div className="flex items-center justify-between gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sound.playClick();
+                      const next = !showButtonLabels;
+                      setShowButtonLabels(next);
+                      saveShowButtonLabels(next);
+                    }}
+                    className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-sky-400/50 text-sky-200 text-[11px] font-black cursor-pointer"
+                  >
+                    ബട്ടൺ പേരുകൾ: {showButtonLabels ? 'ON' : 'OFF'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sound.playClick();
+                      dismissButtonTutorial();
+                    }}
+                    className="px-4 py-2 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-xs font-black cursor-pointer"
+                  >
+                    മനസ്സിലായി
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
         )}

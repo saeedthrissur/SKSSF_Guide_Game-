@@ -34,12 +34,16 @@ import {
 import {
   createArchBannerTexture,
   createAsphaltTexture,
+  createBusStopBoardTexture,
   createCompoundWallTexture,
+  createDynamicNumberPlateTexture,
+  createBoundaryWelcomeFarewellTexture,
   createFootpathTexture,
   createGateTexture,
   createGlowHaloTexture,
   createGreenHighwaySignTexture,
   createIllustratedTreeTexture,
+  createJunctionKmSignTexture,
   createKeralaHouseFacadeTexture,
   createMalabarGroundTexture,
   createOfficialImageLogoFlagTexture,
@@ -51,6 +55,11 @@ import {
   createUniformSkimvbMadrasaBoardTexture,
   drawCenteredCanvasText,
 } from '../world/infrastructure/textures';
+import {
+  JUNCTION_KM_SIGNBOARDS,
+  MALABAR_BUS_STOPS,
+} from '../world/regions/malabarPlacesRegistry';
+import { ADMINISTRATIVE_BORDER_SIGNS } from '../world/regions/borderSignLogic';
 import {
   ADVANCE_DIRECTION_SIGNS,
   AIRPORT_WORLD_SPEC,
@@ -134,9 +143,12 @@ export interface TrafficVehicleState {
   baseSpeedKmh?: number;
   currentSpeedKmh?: number;
   blockedTimer?: number;
+  reverseRecoverTimer?: number;
   overtakeTimer?: number;
   yieldTimer?: number;
   hornCooldown?: number;
+  /** Real fellow learner name from communityPeersEngine displayed on traffic number plate (never "Bot") */
+  driverPeerName?: string;
   // Smooth clockwise roundabout ring orbit state (prevents cutting across central monument island or popping!)
   orbit?: {
     nodeId: 'RB_N' | 'RB_S';
@@ -351,8 +363,29 @@ export interface AnnouncementJeep3DSceneProps {
   freeRoam?: boolean;
   /** Optional explicit 3D graphics tier override; defaults to live Smart Auto-Detect preference */
   graphicsTier?: GraphicsTierId;
+  /** Registered player name shown on front & rear vehicle number plates while driving (blank when parked/unoccupied) */
+  playerPlateName?: string;
+  /** Enables touch/pointer drag 360° free-look orbit camera during Auto-Ride / Auto-Play / Transit */
+  freeLookOrbitEnabled?: boolean;
+  /** Switchable cinematic camera angle during Auto-Ride / Auto-Play (never involuntarily auto-spins) */
+  autoRideCameraAngle?: AutoRideCameraAngle;
+  /** Cockpit steering-wheel zoom animation controller for Skip Ride */
+  skipRideZoomRef?: React.MutableRefObject<{
+    active: boolean;
+    progress: number;
+    teleported: boolean;
+    onTeleportAtPeak?: () => void;
+    onFinish?: () => void;
+  } | null>;
   onWebGLFallback?: () => void;
 }
+
+export type AutoRideCameraAngle =
+  | 'chase'
+  | 'door_low'
+  | 'overhead'
+  | 'scenic_far'
+  | 'coconut_top';
 
 const TAU = Math.PI * 2;
 
@@ -2371,6 +2404,431 @@ function buildVennCircleMahalluWorld(
     scene.add(grp);
   }
 
+  // ---- 7B. GREEN/BLUE HIGHWAY KILOMETER DIRECTION SIGNBOARDS AT MAJOR JUNCTIONS ----
+  const kmPostMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.5, roughness: 0.35 });
+  const kmBackMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.65 });
+  for (const kb of JUNCTION_KM_SIGNBOARDS) {
+    const tex = createJunctionKmSignTexture(kb.headerMl, kb.entries, kb.variant, maxAnisotropy);
+    texturesToDispose.push(tex);
+    const faceMat = new THREE.MeshStandardMaterial({
+      map: tex,
+      emissiveMap: tex,
+      emissive: 0xffffff,
+      emissiveIntensity: 0.38,
+      roughness: 0.32,
+    });
+    const kg = new THREE.Group();
+    kg.position.set(kb.x, 0, kb.z);
+    kg.rotation.y = kb.facingRad;
+
+    for (const px of [-1.75, 1.75]) {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.095, 4.1, 8), kmPostMat);
+      post.position.set(px, 2.05, 0);
+      kg.add(post);
+    }
+    const backing = new THREE.Mesh(new THREE.BoxGeometry(4.4, 2.85, 0.14), kmBackMat);
+    backing.position.set(0, 3.55, 0);
+    kg.add(backing);
+    const frontFace = new THREE.Mesh(new THREE.PlaneGeometry(4.26, 2.72), faceMat);
+    frontFace.position.set(0, 3.55, 0.08);
+    kg.add(frontFace);
+    const backFace = new THREE.Mesh(new THREE.PlaneGeometry(4.26, 2.72), faceMat);
+    backFace.position.set(0, 3.55, -0.08);
+    backFace.rotation.y = Math.PI;
+    kg.add(backFace);
+    scene.add(kg);
+  }
+
+  // ---- 7C. 12 DEDICATED KERALA LANDMARK BUS STOP SHELTERS & BOARDS (STRICTLY ANICONIC) ----
+  const shelterPlinthMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.78 });
+  const shelterSteelMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.55, roughness: 0.32 });
+  const shelterRoofMat = new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.38, metalness: 0.22 });
+  const shelterBenchMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.65 });
+  const shelterBackGlassMat = new THREE.MeshStandardMaterial({
+    color: 0xe2e8f0,
+    roughness: 0.2,
+    metalness: 0.1,
+    transparent: true,
+    opacity: 0.72,
+  });
+
+  for (const stop of MALABAR_BUS_STOPS) {
+    const sg = new THREE.Group();
+    sg.position.set(stop.x, 0, stop.z);
+    sg.rotation.y = stop.facingRad;
+
+    // Raised concrete platform
+    const plinth = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.18, 2.2), shelterPlinthMat);
+    plinth.position.set(0, 0.09, 0);
+    sg.add(plinth);
+
+    // 4 clean steel canopy support pillars
+    for (const [px, pz] of [
+      [-2.05, -0.82],
+      [2.05, -0.82],
+      [-2.05, 0.76],
+      [2.05, 0.76],
+    ]) {
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.55, 8), shelterSteelMat);
+      col.position.set(px, 1.42, pz);
+      sg.add(col);
+    }
+
+    // Sloped modern Kerala shelter roof
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(4.9, 0.14, 2.55), shelterRoofMat);
+    roof.position.set(0, 2.72, 0.04);
+    roof.rotation.x = 0.08;
+    sg.add(roof);
+
+    // Frosted rear wind-screen panel
+    const backWall = new THREE.Mesh(new THREE.BoxGeometry(4.1, 1.85, 0.07), shelterBackGlassMat);
+    backWall.position.set(0, 1.32, -0.82);
+    sg.add(backWall);
+
+    // Waiting bench (strictly aniconic — zero human figures!)
+    const benchSeat = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.1, 0.48), shelterBenchMat);
+    benchSeat.position.set(0, 0.56, -0.42);
+    sg.add(benchSeat);
+
+    // Illuminated Bus Stop Signboard on roof fascia facing road
+    const boardTex = createBusStopBoardTexture(stop.nameMl, stop.nameEn, stop.transitHubKind, maxAnisotropy);
+    texturesToDispose.push(boardTex);
+    const boardMat = new THREE.MeshStandardMaterial({
+      map: boardTex,
+      emissiveMap: boardTex,
+      emissive: 0xffffff,
+      emissiveIntensity: 0.44,
+      roughness: 0.28,
+    });
+    const fascia = new THREE.Mesh(new THREE.BoxGeometry(4.3, 0.92, 0.12), shelterSteelMat);
+    fascia.position.set(0, 3.14, 0.96);
+    sg.add(fascia);
+    const boardFront = new THREE.Mesh(new THREE.PlaneGeometry(4.18, 0.84), boardMat);
+    boardFront.position.set(0, 3.14, 1.03);
+    sg.add(boardFront);
+    const boardBack = new THREE.Mesh(new THREE.PlaneGeometry(4.18, 0.84), boardMat);
+    boardBack.position.set(0, 3.14, 0.89);
+    boardBack.rotation.y = Math.PI;
+    sg.add(boardBack);
+
+    scene.add(sg);
+  }
+
+  // ---- 7D. STRICTLY BORDER-ONLY TWO-SIDED ADMINISTRATIVE WELCOME/FAREWELL BOARDS ----
+  const borderPostMat = new THREE.MeshStandardMaterial({
+    color: 0x334155,
+    metalness: 0.6,
+    roughness: 0.35,
+  });
+  const borderFrameMat = new THREE.MeshStandardMaterial({
+    color: 0x0f172a,
+    metalness: 0.45,
+    roughness: 0.4,
+  });
+
+  for (const bs of ADMINISTRATIVE_BORDER_SIGNS) {
+    const bg = new THREE.Group();
+    bg.position.set(bs.x, 0, bs.z);
+    bg.rotation.y = bs.facingRad;
+
+    const isMajorTier = bs.tier === 'state' || bs.tier === 'district' || bs.tier === 'gulf';
+    const boardW = isMajorTier ? 5.6 : 4.4;
+    const boardH = isMajorTier ? 1.95 : 1.55;
+    const boardCenterY = isMajorTier ? 3.55 : 2.95;
+    const postHalfSpan = boardW * 0.38;
+
+    // Twin galvanized steel support posts flush on ground
+    for (const px of [-postHalfSpan, postHalfSpan]) {
+      const post = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.09, 0.11, boardCenterY + boardH * 0.45, 8),
+        borderPostMat
+      );
+      post.position.set(px, (boardCenterY + boardH * 0.45) * 0.5, 0);
+      bg.add(post);
+      const baseFoot = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.24, 0.46), shelterPlinthMat);
+      baseFoot.position.set(px, 0.12, 0);
+      bg.add(baseFoot);
+    }
+
+    // Backing structural frame
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(boardW + 0.14, boardH + 0.14, 0.14), borderFrameMat);
+    frame.position.set(0, boardCenterY, 0);
+    bg.add(frame);
+
+    // Front face (Entry: "[പേര്] [തരം]ലേക്ക് സ്വാഗതം" or full-tashkeel Arabic welcome)
+    const frontTex = createBoundaryWelcomeFarewellTexture(
+      bs.frontTitleMl,
+      bs.frontSubtitleMl,
+      'welcome',
+      bs.tier,
+      maxAnisotropy
+    );
+    texturesToDispose.push(frontTex);
+    const frontMat = new THREE.MeshStandardMaterial({
+      map: frontTex,
+      emissiveMap: frontTex,
+      emissive: 0xffffff,
+      emissiveIntensity: 0.38,
+      roughness: 0.3,
+    });
+    const frontFace = new THREE.Mesh(new THREE.PlaneGeometry(boardW, boardH), frontMat);
+    frontFace.position.set(0, boardCenterY, 0.08);
+    bg.add(frontFace);
+
+    // Opposite/Back face (Exit: "[പേര്] [തരം] — നന്ദി, വീണ്ടും വരിക" or Arabic farewell)
+    const backTex = createBoundaryWelcomeFarewellTexture(
+      bs.backTitleMl,
+      bs.backSubtitleMl,
+      'farewell',
+      bs.tier,
+      maxAnisotropy
+    );
+    texturesToDispose.push(backTex);
+    const backMat = new THREE.MeshStandardMaterial({
+      map: backTex,
+      emissiveMap: backTex,
+      emissive: 0xffffff,
+      emissiveIntensity: 0.35,
+      roughness: 0.32,
+    });
+    const backFace = new THREE.Mesh(new THREE.PlaneGeometry(boardW, boardH), backMat);
+    backFace.position.set(0, boardCenterY, -0.08);
+    backFace.rotation.y = Math.PI;
+    bg.add(backFace);
+
+    scene.add(bg);
+  }
+
+  // ---- 7E. TERRAIN-MATCHED 3D SCENERY: ഇൻഡസ്ട്രിയൽ ഏരിയ, തോണിപ്പറമ്പ് (BEACHED BOATS), താഴത്തങ്ങാടി (FOOTHILL MARKET) ----
+  // 1) ഇൻഡസ്ട്രിയൽ ഏരിയ (Industrial Area — sawtooth factories, warehouses & parked aniconic container trucks)
+  {
+    const indGroup = new THREE.Group();
+    indGroup.position.set(-226, 0, -94);
+    const concreteMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.85 });
+    const factoryWallMat = new THREE.MeshStandardMaterial({ color: 0xdbeafe, roughness: 0.65 });
+    const corrugatedRoofMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.45, roughness: 0.42 });
+    const stackMat = new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.35, roughness: 0.55 });
+    const contBlueMat = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.48 });
+    const contRedMat = new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.48 });
+    const contGreenMat = new THREE.MeshStandardMaterial({ color: 0x047857, roughness: 0.48 });
+    const truckCabMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.35, metalness: 0.2 });
+    const darkGlassMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.1, metalness: 0.7 });
+    const tireMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.9 });
+
+    // Industrial concrete yard pad
+    const pad = new THREE.Mesh(new THREE.BoxGeometry(36, 0.14, 28), concreteMat);
+    pad.position.set(0, 0.07, 0);
+    indGroup.add(pad);
+
+    // Main Sawtooth Factory Hall
+    const mainHall = new THREE.Mesh(new THREE.BoxGeometry(16, 6.2, 11), factoryWallMat);
+    mainHall.position.set(-7.5, 3.24, -6.5);
+    indGroup.add(mainHall);
+    for (let sIdx = 0; sIdx < 3; sIdx++) {
+      const saw = new THREE.Mesh(new THREE.BoxGeometry(4.8, 1.5, 11.2), corrugatedRoofMat);
+      saw.position.set(-12.2 + sIdx * 4.7, 6.85, -6.5);
+      saw.rotation.z = 0.24;
+      indGroup.add(saw);
+    }
+    // Twin industrial chimney stacks
+    for (const cx of [-13.8, -11.6]) {
+      const stack = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.65, 11.5, 10), stackMat);
+      stack.position.set(cx, 5.8, -10.8);
+      indGroup.add(stack);
+    }
+
+    // Secondary Warehouse Shed
+    const warehouse = new THREE.Mesh(new THREE.BoxGeometry(12.5, 4.8, 9.2), factoryWallMat);
+    warehouse.position.set(8.8, 2.54, -7.2);
+    indGroup.add(warehouse);
+    const whRoof = new THREE.Mesh(new THREE.BoxGeometry(13.2, 0.35, 9.8), corrugatedRoofMat);
+    whRoof.position.set(8.8, 5.1, -7.2);
+    indGroup.add(whRoof);
+
+    // Stacked Shipping Containers
+    const contSpecs: Array<[number, number, number, THREE.Material]> = [
+      [-11.5, 1.35, 6.8, contBlueMat],
+      [-11.5, 3.95, 6.8, contRedMat],
+      [-5.2, 1.35, 7.6, contGreenMat],
+    ];
+    for (const [cx, cy, cz, cMat] of contSpecs) {
+      const box = new THREE.Mesh(new THREE.BoxGeometry(5.6, 2.5, 2.4), cMat);
+      box.position.set(cx, cy, cz);
+      indGroup.add(box);
+    }
+
+    // 2 Parked Aniconic Container Trucks (dark tinted windshields, zero figures)
+    for (const [tx, tz, rotY, trailerMat] of [
+      [5.5, 5.6, Math.PI * 0.5, contBlueMat],
+      [11.8, 5.6, Math.PI * 0.5, contGreenMat],
+    ] as const) {
+      const truck = new THREE.Group();
+      truck.position.set(tx, 0.14, tz);
+      truck.rotation.y = rotY;
+      const trailer = new THREE.Mesh(new THREE.BoxGeometry(2.35, 2.55, 6.8), trailerMat);
+      trailer.position.set(0, 2.15, -1.1);
+      truck.add(trailer);
+      const chassis = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.45, 9.0), stackMat);
+      chassis.position.set(0, 0.72, 0);
+      truck.add(chassis);
+      const cab = new THREE.Mesh(new THREE.BoxGeometry(2.25, 2.15, 2.1), truckCabMat);
+      cab.position.set(0, 1.95, 3.45);
+      truck.add(cab);
+      const windshield = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.85, 0.08), darkGlassMat);
+      windshield.position.set(0, 2.32, 4.52);
+      truck.add(windshield);
+      for (const wz of [-3.4, -1.6, 3.3]) {
+        for (const wx of [-1.1, 1.1]) {
+          const wh = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.48, 0.34, 10), tireMat);
+          wh.rotation.z = Math.PI * 0.5;
+          wh.position.set(wx, 0.48, wz);
+          truck.add(wh);
+        }
+      }
+      indGroup.add(truck);
+    }
+
+    scene.add(indGroup);
+  }
+
+  // 2) തോണിപ്പറമ്പ് (Thonipparambu — riverside/backwater bank with beached wooden Kerala country boats resting on land!)
+  {
+    const thoniGroup = new THREE.Group();
+    thoniGroup.position.set(-268, 0, 38);
+    const hullWoodMat = new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.72 });
+    const hullAccentMat = new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.58 });
+    const hullTrimMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.5 });
+    const benchWoodMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.7 });
+    const mooringPostMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.85 });
+
+    const boatPlacements: Array<[number, number, number, number]> = [
+      [-6.5, -10.5, 0.42, 1.05],
+      [-2.2, -3.4, 0.55, 0.92],
+      [2.6, 4.2, 0.36, 1.12],
+      [-3.8, 11.4, 0.62, 0.88],
+      [6.4, -6.2, 0.28, 0.98],
+    ];
+
+    for (const [bx, bz, rotY, sc] of boatPlacements) {
+      const boat = new THREE.Group();
+      boat.position.set(bx, 0, bz);
+      boat.rotation.y = rotY;
+      boat.scale.setScalar(sc);
+
+      // Wooden ground skids so every beached boat rests cleanly on land
+      for (const sz of [-1.4, 1.4]) {
+        const skid = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.14, 0.18), mooringPostMat);
+        skid.position.set(0, 0.07, sz);
+        boat.add(skid);
+      }
+
+      // Main elongated wooden Kerala country boat (തോണി) hull
+      const mainHull = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.58, 4.2), hullWoodMat);
+      mainHull.position.set(0, 0.42, 0);
+      boat.add(mainHull);
+
+      // Tapered upturned bow & stern prows
+      const prowGeo = new THREE.ConeGeometry(0.76, 1.65, 4);
+      const bow = new THREE.Mesh(prowGeo, hullWoodMat);
+      bow.rotation.x = Math.PI * 0.44;
+      bow.rotation.y = Math.PI * 0.25;
+      bow.position.set(0, 0.62, 2.8);
+      boat.add(bow);
+
+      const stern = new THREE.Mesh(prowGeo, hullWoodMat);
+      stern.rotation.x = -Math.PI * 0.44;
+      stern.rotation.y = Math.PI * 0.25;
+      stern.position.set(0, 0.62, -2.8);
+      boat.add(stern);
+
+      // Painted Kerala gunwale stripe & wooden cross-thwarts
+      const stripeL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.18, 4.24), hullAccentMat);
+      stripeL.position.set(-0.69, 0.62, 0);
+      boat.add(stripeL);
+      const stripeR = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.18, 4.24), hullAccentMat);
+      stripeR.position.set(0.69, 0.62, 0);
+      boat.add(stripeR);
+      const trimBand = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.08, 4.24), hullTrimMat);
+      trimBand.position.set(0, 0.72, 0);
+      boat.add(trimBand);
+      for (const tz of [-1.2, 0, 1.2]) {
+        const seat = new THREE.Mesh(new THREE.BoxGeometry(1.26, 0.08, 0.34), benchWoodMat);
+        seat.position.set(0, 0.68, tz);
+        boat.add(seat);
+      }
+
+      // Mooring bollard post beside each beached boat
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 1.15, 8), mooringPostMat);
+      post.position.set(1.35, 0.57, 1.8);
+      thoniGroup.add(boat);
+      boat.add(post);
+    }
+
+    scene.add(thoniGroup);
+  }
+
+  // 3) താഴത്തങ്ങാടി (Thazhathangadi — bustling foothill market & Kerala shop row at the foot of Kunnummal hill!)
+  {
+    const marketGroup = new THREE.Group();
+    marketGroup.position.set(112, 0, -136);
+    const shopWallPalette = [0xfef3c7, 0xd1fae5, 0xe0f2fe, 0xfce7f3, 0xffedd5];
+    const awningPalette = [0x047857, 0xb91c1c, 0x1d4ed8, 0xd97706, 0x0f766e];
+    const tileRoofMat = new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.72 });
+    const shutterMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.4, roughness: 0.45 });
+    const verandaMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.82 });
+    const pillarWoodMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.75 });
+    const crateMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.8 });
+
+    // Foothill market raised bazaar plinth
+    const marketPlinth = new THREE.Mesh(new THREE.BoxGeometry(28.5, 0.22, 8.6), verandaMat);
+    marketPlinth.position.set(0, 0.11, 0);
+    marketGroup.add(marketPlinth);
+
+    for (let i = 0; i < 5; i++) {
+      const sx = -10.8 + i * 5.4;
+      const shopWallMat = new THREE.MeshStandardMaterial({
+        color: shopWallPalette[i % shopWallPalette.length],
+        roughness: 0.6,
+      });
+      const awningMat = new THREE.MeshStandardMaterial({
+        color: awningPalette[i % awningPalette.length],
+        roughness: 0.5,
+      });
+
+      // Shop building block
+      const body = new THREE.Mesh(new THREE.BoxGeometry(5.1, 3.8, 5.6), shopWallMat);
+      body.position.set(sx, 2.12, -0.9);
+      marketGroup.add(body);
+
+      // Sloped Kerala Mangalore-tile roof
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(5.45, 0.28, 7.6), tileRoofMat);
+      roof.position.set(sx, 4.25, -0.25);
+      roof.rotation.x = 0.16;
+      marketGroup.add(roof);
+
+      // Colorful shopfront awning & veranda pillars
+      const awning = new THREE.Mesh(new THREE.BoxGeometry(4.9, 0.12, 2.2), awningMat);
+      awning.position.set(sx, 2.95, 2.8);
+      awning.rotation.x = 0.22;
+      marketGroup.add(awning);
+
+      const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 2.8, 8), pillarWoodMat);
+      pillar.position.set(sx - 2.3, 1.62, 3.65);
+      marketGroup.add(pillar);
+
+      // Rolled metal shopfront shutter & produce display crate (aniconic)
+      const shutter = new THREE.Mesh(new THREE.BoxGeometry(3.4, 2.5, 0.12), shutterMat);
+      shutter.position.set(sx, 1.48, 1.94);
+      marketGroup.add(shutter);
+
+      const crate = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.62, 0.72), crateMat);
+      crate.position.set(sx + 1.35, 0.53, 2.65);
+      marketGroup.add(crate);
+    }
+
+    scene.add(marketGroup);
+  }
+
   // ---- 8. ALL ICONIC LANDMARKS WITH LIT NIGHT WINDOWS, COMPOUND WALLS & OFFICIAL FLAGPOLES ----
   const whiteStuccoMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.5 });
   const warmCreamMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.62 });
@@ -3100,10 +3558,10 @@ function buildVennCircleMahalluWorld(
   madArchGold.position.set(0, 3.65, 0);
   madrasaPortalGroup.add(madArchGold);
 
-  // Welcome signboard on top of Madrasa Arch ("മഹല്ല് മദ്രസ · അൽബിർ പൂന്തോട്ടം")
+  // Welcome signboard on top of Al-Birr Pre-School Arch ("അൽബിർ പ്രീ-സ്കൂൾ · പൂന്തോട്ടം")
   const madArchTex = createGreenHighwaySignTexture(
-    'അൽബിർ മദ്രസ · പൂന്തോട്ടം',
-    'മഹല്ല് മദ്രസ കവാടം · പാർക്കിംഗ്',
+    'അൽബിർ പ്രീ-സ്കൂൾ · പൂന്തോട്ടം',
+    'അൽബിർ പ്രീ-സ്കൂൾ കവാടം · പാർക്കിംഗ്',
     'madrasa',
     maxAnisotropy
   );
@@ -4125,6 +4583,10 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
   trainDriverControlRef,
   floodLevelOutRef,
   freeRoam = false,
+  playerPlateName = '',
+  freeLookOrbitEnabled = false,
+  autoRideCameraAngle = 'chase',
+  skipRideZoomRef,
   onWebGLFallback,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -4172,6 +4634,9 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     stagePaused,
     failed,
     freeRoam,
+    playerPlateName,
+    freeLookOrbitEnabled,
+    autoRideCameraAngle,
   });
   propsRef.current = {
     placed,
@@ -4216,6 +4681,9 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     stagePaused,
     failed,
     freeRoam,
+    playerPlateName,
+    freeLookOrbitEnabled,
+    autoRideCameraAngle,
   };
 
   const onFallbackRef = useRef(onWebGLFallback);
@@ -4403,14 +4871,70 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     jeep.root.rotation.order = 'YXZ';
     scene.add(jeep.root);
 
-    // Sculpted Quick-Game Vehicle Swapper (Cycle, Scooter, Bike, Ambulance, Fire Force, JCB, Helicopter!)
-    // Runs on the EXACT SAME Mahallu 3D World roads & compounds!
+    // Sculpted Quick-Game Vehicle Swapper (Ambulance, Fire Force, JCB, Helicopter, Boat)
+    // Runs on the EXACT SAME Malabar 3D World roads & compounds with dynamic number plates & night headlight beams!
     const customVehicleHolder = new THREE.Group();
     customVehicleHolder.rotation.order = 'YXZ';
     customVehicleHolder.visible = false;
     scene.add(customVehicleHolder);
     let mountedCustomKind: KeralaCityVehicleId = 'car';
     let customVehicleBundle: SculptedVehicleBundle | null = null;
+    let customNightBeamsGroup: THREE.Group | null = null;
+    let customPlateMat: THREE.MeshStandardMaterial | null = null;
+    let customPlateTex: THREE.CanvasTexture | null = null;
+    let customPlateCurrentLabel = '__none__';
+
+    const updateCustomPlateLabel = (nextLabel: string) => {
+      if (!customPlateMat) return;
+      const normalized = (nextLabel || '').trim();
+      if (normalized === customPlateCurrentLabel) return;
+      customPlateCurrentLabel = normalized;
+      const prev = customPlateTex;
+      customPlateTex = createDynamicNumberPlateTexture(normalized, maxAnisotropy);
+      customPlateMat.map = customPlateTex;
+      customPlateMat.needsUpdate = true;
+      if (prev) {
+        const idx = texturesToDispose.indexOf(prev);
+        if (idx >= 0) texturesToDispose.splice(idx, 1);
+        prev.dispose();
+      }
+      texturesToDispose.push(customPlateTex);
+    };
+
+    // 360° Free-Look Camera Orbit state (touch/pointer drag on canvas during Auto-Ride / Auto-Play / Transit)
+    let freeLookDragging = false;
+    let freeLookLastX = 0;
+    let freeLookLastY = 0;
+    let freeLookTargetYaw = 0;
+    let freeLookTargetPitch = 0;
+    let freeLookYaw = 0;
+    let freeLookPitch = 0;
+    const onOrbitPointerDown = (ev: PointerEvent) => {
+      if (!propsRef.current.freeLookOrbitEnabled) return;
+      freeLookDragging = true;
+      freeLookLastX = ev.clientX;
+      freeLookLastY = ev.clientY;
+    };
+    const onOrbitPointerMove = (ev: PointerEvent) => {
+      if (!freeLookDragging || !propsRef.current.freeLookOrbitEnabled) return;
+      const dx = ev.clientX - freeLookLastX;
+      const dy = ev.clientY - freeLookLastY;
+      freeLookLastX = ev.clientX;
+      freeLookLastY = ev.clientY;
+      freeLookTargetYaw -= dx * 0.0085;
+      freeLookTargetPitch = THREE.MathUtils.clamp(freeLookTargetPitch + dy * 0.0045, -0.25, 0.55);
+    };
+    const onOrbitPointerUp = () => {
+      freeLookDragging = false;
+    };
+    const onOrbitDoubleClick = () => {
+      freeLookTargetYaw = 0;
+      freeLookTargetPitch = 0;
+    };
+    canvasEl.addEventListener('pointerdown', onOrbitPointerDown);
+    window.addEventListener('pointermove', onOrbitPointerMove);
+    window.addEventListener('pointerup', onOrbitPointerUp);
+    canvasEl.addEventListener('dblclick', onOrbitDoubleClick);
 
     const world = buildVennCircleMahalluWorld(
       scene,
@@ -4455,7 +4979,13 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     // Disable frustum culling on traffic vehicle parts so no moving car EVER flickers or vanishes!
     const trafficMeshMap = new Map<string, TrafficMeshBundle>();
     for (const tv of trafficVehiclesRef.current) {
-      const bundle = buildAniconicTrafficMesh(tv.kind, tv.colorHex, maxAnisotropy, texturesToDispose);
+      const bundle = buildAniconicTrafficMesh(
+        tv.kind,
+        tv.colorHex,
+        maxAnisotropy,
+        texturesToDispose,
+        tv.driverPeerName ?? ''
+      );
       bundle.group.rotation.order = 'YXZ';
       bundle.group.traverse((obj) => {
         obj.frustumCulled = false;
@@ -4634,20 +5164,89 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
       const effectiveVehicleKind: KeralaCityVehicleId =
         curOnFootMode && parkedPlayerVeh ? parkedPlayerVeh.vehicleKind : curVehicleKind;
 
-      // Seamlessly swap between rigged SKSSF Jeep ('car') and sculpted fleet vehicles inside THIS same Mahallu world!
+      const curPlayerPlateName = propsRef.current.playerPlateName;
+      const curFreeLookEnabled = propsRef.current.freeLookOrbitEnabled;
+      const curAutoRideCam: AutoRideCameraAngle = propsRef.current.autoRideCameraAngle ?? 'chase';
+
+      // Seamlessly swap between rigged SKSSF Jeep ('car') and sculpted fleet vehicles inside THIS same Malabar world!
       if (effectiveVehicleKind !== mountedCustomKind) {
         mountedCustomKind = effectiveVehicleKind;
         while (customVehicleHolder.children.length > 0) {
           customVehicleHolder.remove(customVehicleHolder.children[0]);
         }
         customVehicleBundle = null;
+        customNightBeamsGroup = null;
+        customPlateMat = null;
+        customPlateCurrentLabel = '__none__';
         if (effectiveVehicleKind !== 'car') {
           customVehicleBundle = buildSculptedCityVehicle(effectiveVehicleKind);
           customVehicleHolder.add(customVehicleBundle.root);
+
+          // Mount volumetric 3D night headlight beams + dynamic number plates on land custom fleet vehicles
+          if (effectiveVehicleKind !== 'helicopter' && effectiveVehicleKind !== 'boat') {
+            const frontZ = effectiveVehicleKind === 'fireforce' ? 2.48 : effectiveVehicleKind === 'ambulance' ? 2.38 : 2.04;
+            const rearZ = effectiveVehicleKind === 'fireforce' ? -2.48 : effectiveVehicleKind === 'ambulance' ? -2.38 : -2.04;
+            const beamGroup = new THREE.Group();
+            const coneMat = new THREE.MeshBasicMaterial({
+              color: 0xfffbeb,
+              transparent: true,
+              opacity: 0.28,
+              blending: THREE.AdditiveBlending,
+              depthWrite: false,
+              side: THREE.DoubleSide,
+            });
+            const poolMat = new THREE.MeshBasicMaterial({
+              color: 0xfef9c3,
+              transparent: true,
+              opacity: 0.36,
+              blending: THREE.AdditiveBlending,
+              depthWrite: false,
+            });
+            for (const hx of [-0.72, 0.72]) {
+              const coneGeo = new THREE.ConeGeometry(1.12, 11.5, 12, 1, true);
+              coneGeo.translate(0, -5.75, 0);
+              const cone = new THREE.Mesh(coneGeo, coneMat);
+              cone.position.set(hx, 0.96, frontZ);
+              cone.rotation.x = -Math.PI / 2 + 0.06;
+              beamGroup.add(cone);
+            }
+            const pool = new THREE.Mesh(new THREE.PlaneGeometry(3.8, 9.6), poolMat);
+            pool.rotation.x = -Math.PI / 2;
+            pool.position.set(0, 0.07, frontZ + 5.6);
+            beamGroup.add(pool);
+            const ptLight = new THREE.PointLight(0xfffbeb, 5.5, 24, 1.5);
+            ptLight.position.set(0, 1.25, frontZ + 4.2);
+            beamGroup.add(ptLight);
+            beamGroup.visible = false;
+            customVehicleHolder.add(beamGroup);
+            customNightBeamsGroup = beamGroup;
+
+            const plateY = effectiveVehicleKind === 'jcb' ? 0.68 : 0.52;
+            customPlateTex = createDynamicNumberPlateTexture('', maxAnisotropy);
+            texturesToDispose.push(customPlateTex);
+            customPlateMat = new THREE.MeshStandardMaterial({
+              map: customPlateTex,
+              roughness: 0.28,
+              metalness: 0.16,
+            });
+            const fPlate = new THREE.Mesh(new THREE.PlaneGeometry(0.72, 0.165), customPlateMat);
+            fPlate.position.set(0, plateY, frontZ + 0.04);
+            customVehicleHolder.add(fPlate);
+            const rPlate = new THREE.Mesh(new THREE.PlaneGeometry(0.72, 0.165), customPlateMat);
+            rPlate.position.set(0, plateY, rearZ - 0.04);
+            rPlate.rotation.y = Math.PI;
+            customVehicleHolder.add(rPlate);
+          }
         }
       }
+
+      // Dynamic Player-Name Number Plates: blank when parked/unoccupied, active player's registered name when driving!
+      const activePlateText = curOnFootMode || curGardenMode || curRidingTrain ? '' : curPlayerPlateName;
+      jeep.setNumberPlateLabel(mountedCustomKind === 'car' ? activePlateText : '');
+      updateCustomPlateLabel(mountedCustomKind !== 'car' ? activePlateText : '');
+
       // In Al-Birr Garden First-Person POV mode: HIDE ALL VEHICLES (ZERO cycle or jeep visible!)
-      // In On-Foot Mahallu Exploration: KEEP YOUR PARKED VEHICLE VISIBLY PARKED WHERE YOU LEFT IT!
+      // In On-Foot Malabar Exploration: KEEP YOUR PARKED VEHICLE VISIBLY PARKED WHERE YOU LEFT IT!
       if (curGardenMode) {
         jeep.root.visible = false;
         customVehicleHolder.visible = false;
@@ -4767,8 +5366,9 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
           )
         : boatFloatY;
 
-      // Jeep Windshield Wipers animation (functional in rain/floods or anytime toggled!)
-      if (extras?.wipersOn) {
+      // Jeep Windshield Wipers animation (auto-activates in rain/floods OR anytime manually toggled!)
+      const autoRainWipers = Boolean(extras?.wipersOn || curFloodActive);
+      if (autoRainWipers) {
         const wipeAngle = 0.22 + Math.sin(visualElapsed * 6.5) * 0.72;
         jeep.wiperLeft.rotation.z = wipeAngle;
         jeep.wiperRight.rotation.z = wipeAngle;
@@ -5781,10 +6381,10 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         wm.emissiveIntensity = THREE.MathUtils.lerp(0.1, 1.65, nightGlowOn);
       }
 
-      const effectiveHeadlights = curLightsOn || smoothNightBlend > 0.32;
+      const effectiveHeadlights = curLightsOn || smoothNightBlend > 0.28;
       jeep.headlightBeamsGroup.visible = effectiveHeadlights;
       jeep.headlightPointLight.intensity = effectiveHeadlights
-        ? THREE.MathUtils.lerp(5.0, 9.5, smoothNightBlend)
+        ? THREE.MathUtils.lerp(5.2, 9.8, smoothNightBlend)
         : 0;
       jeep.headlightLedMat.emissiveIntensity = effectiveHeadlights
         ? 3.4
@@ -5793,7 +6393,24 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         : 0.08;
       jeep.dashScreenMat.emissiveIntensity = curEngineOn ? 0.65 : 0.04;
 
-      const brakeGlow = braking ? 3.4 : effectiveHeadlights ? 1.15 : 0.14;
+      // Sync custom fleet vehicle night beams + headlamps + red taillights at dusk/night!
+      if (customNightBeamsGroup) {
+        customNightBeamsGroup.visible = effectiveHeadlights && customVehicleHolder.visible;
+      }
+      if (customVehicleBundle) {
+        if (customVehicleBundle.headlampMat) {
+          customVehicleBundle.headlampMat.emissiveIntensity = effectiveHeadlights ? 3.4 : 0.45;
+        }
+        if (customVehicleBundle.tailLampMat) {
+          customVehicleBundle.tailLampMat.emissiveIntensity = braking
+            ? 3.4
+            : effectiveHeadlights
+            ? 2.2
+            : 0.45;
+        }
+      }
+
+      const brakeGlow = braking ? 3.4 : effectiveHeadlights ? 1.35 : 0.14;
       for (const bm of jeep.brakeLightMats) bm.emissiveIntensity = brakeGlow;
       const revGlow = curEngineOn && curGear === 'R' ? 2.6 : 0.06;
       for (const rm of jeep.reverseLightMats) rm.emissiveIntensity = revGlow;
@@ -6226,11 +6843,67 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         );
         targetFov = 62;
         dampLambda = 16.0;
+      } else if (skipRideZoomRef?.current?.active) {
+        // Cinematic Skip-Ride Cockpit Steering-Wheel Zoom Transition:
+        // 0..0.46 smoothly dives inside cabin onto steering wheel -> teleports cleanly at peak -> 0.46..1.0 pulls back out!
+        const skipAnim = skipRideZoomRef.current;
+        skipAnim.progress = Math.min(1, skipAnim.progress + rawDt / 1.32);
+        const p = skipAnim.progress;
+        if (p >= 0.46 && !skipAnim.teleported) {
+          skipAnim.teleported = true;
+          skipAnim.onTeleportAtPeak?.();
+        }
+        const zoomBlend =
+          p < 0.46
+            ? Math.sin((p / 0.46) * (Math.PI * 0.5))
+            : Math.cos(((p - 0.46) / 0.54) * (Math.PI * 0.5));
+        const clampedZoom = THREE.MathUtils.clamp(zoomBlend, 0, 1);
+        const vehFocusY = jeepY + activeCustomHoverY;
+
+        // Cockpit steering-wheel focus target inside cabin
+        const wheelSeatX = isHeliActive || isBoatActive ? 0 : seatX;
+        const wheelTargetX = jeepX + rightX * wheelSeatX + fwdX * 0.36;
+        const wheelTargetY = vehFocusY + (isHeliActive ? 1.35 : 1.18);
+        const wheelTargetZ = jeepZ + rightZ * wheelSeatX + fwdZ * 0.36;
+
+        // Exterior chase anchor vs close-up cockpit steering-wheel anchor
+        const extPosX = jeepX - fwdX * 6.9 * distScale;
+        const extPosY = vehFocusY + 3.55 * heightScale;
+        const extPosZ = jeepZ - fwdZ * 6.9 * distScale;
+        const inPosX = wheelTargetX - fwdX * 0.68 + rightX * (wheelSeatX * 0.15);
+        const inPosY = wheelTargetY + 0.24;
+        const inPosZ = wheelTargetZ - fwdZ * 0.68 + rightZ * (wheelSeatX * 0.15);
+
+        _camGoalPos.set(
+          THREE.MathUtils.lerp(extPosX, inPosX, clampedZoom),
+          THREE.MathUtils.lerp(extPosY, inPosY, clampedZoom),
+          THREE.MathUtils.lerp(extPosZ, inPosZ, clampedZoom)
+        );
+        _camGoalLook.set(
+          THREE.MathUtils.lerp(jeepX + fwdX * 11, wheelTargetX + fwdX * 0.12, clampedZoom),
+          THREE.MathUtils.lerp(vehFocusY + 1.35, wheelTargetY - 0.04, clampedZoom),
+          THREE.MathUtils.lerp(jeepZ + fwdZ * 11, wheelTargetZ + fwdZ * 0.12, clampedZoom)
+        );
+        targetFov = THREE.MathUtils.lerp(54, 34, clampedZoom);
+        dampLambda = 16.0;
+
+        if (skipAnim.progress >= 1) {
+          skipAnim.active = false;
+          skipAnim.onFinish?.();
+        }
       } else if (curCamMode === 'chase') {
-        // Vehicle-Specific Chase Camera with Smooth Spring-Damper Lag + Auto-Reverse Rear View!
+        // Vehicle-Specific Chase Camera with Smooth Spring-Damper Lag + Auto-Reverse Rear View + 360° Free-Look Orbit!
         const isHeavyCam = mountedCustomKind === 'fireforce' || mountedCustomKind === 'jcb';
         const isAmbCam = mountedCustomKind === 'ambulance';
         const isJcbRearMode = mountedCustomKind === 'jcb' && jcbControlRef?.current?.mode === 'rear';
+
+        // Smoothly damp 360° free-look orbit offset (resets smoothly when Auto-Ride/Transit ends)
+        if (!curFreeLookEnabled) {
+          freeLookTargetYaw = 0;
+          freeLookTargetPitch = 0;
+        }
+        freeLookYaw = THREE.MathUtils.damp(freeLookYaw, freeLookTargetYaw, curFreeLookEnabled ? 11 : 5.5, rawDt);
+        freeLookPitch = THREE.MathUtils.damp(freeLookPitch, freeLookTargetPitch, curFreeLookEnabled ? 11 : 5.5, rawDt);
 
         // Second-order critically-damped angular spring so the vehicle visibly turns slightly first
         // before the chase camera sweeps smoothly behind it
@@ -6274,9 +6947,78 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
           _camGoalLook.set(jeepX - fwdX * 2.2, vehFocusY + 1.35, jeepZ - fwdZ * 2.2);
           targetFov = 56;
           dampLambda = 7.5;
+        } else if (curFreeLookEnabled && curAutoRideCam !== 'chase') {
+          // Switchable Cinematic Auto-Ride Camera Angles (NO involuntary auto-spinning; respects manual 360° drag!)
+          const cinYaw = camChaseHeading + freeLookYaw;
+          const cinFwdX = -Math.sin(cinYaw);
+          const cinFwdZ = -Math.cos(cinYaw);
+          const cinRightX = Math.cos(cinYaw);
+          const cinRightZ = -Math.sin(cinYaw);
+          const orbitLift = freeLookPitch * 5.0;
+
+          if (curAutoRideCam === 'door_low') {
+            // Low door-side action shot skimming tarmac along the side fender
+            const sideSign = curDriverSide === 'left' ? -1 : 1;
+            const sideOff = (isHeavyCam ? 2.55 : 1.95) * sideSign;
+            _camGoalPos.set(
+              jeepX - cinFwdX * 1.45 + cinRightX * sideOff,
+              Math.max(vehFocusY + 0.78, vehFocusY + 1.05 + orbitLift * 0.25),
+              jeepZ - cinFwdZ * 1.45 + cinRightZ * sideOff
+            );
+            _camGoalLook.set(
+              jeepX + cinFwdX * 14.0 + cinRightX * (sideSign * 0.45),
+              vehFocusY + 1.12,
+              jeepZ + cinFwdZ * 14.0 + cinRightZ * (sideSign * 0.45)
+            );
+            targetFov = 58;
+            dampLambda = 9.2;
+          } else if (curAutoRideCam === 'overhead') {
+            // High overhead chase revealing roads, junctions & Malayalam landmarks
+            _camGoalPos.set(
+              jeepX - cinFwdX * 7.8 * distScale,
+              Math.max(vehFocusY + 8.5, vehFocusY + (14.6 + orbitLift) * heightScale),
+              jeepZ - cinFwdZ * 7.8 * distScale
+            );
+            _camGoalLook.set(
+              jeepX + cinFwdX * 6.2,
+              vehFocusY + 1.1,
+              jeepZ + cinFwdZ * 6.2
+            );
+            targetFov = 54;
+            dampLambda = 6.4;
+          } else if (curAutoRideCam === 'scenic_far') {
+            // Distant scenic establishing tracking shot
+            _camGoalPos.set(
+              jeepX - cinFwdX * 13.8 * distScale + cinRightX * 11.4 * distScale,
+              Math.max(vehFocusY + 3.2, vehFocusY + (6.6 + orbitLift) * heightScale),
+              jeepZ - cinFwdZ * 13.8 * distScale + cinRightZ * 11.4 * distScale
+            );
+            _camGoalLook.set(
+              jeepX + cinFwdX * 3.5,
+              vehFocusY + 1.5,
+              jeepZ + cinFwdZ * 3.5
+            );
+            targetFov = 46;
+            dampLambda = 5.4;
+          } else {
+            // 'coconut_top': Elevated coconut-tree-top canopy vantage looking gently down at the vehicle
+            _camGoalPos.set(
+              jeepX - cinFwdX * 11.6 * distScale - cinRightX * 8.6 * distScale,
+              Math.max(vehFocusY + 7.5, vehFocusY + (11.4 + orbitLift) * heightScale),
+              jeepZ - cinFwdZ * 11.6 * distScale - cinRightZ * 8.6 * distScale
+            );
+            _camGoalLook.set(
+              jeepX + cinFwdX * 4.5,
+              vehFocusY + 1.25,
+              jeepZ + cinFwdZ * 4.5
+            );
+            targetFov = 50;
+            dampLambda = 5.8;
+          }
+          bankTilt = 0;
         } else {
-          // Sweep camera yaw smoothly by +PI when reversing so it faces rearward for a clear rear view
-          const chaseYaw = camChaseHeading + reverseCamBlend * Math.PI;
+          // Sweep camera yaw smoothly by +PI when reversing, plus user's 360° Free-Look Orbit angle!
+          const chaseYaw = camChaseHeading + reverseCamBlend * Math.PI + freeLookYaw;
           const chaseFwdX = -Math.sin(chaseYaw);
           const chaseFwdZ = -Math.cos(chaseYaw);
           const chaseRightX = Math.cos(chaseYaw);
@@ -6284,19 +7026,23 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
 
           const baseBack = isHeliActive ? 12.6 : isHeavyCam ? 8.6 : isAmbCam ? 7.4 : 6.9;
           const baseCamH = isHeliActive ? 5.9 : isHeavyCam ? 4.35 : isAmbCam ? 3.75 : 3.55;
-          const baseLookFwd = isHeliActive ? 16.5 : 13.5;
+          const baseLookFwd = Math.abs(freeLookYaw) > 0.12 ? 0.6 : isHeliActive ? 16.5 : 13.5;
           const baseLookY = isHeliActive ? -2.2 : isHeavyCam ? 1.85 : 1.32;
 
           // Slightly higher & closer vantage while reversing so bumpers + rear road are crystal clear
           const revBackAdjust = reverseCamBlend * 0.45;
           const revHeightAdjust = reverseCamBlend * 0.65;
+          const orbitPitchLift = freeLookPitch * 5.4;
           const backDist = (baseBack + revBackAdjust + (absSpeed / 75) * (isHeliActive ? 1.6 : 1.1)) * distScale;
           const steerLag = -(steerDeg / 55) * 0.52 * (1 - reverseCamBlend * 0.6);
           _camGoalPos.set(
             jeepX - chaseFwdX * backDist + chaseRightX * steerLag,
-            vehFocusY +
-              (baseCamH + revHeightAdjust + (absSpeed / 75) * 0.25) * heightScale +
-              (isHeliActive ? 0 : roadBounce * 0.22),
+            Math.max(
+              vehFocusY + 1.25,
+              vehFocusY +
+                (baseCamH + revHeightAdjust + orbitPitchLift + (absSpeed / 75) * 0.25) * heightScale +
+                (isHeliActive ? 0 : roadBounce * 0.22)
+            ),
             jeepZ - chaseFwdZ * backDist + chaseRightZ * steerLag
           );
           const steerLook = (steerDeg / 55) * 1.15 * (1 - reverseCamBlend * 0.5);
@@ -6311,7 +7057,8 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
           bankTilt =
             THREE.MathUtils.degToRad(steerDeg * 0.022) *
             Math.min(1, absSpeed / 24) *
-            (1 - reverseCamBlend * 0.7);
+            (1 - reverseCamBlend * 0.7) *
+            (Math.abs(freeLookYaw) > 0.15 ? 0 : 1);
         }
       } else if (curCamMode === 'front') {
         const vehFocusY = jeepY + activeCustomHoverY;
@@ -6477,6 +7224,10 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
       canvasEl.removeEventListener('webglcontextrestored', onRestored);
       canvasEl.removeEventListener('contextmenu', blockCtx);
       canvasEl.removeEventListener('dragstart', blockCtx);
+      canvasEl.removeEventListener('pointerdown', onOrbitPointerDown);
+      window.removeEventListener('pointermove', onOrbitPointerMove);
+      window.removeEventListener('pointerup', onOrbitPointerUp);
+      canvasEl.removeEventListener('dblclick', onOrbitDoubleClick);
 
       scene.traverse((obj) => {
         if ((obj as THREE.Mesh).isMesh) {

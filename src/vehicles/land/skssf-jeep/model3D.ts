@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { buildDetailedAlloyWheel } from '../../shared/materials';
 import {
   createContactShadowTexture,
+  createDynamicNumberPlateTexture,
   createHeadlightBeamTexture,
   createHeadlightRoadPoolTexture,
   createModernDigitalDashTexture,
@@ -45,6 +46,7 @@ export interface ModernJeepHandles {
   ampLedMat: THREE.MeshStandardMaterial;
   wiperLeft: THREE.Group;
   wiperRight: THREE.Group;
+  setNumberPlateLabel: (label: string) => void;
 }
 
 export function buildModernSkssfJeep(
@@ -385,7 +387,7 @@ export function buildModernSkssfJeep(
   headlightPointLight.position.set(0, 1.15, -5.0);
   headlightBeamsGroup.add(headlightPointLight);
 
-  // Rugged Front Bumper + Skid Plate + Red Tow Hooks (no vehicle number plate)
+  // Rugged Front Bumper + Skid Plate + Red Tow Hooks + Dynamic Number Plate
   const frontBumper = new THREE.Mesh(new THREE.BoxGeometry(2.04, 0.22, 0.34), matteFenderMat);
   frontBumper.position.set(0, 0.56, -2.18);
   bodyGroup.add(frontBumper);
@@ -399,10 +401,47 @@ export function buildModernSkssfJeep(
     bodyGroup.add(hook);
   }
 
-  // Rear Bumper + Solid Tailgate + Spare Wheel Bracket (no vehicle number plate)
+  let currentPlateLabel = '__init__';
+  let activePlateTex: THREE.CanvasTexture = createDynamicNumberPlateTexture('', maxAnisotropy);
+  texturesToDispose.push(activePlateTex);
+  const numberPlateMat = new THREE.MeshStandardMaterial({
+    map: activePlateTex,
+    roughness: 0.28,
+    metalness: 0.16,
+  });
+  const setNumberPlateLabel = (nextLabel: string) => {
+    const normalized = (nextLabel || '').trim();
+    if (normalized === currentPlateLabel) return;
+    currentPlateLabel = normalized;
+    const prevTex = activePlateTex;
+    activePlateTex = createDynamicNumberPlateTexture(normalized, maxAnisotropy);
+    numberPlateMat.map = activePlateTex;
+    numberPlateMat.needsUpdate = true;
+    const idx = texturesToDispose.indexOf(prevTex);
+    if (idx >= 0) texturesToDispose.splice(idx, 1);
+    texturesToDispose.push(activePlateTex);
+    prevTex.dispose();
+  };
+  currentPlateLabel = '';
+
+  const frontPlateBacking = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.19, 0.03), glossBlackTrimMat);
+  frontPlateBacking.position.set(0, 0.56, -2.355);
+  bodyGroup.add(frontPlateBacking);
+  const frontPlateFace = new THREE.Mesh(new THREE.PlaneGeometry(0.72, 0.165), numberPlateMat);
+  frontPlateFace.position.set(0, 0.56, -2.372);
+  frontPlateFace.rotation.y = Math.PI;
+  bodyGroup.add(frontPlateFace);
+
+  // Rear Bumper + Solid Tailgate + Dynamic Number Plate
   const rearBumper = new THREE.Mesh(new THREE.BoxGeometry(2.04, 0.24, 0.28), matteFenderMat);
   rearBumper.position.set(0, 0.56, 2.06);
   bodyGroup.add(rearBumper);
+  const rearPlateBacking = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.19, 0.03), glossBlackTrimMat);
+  rearPlateBacking.position.set(0, 0.56, 2.205);
+  bodyGroup.add(rearPlateBacking);
+  const rearPlateFace = new THREE.Mesh(new THREE.PlaneGeometry(0.72, 0.165), numberPlateMat);
+  rearPlateFace.position.set(0, 0.56, 2.222);
+  bodyGroup.add(rearPlateFace);
   const tailgate = new THREE.Mesh(new THREE.BoxGeometry(1.94, 0.78, 0.16), pearlWhiteMat);
   tailgate.position.set(0, 0.96, 1.94);
   bodyGroup.add(tailgate);
@@ -823,6 +862,7 @@ export function buildModernSkssfJeep(
     ampLedMat,
     wiperLeft,
     wiperRight,
+    setNumberPlateLabel,
   };
 }
 

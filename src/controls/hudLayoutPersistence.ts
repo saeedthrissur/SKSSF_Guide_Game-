@@ -370,3 +370,22 @@ export function saveHudOffsets(offsets: HudOffsetMap): void {
   }
 }
 
+const SHOW_BUTTON_LABELS_KEY = 'skssf_show_button_labels_v1';
+
+export function loadShowButtonLabels(): boolean {
+  try {
+    return window.localStorage.getItem(SHOW_BUTTON_LABELS_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+export function saveShowButtonLabels(enabled: boolean): void {
+  try {
+    window.localStorage.setItem(SHOW_BUTTON_LABELS_KEY, enabled ? 'true' : 'false');
+  } catch {
+    // ignore
+  }
+}
+
+

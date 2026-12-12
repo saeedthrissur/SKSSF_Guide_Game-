@@ -9,7 +9,11 @@ import {
   createVehicleBuilderContext,
   type SculptedVehicleBundle,
 } from '../../shared/materials';
-import { createCarGrilleTexture, createContactShadowTexture } from '../../../world/infrastructure/textures';
+import {
+  createCarGrilleTexture,
+  createContactShadowTexture,
+  createDynamicNumberPlateTexture,
+} from '../../../world/infrastructure/textures';
 import { buildRegularCarSuvModel } from '../skssf-jeep/regularSuvModel3D';
 import { buildAmbulanceModel } from '../ambulance/model3D';
 import { buildFireTruckModel } from '../fire-truck/model3D';
@@ -43,9 +47,23 @@ export function buildAniconicTrafficMesh(
   kind: 'jeep' | 'ambulance' | 'fireforce' | 'jcb' | 'van',
   colorHex: number,
   maxAnisotropy: number,
-  texturesToDispose: THREE.Texture[]
+  texturesToDispose: THREE.Texture[],
+  plateLabel = ''
 ): TrafficMeshBundle {
   const g = new THREE.Group();
+
+  const attachNumberPlates = (frontZ: number, rearZ: number, plateY: number) => {
+    const pTex = createDynamicNumberPlateTexture(plateLabel, maxAnisotropy);
+    texturesToDispose.push(pTex);
+    const pMat = new THREE.MeshStandardMaterial({ map: pTex, roughness: 0.3, metalness: 0.15 });
+    const fPlate = new THREE.Mesh(new THREE.PlaneGeometry(0.68, 0.155), pMat);
+    fPlate.position.set(0, plateY, frontZ);
+    fPlate.rotation.y = Math.PI;
+    g.add(fPlate);
+    const rPlate = new THREE.Mesh(new THREE.PlaneGeometry(0.68, 0.155), pMat);
+    rPlate.position.set(0, plateY, rearZ);
+    g.add(rPlate);
+  };
 
   // Shared night headlight beam cone helper facing -Z forward
   const buildNightBeams = (frontZ: number, lampY: number, halfSpanX: number): THREE.Group => {
@@ -88,9 +106,11 @@ export function buildAniconicTrafficMesh(
     built.root.rotation.y = Math.PI;
     g.add(built.root);
     const frontZ = kind === 'fireforce' ? -2.45 : kind === 'ambulance' ? -2.35 : -2.0;
+    const rearZ = kind === 'fireforce' ? 2.48 : kind === 'ambulance' ? 2.38 : 2.02;
     const lampY = kind === 'jcb' ? 1.15 : 0.94;
     const nightBeamGroup = buildNightBeams(frontZ, lampY, 0.68);
     g.add(nightBeamGroup);
+    attachNumberPlates(frontZ - 0.05, rearZ + 0.05, kind === 'jcb' ? 0.68 : 0.5);
     return {
       group: g,
       wheels: built.wheels,
@@ -257,6 +277,7 @@ export function buildAniconicTrafficMesh(
 
   const nightBeamGroup = buildNightBeams(-2.06, 0.78, 0.68);
   g.add(nightBeamGroup);
+  attachNumberPlates(-2.155, 2.115, 0.48);
 
   return { group: g, wheels, wheelRadius, nightBeamGroup, headlightMat, taillightMat };
 }

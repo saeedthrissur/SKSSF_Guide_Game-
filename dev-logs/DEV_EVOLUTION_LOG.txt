@@ -1,0 +1,71 @@
+================================================================================
+SKSSF GUIDE GAME & DIGITAL ECOSYSTEM — DEVELOPMENT EVOLUTION LOG
+================================================================================
+
+[STEP 1 — DONE]
+- Implemented realistic vehicle & helicopter inertia (yaw angular momentum,
+  damped vertical lift/descent, pitch/roll banking), critically-damped follow
+  camera, automatic Reverse (R) rear camera, solid wall/gate/airport-boundary
+  collisions, authorized SKSSF/service/public-transit fleet only (zero police
+  vehicles), auto-dismissing info banners, and 2-tab Settings (Game Settings +
+  Controller Settings).
+
+[STEP 2 — DONE & AUDITED 100%]
+- Implemented Smart Error Diagnostics & Self-Troubleshooter (`AppErrorBoundary.tsx`)
+  diagnosing Offline/No Network, Slow Network/Timeout, WebGL/GPU Memory Limit, and
+  Cache/Chunk/Module Wiring Error in clear Malayalam with 3 one-tap self-repair
+  actions (`🔄 വീണ്ടും ശ്രമിക്കുക`, `🧹 കാഷെ വൈപ്പ് & റിപ്പയർ` preserving player
+  progress/coins, and `⚡ 2D ലൈറ്റ് / Low 3D മോഡിലേക്ക് മാറുക` — zero external forms).
+- Implemented end-to-end Mission Auto-Play, strictly scoped mission dialogues,
+  road-waypoint navigation with proactive 5-ray forward obstacle/traffic avoidance
+  (`computeMultiRayAvoidance`) + full steering lock (±52°) + 3-point reverse unstuck
+  recovery (>1.5s), automatic night headlights/taillights/streetlamps & rain wipers,
+  and smooth On-Foot walking.
+- Enforced clean icon-only HUD across Steering, Pedals & Helicopter Flight Deck
+  (zero `CYCLIC`/`ഉയരാം`/`താഴാം`/`ഇടത്`/`വലത്` text clutter by default; zero
+  emoji+SVG mixing), persisted `"ബട്ടൺ പേരുകൾ (Show Button Labels)"` toggle and
+  first-time/on-demand `"ബട്ടൺ ട്യൂട്ടോറിയൽ"` inside `Controller Settings`, dynamic
+  player/peer number plates, Al-Birr Pre-School, Malabar landmark bus stops, km
+  direction boards, 360° manual look-around, cockpit steering-wheel Skip-Ride zoom,
+  and Google Maps-style map search & 3-mode GPS.
+
+[STEP 3 — DONE] (2026-12-12)
+1. Terrain-Matched Kerala Place Names & 3D Scenery:
+   - Upgraded `src/world/regions/malabarPlacesRegistry.ts` to 18 terrain-matched
+     fictional Kerala localities under Kairali State (`കൈരളി സംസ്ഥാനം`) and
+     Malabar District (`മലബാർ ജില്ല`), 7 Samastha honorific-title roads/nagars
+     with full Arabic tashkeel (`نَوَّرَ اللّٰهُ مَرْقَدَهُ`, `حَفِظَهُ اللّٰهُ`),
+     and 14 dedicated landmark bus stops (`ആശുപത്രിപ്പടി`, `സ്കൂൾപ്പടി / അൽബിർ പടി`,
+     `പള്ളിപ്പടി`, `ഓഫീസ്പടി`, `കോടതിപ്പടി`, `ക്യാമ്പസ് മുക്ക്`, `സഹചാരി ക്ലിനിക്ക്`,
+     `ഇൻഡസ്ട്രിയൽ ഏരിയ`, `പാർക്ക്`, `മാർക്കറ്റ് സ്റ്റോപ്പ്`, `ബസാർ സ്റ്റോപ്പ്`,
+     `ബോട്ട് കടവ് / വാട്ടർ മെട്രോ കടവ്`, `റെയിൽവേ സ്റ്റേഷൻ സ്റ്റോപ്പ്`,
+     `എയർപോർട്ട് സ്റ്റോപ്പ്`). Removed remaining numbered-angadi placeholder.
+   - Built matching strictly-aniconic 3D scenery in `AnnouncementJeep3DScene.tsx`:
+     * `ഇൻഡസ്ട്രിയൽ ഏരിയ`: sawtooth-roof factories, chimney stacks, warehouse
+       shed, stacked containers, and parked dark-tinted aniconic container trucks.
+     * `തോണിപ്പറമ്പ്`: 5 curved wooden Kerala country boats (`തോണി`) resting
+       beached on land on wooden skids beside mooring posts.
+     * `താഴത്തങ്ങാടി`: 5-shop foothill Kerala market row with Mangalore tile
+       roofs, veranda pillars, colorful awnings, shutters, and display crates.
+2. Place-First Two-Sided Boundary Signs & Dubai Tashkeel Logic:
+   - Created `src/world/regions/borderSignLogic.ts` partitioning Kairali State,
+     Malabar District, 3 fictional local bodies (`കായൽക്കര മുനിസിപ്പാലിറ്റി`,
+     `കുന്നുംമൽ ഗ്രാമപഞ്ചായത്ത്`, `തീരനഗർ ഗ്രാമപഞ്ചായത്ത്`), and 6 Wards
+     (`ഒന്നാം വാർഡ്`..`ആറാം വാർഡ്`), with `formatPlaceFirstBoundarySign()`,
+     `DUBAI_SIC_LOCALITIES` (`دُبَيْ`, `دَيْرَة`, `بُرْ دُبَيْ`, `اَلْكَرَامَة`,
+     `اَلْقُوز`), `formatGulfBoundarySign()`, and `resolveAdministrativeZoneAt()`.
+   - Added `createBoundaryWelcomeFarewellTexture()` to `signageTextures.ts` and
+     mounted two-sided 3D boundary welcome/farewell boards strictly at actual
+     administrative borders (never scattered mid-road).
+3. Cinematic Auto-Ride Camera Angles & Zero-Screen-Text `(i)`/Timeline Discipline:
+   - Added switchable `AutoRideCameraAngle` (`chase`, `door_low`, `overhead`,
+     `scenic_far`, `coconut_top`) to `AnnouncementJeep3DScene.tsx` + HUD cycler
+     button in `VehicleSimulationHost.tsx` (zero involuntary auto-spinning;
+     fully preserves manual 360° drag and cockpit steering-wheel Skip-Ride zoom).
+   - Created `src/storage/visitedPlacesTimelineStore.ts` persisting timestamped
+     locality, road, ward, local body, district, state, and vehicle history.
+   - Enforced Zero-Screen-Text HUD discipline: suppressed auto-floating banners
+     and pinned clock over the 3D screen, routing live Location Hierarchy,
+     Active Vehicle, Clock/Adhan, Instruction Log, and Visited Places Timeline
+     (`ടൈംലൈൻ`) inside the tap-only `(i)` Info Panel with badge & outside-tap close.
+================================================================================

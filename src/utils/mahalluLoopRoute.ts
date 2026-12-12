@@ -801,8 +801,8 @@ export const MAHALLU_LANDMARKS: MahalluLandmarkSpec[] = [
   createLandmark('auditorium', 'മഹല്ല് ഓഡിറ്റോറിയം', 'ഓഡിറ്റോറിയം', 'c1_outer_n', 0.44, -1, 21, '#8b5cf6'),
   // 2. സൂപ്പർമാർക്കറ്റ് (Bottom-Left outer rim of West Circle)
   createLandmark('supermarket', 'മഹല്ല് സൂപ്പർമാർക്കറ്റ്', 'സൂപ്പർമാർക്കറ്റ്', 'c1_outer_s', 0.48, -1, 21, '#ec4899'),
-  // 3. അൽബിർ മദ്രസ (Top outer rim of East Circle between RB_N & TJ_N — spacious compound with Al-Birr Garden & parking!)
-  createLandmark('madrasa', 'അൽബിർ ഇസ്‌ലാമിക് പ്രീ-സ്കൂൾ & മദ്രസ', 'അൽബിർ', 'c2_top_mid', 0.48, -1, 29.0, '#0ea5e9'),
+  // 3. അൽബിർ പ്രീ-സ്കൂൾ (Al-Birr Pre-School — Top outer rim of East Circle between RB_N & TJ_N with Garden & parking!)
+  createLandmark('madrasa', 'അൽബിർ പ്രീ-സ്കൂൾ', 'അൽബിർ പ്രീ-സ്കൂൾ', 'c2_top_mid', 0.48, -1, 29.0, '#0ea5e9'),
   // 4. ആശുപത്രി (Top-Right outer rim of East Circle)
   createLandmark('hospital', 'മഹല്ല് ആശുപത്രി', 'ആശുപത്രി', 'c2_outer_right', 0.22, -1, 22, '#ef4444'),
   // 5. സ്കൂൾ (Bottom outer rim of East Circle between RB_S & TJ_S)
@@ -1656,7 +1656,7 @@ export const ADVANCE_DIRECTION_SIGNS: AdvanceDirectionSign[] = [
   { id: 'dir_aud_place', edgeId: 'c1_outer_n', t: 0.35, side: -1, titleMl: 'മഹല്ല് ഓഡിറ്റോറിയം', distanceMl: 'P3 പാർക്കിംഗ് മുന്നിൽ →', icon: 'auditorium' },
   { id: 'dir_sup_adv', edgeId: 'c1_outer_s', t: 0.22, side: -1, titleMl: 'സൂപ്പർമാർക്കറ്റ്', distanceMl: '90 m · പാർക്കിംഗ്', icon: 'supermarket' },
   { id: 'dir_sup_place', edgeId: 'c1_outer_s', t: 0.39, side: -1, titleMl: 'മഹല്ല് സൂപ്പർമാർക്കറ്റ്', distanceMl: 'P4 പാർക്കിംഗ് മുന്നിൽ →', icon: 'supermarket' },
-  { id: 'dir_mad_place', edgeId: 'c2_top_mid', t: 0.65, side: -1, titleMl: 'മഹല്ല് മദ്രസ', distanceMl: 'P2 എതിർവശം പാർക്കിംഗ്', icon: 'madrasa' },
+  { id: 'dir_mad_place', edgeId: 'c2_top_mid', t: 0.65, side: -1, titleMl: 'അൽബിർ പ്രീ-സ്കൂൾ', distanceMl: 'P2 എതിർവശം പാർക്കിംഗ്', icon: 'madrasa' },
   { id: 'dir_hosp_adv', edgeId: 'c2_outer_right', t: 0.08, side: -1, titleMl: 'മഹല്ല് ആശുപത്രി', distanceMl: '80 m · 25 km/h', icon: 'hospital' },
   { id: 'dir_hosp_place', edgeId: 'c2_outer_right', t: 0.17, side: -1, titleMl: 'ആശുപത്രി മേഖല', distanceMl: 'നിശ്ശബ്ദ മേഖല', icon: 'hospital' },
   { id: 'dir_masjid_adv', edgeId: 'c2_outer_right', t: 0.60, side: -1, titleMl: 'മഹല്ല് പള്ളി', distanceMl: 'മൈക്ക് OFF മേഖല', icon: 'masjid' },
@@ -1664,7 +1664,7 @@ export const ADVANCE_DIRECTION_SIGNS: AdvanceDirectionSign[] = [
   { id: 'dir_school_adv', edgeId: 'c2_bot_mid', t: 0.14, side: 1, titleMl: 'മഹല്ല് സ്കൂൾ', distanceMl: '60 m · 25 km/h', icon: 'school' },
   { id: 'dir_school_place', edgeId: 'c2_bot_mid', t: 0.275, side: 1, titleMl: 'സ്കൂൾ മേഖല', distanceMl: 'നിശ്ശബ്ദ മേഖല', icon: 'school' },
   { id: 'dir_school_e', edgeId: 'c2_bot_mid', t: 0.66, side: 1, titleMl: 'സ്കൂൾ മുന്നിൽ', distanceMl: '25 km/h', icon: 'school' },
-  { id: 'dir_tjn', edgeId: 'chord_vert_n', t: 0.44, side: -1, titleMl: 'വടക്കേ ടി-ജംഗ്ഷൻ', distanceMl: 'ആശുപത്രി / മദ്രസ', icon: 'angadi' },
+  { id: 'dir_tjn', edgeId: 'chord_vert_n', t: 0.44, side: -1, titleMl: 'വടക്കേ ടി-ജംഗ്ഷൻ', distanceMl: 'ആശുപത്രി / അൽബിർ', icon: 'angadi' },
   { id: 'dir_tje', edgeId: 'chord_vert_s', t: 0.54, side: -1, titleMl: 'മേൽപ്പാലം / അടിപ്പാത', distanceMl: '← പടിഞ്ഞാറൻ റോഡ്', icon: 'angadi' },
   { id: 'dir_tjw', edgeId: 'cross_west', t: 0.90, side: -1, titleMl: 'പടിഞ്ഞാറൻ ടി-ജംഗ്ഷൻ', distanceMl: 'ഓഡിറ്റോറിയം / മാർക്കറ്റ്', icon: 'angadi' },
   { id: 'dir_cross_e', edgeId: 'cross_west', t: 0.06, side: -1, titleMl: 'മേൽപ്പാലം & അടിപ്പാത', distanceMl: 'നേരെ മുന്നോട്ട് →', icon: 'angadi' },

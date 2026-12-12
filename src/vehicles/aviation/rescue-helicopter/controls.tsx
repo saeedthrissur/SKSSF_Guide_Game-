@@ -8,6 +8,7 @@ import {
   ChevronDown,
   ChevronUp,
   Compass,
+  Gamepad2,
   Package,
   Power,
   RotateCcw,
@@ -45,6 +46,7 @@ interface HelicopterFlightDeckProps {
   showCenterAux?: boolean;
   showWinchBanner?: boolean;
   dualStickMode?: boolean;
+  showButtonLabels?: boolean;
   onToggleDualStickMode?: () => void;
   onUnlockAudio?: () => void;
   onStabilizeHover?: () => void;
@@ -167,6 +169,7 @@ export const HelicopterFlightDeck: React.FC<HelicopterFlightDeckProps> = ({
   showCenterAux = false,
   showWinchBanner = true,
   dualStickMode: controlledDualStick,
+  showButtonLabels = false,
   onToggleDualStickMode,
   onUnlockAudio,
   onStabilizeHover,
@@ -215,13 +218,13 @@ export const HelicopterFlightDeck: React.FC<HelicopterFlightDeckProps> = ({
               }}
               className="pointer-events-auto min-h-[40px] px-3.5 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black shadow-xl inline-flex items-center gap-2 cursor-pointer"
             >
-              <Package className="w-4 h-4" />
+              <Package className="w-4 h-4 shrink-0" />
               <span>
                 {nearHelipad && cratesLoaded < maxCrates
-                  ? `📦 ഹെലിപാഡിൽ ബോക്സ് നിറയ്ക്കൂ (${maxCrates}/${maxCrates})`
+                  ? `ഹെലിപാഡിൽ ബോക്സ് നിറയ്ക്കൂ (${maxCrates}/${maxCrates})`
                   : winchActive
-                  ? '🪢 വിഞ്ച് റോപ്പ് ഇറക്കുന്നു...'
-                  : `🪢 കിറ്റ് ഇറക്കൂ (${winchTargetLabel || 'നഗര ടെറസ്'})`}
+                  ? 'വിഞ്ച് റോപ്പ് ഇറക്കുന്നു...'
+                  : `കിറ്റ് ഇറക്കൂ (${winchTargetLabel || 'നഗര ടെറസ്'})`}
               </span>
             </button>
           )}
@@ -301,11 +304,14 @@ export const HelicopterFlightDeck: React.FC<HelicopterFlightDeckProps> = ({
             <button
               type="button"
               onClick={toggleDualStick}
-              className={`min-h-[30px] px-2 rounded-lg text-[10px] font-bold cursor-pointer ${
+              aria-label={dualStickMode ? 'സ്റ്റിക്ക് മോഡ്' : 'ബട്ടൺ മോഡ്'}
+              title={dualStickMode ? 'സ്റ്റിക്ക് മോഡ്' : 'ബട്ടൺ മോഡ്'}
+              className={`min-h-[30px] px-2 rounded-lg text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer ${
                 dualStickMode ? 'bg-sky-500 text-slate-950' : 'bg-slate-800 hover:bg-slate-700'
               }`}
             >
-              🕹️ {dualStickMode ? 'സ്റ്റിക്ക്' : 'ബട്ടൺ'}
+              <Gamepad2 className="w-3.5 h-3.5 shrink-0" />
+              {showButtonLabels && <span>{dualStickMode ? 'സ്റ്റിക്ക്' : 'ബട്ടൺ'}</span>}
             </button>
           </div>
         )}
@@ -327,7 +333,7 @@ export const HelicopterFlightDeck: React.FC<HelicopterFlightDeckProps> = ({
 
                 {dualStickMode ? (
                   <DualThumbStick
-                    label="ALT / YAW"
+                    label={showButtonLabels ? 'ALT / YAW' : ''}
                     accentClass="bg-emerald-400"
                     disabled={!powered}
                     onUnlockAudio={onUnlockAudio}
@@ -341,11 +347,13 @@ export const HelicopterFlightDeck: React.FC<HelicopterFlightDeckProps> = ({
                     <button
                       type="button"
                       disabled={!powered}
+                      aria-label="ഉയരാം"
+                      title="ഉയരാം"
                       {...bindHold((a) => setField('altitudeDir', a ? 1 : 0), onUnlockAudio)}
                       className="flex h-10 w-24 items-center justify-center gap-1 rounded-xl bg-emerald-600/90 text-white font-bold text-[11px] shadow active:scale-95 disabled:opacity-40 cursor-pointer"
                     >
-                      <ChevronUp className="w-4 h-4" />
-                      <span>ഉയരാം</span>
+                      <ChevronUp className="w-5 h-5" />
+                      {showButtonLabels && <span>ഉയരാം</span>}
                     </button>
                     <div className="flex items-center gap-1.5">
                       <button
@@ -353,7 +361,8 @@ export const HelicopterFlightDeck: React.FC<HelicopterFlightDeckProps> = ({
                         disabled={!powered}
                         {...bindHold((a) => setField('yawDir', a ? -1 : 0), onUnlockAudio)}
                         className="flex h-10 w-11 items-center justify-center rounded-xl bg-slate-800 text-sky-200 border border-sky-400/40 active:bg-sky-600 disabled:opacity-40 cursor-pointer"
-                        aria-label="Turn Left (Yaw)"
+                        aria-label="ഇടത് തിരിയുക"
+                        title="ഇടത് തിരിയുക"
                       >
                         <RotateCcw className="w-4 h-4" />
                       </button>
@@ -362,18 +371,21 @@ export const HelicopterFlightDeck: React.FC<HelicopterFlightDeckProps> = ({
                         disabled={!powered}
                         {...bindHold((a) => setField('yawDir', a ? 1 : 0), onUnlockAudio)}
                         className="flex h-10 w-11 items-center justify-center rounded-xl bg-slate-800 text-sky-200 border border-sky-400/40 active:bg-sky-600 disabled:opacity-40 cursor-pointer"
-                        aria-label="Turn Right (Yaw)"
+                        aria-label="വലത് തിരിയുക"
+                        title="വലത് തിരിയുക"
                       >
                         <RotateCw className="w-4 h-4" />
                       </button>
                     </div>
                     <button
                       type="button"
+                      aria-label="താഴാം"
+                      title="താഴാം"
                       {...bindHold((a) => setField('altitudeDir', a ? -1 : 0), onUnlockAudio)}
                       className="flex h-10 w-24 items-center justify-center gap-1 rounded-xl bg-amber-600/90 text-white font-bold text-[11px] shadow active:scale-95 cursor-pointer"
                     >
-                      <ChevronDown className="w-4 h-4" />
-                      <span>താഴാം</span>
+                      <ChevronDown className="w-5 h-5" />
+                      {showButtonLabels && <span>താഴാം</span>}
                     </button>
                   </>
                 )}
@@ -382,13 +394,15 @@ export const HelicopterFlightDeck: React.FC<HelicopterFlightDeckProps> = ({
               <div />
             )}
 
-            {/* RIGHT CLUSTER: Cyclic Pitch & Strafe (Compact, Portrait-Safe, Never Clips!) */}
+            {/* RIGHT CLUSTER: Cyclic Pitch & Strafe (Clean Icon-Only by default, Portrait-Safe!) */}
             {showRightCluster ? (
               <div className="pointer-events-auto flex flex-col items-center gap-1 rounded-2xl bg-slate-950/82 p-2 border border-sky-400/35 shadow-xl max-w-[46vw]">
-                <div className="text-[9.5px] font-bold tracking-wide text-sky-300">CYCLIC</div>
+                {showButtonLabels && (
+                  <div className="text-[9.5px] font-bold tracking-wide text-sky-300">CYCLIC</div>
+                )}
                 {dualStickMode ? (
                   <DualThumbStick
-                    label="PITCH / ROLL"
+                    label={showButtonLabels ? 'PITCH / ROLL' : ''}
                     accentClass="bg-sky-400"
                     disabled={!powered}
                     onUnlockAudio={onUnlockAudio}
@@ -404,7 +418,8 @@ export const HelicopterFlightDeck: React.FC<HelicopterFlightDeckProps> = ({
                       disabled={!powered}
                       {...bindHold((a) => setField('thrustDir', a ? 1 : 0), onUnlockAudio)}
                       className="flex h-10 w-12 items-center justify-center rounded-xl bg-sky-600/90 text-white shadow active:scale-95 disabled:opacity-40 cursor-pointer"
-                      aria-label="Fly Forward"
+                      aria-label="മുന്നോട്ട് പറക്കുക"
+                      title="മുന്നോട്ട്"
                     >
                       <ArrowUp className="w-5 h-5" />
                     </button>
@@ -414,7 +429,8 @@ export const HelicopterFlightDeck: React.FC<HelicopterFlightDeckProps> = ({
                         disabled={!powered}
                         {...bindHold((a) => setField('strafeDir', a ? -1 : 0), onUnlockAudio)}
                         className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-800 text-white border border-sky-400/35 active:bg-sky-600 disabled:opacity-40 cursor-pointer"
-                        aria-label="Strafe Left"
+                        aria-label="ഇടത്തോട്ട് നീങ്ങുക"
+                        title="ഇടത്"
                       >
                         <ArrowLeft className="w-4 h-4" />
                       </button>
@@ -423,7 +439,8 @@ export const HelicopterFlightDeck: React.FC<HelicopterFlightDeckProps> = ({
                         disabled={!powered}
                         {...bindHold((a) => setField('thrustDir', a ? -1 : 0), onUnlockAudio)}
                         className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-800 text-white border border-sky-400/35 active:bg-sky-600 disabled:opacity-40 cursor-pointer"
-                        aria-label="Fly Backward"
+                        aria-label="പിന്നോട്ട് പറക്കുക"
+                        title="പിന്നോട്ട്"
                       >
                         <ArrowDown className="w-4 h-4" />
                       </button>
@@ -432,7 +449,8 @@ export const HelicopterFlightDeck: React.FC<HelicopterFlightDeckProps> = ({
                         disabled={!powered}
                         {...bindHold((a) => setField('strafeDir', a ? 1 : 0), onUnlockAudio)}
                         className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-800 text-white border border-sky-400/35 active:bg-sky-600 disabled:opacity-40 cursor-pointer"
-                        aria-label="Strafe Right"
+                        aria-label="വലത്തോട്ട് നീങ്ങുക"
+                        title="വലത്"
                       >
                         <ArrowRight className="w-4 h-4" />
                       </button>

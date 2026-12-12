@@ -14,6 +14,7 @@ export const FourModeSteeringDeck: React.FC<{
   onSteerChange: (angle: number) => void;
   onSteerRelease: () => void;
   onStepSteer: (dir: -1 | 0 | 1) => void;
+  showButtonLabels?: boolean;
 }> = ({
   mode,
   angle,
@@ -24,6 +25,7 @@ export const FourModeSteeringDeck: React.FC<{
   onSteerChange,
   onSteerRelease,
   onStepSteer,
+  showButtonLabels = false,
 }) => {
   const wheelDraggingRef = useRef(false);
   const wheelCenterRef = useRef<{ cx: number; cy: number }>({ cx: 0, cy: 0 });
@@ -220,35 +222,37 @@ export const FourModeSteeringDeck: React.FC<{
 
   return (
     <div className="flex flex-col items-center gap-1.5 select-none">
-      {/* Left & Right Blinking Turn Indicator Switches */}
+      {/* Left & Right Blinking Turn Indicator Switches (Clean Icon-Only by default) */}
       <div className="flex items-center gap-1.5">
         <button
           type="button"
           onClick={() => onToggleTurnSignal('left')}
           aria-pressed={turnSignal === 'left'}
+          aria-label="ഇടത് ഇൻഡിക്കേറ്റർ"
           title="ഇടത് ഇൻഡിക്കേറ്റർ"
-          className={`inline-flex items-center gap-1 px-2.5 min-h-[28px] rounded-lg border text-[10px] font-black transition-all cursor-pointer ${
+          className={`inline-flex items-center justify-center gap-1 min-w-[36px] px-2 min-h-[28px] rounded-lg border text-[10px] font-black transition-all cursor-pointer ${
             turnSignal === 'left'
               ? 'bg-amber-400 text-slate-950 border-white animate-pulse shadow-[0_0_12px_rgba(251,191,36,0.9)]'
               : 'bg-slate-950/90 hover:bg-slate-800 text-amber-300 border-slate-600'
           }`}
         >
           <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
-          <span>ഇടത്</span>
+          {showButtonLabels && <span>ഇടത്</span>}
         </button>
 
         <button
           type="button"
           onClick={() => onToggleTurnSignal('right')}
           aria-pressed={turnSignal === 'right'}
+          aria-label="വലത് ഇൻഡിക്കേറ്റർ"
           title="വലത് ഇൻഡിക്കേറ്റർ"
-          className={`inline-flex items-center gap-1 px-2.5 min-h-[28px] rounded-lg border text-[10px] font-black transition-all cursor-pointer ${
+          className={`inline-flex items-center justify-center gap-1 min-w-[36px] px-2 min-h-[28px] rounded-lg border text-[10px] font-black transition-all cursor-pointer ${
             turnSignal === 'right'
               ? 'bg-amber-400 text-slate-950 border-white animate-pulse shadow-[0_0_12px_rgba(251,191,36,0.9)]'
               : 'bg-slate-950/90 hover:bg-slate-800 text-amber-300 border-slate-600'
           }`}
         >
-          <span>വലത്</span>
+          {showButtonLabels && <span>വലത്</span>}
           <ArrowRight className="w-3.5 h-3.5 shrink-0" />
         </button>
       </div>
@@ -315,7 +319,9 @@ export const FourModeSteeringDeck: React.FC<{
             className="game-no-select min-w-[60px] min-h-[58px] sm:min-w-[68px] sm:min-h-[64px] rounded-xl bg-slate-800 hover:bg-slate-700 active:bg-emerald-500 active:text-slate-950 border-2 border-slate-500 text-white flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer touch-none shadow-md"
           >
             <ChevronLeft className="w-7 h-7 pointer-events-none" />
-            <span className="text-[9.5px] font-black pointer-events-none">ഇടത്</span>
+            {showButtonLabels && (
+              <span className="text-[9.5px] font-black pointer-events-none">ഇടത്</span>
+            )}
           </button>
 
           <button
@@ -340,7 +346,9 @@ export const FourModeSteeringDeck: React.FC<{
             className="game-no-select min-w-[60px] min-h-[58px] sm:min-w-[68px] sm:min-h-[64px] rounded-xl bg-slate-800 hover:bg-slate-700 active:bg-emerald-500 active:text-slate-950 border-2 border-slate-500 text-white flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer touch-none shadow-md"
           >
             <ChevronRight className="w-7 h-7 pointer-events-none" />
-            <span className="text-[9.5px] font-black pointer-events-none">വലത്</span>
+            {showButtonLabels && (
+              <span className="text-[9.5px] font-black pointer-events-none">വലത്</span>
+            )}
           </button>
         </div>
       ) : mode === 'slider' ? (
@@ -372,9 +380,11 @@ export const FourModeSteeringDeck: React.FC<{
               <span className="w-2.5 h-2.5 rounded-full bg-amber-300" />
             </div>
           </div>
-          <div className="text-center text-[8.5px] font-black text-emerald-300 mt-1">
-            ← സ്ലൈഡ് സ്റ്റിയറിംഗ് →
-          </div>
+          {showButtonLabels && (
+            <div className="text-center text-[8.5px] font-black text-emerald-300 mt-1">
+              സ്ലൈഡ് സ്റ്റിയറിംഗ്
+            </div>
+          )}
         </div>
       ) : (
         <div className="p-2 rounded-2xl bg-slate-950/92 border border-sky-400/70 shadow-xl w-[148px] sm:w-[164px] flex flex-col items-center gap-1.5">

@@ -1,7 +1,9 @@
 /**
- * Strictly Aniconic AI Traffic Initialization & Red-Light-Aware, Tire-Aligned Motion Loop
+ * Strictly Aniconic AI Traffic Initialization & Smart Red-Light-Aware,
+ * Auto-Reverse Unstuck (>1.5s obstacle recovery), Community-Peer-Named Motion Loop
  */
 import type { TrafficVehicleState } from '../../../components/AnnouncementJeep3DScene';
+import { getCommunityPeerPool } from '../../../utils/communityPeersEngine';
 import {
   getEdgeLength,
   getTrafficLightState,
@@ -11,7 +13,29 @@ import {
   type MahalluEdgeId,
 } from '../../../utils/mahalluLoopRoute';
 
+function resolveTrafficPeerNames(count: number): string[] {
+  try {
+    const pool = getCommunityPeerPool(Math.max(count + 8, 24), 17);
+    const cleaned = pool
+      .map((p) => (p.displayName || '').trim())
+      .filter((n) => n.length >= 3 && !/bot/i.test(n) && n !== 'പഠിതാവ്' && n !== 'Learner');
+    if (cleaned.length >= count) return cleaned.slice(0, count);
+  } catch {
+    // Fallback to authentic Kerala community names below
+  }
+  return [
+    'ASHRAF K',
+    'SALMAN P',
+    'FARHAN V',
+    'SHAFEEQ M',
+    'RASHID T',
+    'NAUFAL C',
+    'IRSHAD K',
+  ].slice(0, count);
+}
+
 export function createInitialTrafficVehicles(): TrafficVehicleState[] {
+  const peerNames = resolveTrafficPeerNames(7);
   const base: TrafficVehicleState[] = [
     {
       id: 'tv_jeep_c1',
@@ -22,6 +46,7 @@ export function createInitialTrafficVehicles(): TrafficVehicleState[] {
       dir: 1,
       laneOffsetM: -2.25,
       speedKmh: 24,
+      driverPeerName: peerNames[0],
     },
     {
       id: 'tv_amb_c1',
@@ -32,6 +57,7 @@ export function createInitialTrafficVehicles(): TrafficVehicleState[] {
       dir: -1,
       laneOffsetM: 2.25,
       speedKmh: 27,
+      driverPeerName: peerNames[1],
     },
     {
       id: 'tv_van_east',
@@ -42,6 +68,7 @@ export function createInitialTrafficVehicles(): TrafficVehicleState[] {
       dir: -1,
       laneOffsetM: 2.25,
       speedKmh: 23,
+      driverPeerName: peerNames[2],
     },
     {
       id: 'tv_fire_lens',
@@ -52,6 +79,7 @@ export function createInitialTrafficVehicles(): TrafficVehicleState[] {
       dir: 1,
       laneOffsetM: -2.25,
       speedKmh: 25,
+      driverPeerName: peerNames[3],
     },
     {
       id: 'tv_van_bot',
@@ -62,6 +90,7 @@ export function createInitialTrafficVehicles(): TrafficVehicleState[] {
       dir: -1,
       laneOffsetM: 2.25,
       speedKmh: 22,
+      driverPeerName: peerNames[4],
     },
     {
       id: 'tv_jcb_chord',
@@ -72,6 +101,7 @@ export function createInitialTrafficVehicles(): TrafficVehicleState[] {
       dir: 1,
       laneOffsetM: -2.25,
       speedKmh: 19,
+      driverPeerName: peerNames[5],
     },
     {
       id: 'tv_jeep_cross',
@@ -82,6 +112,7 @@ export function createInitialTrafficVehicles(): TrafficVehicleState[] {
       dir: 1,
       laneOffsetM: -2.25,
       speedKmh: 26,
+      driverPeerName: peerNames[6],
     },
   ];
   return base.map((v) => {
@@ -94,6 +125,7 @@ export function createInitialTrafficVehicles(): TrafficVehicleState[] {
       baseSpeedKmh: v.speedKmh,
       currentSpeedKmh: v.speedKmh,
       blockedTimer: 0,
+      reverseRecoverTimer: 0,
       overtakeTimer: 0,
       yieldTimer: 0,
       hornCooldown: 0,
@@ -121,7 +153,6 @@ export const TRAFFIC_NEXT_EDGE: Record<MahalluEdgeId, { forward: MahalluEdgeId; 
   cross_west: { forward: 'c1_outer_n', backward: 'chord_vert_n' },
 };
 
-
 export interface TrafficStepResult {
   worldX: number;
   worldZ: number;
@@ -129,8 +160,11 @@ export interface TrafficStepResult {
 }
 
 /**
- * Pure per-frame AI traffic step enforcing red traffic signals, velocity-gated lateral shifts
- * (zero sideways crab-sliding when stopped!), and tire-aligned heading.
+ * Pure per-frame AI traffic step enforcing:
+ * - Red traffic signals
+ * - Auto-Reverse unstuck recovery when blocked behind an obstacle for > 1.5s
+ * - Velocity-gated lateral shifts (zero sideways crab-sliding when stopped!)
+ * - Tire-aligned heading
  */
 export function stepSingleTrafficVehicle(
   tv: TrafficVehicleState,
@@ -141,6 +175,7 @@ export function stepSingleTrafficVehicle(
 ): TrafficStepResult {
   const edgeLen = getEdgeLength(tv.edgeId);
   let targetSpeed = tv.baseSpeedKmh ?? 24;
+  let waitingAtRedLight = false;
 
   // Check red traffic signal ahead on current edge
   const curSample = sampleEdgeAtDistance(tv.edgeId, tv.distM);
@@ -153,6 +188,7 @@ export function stepSingleTrafficVehicle(
       const sigState = getTrafficLightState(trafficClockSec, sig.cycleOffsetSec);
       if (sigState.color === 'red') {
         targetSpeed = 0;
+        waitingAtRedLight = true;
         break;
       } else if (sigState.color === 'yellow') {
         targetSpeed = Math.min(targetSpeed, 10);
@@ -160,17 +196,37 @@ export function stepSingleTrafficVehicle(
     }
   }
 
-  // Respect player vehicle ahead
+  // Respect player vehicle ahead & detect obstacle blockage
   const dPlayer = Math.hypot((tv.worldX ?? curSample.x) - playerX, (tv.worldZ ?? curSample.z) - playerZ);
+  let blockedByObstacle = false;
   if (dPlayer < 10.5) {
-    targetSpeed = Math.min(targetSpeed, 4);
+    targetSpeed = Math.min(targetSpeed, dPlayer < 6.8 ? 0 : 4);
+    if (dPlayer < 7.4) blockedByObstacle = true;
   }
 
-  const accelRate = targetSpeed < tv.speedKmh ? 34 : 14;
+  // Auto-Reverse Unstuck Recovery when blocked for > 1.5s (outside red lights)
+  if ((tv.reverseRecoverTimer ?? 0) > 0) {
+    tv.reverseRecoverTimer = Math.max(0, (tv.reverseRecoverTimer ?? 0) - dt);
+    targetSpeed = -10.5; // Smoothly reverse back to clear obstacle
+    tv.yieldTimer = 2.4; // Counter-steer laterally while reversing to clear around obstacle
+  } else if (blockedByObstacle && !waitingAtRedLight && Math.abs(tv.speedKmh) < 3.5) {
+    tv.blockedTimer = (tv.blockedTimer ?? 0) + dt;
+    if (tv.blockedTimer >= 1.5) {
+      tv.blockedTimer = 0;
+      tv.reverseRecoverTimer = 1.45;
+      tv.yieldTimer = 2.6;
+      targetSpeed = -10.5;
+    }
+  } else {
+    tv.blockedTimer = Math.max(0, (tv.blockedTimer ?? 0) - dt * 2.0);
+  }
+
+  const accelRate = targetSpeed < tv.speedKmh ? 34 : 16;
   tv.speedKmh += Math.sign(targetSpeed - tv.speedKmh) * Math.min(Math.abs(targetSpeed - tv.speedKmh), accelRate * dt);
+  tv.currentSpeedKmh = tv.speedKmh;
   const fwdMps = tv.speedKmh / 3.6;
 
-  // Advance distance along edge
+  // Advance (or smoothly reverse) distance along edge
   tv.distM += tv.dir * fwdMps * dt;
   if (tv.distM >= edgeLen) {
     tv.distM -= edgeLen;
@@ -180,11 +236,11 @@ export function stepSingleTrafficVehicle(
     tv.distM = Math.max(0, getEdgeLength(tv.edgeId) + tv.distM);
   }
 
-  // Velocity-gated lateral shift (zero crab-slide when stopped!)
+  // Velocity-gated lateral shift (works in both forward & reverse, zero crab-slide when stopped!)
   const baseLane = tv.baseLaneOffsetM ?? tv.laneOffsetM;
-  const desiredLane = tv.yieldTimer && tv.yieldTimer > 0 ? baseLane + 1.15 : baseLane;
+  const desiredLane = tv.yieldTimer && tv.yieldTimer > 0 ? baseLane + 1.35 * tv.dir : baseLane;
   if (tv.yieldTimer && tv.yieldTimer > 0) tv.yieldTimer = Math.max(0, tv.yieldTimer - dt);
-  const maxLatRate = Math.min(2.6, Math.max(0, fwdMps * 0.28));
+  const maxLatRate = Math.min(2.6, Math.max(0, Math.abs(fwdMps) * 0.34));
   const latDiff = desiredLane - tv.laneOffsetM;
   tv.laneOffsetM += Math.sign(latDiff) * Math.min(Math.abs(latDiff), maxLatRate * dt);
 
@@ -196,12 +252,18 @@ export function stepSingleTrafficVehicle(
   const prevX = tv.worldX ?? worldX;
   const prevZ = tv.worldZ ?? worldZ;
   const moveDist = Math.hypot(worldX - prevX, worldZ - prevZ);
+
+  // Keep vehicle body facing its road direction even while reversing cleanly!
   const headingRad =
-    moveDist > 0.04
-      ? Math.atan2(worldX - prevX, worldZ - prevZ)
-      : Math.atan2(nextSample.tx * tv.dir, nextSample.tz * tv.dir);
+    tv.speedKmh < -0.5
+      ? Math.atan2(-nextSample.tx * tv.dir, -nextSample.tz * tv.dir)
+      : moveDist > 0.04
+      ? Math.atan2(-(worldX - prevX), -(worldZ - prevZ))
+      : Math.atan2(-nextSample.tx * tv.dir, -nextSample.tz * tv.dir);
 
   tv.worldX = worldX;
   tv.worldZ = worldZ;
+  tv.worldHeadingRad = headingRad;
+  tv.wheelTravelM = (tv.wheelTravelM ?? 0) + fwdMps * dt;
   return { worldX, worldZ, headingRad };
 }
