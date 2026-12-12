@@ -203,7 +203,7 @@ export const ChatPlusActionSheet: React.FC<ChatPlusActionSheetProps> = ({
             {panel === 'contact_pick' && '👤 കോൺടാക്ട് കാർഡ് അയക്കുക'}
             {panel === 'doubt_pick' &&
               (selectedDoubt ? 'ആരോടാണ് സംശയം ചോദിക്കേണ്ടത്?' : '💡 ചോദ്യം ടാഗ് ചെയ്ത് സംശയം ചോദിക്കുക')}
-            {panel === 'invites_pick' && '👥 ഗ്രൂപ്പ് / 🛡️ ക്ലാൻ / 📍 കമ്മ്യൂണിറ്റി ക്ഷണം'}
+            {panel === 'invites_pick' && '👥 ഗ്രൂപ്പ് / 🛡️ പഠന കൂട്ടായ്മ / 📍 കമ്മ്യൂണിറ്റി ക്ഷണം'}
             {panel === 'channel_page_pick' && '📢 ചാനൽ / 📄 പേജ് ഫോളോ ക്ഷണം'}
             {panel === 'stickers_pick' && '🎨 സ്റ്റിക്കറുകളും സ്വന്തം സ്റ്റിക്കർ ക്രിയേറ്ററും'}
             {panel === 'coins_send_claim' && '💎 പേയ്‌മെന്റ് (വെള്ളി / സ്വർണ്ണം / ഡയമണ്ട്)'}
@@ -310,7 +310,7 @@ export const ChatPlusActionSheet: React.FC<ChatPlusActionSheetProps> = ({
                 <Users className="w-4 h-4" />
               </div>
               <p className="text-[11px] font-black text-cyan-950 leading-tight">
-                ഗ്രൂപ്പ് / ക്ലാൻ / കമ്മ്യൂണിറ്റി
+                ഗ്രൂപ്പ് / പഠന കൂട്ടായ്മ / കമ്മ്യൂണിറ്റി
               </p>
             </button>
 
@@ -650,27 +650,27 @@ export const ChatPlusActionSheet: React.FC<ChatPlusActionSheetProps> = ({
         {/* SUB-PANEL: DISTINCT INVITE CARDS FOR GROUP / CLAN (GUILD) / COMMUNITY */}
         {panel === 'invites_pick' && (
           <div className="space-y-2.5">
-            {/* 1. Clan / Guild Invite */}
+            {/* 1. Study Group Invite */}
             <div className="space-y-1">
-              <p className="text-[10px] font-black text-emerald-800">🛡️ ക്ലാൻ / ഗിൽഡ് ക്ഷണം</p>
+              <p className="text-[10px] font-black text-emerald-800">🛡️ പഠന കൂട്ടായ്മ ക്ഷണം</p>
               <button
                 type="button"
                 onClick={() => {
-                  const guildName = activeCircle?.name || 'മലബാർ ഇൽമ് ക്ലാൻ';
+                  const groupName = activeCircle?.name || 'മലബാർ ഇൽമ് പഠന കൂട്ടായ്മ';
                   sendAndClose({
                     actionKind: 'clan_invite',
-                    actionBadgeMl: `🛡️ ക്ലാൻ ക്ഷണം · ${guildName}`,
-                    sentLabelMl: `ഞങ്ങളുടെ "${guildName}" ക്ലാനിൽ (ഗിൽഡ്) ചേരാൻ പറ്റുമോ?`,
+                    actionBadgeMl: `🛡️ പഠന കൂട്ടായ്മ ക്ഷണം · ${groupName}`,
+                    sentLabelMl: `ഞങ്ങളുടെ "${groupName}" പഠന കൂട്ടായ്മയിൽ ചേരാൻ പറ്റുമോ?`,
                     groupLinkCard: {
                       groupId: activeCircle?.id || 'guild_default',
-                      name: guildName,
+                      name: groupName,
                       kind: 'guild',
                       memberCount: activeCircle?.members.length || 12,
-                      descriptionMl: 'പ്രതിവാര പഠന ലക്ഷ്യങ്ങളും ക്ലാൻ പോയിന്റുകളും നേടുന്ന ടീം.',
+                      descriptionMl: 'പ്രതിവാര പഠന ലക്ഷ്യങ്ങളും പഠന പോയിന്റുകളും നേടുന്ന കൂട്ടായ്മ.',
                     },
                     plannedReply: {
-                      arabicScript: 'إِنْ شَاءَ ٱللّٰهُ',
-                      labelMl: 'തീർച്ചയായും! ക്ലാൻ കാർഡ് കണ്ടു, ഉടൻ ചേരാം.',
+                      arabicScript: 'إِنْ شَاءَ اللّٰهُ',
+                      labelMl: 'തീർച്ചയായും! പഠന കൂട്ടായ്മ കാർഡ് കണ്ടു, ഉടൻ ചേരാം.',
                     },
                   });
                 }}
@@ -678,10 +678,10 @@ export const ChatPlusActionSheet: React.FC<ChatPlusActionSheetProps> = ({
               >
                 <div className="min-w-0">
                   <p className="text-xs font-black text-emerald-950 truncate">
-                    🛡️ {activeCircle?.name || 'എന്റെ ക്ലാൻ / ഗിൽഡ്'}
+                    🛡️ {activeCircle?.name || 'എന്റെ പഠന കൂട്ടായ്മ'}
                   </p>
                   <p className="text-[10px] font-semibold text-slate-600">
-                    ക്ലാൻ കാർഡും ലിങ്കും ഒപ്പം അയക്കും
+                    പഠന കൂട്ടായ്മ കാർഡും ലിങ്കും ഒപ്പം അയക്കും
                   </p>
                 </div>
                 <span className="text-[10px] font-black text-emerald-700 shrink-0">ക്ഷണിക്കുക</span>

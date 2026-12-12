@@ -337,24 +337,24 @@ export const PublicProfileShowcaseModal: React.FC<PublicProfileShowcaseModalProp
     sound.unlockAudio();
     sound.playPop();
     const activeClan = getUserActiveStudyCircle(loadStudyCirclesState(), state.identity.userId);
-    const clanName = activeClan?.name || 'മലബാർ ഇൽമ് ക്ലാൻ';
+    const clanName = activeClan?.name || 'മലബാർ ഇൽമ് പഠന കൂട്ടായ്മ';
     sendCustomActionChatMessage(peer, {
       actionKind: 'clan_invite',
-      actionBadgeMl: `🛡️ ക്ലാൻ ക്ഷണം · ${clanName}`,
-      sentLabelMl: `ഞങ്ങളുടെ "${clanName}" ക്ലാനിലേക്ക് നിങ്ങളെ ക്ഷണിക്കുന്നു!`,
+      actionBadgeMl: `🛡️ പഠന കൂട്ടായ്മ ക്ഷണം · ${clanName}`,
+      sentLabelMl: `ഞങ്ങളുടെ "${clanName}" പഠന കൂട്ടായ്മയിലേക്ക് നിങ്ങളെ ക്ഷണിക്കുന്നു!`,
       groupLinkCard: {
         groupId: activeClan?.id || 'guild_default',
         name: clanName,
         kind: 'guild',
         memberCount: activeClan?.members.length || 12,
-        descriptionMl: 'പ്രതിവാര പഠന ലക്ഷ്യങ്ങളും ക്ലാൻ പോയിന്റുകളും നേടുന്ന ടീം.',
+        descriptionMl: 'പ്രതിവാര പഠന ലക്ഷ്യങ്ങളും പഠന പോയിന്റുകളും നേടുന്ന കൂട്ടായ്മ.',
       },
       plannedReply: {
-        arabicScript: 'إِنْ شَاءَ ٱللّٰهُ',
-        labelMl: 'വലിയ സന്തോഷം! ക്ലാനിൽ ചേരാൻ നോക്കാം.',
+        arabicScript: 'إِنْ شَاءَ اللّٰهُ',
+        labelMl: 'വലിയ സന്തോഷം! പഠന കൂട്ടായ്മയിൽ ചേരാൻ നോക്കാം.',
       },
     });
-    const msg = `${safePeerDisplayName}-ലേക്ക് "${clanName}" ക്ലാൻ ക്ഷണം അയച്ചു!`;
+    const msg = `${safePeerDisplayName}-ലേക്ക് "${clanName}" പഠന കൂട്ടായ്മ ക്ഷണം അയച്ചു!`;
     setInlineNotice(msg);
     onToast?.(msg);
   };

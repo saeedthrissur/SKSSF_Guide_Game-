@@ -253,7 +253,7 @@ export function startLiveCommunityPulse(config: LiveCommunityPulseConfig): () =>
         })
       : pickRandomPeer(usedPeersThisSession, eventCounter + 41);
 
-    const msgMl = `${peer.displayName} നിങ്ങളെ "${circle.name}" പഠന കൂട്ടായ്മയിലേക്ക് (ക്ലാൻ) ക്ഷണിക്കുന്നു!`;
+    const msgMl = `${peer.displayName} നിങ്ങളെ "${circle.name}" പഠന കൂട്ടായ്മയിലേക്ക് ക്ഷണിക്കുന്നു!`;
     const inv = createIncomingSocialInvite({
       kind: 'clan_invite',
       peer,

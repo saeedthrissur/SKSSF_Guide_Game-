@@ -2,6 +2,10 @@ import React, { useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronUp,
   ClipboardList,
   Compass,
   DoorOpen,
@@ -9,6 +13,7 @@ import {
   Flame,
   Gauge,
   Navigation,
+  RotateCw,
   Sliders,
   Sun,
   Train,
@@ -314,23 +319,27 @@ export const FireForceAdvancedBar: React.FC<FireForceAdvancedBarProps> = ({
         <button
           type="button"
           onClick={() => onUpdate({ turntableYawRad: state.turntableYawRad - 0.25 })}
-          className="min-h-[30px] px-2 rounded bg-slate-800 hover:bg-slate-700 font-bold cursor-pointer"
+          aria-label="ലാഡർ തിരിക്കൂ"
+          className="min-h-[30px] px-2 rounded bg-slate-800 hover:bg-slate-700 font-bold inline-flex items-center justify-center cursor-pointer"
         >
-          ↻
+          <RotateCw className="w-3.5 h-3.5" />
         </button>
         <button
           type="button"
           onClick={() => onUpdate({ ladderElev: Math.min(1, state.ladderElev + 0.2) })}
-          className="min-h-[30px] px-2 rounded bg-slate-800 hover:bg-slate-700 font-bold cursor-pointer"
+          aria-label="ലാഡർ ഉയർത്തൂ"
+          className="min-h-[30px] px-2 rounded bg-slate-800 hover:bg-slate-700 font-bold inline-flex items-center gap-1 cursor-pointer"
         >
-          ▲ ഉയർത്തൂ
+          <ChevronUp className="w-3.5 h-3.5" />
+          <span>ഉയർത്തൂ</span>
         </button>
         <button
           type="button"
           onClick={() => onUpdate({ ladderElev: Math.max(0, state.ladderElev - 0.2) })}
-          className="min-h-[30px] px-2 rounded bg-slate-800 hover:bg-slate-700 font-bold cursor-pointer"
+          aria-label="ലാഡർ താഴ്ത്തൂ"
+          className="min-h-[30px] px-2 rounded bg-slate-800 hover:bg-slate-700 font-bold inline-flex items-center justify-center cursor-pointer"
         >
-          ▼
+          <ChevronDown className="w-3.5 h-3.5" />
         </button>
       </div>
 
@@ -360,16 +369,19 @@ export const FireForceAdvancedBar: React.FC<FireForceAdvancedBarProps> = ({
         <button
           type="button"
           onClick={() => onUpdate({ cannonPitch: Math.min(0.65, state.cannonPitch + 0.14) })}
-          className="min-h-[30px] px-2 rounded bg-slate-800 hover:bg-slate-700 font-bold cursor-pointer"
+          aria-label="കാനൺ മുകളിലേക്ക്"
+          className="min-h-[30px] px-2 rounded bg-slate-800 hover:bg-slate-700 font-bold inline-flex items-center gap-1 cursor-pointer"
         >
-          കാനൺ ▲
+          <span>കാനൺ</span>
+          <ChevronUp className="w-3.5 h-3.5" />
         </button>
         <button
           type="button"
           onClick={() => onUpdate({ cannonPitch: Math.max(-0.2, state.cannonPitch - 0.14) })}
-          className="min-h-[30px] px-2 rounded bg-slate-800 hover:bg-slate-700 font-bold cursor-pointer"
+          aria-label="കാനൺ താഴേക്ക്"
+          className="min-h-[30px] px-2 rounded bg-slate-800 hover:bg-slate-700 font-bold inline-flex items-center justify-center cursor-pointer"
         >
-          ▼
+          <ChevronDown className="w-3.5 h-3.5" />
         </button>
       </div>
 
@@ -489,16 +501,20 @@ export const TrainControlDeck: React.FC<TrainControlDeckProps> = ({
             <button
               type="button"
               onClick={() => onLookYaw(0.45)}
-              className="min-h-[38px] px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 font-bold cursor-pointer"
+              aria-label="ഇടത്തേക്ക് നോക്കൂ"
+              className="min-h-[38px] px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 font-bold inline-flex items-center gap-1 cursor-pointer"
             >
-              ◀ നോക്കൂ
+              <ChevronLeft className="w-4 h-4" />
+              <span>നോക്കൂ</span>
             </button>
             <button
               type="button"
               onClick={() => onLookYaw(-0.45)}
-              className="min-h-[38px] px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 font-bold cursor-pointer"
+              aria-label="വലത്തേക്ക് നോക്കൂ"
+              className="min-h-[38px] px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 font-bold inline-flex items-center gap-1 cursor-pointer"
             >
-              നോക്കൂ ▶
+              <span>നോക്കൂ</span>
+              <ChevronRight className="w-4 h-4" />
             </button>
           </div>
         )}

@@ -1151,6 +1151,7 @@ export function buildAirportAndRailwayWorld(scene: THREE.Scene): AirportAndRailw
   let smoothRearDoorOpen = 0;
   let smoothServiceGateSlide = 0;
   let smoothXingGateDown = 0;
+  let smoothTugYaw = Math.PI * 0.5;
   let trainU = RAILWAY_WORLD_SPEC.stations[0].trackU;
   let trainDwellTimer = 6.0;
   let lastDockedStationId: string | null = RAILWAY_WORLD_SPEC.stations[0].id;
@@ -1231,15 +1232,24 @@ export function buildAirportAndRailwayWorld(scene: THREE.Scene): AirportAndRailw
       pDef.mesh.rotation.set(pDef.smoothPitch, pDef.smoothYaw, pDef.smoothRoll);
 
       if (sample.reverse && !activeTugPos) {
-        activeTugPos = { x: sample.x, z: sample.z + 11.2, yaw: Math.PI };
+        // Align pushback tug analytically along the aircraft's front nose-gear vector
+        const noseDirX = Math.sin(pDef.smoothYaw);
+        const noseDirZ = Math.cos(pDef.smoothYaw);
+        activeTugPos = {
+          x: sample.x + noseDirX * 11.6,
+          z: sample.z + noseDirZ * 11.6,
+          yaw: pDef.smoothYaw + Math.PI,
+        };
       }
     }
     const targetTugX = activeTugPos ? activeTugPos.x : A.terminalX + 54;
     const targetTugZ = activeTugPos ? activeTugPos.z : A.terminalZ - A.terminalDepth * 0.5 - 15;
-    pushbackTug.position.x = THREE.MathUtils.damp(pushbackTug.position.x || targetTugX, targetTugX, 3.5, dt);
+    const targetTugYaw = activeTugPos ? activeTugPos.yaw : Math.PI * 0.5;
+    pushbackTug.position.x = THREE.MathUtils.damp(pushbackTug.position.x || targetTugX, targetTugX, 3.8, dt);
     pushbackTug.position.y = 0.14;
-    pushbackTug.position.z = THREE.MathUtils.damp(pushbackTug.position.z || targetTugZ, targetTugZ, 3.5, dt);
-    pushbackTug.rotation.y = activeTugPos ? activeTugPos.yaw : Math.PI * 0.5;
+    pushbackTug.position.z = THREE.MathUtils.damp(pushbackTug.position.z || targetTugZ, targetTugZ, 3.8, dt);
+    smoothTugYaw = dampAngle(smoothTugYaw, targetTugYaw, 4.5, dt);
+    pushbackTug.rotation.y = smoothTugYaw;
 
     // 5. LIVE PASSENGER TRAIN (UNIFORM ARC-LENGTH LOOP — STRAIGHTS + CURVES!)
     let dockedStation: RailwayStationSpec | null = null;

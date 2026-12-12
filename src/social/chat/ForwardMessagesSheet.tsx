@@ -191,9 +191,9 @@ export const ForwardMessagesSheet: React.FC<ForwardMessagesSheetProps> = ({
             senderAvatarId: selfAvatarId,
             isSelf: true,
             arabic: m.arabic,
-            labelMl: m.labelMl || 'ക്ലാനിലേക്ക് ഫോർവേർഡ് ചെയ്ത സന്ദേശം',
+            labelMl: m.labelMl || 'പഠന കൂട്ടായ്മയിലേക്ക് ഫോർവേർഡ് ചെയ്ത സന്ദേശം',
             actionKind: m.actionKind || (m.stickerId ? 'sticker' : 'clan_invite'),
-            actionBadgeMl: `↪️ ക്ലാൻ ഫോർവേർഡ് · ${activeClan.name}`,
+            actionBadgeMl: `↪️ പഠന കൂട്ടായ്മ ഫോർവേർഡ് · ${activeClan.name}`,
             stickerId: m.stickerId,
             contactCard: m.contactCard,
             groupLinkCard: m.groupLinkCard,
@@ -290,7 +290,7 @@ export const ForwardMessagesSheet: React.FC<ForwardMessagesSheetProps> = ({
               }`}
             >
               <Shield className="w-3.5 h-3.5" />
-              <span>ക്ലാൻ</span>
+              <span>കൂട്ടായ്മ</span>
             </button>
           </div>
 
@@ -413,7 +413,7 @@ export const ForwardMessagesSheet: React.FC<ForwardMessagesSheetProps> = ({
                     🛡️ {activeClan.name}
                   </p>
                   <p className="text-[10px] font-semibold text-slate-500">
-                    {activeClan.members.length} ക്ലാൻ അംഗങ്ങൾ · ക്ലാൻ ചാറ്റിലേക്ക് ഫോർവേർഡ് ചെയ്യും
+                    {activeClan.members.length} കൂട്ടായ്മ അംഗങ്ങൾ · പഠന കൂട്ടായ്മ ചാറ്റിലേക്ക് ഫോർവേർഡ് ചെയ്യും
                   </p>
                 </div>
                 <span

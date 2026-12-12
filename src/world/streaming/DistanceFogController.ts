@@ -19,6 +19,8 @@ export interface DistanceFogUpdateParams {
   nightBlend: number;
   /** Whether rain / flood weather is active */
   rainActive: boolean;
+  /** Whether dense cool winter mist / fog is active */
+  winterFogActive?: boolean;
   /** Player altitude in meters (0 on ground, >10 in helicopter) */
   altitudeM: number;
   /** Frame delta seconds for smooth exponential damping */
@@ -33,6 +35,7 @@ export class DistanceFogController {
   private readonly fog: THREE.Fog;
   private readonly targetColor = new THREE.Color();
   private readonly rainTint = new THREE.Color(0x64748b);
+  private readonly winterMistTint = new THREE.Color(0xcbd5e1);
   private readonly nightRainTint = new THREE.Color(0x0f172a);
   private currentNear: number;
   private currentFar: number;
@@ -55,25 +58,28 @@ export class DistanceFogController {
       horizonColor,
       nightBlend,
       rainActive,
+      winterFogActive = false,
       altitudeM,
       dt,
       nearScale = 1.0,
       farScale = 1.0,
     } = params;
 
-    // Blend horizon color with subtle monsoon haze when raining
+    // Blend horizon color with monsoon haze or cool winter mist
     this.targetColor.copy(horizonColor);
     if (rainActive) {
       this.targetColor.lerp(nightBlend > 0.5 ? this.nightRainTint : this.rainTint, 0.32);
+    } else if (winterFogActive) {
+      this.targetColor.lerp(nightBlend > 0.5 ? this.nightRainTint : this.winterMistTint, 0.48);
     }
     this.fog.color.copy(this.targetColor);
 
     // Base ground-level atmospheric envelope tailored for the 560m island & graphics-tier chunk streaming horizon
     const altBoost = altitudeM > 12 ? Math.min(260, (altitudeM - 12) * 3.8) : 0;
-    const baseNear = rainActive ? 130 : nightBlend > 0.55 ? 165 : 210;
-    const baseFar = rainActive ? 410 : nightBlend > 0.55 ? 490 : 620;
-    const targetNear = Math.max(55, baseNear * nearScale + altBoost * 0.45 * nearScale);
-    const targetFar = Math.max(targetNear + 95, baseFar * farScale + altBoost * farScale);
+    const baseNear = winterFogActive ? 42 : rainActive ? 130 : nightBlend > 0.55 ? 165 : 210;
+    const baseFar = winterFogActive ? 195 : rainActive ? 410 : nightBlend > 0.55 ? 490 : 620;
+    const targetNear = Math.max(28, baseNear * nearScale + altBoost * 0.45 * nearScale);
+    const targetFar = Math.max(targetNear + 80, baseFar * farScale + altBoost * farScale);
 
     this.currentNear = THREE.MathUtils.damp(this.currentNear, targetNear, 2.5, dt);
     this.currentFar = THREE.MathUtils.damp(this.currentFar, targetFar, 2.5, dt);

@@ -1914,7 +1914,7 @@ export const ChatHub: React.FC<ChatHubProps> = ({
                       setChatBottomDrawer((prev) => (prev === 'plus' ? 'none' : 'plus'));
                     }}
                     aria-label="ചാറ്റ് ആക്ഷനുകൾ (+)"
-                    title="കോൺടാക്ട്, സംശയം, പേയ്‌മെന്റ്, സ്റ്റിക്കർ, ഗ്രൂപ്പ്/ക്ലാൻ/ചാനൽ ക്ഷണം, പോൾ"
+                    title="കോൺടാക്ട്, സംശയം, പേയ്‌മെന്റ്, സ്റ്റിക്കർ, ഗ്രൂപ്പ്/പഠന കൂട്ടായ്മ/ചാനൽ ക്ഷണം, പോൾ"
                     className={`w-10 h-10 rounded-full inline-flex items-center justify-center shrink-0 transition-all cursor-pointer active:scale-95 ${
                       chatBottomDrawer === 'plus'
                         ? 'bg-slate-900 text-white rotate-45'

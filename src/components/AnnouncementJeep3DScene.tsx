@@ -323,6 +323,8 @@ export interface AnnouncementJeep3DSceneProps {
   activeMissionTarget?: ActiveMissionTarget3D | null;
   completedVehicleStopIds?: string[];
   floodEventActive?: boolean;
+  /** 4-Season Weather App live selection ('monsoon' | 'winter' | 'summer' | 'spring') */
+  weatherSeason?: 'monsoon' | 'winter' | 'summer' | 'spring';
   fireMissionActive?: boolean;
   fireExtinguished?: boolean;
   fireLadderProgressRef?: React.MutableRefObject<number>;
@@ -4549,6 +4551,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
   activeMissionTarget = null,
   completedVehicleStopIds = [],
   floodEventActive = false,
+  weatherSeason = 'summer',
   fireMissionActive = false,
   fireExtinguished = false,
   fireLadderProgressRef,
@@ -4625,6 +4628,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     activeMissionTarget,
     completedVehicleStopIds,
     floodEventActive,
+    weatherSeason,
     fireMissionActive,
     fireExtinguished,
     gardenModeActive,
@@ -4672,6 +4676,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     activeMissionTarget,
     completedVehicleStopIds,
     floodEventActive,
+    weatherSeason,
     fireMissionActive,
     fireExtinguished,
     gardenModeActive,
@@ -4722,6 +4727,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         antialias: !isSoftwareGl && initialProfile.antialias,
         powerPreference: initialProfile.tier === 'low' ? 'low-power' : 'high-performance',
         alpha: false,
+        preserveDrawingBuffer: true,
       });
     } catch {
       onFallbackRef.current?.();
@@ -4762,6 +4768,35 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
       Math.round(200 * initialProfile.fogNearScale),
       Math.round(600 * initialProfile.fogFarScale)
     );
+
+    // Lightweight Spring/Blossom floating 3D petals (zero per-frame heap allocations)
+    const SPRING_PETAL_COUNT = 160;
+    const springPetalSeeds = new Float32Array(SPRING_PETAL_COUNT * 3);
+    const springPetalPositions = new Float32Array(SPRING_PETAL_COUNT * 3);
+    const springPetalColors = new Float32Array(SPRING_PETAL_COUNT * 3);
+    for (let pi = 0; pi < SPRING_PETAL_COUNT; pi++) {
+      springPetalSeeds[pi * 3] = (Math.random() - 0.5) * 44;
+      springPetalSeeds[pi * 3 + 1] = Math.random() * 14 + 1.5;
+      springPetalSeeds[pi * 3 + 2] = (Math.random() - 0.5) * 44;
+      const isPink = pi % 3 !== 0;
+      springPetalColors[pi * 3] = isPink ? 0.98 : 1.0;
+      springPetalColors[pi * 3 + 1] = isPink ? 0.55 : 0.85;
+      springPetalColors[pi * 3 + 2] = isPink ? 0.78 : 0.35;
+    }
+    const springPetalGeo = new THREE.BufferGeometry();
+    springPetalGeo.setAttribute('position', new THREE.BufferAttribute(springPetalPositions, 3));
+    springPetalGeo.setAttribute('color', new THREE.BufferAttribute(springPetalColors, 3));
+    const springPetalMat = new THREE.PointsMaterial({
+      size: 0.34,
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.88,
+      depthWrite: false,
+    });
+    const springPetalPoints = new THREE.Points(springPetalGeo, springPetalMat);
+    springPetalPoints.frustumCulled = false;
+    springPetalPoints.visible = false;
+    scene.add(springPetalPoints);
 
     const pmremGenerator = new THREE.PMREMGenerator(activeRenderer);
     const envTarget = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
@@ -5150,6 +5185,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         activeMissionTarget: curMissionTarget = null,
         completedVehicleStopIds: curCompletedVehicleStops = [],
         floodEventActive: curFloodActive = false,
+        weatherSeason: curWeatherSeason = 'summer',
         fireMissionActive: curFireMissionActive = false,
         fireExtinguished: curFireExtinguished = false,
         gardenModeActive: curGardenMode = false,
@@ -5251,9 +5287,11 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
       jeep.setNumberPlateLabel(mountedCustomKind === 'car' ? activePlateText : '');
       updateCustomPlateLabel(mountedCustomKind !== 'car' ? activePlateText : '');
 
-      // In Al-Birr Garden First-Person POV mode: HIDE ALL VEHICLES (ZERO cycle or jeep visible!)
-      // In On-Foot Malabar Exploration: KEEP YOUR PARKED VEHICLE VISIBLY PARKED WHERE YOU LEFT IT!
-      if (curGardenMode) {
+      // Single Source of Truth for Active Player Vehicle Mesh Visibility:
+      // Hide player-mounted vehicle meshes whenever the player is On-Foot, in Al-Birr Garden POV, or Riding the Train!
+      // (When the player exits any vehicle, abandonedVehiclesRef renders the exact exited vehicle cleanly at its parked spot,
+      // and on initial On-Foot Free Roam spawn outside SKSSF Office the player walks freely with ZERO Jeep cabin wrapping the camera!)
+      if (curGardenMode || curOnFootMode || curRidingTrain) {
         jeep.root.visible = false;
         customVehicleHolder.visible = false;
       } else if (mountedCustomKind === 'car') {
@@ -5373,7 +5411,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         : boatFloatY;
 
       // Jeep Windshield Wipers animation (auto-activates in rain/floods OR anytime manually toggled!)
-      const autoRainWipers = Boolean(extras?.wipersOn || curFloodActive);
+      const autoRainWipers = Boolean(extras?.wipersOn || curFloodActive || curWeatherSeason === 'monsoon');
       if (autoRainWipers) {
         const wipeAngle = 0.22 + Math.sin(visualElapsed * 6.5) * 0.72;
         jeep.wiperLeft.rotation.z = wipeAngle;
@@ -6205,8 +6243,9 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         }
       }
 
-      // ---- C4. MONSOON RAIN STREAKS (TIER-SCALED FOR HIGH/MEDIUM/LOW), FIRE BLAZE & LADDER ----
-      const showRainStreaks = curFloodActive && activeProfile.rainEffectsEnabled;
+      // ---- C4. MONSOON RAIN STREAKS (TIER-SCALED FOR HIGH/MEDIUM/LOW), SPRING BLOSSOMS, FIRE BLAZE & LADDER ----
+      const isMonsoonRain = curFloodActive || curWeatherSeason === 'monsoon';
+      const showRainStreaks = isMonsoonRain && activeProfile.rainEffectsEnabled;
       world.floodGroup.visible = showRainStreaks;
       if (showRainStreaks) {
         const rainPosAttr = world.rainLines.geometry.attributes.position as THREE.BufferAttribute;
@@ -6233,6 +6272,23 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
           rainArr[ri * 6 + 5] = wz + 0.22;
         }
         rainPosAttr.needsUpdate = true;
+      }
+
+      // Spring / Blossom floating petals around player
+      const showSpringPetals = curWeatherSeason === 'spring' && !isMonsoonRain;
+      springPetalPoints.visible = showSpringPetals;
+      if (showSpringPetals) {
+        const pAttr = springPetalGeo.attributes.position as THREE.BufferAttribute;
+        const pArr = pAttr.array as Float32Array;
+        for (let pi = 0; pi < SPRING_PETAL_COUNT; pi++) {
+          const sx = springPetalSeeds[pi * 3];
+          const sy = ((springPetalSeeds[pi * 3 + 1] - visualElapsed * 1.45) % 15 + 15) % 15;
+          const sz = springPetalSeeds[pi * 3 + 2];
+          pArr[pi * 3] = jeepX + sx + Math.sin(visualElapsed * 1.6 + pi) * 1.4;
+          pArr[pi * 3 + 1] = Math.max(0.3, jeepY + activeCustomHoverY + sy);
+          pArr[pi * 3 + 2] = jeepZ + sz + Math.cos(visualElapsed * 1.3 + pi * 0.7) * 1.2;
+        }
+        pAttr.needsUpdate = true;
       }
 
       // Legacy oversized crate disabled — Helicopter uses integrated sliding door + winch rope + 4 compact crates!
@@ -6333,17 +6389,28 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         .copy(daySkyTint)
         .lerp(sunsetSkyTint, goldenFactor * 0.55)
         .lerp(nightSkyTint, smoothNightBlend);
-      if (curFloodActive) {
-        // Monsoon overcast storm sky & mist tint during Helicopter Flood Relief
+      if (isMonsoonRain) {
+        // Monsoon overcast storm sky & mist tint
         _tmpColor.setHex(0x475569);
         _horizonFogColor.lerp(_tmpColor, 0.45);
         skyDomeMat.color.lerp(_tmpColor, 0.52);
+      } else if (curWeatherSeason === 'winter') {
+        // Cool crisp silver-blue winter haze
+        _tmpColor.setHex(0xcbd5e1);
+        _horizonFogColor.lerp(_tmpColor, 0.42);
+        skyDomeMat.color.lerp(_tmpColor, 0.34);
+      } else if (curWeatherSeason === 'spring') {
+        // Warm pastel spring blossom glow
+        _tmpColor.setHex(0xfde68a);
+        _horizonFogColor.lerp(_tmpColor, 0.16);
+        skyDomeMat.color.lerp(_tmpColor, 0.12);
       }
       const playerAltForStream = curVehicleKind === 'helicopter' ? Math.max(0, jeepPoseRef.current.y ?? 0) : 0;
       distanceFog.update({
         horizonColor: _horizonFogColor,
         nightBlend: smoothNightBlend,
-        rainActive: curFloodActive,
+        rainActive: isMonsoonRain,
+        winterFogActive: curWeatherSeason === 'winter' && !isMonsoonRain,
         altitudeM: playerAltForStream,
         dt: rawDt,
         nearScale: activeProfile.fogNearScale,
@@ -6358,9 +6425,9 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         .lerp(sunsetSunColor, goldenFactor * 0.72)
         .lerp(nightMoonColor, smoothNightBlend);
 
-      const daySunIntensity = (1.45 + Math.max(0, sunSin) * 1.15) * (curFloodActive ? 0.72 : 1);
+      const daySunIntensity = (1.45 + Math.max(0, sunSin) * 1.15) * (isMonsoonRain ? 0.72 : curWeatherSeason === 'winter' ? 0.86 : 1);
       sunLight.intensity = THREE.MathUtils.lerp(daySunIntensity, 0.58, smoothNightBlend);
-      hemiLight.intensity = THREE.MathUtils.lerp(curFloodActive ? 0.78 : 0.98, 0.42, smoothNightBlend);
+      hemiLight.intensity = THREE.MathUtils.lerp(isMonsoonRain ? 0.78 : 0.98, 0.42, smoothNightBlend);
 
       // Illuminate ALL building windows, porch lamps, petrol canopy & roadside streetlights at night!
       const nightGlowOn = THREE.MathUtils.clamp((smoothNightBlend - 0.22) / 0.45, 0, 1);
@@ -7229,6 +7296,8 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
           else if (mat) mat.dispose();
         }
       });
+      springPetalGeo.dispose();
+      springPetalMat.dispose();
       texturesToDispose.forEach((t) => t.dispose());
       envTarget.dispose();
       activeRenderer.dispose();

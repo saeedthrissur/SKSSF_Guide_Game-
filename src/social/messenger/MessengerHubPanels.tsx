@@ -900,7 +900,7 @@ export const RichChatCardRenderer: React.FC<RichChatCardRendererProps> = ({
             <div className="min-w-0 flex-1">
               <p className="text-[9px] font-black text-emerald-700">
                 {groupLinkCard.kind === 'guild'
-                  ? '🛡️ ഗിൽഡ് / ക്ലാൻ ലിങ്ക്'
+                  ? '🛡️ പഠന കൂട്ടായ്മ ലിങ്ക്'
                   : groupLinkCard.kind === 'community'
                   ? '📍 കമ്മ്യൂണിറ്റി ലിങ്ക്'
                   : '👥 ഗ്രൂപ്പ് ക്ഷണ കാർഡ്'}
@@ -2094,7 +2094,7 @@ export const StoriesAndChannelsPanel: React.FC<StoriesAndChannelsPanelProps> = (
                       : 'border-slate-200 text-slate-700'
                   }`}
                 >
-                  🛡️ ടീം / ഗിൽഡ് പേജ്
+                  🛡️ പഠന കൂട്ടായ്മ പേജ്
                 </button>
               </div>
               <div className="flex flex-wrap gap-1.5">
@@ -3147,7 +3147,7 @@ export const GroupsAndCommunitiesPanel: React.FC<GroupsAndCommunitiesPanelProps>
         {(
           [
             { id: 'groups' as const, label: '💬 ചാറ്റ് ഗ്രൂപ്പ്' },
-            { id: 'guild_page' as const, label: '🛡️ ഗിൽഡ് പേജ്' },
+            { id: 'guild_page' as const, label: '🛡️ പഠന കൂട്ടായ്മ' },
             { id: 'communities' as const, label: '📍 കമ്മ്യൂണിറ്റി' },
           ] as const
         ).map((t) => (
@@ -3232,11 +3232,11 @@ export const GroupsAndCommunitiesPanel: React.FC<GroupsAndCommunitiesPanelProps>
               <div className="flex items-center gap-2">
                 <Shield className="w-5 h-5 text-amber-300 shrink-0" />
                 <h4 className="text-sm font-black">
-                  {activeStudyCircle ? activeStudyCircle.name : 'ഗിൽഡ് / ക്ലാൻ പേജ് (Study Circle)'}
+                  {activeStudyCircle ? activeStudyCircle.name : 'പഠന കൂട്ടായ്മ പേജ്'}
                 </h4>
               </div>
               <p className="text-[11px] font-semibold text-emerald-100 leading-relaxed">
-                ഗിൽഡ് / ക്ലാൻ എന്നത് പ്രതിവാര ലക്ഷ്യങ്ങളും മത്സര പോയിന്റുകളും നേടുന്ന നിങ്ങളുടെ ഔദ്യോഗിക ടീം ആണ്. സാധാരണ ചാറ്റ് ഗ്രൂപ്പുകൾ പോലെ എത്ര വേണമെങ്കിലും ചാറ്റ് ഗ്രൂപ്പുകൾ ഉണ്ടാക്കാം, എന്നാൽ ഗിൽഡ് നിങ്ങളുടെ പ്രധാന ടീം പേജ് ആയി പ്രവർത്തിക്കും.
+                പഠന കൂട്ടായ്മ എന്നത് പ്രതിവാര പഠന ലക്ഷ്യങ്ങളും പോയിന്റുകളും നേടുന്ന നിങ്ങളുടെ ഔദ്യോഗിക പഠന ടീം ആണ്. സാധാരണ ചാറ്റ് ഗ്രൂപ്പുകൾ പോലെ എത്ര വേണമെങ്കിലും ചാറ്റ് ഗ്രൂപ്പുകൾ ഉണ്ടാക്കാം, എന്നാൽ പഠന കൂട്ടായ്മ നിങ്ങളുടെ പ്രധാന പഠന പേജ് ആയി പ്രവർത്തിക്കും.
               </p>
               {activeStudyCircle ? (
                 <div className="space-y-2.5 pt-1">
@@ -3266,7 +3266,7 @@ export const GroupsAndCommunitiesPanel: React.FC<GroupsAndCommunitiesPanelProps>
                         communityGroupId: `circle_${activeStudyCircle.id}`,
                         name: activeStudyCircle.name,
                         districtMl: activeStudyCircle.homeDistrictId,
-                        mekhalaMl: 'പഠന കൂട്ടായ്മ (Clan)',
+                        mekhalaMl: 'പഠന കൂട്ടായ്മ',
                         memberCount: activeStudyCircle.members.length,
                         selfDisplayName,
                       });
@@ -3275,19 +3275,19 @@ export const GroupsAndCommunitiesPanel: React.FC<GroupsAndCommunitiesPanelProps>
                     }}
                     className="w-full min-h-[40px] rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black inline-flex items-center justify-center gap-1.5 cursor-pointer"
                   >
-                    <span>💬 ഗിൽഡ് / കൂട്ടായ്മ ചാറ്റ് തുറക്കൂ</span>
+                    <span>💬 പഠന കൂട്ടായ്മ ചാറ്റ് തുറക്കൂ</span>
                   </button>
                 </div>
               ) : (
                 <p className="text-xs font-bold text-amber-200 pt-1">
-                  ഇതുവരെ ഒരു ഗിൽഡിൽ ചേർന്നിട്ടില്ല — പഠന കൂട്ടായ്മ (Study Circle) വിഭാഗത്തിൽ നിന്ന് ചേരാം.
+                  ഇതുവരെ ഒരു പഠന കൂട്ടായ്മയിൽ ചേർന്നിട്ടില്ല — പഠന കൂട്ടായ്മ വിഭാഗത്തിൽ നിന്ന് ചേരാം.
                 </p>
               )}
             </div>
 
             {activeStudyCircle && (
               <div className="rounded-2xl bg-white border border-slate-200 p-3.5 space-y-2">
-                <p className="text-xs font-black text-slate-900">🏆 ഗിൽഡ് അംഗങ്ങളും നേട്ടങ്ങളും</p>
+                <p className="text-xs font-black text-slate-900">🏆 പഠന കൂട്ടായ്മ അംഗങ്ങളും നേട്ടങ്ങളും</p>
                 <div className="space-y-1.5">
                   {activeStudyCircle.members.slice(0, 8).map((m) => (
                     <div

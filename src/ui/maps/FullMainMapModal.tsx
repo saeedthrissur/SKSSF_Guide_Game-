@@ -186,20 +186,16 @@ export const FullMainMapModal: React.FC<{
 
   const clampPan = useCallback(
     (nx: number, ny: number, zoomVal: number) => {
-      if (zoomVal <= 1.0) {
-        // Allow gentle panning across Layer 0 macro-regions (Dubai ↔ Tamizhagam ↔ Ganga Valley)
-        const macroLimX = 145;
-        const macroLimY = 120;
-        return {
-          x: Math.max(-macroLimX, Math.min(macroLimX, nx)),
-          y: Math.max(-macroLimY, Math.min(macroLimY, ny)),
-        };
-      }
-      const maxX = Math.max(24, (vbW - vbW / zoomVal) * 0.54);
-      const maxY = Math.max(24, (vbH - vbH / zoomVal) * 0.54);
+      // Allow smooth panning & zooming all the way across Kairali <-> Arabian Sea <-> Dubai (دُبَيْ) <-> Tamizhagam
+      const zoomPadX = Math.max(0, (vbW - vbW / zoomVal) * 0.54);
+      const zoomPadY = Math.max(0, (vbH - vbH / zoomVal) * 0.54);
+      const maxPanWestDubai = zoomPadX + 460;
+      const maxPanEast = zoomPadX + 340;
+      const maxPanNorth = zoomPadY + 360;
+      const maxPanSouth = zoomPadY + 240;
       return {
-        x: Math.max(-maxX, Math.min(maxX, nx)),
-        y: Math.max(-maxY, Math.min(maxY, ny)),
+        x: Math.max(-maxPanEast, Math.min(maxPanWestDubai, nx)),
+        y: Math.max(-maxPanSouth, Math.min(maxPanNorth, ny)),
       };
     },
     [vbW, vbH]
@@ -551,7 +547,7 @@ export const FullMainMapModal: React.FC<{
             </button>
           </div>
 
-          {/* 7-Layer Progressive Semantic Zoom Strip (L0 World -> L6 Rooftop & Compound) */}
+          {/* 7-Layer Progressive Semantic Zoom Strip (Clean Malayalam Tick Toggles + Dubai Focus) */}
           <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
             <span className="inline-flex items-center gap-1 text-[9px] font-black text-slate-400 shrink-0 pr-0.5">
               <Layers className="w-3 h-3 text-sky-400" />
@@ -572,16 +568,28 @@ export const FullMainMapModal: React.FC<{
                       centerOnWorldPoint(jeepPose.x, jeepPose.z, spec.presetZoom);
                     }
                   }}
-                  className={`px-2 py-0.5 rounded-lg text-[9px] font-black whitespace-nowrap border cursor-pointer transition-colors ${
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[9px] font-black whitespace-nowrap border cursor-pointer transition-colors ${
                     isCurrent
                       ? 'bg-sky-400 text-slate-950 border-white shadow-sm'
                       : 'bg-slate-950 text-slate-300 border-slate-700/90 hover:bg-slate-800'
                   }`}
                 >
-                  {spec.shortLabelMl}
+                  {isCurrent && <span aria-hidden="true">✓</span>}
+                  <span>{spec.shortLabelMl}</span>
                 </button>
               );
             })}
+            <button
+              type="button"
+              onClick={() => {
+                setMapZoom(0.75);
+                setMapPan(clampPan(vbW * 0.5 - -124, vbH * 0.5 - 112, 0.75));
+              }}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[9px] font-black whitespace-nowrap border border-amber-500/60 bg-amber-950/70 text-amber-200 hover:bg-amber-900/70 cursor-pointer shrink-0"
+              title="ദുബൈ (دُبَيْ) മേഖല കാണൂ"
+            >
+              <span>دُبَيْ</span>
+            </button>
           </div>
         </div>
 
@@ -952,7 +960,7 @@ export const FullMainMapModal: React.FC<{
                               x2={ovB.mx}
                               y2={ovB.my}
                               stroke="#020617"
-                              strokeWidth="18"
+                              strokeWidth="21"
                               strokeLinecap="butt"
                             />
                             <line
@@ -961,7 +969,7 @@ export const FullMainMapModal: React.FC<{
                               x2={ovB.mx}
                               y2={ovB.my}
                               stroke="#E2E8F0"
-                              strokeWidth="13"
+                              strokeWidth="16"
                               strokeLinecap="butt"
                             />
                           </>
@@ -988,7 +996,7 @@ export const FullMainMapModal: React.FC<{
                               x2={b.mx}
                               y2={b.my}
                               stroke="#0F172A"
-                              strokeWidth={layer === 'underpass' ? '13.5' : '15'}
+                              strokeWidth={layer === 'underpass' ? '16' : '18'}
                               strokeLinecap="round"
                             />
                           );
@@ -1030,7 +1038,7 @@ export const FullMainMapModal: React.FC<{
                               x2={b.mx}
                               y2={b.my}
                               stroke={roadStroke}
-                              strokeWidth={layer === 'underpass' ? '8.5' : '10'}
+                              strokeWidth={layer === 'underpass' ? '11' : '13'}
                               strokeDasharray={underBridgeCore ? '4 4' : undefined}
                               strokeLinecap={layer === 'overpass' ? 'butt' : 'round'}
                               opacity={layer === 'underpass' ? 0.85 : 1}
@@ -1152,9 +1160,34 @@ export const FullMainMapModal: React.FC<{
               );
             })()}
 
-            {/* Vivid BLUE Continuous Navigation Route + Directional Chevrons + White Turn Arrows */}
+            {/* Vivid BLUE Continuous Navigation Route — Separate Left/Right Lanes for Opposite Directions */}
             {navigationOn && zoomLayer >= 2 && navGuidance.pathPoints.length > 1 && (() => {
-              const projectedNav = navGuidance.pathPoints.map((pt) => proj(pt.x, pt.z));
+              const rawNav = navGuidance.pathPoints.map((pt) => proj(pt.x, pt.z));
+              // Offset each point onto the Kerala left-hand travel lane so opposite directions on the same road render as two distinct parallel blue lines!
+              const laneShift = 2.6;
+              const projectedNav = rawNav.map((pt, idx) => {
+                const prev = idx > 0 ? rawNav[idx - 1] : pt;
+                const next = idx < rawNav.length - 1 ? rawNav[idx + 1] : pt;
+                let dx = next.mx - prev.mx;
+                let dy = next.my - prev.my;
+                let len = Math.hypot(dx, dy);
+                if (len < 0.01 && idx < rawNav.length - 1) {
+                  dx = rawNav[idx + 1].mx - pt.mx;
+                  dy = rawNav[idx + 1].my - pt.my;
+                  len = Math.hypot(dx, dy);
+                }
+                if (len < 0.01 && idx > 0) {
+                  dx = pt.mx - rawNav[idx - 1].mx;
+                  dy = pt.my - rawNav[idx - 1].my;
+                  len = Math.hypot(dx, dy);
+                }
+                if (len < 0.01) return pt;
+                // In SVG (+X East, +Y South), Kerala left-hand normal is (dy/len, -dx/len)
+                return {
+                  mx: pt.mx + (dy / len) * laneShift,
+                  my: pt.my - (dx / len) * laneShift,
+                };
+              });
               const polyStr = projectedNav.map((pp) => `${pp.mx.toFixed(1)},${pp.my.toFixed(1)}`).join(' ');
               const projectedTurns = (navGuidance.turnMarkers ?? []).map((tm) => {
                 const p = proj(tm.x, tm.z);
@@ -1166,20 +1199,20 @@ export const FullMainMapModal: React.FC<{
                     points={polyStr}
                     fill="none"
                     stroke="#2563EB"
-                    strokeWidth={(Math.min(8.5, 8.5 * invZoom * 1.4)).toFixed(2)}
+                    strokeWidth={(Math.min(5.2, 5.2 * invZoom * 1.4)).toFixed(2)}
                     strokeLinecap="round"
                     strokeLinejoin="round"
-                    opacity="0.82"
+                    opacity="0.88"
                   />
                   <polyline
                     points={polyStr}
                     fill="none"
                     stroke="#60A5FA"
-                    strokeWidth={(Math.min(4.2, 4.2 * invZoom * 1.4)).toFixed(2)}
+                    strokeWidth={(Math.min(2.6, 2.6 * invZoom * 1.4)).toFixed(2)}
                     strokeLinecap="round"
                     strokeLinejoin="round"
                   />
-                  <NavRouteChevrons points={projectedNav} spacingPx={26 * invZoom} sizePx={4.8 * invZoom} />
+                  <NavRouteChevrons points={projectedNav} spacingPx={26 * invZoom} sizePx={4.4 * invZoom} />
                   <NavTurnMarkersSvg markers={projectedTurns} scale={1.15 * invZoom} />
                 </>
               );
@@ -1931,7 +1964,7 @@ export const FullMainMapModal: React.FC<{
                 className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-pink-300 border border-pink-500/50 text-[10px] font-black cursor-pointer"
               >
                 <ZoomIn className="w-3.5 h-3.5 shrink-0" />
-                <span>കോമ്പൗണ്ട് കാണൂ (L6)</span>
+                <span>കോമ്പൗണ്ട് കാണൂ</span>
               </button>
 
               <div className="flex flex-wrap items-center justify-end gap-1.5">
@@ -2006,13 +2039,13 @@ export const FullMainMapModal: React.FC<{
                 <span className="w-3 h-3 rounded-[2px] bg-[#FF2E97] border border-white" /> ലക്ഷ്യം
               </span>
               <span className="inline-flex items-center gap-1">
-                <span className="px-1 rounded bg-[#0D9488] text-white text-[8px]">B</span> ബസ് സ്റ്റോപ്പ് (L5)
+                <span className="px-1 rounded bg-[#0D9488] text-white text-[8px]">B</span> ബസ് സ്റ്റോപ്പ്
               </span>
               <span className="inline-flex items-center gap-1">
-                <span className="px-1 rounded bg-[#1D4ED8] text-white text-[8px]">P</span> പാർക്കിംഗ് (L5)
+                <span className="px-1 rounded bg-[#1D4ED8] text-white text-[8px]">P</span> പാർക്കിംഗ്
               </span>
               <span className="inline-flex items-center gap-1">
-                <span className="px-1 rounded bg-[#F472B6] text-slate-950 text-[8px]">L6</span> മേൽക്കൂര & കോമ്പൗണ്ട് (7.2×+)
+                <span className="px-1 rounded bg-[#F472B6] text-slate-950 text-[8px]">⌂</span> മേൽക്കൂര & കോമ്പൗണ്ട്
               </span>
               <span className="inline-flex items-center gap-1">
                 <span className="px-1 rounded bg-[#10B981] text-white text-[8px]">✓</span> പൂർത്തിയായി ({completedBays.length}/{ANNOUNCEMENT_BAYS.length})

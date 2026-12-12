@@ -274,12 +274,12 @@ export const CROSS_WEST_ZONES = {
   westNodeX: TJ_W_X, // -260.0
   lensRightX: CIRCLE1.cx + CIRCLE1.r, // +40.0 (Overpass center!)
   lensLeftX: CIRCLE2.cx - CIRCLE2.r, // -80.0 (Underpass center!)
-  overpassPeakY: 5.8,
+  overpassPeakY: 6.6,
   overpassEastRampStartX: 106,
   overpassDeckEastX: 58,
   overpassDeckWestX: 22,
   overpassWestRampEndX: -18,
-  underpassDepthY: -5.4,
+  underpassDepthY: -6.0,
   underpassEastRampStartX: -22,
   underpassFloorEastX: -62,
   underpassFloorWestX: -98,
@@ -2402,9 +2402,13 @@ export function computeNavigationToBay(
   const jfz = -Math.cos(jeepHeadingRad);
   const movingAlongPlusT = jfx * q.sample.tx + jfz * q.sample.tz >= 0;
 
-  // Already on the target bay's edge and bay is ahead of the vehicle!
-  const isAheadOnSameEdge = (bay.centerT - curT) * (movingAlongPlusT ? 1 : -1) >= -0.02;
-  if (curEdge === bay.edgeId && isAheadOnSameEdge) {
+  // Kerala left-hand traffic rule:
+  // Moving along +t has left kerb at side === -1; moving along -t has left kerb at side === +1.
+  // NEVER cut illegally across oncoming traffic into an opposite-side parking bay — route cleanly via the ahead roundabout!
+  const legalEntryDir: 1 | -1 = bay.side === -1 ? 1 : -1;
+  const currentDir: 1 | -1 = movingAlongPlusT ? 1 : -1;
+  const isAheadOnSameEdge = (bay.centerT - curT) * currentDir >= -0.02;
+  if (curEdge === bay.edgeId && isAheadOnSameEdge && currentDir === legalEntryDir) {
     const pathPoints = [
       { x: jeepX, z: jeepZ },
       ...getEdgeSamplePolyline(bay.edgeId, curT, bay.centerT, 14),
@@ -2415,7 +2419,7 @@ export function computeNavigationToBay(
       allCovered: false,
       pathPoints,
       targetEdgeNameMl: bay.nameMl,
-      instructionMl: `${bay.shortMl} (${distM}m) · നേരെ പോയി പാർക്ക് ചെയ്യൂ`,
+      instructionMl: `${bay.shortMl} (${distM}m) · ഇടതുവശം ചേർന്ന് പാർക്ക് ചെയ്യൂ`,
       turnIcon: 'straight',
       distToNextTurnM: distM,
       remainingSegments: 1,
@@ -2424,13 +2428,11 @@ export function computeNavigationToBay(
     };
   }
 
-  // Forward-first Dijkstra all the way to the bay!
-  const { distNode, firstStepFromJeep } = runForwardFirstDijkstra(curEdge, curT, movingAlongPlusT);
+  // Forward-first Dijkstra all the way to the bay's LEGAL left-side approach direction (via roundabout if on opposite side!)
+  const { firstStepFromJeep } = runForwardFirstDijkstra(curEdge, curT, movingAlongPlusT);
   const targetMeta = EDGE_TABLES[bay.edgeId].meta;
-  const costStart = distNode[targetMeta.startNode] + bay.centerT * targetMeta.length;
-  const costEnd = distNode[targetMeta.endNode] + (1 - bay.centerT) * targetMeta.length;
-  const entryNode = costStart <= costEnd ? targetMeta.startNode : targetMeta.endNode;
-  const entryT = costStart <= costEnd ? 0 : 1;
+  const entryNode = legalEntryDir === 1 ? targetMeta.startNode : targetMeta.endNode;
+  const entryT = legalEntryDir === 1 ? 0 : 1;
 
   const plan = firstStepFromJeep[entryNode];
   const pathPoints = assembleNavigationPolyline(

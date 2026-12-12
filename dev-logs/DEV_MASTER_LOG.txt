@@ -1,0 +1,36 @@
+
+================================================================================
+SKSSF GUIDE GAME & DIGITAL ECOSYSTEM — UNIFIED MASTER LOG
+================================================================================
+[STEPS 1–5 — DONE]
+- Vehicle/helicopter inertia, spring-damper camera, reverse rear camera, solid wall/gate collisions, authorized fleet only, 2-tab Settings, Smart Error Diagnostics & Self-Troubleshooter (GitHub Pages cache/chunk fix + 0 circular chunks), Mission Auto-Play, road-waypoint AI traffic, Malabar 18 terrain-matched localities, 14 bus stops, 7-layer progressive semantic zoom map + 3-mode GPS + Timeline, Free Roam on-foot spawn, proximity boarding, central-pillar petrol pump, carved riverbed + Kunnummal waterfalls, single Rescue Helicopter, full vehicle glass/doors, and 5 organization offices.
+
+[STEP 6 — DONE] Player's Personal In-Game Smartphone OS + Progressive Voice Buttons & 6-Tier Committee Governance
+- Created modular Smartphone OS subsystem under src/ui/phone/:
+  * phoneTypes.ts, phoneStorage.ts (separated "ക്യാമറ" & "ചാറ്റ്" Gallery albums, 3D audio recordings, 100% free digital tickets, alarms, weather season, peer chats).
+  * PhoneDialerApp.tsx: Animated dialing & ringing WebAudio tones, Loudspeaker ON by default (with toggle), pre-loaded Gemini TTS office reply ("അസ്സലാമു അലൈക്കും, ഞങ്ങൾ വണ്ടി നിങ്ങൾ നിൽക്കുന്ന സ്ഥലത്തേക്ക് അയക്കാം, വിളിച്ചതിന് നന്ദി"), and 100% free dispatch of Ambulance, Fire Force, Sahachari Van, Car Taxi, and Auto Taxi right beside the player in 3D.
+  * PhoneMessagesApp.tsx: Unified Peer Chats & 6-Tier Committee Groups, Peer Vehicle Snapshot spotting ("നിങ്ങളെ ഞാൻ ഇവിടെ കണ്ടിരുന്നു") + incoming friend requests, strictly in-game `+` menu (Gallery-only "ചിത്രം"/"വീഡിയോ", Download to "ചാറ്റ്" album + Forward, "ഫയൽ" Certificates/Voice Notes/Textbooks/3D Audio, and Game Location search/pin setting active 3D GPS route).
+  * ProgressiveVoiceNoteCard.tsx: Collapsed-by-default `🎙️ -> أَ /അ` (Arabic tashkeel transcript) and `أَ -> അ` (Malayalam meaning) toggles, distinct Question vs Answer speech playback, and WebAudio "ടിം" (Tim) bell chime for group voice auto-play.
+  * committeeGovernanceStore.ts: Persistent 6-Tier Committee Governance (Unit -> Mekhala -> District -> State -> National -> Global/SIC) keeping അമീർ (أَمِيرْ), അമീൻ (أَمِينْ), and ഹഫീള് (حَفِيظْ) names consistent per tier, official resignation/handover logging, 360° meeting-hall camera pan posting full Attendance, Discussions, Activity/Annual Report & Income/Expenditure (വരവ്-ചെലവ് കണക്ക്) ledger, guided 1-tap etiquette replies, and player promotions.
+  * PhoneMediaApps.tsx: Live 3D canvas Portrait/Landscape Camera (Photo & Video) with auto location tags, separated "ക്യാമറ" & "ചാറ്റ്" Gallery albums, and strictly 3D-audio-only Sound Recorder (zero external mic access).
+  * PhoneNavigationApps.tsx & PhoneUtilityApps.tsx: Mini GPS Map (tap to expand FullMainMapModal), Visited Places Timeline, Standard 3D Compass (N/S/E/W only — NO Qibla), 4-Season Weather App (Monsoon rain + wipers / Winter dense fog / Summer sun / Spring blossom petals live in Three.js), Transit Timetable, 100% Free Ticket Booking (Bus/Train/Flight), Certificate Wallet, Community Preview, Calendar, Clock (Alarm & Timer), and Calculator.
+  * Wired into AnnouncementJeep3DScene.tsx, DistanceFogController.ts, and VehicleSimulationHost.tsx (icon-only Smartphone HUD button + Hotkey 'P').
+================================================================================
+
+[FULL CODEBASE AUDIT & FIXES — DONE]
+- On-Foot Start vs. Jeep Cabin POV Lock (CRITICAL FIX):
+  * Fixed AnnouncementJeep3DScene.tsx hiding the active player vehicle mesh (`jeep.root` & `customVehicleHolder`) whenever `curOnFootMode || curRidingTrain || curGardenMode` is true, preventing the Announcement Jeep mesh from sitting at `(jeepX, jeepY, jeepZ)` around the ground-level On-Foot eye camera on Free Roam spawn.
+  * Unified Free Roam initial-state detection (`campaignMode === 'free_roam' || freeRoam`) across `onFootMode`, `onFootModeRef`, and `getModeInitialPose` in VehicleSimulationHost.tsx so On-Foot spawns cleanly on the footpath outside SKSSF Office (`ഓഫീസ്പടി`) with ground-level POV and On-Foot HUD controls.
+- HUD Icon-Set Consistency:
+  * Replaced mixed Unicode/emoji arrows (`◀`, `▶`, `▲`, `▼`, `↻`, `⚙️`) in VehicleSimulationHost.tsx and AdvancedVehicleControlDecks.tsx (Fire Force ladder/cannon & Train look deck) with uniform Lucide SVG icons (`ChevronUp/Down/Left/Right`, `RotateCw`).
+- Map & Legal Navigation Fixes:
+  * Removed developer `L0..L6` prefixes from `semanticZoomLayers.ts` and `FullMainMapModal.tsx` (replaced with clean Malayalam layer names + `✓` active tick + `دُبَيْ` quick focus).
+  * Widened `clampPan` bounds in `FullMainMapModal.tsx` so users can smoothly pan and zoom all the way to Dubai (`دُبَيْ`) and neighboring regions.
+  * Widened roads on the main map and offset blue GPS route polylines onto the Kerala left-hand lane normal so opposite directions on the same road render as two distinct parallel blue lines.
+  * Updated `computeNavigationToBay` in `mahalluLoopRoute.ts` to prohibit illegal cross-road turns into opposite-side parking bays and route legally around the ahead Roundabout instead; increased overpass/underpass vertical clearance (`+6.6m` / `-6.0m`).
+- Airport Pushback Tug Alignment:
+  * Updated `airportRailwayWorld3D.ts` so the pushback tug aligns analytically to the aircraft's front nose-gear vector with smooth `dampAngle` rotation (zero yaw snaps).
+- Terminology & Arabic Tashkeel Cleanup:
+  * Replaced all remaining user-facing `"ഗിൽഡ്"` / `"ക്ലാൻ"` strings across `ChatPlusDrawer.tsx`, `MessengerHubPanels.tsx`, `ForwardMessagesSheet.tsx`, `PublicProfileShowcaseModal.tsx`, `ChatHub.tsx`, and `liveCommunityPulse.ts` with **"പഠന കൂട്ടായ്മ"** (Study Group).
+  * Standardized full Arabic tashkeel (`رَضِيَ اللّٰهُ عَنْهُمْ`, `نَوَّرَ اللّٰهُ مَرْقَدَهُ`) in `hudLayoutPersistence.ts`.
+================================================================================
