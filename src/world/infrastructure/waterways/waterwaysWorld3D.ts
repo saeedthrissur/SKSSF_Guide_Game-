@@ -669,7 +669,7 @@ export function buildWaterwaysAndMarineWorld(scene: THREE.Scene): WaterwaysAndMa
   coastJettyGrp.add(mooredBeachBoat);
   root.add(coastJettyGrp);
 
-  // 3D. DEEP-WATER SHIP HARBOR / SEAPORT ON TRUE SE CIRCULAR COASTLINE (SHIPS 100% IN OPEN OCEAN!)
+  // 3D. DEEP-WATER SHIPYARD / SEAPORT ON TRUE SE CIRCULAR COASTLINE (SHIPS 100% IN OPEN OCEAN!)
   const sh = WATERWAY_SPECS.shipHarbor;
   const harborGrp = new THREE.Group();
   harborGrp.position.set(sh.x, 0, sh.z);
@@ -677,18 +677,18 @@ export function buildWaterwaysAndMarineWorld(scene: THREE.Scene): WaterwaysAndMa
   const shRadialAngle = Math.atan2(sh.x - MAHALLU_BOUNDS.centerX, sh.z - MAHALLU_BOUNDS.centerZ);
   harborGrp.rotation.y = shRadialAngle;
 
-  const quayDeck = new THREE.Mesh(new THREE.BoxGeometry(62, 2.2, 24), concreteWallMat);
-  quayDeck.position.set(0, 0.9, -12);
+  const quayDeck = new THREE.Mesh(new THREE.BoxGeometry(74, 2.2, 28), concreteWallMat);
+  quayDeck.position.set(0, 0.9, -14);
   quayDeck.receiveShadow = true;
   harborGrp.add(quayDeck);
   const quayApronEdge = new THREE.Mesh(
-    new THREE.BoxGeometry(62, 0.3, 0.8),
+    new THREE.BoxGeometry(74, 0.3, 0.9),
     new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.5 })
   );
   quayApronEdge.position.set(0, 2.05, -0.2);
   harborGrp.add(quayApronEdge);
 
-  for (let bx = -24; bx <= 24; bx += 8) {
+  for (let bx = -30; bx <= 30; bx += 8) {
     const bol = new THREE.Mesh(
       new THREE.CylinderGeometry(0.32, 0.4, 0.9, 10),
       new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.45, metalness: 0.4 })
@@ -699,45 +699,140 @@ export function buildWaterwaysAndMarineWorld(scene: THREE.Scene): WaterwaysAndMa
 
   const containerColors = [0x0284c7, 0xdc2626, 0x059669, 0xd97706, 0x1d4ed8];
   for (let row = 0; row < 2; row++) {
-    for (let col = 0; col < 5; col++) {
+    for (let col = 0; col < 6; col++) {
       const cMesh = new THREE.Mesh(
         new THREE.BoxGeometry(6.8, 2.7, 2.7),
         new THREE.MeshStandardMaterial({ color: containerColors[(col + row * 2) % containerColors.length], roughness: 0.65 })
       );
-      cMesh.position.set(-22 + col * 8.2, 3.35 + row * 2.72, -16.5);
+      cMesh.position.set(-25 + col * 8.2, 3.35 + row * 2.72, -19.5);
       cMesh.castShadow = true;
       harborGrp.add(cMesh);
     }
   }
 
-  const craneYellowMat = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.4, metalness: 0.5 });
-  const craneDarkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6, metalness: 0.5 });
-  for (const lx of [12, 22]) {
-    for (const lz of [-11, -3]) {
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.85, 16, 0.85), craneYellowMat);
-      leg.position.set(lx, 10, lz);
-      harborGrp.add(leg);
+  // Twin Articulated Ship-to-Shore (STS) Port Gantry Cranes with Animated Trolleys & Hoist Spreaders!
+  const craneYellowMat = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.38, metalness: 0.52 });
+  const craneRedAccentMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.42, metalness: 0.45 });
+  const craneDarkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.58, metalness: 0.55 });
+  const cableMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.5, metalness: 0.7 });
+
+  const gantryAnimators: { trolley: THREE.Group; spreader: THREE.Group; phase: number }[] = [];
+  for (const [gIdx, gx] of ([-14, 18] as const).entries()) {
+    const gantry = new THREE.Group();
+    gantry.position.set(gx, 0, 0);
+    // 4 A-frame portal legs + upper cross-beams
+    for (const lx of [-4.8, 4.8]) {
+      for (const lz of [-11.5, -3.2]) {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.85, 17.5, 0.85), gIdx === 0 ? craneRedAccentMat : craneYellowMat);
+        leg.position.set(lx, 10.6, lz);
+        gantry.add(leg);
+      }
+      const railBeam = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.9, 10.2), craneDarkMat);
+      railBeam.position.set(lx, 2.5, -7.35);
+      gantry.add(railBeam);
+    }
+    // High outreach cantilever boom extending over berthed Ocean Ships (+Z)
+    const boom = new THREE.Mesh(new THREE.BoxGeometry(10.8, 1.35, 34), gIdx === 0 ? craneRedAccentMat : craneYellowMat);
+    boom.position.set(0, 18.8, 2.5);
+    gantry.add(boom);
+    // Top A-frame apex & stay cables
+    const apex = new THREE.Mesh(new THREE.BoxGeometry(10.2, 4.2, 1.2), craneDarkMat);
+    apex.position.set(0, 21.4, -7.2);
+    gantry.add(apex);
+
+    // Animated Trolley + Hanging Spreader + Cargo Container
+    const trolley = new THREE.Group();
+    trolley.position.set(0, 17.8, 6);
+    const trolleyBody = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.2, 3.6), craneDarkMat);
+    trolley.add(trolleyBody);
+
+    const spreader = new THREE.Group();
+    spreader.position.set(0, -6.5, 0);
+    for (const sx of [-1.1, 1.1]) {
+      const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 7.2, 6), cableMat);
+      cable.position.set(sx, 3.6, 0);
+      spreader.add(cable);
+    }
+    const spreadBar = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.55, 2.5), craneYellowMat);
+    spreader.add(spreadBar);
+    const slungContainer = new THREE.Mesh(
+      new THREE.BoxGeometry(6.2, 2.4, 2.45),
+      new THREE.MeshStandardMaterial({ color: gIdx === 0 ? 0x0284c7 : 0x059669, roughness: 0.55 })
+    );
+    slungContainer.position.set(0, -1.5, 0);
+    spreader.add(slungContainer);
+    trolley.add(spreader);
+    gantry.add(trolley);
+    harborGrp.add(gantry);
+    gantryAnimators.push({ trolley, spreader, phase: gIdx * 2.4 });
+  }
+
+  // Rubber-Tyred Gantry (RTG) Crane straddling the yard container stacks
+  const rtgGrp = new THREE.Group();
+  rtgGrp.position.set(-8, 0, -19.5);
+  for (const rx of [-5.2, 5.2]) {
+    for (const rz of [-3.6, 3.6]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.55, 10.5, 0.55), craneYellowMat);
+      leg.position.set(rx, 7.2, rz);
+      rtgGrp.add(leg);
     }
   }
-  const craneBoom = new THREE.Mesh(new THREE.BoxGeometry(11.5, 1.3, 28), craneYellowMat);
-  craneBoom.position.set(17, 17.5, 2);
-  harborGrp.add(craneBoom);
-  const craneTrolley = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.2, 3.2), craneDarkMat);
-  craneTrolley.position.set(17, 16.4, 9);
-  harborGrp.add(craneTrolley);
+  const rtgBridge = new THREE.Mesh(new THREE.BoxGeometry(11.4, 1.1, 7.8), craneYellowMat);
+  rtgBridge.position.set(0, 12.6, 0);
+  rtgGrp.add(rtgBridge);
+  harborGrp.add(rtgGrp);
 
-  const shBoard = makeMarineSignBoard('മഹല്ല് തുറമുഖം · ഷിപ്പ് ഹാർബർ', 'DEEP-WATER SEAPORT & SHIP HARBOR', '#1e3a8a', '#facc15');
-  shBoard.position.set(-14, 5.2, -21.5);
+  // 2 Animated Shipyard Container Trucks shuttling along the quay apron lane (z = -7.4)
+  const buildPortContainerTruck = (containerHex: number): THREE.Group => {
+    const t = new THREE.Group();
+    const cabMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.3, metalness: 0.25 });
+    const chassisMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7 });
+    const glassMat = new THREE.MeshPhysicalMaterial({ color: 0x04070c, roughness: 0.08, metalness: 0.45, clearcoat: 1 });
+    const contMat = new THREE.MeshStandardMaterial({ color: containerHex, roughness: 0.55 });
+    const cab = new THREE.Mesh(new THREE.BoxGeometry(2.3, 2.1, 2.1), cabMat);
+    cab.position.set(0, 1.55, 3.4);
+    t.add(cab);
+    const ws = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.85, 0.08), glassMat);
+    ws.position.set(0, 1.9, 4.46);
+    t.add(ws);
+    const flatbed = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.35, 7.2), chassisMat);
+    flatbed.position.set(0, 0.85, -0.6);
+    t.add(flatbed);
+    const cont = new THREE.Mesh(new THREE.BoxGeometry(2.35, 2.45, 6.2), contMat);
+    cont.position.set(0, 2.25, -1.0);
+    t.add(cont);
+    for (const wz of [-3.2, -1.4, 3.2]) {
+      for (const wx of [-1.15, 1.15]) {
+        const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.46, 0.32, 10), chassisMat);
+        wheel.rotation.z = Math.PI / 2;
+        wheel.position.set(wx, 0.46, wz);
+        t.add(wheel);
+      }
+    }
+    return t;
+  };
+
+  const harborTrucks: { mesh: THREE.Group; phase: number; laneZ: number }[] = [
+    { mesh: buildPortContainerTruck(0xdc2626), phase: 0.0, laneZ: -7.2 },
+    { mesh: buildPortContainerTruck(0x0284c7), phase: 0.52, laneZ: -12.6 },
+  ];
+  for (const ht of harborTrucks) {
+    ht.mesh.position.set(0, 2.02, ht.laneZ);
+    harborGrp.add(ht.mesh);
+  }
+
+  const shBoard = makeMarineSignBoard('തീരനഗർ ഷിപ്പ്‌യാർഡ് · കപ്പൽ തുറമുഖം', 'THEERANAGAR SHIPYARD & CONTAINER PORT', '#1e3a8a', '#facc15');
+  shBoard.position.set(-14, 5.4, -25.2);
   harborGrp.add(shBoard);
 
   // Ships berthed outward (+Z = deep open sea!)
   const mooredCargoShip = buildCargoPassengerShip3D('cargo');
-  mooredCargoShip.position.set(-12, 0.05, 14.5);
+  mooredCargoShip.position.set(-14, 0.05, 14.8);
   mooredCargoShip.rotation.y = Math.PI * 0.5;
   harborGrp.add(mooredCargoShip);
 
   const mooredFerryShip = buildCargoPassengerShip3D('passenger');
-  mooredFerryShip.position.set(18, 0.05, 15.5);
+  mooredFerryShip.position.set(20, 0.05, 15.8);
   mooredFerryShip.rotation.y = -Math.PI * 0.5;
   harborGrp.add(mooredFerryShip);
   root.add(harborGrp);
@@ -862,6 +957,24 @@ export function buildWaterwaysAndMarineWorld(scene: THREE.Scene): WaterwaysAndMa
         v.mesh.position.set(pt.x, canalY + bob * 0.5, pt.z);
         v.mesh.rotation.y = rawCycle <= 1 ? pt.yaw : pt.yaw + Math.PI;
       }
+    }
+
+    // Animate Shipyard STS Port Gantry Cranes (trolley traverse + container spreader lift/lower)
+    for (let i = 0; i < gantryAnimators.length; i++) {
+      const ga = gantryAnimators[i];
+      const cyc = visualElapsed * 0.34 + ga.phase;
+      ga.trolley.position.z = 4.5 + Math.sin(cyc) * 9.2;
+      ga.spreader.position.y = -6.2 + Math.cos(cyc * 2) * 2.4;
+    }
+
+    // Animate Shipyard Container Trucks shuttling cleanly along quay apron lanes
+    for (let i = 0; i < harborTrucks.length; i++) {
+      const ht = harborTrucks[i];
+      const raw = (visualElapsed * 0.065 + ht.phase) % 2;
+      const goingRight = raw <= 1;
+      const t = goingRight ? raw : 2 - raw;
+      ht.mesh.position.x = -27 + t * 54;
+      ht.mesh.rotation.y = goingRight ? Math.PI * 0.5 : -Math.PI * 0.5;
     }
   };
 

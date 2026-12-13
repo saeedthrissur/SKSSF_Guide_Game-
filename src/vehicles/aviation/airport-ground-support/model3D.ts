@@ -6,7 +6,7 @@ import { createOneWayBlackGlassMaterial, makeCarPaint } from '../../shared/mater
 
 /** Airport Ground Support Vehicles (strictly aniconic with one-way tinted black windows) */
 export function buildAirportGroundVehicle(
-  kind: 'baggage_cart' | 'shuttle_bus' | 'tow_tug' | 'airport_fire'
+  kind: 'baggage_cart' | 'shuttle_bus' | 'tow_tug' | 'airport_fire' | 'container_truck' | 'fuel_tanker'
 ): THREE.Group {
   const g = new THREE.Group();
   const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.72 });
@@ -40,19 +40,101 @@ export function buildAirportGroundVehicle(
 
   if (kind === 'tow_tug') {
     const tugMat = makeCarPaint(0xf59e0b, 0.38, 0.25);
-    const body = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.95, 3.4), tugMat);
+    const beaconMat = new THREE.MeshStandardMaterial({
+      color: 0xf59e0b,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 1.4,
+    });
+    const body = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.96, 3.6), tugMat);
     body.position.set(0, 0.78, 0);
     body.castShadow = true;
     g.add(body);
-    const cab = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.72, 1.45), glassMat);
-    cab.position.set(0, 1.48, 0.2);
+    const bumper = new THREE.Mesh(new THREE.BoxGeometry(2.12, 0.34, 0.28), darkMat);
+    bumper.position.set(0, 0.56, 1.84);
+    g.add(bumper);
+    const cab = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.74, 1.5), glassMat);
+    cab.position.set(0, 1.48, 0.12);
     g.add(cab);
-    const towBar = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 2.8, 8), alloyMat);
+    const beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.18, 10), beaconMat);
+    beacon.position.set(0, 1.94, 0.12);
+    g.add(beacon);
+    // Rigid coaxial nose-gear towbar extending straight from front hitch (+Z) to aircraft nose wheel!
+    const towBar = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 3.6, 10), alloyMat);
     towBar.rotation.x = Math.PI / 2;
-    towBar.position.set(0, 0.42, 3.0);
+    towBar.position.set(0, 0.44, 3.6);
     g.add(towBar);
-    for (const wx of [-0.95, 0.95]) {
-      for (const wz of [-1.1, 1.1]) wheelAt(wx, 0.4, wz, 0.4);
+    const noseClamp = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.22, 0.32), tugMat);
+    noseClamp.position.set(0, 0.44, 5.4);
+    g.add(noseClamp);
+    for (const wx of [-0.98, 0.98]) {
+      for (const wz of [-1.15, 1.15]) wheelAt(wx, 0.4, wz, 0.4);
+    }
+    return g;
+  }
+
+  if (kind === 'container_truck') {
+    const cabMat = makeCarPaint(0x1d4ed8, 0.36, 0.22);
+    const containerMat = makeCarPaint(0x0284c7, 0.24, 0.46);
+    const stripeMat = makeCarPaint(0xfacc15, 0.28, 0.32);
+    // Tractor cab (+Z front)
+    const cab = new THREE.Mesh(new THREE.BoxGeometry(2.45, 2.35, 2.65), cabMat);
+    cab.position.set(0, 1.75, 4.15);
+    cab.castShadow = true;
+    g.add(cab);
+    const cabWindshield = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.88, 1.6), glassMat);
+    cabWindshield.position.set(0, 2.22, 4.78);
+    g.add(cabWindshield);
+    // Flatbed chassis
+    const chassis = new THREE.Mesh(new THREE.BoxGeometry(2.48, 0.42, 10.6), darkMat);
+    chassis.position.set(0, 0.88, -0.3);
+    g.add(chassis);
+    // Corrugated Air-Freight Cargo Container
+    const container = new THREE.Mesh(new THREE.BoxGeometry(2.44, 2.65, 7.6), containerMat);
+    container.position.set(0, 2.42, -1.35);
+    container.castShadow = true;
+    g.add(container);
+    const cargoBand = new THREE.Mesh(new THREE.BoxGeometry(2.48, 0.38, 7.64), stripeMat);
+    cargoBand.position.set(0, 2.38, -1.35);
+    g.add(cargoBand);
+    for (const wx of [-1.18, 1.18]) {
+      for (const wz of [4.2, 1.35, -3.1, -4.4]) wheelAt(wx, 0.52, wz, 0.52);
+    }
+    return g;
+  }
+
+  if (kind === 'fuel_tanker') {
+    const cabMat = makeCarPaint(0xdc2626, 0.4, 0.22);
+    const tankMat = makeCarPaint(0xf8fafc, 0.55, 0.2);
+    const hazardMat = makeCarPaint(0xf59e0b, 0.35, 0.3);
+    const cab = new THREE.Mesh(new THREE.BoxGeometry(2.38, 2.2, 2.5), cabMat);
+    cab.position.set(0, 1.66, 3.65);
+    cab.castShadow = true;
+    g.add(cab);
+    const cabWin = new THREE.Mesh(new THREE.BoxGeometry(2.22, 0.84, 1.5), glassMat);
+    cabWin.position.set(0, 2.1, 4.22);
+    g.add(cabWin);
+    const chassis = new THREE.Mesh(new THREE.BoxGeometry(2.38, 0.42, 9.2), darkMat);
+    chassis.position.set(0, 0.86, -0.2);
+    g.add(chassis);
+    // Cylindrical Aviation Jet-A1 Fuel Tank
+    const tank = new THREE.Mesh(new THREE.CylinderGeometry(1.18, 1.18, 6.4, 18), tankMat);
+    tank.rotation.x = Math.PI / 2;
+    tank.position.set(0, 2.18, -1.1);
+    tank.castShadow = true;
+    g.add(tank);
+    // Red/Amber aviation fuel safety rings
+    for (const rz of [-3.1, -1.1, 0.9]) {
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(1.21, 1.21, 0.34, 18), rz === -1.1 ? cabMat : hazardMat);
+      band.rotation.x = Math.PI / 2;
+      band.position.set(0, 2.18, rz);
+      g.add(band);
+    }
+    // Top fuel manifold & hose reel
+    const manifold = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.28, 4.8), alloyMat);
+    manifold.position.set(0, 3.44, -1.1);
+    g.add(manifold);
+    for (const wx of [-1.15, 1.15]) {
+      for (const wz of [3.65, -0.6, -2.1, -3.5]) wheelAt(wx, 0.5, wz, 0.5);
     }
     return g;
   }

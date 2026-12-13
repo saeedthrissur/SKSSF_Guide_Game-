@@ -48,6 +48,12 @@ export interface SculptedVehicleBundle {
   boatSpotlightCone?: THREE.Mesh;
   boatCargoCrates?: THREE.Mesh[];
   boatPropellerGroup?: THREE.Group;
+  /** Separate Mobile Hydraulic Crane articulated turret, boom, hook, stabilizers & cargo sling */
+  craneTurntable?: THREE.Group;
+  craneBoom?: THREE.Group;
+  craneHook?: THREE.Group;
+  craneStabilizers?: THREE.Group;
+  craneLoadMesh?: THREE.Mesh;
 }
 
 export interface PinkParkingBeaconBundle {

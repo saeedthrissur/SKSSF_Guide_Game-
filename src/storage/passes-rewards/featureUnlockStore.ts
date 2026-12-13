@@ -15,6 +15,7 @@ export type UnlockableFeatureId =
   | 'vehicle_ambulance'
   | 'vehicle_fireforce'
   | 'vehicle_jcb'
+  | 'vehicle_crane'
   | 'vehicle_helicopter'
   | 'vehicle_boat';
 
@@ -23,6 +24,7 @@ export type KeralaCityVehicleId =
   | 'ambulance'
   | 'fireforce'
   | 'jcb'
+  | 'crane'
   | 'helicopter'
   | 'boat';
 
@@ -125,6 +127,20 @@ export const UNLOCKABLE_FEATURES: UnlockableFeatureSpec[] = [
     requiredLessons: 4,
     requiredCityMissions: 3,
     coinUnlockCostSilver: 65,
+  },
+  {
+    id: 'vehicle_crane',
+    category: 'vehicle',
+    vehicleId: 'crane',
+    emoji: '🏗️',
+    titleMl: 'മൊബൈൽ ഹൈഡ്രോളിക് ക്രെയിൻ (3D)',
+    subtitleMl: 'ബൂമും ഹുക്കും ഉപയോഗിച്ച് നിർമ്മാണ ബീമുകളും തുറമുഖ/എയർപോർട്ട് കണ്ടെയ്നറുകളും ഉയർത്താം!',
+    howToUseMl: 'നിർമ്മാണ യാർഡിലോ തുറമുഖത്തോ ഉള്ള മൊബൈൽ ക്രെയിനിൽ കയറി 3 ക്രെയിൻ മിഷനുകൾ പൂർത്തിയാക്കാം!',
+    buttonLabelMl: '🏗️ മൊബൈൽ ക്രെയിൻ ഓടിക്കാം',
+    unlockRequirementMl: 'തുടക്കത്തിൽ തന്നെ സൗജന്യം',
+    requiredLessons: 0,
+    coinUnlockCostSilver: 0,
+    alwaysUnlocked: true,
   },
   {
     id: 'vehicle_helicopter',

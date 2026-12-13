@@ -4,6 +4,8 @@ import {
   Droplets,
   Flashlight,
   Footprints,
+  Lock,
+  LockOpen,
   MapPin,
   MousePointer2,
   Sliders,
@@ -19,6 +21,7 @@ interface OnFootTouchControlsProps {
   onLookDelta: (deltaYawRad: number, deltaPitchRad: number) => void;
   onUnlockAudio?: () => void;
   sprintOn?: boolean;
+  walkLockActive?: boolean;
   flashlightOn?: boolean;
   pointerLockActive?: boolean;
   lookSensitivity?: number;
@@ -28,6 +31,7 @@ interface OnFootTouchControlsProps {
   showActions?: boolean;
   showAuxBar?: boolean;
   onToggleSprint?: () => void;
+  onSetWalkLock?: (locked: boolean) => void;
   onJump?: () => void;
   onToggleFlashlight?: () => void;
   onTogglePointerLock?: () => void;
@@ -41,6 +45,7 @@ export const OnFootTouchControls: React.FC<OnFootTouchControlsProps> = ({
   onLookDelta,
   onUnlockAudio,
   sprintOn = false,
+  walkLockActive = false,
   flashlightOn = false,
   pointerLockActive = false,
   lookSensitivity = 1.0,
@@ -50,6 +55,7 @@ export const OnFootTouchControls: React.FC<OnFootTouchControlsProps> = ({
   showActions = true,
   showAuxBar = false,
   onToggleSprint,
+  onSetWalkLock,
   onJump,
   onToggleFlashlight,
   onTogglePointerLock,
@@ -62,6 +68,7 @@ export const OnFootTouchControls: React.FC<OnFootTouchControlsProps> = ({
   const lookPointerIdRef = useRef<number | null>(null);
   const lastLookPosRef = useRef<{ x: number; y: number } | null>(null);
   const [knobOffset, setKnobOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [dragHoverLockZone, setDragHoverLockZone] = useState(false);
   const [sensOpen, setSensOpen] = useState(false);
 
   const MAX_RADIUS = 44;
@@ -72,8 +79,20 @@ export const OnFootTouchControls: React.FC<OnFootTouchControlsProps> = ({
     const rect = base.getBoundingClientRect();
     const cx = rect.left + rect.width / 2;
     const cy = rect.top + rect.height / 2;
-    let dx = clientX - cx;
-    let dy = clientY - cy;
+    const rawDx = clientX - cx;
+    const rawDy = clientY - cy;
+
+    // Dragging upward past the top rim enters the Forward Walk Lock zone!
+    const inLockZone = rawDy < -(MAX_RADIUS + 18) && Math.abs(rawDx) < 42;
+    setDragHoverLockZone(inLockZone);
+
+    // Pulling backward cancels any active Walk Lock immediately
+    if (walkLockActive && rawDy > 18) {
+      onSetWalkLock?.(false);
+    }
+
+    let dx = rawDx;
+    let dy = rawDy;
     const dist = Math.hypot(dx, dy);
     if (dist > MAX_RADIUS) {
       dx = (dx / dist) * MAX_RADIUS;
@@ -84,8 +103,12 @@ export const OnFootTouchControls: React.FC<OnFootTouchControlsProps> = ({
     joystickRef.current.y = -dy / MAX_RADIUS;
   };
 
-  const resetJoystick = () => {
+  const resetJoystick = (commitLock = false) => {
     joyPointerIdRef.current = null;
+    if (commitLock && dragHoverLockZone && onSetWalkLock) {
+      onSetWalkLock(true);
+    }
+    setDragHoverLockZone(false);
     setKnobOffset({ x: 0, y: 0 });
     joystickRef.current.x = 0;
     joystickRef.current.y = 0;
@@ -123,13 +146,46 @@ export const OnFootTouchControls: React.FC<OnFootTouchControlsProps> = ({
         aria-label="Touch and drag to look around"
       >
         <div className="pointer-events-none absolute right-4 bottom-2 rounded-lg bg-slate-950/65 px-2.5 py-1 text-[10px] font-semibold text-white/85 border border-white/15">
-          👀 സ്വൈപ്പ് ചെയ്ത് നോക്കാം · Drag to Look
+          സ്വൈപ്പ് ചെയ്ത് നോക്കാം · Drag to Look
         </div>
       </div>
 
-      {/* LEFT SIDE: Semi-Transparent Virtual Walking Joystick */}
+      {/* LEFT SIDE: Semi-Transparent Virtual Walking Joystick + Drag-Up Forward Walk Lock Zone */}
       {showJoystick && (
-        <div className="pointer-events-auto absolute left-5 bottom-7 sm:left-8 sm:bottom-9 touch-none">
+        <div className="pointer-events-auto absolute left-5 bottom-7 sm:left-8 sm:bottom-9 touch-none flex flex-col items-center">
+          {/* Top Drag-Up Lock Indicator & Direct Toggle Button */}
+          {onSetWalkLock && (
+            <button
+              type="button"
+              onClick={() => {
+                onUnlockAudio?.();
+                onSetWalkLock(!walkLockActive);
+              }}
+              aria-pressed={walkLockActive}
+              title="മുന്നോട്ട് നടത്തം ലോക്ക് ചെയ്യുക / അൺലോക്ക് ചെയ്യുക"
+              className={`mb-2 px-2.5 py-1 rounded-full text-[10px] font-black border inline-flex items-center gap-1 shadow-lg transition-all cursor-pointer ${
+                walkLockActive
+                  ? 'bg-emerald-400 border-white text-slate-950 scale-105'
+                  : dragHoverLockZone
+                  ? 'bg-amber-300 border-white text-slate-950 scale-110'
+                  : 'bg-slate-950/80 border-white/30 text-white/90 hover:bg-slate-800'
+              }`}
+            >
+              {walkLockActive || dragHoverLockZone ? (
+                <Lock className="w-3 h-3" />
+              ) : (
+                <LockOpen className="w-3 h-3 text-emerald-300" />
+              )}
+              <span>
+                {walkLockActive
+                  ? 'ലോക്ക് ON'
+                  : dragHoverLockZone
+                  ? 'വിട്ടാൽ ലോക്ക്!'
+                  : 'നടത്തം ലോക്ക്'}
+              </span>
+            </button>
+          )}
+
           <div
             ref={joyBaseRef}
             onPointerDown={(e) => {
@@ -145,10 +201,12 @@ export const OnFootTouchControls: React.FC<OnFootTouchControlsProps> = ({
               updateJoystickFromClient(e.clientX, e.clientY);
             }}
             onPointerUp={(e) => {
-              if (joyPointerIdRef.current === e.pointerId) resetJoystick();
+              if (joyPointerIdRef.current === e.pointerId) resetJoystick(true);
             }}
-            onPointerCancel={resetJoystick}
-            className="relative flex h-32 w-32 items-center justify-center rounded-full bg-slate-950/55 border-2 border-white/55 shadow-xl"
+            onPointerCancel={() => resetJoystick(false)}
+            className={`relative flex h-32 w-32 items-center justify-center rounded-full bg-slate-950/55 border-2 shadow-xl transition-colors ${
+              walkLockActive ? 'border-emerald-400 ring-2 ring-emerald-400/50' : 'border-white/55'
+            }`}
             aria-label="On-Foot Movement Virtual Joystick"
           >
             <div className="pointer-events-none absolute inset-4 rounded-full border border-white/25" />
@@ -157,12 +215,22 @@ export const OnFootTouchControls: React.FC<OnFootTouchControlsProps> = ({
             <div className="pointer-events-none absolute left-2 text-[9px] font-bold text-white/75">◀</div>
             <div className="pointer-events-none absolute right-2 text-[9px] font-bold text-white/75">▶</div>
             <div
-              style={{ transform: `translate3d(${knobOffset.x}px, ${knobOffset.y}px, 0)` }}
-              className="pointer-events-none h-13 w-13 rounded-full bg-emerald-400/90 border-2 border-white shadow-lg"
+              style={{
+                transform: `translate3d(${knobOffset.x}px, ${
+                  walkLockActive && joyPointerIdRef.current === null ? -26 : knobOffset.y
+                }px, 0)`,
+              }}
+              className={`pointer-events-none h-13 w-13 rounded-full border-2 border-white shadow-lg ${
+                walkLockActive ? 'bg-emerald-300' : 'bg-emerald-400/90'
+              }`}
             />
           </div>
           <div className="mt-1 text-center text-[10px] font-bold text-white drop-shadow">
-            {sprintOn ? '🏃 ഓട്ടം · Sprint' : 'നടക്കാം · Walk'}
+            {walkLockActive
+              ? 'ലോക്ക് · മുന്നോട്ട് നടക്കുന്നു'
+              : sprintOn
+              ? 'ഓട്ടം · Sprint'
+              : 'നടക്കാം · Walk'}
           </div>
         </div>
       )}

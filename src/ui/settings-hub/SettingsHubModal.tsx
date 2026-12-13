@@ -102,6 +102,7 @@ import {
   HUD_CONTROLLER_PREFS_UPDATED_EVENT,
   loadAccelScale,
   loadDriverSide,
+  loadKidsEasyDriveMode,
   loadShowButtonLabels,
   loadSpeedDisplayMode,
   loadSteeringMode,
@@ -109,6 +110,7 @@ import {
   loadTutorialPreference,
   saveAccelScale,
   saveDriverSide,
+  saveKidsEasyDriveMode,
   saveShowButtonLabels,
   saveSpeedDisplayMode,
   saveSteeringMode,
@@ -334,6 +336,9 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
   const [drivingTutorialOn, setDrivingTutorialOnState] = useState<boolean>(() =>
     loadTutorialPreference()
   );
+  const [kidsEasyDrive, setKidsEasyDriveState] = useState<boolean>(() =>
+    loadKidsEasyDriveMode()
+  );
 
   // Master App Version, Feature ON/OFF Controls, Nested Chat & Per-Game Settings
   const featureSettings = useAppFeatureSettings();
@@ -376,6 +381,7 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
     setSpeedDisplayModeState(loadSpeedDisplayMode());
     setShowButtonLabelsState(loadShowButtonLabels());
     setDrivingTutorialOnState(loadTutorialPreference());
+    setKidsEasyDriveState(loadKidsEasyDriveMode());
   };
 
   useEffect(() => {
@@ -1427,6 +1433,18 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
                   const next = !drivingTutorialOn;
                   setDrivingTutorialOnState(next);
                   saveTutorialPreference(next);
+                }}
+              />
+
+              <SettingsSwitchRow
+                title="കുട്ടികളുടെ ഈസി ഡ്രൈവ് മോഡ് (Kids Easy-Drive)"
+                desc="കുട്ടികൾക്കും കുടുംബങ്ങൾക്കും മൃദുവായ സ്റ്റിയറിംഗും സുരക്ഷിത വേഗതാ നിയന്ത്രണവും നൽകുന്നു."
+                checked={kidsEasyDrive}
+                onToggle={() => {
+                  sound.playClick();
+                  const next = !kidsEasyDrive;
+                  setKidsEasyDriveState(next);
+                  saveKidsEasyDriveMode(next);
                 }}
               />
             </SettingsAccordionSection>

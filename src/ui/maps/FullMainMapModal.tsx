@@ -1,4 +1,5 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { motion } from 'motion/react';
 import {
   Bus,
@@ -12,6 +13,7 @@ import {
   MapPin,
   Navigation,
   Search,
+  Sparkles,
   X,
   ZoomIn,
   ZoomOut,
@@ -37,6 +39,7 @@ import {
 import {
   AIRPORT_WORLD_SPEC,
   ANNOUNCEMENT_BAYS,
+  CITY_CONNECTOR_ROADS,
   CROSS_WEST_ZONES,
   EDGE_IDS,
   MAHALLU_BOUNDS,
@@ -55,6 +58,11 @@ import {
   sampleRailwayLoop,
   type NavigationGuidance,
 } from '../../utils/mahalluLoopRoute';
+import {
+  ELEVATED_TRANSIT_STATIONS,
+  METRO_LOOP_SAMPLES,
+  MONORAIL_LOOP_SAMPLES,
+} from '../../world/infrastructure/metro/metroSpecs';
 import { CompoundRooftopLayerSvg } from './CompoundRooftopLayerSvg';
 import {
   GtaPinkTargetSquareSvg,
@@ -72,12 +80,15 @@ import {
   resolveSemanticZoomLayer,
 } from './semanticZoomLayers';
 
+export type MapDestinationAction = 'pin' | 'auto_travel' | 'spawn';
+
 export interface CustomMapDestinationSelection {
   x: number;
   z: number;
   labelMl: string;
   mode: GpsTravelMode;
   startAutoRide?: boolean;
+  action?: MapDestinationAction;
 }
 
 export const FullMainMapModal: React.FC<{
@@ -102,6 +113,7 @@ export const FullMainMapModal: React.FC<{
   trafficClockSec: number;
   onToggleNavigation: () => void;
   onSelectCustomDestination?: (dest: CustomMapDestinationSelection | null) => void;
+  onOpen3DGlobe?: () => void;
   onClose: () => void;
 }> = ({
   jeepPose,
@@ -125,6 +137,7 @@ export const FullMainMapModal: React.FC<{
   trafficClockSec,
   onToggleNavigation,
   onSelectCustomDestination,
+  onOpen3DGlobe,
   onClose,
 }) => {
   const edgePolylines = useMemo(() => getMapEdgePolylines(), []);
@@ -357,12 +370,13 @@ export const FullMainMapModal: React.FC<{
   const zoomStepIn = () => applyZoom(mapZoom * 1.42);
   const zoomStepOut = () => applyZoom(mapZoom / 1.42);
 
-  return (
+  const modalOverlay = (
     <motion.div
+      data-hud-block
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="pointer-events-auto absolute inset-0 z-50 bg-slate-950/90 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4"
+      className="pointer-events-auto fixed inset-0 z-[180] bg-slate-950/92 flex items-center justify-center p-2 sm:p-4"
       onClick={onClose}
     >
       <motion.div
@@ -512,15 +526,17 @@ export const FullMainMapModal: React.FC<{
               )}
 
               {searchFocused && searchResults.length > 0 && (
-                <div className="absolute left-0 right-0 top-full mt-1 rounded-xl bg-slate-950 border border-slate-700 shadow-2xl overflow-hidden max-h-56 overflow-y-auto z-30">
+                <div className="absolute left-0 right-0 top-full mt-1 rounded-xl bg-slate-950 border border-slate-700 shadow-2xl overflow-hidden max-h-64 overflow-y-auto z-30">
                   {searchResults.map((place) => (
-                    <button
+                    <div
                       key={place.id}
-                      type="button"
-                      onClick={() => handleSelectSearchPlace(place)}
-                      className="w-full flex items-center justify-between gap-2 px-3 py-2 text-left hover:bg-slate-800 border-b border-slate-800/70 last:border-b-0 cursor-pointer"
+                      className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 px-3 py-2 hover:bg-slate-800/80 border-b border-slate-800/70 last:border-b-0"
                     >
-                      <div className="flex items-center gap-2 min-w-0">
+                      <button
+                        type="button"
+                        onClick={() => handleSelectSearchPlace(place)}
+                        className="flex items-center gap-2 min-w-0 flex-1 text-left cursor-pointer"
+                      >
                         <span className="text-sm shrink-0">{place.icon}</span>
                         <div className="min-w-0">
                           <p className="text-[11px] font-black text-white truncate">{place.nameMl}</p>
@@ -528,9 +544,67 @@ export const FullMainMapModal: React.FC<{
                             {place.subtitleMl}
                           </p>
                         </div>
+                      </button>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            handleSelectSearchPlace(place);
+                            onSelectCustomDestination?.({
+                              x: place.x,
+                              z: place.z,
+                              labelMl: place.nameMl,
+                              mode: gpsMode,
+                              startAutoRide: false,
+                              action: 'pin',
+                            });
+                          }}
+                          className="px-2 py-1 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[9.5px] font-black inline-flex items-center gap-0.5 cursor-pointer"
+                          title="പിൻ & GPS റൂട്ട്"
+                        >
+                          <MapPin className="w-3 h-3" />
+                          <span>പിൻ</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onSelectCustomDestination?.({
+                              x: place.x,
+                              z: place.z,
+                              labelMl: place.nameMl,
+                              mode: gpsMode,
+                              startAutoRide: true,
+                              action: 'auto_travel',
+                            });
+                            onClose();
+                          }}
+                          className="px-2 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[9.5px] font-black inline-flex items-center gap-0.5 cursor-pointer"
+                          title="ഓട്ടോ-ഡ്രൈവ് / ഓട്ടോ-യാത്ര"
+                        >
+                          <Navigation className="w-3 h-3" />
+                          <span>ഓട്ടോ</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onSelectCustomDestination?.({
+                              x: place.x,
+                              z: place.z,
+                              labelMl: place.nameMl,
+                              mode: gpsMode,
+                              startAutoRide: false,
+                              action: 'spawn',
+                            });
+                            onClose();
+                          }}
+                          className="px-2 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-[9.5px] font-black inline-flex items-center gap-0.5 cursor-pointer"
+                          title="നേരിട്ട് പോകുക / സ്പോൺ"
+                        >
+                          <Sparkles className="w-3 h-3" />
+                          <span>പോകുക</span>
+                        </button>
                       </div>
-                      <span className="text-[9px] font-black text-sky-300 shrink-0">പിൻ →</span>
-                    </button>
+                    </div>
                   ))}
                 </div>
               )}
@@ -590,6 +664,19 @@ export const FullMainMapModal: React.FC<{
             >
               <span>دُبَيْ</span>
             </button>
+            {onOpen3DGlobe && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpen3DGlobe();
+                }}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[9px] font-black whitespace-nowrap border border-sky-400/70 bg-sky-500/25 text-sky-200 hover:bg-sky-400/35 cursor-pointer shrink-0"
+                title="7 ഭൂഖണ്ഡങ്ങളും സൂര്യ-ചന്ദ്ര ചക്രവുമുള്ള 3D ഗ്ലോബ് തുറക്കുക"
+              >
+                <span>3D ഗ്ലോബ്</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -846,6 +933,81 @@ export const FullMainMapModal: React.FC<{
                 );
               })()}
 
+            {/* Elevated Viaduct Metro (Teal) & Straddle Monorail (Amber) Lines + 7 Sky Stations (Visible Layer 2+) */}
+            {zoomLayer >= 2 &&
+              (() => {
+                const metroPoly = METRO_LOOP_SAMPLES.filter((_, idx) => idx % 3 === 0)
+                  .map((s) => {
+                    const pp = proj(s.x, s.z);
+                    return `${pp.mx.toFixed(1)},${pp.my.toFixed(1)}`;
+                  })
+                  .join(' ');
+                const monoPoly = MONORAIL_LOOP_SAMPLES.filter((_, idx) => idx % 3 === 0)
+                  .map((s) => {
+                    const pp = proj(s.x, s.z);
+                    return `${pp.mx.toFixed(1)},${pp.my.toFixed(1)}`;
+                  })
+                  .join(' ');
+                return (
+                  <g>
+                    <polygon
+                      points={metroPoly}
+                      fill="none"
+                      stroke="#14B8A6"
+                      strokeWidth="3.2"
+                      strokeDasharray="6 2.5"
+                      opacity="0.9"
+                    />
+                    <polygon
+                      points={monoPoly}
+                      fill="none"
+                      stroke="#F59E0B"
+                      strokeWidth="2.6"
+                      strokeDasharray="4 2"
+                      opacity="0.9"
+                    />
+                    {ELEVATED_TRANSIT_STATIONS.map((st) => {
+                      const pt = proj(st.x, st.z);
+                      const isMetro = st.lineId === 'metro';
+                      return (
+                        <g key={st.id} transform={`translate(${pt.mx.toFixed(1)}, ${pt.my.toFixed(1)})`}>
+                          <circle
+                            r="4.2"
+                            fill={isMetro ? '#0D9488' : '#D97706'}
+                            stroke="#FFFFFF"
+                            strokeWidth="1.2"
+                          />
+                          {showBusStopsAndStreetsLayer && !showRooftopCompoundLayer && (
+                            <g transform={`scale(${invZoom.toFixed(3)})`}>
+                              <rect
+                                x="-28"
+                                y="-16"
+                                width="56"
+                                height="11"
+                                rx="3.5"
+                                fill={isMetro ? '#042F2E' : '#451A03'}
+                                stroke={isMetro ? '#2DD4BF' : '#FBBF24'}
+                                strokeWidth="0.8"
+                              />
+                              <text
+                                x="0"
+                                y="-8.5"
+                                textAnchor="middle"
+                                fill="#FFFFFF"
+                                fontSize="5.8"
+                                fontWeight="800"
+                              >
+                                {st.shortMl}
+                              </text>
+                            </g>
+                          )}
+                        </g>
+                      );
+                    })}
+                  </g>
+                );
+              })()}
+
             {/* North Airport Runway, Terminal & Helipad (Visible Layer 2+) */}
             {zoomLayer >= 2 &&
               (() => {
@@ -862,15 +1024,63 @@ export const FullMainMapModal: React.FC<{
                 const avFuelPt = proj(AIRPORT_WORLD_SPEC.aviationFuelX, AIRPORT_WORLD_SPEC.aviationFuelZ);
                 const accStart = proj(AIRPORT_WORLD_SPEC.accessRoadX, AIRPORT_WORLD_SPEC.accessRoadStartZ);
                 const accEnd = proj(AIRPORT_WORLD_SPEC.accessRoadX, AIRPORT_WORLD_SPEC.accessRoadEndZ);
+                const cargoPt = proj(AIRPORT_WORLD_SPEC.cargoTerminalX, AIRPORT_WORLD_SPEC.cargoTerminalZ);
                 return (
                   <g>
+                    {/* Seamless Full Road Network Connectors: Airport, Rail Stations, Shipyard & Backwater Kayal */}
+                    {CITY_CONNECTOR_ROADS.map((road) => {
+                      const ptsStr = road.points
+                        .map((pt) => {
+                          const p = proj(pt.x, pt.z);
+                          return `${p.mx.toFixed(1)},${p.my.toFixed(1)}`;
+                        })
+                        .join(' ');
+                      return (
+                        <g key={`map_conn_${road.id}`}>
+                          <polyline
+                            points={ptsStr}
+                            fill="none"
+                            stroke="#334155"
+                            strokeWidth="6.8"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          />
+                          <polyline
+                            points={ptsStr}
+                            fill="none"
+                            stroke="#94A3B8"
+                            strokeWidth="4.2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          />
+                          <polyline
+                            points={ptsStr}
+                            fill="none"
+                            stroke="#F8FAFC"
+                            strokeWidth="0.9"
+                            strokeDasharray="3.5 3.5"
+                            opacity="0.7"
+                          />
+                        </g>
+                      );
+                    })}
                     <line
                       x1={accStart.mx}
                       y1={accStart.my}
                       x2={accEnd.mx}
                       y2={accEnd.my}
-                      stroke="#64748B"
-                      strokeWidth="4.5"
+                      stroke="#475569"
+                      strokeWidth="5.4"
+                    />
+                    <rect
+                      x={cargoPt.mx - 9}
+                      y={cargoPt.my - 4}
+                      width="18"
+                      height="8"
+                      rx="1.5"
+                      fill="#F59E0B"
+                      stroke="#0F172A"
+                      strokeWidth="0.9"
                     />
                     <line
                       x1={rwyLeft.mx}
@@ -1987,33 +2197,51 @@ export const FullMainMapModal: React.FC<{
                       labelMl: pinnedTarget.labelMl,
                       mode: gpsMode,
                       startAutoRide: false,
+                      action: 'pin',
                     });
                     onClose();
                   }}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-[10px] font-black cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-[10px] font-black cursor-pointer"
                 >
                   <MapPin className="w-3.5 h-3.5 shrink-0" />
-                  <span>GPS സെറ്റ് ചെയ്യൂ</span>
+                  <span>പിൻ + GPS</span>
                 </button>
-                {gpsMode !== 'walking' && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onSelectCustomDestination?.({
-                        x: pinnedTarget.x,
-                        z: pinnedTarget.z,
-                        labelMl: pinnedTarget.labelMl,
-                        mode: gpsMode,
-                        startAutoRide: true,
-                      });
-                      onClose();
-                    }}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[10px] font-black cursor-pointer"
-                  >
-                    <Navigation className="w-3.5 h-3.5 shrink-0" />
-                    <span>ഓട്ടോ-റൈഡ് തുടങ്ങൂ</span>
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    onSelectCustomDestination?.({
+                      x: pinnedTarget.x,
+                      z: pinnedTarget.z,
+                      labelMl: pinnedTarget.labelMl,
+                      mode: gpsMode,
+                      startAutoRide: true,
+                      action: 'auto_travel',
+                    });
+                    onClose();
+                  }}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[10px] font-black cursor-pointer"
+                >
+                  <Navigation className="w-3.5 h-3.5 shrink-0" />
+                  <span>{gpsMode === 'walking' ? 'ഓട്ടോ-നടത്തം' : 'ഓട്ടോ-യാത്ര'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onSelectCustomDestination?.({
+                      x: pinnedTarget.x,
+                      z: pinnedTarget.z,
+                      labelMl: pinnedTarget.labelMl,
+                      mode: gpsMode,
+                      startAutoRide: false,
+                      action: 'spawn',
+                    });
+                    onClose();
+                  }}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-[10px] font-black cursor-pointer"
+                >
+                  <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                  <span>നേരിട്ട് പോകുക</span>
+                </button>
               </div>
             </div>
           </div>
@@ -2056,4 +2284,6 @@ export const FullMainMapModal: React.FC<{
       </motion.div>
     </motion.div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalOverlay, document.body) : modalOverlay;
 };

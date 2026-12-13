@@ -181,6 +181,7 @@ export type ParkedFleetKind =
   | 'ambulance'
   | 'fireforce'
   | 'jcb'
+  | 'crane'
   | 'helicopter'
   | 'boat';
 
@@ -873,18 +874,23 @@ export const AIRPORT_WORLD_SPEC = {
   /** Center of the huge unobstructed North Airport apron & runway complex (well clear of railway & city!) */
   centerX: 16,
   centerZ: -395,
-  /** Main access road connecting the city's North Roundabout (RB_N) straight to the Airport Terminal */
-  accessRoadX: -24,
-  accessRoadStartZ: MAHALLU_BOUNDS.minZ + 8,
+  /** Main landscaped Airport Approach Boulevard connecting RB_N (-24.6, -123.3) straight to Airport Terminal with ZERO gap! */
+  accessRoadX: -24.6,
+  accessRoadStartZ: -123.3,
   accessRoadEndZ: -316,
+  /** Grand Airport Entrance Arch/Gate & Landscaped Garden Avenue */
+  entranceArchZ: -236,
   /** Security Toll-Booth Gate with Boom Barriers & CCTV Cameras */
-  securityGateX: -24,
+  securityGateX: -24.6,
   securityGateZ: -286,
   /** Main Terminal Building (Arrivals / Departures / Domestic + Walkable Interior Check-in) */
   terminalX: 16,
   terminalZ: -340,
   terminalWidth: 88,
   terminalDepth: 24,
+  /** Air Cargo Terminal & Loading Bay (Container Trucks & Aviation Fuel Tankers service zone) */
+  cargoTerminalX: -124,
+  cargoTerminalZ: -354,
   /** Outdoor Airport Car Parking Lot cleanly in front (south) of the terminal */
   parkingX: -54,
   parkingZ: -312,
@@ -903,9 +909,127 @@ export const AIRPORT_WORLD_SPEC = {
   /** Airside Service Gate (automatically OPEN in Free Roam so players can enter airside freely!) */
   airsideServiceGateX: 84,
   airsideServiceGateZ: -340,
-  /** Railway Level Crossing along North Airport Access Road (z = -248) */
-  railCrossingZ: -248,
+  /** Legacy reference (railway now routes strictly NORTH of airport grounds — NEVER crosses airport road!) */
+  railCrossingZ: -510,
 } as const;
+
+export interface CityConnectorRoadSpec {
+  id:
+    | 'airport_boulevard'
+    | 'airport_cargo_spur'
+    | 'station_east_road'
+    | 'station_south_road'
+    | 'shipyard_harbor_road'
+    | 'backwater_kayal_road';
+  nameMl: string;
+  halfWidth: number;
+  points: ReadonlyArray<{ x: number; z: number }>;
+  /** Optional bridge span over a canal along this connector road */
+  canalBridgeZ?: number;
+}
+
+/**
+ * Seamless Full Road Network Connectors — ZERO dead-end gaps!
+ * Connects Main City Ring directly into Airport Boulevard + Cargo Terminal,
+ * East & South Railway Stations, Deep-Water Shipyard/Harbor, and Backwater/Kayal Jetties.
+ */
+export const CITY_CONNECTOR_ROADS: readonly CityConnectorRoadSpec[] = [
+  {
+    id: 'airport_boulevard',
+    nameMl: 'എയർപോർട്ട് അവന്യൂ റോഡ്',
+    halfWidth: 6.2,
+    points: [
+      { x: -24.6, z: -123.3 },
+      { x: -24.6, z: -176 },
+      { x: -24.6, z: -236 },
+      { x: -24.6, z: -286 },
+      { x: -24.6, z: -316 },
+      { x: 16, z: -316 },
+    ],
+  },
+  {
+    id: 'airport_cargo_spur',
+    nameMl: 'എയർപോർട്ട് കാർഗോ ടെർമിനൽ റോഡ്',
+    halfWidth: 5.2,
+    points: [
+      { x: -24.6, z: -316 },
+      { x: -78, z: -316 },
+      { x: -124, z: -316 },
+      { x: -124, z: -350 },
+    ],
+  },
+  {
+    id: 'station_east_road',
+    nameMl: 'ഈസ്റ്റ് റെയിൽവേ സ്റ്റേഷൻ റോഡ്',
+    halfWidth: 5.0,
+    points: [
+      { x: 249.6, z: -10 },
+      { x: 302, z: -10 },
+      { x: 355.5, z: -10 },
+    ],
+  },
+  {
+    id: 'station_south_road',
+    nameMl: 'സൗത്ത് റെയിൽവേ സ്റ്റേഷൻ റോഡ്',
+    halfWidth: 5.0,
+    canalBridgeZ: 276,
+    points: [
+      { x: -24.6, z: 123.3 },
+      { x: -42, z: 174 },
+      { x: -56, z: 242 },
+      { x: -56, z: 276 },
+      { x: -56, z: 325.5 },
+    ],
+  },
+  {
+    id: 'shipyard_harbor_road',
+    nameMl: 'ഷിപ്പ്‌യാർഡ് / തുറമുഖം റോഡ്',
+    halfWidth: 5.4,
+    points: [
+      { x: 147.9, z: 152.6 },
+      { x: 174, z: 218 },
+      { x: 194, z: 292 },
+      { x: 212, z: 368 },
+      { x: 229, z: 434 },
+      { x: 245, z: 480 },
+    ],
+  },
+  {
+    id: 'backwater_kayal_road',
+    nameMl: 'കായൽ തീര റോഡ് · ബോട്ട് ജെട്ടി',
+    halfWidth: 5.0,
+    points: [
+      { x: -185, z: 130 },
+      { x: -218, z: 178 },
+      { x: -242, z: 222 },
+      { x: -158, z: 242 },
+      { x: -56, z: 242 },
+      { x: 58, z: 248 },
+      { x: 174, z: 218 },
+    ],
+  },
+] as const;
+
+export function isOnCityConnectorRoad(x: number, z: number, extraMargin = 0.8): boolean {
+  for (const road of CITY_CONNECTOR_ROADS) {
+    const pts = road.points;
+    const allow = road.halfWidth + extraMargin;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const ax = pts[i].x;
+      const az = pts[i].z;
+      const dx = pts[i + 1].x - ax;
+      const dz = pts[i + 1].z - az;
+      const lenSq = dx * dx + dz * dz || 1;
+      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / lenSq));
+      const px = ax + dx * t;
+      const pz = az + dz * t;
+      if (Math.hypot(x - px, z - pz) <= allow) return true;
+    }
+  }
+  // Airport forecourt, parking lot & air cargo apron are also paved drivable surfaces
+  if (x >= -146 && x <= 88 && z >= -364 && z <= -302) return true;
+  return false;
+}
 
 export interface RailwayStationSpec {
   id: 'station_north' | 'station_south';
@@ -966,12 +1090,52 @@ export function isInsideAviationFuelZone(x: number, z: number, altitudeM = 0): b
 }
 
 /* ============================================================================
- * SCENIC MIXED STRAIGHT + CURVED TWIN-TRACK RAILWAY LOOP (ZERO OVERLAPS!)
- *  - Long straight corridors along East (Station A), South Coast (Station B),
- *    West Cargo Plain, and North Express Bypass (between City & Airport!)
- *  - Sweeping curved turns at all 4 corners + isolated NW mountain tunnel!
- *  - 55m+ clearance from EVERY city building & road!
+ * SCENIC MIXED STRAIGHT + CURVED TWIN-TRACK RAILWAY LOOP (ZERO AIRPORT INTERSECTION!)
+ *  - East Straight Corridor (Station A), South High-Clearance Coastal Bridge Corridor (Station B),
+ *    West Cargo Plain, Kunnummal Hill Ridge Tunnel (NW), and Scenic North Coastal Bypass
+ *    sweeping cleanly BEHIND (NORTH of) the Airport Perimeter — tracks NEVER cross
+ *    the Airport Access Road or Airport Grounds!
+ *  - High-clearance (+9.2m) elevated steel arch bridges over West River Mouth & East City Canal
+ *    so all rescue boats and barges pass safely underneath with zero collision!
  * ========================================================================== */
+
+export const RAILWAY_HIGH_BRIDGES = [
+  {
+    id: 'bridge_west_river',
+    labelMl: 'പടിഞ്ഞാറൻ പുഴ ഉന്നത റെയിൽവേ പാലം',
+    centerX: -202,
+    centerZ: 342,
+    deckY: 9.2,
+    flatHalfSpanM: 25,
+    rampSpanM: 42,
+  },
+  {
+    id: 'bridge_east_canal',
+    labelMl: 'കിഴക്കൻ കായൽ കനാൽ ഉന്നത റെയിൽവേ പാലം',
+    centerX: 76,
+    centerZ: 342,
+    deckY: 9.2,
+    flatHalfSpanM: 23,
+    rampSpanM: 40,
+  },
+] as const;
+
+/** Smooth C1-continuous railway track elevation y(x,z) — climbs to +9.2m over every water bridge */
+export function getRailwayElevationAt(x: number, z: number): number {
+  if (z < 285) return 0;
+  let y = 0;
+  for (const br of RAILWAY_HIGH_BRIDGES) {
+    const dx = Math.abs(x - br.centerX);
+    if (dx <= br.flatHalfSpanM) {
+      y = Math.max(y, br.deckY);
+    } else if (dx < br.flatHalfSpanM + br.rampSpanM) {
+      const u = (dx - br.flatHalfSpanM) / br.rampSpanM;
+      const elev = br.deckY * 0.5 * (1 + Math.cos(Math.PI * u));
+      y = Math.max(y, elev);
+    }
+  }
+  return y;
+}
 
 const RAILWAY_CONTROL_POINTS: ReadonlyArray<{ x: number; z: number }> = [
   // East Long Straight Corridor (x = +372, Station A sits on dead-straight section!)
@@ -983,7 +1147,7 @@ const RAILWAY_CONTROL_POINTS: ReadonlyArray<{ x: number; z: number }> = [
   { x: 356, z: 255 },
   { x: 304, z: 318 },
   { x: 222, z: 342 },
-  // South Long Straight Coastal Corridor (z = +342, crosses East Canal & West River on bridges, Station B on straight!)
+  // South Long Straight Coastal Corridor (z = +342, High-Clearance Bridges at x=+76 & x=-202, Station B at x=-56!)
   { x: 115, z: 342 },
   { x: 15, z: 342 },
   { x: -105, z: 342 },
@@ -996,18 +1160,18 @@ const RAILWAY_CONTROL_POINTS: ReadonlyArray<{ x: number; z: number }> = [
   { x: -378, z: 50 },
   { x: -378, z: -65 },
   { x: -378, z: -165 },
-  // North-West Scenic Curve through Isolated Ridge Tunnel (clear of Auditorium & Airport!)
-  { x: -358, z: -238 },
-  { x: -292, z: -268 },
-  { x: -210, z: -252 },
-  // North Straight Express Bypass (z = -248, between City North & Airport Terminal — level crossing at x = -24!)
-  { x: -110, z: -248 },
-  { x: 15, z: -248 },
-  { x: 145, z: -248 },
-  { x: 255, z: -248 },
+  // North-West Scenic Kunnummal Hill Ridge Tunnel Corridor (cleanly WEST of Airport!)
+  { x: -364, z: -265 },
+  { x: -312, z: -368 },
+  { x: -226, z: -456 },
+  // Scenic North Coastal Bypass (z = -508, 28m+ NORTH of Airport security fence — ZERO airport road/grounds crossing!)
+  { x: -120, z: -504 },
+  { x: 16, z: -510 },
+  { x: 152, z: -504 },
+  { x: 254, z: -452 },
   // North-East Sweeping Curve back into East Straight
-  { x: 332, z: -230 },
-  { x: 368, z: -195 },
+  { x: 332, z: -362 },
+  { x: 368, z: -258 },
 ];
 
 function evalCatmullRomClosed(pts: ReadonlyArray<{ x: number; z: number }>, rawT: number): { x: number; z: number } {
@@ -1037,8 +1201,8 @@ function evalCatmullRomClosed(pts: ReadonlyArray<{ x: number; z: number }>, rawT
   return { x, z };
 }
 
-// Build uniform arc-length lookup table (320 samples) for constant-speed trains & exact map rendering!
-const _RAIL_RAW_N = 640;
+// Build uniform arc-length lookup table (360 samples) for constant-speed trains, bridge grades & exact map rendering!
+const _RAIL_RAW_N = 720;
 const _railRawPts: Array<{ x: number; z: number; s: number }> = [];
 let _railTotalLen = 0;
 for (let i = 0; i <= _RAIL_RAW_N; i++) {
@@ -1050,17 +1214,20 @@ for (let i = 0; i <= _RAIL_RAW_N; i++) {
 }
 export const RAILWAY_TOTAL_LENGTH_M = _railTotalLen;
 
-const _RAIL_TABLE_N = 320;
+const _RAIL_TABLE_N = 360;
 export const RAILWAY_LOOP_SAMPLES: ReadonlyArray<{
   x: number;
+  y: number;
   z: number;
   tx: number;
+  ty: number;
   tz: number;
   nx: number;
   nz: number;
   heading: number;
+  pitchRad: number;
 }> = (() => {
-  const pts: Array<{ x: number; z: number }> = [];
+  const pts: Array<{ x: number; y: number; z: number }> = [];
   let cursor = 0;
   for (let i = 0; i < _RAIL_TABLE_N; i++) {
     const targetS = (i / _RAIL_TABLE_N) * _railTotalLen;
@@ -1071,35 +1238,51 @@ export const RAILWAY_LOOP_SAMPLES: ReadonlyArray<{
     const b = _railRawPts[cursor + 1];
     const span = Math.max(1e-5, b.s - a.s);
     const k = (targetS - a.s) / span;
-    pts.push({
-      x: a.x + (b.x - a.x) * k,
-      z: a.z + (b.z - a.z) * k,
-    });
+    const x = a.x + (b.x - a.x) * k;
+    const z = a.z + (b.z - a.z) * k;
+    const y = getRailwayElevationAt(x, z);
+    pts.push({ x, y, z });
   }
   return pts.map((p, i) => {
     const prev = pts[(i - 1 + _RAIL_TABLE_N) % _RAIL_TABLE_N];
     const next = pts[(i + 1) % _RAIL_TABLE_N];
     const dx = next.x - prev.x;
+    const dy = next.y - prev.y;
     const dz = next.z - prev.z;
-    const len = Math.max(1e-5, Math.hypot(dx, dz));
-    const tx = dx / len;
-    const tz = dz / len;
+    const horizLen = Math.max(1e-5, Math.hypot(dx, dz));
+    const tx = dx / horizLen;
+    const tz = dz / horizLen;
+    const ty = dy / horizLen;
     // Rightward normal (-tz, tx) points INWARD toward city center for clockwise loop!
     const nx = -tz;
     const nz = tx;
-    return { x: p.x, z: p.z, tx, tz, nx, nz, heading: Math.atan2(tx, tz) };
+    return {
+      x: p.x,
+      y: p.y,
+      z: p.z,
+      tx,
+      ty,
+      tz,
+      nx,
+      nz,
+      heading: Math.atan2(tx, tz),
+      pitchRad: Math.atan2(dy, horizLen),
+    };
   });
 })();
 
 /** Uniform arc-length sample along the closed mixed straight+curved railway loop for u ∈ [0, 1) */
 export function sampleRailwayLoop(rawU: number): {
   x: number;
+  y: number;
   z: number;
   tx: number;
+  ty: number;
   tz: number;
   nx: number;
   nz: number;
   heading: number;
+  pitchRad: number;
 } {
   const u = ((rawU % 1) + 1) % 1;
   const f = u * _RAIL_TABLE_N;
@@ -1109,15 +1292,18 @@ export function sampleRailwayLoop(rawU: number): {
   const s0 = RAILWAY_LOOP_SAMPLES[i0];
   const s1 = RAILWAY_LOOP_SAMPLES[i1];
   const x = s0.x + (s1.x - s0.x) * a;
+  const y = s0.y + (s1.y - s0.y) * a;
   const z = s0.z + (s1.z - s0.z) * a;
   let tx = s0.tx + (s1.tx - s0.tx) * a;
   let tz = s0.tz + (s1.tz - s0.tz) * a;
+  const ty = s0.ty + (s1.ty - s0.ty) * a;
   const len = Math.max(1e-5, Math.hypot(tx, tz));
   tx /= len;
   tz /= len;
   const nx = -tz;
   const nz = tx;
-  return { x, z, tx, tz, nx, nz, heading: Math.atan2(tx, tz) };
+  const pitchRad = s0.pitchRad + (s1.pitchRad - s0.pitchRad) * a;
+  return { x, y, z, tx, ty, tz, nx, nz, heading: Math.atan2(tx, tz), pitchRad };
 }
 
 /** Sample parallel Up-line (-offset) or Down-line (+offset) along the twin-track railway loop */
@@ -1147,21 +1333,23 @@ function findNearestRailU(tx: number, tz: number): number {
 
 const _stationAU = findNearestRailU(372, -10);
 const _stationASample = sampleRailwayLoop(_stationAU);
-const _stationBU = findNearestRailU(15, 342);
+const _stationBU = findNearestRailU(-56, 342);
 const _stationBSample = sampleRailwayLoop(_stationBU);
-const _tunnelNWU = findNearestRailU(-322, -264);
+const _tunnelNWU = findNearestRailU(-336, -322);
 
 export const RAILWAY_WORLD_SPEC = {
   /** Legacy center/radius hints for bounding references */
   centerX: -3,
-  centerZ: 46,
+  centerZ: -45,
   radiusX: 376,
-  radiusZ: 296,
+  radiusZ: 426,
   /** Twin parallel tracks: Up-line (-2.25m, inner city side) & Down-line (+2.25m, outer side) */
   trackHalfSpacingM: 2.25,
   /** Strict 25-meter obstacle-free corridor on both sides of the railway */
   clearCorridorRadiusM: 25,
-  /** Two Walk-Through Passenger Railway Stations on dead-straight sections, road-connected on city side! */
+  /** High-clearance railway bridges over navigable waterways */
+  highBridges: RAILWAY_HIGH_BRIDGES,
+  /** Two Walk-Through Passenger Railway Stations on dead-straight sections, seamlessly road-connected! */
   stations: [
     {
       id: 'station_north' as const,
@@ -1171,13 +1359,11 @@ export const RAILWAY_WORLD_SPEC = {
       trackAngleRad: _stationAU * Math.PI * 2,
       x: _stationASample.x,
       z: _stationASample.z,
-      // Platform sits cleanly on the inner (city-facing) side of the Up-line track (+nx points inward!)
       platformX: _stationASample.x + _stationASample.nx * 7.8,
       platformZ: _stationASample.z + _stationASample.nz * 7.8,
-      // Walk-through station concourse building sits directly behind the platform facing the city road
       buildingX: _stationASample.x + _stationASample.nx * 16.5,
       buildingZ: _stationASample.z + _stationASample.nz * 16.5,
-      roadConnectX: 250,
+      roadConnectX: 249.6,
       roadConnectZ: -10,
       headingRad: _stationASample.heading,
     },
@@ -1193,21 +1379,21 @@ export const RAILWAY_WORLD_SPEC = {
       platformZ: _stationBSample.z + _stationBSample.nz * 7.8,
       buildingX: _stationBSample.x + _stationBSample.nx * 16.5,
       buildingZ: _stationBSample.z + _stationBSample.nz * 16.5,
-      roadConnectX: 15,
-      roadConnectZ: 156,
+      roadConnectX: -56,
+      roadConnectZ: 242,
       headingRad: _stationBSample.heading,
     },
   ] as readonly RailwayStationSpec[],
   /** Dedicated Cargo & Fuel Logistics Yard cleanly outside West Straight Corridor (ZERO overlap!) */
   cargoYardX: -432,
   cargoYardZ: 36,
-  /** Isolated NW Ridge Hollow Arch Tunnel (150m clear of Auditorium & 100m clear of Airport!) */
+  /** Isolated NW Kunnummal Hill Ridge Hollow Arch Tunnel (cleanly WEST of Airport!) */
   tunnels: [
     {
       id: 'tunnel_north_ridge',
       trackU: _tunnelNWU,
       angleRad: _tunnelNWU * Math.PI * 2,
-      halfSpanRad: 0.14,
+      halfSpanRad: 0.13,
     },
   ] as const,
 } as const;
@@ -1235,9 +1421,20 @@ export const MAHALLU_PARKED_VEHICLES: MahalluParkedVehicleSpec[] = [
   createParkedVehicleAtLandmark('parked_sahachari_car', 'sahachari_center', 'car', 'സഹചാരി പാലിയേറ്റീവ് കെയർ വാൻ', '🚐', 11.5, 4.0),
   createParkedVehicleAtLandmark('parked_hospital_ambulance', 'hospital', 'ambulance', 'ആശുപത്രി എമർജൻസി ആംബുലൻസ്', '🚑', 11.6, 3.8),
   createParkedVehicleAtLandmark('parked_fire_truck', 'fire_station', 'fireforce', 'ഫയർ ഫോഴ്സ് എൻജിൻ', '🚒', 11.8, 0),
-  createParkedVehicleAtLandmark('parked_auditorium_jcb', 'auditorium', 'jcb', 'സമ്മേളന JCB', '🚜', 11.4, -4.4),
-  createParkedVehicleAtLandmark('parked_construction_jcb', 'construction_site', 'jcb', 'നിർമ്മാണ JCB', '🚜', 11.8, 2.2),
+  createParkedVehicleAtLandmark('parked_auditorium_jcb', 'auditorium', 'jcb', 'സമ്മേളന JCB എക്സ്കവേറ്റർ', '🚜', 11.4, -4.4),
+  createParkedVehicleAtLandmark('parked_construction_jcb', 'construction_site', 'jcb', 'നിർമ്മാണ JCB എക്സ്കവേറ്റർ', '🚜', 11.8, 2.2),
+  createParkedVehicleAtLandmark('parked_construction_crane', 'construction_site', 'crane', 'നിർമ്മാണ മൊബൈൽ ക്രെയിൻ', '🏗️', 14.5, -5.5),
   createParkedVehicleAtLandmark('parked_library_car', 'library', 'car', 'മഹല്ല് സർവീസ് കാർ', '🚗', 11.2, 4.2),
+  {
+    id: 'parked_harbor_crane',
+    buildingId: 'construction_site',
+    vehicleKind: 'crane',
+    nameMl: 'തുറമുഖം ഹെവി മൊബൈൽ ക്രെയിൻ',
+    emoji: '🏗️',
+    x: 236,
+    z: 468,
+    headingRad: 0.4,
+  },
   {
     id: 'parked_airport_car',
     buildingId: 'auditorium',
@@ -1984,10 +2181,14 @@ export function queryRoadSurface(
     }
   }
 
+  // 3e. Seamless City Connector Roads (Airport Boulevard, Railway Station Roads, Shipyard Harbor & Backwater Kayal Road)
+  const onConnectorRoad = Math.abs(currentY) < 2.2 && isOnCityConnectorRoad(x, z, 0.75);
+
   const onRoad =
     hitRoundaboutIsland || hitMasjidWall || hitMadrasaWall
       ? false
-      : inPetrolCornerForecourt ||
+      : onConnectorRoad ||
+        inPetrolCornerForecourt ||
         inMadrasaCourtyard ||
         inMasjidCourtyard ||
         onRoundaboutTarmac ||

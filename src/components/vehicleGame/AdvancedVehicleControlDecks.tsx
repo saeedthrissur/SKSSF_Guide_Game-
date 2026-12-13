@@ -21,6 +21,11 @@ import {
   Wind,
 } from 'lucide-react';
 import type { SirenTonePattern } from '../../utils/jeepAudioEngine';
+import {
+  GOODS_TRAIN_MISSIONS,
+  PASSENGER_TRAIN_MISSIONS,
+  type TrainMissionSpec,
+} from '../../missions/rail-transit/trainMissions';
 
 /* ============================================================================
  * 1. JEEP / CAR ADVANCED UTILITY BAR
@@ -410,7 +415,118 @@ export const FireForceAdvancedBar: React.FC<FireForceAdvancedBarProps> = ({
 };
 
 /* ============================================================================
- * 4. TRAIN PASSENGER + DRIVER MODE DECK & LIVE STATION TIMETABLE WIDGET
+ * 3B. SEPARATE MOBILE HYDRAULIC CRANE CONTROLS BAR (DISTINCT FROM JCB!)
+ *    Outrigger Stabilizers, 360° Turret Slew, Hydraulic Boom Lift, Winch Hook & Cargo Sling
+ * ========================================================================== */
+export interface CraneControlState {
+  turretYawDeg: number;
+  boomElev: number; // 0..1
+  hookDrop: number; // 0..1
+  stabilizersDeployed: boolean;
+  loadAttached: boolean;
+}
+
+export interface CraneAdvancedBarProps {
+  state: CraneControlState;
+  onUpdate: (patch: Partial<CraneControlState>) => void;
+  onHoistMissionAction?: () => void;
+}
+
+export const CraneAdvancedBar: React.FC<CraneAdvancedBarProps> = ({
+  state,
+  onUpdate,
+  onHoistMissionAction,
+}) => {
+  return (
+    <div className="pointer-events-auto rounded-xl bg-slate-950/90 border border-orange-500/45 px-2.5 py-2 text-white shadow-xl flex flex-wrap items-center justify-center gap-1.5 text-[11px]">
+      <button
+        type="button"
+        onClick={() => onUpdate({ stabilizersDeployed: !state.stabilizersDeployed })}
+        className={`min-h-[34px] px-2.5 rounded-lg font-bold cursor-pointer ${
+          state.stabilizersDeployed ? 'bg-amber-400 text-slate-950' : 'bg-slate-800 hover:bg-slate-700'
+        }`}
+      >
+        {state.stabilizersDeployed ? 'ജാക്കുകൾ: ഉറപ്പിച്ചു' : 'ഔട്ട്‌റിഗ്ഗർ ജാക്കുകൾ'}
+      </button>
+
+      <div className="inline-flex items-center gap-1 bg-slate-900 rounded-lg p-0.5">
+        <button
+          type="button"
+          onClick={() => onUpdate({ turretYawDeg: state.turretYawDeg + 20 })}
+          aria-label="ടററ്റ് ഇടത്തേക്ക്"
+          className="min-h-[30px] px-2 rounded bg-slate-800 hover:bg-slate-700 font-bold inline-flex items-center gap-1 cursor-pointer"
+        >
+          <ChevronLeft className="w-3.5 h-3.5" />
+          <span>ടററ്റ്</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => onUpdate({ turretYawDeg: state.turretYawDeg - 20 })}
+          aria-label="ടററ്റ് വലത്തേക്ക്"
+          className="min-h-[30px] px-2 rounded bg-slate-800 hover:bg-slate-700 font-bold inline-flex items-center justify-center cursor-pointer"
+        >
+          <ChevronRight className="w-3.5 h-3.5" />
+        </button>
+      </div>
+
+      <div className="inline-flex items-center gap-1 bg-slate-900 rounded-lg p-0.5">
+        <button
+          type="button"
+          onClick={() => onUpdate({ boomElev: Math.min(1, state.boomElev + 0.16) })}
+          aria-label="ബൂം ഉയർത്തൂ"
+          className="min-h-[30px] px-2 rounded bg-slate-800 hover:bg-slate-700 font-bold inline-flex items-center gap-1 cursor-pointer"
+        >
+          <ChevronUp className="w-3.5 h-3.5" />
+          <span>ബൂം</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => onUpdate({ boomElev: Math.max(0, state.boomElev - 0.16) })}
+          aria-label="ബൂം താഴ്ത്തൂ"
+          className="min-h-[30px] px-2 rounded bg-slate-800 hover:bg-slate-700 font-bold inline-flex items-center justify-center cursor-pointer"
+        >
+          <ChevronDown className="w-3.5 h-3.5" />
+        </button>
+      </div>
+
+      <div className="inline-flex items-center gap-1 bg-slate-900 rounded-lg p-0.5">
+        <button
+          type="button"
+          onClick={() => onUpdate({ hookDrop: Math.max(0, state.hookDrop - 0.2) })}
+          aria-label="ഹുക്ക് ഉയർത്തൂ"
+          className="min-h-[30px] px-2 rounded bg-slate-800 hover:bg-slate-700 font-bold inline-flex items-center gap-1 cursor-pointer"
+        >
+          <ChevronUp className="w-3.5 h-3.5" />
+          <span>ഹുക്ക്</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => onUpdate({ hookDrop: Math.min(1, state.hookDrop + 0.2) })}
+          aria-label="ഹുക്ക് താഴ്ത്തൂ"
+          className="min-h-[30px] px-2 rounded bg-slate-800 hover:bg-slate-700 font-bold inline-flex items-center justify-center cursor-pointer"
+        >
+          <ChevronDown className="w-3.5 h-3.5" />
+        </button>
+      </div>
+
+      <button
+        type="button"
+        onClick={() => {
+          onUpdate({ loadAttached: !state.loadAttached });
+          onHoistMissionAction?.();
+        }}
+        className={`min-h-[34px] px-2.5 rounded-lg font-black cursor-pointer ${
+          state.loadAttached ? 'bg-emerald-400 text-slate-950' : 'bg-orange-500 hover:bg-orange-400 text-slate-950'
+        }`}
+      >
+        {state.loadAttached ? 'ഭാരം ഇറക്കൂ' : 'ഹുക്ക് ലിഫ്റ്റ് ചെയ്യൂ'}
+      </button>
+    </div>
+  );
+};
+
+/* ============================================================================
+ * 4. TRAIN PASSENGER + DRIVER MODE DECK, LIVE TIMETABLE & 12 TRAIN MISSIONS (6P + 6G)
  * ========================================================================== */
 export interface TrainControlDeckProps {
   trainType: 'passenger' | 'goods';
@@ -423,12 +539,16 @@ export interface TrainControlDeckProps {
   nextStationLabel: string;
   etaStationASec: number;
   etaStationBSec: number;
+  activeTrainMission?: TrainMissionSpec | null;
+  trainMissionProgressPct?: number;
+  completedTrainMissionIds?: string[];
   showCamera?: boolean;
   showPedals?: boolean;
   showHorn?: boolean;
   showExitBoard?: boolean;
   onToggleDriverMode: () => void;
   onSwitchTrainType: (t: 'passenger' | 'goods') => void;
+  onSelectTrainMission?: (mission: TrainMissionSpec) => void;
   onToggleInteriorPov: () => void;
   onSetThrottle: (v: number) => void;
   onToggleBrake: (b: boolean) => void;
@@ -448,12 +568,16 @@ export const TrainControlDeck: React.FC<TrainControlDeckProps> = ({
   nextStationLabel,
   etaStationASec,
   etaStationBSec,
+  activeTrainMission = null,
+  trainMissionProgressPct = 0,
+  completedTrainMissionIds = [],
   showCamera = true,
   showPedals = true,
   showHorn = true,
   showExitBoard = true,
   onToggleDriverMode,
   onSwitchTrainType,
+  onSelectTrainMission,
   onToggleInteriorPov,
   onSetThrottle,
   onToggleBrake,
@@ -461,9 +585,91 @@ export const TrainControlDeck: React.FC<TrainControlDeckProps> = ({
   onLookYaw,
   onDisembark,
 }) => {
+  const [missionsDrawerOpen, setMissionsDrawerOpen] = useState(false);
+  const [missionTab, setMissionTab] = useState<'passenger' | 'goods'>(trainType);
   const canSafelyDisembark = Boolean(dockedStationLabel) || speedKmh < 2.5;
+  const visibleMissions = missionTab === 'passenger' ? PASSENGER_TRAIN_MISSIONS : GOODS_TRAIN_MISSIONS;
   return (
     <div className="pointer-events-none fixed inset-x-0 bottom-3 z-30 flex flex-col items-center gap-2 px-3">
+      {/* Collapsible 12 Train Missions Dispatch Drawer (6 Passenger + 6 Goods) */}
+      {missionsDrawerOpen && onSelectTrainMission && (
+        <div className="pointer-events-auto w-full max-w-xl rounded-2xl bg-slate-950/95 border border-amber-400/50 p-3 text-white shadow-2xl space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-black text-amber-300 inline-flex items-center gap-1.5">
+              <Train className="w-4 h-4" />
+              <span>12 ട്രെയിൻ മിഷനുകൾ (6 പാസഞ്ചർ · 6 ഗുഡ്സ്)</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => setMissionsDrawerOpen(false)}
+              className="px-2 py-0.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold cursor-pointer"
+            >
+              ✕
+            </button>
+          </div>
+          <div className="grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
+              onClick={() => setMissionTab('passenger')}
+              className={`py-1.5 rounded-xl text-xs font-black cursor-pointer ${
+                missionTab === 'passenger' ? 'bg-sky-500 text-slate-950' : 'bg-slate-800 text-slate-300'
+              }`}
+            >
+              പാസഞ്ചർ ട്രെയിൻ (6)
+            </button>
+            <button
+              type="button"
+              onClick={() => setMissionTab('goods')}
+              className={`py-1.5 rounded-xl text-xs font-black cursor-pointer ${
+                missionTab === 'goods' ? 'bg-amber-400 text-slate-950' : 'bg-slate-800 text-slate-300'
+              }`}
+            >
+              ഗുഡ്സ് & ഫ്രൈറ്റ് (6)
+            </button>
+          </div>
+          <div className="max-h-48 overflow-y-auto space-y-1.5 pr-1">
+            {visibleMissions.map((m) => {
+              const isDone = completedTrainMissionIds.includes(m.id);
+              const isActive = activeTrainMission?.id === m.id;
+              return (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => {
+                    onSelectTrainMission(m);
+                    setMissionsDrawerOpen(false);
+                  }}
+                  className={`w-full text-left rounded-xl p-2 border transition cursor-pointer ${
+                    isActive
+                      ? 'bg-emerald-950/90 border-emerald-400'
+                      : 'bg-slate-900/90 border-slate-700 hover:border-amber-400/60'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2 text-[11px] font-black">
+                    <span className="text-white">{m.titleMl}</span>
+                    <span className={isDone ? 'text-emerald-400' : 'text-amber-300'}>
+                      {isDone ? 'പൂർത്തിയായി ✓' : `+${m.rewardSilver} വെള്ളി`}
+                    </span>
+                  </div>
+                  <p className="text-[10px] text-sky-300 font-bold mt-0.5">{m.routeMl}</p>
+                  <p className="text-[10px] text-slate-300 mt-0.5">{m.descriptionMl}</p>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Active Train Mission Progress Bar */}
+      {activeTrainMission && (
+        <div className="pointer-events-auto rounded-xl bg-emerald-950/92 border border-emerald-400/50 px-3 py-1.5 text-white text-[11px] flex flex-wrap items-center gap-2.5 shadow-lg">
+          <span className="font-black text-emerald-300">{activeTrainMission.titleMl}</span>
+          <span className="text-slate-200">{activeTrainMission.highlightLandmarkMl}</span>
+          <span className="px-2 py-0.5 rounded-md bg-emerald-500 text-slate-950 font-black tabular-nums">
+            {Math.min(100, Math.round(trainMissionProgressPct))}%
+          </span>
+        </div>
+      )}
       {/* Live Station A & B Timetable Widget */}
       <div className="pointer-events-auto rounded-xl bg-slate-950/90 border border-amber-400/40 px-3 py-1.5 text-white text-[11px] flex flex-wrap items-center gap-3 shadow-lg">
         <span className="font-black text-amber-300 inline-flex items-center gap-1">
@@ -566,13 +772,26 @@ export const TrainControlDeck: React.FC<TrainControlDeckProps> = ({
           </>
         )}
 
+        {onSelectTrainMission && (
+          <button
+            type="button"
+            onClick={() => setMissionsDrawerOpen((v) => !v)}
+            className={`min-h-[38px] px-3 rounded-xl font-black inline-flex items-center gap-1.5 cursor-pointer ${
+              missionsDrawerOpen ? 'bg-amber-400 text-slate-950' : 'bg-indigo-600 hover:bg-indigo-500 text-white'
+            }`}
+          >
+            <ClipboardList className="w-3.5 h-3.5" />
+            <span>മിഷനുകൾ (12)</span>
+          </button>
+        )}
+
         {showHorn && (
           <button
             type="button"
             onClick={onWhistle}
             className="min-h-[38px] px-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black cursor-pointer"
           >
-            📯 വിസിൽ
+            വിസിൽ
           </button>
         )}
 

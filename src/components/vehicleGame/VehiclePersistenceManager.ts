@@ -13,6 +13,77 @@ export interface AbandonedVehicleRecord extends PersistentVehicleEntry {
   homeHeadingRad: number;
   abandonedAtMs: number;
   fuelPct: number;
+  /** True while a Phone-dispatched vehicle is autonomously driving along roads toward the player */
+  isDispatchInbound?: boolean;
+  dispatchTargetX?: number;
+  dispatchTargetZ?: number;
+  dispatchLabelMl?: string;
+}
+
+export interface ArrivedDispatchInfo {
+  id: string;
+  labelMl: string;
+  x: number;
+  z: number;
+}
+
+/**
+ * Picks a realistic road-network dispatch origin 75–125m away from the player so
+ * Phone-called vehicles travel autonomously along roads instead of popping in instantaneously.
+ */
+export function pickAutonomousDispatchOrigin(
+  playerX: number,
+  playerZ: number,
+  playerHeadingRad: number,
+  vehicleKind: KeralaCityVehicleId
+): { spawnX: number; spawnZ: number; spawnHeadingRad: number; targetX: number; targetZ: number } {
+  // Choose a clean curbside pickup target ~5.5m beside/ahead of player on nearest road
+  const playerRoad = queryRoadSurface(playerX, playerZ, 0, true, true);
+  const sideX = Math.cos(playerHeadingRad);
+  const sideZ = -Math.sin(playerHeadingRad);
+  const targetX =
+    playerRoad.distFromCenter < 22 ? playerRoad.sample.x + playerRoad.sample.rx * 2.2 : playerX + sideX * 4.5;
+  const targetZ =
+    playerRoad.distFromCenter < 22 ? playerRoad.sample.z + playerRoad.sample.rz * 2.2 : playerZ + sideZ * 4.5;
+
+  if (vehicleKind === 'helicopter' || vehicleKind === 'boat') {
+    const angle = playerHeadingRad + Math.PI * 0.75;
+    const dist = 95;
+    const spawnX = targetX - Math.sin(angle) * dist;
+    const spawnZ = targetZ - Math.cos(angle) * dist;
+    return {
+      spawnX,
+      spawnZ,
+      spawnHeadingRad: Math.atan2(-(targetX - spawnX), -(targetZ - spawnZ)),
+      targetX,
+      targetZ,
+    };
+  }
+
+  // Pick the road junction node closest to an ideal 90m dispatch distance away from player
+  let bestNode: { x: number; z: number } | null = null;
+  let bestScore = Infinity;
+  for (const node of Object.values(ROAD_NODES)) {
+    const d = Math.hypot(node.x - targetX, node.z - targetZ);
+    if (d >= 58 && d <= 155) {
+      const score = Math.abs(d - 92);
+      if (score < bestScore) {
+        bestScore = score;
+        bestNode = node;
+      }
+    }
+  }
+
+  let spawnX = bestNode ? bestNode.x : targetX - Math.sin(playerHeadingRad) * 85;
+  let spawnZ = bestNode ? bestNode.z : targetZ - Math.cos(playerHeadingRad) * 85;
+  const spawnSurf = queryRoadSurface(spawnX, spawnZ, 0, true, true);
+  if (spawnSurf.distFromCenter > 4.5) {
+    spawnX = spawnSurf.sample.x;
+    spawnZ = spawnSurf.sample.z;
+  }
+
+  const spawnHeadingRad = Math.atan2(-(targetX - spawnX), -(targetZ - spawnZ));
+  return { spawnX, spawnZ, spawnHeadingRad, targetX, targetZ };
 }
 
 /**
@@ -38,23 +109,93 @@ function dampAngleRad(cur: number, target: number, lambda: number, dt: number): 
   return cur + diff * (1 - Math.exp(-lambda * dt));
 }
 
+function pickRoadAimPoint(
+  curX: number,
+  curZ: number,
+  curY: number,
+  destX: number,
+  destZ: number,
+  distDest: number
+): { aimX: number; aimZ: number } {
+  if (distDest <= 24) return { aimX: destX, aimZ: destZ };
+  const surf = queryRoadSurface(curX, curZ, curY, true, true);
+  if (surf.distFromCenter > 6.5) {
+    return { aimX: surf.sample.x, aimZ: surf.sample.z };
+  }
+  let bestNode: { x: number; z: number } | null = null;
+  let bestScore = distDest;
+  for (const n of Object.values(ROAD_NODES)) {
+    const dCur = Math.hypot(n.x - curX, n.z - curZ);
+    const dEnd = Math.hypot(destX - n.x, destZ - n.z);
+    if (dCur > 14 && dEnd < distDest - 8 && dCur + dEnd < bestScore + 28) {
+      bestScore = dCur + dEnd;
+      bestNode = n;
+    }
+  }
+  return bestNode ? { aimX: bestNode.x, aimZ: bestNode.z } : { aimX: destX, aimZ: destZ };
+}
+
 /**
- * Advances all abandoned vehicles:
- * - Vehicles remain parked right where the player left them for up to 10 minutes.
- * - After 10 minutes untouched, an invisible AI bot (hidden behind one-way black glass!)
- *   autonomously drives/flies the vehicle back to its designated home station,
- *   following road corridors for ground vehicles so they never clip through buildings.
+ * Advances all persistent & Phone-dispatched vehicles:
+ * 1. Phone-dispatched vehicles (`isDispatchInbound`) drive autonomously along road waypoints
+ *    from a distant station right up to the player, smoothly decelerating & stopping beside them.
+ * 2. Untouched abandoned vehicles remain parked for 10 minutes, then autonomously return home.
  */
 export function stepAbandonedVehiclesAi(
   records: AbandonedVehicleRecord[],
   nowMs: number,
   dtSec: number
-): { changedList: boolean; returnedIds: string[] } {
+): { changedList: boolean; returnedIds: string[]; arrivedDispatches: ArrivedDispatchInfo[] } {
   let changedList = false;
   const returnedIds: string[] = [];
+  const arrivedDispatches: ArrivedDispatchInfo[] = [];
 
   for (let i = records.length - 1; i >= 0; i--) {
     const rec = records[i];
+
+    // 1. AUTONOMOUS INBOUND PHONE DISPATCH TRAVEL
+    if (
+      rec.isDispatchInbound &&
+      typeof rec.dispatchTargetX === 'number' &&
+      typeof rec.dispatchTargetZ === 'number'
+    ) {
+      const dxT = rec.dispatchTargetX - rec.x;
+      const dzT = rec.dispatchTargetZ - rec.z;
+      const distT = Math.hypot(dxT, dzT);
+
+      if (distT <= 4.2) {
+        rec.isDispatchInbound = false;
+        rec.abandonedAtMs = nowMs;
+        rec.y = 0;
+        arrivedDispatches.push({
+          id: rec.id,
+          labelMl: rec.dispatchLabelMl || 'വാഹനം',
+          x: rec.x,
+          z: rec.z,
+        });
+        continue;
+      }
+
+      const isAirOrSea = rec.vehicleKind === 'helicopter' || rec.vehicleKind === 'boat';
+      const { aimX, aimZ } = isAirOrSea
+        ? { aimX: rec.dispatchTargetX, aimZ: rec.dispatchTargetZ }
+        : pickRoadAimPoint(rec.x, rec.z, rec.y, rec.dispatchTargetX, rec.dispatchTargetZ, distT);
+
+      const dx = aimX - rec.x;
+      const dz = aimZ - rec.z;
+      const baseSpeed = rec.vehicleKind === 'helicopter' ? 20.0 : 14.5;
+      // Smooth arrival deceleration inside final 18m
+      const decelFactor = distT < 18 ? Math.max(0.32, distT / 18) : 1.0;
+      const step = Math.min(distT, baseSpeed * decelFactor * dtSec);
+      const targetHeading = Math.atan2(-dx, -dz);
+      rec.headingRad = dampAngleRad(rec.headingRad, targetHeading, 5.2, dtSec);
+      rec.x += -Math.sin(rec.headingRad) * step;
+      rec.z += -Math.cos(rec.headingRad) * step;
+      rec.y = rec.vehicleKind === 'helicopter' ? Math.min(14, Math.max(0, (distT - 5) * 0.35)) : 0;
+      continue;
+    }
+
+    // 2. 10-MINUTE AUTO-RETURN TO HOME STATION
     if (!rec.isReturningAi && nowMs - rec.abandonedAtMs >= AUTO_RETURN_DELAY_MS) {
       rec.isReturningAi = true;
     }
@@ -72,38 +213,12 @@ export function stepAbandonedVehiclesAi(
     }
 
     const isAirOrSea = rec.vehicleKind === 'helicopter' || rec.vehicleKind === 'boat';
-    let aimX = rec.homeX;
-    let aimZ = rec.homeZ;
-
-    if (!isAirOrSea && distHome > 26) {
-      // Steer along road centerline / intermediate road nodes so returning cars stay on streets!
-      const surf = queryRoadSurface(rec.x, rec.z, rec.y, true, true);
-      if (surf.distFromCenter > 6.5) {
-        // Pull back onto nearest road surface first
-        aimX = surf.sample.x;
-        aimZ = surf.sample.z;
-      } else {
-        // Pick the road junction node closest to the line between current pos and home
-        let bestNode: { x: number; z: number } | null = null;
-        let bestScore = distHome;
-        for (const n of Object.values(ROAD_NODES)) {
-          const dCur = Math.hypot(n.x - rec.x, n.z - rec.z);
-          const dEnd = Math.hypot(rec.homeX - n.x, rec.homeZ - n.z);
-          if (dCur > 14 && dEnd < distHome - 8 && dCur + dEnd < bestScore + 28) {
-            bestScore = dCur + dEnd;
-            bestNode = n;
-          }
-        }
-        if (bestNode) {
-          aimX = bestNode.x;
-          aimZ = bestNode.z;
-        }
-      }
-    }
+    const { aimX, aimZ } = isAirOrSea
+      ? { aimX: rec.homeX, aimZ: rec.homeZ }
+      : pickRoadAimPoint(rec.x, rec.z, rec.y, rec.homeX, rec.homeZ, distHome);
 
     const dx = aimX - rec.x;
     const dz = aimZ - rec.z;
-    const dist = Math.max(0.001, Math.hypot(dx, dz));
     const travelSpeedMps = rec.vehicleKind === 'helicopter' ? 18.0 : 10.5;
     const step = Math.min(distHome, travelSpeedMps * dtSec);
     const targetHeading = Math.atan2(-dx, -dz);
@@ -113,18 +228,19 @@ export function stepAbandonedVehiclesAi(
     rec.y = rec.vehicleKind === 'helicopter' ? Math.min(14, Math.max(0, (distHome - 3) * 0.35)) : 0;
   }
 
-  return { changedList, returnedIds };
+  return { changedList, returnedIds, arrivedDispatches };
 }
 
 /**
  * Authorized SKSSF / service / public fleet vehicle kinds that the player may board and drive.
- * Strictly excludes ambient AI traffic cars, police vehicles, and two-wheelers.
+ * Strictly excludes ambient traffic cars, police vehicles, and two-wheelers.
  */
 export const AUTHORIZED_PLAYER_FLEET_KINDS: ReadonlySet<KeralaCityVehicleId> = new Set<KeralaCityVehicleId>([
   'car',
   'ambulance',
   'fireforce',
   'jcb',
+  'crane',
   'helicopter',
   'boat',
 ]);
@@ -135,10 +251,10 @@ export function isAuthorizedFleetVehicleKind(kind: string): kind is KeralaCityVe
 
 /**
  * Finds the nearest enterable stationary authorized fleet vehicle within `maxRadiusM`
- * across BOTH (1) persistent abandoned player vehicles on the map and
+ * across BOTH (1) persistent abandoned/dispatched player vehicles on the map and
  * (2) stationary SKSSF/service/public fleet vehicles parked at their home institutions/stations.
  *
- * NEVER returns any moving/ambient AI traffic vehicle or unauthorized vehicle!
+ * NEVER returns any moving/ambient traffic vehicle or unauthorized vehicle!
  */
 export function findNearestEnterableStationaryVehicle(
   playerX: number,
@@ -164,9 +280,9 @@ export function findNearestEnterableStationaryVehicle(
     | { origin: 'home_station'; homeVehicle: (typeof MAHALLU_PARKED_VEHICLES)[number]; distM: number }
     | null = null;
 
-  // 1. Check persistent abandoned player vehicles first (only authorized fleet, never returning AI)
+  // 1. Check persistent abandoned / arrived dispatched player vehicles first
   for (const rec of abandonedRecords) {
-    if (rec.isReturningAi) continue;
+    if (rec.isReturningAi || rec.isDispatchInbound) continue;
     if (!isAuthorizedFleetVehicleKind(rec.vehicleKind)) continue;
     const d = Math.hypot(playerX - rec.x, playerZ - rec.z);
     if (d < bestDist) {

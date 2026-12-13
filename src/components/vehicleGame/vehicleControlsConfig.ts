@@ -4,6 +4,7 @@ export type ContextSteeringScheme = 'wheel' | 'buttons' | 'tilt';
 export type ContextControlDeckMode =
   | 'ground_drive'
   | 'jcb_excavator'
+  | 'crane_hoist'
   | 'helicopter_flight'
   | 'marine_boat'
   | 'on_foot_pov';
@@ -59,6 +60,15 @@ export function getDefaultControlProfile(
       labelMl: 'JCB ഡ്രൈവ് + ഫ്രണ്ട്/ബാക്ക് എക്സ്കവേറ്റർ',
       labelEn: 'JCB Drive + Front Loader / Rear Backhoe',
       hintMl: 'സ്റ്റിയറിംഗ് + പെഡലുകൾ · I/J/K/L & U/O അല്ലെങ്കിൽ ഡ്യുവൽ സ്റ്റിക്ക്',
+    };
+  }
+  if (vehicleKind === 'crane') {
+    return {
+      deckMode: 'crane_hoist',
+      defaultSteering: 'wheel',
+      labelMl: 'മൊബൈൽ ക്രെയിൻ · ടററ്റ് + ബൂം + ഹുക്ക്',
+      labelEn: 'Mobile Crane · Turret + Boom + Winch Hook',
+      hintMl: 'ഔട്ട്‌റിഗ്ഗർ ജാക്കുകൾ · ബൂം ഉയർത്തൽ · ടററ്റ് തിരിക്കൽ · ഹുക്ക് ലിഫ്റ്റ്',
     };
   }
   return {

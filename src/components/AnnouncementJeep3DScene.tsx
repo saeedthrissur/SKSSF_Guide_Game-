@@ -4,16 +4,51 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { PROTECTED_CANVAS_CLASS } from '../utils/canvasProtection';
 import {
   buildAniconicTrafficMesh,
+  buildKeralaAutoTaxiModel,
+  buildKeralaBusModel,
+  buildKeralaCarTaxiModel,
   buildModernSkssfJeep,
   buildRegularSedanModel,
   buildSahachariPalliativeVanModel,
   buildSculptedCityVehicle,
+  buildSeaplaneModel,
   createSculptedPinkTargetBeacon,
   createVehicleBuilderContext,
   type PinkParkingBeaconBundle,
   type SculptedVehicleBundle,
   type TrafficMeshBundle,
 } from '../vehicles';
+import type { KeralaBusLiveryId } from '../vehicles/land/kerala-buses/busSpecs';
+import type { OceanShipVariant } from '../vehicles/marine/ocean-ships/oceanNavigation';
+import type { ElevatedTransitLineId } from '../world/infrastructure/metro/metroSpecs';
+import type { InterStateRegionId } from '../world/regions/globeHierarchy';
+import {
+  buildElevatedMetroAndMonorailWorld,
+  type ElevatedMetroWorldBundle,
+  type ElevatedTransitSnapshot,
+} from '../world/infrastructure/metro';
+import {
+  buildRoadCleanupHazards3D,
+  type RoadCleanupHazardsBundle,
+} from '../world/infrastructure/roads/roadCleanupHazards3D';
+import {
+  buildWaterMetroAndCoastalWorld3D,
+  type WaterMetroWorldBundle,
+} from '../world/infrastructure/waterways/waterMetroWorld3D';
+import { buildPedestrianSkywalks3D } from '../world/infrastructure/roads/skywalksWorld3D';
+import {
+  buildInterStateScenery3D,
+  type InterStateSceneryBundle,
+} from '../world/regions/interStateScenery3D';
+import {
+  buildHistoryScrollsWorld3D,
+  type HistoryScrollsWorldBundle,
+} from '../world/infrastructure/roads/historyScrollsWorld3D';
+import { buildCargoPassengerShip3D } from '../world/infrastructure/waterways/marineVessels3D';
+import {
+  buildMechanicalRobotHelper3D,
+  type MechanicalRobotHelperBundle,
+} from '../vehicles/helpers/robotHelper3D';
 import type { KeralaCityVehicleId } from '../storage/passes-rewards/featureUnlockStore';
 import { computeAlignedSolarArc } from '../world/gameWorldCalendar';
 import { ChunkStreamManager } from '../world/streaming/ChunkStreamManager';
@@ -135,7 +170,8 @@ export interface Jeep2DPose {
 
 export interface TrafficVehicleState {
   id: string;
-  kind: 'jeep' | 'ambulance' | 'fireforce' | 'jcb' | 'van';
+  kind: 'jeep' | 'ambulance' | 'fireforce' | 'jcb' | 'van' | 'bus' | 'car_taxi' | 'auto_taxi';
+  busLiveryId?: KeralaBusLiveryId;
   colorHex: number;
   edgeId: MahalluEdgeId;
   distM: number;
@@ -273,6 +309,12 @@ export interface VehicleControlExtrasState {
   waypointPing: { x: number; z: number } | null;
   trainInteriorYawRad: number;
   trainInteriorPitchRad: number;
+  /** Separate Mobile Hydraulic Crane articulated controls */
+  craneTurretYawDeg?: number;
+  craneBoomElev?: number;
+  craneHookDrop?: number;
+  craneStabilizersDeployed?: boolean;
+  craneLoadAttached?: boolean;
 }
 
 export interface HelicopterFlightPose {
@@ -281,9 +323,27 @@ export interface HelicopterFlightPose {
   rollRad: number;
 }
 
+export interface ElevatedTransitControlRefState {
+  activeLine: ElevatedTransitLineId | null;
+  mode: 'drive' | 'passenger' | null;
+  throttle: number;
+  brake: number;
+  passengerTargetU: number | null;
+  snapToStationU: { lineId: ElevatedTransitLineId; u: number } | null;
+  metroSnapshot: ElevatedTransitSnapshot;
+  monorailSnapshot: ElevatedTransitSnapshot;
+}
+
+export interface RoadCleanupRuntimeRefState {
+  activeMissionId: string | null;
+  clearedSiteIds: string[];
+  siteProgressMap: Record<string, number>;
+}
+
 export interface PersistentVehicleEntry {
   id: string;
   vehicleKind: KeralaCityVehicleId;
+  customChassis?: string | null;
   x: number;
   y: number;
   z: number;
@@ -332,6 +392,8 @@ export interface AnnouncementJeep3DSceneProps {
   missionCompleteSpinRef?: React.MutableRefObject<MissionCompleteSpinState | null>;
   gardenModeActive?: boolean;
   onFootMode?: boolean;
+  /** Optional strictly aniconic mechanical humanoid robot helper */
+  robotHelperEnabled?: boolean;
   parkedPlayerVehicleRef?: React.MutableRefObject<ParkedPlayerVehicleState | null>;
   hiddenParkedVehicleId?: string | null;
   takenHomeVehicleIds?: string[];
@@ -371,6 +433,16 @@ export interface AnnouncementJeep3DSceneProps {
   graphicsTier?: GraphicsTierId;
   /** Registered player name shown on front & rear vehicle number plates while driving (blank when parked/unoccupied) */
   playerPlateName?: string;
+  /** Optional Step 8/9 custom vehicle chassis override ('bus:<livery>' | 'car_taxi' | 'auto_taxi' | 'ship:cargo' | 'ship:passenger' | 'seaplane') */
+  customPlayerChassis?: string | null;
+  /** Live Elevated Viaduct Metro & Monorail control/snapshot ref */
+  elevatedTransitRef?: React.MutableRefObject<ElevatedTransitControlRefState>;
+  /** Live Viqaya fallen-tree & Fire Force oil-spill road hazard ref */
+  roadCleanupStateRef?: React.MutableRefObject<RoadCleanupRuntimeRefState>;
+  /** Active Inter-State Region (kairali | tamizhagam | ganga_valley | deccan_plateau) */
+  activeRegionId?: InterStateRegionId;
+  /** Collected History Scroll IDs (100 scrolls across 4 regions) */
+  collectedHistoryScrollIds?: readonly string[];
   /** Enables touch/pointer drag 360° free-look orbit camera during Auto-Ride / Auto-Play / Transit */
   freeLookOrbitEnabled?: boolean;
   /** Switchable cinematic camera angle during Auto-Ride / Auto-Play (never involuntarily auto-spins) */
@@ -445,6 +517,12 @@ interface MalabarWorldHandles {
   oceanMesh: THREE.Mesh;
   airportAndRail: AirportAndRailwayBundle;
   waterwaysAndMarine: WaterwaysAndMarineBundle;
+  elevatedMetro: ElevatedMetroWorldBundle;
+  roadCleanupHazards: RoadCleanupHazardsBundle;
+  waterMetroWorld: WaterMetroWorldBundle;
+  interStateScenery: InterStateSceneryBundle;
+  historyScrollsWorld: HistoryScrollsWorldBundle;
+  robotHelper: MechanicalRobotHelperBundle;
   waypointPingBeacon: PinkParkingBeaconBundle;
   madrasaParkedJeep: THREE.Group;
   madrasaParkedJeepBeacon: PinkParkingBeaconBundle;
@@ -4289,6 +4367,43 @@ function buildVennCircleMahalluWorld(
     texturesToDispose.push(tex);
   }
 
+  // ELEVATED VIADUCT METRO & STRADDLE MONORAIL SKYWAY + 7 DEDICATED ELEVATED STATIONS
+  const elevatedMetro = buildElevatedMetroAndMonorailWorld(scene);
+  for (const tex of elevatedMetro.texturesToDispose) {
+    texturesToDispose.push(tex);
+  }
+
+  // VIQAYA FALLEN-TREE & FIRE FORCE OIL-SPILL 3D ROAD CLEANUP HAZARDS
+  const roadCleanupHazards = buildRoadCleanupHazards3D(scene);
+
+  // STEP 9: WATER METRO PONTOONS + ELECTRIC FERRIES + OFFSHORE OIL RIG + KAIRALI HOUSES/FLATS
+  const waterMetroWorld = buildWaterMetroAndCoastalWorld3D();
+  scene.add(waterMetroWorld.root);
+  for (const tex of waterMetroWorld.texturesToDispose) {
+    texturesToDispose.push(tex);
+  }
+
+  // STEP 9: PEDESTRIAN SKYWALKS (ആകാശപാത) ACROSS BUSY JUNCTIONS (6.8m CLEARANCE, ZERO CENTER MEDIAN POSTS)
+  const skywalksWorld = buildPedestrianSkywalks3D();
+  scene.add(skywalksWorld.root);
+  for (const tex of skywalksWorld.texturesToDispose) {
+    texturesToDispose.push(tex);
+  }
+
+  // STEP 9: INTER-STATE REGION SCENERY (TAMIZHAGAM WIND FARM, GANGA VALLEY COLLEGE & WINTER CAMP, DECCAN TREND HUB)
+  const interStateScenery = buildInterStateScenery3D();
+  scene.add(interStateScenery.root);
+  for (const tex of interStateScenery.texturesToDispose) {
+    texturesToDispose.push(tex);
+  }
+
+  // STEP 9: 100 COLLECTIBLE HISTORY SCROLLS (25 PER REGION)
+  const historyScrollsWorld = buildHistoryScrollsWorld3D();
+  scene.add(historyScrollsWorld.root);
+
+  // OPTIONAL ANICONIC MECHANICAL HUMANOID ROBOT HELPER
+  const robotHelper = buildMechanicalRobotHelper3D(scene);
+
   // Single Rescue Helicopter policy: only the real playable Rescue Helicopter parked on the Airport Helipad exists in the world.
 
   // ---- 9. SMOOTH ORGANIC ROLLING HILLS STRICTLY ALONG THE DISTANT FAR-NORTHERN HORIZON (WELL NORTH OF THE EXPANDED AIRPORT!) ----
@@ -4516,6 +4631,12 @@ function buildVennCircleMahalluWorld(
     oceanMesh,
     airportAndRail,
     waterwaysAndMarine,
+    elevatedMetro,
+    roadCleanupHazards,
+    waterMetroWorld,
+    interStateScenery,
+    historyScrollsWorld,
+    robotHelper,
     waypointPingBeacon,
     madrasaParkedJeep,
     madrasaParkedJeepBeacon,
@@ -4609,6 +4730,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
   missionCompleteSpinRef,
   gardenModeActive = false,
   onFootMode = false,
+  robotHelperEnabled = false,
   parkedPlayerVehicleRef,
   hiddenParkedVehicleId = null,
   takenHomeVehicleIds = [],
@@ -4643,6 +4765,11 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
   floodLevelOutRef,
   freeRoam = false,
   playerPlateName = '',
+  customPlayerChassis = null,
+  elevatedTransitRef,
+  roadCleanupStateRef,
+  activeRegionId = 'kairali',
+  collectedHistoryScrollIds = [],
   freeLookOrbitEnabled = false,
   autoRideCameraAngle = 'chase',
   skipRideZoomRef,
@@ -4683,6 +4810,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     fireExtinguished,
     gardenModeActive,
     onFootMode,
+    robotHelperEnabled,
     hiddenParkedVehicleId,
     takenHomeVehicleIds,
     ridingTrain,
@@ -4695,6 +4823,9 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     failed,
     freeRoam,
     playerPlateName,
+    customPlayerChassis,
+    activeRegionId,
+    collectedHistoryScrollIds,
     freeLookOrbitEnabled,
     autoRideCameraAngle,
   });
@@ -4731,6 +4862,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     fireExtinguished,
     gardenModeActive,
     onFootMode,
+    robotHelperEnabled,
     hiddenParkedVehicleId,
     takenHomeVehicleIds,
     ridingTrain,
@@ -4743,6 +4875,9 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     failed,
     freeRoam,
     playerPlateName,
+    customPlayerChassis,
+    activeRegionId,
+    collectedHistoryScrollIds,
     freeLookOrbitEnabled,
     autoRideCameraAngle,
   };
@@ -4969,6 +5104,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     customVehicleHolder.visible = false;
     scene.add(customVehicleHolder);
     let mountedCustomKind: KeralaCityVehicleId = 'car';
+    let mountedCustomChassisKey = 'car';
     let customVehicleBundle: SculptedVehicleBundle | null = null;
     let customNightBeamsGroup: THREE.Group | null = null;
     let customPlateMat: THREE.MeshStandardMaterial | null = null;
@@ -5075,7 +5211,8 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         tv.colorHex,
         maxAnisotropy,
         texturesToDispose,
-        tv.driverPeerName ?? ''
+        tv.driverPeerName ?? '',
+        tv.busLiveryId
       );
       bundle.group.rotation.order = 'YXZ';
       bundle.group.traverse((obj) => {
@@ -5094,7 +5231,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     // Persistent Abandoned Vehicles left anywhere on the map (and returning autonomously via AI after 10 minutes!)
     const abandonedMeshMap = new Map<
       string,
-      { group: THREE.Group; bundle: SculptedVehicleBundle; kind: KeralaCityVehicleId }
+      { group: THREE.Group; bundle: SculptedVehicleBundle; kind: KeralaCityVehicleId; chassisKey: string }
     >();
 
     let contextLost = false;
@@ -5260,8 +5397,12 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
       const curFreeLookEnabled = propsRef.current.freeLookOrbitEnabled;
       const curAutoRideCam: AutoRideCameraAngle = propsRef.current.autoRideCameraAngle ?? 'chase';
 
-      // Seamlessly swap between rigged SKSSF Jeep ('car') and sculpted fleet vehicles inside THIS same Malabar world!
-      if (effectiveVehicleKind !== mountedCustomKind) {
+      const curCustomChassis = propsRef.current.customPlayerChassis ?? null;
+      const desiredChassisKey = curCustomChassis || effectiveVehicleKind;
+
+      // Seamlessly swap between rigged SKSSF Jeep ('car'), sculpted fleet vehicles, Kerala Buses (8 liveries), Free Taxis & Ocean Ships!
+      if (desiredChassisKey !== mountedCustomChassisKey) {
+        mountedCustomChassisKey = desiredChassisKey;
         mountedCustomKind = effectiveVehicleKind;
         while (customVehicleHolder.children.length > 0) {
           customVehicleHolder.remove(customVehicleHolder.children[0]);
@@ -5270,14 +5411,58 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         customNightBeamsGroup = null;
         customPlateMat = null;
         customPlateCurrentLabel = '__none__';
-        if (effectiveVehicleKind !== 'car') {
-          customVehicleBundle = buildSculptedCityVehicle(effectiveVehicleKind);
-          customVehicleHolder.add(customVehicleBundle.root);
+        if (desiredChassisKey !== 'car') {
+          if (desiredChassisKey.startsWith('bus:')) {
+            const liveryId = desiredChassisKey.slice(4) as KeralaBusLiveryId;
+            customVehicleBundle = buildKeralaBusModel(createVehicleBuilderContext(), liveryId);
+          } else if (desiredChassisKey === 'car_taxi') {
+            customVehicleBundle = buildKeralaCarTaxiModel(createVehicleBuilderContext());
+          } else if (desiredChassisKey === 'auto_taxi') {
+            customVehicleBundle = buildKeralaAutoTaxiModel(createVehicleBuilderContext());
+          } else if (desiredChassisKey === 'seaplane') {
+            customVehicleBundle = buildSeaplaneModel(createVehicleBuilderContext());
+          } else if (desiredChassisKey.startsWith('ship:')) {
+            const shipVar: OceanShipVariant = desiredChassisKey === 'ship:passenger' ? 'passenger' : 'cargo';
+            const shipRoot = buildCargoPassengerShip3D(shipVar);
+            customVehicleBundle = {
+              root: shipRoot,
+              bodyGroup: shipRoot,
+              wheels: [],
+              headlampMat: new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfef08a, emissiveIntensity: 0.7 }),
+              tailLampMat: new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xdc2626, emissiveIntensity: 0.6 }),
+            };
+          } else {
+            customVehicleBundle = buildSculptedCityVehicle(effectiveVehicleKind);
+          }
+          if (customVehicleBundle) {
+            customVehicleHolder.add(customVehicleBundle.root);
+          }
 
           // Mount volumetric 3D night headlight beams + dynamic number plates on land custom fleet vehicles
-          if (effectiveVehicleKind !== 'helicopter' && effectiveVehicleKind !== 'boat') {
-            const frontZ = effectiveVehicleKind === 'fireforce' ? 2.48 : effectiveVehicleKind === 'ambulance' ? 2.38 : 2.04;
-            const rearZ = effectiveVehicleKind === 'fireforce' ? -2.48 : effectiveVehicleKind === 'ambulance' ? -2.38 : -2.04;
+          if (
+            effectiveVehicleKind !== 'helicopter' &&
+            effectiveVehicleKind !== 'boat' &&
+            desiredChassisKey !== 'seaplane' &&
+            !desiredChassisKey.startsWith('ship:')
+          ) {
+            const frontZ = desiredChassisKey.startsWith('bus:')
+              ? 4.24
+              : desiredChassisKey === 'auto_taxi'
+              ? 1.44
+              : effectiveVehicleKind === 'fireforce'
+              ? 2.48
+              : effectiveVehicleKind === 'ambulance'
+              ? 2.38
+              : 2.04;
+            const rearZ = desiredChassisKey.startsWith('bus:')
+              ? -4.24
+              : desiredChassisKey === 'auto_taxi'
+              ? -1.34
+              : effectiveVehicleKind === 'fireforce'
+              ? -2.48
+              : effectiveVehicleKind === 'ambulance'
+              ? -2.38
+              : -2.04;
             const beamGroup = new THREE.Group();
             const coneMat = new THREE.MeshBasicMaterial({
               color: 0xfffbeb,
@@ -5332,19 +5517,19 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         }
       }
 
+      const activeElevTransit = elevatedTransitRef?.current?.activeLine ?? null;
+
       // Dynamic Player-Name Number Plates: blank when parked/unoccupied, active player's registered name when driving!
-      const activePlateText = curOnFootMode || curGardenMode || curRidingTrain ? '' : curPlayerPlateName;
-      jeep.setNumberPlateLabel(mountedCustomKind === 'car' ? activePlateText : '');
-      updateCustomPlateLabel(mountedCustomKind !== 'car' ? activePlateText : '');
+      const activePlateText =
+        curOnFootMode || curGardenMode || curRidingTrain || activeElevTransit ? '' : curPlayerPlateName;
+      jeep.setNumberPlateLabel(mountedCustomChassisKey === 'car' ? activePlateText : '');
+      updateCustomPlateLabel(mountedCustomChassisKey !== 'car' ? activePlateText : '');
 
       // Single Source of Truth for Active Player Vehicle Mesh Visibility:
-      // Hide player-mounted vehicle meshes whenever the player is On-Foot, in Al-Birr Garden POV, or Riding the Train!
-      // (When the player exits any vehicle, abandonedVehiclesRef renders the exact exited vehicle cleanly at its parked spot,
-      // and on initial On-Foot Free Roam spawn outside SKSSF Office the player walks freely with ZERO Jeep cabin wrapping the camera!)
-      if (curGardenMode || curOnFootMode || curRidingTrain) {
+      if (curGardenMode || curOnFootMode || curRidingTrain || activeElevTransit) {
         jeep.root.visible = false;
         customVehicleHolder.visible = false;
-      } else if (mountedCustomKind === 'car') {
+      } else if (mountedCustomChassisKey === 'car') {
         jeep.root.visible = true;
         customVehicleHolder.visible = false;
       } else {
@@ -5722,6 +5907,49 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         }
         if (customVehicleBundle.jcbBucketDebrisMesh) {
           customVehicleBundle.jcbBucketDebrisMesh.visible = Boolean(jcbCtrl?.bucketHasDebris);
+        }
+
+        // Separate Mobile Hydraulic Crane Articulated Controls (Turret, Boom, Hook Winch, Outriggers & Load)
+        if (customVehicleBundle.craneTurntable) {
+          const turretTargetRad = THREE.MathUtils.degToRad(extras?.craneTurretYawDeg ?? 0);
+          customVehicleBundle.craneTurntable.rotation.y = THREE.MathUtils.damp(
+            customVehicleBundle.craneTurntable.rotation.y,
+            turretTargetRad,
+            6,
+            rawDt
+          );
+        }
+        if (customVehicleBundle.craneBoom) {
+          const boomElev = extras?.craneBoomElev ?? 0.35;
+          customVehicleBundle.craneBoom.rotation.x = THREE.MathUtils.damp(
+            customVehicleBundle.craneBoom.rotation.x,
+            -0.18 - boomElev * 0.85,
+            6,
+            rawDt
+          );
+        }
+        if (customVehicleBundle.craneHook) {
+          const hookDrop = extras?.craneHookDrop ?? 0.2;
+          customVehicleBundle.craneHook.position.y = THREE.MathUtils.damp(
+            customVehicleBundle.craneHook.position.y,
+            -0.1 - hookDrop * 3.8,
+            6,
+            rawDt
+          );
+          // Keep hanging hook vertical as boom pitches
+          customVehicleBundle.craneHook.rotation.x = -(customVehicleBundle.craneBoom?.rotation.x ?? -0.32);
+        }
+        if (customVehicleBundle.craneStabilizers) {
+          const deployOutriggers = Boolean(extras?.craneStabilizersDeployed);
+          customVehicleBundle.craneStabilizers.position.y = THREE.MathUtils.damp(
+            customVehicleBundle.craneStabilizers.position.y,
+            deployOutriggers ? 0.56 : 0.94,
+            6,
+            rawDt
+          );
+        }
+        if (customVehicleBundle.craneLoadMesh) {
+          customVehicleBundle.craneLoadMesh.visible = Boolean(extras?.craneLoadAttached);
         }
 
         // Fire Force Water Cannon Manual Aim (Pitch/Yaw) + High/Low Pressure Jet
@@ -6131,8 +6359,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         world.waypointPingBeacon.group.visible = false;
       }
 
-      // Expanded Airport (4 Simultaneous Dynamic AI Airplanes, Security Boom Gate, Ground Vehicles)
-      // + Complete Railway System (Passenger Train through 2 Mountain Tunnels + Oil Tanker Goods Train + Driver Mode!)
+      // Expanded Airport + Complete Railway System
       world.airportAndRail.update({
         visualElapsed,
         rawDt,
@@ -6144,28 +6371,96 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         trainDriverControl: trainDriverControlRef?.current,
       });
 
+      // Optional Strictly Aniconic Mechanical Humanoid Robot Helper
+      world.robotHelper.update({
+        dt: rawDt,
+        elapsed: visualElapsed,
+        enabled: Boolean(propsRef.current.robotHelperEnabled),
+        onFootMode: curOnFootMode,
+        playerX: jeepX,
+        playerY: jeepPoseRef.current.y ?? 0,
+        playerZ: jeepZ,
+        playerHeadingRad: jeepPoseRef.current.headingRad,
+      });
+
+      // Elevated Viaduct Metro & Straddle Monorail Skyway System
+      const elevCtrl = elevatedTransitRef?.current;
+      world.elevatedMetro.update({
+        visualElapsed,
+        rawDt,
+        isNight: curNightMode,
+        activePlayerLine: elevCtrl?.activeLine ?? null,
+        playerControlMode: elevCtrl?.mode ?? null,
+        playerThrottle: elevCtrl?.throttle ?? 0,
+        playerBrake: elevCtrl?.brake ?? 0,
+        passengerTargetStationU: elevCtrl?.passengerTargetU ?? null,
+        snapToStationU: elevCtrl?.snapToStationU ?? null,
+        metroSnapshotOut: elevCtrl?.metroSnapshot,
+        monorailSnapshotOut: elevCtrl?.monorailSnapshot,
+      });
+      if (elevCtrl && elevCtrl.snapToStationU) {
+        elevCtrl.snapToStationU = null;
+      }
+
+      // Viqaya Fallen-Tree & Fire Force Oil-Spill 3D Road Hazards
+      const cleanupRef = roadCleanupStateRef?.current;
+      world.roadCleanupHazards.update({
+        activeMissionId: cleanupRef?.activeMissionId ?? null,
+        clearedSiteIds: cleanupRef?.clearedSiteIds ?? [],
+        siteProgressMap: cleanupRef?.siteProgressMap ?? {},
+        visualElapsed,
+      });
+
+      // Step 9: Water Metro Pontoons & Ferries, Inter-State Region Scenery, 100 Collectible History Scrolls
+      const curActiveRegionId = propsRef.current.activeRegionId ?? 'kairali';
+      const curCollectedScrollIds = propsRef.current.collectedHistoryScrollIds ?? [];
+      world.waterMetroWorld.update(visualElapsed, curNightMode);
+      world.interStateScenery.update(curActiveRegionId, visualElapsed);
+      world.historyScrollsWorld.update(curActiveRegionId, curCollectedScrollIds, visualElapsed);
+
+      // Step 9: Smooth Seaplane Water Takeoff Lift & Nose Propeller Spin!
+      if (mountedCustomChassisKey === 'seaplane' && customVehicleBundle) {
+        const liftTarget = absSpeed > 18 ? Math.min(26, (absSpeed - 18) * 1.15) : 0;
+        customVehicleHolder.position.y = THREE.MathUtils.lerp(
+          customVehicleHolder.position.y,
+          jeepY + liftTarget,
+          Math.min(1, rawDt * 3.5)
+        );
+        if (customVehicleBundle.wheels[0]) {
+          customVehicleBundle.wheels[0].rotation.z += rawDt * (curEngineOn ? 24 + absSpeed * 0.9 : 2);
+        }
+      }
+
       // Phase 3: Hide any building-specific parked vehicle currently driven OR abandoned elsewhere by the player!
       for (const pv of world.parkedFleetMeshes) {
         const isTaken = pv.id === curHiddenParkedId || curTakenHomeIds.includes(pv.id);
         pv.group.visible = !isTaken;
       }
 
-      // Render Persistent Abandoned Vehicles left anywhere on the map (and AI auto-returning after 10 minutes!)
+      // Render Persistent Abandoned Vehicles & Free Mobile-Booked Taxis left anywhere on the map!
       if (abandonedVehiclesRef) {
         const activeAbandoned = abandonedVehiclesRef.current;
         const activeIds = new Set<string>();
         for (const av of activeAbandoned) {
           activeIds.add(av.id);
+          const chKey = av.customChassis || av.vehicleKind;
           let entry = abandonedMeshMap.get(av.id);
-          if (!entry || entry.kind !== av.vehicleKind) {
+          if (!entry || entry.chassisKey !== chKey) {
             if (entry) scene.remove(entry.group);
-            const bundle = buildSculptedCityVehicle(av.vehicleKind);
+            const bundle =
+              chKey === 'car_taxi'
+                ? buildKeralaCarTaxiModel(createVehicleBuilderContext())
+                : chKey === 'auto_taxi'
+                ? buildKeralaAutoTaxiModel(createVehicleBuilderContext())
+                : chKey.startsWith('bus:')
+                ? buildKeralaBusModel(createVehicleBuilderContext(), chKey.slice(4) as KeralaBusLiveryId)
+                : buildSculptedCityVehicle(av.vehicleKind);
             bundle.root.rotation.order = 'YXZ';
             bundle.root.traverse((o) => {
               o.frustumCulled = false;
             });
             scene.add(bundle.root);
-            entry = { group: bundle.root, bundle, kind: av.vehicleKind };
+            entry = { group: bundle.root, bundle, kind: av.vehicleKind, chassisKey: chKey };
             abandonedMeshMap.set(av.id, entry);
           }
           entry.group.position.set(av.x, av.y, av.z);
@@ -6907,6 +7202,42 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         _camGoalLook.set(tmpBayBeaconPos.x, 0.56, tmpBayBeaconPos.z);
         targetFov = 48;
         dampLambda = 6.8;
+      } else if (activeElevTransit && elevatedTransitRef?.current) {
+        // Elevated Viaduct Metro & Monorail Camera: 360° Scenic Elevated Panoramic Orbit (Passenger) or Chase/Cab-POV (Drive)!
+        const elevSnap =
+          activeElevTransit === 'metro'
+            ? elevatedTransitRef.current.metroSnapshot
+            : elevatedTransitRef.current.monorailSnapshot;
+        const isPass = elevatedTransitRef.current.mode === 'passenger';
+        const efX = Math.sin(elevSnap.headingRad);
+        const efZ = Math.cos(elevSnap.headingRad);
+        const erX = Math.cos(elevSnap.headingRad);
+        const erZ = -Math.sin(elevSnap.headingRad);
+        if (isPass) {
+          // Smooth 360° Scenic Elevated Panoramic Orbit gliding above Malabar avenues!
+          const orbitAng = visualElapsed * 0.22 + freeLookYaw;
+          const orbR = 17.5;
+          _camGoalPos.set(
+            elevSnap.x + Math.sin(orbitAng) * orbR,
+            elevSnap.y + 6.4 + freeLookPitch * 3.5,
+            elevSnap.z + Math.cos(orbitAng) * orbR
+          );
+          _camGoalLook.set(elevSnap.x, elevSnap.y + 1.4, elevSnap.z);
+          targetFov = 58;
+        } else if (curCamMode === 'pov') {
+          _camGoalPos.set(elevSnap.x + efX * 4.5, elevSnap.y + 2.2, elevSnap.z + efZ * 4.5);
+          _camGoalLook.set(elevSnap.x + efX * 24.0, elevSnap.y + 1.4, elevSnap.z + efZ * 24.0);
+          targetFov = 66;
+        } else {
+          _camGoalPos.set(
+            elevSnap.x - efX * 15.5 + erX * 3.8,
+            elevSnap.y + 6.2,
+            elevSnap.z - efZ * 15.5 + erZ * 3.8
+          );
+          _camGoalLook.set(elevSnap.x + efX * 11.0, elevSnap.y + 1.6, elevSnap.z + efZ * 11.0);
+          targetFov = 58;
+        }
+        dampLambda = 8.5;
       } else if (curRidingTrain && passengerTrainRef?.current) {
         // Scenic Railway Passenger Ride Camera with 360° Interior Coach POV Look-Around through 2 Mountain Tunnels!
         const tr = passengerTrainRef.current;
@@ -7004,7 +7335,10 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         }
       } else if (curCamMode === 'chase') {
         // Vehicle-Specific Chase Camera with Smooth Spring-Damper Lag + Auto-Reverse Rear View + 360° Free-Look Orbit!
-        const isHeavyCam = mountedCustomKind === 'fireforce' || mountedCustomKind === 'jcb';
+        const isHeavyCam =
+          mountedCustomKind === 'fireforce' ||
+          mountedCustomKind === 'jcb' ||
+          mountedCustomKind === 'crane';
         const isAmbCam = mountedCustomKind === 'ambulance';
         const isJcbRearMode = mountedCustomKind === 'jcb' && jcbControlRef?.current?.mode === 'rear';
 
@@ -7135,10 +7469,37 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
           const chaseRightX = Math.cos(chaseYaw);
           const chaseRightZ = -Math.sin(chaseYaw);
 
-          const baseBack = isHeliActive ? 12.6 : isHeavyCam ? 8.6 : isAmbCam ? 7.4 : 6.9;
-          const baseCamH = isHeliActive ? 5.9 : isHeavyCam ? 4.35 : isAmbCam ? 3.75 : 3.55;
-          const baseLookFwd = Math.abs(freeLookYaw) > 0.12 ? 0.6 : isHeliActive ? 16.5 : 13.5;
-          const baseLookY = isHeliActive ? -2.2 : isHeavyCam ? 1.85 : 1.32;
+          const isOceanShipCam = mountedCustomChassisKey.startsWith('ship:');
+          const isSeaplaneCam = mountedCustomChassisKey === 'seaplane';
+          const isKeralaBusCam = mountedCustomChassisKey.startsWith('bus:');
+          const baseBack = isOceanShipCam
+            ? 38.0
+            : isSeaplaneCam
+            ? 17.5
+            : isHeliActive
+            ? 12.6
+            : isKeralaBusCam
+            ? 12.4
+            : isHeavyCam
+            ? 8.6
+            : isAmbCam
+            ? 7.4
+            : 6.9;
+          const baseCamH = isOceanShipCam
+            ? 15.5
+            : isSeaplaneCam
+            ? 6.4
+            : isHeliActive
+            ? 5.9
+            : isKeralaBusCam
+            ? 5.2
+            : isHeavyCam
+            ? 4.35
+            : isAmbCam
+            ? 3.75
+            : 3.55;
+          const baseLookFwd = Math.abs(freeLookYaw) > 0.12 ? 0.6 : isOceanShipCam ? 22.0 : isSeaplaneCam ? 18.0 : isHeliActive ? 16.5 : 13.5;
+          const baseLookY = isOceanShipCam ? 4.2 : isSeaplaneCam ? 2.8 : isHeliActive ? -2.2 : isKeralaBusCam ? 2.2 : isHeavyCam ? 1.85 : 1.32;
 
           // Slightly higher & closer vantage while reversing so bumpers + rear road are crystal clear
           const revBackAdjust = reverseCamBlend * 0.45;
@@ -7248,7 +7609,13 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         // Vehicle-Specific Driver / Pilot / Boat Captain POV (One-way tinted glass is transparent from inside!)
         const vehFocusY = jeepY + activeCustomHoverY;
         const povSeatX = isHeliActive || isBoatActive ? 0 : seatX;
-        const povEyeH = isHeliActive ? 1.45 : isBoatActive ? 1.72 : mountedCustomKind === 'jcb' ? 2.15 : 1.62;
+        const povEyeH = isHeliActive
+          ? 1.45
+          : isBoatActive
+          ? 1.72
+          : mountedCustomKind === 'jcb' || mountedCustomKind === 'crane'
+          ? 2.2
+          : 1.62;
         const povFwdOff = isHeliActive ? 1.15 : isBoatActive ? 0.52 : -0.24;
         _camGoalPos.set(
           jeepX + rightX * povSeatX + fwdX * povFwdOff,

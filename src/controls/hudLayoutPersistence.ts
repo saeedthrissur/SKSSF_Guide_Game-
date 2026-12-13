@@ -233,6 +233,25 @@ export function saveSteerSens(val: number): void {
   }
 }
 
+export const KIDS_EASY_DRIVE_STORAGE_KEY = 'skssf_kids_easy_drive_mode_v1';
+
+export function loadKidsEasyDriveMode(): boolean {
+  try {
+    return window.localStorage.getItem(KIDS_EASY_DRIVE_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function saveKidsEasyDriveMode(enabled: boolean): void {
+  try {
+    window.localStorage.setItem(KIDS_EASY_DRIVE_STORAGE_KEY, enabled ? '1' : '0');
+    notifyHudControllerPrefsUpdated();
+  } catch {
+    // ignore
+  }
+}
+
 export function loadKeyBindings(): KeyBindingsMap {
   try {
     const raw = window.localStorage.getItem(KEY_BINDINGS_STORAGE_KEY);

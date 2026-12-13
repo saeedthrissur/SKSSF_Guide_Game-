@@ -22,13 +22,21 @@ import {
 import { buildAmbulanceModel, buildSahachariPalliativeVanModel } from './land/ambulance/model3D';
 import { buildFireTruckModel } from './land/fire-truck/model3D';
 import { buildJcbExcavatorModel } from './land/jcb-excavator/model3D';
+import { buildMobileCraneModel } from './land/mobile-crane/model3D';
+import { buildKeralaBusModel } from './land/kerala-buses/model3D';
+import { buildKeralaCarTaxiModel, buildKeralaAutoTaxiModel } from './land/kerala-taxis/model3D';
 import { buildAniconicTrafficMesh, type TrafficMeshBundle } from './land/ai-traffic/model3D';
 import { buildRescueBoatModel } from './marine/rescue-boat/model3D';
 import { buildRescueHelicopterModel } from './aviation/rescue-helicopter/model3D';
+import { buildSeaplaneModel } from './aviation/seaplane/model3D';
 import { buildCommercialAirliner } from './aviation/commercial-airliners/model3D';
 import { buildAirportGroundVehicle } from './aviation/airport-ground-support/model3D';
 import { buildPassengerTrainUnit } from './rail/passenger-train/model3D';
 import { buildGoodsTrainUnit } from './rail/goods-fuel-train/model3D';
+import {
+  buildElevatedMetroTrain3D,
+  buildStraddleMonorailTrain3D,
+} from './rail/metro-monorail/model3D';
 
 export {
   createVehicleBuilderContext,
@@ -44,13 +52,20 @@ export {
   buildSahachariPalliativeVanModel,
   buildFireTruckModel,
   buildJcbExcavatorModel,
+  buildMobileCraneModel,
+  buildKeralaBusModel,
+  buildKeralaCarTaxiModel,
+  buildKeralaAutoTaxiModel,
   buildAniconicTrafficMesh,
   buildRescueBoatModel,
   buildRescueHelicopterModel,
+  buildSeaplaneModel,
   buildCommercialAirliner,
   buildAirportGroundVehicle,
   buildPassengerTrainUnit,
   buildGoodsTrainUnit,
+  buildElevatedMetroTrain3D,
+  buildStraddleMonorailTrain3D,
 };
 
 export type {
@@ -70,5 +85,6 @@ export function buildSculptedCityVehicle(
   if (kind === 'ambulance') return buildAmbulanceModel(ctx, tintOverride);
   if (kind === 'fireforce') return buildFireTruckModel(ctx, tintOverride);
   if (kind === 'jcb') return buildJcbExcavatorModel(ctx, tintOverride);
+  if (kind === 'crane') return buildMobileCraneModel(ctx, tintOverride);
   return buildRescueHelicopterModel(ctx, tintOverride);
 }

@@ -19,6 +19,8 @@ import * as THREE from 'three';
 import {
   AIRPORT_SECURITY_WALL_SPEC,
   AIRPORT_WORLD_SPEC,
+  CITY_CONNECTOR_ROADS,
+  RAILWAY_HIGH_BRIDGES,
   RAILWAY_LOOP_SAMPLES,
   RAILWAY_TOTAL_LENGTH_M,
   RAILWAY_WORLD_SPEC,
@@ -40,6 +42,7 @@ export interface LivePassengerTrainSnapshot {
   y: number;
   z: number;
   headingRad: number;
+  trackU?: number;
   dockedStation: RailwayStationSpec | null;
   nextStation: RailwayStationSpec;
   speedMps: number;
@@ -189,11 +192,19 @@ function sampleSmoothPlaneRoute(
 
   let yaw = Math.atan2(dx, dz);
   if (k1.reverse) {
-    // Nose faces terminal (+Z) while pushing back North (-Z) and gently swinging tail right!
-    yaw = THREE.MathUtils.lerp(0, Math.PI * 0.42, rawT * rawT);
+    // Straight coaxial front-nose pushback first (0..0.62 -> yaw strictly 0), then smooth aligned turn onto taxiway!
+    if (rawT <= 0.62) {
+      yaw = 0;
+    } else {
+      const turnT = (rawT - 0.62) / 0.38;
+      const smoothTurn = turnT * turnT * (3 - 2 * turnT);
+      yaw = THREE.MathUtils.lerp(0, -Math.PI * 0.5, smoothTurn);
+    }
   }
-  const pitch = THREE.MathUtils.lerp(k1.pitch ?? 0, k2.pitch ?? 0, rawT);
-  const roll = THREE.MathUtils.lerp(k1.roll ?? 0, k2.roll ?? 0, rawT);
+  // Keep grounded taxiing/pushback strictly level (zero sideways roll or nose tilt clipping!)
+  const grounded = y < 0.6;
+  const pitch = grounded ? 0 : THREE.MathUtils.lerp(k1.pitch ?? 0, k2.pitch ?? 0, rawT);
+  const roll = grounded ? 0 : THREE.MathUtils.lerp(k1.roll ?? 0, k2.roll ?? 0, rawT);
 
   return { x, y, z, yaw, pitch, roll, reverse: Boolean(k1.reverse) };
 }
@@ -237,42 +248,222 @@ export function buildAirportAndRailwayWorld(scene: THREE.Scene): AirportAndRailw
   forecourtRoad.position.set(A.terminalX - 4, 0.06, A.terminalZ + 22);
   airportRoot.add(forecourtRoad);
 
-  // Yellow center dashes along access road
+  // Yellow center dashes along landscaped Airport Approach Boulevard (ZERO railway crossing!)
   for (let z = A.accessRoadEndZ; z <= A.accessRoadStartZ; z += 7.5) {
-    if (Math.abs(z - A.railCrossingZ) < 6) continue;
     const dash = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.03, 3.6), yellowMat);
     dash.position.set(A.accessRoadX, 0.13, z);
     airportRoot.add(dash);
   }
 
-  // ---- GATED RAILWAY LEVEL CROSSING OVER AIRPORT ACCESS ROAD (z = -248) ----
-  const railXingGroup = new THREE.Group();
-  railXingGroup.position.set(A.accessRoadX, 0, A.railCrossingZ);
-  const xingPad = new THREE.Mesh(new THREE.BoxGeometry(17, 0.24, 10.2), concreteMat);
-  xingPad.position.set(0, 0.11, 0);
-  railXingGroup.add(xingPad);
-  const railXingBooms: THREE.Group[] = [];
-  for (const [bx, bz, dir] of [
-    [-8.5, 6.2, 1],
-    [8.5, -6.2, -1],
-  ] as const) {
-    const piv = new THREE.Group();
-    piv.position.set(bx, 1.15, bz);
-    const box = new THREE.Mesh(new THREE.BoxGeometry(0.6, 1.3, 0.6), yellowMat);
-    box.position.y = -0.55;
-    piv.add(box);
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(7.8, 0.16, 0.14), redMat);
-    arm.position.set(dir * 3.9, 0, 0);
-    piv.add(arm);
-    for (let s = 1.0; s <= 7.0; s += 1.6) {
-      const st = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.18, 0.16), whiteMat);
-      st.position.set(dir * s, 0, 0);
-      piv.add(st);
-    }
-    railXingGroup.add(piv);
-    railXingBooms.push(piv);
+  // ---- GRAND AIRPORT ENTRANCE ARCH / GATE + LUSH LANDSCAPED BOULEVARD GARDENS (ZERO RAILWAY TRACKS!) ----
+  const archGroup = new THREE.Group();
+  archGroup.position.set(A.accessRoadX, 0, A.entranceArchZ);
+  const sandstoneMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.62 });
+  const goldTrimMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.28, metalness: 0.72 });
+  for (const px of [-9.4, 9.4]) {
+    const basePlinth = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.4, 3.2), sandstoneMat);
+    basePlinth.position.set(px, 0.7, 0);
+    basePlinth.castShadow = true;
+    archGroup.add(basePlinth);
+    const col = new THREE.Mesh(new THREE.BoxGeometry(1.9, 8.2, 2.2), whiteMat);
+    col.position.set(px, 5.1, 0);
+    col.castShadow = true;
+    archGroup.add(col);
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.75, 2.8), emeraldMat);
+    cap.position.set(px, 9.5, 0);
+    archGroup.add(cap);
+    const finial = new THREE.Mesh(new THREE.SphereGeometry(0.55, 12, 10), goldTrimMat);
+    finial.position.set(px, 10.35, 0);
+    archGroup.add(finial);
   }
-  airportRoot.add(railXingGroup);
+  // Sweeping high-clearance arch beam (8.2m headroom for trucks/cranes/buses)
+  const archSpan = new THREE.Mesh(new THREE.BoxGeometry(21.6, 1.65, 2.6), emeraldMat);
+  archSpan.position.set(0, 8.85, 0);
+  archSpan.castShadow = true;
+  archGroup.add(archSpan);
+  const archCrown = new THREE.Mesh(
+    new THREE.TorusGeometry(9.4, 0.34, 8, 28, Math.PI),
+    goldTrimMat
+  );
+  archCrown.position.set(0, 8.8, 0);
+  archCrown.scale.set(1, 0.32, 1);
+  archGroup.add(archCrown);
+  const archSignTex = makeSignTexture(
+    'മലബാർ അന്താരാഷ്ട്ര വിമാനത്താവളം',
+    'MALABAR INTERNATIONAL AIRPORT · WELCOME',
+    '#064e3b',
+    '#fde047'
+  );
+  texturesToDispose.push(archSignTex);
+  const archSignMat = new THREE.MeshStandardMaterial({ map: archSignTex, roughness: 0.28 });
+  const archSignFront = new THREE.Mesh(new THREE.BoxGeometry(16.8, 1.85, 0.24), archSignMat);
+  archSignFront.position.set(0, 8.9, 1.38);
+  archGroup.add(archSignFront);
+  const archSignBack = archSignFront.clone();
+  archSignBack.position.z = -1.38;
+  archSignBack.rotation.y = Math.PI;
+  archGroup.add(archSignBack);
+  airportRoot.add(archGroup);
+
+  // Lush Landscaped Gardens, Flowerbeds, Ornamental Hedges & Flowering Avenue Trees flanking Airport Approach!
+  const gardenLawnMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.88 });
+  const hedgeMat = new THREE.MeshStandardMaterial({ color: 0x166534, roughness: 0.84 });
+  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.9 });
+  const canopyMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.8 });
+  const flowerMats = [
+    new THREE.MeshStandardMaterial({ color: 0xf43f5e, roughness: 0.65 }),
+    new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.65 }),
+    new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.65 }),
+    new THREE.MeshStandardMaterial({ color: 0xe879f9, roughness: 0.65 }),
+  ];
+
+  for (const side of [-1, 1] as const) {
+    const stripX = A.accessRoadX + side * 12.2;
+    const gardenStrip = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.22, 168), gardenLawnMat);
+    gardenStrip.position.set(stripX, 0.11, -220);
+    gardenStrip.receiveShadow = true;
+    airportRoot.add(gardenStrip);
+    const curb = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.34, 168), whiteMat);
+    curb.position.set(A.accessRoadX + side * 8.4, 0.17, -220);
+    airportRoot.add(curb);
+    const hedge = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.95, 164), hedgeMat);
+    hedge.position.set(A.accessRoadX + side * 9.5, 0.56, -220);
+    airportRoot.add(hedge);
+
+    let fIdx = 0;
+    for (let z = -142; z >= -298; z -= 13) {
+      if (Math.abs(z - A.entranceArchZ) < 7 || Math.abs(z - A.securityGateZ) < 8) continue;
+      // Colorful flowerbed cluster
+      const bed = new THREE.Mesh(
+        new THREE.BoxGeometry(2.6, 0.35, 5.2),
+        flowerMats[fIdx % flowerMats.length]
+      );
+      bed.position.set(A.accessRoadX + side * 12.0, 0.36, z);
+      airportRoot.add(bed);
+      // Avenue flowering tree
+      const treeX = A.accessRoadX + side * 14.4;
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.32, 3.8, 7), trunkMat);
+      trunk.position.set(treeX, 2.0, z);
+      trunk.castShadow = true;
+      airportRoot.add(trunk);
+      const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(2.35, 1), canopyMat);
+      crown.position.set(treeX, 4.7, z);
+      crown.castShadow = true;
+      airportRoot.add(crown);
+      const blossomAccent = new THREE.Mesh(
+        new THREE.SphereGeometry(0.75, 8, 6),
+        flowerMats[(fIdx + 1) % flowerMats.length]
+      );
+      blossomAccent.position.set(treeX - side * 0.9, 4.9, z + 0.6);
+      airportRoot.add(blossomAccent);
+      fIdx++;
+    }
+  }
+
+  // ---- SEAMLESS 3D CONNECTOR ROADS (Station East, Station South + Canal Bridge, Shipyard Harbor, Backwater Kayal, Cargo Spur) ----
+  const connectorRoadGroup = new THREE.Group();
+  for (const road of CITY_CONNECTOR_ROADS) {
+    if (road.id === 'airport_boulevard') continue; // already rendered with grand landscaped boulevard above
+    const pts = road.points;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i];
+      const b = pts[i + 1];
+      const dx = b.x - a.x;
+      const dz = b.z - a.z;
+      const segLen = Math.hypot(dx, dz);
+      if (segLen < 1) continue;
+      const midX = (a.x + b.x) * 0.5;
+      const midZ = (a.z + b.z) * 0.5;
+      const yaw = Math.atan2(dx, dz);
+      const seg = new THREE.Mesh(
+        new THREE.BoxGeometry(road.halfWidth * 2, 0.14, segLen + road.halfWidth * 0.8),
+        asphaltMat
+      );
+      seg.position.set(midX, 0.055, midZ);
+      seg.rotation.y = yaw;
+      seg.receiveShadow = true;
+      connectorRoadGroup.add(seg);
+
+      // Dashed yellow road centerline
+      const dashCount = Math.max(1, Math.floor(segLen / 8.5));
+      for (let d = 0; d < dashCount; d++) {
+        const u = (d + 0.5) / dashCount;
+        const dash = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.03, 3.2), yellowMat);
+        dash.position.set(a.x + dx * u, 0.135, a.z + dz * u);
+        dash.rotation.y = yaw;
+        connectorRoadGroup.add(dash);
+      }
+    }
+    // Concrete canal road bridge deck + railings where Station South Road crosses East City Canal (z = 276)
+    if (road.canalBridgeZ !== undefined) {
+      const brZ = road.canalBridgeZ;
+      const brX = -56;
+      const bridgeDeck = new THREE.Mesh(new THREE.BoxGeometry(road.halfWidth * 2 + 2.4, 0.6, 26), concreteMat);
+      bridgeDeck.position.set(brX, 0.32, brZ);
+      connectorRoadGroup.add(bridgeDeck);
+      for (const rx of [-road.halfWidth - 0.8, road.halfWidth + 0.8]) {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.15, 26), steelMat);
+        rail.position.set(brX + rx, 1.05, brZ);
+        connectorRoadGroup.add(rail);
+      }
+    }
+  }
+  root.add(connectorRoadGroup);
+
+  // ---- AIR CARGO TERMINAL & LOADING BAY (Dedicated Container Truck & Fuel Tanker Logistics Hub) ----
+  const cargoTerminalGrp = new THREE.Group();
+  cargoTerminalGrp.position.set(A.cargoTerminalX, 0, A.cargoTerminalZ);
+  const cargoHall = new THREE.Mesh(new THREE.BoxGeometry(34, 9.5, 18), concreteMat);
+  cargoHall.position.set(0, 4.75, 0);
+  cargoHall.castShadow = true;
+  cargoHall.receiveShadow = true;
+  cargoTerminalGrp.add(cargoHall);
+  const cargoRoof = new THREE.Mesh(new THREE.BoxGeometry(36.5, 0.8, 21), darkMetalMat);
+  cargoRoof.position.set(0, 9.85, 1.0);
+  cargoTerminalGrp.add(cargoRoof);
+  const cargoStripe = new THREE.Mesh(new THREE.BoxGeometry(34.4, 1.2, 18.4), yellowMat);
+  cargoStripe.position.set(0, 8.2, 0);
+  cargoTerminalGrp.add(cargoStripe);
+  for (let bay = -1; bay <= 1; bay++) {
+    const shutter = new THREE.Mesh(new THREE.BoxGeometry(6.8, 4.8, 0.35), steelMat);
+    shutter.position.set(bay * 10.2, 2.5, 9.12);
+    cargoTerminalGrp.add(shutter);
+    const dockPad = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.9, 2.2), darkMetalMat);
+    dockPad.position.set(bay * 10.2, 0.45, 10.2);
+    cargoTerminalGrp.add(dockPad);
+  }
+  const cargoSignTex = makeSignTexture('എയർ കാർഗോ ടെർമിനൽ', 'AIR CARGO LOADING BAY & FUEL LOGISTICS', '#1e3a8a', '#fde047');
+  texturesToDispose.push(cargoSignTex);
+  const cargoSign = new THREE.Mesh(
+    new THREE.BoxGeometry(22, 2.2, 0.22),
+    new THREE.MeshStandardMaterial({ map: cargoSignTex, roughness: 0.3 })
+  );
+  cargoSign.position.set(0, 7.6, 9.35);
+  cargoTerminalGrp.add(cargoSign);
+  // Stacked air-freight ULDs & cargo pallets outside loading bay
+  const uldColors = [0x0284c7, 0xf59e0b, 0x059669, 0xdc2626];
+  for (let u = 0; u < 4; u++) {
+    const uld = new THREE.Mesh(
+      new THREE.BoxGeometry(3.2, 2.3, 2.5),
+      new THREE.MeshStandardMaterial({ color: uldColors[u], roughness: 0.55 })
+    );
+    uld.position.set(-22 + u * 3.8, 1.25, 12.5);
+    uld.castShadow = true;
+    cargoTerminalGrp.add(uld);
+  }
+  airportRoot.add(cargoTerminalGrp);
+
+  // Animated Airport Cargo Container Trucks (3) & Aviation Fuel Tankers (2)
+  const airportCargoTrucks = [0, 1, 2].map((idx) => {
+    const truck = buildAirportGroundVehicle('container_truck');
+    airportRoot.add(truck);
+    return { mesh: truck, phase: idx * 0.33 };
+  });
+  const airportFuelTankers = [0, 1].map((idx) => {
+    const tanker = buildAirportGroundVehicle('fuel_tanker');
+    airportRoot.add(tanker);
+    return { mesh: tanker, phase: idx * 0.5 };
+  });
 
   // ---- TOLL-BOOTH STYLE AIRPORT SECURITY GATE + BOOM BARRIERS + CCTV CAMERAS ----
   const gateGroup = new THREE.Group();
@@ -805,7 +996,7 @@ export function buildAirportAndRailwayWorld(scene: THREE.Scene): AirportAndRailw
   });
   const mountainGreenMat = new THREE.MeshStandardMaterial({ color: 0x22543d, roughness: 0.94 });
 
-  const trackSamples = RAILWAY_LOOP_SAMPLES.length; // 320 uniform arc-length samples
+  const trackSamples = RAILWAY_LOOP_SAMPLES.length;
   const halfTrack = RAILWAY_WORLD_SPEC.trackHalfSpacingM; // 2.25m
   const ballastPts: THREE.Vector3[] = [];
   const railCurvesPts: THREE.Vector3[][] = [[], [], [], []];
@@ -815,62 +1006,104 @@ export function buildAirportAndRailwayWorld(scene: THREE.Scene): AirportAndRailw
 
   for (let i = 0; i < trackSamples; i++) {
     const p = RAILWAY_LOOP_SAMPLES[i];
-    ballastPts.push(new THREE.Vector3(p.x, 0.08, p.z));
+    ballastPts.push(new THREE.Vector3(p.x, p.y + 0.08, p.z));
 
     // Up-line (inner city side: +halfTrack along inward normal nx/nz) & Down-line (outer: -halfTrack)
-    railCurvesPts[0].push(new THREE.Vector3(p.x + p.nx * (halfTrack - 0.82), 0.28, p.z + p.nz * (halfTrack - 0.82)));
-    railCurvesPts[1].push(new THREE.Vector3(p.x + p.nx * (halfTrack + 0.82), 0.28, p.z + p.nz * (halfTrack + 0.82)));
-    railCurvesPts[2].push(new THREE.Vector3(p.x + p.nx * (-halfTrack - 0.82), 0.28, p.z + p.nz * (-halfTrack - 0.82)));
-    railCurvesPts[3].push(new THREE.Vector3(p.x + p.nx * (-halfTrack + 0.82), 0.28, p.z + p.nz * (-halfTrack + 0.82)));
+    railCurvesPts[0].push(new THREE.Vector3(p.x + p.nx * (halfTrack - 0.82), p.y + 0.28, p.z + p.nz * (halfTrack - 0.82)));
+    railCurvesPts[1].push(new THREE.Vector3(p.x + p.nx * (halfTrack + 0.82), p.y + 0.28, p.z + p.nz * (halfTrack + 0.82)));
+    railCurvesPts[2].push(new THREE.Vector3(p.x + p.nx * (-halfTrack - 0.82), p.y + 0.28, p.z + p.nz * (-halfTrack - 0.82)));
+    railCurvesPts[3].push(new THREE.Vector3(p.x + p.nx * (-halfTrack + 0.82), p.y + 0.28, p.z + p.nz * (-halfTrack + 0.82)));
 
-    dummy.position.set(p.x + p.nx * halfTrack, 0.16, p.z + p.nz * halfTrack);
-    dummy.rotation.set(0, p.heading, 0);
+    dummy.rotation.order = 'YXZ';
+    dummy.position.set(p.x + p.nx * halfTrack, p.y + 0.16, p.z + p.nz * halfTrack);
+    dummy.rotation.set(-p.pitchRad, p.heading, 0);
     dummy.updateMatrix();
     sleeperInst.setMatrixAt(i * 2, dummy.matrix);
 
-    dummy.position.set(p.x - p.nx * halfTrack, 0.16, p.z - p.nz * halfTrack);
-    dummy.rotation.set(0, p.heading, 0);
+    dummy.position.set(p.x - p.nx * halfTrack, p.y + 0.16, p.z - p.nz * halfTrack);
+    dummy.rotation.set(-p.pitchRad, p.heading, 0);
     dummy.updateMatrix();
     sleeperInst.setMatrixAt(i * 2 + 1, dummy.matrix);
+
+    // Concrete viaduct piers along elevated bridge ramps (never inside navigable center channels!)
+    if (p.y > 0.65 && i % 3 === 0) {
+      const inNavChannel =
+        Math.abs(p.x - -202) < 22 || Math.abs(p.x - 76) < 20;
+      if (!inNavChannel) {
+        const pier = new THREE.Mesh(new THREE.BoxGeometry(9.6, p.y, 1.35), concreteMat);
+        pier.position.set(p.x, p.y * 0.5, p.z);
+        pier.rotation.y = p.heading;
+        railRoot.add(pier);
+      }
+    }
   }
   sleeperInst.instanceMatrix.needsUpdate = true;
+  sleeperInst.computeBoundingSphere();
   railRoot.add(sleeperInst);
 
   const ballastCurve = new THREE.CatmullRomCurve3(ballastPts, true);
-  const ballastMesh = new THREE.Mesh(new THREE.TubeGeometry(ballastCurve, 280, 4.75, 6, true), ballastMat);
-  ballastMesh.scale.set(1, 0.09, 1);
+  // Note: Do NOT scale Y on ballastMesh since ballastCurve now climbs smoothly up +9.2m high-clearance bridges!
+  const ballastMesh = new THREE.Mesh(new THREE.TubeGeometry(ballastCurve, 340, 0.36, 6, true), ballastMat);
   railRoot.add(ballastMesh);
 
   for (const pts of railCurvesPts) {
     const rCurve = new THREE.CatmullRomCurve3(pts, true);
-    railRoot.add(new THREE.Mesh(new THREE.TubeGeometry(rCurve, 280, 0.1, 6, true), railSteelMat));
+    railRoot.add(new THREE.Mesh(new THREE.TubeGeometry(rCurve, 340, 0.11, 6, true), railSteelMat));
   }
 
-  // ---- DEDICATED STEEL ARCH RAILWAY BRIDGES WHERE SOUTH STRAIGHT (z=342) CROSSES WEST RIVER & EAST CANAL ----
-  for (const bridgeX of [-202, 76]) {
+  // ---- HIGH-CLEARANCE (+9.2m) ELEVATED STEEL ARCH RAILWAY BRIDGES OVER WEST RIVER & EAST CANAL ----
+  // Wide unobstructed 44m boat navigation channels underneath — boats pass safely with ZERO collision!
+  for (const br of RAILWAY_HIGH_BRIDGES) {
     const brGrp = new THREE.Group();
-    brGrp.position.set(bridgeX, 0, 342);
-    const spanW = 46;
-    const deck = new THREE.Mesh(new THREE.BoxGeometry(spanW, 0.55, 11.4), darkMetalMat);
-    deck.position.set(0, 0.06, 0);
+    brGrp.position.set(br.centerX, 0, br.centerZ);
+    const spanW = br.flatHalfSpanM * 2 + 6;
+    const deckY = br.deckY;
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(spanW, 0.85, 11.4), darkMetalMat);
+    deck.position.set(0, deckY - 0.35, 0);
+    deck.castShadow = true;
     brGrp.add(deck);
+
+    // Massive concrete bank abutments strictly OUTSIDE navigable boat channel (x = ±spanW/2)
+    for (const ax of [-spanW * 0.48, spanW * 0.48]) {
+      const abutment = new THREE.Mesh(new THREE.BoxGeometry(4.2, deckY + 1.2, 12.6), concreteMat);
+      abutment.position.set(ax, (deckY + 1.2) * 0.5 - 0.6, 0);
+      abutment.castShadow = true;
+      brGrp.add(abutment);
+    }
+
     for (const sz of [-5.4, 5.4]) {
-      const girder = new THREE.Mesh(new THREE.BoxGeometry(spanW, 1.4, 0.5), steelMat);
-      girder.position.set(0, 1.0, sz);
+      const girder = new THREE.Mesh(new THREE.BoxGeometry(spanW, 1.5, 0.55), steelMat);
+      girder.position.set(0, deckY + 0.65, sz);
       brGrp.add(girder);
       const arch = new THREE.Mesh(
-        new THREE.TorusGeometry(spanW * 0.44, 0.42, 8, 22, Math.PI),
+        new THREE.TorusGeometry(spanW * 0.44, 0.46, 8, 24, Math.PI),
         redMat
       );
-      arch.position.set(0, 0.7, sz);
+      arch.position.set(0, deckY + 0.55, sz);
       brGrp.add(arch);
-      for (let px = -16; px <= 16; px += 8) {
+      for (let px = -18; px <= 18; px += 6) {
         const h = Math.sqrt(Math.max(1, (spanW * 0.44) ** 2 - px * px));
-        const strut = new THREE.Mesh(new THREE.BoxGeometry(0.28, h, 0.28), steelMat);
-        strut.position.set(px, 0.7 + h * 0.5, sz);
+        const strut = new THREE.Mesh(new THREE.BoxGeometry(0.3, h, 0.3), steelMat);
+        strut.position.set(px, deckY + 0.55 + h * 0.5, sz);
         brGrp.add(strut);
       }
     }
+    // Overhead cross-bracing struts linking left & right arches
+    for (const bx of [-12, 0, 12]) {
+      const h = Math.sqrt(Math.max(1, (spanW * 0.44) ** 2 - bx * bx));
+      const cross = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.45, 11.0), steelMat);
+      cross.position.set(bx, deckY + 0.55 + h, 0);
+      brGrp.add(cross);
+    }
+    // Navigation clearance marker on bridge side ("9.2m CLEARANCE")
+    const clearSignTex = makeSignTexture(br.labelMl, 'HIGH CLEARANCE · 9.2m BOAT CHANNEL', '#0f172a', '#38bdf8');
+    texturesToDispose.push(clearSignTex);
+    const clearSign = new THREE.Mesh(
+      new THREE.BoxGeometry(10.5, 1.4, 0.2),
+      new THREE.MeshStandardMaterial({ map: clearSignTex, roughness: 0.3 })
+    );
+    clearSign.position.set(0, deckY - 0.1, -6.1);
+    brGrp.add(clearSign);
     railRoot.add(brGrp);
   }
 
@@ -1150,7 +1383,6 @@ export function buildAirportAndRailwayWorld(scene: THREE.Scene): AirportAndRailw
   let smoothDoorOpen = 0;
   let smoothRearDoorOpen = 0;
   let smoothServiceGateSlide = 0;
-  let smoothXingGateDown = 0;
   let smoothTugYaw = Math.PI * 0.5;
   let trainU = RAILWAY_WORLD_SPEC.stations[0].trackU;
   let trainDwellTimer = 6.0;
@@ -1163,6 +1395,22 @@ export function buildAirportAndRailwayWorld(scene: THREE.Scene): AirportAndRailw
 
   const carSpacingU = 17.5 / RAILWAY_TOTAL_LENGTH_M;
   const goodsCarSpacingU = 14.8 / RAILWAY_TOTAL_LENGTH_M;
+
+  const cargoWaypoints = [
+    { x: -24.6, z: -316 },
+    { x: -124, z: -316 },
+    { x: -124, z: -340 },
+    { x: -96, z: -340 },
+    { x: -96, z: -316 },
+  ] as const;
+
+  const tankerWaypoints = [
+    { x: A.aviationFuelX - 10, z: A.aviationFuelZ },
+    { x: A.terminalX + 58, z: A.terminalZ - 26 },
+    { x: A.terminalX - 42, z: A.terminalZ - 26 },
+    { x: A.terminalX - 42, z: A.terminalZ - 42 },
+    { x: A.aviationFuelX - 10, z: A.terminalZ - 42 },
+  ] as const;
 
   const update: AirportAndRailwayBundle['update'] = ({
     visualElapsed,
@@ -1216,28 +1464,61 @@ export function buildAirportAndRailwayWorld(scene: THREE.Scene): AirportAndRailw
     shuttleBus.position.set(A.terminalX - 18 + Math.cos(busAng) * 48, 0.14, A.terminalZ + 22 + Math.sin(busAng) * 5);
     shuttleBus.rotation.y = Math.atan2(-Math.sin(busAng) * 48, Math.cos(busAng) * 5);
 
-    // 4. 4 SIMULTANEOUS DYNAMIC AI AIRPLANES (SMOOTH ANALYTICAL-TANGENT SPLINES — ZERO YAW SNAPS!)
+    // 3b. Animated Air Cargo Container Trucks & Aviation Fuel Tankers servicing Cargo Terminal & Fuel Depot!
+    for (const ct of airportCargoTrucks) {
+      const u = ((visualElapsed * 0.028) + ct.phase) % 1;
+      const segF = u * cargoWaypoints.length;
+      const i0 = Math.floor(segF) % cargoWaypoints.length;
+      const i1 = (i0 + 1) % cargoWaypoints.length;
+      const frac = segF - Math.floor(segF);
+      const p0 = cargoWaypoints[i0];
+      const p1 = cargoWaypoints[i1];
+      ct.mesh.position.set(
+        p0.x + (p1.x - p0.x) * frac,
+        0.14,
+        p0.z + (p1.z - p0.z) * frac
+      );
+      ct.mesh.rotation.y = Math.atan2(p1.x - p0.x, p1.z - p0.z);
+    }
+
+    for (const ft of airportFuelTankers) {
+      const u = ((visualElapsed * 0.022) + ft.phase) % 1;
+      const segF = u * tankerWaypoints.length;
+      const i0 = Math.floor(segF) % tankerWaypoints.length;
+      const i1 = (i0 + 1) % tankerWaypoints.length;
+      const frac = segF - Math.floor(segF);
+      const p0 = tankerWaypoints[i0];
+      const p1 = tankerWaypoints[i1];
+      ft.mesh.position.set(
+        p0.x + (p1.x - p0.x) * frac,
+        0.14,
+        p0.z + (p1.z - p0.z) * frac
+      );
+      ft.mesh.rotation.y = Math.atan2(p1.x - p0.x, p1.z - p0.z);
+    }
+
+    // 4. 4 SIMULTANEOUS DYNAMIC AI AIRPLANES (SMOOTH ANALYTICAL-TANGENT SPLINES + STRAIGHT FRONT-NOSE TOWING!)
     const cycleDuration = 96;
     let activeTugPos: { x: number; z: number; yaw: number } | null = null;
     for (let pi = 0; pi < dynamicPlanes.length; pi++) {
       const pDef = dynamicPlanes[pi];
       const u = ((visualElapsed / cycleDuration) + pDef.phaseOffset) % 1;
       const sample = sampleSmoothPlaneRoute(pDef.routeKeys, u);
-      pDef.smoothYaw = dampAngle(pDef.smoothYaw, sample.yaw, 5.5, dt);
-      pDef.smoothPitch = THREE.MathUtils.damp(pDef.smoothPitch, sample.pitch, 5.5, dt);
-      pDef.smoothRoll = THREE.MathUtils.damp(pDef.smoothRoll, sample.roll, 5.5, dt);
+      pDef.smoothYaw = dampAngle(pDef.smoothYaw, sample.yaw, 6.2, dt);
+      pDef.smoothPitch = THREE.MathUtils.damp(pDef.smoothPitch, sample.pitch, 6.2, dt);
+      pDef.smoothRoll = THREE.MathUtils.damp(pDef.smoothRoll, sample.roll, 6.2, dt);
 
       pDef.mesh.rotation.order = 'YXZ';
       pDef.mesh.position.set(sample.x, sample.y, sample.z);
       pDef.mesh.rotation.set(pDef.smoothPitch, pDef.smoothYaw, pDef.smoothRoll);
 
       if (sample.reverse && !activeTugPos) {
-        // Align pushback tug analytically along the aircraft's front nose-gear vector
+        // Lock pushback tug coaxially straight ahead of the aircraft's front nose gear with towbar connected!
         const noseDirX = Math.sin(pDef.smoothYaw);
         const noseDirZ = Math.cos(pDef.smoothYaw);
         activeTugPos = {
-          x: sample.x + noseDirX * 11.6,
-          z: sample.z + noseDirZ * 11.6,
+          x: sample.x + noseDirX * 14.2,
+          z: sample.z + noseDirZ * 14.2,
           yaw: pDef.smoothYaw + Math.PI,
         };
       }
@@ -1245,10 +1526,14 @@ export function buildAirportAndRailwayWorld(scene: THREE.Scene): AirportAndRailw
     const targetTugX = activeTugPos ? activeTugPos.x : A.terminalX + 54;
     const targetTugZ = activeTugPos ? activeTugPos.z : A.terminalZ - A.terminalDepth * 0.5 - 15;
     const targetTugYaw = activeTugPos ? activeTugPos.yaw : Math.PI * 0.5;
-    pushbackTug.position.x = THREE.MathUtils.damp(pushbackTug.position.x || targetTugX, targetTugX, 3.8, dt);
+    pushbackTug.position.x = activeTugPos
+      ? targetTugX
+      : THREE.MathUtils.damp(pushbackTug.position.x || targetTugX, targetTugX, 3.8, dt);
     pushbackTug.position.y = 0.14;
-    pushbackTug.position.z = THREE.MathUtils.damp(pushbackTug.position.z || targetTugZ, targetTugZ, 3.8, dt);
-    smoothTugYaw = dampAngle(smoothTugYaw, targetTugYaw, 4.5, dt);
+    pushbackTug.position.z = activeTugPos
+      ? targetTugZ
+      : THREE.MathUtils.damp(pushbackTug.position.z || targetTugZ, targetTugZ, 3.8, dt);
+    smoothTugYaw = activeTugPos ? targetTugYaw : dampAngle(smoothTugYaw, targetTugYaw, 4.5, dt);
     pushbackTug.rotation.y = smoothTugYaw;
 
     // 5. LIVE PASSENGER TRAIN (UNIFORM ARC-LENGTH LOOP — STRAIGHTS + CURVES!)
@@ -1311,8 +1596,9 @@ export function buildAirportAndRailwayWorld(scene: THREE.Scene): AirportAndRailw
 
     for (let ci = 0; ci < passengerTrainCars.length; ci++) {
       const cp = sampleRailwayOffset(trainU - ci * carSpacingU, +halfTrack);
-      passengerTrainCars[ci].position.set(cp.x, 0.14, cp.z);
-      passengerTrainCars[ci].rotation.y = cp.heading;
+      passengerTrainCars[ci].rotation.order = 'YXZ';
+      passengerTrainCars[ci].position.set(cp.x, cp.y + 0.16, cp.z);
+      passengerTrainCars[ci].rotation.set(-cp.pitchRad, cp.heading, 0);
     }
 
     // 6. SEPARATE GOODS & OIL TANKER TRAIN ON PARALLEL OUTER DOWN-LINE TRACK (-2.25m)
@@ -1325,19 +1611,13 @@ export function buildAirportAndRailwayWorld(scene: THREE.Scene): AirportAndRailw
     goodsU = (goodsU - manualGoodsSpeedU * dt + 1) % 1;
     for (let gi = 0; gi < goodsTrainCars.length; gi++) {
       const gp = sampleRailwayOffset(goodsU + gi * goodsCarSpacingU, -halfTrack);
-      goodsTrainCars[gi].position.set(gp.x, 0.14, gp.z);
-      goodsTrainCars[gi].rotation.y = gp.heading + Math.PI;
+      goodsTrainCars[gi].rotation.order = 'YXZ';
+      goodsTrainCars[gi].position.set(gp.x, gp.y + 0.16, gp.z);
+      goodsTrainCars[gi].rotation.set(gp.pitchRad, gp.heading + Math.PI, 0);
     }
 
-    // Animate Railway Level Crossing Boom Gates when either train approaches Airport Access Road (-24, -248)
     const pLead = sampleRailwayOffset(trainU, +halfTrack);
     const gLead = sampleRailwayOffset(goodsU, -halfTrack);
-    const trainNearXing =
-      Math.hypot(pLead.x - A.accessRoadX, pLead.z - A.railCrossingZ) < 88 ||
-      Math.hypot(gLead.x - A.accessRoadX, gLead.z - A.railCrossingZ) < 95;
-    smoothXingGateDown = THREE.MathUtils.damp(smoothXingGateDown, trainNearXing ? 0 : 1.28, 4.5, dt);
-    if (railXingBooms[0]) railXingBooms[0].rotation.z = smoothXingGateDown;
-    if (railXingBooms[1]) railXingBooms[1].rotation.z = -smoothXingGateDown;
 
     if (trainSnapshotOut) {
       const lead = drivingGoods ? gLead : pLead;
@@ -1354,9 +1634,10 @@ export function buildAirportAndRailwayWorld(scene: THREE.Scene): AirportAndRailw
       };
 
       trainSnapshotOut.x = lead.x;
-      trainSnapshotOut.y = 0.2;
+      trainSnapshotOut.y = lead.y + 0.2;
       trainSnapshotOut.z = lead.z;
       trainSnapshotOut.headingRad = drivingGoods ? lead.heading + Math.PI : lead.heading;
+      trainSnapshotOut.trackU = drivingGoods ? goodsU : trainU;
       trainSnapshotOut.dockedStation = dockedStation;
       trainSnapshotOut.nextStation = nextStation;
       trainSnapshotOut.speedMps = (drivingGoods ? manualGoodsSpeedU : trainSpeedU) * RAILWAY_TOTAL_LENGTH_M;

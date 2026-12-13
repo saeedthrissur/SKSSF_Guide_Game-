@@ -18,6 +18,9 @@ import { buildRegularCarSuvModel } from '../skssf-jeep/regularSuvModel3D';
 import { buildAmbulanceModel } from '../ambulance/model3D';
 import { buildFireTruckModel } from '../fire-truck/model3D';
 import { buildJcbExcavatorModel } from '../jcb-excavator/model3D';
+import { buildKeralaBusModel } from '../kerala-buses/model3D';
+import type { KeralaBusLiveryId } from '../kerala-buses/busSpecs';
+import { buildKeralaCarTaxiModel, buildKeralaAutoTaxiModel } from '../kerala-taxis/model3D';
 
 function buildSculptedCityVehicle(kind: KeralaCityVehicleId, tintOverride?: number): SculptedVehicleBundle {
   const ctx = createVehicleBuilderContext();
@@ -39,16 +42,18 @@ export interface TrafficMeshBundle {
 }
 
 /**
- * Builds ONLY closed-cabin fleet traffic vehicles (Jeep, Ambulance, Fire Force, JCB, Utility Van)
+ * Builds ONLY closed-cabin aniconic fleet traffic vehicles (Jeep, Ambulance, Fire Force, JCB,
+ * Utility Van, Authentic Kerala Buses across 8 liveries, Free Car Taxi & Closed-Cabin Auto Taxi)
  * with opaque glossy jet-black tinted glass and night-activated volumetric headlight beams.
- * ZERO generic sedans, autorickshaws, or open bikes/scooters!
+ * ZERO two-wheelers or police vehicles!
  */
 export function buildAniconicTrafficMesh(
-  kind: 'jeep' | 'ambulance' | 'fireforce' | 'jcb' | 'van',
+  kind: 'jeep' | 'ambulance' | 'fireforce' | 'jcb' | 'van' | 'bus' | 'car_taxi' | 'auto_taxi',
   colorHex: number,
   maxAnisotropy: number,
   texturesToDispose: THREE.Texture[],
-  plateLabel = ''
+  plateLabel = '',
+  busLiveryId: KeralaBusLiveryId = 'ksrtc_ordinary'
 ): TrafficMeshBundle {
   const g = new THREE.Group();
 
@@ -98,6 +103,32 @@ export function buildAniconicTrafficMesh(
     bg.visible = false;
     return bg;
   };
+
+  if (kind === 'bus' || kind === 'car_taxi' || kind === 'auto_taxi') {
+    const ctx = createVehicleBuilderContext();
+    const built =
+      kind === 'bus'
+        ? buildKeralaBusModel(ctx, busLiveryId)
+        : kind === 'car_taxi'
+        ? buildKeralaCarTaxiModel(ctx)
+        : buildKeralaAutoTaxiModel(ctx);
+    built.root.rotation.y = Math.PI;
+    g.add(built.root);
+    const frontZ = kind === 'bus' ? -4.25 : kind === 'car_taxi' ? -2.2 : -1.45;
+    const rearZ = kind === 'bus' ? 4.25 : kind === 'car_taxi' ? 2.2 : 1.35;
+    const lampY = kind === 'bus' ? 1.12 : 0.74;
+    const nightBeamGroup = buildNightBeams(frontZ, lampY, kind === 'auto_taxi' ? 0.15 : 0.75);
+    g.add(nightBeamGroup);
+    attachNumberPlates(frontZ - 0.05, rearZ + 0.05, kind === 'bus' ? 0.72 : 0.48);
+    return {
+      group: g,
+      wheels: built.wheels,
+      wheelRadius: kind === 'bus' ? 0.54 : kind === 'car_taxi' ? 0.38 : 0.28,
+      nightBeamGroup,
+      headlightMat: built.headlampMat,
+      taillightMat: built.tailLampMat,
+    };
+  }
 
   if (kind === 'jeep' || kind === 'ambulance' || kind === 'fireforce' || kind === 'jcb') {
     const sculptedKind: KeralaCityVehicleId = kind === 'jeep' ? 'car' : kind;

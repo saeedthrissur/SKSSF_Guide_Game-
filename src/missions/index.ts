@@ -31,6 +31,31 @@ export { CHAPTER_08_HELI_CITY_RELIEF_SPEC, CHAPTER_08_WINCH_CONFIG } from './cha
 export { CHAPTER_09_BOAT_VILLAGE_AID_SPEC, CHAPTER_09_BOAT_CONFIG } from './chapter-09-boat-village-aid';
 export { CHAPTER_10_GLOBAL_FLIGHT_BLUEPRINT } from './chapter-10-global-flight';
 export { FREE_ROAM_INSTITUTION_MISSIONS, FREE_ROAM_SANDBOX_FLAGS } from './free-roam';
+export {
+  JCB_EXCAVATOR_MISSIONS,
+  MOBILE_CRANE_MISSIONS,
+  ALL_HEAVY_MACHINERY_MISSIONS,
+  type HeavyMachineryMissionSpec,
+  type HeavyMachineryVehicleType,
+} from './heavy-machinery/jcbCraneMissions';
+export {
+  PASSENGER_TRAIN_MISSIONS,
+  GOODS_TRAIN_MISSIONS,
+  ALL_TRAIN_MISSIONS,
+  type TrainMissionSpec,
+  type DrivableTrainKind,
+} from './rail-transit/trainMissions';
+export {
+  ELEVATED_TRANSIT_MISSIONS,
+  type ElevatedTransitMissionSpec,
+} from './rail-transit/metroMonorailMissions';
+export {
+  ROAD_CLEANUP_MISSIONS,
+  getRoadCleanupMissionById,
+  type RoadCleanupHazardKind,
+  type RoadCleanupMissionSpec,
+  type RoadCleanupSiteSpec,
+} from './rescue-cleanup/roadCleanupMissions';
 
 export const CAREER_STORY_CHAPTERS: readonly CareerChapterSpec[] = [
   CHAPTER_01_ANNOUNCEMENT_SPEC,
