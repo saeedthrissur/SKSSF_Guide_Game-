@@ -1071,6 +1071,9 @@ function AppInner() {
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const handleLocationChange = () => {
+      if ((window as unknown as { __SKSSF_MODAL_POP_GUARD__?: boolean }).__SKSSF_MODAL_POP_GUARD__) {
+        return;
+      }
       const target = resolveLessonFromUrl(ALL_LESSONS);
       if (target && target.id !== activeLessonId) {
         handleJumpToLesson(target.id, { isDirectLink: true });
@@ -2896,8 +2899,12 @@ function AppInner() {
             )}
 
             {gameSubTab === 'career' ? (
-              <AppErrorBoundary onReset={() => setGameSubTab('career')}>
+              <AppErrorBoundary
+                resetKey={`career_${attemptKey}`}
+                onReset={() => setAttemptKey((k) => k + 1)}
+              >
                 <CareerCampaignLauncher
+                  key={`career_${attemptKey}`}
                   playerDisplayName={effectivePlayerName || 'പഠിതാവ്'}
                   onAwardXp={handleAwardXp}
                   onToast={showEcoToast}
@@ -2908,11 +2915,16 @@ function AppInner() {
                 />
               </AppErrorBoundary>
             ) : gameSubTab === 'free_roam' ? (
-              <AppErrorBoundary onReset={() => setGameSubTab('free_roam')}>
+              <AppErrorBoundary
+                resetKey={`free_roam_${attemptKey}`}
+                onReset={() => setAttemptKey((k) => k + 1)}
+              >
                 <FreeRoamLauncher
+                  key={`free_roam_${attemptKey}`}
                   playerDisplayName={effectivePlayerName || 'പഠിതാവ്'}
                   onAwardXp={handleAwardXp}
                   onToast={showEcoToast}
+                  onExitFreeRoam={() => setActiveBottomTab('home')}
                 />
               </AppErrorBoundary>
             ) : gameSubTab === 'instant' ? (

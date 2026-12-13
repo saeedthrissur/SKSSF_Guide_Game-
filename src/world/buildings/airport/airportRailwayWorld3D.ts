@@ -1424,30 +1424,45 @@ export function buildAirportAndRailwayWorld(scene: THREE.Scene): AirportAndRailw
   }) => {
     const dt = Math.min(0.1, Math.max(0.001, rawDt));
 
-    // 1. Airport Security Gate Boom Barriers
+    // 1. Airport Security Gate Boom Barriers — ALWAYS wide open in Free Roam
     const distToGate = Math.hypot(playerX - A.securityGateX, playerZ - A.securityGateZ);
     const wantBoomOpen = distToGate < 22 || freeRoam;
-    smoothBoomLift = THREE.MathUtils.damp(smoothBoomLift, wantBoomOpen ? 1.25 : 0, 5.5, dt);
+    if (freeRoam && smoothBoomLift < 1.2) {
+      smoothBoomLift = 1.25;
+    } else {
+      smoothBoomLift = THREE.MathUtils.damp(smoothBoomLift, wantBoomOpen ? 1.25 : 0, 5.5, dt);
+    }
     securityBoomLeft.rotation.z = smoothBoomLift;
     securityBoomRight.rotation.z = -smoothBoomLift;
 
-    // Airside Service Gate slides completely open in Free Roam!
-    smoothServiceGateSlide = THREE.MathUtils.damp(smoothServiceGateSlide, freeRoam ? 11.5 : 0, 4.5, dt);
+    // Airside Service Gate slides completely open immediately in Free Roam!
+    if (freeRoam && smoothServiceGateSlide < 11.2) {
+      smoothServiceGateSlide = 11.5;
+    } else {
+      smoothServiceGateSlide = THREE.MathUtils.damp(smoothServiceGateSlide, freeRoam ? 11.5 : 0, 4.5, dt);
+    }
     airsideGateLeaf.position.x = (SW.serviceGateMinX + SW.serviceGateMaxX) * 0.5 + smoothServiceGateSlide;
 
-    // 2. Airport Terminal Front & Rear Sliding Doors + Interior Reveal
+    // 2. Airport Terminal Front & Rear Sliding Doors + Interior Reveal — ALL open in Free Roam
     const relTermX = playerX - A.terminalX;
     const relTermZ = playerZ - A.terminalZ;
     const nearFrontDoor = Math.abs(relTermX) < 12 && relTermZ > A.terminalDepth * 0.5 - 6 && relTermZ < A.terminalDepth * 0.5 + 12;
-    const nearRearDoor = Math.abs(relTermX) < 12 && relTermZ < -A.terminalDepth * 0.5 + 6 && relTermZ > -A.terminalDepth * 0.5 - 12;
     const insideTerminal =
       onFootMode &&
       Math.abs(relTermX) < A.terminalWidth * 0.49 &&
       Math.abs(relTermZ) < A.terminalDepth * 0.49;
-    smoothDoorOpen = THREE.MathUtils.damp(smoothDoorOpen, nearFrontDoor || insideTerminal || freeRoam ? 3.4 : 0, 6.5, dt);
+    if (freeRoam && smoothDoorOpen < 3.3) {
+      smoothDoorOpen = 3.4;
+    } else {
+      smoothDoorOpen = THREE.MathUtils.damp(smoothDoorOpen, nearFrontDoor || insideTerminal || freeRoam ? 3.4 : 0, 6.5, dt);
+    }
     terminalDoorLeft.position.x = -2.2 - smoothDoorOpen;
     terminalDoorRight.position.x = 2.2 + smoothDoorOpen;
-    smoothRearDoorOpen = THREE.MathUtils.damp(smoothRearDoorOpen, freeRoam && (nearRearDoor || insideTerminal) ? 3.4 : 0, 6.5, dt);
+    if (freeRoam && smoothRearDoorOpen < 3.3) {
+      smoothRearDoorOpen = 3.4;
+    } else {
+      smoothRearDoorOpen = THREE.MathUtils.damp(smoothRearDoorOpen, freeRoam ? 3.4 : 0, 6.5, dt);
+    }
     rearDoorLeft.position.x = -2.2 - smoothRearDoorOpen;
     rearDoorRight.position.x = 2.2 + smoothRearDoorOpen;
     terminalInteriorGroup.visible = insideTerminal || freeRoam;

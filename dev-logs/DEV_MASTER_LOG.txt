@@ -113,3 +113,48 @@ SKSSF GUIDE GAME & DIGITAL ECOSYSTEM — UNIFIED MASTER LOG
 - 6. Optional Strictly Aniconic Mechanical Humanoid Robot Helper:
   * Created 11-part composite 3D industrial mechanical humanoid utility robot (`src/vehicles/helpers/robotHelper3D.ts`: brushed titanium chassis, faceted visor helmet with cyan optical scanner strip — zero human face/flesh/living features, articulated servo arms/legs, grounded bottom-center pivot + contact shadow) wired optionally in `AnnouncementJeep3DScene.tsx` and toggled cleanly in `WorldExpansionHubModal.tsx` (Family/Utility tab; never assigned leadership/committee roles; zero "Bot"/"AI" UI labels).
 ================================================================================
+
+================================================================================
+[2026-12-13] Free Roam Zero-Game-Over, Instant Direct Free Roam, All Gates Open,
+Full Vehicle Unlock, Custom Keyboard Keybindings, HUD/Settings Cleanup,
+Anti-Home-Drop Diagnostics & Smartphone OS Weather/Clock/Calendar Upgrades
+================================================================================
+1. Zero Game-Over / Zero "Out" in Free Roam:
+   - Disabled all Game Over, Fail, Shield-Depletion, Timer-Expiry, and Pedestrian-Hit-Out
+     triggers in Free Roam mode (src/missions/VehicleSimulationHost.tsx).
+   - On-foot traffic contact in Free Roam now gently nudges the player safely aside and
+     brakes the traffic vehicle with a brief auto-fading toast instead of ending gameplay.
+   - Added automatic Free Roam deep-water safety rescue for both on-foot and land vehicles
+     to smoothly reposition onto the nearest safe road/shore with an auto-fading toast.
+2. Instant Direct Free Roam Entry, All Gates Open & Full Vehicle Access:
+   - Selecting Free Roam launches straight into active 3D gameplay with engine running,
+     zero active missions, and zero announcement-jeep popups (FreeRoamLauncher.tsx).
+   - Opened all gates by default in Free Roam (airport booms, airside gate, terminal
+     sliding doors, Madrasa & Masjid gates) both visually and in collision physics.
+   - Added 100% unlocked "എല്ലാ വാഹനങ്ങളും" tab in KeralaFleetDrawer.tsx covering all road,
+     heavy, rail, water, and air vehicles (jeep, auto, ambulance, fire truck, JCB, crane,
+     boat, helicopter, 8 buses, taxis, metro/monorail, ocean ships).
+3. Universal Custom Keyboard Keybindings, HUD Whitelist & Settings Cleanup:
+   - Added full custom keyboard keybinding system (keybindingsStore.ts,
+     KeyboardBindingsPanel.tsx) wired into 3D and 2D modes.
+   - Added live HUD visibility controls (HudVisibilityPanel.tsx) inside Game Settings to
+     toggle Steering Wheel, Mini-Map, Pedals, Gear, Action Button, etc.
+   - Removed persistent Career "അടുത്ത ഘട്ടം" bar (moved into (i) Info drawer), added X
+     close buttons to overlays, and removed duplicate links/controls in SettingsHubModal.tsx.
+4. Anti-Home-Screen-Drop Runtime Diagnostics:
+   - Replaced silent window reloads in main.tsx with runtimeDiagnosticsLog.ts ->
+     AppErrorBoundary.tsx Smart Troubleshooter + Recent Runtime Trail.
+   - Guarded AnnouncementJeep3DScene.tsx RAF loop & WebGL context loss and modalStack.tsx
+     popstate history guard in App.tsx.
+5. Smartphone OS Weather, Clock & Calendar Upgrades:
+   - Weather App (PhoneNavigationApps.tsx): Current locality weather readout (temp,
+     humidity, wind, visibility, status) + 4 weather override controls below.
+   - Clock App (PhoneUtilityApps.tsx + gameWorldCalendar.ts): Live world clock, tabbed
+     Alarm (custom time/label add, toggle, delete + live world-clock chime trigger) and
+     Countdown Timer + working "Set Time of Day" presets & custom HH:MM setter.
+   - Calendar App (PhoneUtilityApps.tsx + phoneStorage.ts + gameWorldCalendar.ts):
+     Interactive monthly calendar grid highlighting active in-game date + Hijri readout +
+     working Date changer (day tap, +/-1 day, date picker) + persisted Tasks (ടാസ്ക്കുകൾ).
+6. Verification:
+   - tsc --noEmit (lint_applet) and full Vite production build (compile_applet) passed
+     with 0 errors.

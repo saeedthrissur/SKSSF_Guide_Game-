@@ -243,6 +243,54 @@ export function advanceWorldClockByRealSeconds(
   return next;
 }
 
+export function getActiveWorldDateObject(
+  state: GameWorldCalendarState = loadGameWorldCalendar()
+): Date {
+  const [y, m, d] = state.baseIsoDate.split('-').map((n) => parseInt(n, 10));
+  return new Date(Date.UTC(y || 2026, (m || 2) - 1, (d || 19) + state.dayOffset));
+}
+
+export function getActiveWorldIsoDate(
+  state: GameWorldCalendarState = loadGameWorldCalendar()
+): string {
+  const dt = getActiveWorldDateObject(state);
+  const y = dt.getUTCFullYear();
+  const m = String(dt.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(dt.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function setWorldClockMinutes(totalMinutes: number): GameWorldCalendarState {
+  const cur = loadGameWorldCalendar();
+  const clampedMins = ((Math.round(totalMinutes) % 1440) + 1440) % 1440;
+  const next: GameWorldCalendarState = {
+    ...cur,
+    gameMinutesOfDay: clampedMins,
+    timeOfDay: deriveTimeOfDayFromMinutes(clampedMins),
+  };
+  saveGameWorldCalendar(next);
+  return next;
+}
+
+export function setWorldCalendarDate(isoDateYYYYMMDD: string): GameWorldCalendarState {
+  const cur = loadGameWorldCalendar();
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDateYYYYMMDD.trim());
+  if (!match) return cur;
+  const year = Math.max(1970, Math.min(2099, parseInt(match[1], 10)));
+  const month = Math.max(1, Math.min(12, parseInt(match[2], 10)));
+  const day = Math.max(1, Math.min(31, parseInt(match[3], 10)));
+  const targetUtc = new Date(Date.UTC(year, month - 1, day));
+  if (Number.isNaN(targetUtc.getTime())) return cur;
+  const normalizedIso = `${targetUtc.getUTCFullYear()}-${String(targetUtc.getUTCMonth() + 1).padStart(2, '0')}-${String(targetUtc.getUTCDate()).padStart(2, '0')}`;
+  const next: GameWorldCalendarState = {
+    ...cur,
+    baseIsoDate: normalizedIso,
+    dayOffset: 0,
+  };
+  saveGameWorldCalendar(next);
+  return next;
+}
+
 export function setWorldTimeOfDay(timeOfDay: WorldTimeOfDay): GameWorldCalendarState {
   const cur = loadGameWorldCalendar();
   const nextMins = timeOfDay === 'night' ? 20 * 60 + 30 : 9 * 60;

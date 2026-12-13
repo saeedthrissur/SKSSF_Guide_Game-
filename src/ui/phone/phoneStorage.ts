@@ -11,6 +11,7 @@
 import type {
   FreeDigitalTicket,
   PhoneAlarmItem,
+  PhoneCalendarTaskItem,
   PhoneChatMessage,
   PhoneChatThread,
   PhoneGalleryItem,
@@ -24,6 +25,7 @@ const KEYS = {
   TICKETS: 'skssf_phone_free_tickets_v1',
   WEATHER: 'skssf_phone_weather_season_v1',
   ALARMS: 'skssf_phone_alarms_v1',
+  CALENDAR_TASKS: 'skssf_phone_calendar_tasks_v1',
   PEER_THREADS: 'skssf_phone_peer_threads_v1',
   MESSAGES: 'skssf_phone_messages_v1',
 } as const;
@@ -168,6 +170,45 @@ export function loadPhoneAlarms(): PhoneAlarmItem[] {
 
 export function savePhoneAlarms(alarms: PhoneAlarmItem[]): void {
   safeWriteJson(KEYS.ALARMS, alarms);
+}
+
+/* ==================== CALENDAR TASKS (ടാസ്ക്കുകൾ) ==================== */
+
+const DEFAULT_CALENDAR_TASKS: PhoneCalendarTaskItem[] = [
+  {
+    id: 'task_seed_1',
+    titleMl: 'അൽബിർ പൂന്തോട്ടം സന്ദർശിക്കുക',
+    dueDateIso: '2026-02-19',
+    completed: false,
+    createdAtMs: Date.now() - 86400_000,
+  },
+  {
+    id: 'task_seed_2',
+    titleMl: 'മഹല്ല് വായനശാല & മസ്ജിദ് റോഡ് യാത്ര',
+    dueDateIso: '2026-02-20',
+    completed: false,
+    createdAtMs: Date.now() - 43200_000,
+  },
+  {
+    id: 'task_seed_3',
+    titleMl: 'എയർപോർട്ട് & തുറമുഖ പ്രദേശം കാണുക',
+    dueDateIso: '2026-02-21',
+    completed: false,
+    createdAtMs: Date.now() - 21600_000,
+  },
+];
+
+export function loadCalendarTasks(): PhoneCalendarTaskItem[] {
+  const stored = safeReadJson<PhoneCalendarTaskItem[] | null>(KEYS.CALENDAR_TASKS, null);
+  if (!stored) {
+    safeWriteJson(KEYS.CALENDAR_TASKS, DEFAULT_CALENDAR_TASKS);
+    return DEFAULT_CALENDAR_TASKS;
+  }
+  return stored;
+}
+
+export function saveCalendarTasks(tasks: PhoneCalendarTaskItem[]): void {
+  safeWriteJson(KEYS.CALENDAR_TASKS, tasks);
 }
 
 /* ==================== PEER CHATS & MESSAGES ==================== */

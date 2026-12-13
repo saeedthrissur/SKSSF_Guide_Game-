@@ -260,15 +260,36 @@ const SEASON_CARDS: readonly {
   titleMl: string;
   englishLabel: string;
   tempText: string;
+  feelsLikeMl: string;
+  humidityText: string;
+  windText: string;
+  visibilityText: string;
   descMl: string;
   icon: React.FC<{ className?: string }>;
   activeClass: string;
 }[] = [
   {
+    id: 'summer',
+    titleMl: 'തെളിഞ്ഞ വെയിൽ',
+    englishLabel: 'Clear Sunny',
+    tempText: '32°C',
+    feelsLikeMl: 'തെളിഞ്ഞ ആകാശം · നല്ല ദൃശ്യപരത',
+    humidityText: '58%',
+    windText: '12 km/h',
+    visibilityText: '10 km',
+    descMl: 'പ്രകാശമുള്ള കേരള വെയിലും സുഗമമായ ഡ്രൈവിംഗും',
+    icon: Sun,
+    activeClass: 'bg-amber-500/25 border-amber-400 text-amber-100',
+  },
+  {
     id: 'monsoon',
     titleMl: 'മഴക്കാലം',
-    englishLabel: 'Monsoon',
+    englishLabel: 'Rain / Monsoon',
     tempText: '24°C',
+    feelsLikeMl: 'ചാറ്റൽമഴ & 3D കാർമേഘം',
+    humidityText: '91%',
+    windText: '24 km/h',
+    visibilityText: '4.5 km',
     descMl: '3D മഴത്തുള്ളികൾ, കാർമേഘം, ഓട്ടോ വൈപ്പർ ON',
     icon: CloudRain,
     activeClass: 'bg-sky-500/25 border-sky-400 text-sky-100',
@@ -276,27 +297,26 @@ const SEASON_CARDS: readonly {
   {
     id: 'winter',
     titleMl: 'മഞ്ഞുകാലം',
-    englishLabel: 'Winter / Fog',
-    tempText: '17°C',
-    descMl: 'തണുത്ത മൂടൽമഞ്ഞും പ്രഭാത ഹിമവലയവും',
+    englishLabel: 'Fog / Cool Mist',
+    tempText: '18°C',
+    feelsLikeMl: 'തണുത്ത മൂടൽമഞ്ഞും ഹിമവലയവും',
+    humidityText: '82%',
+    windText: '8 km/h',
+    visibilityText: '2.2 km',
+    descMl: 'കുളിർമയുള്ള പ്രഭാത മഞ്ഞും മൂടൽമഞ്ഞും',
     icon: CloudFog,
     activeClass: 'bg-indigo-500/25 border-indigo-300 text-indigo-100',
   },
   {
-    id: 'summer',
-    titleMl: 'വേനൽക്കാലം',
-    englishLabel: 'Summer',
-    tempText: '33°C',
-    descMl: 'തെളിഞ്ഞ ആകാശവും പ്രകാശമുള്ള കേരള വെയിലും',
-    icon: Sun,
-    activeClass: 'bg-amber-500/25 border-amber-400 text-amber-100',
-  },
-  {
     id: 'spring',
     titleMl: 'പൂക്കാലം',
-    englishLabel: 'Spring / Blossom',
+    englishLabel: 'Spring / Breeze',
     tempText: '26°C',
-    descMl: 'സ്വർണ്ണ പ്രകാശവും കാറ്റിൽ പാറുന്ന പൂവിതളുകളും',
+    feelsLikeMl: 'ഇളംകാറ്റും സ്വർണ്ണ പ്രകാശവും',
+    humidityText: '66%',
+    windText: '14 km/h',
+    visibilityText: '9.5 km',
+    descMl: 'മനോഹരമായ തെളിഞ്ഞ പ്രകാശവും പൂവിതളുകളും',
     icon: Flower2,
     activeClass: 'bg-pink-500/25 border-pink-400 text-pink-100',
   },
@@ -307,58 +327,85 @@ export const PhoneWeatherApp: React.FC<PhoneWeatherAppProps> = ({
   currentLocationMl,
   onChangeWeatherSeason,
 }) => {
-  const active = SEASON_CARDS.find((s) => s.id === weatherSeason) ?? SEASON_CARDS[2];
+  const active = SEASON_CARDS.find((s) => s.id === weatherSeason) ?? SEASON_CARDS[0];
   const ActiveIcon = active.icon;
 
   return (
     <div className="flex flex-col h-full bg-slate-950 text-white p-3 space-y-3 overflow-y-auto">
-      <div className="rounded-2xl bg-gradient-to-br from-slate-900 via-emerald-950/60 to-sky-950 border border-slate-700 p-3.5 flex items-center justify-between gap-3">
-        <div>
-          <div className="text-[10px] font-bold text-emerald-300">📍 {currentLocationMl} · കാലാവസ്ഥാ ആപ്പ്</div>
-          <div className="text-xl font-black text-white mt-0.5">{active.titleMl}</div>
-          <div className="text-[10.5px] text-slate-300">{active.descMl}</div>
+      {/* Live Current Weather Overview */}
+      <div className="rounded-2xl bg-gradient-to-br from-slate-900 via-emerald-950/60 to-sky-950 border border-slate-700 p-3.5 space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="text-[10px] font-bold text-emerald-300 truncate">
+              📍 {currentLocationMl} · ഇപ്പോഴത്തെ കാലാവസ്ഥ
+            </div>
+            <div className="text-xl font-black text-white mt-0.5">{active.titleMl}</div>
+            <div className="text-[10.5px] text-slate-300">{active.feelsLikeMl}</div>
+          </div>
+          <div className="text-right shrink-0">
+            <ActiveIcon className="w-9 h-9 text-amber-300 ml-auto" />
+            <div className="text-xl font-black tabular-nums text-white mt-0.5">{active.tempText}</div>
+          </div>
         </div>
-        <div className="text-right shrink-0">
-          <ActiveIcon className="w-9 h-9 text-amber-300 ml-auto" />
-          <div className="text-lg font-black tabular-nums text-white mt-1">{active.tempText}</div>
+
+        {/* Live Atmospheric Readout Chips */}
+        <div className="grid grid-cols-3 gap-1.5 pt-2 border-t border-slate-700/70">
+          <div className="rounded-xl bg-slate-950/65 px-2 py-1.5 text-center">
+            <div className="text-[9px] font-bold text-slate-400">ആർദ്രത</div>
+            <div className="text-xs font-black text-sky-200 tabular-nums">{active.humidityText}</div>
+          </div>
+          <div className="rounded-xl bg-slate-950/65 px-2 py-1.5 text-center">
+            <div className="text-[9px] font-bold text-slate-400">കാറ്റ്</div>
+            <div className="text-xs font-black text-emerald-200 tabular-nums">{active.windText}</div>
+          </div>
+          <div className="rounded-xl bg-slate-950/65 px-2 py-1.5 text-center">
+            <div className="text-[9px] font-bold text-slate-400">ദൃശ്യപരത</div>
+            <div className="text-xs font-black text-amber-200 tabular-nums">{active.visibilityText}</div>
+          </div>
         </div>
       </div>
 
-      <div className="text-[11px] font-black text-slate-300">3D ലോക കാലാവസ്ഥ മാറ്റാൻ തൊടൂ:</div>
+      {/* Weather Override Controls Below */}
+      <div className="space-y-1.5">
+        <div className="text-[11px] font-black text-slate-300">
+          കാലാവസ്ഥ മാറ്റുക (Change Weather):
+        </div>
 
-      <div className="grid grid-cols-1 gap-2">
-        {SEASON_CARDS.map((card) => {
-          const Icon = card.icon;
-          const isSelected = card.id === weatherSeason;
-          return (
-            <button
-              key={card.id}
-              type="button"
-              onClick={() => onChangeWeatherSeason(card.id)}
-              className={`w-full text-left rounded-xl border-2 p-2.5 flex items-center justify-between gap-2.5 cursor-pointer transition-all ${
-                isSelected
-                  ? card.activeClass
-                  : 'bg-slate-900 border-slate-800 hover:border-slate-600 text-slate-200'
-              }`}
-            >
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-10 h-10 rounded-xl bg-slate-950/70 flex items-center justify-center shrink-0">
-                  <Icon className="w-5 h-5 text-amber-300" />
-                </div>
-                <div className="min-w-0">
-                  <div className="text-xs font-black text-white">
-                    {card.titleMl} <span className="text-[10px] text-slate-400">({card.englishLabel})</span>
+        <div className="grid grid-cols-1 gap-2">
+          {SEASON_CARDS.map((card) => {
+            const Icon = card.icon;
+            const isSelected = card.id === weatherSeason;
+            return (
+              <button
+                key={card.id}
+                type="button"
+                onClick={() => onChangeWeatherSeason(card.id)}
+                className={`w-full text-left rounded-xl border-2 p-2.5 flex items-center justify-between gap-2.5 cursor-pointer transition-all ${
+                  isSelected
+                    ? card.activeClass
+                    : 'bg-slate-900 border-slate-800 hover:border-slate-600 text-slate-200'
+                }`}
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-slate-950/70 flex items-center justify-center shrink-0">
+                    <Icon className="w-5 h-5 text-amber-300" />
                   </div>
-                  <div className="text-[10px] text-slate-300 truncate">{card.descMl}</div>
+                  <div className="min-w-0">
+                    <div className="text-xs font-black text-white">
+                      {card.titleMl}{' '}
+                      <span className="text-[10px] text-slate-400">({card.englishLabel})</span>
+                    </div>
+                    <div className="text-[10px] text-slate-300 truncate">{card.descMl}</div>
+                  </div>
                 </div>
-              </div>
-              <div className="text-right shrink-0">
-                <div className="text-xs font-black tabular-nums">{card.tempText}</div>
-                {isSelected && <div className="text-[9.5px] font-black text-emerald-300">സജീവം ✓</div>}
-              </div>
-            </button>
-          );
-        })}
+                <div className="text-right shrink-0">
+                  <div className="text-xs font-black tabular-nums">{card.tempText}</div>
+                  {isSelected && <div className="text-[9.5px] font-black text-emerald-300">സജീവം ✓</div>}
+                </div>
+              </button>
+            );
+          })}
+        </div>
       </div>
     </div>
   );

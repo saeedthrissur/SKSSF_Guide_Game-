@@ -137,7 +137,9 @@ export function checkSolidWorldCollision(
             : lm.id === 'masjid'
             ? opts.masjidGateOpen || Boolean(opts.isFridayJumuah)
             : true);
-        const gateHalfW = Math.max(2.1, 3.65 - pad * 0.45);
+        const gateHalfW = opts.freeRoam
+          ? Math.max(3.2, 4.15 - pad * 0.25)
+          : Math.max(2.1, 3.65 - pad * 0.45);
         const wallLineFront = 7.6;
         const wallLineBack = 24.2;
         const wallHalfSide = 12.2;
@@ -240,12 +242,13 @@ export function checkSolidWorldCollision(
     }
   }
 
-  // 3. Airport Terminal solid building walls (open front verandah apron kept walkable)
+  // 3. Airport Terminal solid building walls (open front & rear doors walkable in Free Roam!)
   const termHalfW = AIRPORT_WORLD_SPEC.terminalWidth * 0.5 - 1.5;
   const termHalfD = AIRPORT_WORLD_SPEC.terminalDepth * 0.5 - 2.0;
   const tDx = candX - AIRPORT_WORLD_SPEC.terminalX;
   const tDz = candZ - AIRPORT_WORLD_SPEC.terminalZ;
-  if (Math.abs(tDx) <= termHalfW + pad && Math.abs(tDz) <= termHalfD + pad) {
+  const isOnFootInFreeRoam = Boolean(opts.freeRoam) && pad <= 0.9;
+  if (!isOnFootInFreeRoam && Math.abs(tDx) <= termHalfW + pad && Math.abs(tDz) <= termHalfD + pad) {
     const pTDx = prevX - AIRPORT_WORLD_SPEC.terminalX;
     const pTDz = prevZ - AIRPORT_WORLD_SPEC.terminalZ;
     const prevInTerm = Math.abs(pTDx) <= termHalfW + pad && Math.abs(pTDz) <= termHalfD + pad;

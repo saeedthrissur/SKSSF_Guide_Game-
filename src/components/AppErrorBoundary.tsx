@@ -15,6 +15,12 @@ import {
   Zap,
 } from 'lucide-react';
 import { setGraphicsQualityPref } from '../storage/prefs/graphicsModePrefs';
+import {
+  FATAL_RUNTIME_ERROR_EVENT,
+  loadDiagnosticCrashLog,
+  recordDiagnosticEvent,
+  type FatalRuntimeErrorDetail,
+} from '../utils/runtimeDiagnosticsLog';
 
 interface AppErrorBoundaryProps {
   children: React.ReactNode;
@@ -274,6 +280,31 @@ export class AppErrorBoundary extends React.Component<
     };
   }
 
+  private handleFatalRuntimeEvent = (ev: Event) => {
+    if (!this.props.isRoot) return;
+    const detail = (ev as CustomEvent<FatalRuntimeErrorDetail>)?.detail;
+    if (!detail) return;
+    const syntheticErr = new Error(detail.entry.message || 'Runtime failure');
+    syntheticErr.name = detail.entry.name || detail.entry.source;
+    if (detail.entry.stack) syntheticErr.stack = detail.entry.stack;
+    this.setState({
+      hasError: true,
+      diagnostic: diagnoseAppFailure(syntheticErr, detail.entry.source),
+    });
+  };
+
+  public componentDidMount(): void {
+    if (this.props.isRoot && typeof window !== 'undefined') {
+      window.addEventListener(FATAL_RUNTIME_ERROR_EVENT, this.handleFatalRuntimeEvent);
+    }
+  }
+
+  public componentWillUnmount(): void {
+    if (this.props.isRoot && typeof window !== 'undefined') {
+      window.removeEventListener(FATAL_RUNTIME_ERROR_EVENT, this.handleFatalRuntimeEvent);
+    }
+  }
+
   public componentDidUpdate(prevProps: AppErrorBoundaryProps): void {
     if (this.state.hasError && prevProps.resetKey !== this.props.resetKey) {
       this.setState({
@@ -288,6 +319,9 @@ export class AppErrorBoundary extends React.Component<
 
   public componentDidCatch(error: Error, info: React.ErrorInfo): void {
     console.error('[SKSSF Guide Game Diagnostic Boundary]', error, info.componentStack);
+    recordDiagnosticEvent('error_boundary', error, {
+      componentStack: (info.componentStack ?? '').slice(0, 320),
+    });
     this.setState({
       hasError: true,
       diagnostic: diagnoseAppFailure(error, info.componentStack ?? ''),
@@ -597,6 +631,20 @@ export class AppErrorBoundary extends React.Component<
                     <span className="font-bold text-slate-700">Stack:</span> {d.componentStack}
                   </div>
                 )}
+                {(() => {
+                  const recent = loadDiagnosticCrashLog().slice(0, 4);
+                  if (recent.length === 0) return null;
+                  return (
+                    <div className="pt-1.5 mt-1.5 border-t border-slate-200 space-y-0.5 text-[10px] text-slate-600">
+                      <div className="font-bold text-slate-800">Recent Runtime Trail:</div>
+                      {recent.map((item) => (
+                        <div key={item.id} className="truncate">
+                          [{item.source}] {item.name}: {item.message}
+                        </div>
+                      ))}
+                    </div>
+                  );
+                })()}
               </div>
             )}
           </div>

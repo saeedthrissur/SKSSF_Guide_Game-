@@ -80,6 +80,14 @@ export interface PhoneAlarmItem {
   enabled: boolean;
 }
 
+export interface PhoneCalendarTaskItem {
+  id: string;
+  titleMl: string;
+  dueDateIso: string;
+  completed: boolean;
+  createdAtMs: number;
+}
+
 export interface ProgressiveVoicePayload {
   id: string;
   role: 'question' | 'answer' | 'announcement';

@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { PROTECTED_CANVAS_CLASS } from '../utils/canvasProtection';
+import { reportFatalRuntimeError } from '../utils/runtimeDiagnosticsLog';
 import {
   buildAniconicTrafficMesh,
   buildKeralaAutoTaxiModel,
@@ -5235,12 +5236,24 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     >();
 
     let contextLost = false;
+    let contextLostTimerId = 0;
     const onLost = (e: Event) => {
       e.preventDefault();
       contextLost = true;
+      window.clearTimeout(contextLostTimerId);
+      contextLostTimerId = window.setTimeout(() => {
+        if (!disposed && contextLost) {
+          reportFatalRuntimeError(
+            'webgl_context_lost',
+            new Error('WebGL rendering context lost and did not auto-restore within 4.5s'),
+            { component: 'AnnouncementJeep3DScene' }
+          );
+        }
+      }, 4500);
     };
     const onRestored = () => {
       contextLost = false;
+      window.clearTimeout(contextLostTimerId);
     };
     canvasEl.addEventListener('webglcontextlost', onLost);
     canvasEl.addEventListener('webglcontextrestored', onRestored);
@@ -5309,8 +5322,8 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     let smoothHeliRotorSpin = 0;
     let smoothFrontSteerRad = 0;
     let smoothWheelTurnRad = 0;
-    let smoothMadrasaGateRad = 0;
-    let smoothMasjidGateRad = 0;
+    let smoothMadrasaGateRad = propsRef.current.freeRoam ? Math.PI * 0.56 : 0;
+    let smoothMasjidGateRad = propsRef.current.freeRoam ? Math.PI * 0.56 : 0;
     let smoothSupermarketDoor = 0;
     let smoothTiltRoll = 0;
     // Runtime Adaptive Performance Monitor: preserves FULL visual fidelity on capable desktops/offline/fast browsers;
@@ -5339,8 +5352,10 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     const sunDiscMat = world.sunDisc.material as THREE.MeshBasicMaterial;
     const _horizonFogColor = new THREE.Color(0xd9f0f7);
 
+    let rafCrashCount = 0;
     const tick = () => {
       if (disposed) return;
+      try {
       const now = performance.now();
       const rawDt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
       lastTime = now;
@@ -5387,6 +5402,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         gardenActionState: curGardenAction = 'idle',
         stagePaused: curPaused,
         failed: curFailed,
+        freeRoam: curFreeRoam = false,
       } = propsRef.current;
 
       const parkedPlayerVeh = parkedPlayerVehicleRef?.current ?? null;
@@ -6136,8 +6152,8 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         }
       }
 
-      // ---- C2. ANIMATED MADRASA & MASJID AUTOMATIC GATES + PULSING BEACONS (INSTANT VANISH ON ARRIVAL!) ----
-      const targetMadrasaGateRad = curMadrasaGateOpen ? Math.PI * 0.56 : 0;
+      // ---- C2. ANIMATED MADRASA & MASJID AUTOMATIC GATES (ALWAYS OPEN IN FREE ROAM!) ----
+      const targetMadrasaGateRad = curMadrasaGateOpen || curFreeRoam ? Math.PI * 0.56 : 0;
       smoothMadrasaGateRad = THREE.MathUtils.damp(smoothMadrasaGateRad, targetMadrasaGateRad, 4.2, rawDt);
       world.madrasaGateLeft.rotation.y = smoothMadrasaGateRad;
       world.madrasaGateRight.rotation.y = -smoothMadrasaGateRad;
@@ -6500,7 +6516,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         }
       }
 
-      const targetMasjidGateRad = curMasjidGateOpen ? Math.PI * 0.56 : 0;
+      const targetMasjidGateRad = curMasjidGateOpen || curFreeRoam ? Math.PI * 0.56 : 0;
       smoothMasjidGateRad = THREE.MathUtils.damp(smoothMasjidGateRad, targetMasjidGateRad, 4.2, rawDt);
       world.masjidGateLeft.rotation.y = smoothMasjidGateRad;
       world.masjidGateRight.rotation.y = -smoothMasjidGateRad;
@@ -7687,13 +7703,24 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
       prevCamMode = curCamMode;
 
       if (!contextLost) activeRenderer.render(scene, camera);
+      rafCrashCount = 0;
       afterDraw(tick);
+      } catch (err) {
+        rafCrashCount += 1;
+        if (rafCrashCount >= 2 || disposed) {
+          disposed = true;
+          reportFatalRuntimeError('three_raf', err, { component: 'AnnouncementJeep3DScene' });
+          return;
+        }
+        afterDraw(tick);
+      }
     };
 
     tick();
 
     return () => {
       disposed = true;
+      window.clearTimeout(contextLostTimerId);
       unsubGraphicsQuality();
       window.cancelAnimationFrame(rafId);
       window.clearTimeout(timerId);

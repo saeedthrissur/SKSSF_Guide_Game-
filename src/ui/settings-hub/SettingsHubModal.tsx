@@ -14,6 +14,7 @@ import {
   Globe,
   HelpCircle,
   Info,
+  Keyboard,
   KeyRound,
   Layers,
   MessageCircle,
@@ -119,6 +120,8 @@ import {
   type SpeedDisplayMode,
   type SteeringControlMode,
 } from '../../controls/hudLayoutPersistence';
+import { KeyboardBindingsPanel } from '../../controls/KeyboardBindingsPanel';
+import { HudVisibilityPanel } from '../../controls/HudVisibilityPanel';
 
 export type SettingsHubSection =
   | 'all'
@@ -343,7 +346,7 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
   // Master App Version, Feature ON/OFF Controls, Nested Chat & Per-Game Settings
   const featureSettings = useAppFeatureSettings();
   const [chatPrefs, setChatPrefs] = useState<ChatPreferences>(() => loadChatPreferences());
-  const [expandedGameSub, setExpandedGameSub] = useState<'jeep' | 'garden' | 'quiz' | 'future' | null>(null);
+  const [expandedGameSub, setExpandedGameSub] = useState<'jeep' | 'garden' | 'quiz' | 'hud' | 'keyboard' | 'future' | null>(null);
 
   // Notification preferences stored in privacy object
   const currentPrivacy: ProfilePrivacySettings = {
@@ -494,7 +497,7 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
     {
       id: 'game_settings',
       title: 'ഗെയിം സെറ്റിംഗ്സ് (ഓരോ ഗെയിമിനും)',
-      subtitle: 'അനൗൺസ്‌മെന്റ് ജീപ്പ്, അൽബിർറ് പൂന്തോട്ടം, ക്വിസ്',
+      subtitle: 'ജീപ്പ്, പൂന്തോട്ടം, ക്വിസ്, HUD കൺട്രോളുകൾ, കീബോർഡ് കീകൾ',
       Icon: Gamepad2,
     },
     {
@@ -603,10 +606,26 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
     'tutorial',
     'cinematic',
     'quiz',
+    'hud',
+    'steering',
+    'wheel',
+    'hide',
+    'minimap',
+    'keyboard',
+    'key',
+    'keybinding',
+    'remap',
+    'controls',
+    'wasd',
     'ഗെയിം',
     'ജീപ്പ്',
     'പൂന്തോട്ടം',
     'അൽബിർറ്',
+    'സ്റ്റിയറിംഗ്',
+    'മറയ്ക്കുക',
+    'മാപ്പ്',
+    'കീബോർഡ്',
+    'കീ',
   ]);
   const showControllerSettingsSec = showSection('controller_settings', [
     'controller',
@@ -837,52 +856,22 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
             </div>
           )}
 
-          {/* ==================== 0. ALL SETTINGS & PROFILE SHORTCUTS (COLLAPSIBLE DIRECTORY) ==================== */}
-          {!isSearching && activeSection === 'all' && (
-            <SettingsAccordionSection
-              id="shortcuts"
-              title="എല്ലാ സെറ്റിംഗ്സ് ലിങ്കുകളും (All Settings Links)"
-              subtitle={`പ്രൊഫൈൽ (${displayName}), ഗെയിം, കൺട്രോളർ, ചാറ്റ്, ശബ്ദം, ബാക്കപ്പ്`}
-              Icon={Layers}
-              isOpen={Boolean(openAccordions['shortcuts'])}
-              onToggle={() => toggleAccordion('shortcuts')}
+          {/* Direct Profile shortcut row (redundant "All Settings Links" accordion intentionally removed!) */}
+          {!isSearching && activeSection === 'all' && onOpenProfileSettings && (
+            <button
+              type="button"
+              onClick={() => {
+                sound.playClick();
+                onOpenProfileSettings();
+              }}
+              className="w-full rounded-2xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/40 hover:border-emerald-400 px-3.5 py-2.5 text-left flex items-center justify-between gap-2 cursor-pointer"
             >
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {onOpenProfileSettings && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      sound.playClick();
-                      onOpenProfileSettings();
-                    }}
-                    className="rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/40 hover:border-emerald-400 px-3 py-2.5 text-left flex items-center justify-between gap-2 cursor-pointer"
-                  >
-                    <span className="inline-flex items-center gap-2 text-xs font-black text-emerald-950 dark:text-emerald-100 min-w-0 truncate">
-                      <User className="w-4 h-4 text-emerald-700 dark:text-emerald-300 shrink-0" />
-                      <span className="truncate">പ്രൊഫൈൽ &amp; പ്രൈവസി ({displayName})</span>
-                    </span>
-                    <ChevronRight className="w-4 h-4 text-emerald-700 dark:text-emerald-300 shrink-0" />
-                  </button>
-                )}
-                {SECTION_CARDS.map(({ id, title, Icon }) => (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => {
-                      sound.playClick();
-                      jumpToAccordionSection(id);
-                    }}
-                    className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 hover:border-emerald-400 px-3 py-2.5 text-left flex items-center justify-between gap-2 cursor-pointer"
-                  >
-                    <span className="inline-flex items-center gap-2 text-xs font-black text-slate-900 dark:text-slate-100 min-w-0 truncate">
-                      <Icon className="w-4 h-4 text-emerald-700 dark:text-emerald-300 shrink-0" />
-                      <span className="truncate">{title}</span>
-                    </span>
-                    <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
-                  </button>
-                ))}
-              </div>
-            </SettingsAccordionSection>
+              <span className="inline-flex items-center gap-2 text-xs font-black text-emerald-950 dark:text-emerald-100 min-w-0 truncate">
+                <User className="w-4 h-4 text-emerald-700 dark:text-emerald-300 shrink-0" />
+                <span className="truncate">പ്രൊഫൈൽ &amp; പ്രൈവസി ({displayName})</span>
+              </span>
+              <ChevronRight className="w-4 h-4 text-emerald-700 dark:text-emerald-300 shrink-0" />
+            </button>
           )}
 
           {/* ==================== 1A. SELECT VERSION (CLASSIC 2D vs UPDATED 3D) ==================== */}
@@ -1059,7 +1048,7 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
             <SettingsAccordionSection
               id="game_settings"
               title="ഗെയിം സെറ്റിംഗ്സ് (ഓരോ ഗെയിമിനും)"
-              subtitle="അനൗൺസ്‌മെന്റ് ജീപ്പ്, അൽബിർറ് പൂന്തോട്ടം, ലളിത ക്വിസ്"
+              subtitle="അനൗൺസ്‌മെന്റ് ജീപ്പ്, അൽബിർറ് പൂന്തോട്ടം, ക്വിസ്, കീബോർഡ് കീകൾ"
               Icon={Gamepad2}
               isOpen={isAccordionExpanded('game_settings')}
               onToggle={() => toggleAccordion('game_settings')}
@@ -1091,28 +1080,6 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
                 </button>
                 {expandedGameSub === 'jeep' && (
                   <div className="p-3 space-y-2.5 bg-white dark:bg-slate-900">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        sound.playClick();
-                        jumpToAccordionSection('controller_settings');
-                      }}
-                      className="w-full rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/40 px-3 py-2 flex items-center justify-between gap-2 text-xs font-black text-emerald-900 dark:text-emerald-200 cursor-pointer"
-                    >
-                      <span>സ്റ്റിയറിംഗ്, വേഗത &amp; ബട്ടൺ ലേഔട്ട് → കൺട്രോളർ സെറ്റിംഗ്സ്</span>
-                      <ChevronRight className="w-4 h-4 shrink-0" />
-                    </button>
-                    <SettingsSwitchRow
-                      title="പാർക്കിംഗ് മൈക്ക് ഗൈഡ് (Auto Tutorial)"
-                      desc="പാർക്കിംഗ് ബേയിൽ നിൽക്കുമ്പോൾ അനൗൺസ് ബട്ടൺ കാണിക്കുന്ന സൂചന."
-                      checked={featureSettings.perGame.jeepAutoTutorial}
-                      onToggle={() => {
-                        sound.playClick();
-                        updatePerGameSettings({
-                          jeepAutoTutorial: !featureSettings.perGame.jeepAutoTutorial,
-                        });
-                      }}
-                    />
                     <SettingsSwitchRow
                       title="സാവധാനമുള്ള സിനിമാറ്റിക് ടൂർ"
                       desc="അടുത്ത പാർക്കിംഗ് ബേ കാണിക്കുന്ന ആനിമേഷൻ കാണാൻ സൗകര്യപ്രദമായ വേഗതയിൽ."
@@ -1239,17 +1206,84 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
                         });
                       }}
                     />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        sound.playClick();
-                        jumpToAccordionSection('audio');
-                      }}
-                      className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 px-3 py-2 flex items-center justify-between gap-2 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
-                    >
-                      <span>ഓട്ടോ വോയ്സ് വായന &amp; ശബ്ദം → ശബ്ദവും വൈബ്രേഷനും</span>
-                      <ChevronRight className="w-4 h-4 shrink-0" />
-                    </button>
+                  </div>
+                )}
+              </div>
+
+              {/* Game 3B: On-Screen HUD Control Visibility (Hide Steering Wheel for Desktop, Mini-Map, Gear, Pedals, etc.) */}
+              <div className="rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playClick();
+                    setExpandedGameSub((prev) => (prev === 'hud' ? null : 'hud'));
+                  }}
+                  aria-expanded={expandedGameSub === 'hud'}
+                  className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800/80 flex items-center justify-between gap-2 text-left cursor-pointer"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span className="w-8 h-8 rounded-lg bg-sky-100 dark:bg-sky-950/70 border border-sky-200 dark:border-sky-800 text-sky-700 dark:text-sky-300 flex items-center justify-center shrink-0">
+                      <SlidersHorizontal className="w-4 h-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-xs font-black text-slate-900 dark:text-slate-100 truncate">
+                        സ്ക്രീൻ HUD കൺട്രോളുകൾ കാണിക്കുക / മറയ്ക്കുക
+                      </p>
+                      <p className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 truncate">
+                        ഡെസ്ക്ടോപ്പിന് സ്റ്റിയറിംഗ് വീൽ മറയ്ക്കാം · മാപ്പ്, ഗിയർ, ബ്രേക്ക്, ഗ്യാസ്, ആക്ഷൻ
+                      </p>
+                    </div>
+                  </div>
+                  <ChevronDown
+                    className={`w-4 h-4 text-slate-500 shrink-0 transition-transform ${
+                      expandedGameSub === 'hud' ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+                {(expandedGameSub === 'hud' ||
+                  (isSearching &&
+                    matchesQuery('hud', 'steering', 'wheel', 'hide', 'minimap', 'സ്റ്റിയറിംഗ്', 'മറയ്ക്കുക'))) && (
+                  <div className="p-3 bg-white dark:bg-slate-900 border-t border-slate-100 dark:border-slate-800">
+                    <HudVisibilityPanel onNotice={onToast} />
+                  </div>
+                )}
+              </div>
+
+              {/* Game 4: Universal Custom Keyboard Controls / Key Bindings */}
+              <div className="rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playClick();
+                    setExpandedGameSub((prev) => (prev === 'keyboard' ? null : 'keyboard'));
+                  }}
+                  aria-expanded={expandedGameSub === 'keyboard'}
+                  className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800/80 flex items-center justify-between gap-2 text-left cursor-pointer"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span className="w-8 h-8 rounded-lg bg-emerald-100 dark:bg-emerald-950/70 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
+                      <Keyboard className="w-4 h-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-xs font-black text-slate-900 dark:text-slate-100 truncate">
+                        കീബോർഡ് കീകൾ തിരഞ്ഞെടുക്കുക (Keyboard Controls)
+                      </p>
+                      <p className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 truncate">
+                        സ്റ്റിയറിംഗ്, ഗ്യാസ്, ഗിയർ, നടത്തം, ആക്ഷൻ, വിമാനം &amp; HUD കീകൾ
+                      </p>
+                    </div>
+                  </div>
+                  <ChevronDown
+                    className={`w-4 h-4 text-slate-500 shrink-0 transition-transform ${
+                      expandedGameSub === 'keyboard' ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+                {(expandedGameSub === 'keyboard' ||
+                  (isSearching &&
+                    matchesQuery('keyboard', 'key', 'keybinding', 'remap', 'wasd', 'കീബോർഡ്', 'കീ'))) && (
+                  <div className="p-3 bg-white dark:bg-slate-900 border-t border-slate-100 dark:border-slate-800">
+                    <KeyboardBindingsPanel surface="adaptive" onNotice={onToast} />
                   </div>
                 )}
               </div>
@@ -1447,6 +1481,22 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
                   saveKidsEasyDriveMode(next);
                 }}
               />
+
+              <button
+                type="button"
+                onClick={() => {
+                  sound.playClick();
+                  setExpandedGameSub('keyboard');
+                  jumpToAccordionSection('game_settings');
+                }}
+                className="w-full rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/40 px-3 py-2.5 flex items-center justify-between gap-2 text-xs font-black text-emerald-900 dark:text-emerald-200 cursor-pointer"
+              >
+                <span className="inline-flex items-center gap-2 min-w-0 truncate">
+                  <Keyboard className="w-4 h-4 shrink-0" />
+                  <span className="truncate">കീബോർഡ് കീകൾ തിരഞ്ഞെടുക്കുക → ഗെയിം സെറ്റിംഗ്സ്</span>
+                </span>
+                <ChevronRight className="w-4 h-4 shrink-0" />
+              </button>
             </SettingsAccordionSection>
           )}
 

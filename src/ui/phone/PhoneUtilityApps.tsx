@@ -9,7 +9,7 @@
  *  7. PhoneCalculatorApp — Standard Working Calculator
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlarmClock,
   Award,
@@ -17,8 +17,17 @@ import {
   Calculator as CalcIcon,
   Calendar as CalIcon,
   Check,
+  CheckSquare,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Moon,
   Plane,
   Plus,
+  Square,
+  Sun,
+  Sunrise,
+  Sunset,
   Ticket,
   Timer,
   Train,
@@ -29,12 +38,19 @@ import { MALABAR_BUS_STOPS } from '../../world/regions/malabarPlacesRegistry';
 import {
   bookFreeTicket,
   cancelFreeTicket,
+  loadCalendarTasks,
   loadFreeTickets,
   loadPhoneAlarms,
+  saveCalendarTasks,
   savePhoneAlarms,
 } from './phoneStorage';
 import { playTimBellChime } from './ProgressiveVoiceNoteCard';
-import type { FreeDigitalTicket, FreeTicketMode, PhoneAlarmItem } from './phoneTypes';
+import type {
+  FreeDigitalTicket,
+  FreeTicketMode,
+  PhoneAlarmItem,
+  PhoneCalendarTaskItem,
+} from './phoneTypes';
 
 /* ==================== 1. BUS / TRANSIT TIMETABLE APP ==================== */
 
@@ -321,65 +337,351 @@ export const PhoneCommunityPreviewApp: React.FC = () => {
   );
 };
 
-/* ==================== 5. CALENDAR APP ==================== */
+/* ==================== 5. CALENDAR APP (കലണ്ടർ + ടാസ്ക്കുകൾ + ഡേറ്റ് മാറ്റൽ) ==================== */
 
-export const PhoneCalendarApp: React.FC<{ worldDateLabelMl: string; worldClockText: string }> = ({
-  worldDateLabelMl,
-  worldClockText,
-}) => {
-  const today = new Date();
-  const gregorianStr = today.toLocaleDateString('ml-IN', {
-    weekday: 'long',
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-  });
-  let hijriStr = 'ഹിജ്‌റ കലണ്ടർ';
-  try {
-    hijriStr = new Intl.DateTimeFormat('en-u-ca-islamic', {
-      day: 'numeric',
-      month: 'long',
-      year: 'numeric',
-    }).format(today);
-  } catch {
-    // Fallback
-  }
+const WEEKDAY_SHORT_ML = ['ഞാ', 'തി', 'ചൊ', 'ബു', 'വ്യാ', 'വെ', 'ശ'] as const;
+const MONTH_NAMES_ML = [
+  'ജനുവരി',
+  'ഫെബ്രുവരി',
+  'മാർച്ച്',
+  'ഏപ്രിൽ',
+  'മെയ്',
+  'ജൂൺ',
+  'ജൂലൈ',
+  'ഓഗസ്റ്റ്',
+  'സെപ്റ്റംബർ',
+  'ഒക്ടോബർ',
+  'നവംബർ',
+  'ഡിസംബർ',
+] as const;
+
+function parseIsoUtc(iso: string): { year: number; monthIdx: number; day: number } {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  if (!m) return { year: 2026, monthIdx: 1, day: 19 };
+  return {
+    year: parseInt(m[1], 10),
+    monthIdx: Math.max(0, Math.min(11, parseInt(m[2], 10) - 1)),
+    day: Math.max(1, Math.min(31, parseInt(m[3], 10))),
+  };
+}
+
+function toIsoDate(year: number, monthIdx: number, day: number): string {
+  const dt = new Date(Date.UTC(year, monthIdx, day));
+  return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}-${String(
+    dt.getUTCDate()
+  ).padStart(2, '0')}`;
+}
+
+export const PhoneCalendarApp: React.FC<{
+  worldDateLabelMl: string;
+  worldClockText: string;
+  worldIsoDate: string;
+  onSetWorldDate: (isoDate: string) => void;
+  onNotifyToast: (msg: string) => void;
+}> = ({ worldDateLabelMl, worldClockText, worldIsoDate, onSetWorldDate, onNotifyToast }) => {
+  const activeParsed = useMemo(() => parseIsoUtc(worldIsoDate), [worldIsoDate]);
+  const [viewYear, setViewYear] = useState(activeParsed.year);
+  const [viewMonthIdx, setViewMonthIdx] = useState(activeParsed.monthIdx);
+  const [tasks, setTasks] = useState<PhoneCalendarTaskItem[]>(() => loadCalendarTasks());
+  const [newTaskText, setNewTaskText] = useState('');
+
+  useEffect(() => {
+    setViewYear(activeParsed.year);
+    setViewMonthIdx(activeParsed.monthIdx);
+  }, [activeParsed.year, activeParsed.monthIdx]);
+
+  const activeDateObj = useMemo(
+    () => new Date(Date.UTC(activeParsed.year, activeParsed.monthIdx, activeParsed.day)),
+    [activeParsed.year, activeParsed.monthIdx, activeParsed.day]
+  );
+
+  const hijriStr = useMemo(() => {
+    try {
+      return new Intl.DateTimeFormat('en-u-ca-islamic', {
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+        timeZone: 'UTC',
+      }).format(activeDateObj);
+    } catch {
+      return 'ഹിജ്‌റ കലണ്ടർ';
+    }
+  }, [activeDateObj]);
+
+  const calendarCells = useMemo(() => {
+    const firstWeekday = new Date(Date.UTC(viewYear, viewMonthIdx, 1)).getUTCDay();
+    const daysInMonth = new Date(Date.UTC(viewYear, viewMonthIdx + 1, 0)).getUTCDate();
+    const cells: (number | null)[] = [];
+    for (let i = 0; i < firstWeekday; i++) cells.push(null);
+    for (let d = 1; d <= daysInMonth; d++) cells.push(d);
+    return cells;
+  }, [viewYear, viewMonthIdx]);
+
+  const shiftMonth = (delta: number) => {
+    const dt = new Date(Date.UTC(viewYear, viewMonthIdx + delta, 1));
+    setViewYear(dt.getUTCFullYear());
+    setViewMonthIdx(dt.getUTCMonth());
+  };
+
+  const shiftActiveDay = (deltaDays: number) => {
+    const nextIso = toIsoDate(activeParsed.year, activeParsed.monthIdx, activeParsed.day + deltaDays);
+    onSetWorldDate(nextIso);
+  };
+
+  const handleAddTask = () => {
+    const trimmed = newTaskText.trim();
+    if (!trimmed) return;
+    const item: PhoneCalendarTaskItem = {
+      id: `task_${Date.now()}`,
+      titleMl: trimmed,
+      dueDateIso: worldIsoDate,
+      completed: false,
+      createdAtMs: Date.now(),
+    };
+    const next = [item, ...tasks];
+    setTasks(next);
+    saveCalendarTasks(next);
+    setNewTaskText('');
+    onNotifyToast(`📝 പുതിയ ടാസ്ക് ചേർത്തു: ${trimmed}`);
+  };
+
+  const toggleTask = (id: string) => {
+    const next = tasks.map((t) => (t.id === id ? { ...t, completed: !t.completed } : t));
+    setTasks(next);
+    saveCalendarTasks(next);
+  };
+
+  const deleteTask = (id: string) => {
+    const next = tasks.filter((t) => t.id !== id);
+    setTasks(next);
+    saveCalendarTasks(next);
+  };
+
+  const taskDateSet = useMemo(() => new Set(tasks.filter((t) => !t.completed).map((t) => t.dueDateIso)), [tasks]);
 
   return (
-    <div className="flex flex-col h-full bg-slate-950 text-white p-3 space-y-3 overflow-y-auto">
-      <div className="rounded-2xl bg-gradient-to-br from-emerald-950 to-slate-900 border border-emerald-500/40 p-3.5 space-y-1.5">
-        <div className="flex items-center gap-1.5 text-emerald-300 text-xs font-black">
-          <CalIcon className="w-4 h-4" />
-          <span>കലണ്ടർ (ഹിജ്‌റ & ഇംഗ്ലീഷ്)</span>
+    <div className="flex flex-col h-full bg-slate-950 text-white p-3 space-y-2.5 overflow-y-auto">
+      {/* Active Date Banner */}
+      <div className="rounded-2xl bg-gradient-to-br from-emerald-950 to-slate-900 border border-emerald-500/40 p-3 space-y-1">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 text-emerald-300 text-xs font-black">
+            <CalIcon className="w-4 h-4" />
+            <span>കലണ്ടർ (ഹിജ്‌റ & ഇംഗ്ലീഷ്)</span>
+          </div>
+          <span className="text-[10.5px] font-black text-sky-300 tabular-nums">{worldClockText}</span>
         </div>
-        <div className="text-sm font-black text-white">{gregorianStr}</div>
-        <div className="text-xs font-bold text-amber-300">🌙 ഹിജ്‌റ: {hijriStr}</div>
-        <div className="text-[11px] font-bold text-sky-300">
-          🌍 3D ലോക സമയം: {worldDateLabelMl} · {worldClockText}
+        <div className="text-sm font-black text-white">{worldDateLabelMl}</div>
+        <div className="text-[11px] font-bold text-amber-300">🌙 ഹിജ്‌റ: {hijriStr}</div>
+      </div>
+
+      {/* Interactive Monthly Calendar Grid */}
+      <div className="rounded-xl bg-slate-900 border border-slate-800 p-2.5 space-y-2">
+        <div className="flex items-center justify-between">
+          <button
+            type="button"
+            onClick={() => shiftMonth(-1)}
+            aria-label="മുൻ മാസം"
+            className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 flex items-center justify-center cursor-pointer"
+          >
+            <ChevronLeft className="w-4 h-4 text-slate-200" />
+          </button>
+          <div className="text-xs font-black text-white">
+            {MONTH_NAMES_ML[viewMonthIdx]} {viewYear}
+          </div>
+          <button
+            type="button"
+            onClick={() => shiftMonth(1)}
+            aria-label="അടുത്ത മാസം"
+            className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 flex items-center justify-center cursor-pointer"
+          >
+            <ChevronRight className="w-4 h-4 text-slate-200" />
+          </button>
+        </div>
+
+        <div className="grid grid-cols-7 gap-1 text-center">
+          {WEEKDAY_SHORT_ML.map((wd, idx) => (
+            <div
+              key={wd}
+              className={`text-[9.5px] font-black py-0.5 ${
+                idx === 5 ? 'text-emerald-300' : 'text-slate-400'
+              }`}
+            >
+              {wd}
+            </div>
+          ))}
+          {calendarCells.map((dayNum, idx) => {
+            if (dayNum === null) return <div key={`empty_${idx}`} className="h-7" />;
+            const cellIso = toIsoDate(viewYear, viewMonthIdx, dayNum);
+            const isSelected = cellIso === worldIsoDate;
+            const hasTask = taskDateSet.has(cellIso);
+            return (
+              <button
+                key={cellIso}
+                type="button"
+                onClick={() => onSetWorldDate(cellIso)}
+                className={`relative h-7 rounded-lg text-[11px] font-black tabular-nums flex items-center justify-center cursor-pointer transition-colors ${
+                  isSelected
+                    ? 'bg-emerald-400 text-slate-950 shadow'
+                    : 'bg-slate-800/70 hover:bg-slate-700 text-slate-200'
+                }`}
+              >
+                {dayNum}
+                {hasTask && (
+                  <span
+                    className={`absolute bottom-0.5 w-1 h-1 rounded-full ${
+                      isSelected ? 'bg-slate-950' : 'bg-amber-400'
+                    }`}
+                  />
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Date Change Controls (ഡേറ്റ് മാറ്റാനുള്ള ഓപ്ഷൻ) */}
+        <div className="pt-2 border-t border-slate-800 space-y-1.5">
+          <div className="text-[10px] font-black text-sky-300">ഡേറ്റ് മാറ്റുക (Change Date):</div>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => shiftActiveDay(-1)}
+              className="px-2 min-h-[32px] rounded-lg bg-slate-800 hover:bg-slate-700 text-[10px] font-black text-slate-200 cursor-pointer shrink-0"
+            >
+              ← -1 ദിവസം
+            </button>
+            <input
+              type="date"
+              value={worldIsoDate}
+              onChange={(e) => {
+                if (e.target.value) onSetWorldDate(e.target.value);
+              }}
+              aria-label="തീയതി തിരഞ്ഞെടുക്കുക"
+              className="flex-1 min-w-0 min-h-[32px] px-2 rounded-lg bg-slate-950 border border-slate-700 text-[11px] font-bold text-white"
+            />
+            <button
+              type="button"
+              onClick={() => shiftActiveDay(1)}
+              className="px-2 min-h-[32px] rounded-lg bg-slate-800 hover:bg-slate-700 text-[10px] font-black text-slate-200 cursor-pointer shrink-0"
+            >
+              +1 ദിവസം →
+            </button>
+          </div>
         </div>
       </div>
 
-      <div className="rounded-xl bg-slate-900 border border-slate-800 p-3 space-y-2">
-        <div className="text-xs font-black text-amber-300">വരാനിരിക്കുന്ന പഠന കൂട്ടായ്മ പരിപാടികൾ</div>
-        <div className="text-[11px] text-slate-200 space-y-1.5">
-          <div>• വെള്ളി: ജുമുഅ & മഹല്ല് വായനശാല സംഗമം</div>
-          <div>• ശനി: അൽബിർ പൂന്തോട്ട പരിപാലനം & ക്വിസ്</div>
-          <div>• ഞായർ: യൂണിറ്റ് കമ്മിറ്റി യോഗവും വാർഷിക അവലോകനവും</div>
+      {/* Tasks Section (ടാസ്ക്കുകൾ) */}
+      <div className="rounded-xl bg-slate-900 border border-slate-800 p-2.5 space-y-2">
+        <div className="flex items-center justify-between">
+          <span className="text-xs font-black text-amber-300">
+            ടാസ്ക്കുകൾ (Tasks · {tasks.filter((t) => !t.completed).length})
+          </span>
+          <span className="text-[9.5px] font-bold text-slate-400 tabular-nums">{worldIsoDate}</span>
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          <input
+            type="text"
+            value={newTaskText}
+            onChange={(e) => setNewTaskText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') handleAddTask();
+            }}
+            placeholder="പുതിയ ടാസ്ക് എഴുതൂ..."
+            className="flex-1 min-w-0 min-h-[34px] px-2.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white placeholder:text-slate-500"
+          />
+          <button
+            type="button"
+            onClick={handleAddTask}
+            className="px-2.5 min-h-[34px] rounded-lg bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-xs font-black flex items-center gap-1 cursor-pointer shrink-0"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>ചേർക്കൂ</span>
+          </button>
+        </div>
+
+        <div className="space-y-1.5">
+          {tasks.length === 0 ? (
+            <div className="text-[11px] text-slate-400 text-center py-2">
+              ടാസ്ക്കുകൾ ഒന്നുമില്ല — പുതിയത് ചേർക്കൂ.
+            </div>
+          ) : (
+            tasks.map((task) => (
+              <div
+                key={task.id}
+                className="rounded-lg bg-slate-950/75 border border-slate-800 px-2.5 py-2 flex items-center justify-between gap-2"
+              >
+                <button
+                  type="button"
+                  onClick={() => toggleTask(task.id)}
+                  className="flex items-center gap-2 min-w-0 text-left cursor-pointer flex-1"
+                >
+                  {task.completed ? (
+                    <CheckSquare className="w-4 h-4 text-emerald-400 shrink-0" />
+                  ) : (
+                    <Square className="w-4 h-4 text-slate-400 shrink-0" />
+                  )}
+                  <div className="min-w-0">
+                    <div
+                      className={`text-[11.5px] font-bold truncate ${
+                        task.completed ? 'line-through text-slate-500' : 'text-slate-100'
+                      }`}
+                    >
+                      {task.titleMl}
+                    </div>
+                    <div className="text-[9.5px] text-slate-400 tabular-nums">{task.dueDateIso}</div>
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => deleteTask(task.id)}
+                  aria-label="ടാസ്ക് നീക്കം ചെയ്യുക"
+                  className="p-1.5 text-slate-500 hover:text-rose-400 cursor-pointer shrink-0"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ))
+          )}
         </div>
       </div>
     </div>
   );
 };
 
-/* ==================== 6. CLOCK (ALARM & TIMER) APP ==================== */
+/* ==================== 6. CLOCK (ALARM, TIMER & SET TIME OF DAY) APP ==================== */
 
-export const PhoneClockApp: React.FC<{ worldClockText: string; onNotifyToast: (msg: string) => void }> = ({
-  worldClockText,
-  onNotifyToast,
-}) => {
+const TIME_OF_DAY_PRESETS: readonly {
+  id: string;
+  labelMl: string;
+  subText: string;
+  minutes: number;
+  icon: React.FC<{ className?: string }>;
+}[] = [
+  { id: 'morning', labelMl: 'രാവിലെ', subText: '07:30 AM', minutes: 7 * 60 + 30, icon: Sunrise },
+  { id: 'noon', labelMl: 'ഉച്ച', subText: '12:30 PM', minutes: 12 * 60 + 30, icon: Sun },
+  { id: 'evening', labelMl: 'വൈകുന്നേരം', subText: '05:30 PM', minutes: 17 * 60 + 30, icon: Sunset },
+  { id: 'night', labelMl: 'രാത്രി', subText: '08:30 PM', minutes: 20 * 60 + 30, icon: Moon },
+];
+
+export const PhoneClockApp: React.FC<{
+  worldClockText: string;
+  worldMinutesOfDay: number;
+  onSetWorldTimeMinutes: (totalMinutes: number) => void;
+  onNotifyToast: (msg: string) => void;
+}> = ({ worldClockText, worldMinutesOfDay, onSetWorldTimeMinutes, onNotifyToast }) => {
+  const [clockTab, setClockTab] = useState<'alarm' | 'timer'>('alarm');
   const [alarms, setAlarms] = useState<PhoneAlarmItem[]>(() => loadPhoneAlarms());
+  const [newAlarmTime, setNewAlarmTime] = useState('06:30');
+  const [newAlarmLabel, setNewAlarmLabel] = useState('');
+
   const [timerSec, setTimerSec] = useState(60);
   const [timerRunning, setTimerRunning] = useState(false);
+
+  const curTotalMins = Math.floor(((worldMinutesOfDay % 1440) + 1440) % 1440);
+  const curHHMM = `${String(Math.floor(curTotalMins / 60)).padStart(2, '0')}:${String(
+    curTotalMins % 60
+  ).padStart(2, '0')}`;
+  const [customTimeInput, setCustomTimeInput] = useState(curHHMM);
 
   useEffect(() => {
     if (!timerRunning) return;
@@ -403,96 +705,250 @@ export const PhoneClockApp: React.FC<{ worldClockText: string; onNotifyToast: (m
     savePhoneAlarms(next);
   };
 
-  const addQuickAlarm = () => {
-    const next: PhoneAlarmItem[] = [
-      ...alarms,
-      { id: `al_${Date.now()}`, timeHHMM: '06:30', labelMl: 'പ്രഭാത വായന', enabled: true },
-    ];
+  const deleteAlarm = (id: string) => {
+    const next = alarms.filter((a) => a.id !== id);
     setAlarms(next);
     savePhoneAlarms(next);
   };
 
+  const handleAddCustomAlarm = () => {
+    const timeVal = /^\d{2}:\d{2}$/.test(newAlarmTime) ? newAlarmTime : '06:30';
+    const labelVal = newAlarmLabel.trim() || 'ഓർമ്മപ്പെടുത്തൽ അലാറം';
+    const next: PhoneAlarmItem[] = [
+      { id: `al_${Date.now()}`, timeHHMM: timeVal, labelMl: labelVal, enabled: true },
+      ...alarms,
+    ];
+    setAlarms(next);
+    savePhoneAlarms(next);
+    setNewAlarmLabel('');
+    onNotifyToast(`⏰ അലാറം സെറ്റ് ചെയ്തു: ${timeVal} (${labelVal})`);
+  };
+
+  const applyCustomWorldTime = (hhmm: string) => {
+    const m = /^(\d{2}):(\d{2})$/.exec(hhmm);
+    if (!m) return;
+    const h = Math.max(0, Math.min(23, parseInt(m[1], 10)));
+    const min = Math.max(0, Math.min(59, parseInt(m[2], 10)));
+    onSetWorldTimeMinutes(h * 60 + min);
+  };
+
   return (
-    <div className="flex flex-col h-full bg-slate-950 text-white p-3 space-y-3 overflow-y-auto">
-      <div className="rounded-2xl bg-slate-900 border border-slate-800 p-3 text-center">
-        <div className="text-[10px] font-bold text-slate-400">3D ലോക ക്ലോക്ക്</div>
-        <div className="text-2xl font-black text-emerald-300 tabular-nums">{worldClockText}</div>
+    <div className="flex flex-col h-full bg-slate-950 text-white p-3 space-y-2.5 overflow-y-auto">
+      {/* Live World Clock Display */}
+      <div className="rounded-2xl bg-gradient-to-br from-slate-900 to-indigo-950/60 border border-slate-700 p-3 text-center">
+        <div className="text-[10px] font-bold text-sky-300 flex items-center justify-center gap-1">
+          <Clock className="w-3.5 h-3.5" />
+          <span>ഇപ്പോഴത്തെ 3D ലോക സമയം</span>
+        </div>
+        <div className="text-3xl font-black text-emerald-300 tabular-nums mt-0.5">{worldClockText}</div>
       </div>
 
-      {/* Countdown Timer */}
-      <div className="rounded-xl bg-slate-900 border border-slate-800 p-3 space-y-2">
-        <div className="text-xs font-black text-sky-300 flex items-center gap-1.5">
-          <Timer className="w-4 h-4" />
-          <span>കൗണ്ട്ഡൗൺ ടൈമർ</span>
-        </div>
-        <div className="text-center text-2xl font-black tabular-nums">
-          {String(Math.floor(timerSec / 60)).padStart(2, '0')}:{String(timerSec % 60).padStart(2, '0')}
-        </div>
-        <div className="flex gap-1.5">
-          <button
-            type="button"
-            onClick={() => setTimerSec((s) => s + 30)}
-            className="px-2.5 min-h-[34px] rounded-lg bg-slate-800 text-xs font-bold cursor-pointer"
-          >
-            +30s
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              if (timerSec === 0) setTimerSec(60);
-              setTimerRunning((r) => !r);
-            }}
-            className="flex-1 min-h-[34px] rounded-lg bg-emerald-400 text-slate-950 text-xs font-black cursor-pointer"
-          >
-            {timerRunning ? 'നിർത്തുക' : 'തുടങ്ങുക'}
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setTimerRunning(false);
-              setTimerSec(60);
-            }}
-            className="px-2.5 min-h-[34px] rounded-lg bg-slate-800 text-xs font-bold cursor-pointer"
-          >
-            റീസെറ്റ്
-          </button>
-        </div>
+      {/* Alarm / Timer Switch Tabs */}
+      <div className="grid grid-cols-2 gap-1.5">
+        <button
+          type="button"
+          onClick={() => setClockTab('alarm')}
+          className={`min-h-[34px] rounded-xl text-xs font-black border flex items-center justify-center gap-1.5 cursor-pointer ${
+            clockTab === 'alarm'
+              ? 'bg-amber-400 text-slate-950 border-white'
+              : 'bg-slate-900 text-slate-300 border-slate-700'
+          }`}
+        >
+          <AlarmClock className="w-3.5 h-3.5" />
+          <span>അലാറം ({alarms.length})</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setClockTab('timer')}
+          className={`min-h-[34px] rounded-xl text-xs font-black border flex items-center justify-center gap-1.5 cursor-pointer ${
+            clockTab === 'timer'
+              ? 'bg-sky-400 text-slate-950 border-white'
+              : 'bg-slate-900 text-slate-300 border-slate-700'
+          }`}
+        >
+          <Timer className="w-3.5 h-3.5" />
+          <span>ടൈമർ</span>
+        </button>
       </div>
 
-      {/* Alarms */}
-      <div className="space-y-1.5">
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-black text-amber-300 flex items-center gap-1">
-            <AlarmClock className="w-4 h-4" /> അലാറങ്ങൾ
-          </span>
-          <button
-            type="button"
-            onClick={addQuickAlarm}
-            className="px-2 py-1 rounded-lg bg-slate-800 text-[10px] font-bold text-emerald-300 flex items-center gap-1 cursor-pointer"
-          >
-            <Plus className="w-3 h-3" /> ചേർക്കൂ
-          </button>
-        </div>
-        {alarms.map((a) => (
-          <div
-            key={a.id}
-            className="rounded-xl bg-slate-900 border border-slate-800 p-2.5 flex items-center justify-between"
-          >
-            <div>
-              <div className="text-sm font-black tabular-nums">{a.timeHHMM}</div>
-              <div className="text-[10px] text-slate-400">{a.labelMl}</div>
-            </div>
+      {/* TAB 1: ALARM */}
+      {clockTab === 'alarm' && (
+        <div className="rounded-xl bg-slate-900 border border-slate-800 p-2.5 space-y-2">
+          <div className="flex items-center gap-1.5">
+            <input
+              type="time"
+              value={newAlarmTime}
+              onChange={(e) => setNewAlarmTime(e.target.value)}
+              aria-label="അലാറം സമയം"
+              className="w-[96px] min-h-[34px] px-2 rounded-lg bg-slate-950 border border-slate-700 text-xs font-black text-white tabular-nums shrink-0"
+            />
+            <input
+              type="text"
+              value={newAlarmLabel}
+              onChange={(e) => setNewAlarmLabel(e.target.value)}
+              placeholder="പേര് (ഉദാ: പഠനം)"
+              className="flex-1 min-w-0 min-h-[34px] px-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white placeholder:text-slate-500"
+            />
             <button
               type="button"
-              onClick={() => toggleAlarm(a.id)}
-              className={`px-3 min-h-[32px] rounded-lg text-[10.5px] font-black cursor-pointer ${
-                a.enabled ? 'bg-emerald-400 text-slate-950' : 'bg-slate-800 text-slate-400'
-              }`}
+              onClick={handleAddCustomAlarm}
+              className="px-2.5 min-h-[34px] rounded-lg bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-xs font-black flex items-center gap-0.5 cursor-pointer shrink-0"
             >
-              {a.enabled ? 'ON' : 'OFF'}
+              <Plus className="w-3.5 h-3.5" />
             </button>
           </div>
-        ))}
+
+          <div className="space-y-1.5 max-h-[148px] overflow-y-auto">
+            {alarms.length === 0 ? (
+              <div className="text-[11px] text-slate-400 text-center py-2">
+                അലാറങ്ങൾ ഒന്നുമില്ല — മുകളിൽ സമയം ചേർക്കൂ.
+              </div>
+            ) : (
+              alarms.map((a) => (
+                <div
+                  key={a.id}
+                  className="rounded-lg bg-slate-950/75 border border-slate-800 px-2.5 py-2 flex items-center justify-between gap-2"
+                >
+                  <div className="min-w-0">
+                    <div className="text-sm font-black tabular-nums text-white">{a.timeHHMM}</div>
+                    <div className="text-[10px] text-slate-400 truncate">{a.labelMl}</div>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => toggleAlarm(a.id)}
+                      className={`px-2.5 min-h-[30px] rounded-lg text-[10px] font-black cursor-pointer ${
+                        a.enabled ? 'bg-emerald-400 text-slate-950' : 'bg-slate-800 text-slate-400'
+                      }`}
+                    >
+                      {a.enabled ? 'ON' : 'OFF'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => deleteAlarm(a.id)}
+                      aria-label="അലാറം നീക്കം ചെയ്യുക"
+                      className="p-1.5 text-slate-500 hover:text-rose-400 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 2: COUNTDOWN TIMER */}
+      {clockTab === 'timer' && (
+        <div className="rounded-xl bg-slate-900 border border-slate-800 p-3 space-y-2.5">
+          <div className="text-center text-3xl font-black tabular-nums text-sky-200">
+            {String(Math.floor(timerSec / 60)).padStart(2, '0')}:
+            {String(timerSec % 60).padStart(2, '0')}
+          </div>
+          <div className="grid grid-cols-4 gap-1.5">
+            {[
+              { label: '1 മി.', sec: 60 },
+              { label: '3 മി.', sec: 180 },
+              { label: '5 മി.', sec: 300 },
+              { label: '+30s', sec: -1 },
+            ].map((p) => (
+              <button
+                key={p.label}
+                type="button"
+                onClick={() => {
+                  if (p.sec === -1) {
+                    setTimerSec((s) => s + 30);
+                  } else {
+                    setTimerRunning(false);
+                    setTimerSec(p.sec);
+                  }
+                }}
+                className="min-h-[30px] rounded-lg bg-slate-800 hover:bg-slate-700 text-[10.5px] font-bold text-slate-200 cursor-pointer"
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+          <div className="flex gap-1.5">
+            <button
+              type="button"
+              onClick={() => setTimerSec((s) => Math.max(0, s - 30))}
+              className="px-2.5 min-h-[36px] rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold cursor-pointer"
+            >
+              -30s
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (timerSec === 0) setTimerSec(60);
+                setTimerRunning((r) => !r);
+              }}
+              className="flex-1 min-h-[36px] rounded-lg bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-xs font-black cursor-pointer"
+            >
+              {timerRunning ? 'നിർത്തുക' : 'തുടങ്ങുക'}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setTimerRunning(false);
+                setTimerSec(60);
+              }}
+              className="px-2.5 min-h-[36px] rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold cursor-pointer"
+            >
+              റീസെറ്റ്
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* SET WORLD TIME OF DAY (സമയം മാറ്റുക) */}
+      <div className="rounded-xl bg-slate-900 border border-emerald-500/35 p-2.5 space-y-2">
+        <div className="text-[11px] font-black text-emerald-300">
+          സമയം മാറ്റുക (Set Time of Day):
+        </div>
+        <div className="grid grid-cols-2 gap-1.5">
+          {TIME_OF_DAY_PRESETS.map((preset) => {
+            const Icon = preset.icon;
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={() => {
+                  onSetWorldTimeMinutes(preset.minutes);
+                  const hh = String(Math.floor(preset.minutes / 60)).padStart(2, '0');
+                  const mm = String(preset.minutes % 60).padStart(2, '0');
+                  setCustomTimeInput(`${hh}:${mm}`);
+                }}
+                className="px-2.5 py-2 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-700 text-left flex items-center gap-2 cursor-pointer"
+              >
+                <Icon className="w-4 h-4 text-amber-300 shrink-0" />
+                <div className="min-w-0">
+                  <div className="text-[11px] font-black text-white leading-tight">{preset.labelMl}</div>
+                  <div className="text-[9.5px] text-slate-400 tabular-nums">{preset.subText}</div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Custom Exact Time Input */}
+        <div className="flex items-center gap-1.5 pt-1">
+          <input
+            type="time"
+            value={customTimeInput}
+            onChange={(e) => setCustomTimeInput(e.target.value)}
+            aria-label="ഇഷ്ടമുള്ള സമയം തിരഞ്ഞെടുക്കുക"
+            className="flex-1 min-h-[34px] px-2.5 rounded-lg bg-slate-950 border border-slate-700 text-xs font-black text-white tabular-nums"
+          />
+          <button
+            type="button"
+            onClick={() => applyCustomWorldTime(customTimeInput)}
+            className="px-3 min-h-[34px] rounded-lg bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-[11px] font-black cursor-pointer shrink-0"
+          >
+            സമയം സെറ്റ് ✓
+          </button>
+        </div>
       </div>
     </div>
   );

@@ -74,6 +74,10 @@ export interface SmartphoneOSModalProps {
   headingRad: number;
   worldClockText: string;
   worldDateLabelMl: string;
+  worldMinutesOfDay: number;
+  worldIsoDate: string;
+  onSetWorldTimeMinutes: (totalMinutes: number) => void;
+  onSetWorldDate: (isoDate: string) => void;
   weatherSeason: WeatherSeason;
   onChangeWeatherSeason: (season: WeatherSeason) => void;
   visitedTimeline: VisitedPlaceTimelineEntry[];
@@ -123,6 +127,10 @@ export const SmartphoneOSModal: React.FC<SmartphoneOSModalProps> = ({
   headingRad,
   worldClockText,
   worldDateLabelMl,
+  worldMinutesOfDay,
+  worldIsoDate,
+  onSetWorldTimeMinutes,
+  onSetWorldDate,
   weatherSeason,
   onChangeWeatherSeason,
   visitedTimeline,
@@ -331,11 +339,22 @@ export const SmartphoneOSModal: React.FC<SmartphoneOSModalProps> = ({
           {activeApp === 'community' && <PhoneCommunityPreviewApp />}
 
           {activeApp === 'calendar' && (
-            <PhoneCalendarApp worldDateLabelMl={worldDateLabelMl} worldClockText={worldClockText} />
+            <PhoneCalendarApp
+              worldDateLabelMl={worldDateLabelMl}
+              worldClockText={worldClockText}
+              worldIsoDate={worldIsoDate}
+              onSetWorldDate={onSetWorldDate}
+              onNotifyToast={onNotifyToast}
+            />
           )}
 
           {activeApp === 'clock' && (
-            <PhoneClockApp worldClockText={worldClockText} onNotifyToast={onNotifyToast} />
+            <PhoneClockApp
+              worldClockText={worldClockText}
+              worldMinutesOfDay={worldMinutesOfDay}
+              onSetWorldTimeMinutes={onSetWorldTimeMinutes}
+              onNotifyToast={onNotifyToast}
+            />
           )}
 
           {activeApp === 'calculator' && <PhoneCalculatorApp />}

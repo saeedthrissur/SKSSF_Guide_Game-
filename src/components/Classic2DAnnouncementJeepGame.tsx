@@ -18,6 +18,13 @@ import {
 import { GameDefeatBurstOverlay, GameShatterLives } from './GameLivesHud';
 import { setGraphicsMode } from '../storage/prefs/graphicsModePrefs';
 import { sound } from '../audio/ui-sfx/sound';
+import {
+  KEYBINDINGS_UPDATED_EVENT,
+  loadKeyBindings,
+  matchesKeyBinding,
+  normalizeKeyboardEventKey,
+  type KeyBindingsMap,
+} from '../controls/keybindingsStore';
 import { narrator } from '../audio/malayalam-narrator/narrator';
 import keralaJeepStudioSrc from '../assets/images/kerala_jeep_2d_1796575170009.jpg';
 import keralaCarStudioSrc from '../assets/images/kerala_car_2d_1796575170565.jpg';
@@ -694,38 +701,70 @@ const Classic2DJeepInner: React.FC<Classic2DAnnouncementJeepProps> = ({
   // Keyboard support: Right/Up/W/D = Forward, Left/A = Reverse, Down/S = Brake, Space/M = Mic, H = Horn
   useEffect(() => {
     if (phase !== 'driving') return;
+    let bindings: KeyBindingsMap = loadKeyBindings();
+    const syncBindings = () => {
+      bindings = loadKeyBindings();
+    };
+    const isEditable = (target: EventTarget | null): boolean => {
+      if (!(target instanceof HTMLElement)) return false;
+      const tag = target.tagName;
+      return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
+    };
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.code === 'ArrowRight' || e.code === 'ArrowUp' || e.code === 'KeyW' || e.code === 'KeyD') {
+      if (isEditable(e.target)) return;
+      const key = normalizeKeyboardEventKey(e);
+      if (
+        matchesKeyBinding(bindings, 'gas', key, e.code) ||
+        matchesKeyBinding(bindings, 'right', key, e.code)
+      ) {
         e.preventDefault();
         controlsRef.current.gas = true;
-      } else if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
+      } else if (matchesKeyBinding(bindings, 'left', key, e.code)) {
         e.preventDefault();
         controlsRef.current.reverse = true;
-      } else if (e.code === 'ArrowDown' || e.code === 'KeyS') {
+      } else if (matchesKeyBinding(bindings, 'brake', key, e.code)) {
         e.preventDefault();
         controlsRef.current.brake = true;
         setIsBrakeHeld(true);
-      } else if (e.code === 'Space' || e.code === 'KeyM') {
+      } else if (
+        (matchesKeyBinding(bindings, 'mic', key, e.code) ||
+          matchesKeyBinding(bindings, 'handbrake', key, e.code)) &&
+        !e.repeat
+      ) {
         e.preventDefault();
         toggleMic();
-      } else if (e.code === 'KeyH') {
+      } else if (matchesKeyBinding(bindings, 'horn', key, e.code) && !e.repeat) {
         e.preventDefault();
         triggerHorn();
+      } else if (matchesKeyBinding(bindings, 'soundMute', key, e.code) && !e.repeat) {
+        e.preventDefault();
+        const nextMuted = !sound.isMuted();
+        sound.setMuted(nextMuted);
+        if (!nextMuted) {
+          sound.unlockAudio();
+          sound.playClick();
+        }
       }
     };
     const onKeyUp = (e: KeyboardEvent) => {
-      if (e.code === 'ArrowRight' || e.code === 'ArrowUp' || e.code === 'KeyW' || e.code === 'KeyD') {
+      const key = normalizeKeyboardEventKey(e);
+      if (
+        matchesKeyBinding(bindings, 'gas', key, e.code) ||
+        matchesKeyBinding(bindings, 'right', key, e.code)
+      ) {
         controlsRef.current.gas = false;
-      } else if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
+      } else if (matchesKeyBinding(bindings, 'left', key, e.code)) {
         controlsRef.current.reverse = false;
-      } else if (e.code === 'ArrowDown' || e.code === 'KeyS') {
+      } else if (matchesKeyBinding(bindings, 'brake', key, e.code)) {
         controlsRef.current.brake = false;
         setIsBrakeHeld(false);
       }
     };
+    window.addEventListener(KEYBINDINGS_UPDATED_EVENT, syncBindings);
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
     return () => {
+      window.removeEventListener(KEYBINDINGS_UPDATED_EVENT, syncBindings);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };

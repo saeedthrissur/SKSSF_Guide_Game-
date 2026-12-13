@@ -118,9 +118,14 @@ export const ModalHistoryStackProvider: React.FC<{ children: React.ReactNode }> 
       ) {
         try {
           ignoreNextPopCountRef.current += 1;
+          (window as unknown as { __SKSSF_MODAL_POP_GUARD__?: boolean }).__SKSSF_MODAL_POP_GUARD__ = true;
           window.history.back();
+          window.setTimeout(() => {
+            (window as unknown as { __SKSSF_MODAL_POP_GUARD__?: boolean }).__SKSSF_MODAL_POP_GUARD__ = false;
+          }, 80);
         } catch {
           ignoreNextPopCountRef.current = Math.max(0, ignoreNextPopCountRef.current - 1);
+          (window as unknown as { __SKSSF_MODAL_POP_GUARD__?: boolean }).__SKSSF_MODAL_POP_GUARD__ = false;
         }
       }
     },

@@ -8,27 +8,27 @@ export type VehicleStagePhase = 'rigging' | 'mic_setup' | 'driving' | 'done';
 export type SteeringControlMode = 'wheel' | 'buttons' | 'slider' | 'tilt';
 export type MasjidPrayerState = 'idle' | 'called' | 'praying_drone' | 'exiting';
 export type SettingsSectionId = 'driving' | 'camera' | 'mic' | 'keyboard';
-export type KeyActionId =
-  | 'gas'
-  | 'brake'
-  | 'left'
-  | 'right'
-  | 'mic'
-  | 'horn'
-  | 'engine'
-  | 'gear'
-  | 'handbrake'
-  | 'lights'
-  | 'indLeft'
-  | 'indRight'
-  | 'camera'
-  | 'map';
-
-export interface KeyBindingEntry {
-  key: string;
-  enabled: boolean;
-}
-export type KeyBindingsMap = Record<KeyActionId, KeyBindingEntry>;
+export {
+  DEFAULT_KEY_BINDINGS,
+  KEYBINDING_CATEGORIES,
+  KEYBINDING_DEF_BY_ID,
+  KEYBINDING_DEFINITIONS,
+  KEYBINDINGS_UPDATED_EVENT,
+  KEY_ACTION_LABELS,
+  KEY_BINDINGS_STORAGE_KEY,
+  formatKeyDisplay,
+  loadKeyBindings,
+  matchesKeyBinding,
+  normalizeKeyboardEventKey,
+  reassignKeyBinding,
+  resetKeyBindings,
+  saveKeyBindings,
+  type KeyActionId,
+  type KeyBindingCategory,
+  type KeyBindingDefinition,
+  type KeyBindingEntry,
+  type KeyBindingsMap,
+} from './keybindingsStore';
 
 export const JEEP_RIG_PARTS: {
   id: JeepPartId;
@@ -128,55 +128,8 @@ export const SPEED_DISPLAY_MODE_KEY = 'skssf_jeep_speed_display_v1';
 export const HUD_LAYOUT_STORAGE_KEY = 'skssf_jeep_hud_layout_v3';
 export const ACCEL_SCALE_STORAGE_KEY = 'skssf_jeep_accel_scale_v1';
 export const STEER_SENS_STORAGE_KEY = 'skssf_jeep_steer_sens_v1';
-export const KEY_BINDINGS_STORAGE_KEY = 'skssf_jeep_key_bindings_v1';
-
 export const DEFAULT_ACCEL_SCALE = 0.68;
 export const DEFAULT_STEER_SENS = 1.0;
-
-export const KEY_ACTION_LABELS: { id: KeyActionId; label: string }[] = [
-  { id: 'gas', label: 'വേഗം (Gas)' },
-  { id: 'brake', label: 'ബ്രേക്ക്' },
-  { id: 'left', label: 'ഇടത്തോട്ട്' },
-  { id: 'right', label: 'വലത്തോട്ട്' },
-  { id: 'mic', label: 'മൈക്ക് ON/OFF' },
-  { id: 'horn', label: 'ഹോൺ' },
-  { id: 'engine', label: 'എഞ്ചിൻ START' },
-  { id: 'gear', label: 'ഗിയർ (D/S)' },
-  { id: 'handbrake', label: 'ഹാൻഡ്‌ബ്രേക്ക്' },
-  { id: 'lights', label: 'ഹെഡ്‌ലൈറ്റ്' },
-  { id: 'indLeft', label: 'ഇടത് ഇൻഡിക്കേറ്റർ' },
-  { id: 'indRight', label: 'വലത് ഇൻഡിക്കേറ്റർ' },
-  { id: 'camera', label: 'ക്യാമറ മാറ്റാം' },
-  { id: 'map', label: 'പ്രധാന മാപ്പ്' },
-];
-
-export const DEFAULT_KEY_BINDINGS: KeyBindingsMap = {
-  gas: { key: 'w', enabled: true },
-  brake: { key: 's', enabled: true },
-  left: { key: 'a', enabled: true },
-  right: { key: 'd', enabled: true },
-  mic: { key: 'm', enabled: true },
-  horn: { key: 'h', enabled: true },
-  engine: { key: 'e', enabled: true },
-  gear: { key: 'g', enabled: true },
-  handbrake: { key: ' ', enabled: true },
-  lights: { key: 'l', enabled: true },
-  indLeft: { key: 'q', enabled: true },
-  indRight: { key: 'z', enabled: true },
-  camera: { key: 'c', enabled: true },
-  map: { key: 'n', enabled: true },
-};
-
-export function formatKeyDisplay(key: string): string {
-  if (key === ' ') return 'SPACE';
-  if (key === 'arrowup') return '↑';
-  if (key === 'arrowdown') return '↓';
-  if (key === 'arrowleft') return '←';
-  if (key === 'arrowright') return '→';
-  if (key === 'shift') return 'SHIFT';
-  if (key === 'control') return 'CTRL';
-  return key.length === 1 ? key.toUpperCase() : key.slice(0, 6).toUpperCase();
-}
 
 export function loadAccelScale(): number {
   try {
@@ -252,33 +205,7 @@ export function saveKidsEasyDriveMode(enabled: boolean): void {
   }
 }
 
-export function loadKeyBindings(): KeyBindingsMap {
-  try {
-    const raw = window.localStorage.getItem(KEY_BINDINGS_STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as Partial<KeyBindingsMap>;
-      const merged: KeyBindingsMap = { ...DEFAULT_KEY_BINDINGS };
-      for (const item of KEY_ACTION_LABELS) {
-        const entry = parsed[item.id];
-        if (entry && typeof entry.key === 'string' && typeof entry.enabled === 'boolean') {
-          merged[item.id] = { key: entry.key, enabled: entry.enabled };
-        }
-      }
-      return merged;
-    }
-  } catch {
-    // ignore
-  }
-  return { ...DEFAULT_KEY_BINDINGS };
-}
-
-export function saveKeyBindings(map: KeyBindingsMap): void {
-  try {
-    window.localStorage.setItem(KEY_BINDINGS_STORAGE_KEY, JSON.stringify(map));
-  } catch {
-    // ignore
-  }
-}
+// Keybindings persistence now lives in ./keybindingsStore.ts (re-exported above)
 
 export type SpeedDisplayMode = 'number' | 'gauge' | 'sidebar_only';
 export type HudBlockId = 'status' | 'minimap' | 'speed' | 'mic' | 'steering' | 'pedals';

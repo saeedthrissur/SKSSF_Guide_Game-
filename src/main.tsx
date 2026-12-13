@@ -3,75 +3,62 @@ import App from './App.tsx';
 import './index.css';
 import { displayPrefs } from './storage/prefs/displayPrefs';
 import { AppErrorBoundary } from './components/AppErrorBoundary';
+import { reportFatalRuntimeError } from './utils/runtimeDiagnosticsLog';
 
-const CHUNK_RELOAD_FLAG = 'skssf_chunk_reload_once_v1';
+const BENIGN_ERROR_PATTERN =
+  /NotAllowedError|AbortError|AudioContext|play\(\) failed|user didn't interact|ResizeObserver loop|Script error\.?$/i;
 
-// Recover once if an external browser cached stale chunk hashes after an update
+/**
+ * Global Runtime Diagnostics Capture:
+ * NEVER silently reload the window back to the Home Screen during active gameplay!
+ * Instead, capture chunk preload errors, fatal unhandled rejections, and uncaught runtime
+ * errors and route them directly to AppErrorBoundary's Malayalam Smart Troubleshooter in-place.
+ */
 if (typeof window !== 'undefined') {
-  const triggerOneShotChunkReload = () => {
-    try {
-      if (window.sessionStorage.getItem(CHUNK_RELOAD_FLAG) === '1') return;
-      window.sessionStorage.setItem(CHUNK_RELOAD_FLAG, '1');
-      const tasks: Promise<unknown>[] = [];
-      if ('serviceWorker' in navigator && navigator.serviceWorker?.getRegistrations) {
-        tasks.push(
-          navigator.serviceWorker
-            .getRegistrations()
-            .then((regs) => Promise.all(regs.map((r) => r.unregister().catch(() => false))))
-            .catch(() => {})
-        );
-      }
-      if ('caches' in window && window.caches?.keys) {
-        tasks.push(
-          window.caches
-            .keys()
-            .then((ks) => Promise.all(ks.map((k) => window.caches.delete(k).catch(() => false))))
-            .catch(() => {})
-        );
-      }
-      Promise.all(tasks).finally(() => {
-        try {
-          const u = new URL(window.location.href);
-          u.searchParams.set('repair', String(Date.now()));
-          window.location.replace(u.toString());
-        } catch {
-          window.location.reload();
-        }
-      });
-    } catch {
-      // Ignore sessionStorage restrictions in private browsing
-    }
-  };
-
   window.addEventListener('vite:preloadError', (ev) => {
     ev.preventDefault();
-    triggerOneShotChunkReload();
+    const preloadEv = ev as unknown as { payload?: unknown; detail?: unknown };
+    const payload =
+      preloadEv.payload ??
+      preloadEv.detail ??
+      new Error('ChunkLoadError: Failed to fetch dynamically imported module');
+    reportFatalRuntimeError('vite_preload', payload, { url: window.location.href });
   });
 
   window.addEventListener('unhandledrejection', (ev) => {
     const reasonText =
       ev.reason instanceof Error
-        ? ev.reason.message
+        ? `${ev.reason.name}: ${ev.reason.message}`
         : typeof ev.reason === 'string'
           ? ev.reason
           : '';
-    if (
-      /Failed to fetch dynamically imported module|Importing a module script failed|ChunkLoadError/i.test(
-        reasonText
-      )
-    ) {
+
+    // Suppress benign Safari/iOS WebKit autoplay, AudioContext, or aborted fetch rejections
+    if (!reasonText || BENIGN_ERROR_PATTERN.test(reasonText)) {
       ev.preventDefault();
-      triggerOneShotChunkReload();
       return;
     }
-    // Suppress benign Safari/iOS WebKit autoplay, WebGL context, or audio resume rejections
+
     if (
-      /NotAllowedError|AbortError|AudioContext|play\(\) failed|user didn't interact/i.test(
+      /Failed to fetch dynamically imported module|Importing a module script failed|ChunkLoadError|WebGL|Out of memory/i.test(
         reasonText
       )
     ) {
       ev.preventDefault();
+      reportFatalRuntimeError('unhandled_rejection', ev.reason, { url: window.location.href });
     }
+  });
+
+  window.addEventListener('error', (ev) => {
+    const msg = ev.error instanceof Error ? ev.error.message : ev.message || '';
+    if (!msg || BENIGN_ERROR_PATTERN.test(msg)) return;
+    // Ignore non-fatal third-party image/font resource errors without an Error object
+    if (!ev.error && !/ChunkLoadError|ReferenceError|TypeError|RangeError|WebGL/i.test(msg)) return;
+    reportFatalRuntimeError('window_error', ev.error ?? new Error(msg), {
+      filename: ev.filename,
+      lineno: ev.lineno,
+      colno: ev.colno,
+    });
   });
 }
 
