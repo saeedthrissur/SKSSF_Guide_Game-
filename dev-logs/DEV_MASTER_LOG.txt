@@ -158,3 +158,50 @@ Anti-Home-Drop Diagnostics & Smartphone OS Weather/Clock/Calendar Upgrades
 6. Verification:
    - tsc --noEmit (lint_applet) and full Vite production build (compile_applet) passed
      with 0 errors.
+
+
+================================================================================
+2026-12-13 | COMPREHENSIVE AUDIT, UNIFICATION & SCREENSHOT BUG-FIX PASS
+================================================================================
+1. Instant Direct Mission-Free Free Roam & Zero Auto-Assigned Routes/Beacons:
+   - Passed `defaultExpanded={isFreeRoamCampaign}` to `GameFullscreenShell` (and synced
+     expansion via `useEffect` in `GameFullscreenShell.tsx`) so selecting Free Roam
+     launches straight into active 3D gameplay with zero `"SKSSF പ്രചരണ വാഹനം"` /
+     `"▶ കളി തുടങ്ങാം!"` intermediate card.
+   - Gated `navGuidance` and `nextTargetPoint` in `VehicleSimulationHost.tsx` so Free Roam
+     starts with ZERO auto-assigned GPS routes (`"മദ്രസയിലേക്ക്..."`), blue lines, or pink
+     target squares unless the user explicitly pins a destination.
+   - Passed `freeRoam` to `FullMainMapModal.tsx` to replace career gate/mission subtitles
+     with clean Free Roam map context.
+   - Hidden ALL floating yellow diamonds, blue interior rings, Madrasa/Masjid park beacons,
+     and parking bay arrows in Free Roam (`AnnouncementJeep3DScene.tsx`).
+
+2. Off-Road Metro Lift Pavilions, Centered Auto-Fit Signboards, Courtyard Jeep & Physics:
+   - Relocated ALL Metro & Monorail ground elevator pavilions (`elevatedMetroWorld3D.ts`)
+     strictly OFF asphalt roads (`>= 10.2m` road setback via `isPavilionFootprintClear`
+     and `isPillarSpotClear >= 9.4m`), connecting each off-road lift tower to the elevated
+     station platform with a high-clearance enclosed pedestrian skybridge.
+   - Fixed iOS Safari right-shifted / clipped signboard text across ALL 3D signboard texture
+     generators (`elevatedMetroWorld3D.ts`, `airportRailwayWorld3D.ts`, `interStateScenery3D.ts`,
+     `waterwaysWorld3D.ts`, `waterMetroWorld3D.ts`, `skywalksWorld3D.ts`, and
+     `AnnouncementJeep3DScene.tsx` clearance boards) by upgrading to 1024px canvases with
+     pixel-bounding-box `drawCenteredCanvasText` + `SRGBColorSpace` + anisotropy.
+   - Repositioned `parked_skssf_car` and adjacent landmark vehicles (`mahalluLoopRoute.ts`)
+     cleanly away from compound walls and sidewalks.
+   - Fixed On-Foot Overpass & Underpass vertical elevation physics (`VehicleSimulationHost.tsx`
+     and `onFootPhysics.ts`): tracks true positive overpass ramps (+5.8m) and negative
+     underpass tunnel floors (-5.2m) plus jump offset, with solid overpass parapet and
+     underpass retaining-wall lateral bounds instead of hardcoding `pose.y = 0`.
+
+3. HUD Whitelist, Button Overlap Fix, Uniform 4-Way SVG Joystick & Phone/Calendar Polish:
+   - Removed cluttering `"സ്വൈപ്പ് ചെയ്ത് നോക്കാം · Drag to Look"`, `"നടക്കാം · Walk"`, and
+     `"ലോക്ക് · മുന്നോട്ട് നടക്കുന്നു"` hints in `OnFootTouchControls.tsx`, replaced all 4
+     joystick arrows with crisp uniform inline SVGs (eliminating iOS emoji boxes), and
+     applied safe-area bottom spacing to Run (`ഓട്ടം`) & Jump (`ചാടാം`).
+   - Moved bottom-right context action container above Run/Jump (`bottom-[86px] sm:bottom-[94px]`)
+     and suppressed interior mission prompts & idle `"വാഹനത്തിന് അരികിലേക്ക് നടക്കുക"` pill
+     in Free Roam so Run & Jump are never overlapped or clipped.
+   - Added autonomous waterway Boat / Water Metro dispatch (`boat_ferry` · 557) to Phone Dialer
+     (`phoneTypes.ts`, `PhoneDialerApp.tsx`, `VehiclePersistenceManager.ts`, `VehicleSimulationHost.tsx`).
+   - Added full-tashkeel Arabic `تَقْوِيمٌ هِجْرِيّ` header label in `PhoneCalendarApp` and removed
+     user-facing `"AI"` text from auto-ride toast.

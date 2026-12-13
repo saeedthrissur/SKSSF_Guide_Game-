@@ -24,13 +24,39 @@ import {
 } from '../../../vehicles/rail/metro-monorail/model3D';
 import { MAHALLU_LANDMARKS, queryRoadSurface } from '../../../utils/mahalluLoopRoute';
 import { isNavigableWaterAt } from '../waterways';
+import { drawCenteredCanvasText } from '../textures/flagTextures';
 
-function isPillarSpotClear(x: number, z: number): boolean {
+function isPillarSpotClear(x: number, z: number, minRoadDist = 9.4): boolean {
   if (isNavigableWaterAt(x, z, 0)) return false;
   const surf = queryRoadSurface(x, z, 0, true, true);
-  if (surf.onRoad && surf.distFromCenter < 6.4) return false;
+  if (surf.onRoad || surf.distFromCenter < minRoadDist) return false;
   for (const lm of MAHALLU_LANDMARKS) {
-    if (Math.hypot(x - lm.x, z - lm.z) < 24) return false;
+    if (Math.hypot(x - lm.x, z - lm.z) < 22) return false;
+  }
+  return true;
+}
+
+function isPavilionFootprintClear(cx: number, cz: number): boolean {
+  const probeOffsets: readonly [number, number][] = [
+    [0, 0],
+    [2.6, 0],
+    [-2.6, 0],
+    [0, 3.4],
+    [0, -3.4],
+    [2.4, 3.2],
+    [-2.4, 3.2],
+    [2.4, -3.2],
+    [-2.4, -3.2],
+  ];
+  for (const [ox, oz] of probeOffsets) {
+    const px = cx + ox;
+    const pz = cz + oz;
+    if (isNavigableWaterAt(px, pz, 0)) return false;
+    const surf = queryRoadSurface(px, pz, 0, true, true);
+    if (surf.onRoad || surf.distFromCenter < 10.2) return false;
+  }
+  for (const lm of MAHALLU_LANDMARKS) {
+    if (Math.hypot(cx - lm.x, cz - lm.z) < 14.5) return false;
   }
   return true;
 }
@@ -94,26 +120,33 @@ function makeStationSignTexture(
   accentHex: string
 ): THREE.CanvasTexture {
   const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 128;
+  c.width = 1024;
+  c.height = 256;
   const ctx = c.getContext('2d');
   if (ctx) {
     ctx.fillStyle = bgHex;
-    ctx.fillRect(0, 0, 512, 128);
+    ctx.fillRect(0, 0, 1024, 256);
     ctx.strokeStyle = accentHex;
-    ctx.lineWidth = 7;
-    ctx.strokeRect(5, 5, 502, 118);
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '900 30px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(titleMl, 256, 48);
-    ctx.fillStyle = accentHex;
-    ctx.font = '700 20px sans-serif';
-    ctx.fillText(subtitleMl, 256, 92);
+    ctx.lineWidth = 14;
+    ctx.strokeRect(10, 10, 1004, 236);
+    drawCenteredCanvasText(ctx, titleMl, 44, 980, 96, {
+      maxFontSize: 64,
+      minFontSize: 28,
+      fontWeight: '900',
+      fontFamily: '"Noto Sans Malayalam", system-ui, sans-serif',
+      fillStyle: '#ffffff',
+    });
+    drawCenteredCanvasText(ctx, subtitleMl, 44, 980, 184, {
+      maxFontSize: 38,
+      minFontSize: 18,
+      fontWeight: '800',
+      fontFamily: '"Noto Sans Malayalam", system-ui, sans-serif',
+      fillStyle: accentHex,
+    });
   }
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
   return tex;
 }
 
@@ -303,11 +336,32 @@ export function buildElevatedMetroAndMonorailWorld(scene: THREE.Scene): Elevated
       pWall.position.set(sx * (platOffset + 1.2), deckY + 1.6, 0);
       stGrp.add(pWall);
 
-      // Support columns under platforms
+      // Support columns under platforms — strictly validated off road asphalt & footpaths!
+      const cosY = Math.cos(s.yaw);
+      const sinY = Math.sin(s.yaw);
       for (const cz of [-8.2, 8.2]) {
-        const col = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.5, deckY, 8), pillarConcreteMat);
-        col.position.set(sx * (platOffset + 0.4), deckY * 0.5, cz);
-        stGrp.add(col);
+        const baseLat = sx * (platOffset + 0.4);
+        let chosenLat: number | null = null;
+        for (const extra of [0, 3.0, 6.0, 9.0, 12.0]) {
+          const candLat = baseLat + sx * extra;
+          const wx = s.x + candLat * cosY + cz * sinY;
+          const wz = s.z - candLat * sinY + cz * cosY;
+          if (isPillarSpotClear(wx, wz, 8.6)) {
+            chosenLat = candLat;
+            break;
+          }
+        }
+        if (chosenLat !== null) {
+          const col = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.5, deckY, 8), pillarConcreteMat);
+          col.position.set(chosenLat, deckY * 0.5, cz);
+          stGrp.add(col);
+          if (Math.abs(chosenLat - baseLat) > 0.2) {
+            const beamLen = Math.abs(chosenLat - baseLat) + 1.2;
+            const beam = new THREE.Mesh(new THREE.BoxGeometry(beamLen, 0.62, 0.85), concreteDeckMat);
+            beam.position.set((chosenLat + baseLat) * 0.5, deckY - 0.35, cz);
+            stGrp.add(beam);
+          }
+        }
       }
     }
 
@@ -326,18 +380,7 @@ export function buildElevatedMetroAndMonorailWorld(scene: THREE.Scene): Elevated
     lightStrip.position.set(0, deckY + 4.3, 0);
     stGrp.add(lightStrip);
 
-    // Ground-level escalator/stair access pavilion on right flank
-    const entryTower = new THREE.Mesh(new THREE.BoxGeometry(3.8, deckY + 0.6, 6.2), concreteDeckMat);
-    entryTower.position.set(platOffset + 2.8, (deckY + 0.6) * 0.5, 0);
-    stGrp.add(entryTower);
-    const entryPortal = new THREE.Mesh(new THREE.BoxGeometry(0.2, 3.2, 3.6), steelGlassCanopyMat);
-    entryPortal.position.set(platOffset + 4.75, 1.65, 0);
-    stGrp.add(entryPortal);
-    const entryAwning = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.35, 5.2), accentMat);
-    entryAwning.position.set(platOffset + 5.2, 3.55, 0);
-    stGrp.add(entryAwning);
-
-    // Malayalam Station Nameboards (both outer station facades + ground entry)
+    // Malayalam Station Nameboards (pixel-centered, zero clipping!)
     const signTex = makeStationSignTexture(
       st.shortMl,
       st.lineId === 'metro' ? 'ELEVATED METRO · ഉയരപ്പാത മെട്രോ' : 'SKYWAY MONORAIL · മോണോറെയിൽ',
@@ -352,10 +395,88 @@ export function buildElevatedMetroAndMonorailWorld(scene: THREE.Scene): Elevated
       board.rotation.y = sx > 0 ? Math.PI / 2 : -Math.PI / 2;
       stGrp.add(board);
     }
-    const groundBoard = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 1.35), signMat);
-    groundBoard.position.set(platOffset + 5.35, 4.35, 0);
-    groundBoard.rotation.y = Math.PI / 2;
-    stGrp.add(groundBoard);
+
+    // Ground-level elevator/stair access pavilion: ALWAYS placed cleanly OFF the asphalt road (>= 10m setback)
+    // and connected to the elevated platform via a high-clearance pedestrian skybridge!
+    const cosYaw = Math.cos(s.yaw);
+    const sinYaw = Math.sin(s.yaw);
+    let towerSide: 1 | -1 = 1;
+    let towerDist = platOffset + 12.0;
+    let towerZ = 0;
+    let foundOffRoadSpot = false;
+    const distSteps = [
+      platOffset + 5.6,
+      platOffset + 8.5,
+      platOffset + 11.5,
+      platOffset + 14.5,
+      platOffset + 17.5,
+      platOffset + 21.0,
+      platOffset + 24.5,
+    ];
+    const zSteps = [0, 7.5, -7.5, 13.0, -13.0];
+    outerSearch: for (const d of distSteps) {
+      for (const side of [1, -1] as const) {
+        for (const lz of zSteps) {
+          const lx = side * d;
+          const wx = s.x + lx * cosYaw + lz * sinYaw;
+          const wz = s.z - lx * sinYaw + lz * cosYaw;
+          if (isPavilionFootprintClear(wx, wz)) {
+            towerSide = side;
+            towerDist = d;
+            towerZ = lz;
+            foundOffRoadSpot = true;
+            break outerSearch;
+          }
+        }
+      }
+    }
+
+    if (foundOffRoadSpot) {
+      const towerX = towerSide * towerDist;
+      const entryTower = new THREE.Mesh(new THREE.BoxGeometry(3.8, deckY + 0.6, 6.2), concreteDeckMat);
+      entryTower.position.set(towerX, (deckY + 0.6) * 0.5, towerZ);
+      stGrp.add(entryTower);
+
+      // Entrance glass door + awning + centered ground sign facing cleanly outward away from track
+      const faceSign = towerSide;
+      const entryPortal = new THREE.Mesh(new THREE.BoxGeometry(0.2, 3.2, 3.6), steelGlassCanopyMat);
+      entryPortal.position.set(towerX + faceSign * 1.95, 1.65, towerZ);
+      stGrp.add(entryPortal);
+      const entryAwning = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.35, 5.2), accentMat);
+      entryAwning.position.set(towerX + faceSign * 2.4, 3.55, towerZ);
+      stGrp.add(entryAwning);
+      const groundBoard = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 1.35), signMat);
+      groundBoard.position.set(towerX + faceSign * 2.55, 4.45, towerZ);
+      groundBoard.rotation.y = faceSign > 0 ? Math.PI / 2 : -Math.PI / 2;
+      stGrp.add(groundBoard);
+
+      // High-clearance enclosed pedestrian skybridge connecting platform to off-road elevator shaft
+      const platEdgeX = towerSide * (platOffset + 1.2);
+      const towerInnerX = towerX - towerSide * 1.8;
+      const bridgeSpanX = Math.abs(towerInnerX - platEdgeX);
+      if (bridgeSpanX > 0.4) {
+        const midBridgeX = (platEdgeX + towerInnerX) * 0.5;
+        const bridgeFloor = new THREE.Mesh(new THREE.BoxGeometry(bridgeSpanX + 0.6, 0.48, 3.4), concreteDeckMat);
+        bridgeFloor.position.set(midBridgeX, deckY + 0.15, towerZ);
+        stGrp.add(bridgeFloor);
+        const bridgeRoof = new THREE.Mesh(new THREE.BoxGeometry(bridgeSpanX + 0.6, 0.24, 3.6), accentMat);
+        bridgeRoof.position.set(midBridgeX, deckY + 3.25, towerZ);
+        stGrp.add(bridgeRoof);
+        for (const bz of [-1.62, 1.62]) {
+          const bridgeGlass = new THREE.Mesh(new THREE.BoxGeometry(bridgeSpanX + 0.4, 2.55, 0.12), steelGlassCanopyMat);
+          bridgeGlass.position.set(midBridgeX, deckY + 1.68, towerZ + bz);
+          stGrp.add(bridgeGlass);
+        }
+      }
+      // If tower was shifted longitudinally along Z, connect a short sky-walk along platform edge
+      if (Math.abs(towerZ) > 9.5) {
+        const zConnLen = Math.abs(towerZ) - 9.0;
+        const zConnMid = Math.sign(towerZ) * (9.5 + zConnLen * 0.5);
+        const zFloor = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.48, zConnLen + 2.2), concreteDeckMat);
+        zFloor.position.set(platEdgeX, deckY + 0.15, zConnMid);
+        stGrp.add(zFloor);
+      }
+    }
 
     root.add(stGrp);
   }

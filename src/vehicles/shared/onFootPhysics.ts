@@ -325,6 +325,17 @@ export function stepOnFootPhysics(
     nextZ = pose.z;
   }
 
+  // Overpass / Underpass lateral guardrail & retaining-wall check
+  const prevCrossY = Math.abs(pose.z) <= 6.2 ? getCrossWestElevation(pose.x).y : 0;
+  const candCrossY = Math.abs(nextZ) <= 6.2 ? getCrossWestElevation(nextX).y : 0;
+  if (Math.abs(prevCrossY) > 0.75 && Math.abs(nextZ) > 5.45) {
+    // Keep pedestrian safely inside overpass parapets / underpass retaining walls
+    nextZ = Math.sign(nextZ) * 5.45;
+  } else if (Math.abs(prevCrossY) <= 0.75 && Math.abs(pose.z) > 5.8 && Math.abs(nextZ) <= 5.8 && candCrossY < -1.1) {
+    // Prevent stepping sideways off surface ground down into the sunken underpass trench
+    nextZ = pose.z;
+  }
+
   // Shoreline water guard: prevent walking into deep navigable river/canal unless on an elevated bridge deck
   const bridgeElevation = Math.abs(nextZ) < 12 ? getCrossWestElevation(nextX).y : 0;
   if (bridgeElevation < 0.8 && isNavigableWaterAt(nextX, nextZ)) {
@@ -332,7 +343,7 @@ export function stepOnFootPhysics(
     nextZ = pose.z;
   }
 
-  const groundY = Math.max(0, Math.abs(nextZ) < 12 ? getCrossWestElevation(nextX).y : 0);
+  const groundY = Math.abs(nextZ) <= 6.2 ? getCrossWestElevation(nextX).y : 0;
   let vy = pose.vy;
   let y = pose.y;
   let grounded = pose.grounded;

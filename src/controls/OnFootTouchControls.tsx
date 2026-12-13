@@ -144,15 +144,11 @@ export const OnFootTouchControls: React.FC<OnFootTouchControlsProps> = ({
           lastLookPosRef.current = null;
         }}
         aria-label="Touch and drag to look around"
-      >
-        <div className="pointer-events-none absolute right-4 bottom-2 rounded-lg bg-slate-950/65 px-2.5 py-1 text-[10px] font-semibold text-white/85 border border-white/15">
-          സ്വൈപ്പ് ചെയ്ത് നോക്കാം · Drag to Look
-        </div>
-      </div>
+      />
 
       {/* LEFT SIDE: Semi-Transparent Virtual Walking Joystick + Drag-Up Forward Walk Lock Zone */}
       {showJoystick && (
-        <div className="pointer-events-auto absolute left-5 bottom-7 sm:left-8 sm:bottom-9 touch-none flex flex-col items-center">
+        <div className="pointer-events-auto absolute left-4 bottom-[max(1.25rem,env(safe-area-inset-bottom))] sm:left-8 sm:bottom-8 touch-none flex flex-col items-center">
           {/* Top Drag-Up Lock Indicator & Direct Toggle Button */}
           {onSetWalkLock && (
             <button
@@ -210,10 +206,35 @@ export const OnFootTouchControls: React.FC<OnFootTouchControlsProps> = ({
             aria-label="On-Foot Movement Virtual Joystick"
           >
             <div className="pointer-events-none absolute inset-4 rounded-full border border-white/25" />
-            <div className="pointer-events-none absolute top-2 text-[9px] font-bold text-white/75">▲</div>
-            <div className="pointer-events-none absolute bottom-2 text-[9px] font-bold text-white/75">▼</div>
-            <div className="pointer-events-none absolute left-2 text-[9px] font-bold text-white/75">◀</div>
-            <div className="pointer-events-none absolute right-2 text-[9px] font-bold text-white/75">▶</div>
+            {/* Uniform 4-way crisp inline SVG directional arrows (immune to iOS emoji boxes) */}
+            <svg
+              viewBox="0 0 12 12"
+              aria-hidden="true"
+              className="pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 w-2.5 h-2.5 text-white/80 fill-current"
+            >
+              <polygon points="6,1.5 10.5,9.5 1.5,9.5" />
+            </svg>
+            <svg
+              viewBox="0 0 12 12"
+              aria-hidden="true"
+              className="pointer-events-none absolute bottom-2 left-1/2 -translate-x-1/2 w-2.5 h-2.5 text-white/80 fill-current"
+            >
+              <polygon points="6,10.5 10.5,2.5 1.5,2.5" />
+            </svg>
+            <svg
+              viewBox="0 0 12 12"
+              aria-hidden="true"
+              className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 w-2.5 h-2.5 text-white/80 fill-current"
+            >
+              <polygon points="1.5,6 9.5,1.5 9.5,10.5" />
+            </svg>
+            <svg
+              viewBox="0 0 12 12"
+              aria-hidden="true"
+              className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 w-2.5 h-2.5 text-white/80 fill-current"
+            >
+              <polygon points="10.5,6 2.5,1.5 2.5,10.5" />
+            </svg>
             <div
               style={{
                 transform: `translate3d(${knobOffset.x}px, ${
@@ -225,19 +246,12 @@ export const OnFootTouchControls: React.FC<OnFootTouchControlsProps> = ({
               }`}
             />
           </div>
-          <div className="mt-1 text-center text-[10px] font-bold text-white drop-shadow">
-            {walkLockActive
-              ? 'ലോക്ക് · മുന്നോട്ട് നടക്കുന്നു'
-              : sprintOn
-              ? 'ഓട്ടം · Sprint'
-              : 'നടക്കാം · Walk'}
-          </div>
         </div>
       )}
 
       {/* BOTTOM-RIGHT ACTION CLUSTER: Jump, Sprint, Garden Water Hose + Optional Aux Bar */}
       {(showActions || showAuxBar || (nearGardenZone && onWaterGarden)) && (
-        <div className="pointer-events-auto absolute right-4 bottom-6 sm:right-7 sm:bottom-8 flex flex-col items-end gap-2">
+        <div className="pointer-events-auto absolute right-4 bottom-[max(1.25rem,env(safe-area-inset-bottom))] sm:right-7 sm:bottom-7 flex flex-col items-end gap-2">
           {sensOpen && onChangeLookSensitivity && (
             <div className="rounded-xl bg-slate-950/92 border border-slate-700 px-3 py-2 text-white text-[11px] flex items-center gap-2 shadow-xl">
               <span className="font-bold">ലുക്ക് സെൻസിറ്റിവിറ്റി</span>

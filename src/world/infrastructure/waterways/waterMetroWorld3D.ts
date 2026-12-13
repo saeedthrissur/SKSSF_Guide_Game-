@@ -6,6 +6,7 @@
  * rivers, or open sea — while explicitly permitting designated marine structures offshore!
  */
 import * as THREE from 'three';
+import { drawCenteredCanvasText } from '../textures/flagTextures';
 import {
   computeBuildingDrivewayLink,
   resolveSafeLandPlacement,
@@ -34,22 +35,30 @@ export interface WaterMetroWorldBundle {
 
 function makeWaterMetroSignTex(titleMl: string, subtitleMl: string): THREE.CanvasTexture {
   const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 128;
+  c.width = 1024;
+  c.height = 256;
   const ctx = c.getContext('2d')!;
   ctx.fillStyle = '#0c4a6e';
-  ctx.fillRect(0, 0, 512, 128);
+  ctx.fillRect(0, 0, 1024, 256);
   ctx.fillStyle = '#38bdf8';
-  ctx.fillRect(0, 0, 512, 14);
-  ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 30px sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillText(titleMl, 256, 62);
-  ctx.fillStyle = '#bae6fd';
-  ctx.font = 'bold 20px sans-serif';
-  ctx.fillText(subtitleMl, 256, 98);
+  ctx.fillRect(0, 0, 1024, 26);
+  drawCenteredCanvasText(ctx, titleMl, 44, 980, 108, {
+    maxFontSize: 58,
+    minFontSize: 26,
+    fontWeight: '900',
+    fontFamily: '"Noto Sans Malayalam", system-ui, sans-serif',
+    fillStyle: '#ffffff',
+  });
+  drawCenteredCanvasText(ctx, subtitleMl, 44, 980, 194, {
+    maxFontSize: 38,
+    minFontSize: 18,
+    fontWeight: '800',
+    fontFamily: '"Noto Sans Malayalam", system-ui, sans-serif',
+    fillStyle: '#bae6fd',
+  });
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
   return tex;
 }
 

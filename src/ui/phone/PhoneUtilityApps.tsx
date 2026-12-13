@@ -471,7 +471,9 @@ export const PhoneCalendarApp: React.FC<{
           <span className="text-[10.5px] font-black text-sky-300 tabular-nums">{worldClockText}</span>
         </div>
         <div className="text-sm font-black text-white">{worldDateLabelMl}</div>
-        <div className="text-[11px] font-bold text-amber-300">🌙 ഹിജ്‌റ: {hijriStr}</div>
+        <div className="text-[11px] font-bold text-amber-300">
+          🌙 ഹിജ്‌റ · <span dir="rtl" lang="ar">تَقْوِيمٌ هِجْرِيّ</span>: {hijriStr}
+        </div>
       </div>
 
       {/* Interactive Monthly Calendar Grid */}

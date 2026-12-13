@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { drawCenteredCanvasText } from "../textures/flagTextures";
 import { MAHALLU_BOUNDS, MAHALLU_ISLAND_COAST_RADIUS } from "../../../utils/mahalluLoopRoute";
 import {
   buildCargoPassengerShip3D,
@@ -239,25 +240,33 @@ export function buildWaterwaysAndMarineWorld(scene: THREE.Scene): WaterwaysAndMa
 
   const makeMarineSignBoard = (mlTitle: string, enSub: string, bgHex: string, accentHex: string) => {
     const c = document.createElement('canvas');
-    c.width = 512;
-    c.height = 128;
+    c.width = 1024;
+    c.height = 256;
     const ctx = c.getContext('2d');
     if (ctx) {
       ctx.fillStyle = bgHex;
-      ctx.fillRect(0, 0, 512, 128);
+      ctx.fillRect(0, 0, 1024, 256);
       ctx.strokeStyle = accentHex;
-      ctx.lineWidth = 8;
-      ctx.strokeRect(6, 6, 500, 116);
-      ctx.fillStyle = '#ffffff';
-      ctx.font = 'bold 30px system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(mlTitle, 256, 56);
-      ctx.fillStyle = accentHex;
-      ctx.font = 'bold 20px system-ui, sans-serif';
-      ctx.fillText(enSub, 256, 98);
+      ctx.lineWidth = 14;
+      ctx.strokeRect(10, 10, 1004, 236);
+      drawCenteredCanvasText(ctx, mlTitle, 44, 980, 96, {
+        maxFontSize: 60,
+        minFontSize: 26,
+        fontWeight: '900',
+        fontFamily: '"Noto Sans Malayalam", system-ui, sans-serif',
+        fillStyle: '#ffffff',
+      });
+      drawCenteredCanvasText(ctx, enSub, 44, 980, 188, {
+        maxFontSize: 38,
+        minFontSize: 18,
+        fontWeight: '800',
+        fontFamily: '"Noto Sans Malayalam", system-ui, sans-serif',
+        fillStyle: accentHex,
+      });
     }
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
     texturesToDispose.push(tex);
     return new THREE.Mesh(
       new THREE.BoxGeometry(6.8, 1.75, 0.24),

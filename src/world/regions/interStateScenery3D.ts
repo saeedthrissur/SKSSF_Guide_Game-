@@ -14,6 +14,7 @@ import {
   computeBuildingDrivewayLink,
   resolveSafeLandPlacement,
 } from '../infrastructure/roads/spatialClearanceGuard';
+import { drawCenteredCanvasText } from '../infrastructure/textures/flagTextures';
 
 export interface InterStateSceneryBundle {
   root: THREE.Group;
@@ -23,23 +24,31 @@ export interface InterStateSceneryBundle {
 
 function createRegionalSignTex(titleMl: string, subtitleMl: string, bgHex: string): THREE.CanvasTexture {
   const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 128;
+  c.width = 1024;
+  c.height = 256;
   const ctx = c.getContext('2d')!;
   ctx.fillStyle = bgHex;
-  ctx.fillRect(0, 0, 512, 128);
+  ctx.fillRect(0, 0, 1024, 256);
   ctx.strokeStyle = '#fef08a';
-  ctx.lineWidth = 4;
-  ctx.strokeRect(4, 4, 504, 120);
-  ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 28px sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillText(titleMl, 256, 58);
-  ctx.fillStyle = '#fde68a';
-  ctx.font = 'bold 20px sans-serif';
-  ctx.fillText(subtitleMl, 256, 98);
+  ctx.lineWidth = 10;
+  ctx.strokeRect(10, 10, 1004, 236);
+  drawCenteredCanvasText(ctx, titleMl, 44, 980, 96, {
+    maxFontSize: 58,
+    minFontSize: 26,
+    fontWeight: '900',
+    fontFamily: '"Noto Sans Malayalam", system-ui, sans-serif',
+    fillStyle: '#ffffff',
+  });
+  drawCenteredCanvasText(ctx, subtitleMl, 44, 980, 186, {
+    maxFontSize: 38,
+    minFontSize: 18,
+    fontWeight: '800',
+    fontFamily: '"Noto Sans Malayalam", system-ui, sans-serif',
+    fillStyle: '#fde68a',
+  });
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
   return tex;
 }
 

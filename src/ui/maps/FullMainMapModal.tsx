@@ -107,6 +107,7 @@ export const FullMainMapModal: React.FC<{
   azanActive: boolean;
   masjidGateOpen?: boolean;
   madrasaGateOpen?: boolean;
+  freeRoam?: boolean;
   coveragePct: number;
   navigationOn: boolean;
   navGuidance: NavigationGuidance;
@@ -131,6 +132,7 @@ export const FullMainMapModal: React.FC<{
   azanActive,
   masjidGateOpen = false,
   madrasaGateOpen = false,
+  freeRoam = false,
   coveragePct,
   navigationOn,
   navGuidance,
@@ -397,7 +399,11 @@ export const FullMainMapModal: React.FC<{
                 {showRoadCoverage ? ` · ${coveragePct}%` : ''}
               </h3>
               <p className="text-[10px] font-bold text-blue-200 leading-snug mt-0.5 truncate">
-                {masjidGateOpen
+                {freeRoam
+                  ? activeCustomDestination
+                    ? `📍 ലക്ഷ്യം: ${activeCustomDestination.labelMl} · ${activeLayerSpec.titleMl}`
+                    : `ഫ്രീ-റോം ഓപ്പൺ വേൾഡ് · ${activeLayerSpec.titleMl}`
+                  : masjidGateOpen
                   ? 'പള്ളി ഗേറ്റ് തുറന്നിരിക്കുന്നു — നീല റൂട്ടിലൂടെ പള്ളി പാർക്കിംഗിൽ എത്തൂ.'
                   : madrasaGateOpen
                   ? 'അൽബിർ പ്രീ-സ്കൂൾ ഗേറ്റ് തുറന്നു — പൂന്തോട്ടത്തിന് അരികിൽ പാർക്ക് ചെയ്യൂ.'

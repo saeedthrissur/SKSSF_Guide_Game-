@@ -1114,25 +1114,31 @@ function buildVennCircleMahalluWorld(
       return g;
     };
 
-    // Helper: crisp Malayalam clearance / structure sign canvas texture
+    // Helper: crisp Malayalam clearance / structure sign canvas texture (pixel-centered, zero iOS clipping!)
     const createStructureSignTex = (titleMl: string, clearanceText: string, bgHex: string, borderHex: string) => {
       const c = document.createElement('canvas');
-      c.width = 512;
-      c.height = 144;
+      c.width = 1024;
+      c.height = 288;
       const ctx = c.getContext('2d')!;
       ctx.fillStyle = bgHex;
-      ctx.fillRect(0, 0, 512, 144);
+      ctx.fillRect(0, 0, 1024, 288);
       ctx.strokeStyle = borderHex;
-      ctx.lineWidth = 10;
-      ctx.strokeRect(8, 8, 496, 128);
-      ctx.fillStyle = '#fef08a';
-      ctx.font = 'bold 34px "Noto Sans Malayalam", system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(clearanceText, 256, 46);
-      ctx.fillStyle = '#ffffff';
-      ctx.font = 'bold 42px "Noto Sans Malayalam", system-ui, sans-serif';
-      ctx.fillText(titleMl, 256, 102);
+      ctx.lineWidth = 18;
+      ctx.strokeRect(14, 14, 996, 260);
+      drawCenteredCanvasText(ctx, clearanceText, 48, 976, 94, {
+        maxFontSize: 64,
+        minFontSize: 28,
+        fontWeight: '900',
+        fontFamily: '"Noto Sans Malayalam", system-ui, sans-serif',
+        fillStyle: '#fef08a',
+      });
+      drawCenteredCanvasText(ctx, titleMl, 48, 976, 200, {
+        maxFontSize: 78,
+        minFontSize: 32,
+        fontWeight: '900',
+        fontFamily: '"Noto Sans Malayalam", system-ui, sans-serif',
+        fillStyle: '#ffffff',
+      });
       const tex = new THREE.CanvasTexture(c);
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.anisotropy = maxAnisotropy;
@@ -6162,9 +6168,10 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         jeepZ - MADRASA_GARDEN_ZONE.parkZ
       );
       const wantMadrasaBeacon =
-        curMadrasaBeaconActive !== undefined
+        !curFreeRoam &&
+        (curMadrasaBeaconActive !== undefined
           ? curMadrasaBeaconActive
-          : curMadrasaGateOpen && !curGardenMode;
+          : curMadrasaGateOpen && !curGardenMode);
       world.madrasaParkBeacon.visible =
         wantMadrasaBeacon && curPhase === 'driving' && !curMasjidDrone && distToMadrasaPark > 4.6;
       if (world.madrasaParkBeacon.visible) {
@@ -6495,9 +6502,9 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         }
       }
 
-      // Phase 3: Animate Walkable Building Interior Interactive Markers (Hidden during Garden Mode so only watering arrows shine!)
+      // Phase 3: Animate Walkable Building Interior Interactive Markers (Hidden during Garden Mode & Free Roam!)
       for (const iv of world.interiorSpotVisuals) {
-        if (curGardenMode) {
+        if (curGardenMode || curFreeRoam) {
           iv.ring.visible = false;
           iv.diamond.visible = false;
           continue;
@@ -6525,9 +6532,10 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         jeepZ - MASJID_COMPOUND_ZONE.parkZ
       );
       const wantMasjidBeacon =
-        curMasjidBeaconActive !== undefined
+        !curFreeRoam &&
+        (curMasjidBeaconActive !== undefined
           ? curMasjidBeaconActive
-          : curMasjidGateOpen || azanIntroActive;
+          : curMasjidGateOpen || azanIntroActive);
       world.masjidParkBeacon.visible =
         wantMasjidBeacon && curPhase === 'driving' && !curMasjidDrone && distToMasjidPark > 4.6;
       if (world.masjidParkBeacon.visible) {
@@ -6547,7 +6555,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
           );
         });
       world.nextBayPinkBeacon.group.visible = Boolean(
-        bayCelActive && bayCel && bayCel.progress >= 0.24 && !celMatchesExistingBay
+        !curFreeRoam && bayCelActive && bayCel && bayCel.progress >= 0.24 && !celMatchesExistingBay
       );
       if (world.nextBayPinkBeacon.group.visible && bayCel) {
         world.nextBayPinkBeacon.group.position.set(bayCel.nextX, 0.08, bayCel.nextZ);
@@ -6556,13 +6564,14 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         world.nextBayPinkBeacon.outerRing.scale.setScalar(1.0 + Math.sin(visualElapsed * 5.4) * 0.09);
       }
 
-      // ---- C3. ALL 4 PARKING BAYS SHOW HOT-PINK TARGET ARROW + GROUND CIRCLE FROM START (VANISH ON ENTRY!) ----
+      // ---- C3. ALL 4 PARKING BAYS SHOW HOT-PINK TARGET ARROW + GROUND CIRCLE FROM START (HIDDEN IN FREE ROAM!) ----
       for (const bv of world.bayVisuals) {
         const isDone = curCompletedBays.includes(bv.bayId);
         bv.pinkBeacon.group.getWorldPosition(tmpBayBeaconPos);
         const distToBayMarker = Math.hypot(jeepX - tmpBayBeaconPos.x, jeepZ - tmpBayBeaconPos.z);
         const vehicleInsideMarker = distToBayMarker <= 5.4;
         const showBeacon =
+          !curFreeRoam &&
           !curHideBayBeacons &&
           !isDone &&
           !vehicleInsideMarker &&

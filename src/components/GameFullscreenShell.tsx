@@ -204,6 +204,11 @@ export const GameFullscreenShell: React.FC<GameFullscreenShellProps> = ({
   }, [registerGameShell]);
 
   const [isExpanded, setIsExpanded] = useState(defaultExpanded);
+  useEffect(() => {
+    if (defaultExpanded) {
+      setIsExpanded(true);
+    }
+  }, [defaultExpanded]);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [autoFullscreenActive, setAutoFullscreenActive] = useState(false);
   const [dismissedLandscapeFs, setDismissedLandscapeFs] = useState(false);

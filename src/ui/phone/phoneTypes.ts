@@ -203,7 +203,8 @@ export type DispatchServiceKind =
   | 'fireforce'
   | 'sahachari'
   | 'car_taxi'
-  | 'auto_taxi';
+  | 'auto_taxi'
+  | 'boat_ferry';
 
 export interface SpottedNearbyPeer {
   id: string;

@@ -1,5 +1,6 @@
 import type { KeralaCityVehicleId } from '../../storage/passes-rewards/featureUnlockStore';
 import { MAHALLU_PARKED_VEHICLES, ROAD_NODES, queryRoadSurface } from '../../utils/mahalluLoopRoute';
+import { WATERWAY_SPECS } from '../../world/infrastructure/waterways';
 import type { PersistentVehicleEntry } from '../AnnouncementJeep3DScene';
 
 /** 10 real-world minutes = 600,000 ms before an untouched abandoned vehicle autonomously returns home */
@@ -46,7 +47,46 @@ export function pickAutonomousDispatchOrigin(
   const targetZ =
     playerRoad.distFromCenter < 22 ? playerRoad.sample.z + playerRoad.sample.rz * 2.2 : playerZ + sideZ * 4.5;
 
-  if (vehicleKind === 'helicopter' || vehicleKind === 'boat') {
+  if (vehicleKind === 'boat') {
+    const jetties = [
+      {
+        tx: WATERWAY_SPECS.boatJetty.dockX,
+        tz: WATERWAY_SPECS.boatJetty.dockZ,
+        sx: WATERWAY_SPECS.boatJetty.dockX - 88,
+        sz: WATERWAY_SPECS.boatJetty.dockZ + 12,
+      },
+      {
+        tx: WATERWAY_SPECS.eastCanalJetty.dockX,
+        tz: WATERWAY_SPECS.eastCanalJetty.dockZ,
+        sx: WATERWAY_SPECS.eastCanalJetty.dockX + 6,
+        sz: WATERWAY_SPECS.eastCanalJetty.dockZ + 86,
+      },
+      {
+        tx: WATERWAY_SPECS.coastalJetty.dockX,
+        tz: WATERWAY_SPECS.coastalJetty.dockZ,
+        sx: WATERWAY_SPECS.coastalJetty.dockX + 82,
+        sz: WATERWAY_SPECS.coastalJetty.dockZ + 42,
+      },
+    ];
+    let best = jetties[0];
+    let bestD = Infinity;
+    for (const j of jetties) {
+      const d = Math.hypot(j.tx - playerX, j.tz - playerZ);
+      if (d < bestD) {
+        bestD = d;
+        best = j;
+      }
+    }
+    return {
+      spawnX: best.sx,
+      spawnZ: best.sz,
+      spawnHeadingRad: Math.atan2(-(best.tx - best.sx), -(best.tz - best.sz)),
+      targetX: best.tx,
+      targetZ: best.tz,
+    };
+  }
+
+  if (vehicleKind === 'helicopter') {
     const angle = playerHeadingRad + Math.PI * 0.75;
     const dist = 95;
     const spawnX = targetX - Math.sin(angle) * dist;

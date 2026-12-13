@@ -16,6 +16,7 @@
  */
 
 import * as THREE from 'three';
+import { drawCenteredCanvasText } from '../../infrastructure/textures/flagTextures';
 import {
   AIRPORT_SECURITY_WALL_SPEC,
   AIRPORT_WORLD_SPEC,
@@ -86,28 +87,35 @@ function makeSignTexture(
   accentHex: string
 ): THREE.CanvasTexture {
   const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 128;
+  c.width = 1024;
+  c.height = 256;
   const ctx = c.getContext('2d');
   if (ctx) {
     ctx.fillStyle = bgHex;
-    ctx.fillRect(0, 0, 512, 128);
+    ctx.fillRect(0, 0, 1024, 256);
     ctx.strokeStyle = accentHex;
-    ctx.lineWidth = 8;
-    ctx.strokeRect(6, 6, 500, 116);
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '900 40px system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(title, 256, subtitle ? 48 : 64);
+    ctx.lineWidth = 14;
+    ctx.strokeRect(10, 10, 1004, 236);
+    drawCenteredCanvasText(ctx, title, 44, 980, subtitle ? 96 : 128, {
+      maxFontSize: 72,
+      minFontSize: 30,
+      fontWeight: '900',
+      fontFamily: '"Noto Sans Malayalam", system-ui, sans-serif',
+      fillStyle: '#ffffff',
+    });
     if (subtitle) {
-      ctx.fillStyle = accentHex;
-      ctx.font = '700 22px system-ui, sans-serif';
-      ctx.fillText(subtitle, 256, 94);
+      drawCenteredCanvasText(ctx, subtitle, 44, 980, 188, {
+        maxFontSize: 40,
+        minFontSize: 18,
+        fontWeight: '800',
+        fontFamily: '"Noto Sans Malayalam", system-ui, sans-serif',
+        fillStyle: accentHex,
+      });
     }
   }
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
   return tex;
 }
 

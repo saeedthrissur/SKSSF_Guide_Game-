@@ -19,6 +19,7 @@ import {
   HeartHandshake,
   Phone,
   PhoneOff,
+  Ship,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -72,6 +73,13 @@ const QUICK_SERVICES: readonly QuickServiceEntry[] = [
     titleMl: 'ഓട്ടോ ടാക്സി',
     subtitleMl: 'ലോക്കൽ ഓട്ടോ · 100% സൗജന്യം',
     accentClass: 'bg-amber-500/15 border-amber-400/50 text-amber-200',
+  },
+  {
+    kind: 'boat_ferry',
+    code: '557',
+    titleMl: 'വാട്ടർ മെട്രോ / ബോട്ട്',
+    subtitleMl: 'ബോട്ട് ജെട്ടിയിലേക്ക് · 100% സൗജന്യം',
+    accentClass: 'bg-cyan-500/15 border-cyan-400/50 text-cyan-200',
   },
 ];
 
@@ -232,6 +240,8 @@ export const PhoneDialerApp: React.FC<PhoneDialerAppProps> = ({
         return <Flame className="w-5 h-5 text-orange-300" />;
       case 'sahachari':
         return <HeartHandshake className="w-5 h-5 text-emerald-300" />;
+      case 'boat_ferry':
+        return <Ship className="w-5 h-5 text-cyan-300" />;
       default:
         return <Car className="w-5 h-5 text-sky-300" />;
     }
@@ -268,7 +278,7 @@ export const PhoneDialerApp: React.FC<PhoneDialerAppProps> = ({
           </p>
           {activeCall.phase === 'dispatched' && (
             <div className="text-[11px] font-black text-amber-300 pt-1">
-              ✓ {activeCall.service.titleMl} റോഡരികിൽ എത്തി (100% സൗജന്യം). ഫോൺ അടച്ച് വണ്ടിയിൽ കയറാം!
+              ✓ {activeCall.service.titleMl} {activeCall.service.kind === 'boat_ferry' ? 'ജലപാതയിലൂടെ അടുത്തുള്ള ബോട്ട് ജെട്ടിയിലേക്ക്' : 'റോഡിലൂടെ നിങ്ങളുടെ അരികിലേക്ക്'} പുറപ്പെട്ടു (100% സൗജന്യം)!
             </div>
           )}
         </div>

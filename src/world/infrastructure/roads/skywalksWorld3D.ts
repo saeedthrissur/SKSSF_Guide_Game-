@@ -6,6 +6,7 @@
  *  - ZERO center-road median supports or signboards! All stair towers sit cleanly outside road shoulders.
  */
 import * as THREE from 'three';
+import { drawCenteredCanvasText } from '../textures/flagTextures';
 import { queryRoadSurface } from '../../../utils/mahalluLoopRoute';
 
 export interface SkywalkSpec {
@@ -28,20 +29,24 @@ export interface SkywalksWorldBundle {
 
 function createSkywalkSignTexture(labelMl: string): THREE.CanvasTexture {
   const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 96;
+  c.width = 1024;
+  c.height = 192;
   const ctx = c.getContext('2d')!;
   ctx.fillStyle = '#0f766e';
-  ctx.fillRect(0, 0, 512, 96);
+  ctx.fillRect(0, 0, 1024, 192);
   ctx.strokeStyle = '#5eead4';
-  ctx.lineWidth = 4;
-  ctx.strokeRect(4, 4, 504, 88);
-  ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 34px sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillText(labelMl, 256, 60);
+  ctx.lineWidth = 10;
+  ctx.strokeRect(8, 8, 1008, 176);
+  drawCenteredCanvasText(ctx, labelMl, 44, 980, 96, {
+    maxFontSize: 66,
+    minFontSize: 28,
+    fontWeight: '900',
+    fontFamily: '"Noto Sans Malayalam", system-ui, sans-serif',
+    fillStyle: '#ffffff',
+  });
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
   return tex;
 }
 

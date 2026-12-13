@@ -785,16 +785,21 @@ const AnnouncementVehicle3DActivity: React.FC<AnnouncementVehicleActivityProps> 
   return (
     <GameFullscreenShell
       title={
-        quickMissionMeta
+        isFreeRoamCampaign
+          ? 'മലബാർ ഫ്രീ റോമിംഗ് · 3D ഓപ്പൺ വേൾഡ്'
+          : quickMissionMeta
           ? `${quickMissionMeta.emoji} ${quickMissionMeta.nameMl} · മഹല്ല് 3D വേൾഡ്`
           : 'SKSSF പ്രചാരണ വാഹനം · 3D മഹല്ല് നാവിഗേഷൻ'
       }
       subtitle={
-        quickMissionMeta
+        isFreeRoamCampaign
+          ? 'യാതൊരു തടസ്സവുമില്ലാതെ എല്ലാ റോഡുകളിലും വാഹനങ്ങളിലും സ്വതന്ത്രമായി സഞ്ചരിക്കൂ!'
+          : quickMissionMeta
           ? quickMissionMeta.missionTitleMl
           : 'പാർക്കിംഗിൽ ജീപ്പ് ഒരുക്കി, ട്രാഫിക് മര്യാദയോടെ എല്ലാ റോഡുകളിലും അനൗൺസ്‌മെന്റ് എത്തിക്കൂ!'
       }
       isGameDone={missionDone && !freeRoam}
+      defaultExpanded={isFreeRoamCampaign}
       preferLandscape
       autoFullscreenOnPlay
       immersiveFullscreen
@@ -2428,6 +2433,8 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
           ? 'fireforce'
           : serviceKind === 'ambulance' || serviceKind === 'sahachari'
           ? 'ambulance'
+          : serviceKind === 'boat_ferry'
+          ? 'boat'
           : 'car';
       const labelByKind: Record<DispatchServiceKind, string> = {
         ambulance: 'ആംബുലൻസ്',
@@ -2435,6 +2442,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         sahachari: 'സഹചാരി വാൻ',
         car_taxi: 'സൗജന്യ കാർ ടാക്സി',
         auto_taxi: 'സൗജന്യ ഓട്ടോ ടാക്സി',
+        boat_ferry: 'വാട്ടർ മെട്രോ / റെസ്ക്യൂ ബോട്ട്',
       };
       const origin = pickAutonomousDispatchOrigin(pose.x, pose.z, pose.headingRad, mappedKind);
       const dispatchId = `dispatch_${serviceKind}_${Date.now()}`;
@@ -2468,7 +2476,9 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       });
       sound.playSuccess(1);
       showToast(
-        `🚕 ${labelByKind[serviceKind]} പുറപ്പെട്ടു (~${distM}m അകലെ നിന്ന് റോഡിലൂടെ നിങ്ങളുടെ അരികിലേക്ക് വരുന്നു · 100% സൗജന്യം)!`
+        serviceKind === 'boat_ferry'
+          ? `⛴️ ${labelByKind[serviceKind]} പുറപ്പെട്ടു (~${distM}m അകലെ നിന്ന് ജലപാതയിലൂടെ അടുത്തുള്ള ജെട്ടിയിലേക്ക് വരുന്നു · 100% സൗജന്യം)!`
+          : `🚕 ${labelByKind[serviceKind]} പുറപ്പെട്ടു (~${distM}m അകലെ നിന്ന് റോഡിലൂടെ നിങ്ങളുടെ അരികിലേക്ക് വരുന്നു · 100% സൗജന്യം)!`
       );
     },
     [showToast]
@@ -6074,7 +6084,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
           );
         }
 
-        // Realistic Vertical Jump / Step-Up physics for curbs, veranda steps & station platforms
+        // Realistic Vertical Jump / Step-Up physics + exact Overpass/Underpass surface elevation tracking
         if (onFootJumpYRef.current > 0 || onFootJumpVelRef.current !== 0) {
           onFootJumpYRef.current += onFootJumpVelRef.current * dt;
           onFootJumpVelRef.current -= 16.5 * dt;
@@ -6083,7 +6093,11 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
             onFootJumpVelRef.current = 0;
           }
         }
-        pose.y = onFootJumpYRef.current;
+        const curBaseGroundY = (() => {
+          const curSurf = queryRoadSurface(pose.x, pose.z, pose.y ?? 0, true, true);
+          return curSurf.onRoad ? curSurf.sample.y : 0;
+        })();
+        pose.y = curBaseGroundY + onFootJumpYRef.current;
 
         // Pulling back / pressing Back cancels On-Foot Walk Forward Lock immediately
         if (walkForwardLockRef.current && (wi.back || joy.y < -0.35)) {
@@ -6186,9 +6200,37 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
               solidWalkHit.reasonMl ?? '🧱 മതിലിലൂടെ കടക്കാനാവില്ല — പ്രധാന ഗേറ്റിലൂടെ മാത്രം കയറൂ!';
           }
 
+          // Overpass Parapet Railings & Underpass Retaining-Wall Lateral Bounds
+          if (!blockedByWallOrGate) {
+            const curElevY = curBaseGroundY;
+            const candSurfPre = queryRoadSurface(candX, candZ, curElevY, true, true);
+            const inOverpassSpan =
+              candX < CROSS_WEST_ZONES.overpassEastRampStartX - 1 &&
+              candX > CROSS_WEST_ZONES.overpassWestRampEndX + 1;
+            const inUnderpassSpan =
+              candX < CROSS_WEST_ZONES.underpassEastRampStartX - 1 &&
+              candX > CROSS_WEST_ZONES.underpassWestRampEndX + 1;
+            if (curElevY > 0.75 && inOverpassSpan && Math.abs(candZ) > ROAD_HALF_WIDTH + 0.35) {
+              // Solid overpass concrete side parapet: keep pedestrian cleanly on the bridge deck!
+              candZ = Math.sign(candZ) * (ROAD_HALF_WIDTH + 0.35);
+            } else if (curElevY < -0.75 && inUnderpassSpan && Math.abs(candZ) > ROAD_HALF_WIDTH + 0.35) {
+              // Solid underpass retaining wall: keep pedestrian inside the tunnel!
+              candZ = Math.sign(candZ) * (ROAD_HALF_WIDTH + 0.35);
+            } else if (
+              Math.abs(curElevY) <= 0.75 &&
+              Math.abs(pose.z) > ROAD_HALF_WIDTH + 0.65 &&
+              Math.abs(candZ) <= ROAD_HALF_WIDTH + 0.65 &&
+              inUnderpassSpan &&
+              candSurfPre.sample.y < -1.1
+            ) {
+              // Prevent walking sideways off ground surface into the deep underpass trench
+              blockedByWallOrGate = '🧱 അണ്ടർപാസ് സുരക്ഷാ ഭിത്തി — പ്രവേശന റാമ്പിലൂടെ താഴേക്ക് നടക്കൂ!';
+            }
+          }
+
           // Block walking straight into deep River / Canal / Ocean water (allow road bridges & boat jetty piers!)
           if (!blockedByWallOrGate && isNavigableWaterAt(candX, candZ, 0)) {
-            const onBridgeOrRoad = queryRoadSurface(candX, candZ, 0, true, true).onRoad;
+            const onBridgeOrRoad = queryRoadSurface(candX, candZ, curBaseGroundY, true, true).onRoad;
             const onEastCanalBridge = Math.abs(candX - 15) < 12 && Math.abs(candZ - 276) < 14;
             const nearJettyPier =
               Math.hypot(candX - WATERWAY_SPECS.boatJetty.x, candZ - WATERWAY_SPECS.boatJetty.z) < 15 ||
@@ -6207,8 +6249,10 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
           } else {
             pose.x = candX;
             pose.z = candZ;
-            pose.y = 0;
-            pose.pitchRad = 0;
+            const nextSurf = queryRoadSurface(pose.x, pose.z, curBaseGroundY, true, true);
+            const nextGroundY = nextSurf.onRoad ? nextSurf.sample.y : 0;
+            pose.y = nextGroundY + onFootJumpYRef.current;
+            pose.pitchRad = nextSurf.onRoad ? nextSurf.sample.slopeRad * 0.18 : 0;
           }
         }
 
@@ -6216,7 +6260,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         const footSurf = queryRoadSurface(
           pose.x,
           pose.z,
-          0,
+          pose.y ?? 0,
           madrasaGateOpenRef.current,
           masjidGateOpenRef.current
         );
@@ -8331,6 +8375,20 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
           activeVehicleKind === 'helicopter'
         );
       }
+      // Pure Mission-Free Free Roam: NEVER auto-assign a Madrasa/Masjid/Mission GPS route unless user pins a destination!
+      if (freeRoam) {
+        return {
+          allCovered: false,
+          pathPoints: [],
+          targetEdgeNameMl: '',
+          instructionMl: 'ഫ്രീ-റോം',
+          turnIcon: 'straight',
+          distToNextTurnM: 0,
+          remainingSegments: 0,
+          targetPoint: undefined,
+          turnMarkers: [],
+        };
+      }
       if (prayerState === 'called') {
         return computeNavigationToMasjid(
           jeepPoseUi.x,
@@ -8378,6 +8436,8 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     const goalKey =
       customMapDestination && !isRaceMode && !isGardenMission
         ? `pin_${Math.round(customMapDestination.x)}_${Math.round(customMapDestination.z)}`
+        : freeRoam
+        ? 'free_roam_idle'
         : prayerState === 'called'
         ? 'masjid'
         : nextVehicleStop && !isRaceMode && !isGardenMission
@@ -8504,6 +8564,9 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     if (gardenDrivingJeepOut) {
       return { x: MADRASA_GARDEN_ZONE.roadX, z: MADRASA_GARDEN_ZONE.roadZ };
     }
+    if (freeRoam && !customMapDestination) {
+      return null;
+    }
     if (routeToPetrolPump) {
       return { x: PETROL_PUMP_ZONE.refuelX, z: PETROL_PUMP_ZONE.refuelZ };
     }
@@ -8520,6 +8583,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     }
     return navGuidance.targetPoint ?? null;
   }, [
+    freeRoam,
     customMapDestination,
     isGardenMode,
     gardenReadyForJeepDriveOut,
@@ -12289,8 +12353,8 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
               showAuxBar={visOf('onfoot_aux') === 'hud'}
             />
 
-            {/* Floating Context Action Cluster (Bottom-Right above drag look hint) */}
-            <div className="pointer-events-auto fixed right-4 bottom-12 sm:right-7 sm:bottom-14 z-30 flex flex-col items-end gap-2">
+            {/* Floating Context Action Cluster (Safely positioned ABOVE Bottom-Right Run & Jump buttons — ZERO overlap!) */}
+            <div className="pointer-events-auto fixed right-4 bottom-[86px] sm:right-7 sm:bottom-[94px] z-30 flex flex-col items-end gap-2">
               {trainDockPrompt?.canBoard && !isGardenMode && (
                 <button
                   type="button"
@@ -12393,28 +12457,38 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                     </div>
                   );
                 })()
-              ) : (
+              ) : freeRoam ? (
+                /* Pure Mission-Free Free Roam: NEVER show interior mission prompts or idle walk banners; ONLY show Enter Vehicle when standing beside a vehicle! */
+                nearParkedVehicle ? (
+                  <div className="flex flex-col items-end gap-1.5">
+                    <motion.button
+                      type="button"
+                      whileTap={{ scale: 0.94 }}
+                      onClick={handleOnFootContextAction}
+                      className="min-h-[44px] px-3.5 py-2 rounded-2xl border-2 text-[11px] sm:text-xs font-black shadow-2xl cursor-pointer transition-all whitespace-nowrap bg-gradient-to-b from-amber-300 to-amber-500 text-slate-950 border-white ring-4 ring-amber-200/65"
+                    >
+                      {`${nearParkedVehicle.emoji} കയറുക (${nearParkedVehicle.nameMl})`}
+                    </motion.button>
+                  </div>
+                ) : null
+              ) : nearInteriorSpot || nearParkedVehicle ? (
                 <div className="flex flex-col items-end gap-1.5">
                   <motion.button
                     type="button"
-                    whileTap={nearInteriorSpot || nearParkedVehicle ? { scale: 0.94 } : undefined}
+                    whileTap={{ scale: 0.94 }}
                     onClick={handleOnFootContextAction}
-                    className={`min-h-[48px] px-3.5 py-2.5 rounded-2xl border-2 text-[11px] sm:text-xs font-black shadow-2xl cursor-pointer transition-all whitespace-nowrap ${
+                    className={`min-h-[44px] px-3.5 py-2 rounded-2xl border-2 text-[11px] sm:text-xs font-black shadow-2xl cursor-pointer transition-all whitespace-nowrap ${
                       nearInteriorSpot
                         ? 'bg-gradient-to-b from-emerald-400 to-emerald-600 text-slate-950 border-white ring-4 ring-emerald-300/65'
-                        : nearParkedVehicle
-                        ? 'bg-gradient-to-b from-amber-300 to-amber-500 text-slate-950 border-white ring-4 ring-amber-200/65'
-                        : 'bg-slate-900/92 text-slate-300 border-slate-600'
+                        : 'bg-gradient-to-b from-amber-300 to-amber-500 text-slate-950 border-white ring-4 ring-amber-200/65'
                     }`}
                   >
                     {nearInteriorSpot
                       ? nearInteriorSpot.actionLabelMl
-                      : nearParkedVehicle
-                      ? `${nearParkedVehicle.emoji} കയറുക (${nearParkedVehicle.nameMl})`
-                      : '🚶 വാഹനത്തിന് അരികിലേക്ക് നടക്കുക'}
+                      : `${nearParkedVehicle!.emoji} കയറുക (${nearParkedVehicle!.nameMl})`}
                   </motion.button>
                 </div>
-              )}
+              ) : null}
             </div>
           </>
         )}
@@ -12770,7 +12844,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                                 setMissionAutoPlayActive(false);
                                 missionAutoPlayRef.current = false;
                                 setControlsDrawerOpen(false);
-                                showToast('🧭 ഓട്ടോ-റൈഡ് ON! AI ലക്ഷ്യസ്ഥാനത്തേക്ക് കൊണ്ടുപോകും.');
+                                showToast('🧭 ഓട്ടോ-റൈഡ് ON! വാഹനം സ്വയം ലക്ഷ്യസ്ഥാനത്തേക്ക് കൊണ്ടുപോകും.');
                               }
                             }}
                             className={`py-1.5 px-2 rounded-xl border text-[10px] font-black cursor-pointer ${
@@ -13985,6 +14059,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
               azanActive={azanActive}
               masjidGateOpen={masjidGateOpen}
               madrasaGateOpen={madrasaGateOpen}
+              freeRoam={freeRoam}
               coveragePct={coveragePct}
               navigationOn={navigationOn}
               navGuidance={navGuidance}
