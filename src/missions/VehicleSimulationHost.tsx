@@ -2428,30 +2428,109 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   const handleDispatchServiceVehicle = useCallback(
     (serviceKind: DispatchServiceKind) => {
       const pose = jeepPoseRef.current;
+
+      const isAirShuttle =
+        serviceKind === 'shuttle_helicopter' || serviceKind === 'shuttle_airplane';
+      const isWaterShuttle =
+        serviceKind === 'shuttle_vanchi' ||
+        serviceKind === 'shuttle_boat' ||
+        serviceKind === 'shuttle_ship' ||
+        serviceKind === 'boat_ferry';
+
+      // Air & Water calls NEVER spawn aircraft/boats on land — they dispatch a Free Shuttle Car Taxi on roads!
       const mappedKind: KeralaCityVehicleId =
-        serviceKind === 'fireforce'
+        isAirShuttle || isWaterShuttle
+          ? 'car'
+          : serviceKind === 'fireforce'
           ? 'fireforce'
           : serviceKind === 'ambulance' || serviceKind === 'sahachari'
           ? 'ambulance'
-          : serviceKind === 'boat_ferry'
-          ? 'boat'
+          : serviceKind === 'jcb'
+          ? 'jcb'
+          : serviceKind === 'crane'
+          ? 'crane'
           : 'car';
+
+      const customChassis: string | null =
+        isAirShuttle || isWaterShuttle || serviceKind === 'car_taxi'
+          ? 'car_taxi'
+          : serviceKind === 'auto_taxi'
+          ? 'auto_taxi'
+          : serviceKind === 'kerala_bus'
+          ? 'bus:ksrtc_super_fast'
+          : null;
+
+      let shuttleDestination:
+        | { x: number; z: number; labelMl: string; arrivalNoteMl: string }
+        | undefined;
+
+      if (serviceKind === 'shuttle_helicopter') {
+        shuttleDestination = {
+          x: AIRPORT_WORLD_SPEC.helipadX,
+          z: AIRPORT_WORLD_SPEC.helipadZ + 14,
+          labelMl: 'എയർപോർട്ട് ഹെലിപാഡ് (ഹെലികോപ്റ്റർ)',
+          arrivalNoteMl:
+            '🚁 എയർപോർട്ട് ഹെലിപാഡ് ഷട്ടിൽ ടാക്സി യാത്ര തുടങ്ങി — നേരിട്ട് ഹെലിപാഡിലേക്ക് കൊണ്ടുപോകുന്നു!',
+        };
+      } else if (serviceKind === 'shuttle_airplane') {
+        shuttleDestination = {
+          x: AIRPORT_WORLD_SPEC.terminalX,
+          z: AIRPORT_WORLD_SPEC.terminalZ + 24,
+          labelMl: 'എയർപോർട്ട് ടെർമിനൽ (വിമാനം)',
+          arrivalNoteMl:
+            '✈️ എയർപോർട്ട് ഷട്ടിൽ ടാക്സി യാത്ര തുടങ്ങി — നേരിട്ട് വിമാനത്താവള ടെർമിനലിലേക്ക് കൊണ്ടുപോകുന്നു!',
+        };
+      } else if (serviceKind === 'shuttle_ship') {
+        shuttleDestination = {
+          x: 245,
+          z: 480,
+          labelMl: 'തുറമുഖം · ഷിപ്പ് ഹാർബർ (കപ്പൽ)',
+          arrivalNoteMl:
+            '🚢 തുറമുഖം (Seaport) ഷട്ടിൽ ടാക്സി യാത്ര തുടങ്ങി — നേരിട്ട് ഷിപ്പ് ഹാർബറിലേക്ക് കൊണ്ടുപോകുന്നു!',
+        };
+      } else if (isWaterShuttle) {
+        const jettyRoadStops = [
+          { x: -242, z: 222, labelMl: 'സഹചാരി കായൽ ബോട്ട് ജെട്ടി' },
+          { x: 64, z: 276, labelMl: 'കിഴക്കൻ കനാൽ ബോട്ട് ജെട്ടി' },
+          { x: -24, z: 536, labelMl: 'തീരദേശ ബോട്ട് ജെട്ടി' },
+        ];
+        let nearestJetty = jettyRoadStops[0];
+        let bestD = Infinity;
+        for (const j of jettyRoadStops) {
+          const d = Math.hypot(j.x - pose.x, j.z - pose.z);
+          if (d < bestD) {
+            bestD = d;
+            nearestJetty = j;
+          }
+        }
+        shuttleDestination = {
+          x: nearestJetty.x,
+          z: nearestJetty.z,
+          labelMl: nearestJetty.labelMl,
+          arrivalNoteMl: `⛴️ ${nearestJetty.labelMl} ഷട്ടിൽ ടാക്സി യാത്ര തുടങ്ങി — നേരിട്ട് ജെട്ടിയിലേക്ക് കൊണ്ടുപോകുന്നു!`,
+        };
+      }
+
       const labelByKind: Record<DispatchServiceKind, string> = {
         ambulance: 'ആംബുലൻസ്',
         fireforce: 'ഫയർ ഫോഴ്സ്',
         sahachari: 'സഹചാരി വാൻ',
+        skssf_jeep: 'SKSSF ജീപ്പ്',
+        kerala_bus: 'കേരള ബസ്',
+        jcb: 'JCB എക്സ്കവേറ്റർ',
+        crane: 'മൊബൈൽ ക്രെയിൻ',
         car_taxi: 'സൗജന്യ കാർ ടാക്സി',
         auto_taxi: 'സൗജന്യ ഓട്ടോ ടാക്സി',
-        boat_ferry: 'വാട്ടർ മെട്രോ / റെസ്ക്യൂ ബോട്ട്',
+        boat_ferry: 'ബോട്ട് ജെട്ടി ഷട്ടിൽ ടാക്സി',
+        shuttle_vanchi: 'കായൽ വഞ്ചി ജെട്ടി ടാക്സി',
+        shuttle_boat: 'ബോട്ട് ജെട്ടി ഷട്ടിൽ ടാക്സി',
+        shuttle_ship: 'തുറമുഖം (Seaport) ടാക്സി',
+        shuttle_helicopter: 'എയർപോർട്ട് ഹെലിപാഡ് ടാക്സി',
+        shuttle_airplane: 'എയർപോർട്ട് ടെർമിനൽ ടാക്സി',
       };
+
       const origin = pickAutonomousDispatchOrigin(pose.x, pose.z, pose.headingRad, mappedKind);
       const dispatchId = `dispatch_${serviceKind}_${Date.now()}`;
-      const customChassis =
-        serviceKind === 'car_taxi'
-          ? 'car_taxi'
-          : serviceKind === 'auto_taxi'
-          ? 'auto_taxi'
-          : null;
       const distM = Math.round(Math.hypot(origin.targetX - origin.spawnX, origin.targetZ - origin.spawnZ));
       abandonedVehiclesRef.current.push({
         id: dispatchId,
@@ -2473,11 +2552,12 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         dispatchTargetX: origin.targetX,
         dispatchTargetZ: origin.targetZ,
         dispatchLabelMl: labelByKind[serviceKind],
+        shuttleDestination,
       });
       sound.playSuccess(1);
       showToast(
-        serviceKind === 'boat_ferry'
-          ? `⛴️ ${labelByKind[serviceKind]} പുറപ്പെട്ടു (~${distM}m അകലെ നിന്ന് ജലപാതയിലൂടെ അടുത്തുള്ള ജെട്ടിയിലേക്ക് വരുന്നു · 100% സൗജന്യം)!`
+        shuttleDestination
+          ? `🚕 ${labelByKind[serviceKind]} പുറപ്പെട്ടു (~${distM}m അകലെ നിന്ന് റോഡിലൂടെ വരുന്നു) — കയറിയാൽ നേരിട്ട് ${shuttleDestination.labelMl} വരെ കൊണ്ടുപോകും!`
           : `🚕 ${labelByKind[serviceKind]} പുറപ്പെട്ടു (~${distM}m അകലെ നിന്ന് റോഡിലൂടെ നിങ്ങളുടെ അരികിലേക്ക് വരുന്നു · 100% സൗജന്യം)!`
       );
     },
@@ -3041,11 +3121,22 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         setNearInteriorSpot(null);
         nearParkedVehicleRef.current = null;
         setNearParkedVehicle(null);
-        showToast(
-          hasFuelHere
-            ? '🚗 വാഹനത്തിൽ കയറി! യാത്ര തുടങ്ങാം!'
-            : '⛽ ഈ വാഹനത്തിൽ ഇന്ധനം 0% ആണ് — ഓടിക്കാൻ കഴിയില്ല!'
-        );
+        if (hasFuelHere && rec.shuttleDestination) {
+          setCustomMapDestination({
+            x: rec.shuttleDestination.x,
+            z: rec.shuttleDestination.z,
+            labelMl: rec.shuttleDestination.labelMl,
+            mode: 'driving',
+          });
+          setAutoRideActive(true);
+          showToast(rec.shuttleDestination.arrivalNoteMl);
+        } else {
+          showToast(
+            hasFuelHere
+              ? '🚗 വാഹനത്തിൽ കയറി! യാത്ര തുടങ്ങാം!'
+              : '⛽ ഈ വാഹനത്തിൽ ഇന്ധനം 0% ആണ് — ഓടിക്കാൻ കഴിയില്ല!'
+          );
+        }
         return;
       }
 

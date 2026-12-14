@@ -917,10 +917,12 @@ export interface CityConnectorRoadSpec {
   id:
     | 'airport_boulevard'
     | 'airport_cargo_spur'
+    | 'airport_helipad_spur'
     | 'station_east_road'
     | 'station_south_road'
     | 'shipyard_harbor_road'
-    | 'backwater_kayal_road';
+    | 'backwater_kayal_road'
+    | 'coastal_jetty_road';
   nameMl: string;
   halfWidth: number;
   points: ReadonlyArray<{ x: number; z: number }>;
@@ -930,8 +932,8 @@ export interface CityConnectorRoadSpec {
 
 /**
  * Seamless Full Road Network Connectors — ZERO dead-end gaps!
- * Connects Main City Ring directly into Airport Boulevard + Cargo Terminal,
- * East & South Railway Stations, Deep-Water Shipyard/Harbor, and Backwater/Kayal Jetties.
+ * Connects Main City Ring directly into Airport Boulevard + Cargo Terminal + Helipad,
+ * East & South Railway Stations, Deep-Water Shipyard/Harbor, and Backwater/Kayal & Coastal Jetties.
  */
 export const CITY_CONNECTOR_ROADS: readonly CityConnectorRoadSpec[] = [
   {
@@ -956,6 +958,18 @@ export const CITY_CONNECTOR_ROADS: readonly CityConnectorRoadSpec[] = [
       { x: -78, z: -316 },
       { x: -124, z: -316 },
       { x: -124, z: -350 },
+    ],
+  },
+  {
+    id: 'airport_helipad_spur',
+    nameMl: 'എയർപോർട്ട് ഹെലിപാഡ് റോഡ്',
+    halfWidth: 5.2,
+    points: [
+      { x: 16, z: -316 },
+      { x: 84, z: -316 },
+      { x: 84, z: -340 },
+      { x: 112, z: -356 },
+      { x: 132, z: -362 },
     ],
   },
   {
@@ -1005,7 +1019,19 @@ export const CITY_CONNECTOR_ROADS: readonly CityConnectorRoadSpec[] = [
       { x: -158, z: 242 },
       { x: -56, z: 242 },
       { x: 58, z: 248 },
+      { x: 64, z: 276 },
       { x: 174, z: 218 },
+    ],
+  },
+  {
+    id: 'coastal_jetty_road',
+    nameMl: 'തീരദേശ ബോട്ട് ജെട്ടി റോഡ്',
+    halfWidth: 5.0,
+    points: [
+      { x: -56, z: 325.5 },
+      { x: -46, z: 392 },
+      { x: -34, z: 468 },
+      { x: -24, z: 536 },
     ],
   },
 ] as const;
@@ -1026,8 +1052,8 @@ export function isOnCityConnectorRoad(x: number, z: number, extraMargin = 0.8): 
       if (Math.hypot(x - px, z - pz) <= allow) return true;
     }
   }
-  // Airport forecourt, parking lot & air cargo apron are also paved drivable surfaces
-  if (x >= -146 && x <= 88 && z >= -364 && z <= -302) return true;
+  // Airport forecourt, parking lot, air cargo apron & helipad service apron are paved drivable surfaces
+  if (x >= -146 && x <= 185 && z >= -394 && z <= -302) return true;
   return false;
 }
 

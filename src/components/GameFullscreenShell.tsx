@@ -203,14 +203,19 @@ export const GameFullscreenShell: React.FC<GameFullscreenShellProps> = ({
     return () => registerGameShell(false);
   }, [registerGameShell]);
 
+  const startImmediateFullscreen = Boolean(defaultExpanded && autoFullscreenOnPlay);
   const [isExpanded, setIsExpanded] = useState(defaultExpanded);
+  const [isFullscreen, setIsFullscreen] = useState(startImmediateFullscreen);
+  const [autoFullscreenActive, setAutoFullscreenActive] = useState(startImmediateFullscreen);
   useEffect(() => {
     if (defaultExpanded) {
       setIsExpanded(true);
+      if (autoFullscreenOnPlay) {
+        setIsFullscreen(true);
+        setAutoFullscreenActive(true);
+      }
     }
-  }, [defaultExpanded]);
-  const [isFullscreen, setIsFullscreen] = useState(false);
-  const [autoFullscreenActive, setAutoFullscreenActive] = useState(false);
+  }, [defaultExpanded, autoFullscreenOnPlay]);
   const [dismissedLandscapeFs, setDismissedLandscapeFs] = useState(false);
   const [dismissedRotateHint, setDismissedRotateHint] = useState(false);
   const [isNarrowPortrait, setIsNarrowPortrait] = useState(() => isMobilePortraitPhone());

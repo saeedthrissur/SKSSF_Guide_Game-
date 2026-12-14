@@ -202,9 +202,18 @@ export type DispatchServiceKind =
   | 'ambulance'
   | 'fireforce'
   | 'sahachari'
+  | 'skssf_jeep'
+  | 'kerala_bus'
+  | 'jcb'
+  | 'crane'
   | 'car_taxi'
   | 'auto_taxi'
-  | 'boat_ferry';
+  | 'boat_ferry'
+  | 'shuttle_vanchi'
+  | 'shuttle_boat'
+  | 'shuttle_ship'
+  | 'shuttle_helicopter'
+  | 'shuttle_airplane';
 
 export interface SpottedNearbyPeer {
   id: string;

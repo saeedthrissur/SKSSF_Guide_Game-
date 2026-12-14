@@ -36,27 +36,39 @@ function isPillarSpotClear(x: number, z: number, minRoadDist = 9.4): boolean {
   return true;
 }
 
-function isPavilionFootprintClear(cx: number, cz: number): boolean {
+export interface OccupiedFootprint2D {
+  x: number;
+  z: number;
+}
+
+function isPavilionFootprintClear(
+  cx: number,
+  cz: number,
+  occupiedHouses: readonly OccupiedFootprint2D[]
+): boolean {
   const probeOffsets: readonly [number, number][] = [
     [0, 0],
-    [2.6, 0],
-    [-2.6, 0],
-    [0, 3.4],
-    [0, -3.4],
-    [2.4, 3.2],
-    [-2.4, 3.2],
-    [2.4, -3.2],
-    [-2.4, -3.2],
+    [3.0, 0],
+    [-3.0, 0],
+    [0, 3.8],
+    [0, -3.8],
+    [2.8, 3.6],
+    [-2.8, 3.6],
+    [2.8, -3.6],
+    [-2.8, -3.6],
   ];
   for (const [ox, oz] of probeOffsets) {
     const px = cx + ox;
     const pz = cz + oz;
     if (isNavigableWaterAt(px, pz, 0)) return false;
     const surf = queryRoadSurface(px, pz, 0, true, true);
-    if (surf.onRoad || surf.distFromCenter < 10.2) return false;
+    if (surf.onRoad || surf.distFromCenter < 11.2) return false;
   }
   for (const lm of MAHALLU_LANDMARKS) {
-    if (Math.hypot(cx - lm.x, cz - lm.z) < 14.5) return false;
+    if (Math.hypot(cx - lm.x, cz - lm.z) < 22.0) return false;
+  }
+  for (const h of occupiedHouses) {
+    if (Math.hypot(cx - h.x, cz - h.z) < 18.0) return false;
   }
   return true;
 }
@@ -203,7 +215,10 @@ function buildViaductRibbon(
   return geo;
 }
 
-export function buildElevatedMetroAndMonorailWorld(scene: THREE.Scene): ElevatedMetroWorldBundle {
+export function buildElevatedMetroAndMonorailWorld(
+  scene: THREE.Scene,
+  occupiedHouses: readonly OccupiedFootprint2D[] = []
+): ElevatedMetroWorldBundle {
   const root = new THREE.Group();
   const texturesToDispose: THREE.Texture[] = [];
 
@@ -212,10 +227,17 @@ export function buildElevatedMetroAndMonorailWorld(scene: THREE.Scene): Elevated
   const metroTealTrimMat = new THREE.MeshStandardMaterial({ color: 0x0d9488, roughness: 0.42, metalness: 0.25 });
   const monoAmberTrimMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.42, metalness: 0.28 });
   const steelGlassCanopyMat = new THREE.MeshPhysicalMaterial({
-    color: 0x0f172a,
-    roughness: 0.14,
-    metalness: 0.45,
-    clearcoat: 0.9,
+    color: 0x38bdf8,
+    roughness: 0.16,
+    metalness: 0.24,
+    transparent: true,
+    opacity: 0.44,
+    clearcoat: 0.85,
+  });
+  const liftDoorMat = new THREE.MeshStandardMaterial({
+    color: 0x64748b,
+    roughness: 0.28,
+    metalness: 0.68,
   });
   const railSteelMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.35, metalness: 0.75 });
   const stationLightMat = new THREE.MeshStandardMaterial({
@@ -405,22 +427,21 @@ export function buildElevatedMetroAndMonorailWorld(scene: THREE.Scene): Elevated
     let towerZ = 0;
     let foundOffRoadSpot = false;
     const distSteps = [
-      platOffset + 5.6,
       platOffset + 8.5,
-      platOffset + 11.5,
-      platOffset + 14.5,
-      platOffset + 17.5,
-      platOffset + 21.0,
-      platOffset + 24.5,
+      platOffset + 12.0,
+      platOffset + 15.5,
+      platOffset + 19.0,
+      platOffset + 23.0,
+      platOffset + 27.0,
     ];
-    const zSteps = [0, 7.5, -7.5, 13.0, -13.0];
+    const zSteps = [0, 8.5, -8.5, 16.0, -16.0, 22.0, -22.0];
     outerSearch: for (const d of distSteps) {
       for (const side of [1, -1] as const) {
         for (const lz of zSteps) {
           const lx = side * d;
           const wx = s.x + lx * cosYaw + lz * sinYaw;
           const wz = s.z - lx * sinYaw + lz * cosYaw;
-          if (isPavilionFootprintClear(wx, wz)) {
+          if (isPavilionFootprintClear(wx, wz, occupiedHouses)) {
             towerSide = side;
             towerDist = d;
             towerZ = lz;
@@ -437,16 +458,16 @@ export function buildElevatedMetroAndMonorailWorld(scene: THREE.Scene): Elevated
       entryTower.position.set(towerX, (deckY + 0.6) * 0.5, towerZ);
       stGrp.add(entryTower);
 
-      // Entrance glass door + awning + centered ground sign facing cleanly outward away from track
+      // Brushed-steel elevator doors + teal/amber awning + flush ground signboard facing outward
       const faceSign = towerSide;
-      const entryPortal = new THREE.Mesh(new THREE.BoxGeometry(0.2, 3.2, 3.6), steelGlassCanopyMat);
-      entryPortal.position.set(towerX + faceSign * 1.95, 1.65, towerZ);
+      const entryPortal = new THREE.Mesh(new THREE.BoxGeometry(0.18, 3.1, 3.4), liftDoorMat);
+      entryPortal.position.set(towerX + faceSign * 1.92, 1.6, towerZ);
       stGrp.add(entryPortal);
-      const entryAwning = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.35, 5.2), accentMat);
-      entryAwning.position.set(towerX + faceSign * 2.4, 3.55, towerZ);
+      const entryAwning = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.32, 5.2), accentMat);
+      entryAwning.position.set(towerX + faceSign * 2.25, 3.55, towerZ);
       stGrp.add(entryAwning);
-      const groundBoard = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 1.35), signMat);
-      groundBoard.position.set(towerX + faceSign * 2.55, 4.45, towerZ);
+      const groundBoard = new THREE.Mesh(new THREE.PlaneGeometry(5.0, 1.3), signMat);
+      groundBoard.position.set(towerX + faceSign * 1.96, 4.45, towerZ);
       groundBoard.rotation.y = faceSign > 0 ? Math.PI / 2 : -Math.PI / 2;
       stGrp.add(groundBoard);
 

@@ -13,73 +13,192 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Ambulance,
+  Anchor,
+  Bus,
   Car,
+  Compass,
   Delete,
   Flame,
   HeartHandshake,
   Phone,
   PhoneOff,
+  Plane,
   Ship,
+  Truck,
   Volume2,
   VolumeX,
+  Wrench,
 } from 'lucide-react';
 import { narrator } from '../../audio/malayalam-narrator/narrator';
 import { sound } from '../../audio/ui-sfx/sound';
 import type { DispatchServiceKind } from './phoneTypes';
 
-const OFFICE_REPLY_TEXT_ML =
-  'അസ്സലാമു അലൈക്കും, ഞങ്ങൾ വണ്ടി നിങ്ങൾ നിൽക്കുന്ന സ്ഥലത്തേക്ക് അയക്കാം, വിളിച്ചതിന് നന്ദി';
+type FleetCategory = 'land' | 'air' | 'water';
 
 interface QuickServiceEntry {
   kind: DispatchServiceKind;
+  category: FleetCategory;
   code: string;
   titleMl: string;
   subtitleMl: string;
+  replyMl: string;
+  dispatchedNoteMl: string;
   accentClass: string;
 }
 
+const LAND_OFFICE_REPLY =
+  'അസ്സലാമു അലൈക്കും, ഞങ്ങൾ വണ്ടി റോഡിലൂടെ നിങ്ങൾ നിൽക്കുന്ന സ്ഥലത്തേക്ക് അയച്ചിട്ടുണ്ട്. വിളിച്ചതിന് നന്ദി!';
+
 const QUICK_SERVICES: readonly QuickServiceEntry[] = [
+  // 1. ROAD & EMERGENCY FLEET (Direct road dispatch to player — never enters water)
   {
     kind: 'ambulance',
+    category: 'land',
     code: '108',
     titleMl: 'ആംബുലൻസ്',
-    subtitleMl: 'അടിയന്തര മെഡിക്കൽ · സൗജന്യം',
+    subtitleMl: 'അടിയന്തര മെഡിക്കൽ · റോഡ് വഴി സൗജന്യം',
+    replyMl: LAND_OFFICE_REPLY,
+    dispatchedNoteMl: 'ആംബുലൻസ് റോഡിലൂടെ നിങ്ങളുടെ അരികിലേക്ക് പുറപ്പെട്ടു!',
     accentClass: 'bg-rose-500/15 border-rose-400/50 text-rose-200',
   },
   {
     kind: 'fireforce',
+    category: 'land',
     code: '101',
     titleMl: 'ഫയർ ഫോഴ്സ്',
-    subtitleMl: 'അഗ്നിരക്ഷാ സേന · സൗജന്യം',
+    subtitleMl: 'അഗ്നിരക്ഷാ സേന · റോഡ് വഴി സൗജന്യം',
+    replyMl: LAND_OFFICE_REPLY,
+    dispatchedNoteMl: 'ഫയർ ഫോഴ്സ് റോഡിലൂടെ നിങ്ങളുടെ അരികിലേക്ക് പുറപ്പെട്ടു!',
     accentClass: 'bg-orange-500/15 border-orange-400/50 text-orange-200',
   },
   {
     kind: 'sahachari',
+    category: 'land',
     code: '109',
     titleMl: 'സഹചാരി വാൻ',
-    subtitleMl: 'പല്ലിയേറ്റീവ് സേവനം · സൗജന്യം',
+    subtitleMl: 'പാലിയേറ്റീവ് സേവനം · റോഡ് വഴി സൗജന്യം',
+    replyMl: LAND_OFFICE_REPLY,
+    dispatchedNoteMl: 'സഹചാരി വാൻ റോഡിലൂടെ നിങ്ങളുടെ അരികിലേക്ക് പുറപ്പെട്ടു!',
     accentClass: 'bg-emerald-500/15 border-emerald-400/50 text-emerald-200',
   },
   {
+    kind: 'skssf_jeep',
+    category: 'land',
+    code: '551',
+    titleMl: 'SKSSF ജീപ്പ്',
+    subtitleMl: 'അനൗൺസ്‌മെന്റ് ജീപ്പ് · സൗജന്യം',
+    replyMl: LAND_OFFICE_REPLY,
+    dispatchedNoteMl: 'SKSSF ജീപ്പ് റോഡിലൂടെ നിങ്ങളുടെ അരികിലേക്ക് പുറപ്പെട്ടു!',
+    accentClass: 'bg-blue-500/15 border-blue-400/50 text-blue-200',
+  },
+  {
+    kind: 'kerala_bus',
+    category: 'land',
+    code: '552',
+    titleMl: 'കേരള ബസ്',
+    subtitleMl: 'പൊതുഗതാഗത ബസ് · സൗജന്യം',
+    replyMl: LAND_OFFICE_REPLY,
+    dispatchedNoteMl: 'കേരള ബസ് റോഡിലൂടെ നിങ്ങളുടെ അരികിലേക്ക് പുറപ്പെട്ടു!',
+    accentClass: 'bg-indigo-500/15 border-indigo-400/50 text-indigo-200',
+  },
+  {
+    kind: 'jcb',
+    category: 'land',
+    code: '553',
+    titleMl: 'JCB എക്സ്കവേറ്റർ',
+    subtitleMl: 'നിർമ്മാണ-രക്ഷാ വാഹനം · സൗജന്യം',
+    replyMl: LAND_OFFICE_REPLY,
+    dispatchedNoteMl: 'JCB റോഡിലൂടെ നിങ്ങളുടെ അരികിലേക്ക് പുറപ്പെട്ടു!',
+    accentClass: 'bg-yellow-500/15 border-yellow-400/50 text-yellow-200',
+  },
+  {
+    kind: 'crane',
+    category: 'land',
+    code: '554',
+    titleMl: 'മൊബൈൽ ക്രെയിൻ',
+    subtitleMl: 'ഹെവി ലിഫ്റ്റ് ക്രെയിൻ · സൗജന്യം',
+    replyMl: LAND_OFFICE_REPLY,
+    dispatchedNoteMl: 'മൊബൈൽ ക്രെയിൻ റോഡിലൂടെ നിങ്ങളുടെ അരികിലേക്ക് പുറപ്പെട്ടു!',
+    accentClass: 'bg-amber-600/15 border-amber-400/50 text-amber-200',
+  },
+  {
     kind: 'car_taxi',
+    category: 'land',
     code: '555',
     titleMl: 'കാർ ടാക്സി',
     subtitleMl: 'മലബാർ കാർ · 100% സൗജന്യം',
+    replyMl: LAND_OFFICE_REPLY,
+    dispatchedNoteMl: 'സൗജന്യ കാർ ടാക്സി റോഡിലൂടെ നിങ്ങളുടെ അരികിലേക്ക് പുറപ്പെട്ടു!',
     accentClass: 'bg-sky-500/15 border-sky-400/50 text-sky-200',
   },
   {
     kind: 'auto_taxi',
+    category: 'land',
     code: '556',
     titleMl: 'ഓട്ടോ ടാക്സി',
     subtitleMl: 'ലോക്കൽ ഓട്ടോ · 100% സൗജന്യം',
+    replyMl: LAND_OFFICE_REPLY,
+    dispatchedNoteMl: 'സൗജന്യ ഓട്ടോ ടാക്സി റോഡിലൂടെ നിങ്ങളുടെ അരികിലേക്ക് പുറപ്പെട്ടു!',
     accentClass: 'bg-amber-500/15 border-amber-400/50 text-amber-200',
   },
+
+  // 2. AIR FLEET (Never spawns on street — dispatches Airport Shuttle Taxi -> auto-drives to Helipad / Terminal!)
   {
-    kind: 'boat_ferry',
-    code: '557',
-    titleMl: 'വാട്ടർ മെട്രോ / ബോട്ട്',
-    subtitleMl: 'ബോട്ട് ജെട്ടിയിലേക്ക് · 100% സൗജന്യം',
+    kind: 'shuttle_helicopter',
+    category: 'air',
+    code: '701',
+    titleMl: 'ഹെലികോപ്റ്റർ (എയർപോർട്ട്)',
+    subtitleMl: 'ഹെലിപാഡിലേക്ക് സൗജന്യ ടാക്സി അയക്കും',
+    replyMl:
+      'അസ്സലാമു അലൈക്കും, ഹെലികോപ്റ്റർ എയർപോർട്ട് ഹെലിപാഡിലാണ് ഉള്ളത്. അവിടേക്ക് പോകാനായി സൗജന്യ ടാക്സി പറഞ്ഞയച്ചിട്ടുണ്ട്; അതിൽ കയറിയാൽ നേരിട്ട് ഹെലിപാഡിൽ എത്താം!',
+    dispatchedNoteMl: 'എയർപോർട്ട് ഹെലിപാഡ് ഷട്ടിൽ ടാക്സി പുറപ്പെട്ടു — കയറിയാൽ നേരിട്ട് ഹെലിപാഡിലേക്ക് പോകും!',
+    accentClass: 'bg-violet-500/15 border-violet-400/50 text-violet-200',
+  },
+  {
+    kind: 'shuttle_airplane',
+    category: 'air',
+    code: '702',
+    titleMl: 'വിമാനം / എയർപ്ലെയിൻ',
+    subtitleMl: 'എയർപോർട്ട് ടെർമിനലിലേക്ക് ടാക്സി അയക്കും',
+    replyMl:
+      'അസ്സലാമു അലൈക്കും, വിമാനം എയർപോർട്ട് ടെർമിനലിലാണ് ഉള്ളത്. അവിടേക്ക് പോകാനായി സൗജന്യ എയർപോർട്ട് ടാക്സി പറഞ്ഞയച്ചിട്ടുണ്ട്; അതിൽ കയറിയാൽ നേരിട്ട് എയർപോർട്ടിൽ എത്താം!',
+    dispatchedNoteMl: 'എയർപോർട്ട് ഷട്ടിൽ ടാക്സി പുറപ്പെട്ടു — കയറിയാൽ നേരിട്ട് ടെർമിനലിലേക്ക് പോകും!',
+    accentClass: 'bg-fuchsia-500/15 border-fuchsia-400/50 text-fuchsia-200',
+  },
+
+  // 3. WATER FLEET (Never spawns on land — dispatches Jetty / Seaport Shuttle Taxi -> auto-drives to Jetty / Seaport!)
+  {
+    kind: 'shuttle_vanchi',
+    category: 'water',
+    code: '601',
+    titleMl: 'നാടൻ വഞ്ചി (കായൽ കടവ്)',
+    subtitleMl: 'അടുത്തുള്ള ബോട്ട് ജെട്ടിയിലേക്ക് ടാക്സി',
+    replyMl:
+      'അസ്സലാമു അലൈക്കും, വഞ്ചി കരയിലേക്ക് വരാൻ കഴിയില്ല. അടുത്തുള്ള കായൽ ബോട്ട് ജെട്ടിയിലേക്ക് പോകാൻ സൗജന്യ ടാക്സി പറഞ്ഞയച്ചിട്ടുണ്ട്; അതിൽ കയറിയാൽ നേരിട്ട് കടവിൽ എത്താം!',
+    dispatchedNoteMl: 'കായൽ ബോട്ട് ജെട്ടി ഷട്ടിൽ ടാക്സി പുറപ്പെട്ടു — കയറിയാൽ നേരിട്ട് ജെട്ടിയിലേക്ക് പോകും!',
+    accentClass: 'bg-teal-500/15 border-teal-400/50 text-teal-200',
+  },
+  {
+    kind: 'shuttle_boat',
+    category: 'water',
+    code: '602',
+    titleMl: 'വാട്ടർ മെട്രോ / റെസ്ക്യൂ ബോട്ട്',
+    subtitleMl: 'ബോട്ട് ജെട്ടിയിലേക്ക് സൗജന്യ ടാക്സി',
+    replyMl:
+      'അസ്സലാമു അലൈക്കും, ബോട്ട് കരയിലേക്ക് വരാൻ കഴിയില്ല. അടുത്തുള്ള ബോട്ട് ജെട്ടിയിലേക്ക് പോകാൻ സൗജന്യ ടാക്സി പറഞ്ഞയച്ചിട്ടുണ്ട്; അതിൽ കയറിയാൽ നേരിട്ട് ജെട്ടിയിൽ എത്താം!',
+    dispatchedNoteMl: 'ബോട്ട് ജെട്ടി ഷട്ടിൽ ടാക്സി പുറപ്പെട്ടു — കയറിയാൽ നേരിട്ട് ബോട്ട് ജെട്ടിയിലേക്ക് പോകും!',
     accentClass: 'bg-cyan-500/15 border-cyan-400/50 text-cyan-200',
+  },
+  {
+    kind: 'shuttle_ship',
+    category: 'water',
+    code: '603',
+    titleMl: 'കപ്പൽ / ഓഷ്യൻ ഷിപ്പ്',
+    subtitleMl: 'തുറമുഖത്തേക്ക് (Seaport) സൗജന്യ ടാക്സി',
+    replyMl:
+      'അസ്സലാമു അലൈക്കും, കപ്പൽ തുറമുഖത്താണ് ഉള്ളത്. തുറമുഖത്തേക്ക് പോകാനായി സൗജന്യ ടാക്സി പറഞ്ഞയച്ചിട്ടുണ്ട്; അതിൽ കയറിയാൽ നേരിട്ട് തുറമുഖത്ത് എത്താം!',
+    dispatchedNoteMl: 'തുറമുഖം (Seaport) ഷട്ടിൽ ടാക്സി പുറപ്പെട്ടു — കയറിയാൽ നേരിട്ട് ഷിപ്പ് ഹാർബറിലേക്ക് പോകും!',
+    accentClass: 'bg-sky-600/20 border-sky-400/50 text-sky-100',
   },
 ];
 
@@ -117,18 +236,17 @@ function playRingBurst(loudspeaker: boolean): void {
   }
 }
 
-function speakOfficeReply(loudspeaker: boolean): void {
+function speakOfficeReply(replyTextMl: string, loudspeaker: boolean, isLandDefault: boolean): void {
   if (sound.isMuted()) return;
-  // Attempt narrator pre-loaded Gemini TTS clip first, then fallback to clean Malayalam speech
   try {
-    narrator.speak(OFFICE_REPLY_TEXT_ML, 'phone_dispatch_office_reply');
+    narrator.speak(replyTextMl, isLandDefault ? 'phone_dispatch_office_reply' : undefined);
   } catch {
     // Ignore
   }
   if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
     try {
       window.speechSynthesis.cancel();
-      const utter = new SpeechSynthesisUtterance(OFFICE_REPLY_TEXT_ML);
+      const utter = new SpeechSynthesisUtterance(replyTextMl);
       utter.lang = 'ml-IN';
       utter.volume = loudspeaker ? 1.0 : 0.45;
       utter.rate = 0.96;
@@ -202,7 +320,7 @@ export const PhoneDialerApp: React.FC<PhoneDialerAppProps> = ({
         ringIntervalRef.current = null;
       }
       setActiveCall((prev) => (prev ? { ...prev, phase: 'connected', seconds: 1 } : null));
-      speakOfficeReply(true);
+      speakOfficeReply(service.replyMl, true, service.category === 'land');
 
       callTimerRef.current = window.setInterval(() => {
         setActiveCall((prev) => (prev ? { ...prev, seconds: prev.seconds + 1 } : null));
@@ -228,7 +346,9 @@ export const PhoneDialerApp: React.FC<PhoneDialerAppProps> = ({
   const handleDialCodeCall = () => {
     const trimmed = dialedNumber.trim();
     const matched =
-      QUICK_SERVICES.find((s) => s.code === trimmed) ?? QUICK_SERVICES[3]; // Default free car taxi
+      QUICK_SERVICES.find((s) => s.code === trimmed) ??
+      QUICK_SERVICES.find((s) => s.kind === 'car_taxi') ??
+      QUICK_SERVICES[0];
     startCall(matched);
   };
 
@@ -240,8 +360,22 @@ export const PhoneDialerApp: React.FC<PhoneDialerAppProps> = ({
         return <Flame className="w-5 h-5 text-orange-300" />;
       case 'sahachari':
         return <HeartHandshake className="w-5 h-5 text-emerald-300" />;
+      case 'kerala_bus':
+        return <Bus className="w-5 h-5 text-indigo-300" />;
+      case 'jcb':
+        return <Truck className="w-5 h-5 text-yellow-300" />;
+      case 'crane':
+        return <Wrench className="w-5 h-5 text-amber-300" />;
+      case 'shuttle_helicopter':
+      case 'shuttle_airplane':
+        return <Plane className="w-5 h-5 text-violet-300" />;
+      case 'shuttle_vanchi':
+        return <Compass className="w-5 h-5 text-teal-300" />;
+      case 'shuttle_boat':
       case 'boat_ferry':
         return <Ship className="w-5 h-5 text-cyan-300" />;
+      case 'shuttle_ship':
+        return <Anchor className="w-5 h-5 text-sky-200" />;
       default:
         return <Car className="w-5 h-5 text-sky-300" />;
     }
@@ -263,7 +397,7 @@ export const PhoneDialerApp: React.FC<PhoneDialerAppProps> = ({
               ? 'റിംഗ് ചെയ്യുന്നു...'
               : activeCall.phase === 'connected'
               ? `ഓഫീസ് മറുപടി · 00:${String(activeCall.seconds).padStart(2, '0')}`
-              : `വാഹനം അയച്ചു കഴിഞ്ഞു! · 00:${String(activeCall.seconds).padStart(2, '0')}`}
+              : `വാഹനം പുറപ്പെട്ടു! · 00:${String(activeCall.seconds).padStart(2, '0')}`}
           </div>
         </div>
 
@@ -274,11 +408,11 @@ export const PhoneDialerApp: React.FC<PhoneDialerAppProps> = ({
           <p className="text-xs font-semibold leading-relaxed text-slate-100">
             {activeCall.phase === 'ringing'
               ? 'ദയവായി കാത്തിരിക്കൂ, അടുത്തുള്ള സേവന കേന്ദ്രത്തിലേക്ക് വിളിക്കുന്നു...'
-              : `“${OFFICE_REPLY_TEXT_ML}”`}
+              : `“${activeCall.service.replyMl}”`}
           </p>
           {activeCall.phase === 'dispatched' && (
             <div className="text-[11px] font-black text-amber-300 pt-1">
-              ✓ {activeCall.service.titleMl} {activeCall.service.kind === 'boat_ferry' ? 'ജലപാതയിലൂടെ അടുത്തുള്ള ബോട്ട് ജെട്ടിയിലേക്ക്' : 'റോഡിലൂടെ നിങ്ങളുടെ അരികിലേക്ക്'} പുറപ്പെട്ടു (100% സൗജന്യം)!
+              ✓ {activeCall.service.dispatchedNoteMl} (100% സൗജന്യം)
             </div>
           )}
         </div>
@@ -311,11 +445,29 @@ export const PhoneDialerApp: React.FC<PhoneDialerAppProps> = ({
     );
   }
 
+  const sections: readonly { id: FleetCategory; headingMl: string; hintMl: string }[] = [
+    {
+      id: 'land',
+      headingMl: 'റോഡ് & അടിയന്തര വാഹനങ്ങൾ',
+      hintMl: 'നേരിട്ട് റോഡിലൂടെ അരികിലെത്തും',
+    },
+    {
+      id: 'air',
+      headingMl: 'ആകാശ വാഹനങ്ങൾ (എയർപോർട്ട് ഷട്ടിൽ)',
+      hintMl: 'ഹെലിപാഡ് / എയർപോർട്ടിലേക്ക് ടാക്സി അയക്കും',
+    },
+    {
+      id: 'water',
+      headingMl: 'ജല വാഹനങ്ങൾ (ജെട്ടി / തുറമുഖം ഷട്ടിൽ)',
+      hintMl: 'ബോട്ട് ജെട്ടി / തുറമുഖത്തേക്ക് ടാക്സി അയക്കും',
+    },
+  ];
+
   return (
     <div className="flex flex-col h-full bg-slate-950 text-slate-100 overflow-y-auto p-3 space-y-3">
       <div className="flex items-center justify-between gap-2">
         <div>
-          <h3 className="text-sm font-black text-white">ഫോൺ & സൗജന്യ ടാക്സി / എമർജൻസി</h3>
+          <h3 className="text-sm font-black text-white">ഫോൺ & എല്ലാ വാഹനങ്ങളും</h3>
           <p className="text-[10.5px] text-slate-400">എല്ലാ സേവനങ്ങളും 100% സൗജന്യം · {currentLocationMl}</p>
         </div>
         <button
@@ -323,44 +475,57 @@ export const PhoneDialerApp: React.FC<PhoneDialerAppProps> = ({
           onClick={() => setShowKeypad((p) => !p)}
           className="px-2.5 min-h-[34px] rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-[11px] font-bold text-sky-300 cursor-pointer"
         >
-          {showKeypad ? 'സേവനങ്ങൾ' : 'കീപാഡ്'}
+          {showKeypad ? 'വാഹന പട്ടിക' : 'കീപാഡ്'}
         </button>
       </div>
 
       {!showKeypad ? (
-        <div className="space-y-2">
-          {QUICK_SERVICES.map((svc) => (
-            <div
-              key={svc.kind}
-              className={`rounded-xl border p-2.5 flex items-center justify-between gap-2.5 ${svc.accentClass}`}
-            >
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-10 h-10 rounded-xl bg-slate-950/70 flex items-center justify-center shrink-0">
-                  {renderServiceIcon(svc.kind)}
+        <div className="space-y-3 pb-2">
+          {sections.map((sec) => {
+            const list = QUICK_SERVICES.filter((s) => s.category === sec.id);
+            return (
+              <div key={sec.id} className="space-y-1.5">
+                <div className="flex items-center justify-between px-0.5">
+                  <span className="text-[11px] font-black text-emerald-300">{sec.headingMl}</span>
+                  <span className="text-[9.5px] font-semibold text-slate-400">{sec.hintMl}</span>
                 </div>
-                <div className="min-w-0">
-                  <div className="text-xs font-black text-white truncate">
-                    {svc.titleMl} <span className="text-amber-300 tabular-nums">({svc.code})</span>
-                  </div>
-                  <div className="text-[10px] text-slate-300 truncate">{svc.subtitleMl}</div>
+                <div className="space-y-1.5">
+                  {list.map((svc) => (
+                    <div
+                      key={svc.kind}
+                      className={`rounded-xl border p-2 flex items-center justify-between gap-2 ${svc.accentClass}`}
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <div className="w-9 h-9 rounded-xl bg-slate-950/70 flex items-center justify-center shrink-0">
+                          {renderServiceIcon(svc.kind)}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-xs font-black text-white truncate">
+                            {svc.titleMl} <span className="text-amber-300 tabular-nums">({svc.code})</span>
+                          </div>
+                          <div className="text-[10px] text-slate-300 truncate">{svc.subtitleMl}</div>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => startCall(svc)}
+                        className="min-w-[44px] min-h-[40px] px-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-[11px] flex items-center justify-center gap-1 shrink-0 cursor-pointer shadow"
+                      >
+                        <Phone className="w-3.5 h-3.5" />
+                        <span>വിളിക്കൂ</span>
+                      </button>
+                    </div>
+                  ))}
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => startCall(svc)}
-                className="min-w-[44px] min-h-[44px] px-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs flex items-center justify-center gap-1 shrink-0 cursor-pointer shadow"
-              >
-                <Phone className="w-4 h-4" />
-                <span>വിളിക്കൂ</span>
-              </button>
-            </div>
-          ))}
+            );
+          })}
         </div>
       ) : (
         <div className="space-y-2.5">
           <div className="rounded-xl bg-slate-900 border border-slate-700 px-3 py-2.5 flex items-center justify-between min-h-[48px]">
-            <span className="text-lg font-black tracking-widest text-white tabular-nums">
-              {dialedNumber || '108 / 101 / 109 / 555 / 556'}
+            <span className="text-base font-black tracking-widest text-white tabular-nums">
+              {dialedNumber || '108 · 551–556 · 601–603 · 701–702'}
             </span>
             {dialedNumber && (
               <button

@@ -21,7 +21,10 @@ import {
 } from '../vehicles';
 import type { KeralaBusLiveryId } from '../vehicles/land/kerala-buses/busSpecs';
 import type { OceanShipVariant } from '../vehicles/marine/ocean-ships/oceanNavigation';
-import type { ElevatedTransitLineId } from '../world/infrastructure/metro/metroSpecs';
+import {
+  ELEVATED_TRANSIT_STATIONS,
+  type ElevatedTransitLineId,
+} from '../world/infrastructure/metro/metroSpecs';
 import type { InterStateRegionId } from '../world/regions/globeHierarchy';
 import {
   buildElevatedMetroAndMonorailWorld,
@@ -350,6 +353,7 @@ export interface PersistentVehicleEntry {
   z: number;
   headingRad: number;
   isReturningAi?: boolean;
+  isDispatchInbound?: boolean;
 }
 
 export interface AnnouncementJeep3DSceneProps {
@@ -568,6 +572,7 @@ interface MalabarWorldHandles {
   }>;
   masjidGateLeft: THREE.Group;
   masjidGateRight: THREE.Group;
+  landmarkGates: Array<{ leftPivot: THREE.Group; rightPivot: THREE.Group }>;
   masjidParkBeacon: THREE.Group;
   masjidPinkBeacon: PinkParkingBeaconBundle;
   nextBayPinkBeacon: PinkParkingBeaconBundle;
@@ -1943,6 +1948,8 @@ function buildVennCircleMahalluWorld(
   const nearAnyDirSign = (x: number, z: number, distM: number) =>
     dirSignPts.some((p) => Math.hypot(x - p.x, z - p.z) < distM);
 
+  const placedHouseCoords: Array<{ x: number; z: number }> = [];
+
   // 5a. Continuous 4.6m-step walls & varied closed gates along BOTH sides of ALL road edges (ZERO gaps!)
   for (const eid of EDGE_IDS) {
     const edgeLen = getEdgeLength(eid);
@@ -2058,8 +2065,13 @@ function buildVennCircleMahalluWorld(
         const isRegularGate =
           canAttachGateCleanly && !lm && i % 4 === 2 && i > 1 && i < segCount - 2 && !nearAnyDirSign(wx, wz, 5.5);
 
-        if ((isLandmarkGate && canAttachGateCleanly) || isRegularGate) {
-          // Closed decorative gate spanning the full 4.6m bay between two heavy capped stone pillars (ZERO gap!)
+        if (isLandmarkGate && canAttachGateCleanly) {
+          // Open driveway approach framed by heavy capped stone pillars leading directly to the landmark's own animated archway gate!
+          for (const pz of [-2.3, 2.3]) {
+            pushPillarWithCap(wx + pz * sinH, wz + pz * cosH, s.headingRad, true);
+          }
+        } else if (isRegularGate) {
+          // Closed decorative residential gate spanning the full 4.6m bay between two heavy capped stone pillars (ZERO gap!)
           for (const pz of [-2.3, 2.3]) {
             pushPillarWithCap(wx + pz * sinH, wz + pz * cosH, s.headingRad, true);
           }
@@ -2082,20 +2094,28 @@ function buildVennCircleMahalluWorld(
           }
         }
 
-        // Place authentic 3D Kerala houses & glass-front mini-supermarkets cleanly behind the compound walls
+        // Place authentic 3D Kerala houses & glass-front mini-supermarkets cleanly behind compound walls
+        // Strict >= 10m compound clearance around EVERY building (24m center-to-center between houses, 30m from landmarks, 34m from Metro stations!)
         if (!lm && (i % 4 === 2 || (i % 6 === 0 && (plotGroup + (side > 0 ? 1 : 0)) % 2 === 1))) {
-          const hx = s.x + s.rx * side * 14.2;
-          const hz = s.z + s.rz * side * 14.2;
+          const hx = s.x + s.rx * side * 14.8;
+          const hz = s.z + s.rz * side * 14.8;
+          const clearOfHouses = placedHouseCoords.every((h) => Math.hypot(hx - h.x, hz - h.z) >= 24.0);
+          const clearOfMetroStations = ELEVATED_TRANSIT_STATIONS.every(
+            (st) => Math.hypot(hx - st.x, hz - st.z) >= 34.0
+          );
           if (
-            minDistanceToAnyRoad(hx, hz) >= 11.2 &&
-            minDistanceToRailwayTrack(hx, hz) >= 25 &&
-            !nearAnyLandmark(hx, hz, 23) &&
-            !inGradeSeparatedCorridor(hx, hz, 12.2)
+            minDistanceToAnyRoad(hx, hz) >= 12.2 &&
+            minDistanceToRailwayTrack(hx, hz) >= 26 &&
+            !nearAnyLandmark(hx, hz, 30) &&
+            !inGradeSeparatedCorridor(hx, hz, 12.6) &&
+            clearOfHouses &&
+            clearOfMetroStations
           ) {
             const styleIdx = (plotGroup * 5 + i + (side > 0 ? 2 : 0)) % 3; // 0: malabar_tile, 1: modern_villa, 2: village_shop (glass mini-mart)
             const faceRotY = s.headingRad + (side < 0 ? Math.PI / 2 : -Math.PI / 2);
             const bodyCenterX = hx + s.rx * side * 2.55;
             const bodyCenterZ = hz + s.rz * side * 2.55;
+            placedHouseCoords.push({ x: hx, z: hz }, { x: bodyCenterX, z: bodyCenterZ });
             const facadeH = styleIdx === 0 ? 4.4 : styleIdx === 1 ? 5.6 : 4.8;
             houseBuckets[styleIdx].push({
               x: hx,
@@ -3070,31 +3090,91 @@ function buildVennCircleMahalluWorld(
     parent.add(fg);
   };
 
-  // Compound perimeter wall + open front gate pillars strictly inside landmark plot boundaries (ZERO footpath protrusion!)
+  const landmarkGates: Array<{ leftPivot: THREE.Group; rightPivot: THREE.Group }> = [];
+  const landmarkGateSteelMat = new THREE.MeshStandardMaterial({
+    color: 0x1e293b,
+    roughness: 0.35,
+    metalness: 0.65,
+  });
+
+  // Individual Compound Wall (ചുറ്റുമതിൽ) + Entrance Archway (കവാടം) + Hinged Animated Double Gate (ഗേറ്റ്)
+  // Gate swings WIDE OPEN exclusively in Free Roam (`curFreeRoam === true`) and stays CLOSED in normal games!
   const addLandmarkCompoundWalls = (parent: THREE.Group, accentMat: THREE.Material) => {
     const wallMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.72 });
-    // Back wall (z = -7.6)
-    const backW = new THREE.Mesh(new THREE.BoxGeometry(19.0, 1.5, 0.32), wallMat);
-    backW.position.set(0, 0.82, -7.6);
+    // Back compound wall + coping cap (z = -7.6)
+    const backW = new THREE.Mesh(new THREE.BoxGeometry(19.2, 1.55, 0.34), wallMat);
+    backW.position.set(0, 0.84, -7.6);
     parent.add(backW);
-    // Left & Right side walls (x = ±9.4)
-    for (const sx of [-9.4, 9.4]) {
-      const sideW = new THREE.Mesh(new THREE.BoxGeometry(0.32, 1.5, 14.9), wallMat);
-      sideW.position.set(sx, 0.82, -0.2);
+    const backCap = new THREE.Mesh(new THREE.BoxGeometry(19.4, 0.16, 0.44), accentMat);
+    backCap.position.set(0, 1.66, -7.6);
+    parent.add(backCap);
+
+    // Left & Right side compound walls + coping caps (x = ±9.45)
+    for (const sx of [-9.45, 9.45]) {
+      const sideW = new THREE.Mesh(new THREE.BoxGeometry(0.34, 1.55, 15.0), wallMat);
+      sideW.position.set(sx, 0.84, -0.2);
       parent.add(sideW);
+      const sideCap = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.16, 15.1), accentMat);
+      sideCap.position.set(sx, 1.66, -0.2);
+      parent.add(sideCap);
     }
-    // Front walls recessed cleanly inside plot boundary (z = +7.2) with wide central open entry gate (x ∈ [-3.7, +3.7])
+
+    // Front walls recessed cleanly inside plot boundary (z = +7.2) with grand Entrance Archway (കവാടം)
     for (const sideSign of [-1, 1] as const) {
-      const fw = new THREE.Mesh(new THREE.BoxGeometry(5.6, 1.44, 0.32), wallMat);
-      fw.position.set(sideSign * 6.6, 0.8, 7.2);
+      const fw = new THREE.Mesh(new THREE.BoxGeometry(5.6, 1.5, 0.34), wallMat);
+      fw.position.set(sideSign * 6.65, 0.82, 7.2);
       parent.add(fw);
-      const pil = new THREE.Mesh(new THREE.BoxGeometry(0.64, 2.28, 0.64), accentMat);
-      pil.position.set(sideSign * 3.75, 1.2, 7.2);
+      const fwCap = new THREE.Mesh(new THREE.BoxGeometry(5.7, 0.16, 0.44), accentMat);
+      fwCap.position.set(sideSign * 6.65, 1.62, 7.2);
+      parent.add(fwCap);
+
+      // Tall archway column supporting the decorative entrance archway (കവാടം)
+      const pil = new THREE.Mesh(new THREE.BoxGeometry(0.72, 4.15, 0.72), wallMat);
+      pil.position.set(sideSign * 3.75, 2.12, 7.2);
       parent.add(pil);
-      const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.21, 10, 8), pillarLampMat);
-      lamp.position.set(sideSign * 3.75, 2.48, 7.2);
+      const pilBand = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.42, 0.82), accentMat);
+      pilBand.position.set(sideSign * 3.75, 4.05, 7.2);
+      parent.add(pilBand);
+      const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 8), pillarLampMat);
+      lamp.position.set(sideSign * 3.75, 4.5, 7.2);
       parent.add(lamp);
     }
+
+    // Overhead Entrance Archway Beam (കവാടം) + stepped gold/accent crown spanning the 7.5m entry!
+    const archBeam = new THREE.Mesh(new THREE.BoxGeometry(8.2, 0.62, 0.66), accentMat);
+    archBeam.position.set(0, 4.18, 7.2);
+    parent.add(archBeam);
+    const archCrown = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.38, 0.56), rbGoldMat);
+    archCrown.position.set(0, 4.66, 7.2);
+    parent.add(archCrown);
+
+    // Hinged Animated Double-Gate Leaves inside the archway (x ∈ [-3.38, +3.38])
+    const buildLandmarkGateLeaf = (dir: -1 | 1) => {
+      const pivot = new THREE.Group();
+      pivot.position.set(dir * 3.38, 0, 7.2);
+      const leafW = 3.28;
+      const offsetX = -dir * (leafW * 0.5);
+      const topRail = new THREE.Mesh(new THREE.BoxGeometry(leafW, 0.12, 0.12), accentMat);
+      topRail.position.set(offsetX, 1.82, 0);
+      pivot.add(topRail);
+      const botRail = new THREE.Mesh(new THREE.BoxGeometry(leafW, 0.14, 0.12), landmarkGateSteelMat);
+      botRail.position.set(offsetX, 0.32, 0);
+      pivot.add(botRail);
+      const midRail = new THREE.Mesh(new THREE.BoxGeometry(leafW, 0.1, 0.1), rbGoldMat);
+      midRail.position.set(offsetX, 1.08, 0);
+      pivot.add(midRail);
+      for (let b = 0; b <= 6; b++) {
+        const bx = -dir * (0.14 + (b / 6) * (leafW - 0.28));
+        const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 1.56, 6), landmarkGateSteelMat);
+        bar.position.set(bx, 1.08, 0);
+        pivot.add(bar);
+      }
+      parent.add(pivot);
+      return pivot;
+    };
+    const leftPivot = buildLandmarkGateLeaf(-1);
+    const rightPivot = buildLandmarkGateLeaf(1);
+    landmarkGates.push({ leftPivot, rightPivot });
   };
 
   let constructionCraneJib: THREE.Group | null = null;
@@ -4374,8 +4454,8 @@ function buildVennCircleMahalluWorld(
     texturesToDispose.push(tex);
   }
 
-  // ELEVATED VIADUCT METRO & STRADDLE MONORAIL SKYWAY + 7 DEDICATED ELEVATED STATIONS
-  const elevatedMetro = buildElevatedMetroAndMonorailWorld(scene);
+  // ELEVATED VIADUCT METRO & STRADDLE MONORAIL SKYWAY + 7 DEDICATED ELEVATED STATIONS (strictly clear of houses!)
+  const elevatedMetro = buildElevatedMetroAndMonorailWorld(scene, placedHouseCoords);
   for (const tex of elevatedMetro.texturesToDispose) {
     texturesToDispose.push(tex);
   }
@@ -4674,6 +4754,7 @@ function buildVennCircleMahalluWorld(
     interiorSpotVisuals,
     masjidGateLeft,
     masjidGateRight,
+    landmarkGates,
     masjidParkBeacon,
     masjidPinkBeacon,
     nextBayPinkBeacon,
@@ -5330,6 +5411,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     let smoothWheelTurnRad = 0;
     let smoothMadrasaGateRad = propsRef.current.freeRoam ? Math.PI * 0.56 : 0;
     let smoothMasjidGateRad = propsRef.current.freeRoam ? Math.PI * 0.56 : 0;
+    let smoothLandmarkGateRad = propsRef.current.freeRoam ? Math.PI * 0.56 : 0;
     let smoothSupermarketDoor = 0;
     let smoothTiltRoll = 0;
     // Runtime Adaptive Performance Monitor: preserves FULL visual fidelity on capable desktops/offline/fast browsers;
@@ -6158,11 +6240,19 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         }
       }
 
-      // ---- C2. ANIMATED MADRASA & MASJID AUTOMATIC GATES (ALWAYS OPEN IN FREE ROAM!) ----
+      // ---- C2. ANIMATED MADRASA, MASJID & ALL LANDMARK COMPOUND GATES (OPEN ONLY IN FREE ROAM!) ----
       const targetMadrasaGateRad = curMadrasaGateOpen || curFreeRoam ? Math.PI * 0.56 : 0;
       smoothMadrasaGateRad = THREE.MathUtils.damp(smoothMadrasaGateRad, targetMadrasaGateRad, 4.2, rawDt);
       world.madrasaGateLeft.rotation.y = smoothMadrasaGateRad;
       world.madrasaGateRight.rotation.y = -smoothMadrasaGateRad;
+
+      const targetLandmarkGateRad = curFreeRoam ? Math.PI * 0.56 : 0;
+      smoothLandmarkGateRad = THREE.MathUtils.damp(smoothLandmarkGateRad, targetLandmarkGateRad, 4.2, rawDt);
+      for (let gi = 0; gi < world.landmarkGates.length; gi++) {
+        const lg = world.landmarkGates[gi];
+        lg.leftPivot.rotation.y = smoothLandmarkGateRad;
+        lg.rightPivot.rotation.y = -smoothLandmarkGateRad;
+      }
       const distToMadrasaPark = Math.hypot(
         jeepX - MADRASA_GARDEN_ZONE.parkX,
         jeepZ - MADRASA_GARDEN_ZONE.parkZ
@@ -6488,7 +6578,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
           }
           entry.group.position.set(av.x, av.y, av.z);
           entry.group.rotation.y = av.headingRad + Math.PI;
-          if (av.isReturningAi) {
+          if (av.isReturningAi || av.isDispatchInbound) {
             for (const w of entry.bundle.wheels) w.rotation.x += rawDt * 9.0;
             if (entry.bundle.mainRotor) entry.bundle.mainRotor.rotation.y += rawDt * 20.0;
             if (entry.bundle.tailRotor) entry.bundle.tailRotor.rotation.x += rawDt * 24.0;

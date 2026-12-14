@@ -2349,8 +2349,14 @@ function AppInner() {
       />
       <StudyTrackFlowSync studyOnly={studyOnlyTrack} />
 
-      {/* Real-Element Cutout-Hole Blur Spotlight Walkthrough (5 Live DOM Targets, ZERO Fake Center Pills) */}
-      <AppSpotlightWalkthrough enabled={!showWelcomeGiftFlow && !hasAnyOverlayOpen} />
+      {/* Real-Element Cutout-Hole Blur Spotlight Walkthrough (suppressed during Free Roam / Instant Quick Game) */}
+      <AppSpotlightWalkthrough
+        enabled={
+          !showWelcomeGiftFlow &&
+          !hasAnyOverlayOpen &&
+          !(activeBottomTab === 'game' && (gameSubTab === 'free_roam' || gameSubTab === 'instant'))
+        }
+      />
 
       {/* Non-blocking Floating Top-Right Audio Loader */}
       <AudioLoadingFloatBadge />

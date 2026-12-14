@@ -1,10 +1,17 @@
 import type { KeralaCityVehicleId } from '../../storage/passes-rewards/featureUnlockStore';
 import { MAHALLU_PARKED_VEHICLES, ROAD_NODES, queryRoadSurface } from '../../utils/mahalluLoopRoute';
-import { WATERWAY_SPECS } from '../../world/infrastructure/waterways';
+import { WATERWAY_SPECS, isNavigableWaterAt } from '../../world/infrastructure/waterways';
 import type { PersistentVehicleEntry } from '../AnnouncementJeep3DScene';
 
 /** 10 real-world minutes = 600,000 ms before an untouched abandoned vehicle autonomously returns home */
 export const AUTO_RETURN_DELAY_MS = 10 * 60 * 1000;
+
+export interface ShuttleDestinationSpec {
+  x: number;
+  z: number;
+  labelMl: string;
+  arrivalNoteMl: string;
+}
 
 export interface AbandonedVehicleRecord extends PersistentVehicleEntry {
   sourceHomeId: string | null;
@@ -19,6 +26,8 @@ export interface AbandonedVehicleRecord extends PersistentVehicleEntry {
   dispatchTargetX?: number;
   dispatchTargetZ?: number;
   dispatchLabelMl?: string;
+  /** Optional auto-shuttle destination (e.g., Airport Helipad/Terminal, Boat Jetty, or Seaport) triggered on boarding! */
+  shuttleDestination?: ShuttleDestinationSpec;
 }
 
 export interface ArrivedDispatchInfo {
@@ -38,14 +47,18 @@ export function pickAutonomousDispatchOrigin(
   playerHeadingRad: number,
   vehicleKind: KeralaCityVehicleId
 ): { spawnX: number; spawnZ: number; spawnHeadingRad: number; targetX: number; targetZ: number } {
-  // Choose a clean curbside pickup target ~5.5m beside/ahead of player on nearest road
+  // Pick a clean dry curbside pickup target beside/ahead of player on nearest road (NEVER inside navigable water!)
   const playerRoad = queryRoadSurface(playerX, playerZ, 0, true, true);
   const sideX = Math.cos(playerHeadingRad);
   const sideZ = -Math.sin(playerHeadingRad);
-  const targetX =
-    playerRoad.distFromCenter < 22 ? playerRoad.sample.x + playerRoad.sample.rx * 2.2 : playerX + sideX * 4.5;
-  const targetZ =
-    playerRoad.distFromCenter < 22 ? playerRoad.sample.z + playerRoad.sample.rz * 2.2 : playerZ + sideZ * 4.5;
+  let targetX =
+    playerRoad.distFromCenter < 26 ? playerRoad.sample.x + playerRoad.sample.rx * 2.2 : playerX + sideX * 4.5;
+  let targetZ =
+    playerRoad.distFromCenter < 26 ? playerRoad.sample.z + playerRoad.sample.rz * 2.2 : playerZ + sideZ * 4.5;
+  if (vehicleKind !== 'boat' && vehicleKind !== 'helicopter' && isNavigableWaterAt(targetX, targetZ, 0)) {
+    targetX = playerRoad.sample.x;
+    targetZ = playerRoad.sample.z;
+  }
 
   if (vehicleKind === 'boat') {
     const jetties = [
@@ -100,10 +113,11 @@ export function pickAutonomousDispatchOrigin(
     };
   }
 
-  // Pick the road junction node closest to an ideal 90m dispatch distance away from player
+  // Pick the dry road junction node closest to an ideal 90m dispatch distance away from player
   let bestNode: { x: number; z: number } | null = null;
   let bestScore = Infinity;
   for (const node of Object.values(ROAD_NODES)) {
+    if (isNavigableWaterAt(node.x, node.z, 0)) continue;
     const d = Math.hypot(node.x - targetX, node.z - targetZ);
     if (d >= 58 && d <= 155) {
       const score = Math.abs(d - 92);
@@ -117,7 +131,7 @@ export function pickAutonomousDispatchOrigin(
   let spawnX = bestNode ? bestNode.x : targetX - Math.sin(playerHeadingRad) * 85;
   let spawnZ = bestNode ? bestNode.z : targetZ - Math.cos(playerHeadingRad) * 85;
   const spawnSurf = queryRoadSurface(spawnX, spawnZ, 0, true, true);
-  if (spawnSurf.distFromCenter > 4.5) {
+  if (spawnSurf.distFromCenter > 4.5 || isNavigableWaterAt(spawnX, spawnZ, 0)) {
     spawnX = spawnSurf.sample.x;
     spawnZ = spawnSurf.sample.z;
   }
@@ -229,8 +243,21 @@ export function stepAbandonedVehiclesAi(
       const step = Math.min(distT, baseSpeed * decelFactor * dtSec);
       const targetHeading = Math.atan2(-dx, -dz);
       rec.headingRad = dampAngleRad(rec.headingRad, targetHeading, 5.2, dtSec);
-      rec.x += -Math.sin(rec.headingRad) * step;
-      rec.z += -Math.cos(rec.headingRad) * step;
+      const nextX = rec.x + -Math.sin(rec.headingRad) * step;
+      const nextZ = rec.z + -Math.cos(rec.headingRad) * step;
+      if (!isAirOrSea && isNavigableWaterAt(nextX, nextZ, 0)) {
+        // Strict land/water guard: snap land vehicles cleanly onto nearest dry paved road surface!
+        const safeRoad = queryRoadSurface(nextX, nextZ, 0, true, true);
+        rec.x = safeRoad.sample.x;
+        rec.z = safeRoad.sample.z;
+      } else if (rec.vehicleKind === 'boat' && !isNavigableWaterAt(nextX, nextZ, 0)) {
+        // Strict marine guard: boats NEVER enter dry land!
+        rec.isDispatchInbound = false;
+        rec.abandonedAtMs = nowMs;
+      } else {
+        rec.x = nextX;
+        rec.z = nextZ;
+      }
       rec.y = rec.vehicleKind === 'helicopter' ? Math.min(14, Math.max(0, (distT - 5) * 0.35)) : 0;
       continue;
     }
