@@ -2,10 +2,12 @@ import type { Jeep3DCameraMode } from "../components/AnnouncementJeep3DScene";
 
 export const CAMERA_OPTIONS: { id: Jeep3DCameraMode; label: string; shortLabel: string }[] = [
   { id: 'chase', label: 'പിൻകാഴ്ച (ഉയർന്ന്)', shortLabel: 'പിന്നിൽ' },
-  { id: 'front', label: 'മുൻഭാഗം → പുറകിലേക്ക്', shortLabel: 'മുന്നിൽ' },
+  { id: 'hood', label: 'ബോണറ്റ് / ഫ്രണ്ട് ക്യാമറ (സ്റ്റിയറിംഗ് ഇല്ലാതെ)', shortLabel: 'ബോണറ്റ്' },
+  { id: 'pov', label: 'ഡ്രൈവിംഗ് സീറ്റ് / കോക്ക്പിറ്റ് POV', shortLabel: 'സീറ്റ് POV' },
+  { id: 'cinematic', label: 'സിനിമാറ്റിക് വ്യൂ (ഓട്ടോ ആംഗിൾ & സൂം)', shortLabel: 'സിനിമാറ്റിക്' },
   { id: 'top', label: 'മുകളിൽ (എല്ലാ വശവും)', shortLabel: 'മുകളിൽ' },
   { id: 'side', label: 'സൈഡ് വ്യൂ', shortLabel: 'സൈഡ്' },
-  { id: 'pov', label: 'സ്റ്റിയറിംഗ് POV', shortLabel: 'POV' },
+  { id: 'front', label: 'മുൻഭാഗം → പുറകിലേക്ക്', shortLabel: 'മുന്നിൽ' },
 ];
 
 export const CORNER_CAMERA_OPTIONS: { id: Jeep3DCameraMode; label: string; shortLabel: string }[] = [
@@ -17,14 +19,12 @@ export const CORNER_CAMERA_OPTIONS: { id: Jeep3DCameraMode; label: string; short
 
 export const ALL_CAMERA_CYCLE: Jeep3DCameraMode[] = [
   'chase',
-  'front',
-  'top',
-  'corner_rl',
-  'corner_rr',
-  'corner_fl',
-  'corner_fr',
-  'side',
+  'hood',
   'pov',
+  'cinematic',
+  'top',
+  'side',
+  'front',
 ];
 
 export const MIN_CAMERA_ZOOM = 0.55;

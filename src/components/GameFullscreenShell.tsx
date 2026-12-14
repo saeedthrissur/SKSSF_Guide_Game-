@@ -493,15 +493,24 @@ export const GameFullscreenShell: React.FC<GameFullscreenShellProps> = ({
       }
     };
 
+    const handleNativeFullscreenChange = () => {
+      // If user exited native fullscreen via browser UI/gesture while we were in native FS, keep state synced cleanly
+      if (!document.fullscreenElement && autoFullscreenActive) {
+        setAutoFullscreenActive(false);
+      }
+    };
+
     window.addEventListener('keydown', handleKeyDown);
+    document.addEventListener('fullscreenchange', handleNativeFullscreenChange);
     return () => {
       document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('fullscreenchange', handleNativeFullscreenChange);
       window.removeEventListener('resize', updatePortrait);
       window.removeEventListener('orientationchange', updatePortrait);
       if (preferLandscape) tryUnlockOrientation();
     };
-  }, [isFullscreen, preferLandscape]);
+  }, [isFullscreen, preferLandscape, autoFullscreenActive]);
 
   const notifyStageWin = useCallback(
     (summary?: string) => {
@@ -967,12 +976,27 @@ export const GameFullscreenShell: React.FC<GameFullscreenShellProps> = ({
               )}
 
               <div className="relative flex-1 min-h-0 w-full h-full">
-                {/* Slim Top-Right Floating Exit / Lesson Bar cleanly inside viewport below any top banner */}
-                <div className="absolute top-1.5 right-1.5 z-50 flex items-center gap-1">
+                {/* Slim Top-Right Floating Replay / Lesson / Exit Fullscreen Bar cleanly inside viewport */}
+                <div className="absolute top-1.5 right-1.5 z-[150] flex items-center gap-1 pointer-events-auto">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleReplay();
+                    }}
+                    title="വീണ്ടും കളിക്കാം"
+                    aria-label="വീണ്ടും കളിക്കാം"
+                    className="inline-flex items-center justify-center min-w-[34px] min-h-[34px] rounded-lg bg-slate-950/85 hover:bg-slate-800 border border-white/25 text-white shadow-md transition-transform active:scale-95 cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                  </button>
                   {hasLessonDrawerOnPage && (
                     <button
                       type="button"
-                      onClick={handleOpenLessonFromGame}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleOpenLessonFromGame();
+                      }}
                       aria-label="പാഠം തുറക്കാം"
                       title="പാഠം തുറക്കാം"
                       className={`inline-flex items-center justify-center gap-1 px-2.5 min-h-[34px] rounded-lg text-[11px] font-black transition-colors cursor-pointer ${
@@ -987,7 +1011,10 @@ export const GameFullscreenShell: React.FC<GameFullscreenShellProps> = ({
                   )}
                   <button
                     type="button"
-                    onClick={exitFullscreen}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      exitFullscreen();
+                    }}
                     title="ചെറുതാക്കാം"
                     aria-label="വലിയ സ്ക്രീനിൽ നിന്ന് പുറത്തുകടക്കാം"
                     className="inline-flex items-center justify-center min-w-[34px] min-h-[34px] rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 shadow-md transition-transform active:scale-95 cursor-pointer"

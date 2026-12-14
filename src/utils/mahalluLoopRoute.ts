@@ -1038,13 +1038,14 @@ export const CITY_CONNECTOR_ROADS: readonly CityConnectorRoadSpec[] = [
   },
   {
     id: 'al_bayan_township_boulevard',
-    nameMl: 'അൽ ബയാൻ ടൗൺഷിപ്പ് ബൊളിവാർഡ്',
+    nameMl: 'അൽ ബയാൻ ടൗൺഷിപ്പ് ബൊളിവാർഡ് · ഓവർ ബ്രിഡ്ജ്',
     halfWidth: 5.6,
     points: [
+      { x: 226.0, z: 80 },
       { x: 249.6, z: 80 },
       { x: 316, z: 80 },
       { x: 372, z: 80 },
-      { x: 416, z: 80 },
+      { x: 428, z: 80 },
       { x: 458, z: 80 },
     ],
   },

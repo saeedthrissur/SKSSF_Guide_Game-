@@ -1082,12 +1082,17 @@ export const InteractiveGlobe3DModal: React.FC<InteractiveGlobe3DModalProps> = (
                     const targetRegion: InterStateRegionId =
                       stateObj?.id === 'tamizhagam'
                         ? 'tamizhagam'
+                        : stateObj?.id === 'karnataka'
+                        ? 'deccan_plateau'
                         : stateObj?.id === 'ganga_valley'
                         ? 'ganga_valley'
                         : stateObj?.id === 'deccan_plateau'
                         ? 'deccan_plateau'
-                        : activeRegionId;
-                    onSelectRegion(targetRegion, `${stateObj?.nameMl ?? continent.nameMl} · ${wardLabel}`);
+                        : 'kairali';
+                    onSelectRegion(
+                      targetRegion,
+                      `${stateObj?.nameMl ?? continent.nameMl} · ${district?.nameMl ?? wardLabel}`
+                    );
                     onClose();
                   }}
                   className="ml-auto px-2.5 py-1 rounded-lg bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-black cursor-pointer"

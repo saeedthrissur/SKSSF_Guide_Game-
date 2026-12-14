@@ -191,18 +191,7 @@ export const SEVEN_CONTINENTS: readonly ContinentSpec[] = [
                 taluks: [
                   {
                     id: 'water_metro_taluk',
-                    nameMl: 'വാട്ടർ മെട്രോ താലൂക്ക്',
-                    wards: ['വാർഡ് 1', 'വാർഡ് 2', 'വാർഡ് 3', 'വാർഡ് 4', 'വാർഡ് 5', 'വാർഡ് 6'],
-                  },
-                ],
-              },
-              {
-                id: 'malanad',
-                nameMl: 'മലനാട് ജില്ല',
-                taluks: [
-                  {
-                    id: 'highland_taluk',
-                    nameMl: 'ഹൈലാൻഡ് താലൂക്ക്',
+                    nameMl: 'വാട്ടർ മെട്രോ & മലനാട് താലൂക്ക്',
                     wards: ['വാർഡ് 1', 'വാർഡ് 2', 'വാർഡ് 3', 'വാർഡ് 4', 'വാർഡ് 5', 'വാർഡ് 6'],
                   },
                 ],
@@ -211,7 +200,7 @@ export const SEVEN_CONTINENTS: readonly ContinentSpec[] = [
           },
           {
             id: 'tamizhagam',
-            nameMl: 'തമിഴകം',
+            nameMl: 'തമിഴകം (തമിഴ്നാട്)',
             districts: [
               {
                 id: 'wind_plains',
@@ -220,6 +209,34 @@ export const SEVEN_CONTINENTS: readonly ContinentSpec[] = [
                   {
                     id: 'coastal_highway_taluk',
                     nameMl: 'തീരദേശ ഹൈവേ താലൂക്ക്',
+                    wards: ['വാർഡ് 1', 'വാർഡ് 2', 'വാർഡ് 3', 'വാർഡ് 4', 'വാർഡ് 5', 'വാർഡ് 6'],
+                  },
+                ],
+              },
+            ],
+          },
+          {
+            id: 'karnataka',
+            nameMl: 'കർണാടക',
+            districts: [
+              {
+                id: 'coastal_karavali',
+                nameMl: 'കരാവലി തീരദേശ ജില്ല',
+                taluks: [
+                  {
+                    id: 'mangaluru_corridor_taluk',
+                    nameMl: 'ഉത്തര തീരദേശ താലൂക്ക്',
+                    wards: ['വാർഡ് 1', 'വാർഡ് 2', 'വാർഡ് 3', 'വാർഡ് 4', 'വാർഡ് 5', 'വാർഡ് 6'],
+                  },
+                ],
+              },
+              {
+                id: 'malnad_hills',
+                nameMl: 'മൽനാട് കുന്നിൻപ്രദേശ ജില്ല',
+                taluks: [
+                  {
+                    id: 'sahya_green_taluk',
+                    nameMl: 'സഹ്യഹരിത താലൂക്ക്',
                     wards: ['വാർഡ് 1', 'വാർഡ് 2', 'വാർഡ് 3', 'വാർഡ് 4', 'വാർഡ് 5', 'വാർഡ് 6'],
                   },
                 ],

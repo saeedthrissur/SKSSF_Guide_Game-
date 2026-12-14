@@ -287,37 +287,49 @@ export const OnFootTouchControls: React.FC<OnFootTouchControlsProps> = ({
           )}
 
           {showActions && (
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2.5">
               {onToggleSprint && (
                 <button
                   type="button"
-                  onClick={() => {
+                  onPointerDown={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
                     onUnlockAudio?.();
+                    const nextSprint = !sprintOn;
                     onToggleSprint();
+                    // Immediately engage forward running on tap even before joystick is touched!
+                    if (nextSprint) {
+                      onSetWalkLock?.(true);
+                    } else if (walkLockActive) {
+                      onSetWalkLock?.(false);
+                    }
                   }}
-                  className={`h-12 px-3 rounded-xl border font-black text-xs inline-flex items-center gap-1 shadow-lg cursor-pointer ${
+                  aria-label="ഓട്ടം / Sprint"
+                  aria-pressed={sprintOn}
+                  className={`w-13 h-13 rounded-2xl border-2 inline-flex items-center justify-center shadow-lg active:scale-95 transition-transform cursor-pointer ${
                     sprintOn
-                      ? 'bg-amber-400 border-amber-200 text-slate-950'
-                      : 'bg-slate-950/85 border-white/25 text-white hover:bg-slate-800'
+                      ? 'bg-amber-400 border-white text-slate-950 ring-2 ring-amber-300/60'
+                      : 'bg-slate-950/85 border-white/35 text-white hover:bg-slate-800'
                   }`}
-                  title="Sprint (Shift)"
+                  title="ഓട്ടം (Run / Sprint)"
                 >
-                  <Footprints className="w-4 h-4" />
-                  <span>ഓട്ടം</span>
+                  <Footprints className="w-6 h-6" />
                 </button>
               )}
               {onJump && (
                 <button
                   type="button"
-                  onClick={() => {
+                  onPointerDown={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
                     onUnlockAudio?.();
                     onJump();
                   }}
-                  className="h-12 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 border border-emerald-300/60 text-white font-black text-xs inline-flex items-center gap-1 shadow-lg active:scale-95 cursor-pointer"
-                  title="Jump / Step-Up (Space)"
+                  aria-label="ചാടാം / Jump"
+                  className="w-13 h-13 rounded-2xl bg-emerald-500 hover:bg-emerald-400 border-2 border-emerald-200/80 text-slate-950 inline-flex items-center justify-center shadow-lg active:scale-90 transition-transform cursor-pointer"
+                  title="ചാടാം (Jump / Step-Up)"
                 >
-                  <ArrowUp className="w-4 h-4" />
-                  <span>ചാടാം</span>
+                  <ArrowUp className="w-6 h-6 stroke-[2.8]" />
                 </button>
               )}
             </div>

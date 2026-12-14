@@ -138,49 +138,134 @@ function buildCarvedRiverbedGeometry(
   return geo;
 }
 
+/**
+ * Builds a single continuous, watertight, mitered stone/concrete retaining bund (തിണ്ട്)
+ * along one bank of a waterway path — ZERO corner cracks, ZERO gaps, ZERO misalignment!
+ */
+function buildContinuousBundGeometry(
+  path: readonly WaterwayPoint[],
+  side: -1 | 1,
+  topY: number,
+  bottomY: number,
+  thicknessM: number,
+  stopIndexOffset = 1
+): THREE.BufferGeometry {
+  const count = Math.max(2, path.length - stopIndexOffset);
+  const pos: number[] = [];
+  const uv: number[] = [];
+  const idx: number[] = [];
+  let accumLen = 0;
+
+  // 4-station cross section per path node (inner bottom -> inner top -> outer top -> outer bottom)
+  const cols = 4;
+  for (let i = 0; i < count; i++) {
+    const p = path[i];
+    const prev = path[Math.max(0, i - 1)];
+    const next = path[Math.min(count - 1, i + 1)];
+    const tx = next.x - prev.x;
+    const tz = next.z - prev.z;
+    const len = Math.hypot(tx, tz) || 1;
+    const rx = -tz / len;
+    const rz = tx / len;
+
+    if (i > 0) {
+      accumLen += Math.hypot(p.x - path[i - 1].x, p.z - path[i - 1].z);
+    }
+
+    const innerOff = side * (p.halfWidth + 0.08);
+    const outerOff = side * (p.halfWidth + 0.08 + thicknessM);
+
+    const profile: [number, number, number][] =
+      side === 1
+        ? [
+            [innerOff, bottomY, 0.0],
+            [innerOff, topY, 0.3],
+            [outerOff, topY, 0.65],
+            [outerOff, bottomY, 1.0],
+          ]
+        : [
+            [outerOff, bottomY, 0.0],
+            [outerOff, topY, 0.3],
+            [innerOff, topY, 0.65],
+            [innerOff, bottomY, 1.0],
+          ];
+
+    for (const [lat, y, u] of profile) {
+      pos.push(p.x + rx * lat, y, p.z + rz * lat);
+      uv.push(u, accumLen * 0.14);
+    }
+
+    if (i < count - 1) {
+      const rowA = i * cols;
+      const rowB = (i + 1) * cols;
+      for (let c = 0; c < cols - 1; c++) {
+        const a = rowA + c;
+        const b = rowA + c + 1;
+        const d = rowB + c;
+        const e = rowB + c + 1;
+        idx.push(a, d, b, b, d, e);
+      }
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  return geo;
+}
+
 function addCanalWallsAndGhats(
   parent: THREE.Group,
   path: readonly WaterwayPoint[],
   wallMat: THREE.Material,
   stepMat: THREE.Material,
-  ghatIndices: number[]
+  ghatIndices: number[],
+  stopIndexOffset = 1,
+  topY = 0.72
 ): void {
+  // Continuous unbroken mitered retaining bunds on BOTH banks (seated deep into riverbed at y = -2.4m!)
+  for (const side of [-1, 1] as const) {
+    const bundMesh = new THREE.Mesh(
+      buildContinuousBundGeometry(path, side, topY, -2.4, 1.15, stopIndexOffset),
+      wallMat
+    );
+    bundMesh.receiveShadow = true;
+    bundMesh.castShadow = false;
+    parent.add(bundMesh);
+
+    // Crisp dark stone coping cap along the top rim of the bund
+    const capMesh = new THREE.Mesh(
+      buildContinuousBundGeometry(path, side, topY + 0.12, topY - 0.04, 1.28, stopIndexOffset),
+      stepMat
+    );
+    parent.add(capMesh);
+  }
+
   for (let i = 0; i < path.length - 1; i++) {
+    if (!ghatIndices.includes(i)) continue;
     const a = path[i];
     const b = path[i + 1];
     const dx = b.x - a.x;
     const dz = b.z - a.z;
     const segLen = Math.hypot(dx, dz) || 1;
-    const tx = dx / segLen;
-    const tz = dz / segLen;
-    const rx = -tz;
-    const rz = tx;
+    const rx = -dz / segLen;
+    const rz = dx / segLen;
     const midX = (a.x + b.x) * 0.5;
     const midZ = (a.z + b.z) * 0.5;
     const hw = (a.halfWidth + b.halfWidth) * 0.5;
     const yaw = Math.atan2(dx, dz);
 
-    // Concrete embankments along structured inner canal segments (open at river mouth)
-    if (i < path.length - 2) {
-      for (const side of [-1, 1] as const) {
-        const wall = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.35, segLen + 0.6), wallMat);
-        wall.position.set(midX + rx * side * (hw + 0.45), 0.52, midZ + rz * side * (hw + 0.45));
-        wall.rotation.y = yaw;
-        parent.add(wall);
-      }
+    const ghatGrp = new THREE.Group();
+    ghatGrp.position.set(midX + rx * (hw + 1.1), 0.04, midZ + rz * (hw + 1.1));
+    ghatGrp.rotation.y = yaw;
+    for (let s = 0; s < 5; s++) {
+      const step = new THREE.Mesh(new THREE.BoxGeometry(2.6 - s * 0.35, 0.24, 9.5), stepMat);
+      step.position.set(-s * 0.42, 0.78 - s * 0.22, 0);
+      ghatGrp.add(step);
     }
-
-    if (ghatIndices.includes(i)) {
-      const ghatGrp = new THREE.Group();
-      ghatGrp.position.set(midX + rx * (hw + 1.1), 0.08, midZ + rz * (hw + 1.1));
-      ghatGrp.rotation.y = yaw;
-      for (let s = 0; s < 5; s++) {
-        const step = new THREE.Mesh(new THREE.BoxGeometry(2.6 - s * 0.35, 0.24, 9.5), stepMat);
-        step.position.set(-s * 0.42, 0.9 - s * 0.2, 0);
-        ghatGrp.add(step);
-      }
-      parent.add(ghatGrp);
-    }
+    parent.add(ghatGrp);
   }
 }
 
@@ -232,10 +317,11 @@ export function buildWaterwaysAndMarineWorld(scene: THREE.Scene): WaterwaysAndMa
 
   const waterMat = new THREE.MeshStandardMaterial({
     map: waterTex,
-    roughness: 0.2,
-    metalness: 0.16,
+    roughness: 0.16,
+    metalness: 0.18,
     transparent: true,
-    opacity: 0.92,
+    opacity: 0.76,
+    depthWrite: false,
   });
 
   const makeMarineSignBoard = (mlTitle: string, enSub: string, bgHex: string, accentHex: string) => {
@@ -521,18 +607,54 @@ export function buildWaterwaysAndMarineWorld(scene: THREE.Scene): WaterwaysAndMa
   }
 
   const waterSurfaceGroup = new THREE.Group();
-  const riverMesh = new THREE.Mesh(buildWaterRibbonGeometry(WATERWAY_SPECS.villageRiverPath, 0.14), waterMat);
-  const canalWestMesh = new THREE.Mesh(buildWaterRibbonGeometry(WATERWAY_SPECS.cityCanalWest, 0.12), waterMat);
-  const canalEastMesh = new THREE.Mesh(buildWaterRibbonGeometry(WATERWAY_SPECS.cityCanalEast, 0.12), waterMat);
+  const riverMesh = new THREE.Mesh(buildWaterRibbonGeometry(WATERWAY_SPECS.villageRiverPath, -0.22), waterMat);
+  const canalWestMesh = new THREE.Mesh(buildWaterRibbonGeometry(WATERWAY_SPECS.cityCanalWest, -0.24), waterMat);
+  const canalEastMesh = new THREE.Mesh(buildWaterRibbonGeometry(WATERWAY_SPECS.cityCanalEast, -0.24), waterMat);
+  riverMesh.renderOrder = 2;
+  canalWestMesh.renderOrder = 2;
+  canalEastMesh.renderOrder = 2;
   waterSurfaceGroup.add(riverMesh, canalWestMesh, canalEastMesh);
   root.add(waterSurfaceGroup);
 
   const concreteWallMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.88 });
   const stoneStepMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.92 });
+  const riverBundStoneMat = new THREE.MeshStandardMaterial({ color: 0x78716c, roughness: 0.92 });
   const asphaltMat = new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.86 });
 
-  addCanalWallsAndGhats(root, WATERWAY_SPECS.cityCanalWest, concreteWallMat, stoneStepMat, [0]);
-  addCanalWallsAndGhats(root, WATERWAY_SPECS.cityCanalEast, concreteWallMat, stoneStepMat, [1, 2]);
+  // Continuous unbroken retaining bunds (തിണ്ട്) along ALL rivers & canals (zero gaps/cracks!)
+  addCanalWallsAndGhats(root, WATERWAY_SPECS.villageRiverPath, riverBundStoneMat, stoneStepMat, [2, 5], 1, 0.56);
+  addCanalWallsAndGhats(root, WATERWAY_SPECS.cityCanalWest, concreteWallMat, stoneStepMat, [0], 1, 0.72);
+  addCanalWallsAndGhats(root, WATERWAY_SPECS.cityCanalEast, concreteWallMat, stoneStepMat, [1, 2], 1, 0.72);
+
+  // Continuous coastal stone seawall bund (കടൽത്തിണ്ട്) cleanly framing land vs sea (open at river/canal mouths & harbor!)
+  {
+    const coastR = MAHALLU_ISLAND_COAST_RADIUS - 3.2;
+    const segs = 128;
+    const seawallPts: WaterwayPoint[] = [];
+    for (let i = 0; i <= segs; i++) {
+      const ang = (i / segs) * Math.PI * 2;
+      const sx = MAHALLU_BOUNDS.centerX + Math.cos(ang) * coastR;
+      const sz = MAHALLU_BOUNDS.centerZ + Math.sin(ang) * coastR;
+      // Leave clean channel openings where West River, Coastal Jetty & East Canal enter the sea
+      const nearMouth =
+        (sz > 380 && Math.abs(sx + 205) < 42) ||
+        (sz > 380 && Math.abs(sx - 76) < 36) ||
+        (sz > 420 && Math.abs(sx - 235) < 48);
+      if (nearMouth) {
+        if (seawallPts.length >= 2) {
+          const wallGeo = buildContinuousBundGeometry(seawallPts, 1, 0.52, -3.2, 1.85, 0);
+          root.add(new THREE.Mesh(wallGeo, riverBundStoneMat));
+        }
+        seawallPts.length = 0;
+      } else {
+        seawallPts.push({ x: sx, z: sz, halfWidth: 0 });
+      }
+    }
+    if (seawallPts.length >= 2) {
+      const wallGeo = buildContinuousBundGeometry(seawallPts, 1, 0.52, -3.2, 1.85, 0);
+      root.add(new THREE.Mesh(wallGeo, riverBundStoneMat));
+    }
+  }
 
   // Exact Road Bridge ONLY where Station B's Connecting Road (x = 15) crosses the East-West Coastal Canal (z = 276)!
   const stationBridge = new THREE.Group();

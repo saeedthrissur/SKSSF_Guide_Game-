@@ -104,7 +104,7 @@ export function resolveSemanticZoomLayer(zoom: number): SemanticZoomLayerSpec {
 }
 
 export interface MacroRegionMapNode {
-  id: 'kairali' | 'tamizhagam' | 'deccan' | 'ganga_valley' | 'dubai_sic';
+  id: 'kairali' | 'karnataka' | 'tamizhagam' | 'deccan' | 'ganga_valley' | 'dubai_sic';
   nameMl: string;
   subtitleMl: string;
   /** Positioned in base SVG coordinate space (560x440, extending outside island when zoomed out to Layer 0) */
@@ -112,6 +112,8 @@ export interface MacroRegionMapNode {
   svgY: number;
   rx: number;
   ry: number;
+  /** Realistic organic coastline / landmass silhouette polygon points in base SVG space */
+  silhouettePoints?: string;
   fill: string;
   stroke: string;
   textColor: string;
@@ -120,17 +122,20 @@ export interface MacroRegionMapNode {
 
 /**
  * Layer 0 Macro-Regions shown ONLY when zoomed out to Outermost World Overview (0.55×–0.84×).
- * Surrounding landmasses frame Kairali & the Arabian Sea corridor to Gulf SIC Hub (دُبَيْ).
+ * Surrounding landmasses frame Kerala (3 Districts: Malabar, Al-Bayan Township, Kayalnad),
+ * neighboring Karnataka & Tamil Nadu, and the Arabian Sea corridor to Gulf SIC Hub (دُبَيْ).
  */
 export const MACRO_WORLD_REGIONS: readonly MacroRegionMapNode[] = [
   {
     id: 'ganga_valley',
     nameMl: 'ഗംഗാവാലി',
     subtitleMl: 'ഉത്തരേന്ത്യ · വടക്കൻ സമതലം',
-    svgX: 332,
-    svgY: -122,
-    rx: 138,
-    ry: 50,
+    svgX: 336,
+    svgY: -138,
+    rx: 144,
+    ry: 48,
+    silhouettePoints:
+      '188,-146 235,-184 312,-192 406,-186 476,-156 492,-120 448,-94 358,-88 262,-96 196,-116',
     fill: '#1e3a2f',
     stroke: '#34d399',
     textColor: '#a7f3d0',
@@ -138,31 +143,49 @@ export const MACRO_WORLD_REGIONS: readonly MacroRegionMapNode[] = [
   {
     id: 'deccan',
     nameMl: 'ഡെക്കാൻ',
-    subtitleMl: 'പീഠഭൂമി മേഖല',
-    svgX: 342,
-    svgY: 16,
-    rx: 122,
-    ry: 56,
+    subtitleMl: 'മധ്യ-ദക്ഷിണ പീഠഭൂമി',
+    svgX: 392,
+    svgY: -36,
+    rx: 120,
+    ry: 52,
+    silhouettePoints:
+      '274,-62 346,-86 442,-84 514,-56 522,-6 474,24 384,22 302,6 266,-26',
     fill: '#2c2f24',
     stroke: '#fbbf24',
     textColor: '#fde68a',
   },
   {
+    id: 'karnataka',
+    nameMl: 'കർണാടക',
+    subtitleMl: 'വടക്കൻ അയൽ സംസ്ഥാനം',
+    svgX: 224,
+    svgY: 22,
+    rx: 108,
+    ry: 50,
+    silhouettePoints:
+      '118,8 164,-24 246,-28 318,-10 338,24 310,58 232,68 158,56 116,34',
+    fill: '#21362a',
+    stroke: '#60a5fa',
+    textColor: '#bfdbfe',
+  },
+  {
     id: 'tamizhagam',
     nameMl: 'തമിഴകം',
-    subtitleMl: 'കിഴക്കൻ മേഖല',
-    svgX: 545,
-    svgY: 256,
+    subtitleMl: 'കിഴക്കൻ അയൽ സംസ്ഥാനം',
+    svgX: 548,
+    svgY: 248,
     rx: 96,
-    ry: 108,
+    ry: 112,
+    silhouettePoints:
+      '456,128 532,126 624,158 656,228 638,318 574,368 492,356 458,288 452,196',
     fill: '#23342c',
     stroke: '#fb923c',
     textColor: '#fed7aa',
   },
   {
     id: 'kairali',
-    nameMl: 'കൈരളി',
-    subtitleMl: 'മലബാർ തീരം',
+    nameMl: 'കേരളം · കൈരളി',
+    subtitleMl: 'മലബാർ · അൽ ബയാൻ · കായൽനാട്',
     svgX: 280,
     svgY: 215,
     rx: 0,
@@ -179,6 +202,8 @@ export const MACRO_WORLD_REGIONS: readonly MacroRegionMapNode[] = [
     svgY: 112,
     rx: 84,
     ry: 64,
+    silhouettePoints:
+      '-212,96 -178,56 -112,48 -46,72 -38,124 -74,168 -144,174 -202,146',
     fill: '#3b2f1e',
     stroke: '#f59e0b',
     textColor: '#fef08a',

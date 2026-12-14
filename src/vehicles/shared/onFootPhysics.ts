@@ -1,7 +1,13 @@
 /**
  * Shared On-Foot POV Locomotion Physics (strictly aniconic first-person controller).
- * Includes sprint, jump gravity, shoreline water-guard with bridge deck exemption,
- * and circular Kerala island coastal clamping.
+ *
+ * Enforces:
+ *  - Zero phantom/invisible walls: compound walls exist ONLY where physically rendered (Masjid & Madrasa)
+ *  - True solid building & house collision (including all Kerala houses & Summit Village bamboo huts)
+ *  - Unified vertical elevation sync across Overpass/Underpass, Railway Station steps & raised platforms,
+ *    Al-Bayan Township Overbridge, Kunnummal Mountain Spiral Road, Trekking Trail & Summit Village
+ *  - Solid cliff safety guard walls at Kunnummal Summit & Al-Bayan Overbridge parapets
+ *  - Shoreline water-guard with elevated bridge deck exemption & circular coastal clamping
  */
 
 import { isNavigableWaterAt } from '../../world/infrastructure/waterways';
@@ -16,6 +22,12 @@ import {
 import {
   checkAlBayanTownshipSolidCollision,
 } from '../../world/districts/al-bayan-township/alBayanTownshipSpecs';
+import {
+  KUNNUMMAL_MOUNTAIN_SPEC,
+  clampAgainstAlBayanBridgeParapets,
+  clampAgainstMountainSafetyWalls,
+  getWorldWalkableElevationAt,
+} from '../../world/infrastructure/elevation/walkableElevation';
 
 export interface OnFootPoseState {
   x: number;
@@ -56,24 +68,17 @@ export interface SolidWorldCollisionResult {
   kind: 'none' | 'wall' | 'closed_gate' | 'building' | 'airport_wall';
 }
 
-const WALLED_COMPOUND_IDS = new Set([
-  'masjid',
-  'madrasa',
-  'hospital',
-  'school',
-  'skssf_office',
-  'samastha_office',
-  'general_madrasa',
-  'sahachari_center',
-  'library',
-]);
+/**
+ * Strictly matches ONLY compounds that have physically rendered 3D compound perimeter walls!
+ * Eliminates all phantom / invisible walls (അദൃശ്യ മതിലുകൾ) around open-front landmarks!
+ */
+const WALLED_COMPOUND_IDS = new Set(['masjid', 'madrasa']);
 
 /**
  * Oriented solid building footprint dimensions (in building-local coordinates:
  * `localFwd` faces the road; `localRight` runs parallel to the road).
- * Front edges stop behind `frontOffset = 5.4m` so walkable verandah interior spots
- * (at `frontOffset = 6.2m–6.8m`) and front parking aprons stay 100% accessible,
- * while solid walls and building structures can NEVER be walked or driven through!
+ * Front edges stop cleanly behind walkable verandah/porch zones while keeping
+ * every building wall and Kerala house 100% solid (never walk or drive through!).
  */
 const BUILDING_SOLID_FOOTPRINTS: Record<
   string,
@@ -97,11 +102,16 @@ const BUILDING_SOLID_FOOTPRINTS: Record<
   construction_site: { halfRight: 5.5, frontMax: 3.6, backMin: -5.5 },
 };
 
+/** Default solid footprint for all residential Kerala houses (വീടുകൾ) & generic solid landmarks */
+const HOUSE_SOLID_FOOTPRINT = { halfRight: 4.4, frontMax: 3.5, backMin: -3.7 } as const;
+
 /**
  * Unified solid collision check for both On-Foot POV walking and Ground Vehicles:
- * 1. Compound perimeter walls & closed gates (front, sides, back)
- * 2. Solid Mahallu building structures (never clip through walls/buildings)
- * 3. Airport Terminal building walls & Airside Security Perimeter / Closed Gate
+ * 1. Physically rendered Masjid & Madrasa compound walls & gates (zero phantom walls!)
+ * 2. Solid Mahallu buildings AND all Kerala residential houses (never clip through houses!)
+ * 3. Airport Terminal building walls & Airside Security Perimeter
+ * 4. Al-Bayan Township District buildings & compound walls (Grand Masjid gate opens during prayer too!)
+ * 5. Kunnummal Summit Village aniconic bamboo huts (മുളവീടുകൾ)
  */
 export function checkSolidWorldCollision(
   prevX: number,
@@ -112,7 +122,7 @@ export function checkSolidWorldCollision(
 ): SolidWorldCollisionResult {
   const pad = opts.entityRadiusM ?? 0.65;
 
-  // 1. Compound perimeter walls & closed gates
+  // 1. Compound perimeter walls (ONLY Masjid & Madrasa where walls actually exist!)
   for (let i = 0; i < MAHALLU_LANDMARKS.length; i++) {
     const lm = MAHALLU_LANDMARKS[i];
     if (WALLED_COMPOUND_IDS.has(lm.id)) {
@@ -128,9 +138,9 @@ export function checkSolidWorldCollision(
       const nextInward = (cx * edgeS.rx + cz * edgeS.rz) * lm.side;
 
       const nearCompound =
-        (Math.abs(nextAlong) <= 15.5 || Math.abs(prevAlong) <= 15.5) &&
+        (Math.abs(nextAlong) <= 13.0 || Math.abs(prevAlong) <= 13.0) &&
         (nextInward >= 4.5 || prevInward >= 4.5) &&
-        (nextInward <= 28.0 || prevInward <= 28.0);
+        (nextInward <= 34.0 || prevInward <= 34.0);
 
       if (nearCompound) {
         const isGateOpen =
@@ -141,11 +151,12 @@ export function checkSolidWorldCollision(
             ? opts.masjidGateOpen || Boolean(opts.isFridayJumuah)
             : true);
         const gateHalfW = opts.freeRoam
-          ? Math.max(3.2, 4.15 - pad * 0.25)
-          : Math.max(2.1, 3.65 - pad * 0.45);
+          ? Math.max(3.4, 4.15 - pad * 0.25)
+          : Math.max(2.3, 3.75 - pad * 0.45);
+        // Exact visual wall coordinates matching addCompoundWallSeg in AnnouncementJeep3DScene.tsx
         const wallLineFront = 7.6;
-        const wallLineBack = 24.2;
-        const wallHalfSide = 12.2;
+        const wallLineBack = 32.0;
+        const wallHalfSide = 9.4;
 
         // Crossing front perimeter wall or closed gate
         const crossedFront =
@@ -205,8 +216,11 @@ export function checkSolidWorldCollision(
       }
     }
 
-    // 2. Solid Building Structure Footprint (OBB aligned with landmark heading)
-    const fp = BUILDING_SOLID_FOOTPRINTS[lm.id];
+    // 2. Solid Building & House Structure Footprint (OBB aligned with landmark heading)
+    const isHouseLandmark = lm.id.includes('house');
+    const fp =
+      BUILDING_SOLID_FOOTPRINTS[lm.id] ??
+      (isHouseLandmark ? HOUSE_SOLID_FOOTPRINT : undefined);
     if (fp) {
       const dx = candX - lm.x;
       const dz = candZ - lm.z;
@@ -222,7 +236,7 @@ export function checkSolidWorldCollision(
           localFwd >= fp.backMin - pad &&
           localFwd <= fp.frontMax + pad
         ) {
-          // Only block if moving deeper inside or entering from outside (allows stepping out if ever spawned near wall)
+          // Only block if moving deeper inside or entering from outside (allows stepping out if spawned near wall)
           const pdx = prevX - lm.x;
           const pdz = prevZ - lm.z;
           const prevFwd = pdx * fwdX + pdz * fwdZ;
@@ -237,7 +251,9 @@ export function checkSolidWorldCollision(
             return {
               blocked: true,
               kind: 'building',
-              reasonMl: `🏢 ${lm.shortMl} കെട്ടിടത്തിന്റെ ഭിത്തിയിലൂടെ കടക്കാനാവില്ല!`,
+              reasonMl: isHouseLandmark
+                ? '🏠 വീടിന്റെ ഭിത്തിയിലൂടെ കടക്കാനാവില്ല!'
+                : `🏢 ${lm.shortMl} കെട്ടിടത്തിന്റെ ഭിത്തിയിലൂടെ കടക്കാനാവില്ല!`,
             };
           }
         }
@@ -273,12 +289,13 @@ export function checkSolidWorldCollision(
     };
   }
 
-  // 5. Al-Bayan Township District buildings & compound walls (gates open ONLY in Free Roam!)
+  // 5. Al-Bayan Township District buildings & compound walls (Grand Masjid gate opens during Azan/prayer too!)
+  const alBayanGatesOpen = Boolean(opts.freeRoam) || Boolean(opts.masjidGateOpen) || Boolean(opts.isFridayJumuah);
   const alBayanHit = checkAlBayanTownshipSolidCollision(
     candX,
     candZ,
     pad,
-    Boolean(opts.freeRoam)
+    alBayanGatesOpen
   );
   if (alBayanHit.blocked) {
     return {
@@ -286,6 +303,25 @@ export function checkSolidWorldCollision(
       kind: 'building',
       reasonMl: `🏛️ ${alBayanHit.hitLabelMl ?? 'അൽ ബയാൻ ടൗൺഷിപ്പ്'} — പ്രധാന ഗേറ്റിലൂടെ മാത്രം പ്രവേശിക്കൂ!`,
     };
+  }
+
+  // 6. Kunnummal Summit Village bamboo huts (മുളവീടുകൾ) solid footprints
+  const mCx = KUNNUMMAL_MOUNTAIN_SPEC.centerX;
+  const mCz = KUNNUMMAL_MOUNTAIN_SPEC.centerZ;
+  if (Math.hypot(candX - mCx, candZ - mCz) < KUNNUMMAL_MOUNTAIN_SPEC.summitRadiusM + 4) {
+    for (const hut of KUNNUMMAL_MOUNTAIN_SPEC.bambooHuts) {
+      const hx = mCx + hut.offsetX;
+      const hz = mCz + hut.offsetZ;
+      const dHut = Math.hypot(candX - hx, candZ - hz);
+      const prevDHut = Math.hypot(prevX - hx, prevZ - hz);
+      if (dHut < 3.4 + pad && dHut <= prevDHut) {
+        return {
+          blocked: true,
+          kind: 'building',
+          reasonMl: `🎋 ${hut.nameMl} ഭിത്തിയിലൂടെ കടക്കാനാവില്ല!`,
+        };
+      }
+    }
   }
 
   return { blocked: false, reasonMl: null, kind: 'none' };
@@ -330,7 +366,7 @@ export function stepOnFootPhysics(
     nextZ *= scale;
   }
 
-  // Solid building, wall & closed-gate collision enforcement
+  // Solid building, house, wall & closed-gate collision enforcement
   const solidHit = checkSolidWorldCollision(pose.x, pose.z, nextX, nextZ, {
     freeRoam: Boolean(input.freeRoam),
     madrasaGateOpen: Boolean(input.madrasaGateOpen),
@@ -343,25 +379,36 @@ export function stepOnFootPhysics(
     nextZ = pose.z;
   }
 
+  // Summit Village & Spiral Road solid cliff safety walls (impossible to fall or jump off!)
+  const mtnGuard = clampAgainstMountainSafetyWalls(pose.x, pose.z, nextX, nextZ, pose.y);
+  nextX = mtnGuard.x;
+  nextZ = mtnGuard.z;
+
+  // Al-Bayan Overbridge concrete parapet safety guardrails
+  const bridgeGuard = clampAgainstAlBayanBridgeParapets(pose.x, pose.z, nextX, nextZ);
+  nextX = bridgeGuard.x;
+  nextZ = bridgeGuard.z;
+
   // Overpass / Underpass lateral guardrail & retaining-wall check
   const prevCrossY = Math.abs(pose.z) <= 6.2 ? getCrossWestElevation(pose.x).y : 0;
   const candCrossY = Math.abs(nextZ) <= 6.2 ? getCrossWestElevation(nextX).y : 0;
   if (Math.abs(prevCrossY) > 0.75 && Math.abs(nextZ) > 5.45) {
-    // Keep pedestrian safely inside overpass parapets / underpass retaining walls
     nextZ = Math.sign(nextZ) * 5.45;
   } else if (Math.abs(prevCrossY) <= 0.75 && Math.abs(pose.z) > 5.8 && Math.abs(nextZ) <= 5.8 && candCrossY < -1.1) {
-    // Prevent stepping sideways off surface ground down into the sunken underpass trench
     nextZ = pose.z;
   }
 
+  // Unified Walkable Elevation (Overpass/Underpass, Railway Station Steps/Platforms, Al-Bayan Overbridge, Kunnummal Mountain)
+  const elevInfo = getWorldWalkableElevationAt(nextX, nextZ);
+  const groundY = elevInfo.y;
+
   // Shoreline water guard: prevent walking into deep navigable river/canal unless on an elevated bridge deck
-  const bridgeElevation = Math.abs(nextZ) < 12 ? getCrossWestElevation(nextX).y : 0;
-  if (bridgeElevation < 0.8 && isNavigableWaterAt(nextX, nextZ)) {
+  if (groundY < 0.8 && isNavigableWaterAt(nextX, nextZ)) {
     nextX = pose.x;
     nextZ = pose.z;
   }
 
-  const groundY = Math.abs(nextZ) <= 6.2 ? getCrossWestElevation(nextX).y : 0;
+  const finalGroundY = getWorldWalkableElevationAt(nextX, nextZ).y;
   let vy = pose.vy;
   let y = pose.y;
   let grounded = pose.grounded;
@@ -371,13 +418,21 @@ export function stepOnFootPhysics(
     grounded = false;
   }
 
-  vy -= ON_FOOT_GRAVITY_MS2 * dt;
-  y += vy * dt;
-
-  if (y <= groundY) {
-    y = groundY;
+  // Smooth step-up when walking onto railway stairs, ramps, overbridge, or mountain trail!
+  const stepDiff = finalGroundY - y;
+  if (grounded && stepDiff > 0 && stepDiff <= 1.25) {
+    y = finalGroundY;
     vy = 0;
     grounded = true;
+  } else {
+    vy -= ON_FOOT_GRAVITY_MS2 * dt;
+    y += vy * dt;
+
+    if (y <= finalGroundY) {
+      y = finalGroundY;
+      vy = 0;
+      grounded = true;
+    }
   }
 
   return { x: nextX, z: nextZ, y, vy, yaw, pitch, grounded };

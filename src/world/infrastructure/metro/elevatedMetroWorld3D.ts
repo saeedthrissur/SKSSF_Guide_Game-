@@ -15,8 +15,10 @@ import {
   METRO_LOOP_SAMPLES,
   MONORAIL_DECK_Y,
   MONORAIL_LOOP_SAMPLES,
+  registerPlacedTransitLifts,
   sampleElevatedLine,
   type ElevatedTransitLineId,
+  type PlacedTransitLiftZone,
 } from './metroSpecs';
 import {
   buildElevatedMetroTrain3D,
@@ -46,12 +48,14 @@ function isPavilionFootprintClear(
   cz: number,
   occupiedHouses: readonly OccupiedFootprint2D[]
 ): boolean {
+  for (const lm of MAHALLU_LANDMARKS) {
+    if (Math.hypot(cx - lm.x, cz - lm.z) < 22.0) return false;
+  }
+  for (const h of occupiedHouses) {
+    if (Math.hypot(cx - h.x, cz - h.z) < 18.0) return false;
+  }
   const probeOffsets: readonly [number, number][] = [
     [0, 0],
-    [3.0, 0],
-    [-3.0, 0],
-    [0, 3.8],
-    [0, -3.8],
     [2.8, 3.6],
     [-2.8, 3.6],
     [2.8, -3.6],
@@ -63,12 +67,6 @@ function isPavilionFootprintClear(
     if (isNavigableWaterAt(px, pz, 0)) return false;
     const surf = queryRoadSurface(px, pz, 0, true, true);
     if (surf.onRoad || surf.distFromCenter < 11.2) return false;
-  }
-  for (const lm of MAHALLU_LANDMARKS) {
-    if (Math.hypot(cx - lm.x, cz - lm.z) < 22.0) return false;
-  }
-  for (const h of occupiedHouses) {
-    if (Math.hypot(cx - h.x, cz - h.z) < 18.0) return false;
   }
   return true;
 }
@@ -118,6 +116,8 @@ export interface ElevatedMetroWorldBundle {
     playerBrake: number;
     passengerTargetStationU: number | null;
     snapToStationU?: { lineId: ElevatedTransitLineId; u: number } | null;
+    playerX?: number;
+    playerZ?: number;
     metroSnapshotOut?: ElevatedTransitSnapshot;
     monorailSnapshotOut?: ElevatedTransitSnapshot;
   }) => void;
@@ -132,25 +132,25 @@ function makeStationSignTexture(
   accentHex: string
 ): THREE.CanvasTexture {
   const c = document.createElement('canvas');
-  c.width = 1024;
-  c.height = 256;
+  c.width = 512;
+  c.height = 128;
   const ctx = c.getContext('2d');
   if (ctx) {
     ctx.fillStyle = bgHex;
-    ctx.fillRect(0, 0, 1024, 256);
+    ctx.fillRect(0, 0, 512, 128);
     ctx.strokeStyle = accentHex;
-    ctx.lineWidth = 14;
-    ctx.strokeRect(10, 10, 1004, 236);
-    drawCenteredCanvasText(ctx, titleMl, 44, 980, 96, {
-      maxFontSize: 64,
-      minFontSize: 28,
+    ctx.lineWidth = 7;
+    ctx.strokeRect(5, 5, 502, 118);
+    drawCenteredCanvasText(ctx, titleMl, 22, 490, 48, {
+      maxFontSize: 32,
+      minFontSize: 14,
       fontWeight: '900',
       fontFamily: '"Noto Sans Malayalam", system-ui, sans-serif',
       fillStyle: '#ffffff',
     });
-    drawCenteredCanvasText(ctx, subtitleMl, 44, 980, 184, {
-      maxFontSize: 38,
-      minFontSize: 18,
+    drawCenteredCanvasText(ctx, subtitleMl, 22, 490, 92, {
+      maxFontSize: 19,
+      minFontSize: 10,
       fontWeight: '800',
       fontFamily: '"Noto Sans Malayalam", system-ui, sans-serif',
       fillStyle: accentHex,
@@ -158,7 +158,9 @@ function makeStationSignTexture(
   }
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.generateMipmaps = false;
+  tex.minFilter = THREE.LinearFilter;
+  tex.anisotropy = 2;
   return tex;
 }
 
@@ -332,7 +334,31 @@ export function buildElevatedMetroAndMonorailWorld(
   monoShaftInst.computeBoundingSphere();
   root.add(monoShaftInst);
 
-  // 3. DEDICATED ELEVATED METRO & MONORAIL STATIONS (7 Iconic Sky Stations)
+  // 3. DEDICATED ELEVATED METRO & MONORAIL STATIONS (9 Sky Stations: 5 Metro + 4 Monorail)
+  const placedLifts: PlacedTransitLiftZone[] = [];
+  const animatedLiftDoors: Array<{
+    doorL: THREE.Mesh;
+    doorR: THREE.Mesh;
+    baseZ: number;
+    worldX: number;
+    worldZ: number;
+    openAmount: number;
+  }> = [];
+
+  const atmBodyMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.35, metalness: 0.45 });
+  const atmScreenMat = new THREE.MeshStandardMaterial({
+    color: 0x38bdf8,
+    emissive: 0x0ea5e9,
+    emissiveIntensity: 0.9,
+    roughness: 0.2,
+  });
+  const liftPadMat = new THREE.MeshStandardMaterial({
+    color: 0x10b981,
+    emissive: 0x059669,
+    emissiveIntensity: 0.72,
+    roughness: 0.3,
+  });
+
   for (const st of ELEVATED_TRANSIT_STATIONS) {
     const s = sampleElevatedLine(st.lineId, st.trackU);
     const stGrp = new THREE.Group();
@@ -387,6 +413,19 @@ export function buildElevatedMetroAndMonorailWorld(
       }
     }
 
+    // 3D ATM-Style Ticket Kiosk on Upper Boarding Platform
+    const atmX = platOffset + 0.45;
+    const atmBody = new THREE.Mesh(new THREE.BoxGeometry(0.9, 2.15, 1.35), atmBodyMat);
+    atmBody.position.set(atmX, deckY + 1.55, 4.2);
+    stGrp.add(atmBody);
+    const atmScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.86, 0.64), atmScreenMat);
+    atmScreen.position.set(atmX - 0.47, deckY + 1.9, 4.2);
+    atmScreen.rotation.y = -Math.PI / 2;
+    stGrp.add(atmScreen);
+    const atmHeader = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.3, 1.4), accentMat);
+    atmHeader.position.set(atmX, deckY + 2.75, 4.2);
+    stGrp.add(atmHeader);
+
     // Sweeping arched canopy roof spanning both platforms & track
     const canopySpan = platOffset * 2 + 3.4;
     const canopyRoof = new THREE.Mesh(new THREE.BoxGeometry(canopySpan, 0.36, 23.5), accentMat);
@@ -418,8 +457,7 @@ export function buildElevatedMetroAndMonorailWorld(
       stGrp.add(board);
     }
 
-    // Ground-level elevator/stair access pavilion: ALWAYS placed cleanly OFF the asphalt road (>= 10m setback)
-    // and connected to the elevated platform via a high-clearance pedestrian skybridge!
+    // Ground-level animated elevator access pavilion placed strictly OFF the asphalt road
     const cosYaw = Math.cos(s.yaw);
     const sinYaw = Math.sin(s.yaw);
     let towerSide: 1 | -1 = 1;
@@ -427,14 +465,11 @@ export function buildElevatedMetroAndMonorailWorld(
     let towerZ = 0;
     let foundOffRoadSpot = false;
     const distSteps = [
-      platOffset + 8.5,
-      platOffset + 12.0,
-      platOffset + 15.5,
-      platOffset + 19.0,
-      platOffset + 23.0,
-      platOffset + 27.0,
+      platOffset + 10.5,
+      platOffset + 16.0,
+      platOffset + 22.0,
     ];
-    const zSteps = [0, 8.5, -8.5, 16.0, -16.0, 22.0, -22.0];
+    const zSteps = [0, 10.0, -10.0, 18.0];
     outerSearch: for (const d of distSteps) {
       for (const side of [1, -1] as const) {
         for (const lz of zSteps) {
@@ -452,55 +487,91 @@ export function buildElevatedMetroAndMonorailWorld(
       }
     }
 
-    if (foundOffRoadSpot) {
-      const towerX = towerSide * towerDist;
-      const entryTower = new THREE.Mesh(new THREE.BoxGeometry(3.8, deckY + 0.6, 6.2), concreteDeckMat);
-      entryTower.position.set(towerX, (deckY + 0.6) * 0.5, towerZ);
-      stGrp.add(entryTower);
+    const finalTowerSide = foundOffRoadSpot ? towerSide : 1;
+    const finalTowerDist = foundOffRoadSpot ? towerDist : platOffset + 11.5;
+    const finalTowerZ = foundOffRoadSpot ? towerZ : 0;
+    const towerX = finalTowerSide * finalTowerDist;
 
-      // Brushed-steel elevator doors + teal/amber awning + flush ground signboard facing outward
-      const faceSign = towerSide;
-      const entryPortal = new THREE.Mesh(new THREE.BoxGeometry(0.18, 3.1, 3.4), liftDoorMat);
-      entryPortal.position.set(towerX + faceSign * 1.92, 1.6, towerZ);
-      stGrp.add(entryPortal);
-      const entryAwning = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.32, 5.2), accentMat);
-      entryAwning.position.set(towerX + faceSign * 2.25, 3.55, towerZ);
-      stGrp.add(entryAwning);
-      const groundBoard = new THREE.Mesh(new THREE.PlaneGeometry(5.0, 1.3), signMat);
-      groundBoard.position.set(towerX + faceSign * 1.96, 4.45, towerZ);
-      groundBoard.rotation.y = faceSign > 0 ? Math.PI / 2 : -Math.PI / 2;
-      stGrp.add(groundBoard);
+    // Back & side walls of lift tower leaving a walk-in front portal
+    const entryTower = new THREE.Mesh(new THREE.BoxGeometry(3.8, deckY + 0.6, 6.2), concreteDeckMat);
+    entryTower.position.set(towerX, (deckY + 0.6) * 0.5, finalTowerZ);
+    stGrp.add(entryTower);
 
-      // High-clearance enclosed pedestrian skybridge connecting platform to off-road elevator shaft
-      const platEdgeX = towerSide * (platOffset + 1.2);
-      const towerInnerX = towerX - towerSide * 1.8;
-      const bridgeSpanX = Math.abs(towerInnerX - platEdgeX);
-      if (bridgeSpanX > 0.4) {
-        const midBridgeX = (platEdgeX + towerInnerX) * 0.5;
-        const bridgeFloor = new THREE.Mesh(new THREE.BoxGeometry(bridgeSpanX + 0.6, 0.48, 3.4), concreteDeckMat);
-        bridgeFloor.position.set(midBridgeX, deckY + 0.15, towerZ);
-        stGrp.add(bridgeFloor);
-        const bridgeRoof = new THREE.Mesh(new THREE.BoxGeometry(bridgeSpanX + 0.6, 0.24, 3.6), accentMat);
-        bridgeRoof.position.set(midBridgeX, deckY + 3.25, towerZ);
-        stGrp.add(bridgeRoof);
-        for (const bz of [-1.62, 1.62]) {
-          const bridgeGlass = new THREE.Mesh(new THREE.BoxGeometry(bridgeSpanX + 0.4, 2.55, 0.12), steelGlassCanopyMat);
-          bridgeGlass.position.set(midBridgeX, deckY + 1.68, towerZ + bz);
-          stGrp.add(bridgeGlass);
-        }
+    // Animated twin sliding steel elevator doors facing outward
+    const faceSign = finalTowerSide;
+    const doorX = towerX + faceSign * 1.94;
+    const doorL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 3.05, 1.55), liftDoorMat);
+    doorL.position.set(doorX, 1.58, finalTowerZ - 0.8);
+    stGrp.add(doorL);
+    const doorR = new THREE.Mesh(new THREE.BoxGeometry(0.16, 3.05, 1.55), liftDoorMat);
+    doorR.position.set(doorX, 1.58, finalTowerZ + 0.8);
+    stGrp.add(doorR);
+
+    // Glowing emerald boarding floor pad right in front of / inside the lift entrance
+    const liftPad = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.1, 3.0), liftPadMat);
+    liftPad.position.set(towerX + faceSign * 2.55, 0.06, finalTowerZ);
+    stGrp.add(liftPad);
+
+    const entryAwning = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.32, 5.2), accentMat);
+    entryAwning.position.set(towerX + faceSign * 2.35, 3.55, finalTowerZ);
+    stGrp.add(entryAwning);
+    const groundBoard = new THREE.Mesh(new THREE.PlaneGeometry(5.0, 1.3), signMat);
+    groundBoard.position.set(towerX + faceSign * 1.98, 4.45, finalTowerZ);
+    groundBoard.rotation.y = faceSign > 0 ? Math.PI / 2 : -Math.PI / 2;
+    stGrp.add(groundBoard);
+
+    // Register exact world coordinates of the lift entrance & upper platform ATM spot
+    const localDoorX = towerX + faceSign * 2.55;
+    const worldDoorX = s.x + localDoorX * cosYaw + finalTowerZ * sinYaw;
+    const worldDoorZ = s.z - localDoorX * sinYaw + finalTowerZ * cosYaw;
+    const worldPlatX = s.x + platOffset * cosYaw + 1.5 * sinYaw;
+    const worldPlatZ = s.z - platOffset * sinYaw + 1.5 * cosYaw;
+    placedLifts.push({
+      station: st,
+      doorX: worldDoorX,
+      doorZ: worldDoorZ,
+      platformX: worldPlatX,
+      platformY: deckY + 0.55,
+      platformZ: worldPlatZ,
+    });
+    animatedLiftDoors.push({
+      doorL,
+      doorR,
+      baseZ: finalTowerZ,
+      worldX: worldDoorX,
+      worldZ: worldDoorZ,
+      openAmount: 0,
+    });
+
+    // High-clearance enclosed pedestrian skybridge connecting platform to off-road elevator shaft
+    const platEdgeX = finalTowerSide * (platOffset + 1.2);
+    const towerInnerX = towerX - finalTowerSide * 1.8;
+    const bridgeSpanX = Math.abs(towerInnerX - platEdgeX);
+    if (bridgeSpanX > 0.4) {
+      const midBridgeX = (platEdgeX + towerInnerX) * 0.5;
+      const bridgeFloor = new THREE.Mesh(new THREE.BoxGeometry(bridgeSpanX + 0.6, 0.48, 3.4), concreteDeckMat);
+      bridgeFloor.position.set(midBridgeX, deckY + 0.15, finalTowerZ);
+      stGrp.add(bridgeFloor);
+      const bridgeRoof = new THREE.Mesh(new THREE.BoxGeometry(bridgeSpanX + 0.6, 0.24, 3.6), accentMat);
+      bridgeRoof.position.set(midBridgeX, deckY + 3.25, finalTowerZ);
+      stGrp.add(bridgeRoof);
+      for (const bz of [-1.62, 1.62]) {
+        const bridgeGlass = new THREE.Mesh(new THREE.BoxGeometry(bridgeSpanX + 0.4, 2.55, 0.12), steelGlassCanopyMat);
+        bridgeGlass.position.set(midBridgeX, deckY + 1.68, finalTowerZ + bz);
+        stGrp.add(bridgeGlass);
       }
-      // If tower was shifted longitudinally along Z, connect a short sky-walk along platform edge
-      if (Math.abs(towerZ) > 9.5) {
-        const zConnLen = Math.abs(towerZ) - 9.0;
-        const zConnMid = Math.sign(towerZ) * (9.5 + zConnLen * 0.5);
-        const zFloor = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.48, zConnLen + 2.2), concreteDeckMat);
-        zFloor.position.set(platEdgeX, deckY + 0.15, zConnMid);
-        stGrp.add(zFloor);
-      }
+    }
+    if (Math.abs(finalTowerZ) > 9.5) {
+      const zConnLen = Math.abs(finalTowerZ) - 9.0;
+      const zConnMid = Math.sign(finalTowerZ) * (9.5 + zConnLen * 0.5);
+      const zFloor = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.48, zConnLen + 2.2), concreteDeckMat);
+      zFloor.position.set(platEdgeX, deckY + 0.15, zConnMid);
+      stGrp.add(zFloor);
     }
 
     root.add(stGrp);
   }
+  registerPlacedTransitLifts(placedLifts);
 
   // 4. ANIMATED + DRIVABLE METRO EMU & STRADDLE MONORAIL TRAINS
   const metroTrain = buildElevatedMetroTrain3D();
@@ -555,12 +626,27 @@ export function buildElevatedMetroAndMonorailWorld(
     playerBrake,
     passengerTargetStationU,
     snapToStationU,
+    playerX,
+    playerZ,
     metroSnapshotOut,
     monorailSnapshotOut,
   }) => {
     const dt = Math.min(0.08, Math.max(0.001, rawDt));
 
     stationLightMat.emissiveIntensity = isNight ? 1.35 : 0.35;
+
+    // Smoothly slide open ground-level station lift doors when player approaches (< 9.5m)
+    if (playerX !== undefined && playerZ !== undefined) {
+      for (let i = 0; i < animatedLiftDoors.length; i++) {
+        const ld = animatedLiftDoors[i];
+        const dist = Math.hypot(playerX - ld.worldX, playerZ - ld.worldZ);
+        const targetOpen = dist < 9.5 ? 1.0 : 0.0;
+        ld.openAmount = THREE.MathUtils.damp(ld.openAmount, targetOpen, 6.5, dt);
+        const slide = ld.openAmount * 1.15;
+        ld.doorL.position.z = ld.baseZ - 0.8 - slide;
+        ld.doorR.position.z = ld.baseZ + 0.8 + slide;
+      }
+    }
 
     if (snapToStationU) {
       if (snapToStationU.lineId === 'metro') {

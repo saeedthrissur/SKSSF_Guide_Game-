@@ -27,6 +27,7 @@
  */
 
 import * as THREE from 'three';
+import { drawCenteredCanvasText } from '../../infrastructure/textures/flagTextures';
 import {
   AL_BAYAN_COMPOUNDS,
   AL_BAYAN_DISTRICT_SPEC,
@@ -41,50 +42,71 @@ export interface AlBayanTownship3DHandle {
   dispose: () => void;
 }
 
+/**
+ * High-DPI 1024×288 Architectural Signboard Renderer:
+ * Uses `drawCenteredCanvasText` for guaranteed full-text fit, zero horizontal clipping,
+ * zero shifted text, and crystal-clear crisp BLACK lettering (`#0f172a`) on warm ivory
+ * framed with rich emerald & gold borders!
+ */
 function makeBoardTexture(
   titleMl: string,
   arabicLine: string,
   subtitleMl: string,
-  bgHex: string,
+  _bgHex: string,
   borderHex: string
 ): THREE.CanvasTexture {
   const c = document.createElement('canvas');
-  c.width = 384;
-  c.height = 112;
+  c.width = 512;
+  c.height = 144;
   const ctx = c.getContext('2d')!;
-  ctx.fillStyle = bgHex;
+
+  // Crisp bright ivory/cream board face for maximum readability with black text
+  ctx.fillStyle = '#fffbeb';
   ctx.fillRect(0, 0, c.width, c.height);
 
-  // Clean geometric Islamic border frame
-  ctx.strokeStyle = borderHex;
-  ctx.lineWidth = 4;
-  ctx.strokeRect(5, 5, c.width - 10, c.height - 10);
-  ctx.strokeStyle = 'rgba(255,255,255,0.28)';
-  ctx.lineWidth = 1;
-  ctx.strokeRect(10, 10, c.width - 20, c.height - 20);
+  // Outer emerald architectural frame + inner gold accent line
+  ctx.strokeStyle = '#065f46';
+  ctx.lineWidth = 9;
+  ctx.strokeRect(4.5, 4.5, c.width - 9, c.height - 9);
+  ctx.strokeStyle = borderHex || '#d97706';
+  ctx.lineWidth = 2.5;
+  ctx.strokeRect(12, 12, c.width - 24, c.height - 24);
 
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
+  // Subtle top header band for full-tashkeel Arabic architectural title
+  ctx.fillStyle = '#ecfdf5';
+  ctx.fillRect(15, 15, c.width - 30, 37);
 
-  // Full-tashkeel Arabic architectural title
-  ctx.fillStyle = '#fde68a';
-  ctx.font = 'bold 15px "Noto Naskh Arabic", "Amiri", "Geeza Pro", serif';
-  ctx.fillText(arabicLine, c.width / 2, 29, c.width - 32);
+  drawCenteredCanvasText(ctx, arabicLine, 24, c.width - 24, 34, {
+    maxFontSize: 20,
+    minFontSize: 11,
+    fontWeight: '700',
+    fontFamily: '"Noto Naskh Arabic", "Amiri", "Geeza Pro", serif',
+    fillStyle: '#064e3b',
+  });
 
-  // Malayalam primary title
-  ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 16px "Noto Sans Malayalam", system-ui, sans-serif';
-  ctx.fillText(titleMl, c.width / 2, 59, c.width - 30);
+  // Malayalam primary title — crisp solid BLACK lettering (#0f172a), guaranteed centered & full!
+  drawCenteredCanvasText(ctx, titleMl, 22, c.width - 22, 79, {
+    maxFontSize: 26,
+    minFontSize: 13,
+    fontWeight: '900',
+    fontFamily: '"Noto Sans Malayalam", system-ui, sans-serif',
+    fillStyle: '#0f172a',
+  });
 
-  // Malayalam subtitle
-  ctx.fillStyle = '#e2e8f0';
-  ctx.font = '600 11px "Noto Sans Malayalam", system-ui, sans-serif';
-  ctx.fillText(subtitleMl, c.width / 2, 86, c.width - 32);
+  // Malayalam subtitle — crisp dark slate/black lettering
+  drawCenteredCanvasText(ctx, subtitleMl, 24, c.width - 24, 114, {
+    maxFontSize: 15,
+    minFontSize: 9,
+    fontWeight: '700',
+    fontFamily: '"Noto Sans Malayalam", system-ui, sans-serif',
+    fillStyle: '#1e293b',
+  });
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.generateMipmaps = false;
   tex.minFilter = THREE.LinearFilter;
+  tex.anisotropy = 2;
   return tex;
 }
 
@@ -168,37 +190,37 @@ export function buildAlBayanTownshipWorld3D(scene: THREE.Scene): AlBayanTownship
   plateauMesh.receiveShadow = true;
   group.add(plateauMesh);
 
-  // 2. Grand Al-Bayan Township Entrance Archway over Connector Boulevard (x = 404, z = 80)
+  // 2. Grand Al-Bayan Township Entrance Archway (കവാടം) at East Overbridge Landing (x = 434, z = 80)
   {
     const entryGroup = new THREE.Group();
-    entryGroup.position.set(404, 0, 80);
-    for (const sz of [-7.4, 7.4]) {
-      const pier = new THREE.Mesh(new THREE.BoxGeometry(1.6, 8.2, 1.6), creamStoneMat);
-      pier.position.set(0, 4.1, sz);
+    entryGroup.position.set(434, 0, 80);
+    for (const sz of [-7.6, 7.6]) {
+      const pier = new THREE.Mesh(new THREE.BoxGeometry(1.8, 8.6, 1.8), creamStoneMat);
+      pier.position.set(0, 4.3, sz);
       entryGroup.add(pier);
-      const band = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.7, 1.85), emeraldAccentMat);
-      band.position.set(0, 7.8, sz);
+      const band = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.75, 2.05), emeraldAccentMat);
+      band.position.set(0, 8.1, sz);
       entryGroup.add(band);
-      const domeCap = new THREE.Mesh(new THREE.SphereGeometry(0.85, 14, 10), goldMat);
-      domeCap.position.set(0, 8.6, sz);
+      const domeCap = new THREE.Mesh(new THREE.SphereGeometry(0.95, 14, 10), goldMat);
+      domeCap.position.set(0, 9.0, sz);
       entryGroup.add(domeCap);
     }
-    const spanBeam = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.5, 16.4), emeraldAccentMat);
-    spanBeam.position.set(0, 7.85, 0);
+    const spanBeam = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.6, 16.8), emeraldAccentMat);
+    spanBeam.position.set(0, 8.2, 0);
     entryGroup.add(spanBeam);
 
     const welcomeTex = makeBoardTexture(
-      'അൽ ബയാൻ ടൗൺഷിപ്പ് ജില്ലയിലേക്ക് സ്വാഗതം',
-      'أَهْلًا وَسَهْلًا بِكُمْ فِي مَدِينَةِ الْبَيَانِ',
-      '13 മേഖലകൾ · ആത്മീയ · വിദ്യാഭ്യാസ · ഹരിത ടൗൺഷിപ്പ്',
-      '#064e3b',
-      '#fbbf24'
+      'അൽ ബയാൻ ടൗൺഷിപ്പ്',
+      'مَدِينَةُ الْبَيَانِ التَّعْلِيمِيَّةُ وَالثَّقَافِيَّةُ',
+      'സ്വാഗതം · ആത്മീയ · വിദ്യാഭ്യാസ · ഹരിത ടൗൺഷിപ്പ്',
+      '#fffbeb',
+      '#d97706'
     );
     texturesToDispose.push(welcomeTex);
-    const signMat = new THREE.MeshStandardMaterial({ map: welcomeTex, roughness: 0.35 });
+    const signMat = new THREE.MeshStandardMaterial({ map: welcomeTex, roughness: 0.3 });
     for (const dir of [-1, 1] as const) {
-      const signFace = new THREE.Mesh(new THREE.PlaneGeometry(11.6, 2.75), signMat);
-      signFace.position.set(dir * 0.76, 7.95, 0);
+      const signFace = new THREE.Mesh(new THREE.PlaneGeometry(13.2, 3.4), signMat);
+      signFace.position.set(dir * 0.82, 8.35, 0);
       signFace.rotation.y = dir === -1 ? -Math.PI / 2 : Math.PI / 2;
       entryGroup.add(signFace);
     }

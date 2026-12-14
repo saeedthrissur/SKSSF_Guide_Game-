@@ -342,7 +342,9 @@ import {
   type GpsTravelMode,
 } from '../world/regions/malabarPlacesRegistry';
 import {
+  AI_SAFE_MAX_LANE_OFFSET_M,
   createInitialTrafficVehicles,
+  evaluateAiBusStopHalt,
   TRAFFIC_NEXT_EDGE,
 } from '../vehicles/land/ai-traffic/trafficAiLoop';
 import { SmartphoneOSModal } from '../ui/phone/SmartphoneOSModal';
@@ -367,9 +369,29 @@ import {
 } from '../vehicles/land/kerala-buses/busSpecs';
 import {
   ELEVATED_TRANSIT_STATIONS,
+  findNearbyTransitLift,
+  findNearestElevatedStation,
   type ElevatedStationSpec,
   type ElevatedTransitLineId,
 } from '../world/infrastructure/metro/metroSpecs';
+import {
+  clampAgainstAlBayanBridgeParapets,
+  clampAgainstMountainSafetyWalls,
+  findNearbyRailwayTicketKiosk,
+  getWorldWalkableElevationAt,
+  type StationPlatformZone,
+} from '../world/infrastructure/elevation/walkableElevation';
+import {
+  AL_BAYAN_MASJID_ZONE,
+  isInAlBayanMasjidCourtyard,
+  isInAlBayanMasjidParkZone,
+  isInAlBayanMasjidQuietZone,
+} from '../world/districts/al-bayan-township/alBayanTownshipSpecs';
+import {
+  TransitAndBoardingModals,
+  type DualBoardingPromptState,
+} from '../ui/transit/TransitAndBoardingModals';
+import { SymbolNamesWalkthroughOverlay } from '../ui/tutorial/SymbolNamesWalkthroughOverlay';
 import type { ElevatedTransitMissionSpec } from './rail-transit/metroMonorailMissions';
 import {
   SHIPYARD_DEPARTURE_BERTH,
@@ -1042,9 +1064,9 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   const [openSettingSection, setOpenSettingSection] = useState<SettingsSectionId | null>('driving');
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(false);
 
-  // Configurable 10-20s HUD Auto-Hide to subtle side pull-tab (Core Steering, Gear, Brake, Accelerator & Map stay clear!)
+  // Configurable 5-20s HUD Auto-Hide to subtle side pull-tab (Default: 5 seconds; Core Steering, Gear, Brake, Accelerator & Map stay clear!)
   type HudAutoHidePrefs = {
-    timeoutSec: 0 | 10 | 15 | 20;
+    timeoutSec: 0 | 5 | 10 | 15 | 20;
     keepSettingsPinned: boolean;
     keepCameraPinned: boolean;
     keepMicPinned: boolean;
@@ -1052,7 +1074,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     keepMapPinned: boolean;
   };
   const DEFAULT_HUD_AUTOHIDE: HudAutoHidePrefs = {
-    timeoutSec: 10,
+    timeoutSec: 5,
     keepSettingsPinned: false,
     keepCameraPinned: false,
     keepMicPinned: false,
@@ -1061,12 +1083,12 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   };
   const [hudAutoHidePrefs, setHudAutoHidePrefs] = useState<HudAutoHidePrefs>(() => {
     try {
-      const raw = localStorage.getItem('skssf_hud_autohide_prefs_v1');
+      const raw = localStorage.getItem('skssf_hud_autohide_prefs_v2');
       if (!raw) return DEFAULT_HUD_AUTOHIDE;
       const parsed = JSON.parse(raw) as Partial<HudAutoHidePrefs>;
       const t = parsed.timeoutSec;
-      const validTimeout: 0 | 10 | 15 | 20 =
-        t === 0 || t === 10 || t === 15 || t === 20 ? t : 10;
+      const validTimeout: 0 | 5 | 10 | 15 | 20 =
+        t === 0 || t === 5 || t === 10 || t === 15 || t === 20 ? t : 5;
       return {
         timeoutSec: validTimeout,
         keepSettingsPinned: Boolean(parsed.keepSettingsPinned),
@@ -1083,13 +1105,25 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     setHudAutoHidePrefs((prev) => {
       const next = { ...prev, ...patch };
       try {
-        localStorage.setItem('skssf_hud_autohide_prefs_v1', JSON.stringify(next));
+        localStorage.setItem('skssf_hud_autohide_prefs_v2', JSON.stringify(next));
       } catch {
         // Ignore storage error
       }
       return next;
     });
   }, []);
+
+  // Upgrade Pass Interactive Transit ATM, Dual Boarding, Symbol Names & Halted Bus states
+  const [railwayAtmStation, setRailwayAtmStation] = useState<StationPlatformZone | null>(null);
+  const [transitPlatformAtm, setTransitPlatformAtm] = useState<ElevatedStationSpec | null>(null);
+  const [dualBoardingPrompt, setDualBoardingPrompt] = useState<DualBoardingPromptState | null>(null);
+  const [symbolNamesOpen, setSymbolNamesOpen] = useState<boolean>(false);
+  const [carTaxiPinPendingPrompt, setCarTaxiPinPendingPrompt] = useState<DualBoardingPromptState | null>(null);
+  const [nearbyHaltedAiBus, setNearbyHaltedAiBus] = useState<{ index: number; labelMl: string } | null>(null);
+  const railwayAtmCooldownRef = useRef<number>(0);
+  const liftTeleportCooldownRef = useRef<number>(0);
+  const nearbyHaltedAiBusIdxRef = useRef<number | null>(null);
+  const lastNearestMasjidIdRef = useRef<'mahallu' | 'albayan'>('mahallu');
 
   const [secondaryHudAwake, setSecondaryHudAwake] = useState<boolean>(true);
   const [secondaryHudWakeTick, setSecondaryHudWakeTick] = useState<number>(0);
@@ -2616,15 +2650,17 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       const pose = jeepPoseRef.current;
 
       const isAirShuttle = serviceKind === 'shuttle_airplane';
+      const isTransitShuttle =
+        serviceKind === 'shuttle_metro' || serviceKind === 'shuttle_monorail';
       const isWaterShuttle =
         serviceKind === 'shuttle_vanchi' ||
         serviceKind === 'shuttle_boat' ||
         serviceKind === 'shuttle_ship' ||
         serviceKind === 'boat_ferry';
 
-      // Air & Water calls NEVER spawn aircraft/boats on land — they dispatch a Free Shuttle Car Taxi on roads!
+      // Air, Water & Elevated Transit calls NEVER spawn aircraft/boats/trains on land — they dispatch a Free Shuttle Car Taxi on roads!
       const mappedKind: KeralaCityVehicleId =
-        isAirShuttle || isWaterShuttle
+        isAirShuttle || isWaterShuttle || isTransitShuttle
           ? 'car'
           : serviceKind === 'fireforce'
           ? 'fireforce'
@@ -2637,7 +2673,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
           : 'car';
 
       const customChassis: string | null =
-        isAirShuttle || isWaterShuttle || serviceKind === 'car_taxi'
+        isAirShuttle || isWaterShuttle || isTransitShuttle || serviceKind === 'car_taxi'
           ? 'car_taxi'
           : serviceKind === 'auto_taxi'
           ? 'auto_taxi'
@@ -2656,6 +2692,22 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
           labelMl: 'എയർപോർട്ട് ടെർമിനൽ (വിമാനം)',
           arrivalNoteMl:
             '✈️ എയർപോർട്ട് ഷട്ടിൽ ടാക്സി യാത്ര തുടങ്ങി — നേരിട്ട് വിമാനത്താവള ടെർമിനലിലേക്ക് കൊണ്ടുപോകുന്നു!',
+        };
+      } else if (serviceKind === 'shuttle_metro' || serviceKind === 'shuttle_monorail') {
+        const lineId: ElevatedTransitLineId =
+          serviceKind === 'shuttle_metro' ? 'metro' : 'monorail';
+        const nearestSt =
+          findNearestElevatedStation(pose.x, pose.z, 2000, lineId)?.station ??
+          ELEVATED_TRANSIT_STATIONS.find((s) => s.lineId === lineId) ??
+          ELEVATED_TRANSIT_STATIONS[0];
+        shuttleDestination = {
+          x: nearestSt.liftX,
+          z: nearestSt.liftZ,
+          labelMl: nearestSt.nameMl,
+          arrivalNoteMl:
+            lineId === 'metro'
+              ? `🚇 ${nearestSt.shortMl} മെട്രോ ലിഫ്റ്റിലേക്ക് ഷട്ടിൽ ടാക്സി യാത്ര തുടങ്ങി!`
+              : `🚝 ${nearestSt.shortMl} മോണോറെയിൽ ലിഫ്റ്റിലേക്ക് ഷട്ടിൽ ടാക്സി യാത്ര തുടങ്ങി!`,
         };
       } else if (serviceKind === 'shuttle_ship') {
         shuttleDestination = {
@@ -2704,6 +2756,8 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         shuttle_ship: 'തുറമുഖം (Seaport) ടാക്സി',
         shuttle_helicopter: 'എയർപോർട്ട് ഹെലിപാഡ് ടാക്സി',
         shuttle_airplane: 'എയർപോർട്ട് ടെർമിനൽ ടാക്സി',
+        shuttle_metro: 'ഉയരപ്പാത മെട്രോ സ്റ്റേഷൻ ടാക്സി',
+        shuttle_monorail: 'മോണോറെയിൽ സ്റ്റേഷൻ ടാക്സി',
       };
 
       const origin = pickAutonomousDispatchOrigin(pose.x, pose.z, pose.headingRad, mappedKind);
@@ -3270,6 +3324,33 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
 
       if (nearest.origin === 'abandoned') {
         const rec = nearest.record;
+        // Dual Boarding Options (Drive vs. Auto Ride) whenever boarding ANY Bus, Car Taxi, or Auto Taxi without a preset shuttle target!
+        if (
+          !rec.shuttleDestination &&
+          (rec.customChassis === 'car_taxi' ||
+            rec.customChassis === 'auto_taxi' ||
+            rec.customChassis?.startsWith('bus:'))
+        ) {
+          const vKind: DualBoardingPromptState['vehicleKind'] =
+            rec.customChassis === 'car_taxi'
+              ? 'car_taxi'
+              : rec.customChassis === 'auto_taxi'
+              ? 'auto_taxi'
+              : 'bus';
+          setDualBoardingPrompt({
+            vehicleKind: vKind,
+            vehicleLabelMl:
+              rec.dispatchLabelMl ??
+              (vKind === 'bus'
+                ? 'കേരള ബസ്'
+                : vKind === 'car_taxi'
+                ? 'സൗജന്യ കാർ ടാക്സി'
+                : 'സൗജന്യ ഓട്ടോ ടാക്സി'),
+            liveryOrChassis: rec.customChassis ?? null,
+            abandonedId: rec.id,
+          });
+          return;
+        }
         const idx = abandonedVehiclesRef.current.findIndex((r) => r.id === rec.id);
         if (idx >= 0) abandonedVehiclesRef.current.splice(idx, 1);
         setVehicleOverrideKind(rec.vehicleKind);
@@ -3306,6 +3387,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
             mode: 'driving',
           });
           setAutoRideActive(true);
+          autoRideActiveRef.current = true;
           showToast(rec.shuttleDestination.arrivalNoteMl);
         } else {
           showToast(
@@ -3408,8 +3490,8 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   // DRIVABLE OCEAN SHIPS (دُبَيْ / جُدَّة / صَلَالَة) & VIQAYA/FIRE CLEANUP MISSIONS
   // ============================================================================
 
-  const handleBoardKeralaBus = useCallback(
-    (liveryId: KeralaBusLiveryId) => {
+  const completeBoardKeralaBusDirect = useCallback(
+    (liveryId: KeralaBusLiveryId, autoDest?: { x: number; z: number; labelMl: string }) => {
       const spec = getKeralaBusSpec(liveryId);
       sound.unlockAudio();
       jeepAudio.unlockAudio();
@@ -3442,20 +3524,39 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       setGearMode('D');
       gearRef.current = 'D';
       setFleetDrawerOpen(false);
-      showToast(`🚌 ${spec.nameMl} (${spec.routeBoardMl}) — ഡ്രൈവർ സീറ്റിൽ കയറി!`);
+      if (autoDest) {
+        const destObj = { x: autoDest.x, z: autoDest.z, labelMl: autoDest.labelMl, mode: 'driving' as const };
+        setCustomMapDestination(destObj);
+        customMapDestinationRef.current = destObj;
+        setAutoRideActive(true);
+        autoRideActiveRef.current = true;
+        showToast(`🚌 ${spec.nameMl} — ${autoDest.labelMl}-ലേക്ക് ഓട്ടോ-റൈഡ് ആരംഭിച്ചു!`);
+      } else {
+        setAutoRideActive(false);
+        autoRideActiveRef.current = false;
+        showToast(`🚌 ${spec.nameMl} (${spec.routeBoardMl}) — ഡ്രൈവർ സീറ്റിൽ കയറി!`);
+      }
     },
     [showToast]
   );
 
-  const handleDispatchFreeTaxi = useCallback(
-    (kind: 'car_taxi' | 'auto_taxi', boardNow: boolean) => {
+  const handleBoardKeralaBus = useCallback(
+    (liveryId: KeralaBusLiveryId) => {
+      const spec = getKeralaBusSpec(liveryId);
+      setFleetDrawerOpen(false);
+      setDualBoardingPrompt({
+        vehicleKind: 'bus',
+        vehicleLabelMl: `${spec.nameMl} (${spec.routeBoardMl})`,
+        liveryOrChassis: `bus:${liveryId}`,
+      });
+    },
+    []
+  );
+
+  const completeBoardFreeTaxiDirect = useCallback(
+    (kind: 'car_taxi' | 'auto_taxi', autoDest?: { x: number; z: number; labelMl: string }) => {
       sound.unlockAudio();
       jeepAudio.unlockAudio();
-      if (!boardNow) {
-        handleDispatchServiceVehicle(kind);
-        setFleetDrawerOpen(false);
-        return;
-      }
       sound.playSuccess(1);
       customPlayerChassisRef.current = kind;
       setCustomPlayerChassis(kind);
@@ -3484,13 +3585,90 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       setGearMode('D');
       gearRef.current = 'D';
       setFleetDrawerOpen(false);
-      showToast(
-        kind === 'auto_taxi'
-          ? '🛺 സൗജന്യ കേരള ഓട്ടോ ടാക്സിയിൽ കയറി (100% സൗജന്യം)!'
-          : '🚕 സൗജന്യ കേരള കാർ ടാക്സിയിൽ കയറി (100% സൗജന്യം)!'
-      );
+      if (autoDest) {
+        const destObj = { x: autoDest.x, z: autoDest.z, labelMl: autoDest.labelMl, mode: 'driving' as const };
+        setCustomMapDestination(destObj);
+        customMapDestinationRef.current = destObj;
+        setAutoRideActive(true);
+        autoRideActiveRef.current = true;
+        showToast(
+          kind === 'auto_taxi'
+            ? `🛺 ഓട്ടോ ടാക്സി — ${autoDest.labelMl}-ലേക്ക് ഓട്ടോ-റൈഡ് തുടങ്ങി!`
+            : `🚕 കാർ ടാക്സി — ${autoDest.labelMl}-ലേക്ക് ഓട്ടോ-റൈഡ് തുടങ്ങി!`
+        );
+      } else {
+        setAutoRideActive(false);
+        autoRideActiveRef.current = false;
+        showToast(
+          kind === 'auto_taxi'
+            ? '🛺 സൗജന്യ കേരള ഓട്ടോ ടാക്സിയിൽ കയറി (100% സൗജന്യം)!'
+            : '🚕 സൗജന്യ കേരള കാർ ടാക്സിയിൽ കയറി (100% സൗജന്യം)!'
+        );
+      }
     },
-    [handleDispatchServiceVehicle, showToast]
+    [showToast]
+  );
+
+  const handleDispatchFreeTaxi = useCallback(
+    (kind: 'car_taxi' | 'auto_taxi', boardNow: boolean) => {
+      sound.unlockAudio();
+      jeepAudio.unlockAudio();
+      if (!boardNow) {
+        handleDispatchServiceVehicle(kind);
+        setFleetDrawerOpen(false);
+        return;
+      }
+      setFleetDrawerOpen(false);
+      setDualBoardingPrompt({
+        vehicleKind: kind,
+        vehicleLabelMl: kind === 'auto_taxi' ? 'സൗജന്യ കേരള ഓട്ടോ ടാക്സി' : 'സൗജന്യ കേരള കാർ ടാക്സി',
+        liveryOrChassis: kind,
+      });
+    },
+    [handleDispatchServiceVehicle]
+  );
+
+  // Dual Boarding Confirmation Handlers (Drive vs. Auto Ride for ANY Bus, Car Taxi, or Auto Taxi)
+  const mountFromDualPrompt = useCallback(
+    (prompt: DualBoardingPromptState, autoDest?: { x: number; z: number; labelMl: string }) => {
+      if (prompt.abandonedId) {
+        const idx = abandonedVehiclesRef.current.findIndex((r) => r.id === prompt.abandonedId);
+        if (idx >= 0) {
+          const rec = abandonedVehiclesRef.current[idx];
+          abandonedVehiclesRef.current.splice(idx, 1);
+          const mountedPose: Jeep2DPose = {
+            x: rec.x,
+            y: rec.y,
+            z: rec.z,
+            headingRad: rec.headingRad,
+            pitchRad: 0,
+          };
+          jeepPoseRef.current = mountedPose;
+          setJeepPoseUi({ ...mountedPose });
+        }
+      } else if (typeof prompt.trafficBusIndex === 'number') {
+        const aiBus = trafficVehiclesRef.current[prompt.trafficBusIndex];
+        if (aiBus && typeof aiBus.worldX === 'number' && typeof aiBus.worldZ === 'number') {
+          const mountedPose: Jeep2DPose = {
+            x: aiBus.worldX,
+            y: 0,
+            z: aiBus.worldZ,
+            headingRad: aiBus.worldHeadingRad ?? 0,
+            pitchRad: 0,
+          };
+          jeepPoseRef.current = mountedPose;
+          setJeepPoseUi({ ...mountedPose });
+        }
+      }
+      setDualBoardingPrompt(null);
+      if (prompt.vehicleKind === 'bus') {
+        const liv = (prompt.liveryOrChassis?.replace(/^bus:/, '') || 'ksrtc_super_fast') as KeralaBusLiveryId;
+        completeBoardKeralaBusDirect(liv, autoDest);
+      } else {
+        completeBoardFreeTaxiDirect(prompt.vehicleKind, autoDest);
+      }
+    },
+    [completeBoardFreeTaxiDirect, completeBoardKeralaBusDirect]
   );
 
   const handleBoardElevatedTransit = useCallback(
@@ -4801,9 +4979,23 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         }
       }
     } else if (prayerStateRef.current === 'called') {
-      nextX = MASJID_COMPOUND_ZONE.parkX;
-      nextZ = MASJID_COMPOUND_ZONE.parkZ;
-      nextTargetNameMl = 'മഹല്ല് ജുമാ മസ്ജിദ്';
+      const dMahallu = Math.hypot(
+        pose.x - MASJID_COMPOUND_ZONE.parkX,
+        pose.z - MASJID_COMPOUND_ZONE.parkZ
+      );
+      const dAlBayan = Math.hypot(
+        pose.x - AL_BAYAN_MASJID_ZONE.parkX,
+        pose.z - AL_BAYAN_MASJID_ZONE.parkZ
+      );
+      if (dAlBayan < dMahallu) {
+        nextX = AL_BAYAN_MASJID_ZONE.parkX;
+        nextZ = AL_BAYAN_MASJID_ZONE.parkZ;
+        nextTargetNameMl = 'അൽ ബയാൻ ഗ്രാൻഡ് മസ്ജിദ്';
+      } else {
+        nextX = MASJID_COMPOUND_ZONE.parkX;
+        nextZ = MASJID_COMPOUND_ZONE.parkZ;
+        nextTargetNameMl = 'മഹല്ല് ജുമാ മസ്ജിദ്';
+      }
     } else {
       const nextBay = ANNOUNCEMENT_BAYS.find((b) => !completedBaysRef.current.has(b.id));
       if (nextBay) {
@@ -6629,13 +6821,88 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
               showToast(blockedByWallOrGate);
             }
           } else {
-            pose.x = candX;
-            pose.z = candZ;
+            // Mountain Cliff & Al-Bayan Overbridge Concrete Safety Walls
+            const mtnClamp = clampAgainstMountainSafetyWalls(
+              pose.x,
+              pose.z,
+              candX,
+              candZ,
+              curBaseGroundY
+            );
+            const brClamp = clampAgainstAlBayanBridgeParapets(
+              pose.x,
+              pose.z,
+              mtnClamp.x,
+              mtnClamp.z
+            );
+            if ((mtnClamp.blocked || brClamp.blocked) && onFootWallWarnCooldownRef.current <= 0) {
+              onFootWallWarnCooldownRef.current = 2.4;
+              showToast(mtnClamp.reasonMl ?? brClamp.reasonMl ?? '🛡️ സുരക്ഷാ ഭിത്തി!');
+            }
+            pose.x = brClamp.x;
+            pose.z = brClamp.z;
             const nextSurf = queryRoadSurface(pose.x, pose.z, curBaseGroundY, true, true);
-            const nextGroundY = nextSurf.onRoad ? nextSurf.sample.y : 0;
+            const worldElev = getWorldWalkableElevationAt(pose.x, pose.z);
+            const roadElev = nextSurf.onRoad ? nextSurf.sample.y : 0;
+            const nextGroundY =
+              worldElev.surfaceTag !== 'ground'
+                ? worldElev.y
+                : roadElev;
             pose.y = nextGroundY + onFootJumpYRef.current;
             pose.pitchRad = nextSurf.onRoad ? nextSurf.sample.slopeRad * 0.18 : 0;
           }
+        }
+
+        // Railway Station ATM Kiosk Auto-Prompt & Elevated Metro/Monorail Lift Teleport!
+        if (railwayAtmCooldownRef.current > 0) {
+          railwayAtmCooldownRef.current = Math.max(0, railwayAtmCooldownRef.current - dt);
+        }
+        if (liftTeleportCooldownRef.current > 0) {
+          liftTeleportCooldownRef.current = Math.max(0, liftTeleportCooldownRef.current - dt);
+        }
+        if (railwayAtmCooldownRef.current <= 0) {
+          const nearKiosk = findNearbyRailwayTicketKiosk(pose.x, pose.z, 3.6);
+          if (nearKiosk) {
+            railwayAtmCooldownRef.current = 8.0;
+            setRailwayAtmStation(nearKiosk);
+          }
+        }
+        if (liftTeleportCooldownRef.current <= 0 && (pose.y ?? 0) < 3.0) {
+          const nearLift = findNearbyTransitLift(pose.x, pose.z, 2.5);
+          if (nearLift) {
+            liftTeleportCooldownRef.current = 6.0;
+            // Smooth lift teleport directly onto the upper Metro / Monorail platform beside the ATM kiosk!
+            pose.x = nearLift.zone.platformX;
+            pose.z = nearLift.zone.platformZ;
+            pose.y = nearLift.zone.platformY;
+            setJeepPoseUi({ ...pose });
+            sound.playSuccess(1);
+            setTransitPlatformAtm(nearLift.zone.station);
+            showToast(`🛗 ലിഫ്റ്റിലൂടെ ${nearLift.zone.station.shortMl} പ്ലാറ്റ്ഫോമിൽ എത്തി! ATM-ൽ നിന്ന് സ്റ്റോപ്പ് തിരഞ്ഞെടുക്കൂ.`);
+          }
+        }
+
+        // Detect any halted AI Bus beside the walking player so they can tap Board (Drive vs. Auto Ride)!
+        let foundBusIdx: number | null = null;
+        for (let bi = 0; bi < trafficVehiclesRef.current.length; bi++) {
+          const bv = trafficVehiclesRef.current[bi];
+          if (bv.kind !== 'bus') continue;
+          const bSpd = Math.abs(bv.currentSpeedKmh ?? 0);
+          if (bSpd > 4.5) continue;
+          const bx = bv.worldX ?? 0;
+          const bz = bv.worldZ ?? 0;
+          if (Math.hypot(pose.x - bx, pose.z - bz) < 8.5) {
+            foundBusIdx = bi;
+            break;
+          }
+        }
+        if (foundBusIdx !== nearbyHaltedAiBusIdxRef.current) {
+          nearbyHaltedAiBusIdxRef.current = foundBusIdx;
+          setNearbyHaltedAiBus(
+            foundBusIdx !== null
+              ? { index: foundBusIdx, labelMl: 'കേരള സിറ്റി ബസ്' }
+              : null
+          );
         }
 
         // Advance road traffic while walking on foot & enforce Footpath/Zebra + Vehicle Hit = Game Out!
@@ -7257,16 +7524,26 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                     entityRadiusM: 1.4,
                     checkAirportAirside: true,
                   }).blocked,
+                // Strict Auto-Drive Rules: NEVER climb footpaths/sidewalks & NEVER enter water!
+                isFootpathAt: (sx, sz) => {
+                  const q = queryRoadSurface(sx, sz, jeepPoseRef.current.y ?? 0, true, true);
+                  return !q.onRoad || Math.abs(q.signedLateral) > ROAD_HALF_WIDTH - 0.55;
+                },
+                isWaterAt: (sx, sz) => isNavigableWaterAt(sx, sz, 0),
               });
 
-              // SMART AUTO-REVERSE UNSTUCK RECOVERY (>1.5s stationary against obstacle -> 3-point Reverse + full counter-steer lock!)
+              // SMART AUTO-REVERSE UNSTUCK RECOVERY (calm wait behind slow/stopped ahead vehicles, rear-checked reversing!)
               const unstuck = stepAutoRideUnstuck(
                 autoRideUnstuckRef.current,
                 jeepPoseRef.current.x,
                 jeepPoseRef.current.z,
                 diff,
                 stopForRedLight,
-                dt
+                dt,
+                {
+                  isWaitingBehindVehicle: multiRay.aheadVehicleSlowOrStopped,
+                  rearBlocked: multiRay.rearBlocked,
+                }
               );
 
               if (unstuck.shouldHonk || (multiRay.shouldHonk && autoRideUnstuckRef.current.hornCooldownSec <= 0)) {
@@ -7465,6 +7742,29 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
               checkAirportAirside: true,
             })
           : { blocked: false, reasonMl: null, kind: 'none' as const };
+      // Clamp land vehicles against Mountain Cliff & Al-Bayan Overbridge Safety Parapets + query unified 3D elevation!
+      const vehWorldElev = !isHeliFlyingNow && !isBoatSailingNow
+        ? getWorldWalkableElevationAt(pose.x, pose.z)
+        : { y: 0, slopeX: 0, surfaceTag: 'ground' as const };
+      const onDrivableMountain =
+        vehWorldElev.surfaceTag === 'mountain_spiral' ||
+        vehWorldElev.surfaceTag === 'mountain_summit';
+      const onAlBayanBridge = vehWorldElev.surfaceTag === 'al_bayan_overbridge';
+      if (!isHeliFlyingNow && !isBoatSailingNow && (onDrivableMountain || onAlBayanBridge || prevY > 1.2)) {
+        const mc = clampAgainstMountainSafetyWalls(prevX, prevZ, pose.x, pose.z, prevY);
+        const bc = clampAgainstAlBayanBridgeParapets(prevX, prevZ, mc.x, mc.z);
+        if (mc.blocked || bc.blocked) {
+          pose.x = bc.x;
+          pose.z = bc.z;
+          speedRef.current *= 0.45;
+          if (footpathCooldownRef.current <= 0) {
+            footpathCooldownRef.current = 2.4;
+            jeepAudio.playWallBump();
+            showToast(mc.reasonMl ?? bc.reasonMl ?? '🛡️ സുരക്ഷാ ഭിത്തി!');
+          }
+        }
+      }
+
       if (solidVehicleHit.blocked) {
         pose.x = prevX;
         pose.z = prevZ;
@@ -7486,31 +7786,32 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         if (Math.round(heliFlightRef.current.altitudeM) !== heliAltUi) {
           setHeliAltUi(Math.round(heliFlightRef.current.altitudeM));
         }
+      } else if (onDrivableMountain || onAlBayanBridge) {
+        // Smooth vehicle climbing across Kunnummal Mountain Spiral Road (+26m) & Al-Bayan Overbridge (+7.8m)!
+        pose.y = vehWorldElev.y;
+        const fxNow = -Math.sin(pose.headingRad);
+        pose.pitchRad = onAlBayanBridge ? vehWorldElev.slopeX * fxNow : 0;
+      } else if (
+        !isBoatSailingNow &&
+        !onAirportGround &&
+        isNavigableWaterAt(pose.x, pose.z, 0) &&
+        !surf.onRoad
+      ) {
+        // Strict Land vs. Water Separation: Land vehicles NEVER enter rivers, canals, or sea!
+        pose.x = prevX;
+        pose.z = prevZ;
+        pose.y = prevY;
+        speedRef.current = -Math.sign(speedRef.current || 1) * Math.min(3.0, absSpd * 0.2);
+        if (footpathCooldownRef.current <= 0) {
+          footpathCooldownRef.current = 2.6;
+          jeepAudio.playWallBump();
+          showToast('🌊 റോഡ് വാഹനങ്ങൾ വെള്ളത്തിലേക്ക് ഇറക്കാൻ കഴിയില്ല — ബോട്ട് ജെട്ടി ഉപയോഗിക്കൂ!');
+        }
       } else if (isBoatSailingNow || onAirportGround || distFromCenter > MAHALLU_ISLAND_COAST_RADIUS - 14) {
         // Freely navigable Waterways/Canals/Ocean, Airport Access Road & Landside Parking Lot!
-        if (
-          !isBoatSailingNow &&
-          !onAirportGround &&
-          (freeRoamRef.current || campaignMode === 'free_roam') &&
-          isNavigableWaterAt(pose.x, pose.z, 0) &&
-          !surf.onRoad
-        ) {
-          // Free Roam Deep-Water Rescue for land vehicles: smoothly reposition onto nearest road/shore (NEVER fail!)
-          const safeRoad = surf.sample ?? getInitialJeepPose();
-          pose.x = safeRoad.x;
-          pose.z = safeRoad.z;
-          pose.y = 0;
-          pose.pitchRad = 0;
-          speedRef.current = 0;
-          if (footpathCooldownRef.current <= 0) {
-            footpathCooldownRef.current = 3.0;
-            showToast('🌊 വാഹനം സുരക്ഷിതമായി റോഡിലേക്ക് മാറ്റിയിട്ടുണ്ട്!');
-          }
-        } else {
-          pose.y = 0;
-          pose.pitchRad = 0;
-        }
-      } else if (!surf.onRoad) {
+        pose.y = vehWorldElev.surfaceTag !== 'ground' ? vehWorldElev.y : 0;
+        pose.pitchRad = 0;
+      } else if (!surf.onRoad && !isInAlBayanMasjidCourtyard(pose.x, pose.z)) {
         // Solid wall / roundabout monument / protective half-wall / kerb bounce-stop
         pose.x = prevX;
         pose.z = prevZ;
@@ -7562,7 +7863,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
           }
         }
       } else {
-        pose.y = surf.sample.y;
+        pose.y = Math.max(surf.sample.y, vehWorldElev.surfaceTag !== 'ground' ? vehWorldElev.y : surf.sample.y);
         const fxNow = -Math.sin(pose.headingRad);
         const fzNow = -Math.cos(pose.headingRad);
         const dirAlongEdge = fxNow * surf.sample.tx + fzNow * surf.sample.tz;
@@ -7885,11 +8186,47 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
             }
           }
 
-          // Apply active AI Traffic Auto-Reverse Unstuck maneuver (counter-steers backward cleanly!)
+          // Bus Stop Halt System: AI Buses slow down & halt cleanly at designated Malabar Bus Stops!
+          if (v.kind === 'bus') {
+            const busHalt = evaluateAiBusStopHalt(
+              v,
+              vx,
+              vz,
+              vfx,
+              vfz,
+              pose.x,
+              pose.z,
+              dt
+            );
+            if (busHalt.shouldStop) {
+              targetSpeed = 0;
+              targetLane = baseLane + (v.dir === 1 ? -0.45 : 0.45);
+            } else if (busHalt.slowCapKmh < targetSpeed) {
+              targetSpeed = busHalt.slowCapKmh;
+            }
+          }
+
+          // Strict Indian Left-Hand Discipline & Zero Footpath Climbing: clamp AI targetLane inside carriageway!
+          targetLane = Math.max(-AI_SAFE_MAX_LANE_OFFSET_M, Math.min(AI_SAFE_MAX_LANE_OFFSET_M, targetLane));
+
+          // Apply active AI Traffic Auto-Reverse Unstuck maneuver ONLY when rear path is clear of vehicles & curbs!
           if ((v.reverseRecoverTimer ?? 0) > 0) {
-            v.reverseRecoverTimer = Math.max(0, (v.reverseRecoverTimer ?? 0) - dt);
-            targetSpeed = -10.0;
-            targetLane = baseLane + (v.dir === 1 ? -1.45 : 1.45);
+            const rearClear = !vehicles.some((other, j) => {
+              if (j === i || other.orbit || other.edgeId !== v.edgeId) return false;
+              const gapBack = (v.distM - other.distM) * v.dir;
+              return gapBack > 0 && gapBack < 11;
+            });
+            if (!rearClear) {
+              v.reverseRecoverTimer = 0;
+              targetSpeed = 0;
+            } else {
+              v.reverseRecoverTimer = Math.max(0, (v.reverseRecoverTimer ?? 0) - dt);
+              targetSpeed = -8.5;
+              targetLane = Math.max(
+                -AI_SAFE_MAX_LANE_OFFSET_M,
+                Math.min(AI_SAFE_MAX_LANE_OFFSET_M, baseLane + (v.dir === 1 ? -0.6 : 0.6))
+              );
+            }
           }
 
           // Smooth speed update FIRST, then velocity-gated lateral lane steering (ZERO sideways crab-sliding when stopped!)
@@ -7903,7 +8240,10 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
           const maxLatStep = maxLatRate * dt;
           const desiredLatStep = (targetLane - v.laneOffsetM) * Math.min(1, dt * 2.1);
           const appliedLatStep = Math.max(-maxLatStep, Math.min(maxLatStep, desiredLatStep));
-          v.laneOffsetM += appliedLatStep;
+          v.laneOffsetM = Math.max(
+            -AI_SAFE_MAX_LANE_OFFSET_M,
+            Math.min(AI_SAFE_MAX_LANE_OFFSET_M, v.laneOffsetM + appliedLatStep)
+          );
           const latVelMps = dt > 0.0001 ? appliedLatStep / dt : 0;
 
           const eLen = getEdgeLength(v.edgeId);
@@ -8049,14 +8389,34 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       setLaneAlertMsg(isRoadVehiclePhysicsNow ? activeWarn : null);
 
       // 7. Track EXACT Mic-ON Announced Roads (Green) vs Mic-OFF Driven Roads (Orange -> revisit!)
-      const segQuietKind = getQuietZoneAt(surf.edgeId, surf.t);
+      const segQuietKind =
+        getQuietZoneAt(surf.edgeId, surf.t) ??
+        (isInAlBayanMasjidQuietZone(pose.x, pose.z) ? ('masjid' as const) : null);
       const isQuietNow = segQuietKind !== null;
 
-      // 7b. Live Masjid Azan Audio Distance Sync (Scheduled strictly at the 5 daily Game Clock prayer times above!)
+      // 7b. Live Nearest-Masjid Azan Audio Distance Sync (Supports BOTH Mahallu Masjid & Al-Bayan Grand Masjid!)
       if (pulledOutStartBayRef.current) {
         drivingElapsedRef.current += dt;
       }
-      const distToMasjid = Math.hypot(pose.x - MASJID_LANDMARK.x, pose.z - MASJID_LANDMARK.z);
+      const distToMahalluMasjid = Math.hypot(pose.x - MASJID_LANDMARK.x, pose.z - MASJID_LANDMARK.z);
+      const distToAlBayanMasjid = Math.hypot(
+        pose.x - AL_BAYAN_MASJID_ZONE.centerX,
+        pose.z - AL_BAYAN_MASJID_ZONE.centerZ
+      );
+      const distToMasjid = Math.min(distToMahalluMasjid, distToAlBayanMasjid);
+      const nearestMasjidNow: 'mahallu' | 'albayan' =
+        distToAlBayanMasjid < distToMahalluMasjid ? 'albayan' : 'mahallu';
+      if (prayerStateRef.current === 'called' && nearestMasjidNow !== lastNearestMasjidIdRef.current) {
+        lastNearestMasjidIdRef.current = nearestMasjidNow;
+        showToast(
+          nearestMasjidNow === 'albayan'
+            ? '🕌 ഏറ്റവും അടുത്തുള്ള പള്ളി: അൽ ബയാൻ ഗ്രാൻഡ് മസ്ജിദിലേക്ക് GPS മാറ്റി!'
+            : '🕌 ഏറ്റവും അടുത്തുള്ള പള്ളി: മഹല്ല് മസ്ജിദിലേക്ക് GPS മാറ്റി!'
+        );
+      } else {
+        lastNearestMasjidIdRef.current = nearestMasjidNow;
+      }
+
       if (azanActiveRef.current) {
         jeepAudio.updateMasjidAzanDistance(distToMasjid);
         if (!jeepAudio.isMasjidAzanPlaying()) {
@@ -8069,10 +8429,12 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         }
       }
 
-      // 7c. Masjid Compound Parking Detection -> Auto-Stop Immediately, Hide Pink Marking & Start 360° Prayer Orbit!
+      // 7c. Masjid Compound Parking Detection (Mahallu Masjid OR Al-Bayan Grand Masjid) -> Start 360° Prayer Orbit!
+      const inAnyMasjidParkZone =
+        surf.inMasjidParkZone || isInAlBayanMasjidParkZone(pose.x, pose.z);
       if (
         prayerStateRef.current === 'called' &&
-        (surf.inMasjidParkZone || (isHeliFlyingNow && distToMasjid <= 18))
+        (inAnyMasjidParkZone || (isHeliFlyingNow && distToMasjid <= 18))
       ) {
         speedRef.current = 0;
         gasRef.current = false;
@@ -8089,10 +8451,12 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       }
 
       // 7d. Auto-Close Masjid Compound Gate once vehicle exits back onto the main road after prayer!
-      if (prayerStateRef.current === 'exiting' && !surf.inMasjidCourtyard) {
-        const distFromMasjidGate = Math.hypot(
-          pose.x - MASJID_COMPOUND_ZONE.gateX,
-          pose.z - MASJID_COMPOUND_ZONE.gateZ
+      const inAnyMasjidCourtyard =
+        surf.inMasjidCourtyard || isInAlBayanMasjidCourtyard(pose.x, pose.z);
+      if (prayerStateRef.current === 'exiting' && !inAnyMasjidCourtyard) {
+        const distFromMasjidGate = Math.min(
+          Math.hypot(pose.x - MASJID_COMPOUND_ZONE.gateX, pose.z - MASJID_COMPOUND_ZONE.gateZ),
+          Math.hypot(pose.x - AL_BAYAN_MASJID_ZONE.gateX, pose.z - AL_BAYAN_MASJID_ZONE.gateZ)
         );
         if (distFromMasjidGate > 9.5) {
           prayerStateRef.current = 'idle';
@@ -8594,7 +8958,10 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     [jeepPoseUi.x, jeepPoseUi.z, jeepPoseUi.y, madrasaGateOpen, masjidGateOpen]
   );
   const quietZoneKind =
-    stagePhase === 'driving' ? getQuietZoneAt(currentSurface.edgeId, currentSurface.t) : null;
+    stagePhase === 'driving'
+      ? getQuietZoneAt(currentSurface.edgeId, currentSurface.t) ??
+        (isInAlBayanMasjidQuietZone(jeepPoseUi.x, jeepPoseUi.z) ? ('masjid' as const) : null)
+      : null;
   const inQuietZone = quietZoneKind !== null || azanActive;
   const quietZoneViolating = inQuietZone && announcementOn;
   const activeSpeedZone =
@@ -8698,12 +9065,34 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     missedMicCount > 0;
   const strikesInCurrentShield = mistakes % strikesPerShield;
 
-  const distToMasjidPark = Math.round(
-    Math.hypot(
+  const nearestMasjidParkTarget = useMemo(() => {
+    const dMahallu = Math.hypot(
       jeepPoseUi.x - MASJID_COMPOUND_ZONE.parkX,
       jeepPoseUi.z - MASJID_COMPOUND_ZONE.parkZ
-    )
-  );
+    );
+    const dAlBayan = Math.hypot(
+      jeepPoseUi.x - AL_BAYAN_MASJID_ZONE.parkX,
+      jeepPoseUi.z - AL_BAYAN_MASJID_ZONE.parkZ
+    );
+    return dAlBayan < dMahallu
+      ? {
+          id: 'albayan' as const,
+          parkX: AL_BAYAN_MASJID_ZONE.parkX,
+          parkZ: AL_BAYAN_MASJID_ZONE.parkZ,
+          distM: Math.round(dAlBayan),
+          nameMl: 'അൽ ബയാൻ ഗ്രാൻഡ് മസ്ജിദ്',
+        }
+      : {
+          id: 'mahallu' as const,
+          parkX: MASJID_COMPOUND_ZONE.parkX,
+          parkZ: MASJID_COMPOUND_ZONE.parkZ,
+          distM: Math.round(dMahallu),
+          nameMl: 'മഹല്ല് മസ്ജിദ്',
+        };
+  }, [jeepPoseUi.x, jeepPoseUi.z]);
+  const distToMasjidPark = nearestMasjidParkTarget.distM;
+  const inAnyMasjidParkZoneUi =
+    currentSurface.inMasjidParkZone || isInAlBayanMasjidParkZone(jeepPoseUi.x, jeepPoseUi.z);
   const distToMadrasaPark = Math.round(
     Math.hypot(
       jeepPoseUi.x - MADRASA_GARDEN_ZONE.parkX,
@@ -8960,7 +9349,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       return { x: PETROL_PUMP_ZONE.refuelX, z: PETROL_PUMP_ZONE.refuelZ };
     }
     if (prayerState === 'called') {
-      return { x: MASJID_COMPOUND_ZONE.parkX, z: MASJID_COMPOUND_ZONE.parkZ };
+      return { x: nearestMasjidParkTarget.parkX, z: nearestMasjidParkTarget.parkZ };
     }
     if (nextVehicleStop && !isRaceMode) {
       return nextVehicleStop.kind === 'flood_drop'
@@ -8983,6 +9372,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     routeToPetrolPump,
     activeVehicleKind,
     prayerState,
+    nearestMasjidParkTarget,
     nextVehicleStop,
     distinctMissionStops.length,
     madrasaGateOpen,
@@ -9091,7 +9481,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   const activeHudAlertKey = useMemo<string | null>(() => {
     if (stagePhase !== 'driving') return null;
     if (prayerState === 'called') {
-      return currentSurface.inMasjidParkZone ? 'masjid_park_arrived' : 'masjid_called';
+      return inAnyMasjidParkZoneUi ? 'masjid_park_arrived' : 'masjid_called';
     }
     if (prayerState === 'exiting') return 'masjid_exiting';
     if (isGardenMode && !missionDone) {
@@ -9448,7 +9838,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
               !currentSurface.inMadrasaParkZone
             }
             masjidBeaconActive={
-              (prayerState === 'called' || azanIntroActive) && !currentSurface.inMasjidParkZone
+              (prayerState === 'called' || azanIntroActive) && !inAnyMasjidParkZoneUi
             }
             showParkedPlayerJeepAtMadrasa={
               !gardenDrivingJeepOut &&
@@ -10186,6 +10576,65 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                         <span className="text-white font-black truncate">{activeVehicleDisplayMl}</span>
                       </div>
 
+                      {/* Auto-Drive Status & Quick Controls inside (i) Info Drawer (keeps main HUD clean & symbol-only!) */}
+                      {!isRaceMode && !isGardenMode && !onFootMode && (
+                        <div className="rounded-lg bg-slate-900/90 border border-sky-400/40 p-2 space-y-1.5">
+                          <div className="flex items-center justify-between gap-2 text-[9.5px]">
+                            <span className="text-sky-300 font-black">🧭 ഓട്ടോ-ഡ്രൈവ് / റൈഡ്:</span>
+                            <span
+                              className={`px-1.5 py-0.5 rounded text-[9px] font-black ${
+                                autoRideActive
+                                  ? 'bg-sky-400 text-slate-950'
+                                  : 'bg-slate-800 text-slate-300'
+                              }`}
+                            >
+                              {autoRideActive ? 'സജീവം (ON)' : 'ഓഫ് (OFF)'}
+                            </span>
+                          </div>
+                          {customMapDestination && (
+                            <div className="text-[9px] font-bold text-amber-200 truncate">
+                              📍 ലക്ഷ്യം: {customMapDestination.labelMl}
+                            </div>
+                          )}
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                sound.playClick();
+                                const next = !autoRideActive;
+                                setAutoRideActive(next);
+                                autoRideActiveRef.current = next;
+                                if (next) {
+                                  setMissionAutoPlayActive(false);
+                                  missionAutoPlayRef.current = false;
+                                  showToast('🧭 ഓട്ടോ-റൈഡ് ON! സുരക്ഷിതമായി ലക്ഷ്യസ്ഥാനത്തേക്ക് യാത്ര തുടങ്ങി.');
+                                } else {
+                                  showToast('🧭 ഓട്ടോ-റൈഡ് OFF.');
+                                }
+                              }}
+                              className={`flex-1 py-1 px-2 rounded-lg text-[9.5px] font-black cursor-pointer ${
+                                autoRideActive
+                                  ? 'bg-rose-500/80 hover:bg-rose-500 text-white'
+                                  : 'bg-sky-400 hover:bg-sky-300 text-slate-950'
+                              }`}
+                            >
+                              {autoRideActive ? 'നിർത്തുക (Stop)' : 'തുടങ്ങുക (Start)'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                sound.playClick();
+                                setInfoLogOpen(false);
+                                setFullMapOpen(true);
+                              }}
+                              className="py-1 px-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-300 text-[9.5px] font-black cursor-pointer"
+                            >
+                              📍 പിൻ
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
                       <div className="rounded-lg bg-slate-900/90 border border-slate-800 p-2 flex items-center justify-between gap-2 text-[9.5px]">
                         <span className="text-slate-400 font-bold">സമയം & ദിവസം:</span>
                         <span className="text-emerald-200 font-black tabular-nums">
@@ -10441,13 +10890,13 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                 title="മറയ്ക്കാൻ X തൊടുകയോ സ്വൈപ്പ് ചെയ്യുകയോ ചെയ്യാം"
                 className="pointer-events-auto inline-flex flex-wrap items-center justify-center gap-1 max-w-full touch-pan-x"
               >
-                {/* MASJID PRAYER PAUSE MISSION BANNER */}
+                {/* MASJID PRAYER PAUSE MISSION BANNER (Nearest Masjid Dynamic Navigation!) */}
                 {stagePhase === 'driving' && prayerState === 'called' && (
                   <div className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-emerald-950/96 border-2 border-amber-300 text-amber-200 text-[10px] font-black shadow-2xl">
                     <span>
-                      {currentSurface.inMasjidParkZone
-                        ? '🕌 പള്ളി പാർക്കിംഗിൽ എത്തി! വണ്ടി നിർത്തൂ'
-                        : `🕌 ബാങ്ക് വിളിച്ചു! പള്ളിയിലേക്ക് പോകാം (${distToMasjidPark}m)`}
+                      {inAnyMasjidParkZoneUi
+                        ? `🕌 ${nearestMasjidParkTarget.nameMl} പാർക്കിംഗിൽ എത്തി! വണ്ടി നിർത്തൂ`
+                        : `🕌 ബാങ്ക് വിളിച്ചു! ${nearestMasjidParkTarget.nameMl}-ലേക്ക് (${distToMasjidPark}m)`}
                     </span>
                   </div>
                 )}
@@ -11024,10 +11473,10 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
               </div>
             )}
 
-            {/* ROW 2: Compact Route Preview + Camera + Zoom Bar */}
+            {/* ROW 2: Crisp Symbol-Only Route Eye + Camera Switch + Camera Zoom (- / 1.0x / +) */}
             {showCameraSlot && visOf('camera') === 'hud' && !sidebarOpen && !layoutEditMode && (
               <div
-                className={`inline-flex items-center gap-0.5 px-1 py-0.5 rounded-xl bg-slate-950/88 border border-slate-700/80 shadow-lg text-white transition-opacity ${
+                className={`inline-flex items-center gap-0.5 px-1 py-0.5 rounded-xl bg-slate-950/92 border border-slate-700/80 shadow-lg text-white transition-opacity ${
                   showStartBayMicOnly ? 'opacity-0 pointer-events-none' : 'pointer-events-auto'
                 }`}
               >
@@ -11038,10 +11487,10 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                     triggerRoutePreviewToNext();
                   }}
                   title="അടുത്ത ലക്ഷ്യത്തിലേക്കുള്ള വഴി മുകളിൽ നിന്ന് കാണാം (3s)"
-                  className="inline-flex items-center gap-1 px-1.5 py-1 rounded-lg bg-pink-600/90 hover:bg-pink-500 text-white text-[9px] font-black cursor-pointer min-h-[26px] whitespace-nowrap"
+                  aria-label="വഴി പ്രിവ്യൂ"
+                  className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-pink-600/90 hover:bg-pink-500 text-white cursor-pointer"
                 >
-                  <Eye className="w-3 h-3 shrink-0" />
-                  <span>വഴി കാണാം</span>
+                  <Eye className="w-3.5 h-3.5 shrink-0" />
                 </button>
                 {!isGardenMode && (
                   <>
@@ -11049,15 +11498,14 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                     <button
                       type="button"
                       onClick={cycleCameraMode}
-                      title="ക്യാമറ ആംഗിൾ മാറ്റാം"
+                      title={`ക്യാമറ വ്യൂ: ${
+                        [...CAMERA_OPTIONS, ...CORNER_CAMERA_OPTIONS].find((c) => c.id === cameraMode)
+                          ?.shortLabel ?? 'ക്യാമറ'
+                      }`}
                       aria-label="ക്യാമറ ആംഗിൾ മാറ്റാം"
-                      className="inline-flex items-center gap-1 px-1.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-emerald-300 text-[9px] font-black cursor-pointer min-h-[26px]"
+                      className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-slate-900 hover:bg-slate-800 text-emerald-300 cursor-pointer"
                     >
-                      <Camera className="w-3 h-3 shrink-0" />
-                      <span className="max-w-[54px] truncate">
-                        {[...CAMERA_OPTIONS, ...CORNER_CAMERA_OPTIONS].find((c) => c.id === cameraMode)?.shortLabel ??
-                          'ക്യാമറ'}
-                      </span>
+                      <Camera className="w-3.5 h-3.5 shrink-0" />
                     </button>
                     <span className="w-px h-3.5 bg-slate-700" aria-hidden="true" />
                     <button
@@ -11066,7 +11514,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                       disabled={cameraZoom <= MIN_CAMERA_ZOOM + 0.01}
                       title="സൂം ഔട്ട് (-)"
                       aria-label="ക്യാമറ സൂം ഔട്ട്"
-                      className="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-35 text-slate-200 cursor-pointer"
+                      className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-35 text-slate-200 cursor-pointer"
                     >
                       <ZoomOut className="w-3.5 h-3.5" />
                     </button>
@@ -11075,7 +11523,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                       onClick={handleZoomReset}
                       title="സൂം റീസെറ്റ് (1.0×)"
                       aria-label="സൂം റീസെറ്റ്"
-                      className="px-1 py-0.5 rounded text-[8.5px] font-black text-amber-300 hover:bg-slate-800 tabular-nums cursor-pointer"
+                      className="px-1 py-0.5 rounded text-[9px] font-black text-amber-300 hover:bg-slate-800 tabular-nums cursor-pointer"
                     >
                       {cameraZoom.toFixed(1)}×
                     </button>
@@ -11085,7 +11533,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                       disabled={cameraZoom >= MAX_CAMERA_ZOOM - 0.01}
                       title="സൂം ഇൻ (+)"
                       aria-label="ക്യാമറ സൂം ഇൻ"
-                      className="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-35 text-emerald-300 cursor-pointer"
+                      className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-35 text-emerald-300 cursor-pointer"
                     >
                       <ZoomIn className="w-3.5 h-3.5" />
                     </button>
@@ -11124,6 +11572,18 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                     </div>
 
                     <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          sound.playClick();
+                          setSidebarOpen(false);
+                          setSymbolNamesOpen(true);
+                        }}
+                        className="min-h-[38px] px-3 py-1.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-black shadow-md inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                        <span>സിംബൽ നെയിംസ്</span>
+                      </button>
                       <button
                         type="button"
                         onClick={() => {
@@ -11901,11 +12361,12 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                           </div>
 
                           <div className="space-y-1.5 pt-1 border-t border-slate-800">
-                            <span className="text-[11px] font-bold text-slate-300">ഓട്ടോ-ഹൈഡ് സമയം</span>
-                            <div className="grid grid-cols-4 gap-1.5">
+                            <span className="text-[11px] font-bold text-slate-300">ഓട്ടോ-ഹൈഡ് സമയം (ഡിഫോൾട്ട്: 5 സെ)</span>
+                            <div className="grid grid-cols-5 gap-1.5">
                               {(
                                 [
                                   { sec: 0, label: 'ഓഫ്' },
+                                  { sec: 5, label: '5 സെ' },
                                   { sec: 10, label: '10 സെ' },
                                   { sec: 15, label: '15 സെ' },
                                   { sec: 20, label: '20 സെ' },
@@ -11920,7 +12381,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                                     wakeSecondaryHud();
                                   }}
                                   aria-pressed={hudAutoHidePrefs.timeoutSec === opt.sec}
-                                  className={`min-h-[34px] py-1 px-1.5 rounded-xl text-xs font-black border cursor-pointer ${
+                                  className={`min-h-[34px] py-1 px-1 rounded-xl text-[11px] font-black border cursor-pointer ${
                                     hudAutoHidePrefs.timeoutSec === opt.sec
                                       ? 'bg-emerald-400 text-slate-950 border-white'
                                       : 'bg-slate-950 hover:bg-slate-800 text-slate-300 border-slate-700'
@@ -12231,7 +12692,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                   </>
                 )}
 
-                {/* Auto-Ride (Smart Navigation to Destination) — Obeys universal 3-state visibility & auto-hide! */}
+                {/* Symbol-Only Auto-Ride Switch (Full Auto-Drive status & controls live cleanly inside (i) Info Drawer!) */}
                 {!isRaceMode && !isGardenMode && !onFootMode && visOf('auto_ride') === 'hud' && (
                   <button
                     type="button"
@@ -12249,14 +12710,15 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                       }
                     }}
                     aria-pressed={autoRideActive}
-                    title="ഓട്ടോ-റൈഡ് (ലക്ഷ്യസ്ഥാനത്തേക്ക് കൊണ്ടുപോകും)"
-                    className={`min-h-[30px] inline-flex items-center justify-center gap-1 px-2 py-1 rounded-xl border text-[9.5px] font-black shadow-lg cursor-pointer whitespace-nowrap transition-transform active:scale-95 ${
+                    aria-label="ഓട്ടോ-റൈഡ്"
+                    title="ഓട്ടോ-റൈഡ് (വിവരങ്ങൾ (i) സ്വിച്ചിൽ)"
+                    className={`w-8 h-8 inline-flex items-center justify-center rounded-xl border shadow-lg cursor-pointer transition-transform active:scale-95 ${
                       autoRideActive
                         ? 'bg-sky-400 text-slate-950 border-white'
                         : 'bg-slate-950/92 hover:bg-slate-800 border-sky-400/70 text-sky-200'
                     }`}
                   >
-                    <span>🧭 {autoRideActive ? 'ഓട്ടോ-റൈഡ് ON' : 'ഓട്ടോ-റൈഡ്'}</span>
+                    <Navigation className="w-4 h-4" />
                   </button>
                 )}
 
@@ -12745,6 +13207,24 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
 
             {/* Floating Context Action Cluster (Safely positioned ABOVE Bottom-Right Run & Jump buttons — ZERO overlap!) */}
             <div className="pointer-events-auto fixed right-4 bottom-[86px] sm:right-7 sm:bottom-[94px] z-30 flex flex-col items-end gap-2">
+              {nearbyHaltedAiBus && !isGardenMode && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playClick();
+                    setDualBoardingPrompt({
+                      vehicleKind: 'bus',
+                      vehicleLabelMl: nearbyHaltedAiBus.labelMl,
+                      liveryOrChassis: 'bus:ksrtc_super_fast',
+                      trafficBusIndex: nearbyHaltedAiBus.index,
+                    });
+                  }}
+                  className="min-h-[44px] px-4 py-2 rounded-2xl bg-indigo-500 hover:bg-indigo-400 text-white border-2 border-white text-xs font-black shadow-2xl cursor-pointer"
+                >
+                  🚌 ബസിൽ കയറുക (Drive / Auto Ride)
+                </button>
+              )}
+
               {trainDockPrompt?.canBoard && !isGardenMode && (
                 <button
                   type="button"
@@ -14514,14 +14994,32 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
               navGuidance={navGuidance}
               trafficClockSec={trafficClockSec}
               onToggleNavigation={handleToggleNavigation}
+              pinAutoRidePromptMl={
+                carTaxiPinPendingPrompt
+                  ? '🚕 കാർ ടാക്സി ഓട്ടോ-റൈഡ്: മാപ്പിൽ നിങ്ങൾക്ക് പോകേണ്ട സ്ഥലം തൊട്ട് പിൻ ചെയ്യൂ!'
+                  : null
+              }
               onSelectCustomDestination={(sel: CustomMapDestinationSelection | null) => {
                 sound.playClick();
                 if (!sel) {
+                  setCarTaxiPinPendingPrompt(null);
                   setCustomMapDestination(null);
                   customMapDestinationRef.current = null;
                   setAutoRideActive(false);
                   autoRideActiveRef.current = false;
                   showToast('📍 മാപ്പ് പിൻ നീക്കി.');
+                  return;
+                }
+                // Car Taxi Map Pin Auto-Ride flow: immediately board Car Taxi and start Auto Ride to pinned location!
+                if (carTaxiPinPendingPrompt) {
+                  const pending = carTaxiPinPendingPrompt;
+                  setCarTaxiPinPendingPrompt(null);
+                  setFullMapOpen(false);
+                  mountFromDualPrompt(pending, {
+                    x: sel.x,
+                    z: sel.z,
+                    labelMl: sel.labelMl,
+                  });
                   return;
                 }
                 const resolvedAction = sel.action ?? (sel.startAutoRide ? 'auto_travel' : 'pin');
@@ -14591,11 +15089,65 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
               }}
               onClose={() => {
                 sound.playClick();
+                setCarTaxiPinPendingPrompt(null);
                 setFullMapOpen(false);
               }}
             />
           )}
         </AnimatePresence>
+
+        {/* INTERACTIVE RAILWAY ATM KIOSK, METRO/MONORAIL PLATFORM ATM & BUS/TAXI DUAL BOARDING MODALS */}
+        <TransitAndBoardingModals
+          railwayAtmStation={railwayAtmStation}
+          onCloseRailwayAtm={() => setRailwayAtmStation(null)}
+          onSelectRailwayStop={(destStation, mode) => {
+            setRailwayAtmStation(null);
+            handleBoardFreeRoamTrain('passenger');
+            if (mode === 'passenger') {
+              trainDriverControlRef.current.enabled = false;
+              setTrainDriverMode(false);
+              showToast(`🎫 ${destStation.nameMl}-ലേക്കുള്ള ടിക്കറ്റ് എടുത്തു! ട്രെയിൻ യാത്ര ആരംഭിച്ചു.`);
+            }
+          }}
+          transitPlatformAtm={transitPlatformAtm}
+          onCloseTransitAtm={() => setTransitPlatformAtm(null)}
+          onSelectElevatedRide={(lineId, mode, destStation) => {
+            setTransitPlatformAtm(null);
+            handleBoardElevatedTransit(lineId, mode, destStation);
+          }}
+          onTakeLiftDown={(station) => {
+            setTransitPlatformAtm(null);
+            liftTeleportCooldownRef.current = 5.0;
+            const groundPose: Jeep2DPose = {
+              x: station.liftX + 3.2,
+              y: 0,
+              z: station.liftZ + 3.2,
+              headingRad: 0,
+              pitchRad: 0,
+            };
+            jeepPoseRef.current = groundPose;
+            setJeepPoseUi({ ...groundPose });
+            onFootModeRef.current = true;
+            setOnFootMode(true);
+            sound.playClick();
+            showToast(`🛗 ${station.shortMl} ലിഫ്റ്റിലൂടെ താഴത്തെ റോഡിലേക്ക് ഇറങ്ങി!`);
+          }}
+          dualBoardingPrompt={dualBoardingPrompt}
+          onCloseDualBoarding={() => setDualBoardingPrompt(null)}
+          onConfirmDualDrive={(prompt) => mountFromDualPrompt(prompt)}
+          onConfirmDualAutoRideStop={(prompt, dest) => mountFromDualPrompt(prompt, dest)}
+          onConfirmCarTaxiPinMap={(prompt) => {
+            setDualBoardingPrompt(null);
+            setCarTaxiPinPendingPrompt(prompt);
+            setFullMapOpen(true);
+          }}
+        />
+
+        {/* INTERACTIVE "SYMBOL NAMES" (സിംബൽ നെയിംസ്) STEP-BY-STEP HUD WALKTHROUGH */}
+        <SymbolNamesWalkthroughOverlay
+          open={symbolNamesOpen}
+          onClose={() => setSymbolNamesOpen(false)}
+        />
 
         {/* IN-SCREEN DEFEAT OVERLAY (Strictly never shown in Free Roam!) */}
         {failed && !freeRoam && campaignMode !== 'free_roam' && (

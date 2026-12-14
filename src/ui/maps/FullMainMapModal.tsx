@@ -6,6 +6,7 @@ import {
   Car,
   Clock,
   Footprints,
+  Globe2,
   Info,
   Layers,
   LocateFixed,
@@ -119,6 +120,7 @@ export const FullMainMapModal: React.FC<{
   onToggleNavigation: () => void;
   onSelectCustomDestination?: (dest: CustomMapDestinationSelection | null) => void;
   onOpen3DGlobe?: () => void;
+  pinAutoRidePromptMl?: string | null;
   onClose: () => void;
 }> = ({
   jeepPose,
@@ -144,6 +146,7 @@ export const FullMainMapModal: React.FC<{
   onToggleNavigation,
   onSelectCustomDestination,
   onOpen3DGlobe,
+  pinAutoRidePromptMl = null,
   onClose,
 }) => {
   const edgePolylines = useMemo(() => getMapEdgePolylines(), []);
@@ -493,6 +496,21 @@ export const FullMainMapModal: React.FC<{
               <span>{navigationOn ? 'GPS ON' : 'GPS OFF'}</span>
             </button>
 
+            {onOpen3DGlobe && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpen3DGlobe();
+                }}
+                title="3D ഭൂഗോളം തുറക്കുക"
+                className="inline-flex items-center gap-1 px-2 py-1.5 rounded-xl text-[10px] font-black border border-sky-400/75 bg-sky-500/25 hover:bg-sky-400/35 text-sky-100 cursor-pointer"
+              >
+                <Globe2 className="w-3.5 h-3.5 shrink-0 text-sky-300" />
+                <span>3D ഗ്ലോബ്</span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={onClose}
@@ -504,6 +522,13 @@ export const FullMainMapModal: React.FC<{
             </button>
           </div>
         </div>
+
+        {pinAutoRidePromptMl && (
+          <div className="px-3.5 py-1.5 bg-amber-500/20 border-b border-amber-400/45 text-[11px] font-black text-amber-200 flex items-center gap-2">
+            <MapPin className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+            <span>{pinAutoRidePromptMl}</span>
+          </div>
+        )}
 
         {/* Google Maps-Style Place Search Bar (Malayalam / English) + 7-Layer Quick Stepper */}
         <div className="px-3 py-1.5 bg-slate-900 border-b border-slate-800 space-y-1.5 z-20">
@@ -772,24 +797,43 @@ export const FullMainMapModal: React.FC<{
             }`}
             aria-label="മലബാർ 7-ലെയർ പ്രധാന മാപ്പ്"
           >
-            {/* Expansive Arabian Sea Ocean Backdrop (covers full Layer 0 world zoom) */}
-            <rect x="-500" y="-420" width="1600" height="1300" fill="#082F49" />
+            {/* Expansive Arabian Sea Ocean Backdrop + Subtle Real-World Lat/Lon Graticule */}
+            <rect x="-500" y="-420" width="1600" height="1300" fill="#072840" />
+            <g className="pointer-events-none" opacity="0.22" stroke="#38BDF8" strokeWidth={(0.75 * invZoom).toFixed(2)}>
+              {[-320, -220, -120, -20, 80, 180, 280, 380, 480, 580, 680].map((gx) => (
+                <line key={`lat_v_${gx}`} x1={gx} y1="-420" x2={gx} y2="880" />
+              ))}
+              {[-260, -160, -60, 40, 140, 240, 340, 440, 540, 640].map((gy) => (
+                <line key={`lon_h_${gy}`} x1="-500" y1={gy} x2="1100" y2={gy} />
+              ))}
+            </g>
 
-            {/* LAYER 0 (0.55×–0.84×): Surrounding Macro-Region Landmasses + Arabian Sea Flight Arc to Dubai SIC */}
+            {/* LAYER 0 (0.55×–0.84×): Surrounding Real-World Macro-Region Silhouettes (Karnataka, Tamil Nadu, Deccan, Ganga Valley, Dubai SIC) */}
             {zoomLayer <= 1 && (
-              <g opacity={isLayer0World ? 0.96 : 0.35} className="pointer-events-none">
+              <g opacity={isLayer0World ? 0.96 : 0.42} className="pointer-events-none">
                 {MACRO_WORLD_REGIONS.filter((r) => r.rx > 0).map((reg) => (
                   <g key={`macro_land_${reg.id}`}>
-                    <ellipse
-                      cx={reg.svgX}
-                      cy={reg.svgY}
-                      rx={reg.rx}
-                      ry={reg.ry}
-                      fill={reg.fill}
-                      stroke={reg.stroke}
-                      strokeOpacity="0.45"
-                      strokeWidth={(1.8 * invZoom).toFixed(2)}
-                    />
+                    {reg.silhouettePoints ? (
+                      <polygon
+                        points={reg.silhouettePoints}
+                        fill={reg.fill}
+                        stroke={reg.stroke}
+                        strokeOpacity="0.55"
+                        strokeLinejoin="round"
+                        strokeWidth={(2.0 * invZoom).toFixed(2)}
+                      />
+                    ) : (
+                      <ellipse
+                        cx={reg.svgX}
+                        cy={reg.svgY}
+                        rx={reg.rx}
+                        ry={reg.ry}
+                        fill={reg.fill}
+                        stroke={reg.stroke}
+                        strokeOpacity="0.45"
+                        strokeWidth={(1.8 * invZoom).toFixed(2)}
+                      />
+                    )}
                   </g>
                 ))}
                 {/* International Flight Corridor Arc: Malabar Airport ↔ Dubai SIC (دُبَيْ) */}
@@ -827,22 +871,62 @@ export const FullMainMapModal: React.FC<{
               </g>
             )}
 
-            {/* Circular Malabar / Kairali Coastal Landmass */}
+            {/* Organic Real-World Kerala Peninsula Landmass (Malabar + Al-Bayan Township + Kayalnad Coastline — NO plain circle disc!) */}
             {(() => {
               const cPt = proj(MAHALLU_BOUNDS.centerX, MAHALLU_BOUNDS.centerZ);
               const rPx = MAHALLU_ISLAND_COAST_RADIUS * scale;
+              // Build a natural scalloped coastal peninsula polygon + Al-Bayan East Township extension
+              const coastPts: string[] = [];
+              const outerBeachPts: string[] = [];
+              const steps = 40;
+              for (let i = 0; i < steps; i++) {
+                const ang = (i / steps) * Math.PI * 2;
+                // Natural headland/cove variation along coastline + eastern Al-Bayan plateau bulge
+                const eastBulge = Math.cos(ang - 0.16) > 0.45 ? 1.18 : 1.0;
+                const organic =
+                  1 +
+                  0.065 * Math.sin(ang * 3 + 0.4) +
+                  0.042 * Math.cos(ang * 5 - 0.8) +
+                  0.024 * Math.sin(ang * 7 + 1.1);
+                const rLand = rPx * organic * eastBulge;
+                const rBeach = rLand + 3.2;
+                coastPts.push(
+                  `${(cPt.mx + Math.cos(ang) * rLand).toFixed(1)},${(cPt.my + Math.sin(ang) * rLand).toFixed(1)}`
+                );
+                outerBeachPts.push(
+                  `${(cPt.mx + Math.cos(ang) * rBeach).toFixed(1)},${(cPt.my + Math.sin(ang) * rBeach).toFixed(1)}`
+                );
+              }
+              const alBayanPt = proj(AL_BAYAN_DISTRICT_SPEC.centerX, AL_BAYAN_DISTRICT_SPEC.centerZ);
+              const kayalnadPt = proj(-155, 295);
               return (
                 <g>
-                  <circle cx={cPt.mx} cy={cPt.my} r={rPx + 2.5} fill="#D6C296" opacity="0.55" />
-                  <circle
-                    cx={cPt.mx}
-                    cy={cPt.my}
-                    r={rPx}
+                  <polygon points={outerBeachPts.join(' ')} fill="#D6C296" opacity="0.58" strokeLinejoin="round" />
+                  <polygon
+                    points={coastPts.join(' ')}
                     fill="#14332B"
                     stroke="#34D399"
-                    strokeOpacity="0.34"
-                    strokeWidth="1.2"
+                    strokeOpacity="0.48"
+                    strokeWidth="1.4"
+                    strokeLinejoin="round"
                   />
+                  {/* Subtle Kerala 3-District Boundary Highlights at District Zoom (Layer 2) */}
+                  {zoomLayer === 2 && (
+                    <g className="pointer-events-none">
+                      <g transform={`translate(${alBayanPt.mx.toFixed(1)}, ${(alBayanPt.my - 28).toFixed(1)}) scale(${invZoom.toFixed(3)})`}>
+                        <rect x="-46" y="-8" width="92" height="16" rx="6" fill="#064E3B" stroke="#34D399" strokeWidth="1" opacity="0.92" />
+                        <text x="0" y="3" textAnchor="middle" fill="#A7F3D0" fontSize="7.5" fontWeight="900">
+                          അൽ ബയാൻ ടൗൺഷിപ്പ്
+                        </text>
+                      </g>
+                      <g transform={`translate(${kayalnadPt.mx.toFixed(1)}, ${kayalnadPt.my.toFixed(1)}) scale(${invZoom.toFixed(3)})`}>
+                        <rect x="-36" y="-8" width="72" height="15" rx="6" fill="#0C4A6E" stroke="#38BDF8" strokeWidth="1" opacity="0.88" />
+                        <text x="0" y="2.8" textAnchor="middle" fill="#BAE6FD" fontSize="7.2" fontWeight="900">
+                          കായൽനാട് ജില്ല
+                        </text>
+                      </g>
+                    </g>
+                  )}
                 </g>
               );
             })()}

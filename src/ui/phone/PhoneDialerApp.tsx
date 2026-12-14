@@ -24,6 +24,7 @@ import {
   PhoneOff,
   Plane,
   Ship,
+  TrainFront,
   Truck,
   Volume2,
   VolumeX,
@@ -139,6 +140,28 @@ const QUICK_SERVICES: readonly QuickServiceEntry[] = [
     subtitleMl: 'ലോക്കൽ ഓട്ടോ · 100% സൗജന്യം',
     replyMl: LAND_OFFICE_REPLY,
     dispatchedNoteMl: 'സൗജന്യ ഓട്ടോ ടാക്സി റോഡിലൂടെ നിങ്ങളുടെ അരികിലേക്ക് പുറപ്പെട്ടു!',
+    accentClass: 'bg-amber-500/15 border-amber-400/50 text-amber-200',
+  },
+  {
+    kind: 'shuttle_metro',
+    category: 'land',
+    code: '703',
+    titleMl: 'മെട്രോ സ്റ്റേഷൻ ടാക്സി',
+    subtitleMl: 'അടുത്തുള്ള മെട്രോ ലിഫ്റ്റിലേക്ക് സൗജന്യ ടാക്സി',
+    replyMl:
+      'അസ്സലാമു അലൈക്കും, ഏറ്റവും അടുത്തുള്ള മെട്രോ സ്റ്റേഷനിലേക്ക് പോകാൻ സൗജന്യ ടാക്സി പറഞ്ഞയച്ചിട്ടുണ്ട്. സ്റ്റേഷൻ ലിഫ്റ്റിൽ കയറി മുകളിൽ ATM-ൽ ടിക്കറ്റ് എടുക്കാം!',
+    dispatchedNoteMl: '🚇 മെട്രോ സ്റ്റേഷൻ ഷട്ടിൽ ടാക്സി പുറപ്പെട്ടു — കയറിയാൽ നേരിട്ട് മെട്രോ ലിഫ്റ്റിൽ എത്താം!',
+    accentClass: 'bg-teal-500/15 border-teal-400/50 text-teal-200',
+  },
+  {
+    kind: 'shuttle_monorail',
+    category: 'land',
+    code: '704',
+    titleMl: 'മോണോറെയിൽ സ്റ്റേഷൻ ടാക്സി',
+    subtitleMl: 'അടുത്തുള്ള മോണോറെയിൽ ലിഫ്റ്റിലേക്ക് ടാക്സി',
+    replyMl:
+      'അസ്സലാമു അലൈക്കും, അടുത്തുള്ള മോണോറെയിൽ സ്റ്റേഷനിലേക്ക് പോകാൻ സൗജന്യ ടാക്സി പറഞ്ഞയച്ചിട്ടുണ്ട്!',
+    dispatchedNoteMl: '🚝 മോണോറെയിൽ ഷട്ടിൽ ടാക്സി പുറപ്പെട്ടു — കയറിയാൽ നേരിട്ട് മോണോറെയിൽ ലിഫ്റ്റിൽ എത്താം!',
     accentClass: 'bg-amber-500/15 border-amber-400/50 text-amber-200',
   },
 
@@ -376,6 +399,9 @@ export const PhoneDialerApp: React.FC<PhoneDialerAppProps> = ({
         return <Ship className="w-5 h-5 text-cyan-300" />;
       case 'shuttle_ship':
         return <Anchor className="w-5 h-5 text-sky-200" />;
+      case 'shuttle_metro':
+      case 'shuttle_monorail':
+        return <TrainFront className="w-5 h-5 text-teal-300" />;
       default:
         return <Car className="w-5 h-5 text-sky-300" />;
     }

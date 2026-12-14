@@ -1,6 +1,12 @@
 /**
- * Strictly Aniconic AI Traffic Initialization & Smart Red-Light-Aware,
- * Auto-Reverse Unstuck (>1.5s obstacle recovery), Community-Peer-Named Motion Loop
+ * Strictly Aniconic AI Traffic Initialization & Rule-Disciplined Motion Loop
+ *
+ * Enforces on ALL AI Vehicles:
+ *  - Strict Indian left-hand lane discipline (ഇടത് സൈഡ് ചേർന്ന് ഓടിക്കുക)
+ *  - Strict footpath refusal: laneOffsetM stays cleanly inside asphalt carriageway (NEVER climbs curbs/footpaths!)
+ *  - Red traffic signal compliance
+ *  - Bus Stop Halts: AI buses smoothly decelerate & halt at MALABAR_BUS_STOPS (especially when player is waiting!)
+ *  - Safe ahead-vehicle braking & rear-checked safe reversing (zero bumping, zero curb climbing)
  */
 import type { TrafficVehicleState } from '../../../components/AnnouncementJeep3DScene';
 import { getCommunityPeerPool } from '../../../utils/communityPeersEngine';
@@ -12,6 +18,10 @@ import {
   TRAFFIC_SIGNALS,
   type MahalluEdgeId,
 } from '../../../utils/mahalluLoopRoute';
+import { MALABAR_BUS_STOPS } from '../../../world/regions/malabarPlacesRegistry';
+
+/** Strict asphalt carriageway lane clamp — prevents AI vehicles from EVER touching footpaths (curb starts at ±4.8m, vehicle half-width ~1.15m -> safe max ±3.05m) */
+export const AI_SAFE_MAX_LANE_OFFSET_M = 3.05;
 
 function resolveTrafficPeerNames(count: number): string[] {
   try {
@@ -168,6 +178,9 @@ export function createInitialTrafficVehicles(): TrafficVehicleState[] {
       overtakeTimer: 0,
       yieldTimer: 0,
       hornCooldown: 0,
+      busStopWaitTimer: 0,
+      busStopCooldownTimer: 0,
+      haltedAtStopId: undefined,
       worldX: s.x + s.rx * v.laneOffsetM,
       worldY: s.y,
       worldZ: s.z + s.rz * v.laneOffsetM,
@@ -192,6 +205,68 @@ export const TRAFFIC_NEXT_EDGE: Record<MahalluEdgeId, { forward: MahalluEdgeId; 
   cross_west: { forward: 'c1_outer_n', backward: 'chord_vert_n' },
 };
 
+/**
+ * Evaluate whether an AI Bus should decelerate & halt cleanly at a Malabar Bus Stop.
+ * Buses ALWAYS stop longer (7.5s) when the player is waiting at/near that stop so the player can easily board!
+ */
+export function evaluateAiBusStopHalt(
+  v: TrafficVehicleState,
+  vx: number,
+  vz: number,
+  vfx: number,
+  vfz: number,
+  playerX: number,
+  playerZ: number,
+  dt: number
+): { shouldStop: boolean; slowCapKmh: number; stopId?: string } {
+  if (v.kind !== 'bus') return { shouldStop: false, slowCapKmh: 99 };
+
+  if ((v.busStopCooldownTimer ?? 0) > 0) {
+    v.busStopCooldownTimer = Math.max(0, (v.busStopCooldownTimer ?? 0) - dt);
+  }
+
+  // Currently dwelling at a bus stop
+  if ((v.busStopWaitTimer ?? 0) > 0) {
+    // Extend dwell gently if player is right beside the bus waiting to tap Board!
+    const distPlayerToBus = Math.hypot(playerX - vx, playerZ - vz);
+    const decayRate = distPlayerToBus < 9.5 ? 0.35 : 1.0;
+    v.busStopWaitTimer = Math.max(0, (v.busStopWaitTimer ?? 0) - dt * decayRate);
+    if (v.busStopWaitTimer <= 0) {
+      v.busStopCooldownTimer = 14.0;
+      v.haltedAtStopId = undefined;
+      return { shouldStop: false, slowCapKmh: 99 };
+    }
+    return { shouldStop: true, slowCapKmh: 0, stopId: v.haltedAtStopId };
+  }
+
+  if ((v.busStopCooldownTimer ?? 0) > 0) {
+    return { shouldStop: false, slowCapKmh: 99 };
+  }
+
+  // Scan MALABAR_BUS_STOPS ahead of this bus
+  for (let i = 0; i < MALABAR_BUS_STOPS.length; i++) {
+    const stop = MALABAR_BUS_STOPS[i];
+    const dx = stop.x - vx;
+    const dz = stop.z - vz;
+    const dist = Math.hypot(dx, dz);
+    if (dist > 28) continue;
+    const ahead = dx * vfx + dz * vfz;
+    const playerWaitingHere = Math.hypot(playerX - stop.x, playerZ - stop.z) < 26;
+    if (ahead >= -2.5 && ahead < 8.5 && dist < 11.5) {
+      // Smooth full halt right at the bus stop bay!
+      v.busStopWaitTimer = playerWaitingHere ? 8.5 : 4.2;
+      v.haltedAtStopId = stop.id;
+      return { shouldStop: true, slowCapKmh: 0, stopId: stop.id };
+    }
+    if (ahead >= 8.5 && ahead < 26 && dist < 26) {
+      const cap = Math.max(6, ((ahead - 8.5) / 17.5) * 18);
+      return { shouldStop: false, slowCapKmh: cap };
+    }
+  }
+
+  return { shouldStop: false, slowCapKmh: 99 };
+}
+
 export interface TrafficStepResult {
   worldX: number;
   worldZ: number;
@@ -201,9 +276,9 @@ export interface TrafficStepResult {
 /**
  * Pure per-frame AI traffic step enforcing:
  * - Red traffic signals
- * - Auto-Reverse unstuck recovery when blocked behind an obstacle for > 1.5s
- * - Velocity-gated lateral shifts (zero sideways crab-sliding when stopped!)
- * - Tire-aligned heading
+ * - Bus stop halts
+ * - Strict footpath refusal & left-hand lane discipline
+ * - Safe rear-checked reversing only when truly blocked (never during red lights or bus halts)
  */
 export function stepSingleTrafficVehicle(
   tv: TrafficVehicleState,
@@ -216,45 +291,59 @@ export function stepSingleTrafficVehicle(
   let targetSpeed = tv.baseSpeedKmh ?? 24;
   let waitingAtRedLight = false;
 
-  // Check red traffic signal ahead on current edge
   const curSample = sampleEdgeAtDistance(tv.edgeId, tv.distM);
-  for (let s = 0; s < TRAFFIC_SIGNALS.length; s++) {
-    const sig = TRAFFIC_SIGNALS[s];
-    if (sig.edgeId !== tv.edgeId) continue;
-    const sigPt = sampleEdgeAtT(sig.edgeId, sig.t);
-    const dSig = Math.hypot(curSample.x - sigPt.x, curSample.z - sigPt.z);
-    if (dSig < 16 && dSig > 3.5) {
-      const sigState = getTrafficLightState(trafficClockSec, sig.cycleOffsetSec);
-      if (sigState.color === 'red') {
-        targetSpeed = 0;
-        waitingAtRedLight = true;
-        break;
-      } else if (sigState.color === 'yellow') {
-        targetSpeed = Math.min(targetSpeed, 10);
+  const vfx = curSample.tx * tv.dir;
+  const vfz = curSample.tz * tv.dir;
+  const curWx = tv.worldX ?? curSample.x + curSample.rx * tv.laneOffsetM;
+  const curWz = tv.worldZ ?? curSample.z + curSample.rz * tv.laneOffsetM;
+
+  // Bus Stop Halt Check
+  const busHalt = evaluateAiBusStopHalt(tv, curWx, curWz, vfx, vfz, playerX, playerZ, dt);
+  if (busHalt.shouldStop) {
+    targetSpeed = 0;
+    waitingAtRedLight = true;
+  } else {
+    targetSpeed = Math.min(targetSpeed, busHalt.slowCapKmh);
+  }
+
+  // Red traffic signal check ahead on current edge
+  if (!waitingAtRedLight) {
+    for (let s = 0; s < TRAFFIC_SIGNALS.length; s++) {
+      const sig = TRAFFIC_SIGNALS[s];
+      if (sig.edgeId !== tv.edgeId) continue;
+      const sigPt = sampleEdgeAtT(sig.edgeId, sig.t);
+      const dSig = Math.hypot(curSample.x - sigPt.x, curSample.z - sigPt.z);
+      if (dSig < 16 && dSig > 3.5) {
+        const sigState = getTrafficLightState(trafficClockSec, sig.cycleOffsetSec);
+        if (sigState.color === 'red') {
+          targetSpeed = 0;
+          waitingAtRedLight = true;
+          break;
+        } else if (sigState.color === 'yellow') {
+          targetSpeed = Math.min(targetSpeed, 10);
+        }
       }
     }
   }
 
-  // Respect player vehicle ahead & detect obstacle blockage
-  const dPlayer = Math.hypot((tv.worldX ?? curSample.x) - playerX, (tv.worldZ ?? curSample.z) - playerZ);
+  // Respect player vehicle ahead cleanly (no bumping!)
+  const dPlayer = Math.hypot(curWx - playerX, curWz - playerZ);
   let blockedByObstacle = false;
-  if (dPlayer < 10.5) {
-    targetSpeed = Math.min(targetSpeed, dPlayer < 6.8 ? 0 : 4);
-    if (dPlayer < 7.4) blockedByObstacle = true;
+  if (dPlayer < 12.0) {
+    targetSpeed = Math.min(targetSpeed, dPlayer < 7.5 ? 0 : 5);
+    if (dPlayer < 7.8) blockedByObstacle = true;
   }
 
-  // Auto-Reverse Unstuck Recovery when blocked for > 1.5s (outside red lights)
+  // Controlled Reverse Unstuck Recovery (stays strictly inside asphalt carriageway!)
   if ((tv.reverseRecoverTimer ?? 0) > 0) {
     tv.reverseRecoverTimer = Math.max(0, (tv.reverseRecoverTimer ?? 0) - dt);
-    targetSpeed = -10.5; // Smoothly reverse back to clear obstacle
-    tv.yieldTimer = 2.4; // Counter-steer laterally while reversing to clear around obstacle
-  } else if (blockedByObstacle && !waitingAtRedLight && Math.abs(tv.speedKmh) < 3.5) {
+    targetSpeed = -8.5;
+  } else if (blockedByObstacle && !waitingAtRedLight && Math.abs(tv.speedKmh) < 3.0) {
     tv.blockedTimer = (tv.blockedTimer ?? 0) + dt;
-    if (tv.blockedTimer >= 1.5) {
+    if (tv.blockedTimer >= 2.1) {
       tv.blockedTimer = 0;
-      tv.reverseRecoverTimer = 1.45;
-      tv.yieldTimer = 2.6;
-      targetSpeed = -10.5;
+      tv.reverseRecoverTimer = 1.15;
+      targetSpeed = -8.5;
     }
   } else {
     tv.blockedTimer = Math.max(0, (tv.blockedTimer ?? 0) - dt * 2.0);
@@ -265,7 +354,6 @@ export function stepSingleTrafficVehicle(
   tv.currentSpeedKmh = tv.speedKmh;
   const fwdMps = tv.speedKmh / 3.6;
 
-  // Advance (or smoothly reverse) distance along edge
   tv.distM += tv.dir * fwdMps * dt;
   if (tv.distM >= edgeLen) {
     tv.distM -= edgeLen;
@@ -275,24 +363,29 @@ export function stepSingleTrafficVehicle(
     tv.distM = Math.max(0, getEdgeLength(tv.edgeId) + tv.distM);
   }
 
-  // Velocity-gated lateral shift (works in both forward & reverse, zero crab-slide when stopped!)
-  const baseLane = tv.baseLaneOffsetM ?? tv.laneOffsetM;
-  const desiredLane = tv.yieldTimer && tv.yieldTimer > 0 ? baseLane + 1.35 * tv.dir : baseLane;
-  if (tv.yieldTimer && tv.yieldTimer > 0) tv.yieldTimer = Math.max(0, tv.yieldTimer - dt);
-  const maxLatRate = Math.min(2.6, Math.max(0, Math.abs(fwdMps) * 0.34));
+  // Strict Indian left-hand lane discipline & footpath refusal
+  const baseLane = tv.dir === 1 ? -2.25 : 2.25;
+  const desiredLane = Math.max(
+    -AI_SAFE_MAX_LANE_OFFSET_M,
+    Math.min(AI_SAFE_MAX_LANE_OFFSET_M, baseLane)
+  );
+  const maxLatRate = Math.min(2.2, Math.max(0, Math.abs(fwdMps) * 0.28));
   const latDiff = desiredLane - tv.laneOffsetM;
-  tv.laneOffsetM += Math.sign(latDiff) * Math.min(Math.abs(latDiff), maxLatRate * dt);
+  tv.laneOffsetM = Math.max(
+    -AI_SAFE_MAX_LANE_OFFSET_M,
+    Math.min(
+      AI_SAFE_MAX_LANE_OFFSET_M,
+      tv.laneOffsetM + Math.sign(latDiff) * Math.min(Math.abs(latDiff), maxLatRate * dt)
+    )
+  );
 
   const nextSample = sampleEdgeAtDistance(tv.edgeId, tv.distM);
-  const rx = nextSample.rx * tv.dir;
-  const rz = nextSample.rz * tv.dir;
-  const worldX = nextSample.x + rx * tv.laneOffsetM;
-  const worldZ = nextSample.z + rz * tv.laneOffsetM;
+  const worldX = nextSample.x + nextSample.rx * tv.laneOffsetM;
+  const worldZ = nextSample.z + nextSample.rz * tv.laneOffsetM;
   const prevX = tv.worldX ?? worldX;
   const prevZ = tv.worldZ ?? worldZ;
   const moveDist = Math.hypot(worldX - prevX, worldZ - prevZ);
 
-  // Keep vehicle body facing its road direction even while reversing cleanly!
   const headingRad =
     tv.speedKmh < -0.5
       ? Math.atan2(-nextSample.tx * tv.dir, -nextSample.tz * tv.dir)

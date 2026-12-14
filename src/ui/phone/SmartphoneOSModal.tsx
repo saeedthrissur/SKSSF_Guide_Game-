@@ -34,11 +34,13 @@ import {
   Signal,
   Sun,
   Ticket,
+  TrainFront,
   Users,
   X,
 } from 'lucide-react';
 import type { VisitedPlaceTimelineEntry } from '../../storage/visitedPlacesTimelineStore';
 import { PhoneDialerApp } from './PhoneDialerApp';
+import { PhoneTransportApp } from './PhoneTransportApp';
 import { PhoneCameraApp, PhoneGalleryApp, PhoneWorldAudioRecorderApp } from './PhoneMediaApps';
 import { PhoneMessagesApp } from './PhoneMessagesApp';
 import {
@@ -108,6 +110,7 @@ const HOME_APPS: readonly HomeAppIconDef[] = [
   { id: 'timeline', labelMl: 'ടൈംലൈൻ', icon: History, bgClass: 'from-cyan-500 to-sky-600' },
   { id: 'compass', labelMl: 'കോമ്പസ്', icon: Compass, bgClass: 'from-indigo-500 to-slate-700' },
   { id: 'weather', labelMl: 'കാലാവസ്ഥ', icon: Sun, bgClass: 'from-amber-400 to-orange-500' },
+  { id: 'transport', labelMl: 'ട്രാൻസ്പോർട്ട്', icon: TrainFront, bgClass: 'from-teal-500 to-cyan-600' },
   { id: 'timetable', labelMl: 'ടൈംടേബിൾ', icon: Bus, bgClass: 'from-teal-500 to-emerald-700' },
   { id: 'tickets', labelMl: 'ടിക്കറ്റ്', icon: Ticket, bgClass: 'from-violet-500 to-purple-700' },
   { id: 'certificates', labelMl: 'സർട്ടിഫിക്കറ്റ്', icon: Award, bgClass: 'from-amber-500 to-yellow-600' },
@@ -322,6 +325,17 @@ export const SmartphoneOSModal: React.FC<SmartphoneOSModalProps> = ({
               weatherSeason={weatherSeason}
               currentLocationMl={currentLocationMl}
               onChangeWeatherSeason={onChangeWeatherSeason}
+            />
+          )}
+
+          {activeApp === 'transport' && (
+            <PhoneTransportApp
+              playerX={playerX}
+              playerZ={playerZ}
+              onSetGpsRoute={handleRouteAndClose}
+              onDispatchServiceVehicle={onDispatchServiceVehicle}
+              onNotifyToast={onNotifyToast}
+              onClosePhone={onClose}
             />
           )}
 

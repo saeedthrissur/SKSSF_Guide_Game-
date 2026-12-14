@@ -17,6 +17,12 @@ export interface ElevatedStationSpec {
   z: number;
   deckY: number;
   accentHex: string;
+  /** Default ground-level lift approach coordinates (updated when world builder places off-road pavilion) */
+  liftX: number;
+  liftZ: number;
+  /** Upper boarding platform spawn point right beside the 3D ATM ticket kiosk */
+  platformX: number;
+  platformZ: number;
 }
 
 export interface ElevatedTrackSample {
@@ -30,41 +36,41 @@ export interface ElevatedTrackSample {
 }
 
 /**
- * Elevated Viaduct Metro Loop (deckY = 12.4m) — Pillar-supported dual-track concrete viaduct
- * routed along building-clear urban corridors (>=32m clear of every landmark, >=57m clear of Al-Birr Madrasa,
- * 0m river/sea overlap).
+ * Elevated Viaduct Metro Loop (deckY = 12.4m) — Strictly NORTH & CENTRAL-EAST corridor
+ * linking Airport Gate, Al-Birr North, Hospital/East Ring, Al-Bayan West Gateway, and Central SKSSF Office.
+ * ZERO overlap with the Southern Monorail corridor (z stays <= +96m).
  */
 export const METRO_DECK_Y = 12.4;
 export const METRO_CONTROL_POINTS: readonly [number, number][] = [
-  [-108, -108], // North-West Airport Approach Interchange
-  [0, -106],    // North Boulevard Viaduct (well south of Al-Birr Madrasa)
-  [92, -106],   // North-East Town Curve (clear of SKSSF Office & Hospital)
-  [90, -24],    // Central-East Viaduct (clear of Petrol Pump)
-  [96, 68],     // East Market & Plaza Viaduct (clear of Samastha Office)
-  [66, 118],    // South-East School Corridor
-  [-12, 118],   // South Avenue Viaduct
-  [-92, 108],   // Fire Station & Canal Vista
-  [-142, 42],   // West Residential Avenue
-  [-146, -48],  // Central-West Office Avenue
+  [-132, -108], // North-West Airport Approach Interchange
+  [-22, -112],  // North Boulevard Viaduct (clear of Al-Birr Madrasa)
+  [92, -108],   // North-East Hospital & Office Avenue
+  [188, -66],   // East Ring North Curve
+  [208, 34],    // Al-Bayan West Gateway Interchange
+  [132, 90],    // Central-East Plaza & Market
+  [18, 92],     // Central Town South Spine
+  [-86, 86],    // Central-West Avenue
+  [-148, 22],   // West Office Promenade
+  [-150, -52],  // Central-West Office Hub
 ];
 
 /**
- * Elevated Straddle Monorail Loop (deckY = 15.6m) — Sleek single-beam guideway
- * linking Central Office Hub, Market, Water Metro Kadavu & Shipyard/Harbor Vista
- * (>=43m clear of every landmark including Library & Supermarket).
+ * Elevated Straddle Monorail Loop (deckY = 15.6m) — Strictly SOUTH, WEST CANAL & HARBOR corridor
+ * linking South School/Library, Shipyard & Harbor, Coastal Boulevard, and Thoniparambu Water Metro.
+ * ZERO overlap with the Northern Metro corridor (z stays >= +134m).
  */
 export const MONORAIL_DECK_Y = 15.6;
 export const MONORAIL_CONTROL_POINTS: readonly [number, number][] = [
-  [-56, -54],   // Central SKSSF Office Hub
-  [44, -56],    // Central Market Overpass
-  [76, 16],     // East Town Spine
-  [126, 146],   // South-East Town Curve (clear of Library & Samastha Office)
-  [164, 242],   // South-East Coastal Corridor
-  [158, 366],   // Shipyard & Harbor Approach Skyway
+  [-62, 138],   // South Town / School Skyway
+  [54, 142],    // South-East Library Interchange
+  [144, 178],   // East Coastal Curve
+  [172, 266],   // South-East Harbor Approach
+  [154, 366],   // Shipyard & Harbor Skyway
   [36, 404],    // Coastal Boulevard Skyway
-  [-118, 316],  // Thoniparambu Water Metro Interchange
-  [-136, 206],  // West Riverfront Skyway (clear of Supermarket)
-  [-108, 62],   // Foothill Market Overpass
+  [-86, 376],   // South-West Backwater Curve
+  [-136, 304],  // Thoniparambu Water Metro Interchange
+  [-148, 214],  // West Riverfront Skyway (clear of Supermarket)
+  [-124, 152],  // South-West Canal Overpass
 ];
 
 function sampleClosedCatmullRom2D(
@@ -160,6 +166,10 @@ function makeStation(
   accentHex: string
 ): ElevatedStationSpec {
   const s = sampleElevatedLine(lineId, trackU);
+  const rx = s.tz;
+  const rz = -s.tx;
+  const platLat = lineId === 'metro' ? 4.4 : 3.2;
+  const liftLat = lineId === 'metro' ? 14.5 : 13.0;
   return {
     id,
     lineId,
@@ -171,56 +181,74 @@ function makeStation(
     z: Math.round(s.z * 10) / 10,
     deckY: s.y,
     accentHex,
+    liftX: Math.round((s.x + rx * liftLat) * 10) / 10,
+    liftZ: Math.round((s.z + rz * liftLat) * 10) / 10,
+    platformX: Math.round((s.x + rx * platLat) * 10) / 10,
+    platformZ: Math.round((s.z + rz * platLat) * 10) / 10,
   };
 }
 
+/**
+ * 5 Distinct Metro Stops (North / Central-East / Al-Bayan West Gateway)
+ * + 4 Distinct Monorail Stops (South / Harbor / Water Metro / West Canal)
+ * Strictly separated onto non-overlapping routes!
+ */
 export const ELEVATED_TRANSIT_STATIONS: readonly ElevatedStationSpec[] = [
-  // 4 Elevated Viaduct Metro Stations
+  // 5 Elevated Viaduct Metro Stations
   makeStation(
     'metro_airport_gate',
     'metro',
     'എയർപോർട്ട് ഗേറ്റ് മെട്രോ സ്റ്റേഷൻ',
     'എയർപോർട്ട് മെട്രോ',
     'വിമാനത്താവള അവന്യൂ ഇന്റർചേഞ്ച്',
-    0.04,
+    0.03,
     '#0d9488'
   ),
   makeStation(
-    'metro_hospital_industrial',
+    'metro_hospital_north',
     'metro',
-    'ആശുപത്രി · ഇൻഡസ്ട്രിയൽ മെട്രോ',
+    'ആശുപത്രി · വടക്കേ ടൗൺ മെട്രോ',
     'ആശുപത്രി മെട്രോ',
-    'കിഴക്കൻ വ്യവസായ & ആശുപത്രി അവന്യൂ',
-    0.29,
+    'ആശുപത്രി & വടക്കേ അവന്യൂ',
+    0.22,
     '#0d9488'
   ),
   makeStation(
-    'metro_school_south',
+    'metro_albayan_gateway',
     'metro',
-    'സ്കൂൾ · തെക്കേ അങ്ങാടി മെട്രോ',
-    'തെക്കേ മെട്രോ',
-    'വിദ്യാഭ്യാസ-ലൈബ്രറി ഇടനാഴി',
-    0.58,
+    'അൽ ബയാൻ ഗേറ്റ്‌വേ മെട്രോ',
+    'അൽ ബയാൻ മെട്രോ',
+    'അൽ ബയാൻ ടൗൺഷിപ്പ് & ഓവർബ്രിഡ്ജ് കവാടം',
+    0.42,
+    '#0d9488'
+  ),
+  makeStation(
+    'metro_central_market',
+    'metro',
+    'സെൻട്രൽ പ്ലാസ · അങ്ങാടി മെട്രോ',
+    'സെൻട്രൽ മെട്രോ',
+    'ടൗൺ മാർക്കറ്റ് & സെൻട്രൽ പ്ലാസ',
+    0.64,
     '#0d9488'
   ),
   makeStation(
     'metro_central_office',
     'metro',
-    'ഓഫീസ്പടി സെൻട്രൽ മെട്രോ',
+    'ഓഫീസ്പടി SKSSF മെട്രോ ഹബ്',
     'ഓഫീസ്പടി മെട്രോ',
-    'SKSSF സെൻട്രൽ ഓഫീസ് & ടൗൺ ഹബ്',
-    0.85,
+    'SKSSF സെൻട്രൽ ഓഫീസ് & വെസ്റ്റ് അവന്യൂ',
+    0.86,
     '#0d9488'
   ),
 
-  // 3 Elevated Straddle Monorail Stations
+  // 4 Elevated Straddle Monorail Stations (Southern & Coastal Loop)
   makeStation(
-    'mono_central_hub',
+    'mono_south_school',
     'monorail',
-    'സെൻട്രൽ ടൗൺ മോണോറെയിൽ ഹബ്',
-    'സെൻട്രൽ മോണോറെയിൽ',
-    'ഓഫീസ്പടി · താഴത്തങ്ങാടി സ്കൈവേ',
-    0.05,
+    'തെക്കേ അങ്ങാടി · സ്കൂൾ മോണോറെയിൽ',
+    'സ്കൂൾ മോണോറെയിൽ',
+    'വിദ്യാഭ്യാസ-ലൈബ്രറി സ്കൈസ്റ്റേഷൻ',
+    0.06,
     '#d97706'
   ),
   makeStation(
@@ -229,7 +257,7 @@ export const ELEVATED_TRANSIT_STATIONS: readonly ElevatedStationSpec[] = [
     'തീരനഗർ ഷിപ്പ്‌യാർഡ് മോണോറെയിൽ',
     'ഹാർബർ മോണോറെയിൽ',
     'തുറമുഖം · കപ്പൽ യാർഡ് സ്കൈസ്റ്റേഷൻ',
-    0.45,
+    0.42,
     '#d97706'
   ),
   makeStation(
@@ -241,16 +269,73 @@ export const ELEVATED_TRANSIT_STATIONS: readonly ElevatedStationSpec[] = [
     0.72,
     '#d97706'
   ),
+  makeStation(
+    'mono_west_canal',
+    'monorail',
+    'പടിഞ്ഞാറൻ കനാൽ സ്കൈ മോണോറെയിൽ',
+    'കനാൽ മോണോറെയിൽ',
+    'സൂപ്പർമാർക്കറ്റ് & കനാൽ പ്രൊമെനേഡ്',
+    0.89,
+    '#d97706'
+  ),
 ];
+
+/** Runtime registry updated by elevatedMetroWorld3D with exact placed off-road ground lift doors */
+export interface PlacedTransitLiftZone {
+  station: ElevatedStationSpec;
+  doorX: number;
+  doorZ: number;
+  platformX: number;
+  platformY: number;
+  platformZ: number;
+}
+
+const placedTransitLiftRegistry: PlacedTransitLiftZone[] = [];
+
+export function registerPlacedTransitLifts(zones: readonly PlacedTransitLiftZone[]): void {
+  placedTransitLiftRegistry.length = 0;
+  for (const z of zones) placedTransitLiftRegistry.push(z);
+}
+
+export function getPlacedTransitLiftZones(): readonly PlacedTransitLiftZone[] {
+  if (placedTransitLiftRegistry.length > 0) return placedTransitLiftRegistry;
+  return ELEVATED_TRANSIT_STATIONS.map((station) => ({
+    station,
+    doorX: station.liftX,
+    doorZ: station.liftZ,
+    platformX: station.platformX,
+    platformY: station.deckY + 0.55,
+    platformZ: station.platformZ,
+  }));
+}
+
+export function findNearbyTransitLift(
+  x: number,
+  z: number,
+  maxDistM = 4.6
+): { zone: PlacedTransitLiftZone; distM: number } | null {
+  let best: PlacedTransitLiftZone | null = null;
+  let bestDist = maxDistM;
+  for (const zone of getPlacedTransitLiftZones()) {
+    const d = Math.hypot(zone.doorX - x, zone.doorZ - z);
+    if (d <= bestDist) {
+      bestDist = d;
+      best = zone;
+    }
+  }
+  return best ? { zone: best, distM: bestDist } : null;
+}
 
 export function findNearestElevatedStation(
   x: number,
   z: number,
-  maxDistM = 34
+  maxDistM = 34,
+  lineFilter?: ElevatedTransitLineId
 ): { station: ElevatedStationSpec; distM: number } | null {
   let best: ElevatedStationSpec | null = null;
   let bestDist = maxDistM;
   for (const st of ELEVATED_TRANSIT_STATIONS) {
+    if (lineFilter && st.lineId !== lineFilter) continue;
     const d = Math.hypot(st.x - x, st.z - z);
     if (d <= bestDist) {
       bestDist = d;

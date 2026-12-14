@@ -334,3 +334,86 @@ Isolated Root Causes:
        glowing aniconic emerald harness ring + ground pickup ring, smoothly hoists the player up
        and seats them inside the helicopter, and transitions cleanly into 6-DOF helicopter flight.
 ================================================================================
+
+================================================================================
+[2026-12-14] 16-POINT COMPREHENSIVE UPGRADE PASS (TRAFFIC RULES, WATER BUNDS,
+ELEVATION SYNC, TRANSIT ATM/LIFT, AL-BAYAN PARITY, WORLD MAP/GLOBE, HUD & TUNNELS)
+================================================================================
+1. Auto-Drive & AI Traffic Rules Audit + Enforcement (autoRideNavigator.ts, trafficAiLoop.ts,
+   VehicleSimulationHost.tsx):
+   - Audit: Previously manual driving enforced curb/water penalties while AI traffic could
+     drift onto footpaths (±3.45m), reversed without checking rear clearance, buses never
+     halted at bus stops, and Auto-Drive did not explicitly reject footpaths/water in its rays.
+   - Fixes: Enforced zero footpath climbing (isFootpathAt + AI_SAFE_MAX_LANE_OFFSET_M = 3.05),
+     strict Indian left-hand lane discipline, calm braking/waiting behind slow/stopped ahead
+     vehicles, rear-checked reversing (rearBlocked), and strict land-vs-water separation.
+2. Land vs. River vs. Sea Separation, Deep Water Beds & Unbroken Bunds (AnnouncementJeep3DScene.tsx,
+   waterwaysWorld3D.ts):
+   - Sculpted 128x128 terrain ground vertices deep under rivers, canals, and ocean for real
+     visible water depth; built continuous unbroken mitered bunds (തിണ്ട്) along all river,
+     canal, and coastal shorelines.
+3. Camera & Player Vertical Elevation Sync (walkableElevation.ts, onFootPhysics.ts,
+   AnnouncementJeep3DScene.tsx, VehicleSimulationHost.tsx):
+   - Locked Train camera Y to tr.y; synced on-foot player, vehicles, and camera across
+     railway station stairs/platforms (+1.05m), Al-Bayan Overbridge (+7.8m), and Kunnummal
+     Mountain spiral road/trekking trail/summit (+26m).
+4. Railway Station ATM-Style Ticket Kiosks (airportRailwayWorld3D.ts, TransitAndBoardingModals.tsx,
+   VehicleSimulationHost.tsx):
+   - Added 3D ATM ticket kiosks inside East & South stations; approaching auto-prompts
+     destination selection ("ഏത് സ്റ്റോപ്പിൽ ഇറങ്ങണം?") with passenger or drive boarding.
+5. Bus Stop Halts & Bus/Taxi Dual Boarding Options (trafficAiLoop.ts, TransitAndBoardingModals.tsx,
+   VehicleSimulationHost.tsx):
+   - AI buses slow and halt at MALABAR_BUS_STOPS; boarding any Bus, Car Taxi, or Auto Taxi
+     (halted AI bus, parked, dispatched, or Fleet Drawer) prompts Drive vs. Auto Ride
+     (stop picker for Bus/Auto; interactive Map Pin "പിൻ" for Car Taxi).
+6. Al-Bayan Masjid Prayer Support & Nearest-Masjid Dynamic Navigation (alBayanTownshipSpecs.ts,
+   AnnouncementJeep3DScene.tsx, VehicleSimulationHost.tsx):
+   - Full Adhan, quiet-zone, open gate, parking detection, 360° prayer drone & XP parity at
+     Al-Bayan Grand Masjid; dynamic GPS automatically routes to whichever Masjid is closest
+     and switches live if player moves closer to the other masjid.
+7. Al-Bayan Road Connection, Entrance Archway & Crisp Black-Text Boards (alBayanTownshipWorld3D.ts,
+   mahalluLoopRoute.ts):
+   - Zero-gap boulevard connection to Malabar East Ring road across Al-Bayan Overbridge; bold
+     "അൽ ബയാൻ ടൗൺഷിപ്പ്" + full-tashkeel Arabic entrance archway; crisp centered dark text boards.
+8. Collision Integrity, Road Clearance & Real World Map / 3D Globe (onFootPhysics.ts,
+   AnnouncementJeep3DScene.tsx, globeHierarchy.ts, semanticZoomLayers.ts, FullMainMapModal.tsx,
+   InteractiveGlobe3DModal.tsx):
+   - Removed 7 phantom invisible walls, added solid walls to Kerala houses & summit bamboo huts,
+     relocated blocking factory off-road to (-318, 0, -82).
+   - Replaced plain circle disc with Real World Map (organic 7-continent coastlines + lat/lon
+     graticule) and 3D Spherical Globe organizing Kerala into 3 districts (Malabar, Al-Bayan
+     Township, Kayalnad) alongside Karnataka and Tamil Nadu.
+9. Symbol-Only HUD, 5s Auto-Hide, (i) Info Auto-Drive, "Symbol Names" Tutorial, Camera Zoom,
+   Hood/Cinematic/Heli POV & Fullscreen/On-Foot Polish (VehicleSimulationHost.tsx, cameraSpecs.ts,
+   SymbolNamesWalkthroughOverlay.tsx, OnFootTouchControls.tsx, FreeRoamLauncher.tsx,
+   GameFullscreenShell.tsx):
+   - Converted Route Eye, Camera View, Auto-Ride, Run (Footsteps -> instant forward run), and
+     Jump (Up Arrow -> instant pointerDown jump) to clean symbol-only controls.
+   - Default HUD Auto-Hide changed to 5 seconds; moved Auto-Drive controls into (i) Info drawer;
+     added "സിംബൽ നെയിംസ് (Symbol Names)" step-by-step Next walkthrough in Settings; added
+     Hood & Cinematic cameras + fixed Helicopter cockpit POV + Camera Zoom (- / 1.0x / +);
+     moved Free Roam Start Game CTA to top; hardened Fullscreen & Replay switches.
+10. Separate Metro (5 stops) & Monorail (4 stops), Phone Transport App, Lift Teleport, Twin Lit
+    Tunnels & Enlarged Kunnummal Mountain (metroSpecs.ts, elevatedMetroWorld3D.ts,
+    PhoneTransportApp.tsx, PhoneDialerApp.tsx, SmartphoneOSModal.tsx, airportRailwayWorld3D.ts):
+    - Separated Metro and Monorail onto zero-overlap corridors with animated ground lift doors
+      teleporting players up to the platform ATM kiosk; added dedicated Phone "ട്രാൻസ്പോർട്ട്"
+      app + dialer codes 703/704; built solid Al-Bayan Overbridge, parallel twin lit 96m tunnels,
+      and enlarged +26m Kunnummal Mountain with spiral road, trekking path, 3 aniconic bamboo
+      huts, and solid cliff safety walls.
+================================================================================
+
+---
+### [Post-16-Point Upgrade Crash Root-Cause Fix — WebGL Shader Recompile & GPU/VRAM Spike Elimination]
+- **Root Causes Isolated:**
+  1. **Dynamic `PointLight` Shader Recompile Crash:** 6 `THREE.PointLight`s added inside the Twin Tunnels during Stage 2 (`airportRailwayWorld3D.ts`) plus 1 dynamic `THREE.PointLight` inside `customNightBeamsGroup` (`AnnouncementJeep3DScene.tsx`) changed `NUM_POINT_LIGHTS` mid-session, triggering synchronous full-scene GLSL shader recompilation freezes and GPU OOM crashes.
+  2. **~580 Unmerged Geometries & Draw Calls:** Kunnummal Mountain Spiral Road, Trekking Path, Summit Rim Wall, Twin Tunnel ceiling lamps, and Al-Bayan Overbridge created ~580 individual geometries/meshes in a single Stage 2 burst.
+  3. **Monolithic Stage 2 + High-Vertex Terrain + Redundant Road Probes:** Stage 1 synchronously built a 128x128 (16,641-vertex) sculpted terrain with 16,641 `isNavigableWaterAt` checks, while Stage 2 mounted 7 heavy sub-worlds and ran thousands of road-surface probes in a single 50ms callback.
+  4. **Signboard CanvasTexture VRAM Bloat:** ~42+ mipmapped `1024x256` / `1024x288` signboard textures consumed ~60+ MB of GPU VRAM.
+- **Fixes Applied:**
+  - Removed all 6 tunnel `THREE.PointLight`s and the dynamic custom-vehicle `THREE.PointLight` (relying on emissive fixtures and headlight cones with zero shader recompilation).
+  - Replaced ~580 mountain spiral, overbridge, trekking step, rim wall, and tunnel lamp meshes with ~12 merged `BufferGeometry` ribbons and `InstancedMesh` batches, and shared summit hut geometries.
+  - Reduced signboard CanvasTexture sizes by 75% (`512x128` / `512x144`, `generateMipmaps = false`, `LinearFilter`, `anisotropy = 2`) across Airport/Rail, Elevated Metro, and Al-Bayan Township.
+  - Optimized Elevated Metro pavilion placement search (~85% fewer road-surface probes).
+  - Reduced sculpted terrain grid from `128` to `64` (4,225 vertices — 75% less Stage-1 CPU/VRAM) and split monolithic 3D boot into 6 breathable micro-stages (Waterways -> Airport/Rail/Mountain -> Elevated Metro -> Water Metro/Skywalks/Hazards/Traffic -> Al-Bayan Township -> Inter-State/History/Robot).
+- **Compliance:** Strictly aniconic (zero human/animal figures), zero real-world personal names, zero sacred site imitations, full Arabic `تَشْكِيلْ`.

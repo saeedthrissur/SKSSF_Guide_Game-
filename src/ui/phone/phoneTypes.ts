@@ -15,6 +15,7 @@ export type PhoneAppId =
   | 'compass'
   | 'weather'
   | 'timetable'
+  | 'transport'
   | 'tickets'
   | 'certificates'
   | 'community'
@@ -213,7 +214,9 @@ export type DispatchServiceKind =
   | 'shuttle_boat'
   | 'shuttle_ship'
   | 'shuttle_helicopter'
-  | 'shuttle_airplane';
+  | 'shuttle_airplane'
+  | 'shuttle_metro'
+  | 'shuttle_monorail';
 
 export interface SpottedNearbyPeer {
   id: string;

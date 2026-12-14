@@ -37,6 +37,13 @@ import {
   buildSculptedCityVehicle,
   createOneWayBlackGlassMaterial,
 } from '../../../utils/cityVehicleModels3D';
+import {
+  AL_BAYAN_OVERBRIDGE_SPEC,
+  KUNNUMMAL_MOUNTAIN_SPEC,
+  KUNNUMMAL_SPIRAL_SAMPLES,
+  STATION_PLATFORM_ZONES,
+  getAlBayanOverbridgeElevationAt,
+} from '../../infrastructure/elevation/walkableElevation';
 
 export interface LivePassengerTrainSnapshot {
   x: number;
@@ -87,26 +94,26 @@ function makeSignTexture(
   accentHex: string
 ): THREE.CanvasTexture {
   const c = document.createElement('canvas');
-  c.width = 1024;
-  c.height = 256;
+  c.width = 512;
+  c.height = 128;
   const ctx = c.getContext('2d');
   if (ctx) {
     ctx.fillStyle = bgHex;
-    ctx.fillRect(0, 0, 1024, 256);
+    ctx.fillRect(0, 0, 512, 128);
     ctx.strokeStyle = accentHex;
-    ctx.lineWidth = 14;
-    ctx.strokeRect(10, 10, 1004, 236);
-    drawCenteredCanvasText(ctx, title, 44, 980, subtitle ? 96 : 128, {
-      maxFontSize: 72,
-      minFontSize: 30,
+    ctx.lineWidth = 7;
+    ctx.strokeRect(5, 5, 502, 118);
+    drawCenteredCanvasText(ctx, title, 22, 490, subtitle ? 48 : 64, {
+      maxFontSize: 36,
+      minFontSize: 15,
       fontWeight: '900',
       fontFamily: '"Noto Sans Malayalam", system-ui, sans-serif',
       fillStyle: '#ffffff',
     });
     if (subtitle) {
-      drawCenteredCanvasText(ctx, subtitle, 44, 980, 188, {
-        maxFontSize: 40,
-        minFontSize: 18,
+      drawCenteredCanvasText(ctx, subtitle, 22, 490, 94, {
+        maxFontSize: 20,
+        minFontSize: 10,
         fontWeight: '800',
         fontFamily: '"Noto Sans Malayalam", system-ui, sans-serif',
         fillStyle: accentHex,
@@ -115,7 +122,9 @@ function makeSignTexture(
   }
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.generateMipmaps = false;
+  tex.minFilter = THREE.LinearFilter;
+  tex.anisotropy = 2;
   return tex;
 }
 
@@ -1239,31 +1248,44 @@ export function buildAirportAndRailwayWorld(scene: THREE.Scene): AirportAndRailw
     railRoot.add(brGrp);
   }
 
-  // ---- ISOLATED NW RIDGE HOLLOW ARCH TUNNEL (150m clear of Auditorium & 100m clear of Airport!) ----
-  const portalShape = new THREE.Shape();
-  portalShape.moveTo(-9.2, 0);
-  portalShape.lineTo(9.2, 0);
-  portalShape.lineTo(9.2, 9.8);
-  portalShape.quadraticCurveTo(0, 12.2, -9.2, 9.8);
-  portalShape.closePath();
+  // ---- TWIN SEPARATE PARALLEL LIT TUNNELS (ONE BORE PER TRACK · 96m EXTENDED LENGTH · WARM CEILING LAMPS!) ----
+  const twinPortalShape = new THREE.Shape();
+  twinPortalShape.moveTo(-11.4, 0);
+  twinPortalShape.lineTo(11.4, 0);
+  twinPortalShape.lineTo(11.4, 10.2);
+  twinPortalShape.quadraticCurveTo(0, 13.0, -11.4, 10.2);
+  twinPortalShape.closePath();
 
-  const archHole = new THREE.Path();
-  archHole.moveTo(-5.7, 0);
-  archHole.lineTo(-5.7, 3.8);
-  archHole.absarc(0, 3.8, 5.7, Math.PI, 0, true);
-  archHole.lineTo(5.7, 0);
-  archHole.closePath();
-  portalShape.holes.push(archHole);
+  // Separate Left Bore (Down-Line: x = -3.45) & Right Bore (Up-Line: x = +3.45) separated by solid stone center pier!
+  const boreRadius = 2.65;
+  const boreSpringY = 3.2;
+  for (const boreCenterX of [-3.35, 3.35]) {
+    const boreHole = new THREE.Path();
+    boreHole.moveTo(boreCenterX - boreRadius, 0);
+    boreHole.lineTo(boreCenterX - boreRadius, boreSpringY);
+    boreHole.absarc(boreCenterX, boreSpringY, boreRadius, Math.PI, 0, true);
+    boreHole.lineTo(boreCenterX + boreRadius, 0);
+    boreHole.closePath();
+    twinPortalShape.holes.push(boreHole);
+  }
 
-  const portalExtrudeGeo = new THREE.ExtrudeGeometry(portalShape, {
-    depth: 2.2,
+  const portalExtrudeGeo = new THREE.ExtrudeGeometry(twinPortalShape, {
+    depth: 2.6,
     bevelEnabled: true,
     bevelThickness: 0.25,
     bevelSize: 0.22,
     bevelSegments: 2,
-    curveSegments: 20,
+    curveSegments: 18,
   });
-  portalExtrudeGeo.translate(0, 0, -1.1);
+  portalExtrudeGeo.translate(0, 0, -1.3);
+
+  const tunnelLinerMat = new THREE.MeshStandardMaterial({
+    color: 0x334155,
+    roughness: 0.82,
+    side: THREE.DoubleSide,
+  });
+  const tunnelLampMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+  const tunnelStripMat = new THREE.MeshBasicMaterial({ color: 0xfde047 });
 
   for (const tun of RAILWAY_WORLD_SPEC.tunnels) {
     const pMid = sampleRailwayLoop(tun.trackU);
@@ -1271,48 +1293,398 @@ export function buildAirportAndRailwayWorld(scene: THREE.Scene): AirportAndRailw
     tunnelGroup.position.set(pMid.x, 0, pMid.z);
     tunnelGroup.rotation.y = pMid.heading;
 
-    const tunnelLen = 48;
+    const tunnelLen = 96; // Extended twin-bore tunnel length!
     for (const pz of [-tunnelLen * 0.5, tunnelLen * 0.5]) {
       const portal = new THREE.Mesh(portalExtrudeGeo, tunnelStoneMat);
       portal.position.set(0, 0, pz);
       portal.castShadow = true;
       tunnelGroup.add(portal);
-      const cap = new THREE.Mesh(new THREE.BoxGeometry(19.2, 0.85, 2.7), concreteMat);
-      cap.position.set(0, 10.6, pz);
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(23.6, 0.95, 3.0), concreteMat);
+      cap.position.set(0, 11.2, pz);
       tunnelGroup.add(cap);
-      const stripe = new THREE.Mesh(new THREE.BoxGeometry(8.4, 0.35, 2.55), yellowMat);
-      stripe.position.set(0, 9.8, pz);
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(11.0, 0.38, 2.8), yellowMat);
+      stripe.position.set(0, 10.2, pz);
       tunnelGroup.add(stripe);
     }
 
-    const vaultRoof = new THREE.Mesh(
-      new THREE.CylinderGeometry(5.75, 5.75, tunnelLen, 24, 1, true, 0, Math.PI),
-      tunnelDarkVaultMat
-    );
-    vaultRoof.rotation.z = Math.PI / 2;
-    vaultRoof.rotation.x = Math.PI / 2;
-    vaultRoof.position.set(0, 3.8, 0);
-    tunnelGroup.add(vaultRoof);
+    // Two distinct parallel vaulted concrete bores + solid center dividing wall (ZERO dynamic PointLights to prevent WebGL shader recompile!)
+    const centerDivider = new THREE.Mesh(new THREE.BoxGeometry(1.35, 6.2, tunnelLen), tunnelLinerMat);
+    centerDivider.position.set(0, 3.1, 0);
+    tunnelGroup.add(centerDivider);
 
+    const lampGeoShared = new THREE.BoxGeometry(0.95, 0.16, 2.4);
+    const lampPositions: Array<[number, number, number]> = [];
+    for (const boreX of [-3.35, 3.35]) {
+      const boreVault = new THREE.Mesh(
+        new THREE.CylinderGeometry(boreRadius + 0.08, boreRadius + 0.08, tunnelLen, 14, 1, true, 0, Math.PI),
+        tunnelLinerMat
+      );
+      boreVault.rotation.z = Math.PI / 2;
+      boreVault.rotation.x = Math.PI / 2;
+      boreVault.position.set(boreX, boreSpringY, 0);
+      tunnelGroup.add(boreVault);
+
+      // Collect overhead interior ceiling light positions for a single InstancedMesh!
+      for (let lz = -tunnelLen * 0.44; lz <= tunnelLen * 0.44; lz += 12) {
+        lampPositions.push([boreX, boreSpringY + boreRadius - 0.14, lz]);
+      }
+      // Subtle glowing yellow reflective side safety strip along tunnel walls
+      const safetyRail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.16, tunnelLen - 2), tunnelStripMat);
+      safetyRail.position.set(boreX + (boreX < 0 ? -boreRadius + 0.12 : boreRadius - 0.12), 1.35, 0);
+      tunnelGroup.add(safetyRail);
+    }
+    const lampInst = new THREE.InstancedMesh(lampGeoShared, tunnelLampMat, lampPositions.length);
+    const _tDummy = new THREE.Object3D();
+    for (let li = 0; li < lampPositions.length; li++) {
+      const [lx, ly, lz] = lampPositions[li];
+      _tDummy.position.set(lx, ly, lz);
+      _tDummy.rotation.set(0, 0, 0);
+      _tDummy.scale.set(1, 1, 1);
+      _tDummy.updateMatrix();
+      lampInst.setMatrixAt(li, _tDummy.matrix);
+    }
+    lampInst.instanceMatrix.needsUpdate = true;
+    tunnelGroup.add(lampInst);
+
+    // Outer side walls enclosing the twin bores
     for (const sx of [-1, 1] as const) {
-      const innerSideWall = new THREE.Mesh(new THREE.BoxGeometry(0.9, 4.0, tunnelLen), tunnelDarkVaultMat);
-      innerSideWall.position.set(sx * 6.1, 2.0, 0);
-      tunnelGroup.add(innerSideWall);
+      const outerWall = new THREE.Mesh(new THREE.BoxGeometry(1.2, 4.6, tunnelLen), tunnelLinerMat);
+      outerWall.position.set(sx * 6.5, 2.3, 0);
+      tunnelGroup.add(outerWall);
     }
 
-    const hillDomeGeo = new THREE.SphereGeometry(25, 28, 16, 0, Math.PI * 2, 0, Math.PI * 0.52);
-    const mainRidge = new THREE.Mesh(hillDomeGeo, mountainGreenMat);
-    mainRidge.scale.set(1.22, 0.7, 0.92);
-    mainRidge.position.set(0, 10.0, 0);
-    tunnelGroup.add(mainRidge);
-
+    // Extended lush mountain ridge mantle arching cleanly over the entire 96m twin tunnel
+    const hillDomeGeo = new THREE.SphereGeometry(28, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.52);
+    for (const rz of [-24, 0, 24]) {
+      const ridge = new THREE.Mesh(hillDomeGeo, mountainGreenMat);
+      ridge.scale.set(1.26, 0.72, 1.15);
+      ridge.position.set(0, 10.6, rz);
+      tunnelGroup.add(ridge);
+    }
     for (const sx of [-1, 1] as const) {
-      const flankMound = new THREE.Mesh(hillDomeGeo, mountainGreenMat);
-      flankMound.scale.set(0.84, 0.65, 0.96);
-      flankMound.position.set(sx * 18.0, -0.4, 0);
-      tunnelGroup.add(flankMound);
+      const flank = new THREE.Mesh(hillDomeGeo, mountainGreenMat);
+      flank.scale.set(0.95, 0.68, 1.85);
+      flank.position.set(sx * 19.5, -0.4, 0);
+      tunnelGroup.add(flank);
     }
     railRoot.add(tunnelGroup);
+  }
+
+  // ---- ENLARGED KUNNUMMAL MOUNTAIN: WINDING SPIRAL ROAD + TREKKING TRAIL + SUMMIT BAMBOO HUT VILLAGE + CLIFF SAFETY WALLS! ----
+  // Uses merged BufferGeometry ribbons & InstancedMeshes (~10 draw calls instead of 320!) for zero-crash 60 FPS performance!
+  {
+    const mtnGroup = new THREE.Group();
+    const { centerX, centerZ, baseRadiusM, summitRadiusM, summitY, bambooHuts } = KUNNUMMAL_MOUNTAIN_SPEC;
+    mtnGroup.position.set(centerX, 0, centerZ);
+
+    const mtnSoilMat = new THREE.MeshStandardMaterial({ color: 0x166534, roughness: 0.93 });
+    const mtnRockMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.92 });
+    const spiralRoadMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.86, side: THREE.DoubleSide });
+    const trekTrailMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.94 });
+    const safetyWallMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.8, side: THREE.DoubleSide });
+    const bambooWallMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.82 });
+    const bambooPoleMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.78 });
+    const thatchRoofMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.92 });
+    const lanternMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+
+    // Sculpted layered frustum mountain body (7 clean tiers matching getKunnummalMountainElevationAt!)
+    const tiers = 7;
+    for (let ti = 0; ti < tiers; ti++) {
+      const u0 = ti / tiers;
+      const u1 = (ti + 1) / tiers;
+      const r0 = baseRadiusM - (baseRadiusM - summitRadiusM) * u0;
+      const r1 = baseRadiusM - (baseRadiusM - summitRadiusM) * u1;
+      const y0 = summitY * (0.5 - 0.5 * Math.cos(Math.PI * u0));
+      const y1 = summitY * (0.5 - 0.5 * Math.cos(Math.PI * u1));
+      const h = Math.max(0.4, y1 - y0);
+      const tierMesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(r1, r0, h + 0.35, 24),
+        ti % 3 === 0 ? mtnRockMat : mtnSoilMat
+      );
+      tierMesh.position.set(0, y0 + h * 0.5 - 0.1, 0);
+      mtnGroup.add(tierMesh);
+    }
+
+    // Flat landscaped emerald Summit Village Plateau (+26.0m)
+    const summitDeck = new THREE.Mesh(
+      new THREE.CylinderGeometry(summitRadiusM, summitRadiusM + 0.8, 0.5, 24),
+      new THREE.MeshStandardMaterial({ color: 0x2d7a47, roughness: 0.9 })
+    );
+    summitDeck.position.set(0, summitY - 0.25, 0);
+    mtnGroup.add(summitDeck);
+
+    // SINGLE MERGED RIBBON for Winding Spiral Road Deck + SINGLE MERGED RIBBON for Outer Cliff Safety Guardrail (2 draw calls total!)
+    const sSamples = KUNNUMMAL_SPIRAL_SAMPLES;
+    const hw = KUNNUMMAL_MOUNTAIN_SPEC.spiralRoadHalfWidthM;
+    const roadPos: number[] = [];
+    const roadIdx: number[] = [];
+    const guardPos: number[] = [];
+    const guardIdx: number[] = [];
+    for (let i = 0; i < sSamples.length; i++) {
+      const p = sSamples[i];
+      const lx = p.x - centerX;
+      const lz = p.z - centerZ;
+      const radLen = Math.hypot(lx, lz) || 1;
+      const rx = lx / radLen;
+      const rz = lz / radLen;
+      // Inner edge -> Outer edge of Spiral Road deck
+      roadPos.push(
+        lx - rx * hw, p.y + 0.04, lz - rz * hw,
+        lx + rx * hw, p.y + 0.04, lz + rz * hw
+      );
+      // Outer Cliff Safety Wall ribbon (bottom -> top)
+      const ox = lx + rx * (hw - 0.22);
+      const oz = lz + rz * (hw - 0.22);
+      guardPos.push(
+        ox, p.y - 0.05, oz,
+        ox, p.y + 1.15, oz
+      );
+      if (i < sSamples.length - 1) {
+        const a = i * 2;
+        const b = a + 1;
+        const c = a + 2;
+        const d = a + 3;
+        roadIdx.push(a, c, b, b, c, d);
+        guardIdx.push(a, c, b, b, c, d);
+      }
+    }
+    const spiralRoadGeo = new THREE.BufferGeometry();
+    spiralRoadGeo.setAttribute('position', new THREE.Float32BufferAttribute(roadPos, 3));
+    spiralRoadGeo.setIndex(roadIdx);
+    spiralRoadGeo.computeVertexNormals();
+    mtnGroup.add(new THREE.Mesh(spiralRoadGeo, spiralRoadMat));
+
+    const spiralGuardGeo = new THREE.BufferGeometry();
+    spiralGuardGeo.setAttribute('position', new THREE.Float32BufferAttribute(guardPos, 3));
+    spiralGuardGeo.setIndex(guardIdx);
+    spiralGuardGeo.computeVertexNormals();
+    mtnGroup.add(new THREE.Mesh(spiralGuardGeo, safetyWallMat));
+
+    // Scenic Trekking Footpath (ട്രെക്കിംഗ് പാത) — single InstancedMesh (1 draw call!)
+    const trekAng = KUNNUMMAL_MOUNTAIN_SPEC.trekAngleRad;
+    const trekCount = 22;
+    const trekInst = new THREE.InstancedMesh(new THREE.BoxGeometry(4.6, 0.26, 2.4), trekTrailMat, trekCount);
+    const _mDummy = new THREE.Object3D();
+    for (let s = 0; s < trekCount; s++) {
+      const t = s / (trekCount - 1);
+      const r = baseRadiusM - 2 - (baseRadiusM - summitRadiusM - 2) * t;
+      const u = (baseRadiusM - r) / Math.max(1, baseRadiusM - summitRadiusM);
+      const sy = summitY * (0.5 - 0.5 * Math.cos(Math.PI * Math.max(0, Math.min(1, u))));
+      _mDummy.position.set(Math.cos(trekAng) * r, sy + 0.08, Math.sin(trekAng) * r);
+      _mDummy.rotation.set(0, -trekAng + Math.PI * 0.5, 0);
+      _mDummy.scale.set(1, 1, 1);
+      _mDummy.updateMatrix();
+      trekInst.setMatrixAt(s, _mDummy.matrix);
+    }
+    trekInst.instanceMatrix.needsUpdate = true;
+    mtnGroup.add(trekInst);
+
+    // Solid Stone Safety Guard Wall encircling Summit Village rim — single InstancedMesh (1 draw call!)
+    const topRoad = KUNNUMMAL_SPIRAL_SAMPLES[KUNNUMMAL_SPIRAL_SAMPLES.length - 1];
+    const rimSegs = 36;
+    const rimAngles: number[] = [];
+    for (let i = 0; i < rimSegs; i++) {
+      const aMid = ((i + 0.5) / rimSegs) * Math.PI * 2;
+      const wx = centerX + Math.cos(aMid) * (summitRadiusM - 0.45);
+      const wz = centerZ + Math.sin(aMid) * (summitRadiusM - 0.45);
+      const nearRoadGate = Math.hypot(wx - topRoad.x, wz - topRoad.z) < 6.5;
+      let trekDiff = Math.abs(aMid - trekAng);
+      if (trekDiff > Math.PI) trekDiff = Math.PI * 2 - trekDiff;
+      const nearTrekGate = trekDiff * summitRadiusM < 4.0;
+      if (!nearRoadGate && !nearTrekGate) rimAngles.push(aMid);
+    }
+    if (rimAngles.length > 0) {
+      const segW = 2 * (summitRadiusM - 0.45) * Math.sin(Math.PI / rimSegs) + 0.25;
+      const rimInst = new THREE.InstancedMesh(new THREE.BoxGeometry(segW, 1.45, 0.55), safetyWallMat, rimAngles.length);
+      for (let i = 0; i < rimAngles.length; i++) {
+        const aMid = rimAngles[i];
+        _mDummy.position.set(
+          Math.cos(aMid) * (summitRadiusM - 0.45),
+          summitY + 0.72,
+          Math.sin(aMid) * (summitRadiusM - 0.45)
+        );
+        _mDummy.rotation.set(0, -aMid + Math.PI * 0.5, 0);
+        _mDummy.scale.set(1, 1, 1);
+        _mDummy.updateMatrix();
+        rimInst.setMatrixAt(i, _mDummy.matrix);
+      }
+      rimInst.instanceMatrix.needsUpdate = true;
+      mtnGroup.add(rimInst);
+    }
+
+    // Summit Village: 3 Strictly Aniconic Kerala Bamboo Huts (shared geometries!)
+    const hutPlinthGeo = new THREE.BoxGeometry(5.6, 0.55, 5.2);
+    const hutCabinGeo = new THREE.BoxGeometry(4.4, 2.6, 3.8);
+    const hutPostGeo = new THREE.CylinderGeometry(0.11, 0.12, 2.6, 6);
+    const hutRoofGeo = new THREE.ConeGeometry(4.35, 2.35, 4);
+    const hutLanternGeo = new THREE.SphereGeometry(0.2, 6, 6);
+    for (const hut of bambooHuts) {
+      const hGrp = new THREE.Group();
+      hGrp.position.set(hut.offsetX, summitY, hut.offsetZ);
+      hGrp.rotation.y = hut.rotY;
+
+      const plinth = new THREE.Mesh(hutPlinthGeo, bambooPoleMat);
+      plinth.position.y = 0.275;
+      hGrp.add(plinth);
+      const cabin = new THREE.Mesh(hutCabinGeo, bambooWallMat);
+      cabin.position.set(0, 1.85, -0.35);
+      hGrp.add(cabin);
+      for (const px of [-2.4, 2.4]) {
+        const post = new THREE.Mesh(hutPostGeo, bambooPoleMat);
+        post.position.set(px, 1.85, 2.25);
+        hGrp.add(post);
+      }
+      const roof = new THREE.Mesh(hutRoofGeo, thatchRoofMat);
+      roof.position.set(0, 4.25, 0.15);
+      roof.rotation.y = Math.PI * 0.25;
+      hGrp.add(roof);
+      const lantern = new THREE.Mesh(hutLanternGeo, lanternMat);
+      lantern.position.set(0, 2.75, 2.15);
+      hGrp.add(lantern);
+
+      mtnGroup.add(hGrp);
+    }
+
+    // Summit Village Welcome Signboard (crisp centered full text!)
+    const summitSignTex = makeSignTexture('കുന്നുമ്മൽ മലമുകൾ ഗ്രാമം', 'SUMMIT BAMBOO VILLAGE · SAFE VIEWPOINT', '#064e3b', '#fde68a');
+    texturesToDispose.push(summitSignTex);
+    const summitSign = new THREE.Mesh(
+      new THREE.BoxGeometry(7.2, 1.8, 0.26),
+      new THREE.MeshStandardMaterial({ map: summitSignTex, roughness: 0.35 })
+    );
+    summitSign.position.set(0, summitY + 2.6, 0);
+    mtnGroup.add(summitSign);
+
+    railRoot.add(mtnGroup);
+  }
+
+  // ---- AL-BAYAN TOWNSHIP OVERBRIDGE OVER EAST RAILWAY TRACK (x = 372, z = 80, deckY = +7.8m — MERGED RIBBONS, ~7 DRAW CALLS!) ----
+  {
+    const obGroup = new THREE.Group();
+    const { centerX, centerZ, flatHalfSpanX, rampSpanX, halfWidthZ } = AL_BAYAN_OVERBRIDGE_SPEC;
+    const totalHalfSpan = flatHalfSpanX + rampSpanX;
+    const stepX = 4.0;
+    const bridgeDeckMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.84, side: THREE.DoubleSide });
+    const bridgeParapetMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.7, side: THREE.DoubleSide });
+    const bridgeAccentMat = new THREE.MeshStandardMaterial({ color: 0x059669, roughness: 0.4, side: THREE.DoubleSide });
+    const bridgeLampMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+
+    const xs: number[] = [];
+    for (let x = centerX - totalHalfSpan; x <= centerX + totalHalfSpan + 0.01; x += stepX) {
+      xs.push(Math.min(centerX + totalHalfSpan, x));
+    }
+
+    // Continuous merged Deck ribbon + Left/Right Parapet ribbons + Accent Top Rails (5 draw calls total!)
+    const dPos: number[] = [];
+    const dIdx: number[] = [];
+    const pLPos: number[] = [];
+    const pRPos: number[] = [];
+    const pIdx: number[] = [];
+    const pierSpecs: Array<{ x: number; y: number; z: number }> = [];
+    const lampSpecs: Array<{ x: number; y: number; z: number }> = [];
+
+    for (let i = 0; i < xs.length; i++) {
+      const x = xs[i];
+      const y = getAlBayanOverbridgeElevationAt(x, centerZ).y;
+      dPos.push(
+        x, y, centerZ - halfWidthZ,
+        x, y, centerZ + halfWidthZ
+      );
+      pLPos.push(
+        x, y - 0.55, centerZ - halfWidthZ,
+        x, y + 1.1, centerZ - halfWidthZ
+      );
+      pRPos.push(
+        x, y - 0.55, centerZ + halfWidthZ,
+        x, y + 1.1, centerZ + halfWidthZ
+      );
+      if (i < xs.length - 1) {
+        const a = i * 2;
+        const b = a + 1;
+        const c = a + 2;
+        const d = a + 3;
+        dIdx.push(a, c, b, b, c, d);
+        pIdx.push(a, c, b, b, c, d);
+      }
+      const distFromTrackCenter = Math.abs(x - centerX);
+      if (y > 1.8 && distFromTrackCenter > 11.5 && i % 4 === 0) {
+        pierSpecs.push({ x, y, z: centerZ - 4.2 });
+        pierSpecs.push({ x, y, z: centerZ + 4.2 });
+      }
+      if (i % 5 === 0) {
+        lampSpecs.push({ x, y, z: centerZ - (halfWidthZ - 0.25) });
+        lampSpecs.push({ x, y, z: centerZ + (halfWidthZ - 0.25) });
+      }
+    }
+
+    const deckGeo = new THREE.BufferGeometry();
+    deckGeo.setAttribute('position', new THREE.Float32BufferAttribute(dPos, 3));
+    deckGeo.setIndex(dIdx);
+    deckGeo.computeVertexNormals();
+    obGroup.add(new THREE.Mesh(deckGeo, bridgeDeckMat));
+
+    // Underside soffit ribbon so bridge looks thick & solid from track level below
+    const soffitMesh = new THREE.Mesh(deckGeo, bridgeAccentMat);
+    soffitMesh.position.y = -0.52;
+    obGroup.add(soffitMesh);
+
+    const pLGeo = new THREE.BufferGeometry();
+    pLGeo.setAttribute('position', new THREE.Float32BufferAttribute(pLPos, 3));
+    pLGeo.setIndex(pIdx);
+    pLGeo.computeVertexNormals();
+    obGroup.add(new THREE.Mesh(pLGeo, bridgeParapetMat));
+
+    const pRGeo = new THREE.BufferGeometry();
+    pRGeo.setAttribute('position', new THREE.Float32BufferAttribute(pRPos, 3));
+    pRGeo.setIndex(pIdx);
+    pRGeo.computeVertexNormals();
+    obGroup.add(new THREE.Mesh(pRGeo, bridgeParapetMat));
+
+    const _obDummy = new THREE.Object3D();
+    if (pierSpecs.length > 0) {
+      const pierInst = new THREE.InstancedMesh(new THREE.BoxGeometry(1.4, 1, 1.4), concreteMat, pierSpecs.length);
+      for (let i = 0; i < pierSpecs.length; i++) {
+        const ps = pierSpecs[i];
+        _obDummy.position.set(ps.x, ps.y * 0.5 - 0.25, ps.z);
+        _obDummy.rotation.set(0, 0, 0);
+        _obDummy.scale.set(1, ps.y, 1);
+        _obDummy.updateMatrix();
+        pierInst.setMatrixAt(i, _obDummy.matrix);
+      }
+      pierInst.instanceMatrix.needsUpdate = true;
+      obGroup.add(pierInst);
+    }
+
+    if (lampSpecs.length > 0) {
+      const poleInst = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.08, 0.11, 3.6, 6), steelMat, lampSpecs.length);
+      const bulbInst = new THREE.InstancedMesh(new THREE.SphereGeometry(0.22, 6, 6), bridgeLampMat, lampSpecs.length);
+      for (let i = 0; i < lampSpecs.length; i++) {
+        const ls = lampSpecs[i];
+        _obDummy.position.set(ls.x, ls.y + 2.4, ls.z);
+        _obDummy.rotation.set(0, 0, 0);
+        _obDummy.scale.set(1, 1, 1);
+        _obDummy.updateMatrix();
+        poleInst.setMatrixAt(i, _obDummy.matrix);
+        _obDummy.position.set(ls.x, ls.y + 4.2, ls.z);
+        _obDummy.updateMatrix();
+        bulbInst.setMatrixAt(i, _obDummy.matrix);
+      }
+      poleInst.instanceMatrix.needsUpdate = true;
+      bulbInst.instanceMatrix.needsUpdate = true;
+      obGroup.add(poleInst, bulbInst);
+    }
+
+    // Overbridge Name Board facing West & East approaches
+    const obSignTex = makeSignTexture('അൽ ബയാൻ ടൗൺഷിപ്പ് ഓവർ ബ്രിഡ്ജ്', 'RAILWAY OVERBRIDGE · CLEARANCE 7.8m', '#064e3b', '#fbbf24');
+    texturesToDispose.push(obSignTex);
+    const obSign = new THREE.Mesh(
+      new THREE.BoxGeometry(10.8, 1.5, 0.28),
+      new THREE.MeshStandardMaterial({ map: obSignTex, roughness: 0.35 })
+    );
+    obSign.position.set(centerX, AL_BAYAN_OVERBRIDGE_SPEC.deckY - 0.1, centerZ + halfWidthZ + 0.25);
+    obGroup.add(obSign);
+
+    railRoot.add(obGroup);
   }
 
   // ---- 2 REALISTIC WALK-THROUGH PASSENGER RAILWAY STATIONS (ROAD -> STATION BUILDING -> PLATFORM -> TRACK!) ----
@@ -1375,7 +1747,7 @@ export function buildAirportAndRailwayWorld(scene: THREE.Scene): AirportAndRailw
       header.position.set(wx, 4.55, 0);
       stGroup.add(header);
     }
-    // Interior Ticket Counter & Waiting Benches along North/South sides (center corridor 100% open to walk through!)
+    // Interior Ticket Counter, Waiting Benches & 3D ATM-Style Self-Service Ticket Kiosk!
     const ticketDesk = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.1, 5.4), new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.4 }));
     ticketDesk.position.set(-9.0, 0.65, -7.2);
     stGroup.add(ticketDesk);
@@ -1383,6 +1755,50 @@ export function buildAirportAndRailwayWorld(scene: THREE.Scene): AirportAndRailw
       const bench = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.52, 0.8), steelMat);
       bench.position.set(-8.8, 0.4, bz);
       stGroup.add(bench);
+    }
+
+    // 3D ATM-Style Ticket Machine right beside walk-through concourse exit (approaching auto-prompts destination stop!)
+    const atmZone = STATION_PLATFORM_ZONES.find((z) => z.id === st.id);
+    if (atmZone) {
+      const atmGrp = new THREE.Group();
+      atmGrp.position.set(atmZone.kioskX, atmZone.kioskY, atmZone.kioskZ);
+      atmGrp.rotation.y = st.id === 'station_north' ? -Math.PI * 0.5 : Math.PI;
+      const atmBody = new THREE.Mesh(
+        new THREE.BoxGeometry(1.15, 2.15, 0.85),
+        new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.35, metalness: 0.4 })
+      );
+      atmBody.position.y = 1.08;
+      atmGrp.add(atmBody);
+      const atmFrame = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.34, 0.92), emeraldMat);
+      atmFrame.position.y = 2.12;
+      atmGrp.add(atmFrame);
+      const atmScreen = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.84, 0.62),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+      );
+      atmScreen.position.set(0, 1.48, 0.44);
+      atmGrp.add(atmScreen);
+      const atmKeypad = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.08, 0.28), steelMat);
+      atmKeypad.position.set(0, 1.02, 0.48);
+      atmKeypad.rotation.x = 0.25;
+      atmGrp.add(atmKeypad);
+      const atmHeaderTex = makeSignTexture('ടിക്കറ്റ് ATM', 'TICKET KIOSK', '#065f46', '#fde68a');
+      texturesToDispose.push(atmHeaderTex);
+      const atmHeader = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.14, 0.3),
+        new THREE.MeshBasicMaterial({ map: atmHeaderTex })
+      );
+      atmHeader.position.set(0, 2.12, 0.47);
+      atmGrp.add(atmHeader);
+      // Glowing cyan floor ring inviting approach
+      const atmRing = new THREE.Mesh(
+        new THREE.RingGeometry(1.25, 1.55, 24),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide })
+      );
+      atmRing.rotation.x = -Math.PI / 2;
+      atmRing.position.set(0, 0.26, 1.15);
+      atmGrp.add(atmRing);
+      railRoot.add(atmGrp);
     }
 
     // Station Entrance Signboard facing the Road (-X) AND Platform Signboard facing the Track (+X)

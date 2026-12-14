@@ -438,3 +438,51 @@ export function checkAlBayanTownshipSolidCollision(
 
   return { blocked: false };
 }
+
+/**
+ * Al-Bayan Grand Masjid (Zone 1) full Masjid features spec:
+ * Supports Adhan listening, Prayer (നിസ്കാരം) after Adhan, quiet zone enforcement,
+ * gate opening, 360° prayer drone orbit, and dynamic nearest-masjid GPS routing!
+ */
+export const AL_BAYAN_MASJID_ZONE = (() => {
+  const m = AL_BAYAN_COMPOUNDS.find((c) => c.id === 'albayan_grand_masjid') ?? AL_BAYAN_COMPOUNDS[0];
+  return {
+    id: 'albayan_grand_masjid' as const,
+    nameMl: 'അൽ ബയാൻ ഗ്രാൻഡ് മസ്ജിദ്',
+    arabicName: 'اَلْمَسْجِدُ الْجَامِعُ بِمَدِينَةِ الْبَيَانِ',
+    centerX: m.x,
+    centerZ: m.z,
+    // Front gate opens east onto Al-Bayan Spine Avenue (x = 458)
+    gateX: m.x + m.compoundHalfX,
+    gateZ: m.z,
+    // Spacious front prayer parking courtyard inside gate
+    parkX: m.x + m.compoundHalfX - 4.5,
+    parkZ: m.z,
+    parkRadiusM: 12.5,
+    courtyardRadiusM: 19.0,
+    quietZoneRadiusM: 34.0,
+  };
+})();
+
+export function isInAlBayanMasjidParkZone(x: number, z: number): boolean {
+  return (
+    Math.hypot(x - AL_BAYAN_MASJID_ZONE.parkX, z - AL_BAYAN_MASJID_ZONE.parkZ) <=
+      AL_BAYAN_MASJID_ZONE.parkRadiusM ||
+    Math.hypot(x - AL_BAYAN_MASJID_ZONE.centerX, z - AL_BAYAN_MASJID_ZONE.centerZ) <= 15.0
+  );
+}
+
+export function isInAlBayanMasjidCourtyard(x: number, z: number): boolean {
+  return (
+    Math.hypot(x - AL_BAYAN_MASJID_ZONE.centerX, z - AL_BAYAN_MASJID_ZONE.centerZ) <=
+    AL_BAYAN_MASJID_ZONE.courtyardRadiusM
+  );
+}
+
+export function isInAlBayanMasjidQuietZone(x: number, z: number): boolean {
+  return (
+    Math.hypot(x - AL_BAYAN_MASJID_ZONE.centerX, z - AL_BAYAN_MASJID_ZONE.centerZ) <=
+    AL_BAYAN_MASJID_ZONE.quietZoneRadiusM
+  );
+}
+
