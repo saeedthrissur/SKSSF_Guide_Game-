@@ -837,8 +837,8 @@ export const MAHALLU_LANDMARKS: MahalluLandmarkSpec[] = [
   createLandmark('fire_station', 'മഹല്ല് ഫയർ സ്റ്റേഷൻ', 'ഫയർ സ്റ്റേഷൻ', 'c1_outer_s', 0.22, -1, 22.0, '#dc2626'),
   // 13. പൊതുവായനശാല (South-East Avenue beside School — Walkable Bookshelves & Parked Scooter!)
   createLandmark('library', 'മഹല്ല് പൊതുവായനശാല', 'വായനശാല', 'c2_bot_mid', 0.68, 1, 20.5, '#6366f1'),
-  // 14. നിർമ്മാണ സ്ഥലം (North-West Avenue — Tower Crane Construction Site!)
-  createLandmark('construction_site', 'മഹല്ല് നിർമ്മാണ സ്ഥലം', 'നിർമ്മാണം', 'c1_outer_n', 0.20, -1, 22.0, '#ea580c'),
+  // 14. നിർമ്മാണ സ്ഥലം (Open Outer North-West Development Zone — spaced clear of central city buildings!)
+  createLandmark('construction_site', 'മഹല്ല് നിർമ്മാണ സ്ഥലം', 'നിർമ്മാണം', 'c1_outer_n', 0.14, -1, 36.0, '#ea580c'),
 ];
 
 function createParkedVehicleAtLandmark(

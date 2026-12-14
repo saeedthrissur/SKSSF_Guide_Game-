@@ -1,8 +1,6 @@
 import * as THREE from "three";
 
 const TAU = Math.PI * 2;
-let _textMeasureCanvas: HTMLCanvasElement | null = null;
-let _textMeasureCtx: CanvasRenderingContext2D | null = null;
 
 export function drawCenteredCanvasText(
   destCtx: CanvasRenderingContext2D,
@@ -23,102 +21,29 @@ export function drawCenteredCanvasText(
   const weight = options.fontWeight ?? '900';
   const minSize = options.minFontSize ?? 16;
 
-  if (!_textMeasureCanvas) {
-    _textMeasureCanvas = document.createElement('canvas');
-    _textMeasureCanvas.width = 1800;
-    _textMeasureCanvas.height = 280;
-    _textMeasureCtx = _textMeasureCanvas.getContext('2d', { willReadFrequently: true });
-  }
-  const sCanvas = _textMeasureCanvas;
-  const sCtx = _textMeasureCtx;
-  if (!sCtx) {
-    destCtx.save();
-    destCtx.textAlign = 'left';
-    destCtx.textBaseline = 'middle';
-    destCtx.fillStyle = options.fillStyle;
-    destCtx.font = `${weight} ${options.maxFontSize}px ${options.fontFamily}`;
-    destCtx.fillText(text, leftBound, centerY);
-    destCtx.restore();
-    return;
-  }
+  destCtx.save();
+  destCtx.textAlign = 'center';
+  destCtx.textBaseline = 'middle';
+  destCtx.fillStyle = options.fillStyle;
 
-  const renderAndMeasurePixels = (fontSize: number) => {
-    const sw = sCanvas.width;
-    const sh = sCanvas.height;
-    sCtx.clearRect(0, 0, sw, sh);
-    sCtx.textAlign = 'left';
-    sCtx.textBaseline = 'middle';
-    sCtx.fillStyle = options.fillStyle;
-    sCtx.font = `${weight} ${fontSize}px ${options.fontFamily}`;
-    const padX = 56;
-    const midY = Math.floor(sh * 0.5);
-    sCtx.fillText(text, padX, midY);
-
-    const img = sCtx.getImageData(0, 0, sw, sh).data;
-    let minX = sw;
-    let maxX = -1;
-    let minY = sh;
-    let maxY = -1;
-    const yStart = Math.max(0, Math.floor(midY - fontSize * 1.25));
-    const yEnd = Math.min(sh - 1, Math.ceil(midY + fontSize * 1.25));
-    for (let y = yStart; y <= yEnd; y++) {
-      const rowOff = y * sw * 4;
-      for (let x = 0; x < sw; x++) {
-        if (img[rowOff + x * 4 + 3] > 18) {
-          if (x < minX) minX = x;
-          if (x > maxX) maxX = x;
-          if (y < minY) minY = y;
-          if (y > maxY) maxY = y;
-        }
-      }
-    }
-    if (maxX < minX || maxY < minY) {
-      return { minX: padX, maxX: padX + 1, minY: midY - 1, maxY: midY + 1, width: 1, height: 2 };
-    }
-    const bx0 = Math.max(0, minX - 2);
-    const bx1 = Math.min(sw - 1, maxX + 2);
-    const by0 = Math.max(0, minY - 2);
-    const by1 = Math.min(sh - 1, maxY + 2);
-    return {
-      minX: bx0,
-      maxX: bx1,
-      minY: by0,
-      maxY: by1,
-      width: bx1 - bx0 + 1,
-      height: by1 - by0 + 1,
-    };
-  };
-
+  // Fast O(1) proportional text fitting using native measureText (zero getImageData / zero heap spikes!)
   let fontSize = options.maxFontSize;
-  let box = renderAndMeasurePixels(fontSize);
+  destCtx.font = `${weight} ${fontSize}px ${options.fontFamily}`;
+  let measuredW = destCtx.measureText(text).width;
 
-  if (box.width > availW && fontSize > minSize) {
-    const ratio = (availW * 0.94) / box.width;
+  if (measuredW > availW && fontSize > minSize) {
+    const ratio = (availW * 0.96) / Math.max(1, measuredW);
     fontSize = Math.max(minSize, Math.floor(fontSize * ratio));
-    box = renderAndMeasurePixels(fontSize);
-    while (box.width > availW && fontSize > minSize) {
-      fontSize = Math.max(minSize, fontSize - 2);
-      box = renderAndMeasurePixels(fontSize);
+    destCtx.font = `${weight} ${fontSize}px ${options.fontFamily}`;
+    measuredW = destCtx.measureText(text).width;
+    if (measuredW > availW && fontSize > minSize) {
+      fontSize = Math.max(minSize, Math.floor(fontSize * ((availW * 0.95) / Math.max(1, measuredW))));
+      destCtx.font = `${weight} ${fontSize}px ${options.fontFamily}`;
     }
   }
 
-  const drawScale = box.width > availW ? availW / box.width : 1;
-  const destW = box.width * drawScale;
-  const destH = box.height * drawScale;
-  const destX = centerX - destW * 0.5;
-  const destY = centerY - destH * 0.5;
-
-  destCtx.drawImage(
-    sCanvas,
-    box.minX,
-    box.minY,
-    box.width,
-    box.height,
-    destX,
-    destY,
-    destW,
-    destH
-  );
+  destCtx.fillText(text, centerX, centerY, availW);
+  destCtx.restore();
 }
 
 export function drawAuthenticOfficialFlagCanvas(

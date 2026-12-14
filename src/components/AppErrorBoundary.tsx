@@ -269,7 +269,7 @@ export class AppErrorBoundary extends React.Component<
     hasError: false,
     diagnostic: null,
     repairingCache: false,
-    showDiagnosticLog: false,
+    showDiagnosticLog: true,
     copiedLog: false,
   };
 
@@ -311,7 +311,7 @@ export class AppErrorBoundary extends React.Component<
         hasError: false,
         diagnostic: null,
         repairingCache: false,
-        showDiagnosticLog: false,
+        showDiagnosticLog: true,
         copiedLog: false,
       });
     }

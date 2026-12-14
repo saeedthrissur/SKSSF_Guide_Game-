@@ -75,6 +75,7 @@ import {
   JeepGearMode,
   JeepTurnSignal,
   MissionCompleteSpinState,
+  type OverheadHeliCallState,
   ParkedPlayerVehicleState,
   RivalRaceVehicleState,
   TrafficVehicleState,
@@ -1405,6 +1406,24 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   const heliWinchProgressRef = useRef<number>(0);
   const heliWinchDirRef = useRef<number>(0);
 
+  // Overhead Helicopter Call + Rope Lowering & Seated Boarding Animation State
+  const overheadHeliRef = useRef<OverheadHeliCallState>({
+    phase: 'idle',
+    x: 0,
+    y: 12,
+    z: 0,
+    headingRad: 0,
+    targetX: 0,
+    targetZ: 0,
+    hoverAltM: 11.5,
+    ropeProgress: 0,
+    hoistProgress: 0,
+    phaseElapsed: 0,
+  });
+  const [overheadHeliPhaseUi, setOverheadHeliPhaseUi] =
+    useState<OverheadHeliCallState['phase']>('idle');
+  const [overheadHeliDistUi, setOverheadHeliDistUi] = useState<number>(0);
+
   // Marine Boat State & Physics Input
   const boatInputRef = useRef<BoatInputState>({
     throttle: 0,
@@ -2503,12 +2522,100 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     [currentMalabarLocalityMl]
   );
 
+  const handleCallOverheadHelicopter = useCallback(() => {
+    if (activeVehicleKindRef.current === 'helicopter' && !onFootModeRef.current) {
+      showToast('🚁 നിങ്ങൾ ഇപ്പോൾ തന്നെ ഹെലികോപ്റ്ററിലാണ്!');
+      return;
+    }
+    const pose = jeepPoseRef.current;
+    const targetX = pose.x + Math.sin(pose.headingRad) * 2.4;
+    const targetZ = pose.z + Math.cos(pose.headingRad) * 2.4;
+    const spawnAngle = pose.headingRad + 0.55;
+    const spawnDist = 76;
+    const spawnX = targetX + Math.sin(spawnAngle) * spawnDist;
+    const spawnZ = targetZ + Math.cos(spawnAngle) * spawnDist;
+    const approachHeading = Math.atan2(-(targetX - spawnX), -(targetZ - spawnZ));
+
+    overheadHeliRef.current = {
+      phase: 'approaching',
+      x: spawnX,
+      y: 24,
+      z: spawnZ,
+      headingRad: approachHeading,
+      targetX,
+      targetZ,
+      hoverAltM: 11.5,
+      ropeProgress: 0,
+      hoistProgress: 0,
+      phaseElapsed: 0,
+    };
+    setOverheadHeliPhaseUi('approaching');
+    setOverheadHeliDistUi(spawnDist);
+    sound.playSuccess(1);
+    showToast('🚁 റെസ്ക്യൂ ഹെലികോപ്റ്റർ ആകാശത്തിലൂടെ നിങ്ങൾക്ക് നേരെ മുകളിലേക്ക് വരുന്നു!');
+  }, [showToast]);
+
+  const handleBoardOverheadHelicopter = useCallback(() => {
+    const oh = overheadHeliRef.current;
+    if (oh.phase !== 'hovering_ready') return;
+
+    // If player is currently inside a ground/water vehicle, safely park it before rope-boarding!
+    if (!onFootModeRef.current && activeVehicleKindRef.current !== 'helicopter') {
+      const curPose = jeepPoseRef.current;
+      abandonedVehiclesRef.current.push({
+        id: `parked_before_heli_${Date.now()}`,
+        sourceHomeId: hiddenParkedVehicleIdRef.current,
+        vehicleKind: activeVehicleKindRef.current,
+        customChassis: customPlayerChassisRef.current,
+        x: curPose.x,
+        y: 0,
+        z: curPose.z,
+        headingRad: curPose.headingRad,
+        homeX: curPose.x,
+        homeY: 0,
+        homeZ: curPose.z,
+        homeHeadingRad: curPose.headingRad,
+        abandonedAtMs: Date.now(),
+        fuelPct: fuelPctRef.current,
+        isReturningAi: false,
+      });
+      hiddenParkedVehicleIdRef.current = null;
+      setHiddenParkedVehicleId(null);
+      speedRef.current = 0;
+      setSpeedKmh(0);
+      onFootModeRef.current = true;
+      setOnFootMode(true);
+    }
+
+    oh.phase = 'rope_lowering';
+    oh.ropeProgress = 0;
+    oh.hoistProgress = 0;
+    oh.phaseElapsed = 0;
+    setOverheadHeliPhaseUi('rope_lowering');
+    sound.playSuccess(1);
+    showToast('🪢 ഹെലികോപ്റ്ററിൽ നിന്ന് റെസ്ക്യൂ റോപ്പ് താഴ്ത്തുന്നു — സുരക്ഷിതമായി കയറുന്നു...');
+  }, [showToast]);
+
+  const handleCancelOverheadHelicopter = useCallback(() => {
+    overheadHeliRef.current.phase = 'idle';
+    overheadHeliRef.current.ropeProgress = 0;
+    overheadHeliRef.current.hoistProgress = 0;
+    setOverheadHeliPhaseUi('idle');
+    setOverheadHeliDistUi(0);
+    showToast('🚁 ഓവർഹെഡ് ഹെലികോപ്റ്റർ കോൾ റദ്ദാക്കി.');
+  }, [showToast]);
+
   const handleDispatchServiceVehicle = useCallback(
     (serviceKind: DispatchServiceKind) => {
+      // Helicopter Call (701): fly Rescue Helicopter directly overhead near the player for Rope Boarding!
+      if (serviceKind === 'shuttle_helicopter') {
+        handleCallOverheadHelicopter();
+        return;
+      }
+
       const pose = jeepPoseRef.current;
 
-      const isAirShuttle =
-        serviceKind === 'shuttle_helicopter' || serviceKind === 'shuttle_airplane';
+      const isAirShuttle = serviceKind === 'shuttle_airplane';
       const isWaterShuttle =
         serviceKind === 'shuttle_vanchi' ||
         serviceKind === 'shuttle_boat' ||
@@ -2542,15 +2649,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         | { x: number; z: number; labelMl: string; arrivalNoteMl: string }
         | undefined;
 
-      if (serviceKind === 'shuttle_helicopter') {
-        shuttleDestination = {
-          x: AIRPORT_WORLD_SPEC.helipadX,
-          z: AIRPORT_WORLD_SPEC.helipadZ + 14,
-          labelMl: 'എയർപോർട്ട് ഹെലിപാഡ് (ഹെലികോപ്റ്റർ)',
-          arrivalNoteMl:
-            '🚁 എയർപോർട്ട് ഹെലിപാഡ് ഷട്ടിൽ ടാക്സി യാത്ര തുടങ്ങി — നേരിട്ട് ഹെലിപാഡിലേക്ക് കൊണ്ടുപോകുന്നു!',
-        };
-      } else if (serviceKind === 'shuttle_airplane') {
+      if (serviceKind === 'shuttle_airplane') {
         shuttleDestination = {
           x: AIRPORT_WORLD_SPEC.terminalX,
           z: AIRPORT_WORLD_SPEC.terminalZ + 24,
@@ -2639,7 +2738,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
           : `🚕 ${labelByKind[serviceKind]} പുറപ്പെട്ടു (~${distM}m അകലെ നിന്ന് റോഡിലൂടെ നിങ്ങളുടെ അരികിലേക്ക് വരുന്നു · 100% സൗജന്യം)!`
       );
     },
-    [showToast]
+    [handleCallOverheadHelicopter, showToast]
   );
 
   const handleStartMeetingHallPan = useCallback(
@@ -3954,6 +4053,11 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         setFleetDrawerOpen(false);
         return;
       }
+      if (vehicleId === 'helicopter') {
+        setFleetDrawerOpen(false);
+        handleCallOverheadHelicopter();
+        return;
+      }
 
       sound.unlockAudio();
       jeepAudio.unlockAudio();
@@ -4010,21 +4114,6 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         return;
       }
 
-      if (vehicleId === 'helicopter') {
-        setVehicleOverrideKind('helicopter');
-        const heliPose: Jeep2DPose = {
-          x: jeepPoseRef.current.x,
-          z: jeepPoseRef.current.z,
-          headingRad: jeepPoseRef.current.headingRad,
-          y: Math.max(0.2, jeepPoseRef.current.y ?? 0),
-          pitchRad: 0,
-        };
-        jeepPoseRef.current = heliPose;
-        setJeepPoseUi({ ...heliPose });
-        showToast('🚁 റെസ്ക്യൂ ഹെലികോപ്റ്ററിൽ കയറി! പറക്കാൻ തുടങ്ങാം.');
-        return;
-      }
-
       const mappedKind: KeralaCityVehicleId =
         vehicleId === 'jeep' || vehicleId === 'auto'
           ? 'car'
@@ -4051,7 +4140,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       };
       showToast(`🚗 ${labelMap[vehicleId] ?? 'വാഹനം'} തിരഞ്ഞെടുത്തു — ഫ്രീ റോം ഡ്രൈവിംഗ് തുടങ്ങാം!`);
     },
-    [handleBoardFreeRoamTrain, handleBoardSeaplane, handleBoardWaterMetro, showToast]
+    [handleBoardFreeRoamTrain, handleBoardSeaplane, handleBoardWaterMetro, handleCallOverheadHelicopter, showToast]
   );
 
   const handleStartInterStateMission = useCallback(
@@ -6145,6 +6234,130 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         }
         rafId = window.requestAnimationFrame(tick);
         return;
+      }
+
+      // Advance Overhead Called Rescue Helicopter (Approach -> Hover Ready -> Rope Lowering -> Hoist Ascent -> Seated Flight!)
+      const oh = overheadHeliRef.current;
+      if (oh.phase !== 'idle') {
+        const pPose = jeepPoseRef.current;
+        if (oh.phase === 'approaching') {
+          oh.targetX = pPose.x + Math.sin(pPose.headingRad) * 2.4;
+          oh.targetZ = pPose.z + Math.cos(pPose.headingRad) * 2.4;
+          const dx = oh.targetX - oh.x;
+          const dz = oh.targetZ - oh.z;
+          const distH = Math.hypot(dx, dz);
+          if (distH > 0.25) {
+            const desiredHeading = Math.atan2(-dx, -dz);
+            let diff = desiredHeading - oh.headingRad;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            oh.headingRad += diff * Math.min(1, dt * 4.5);
+            const speedMps = distH < 20 ? Math.max(5.5, (distH / 20) * 26) : 26;
+            const step = Math.min(distH, speedMps * dt);
+            oh.x += (dx / distH) * step;
+            oh.z += (dz / distH) * step;
+          }
+          oh.y += (oh.hoverAltM - oh.y) * Math.min(1, dt * 2.6);
+          oh.phaseElapsed += dt;
+          if (oh.phaseElapsed >= 0.18) {
+            oh.phaseElapsed = 0;
+            setOverheadHeliDistUi(Math.max(1, Math.round(distH)));
+          }
+          if (distH <= 2.2 && Math.abs(oh.y - oh.hoverAltM) <= 0.75) {
+            oh.phase = 'hovering_ready';
+            oh.y = oh.hoverAltM;
+            oh.phaseElapsed = 0;
+            setOverheadHeliPhaseUi('hovering_ready');
+            setOverheadHeliDistUi(0);
+            sound.playSuccess(2);
+            showToast('🚁 ഹെലികോപ്റ്റർ നിങ്ങൾക്ക് മുകളിൽ എത്തി! ‘കയറുക’ (Board) അമർത്തി റോപ്പ് വഴി കയറാം.');
+          }
+        } else if (oh.phase === 'hovering_ready') {
+          // Gently re-center overhead if player walks away while helicopter is waiting
+          const wantX = pPose.x + Math.sin(pPose.headingRad) * 2.4;
+          const wantZ = pPose.z + Math.cos(pPose.headingRad) * 2.4;
+          const dx = wantX - oh.x;
+          const dz = wantZ - oh.z;
+          const distH = Math.hypot(dx, dz);
+          if (distH > 12) {
+            const followStep = Math.min(distH - 3, 9.5 * dt);
+            oh.x += (dx / distH) * followStep;
+            oh.z += (dz / distH) * followStep;
+          }
+          oh.y += (oh.hoverAltM - oh.y) * Math.min(1, dt * 3);
+        } else if (oh.phase === 'rope_lowering') {
+          oh.ropeProgress = Math.min(1, oh.ropeProgress + dt / 0.95);
+          if (oh.ropeProgress >= 1) {
+            oh.phase = 'hoisting_player';
+            oh.hoistProgress = 0;
+            oh.phaseElapsed = 0;
+            setOverheadHeliPhaseUi('hoisting_player');
+            sound.playSuccess(1);
+          }
+        } else if (oh.phase === 'hoisting_player') {
+          oh.hoistProgress = Math.min(1, oh.hoistProgress + dt / 1.35);
+          pPose.x += (oh.x - pPose.x) * Math.min(1, dt * 4.2);
+          pPose.z += (oh.z - pPose.z) * Math.min(1, dt * 4.2);
+          if (oh.hoistProgress >= 1) {
+            oh.phase = 'seating';
+            oh.phaseElapsed = 0;
+            setOverheadHeliPhaseUi('seating');
+          }
+        } else if (oh.phase === 'seating') {
+          oh.phaseElapsed += dt;
+          if (oh.phaseElapsed >= 0.42) {
+            const seatedX = oh.x;
+            const seatedY = oh.hoverAltM;
+            const seatedZ = oh.z;
+            const seatedHeading = oh.headingRad;
+            oh.phase = 'idle';
+            oh.ropeProgress = 0;
+            oh.hoistProgress = 0;
+            oh.phaseElapsed = 0;
+            setOverheadHeliPhaseUi('idle');
+            setOverheadHeliDistUi(0);
+
+            customPlayerChassisRef.current = null;
+            setCustomPlayerChassis(null);
+            setVehicleOverrideKind('helicopter');
+            activeVehicleKindRef.current = 'helicopter';
+            onFootModeRef.current = false;
+            setOnFootMode(false);
+            nearInteriorSpotRef.current = null;
+            setNearInteriorSpot(null);
+            nearParkedVehicleRef.current = null;
+            setNearParkedVehicle(null);
+            setEngineOn(true);
+            engineOnRef.current = true;
+            setHeliRotorRunning(true);
+            heliRotorRunningRef.current = true;
+            setHeliAutoHover(true);
+            heliAutoHoverRef.current = true;
+            setHeliAutoLandActive(false);
+            heliAutoLandRef.current = false;
+            heliAltVelRef.current = 0;
+            heliYawVelRef.current = 0;
+            heliFlightRef.current = {
+              altitudeM: seatedY,
+              pitchRad: 0,
+              rollRad: 0,
+            };
+            setHeliAltUi(Math.round(seatedY));
+            fuelPctRef.current = Math.max(fuelPctRef.current, 100);
+            setFuelPct(Math.round(fuelPctRef.current));
+            const seatedPose: Jeep2DPose = {
+              x: seatedX,
+              y: seatedY,
+              z: seatedZ,
+              headingRad: seatedHeading,
+              pitchRad: 0,
+            };
+            jeepPoseRef.current = seatedPose;
+            setJeepPoseUi({ ...seatedPose });
+            sound.playSuccess(2);
+            showToast('🚁 ഹെലികോപ്റ്ററിൽ ഇരുന്നു! പറക്കൽ നിയന്ത്രണം സജ്ജം.');
+          }
+        }
       }
 
       // Advance Phone-Dispatched Autonomous Inbound Vehicles & 10-Minute Abandoned Auto-Return!
@@ -9311,6 +9524,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
             ridingTrain={ridingTrain}
             jcbControlRef={jcbControlRef}
             heliFlightRef={heliFlightRef}
+            overheadHeliRef={overheadHeliRef}
             completedInteriorIds={completedInteriorIds}
             stagePaused={stagePaused}
             failed={failed}
@@ -12668,6 +12882,65 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
             </div>
           </>
         )}
+
+        {/* OVERHEAD HELICOPTER CALL & ROPE BOARDING HUD ACTION (Available both On-Foot & Driving!) */}
+        {stagePhase === 'driving' &&
+          !failed &&
+          !isGardenMode &&
+          !ridingTrain &&
+          overheadHeliPhaseUi !== 'idle' && (
+            <div className="pointer-events-auto absolute bottom-20 left-1/2 -translate-x-1/2 z-40 flex items-center gap-2 rounded-2xl border-2 border-emerald-400/80 bg-slate-950/94 px-3.5 py-2 shadow-2xl text-white">
+              {overheadHeliPhaseUi === 'approaching' && (
+                <>
+                  <span className="text-xs sm:text-sm font-extrabold text-emerald-200 whitespace-nowrap">
+                    {`🚁 ഹെലികോപ്റ്റർ മുകളിലേക്ക് വരുന്നു (~${overheadHeliDistUi}m)`}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleCancelOverheadHelicopter}
+                    className="min-h-[34px] px-2.5 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-[11px] font-bold text-slate-200 cursor-pointer"
+                  >
+                    റദ്ദാക്കൂ
+                  </button>
+                </>
+              )}
+              {overheadHeliPhaseUi === 'hovering_ready' && (
+                <>
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: 0.94 }}
+                    onClick={handleBoardOverheadHelicopter}
+                    className="min-h-[44px] px-4 py-2 rounded-xl bg-gradient-to-b from-emerald-400 to-emerald-600 text-slate-950 border-2 border-white text-xs sm:text-sm font-black shadow-lg cursor-pointer whitespace-nowrap"
+                  >
+                    🚁 കയറുക (റോപ്പ് ബോർഡിംഗ്)
+                  </motion.button>
+                  <button
+                    type="button"
+                    onClick={handleCancelOverheadHelicopter}
+                    aria-label="ഹെലികോപ്റ്റർ കോൾ റദ്ദാക്കൂ"
+                    className="min-h-[38px] px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-bold text-slate-200 cursor-pointer"
+                  >
+                    ✕
+                  </button>
+                </>
+              )}
+              {overheadHeliPhaseUi === 'rope_lowering' && (
+                <span className="text-xs sm:text-sm font-extrabold text-amber-300 whitespace-nowrap">
+                  🪢 ഹെലികോപ്റ്ററിൽ നിന്ന് റോപ്പ് താഴ്ത്തുന്നു...
+                </span>
+              )}
+              {overheadHeliPhaseUi === 'hoisting_player' && (
+                <span className="text-xs sm:text-sm font-extrabold text-emerald-300 whitespace-nowrap">
+                  🚁 റോപ്പ് വഴി ഹെലികോപ്റ്ററിലേക്ക് കയറുന്നു...
+                </span>
+              )}
+              {overheadHeliPhaseUi === 'seating' && (
+                <span className="text-xs sm:text-sm font-extrabold text-sky-300 whitespace-nowrap">
+                  🚁 പൈലറ്റ് സീറ്റിൽ ഇരിക്കുന്നു — പറക്കൽ സജ്ജം!
+                </span>
+              )}
+            </div>
+          )}
 
         {/* CONTEXT-AWARE RESCUE BOAT MARINE CONTROLS DECK (Auto-selected when piloting Rescue Boat!) */}
         {stagePhase === 'driving' &&

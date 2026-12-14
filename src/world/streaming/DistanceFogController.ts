@@ -74,20 +74,26 @@ export class DistanceFogController {
     }
     this.fog.color.copy(this.targetColor);
 
-    // Base ground-level atmospheric envelope tailored for the 560m island & graphics-tier chunk streaming horizon
-    const altBoost = altitudeM > 12 ? Math.min(260, (altitudeM - 12) * 3.8) : 0;
-    const baseNear = winterFogActive ? 42 : rainActive ? 130 : nightBlend > 0.55 ? 165 : 210;
-    const baseFar = winterFogActive ? 195 : rainActive ? 410 : nightBlend > 0.55 ? 490 : 620;
-    const targetNear = Math.max(28, baseNear * nearScale + altBoost * 0.45 * nearScale);
-    const targetFar = Math.max(targetNear + 80, baseFar * farScale + altBoost * farScale);
+    // GTA San Andreas-style progressive clarity envelope:
+    // Crystal-sharp foreground (0..~115m), soft atmospheric horizon blend beyond (~115m..380m),
+    // smoothly clearing as the player approaches or ascends in Helicopter flight!
+    const altBoost = altitudeM > 10 ? Math.min(280, (altitudeM - 10) * 4.4) : 0;
+    const baseNear = winterFogActive ? 38 : rainActive ? 85 : nightBlend > 0.55 ? 105 : 122;
+    const baseFar = winterFogActive ? 185 : rainActive ? 310 : nightBlend > 0.55 ? 365 : 430;
+    const targetNear = Math.max(26, baseNear * nearScale + altBoost * 0.42 * nearScale);
+    const targetFar = Math.max(targetNear + 95, baseFar * farScale + altBoost * farScale);
 
-    this.currentNear = THREE.MathUtils.damp(this.currentNear, targetNear, 2.5, dt);
-    this.currentFar = THREE.MathUtils.damp(this.currentFar, targetFar, 2.5, dt);
+    this.currentNear = THREE.MathUtils.damp(this.currentNear, targetNear, 2.6, dt);
+    this.currentFar = THREE.MathUtils.damp(this.currentFar, targetFar, 2.6, dt);
     this.fog.near = this.currentNear;
     this.fog.far = this.currentFar;
   }
 
   public getFog(): THREE.Fog {
     return this.fog;
+  }
+
+  public getFarDistance(): number {
+    return this.currentFar;
   }
 }

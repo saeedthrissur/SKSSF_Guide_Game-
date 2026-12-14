@@ -1,8 +1,8 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { PROTECTED_CANVAS_CLASS } from '../utils/canvasProtection';
-import { reportFatalRuntimeError } from '../utils/runtimeDiagnosticsLog';
+import { recordDiagnosticEvent } from '../utils/runtimeDiagnosticsLog';
 import {
   buildAniconicTrafficMesh,
   buildKeralaAutoTaxiModel,
@@ -60,6 +60,8 @@ import { DistanceFogController } from '../world/streaming/DistanceFogController'
 import {
   getActiveGraphicsProfile,
   GRAPHICS_TIER_PROFILES,
+  reportRuntimeFrameSample,
+  setGraphicsQualityPref,
   subscribeGraphicsQuality,
   type GraphicsRuntimeProfile,
   type GraphicsTierId,
@@ -360,6 +362,20 @@ export interface PersistentVehicleEntry {
   isDispatchInbound?: boolean;
 }
 
+export interface OverheadHeliCallState {
+  phase: 'idle' | 'approaching' | 'hovering_ready' | 'rope_lowering' | 'hoisting_player' | 'seating';
+  x: number;
+  y: number;
+  z: number;
+  headingRad: number;
+  targetX: number;
+  targetZ: number;
+  hoverAltM: number;
+  ropeProgress: number;
+  hoistProgress: number;
+  phaseElapsed: number;
+}
+
 export interface AnnouncementJeep3DSceneProps {
   placed: Record<Jeep3DPartId, boolean>;
   stagePhase: 'rigging' | 'mic_setup' | 'driving' | 'done';
@@ -411,6 +427,7 @@ export interface AnnouncementJeep3DSceneProps {
   ridingTrain?: boolean;
   jcbControlRef?: React.MutableRefObject<JcbControlState>;
   heliFlightRef?: React.MutableRefObject<HelicopterFlightPose>;
+  overheadHeliRef?: React.MutableRefObject<OverheadHeliCallState>;
   completedInteriorIds?: string[];
   wateredGardenIds?: string[];
   gardenHasCan?: boolean;
@@ -527,15 +544,16 @@ interface MalabarWorldHandles {
   highAltitudeGlobeGroup: THREE.Group;
   highAltitudeGlobeMat: THREE.MeshStandardMaterial;
   highAltitudeAtmoMat: THREE.MeshBasicMaterial;
-  airportAndRail: AirportAndRailwayBundle;
-  waterwaysAndMarine: WaterwaysAndMarineBundle;
-  alBayanTownship: AlBayanTownship3DHandle;
-  elevatedMetro: ElevatedMetroWorldBundle;
-  roadCleanupHazards: RoadCleanupHazardsBundle;
-  waterMetroWorld: WaterMetroWorldBundle;
-  interStateScenery: InterStateSceneryBundle;
-  historyScrollsWorld: HistoryScrollsWorldBundle;
-  robotHelper: MechanicalRobotHelperBundle;
+  airportAndRail: AirportAndRailwayBundle | null;
+  waterwaysAndMarine: WaterwaysAndMarineBundle | null;
+  alBayanTownship: AlBayanTownship3DHandle | null;
+  elevatedMetro: ElevatedMetroWorldBundle | null;
+  roadCleanupHazards: RoadCleanupHazardsBundle | null;
+  waterMetroWorld: WaterMetroWorldBundle | null;
+  interStateScenery: InterStateSceneryBundle | null;
+  historyScrollsWorld: HistoryScrollsWorldBundle | null;
+  robotHelper: MechanicalRobotHelperBundle | null;
+  placedHouseCoords: Array<{ x: number; z: number }>;
   waypointPingBeacon: PinkParkingBeaconBundle;
   madrasaParkedJeep: THREE.Group;
   madrasaParkedJeepBeacon: PinkParkingBeaconBundle;
@@ -571,6 +589,7 @@ interface MalabarWorldHandles {
   madrasaTapFillingCan: THREE.Group;
   madrasaTapCanWaterDisc: THREE.Mesh;
   constructionCraneJib: THREE.Group | null;
+  landmarkChunks: Array<{ id: string; x: number; z: number; group: THREE.Group }>;
   parkedFleetMeshes: Array<{ id: string; group: THREE.Group }>;
   interiorSpotVisuals: Array<{
     id: string;
@@ -3339,6 +3358,7 @@ function buildVennCircleMahalluWorld(
   let supermarketDoorRight: THREE.Mesh | null = null;
   let supermarketCenter: { x: number; z: number; headingRad: number } | null = null;
 
+  const landmarkChunks: Array<{ id: string; x: number; z: number; group: THREE.Group }> = [];
   for (const lm of MAHALLU_LANDMARKS) {
     const g = new THREE.Group();
     g.position.set(lm.x, 0, lm.z);
@@ -3820,6 +3840,7 @@ function buildVennCircleMahalluWorld(
     }
 
     scene.add(g);
+    landmarkChunks.push({ id: lm.id, x: lm.x, z: lm.z, group: g });
   }
 
   // ---- 8a-1b. DEDICATED ORGANIZATION & WING OFFICES (SYS, Viqaya, TREND, Thalaba & Campus Wing, Ibad & Cyber Wing) ----
@@ -4584,60 +4605,10 @@ function buildVennCircleMahalluWorld(
   nextBayPinkBeacon.group.visible = false;
   scene.add(nextBayPinkBeacon.group);
 
-  // 8b) YEAR-ROUND NATURAL WATERWAYS, CITY CANALS, MARINE FUEL DOCK, COASTAL JETTY, SHIP HARBOR & AI MARINE TRAFFIC!
-  const waterwaysAndMarine = buildWaterwaysAndMarineWorld(scene);
-  for (const tex of waterwaysAndMarine.texturesToDispose) {
-    texturesToDispose.push(tex);
-  }
-
-  // 8c) DEDICATED AL-BAYAN TOWNSHIP DISTRICT (13 ZONES · 14 COMPOUNDS · 10m CLEARANCES · FREE-ROAM GATES)
-  const alBayanTownship = buildAlBayanTownshipWorld3D(scene);
-  for (const lg of alBayanTownship.landmarkGates) {
-    landmarkGates.push(lg);
-  }
-
-  // EXPANDED INTERNATIONAL AIRPORT (AIRSIDE HELIPAD & AVIATION FUEL DEPOT) + SCENIC MIXED STRAIGHT/CURVED RAILWAY LOOP & WALK-THROUGH STATIONS
-  const airportAndRail = buildAirportAndRailwayWorld(scene);
-  for (const tex of airportAndRail.texturesToDispose) {
-    texturesToDispose.push(tex);
-  }
-
-  // ELEVATED VIADUCT METRO & STRADDLE MONORAIL SKYWAY + 7 DEDICATED ELEVATED STATIONS (strictly clear of houses!)
-  const elevatedMetro = buildElevatedMetroAndMonorailWorld(scene, placedHouseCoords);
-  for (const tex of elevatedMetro.texturesToDispose) {
-    texturesToDispose.push(tex);
-  }
-
-  // VIQAYA FALLEN-TREE & FIRE FORCE OIL-SPILL 3D ROAD CLEANUP HAZARDS
-  const roadCleanupHazards = buildRoadCleanupHazards3D(scene);
-
-  // STEP 9: WATER METRO PONTOONS + ELECTRIC FERRIES + OFFSHORE OIL RIG + KAIRALI HOUSES/FLATS
-  const waterMetroWorld = buildWaterMetroAndCoastalWorld3D();
-  scene.add(waterMetroWorld.root);
-  for (const tex of waterMetroWorld.texturesToDispose) {
-    texturesToDispose.push(tex);
-  }
-
-  // STEP 9: PEDESTRIAN SKYWALKS (ആകാശപാത) ACROSS BUSY JUNCTIONS (6.8m CLEARANCE, ZERO CENTER MEDIAN POSTS)
-  const skywalksWorld = buildPedestrianSkywalks3D();
-  scene.add(skywalksWorld.root);
-  for (const tex of skywalksWorld.texturesToDispose) {
-    texturesToDispose.push(tex);
-  }
-
-  // STEP 9: INTER-STATE REGION SCENERY (TAMIZHAGAM WIND FARM, GANGA VALLEY COLLEGE & WINTER CAMP, DECCAN TREND HUB)
-  const interStateScenery = buildInterStateScenery3D();
-  scene.add(interStateScenery.root);
-  for (const tex of interStateScenery.texturesToDispose) {
-    texturesToDispose.push(tex);
-  }
-
-  // STEP 9: 100 COLLECTIBLE HISTORY SCROLLS (25 PER REGION)
-  const historyScrollsWorld = buildHistoryScrollsWorld3D();
-  scene.add(historyScrollsWorld.root);
-
-  // OPTIONAL ANICONIC MECHANICAL HUMANOID ROBOT HELPER
-  const robotHelper = buildMechanicalRobotHelper3D(scene);
+  // Stage 2 & Stage 3 heavy sub-worlds (waterwaysAndMarine, airportAndRail, elevatedMetro,
+  // roadCleanupHazards, waterMetroWorld, skywalksWorld, alBayanTownship, interStateScenery,
+  // historyScrollsWorld, robotHelper) are mounted progressively after Frame 1 in useEffect
+  // so initial WebGL boot never stalls the main thread or spikes mobile/preview memory.
 
   // Single Rescue Helicopter policy: only the real playable Rescue Helicopter parked on the Airport Helipad exists in the world.
 
@@ -4867,15 +4838,16 @@ function buildVennCircleMahalluWorld(
     highAltitudeGlobeGroup,
     highAltitudeGlobeMat,
     highAltitudeAtmoMat,
-    airportAndRail,
-    waterwaysAndMarine,
-    alBayanTownship,
-    elevatedMetro,
-    roadCleanupHazards,
-    waterMetroWorld,
-    interStateScenery,
-    historyScrollsWorld,
-    robotHelper,
+    airportAndRail: null,
+    waterwaysAndMarine: null,
+    alBayanTownship: null,
+    elevatedMetro: null,
+    roadCleanupHazards: null,
+    waterMetroWorld: null,
+    interStateScenery: null,
+    historyScrollsWorld: null,
+    robotHelper: null,
+    placedHouseCoords,
     waypointPingBeacon,
     madrasaParkedJeep,
     madrasaParkedJeepBeacon,
@@ -4902,6 +4874,7 @@ function buildVennCircleMahalluWorld(
     madrasaTapFillingCan,
     madrasaTapCanWaterDisc,
     constructionCraneJib,
+    landmarkChunks,
     parkedFleetMeshes,
     interiorSpotVisuals,
     masjidGateLeft,
@@ -5013,9 +4986,21 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
   freeLookOrbitEnabled = false,
   autoRideCameraAngle = 'chase',
   skipRideZoomRef,
+  overheadHeliRef,
   onWebGLFallback,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
+  const [loadStage, setLoadStage] = useState<{ pct: number; labelMl: string } | null>({
+    pct: 35,
+    labelMl: 'അടിസ്ഥാന റോഡുകളും ലാൻഡ്‌മാർക്കുകളും തയ്യാറാക്കുന്നു...',
+  });
+  const [sceneCrash, setSceneCrash] = useState<{
+    stage: string;
+    name: string;
+    message: string;
+    stack: string;
+  } | null>(null);
+  const [mountRetryNonce, setMountRetryNonce] = useState(0);
 
   const propsRef = useRef({
     placed,
@@ -5129,6 +5114,12 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     const container = mountRef.current;
     if (!container) return;
 
+    setSceneCrash(null);
+    setLoadStage({
+      pct: 35,
+      labelMl: 'അടിസ്ഥാന റോഡുകളും ലാൻഡ്‌മാർക്കുകളും തയ്യാറാക്കുന്നു...',
+    });
+
     const initialProfile: GraphicsRuntimeProfile = getActiveGraphicsProfile();
     let activeProfile: GraphicsRuntimeProfile = initialProfile;
 
@@ -5152,7 +5143,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         antialias: !isSoftwareGl && initialProfile.antialias,
         powerPreference: initialProfile.tier === 'low' ? 'low-power' : 'high-performance',
         alpha: false,
-        preserveDrawingBuffer: true,
+        preserveDrawingBuffer: false,
       });
     } catch {
       onFallbackRef.current?.();
@@ -5194,39 +5185,52 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
       Math.round(600 * initialProfile.fogFarScale)
     );
 
-    // Lightweight Spring/Blossom floating 3D petals (zero per-frame heap allocations)
-    const SPRING_PETAL_COUNT = 160;
+    // Lightweight Spring/Blossom floating 3D petals capped by active graphics tier (zero per-frame heap allocations)
+    const SPRING_PETAL_COUNT = Math.max(0, initialProfile.springPetalCount);
     const springPetalSeeds = new Float32Array(SPRING_PETAL_COUNT * 3);
     const springPetalPositions = new Float32Array(SPRING_PETAL_COUNT * 3);
     const springPetalColors = new Float32Array(SPRING_PETAL_COUNT * 3);
-    for (let pi = 0; pi < SPRING_PETAL_COUNT; pi++) {
-      springPetalSeeds[pi * 3] = (Math.random() - 0.5) * 44;
-      springPetalSeeds[pi * 3 + 1] = Math.random() * 14 + 1.5;
-      springPetalSeeds[pi * 3 + 2] = (Math.random() - 0.5) * 44;
-      const isPink = pi % 3 !== 0;
-      springPetalColors[pi * 3] = isPink ? 0.98 : 1.0;
-      springPetalColors[pi * 3 + 1] = isPink ? 0.55 : 0.85;
-      springPetalColors[pi * 3 + 2] = isPink ? 0.78 : 0.35;
+    let springPetalGeo: THREE.BufferGeometry | null = null;
+    let springPetalMat: THREE.PointsMaterial | null = null;
+    let springPetalPoints: THREE.Points | null = null;
+    if (SPRING_PETAL_COUNT > 0) {
+      for (let pi = 0; pi < SPRING_PETAL_COUNT; pi++) {
+        springPetalSeeds[pi * 3] = (Math.random() - 0.5) * 44;
+        springPetalSeeds[pi * 3 + 1] = Math.random() * 14 + 1.5;
+        springPetalSeeds[pi * 3 + 2] = (Math.random() - 0.5) * 44;
+        const isPink = pi % 3 !== 0;
+        springPetalColors[pi * 3] = isPink ? 0.98 : 1.0;
+        springPetalColors[pi * 3 + 1] = isPink ? 0.55 : 0.85;
+        springPetalColors[pi * 3 + 2] = isPink ? 0.78 : 0.35;
+      }
+      springPetalGeo = new THREE.BufferGeometry();
+      springPetalGeo.setAttribute('position', new THREE.BufferAttribute(springPetalPositions, 3));
+      springPetalGeo.setAttribute('color', new THREE.BufferAttribute(springPetalColors, 3));
+      springPetalMat = new THREE.PointsMaterial({
+        size: 0.34,
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.88,
+        depthWrite: false,
+      });
+      springPetalPoints = new THREE.Points(springPetalGeo, springPetalMat);
+      springPetalPoints.frustumCulled = false;
+      springPetalPoints.visible = false;
+      scene.add(springPetalPoints);
     }
-    const springPetalGeo = new THREE.BufferGeometry();
-    springPetalGeo.setAttribute('position', new THREE.BufferAttribute(springPetalPositions, 3));
-    springPetalGeo.setAttribute('color', new THREE.BufferAttribute(springPetalColors, 3));
-    const springPetalMat = new THREE.PointsMaterial({
-      size: 0.34,
-      vertexColors: true,
-      transparent: true,
-      opacity: 0.88,
-      depthWrite: false,
-    });
-    const springPetalPoints = new THREE.Points(springPetalGeo, springPetalMat);
-    springPetalPoints.frustumCulled = false;
-    springPetalPoints.visible = false;
-    scene.add(springPetalPoints);
 
-    const pmremGenerator = new THREE.PMREMGenerator(activeRenderer);
-    const envTarget = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
-    scene.environment = initialProfile.envReflections ? envTarget.texture : null;
-    pmremGenerator.dispose();
+    // Lazy-create RoomEnvironment PMREM only when envReflections is enabled (saves VRAM & boot time on Low/Medium/Preview!)
+    let envTarget: THREE.WebGLRenderTarget | null = null;
+    const ensureEnvTexture = (): THREE.Texture | null => {
+      if (isSoftwareGl) return null;
+      if (!envTarget) {
+        const pmremGenerator = new THREE.PMREMGenerator(activeRenderer);
+        envTarget = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
+        pmremGenerator.dispose();
+      }
+      return envTarget.texture;
+    };
+    scene.environment = initialProfile.envReflections ? ensureEnvTexture() : null;
 
     const initW = Math.max(2, container.clientWidth);
     const initH = Math.max(2, container.clientHeight);
@@ -5317,18 +5321,16 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     scene.add(hemiLight);
 
     const sunLight = new THREE.DirectionalLight(0xfff4d6, 2.35);
-    if (!isSoftwareGl) {
-      sunLight.castShadow = true;
-      sunLight.shadow.mapSize.set(1024, 1024);
-      sunLight.shadow.camera.near = 2;
-      sunLight.shadow.camera.far = 95;
-      sunLight.shadow.camera.left = -22;
-      sunLight.shadow.camera.right = 22;
-      sunLight.shadow.camera.top = 22;
-      sunLight.shadow.camera.bottom = -22;
-      sunLight.shadow.bias = -0.0005;
-      sunLight.shadow.normalBias = 0.02;
-    }
+    sunLight.shadow.mapSize.set(1024, 1024);
+    sunLight.shadow.camera.near = 2;
+    sunLight.shadow.camera.far = 95;
+    sunLight.shadow.camera.left = -22;
+    sunLight.shadow.camera.right = 22;
+    sunLight.shadow.camera.top = 22;
+    sunLight.shadow.camera.bottom = -22;
+    sunLight.shadow.bias = -0.0005;
+    sunLight.shadow.normalBias = 0.02;
+    sunLight.castShadow = !isSoftwareGl && initialProfile.shadowsEnabled;
     scene.add(sunLight);
     scene.add(sunLight.target);
 
@@ -5403,12 +5405,28 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     window.addEventListener('pointerup', onOrbitPointerUp);
     canvasEl.addEventListener('dblclick', onOrbitDoubleClick);
 
-    const world = buildVennCircleMahalluWorld(
-      scene,
-      maxAnisotropy,
-      texturesToDispose,
-      playerLocationLabel
-    );
+    let world: MalabarWorldHandles;
+    try {
+      world = buildVennCircleMahalluWorld(
+        scene,
+        maxAnisotropy,
+        texturesToDispose,
+        playerLocationLabel
+      );
+    } catch (initErr) {
+      const errObj = initErr instanceof Error ? initErr : new Error(String(initErr));
+      recordDiagnosticEvent('three_raf', errObj, { stage: 'stage1_base_world' });
+      setLoadStage(null);
+      setSceneCrash({
+        stage: 'Stage 1 · Base World Initialization',
+        name: errObj.name || 'WorldInitError',
+        message: errObj.message || 'Failed to build base 3D world',
+        stack: (errObj.stack || '').split('\n').slice(0, 6).join('\n'),
+      });
+      activeRenderer.dispose();
+      if (canvasEl.parentNode === container) container.removeChild(canvasEl);
+      return;
+    }
 
     // GTA San Andreas-style Proximity Chunk Stream Manager scaled by active 3D Graphics Tier (High / Medium / Low)
     const chunkStreamer = new ChunkStreamManager({
@@ -5419,10 +5437,11 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
       activeProfile = nextProf;
       activeRenderer.setPixelRatio(computeTierDpr(nextProf));
       const shadowsOn = !isSoftwareGl && nextProf.shadowsEnabled;
+      sunLight.castShadow = shadowsOn;
       activeRenderer.shadowMap.enabled = shadowsOn;
       activeRenderer.shadowMap.autoUpdate = shadowsOn && nextProf.shadowAutoUpdate;
       if (shadowsOn) activeRenderer.shadowMap.needsUpdate = true;
-      scene.environment = nextProf.envReflections ? envTarget.texture : null;
+      scene.environment = nextProf.envReflections ? ensureEnvTexture() : null;
       chunkStreamer.setBaseRadiusScale(nextProf.chunkRadiusScale);
     };
     const unsubGraphicsQuality = subscribeGraphicsQuality((_pref, resolvedTier) => {
@@ -5430,37 +5449,31 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         applyGraphicsProfileLive(GRAPHICS_TIER_PROFILES[resolvedTier]);
       }
     });
+    for (const lmChunk of world.landmarkChunks) {
+      chunkStreamer.registerChunk({
+        id: `landmark_${lmChunk.id}`,
+        centerX: lmChunk.x,
+        centerZ: lmChunk.z,
+        boundingRadius: lmChunk.id === 'construction_site' ? 28 : 24,
+        loadRadius: 270,
+        unloadRadius: 340,
+        group: lmChunk.group,
+      });
+    }
     for (const pf of world.parkedFleetMeshes) {
       chunkStreamer.registerChunk({
         id: `parked_fleet_${pf.id}`,
         centerX: pf.group.position.x,
         centerZ: pf.group.position.z,
         boundingRadius: 12,
-        loadRadius: 290,
-        unloadRadius: 350,
+        loadRadius: 260,
+        unloadRadius: 320,
         group: pf.group,
       });
     }
 
-    // Build detailed beveled 3D Kerala traffic vehicle meshes synced to trafficVehiclesRef
-    // Disable frustum culling on traffic vehicle parts so no moving car EVER flickers or vanishes!
+    // Traffic mesh map populated progressively in Stage 2 (capped by activeProfile.maxTrafficVehicles)
     const trafficMeshMap = new Map<string, TrafficMeshBundle>();
-    for (const tv of trafficVehiclesRef.current) {
-      const bundle = buildAniconicTrafficMesh(
-        tv.kind,
-        tv.colorHex,
-        maxAnisotropy,
-        texturesToDispose,
-        tv.driverPeerName ?? '',
-        tv.busLiveryId
-      );
-      bundle.group.rotation.order = 'YXZ';
-      bundle.group.traverse((obj) => {
-        obj.frustumCulled = false;
-      });
-      scene.add(bundle.group);
-      trafficMeshMap.set(tv.id, bundle);
-    }
 
     // Dynamic 3D Rival Race Vehicles for 2P / 4P Quick Game Full-Map Races!
     const rivalMeshMap = new Map<
@@ -5474,6 +5487,222 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
       { group: THREE.Group; bundle: SculptedVehicleBundle; kind: KeralaCityVehicleId; chassisKey: string }
     >();
 
+    // Lazy-mounted Overhead Call Rescue Helicopter + Sculpted Hoist Rope & Aniconic Harness Ring (zero idle boot cost!)
+    let overheadHeliBundle: SculptedVehicleBundle | null = null;
+    let overheadRopeGroup: THREE.Group | null = null;
+    let overheadRopeMesh: THREE.Mesh | null = null;
+    let overheadHarnessGroup: THREE.Group | null = null;
+    let overheadGroundRing: THREE.Mesh | null = null;
+    const ensureOverheadHeliVisuals = () => {
+      if (overheadHeliBundle) return;
+      overheadHeliBundle = buildSculptedCityVehicle('helicopter');
+      overheadHeliBundle.root.rotation.order = 'YXZ';
+      overheadHeliBundle.root.traverse((obj) => {
+        obj.frustumCulled = false;
+      });
+      overheadHeliBundle.root.visible = false;
+      scene.add(overheadHeliBundle.root);
+
+      overheadRopeGroup = new THREE.Group();
+      overheadRopeGroup.visible = false;
+      const ropeGeo = new THREE.CylinderGeometry(0.036, 0.036, 1.0, 8);
+      const ropeMat = new THREE.MeshStandardMaterial({
+        color: 0xfacc15,
+        emissive: 0xca8a04,
+        emissiveIntensity: 0.35,
+        roughness: 0.45,
+      });
+      overheadRopeMesh = new THREE.Mesh(ropeGeo, ropeMat);
+      overheadRopeMesh.frustumCulled = false;
+      overheadRopeGroup.add(overheadRopeMesh);
+
+      // Strictly aniconic glowing rescue hoist harness ring + carabiner collar (ZERO human figure!)
+      overheadHarnessGroup = new THREE.Group();
+      const ringMat = new THREE.MeshStandardMaterial({
+        color: 0x10b981,
+        emissive: 0x059669,
+        emissiveIntensity: 0.75,
+        metalness: 0.4,
+        roughness: 0.25,
+      });
+      const harnessRing = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.052, 10, 20), ringMat);
+      harnessRing.rotation.x = Math.PI / 2;
+      overheadHarnessGroup.add(harnessRing);
+      const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.09, 0.22, 10), ropeMat);
+      collar.position.y = 0.16;
+      overheadHarnessGroup.add(collar);
+      overheadRopeGroup.add(overheadHarnessGroup);
+      scene.add(overheadRopeGroup);
+
+      // Glowing ground pickup target ring directly under the hovering helicopter
+      const groundRingMat = new THREE.MeshBasicMaterial({
+        color: 0x34d399,
+        transparent: true,
+        opacity: 0.65,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      overheadGroundRing = new THREE.Mesh(new THREE.RingGeometry(1.5, 2.05, 32), groundRingMat);
+      overheadGroundRing.rotation.x = -Math.PI / 2;
+      overheadGroundRing.visible = false;
+      scene.add(overheadGroundRing);
+    };
+
+    // Track staged chunk timers so unmount cleanly cancels any pending chunk build
+    const stageTimerIds: number[] = [];
+    const scheduleStage = (delayMs: number, fn: () => void) => {
+      const tid = window.setTimeout(() => {
+        if (disposed) return;
+        fn();
+      }, delayMs);
+      stageTimerIds.push(tid);
+    };
+
+    // Stage 2 (Waterways, Airport/Railway, Elevated Metro, Water Metro, Skywalks, Hazards & Tier-Capped AI Traffic)
+    scheduleStage(50, () => {
+      if (disposed) return;
+      setLoadStage({
+        pct: 70,
+        labelMl: 'ജലപാതകളും മെട്രോയും എയർപോർട്ടും ലോഡ് ചെയ്യുന്നു...',
+      });
+      try {
+        const waterwaysAndMarine = buildWaterwaysAndMarineWorld(scene);
+        for (const tex of waterwaysAndMarine.texturesToDispose) texturesToDispose.push(tex);
+        world.waterwaysAndMarine = waterwaysAndMarine;
+      } catch (err) {
+        recordDiagnosticEvent('three_raf', err, { stage: 'stage2_waterways' });
+      }
+      try {
+        const airportAndRail = buildAirportAndRailwayWorld(scene);
+        for (const tex of airportAndRail.texturesToDispose) texturesToDispose.push(tex);
+        world.airportAndRail = airportAndRail;
+      } catch (err) {
+        recordDiagnosticEvent('three_raf', err, { stage: 'stage2_airport_rail' });
+      }
+      try {
+        const elevatedMetro = buildElevatedMetroAndMonorailWorld(scene, world.placedHouseCoords);
+        for (const tex of elevatedMetro.texturesToDispose) texturesToDispose.push(tex);
+        world.elevatedMetro = elevatedMetro;
+      } catch (err) {
+        recordDiagnosticEvent('three_raf', err, { stage: 'stage2_elevated_metro' });
+      }
+      try {
+        world.roadCleanupHazards = buildRoadCleanupHazards3D(scene);
+      } catch (err) {
+        recordDiagnosticEvent('three_raf', err, { stage: 'stage2_road_hazards' });
+      }
+      try {
+        const waterMetroWorld = buildWaterMetroAndCoastalWorld3D();
+        scene.add(waterMetroWorld.root);
+        for (const tex of waterMetroWorld.texturesToDispose) texturesToDispose.push(tex);
+        world.waterMetroWorld = waterMetroWorld;
+        chunkStreamer.registerChunk({
+          id: 'zone_water_metro_coastal',
+          centerX: 25,
+          centerZ: 420,
+          boundingRadius: 210,
+          loadRadius: 270,
+          unloadRadius: 340,
+          group: waterMetroWorld.root,
+        });
+      } catch (err) {
+        recordDiagnosticEvent('three_raf', err, { stage: 'stage2_water_metro' });
+      }
+      try {
+        const skywalksWorld = buildPedestrianSkywalks3D();
+        scene.add(skywalksWorld.root);
+        for (const tex of skywalksWorld.texturesToDispose) texturesToDispose.push(tex);
+        chunkStreamer.registerChunk({
+          id: 'zone_pedestrian_skywalks',
+          centerX: 0,
+          centerZ: 0,
+          boundingRadius: 155,
+          loadRadius: 230,
+          unloadRadius: 290,
+          group: skywalksWorld.root,
+        });
+      } catch (err) {
+        recordDiagnosticEvent('three_raf', err, { stage: 'stage2_skywalks' });
+      }
+      try {
+        const maxTraffic = Math.max(0, activeProfile.maxTrafficVehicles);
+        let spawnedTraffic = 0;
+        for (const tv of trafficVehiclesRef.current) {
+          if (spawnedTraffic >= maxTraffic) break;
+          const bundle = buildAniconicTrafficMesh(
+            tv.kind,
+            tv.colorHex,
+            maxAnisotropy,
+            texturesToDispose,
+            tv.driverPeerName ?? '',
+            tv.busLiveryId
+          );
+          bundle.group.rotation.order = 'YXZ';
+          bundle.group.traverse((obj) => {
+            obj.frustumCulled = false;
+          });
+          scene.add(bundle.group);
+          trafficMeshMap.set(tv.id, bundle);
+          spawnedTraffic += 1;
+        }
+      } catch (err) {
+        recordDiagnosticEvent('three_raf', err, { stage: 'stage2_traffic' });
+      }
+
+      // Stage 3 (Al-Bayan Township District, Inter-State Scenery, History Scrolls & Optional Robot Helper)
+      scheduleStage(75, () => {
+        if (disposed) return;
+        setLoadStage({
+          pct: 92,
+          labelMl: 'അൽ ബയാൻ ടൗൺഷിപ്പും ചരിത്ര മേഖലകളും ലോഡ് ചെയ്യുന്നു...',
+        });
+        try {
+          const alBayanTownship = buildAlBayanTownshipWorld3D(scene);
+          for (const lg of alBayanTownship.landmarkGates) {
+            world.landmarkGates.push(lg);
+          }
+          // Register modular Al-Bayan Township compounds individually for smooth GTA-style distance streaming!
+          for (const compChunk of alBayanTownship.compoundChunks) {
+            chunkStreamer.registerChunk({
+              id: `albayan_${compChunk.id}`,
+              centerX: compChunk.x,
+              centerZ: compChunk.z,
+              boundingRadius: 26,
+              loadRadius: 280,
+              unloadRadius: 350,
+              group: compChunk.group,
+            });
+          }
+          world.alBayanTownship = alBayanTownship;
+        } catch (err) {
+          recordDiagnosticEvent('three_raf', err, { stage: 'stage3_albayan_township' });
+        }
+        try {
+          const interStateScenery = buildInterStateScenery3D();
+          scene.add(interStateScenery.root);
+          for (const tex of interStateScenery.texturesToDispose) texturesToDispose.push(tex);
+          world.interStateScenery = interStateScenery;
+        } catch (err) {
+          recordDiagnosticEvent('three_raf', err, { stage: 'stage3_interstate_scenery' });
+        }
+        try {
+          const historyScrollsWorld = buildHistoryScrollsWorld3D();
+          scene.add(historyScrollsWorld.root);
+          world.historyScrollsWorld = historyScrollsWorld;
+        } catch (err) {
+          recordDiagnosticEvent('three_raf', err, { stage: 'stage3_history_scrolls' });
+        }
+        try {
+          world.robotHelper = buildMechanicalRobotHelper3D(scene);
+        } catch (err) {
+          recordDiagnosticEvent('three_raf', err, { stage: 'stage3_robot_helper' });
+        }
+        if (!disposed) {
+          setLoadStage(null);
+        }
+      });
+    });
+
     let contextLost = false;
     let contextLostTimerId = 0;
     const onLost = (e: Event) => {
@@ -5482,17 +5711,22 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
       window.clearTimeout(contextLostTimerId);
       contextLostTimerId = window.setTimeout(() => {
         if (!disposed && contextLost) {
-          reportFatalRuntimeError(
-            'webgl_context_lost',
-            new Error('WebGL rendering context lost and did not auto-restore within 4.5s'),
-            { component: 'AnnouncementJeep3DScene' }
-          );
+          const lostErr = new Error('WebGL rendering context lost and did not auto-restore within 4.5s');
+          recordDiagnosticEvent('webgl_context_lost', lostErr, { component: 'AnnouncementJeep3DScene' });
+          setLoadStage(null);
+          setSceneCrash({
+            stage: 'WebGL GPU Context Lost',
+            name: 'WebGLContextLost',
+            message: lostErr.message,
+            stack: 'GPU driver/browser reclaimed the WebGL context. Retry 3D, switch to Low 3D Lite, or continue in 2D Mode.',
+          });
         }
       }, 4500);
     };
     const onRestored = () => {
       contextLost = false;
       window.clearTimeout(contextLostTimerId);
+      setSceneCrash(null);
     };
     canvasEl.addEventListener('webglcontextlost', onLost);
     canvasEl.addEventListener('webglcontextrestored', onRestored);
@@ -5545,6 +5779,8 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     };
 
     let lastTime = performance.now();
+    let fpsWindowStartMs = lastTime;
+    let fpsWindowFrames = 0;
     let elapsed = 0;
     let visualElapsed = 0;
     let firstFrame = true;
@@ -5889,7 +6125,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
       const isHeliActive = mountedCustomKind === 'helicopter' && !curOnFootMode && !curGardenMode;
       const isBoatActive = mountedCustomKind === 'boat' && !curOnFootMode && !curGardenMode;
       const heliPose = heliFlightRef?.current;
-      const currentFloodLvl = world.waterwaysAndMarine.getFloodLevel();
+      const currentFloodLvl = world.waterwaysAndMarine?.getFloodLevel() ?? 0;
       const boatFloatY = isBoatActive
         ? 0.24 + currentFloodLvl * 0.82 + Math.sin(visualElapsed * 2.6) * 0.08
         : 0;
@@ -6568,41 +6804,52 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
 
       // Gentle ocean shimmer (real deep-water harbor boats & ships animate inside waterwaysAndMarine3D)
       world.oceanMesh.position.y = -0.32 + Math.sin(visualElapsed * 1.1) * 0.08;
-      if (world.constructionCraneJib) {
+      // Distance-aware heavy animation throttling: crane jib & distant district animations scale down when far away!
+      if (world.constructionCraneJib && world.constructionCraneJib.parent?.visible !== false) {
         world.constructionCraneJib.rotation.y = Math.sin(visualElapsed * 0.28) * 0.65;
       }
 
-      // Waving official flags at SKSSF Office, Samastha Office, Al-Birr Madrasa & Regular Madrasa!
-      for (const fc of world.landmarkFlagCloths) {
-        const posAttr = fc.geo.attributes.position as THREE.BufferAttribute;
-        for (let i = 0; i < posAttr.count; i++) {
-          const rx = fc.rest[i * 3];
-          const ry = fc.rest[i * 3 + 1];
-          const rz = fc.rest[i * 3 + 2];
-          const u = Math.max(0, rx / 2.1);
-          const waveZ =
-            Math.sin(visualElapsed * 5.4 - u * 4.8 + fc.phase) * 0.18 * u +
-            Math.cos(visualElapsed * 8.6 - u * 7.2 + fc.phase) * 0.04 * u;
-          const waveY = Math.sin(visualElapsed * 3.8 - u * 3.2 + fc.phase) * 0.04 * u;
-          posAttr.setXYZ(i, rx, ry + waveY, rz + waveZ);
+      // Waving official flags at SKSSF Office, Samastha Office, Al-Birr Madrasa & Regular Madrasa (tier-throttled)
+      if (renderFrameIdx % activeProfile.treeSwayFrameStride === 0) {
+        for (const fc of world.landmarkFlagCloths) {
+          const posAttr = fc.geo.attributes.position as THREE.BufferAttribute;
+          for (let i = 0; i < posAttr.count; i++) {
+            const rx = fc.rest[i * 3];
+            const ry = fc.rest[i * 3 + 1];
+            const rz = fc.rest[i * 3 + 2];
+            const u = Math.max(0, rx / 2.1);
+            const waveZ =
+              Math.sin(visualElapsed * 5.4 - u * 4.8 + fc.phase) * 0.18 * u +
+              Math.cos(visualElapsed * 8.6 - u * 7.2 + fc.phase) * 0.04 * u;
+            const waveY = Math.sin(visualElapsed * 3.8 - u * 3.2 + fc.phase) * 0.04 * u;
+            posAttr.setXYZ(i, rx, ry + waveY, rz + waveZ);
+          }
+          posAttr.needsUpdate = true;
         }
-        posAttr.needsUpdate = true;
       }
 
       // Year-Round Waterways, Kunnummal 3D Waterfalls, Carved Riverbeds & Active Unmanned Marine Traffic!
-      world.waterwaysAndMarine.update({
-        visualElapsed,
-        rawDt,
-        floodActive: curFloodActive,
-        playerX: jeepX,
-        playerZ: jeepZ,
-      });
-      if (floodLevelOutRef) {
-        floodLevelOutRef.current = world.waterwaysAndMarine.getFloodLevel();
+      if (world.waterwaysAndMarine) {
+        world.waterwaysAndMarine.update({
+          visualElapsed,
+          rawDt,
+          floodActive: curFloodActive,
+          playerX: jeepX,
+          playerZ: jeepZ,
+        });
+        if (floodLevelOutRef) {
+          floodLevelOutRef.current = world.waterwaysAndMarine.getFloodLevel();
+        }
       }
 
       // Al-Bayan Township Wind Turbines, Rotating Astronomical Observatory Dome & Emergency Helipad Beacons
-      world.alBayanTownship.update(visualElapsed, rawDt);
+      // Throttle distant animation updates when player is far west of the Al-Bayan East Plateau!
+      if (world.alBayanTownship) {
+        const distAlBayan = Math.hypot(jeepX - 458, jeepZ);
+        if (distAlBayan < 320 || renderFrameIdx % 4 === 0) {
+          world.alBayanTownship.update(visualElapsed, distAlBayan < 320 ? rawDt : rawDt * 4);
+        }
+      }
 
       // High-Altitude Helicopter Spherical 7-Continent Earth Curvature Reveal (above 42m altitude!)
       const showHighAltEarth = jeepY > 42;
@@ -6642,7 +6889,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
       }
 
       // Expanded Airport + Complete Railway System
-      world.airportAndRail.update({
+      world.airportAndRail?.update({
         visualElapsed,
         rawDt,
         playerX: jeepX,
@@ -6654,7 +6901,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
       });
 
       // Optional Strictly Aniconic Mechanical Humanoid Robot Helper
-      world.robotHelper.update({
+      world.robotHelper?.update({
         dt: rawDt,
         elapsed: visualElapsed,
         enabled: Boolean(propsRef.current.robotHelperEnabled),
@@ -6667,7 +6914,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
 
       // Elevated Viaduct Metro & Straddle Monorail Skyway System
       const elevCtrl = elevatedTransitRef?.current;
-      world.elevatedMetro.update({
+      world.elevatedMetro?.update({
         visualElapsed,
         rawDt,
         isNight: curNightMode,
@@ -6686,7 +6933,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
 
       // Viqaya Fallen-Tree & Fire Force Oil-Spill 3D Road Hazards
       const cleanupRef = roadCleanupStateRef?.current;
-      world.roadCleanupHazards.update({
+      world.roadCleanupHazards?.update({
         activeMissionId: cleanupRef?.activeMissionId ?? null,
         clearedSiteIds: cleanupRef?.clearedSiteIds ?? [],
         siteProgressMap: cleanupRef?.siteProgressMap ?? {},
@@ -6696,9 +6943,89 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
       // Step 9: Water Metro Pontoons & Ferries, Inter-State Region Scenery, 100 Collectible History Scrolls
       const curActiveRegionId = propsRef.current.activeRegionId ?? 'kairali';
       const curCollectedScrollIds = propsRef.current.collectedHistoryScrollIds ?? [];
-      world.waterMetroWorld.update(visualElapsed, curNightMode);
-      world.interStateScenery.update(curActiveRegionId, visualElapsed);
-      world.historyScrollsWorld.update(curActiveRegionId, curCollectedScrollIds, visualElapsed);
+      if (world.waterMetroWorld && world.waterMetroWorld.root.visible) {
+        world.waterMetroWorld.update(visualElapsed, curNightMode);
+      }
+      if (world.interStateScenery && (curActiveRegionId !== 'kairali' || renderFrameIdx % 4 === 0)) {
+        world.interStateScenery.update(curActiveRegionId, visualElapsed);
+      }
+      if (world.historyScrollsWorld && renderFrameIdx % 2 === 0) {
+        world.historyScrollsWorld.update(curActiveRegionId, curCollectedScrollIds, visualElapsed);
+      }
+
+      // Overhead Call Rescue Helicopter + Animated Lowering Hoist Rope & Aniconic Harness Ring!
+      const ohState = overheadHeliRef?.current;
+      if (ohState && ohState.phase !== 'idle') {
+        ensureOverheadHeliVisuals();
+        if (overheadHeliBundle && overheadRopeGroup && overheadRopeMesh && overheadHarnessGroup && overheadGroundRing) {
+          overheadHeliBundle.root.visible = true;
+          const hoverBob = Math.sin(visualElapsed * 3.1) * 0.14;
+          const heliVisualY = ohState.y + hoverBob;
+          overheadHeliBundle.root.position.set(ohState.x, heliVisualY, ohState.z);
+          overheadHeliBundle.root.rotation.y = ohState.headingRad + Math.PI;
+          overheadHeliBundle.root.rotation.x = ohState.phase === 'approaching' ? 0.12 : Math.sin(visualElapsed * 1.4) * 0.025;
+          overheadHeliBundle.root.rotation.z = Math.cos(visualElapsed * 1.2) * 0.025;
+          if (overheadHeliBundle.mainRotor) overheadHeliBundle.mainRotor.rotation.y += rawDt * 24.0;
+          if (overheadHeliBundle.tailRotor) overheadHeliBundle.tailRotor.rotation.x += rawDt * 28.0;
+
+          // Slide right-side rescue cargo door open smoothly during rope lowering & player hoisting!
+          const doorOpenAmt =
+            ohState.phase === 'rope_lowering'
+              ? Math.min(1, ohState.ropeProgress * 1.5)
+              : ohState.phase === 'hoisting_player'
+              ? Math.max(0.25, 1 - Math.max(0, ohState.hoistProgress - 0.72) * 2.8)
+              : ohState.phase === 'seating'
+              ? 0.05
+              : 0;
+          if (overheadHeliBundle.heliSlidingDoor) {
+            overheadHeliBundle.heliSlidingDoor.position.z = -0.46 - doorOpenAmt * 0.96;
+            overheadHeliBundle.heliSlidingDoor.position.x = 0.98 + doorOpenAmt * 0.08;
+          }
+
+          // Glowing pickup target circle directly on the ground underneath the helicopter
+          const showGroundRing = ohState.phase === 'hovering_ready' || ohState.phase === 'rope_lowering';
+          overheadGroundRing.visible = showGroundRing;
+          if (showGroundRing) {
+            overheadGroundRing.position.set(ohState.x, 0.14, ohState.z);
+            const pulse = 1 + Math.sin(visualElapsed * 4.8) * 0.09;
+            overheadGroundRing.scale.setScalar(pulse);
+          }
+
+          // Compute exact world position of right-side hoist anchor on the helicopter
+          const showRope =
+            ohState.phase === 'rope_lowering' ||
+            ohState.phase === 'hoisting_player' ||
+            ohState.phase === 'seating';
+          overheadRopeGroup.visible = showRope;
+          if (showRope) {
+            const cosY = Math.cos(overheadHeliBundle.root.rotation.y);
+            const sinY = Math.sin(overheadHeliBundle.root.rotation.y);
+            const localAx = 1.28;
+            const localAz = -0.46;
+            const anchorX = ohState.x + localAx * cosY + localAz * sinY;
+            const anchorY = heliVisualY + 1.88;
+            const anchorZ = ohState.z - localAx * sinY + localAz * cosY;
+
+            const groundDropY = 1.15;
+            const maxRopeLen = Math.max(1.5, anchorY - groundDropY);
+            const activeLen =
+              ohState.phase === 'rope_lowering'
+                ? Math.max(0.25, maxRopeLen * ohState.ropeProgress)
+                : ohState.phase === 'hoisting_player'
+                ? Math.max(0.25, maxRopeLen * (1 - ohState.hoistProgress * 0.92))
+                : 0.22;
+
+            overheadRopeMesh.scale.set(1, activeLen, 1);
+            overheadRopeMesh.position.set(anchorX, anchorY - activeLen * 0.5, anchorZ);
+            overheadHarnessGroup.position.set(anchorX, anchorY - activeLen, anchorZ);
+            overheadHarnessGroup.rotation.y = visualElapsed * 2.2;
+          }
+        }
+      } else if (overheadHeliBundle) {
+        overheadHeliBundle.root.visible = false;
+        if (overheadRopeGroup) overheadRopeGroup.visible = false;
+        if (overheadGroundRing) overheadGroundRing.visible = false;
+      }
 
       // Step 9: Smooth Seaplane Water Takeoff Lift & Nose Propeller Spin!
       if (mountedCustomChassisKey === 'seaplane' && customVehicleBundle) {
@@ -6904,12 +7231,14 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
       }
 
       // Spring / Blossom flowering trees & floating petals around player
-      const showSpringPetals = curWeatherSeason === 'spring' && !isMonsoonRain;
-      springPetalPoints.visible = showSpringPetals;
+      const showSpringPetals = curWeatherSeason === 'spring' && !isMonsoonRain && SPRING_PETAL_COUNT > 0;
+      if (springPetalPoints) {
+        springPetalPoints.visible = showSpringPetals;
+      }
       if (world.springBlossomMesh) {
         world.springBlossomMesh.visible = curWeatherSeason === 'spring';
       }
-      if (showSpringPetals) {
+      if (showSpringPetals && springPetalGeo) {
         const pAttr = springPetalGeo.attributes.position as THREE.BufferAttribute;
         const pArr = pAttr.array as Float32Array;
         for (let pi = 0; pi < SPRING_PETAL_COUNT; pi++) {
@@ -7048,6 +7377,12 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         nearScale: activeProfile.fogNearScale,
         farScale: activeProfile.fogFarScale,
       });
+      // Sync camera far clip smoothly with atmospheric fog horizon so geometry beyond mist isn't rasterized
+      const targetCamFar = THREE.MathUtils.clamp(distanceFog.getFarDistance() + 190, 520, 1100);
+      if (Math.abs(camera.far - targetCamFar) > 35) {
+        camera.far = targetCamFar;
+        camera.updateProjectionMatrix();
+      }
       if (renderFrameIdx % 6 === 0) {
         chunkStreamer.update(jeepX, jeepZ, playerAltForStream);
       }
@@ -7928,6 +8263,60 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         _camGoalPos.y = Math.min(_camGoalPos.y, -1.05);
       }
 
+      // Overhead Helicopter Rope-Lowering & Hoist-Ascent Boarding Camera Override!
+      const ohCam = overheadHeliRef?.current;
+      if (
+        ohCam &&
+        (ohCam.phase === 'rope_lowering' ||
+          ohCam.phase === 'hoisting_player' ||
+          ohCam.phase === 'seating')
+      ) {
+        const heliYaw = ohCam.headingRad + Math.PI;
+        const cosH = Math.cos(heliYaw);
+        const sinH = Math.sin(heliYaw);
+        const ropeWorldX = ohCam.x + 1.28 * cosH - 0.46 * sinH;
+        const ropeWorldZ = ohCam.z - 1.28 * sinH - 0.46 * cosH;
+        const heliDoorY = ohCam.y + 1.35;
+
+        if (ohCam.phase === 'rope_lowering') {
+          // Slight upward anticipation gaze toward the lowering yellow rescue hoist rope
+          const lookUpY = THREE.MathUtils.lerp(2.4, ohCam.y + 0.6, ohCam.ropeProgress * 0.85);
+          _camGoalPos.set(
+            jeepX - Math.sin(ohCam.headingRad) * 5.2,
+            2.1,
+            jeepZ - Math.cos(ohCam.headingRad) * 5.2
+          );
+          _camGoalLook.set(ropeWorldX, lookUpY, ropeWorldZ);
+          dampLambda = 7.5;
+        } else if (ohCam.phase === 'hoisting_player') {
+          // Smooth physical hoist ascent from ground right up along the rope into the open cabin!
+          const t = ohCam.hoistProgress;
+          const ease = t * t * (3 - 2 * t);
+          const curAscentY = THREE.MathUtils.lerp(1.75, heliDoorY, ease);
+          const camBackDist = THREE.MathUtils.lerp(4.4, 2.2, ease);
+          _camGoalPos.set(
+            THREE.MathUtils.lerp(ropeWorldX + cosH * camBackDist, ohCam.x + cosH * 1.4, ease),
+            curAscentY,
+            THREE.MathUtils.lerp(ropeWorldZ - sinH * camBackDist, ohCam.z - sinH * 1.4, ease)
+          );
+          _camGoalLook.set(
+            ohCam.x,
+            THREE.MathUtils.lerp(ohCam.y + 1.2, ohCam.y + 1.1, ease),
+            ohCam.z
+          );
+          dampLambda = 9.5;
+        } else {
+          // Seating phase: smoothly glide into the helicopter pilot chase perspective!
+          const backX = -Math.sin(ohCam.headingRad);
+          const backZ = -Math.cos(ohCam.headingRad);
+          _camGoalPos.set(ohCam.x - backX * 11.5, ohCam.y + 5.2, ohCam.z - backZ * 11.5);
+          _camGoalLook.set(ohCam.x + backX * 4.5, ohCam.y + 1.4, ohCam.z + backZ * 4.5);
+          dampLambda = 8.5;
+        }
+        useTopUpVec = false;
+        bankTilt = 0;
+      }
+
       if (firstFrame) {
         camera.position.copy(_camGoalPos);
         _camCurrentLook.copy(_camGoalLook);
@@ -7971,13 +8360,34 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
       prevCamMode = curCamMode;
 
       if (!contextLost) activeRenderer.render(scene, camera);
+
+      // YouTube-style live FPS sampling (every 3.0s, zero allocations) for automatic runtime quality scaling
+      if (!curPaused && !contextLost) {
+        fpsWindowFrames += 1;
+        const fpsElapsedMs = now - fpsWindowStartMs;
+        if (fpsElapsedMs >= 3000) {
+          const avgFps = (fpsWindowFrames * 1000) / fpsElapsedMs;
+          reportRuntimeFrameSample(avgFps);
+          fpsWindowFrames = 0;
+          fpsWindowStartMs = now;
+        }
+      }
+
       rafCrashCount = 0;
       afterDraw(tick);
       } catch (err) {
         rafCrashCount += 1;
         if (rafCrashCount >= 2 || disposed) {
           disposed = true;
-          reportFatalRuntimeError('three_raf', err, { component: 'AnnouncementJeep3DScene' });
+          const errObj = err instanceof Error ? err : new Error(String(err));
+          recordDiagnosticEvent('three_raf', errObj, { component: 'AnnouncementJeep3DScene' });
+          setLoadStage(null);
+          setSceneCrash({
+            stage: '3D Frame Render Loop (tick)',
+            name: errObj.name || 'ThreeRenderError',
+            message: errObj.message || 'Unexpected 3D frame render error',
+            stack: (errObj.stack || '').split('\n').slice(0, 6).join('\n'),
+          });
           return;
         }
         afterDraw(tick);
@@ -7988,6 +8398,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
 
     return () => {
       disposed = true;
+      for (const tid of stageTimerIds) window.clearTimeout(tid);
       window.clearTimeout(contextLostTimerId);
       unsubGraphicsQuality();
       window.cancelAnimationFrame(rafId);
@@ -8002,7 +8413,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
       window.removeEventListener('pointerup', onOrbitPointerUp);
       canvasEl.removeEventListener('dblclick', onOrbitDoubleClick);
 
-      world.alBayanTownship.dispose();
+      world.alBayanTownship?.dispose();
       scene.traverse((obj) => {
         if ((obj as THREE.Mesh).isMesh) {
           const mesh = obj as THREE.Mesh;
@@ -8012,10 +8423,10 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
           else if (mat) mat.dispose();
         }
       });
-      springPetalGeo.dispose();
-      springPetalMat.dispose();
+      springPetalGeo?.dispose();
+      springPetalMat?.dispose();
       texturesToDispose.forEach((t) => t.dispose());
-      envTarget.dispose();
+      envTarget?.dispose();
       activeRenderer.dispose();
       if (canvasEl.parentNode === container) container.removeChild(canvasEl);
     };
@@ -8030,13 +8441,92 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     handbrakeRef,
     trafficClockRef,
     trafficVehiclesRef,
+    mountRetryNonce,
   ]);
 
   return (
-    <div
-      ref={mountRef}
-      className="absolute inset-0 w-full h-full overflow-hidden"
-      aria-label="SKSSF 3D മഹല്ല് പ്രചാരണ ജീപ്പ്"
-    />
+    <div className="absolute inset-0 w-full h-full overflow-hidden">
+      <div
+        ref={mountRef}
+        className="absolute inset-0 w-full h-full overflow-hidden"
+        aria-label="SKSSF 3D മഹല്ല് പ്രചാരണ ജീപ്പ്"
+      />
+      {loadStage && !sceneCrash && (
+        <div
+          className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 z-30 w-[min(320px,86vw)] rounded-xl bg-slate-950/92 border border-emerald-400/50 px-3 py-2 shadow-lg"
+          role="status"
+          aria-live="polite"
+        >
+          <div className="flex items-center justify-between gap-2 text-[11px] font-bold text-emerald-100">
+            <span className="truncate">{loadStage.labelMl}</span>
+            <span className="shrink-0 tabular-nums text-emerald-300">{loadStage.pct}%</span>
+          </div>
+          <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
+            <div
+              className="h-full rounded-full bg-emerald-400 transition-all duration-200"
+              style={{ width: `${loadStage.pct}%` }}
+            />
+          </div>
+        </div>
+      )}
+      {sceneCrash && (
+        <div
+          className="absolute inset-0 z-40 flex items-center justify-center bg-slate-950/96 p-4 overflow-y-auto"
+          role="alert"
+        >
+          <div className="w-full max-w-md rounded-2xl border border-amber-400/50 bg-slate-900 p-4 text-slate-100 shadow-2xl space-y-3">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <p className="text-xs font-extrabold uppercase tracking-wider text-amber-300">
+                  3D Graphics Recovery · {sceneCrash.stage}
+                </p>
+                <h3 className="text-base font-black text-white mt-0.5">
+                  3D ദൃശ്യം താൽക്കാലികമായി നിർത്തി (സുരക്ഷിത മോഡ്)
+                </h3>
+              </div>
+            </div>
+            <p className="text-xs text-slate-300 leading-relaxed">
+              ബ്ലാങ്ക് സ്ക്രീൻ ഒഴിവാക്കാൻ 3D എഞ്ചിൻ സുരക്ഷിതമായി നിർത്തിയിരിക്കുന്നു. താഴെ കൃത്യമായ എറർ വിവരമുണ്ട് — ഉടൻ Low 3D Lite അല്ലെങ്കിൽ 2D മോഡിലേക്ക് മാറാം.
+            </p>
+            <div className="rounded-xl bg-slate-950 border border-slate-700 p-2.5 text-[11px] font-mono text-amber-200 overflow-x-auto max-h-36 overflow-y-auto whitespace-pre-wrap break-words">
+              {`${sceneCrash.name}: ${sceneCrash.message}${sceneCrash.stack ? `\n${sceneCrash.stack}` : ''}`}
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setSceneCrash(null);
+                  setMountRetryNonce((n) => n + 1);
+                }}
+                className="rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-[0.98] px-3 py-2 text-xs font-extrabold text-white"
+              >
+                വീണ്ടും ശ്രമിക്കൂ (Retry 3D)
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setGraphicsQualityPref('low', true);
+                  setSceneCrash(null);
+                  setMountRetryNonce((n) => n + 1);
+                }}
+                className="rounded-xl bg-sky-700 hover:bg-sky-600 active:scale-[0.98] px-3 py-2 text-xs font-extrabold text-white"
+              >
+                Low 3D Lite
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setGraphicsQualityPref('2d', true);
+                  onFallbackRef.current?.();
+                }}
+                className="rounded-xl bg-amber-600 hover:bg-amber-500 active:scale-[0.98] px-3 py-2 text-xs font-extrabold text-slate-950"
+              >
+                2D മോഡ് തുറക്കൂ
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
   );
 };

@@ -142,16 +142,16 @@ const QUICK_SERVICES: readonly QuickServiceEntry[] = [
     accentClass: 'bg-amber-500/15 border-amber-400/50 text-amber-200',
   },
 
-  // 2. AIR FLEET (Never spawns on street — dispatches Airport Shuttle Taxi -> auto-drives to Helipad / Terminal!)
+  // 2. AIR FLEET (Helicopter flies directly overhead near player with rope boarding; Airplane dispatches Airport Terminal Shuttle)
   {
     kind: 'shuttle_helicopter',
     category: 'air',
     code: '701',
-    titleMl: 'ഹെലികോപ്റ്റർ (എയർപോർട്ട്)',
-    subtitleMl: 'ഹെലിപാഡിലേക്ക് സൗജന്യ ടാക്സി അയക്കും',
+    titleMl: 'റെസ്ക്യൂ ഹെലികോപ്റ്റർ (മുകളിൽ എത്തും)',
+    subtitleMl: 'നേരിട്ട് നിങ്ങൾക്ക് മുകളിൽ ഹോവർ · റോപ്പ് ബോർഡിംഗ്',
     replyMl:
-      'അസ്സലാമു അലൈക്കും, ഹെലികോപ്റ്റർ എയർപോർട്ട് ഹെലിപാഡിലാണ് ഉള്ളത്. അവിടേക്ക് പോകാനായി സൗജന്യ ടാക്സി പറഞ്ഞയച്ചിട്ടുണ്ട്; അതിൽ കയറിയാൽ നേരിട്ട് ഹെലിപാഡിൽ എത്താം!',
-    dispatchedNoteMl: 'എയർപോർട്ട് ഹെലിപാഡ് ഷട്ടിൽ ടാക്സി പുറപ്പെട്ടു — കയറിയാൽ നേരിട്ട് ഹെലിപാഡിലേക്ക് പോകും!',
+      'അസ്സലാമു അലൈക്കും, റെസ്ക്യൂ ഹെലികോപ്റ്റർ ആകാശത്തിലൂടെ നിങ്ങൾക്ക് നേരെ മുകളിലേക്ക് പുറപ്പെട്ടു! എത്തിയ ഉടൻ ‘കയറുക’ (Board) അമർത്തിയാൽ റോപ്പ് താഴ്ത്തി ഹെലികോപ്റ്ററിൽ കയറാം!',
+    dispatchedNoteMl: '🚁 റെസ്ക്യൂ ഹെലികോപ്റ്റർ ആകാശത്തിലൂടെ നിങ്ങൾക്ക് നേരെ മുകളിലേക്ക് വരുന്നു!',
     accentClass: 'bg-violet-500/15 border-violet-400/50 text-violet-200',
   },
   {

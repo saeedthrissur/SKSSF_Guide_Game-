@@ -49,6 +49,10 @@ export interface GraphicsRuntimeProfile {
   maxAnisotropy: number;
   treeSwayFrameStride: 1 | 2 | 4;
   deferNonEssentialAssets: boolean;
+  /** Cap active 3D AI traffic vehicles to prevent GPU/RAM spikes on preview/mobile */
+  maxTrafficVehicles: number;
+  /** Cap floating spring petal particle count */
+  springPetalCount: number;
   labelEn: string;
   labelMl: string;
   shortLabelEn: string;
@@ -68,28 +72,30 @@ export const GRAPHICS_TIER_PROFILES: Record<GraphicsTierId, GraphicsRuntimeProfi
     rainEffectsEnabled: true,
     rainDensityScale: 1.0,
     interiorsEnabled: true,
-    chunkRadiusScale: 1.25,
-    fogNearScale: 1.08,
-    fogFarScale: 1.15,
+    chunkRadiusScale: 1.32,
+    fogNearScale: 1.15,
+    fogFarScale: 1.25,
     maxAnisotropy: 8,
     treeSwayFrameStride: 1,
     deferNonEssentialAssets: false,
-    labelEn: 'High 3D',
-    labelMl: 'ഹൈ / അൾട്രാ 3D',
-    shortLabelEn: 'High 3D',
-    shortLabelMl: 'ഹൈ 3D',
-    descriptionMl: 'പൂർണ്ണ നിഴലുകൾ, മഴ/പ്രളയ ഇഫക്റ്റുകൾ, വിശാലമായ കാഴ്ച & കെട്ടിട ഇന്റീരിയറുകൾ.',
+    maxTrafficVehicles: 18,
+    springPetalCount: 140,
+    labelEn: 'High 3D HD',
+    labelMl: 'ഹൈ / അൾട്രാ 3D HD',
+    shortLabelEn: 'High 3D HD',
+    shortLabelMl: 'ഹൈ 3D HD',
+    descriptionMl: 'പൂർണ്ണ HD ദൃശ്യങ്ങൾ, നിഴലുകൾ, മഴ/പ്രളയ ഇഫക്റ്റുകൾ, വിശാലമായ കാഴ്ച & കെട്ടിട ഇന്റീരിയറുകൾ.',
   },
   medium: {
     tier: 'medium',
     is3D: true,
-    dprCap: 1.15,
+    dprCap: 1.2,
     antialias: false,
     shadowsEnabled: false,
     shadowAutoUpdate: false,
     envReflections: false,
     rainEffectsEnabled: true,
-    rainDensityScale: 0.45,
+    rainDensityScale: 0.4,
     interiorsEnabled: true,
     chunkRadiusScale: 0.85,
     fogNearScale: 0.88,
@@ -97,11 +103,13 @@ export const GRAPHICS_TIER_PROFILES: Record<GraphicsTierId, GraphicsRuntimeProfi
     maxAnisotropy: 2,
     treeSwayFrameStride: 2,
     deferNonEssentialAssets: true,
+    maxTrafficVehicles: 8,
+    springPetalCount: 48,
     labelEn: 'Medium 3D',
-    labelMl: 'മീഡിയം 3D (മൊബൈൽ സുരക്ഷിതം)',
+    labelMl: 'മീഡിയം 3D (ബാലൻസ്ഡ്)',
     shortLabelEn: 'Medium 3D',
     shortLabelMl: 'മീഡിയം 3D',
-    descriptionMl: 'മൊബൈലുകൾക്കും iOS പ്രിവ്യൂവിനും കുറഞ്ഞ റാമിൽ സുഗമമായ 60 FPS.',
+    descriptionMl: 'മൊബൈലുകൾക്കും പ്രിവ്യൂവിനും കുറഞ്ഞ റാമിൽ സുഗമമായ 60 FPS.',
   },
   low: {
     tier: 'low',
@@ -114,12 +122,14 @@ export const GRAPHICS_TIER_PROFILES: Record<GraphicsTierId, GraphicsRuntimeProfi
     rainEffectsEnabled: false,
     rainDensityScale: 0,
     interiorsEnabled: false,
-    chunkRadiusScale: 0.52,
-    fogNearScale: 0.58,
-    fogFarScale: 0.56,
+    chunkRadiusScale: 0.54,
+    fogNearScale: 0.62,
+    fogFarScale: 0.58,
     maxAnisotropy: 1,
     treeSwayFrameStride: 4,
     deferNonEssentialAssets: true,
+    maxTrafficVehicles: 5,
+    springPetalCount: 0,
     labelEn: 'Low 3D Lite',
     labelMl: 'ലോ 3D ലൈറ്റ് (2G / പഴയ PC)',
     shortLabelEn: 'Low 3D Lite',
@@ -143,6 +153,8 @@ export const GRAPHICS_TIER_PROFILES: Record<GraphicsTierId, GraphicsRuntimeProfi
     maxAnisotropy: 1,
     treeSwayFrameStride: 4,
     deferNonEssentialAssets: true,
+    maxTrafficVehicles: 0,
+    springPetalCount: 0,
     labelEn: '2D Equivalent',
     labelMl: '2D ക്ലാസിക് മോഡ്',
     shortLabelEn: '2D Mode',
@@ -162,13 +174,20 @@ const legacyListeners = new Set<LegacyGraphicsListener>();
 const qualityListeners = new Set<QualityGraphicsListener>();
 
 let cachedAutoReport: AutoDetectReport | null = null;
+/** Live YouTube-style runtime FPS override (only active when user preference === 'auto') */
+let adaptiveRuntimeTierOverride: GraphicsTierId | null = null;
+let consecutiveLowFpsWindows = 0;
+let consecutiveHighFpsWindows = 0;
 
 interface NavigatorWithDeviceHints extends Navigator {
   deviceMemory?: number;
   connection?: {
     effectiveType?: string;
+    downlink?: number;
+    rtt?: number;
     saveData?: boolean;
     addEventListener?: (type: string, listener: () => void) => void;
+    removeEventListener?: (type: string, listener: () => void) => void;
   };
 }
 
@@ -204,13 +223,15 @@ function probeWebGLSupport(): {
 }
 
 /**
- * Smart Auto-Detect Engine with High-Graphics Priority:
- * 1. First Priority: `high` (High / Ultra 3D) whenever WebGL2 is supported and the device
- *    does not report low memory (<4GB), low CPU cores (<4), or slow network (2g/slow-2g/3g).
- * 2. Step down to `medium` on mid-range devices (3–4GB RAM, <4 cores, WebGL1-only, or 3g).
- * 3. Step down to `low` (Low 3D Lite — Low-End PC & 2G Mode) if RAM <= 2GB, <= 2 CPU cores,
- *    software WebGL, saveData, or 2g / slow-2g network is detected.
- * 4. Step down to `2d` automatically ONLY if WebGL/3D context creation is unavailable.
+ * YouTube-Style Auto Quality Engine (Device + Network + Offline/Full-Build Aware):
+ * 1. Offline / Standalone PWA / Local Full Builds on capable hardware preserve full High 3D HD
+ *    (never downgraded just because navigator.onLine is false!).
+ * 2. Strong 4G/Wi-Fi (downlink >= 4.5 Mbps & rtt <= 220ms) + capable hardware runs full High 3D HD.
+ * 3. Mid-range devices, mobile viewports, 3G / moderate networks (downlink 1.2–4.5 Mbps), or
+ *    constrained preview iframes run balanced Medium 3D (and can live-adapt via FPS sampling).
+ * 4. Low-RAM (<= 2GB), <= 2 CPU cores, software WebGL, saveData, or 2G/slow-2G (< 1.2 Mbps)
+ *    step down cleanly to Low 3D Lite.
+ * 5. Step down to 2D automatically ONLY if WebGL context creation is unavailable.
  */
 export function detectOptimalGraphicsTier(forceRefresh = false): AutoDetectReport {
   if (cachedAutoReport && !forceRefresh) {
@@ -230,29 +251,80 @@ export function detectOptimalGraphicsTier(forceRefresh = false): AutoDetectRepor
   const effectiveNetwork = nav?.connection?.effectiveType
     ? String(nav.connection.effectiveType).toLowerCase()
     : null;
+  const downlinkMbps =
+    nav?.connection && typeof nav.connection.downlink === 'number' && Number.isFinite(nav.connection.downlink)
+      ? nav.connection.downlink
+      : null;
+  const rttMs =
+    nav?.connection && typeof nav.connection.rtt === 'number' && Number.isFinite(nav.connection.rtt)
+      ? nav.connection.rtt
+      : null;
   const saveData = Boolean(nav?.connection?.saveData);
+  const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+  const isStandaloneOrLocalBuild = (() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      const proto = window.location.protocol;
+      const host = window.location.hostname || '';
+      const standalone =
+        window.matchMedia?.('(display-mode: standalone)')?.matches ||
+        (navigator as Navigator & { standalone?: boolean }).standalone === true;
+      return standalone || proto === 'file:' || host === 'localhost' || host === '127.0.0.1';
+    } catch {
+      return false;
+    }
+  })();
 
   let detectedTier: GraphicsTierId = 'high';
   let reasonKey: AutoDetectReasonKey = 'high_default';
-  let reasonEn = 'High 3D Active';
-  let reasonMl = 'ഹൈ 3D സജീവം';
+  let reasonEn = 'High 3D HD Active';
+  let reasonMl = 'ഹൈ 3D HD സജീവം';
 
   const ua = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
   const isMobileOrIos =
     /iPhone|iPad|iPod|Android|Mobile/i.test(ua) ||
     (typeof window !== 'undefined' &&
       Math.min(window.innerWidth || 9999, window.innerHeight || 9999) <= 768);
+  const isPreviewIframe = (() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      const host = window.location.hostname || '';
+      return (
+        window.self !== window.top ||
+        host.startsWith('ais-dev-') ||
+        host.startsWith('ais-pre-')
+      );
+    } catch {
+      return true;
+    }
+  })();
+
+  const isVerySlowNet =
+    !isOffline &&
+    !isStandaloneOrLocalBuild &&
+    (effectiveNetwork === '2g' ||
+      effectiveNetwork === 'slow-2g' ||
+      saveData ||
+      (downlinkMbps !== null && downlinkMbps > 0 && downlinkMbps < 1.2) ||
+      (rttMs !== null && rttMs >= 650));
+
+  const isModerateNet =
+    !isOffline &&
+    !isStandaloneOrLocalBuild &&
+    (effectiveNetwork === '3g' ||
+      (downlinkMbps !== null && downlinkMbps >= 1.2 && downlinkMbps < 4.5) ||
+      (rttMs !== null && rttMs >= 260 && rttMs < 650));
 
   if (!probe.webglSupported) {
     detectedTier = '2d';
     reasonKey = 'no_webgl';
     reasonEn = '2D Mode — WebGL Unavailable';
     reasonMl = '2D മോഡ് — WebGL ലഭ്യമല്ല';
-  } else if (effectiveNetwork === '2g' || effectiveNetwork === 'slow-2g' || saveData) {
+  } else if (isVerySlowNet) {
     detectedTier = 'low';
     reasonKey = 'slow_2g';
-    reasonEn = 'Low 3D Lite — 2G Mode';
-    reasonMl = 'ലോ 3D ലൈറ്റ് — 2G മോഡ്';
+    reasonEn = saveData ? 'Low 3D Lite — Data Saver' : 'Low 3D Lite — Slow Network';
+    reasonMl = saveData ? 'ലോ 3D ലൈറ്റ് — ഡാറ്റാ സേവർ' : 'ലോ 3D ലൈറ്റ് — വേഗത കുറഞ്ഞ നെറ്റ്‌വർക്ക്';
   } else if (
     (deviceMemoryGb !== null && deviceMemoryGb <= 2) ||
     (hardwareCores !== null && hardwareCores <= 2)
@@ -266,11 +338,19 @@ export function detectOptimalGraphicsTier(forceRefresh = false): AutoDetectRepor
     reasonKey = 'software_gl';
     reasonEn = 'Low 3D Lite — Software Renderer';
     reasonMl = 'ലോ 3D ലൈറ്റ് — സോഫ്റ്റ്‌വെയർ GPU';
-  } else if (isMobileOrIos || effectiveNetwork === '3g') {
+  } else if (isMobileOrIos || isPreviewIframe || isModerateNet) {
     detectedTier = 'medium';
-    reasonKey = effectiveNetwork === '3g' ? 'slow_3g' : 'mid_device';
-    reasonEn = isMobileOrIos ? 'Medium 3D — Mobile Safe' : 'Medium 3D — 3G Network';
-    reasonMl = isMobileOrIos ? 'മീഡിയം 3D — മൊബൈൽ സുരക്ഷിതം' : 'മീഡിയം 3D — 3G നെറ്റ്‌വർക്ക്';
+    reasonKey = isModerateNet ? 'slow_3g' : 'mid_device';
+    reasonEn = isMobileOrIos
+      ? 'Medium 3D — Mobile Adaptive'
+      : isPreviewIframe
+      ? 'Medium 3D — Preview Safe'
+      : 'Medium 3D — 3G / Moderate Network';
+    reasonMl = isMobileOrIos
+      ? 'മീഡിയം 3D — മൊബൈൽ ഓട്ടോ'
+      : isPreviewIframe
+      ? 'മീഡിയം 3D — പ്രിവ്യൂ സുരക്ഷിതം'
+      : 'മീഡിയം 3D — 3G നെറ്റ്‌വർക്ക്';
   } else if (
     !probe.webgl2Supported ||
     (deviceMemoryGb !== null && deviceMemoryGb < 4) ||
@@ -283,8 +363,8 @@ export function detectOptimalGraphicsTier(forceRefresh = false): AutoDetectRepor
   } else {
     detectedTier = 'high';
     reasonKey = 'high_default';
-    reasonEn = 'High 3D Active';
-    reasonMl = 'ഹൈ 3D സജീവം';
+    reasonEn = isOffline || isStandaloneOrLocalBuild ? 'High 3D HD — Full Offline/Local' : 'High 3D HD Active';
+    reasonMl = isOffline || isStandaloneOrLocalBuild ? 'ഹൈ 3D HD — ഫുൾ ഓഫ്‌ലൈൻ മോഡ്' : 'ഹൈ 3D HD സജീവം';
   }
 
   cachedAutoReport = {
@@ -301,6 +381,55 @@ export function detectOptimalGraphicsTier(forceRefresh = false): AutoDetectRepor
     saveData,
   };
   return cachedAutoReport;
+}
+
+/**
+ * YouTube-Style Live Runtime FPS Adaptation:
+ * Called periodically (~every 3s) from the 3D render loop when quality is set to 'auto'.
+ * - Steps down smoothly (high -> medium -> low) if rolling FPS drops below 26 for 2 windows.
+ * - Steps back up smoothly toward optimal hardware/network ceiling (low -> medium -> high)
+ *   when rolling FPS holds >= 50 for 3 consecutive windows.
+ */
+export function reportRuntimeFrameSample(avgFps: number): GraphicsTierId | null {
+  if (getGraphicsQualityPref() !== 'auto') {
+    adaptiveRuntimeTierOverride = null;
+    consecutiveLowFpsWindows = 0;
+    consecutiveHighFpsWindows = 0;
+    return null;
+  }
+  const baseReport = detectOptimalGraphicsTier();
+  if (!baseReport.webglSupported || baseReport.detectedTier === '2d') return null;
+
+  const order: GraphicsTierId[] = ['low', 'medium', 'high'];
+  const currentTier = adaptiveRuntimeTierOverride ?? baseReport.detectedTier;
+  const curIdx = order.indexOf(currentTier);
+  const ceilingIdx = order.indexOf(baseReport.detectedTier);
+  if (curIdx < 0 || ceilingIdx < 0) return null;
+
+  if (avgFps < 26) {
+    consecutiveLowFpsWindows += 1;
+    consecutiveHighFpsWindows = 0;
+    if (consecutiveLowFpsWindows >= 2 && curIdx > 0) {
+      consecutiveLowFpsWindows = 0;
+      adaptiveRuntimeTierOverride = order[curIdx - 1];
+      notifyAllListeners('auto');
+      return adaptiveRuntimeTierOverride;
+    }
+  } else if (avgFps >= 50) {
+    consecutiveHighFpsWindows += 1;
+    consecutiveLowFpsWindows = 0;
+    if (consecutiveHighFpsWindows >= 3 && curIdx < ceilingIdx) {
+      consecutiveHighFpsWindows = 0;
+      const nextTier = order[curIdx + 1];
+      adaptiveRuntimeTierOverride = nextTier === baseReport.detectedTier ? null : nextTier;
+      notifyAllListeners('auto');
+      return nextTier;
+    }
+  } else {
+    consecutiveLowFpsWindows = 0;
+    consecutiveHighFpsWindows = 0;
+  }
+  return null;
 }
 
 function isValidQualityPref(val: string | null): val is GraphicsQualityPref {
@@ -324,7 +453,9 @@ export function getGraphicsQualityPref(): GraphicsQualityPref {
 export function getResolvedGraphicsTier(pref?: GraphicsQualityPref): GraphicsTierId {
   const activePref = pref ?? getGraphicsQualityPref();
   if (activePref === 'auto') {
-    return detectOptimalGraphicsTier().detectedTier;
+    const base = detectOptimalGraphicsTier().detectedTier;
+    if (base === '2d') return '2d';
+    return adaptiveRuntimeTierOverride ?? base;
   }
   // If user manually selected a 3D tier on a device without WebGL, safely step down to 2D
   if (activePref !== '2d') {
@@ -349,6 +480,13 @@ export function formatActiveGraphicsBadge(
   const resolvedTier = getResolvedGraphicsTier(pref);
   const profile = GRAPHICS_TIER_PROFILES[resolvedTier];
   if (pref === 'auto') {
+    if (adaptiveRuntimeTierOverride && adaptiveRuntimeTierOverride !== report.detectedTier) {
+      return {
+        en: `Auto · ${profile.labelEn}`,
+        ml: `ഓട്ടോ · ${profile.shortLabelMl}`,
+        resolvedTier,
+      };
+    }
     return {
       en: `Auto (${report.reasonEn})`,
       ml: `ഓട്ടോ (${report.reasonMl})`,
@@ -382,6 +520,9 @@ function notifyAllListeners(pref: GraphicsQualityPref): void {
 }
 
 export function setGraphicsQualityPref(pref: GraphicsQualityPref, markChosen = true): void {
+  adaptiveRuntimeTierOverride = null;
+  consecutiveLowFpsWindows = 0;
+  consecutiveHighFpsWindows = 0;
   if (typeof window !== 'undefined') {
     try {
       window.localStorage.setItem(GRAPHICS_QUALITY_KEY, pref);
@@ -452,6 +593,9 @@ export function useGraphicsQuality() {
     });
     const nav = (typeof navigator !== 'undefined' ? navigator : null) as NavigatorWithDeviceHints | null;
     const onConnChange = () => {
+      adaptiveRuntimeTierOverride = null;
+      consecutiveLowFpsWindows = 0;
+      consecutiveHighFpsWindows = 0;
       const refreshed = detectOptimalGraphicsTier(true);
       setAutoReport(refreshed);
       if (getGraphicsQualityPref() === 'auto') {
@@ -459,8 +603,17 @@ export function useGraphicsQuality() {
       }
     };
     nav?.connection?.addEventListener?.('change', onConnChange);
+    if (typeof window !== 'undefined') {
+      window.addEventListener('online', onConnChange);
+      window.addEventListener('offline', onConnChange);
+    }
     return () => {
       unsub();
+      nav?.connection?.removeEventListener?.('change', onConnChange);
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('online', onConnChange);
+        window.removeEventListener('offline', onConnChange);
+      }
     };
   }, []);
 

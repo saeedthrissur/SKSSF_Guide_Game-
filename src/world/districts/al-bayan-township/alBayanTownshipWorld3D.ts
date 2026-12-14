@@ -35,6 +35,7 @@ import {
 
 export interface AlBayanTownship3DHandle {
   group: THREE.Group;
+  compoundChunks: Array<{ id: string; zoneNumber: number; x: number; z: number; group: THREE.Group }>;
   landmarkGates: Array<{ leftPivot: THREE.Group; rightPivot: THREE.Group }>;
   update: (elapsed: number, dt: number) => void;
   dispose: () => void;
@@ -92,6 +93,7 @@ export function buildAlBayanTownshipWorld3D(scene: THREE.Scene): AlBayanTownship
   group.name = 'al_bayan_township_district';
 
   const landmarkGates: Array<{ leftPivot: THREE.Group; rightPivot: THREE.Group }> = [];
+  const compoundChunks: Array<{ id: string; zoneNumber: number; x: number; z: number; group: THREE.Group }> = [];
   const texturesToDispose: THREE.Texture[] = [];
   const windRotors: THREE.Group[] = [];
   let observatoryDome: THREE.Group | null = null;
@@ -820,12 +822,20 @@ export function buildAlBayanTownshipWorld3D(scene: THREE.Scene): AlBayanTownship
     }
 
     group.add(cg);
+    compoundChunks.push({
+      id: spec.id,
+      zoneNumber: spec.zoneNumber,
+      x: spec.x,
+      z: spec.z,
+      group: cg,
+    });
   }
 
   scene.add(group);
 
   return {
     group,
+    compoundChunks,
     landmarkGates,
     update: (elapsed: number, dt: number) => {
       for (let i = 0; i < windRotors.length; i++) {

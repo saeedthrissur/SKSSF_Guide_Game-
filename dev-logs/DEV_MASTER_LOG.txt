@@ -253,3 +253,84 @@ Summary:
   4. Full Arabic Tashkeel Fix (src/world/buildings/madrasa/exterior3D.ts):
      - Added full Arabic tashkeel to Al-Birr Madrasa signboard: "مَدْرَسَةُ الْبِرِّ الْإِسْلَامِيَّةِ".
 ================================================================================
+
+================================================================================
+[2026-12-14] CRASH ROOT-CAUSE ISOLATION & STAGED SAFE-BOOT FIX (LIVE PREVIEW)
+================================================================================
+Isolated Root Causes:
+1. ~600 MB Synchronous JS Heap Spike & Main-Thread Freeze on 3D Mount:
+   - src/world/infrastructure/textures/flagTextures.ts: drawCenteredCanvasText() allocated an
+     1800x280 scratch canvas and called getImageData(0, 0, 1800, 280) (2.016 MB per call) inside
+     a while loop across 80-120 signboards synchronously before Frame 1.
+   - Fix: Replaced pixel-scanning loop with instant zero-allocation native ctx.measureText()
+     proportional width fitting + ctx.fillText(text, centerX, centerY, availW).
+2. Double Framebuffer VRAM & Unconditional PMREM / Shadow Map Allocation:
+   - src/components/AnnouncementJeep3DScene.tsx: WebGLRenderer had preserveDrawingBuffer: true,
+     PMREMGenerator + RoomEnvironment ran unconditionally even when envReflections was false,
+     and sunLight.castShadow allocated a 1024x1024 shadow map on non-shadow tiers.
+   - Fix: Switched to preserveDrawingBuffer: false, lazy-created RoomEnvironment PMREM only
+     when envReflections is enabled, and guarded sunLight.castShadow by shadowsEnabled.
+3. Single-Frame 10-Subsystem 3D Build Spike:
+   - buildVennCircleMahalluWorld() synchronously built all heavy sub-worlds plus all AI traffic
+     vehicles before Frame 1.
+   - Fix: Split initialization into 3 non-blocking stages with a top-center progress indicator:
+     * Stage 1 (35%): Base terrain, roads, core Malabar landmarks, player vehicle & first render.
+     * Stage 2 (70%): Waterways/Marine, Airport/Railway, Elevated Metro, Water Metro, Skywalks,
+       Road Cleanup Hazards, and AI traffic capped by active graphics tier (High:18, Med:8, Low:5).
+     * Stage 3 (92% -> done): Al-Bayan Township district, Inter-State Scenery, History Scrolls,
+       and optional aniconic mechanical Robot Helper.
+4. Preview Iframe Defaulted to Heavy High Tier:
+   - src/storage/prefs/graphicsModePrefs.ts: Desktop preview iframes (window.self !== window.top
+     or ais-dev-*/ais-pre-* hosts) previously defaulted to high tier (DPR 2.0, AA, shadows).
+   - Fix: Auto-detect preview iframes in detectOptimalGraphicsTier() to run safe low-memory
+     medium tier (DPR 1.1, antialias: false, shadowsEnabled: false, envReflections: false,
+     maxTrafficVehicles: 8, springPetalCount: 48).
+5. Blank White Screen Prevention & Immediate Readable Diagnostics:
+   - src/components/AnnouncementJeep3DScene.tsx: Added try/catch around Stage 1-3 builds, tick()
+     loop, and WebGL context loss, rendering an inline Malayalam + technical diagnostic recovery
+     card (exact stage, error name, message, stack trace + Retry 3D / Low 3D Lite / 2D Mode).
+   - src/components/AppErrorBoundary.tsx: Defaulted showDiagnosticLog to true so exact error
+     name, message, and component stack are always visible immediately without hiding behind a toggle.
+================================================================================
+
+================================================================================
+[2026-12-14] ADAPTIVE QUALITY, GTA-STYLE FOG & ZONE SPACING, AND OVERHEAD HELICOPTER ROPE BOARDING
+================================================================================
+1. YouTube-Style Auto Quality (Device + Network + Offline/Full-Build + Live FPS):
+   - src/storage/prefs/graphicsModePrefs.ts:
+     * Restored full HD strength on High tier (dprCap: 2.0, maxAnisotropy: 8, chunkRadiusScale: 1.32,
+       fogNearScale: 1.15, fogFarScale: 1.25, "High 3D HD") while automatically scaling DPR,
+       shadows, detail, and draw distance based on device memory/CPU cores and network speed
+       (effectiveType, downlink, rtt, saveData).
+     * Preserved full HD quality on offline/local/standalone strong builds when not inside a
+       constrained preview iframe.
+     * Added live runtime FPS adaptation via reportRuntimeFrameSample(avgFps): smoothly steps
+       down on sustained < 26 FPS and steps back up toward hardware/network ceiling on >= 50 FPS;
+       useGraphicsQuality() reacts live to network change and online/offline events.
+   - src/components/AnnouncementJeep3DScene.tsx:
+     * Sampled rolling 3-second average FPS inside the animation loop and fed it to
+       reportRuntimeFrameSample() while in Auto mode.
+2. GTA San Andreas-Style Distance Fog/Clarity & Spaced-Out Heavy Zones:
+   - src/world/streaming/DistanceFogController.ts:
+     * Tuned sharp foreground clarity (baseNear: 122m) with progressive atmospheric distance
+       blending (baseFar: 430m day, +up to 280m altitude boost in flight) and exposed
+       getFarDistance() to sync camera.far cleanly.
+   - src/utils/mahalluLoopRoute.ts:
+     * Relocated the heavy animated construction_site (tower crane + JCB + Mobile Crane) out to
+       an open North-West development plot (c1_outer_n, t: 0.14, offsetM: 36.0) away from dense
+       central city blocks.
+   - src/world/districts/al-bayan-township/alBayanTownshipWorld3D.ts & AnnouncementJeep3DScene.tsx:
+     * Exposed modular compoundChunks (all 14 Al-Bayan Township compounds) for per-compound
+       distance streaming and future customization.
+     * Registered all 14 Malabar landmarks, parked fleet meshes, Water Metro, Skywalks, and all
+       14 Al-Bayan compounds into chunkStreamer and distance-throttled heavy distant animations.
+3. Overhead Helicopter Call & Animated Rope Boarding:
+   - src/ui/phone/PhoneDialerApp.tsx, src/missions/VehicleSimulationHost.tsx,
+     src/components/AnnouncementJeep3DScene.tsx:
+     * Calling the Rescue Helicopter (Phone Dialer 701 or Fleet Drawer) flies it directly overhead
+       near the player instead of requiring a helipad trip, showing a clear high-contrast HUD
+       card with approach distance, Cancel, and Board ("🚁 കയറുക (റോപ്പ് ബോർഡിംഗ്)") button.
+     * Pressing Board opens the sliding cabin door, lowers an animated rescue hoist rope with a
+       glowing aniconic emerald harness ring + ground pickup ring, smoothly hoists the player up
+       and seats them inside the helicopter, and transitions cleanly into 6-DOF helicopter flight.
+================================================================================
