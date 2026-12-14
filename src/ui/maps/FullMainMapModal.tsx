@@ -63,6 +63,10 @@ import {
   METRO_LOOP_SAMPLES,
   MONORAIL_LOOP_SAMPLES,
 } from '../../world/infrastructure/metro/metroSpecs';
+import {
+  AL_BAYAN_COMPOUNDS,
+  AL_BAYAN_DISTRICT_SPEC,
+} from '../../world/districts/al-bayan-township/alBayanTownshipSpecs';
 import { CompoundRooftopLayerSvg } from './CompoundRooftopLayerSvg';
 import {
   GtaPinkTargetSquareSvg,
@@ -1587,6 +1591,110 @@ export const FullMainMapModal: React.FC<{
                   </g>
                 );
               })()}
+
+            {/* AL-BAYAN TOWNSHIP DISTRICT (അൽ ബയാൻ ടൗൺഷിപ്പ് ജില്ല) ON EAST GREEN PLATEAU */}
+            {(() => {
+              const b = AL_BAYAN_DISTRICT_SPEC.bounds;
+              const topL = proj(b.minX, b.minZ);
+              const botR = proj(b.maxX, b.maxZ);
+              const cPt = proj(AL_BAYAN_DISTRICT_SPEC.centerX, AL_BAYAN_DISTRICT_SPEC.centerZ);
+              const rectX = Math.min(topL.mx, botR.mx);
+              const rectY = Math.min(topL.my, botR.my);
+              const rectW = Math.abs(botR.mx - topL.mx);
+              const rectH = Math.abs(botR.my - topL.my);
+              return (
+                <g>
+                  <rect
+                    x={rectX}
+                    y={rectY}
+                    width={rectW}
+                    height={rectH}
+                    rx="10"
+                    fill="#065f46"
+                    fillOpacity="0.28"
+                    stroke="#34d399"
+                    strokeWidth="1.8"
+                    strokeDasharray="6 4"
+                    className="pointer-events-none"
+                  />
+                  <g
+                    transform={`translate(${cPt.mx.toFixed(1)}, ${cPt.my.toFixed(1)}) scale(${invZoom.toFixed(3)})`}
+                    className="pointer-events-none"
+                  >
+                    <text
+                      x="0"
+                      y="-4"
+                      textAnchor="middle"
+                      fill="#A7F3D0"
+                      fontSize="11.5"
+                      fontWeight="900"
+                      stroke="#020617"
+                      strokeWidth="3.4"
+                      paintOrder="stroke"
+                    >
+                      {AL_BAYAN_DISTRICT_SPEC.shortNameMl}
+                    </text>
+                    <text
+                      x="0"
+                      y="10"
+                      textAnchor="middle"
+                      fill="#FDE68A"
+                      fontSize="7.4"
+                      fontWeight="800"
+                      stroke="#020617"
+                      strokeWidth="2.4"
+                      paintOrder="stroke"
+                    >
+                      AL-BAYAN TOWNSHIP · 13 ZONES
+                    </text>
+                  </g>
+                  {showWardsAndLocalitiesLayer &&
+                    AL_BAYAN_COMPOUNDS.map((comp) => {
+                      const cp = proj(comp.x, comp.z);
+                      return (
+                        <g
+                          key={`albayan_map_${comp.id}`}
+                          transform={`translate(${cp.mx.toFixed(1)}, ${cp.my.toFixed(1)}) scale(${invZoom.toFixed(3)})`}
+                          className="cursor-pointer"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onSelectCustomDestination?.({
+                              x: comp.roadSide === -1 ? comp.x + 24 : comp.x - 24,
+                              z: comp.z,
+                              labelMl: comp.nameMl,
+                              mode: 'driving',
+                              startAutoRide: false,
+                              action: 'pin',
+                            });
+                          }}
+                        >
+                          <circle
+                            cx="0"
+                            cy="0"
+                            r="4.2"
+                            fill={`#${comp.accentHex.toString(16).padStart(6, '0')}`}
+                            stroke="#F8FAFC"
+                            strokeWidth="1.2"
+                          />
+                          <text
+                            x="0"
+                            y="-7"
+                            textAnchor="middle"
+                            fill="#ECFDF5"
+                            fontSize="6.8"
+                            fontWeight="800"
+                            stroke="#020617"
+                            strokeWidth="2.4"
+                            paintOrder="stroke"
+                          >
+                            {comp.nameMl.slice(0, 22)}
+                          </text>
+                        </g>
+                      );
+                    })}
+                </g>
+              );
+            })()}
 
             {/* LAYER 3 (1.85×–2.79×): MUNICIPALITY & GRAMA PANCHAYAT NAMES + MAJOR JUNCTIONS */}
             {showLocalBodiesLayer && (

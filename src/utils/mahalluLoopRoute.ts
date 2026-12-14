@@ -922,7 +922,9 @@ export interface CityConnectorRoadSpec {
     | 'station_south_road'
     | 'shipyard_harbor_road'
     | 'backwater_kayal_road'
-    | 'coastal_jetty_road';
+    | 'coastal_jetty_road'
+    | 'al_bayan_township_boulevard'
+    | 'al_bayan_spine_avenue';
   nameMl: string;
   halfWidth: number;
   points: ReadonlyArray<{ x: number; z: number }>;
@@ -1034,6 +1036,30 @@ export const CITY_CONNECTOR_ROADS: readonly CityConnectorRoadSpec[] = [
       { x: -24, z: 536 },
     ],
   },
+  {
+    id: 'al_bayan_township_boulevard',
+    nameMl: 'അൽ ബയാൻ ടൗൺഷിപ്പ് ബൊളിവാർഡ്',
+    halfWidth: 5.6,
+    points: [
+      { x: 249.6, z: 80 },
+      { x: 316, z: 80 },
+      { x: 372, z: 80 },
+      { x: 416, z: 80 },
+      { x: 458, z: 80 },
+    ],
+  },
+  {
+    id: 'al_bayan_spine_avenue',
+    nameMl: 'അൽ ബയാൻ ഗ്രാൻഡ് മസ്ജിദ് അവന്യൂ',
+    halfWidth: 5.2,
+    points: [
+      { x: 458, z: -170 },
+      { x: 458, z: -100 },
+      { x: 458, z: 0 },
+      { x: 458, z: 80 },
+      { x: 458, z: 170 },
+    ],
+  },
 ] as const;
 
 export function isOnCityConnectorRoad(x: number, z: number, extraMargin = 0.8): boolean {
@@ -1054,6 +1080,8 @@ export function isOnCityConnectorRoad(x: number, z: number, extraMargin = 0.8): 
   }
   // Airport forecourt, parking lot, air cargo apron & helipad service apron are paved drivable surfaces
   if (x >= -146 && x <= 185 && z >= -394 && z <= -302) return true;
+  // Al-Bayan Township Spine Avenue, paved compound driveways & internal parking courtyards
+  if (x >= 416 && x <= 500 && z >= -172 && z <= 172) return true;
   return false;
 }
 

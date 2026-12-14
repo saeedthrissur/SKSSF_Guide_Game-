@@ -15,6 +15,26 @@ const BENIGN_ERROR_PATTERN =
  * errors and route them directly to AppErrorBoundary's Malayalam Smart Troubleshooter in-place.
  */
 if (typeof window !== 'undefined') {
+  // On dev/preview hosts, unregister any leftover Service Worker so stale cached bundles
+  // never trigger "Importing a module script failed" crashes!
+  const host = window.location.hostname || '';
+  if (
+    'serviceWorker' in navigator &&
+    (host === 'localhost' ||
+      host === '127.0.0.1' ||
+      host.startsWith('ais-dev-') ||
+      host.startsWith('ais-pre-'))
+  ) {
+    navigator.serviceWorker
+      .getRegistrations()
+      .then((regs) => {
+        regs.forEach((r) => {
+          r.unregister().catch(() => {});
+        });
+      })
+      .catch(() => {});
+  }
+
   window.addEventListener('vite:preloadError', (ev) => {
     ev.preventDefault();
     const preloadEv = ev as unknown as { payload?: unknown; detail?: unknown };

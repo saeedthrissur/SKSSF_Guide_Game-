@@ -13,6 +13,9 @@ import {
   isInsideAirportAirside,
   sampleEdgeAtT,
 } from '../../utils/mahalluLoopRoute';
+import {
+  checkAlBayanTownshipSolidCollision,
+} from '../../world/districts/al-bayan-township/alBayanTownshipSpecs';
 
 export interface OnFootPoseState {
   x: number;
@@ -267,6 +270,21 @@ export function checkSolidWorldCollision(
       blocked: true,
       kind: 'airport_wall',
       reasonMl: '✈️ എയർപോർട്ട് സുരക്ഷാ മതിലും ഗേറ്റും അടച്ചിരിക്കുന്നു! ഫ്രീ റോമിൽ തുറക്കും.',
+    };
+  }
+
+  // 5. Al-Bayan Township District buildings & compound walls (gates open ONLY in Free Roam!)
+  const alBayanHit = checkAlBayanTownshipSolidCollision(
+    candX,
+    candZ,
+    pad,
+    Boolean(opts.freeRoam)
+  );
+  if (alBayanHit.blocked) {
+    return {
+      blocked: true,
+      kind: 'building',
+      reasonMl: `🏛️ ${alBayanHit.hitLabelMl ?? 'അൽ ബയാൻ ടൗൺഷിപ്പ്'} — പ്രധാന ഗേറ്റിലൂടെ മാത്രം പ്രവേശിക്കൂ!`,
     };
   }
 

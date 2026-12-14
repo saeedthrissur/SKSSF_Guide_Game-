@@ -469,6 +469,7 @@ export interface AnnouncementVehicleActivityProps {
   onLaunchStoryMode?: () => void;
   onExitQuickMode?: () => void;
   campaignMode?: 'quick_play' | 'career_story' | 'free_roam';
+  initialFreeRoamSpawnPreset?: 'resume' | 'malabar' | 'al_bayan';
   initialCareerChapterId?: CareerChapterId;
   onCareerChapterAdvance?: (nextId: CareerChapterId) => void;
 }
@@ -521,6 +522,7 @@ const AnnouncementVehicle3DActivity: React.FC<AnnouncementVehicleActivityProps> 
   onLaunchStoryMode,
   onExitQuickMode,
   campaignMode,
+  initialFreeRoamSpawnPreset,
   initialCareerChapterId,
   onCareerChapterAdvance,
 }) => {
@@ -867,6 +869,7 @@ const AnnouncementVehicle3DActivity: React.FC<AnnouncementVehicleActivityProps> 
         onOpenBadgeStudio={onOpenBadgeStudio}
         onProceedNext={onProceedNext}
         campaignMode={campaignMode}
+        initialFreeRoamSpawnPreset={initialFreeRoamSpawnPreset}
         initialCareerChapterId={initialCareerChapterId}
         onCareerChapterAdvance={onCareerChapterAdvance}
       />
@@ -923,6 +926,7 @@ interface AnnouncementVehicleInnerProps {
   onOpenBadgeStudio?: (presetBadgeId: string) => void;
   onProceedNext?: () => void;
   campaignMode?: 'quick_play' | 'career_story' | 'free_roam';
+  initialFreeRoamSpawnPreset?: 'resume' | 'malabar' | 'al_bayan';
   initialCareerChapterId?: CareerChapterId;
   onCareerChapterAdvance?: (nextId: CareerChapterId) => void;
 }
@@ -972,6 +976,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   onOpenBadgeStudio,
   onProceedNext,
   campaignMode,
+  initialFreeRoamSpawnPreset,
   initialCareerChapterId,
   onCareerChapterAdvance,
 }) => {
@@ -1938,6 +1943,47 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
 
   const getModeInitialPose = useCallback((): Jeep2DPose => {
     if (campaignMode === 'free_roam' || freeRoam) {
+      // 1. Crash-safe Resume from auto-saved Free Roam state when requested
+      if (initialFreeRoamSpawnPreset === 'resume') {
+        try {
+          const raw = window.localStorage.getItem('skssf_free_roam_saved_state_v1');
+          if (raw) {
+            const parsed = JSON.parse(raw) as {
+              x?: number;
+              y?: number;
+              z?: number;
+              headingRad?: number;
+            };
+            if (
+              typeof parsed.x === 'number' &&
+              Number.isFinite(parsed.x) &&
+              typeof parsed.z === 'number' &&
+              Number.isFinite(parsed.z)
+            ) {
+              return {
+                x: parsed.x,
+                z: parsed.z,
+                headingRad: typeof parsed.headingRad === 'number' ? parsed.headingRad : 0,
+                y: typeof parsed.y === 'number' && Number.isFinite(parsed.y) ? Math.max(0, parsed.y) : 0,
+                pitchRad: 0,
+              };
+            }
+          }
+        } catch {
+          // fall through to clean default spawn
+        }
+      }
+      // 2. Al-Bayan Township Grand Masjid Avenue direct spawn!
+      if (initialFreeRoamSpawnPreset === 'al_bayan') {
+        return {
+          x: 455.5,
+          z: -145,
+          headingRad: 0,
+          y: 0,
+          pitchRad: 0,
+        };
+      }
+      // 3. Malabar City SKSSF Office Square default Free Roam spawn
       const skssfLm = MAHALLU_LANDMARKS.find((l) => l.id === 'skssf_office');
       if (skssfLm) {
         const fwdX = Math.sin(skssfLm.headingRad);
@@ -1952,7 +1998,39 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       }
     }
     return getInitialJeepPose();
-  }, [campaignMode, freeRoam]);
+  }, [campaignMode, freeRoam, initialFreeRoamSpawnPreset]);
+
+  // Crash-Safe Free Roam Progress Persistence (auto-saves position & mode every 2s + on unload!)
+  useEffect(() => {
+    if (campaignMode !== 'free_roam' && !freeRoam) return;
+    const saveNow = () => {
+      try {
+        const p = jeepPoseRef.current;
+        if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.z)) return;
+        window.localStorage.setItem(
+          'skssf_free_roam_saved_state_v1',
+          JSON.stringify({
+            x: Number(p.x.toFixed(2)),
+            y: Number((p.y ?? 0).toFixed(2)),
+            z: Number(p.z.toFixed(2)),
+            headingRad: Number((p.headingRad ?? 0).toFixed(3)),
+            onFootMode: onFootModeRef.current,
+            vehicleKind: activeVehicleKind,
+            savedAt: Date.now(),
+          })
+        );
+      } catch {
+        // ignore storage quota errors
+      }
+    };
+    const timer = window.setInterval(saveNow, 2000);
+    window.addEventListener('beforeunload', saveNow);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('beforeunload', saveNow);
+      saveNow();
+    };
+  }, [campaignMode, freeRoam, activeVehicleKind]);
 
   // Core vehicle & driving state (Free Roam starts ready-to-drive with engine already running!)
   const [engineOn, setEngineOn] = useState<boolean>(campaignMode === 'free_roam' || freeRoam);
@@ -6981,6 +7059,13 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
               if (unstuck.shouldHonk || (multiRay.shouldHonk && autoRideUnstuckRef.current.hornCooldownSec <= 0)) {
                 autoRideUnstuckRef.current.hornCooldownSec = 3.5;
                 jeepAudio.playTrafficHorn('car');
+              }
+
+              if (unstuck.needsAlternateGpsReroute) {
+                // Clear committed route edge so GPS immediately recalculates an alternate clear road path!
+                navCommittedEdgeRef.current = null;
+                navCandidateEdgeRef.current = null;
+                navLastStableRef.current = null;
               }
 
               if (unstuck.isReversing) {

@@ -83,25 +83,25 @@ export const GRAPHICS_TIER_PROFILES: Record<GraphicsTierId, GraphicsRuntimeProfi
   medium: {
     tier: 'medium',
     is3D: true,
-    dprCap: 1.35,
-    antialias: true,
-    shadowsEnabled: true,
-    shadowAutoUpdate: true,
-    envReflections: true,
+    dprCap: 1.15,
+    antialias: false,
+    shadowsEnabled: false,
+    shadowAutoUpdate: false,
+    envReflections: false,
     rainEffectsEnabled: true,
-    rainDensityScale: 0.55,
+    rainDensityScale: 0.45,
     interiorsEnabled: true,
-    chunkRadiusScale: 0.92,
-    fogNearScale: 0.9,
-    fogFarScale: 0.9,
-    maxAnisotropy: 4,
+    chunkRadiusScale: 0.85,
+    fogNearScale: 0.88,
+    fogFarScale: 0.88,
+    maxAnisotropy: 2,
     treeSwayFrameStride: 2,
-    deferNonEssentialAssets: false,
+    deferNonEssentialAssets: true,
     labelEn: 'Medium 3D',
-    labelMl: 'മീഡിയം 3D',
+    labelMl: 'മീഡിയം 3D (മൊബൈൽ സുരക്ഷിതം)',
     shortLabelEn: 'Medium 3D',
     shortLabelMl: 'മീഡിയം 3D',
-    descriptionMl: 'മൊബൈലുകൾക്കായി സന്തുലിത വെളിച്ചവും സുഗമമായ FPS-ഉം.',
+    descriptionMl: 'മൊബൈലുകൾക്കും iOS പ്രിവ്യൂവിനും കുറഞ്ഞ റാമിൽ സുഗമമായ 60 FPS.',
   },
   low: {
     tier: 'low',
@@ -237,6 +237,12 @@ export function detectOptimalGraphicsTier(forceRefresh = false): AutoDetectRepor
   let reasonEn = 'High 3D Active';
   let reasonMl = 'ഹൈ 3D സജീവം';
 
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
+  const isMobileOrIos =
+    /iPhone|iPad|iPod|Android|Mobile/i.test(ua) ||
+    (typeof window !== 'undefined' &&
+      Math.min(window.innerWidth || 9999, window.innerHeight || 9999) <= 768);
+
   if (!probe.webglSupported) {
     detectedTier = '2d';
     reasonKey = 'no_webgl';
@@ -260,11 +266,11 @@ export function detectOptimalGraphicsTier(forceRefresh = false): AutoDetectRepor
     reasonKey = 'software_gl';
     reasonEn = 'Low 3D Lite — Software Renderer';
     reasonMl = 'ലോ 3D ലൈറ്റ് — സോഫ്റ്റ്‌വെയർ GPU';
-  } else if (effectiveNetwork === '3g') {
+  } else if (isMobileOrIos || effectiveNetwork === '3g') {
     detectedTier = 'medium';
-    reasonKey = 'slow_3g';
-    reasonEn = 'Medium 3D — 3G Network';
-    reasonMl = 'മീഡിയം 3D — 3G നെറ്റ്‌വർക്ക്';
+    reasonKey = effectiveNetwork === '3g' ? 'slow_3g' : 'mid_device';
+    reasonEn = isMobileOrIos ? 'Medium 3D — Mobile Safe' : 'Medium 3D — 3G Network';
+    reasonMl = isMobileOrIos ? 'മീഡിയം 3D — മൊബൈൽ സുരക്ഷിതം' : 'മീഡിയം 3D — 3G നെറ്റ്‌വർക്ക്';
   } else if (
     !probe.webgl2Supported ||
     (deviceMemoryGb !== null && deviceMemoryGb < 4) ||

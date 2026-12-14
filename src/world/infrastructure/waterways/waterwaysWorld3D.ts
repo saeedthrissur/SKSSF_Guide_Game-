@@ -375,25 +375,30 @@ export function buildWaterwaysAndMarineWorld(scene: THREE.Scene): WaterwaysAndMa
   midLedge.position.set(0, 5.6, -5.8);
   wfGroup.add(midLedge);
 
-  // 3 Cascading translucent 3D waterfall sheets (Main central + Left/Right stepped falls)
-  const upperCascade = new THREE.Mesh(new THREE.PlaneGeometry(6.8, 6.8), waterfallMat);
-  upperCascade.position.set(0, 8.9, -5.5);
+  // 3+ Cascading translucent 3D waterfall sheets (Upper, Mid, Lower Foam Veil + Left/Right stepped falls)
+  const upperCascade = new THREE.Mesh(new THREE.PlaneGeometry(7.4, 7.2), waterfallMat);
+  upperCascade.position.set(0, 9.1, -5.5);
   upperCascade.rotation.x = -0.18;
   wfGroup.add(upperCascade);
 
-  const mainCascade = new THREE.Mesh(new THREE.PlaneGeometry(7.6, 6.2), waterfallMat);
-  mainCascade.position.set(0, 3.1, -3.5);
+  const mainCascade = new THREE.Mesh(new THREE.PlaneGeometry(8.4, 6.8), waterfallMat);
+  mainCascade.position.set(0, 3.2, -3.5);
   mainCascade.rotation.x = -0.2;
   wfGroup.add(mainCascade);
 
-  const sideCascadeL = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 9.2), waterfallMat);
-  sideCascadeL.position.set(-5.8, 4.8, -4.8);
+  const foamVeilCascade = new THREE.Mesh(new THREE.PlaneGeometry(6.2, 5.4), waterfallMat);
+  foamVeilCascade.position.set(0, 2.5, -2.95);
+  foamVeilCascade.rotation.x = -0.26;
+  wfGroup.add(foamVeilCascade);
+
+  const sideCascadeL = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 9.6), waterfallMat);
+  sideCascadeL.position.set(-5.8, 4.9, -4.8);
   sideCascadeL.rotation.x = -0.22;
   sideCascadeL.rotation.y = 0.25;
   wfGroup.add(sideCascadeL);
 
-  const sideCascadeR = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 8.6), waterfallMat);
-  sideCascadeR.position.set(5.6, 4.5, -4.6);
+  const sideCascadeR = new THREE.Mesh(new THREE.PlaneGeometry(3.0, 9.0), waterfallMat);
+  sideCascadeR.position.set(5.6, 4.6, -4.6);
   sideCascadeR.rotation.x = -0.22;
   sideCascadeR.rotation.y = -0.25;
   wfGroup.add(sideCascadeR);
@@ -416,30 +421,44 @@ export function buildWaterwaysAndMarineWorld(scene: THREE.Scene): WaterwaysAndMa
 
   // Animated frothy splash & rising mist rings at the plunge pool base
   const mistPool = new THREE.Mesh(
-    new THREE.RingGeometry(2.2, 6.8, 28),
+    new THREE.RingGeometry(1.8, 7.6, 32),
     new THREE.MeshBasicMaterial({
       color: 0xf0f9ff,
       transparent: true,
-      opacity: 0.56,
+      opacity: 0.66,
       side: THREE.DoubleSide,
       depthWrite: false,
     })
   );
   mistPool.rotation.x = -Math.PI / 2;
-  mistPool.position.set(0, 0.38, -2.0);
+  mistPool.position.set(0, 0.36, -2.0);
   wfGroup.add(mistPool);
 
-  const mistCloud = new THREE.Mesh(
-    new THREE.CylinderGeometry(4.2, 6.2, 2.8, 18, 1, true),
+  const mistOuterRipple = new THREE.Mesh(
+    new THREE.RingGeometry(6.8, 9.4, 32),
     new THREE.MeshBasicMaterial({
-      color: 0xe0f2fe,
+      color: 0xbae6fd,
       transparent: true,
-      opacity: 0.24,
+      opacity: 0.34,
       side: THREE.DoubleSide,
       depthWrite: false,
     })
   );
-  mistCloud.position.set(0, 1.5, -2.2);
+  mistOuterRipple.rotation.x = -Math.PI / 2;
+  mistOuterRipple.position.set(0, 0.31, -1.8);
+  wfGroup.add(mistOuterRipple);
+
+  const mistCloud = new THREE.Mesh(
+    new THREE.CylinderGeometry(4.6, 7.0, 3.4, 20, 1, true),
+    new THREE.MeshBasicMaterial({
+      color: 0xe0f2fe,
+      transparent: true,
+      opacity: 0.3,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    })
+  );
+  mistCloud.position.set(0, 1.75, -2.2);
   wfGroup.add(mistCloud);
 
   // Bilingual Kunnummal Waterfalls Signboard beside viewing bank
@@ -470,16 +489,17 @@ export function buildWaterwaysAndMarineWorld(scene: THREE.Scene): WaterwaysAndMa
     polygonOffsetUnits: 1,
   });
 
+  // Deep recessed river & canal beds (-2.65m / -2.25m) for authentic deep-water realism!
   const riverBedMesh = new THREE.Mesh(
-    buildCarvedRiverbedGeometry(WATERWAY_SPECS.villageRiverPath, 0.34, -0.78),
+    buildCarvedRiverbedGeometry(WATERWAY_SPECS.villageRiverPath, 0.34, -2.65),
     carvedBedMat
   );
   const canalWestBedMesh = new THREE.Mesh(
-    buildCarvedRiverbedGeometry(WATERWAY_SPECS.cityCanalWest, 0.28, -0.68),
+    buildCarvedRiverbedGeometry(WATERWAY_SPECS.cityCanalWest, 0.28, -2.25),
     carvedCanalBedMat
   );
   const canalEastBedMesh = new THREE.Mesh(
-    buildCarvedRiverbedGeometry(WATERWAY_SPECS.cityCanalEast, 0.28, -0.68),
+    buildCarvedRiverbedGeometry(WATERWAY_SPECS.cityCanalEast, 0.28, -2.25),
     carvedCanalBedMat
   );
   root.add(riverBedMesh, canalWestBedMesh, canalEastBedMesh);

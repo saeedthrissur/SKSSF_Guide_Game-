@@ -544,6 +544,130 @@ export function buildAirportAndRailwayWorld(scene: THREE.Scene): AirportAndRailw
   }
   airportRoot.add(gateGroup);
 
+  // ---- SEPARATED INCOMING (പ്രവേശനം) & OUTGOING (പുറത്തേക്ക്) AIRPORT APPROACH MEDIAN + LANE GANTRY ----
+  const medianDivider = new THREE.Mesh(
+    new THREE.BoxGeometry(0.9, 0.42, 136),
+    new THREE.MeshStandardMaterial({ color: 0x059669, roughness: 0.72 })
+  );
+  medianDivider.position.set(A.securityGateX, 0.24, A.securityGateZ + 74);
+  airportRoot.add(medianDivider);
+
+  const laneSignTex = makeSignTexture(
+    '← പ്രവേശനം (INCOMING)  |  പുറത്തേക്ക് (OUTGOING) →',
+    'CCTV SECURITY CHECK · DOMESTIC & INTERNATIONAL TERMINAL',
+    '#064e3b',
+    '#fde68a'
+  );
+  texturesToDispose.push(laneSignTex);
+  const approachGantry = new THREE.Group();
+  approachGantry.position.set(A.securityGateX, 0, A.securityGateZ + 38);
+  for (const px of [-7.4, 7.4]) {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 5.8, 8), steelMat);
+    post.position.set(px, 2.9, 0);
+    approachGantry.add(post);
+  }
+  const laneSignMesh = new THREE.Mesh(
+    new THREE.BoxGeometry(15.2, 1.5, 0.22),
+    new THREE.MeshStandardMaterial({ map: laneSignTex, roughness: 0.3 })
+  );
+  laneSignMesh.position.set(0, 5.4, 0);
+  approachGantry.add(laneSignMesh);
+  airportRoot.add(approachGantry);
+
+  // ---- DOMESTIC & INTERNATIONAL TERMINAL DOORWAY DROP-OFF SIGNS ----
+  const domDoorTex = makeSignTexture(
+    'ആഭ്യന്തര കവാടം · DOMESTIC',
+    '3 SEC DROP-OFF / PICK-UP ZONE',
+    '#1e3a8a',
+    '#93c5fd'
+  );
+  const intlDoorTex = makeSignTexture(
+    'അന്താരാഷ്ട്ര കവാടം · INTERNATIONAL',
+    '3 SEC DROP-OFF / PICK-UP ZONE',
+    '#065f46',
+    '#fde68a'
+  );
+  texturesToDispose.push(domDoorTex, intlDoorTex);
+  const domSign = new THREE.Mesh(
+    new THREE.BoxGeometry(8.4, 1.3, 0.2),
+    new THREE.MeshStandardMaterial({ map: domDoorTex, roughness: 0.3 })
+  );
+  domSign.position.set(A.terminalX - 18, 4.4, A.terminalZ + A.terminalDepth * 0.5 + 1.4);
+  airportRoot.add(domSign);
+  const intlSign = new THREE.Mesh(
+    new THREE.BoxGeometry(8.8, 1.3, 0.2),
+    new THREE.MeshStandardMaterial({ map: intlDoorTex, roughness: 0.3 })
+  );
+  intlSign.position.set(A.terminalX + 18, 4.4, A.terminalZ + A.terminalDepth * 0.5 + 1.4);
+  airportRoot.add(intlSign);
+
+  // ---- 3 ANIMATED AIRPORT PASSENGER CARS (INCOMING -> CCTV -> 3s DOORWAY PAUSE -> PARKING -> 3s DOORWAY PAUSE -> OUTGOING) ----
+  const makeAirportPassengerCar = (bodyHex: number) => {
+    const cg = new THREE.Group();
+    const bMat = new THREE.MeshStandardMaterial({ color: bodyHex, roughness: 0.28, metalness: 0.42 });
+    const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.68, 4.15), bMat);
+    chassis.position.set(0, 0.56, 0);
+    cg.add(chassis);
+    const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.58, 2.1), terminalGlassMat);
+    cabin.position.set(0, 1.12, -0.1);
+    cg.add(cabin);
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.1, 1.75), bMat);
+    roof.position.set(0, 1.42, -0.1);
+    cg.add(roof);
+    const wheelGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.22, 10);
+    wheelGeo.rotateZ(Math.PI / 2);
+    for (const wx of [-0.92, 0.92]) {
+      for (const wz of [-1.25, 1.25]) {
+        const wh = new THREE.Mesh(wheelGeo, darkMetalMat);
+        wh.position.set(wx, 0.32, wz);
+        cg.add(wh);
+      }
+    }
+    return cg;
+  };
+
+  interface AirportCarSegment {
+    x0: number;
+    z0: number;
+    x1: number;
+    z1: number;
+    dur: number;
+    pauseAtEndSec: number;
+  }
+  const doorwayZ = A.terminalZ + A.terminalDepth * 0.5 + 7.2;
+  const parkingX = A.terminalX + 46;
+  const parkingZ = A.terminalZ + A.terminalDepth * 0.5 + 28;
+  const incomingX = A.securityGateX - 3.6;
+  const outgoingX = A.securityGateX + 3.6;
+
+  const airportPassengerCars = [
+    { color: 0xf8fafc, doorX: A.terminalX - 18, phaseOffsetSec: 0 },
+    { color: 0x0284c7, doorX: A.terminalX + 18, phaseOffsetSec: 12 },
+    { color: 0x059669, doorX: A.terminalX - 18, phaseOffsetSec: 24 },
+  ].map((cfg, idx) => {
+    const mesh = makeAirportPassengerCar(cfg.color);
+    airportRoot.add(mesh);
+    const pSlotX = parkingX + (idx - 1) * 5.2;
+    const segments: AirportCarSegment[] = [
+      // 1. Enter on Incoming lane -> CCTV Security Checkpoint (1.2s quick scan)
+      { x0: incomingX, z0: A.securityGateZ + 96, x1: incomingX, z1: A.securityGateZ + 4, dur: 6.5, pauseAtEndSec: 1.2 },
+      // 2. Drive through CCTV Gate -> approach Domestic/International Doorway Sign
+      { x0: incomingX, z0: A.securityGateZ + 4, x1: incomingX, z1: doorwayZ, dur: 3.5, pauseAtEndSec: 0 },
+      { x0: incomingX, z0: doorwayZ, x1: cfg.doorX, z1: doorwayZ, dur: 4.0, pauseAtEndSec: 3.0 }, // EXACT 3.0s PAUSE AT DOORWAY!
+      // 3. Drive from Doorway into Airport Car Parking Bay
+      { x0: cfg.doorX, z0: doorwayZ, x1: pSlotX, z1: doorwayZ, dur: 3.5, pauseAtEndSec: 0 },
+      { x0: pSlotX, z0: doorwayZ, x1: pSlotX, z1: parkingZ, dur: 2.8, pauseAtEndSec: 2.5 }, // Park briefly in Airport Parking!
+      // 4. Return from Parking -> stop at Domestic/International Doorway Sign for 3.0s pick-up!
+      { x0: pSlotX, z0: parkingZ, x1: pSlotX, z1: doorwayZ + 3.2, dur: 2.5, pauseAtEndSec: 0 },
+      { x0: pSlotX, z0: doorwayZ + 3.2, x1: cfg.doorX, z1: doorwayZ + 3.2, dur: 3.6, pauseAtEndSec: 3.0 }, // EXACT 3.0s PAUSE ON RETURN!
+      // 5. Exit cleanly via Outgoing lane back to city
+      { x0: cfg.doorX, z0: doorwayZ + 3.2, x1: outgoingX, z1: doorwayZ + 3.2, dur: 3.5, pauseAtEndSec: 0 },
+      { x0: outgoingX, z0: doorwayZ + 3.2, x1: outgoingX, z1: A.securityGateZ + 96, dur: 7.5, pauseAtEndSec: 0.4 },
+    ];
+    const totalCycleSec = segments.reduce((acc, s) => acc + s.dur + s.pauseAtEndSec, 0);
+    return { mesh, segments, totalCycleSec, phaseOffsetSec: cfg.phaseOffsetSec };
+  });
+
   // ---- MAIN AIRPORT TERMINAL BUILDING (ARRIVALS · DEPARTURES · DOMESTIC + WALK-THROUGH AIRSIDE EXIT!) ----
   const termGroup = new THREE.Group();
   termGroup.position.set(A.terminalX, 0, A.terminalZ);
@@ -1518,6 +1642,29 @@ export function buildAirportAndRailwayWorld(scene: THREE.Scene): AirportAndRailw
         p0.z + (p1.z - p0.z) * frac
       );
       ft.mesh.rotation.y = Math.atan2(p1.x - p0.x, p1.z - p0.z);
+    }
+
+    // 3b. 3 ANIMATED AIRPORT PASSENGER CARS (INCOMING -> CCTV -> 3s DOORWAY PAUSE -> PARKING -> 3s DOORWAY PAUSE -> OUTGOING)
+    for (let ci = 0; ci < airportPassengerCars.length; ci++) {
+      const car = airportPassengerCars[ci];
+      let tCycle = (visualElapsed + car.phaseOffsetSec) % car.totalCycleSec;
+      for (let si = 0; si < car.segments.length; si++) {
+        const seg = car.segments[si];
+        const segTotal = seg.dur + seg.pauseAtEndSec;
+        if (tCycle <= segTotal || si === car.segments.length - 1) {
+          const frac = seg.dur > 0 ? Math.min(1, tCycle / seg.dur) : 1;
+          const cx = seg.x0 + (seg.x1 - seg.x0) * frac;
+          const cz = seg.z0 + (seg.z1 - seg.z0) * frac;
+          car.mesh.position.set(cx, 0.14, cz);
+          const dx = seg.x1 - seg.x0;
+          const dz = seg.z1 - seg.z0;
+          if (Math.hypot(dx, dz) > 0.1) {
+            car.mesh.rotation.y = Math.atan2(dx, dz);
+          }
+          break;
+        }
+        tCycle -= segTotal;
+      }
     }
 
     // 4. 4 SIMULTANEOUS DYNAMIC AI AIRPLANES (SMOOTH ANALYTICAL-TANGENT SPLINES + STRAIGHT FRONT-NOSE TOWING!)

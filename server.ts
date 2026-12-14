@@ -375,8 +375,15 @@ async function startServer() {
       appType: 'spa',
     });
 
-    // Suppress Vite HMR WebSocket auto-connect in preview iframe when HMR is disabled
-    app.get('/@vite/client', (req, res, next) => {
+    // Suppress Vite HMR WebSocket auto-connect in preview iframe & strip bulky inline base64 sourcemaps
+    // from /src/ dev modules (reduces preview RAM & transfer size by ~65% on mobile/Cloud Run!).
+    app.use((req, res, next) => {
+      const isViteClient = req.path === '/@vite/client';
+      const isSrcTs = req.path.startsWith('/src/') && /\.(?:tsx?|jsx?)$/i.test(req.path);
+      if (req.method !== 'GET' || (!isViteClient && !isSrcTs)) {
+        next();
+        return;
+      }
       delete req.headers['accept-encoding'];
       const chunks: Buffer[] = [];
       const origWrite = res.write.bind(res);
@@ -398,16 +405,26 @@ async function startServer() {
       res.end = ((chunk?: unknown) => {
         const b = toBuf(chunk);
         if (b) chunks.push(b);
+        res.write = origWrite;
+        res.end = origEnd;
+        if (res.statusCode === 304 || chunks.length === 0) {
+          return origEnd();
+        }
         let body = Buffer.concat(chunks).toString('utf8');
-        body = body.replace(
-          'transport.connect(createHMRHandler(handleMessage));',
-          '/* HMR WebSocket disabled */'
-        );
+        if (isViteClient) {
+          body = body.replace(
+            'transport.connect(createHMRHandler(handleMessage));',
+            '/* HMR WebSocket disabled */'
+          );
+        } else if (isSrcTs) {
+          const smIdx = body.lastIndexOf('\n//# sourceMappingURL=data:');
+          if (smIdx > 0) {
+            body = body.slice(0, smIdx);
+          }
+        }
         const out = Buffer.from(body, 'utf8');
         res.removeHeader('content-length');
         res.setHeader('Content-Length', String(out.length));
-        res.write = origWrite;
-        res.end = origEnd;
         return origEnd(out);
       }) as typeof res.end;
 

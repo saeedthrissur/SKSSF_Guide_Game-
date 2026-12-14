@@ -104,6 +104,10 @@ import {
 } from '../world/regions/malabarPlacesRegistry';
 import { ADMINISTRATIVE_BORDER_SIGNS } from '../world/regions/borderSignLogic';
 import {
+  buildAlBayanTownshipWorld3D,
+  type AlBayanTownship3DHandle,
+} from '../world/districts/al-bayan-township/alBayanTownshipWorld3D';
+import {
   ADVANCE_DIRECTION_SIGNS,
   AIRPORT_WORLD_SPEC,
   ANNOUNCEMENT_BAYS,
@@ -520,8 +524,12 @@ interface MalabarWorldHandles {
   streetLightBulbMat: THREE.MeshStandardMaterial;
   streetLightPoolMat: THREE.MeshBasicMaterial;
   oceanMesh: THREE.Mesh;
+  highAltitudeGlobeGroup: THREE.Group;
+  highAltitudeGlobeMat: THREE.MeshStandardMaterial;
+  highAltitudeAtmoMat: THREE.MeshBasicMaterial;
   airportAndRail: AirportAndRailwayBundle;
   waterwaysAndMarine: WaterwaysAndMarineBundle;
+  alBayanTownship: AlBayanTownship3DHandle;
   elevatedMetro: ElevatedMetroWorldBundle;
   roadCleanupHazards: RoadCleanupHazardsBundle;
   waterMetroWorld: WaterMetroWorldBundle;
@@ -794,22 +802,147 @@ function buildVennCircleMahalluWorld(
   const starField = new THREE.Points(starGeo, starMat);
   scene.add(starField);
 
-  // ---- 1b. EXPANSIVE SURROUNDING ARABIAN SEA OCEAN & COASTAL SAND COLLAR AROUND CIRCULAR MAHALLU ISLAND ----
+  // ---- 1b. EXPANSIVE DEEP ARABIAN SEA OCEAN, ABYSSAL SEABED & COASTAL SAND COLLAR ----
   const coastRadius = MAHALLU_ISLAND_COAST_RADIUS;
+  const oceanSeabedMesh = new THREE.Mesh(
+    new THREE.RingGeometry(coastRadius - 12, 3200, 72),
+    new THREE.MeshStandardMaterial({ color: 0x06243b, roughness: 0.96 })
+  );
+  oceanSeabedMesh.rotation.x = -Math.PI / 2;
+  oceanSeabedMesh.position.set(MAHALLU_BOUNDS.centerX, -4.2, MAHALLU_BOUNDS.centerZ);
+  scene.add(oceanSeabedMesh);
+
   const oceanMesh = new THREE.Mesh(
     new THREE.RingGeometry(coastRadius - 10, 3200, 96),
     new THREE.MeshPhysicalMaterial({
       color: 0x0369a1,
-      roughness: 0.18,
-      metalness: 0.16,
-      clearcoat: 0.85,
-      clearcoatRoughness: 0.16,
+      roughness: 0.16,
+      metalness: 0.18,
+      clearcoat: 0.9,
+      clearcoatRoughness: 0.14,
+      transparent: true,
+      opacity: 0.86,
     })
   );
   oceanMesh.rotation.x = -Math.PI / 2;
   oceanMesh.position.set(MAHALLU_BOUNDS.centerX, -0.32, MAHALLU_BOUNDS.centerZ);
   oceanMesh.receiveShadow = true;
   scene.add(oceanMesh);
+
+  // ---- 1c. HIGH-ALTITUDE HELICOPTER SPHERICAL 7-CONTINENT EARTH CURVATURE HORIZON (REVEALED ABOVE 42m!) ----
+  const globeCanvas = document.createElement('canvas');
+  globeCanvas.width = 512;
+  globeCanvas.height = 256;
+  const gCtx = globeCanvas.getContext('2d')!;
+  const oceanGrad = gCtx.createLinearGradient(0, 0, 0, 256);
+  oceanGrad.addColorStop(0, '#0c4a6e');
+  oceanGrad.addColorStop(0.5, '#0369a1');
+  oceanGrad.addColorStop(1, '#082f49');
+  gCtx.fillStyle = oceanGrad;
+  gCtx.fillRect(0, 0, 512, 256);
+
+  // Stylized 7 Continents painted on spherical equirectangular canvas (compact 512x256 low-VRAM!)
+  const drawContinent = (pts: Array<[number, number]>, color: string, label: string, lx: number, ly: number) => {
+    gCtx.fillStyle = color;
+    gCtx.beginPath();
+    pts.forEach(([px, py], idx) => (idx === 0 ? gCtx.moveTo(px * 0.5, py * 0.5) : gCtx.lineTo(px * 0.5, py * 0.5)));
+    gCtx.closePath();
+    gCtx.fill();
+    gCtx.strokeStyle = 'rgba(255,255,255,0.28)';
+    gCtx.lineWidth = 1;
+    gCtx.stroke();
+    gCtx.fillStyle = '#fef3c7';
+    gCtx.font = 'bold 9px system-ui, sans-serif';
+    gCtx.textAlign = 'center';
+    gCtx.fillText(label, lx * 0.5, ly * 0.5);
+  };
+  drawContinent(
+    [[570, 95], [760, 82], [860, 165], [810, 255], [705, 290], [645, 240], [565, 195]],
+    '#15803d',
+    'ASIA · KERALA · AL-BAYAN',
+    715,
+    185
+  );
+  drawContinent(
+    [[465, 195], [560, 195], [595, 275], [545, 385], [495, 365], [455, 265]],
+    '#22c55e',
+    'AFRICA',
+    525,
+    290
+  );
+  drawContinent(
+    [[465, 95], [575, 90], [570, 175], [468, 178]],
+    '#16a34a',
+    'EUROPE',
+    520,
+    138
+  );
+  drawContinent(
+    [[115, 92], [295, 88], [315, 180], [235, 235], [160, 195]],
+    '#15803d',
+    'NORTH AMERICA',
+    215,
+    155
+  );
+  drawContinent(
+    [[245, 248], [335, 268], [310, 412], [268, 395], [235, 305]],
+    '#16a34a',
+    'SOUTH AMERICA',
+    285,
+    330
+  );
+  drawContinent(
+    [[795, 310], [895, 312], [905, 385], [805, 380]],
+    '#22c55e',
+    'OCEANIA',
+    850,
+    350
+  );
+  gCtx.fillStyle = '#e2e8f0';
+  gCtx.fillRect(0, 229, 512, 27);
+  gCtx.fillStyle = '#0f172a';
+  gCtx.font = 'bold 8px system-ui, sans-serif';
+  gCtx.textAlign = 'center';
+  gCtx.fillText('ANTARCTICA', 256, 245);
+
+  const highAltGlobeTex = new THREE.CanvasTexture(globeCanvas);
+  highAltGlobeTex.colorSpace = THREE.SRGBColorSpace;
+  highAltGlobeTex.generateMipmaps = false;
+  highAltGlobeTex.minFilter = THREE.LinearFilter;
+  texturesToDispose.push(highAltGlobeTex);
+
+  const highAltitudeGlobeGroup = new THREE.Group();
+  highAltitudeGlobeGroup.visible = false;
+  const highAltitudeGlobeMat = new THREE.MeshStandardMaterial({
+    map: highAltGlobeTex,
+    roughness: 0.72,
+    metalness: 0.08,
+    transparent: true,
+    opacity: 0,
+    fog: false,
+  });
+  const earthSphere = new THREE.Mesh(
+    new THREE.SphereGeometry(2400, 28, 18),
+    highAltitudeGlobeMat
+  );
+  earthSphere.rotation.set(0.38, -2.15, 0.12);
+  highAltitudeGlobeGroup.add(earthSphere);
+
+  const highAltitudeAtmoMat = new THREE.MeshBasicMaterial({
+    color: 0x38bdf8,
+    transparent: true,
+    opacity: 0,
+    side: THREE.BackSide,
+    fog: false,
+    depthWrite: false,
+  });
+  const earthAtmo = new THREE.Mesh(
+    new THREE.SphereGeometry(2465, 22, 14),
+    highAltitudeAtmoMat
+  );
+  highAltitudeGlobeGroup.add(earthAtmo);
+  highAltitudeGlobeGroup.position.set(MAHALLU_BOUNDS.centerX, -2425, MAHALLU_BOUNDS.centerZ);
+  scene.add(highAltitudeGlobeGroup);
 
   const beachCollar = new THREE.Mesh(
     new THREE.RingGeometry(coastRadius - 20, coastRadius + 6, 96),
@@ -1999,42 +2132,35 @@ function buildVennCircleMahalluWorld(
         const nearAirportAccessRoad =
           Math.abs(wx - AIRPORT_WORLD_SPEC.accessRoadX) < 12.5 && wz < MAHALLU_BOUNDS.minZ + 18;
         const inRailCorridor = minDistanceToRailwayTrack(wx, wz) < 25;
+        // Keep ALL bus stops 100% unobstructed — zero outer road-edge walls blocking bus shelters!
+        const nearAnyBusStop = MALABAR_BUS_STOPS.some(
+          (bs) => Math.hypot(wx - bs.roadX, wz - bs.roadZ) < 12.5
+        );
+        // Keep Al-Bayan Township Boulevard junction (x=249.6, z=80) 100% open!
+        const nearAlBayanConnector = Math.hypot(wx - 249.6, wz - 80) < 14.5;
 
+        const lm = findClosestLandmark(wx, wz, 22);
+        // Landmarks already have their own dedicated individual compound walls (`addLandmarkCompoundWalls`)!
+        // Skipping redundant outer road-edge walls in front of landmarks prevents trapped gates and double-wall clutter.
         if (
           ptBlocked(wx, wz) ||
           ptBlocked(wx1, wz1) ||
           ptBlocked(wx2, wz2) ||
           nearPetrolPumpFront ||
           nearAirportAccessRoad ||
-          inRailCorridor
+          inRailCorridor ||
+          nearAnyBusStop ||
+          nearAlBayanConnector ||
+          lm !== null
         ) {
           continue;
         }
-
-        const lm = findClosestLandmark(wx, wz, 22);
         const plotGroup = Math.floor(i / 4);
-        const isLandmarkGate =
-          lm !== null &&
-          lm.id !== 'petrol_pump' &&
-          lm.edgeId === eid &&
-          lm.side === side &&
-          Math.abs(t - lm.t) < 0.55 / segCount;
+        const isLandmarkGate = false;
 
-        // Pick varied wall & gate styles per property plot (or institutional style in front of landmarks!)
-        let wallIdx = (plotGroup * 5 + (side > 0 ? 2 : 0) + eid.length) % wallTexs.length;
-        let gateIdx = (plotGroup * 3 + (side > 0 ? 1 : 0)) % gateTexs.length;
-        if (lm) {
-          if (lm.id === 'auditorium' || lm.id === 'masjid') {
-            wallIdx = 1; // cream_emerald institutional wall
-            gateIdx = 2; // grand emerald-gold arch gate
-          } else if (lm.id === 'hospital' || lm.id === 'supermarket') {
-            wallIdx = 3; // crisp modern white compound wall
-            gateIdx = 4; // modern steel sliding gate
-          } else if (lm.id === 'school' || lm.id === 'madrasa') {
-            wallIdx = 4; // classic Kerala terracotta-tiled institutional wall
-            gateIdx = 3; // traditional padippura tiled gate
-          }
-        }
+        // Pick varied wall & gate styles per residential property plot
+        const wallIdx = (plotGroup * 5 + (side > 0 ? 2 : 0) + eid.length) % wallTexs.length;
+        const gateIdx = (plotGroup * 3 + (side > 0 ? 1 : 0)) % gateTexs.length;
 
         // Keep a wide clean gateway opening at the Madrasa entrance (dedicated hinged animated gate built below!)
         if (
@@ -3097,10 +3223,14 @@ function buildVennCircleMahalluWorld(
     metalness: 0.65,
   });
 
+  const sharedLandmarkWallMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.72 });
+  const sharedLandmarkParkPadMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.88 });
+  const sharedLandmarkParkStripeMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+
   // Individual Compound Wall (ചുറ്റുമതിൽ) + Entrance Archway (കവാടം) + Hinged Animated Double Gate (ഗേറ്റ്)
   // Gate swings WIDE OPEN exclusively in Free Roam (`curFreeRoam === true`) and stays CLOSED in normal games!
   const addLandmarkCompoundWalls = (parent: THREE.Group, accentMat: THREE.Material) => {
-    const wallMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.72 });
+    const wallMat = sharedLandmarkWallMat;
     // Back compound wall + coping cap (z = -7.6)
     const backW = new THREE.Mesh(new THREE.BoxGeometry(19.2, 1.55, 0.34), wallMat);
     backW.position.set(0, 0.84, -7.6);
@@ -3175,6 +3305,18 @@ function buildVennCircleMahalluWorld(
     const leftPivot = buildLandmarkGateLeaf(-1);
     const rightPivot = buildLandmarkGateLeaf(1);
     landmarkGates.push({ leftPivot, rightPivot });
+
+    // Dedicated Internal Paved Car Parking Bays inside the Landmark Compound (z ∈ [2.2, 6.4], left & right of entry driveway!)
+    for (const sideSign of [-1, 1] as const) {
+      const pPad = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.06, 4.0), sharedLandmarkParkPadMat);
+      pPad.position.set(sideSign * 6.5, 0.04, 4.6);
+      parent.add(pPad);
+      for (const sx of [-1.45, 1.45]) {
+        const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.02, 3.6), sharedLandmarkParkStripeMat);
+        stripe.position.set(sideSign * 6.5 + sx, 0.08, 4.6);
+        parent.add(stripe);
+      }
+    }
   };
 
   let constructionCraneJib: THREE.Group | null = null;
@@ -4448,6 +4590,12 @@ function buildVennCircleMahalluWorld(
     texturesToDispose.push(tex);
   }
 
+  // 8c) DEDICATED AL-BAYAN TOWNSHIP DISTRICT (13 ZONES · 14 COMPOUNDS · 10m CLEARANCES · FREE-ROAM GATES)
+  const alBayanTownship = buildAlBayanTownshipWorld3D(scene);
+  for (const lg of alBayanTownship.landmarkGates) {
+    landmarkGates.push(lg);
+  }
+
   // EXPANDED INTERNATIONAL AIRPORT (AIRSIDE HELIPAD & AVIATION FUEL DEPOT) + SCENIC MIXED STRAIGHT/CURVED RAILWAY LOOP & WALK-THROUGH STATIONS
   const airportAndRail = buildAirportAndRailwayWorld(scene);
   for (const tex of airportAndRail.texturesToDispose) {
@@ -4716,8 +4864,12 @@ function buildVennCircleMahalluWorld(
     streetLightBulbMat,
     streetLightPoolMat,
     oceanMesh,
+    highAltitudeGlobeGroup,
+    highAltitudeGlobeMat,
+    highAltitudeAtmoMat,
     airportAndRail,
     waterwaysAndMarine,
+    alBayanTownship,
     elevatedMetro,
     roadCleanupHazards,
     waterMetroWorld,
@@ -6449,6 +6601,23 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         floodLevelOutRef.current = world.waterwaysAndMarine.getFloodLevel();
       }
 
+      // Al-Bayan Township Wind Turbines, Rotating Astronomical Observatory Dome & Emergency Helipad Beacons
+      world.alBayanTownship.update(visualElapsed, rawDt);
+
+      // High-Altitude Helicopter Spherical 7-Continent Earth Curvature Reveal (above 42m altitude!)
+      const showHighAltEarth = jeepY > 42;
+      world.highAltitudeGlobeGroup.visible = showHighAltEarth;
+      if (showHighAltEarth) {
+        const altBlend = Math.min(1, (jeepY - 42) / 55);
+        world.highAltitudeGlobeMat.opacity = altBlend * 0.96;
+        world.highAltitudeAtmoMat.opacity = altBlend * 0.34;
+        world.highAltitudeGlobeGroup.position.set(
+          jeepX,
+          -2420 - Math.max(0, 120 - jeepY) * 0.4,
+          jeepZ
+        );
+      }
+
       // On-Foot Flashlight, Garden Watering Hose Spray & Waypoint Ping Beacon
       onFootFlashlight.intensity = (curOnFootMode || curGardenMode) && extras?.onFootFlashlightOn ? 6.5 : 0;
       const showPovHose = (curOnFootMode || curGardenMode) && Boolean(extras?.onFootHoseSpraying);
@@ -7833,6 +8002,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
       window.removeEventListener('pointerup', onOrbitPointerUp);
       canvasEl.removeEventListener('dblclick', onOrbitDoubleClick);
 
+      world.alBayanTownship.dispose();
       scene.traverse((obj) => {
         if ((obj as THREE.Mesh).isMesh) {
           const mesh = obj as THREE.Mesh;

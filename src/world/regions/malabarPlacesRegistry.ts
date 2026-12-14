@@ -16,6 +16,10 @@ import {
   type MahalluEdgeId,
 } from '../../utils/mahalluLoopRoute';
 import { WATERWAY_SPECS } from '../infrastructure/waterways';
+import {
+  AL_BAYAN_COMPOUNDS,
+  AL_BAYAN_DISTRICT_SPEC,
+} from '../districts/al-bayan-township/alBayanTownshipSpecs';
 
 export const MALABAR_DISTRICT_SPEC = {
   id: 'malabar',
@@ -919,6 +923,33 @@ export function getAllSearchableMalabarPlaces(): SearchableMalabarPlace[] {
     icon: '✈️',
     searchBlob: 'airport malabar വിമാനത്താവളം എയർപോർട്ട് helipad flight'.toLowerCase(),
   });
+
+  // Dedicated District: Al-Bayan Township (അൽ ബയാൻ ടൗൺഷിപ്പ് ജില്ല) & all 13-Zone Compounds
+  results.push({
+    id: 'district_al_bayan_township',
+    category: 'area',
+    nameMl: AL_BAYAN_DISTRICT_SPEC.nameMl,
+    nameEn: AL_BAYAN_DISTRICT_SPEC.nameEn,
+    subtitleMl: AL_BAYAN_DISTRICT_SPEC.subtitleMl,
+    x: AL_BAYAN_DISTRICT_SPEC.centerX,
+    z: AL_BAYAN_DISTRICT_SPEC.centerZ,
+    icon: '🕌',
+    searchBlob: 'al bayan township district അൽ ബയാൻ ടൗൺഷിപ്പ് ജില്ല 13 zones sufi village masjid'.toLowerCase(),
+  });
+
+  for (const comp of AL_BAYAN_COMPOUNDS) {
+    results.push({
+      id: comp.id,
+      category: 'landmark',
+      nameMl: comp.nameMl,
+      nameEn: comp.nameEn,
+      subtitleMl: `അൽ ബയാൻ ടൗൺഷിപ്പ് · മേഖല ${comp.zoneNumber}`,
+      x: comp.roadSide === -1 ? comp.x + 24 : comp.x - 24,
+      z: comp.z,
+      icon: comp.zoneNumber === 1 ? '🕌' : comp.zoneNumber === 2 ? '🎓' : comp.zoneNumber === 3 ? '🏥' : comp.zoneNumber === 4 ? '🌿' : comp.zoneNumber === 7 ? '⚡' : comp.zoneNumber === 9 ? '🔭' : comp.zoneNumber === 11 ? '⚽' : comp.zoneNumber === 12 ? '🚁' : '🏛️',
+      searchBlob: `${comp.nameMl} ${comp.nameEn} ${comp.subtitleMl} al bayan അൽ ബയാൻ ${comp.keywords.join(' ')}`.toLowerCase(),
+    });
+  }
 
   return results;
 }

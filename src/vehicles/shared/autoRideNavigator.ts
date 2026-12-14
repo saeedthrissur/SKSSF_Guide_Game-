@@ -23,6 +23,9 @@ export interface AutoRideUnstuckState {
   stuckSec: number;
   reverseRecoverSec: number;
   reverseSteerSign: -1 | 1;
+  reverseAttemptCount: number;
+  lastStuckX: number;
+  lastStuckZ: number;
   hornCooldownSec: number;
   lastX: number;
   lastZ: number;
@@ -34,6 +37,9 @@ export function createAutoRideUnstuckState(): AutoRideUnstuckState {
     stuckSec: 0,
     reverseRecoverSec: 0,
     reverseSteerSign: 1,
+    reverseAttemptCount: 0,
+    lastStuckX: 0,
+    lastStuckZ: 0,
     hornCooldownSec: 0,
     lastX: 0,
     lastZ: 0,
@@ -63,32 +69,34 @@ export interface MultiRayAvoidanceResult {
 }
 
 /**
- * 5-Ray Forward Obstacle & Traffic Avoidance Sensor:
- * Casts rays at -42°, -20°, 0°, +20°, +42° up to 16m ahead against live traffic vehicles
- * and static world walls/gates, applying proactive steering bias (up to full lock ±52°)
- * and smooth speed reduction BEFORE physical collision occurs.
+ * 7-Ray Forward + Left/Right Side Obstacle & Traffic Avoidance Sensor:
+ * Casts rays at -78° (left side), -42°, -20°, 0°, +20°, +42°, +78° (right side)
+ * against live traffic vehicles and static world walls/gates, applying proactive
+ * steering bias (up to full lock ±52°) and smooth speed reduction BEFORE physical collision occurs.
  */
 export function computeMultiRayAvoidance(
   input: MultiRayAvoidanceInput
 ): MultiRayAvoidanceResult {
   const maxRangeM = input.maxRangeM ?? 16.0;
-  const rayAnglesDeg = [-42, -20, 0, 20, 42] as const;
+  const rayAnglesDeg = [-78, -42, -20, 0, 20, 42, 78] as const;
   const clearances: number[] = [];
 
   for (const offsetDeg of rayAnglesDeg) {
+    const isSideRay = Math.abs(offsetDeg) >= 70;
+    const rayMax = isSideRay ? Math.min(7.5, maxRangeM * 0.5) : maxRangeM;
     const rayYaw = input.vehicleHeadingRad + (offsetDeg * Math.PI) / 180;
     const rx = -Math.sin(rayYaw);
     const rz = -Math.cos(rayYaw);
-    let minHit = maxRangeM;
+    let minHit = rayMax;
 
     // 1. Check dynamic traffic vehicles / moving obstacles along ray
     for (const obs of input.obstacles) {
       const ox = obs.x - input.vehicleX;
       const oz = obs.z - input.vehicleZ;
       const along = ox * rx + oz * rz;
-      if (along < 1.5 || along > minHit) continue;
+      if (along < 1.2 || along > minHit) continue;
       const lateral = Math.abs(ox * -rz + oz * rx);
-      const hitRadius = (obs.radiusM ?? 2.4) + 1.15;
+      const hitRadius = (obs.radiusM ?? 2.4) + (isSideRay ? 0.85 : 1.15);
       if (lateral <= hitRadius) {
         minHit = Math.min(minHit, Math.max(0.5, along - hitRadius));
       }
@@ -96,7 +104,8 @@ export function computeMultiRayAvoidance(
 
     // 2. Check static world walls / closed gates / off-road barriers along ray
     if (input.isStaticBlockedAt) {
-      for (let d = 3.2; d <= minHit; d += 2.6) {
+      const step = isSideRay ? 1.8 : 2.6;
+      for (let d = isSideRay ? 2.0 : 3.2; d <= minHit; d += step) {
         const sx = input.vehicleX + rx * d;
         const sz = input.vehicleZ + rz * d;
         if (input.isStaticBlockedAt(sx, sz)) {
@@ -109,26 +118,33 @@ export function computeMultiRayAvoidance(
     clearances.push(minHit);
   }
 
-  const [farLeft, midLeft, center, midRight, farRight] = clearances;
+  const [sideLeft, farLeft, midLeft, center, midRight, farRight, sideRight] = clearances;
   const centerBlocked = center < 7.8;
 
-  // All forward rays clear -> zero interference with road-graph waypoint steering
-  if (center >= 12.5 && midLeft >= 8.5 && midRight >= 8.5) {
+  // All forward & side rays clear -> zero interference with road-graph waypoint steering
+  if (center >= 12.5 && midLeft >= 8.5 && midRight >= 8.5 && sideLeft >= 3.4 && sideRight >= 3.4) {
     return { steerBiasDeg: 0, speedScale: 1, centerBlocked: false, shouldHonk: false };
   }
 
-  const leftScore = farLeft * 0.65 + midLeft;
-  const rightScore = farRight * 0.65 + midRight;
+  const leftScore = sideLeft * 0.45 + farLeft * 0.65 + midLeft;
+  const rightScore = sideRight * 0.45 + farRight * 0.65 + midRight;
   const urgency = Math.max(0, Math.min(1, (12.5 - Math.min(center, midLeft, midRight)) / 9.0));
 
   // Steer firmly toward the wider open side (up to full lock ±52°)
   let steerBiasDeg = 0;
-  if (Math.abs(leftScore - rightScore) > 0.6) {
+  if (Math.abs(leftScore - rightScore) > 0.55) {
     // Positive steerAngle turns right; negative turns left in VehicleSimulationHost
     steerBiasDeg = (rightScore > leftScore ? 1 : -1) * (20 + urgency * 32);
   } else if (centerBlocked) {
     // Symmetrical blockage -> bias gently left (Kerala left-lane refuge) with full lock
     steerBiasDeg = -(24 + urgency * 28);
+  }
+
+  // Gentle side-clearance nudge if scraping too close to left or right wall/curb
+  if (sideLeft < 2.6 && sideRight > 3.8) {
+    steerBiasDeg = Math.max(steerBiasDeg, 16);
+  } else if (sideRight < 2.6 && sideLeft > 3.8) {
+    steerBiasDeg = Math.min(steerBiasDeg, -16);
   }
 
   const speedScale =
@@ -187,7 +203,10 @@ function normalizeAngle(rad: number): number {
 
 /**
  * Updates stuck/unstuck detector for any auto-driven land vehicle (Auto-Ride or Mission Auto-Play).
- * Triggers 3-point Reverse gear + full counter-steer lock whenever blocked/stationary > 1.5s outside red lights.
+ * Progressive recovery prevents oscillation:
+ *  - Attempt 1: Reverse 1.65s + full counter-steer lock
+ *  - Attempt 2 (same spot): Reverse 2.1s + OPPOSITE alternate steering angle
+ *  - Attempt 3+ (still blocked): Emit `needsAlternateGpsReroute: true` to reverse & reroute via alternate road!
  */
 export function stepAutoRideUnstuck(
   state: AutoRideUnstuckState,
@@ -196,7 +215,12 @@ export function stepAutoRideUnstuck(
   headingErrRad: number,
   isWaitingForRedLight: boolean,
   dt: number
-): { isReversing: boolean; reverseSteerDeg: number; shouldHonk: boolean } {
+): {
+  isReversing: boolean;
+  reverseSteerDeg: number;
+  shouldHonk: boolean;
+  needsAlternateGpsReroute: boolean;
+} {
   const safeDt = Math.min(0.1, Math.max(0.001, dt));
   if (state.hornCooldownSec > 0) {
     state.hornCooldownSec = Math.max(0, state.hornCooldownSec - safeDt);
@@ -205,12 +229,19 @@ export function stepAutoRideUnstuck(
   if (!state.initialized) {
     state.lastX = vehicleX;
     state.lastZ = vehicleZ;
+    state.lastStuckX = vehicleX;
+    state.lastStuckZ = vehicleZ;
     state.initialized = true;
   }
 
   const movedDist = Math.hypot(vehicleX - state.lastX, vehicleZ - state.lastZ);
   state.lastX = vehicleX;
   state.lastZ = vehicleZ;
+
+  // If vehicle has made clear forward progress > 14m since last stuck spot, reset attempt counter cleanly
+  if (Math.hypot(vehicleX - state.lastStuckX, vehicleZ - state.lastStuckZ) > 14) {
+    state.reverseAttemptCount = 0;
+  }
 
   // Currently executing 3-point reverse unstuck maneuver with full steering lock
   if (state.reverseRecoverSec > 0) {
@@ -219,13 +250,14 @@ export function stepAutoRideUnstuck(
       isReversing: true,
       reverseSteerDeg: state.reverseSteerSign * 48,
       shouldHonk: false,
+      needsAlternateGpsReroute: false,
     };
   }
 
   // If lawfully stopped at a red traffic light, reset stuck timer
   if (isWaitingForRedLight) {
     state.stuckSec = 0;
-    return { isReversing: false, reverseSteerDeg: 0, shouldHonk: false };
+    return { isReversing: false, reverseSteerDeg: 0, shouldHonk: false, needsAlternateGpsReroute: false };
   }
 
   // Measure actual physical progress (< 0.45 m/s while supposed to be moving)
@@ -236,21 +268,45 @@ export function stepAutoRideUnstuck(
     state.stuckSec = Math.max(0, state.stuckSec - safeDt * 2.4);
   }
 
-  // Blocked for > 1.5 seconds -> engage automatic Reverse + full counter-steer lock + polite warning horn!
-  if (state.stuckSec >= 1.5) {
+  // Blocked for > 1.45 seconds -> progressive reverse + alternate angle + alternate GPS reroute!
+  if (state.stuckSec >= 1.45) {
     state.stuckSec = 0;
-    state.reverseRecoverSec = 1.65;
-    state.reverseSteerSign = headingErrRad >= 0 ? -1 : 1;
+    state.reverseAttemptCount += 1;
+    state.lastStuckX = vehicleX;
+    state.lastStuckZ = vehicleZ;
+
+    if (state.reverseAttemptCount === 1) {
+      state.reverseRecoverSec = 1.65;
+      state.reverseSteerSign = headingErrRad >= 0 ? -1 : 1;
+    } else if (state.reverseAttemptCount === 2) {
+      state.reverseRecoverSec = 2.15;
+      // Flip to alternate opposite steering angle!
+      state.reverseSteerSign = state.reverseSteerSign === 1 ? -1 : 1;
+    } else {
+      state.reverseRecoverSec = 2.4;
+      state.reverseSteerSign = state.reverseSteerSign === 1 ? -1 : 1;
+      state.reverseAttemptCount = 0;
+      const shouldHonk = state.hornCooldownSec <= 0;
+      if (shouldHonk) state.hornCooldownSec = 4.0;
+      return {
+        isReversing: true,
+        reverseSteerDeg: state.reverseSteerSign * 50,
+        shouldHonk,
+        needsAlternateGpsReroute: true,
+      };
+    }
+
     const shouldHonk = state.hornCooldownSec <= 0;
     if (shouldHonk) state.hornCooldownSec = 4.0;
     return {
       isReversing: true,
       reverseSteerDeg: state.reverseSteerSign * 48,
       shouldHonk,
+      needsAlternateGpsReroute: false,
     };
   }
 
-  return { isReversing: false, reverseSteerDeg: 0, shouldHonk: false };
+  return { isReversing: false, reverseSteerDeg: 0, shouldHonk: false, needsAlternateGpsReroute: false };
 }
 
 /**
