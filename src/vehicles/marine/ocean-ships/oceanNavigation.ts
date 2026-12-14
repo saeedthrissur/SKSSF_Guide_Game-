@@ -51,9 +51,9 @@ export const INTERNATIONAL_SEA_PORTS: readonly InternationalSeaPortSpec[] = [
   },
   {
     id: 'kochi',
-    nameMl: 'കൊച്ചി ഇന്റർനാഷണൽ പോർട്ട്',
-    arabicName: 'كُوتْشِي',
-    countryMl: 'കേരളം · ഇന്ത്യ',
+    nameMl: 'കായൽനാട് അന്താരാഷ്ട്ര തുറമുഖം',
+    arabicName: 'مِينَاءُ كَايَالْنَادْ',
+    countryMl: 'കൈരളി · ഇന്ത്യ',
     nauticalMiles: 118,
     bearingDeg: 168,
     chartX: 86,

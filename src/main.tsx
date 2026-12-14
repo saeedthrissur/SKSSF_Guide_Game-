@@ -3,16 +3,16 @@ import App from './App.tsx';
 import './index.css';
 import { displayPrefs } from './storage/prefs/displayPrefs';
 import { AppErrorBoundary } from './components/AppErrorBoundary';
-import { reportFatalRuntimeError } from './utils/runtimeDiagnosticsLog';
+import { recordDiagnosticEvent, reportFatalRuntimeError } from './utils/runtimeDiagnosticsLog';
 
 const BENIGN_ERROR_PATTERN =
-  /NotAllowedError|AbortError|AudioContext|play\(\) failed|user didn't interact|ResizeObserver loop|Script error\.?$/i;
+  /NotAllowedError|AbortError|AudioContext|play\(\) failed|user didn't interact|ResizeObserver loop|Script error\.?$|WebSocket|@vite\/client|hmr|Failed to fetch dynamically imported module|Importing a module script failed/i;
 
 /**
  * Global Runtime Diagnostics Capture:
- * NEVER silently reload the window back to the Home Screen during active gameplay!
- * Instead, capture chunk preload errors, fatal unhandled rejections, and uncaught runtime
- * errors and route them directly to AppErrorBoundary's Malayalam Smart Troubleshooter in-place.
+ * NEVER silently reload the window or tear down the entire app on transient network/HMR errors!
+ * Chunk import retries are handled gracefully inside LazyAnnouncementVehicleActivity's local boundary,
+ * while genuine fatal WebGL/OOM errors are recorded and surfaced via Smart Troubleshooter.
  */
 if (typeof window !== 'undefined') {
   // On dev/preview hosts, unregister any leftover Service Worker so stale cached bundles
@@ -41,8 +41,10 @@ if (typeof window !== 'undefined') {
     const payload =
       preloadEv.payload ??
       preloadEv.detail ??
-      new Error('ChunkLoadError: Failed to fetch dynamically imported module');
-    reportFatalRuntimeError('vite_preload', payload, { url: window.location.href });
+      new Error('ChunkLoadError: Transient module preload warning');
+    // Record in local diagnostic trail WITHOUT tearing down the entire root App tree,
+    // allowing local React.lazy importWithRetry & LazyChunkErrorBoundary to recover seamlessly.
+    recordDiagnosticEvent('vite_preload', payload, { url: window.location.href });
   });
 
   window.addEventListener('unhandledrejection', (ev) => {
@@ -53,32 +55,38 @@ if (typeof window !== 'undefined') {
           ? ev.reason
           : '';
 
-    // Suppress benign Safari/iOS WebKit autoplay, AudioContext, or aborted fetch rejections
+    // Suppress benign Safari/iOS WebKit autoplay, AudioContext, HMR WebSocket, or transient chunk retries
     if (!reasonText || BENIGN_ERROR_PATTERN.test(reasonText)) {
       ev.preventDefault();
       return;
     }
 
-    if (
-      /Failed to fetch dynamically imported module|Importing a module script failed|ChunkLoadError|WebGL|Out of memory/i.test(
-        reasonText
-      )
-    ) {
+    if (/WebGL|Out of memory/i.test(reasonText)) {
       ev.preventDefault();
       reportFatalRuntimeError('unhandled_rejection', ev.reason, { url: window.location.href });
+    } else {
+      recordDiagnosticEvent('unhandled_rejection', ev.reason, { url: window.location.href });
     }
   });
 
   window.addEventListener('error', (ev) => {
     const msg = ev.error instanceof Error ? ev.error.message : ev.message || '';
     if (!msg || BENIGN_ERROR_PATTERN.test(msg)) return;
-    // Ignore non-fatal third-party image/font resource errors without an Error object
-    if (!ev.error && !/ChunkLoadError|ReferenceError|TypeError|RangeError|WebGL/i.test(msg)) return;
-    reportFatalRuntimeError('window_error', ev.error ?? new Error(msg), {
-      filename: ev.filename,
-      lineno: ev.lineno,
-      colno: ev.colno,
-    });
+    // Record non-render runtime errors in diagnostics without nuking the active React tree;
+    // render errors are still caught by AppErrorBoundary.componentDidCatch.
+    if (/WebGL|Out of memory/i.test(msg)) {
+      reportFatalRuntimeError('window_error', ev.error ?? new Error(msg), {
+        filename: ev.filename,
+        lineno: ev.lineno,
+        colno: ev.colno,
+      });
+    } else if (ev.error) {
+      recordDiagnosticEvent('window_error', ev.error, {
+        filename: ev.filename,
+        lineno: ev.lineno,
+        colno: ev.colno,
+      });
+    }
   });
 }
 

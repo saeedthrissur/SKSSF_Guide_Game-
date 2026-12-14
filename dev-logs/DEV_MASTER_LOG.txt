@@ -218,3 +218,38 @@ Anti-Home-Drop Diagnostics & Smartphone OS Weather/Clock/Calendar Upgrades
 - Airport Incoming/Outgoing Lanes & 3-Second Doorway/Parking Cycle: Added divided Incoming (`പ്രവേശനം`) and Outgoing (`പുറത്തേക്ക്`) airport approach lanes, Domestic/International doorway drop-off signs, and 3 animated airport passenger cars executing Incoming -> CCTV check -> 3.0s doorway pause -> Airport Parking -> 3.0s return doorway pause -> Outgoing exit.
 - Deep Rivers/Sea, Refined Waterfalls & High-Altitude Spherical 7-Continent Earth Curvature: Deepened river (-2.65m) and canal (-2.25m) beds, added deep abyssal ocean seabed (-4.2m) beneath translucent sea surface, enriched Kunnummal Hillside Waterfalls with layered foam veils and ripple rings, and added a procedural 7-Continent Spherical Earth Curvature horizon revealed above 42m altitude during helicopter flight.
 - Free Roam Overview + "Start Game" Page, Crash-Safe Persistence & Smart AI: Added a zero-pill Free Roam Overview & Spawn Selector (`FreeRoamLauncher.tsx`) with Malabar City, Al-Bayan Township, and Auto-Saved Resume options (`skssf_free_roam_saved_state_v1` persisted every 2s and on unload); upgraded `autoRideNavigator.ts` with 7-ray front + ±78° side obstacle sensors, alternate-angle reverse retry, and alternate GPS road rerouting (`needsAlternateGpsReroute`) to prevent oscillation.
+
+
+================================================================================
+[2026-12-14] FULL CODEBASE & WORLD INVENTORY AUDIT + PHASE 2 STABILITY & CONTENT FIXES
+================================================================================
+Summary:
+- Completed full Phase 1 audit across all places/regions (7 Continents, 4 Inter-State
+  Regions including Ganga Valley, Malabar 18 Localities, 3 Local Bodies, 6 Wards,
+  Al-Bayan Township 13 Zones/14 Compounds), all 2D/3D maps, all buildings & transit hubs,
+  all land/water/air vehicles & dialer codes, all missions/modes, and preview crash triggers.
+- Phase 2 Fixes Applied:
+  1. Preview Crash / Root Teardown Fix (src/main.tsx):
+     - Added WebSocket/@vite/client/HMR and transient dynamic-import retry patterns to
+       BENIGN_ERROR_PATTERN so transient dev/preview preload warnings no longer dispatch
+       FATAL_RUNTIME_ERROR_EVENT to tear down the entire root AppErrorBoundary.
+     - Non-render runtime errors are logged via recordDiagnosticEvent() while keeping the
+       active React tree alive; genuine WebGL/OOM crashes still surface Smart Diagnostics.
+  2. International Flight & Ganga Valley Mapping Fix (globeHierarchy.ts, worldMapRegistry.ts,
+     semanticZoomLayers.ts):
+     - Fixed JED, DOH, and RUH international SIC airport routes/links that previously pointed
+       to Indian domestic regions (Deccan Plateau, Tamizhagam, Ganga Valley).
+     - Clarified Ganga Valley on the Layer 0 world map as "ഉത്തരേന്ത്യ · വടക്കൻ സമതലം"
+       positioned cleanly at svgY: -122 to prevent confusion with Malabar Island.
+  3. Zero Real Personal/City Names in Fictional World (malabarPlacesRegistry.ts,
+     committeeGovernanceStore.ts, globeHierarchy.ts, oceanNavigation.ts,
+     OceanSeaNavigationModal.tsx, busSpecs.ts):
+     - Removed personal/family names from Malabar roads & signboards (replaced with
+       "വടക്കേമൂല ഹെറിറ്റേജ് റോഡ്", "മലബാർ സൗഹൃദ റോഡ്", and pure honorific "താജുൽ ഉലമ നഗർ")
+       and committeeGovernanceStore member pool.
+     - Replaced real Kerala city names ("കൊച്ചി", "കോഴിക്കോട്", "എറണാകുളം", "തിരുവനന്തപുരം")
+       in fictional airport/port/bus route specs with fictional Kayalnad, Theeranagar, and
+       Al-Bayan Township destinations.
+  4. Full Arabic Tashkeel Fix (src/world/buildings/madrasa/exterior3D.ts):
+     - Added full Arabic tashkeel to Al-Birr Madrasa signboard: "مَدْرَسَةُ الْبِرِّ الْإِسْلَامِيَّةِ".
+================================================================================

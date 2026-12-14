@@ -63,7 +63,7 @@ export const OceanSeaNavigationModal: React.FC<OceanSeaNavigationModalProps> = (
                 അന്താരാഷ്ട്ര സമുദ്ര നാവിഗേഷൻ മാപ്പ് · തീരനഗർ ഷിപ്പ്‌യാർഡ്
               </h2>
               <p className="text-[11px] text-sky-300 font-semibold truncate">
-                അറബിക്കടൽ & ചെങ്കടൽ തുറമുഖ പാതകൾ (دُبَيْ · جُدَّة · صَلَالَة · കൊച്ചി)
+                അറബിക്കടൽ & ചെങ്കടൽ തുറമുഖ പാതകൾ (دُبَيْ · جُدَّة · صَلَالَة · കായൽനാട്)
               </p>
             </div>
           </div>
