@@ -1,14 +1,15 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion } from 'motion/react';
 import {
   Bus,
   Car,
+  ChevronDown,
+  ChevronUp,
   Clock,
   Footprints,
   Globe2,
   Info,
-  Layers,
   LocateFixed,
   Map as MapIcon,
   MapPin,
@@ -77,12 +78,27 @@ import {
 } from './MapIconsSvg';
 import { MapTimelinePanel } from './MapTimelinePanel';
 import {
+  INDIA_COUNTRY_OUTLINE_COORDS,
+  KAIRALI_DISTRICTS_DIRECTORY,
+  KAIRALI_STATE_OUTLINE_COORDS,
+  KERALA_HOME_LAT,
+  KERALA_HOME_LON,
+  SEVEN_CONTINENT_POLYGONS,
+  SRI_LANKA_OUTLINE_COORDS,
+  WORLD_COUNTRIES_DIRECTORY,
+  latLonToWorldXZ,
+  type KairaliDistrictPin,
+  type WorldCountryMapEntry,
+} from '../../world/globe/worldGlobeData';
+import { displayPrefs, type DisplayPrefsSnapshot } from '../../storage/prefs/displayPrefs';
+import {
   LOCAL_BODY_TERRITORY_POLYGONS,
-  MACRO_WORLD_REGIONS,
   MAP_MAX_ZOOM,
   MAP_MIN_ZOOM,
-  SEMANTIC_ZOOM_LAYERS,
+  PRIMARY_MAP_LEVEL_TABS,
+  resolvePrimaryMapLevel,
   resolveSemanticZoomLayer,
+  type PrimaryMapLevelId,
 } from './semanticZoomLayers';
 
 export type MapDestinationAction = 'pin' | 'auto_travel' | 'spawn';
@@ -152,15 +168,20 @@ export const FullMainMapModal: React.FC<{
   const edgePolylines = useMemo(() => getMapEdgePolylines(), []);
   const allSearchablePlaces = useMemo(() => getAllSearchableMalabarPlaces(), []);
 
-  // Google Maps-Style 7-Layer Progressive Semantic Zoom (0.55× World Overview .. 12.0× Rooftop/Compound Zoom)
-  // Starts cleanly at Layer 2 (1.48× District Overview) with ZERO initial text clutter!
+  // Unified Continuous 2D Map Zoom (0.0085× Full 7-Continent World .. 12.0× Rooftop/Compound)
+  // Starts cleanly at District Level (1.48× Malabar) inside one seamless continuous canvas!
   const [mapZoom, setMapZoom] = useState<number>(1.48);
   const [mapPan, setMapPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [legendOpen, setLegendOpen] = useState<boolean>(false);
   const [timelineOpen, setTimelineOpen] = useState<boolean>(false);
   const [showTimelinePath, setShowTimelinePath] = useState<boolean>(true);
+  const [countryDrawerOpen, setCountryDrawerOpen] = useState<boolean>(false);
+  const [selectedCountryId, setSelectedCountryId] = useState<string | null>(null);
+  const [searchOpen, setSearchOpen] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [searchFocused, setSearchFocused] = useState<boolean>(false);
+  const [prefs, setPrefs] = useState<DisplayPrefsSnapshot>(() => displayPrefs.getSnapshot());
+  useEffect(() => displayPrefs.subscribe(setPrefs), []);
   const [gpsMode, setGpsMode] = useState<GpsTravelMode>(activeCustomDestination?.mode ?? 'driving');
   const [pinnedTarget, setPinnedTarget] = useState<{
     x: number;
@@ -178,6 +199,16 @@ export const FullMainMapModal: React.FC<{
   );
 
   const svgRef = useRef<SVGSVGElement | null>(null);
+  const mapZoomRef = useRef<number>(mapZoom);
+  const mapPanRef = useRef<{ x: number; y: number }>(mapPan);
+  mapZoomRef.current = mapZoom;
+  mapPanRef.current = mapPan;
+
+  const cameraAnimRef = useRef<{
+    rafId: number;
+    active: boolean;
+  }>({ rafId: 0, active: false });
+
   const panDragRef = useRef<{
     active: boolean;
     movedPx: number;
@@ -192,7 +223,9 @@ export const FullMainMapModal: React.FC<{
     startZoom: number;
   }>({ active: false, startDist: 0, startZoom: 1.48 });
 
-  // Full Circular Malabar Island Projection
+  // Unified Continuous SVG Projection:
+  //  - Built Malabar District sits around proj(0, 0) ≈ (280, 215)
+  //  - Kerala State, India Country, and all 7 Continents extend seamlessly outward from that exact anchor!
   const pad = 26;
   const vbW = 560;
   const vbH = 440;
@@ -206,34 +239,11 @@ export const FullMainMapModal: React.FC<{
   const offX = (vbW - spanX * scale) * 0.5;
   const offY = (vbH - spanZ * scale) * 0.5;
 
-  const clampPan = useCallback(
-    (nx: number, ny: number, zoomVal: number) => {
-      // Allow smooth panning & zooming all the way across Kairali <-> Arabian Sea <-> Dubai (دُبَيْ) <-> Tamizhagam
-      const zoomPadX = Math.max(0, (vbW - vbW / zoomVal) * 0.54);
-      const zoomPadY = Math.max(0, (vbH - vbH / zoomVal) * 0.54);
-      const maxPanWestDubai = zoomPadX + 460;
-      const maxPanEast = zoomPadX + 340;
-      const maxPanNorth = zoomPadY + 360;
-      const maxPanSouth = zoomPadY + 240;
-      return {
-        x: Math.max(-maxPanEast, Math.min(maxPanWestDubai, nx)),
-        y: Math.max(-maxPanSouth, Math.min(maxPanNorth, ny)),
-      };
-    },
-    [vbW, vbH]
-  );
-
-  const applyZoom = useCallback(
-    (nextZoomRaw: number) => {
-      const nextZoom = Math.max(
-        MAP_MIN_ZOOM,
-        Math.min(MAP_MAX_ZOOM, Math.round(nextZoomRaw * 100) / 100)
-      );
-      setMapZoom(nextZoom);
-      setMapPan((prev) => clampPan(prev.x, prev.y, nextZoom));
-    },
-    [clampPan]
-  );
+  // Macro 2D World scale: 640 SVG units per geographic degree so built Malabar (~470 SVG units)
+  // sits 100% strictly INSIDE Kairali State (~1,472 SVG units wide) with room for neighboring districts!
+  const MAP_2D_PX_PER_DEG = 640;
+  const keralaHomeMx = offX + (MAHALLU_BOUNDS.centerX - mapMinX) * scale;
+  const keralaHomeMy = offY + (MAHALLU_BOUNDS.centerZ - mapMinZ) * scale;
 
   const proj = useCallback(
     (wx: number, wz: number) => ({
@@ -251,16 +261,190 @@ export const FullMainMapModal: React.FC<{
     [offX, offY, mapMinX, mapMinZ, scale]
   );
 
+  const projLatLon = useCallback(
+    (lat: number, lon: number) => ({
+      mx: keralaHomeMx + (lon - KERALA_HOME_LON) * MAP_2D_PX_PER_DEG,
+      my: keralaHomeMy - (lat - KERALA_HOME_LAT) * MAP_2D_PX_PER_DEG,
+    }),
+    [keralaHomeMx, keralaHomeMy]
+  );
+
+  const clampPan = useCallback(
+    (nx: number, ny: number, _zoomVal: number) => {
+      // Viewport center in SVG coords is (vbW*0.5 - pan.x, vbH*0.5 - pan.y).
+      // Clamp cleanly within the full 360° × 175° continuous 2D World Map bounds!
+      const minCenterX = keralaHomeMx + (-182 - KERALA_HOME_LON) * MAP_2D_PX_PER_DEG;
+      const maxCenterX = keralaHomeMx + (182 - KERALA_HOME_LON) * MAP_2D_PX_PER_DEG;
+      const minCenterY = keralaHomeMy - (86 - KERALA_HOME_LAT) * MAP_2D_PX_PER_DEG;
+      const maxCenterY = keralaHomeMy - (-86 - KERALA_HOME_LAT) * MAP_2D_PX_PER_DEG;
+      const minPanX = vbW * 0.5 - maxCenterX;
+      const maxPanX = vbW * 0.5 - minCenterX;
+      const minPanY = vbH * 0.5 - maxCenterY;
+      const maxPanY = vbH * 0.5 - minCenterY;
+      return {
+        x: Math.max(minPanX, Math.min(maxPanX, nx)),
+        y: Math.max(minPanY, Math.min(maxPanY, ny)),
+      };
+    },
+    [keralaHomeMx, keralaHomeMy, vbW, vbH]
+  );
+
+  const cancelCameraAnim = useCallback(() => {
+    if (cameraAnimRef.current.rafId) {
+      window.cancelAnimationFrame(cameraAnimRef.current.rafId);
+      cameraAnimRef.current.rafId = 0;
+    }
+    cameraAnimRef.current.active = false;
+  }, []);
+
+  useEffect(() => {
+    return () => cancelCameraAnim();
+  }, [cancelCameraAnim]);
+
+  const animateCameraTo = useCallback(
+    (targetZoomRaw: number, targetPanXRaw: number, targetPanYRaw: number, durationMs = 340) => {
+      cancelCameraAnim();
+      const endZoom = Math.max(MAP_MIN_ZOOM, Math.min(MAP_MAX_ZOOM, targetZoomRaw));
+      const clampedEnd = clampPan(targetPanXRaw, targetPanYRaw, endZoom);
+      const startZoom = mapZoomRef.current;
+      const startPan = mapPanRef.current;
+      const startLog = Math.log(Math.max(MAP_MIN_ZOOM, startZoom));
+      const endLog = Math.log(endZoom);
+      const startTs = performance.now();
+
+      cameraAnimRef.current.active = true;
+      const tick = (now: number) => {
+        if (!cameraAnimRef.current.active) return;
+        const t = Math.min(1, (now - startTs) / Math.max(120, durationMs));
+        // Smooth cubic ease-out for fluid continuous zoom + pan transitions
+        const ease = 1 - (1 - t) ** 3;
+        const z = Math.exp(startLog + (endLog - startLog) * ease);
+        const px = startPan.x + (clampedEnd.x - startPan.x) * ease;
+        const py = startPan.y + (clampedEnd.y - startPan.y) * ease;
+        setMapZoom(z);
+        setMapPan({ x: px, y: py });
+        if (t < 1) {
+          cameraAnimRef.current.rafId = window.requestAnimationFrame(tick);
+        } else {
+          cameraAnimRef.current.active = false;
+          cameraAnimRef.current.rafId = 0;
+        }
+      };
+      cameraAnimRef.current.rafId = window.requestAnimationFrame(tick);
+    },
+    [cancelCameraAnim, clampPan]
+  );
+
+  const applyZoom = useCallback(
+    (nextZoomRaw: number, animated = false) => {
+      const nextZoom = Math.max(MAP_MIN_ZOOM, Math.min(MAP_MAX_ZOOM, nextZoomRaw));
+      if (animated) {
+        const curPan = mapPanRef.current;
+        animateCameraTo(nextZoom, curPan.x, curPan.y, 220);
+      } else {
+        cancelCameraAnim();
+        setMapZoom(nextZoom);
+        setMapPan((prev) => clampPan(prev.x, prev.y, nextZoom));
+      }
+    },
+    [animateCameraTo, cancelCameraAnim, clampPan]
+  );
+
   const centerOnWorldPoint = useCallback(
     (wx: number, wz: number, targetZoom: number) => {
-      const clampedZ = Math.max(MAP_MIN_ZOOM, Math.min(MAP_MAX_ZOOM, targetZoom));
       const p = proj(wx, wz);
       const desiredPanX = vbW * 0.5 - p.mx;
       const desiredPanY = vbH * 0.5 - p.my;
-      setMapZoom(clampedZ);
-      setMapPan(clampPan(desiredPanX, desiredPanY, clampedZ));
+      animateCameraTo(targetZoom, desiredPanX, desiredPanY, 340);
     },
-    [proj, clampPan, vbW, vbH]
+    [proj, animateCameraTo, vbW, vbH]
+  );
+
+  const centerOnLatLon = useCallback(
+    (lat: number, lon: number, targetZoom: number) => {
+      const p = projLatLon(lat, lon);
+      const desiredPanX = vbW * 0.5 - p.mx;
+      const desiredPanY = vbH * 0.5 - p.my;
+      animateCameraTo(targetZoom, desiredPanX, desiredPanY, 380);
+    },
+    [projLatLon, animateCameraTo, vbW, vbH]
+  );
+
+  const centerOnMyLocation = useCallback(() => {
+    setSelectedCountryId(null);
+    setCountryDrawerOpen(false);
+    const targetZoom = mapZoomRef.current >= 2.6 ? mapZoomRef.current : 3.2;
+    centerOnWorldPoint(jeepPose.x, jeepPose.z, targetZoom);
+  }, [centerOnWorldPoint, jeepPose.x, jeepPose.z]);
+
+  const handleSelectLevelTab = useCallback(
+    (levelId: PrimaryMapLevelId) => {
+      setSearchFocused(false);
+      if (levelId === 'district') {
+        setSelectedCountryId(null);
+        centerOnWorldPoint(MAHALLU_BOUNDS.centerX, MAHALLU_BOUNDS.centerZ, 1.48);
+      } else if (levelId === 'state') {
+        setSelectedCountryId('dakshina_bharata');
+        centerOnLatLon(10.75, 76.15, 0.16);
+      } else if (levelId === 'country') {
+        setSelectedCountryId('dakshina_bharata');
+        centerOnLatLon(19.5, 78.4, 0.024);
+      } else {
+        setSelectedCountryId(null);
+        centerOnLatLon(12, 10, 0.0026);
+      }
+    },
+    [centerOnLatLon, centerOnWorldPoint]
+  );
+
+  const handleSelectCountry = useCallback(
+    (country: WorldCountryMapEntry) => {
+      setSelectedCountryId(country.id);
+      setSearchFocused(false);
+      setTimelineOpen(false);
+      setCountryDrawerOpen(false);
+      // Calibrate focusZoom for 640 px/deg (divide legacy 160 px/deg focusZoom by 4)
+      const calibratedZoom = Math.max(MAP_MIN_ZOOM, Math.min(0.45, country.focusZoom * 0.28));
+      centerOnLatLon(country.lat, country.lon, calibratedZoom);
+      if (!country.isHomeCountry) {
+        const wpos = latLonToWorldXZ(country.lat, country.lon);
+        setPinnedTarget({
+          x: Math.round(wpos.x),
+          z: Math.round(wpos.z),
+          labelMl: country.nameMl,
+          subtitleMl: `${country.arabicName} · ${country.continentMl}`,
+        });
+      }
+    },
+    [centerOnLatLon]
+  );
+
+  const handleSelectKairaliDistrict = useCallback(
+    (dist: KairaliDistrictPin) => {
+      setSearchFocused(false);
+      setTimelineOpen(false);
+      if (dist.isBuilt) {
+        setSelectedCountryId(null);
+        centerOnWorldPoint(MAHALLU_BOUNDS.centerX, MAHALLU_BOUNDS.centerZ, 1.48);
+        setPinnedTarget({
+          x: Math.round(MAHALLU_BOUNDS.centerX),
+          z: Math.round(MAHALLU_BOUNDS.centerZ),
+          labelMl: dist.nameMl,
+          subtitleMl: dist.subtitleMl,
+        });
+      } else {
+        setSelectedCountryId('dakshina_bharata');
+        centerOnLatLon(dist.lat, dist.lon, 0.28);
+        const wpos = latLonToWorldXZ(dist.lat, dist.lon);
+        setPinnedTarget({
+          x: Math.round(wpos.x),
+          z: Math.round(wpos.z),
+          labelMl: dist.nameMl,
+          subtitleMl: dist.subtitleMl,
+        });
+      }
+    },
+    [centerOnLatLon, centerOnWorldPoint]
   );
 
   const curVbW = vbW / mapZoom;
@@ -268,31 +452,87 @@ export const FullMainMapModal: React.FC<{
   const curVbX = (vbW - curVbW) * 0.5 - mapPan.x;
   const curVbY = (vbH - curVbH) * 0.5 - mapPan.y;
 
-  // Constant visual screen font size across all 7 zoom layers (0.55× .. 12.0×)
+  // Constant crisp screen typography across the entire continuous range (0.0022× World .. 12.0× Compound)
   const invZoom = 1 / mapZoom;
   const activeLayerSpec = resolveSemanticZoomLayer(mapZoom);
   const zoomLayer = activeLayerSpec.layer;
+  const activePrimaryLevel = resolvePrimaryMapLevel(mapZoom);
 
-  // Progressive Semantic Visibility Flags (Strict Anti-Clutter Hierarchy)
+  // Progressive Semantic Visibility Flags (Strict Anti-Clutter Hierarchy across World -> Compound)
   const isLayer0World = zoomLayer === 0;
-  const isLayer1State = zoomLayer === 1;
-  const isLayer2District = zoomLayer === 2;
-  const showLocalBodiesLayer = zoomLayer >= 3 && zoomLayer <= 4;
-  const showWardsAndLocalitiesLayer = zoomLayer >= 4 && zoomLayer <= 5;
-  const showLandmarkLabels = zoomLayer >= 4 && zoomLayer <= 5;
-  const showBusStopsAndStreetsLayer = zoomLayer >= 5;
-  const showRooftopCompoundLayer = zoomLayer >= 6;
+  const isLayer1Country = zoomLayer === 1;
+  const isLayer2State = zoomLayer === 2;
+  const isLayer3District = zoomLayer === 3;
+  const showMacroGeography = mapZoom < 0.72;
+  const showMalabarDistrictDetail = mapZoom >= 0.12;
+  const showLocalBodiesLayer = zoomLayer >= 4 && zoomLayer <= 5;
+  const showWardsAndLocalitiesLayer = zoomLayer >= 5 && zoomLayer <= 6;
+  const showLandmarkLabels = zoomLayer >= 5 && zoomLayer <= 6 && prefs.mapNavShowLabels;
+  const showBusStopsAndStreetsLayer = zoomLayer >= 6;
+  const showRooftopCompoundLayer = zoomLayer >= 7;
+
+  const formatCountryLabel = useCallback(
+    (country: WorldCountryMapEntry, expanded = false) => {
+      if (prefs.mapScriptMode === 'local_script') {
+        return expanded ? `${country.arabicName} · ${country.nameMl}` : country.arabicName;
+      }
+      const unified = prefs.language === 'en' ? country.nameEn : country.nameMl;
+      return expanded ? `${unified} · ${country.arabicName}` : unified;
+    },
+    [prefs.mapScriptMode, prefs.language]
+  );
+
+  const selectedCountry = useMemo(
+    () => WORLD_COUNTRIES_DIRECTORY.find((c) => c.id === selectedCountryId) ?? null,
+    [selectedCountryId]
+  );
+
+  // Precomputed SVG polygon strings for all 7 continents, Bharata peninsula, island, and Kairali State
+  const macroSvgPolygons = useMemo(() => {
+    const toPointsStr = (coords: readonly (readonly [number, number])[]) =>
+      coords
+        .map(([lat, lon]) => {
+          const p = projLatLon(lat, lon);
+          return `${p.mx.toFixed(0)},${p.my.toFixed(0)}`;
+        })
+        .join(' ');
+    return {
+      continents: SEVEN_CONTINENT_POLYGONS.map((poly) => ({
+        spec: poly,
+        points: toPointsStr(poly.coords),
+        center: projLatLon(poly.centerLat, poly.centerLon),
+      })),
+      india: toPointsStr(INDIA_COUNTRY_OUTLINE_COORDS),
+      indiaCenter: projLatLon(22.2, 79.0),
+      sriLanka: toPointsStr(SRI_LANKA_OUTLINE_COORDS),
+      kerala: toPointsStr(KAIRALI_STATE_OUTLINE_COORDS),
+      keralaCenter: projLatLon(10.35, 76.22),
+    };
+  }, [projLatLon]);
 
   const jeepPt = proj(jeepPose.x, jeepPose.z);
   const jeepArrowDeg = ((-jeepPose.headingRad * 180) / Math.PI + 360) % 360;
 
-  // Real-time Malayalam/English search matches across all 7 layers
+  // Real-time Malayalam / Native Script / English search matches across Malabar places AND 21 Authentic Entities
+  const matchingCountries = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return [];
+    return WORLD_COUNTRIES_DIRECTORY.filter(
+      (c) =>
+        c.nameMl.toLowerCase().includes(q) ||
+        c.nameEn.toLowerCase().includes(q) ||
+        c.arabicName.toLowerCase().includes(q) ||
+        c.continentMl.toLowerCase().includes(q) ||
+        c.sampleStates.some((st) => st.toLowerCase().includes(q))
+    ).slice(0, 6);
+  }, [searchQuery]);
+
   const searchResults = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return allSearchablePlaces.slice(0, 10);
+    if (!q) return allSearchablePlaces.slice(0, 8);
     return allSearchablePlaces
       .filter((item) => item.searchBlob.includes(q))
-      .slice(0, 10);
+      .slice(0, 8);
   }, [searchQuery, allSearchablePlaces]);
 
   const gpsPlan = useMemo(() => {
@@ -363,6 +603,52 @@ export const FullMainMapModal: React.FC<{
     const svgY = curVbY + relY * curVbH;
     const { wx, wz } = unproj(svgX, svgY);
 
+    // At macro zoom (State / Country / World), unlock tapping ANY district, state, or region to pan/pin/travel!
+    if (mapZoom < 0.48) {
+      const tapLon = KERALA_HOME_LON + (svgX - keralaHomeMx) / MAP_2D_PX_PER_DEG;
+      const tapLat = KERALA_HOME_LAT - (svgY - keralaHomeMy) / MAP_2D_PX_PER_DEG;
+      // Check Kairali districts first when at State zoom
+      if (isLayer2State) {
+        let bestDist: KairaliDistrictPin | null = null;
+        let bestDeg = 1.4;
+        for (const d of KAIRALI_DISTRICTS_DIRECTORY) {
+          const deg = Math.hypot(d.lat - tapLat, d.lon - tapLon);
+          if (deg < bestDeg) {
+            bestDeg = deg;
+            bestDist = d;
+          }
+        }
+        if (bestDist) {
+          handleSelectKairaliDistrict(bestDist);
+          return;
+        }
+      }
+      // Check 21 World regions next
+      let bestCountry: WorldCountryMapEntry | null = null;
+      let bestCtyDeg = isLayer0World ? 18 : 8;
+      for (const c of WORLD_COUNTRIES_DIRECTORY) {
+        const deg = Math.hypot(c.lat - tapLat, c.lon - tapLon);
+        if (deg < bestCtyDeg) {
+          bestCtyDeg = deg;
+          bestCountry = c;
+        }
+      }
+      if (bestCountry) {
+        handleSelectCountry(bestCountry);
+        return;
+      }
+      const wpos = latLonToWorldXZ(tapLat, tapLon);
+      setPinnedTarget({
+        x: Math.round(wpos.x),
+        z: Math.round(wpos.z),
+        labelMl: `ഭൂമിശാസ്ത്ര പിൻ (${tapLat.toFixed(1)}°, ${tapLon.toFixed(1)}°)`,
+        subtitleMl: 'ലോക-സംസ്ഥാന യാത്രാ പോയിന്റ്',
+      });
+      setSearchFocused(false);
+      setTimelineOpen(false);
+      return;
+    }
+
     // Resolve exact administrative zone (Locality · Ward · Local Body · District · State)
     const zone = resolveAdministrativeZoneAt(wx, wz);
     setPinnedTarget({
@@ -375,9 +661,9 @@ export const FullMainMapModal: React.FC<{
     setTimelineOpen(false);
   };
 
-  // Zoom step scales proportionally so zooming from 0.55×..12× feels fluid like Google Maps
-  const zoomStepIn = () => applyZoom(mapZoom * 1.42);
-  const zoomStepOut = () => applyZoom(mapZoom / 1.42);
+  // Logarithmic continuous zoom step from Full World (0.0085×) all the way to Rooftop Compound (12×)
+  const zoomStepIn = () => applyZoom(mapZoomRef.current * 1.52, true);
+  const zoomStepOut = () => applyZoom(mapZoomRef.current / 1.52, true);
 
   const modalOverlay = (
     <motion.div
@@ -424,40 +710,56 @@ export const FullMainMapModal: React.FC<{
           </div>
 
           <div className="flex flex-wrap items-center justify-end gap-1.5 shrink-0">
-            {/* Map Zoom Controls (- / Zoom× / +) */}
-            <div className="inline-flex items-center gap-0.5 px-1 py-0.5 rounded-xl bg-slate-900 border border-slate-700">
+            {/* Symbol-Only Zoom Controls (- / +) */}
+            <div className="inline-flex items-center gap-1 p-0.5 rounded-xl bg-slate-900 border border-slate-700">
               <button
                 type="button"
                 onClick={zoomStepOut}
-                disabled={mapZoom <= MAP_MIN_ZOOM + 0.01}
+                disabled={mapZoom <= MAP_MIN_ZOOM + 0.0002}
                 aria-label="മാപ്പ് സൂം ഔട്ട്"
-                title="സൂം ഔട്ട്"
-                className="w-6 h-6 inline-flex items-center justify-center rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-35 text-slate-200 cursor-pointer"
+                title="സൂം ഔട്ട് (−)"
+                className="w-7 h-7 inline-flex items-center justify-center rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-35 text-slate-200 text-sm font-black cursor-pointer"
               >
                 <ZoomOut className="w-3.5 h-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMapZoom(1.48);
-                  setMapPan({ x: 0, y: 0 });
-                }}
-                title="മാപ്പ് റീസെറ്റ് (ജില്ല)"
-                className="px-1.5 py-0.5 rounded text-[9.5px] font-black text-amber-300 hover:bg-slate-800 tabular-nums cursor-pointer"
-              >
-                {mapZoom.toFixed(1)}×
               </button>
               <button
                 type="button"
                 onClick={zoomStepIn}
                 disabled={mapZoom >= MAP_MAX_ZOOM - 0.01}
                 aria-label="മാപ്പ് സൂം ഇൻ"
-                title="സൂം ഇൻ (മേൽക്കൂര & കോമ്പൗണ്ട് വരെ)"
-                className="w-6 h-6 inline-flex items-center justify-center rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-35 text-emerald-300 cursor-pointer"
+                title="സൂം ഇൻ (+)"
+                className="w-7 h-7 inline-flex items-center justify-center rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-35 text-emerald-300 text-sm font-black cursor-pointer"
               >
                 <ZoomIn className="w-3.5 h-3.5" />
               </button>
             </div>
+
+            {/* Symbol-Only Magnifying Lens Search Toggle (expands search box ONLY when clicked) */}
+            <button
+              type="button"
+              onClick={() => {
+                setSearchOpen((prev) => {
+                  const next = !prev;
+                  if (!next) {
+                    setSearchFocused(false);
+                    setSearchQuery('');
+                  } else {
+                    setSearchFocused(true);
+                  }
+                  return next;
+                });
+              }}
+              aria-label="സ്ഥലം തിരയൂ"
+              title="തിരയൂ (Search)"
+              aria-expanded={searchOpen}
+              className={`w-7 h-7 inline-flex items-center justify-center rounded-xl border cursor-pointer transition-colors ${
+                searchOpen
+                  ? 'bg-sky-400 text-slate-950 border-white'
+                  : 'bg-slate-800 hover:bg-slate-700 text-sky-200 border-slate-600'
+              }`}
+            >
+              <Search className="w-3.5 h-3.5" />
+            </button>
 
             {/* Visited Places Timeline Toggle */}
             <button
@@ -466,6 +768,7 @@ export const FullMainMapModal: React.FC<{
                 setTimelineOpen((v) => !v);
                 setLegendOpen(false);
                 setSearchFocused(false);
+                setCountryDrawerOpen(false);
               }}
               aria-pressed={timelineOpen}
               className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-xl text-[10px] font-black border cursor-pointer transition-colors ${
@@ -496,21 +799,6 @@ export const FullMainMapModal: React.FC<{
               <span>{navigationOn ? 'GPS ON' : 'GPS OFF'}</span>
             </button>
 
-            {onOpen3DGlobe && (
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onOpen3DGlobe();
-                }}
-                title="3D ഭൂഗോളം തുറക്കുക"
-                className="inline-flex items-center gap-1 px-2 py-1.5 rounded-xl text-[10px] font-black border border-sky-400/75 bg-sky-500/25 hover:bg-sky-400/35 text-sky-100 cursor-pointer"
-              >
-                <Globe2 className="w-3.5 h-3.5 shrink-0 text-sky-300" />
-                <span>3D ഗ്ലോബ്</span>
-              </button>
-            )}
-
             <button
               type="button"
               onClick={onClose}
@@ -530,175 +818,181 @@ export const FullMainMapModal: React.FC<{
           </div>
         )}
 
-        {/* Google Maps-Style Place Search Bar (Malayalam / English) + 7-Layer Quick Stepper */}
-        <div className="px-3 py-1.5 bg-slate-900 border-b border-slate-800 space-y-1.5 z-20">
-          <div className="relative flex items-center gap-2">
-            <div className="relative flex-1 min-w-0">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                type="text"
-                value={searchQuery}
-                onFocus={() => setSearchFocused(true)}
-                onChange={(e) => {
-                  setSearchQuery(e.target.value);
-                  setSearchFocused(true);
-                }}
-                placeholder="സ്ഥലം, വാർഡ്, പഞ്ചായത്ത്, റോഡ്, ബസ് സ്റ്റോപ്പ് തിരയൂ (ഉദാ: അൽബിർ, ഒന്നാം വാർഡ്, തോണിപ്പറമ്പ്)..."
-                className="w-full pl-8 pr-7 py-1.5 rounded-xl bg-slate-950 border border-slate-700 focus:border-sky-400 outline-none text-[11px] font-bold text-white placeholder:text-slate-400"
-              />
-              {searchQuery && (
+        {/* Clean 4-Level Continuous Hierarchy Tabs + Dedicated 3D Globe Toggle (Search box expands ONLY when lens icon tapped) */}
+        <div className="px-3 py-2 bg-slate-900 border-b border-slate-800 space-y-2 z-20">
+          {searchOpen && (
+            <div className="relative flex items-center gap-2">
+              <div className="relative flex-1 min-w-0">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  autoFocus
+                  value={searchQuery}
+                  onFocus={() => setSearchFocused(true)}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    setSearchFocused(true);
+                  }}
+                  placeholder="സ്ഥലം, റോഡ്, ജില്ല അല്ലെങ്കിൽ മേഖല തിരയൂ (ഉദാ: അൽബിർ, കൈരളി, ദക്ഷിണ ഭാരതം)..."
+                  className="w-full pl-8 pr-7 py-1.5 rounded-xl bg-slate-950 border border-slate-700 focus:border-sky-400 outline-none text-[11px] font-bold text-white placeholder:text-slate-400"
+                />
                 <button
                   type="button"
                   onClick={() => {
                     setSearchQuery('');
                     setSearchFocused(false);
+                    setSearchOpen(false);
                   }}
-                  aria-label="തിരച്ചിൽ മായ്ക്കാം"
+                  aria-label="തിരച്ചിൽ അടയ്ക്കാം"
                   className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
-              )}
 
-              {searchFocused && searchResults.length > 0 && (
-                <div className="absolute left-0 right-0 top-full mt-1 rounded-xl bg-slate-950 border border-slate-700 shadow-2xl overflow-hidden max-h-64 overflow-y-auto z-30">
-                  {searchResults.map((place) => (
-                    <div
-                      key={place.id}
-                      className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 px-3 py-2 hover:bg-slate-800/80 border-b border-slate-800/70 last:border-b-0"
-                    >
+                {searchFocused && (matchingCountries.length > 0 || searchResults.length > 0) && (
+                  <div className="absolute left-0 right-0 top-full mt-1 rounded-xl bg-slate-950 border border-slate-700 shadow-2xl overflow-hidden max-h-64 overflow-y-auto z-30">
+                    {matchingCountries.map((country) => (
                       <button
+                        key={`srch_cty_${country.id}`}
                         type="button"
-                        onClick={() => handleSelectSearchPlace(place)}
-                        className="flex items-center gap-2 min-w-0 flex-1 text-left cursor-pointer"
+                        onClick={() => {
+                          setSearchQuery(country.nameMl);
+                          setSearchOpen(false);
+                          handleSelectCountry(country);
+                        }}
+                        className="w-full flex items-center justify-between gap-2 px-3 py-2 hover:bg-slate-800/90 border-b border-slate-800/70 text-left cursor-pointer"
                       >
-                        <span className="text-sm shrink-0">{place.icon}</span>
                         <div className="min-w-0">
-                          <p className="text-[11px] font-black text-white truncate">{place.nameMl}</p>
+                          <p className="text-[11px] font-black text-sky-200 truncate">
+                            {formatCountryLabel(country, true)}
+                          </p>
                           <p className="text-[9.5px] font-semibold text-slate-400 truncate">
-                            {place.subtitleMl}
+                            {country.continentMl} · 2D ലോക മാപ്പിലേക്ക് സൂം ചെയ്യൂ
                           </p>
                         </div>
+                        <span className="px-2 py-0.5 rounded-lg bg-sky-500/20 border border-sky-400/50 text-sky-200 text-[9px] font-black shrink-0">
+                          കാണുക
+                        </span>
                       </button>
-                      <div className="flex items-center gap-1 shrink-0">
+                    ))}
+                    {searchResults.map((place) => (
+                      <div
+                        key={place.id}
+                        className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 px-3 py-2 hover:bg-slate-800/80 border-b border-slate-800/70 last:border-b-0"
+                      >
                         <button
                           type="button"
                           onClick={() => {
+                            setSearchOpen(false);
                             handleSelectSearchPlace(place);
-                            onSelectCustomDestination?.({
-                              x: place.x,
-                              z: place.z,
-                              labelMl: place.nameMl,
-                              mode: gpsMode,
-                              startAutoRide: false,
-                              action: 'pin',
-                            });
                           }}
-                          className="px-2 py-1 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[9.5px] font-black inline-flex items-center gap-0.5 cursor-pointer"
-                          title="പിൻ & GPS റൂട്ട്"
+                          className="flex items-center gap-2 min-w-0 flex-1 text-left cursor-pointer"
                         >
-                          <MapPin className="w-3 h-3" />
-                          <span>പിൻ</span>
+                          <span className="text-sm shrink-0">{place.icon}</span>
+                          <div className="min-w-0">
+                            <p className="text-[11px] font-black text-white truncate">{place.nameMl}</p>
+                            <p className="text-[9.5px] font-semibold text-slate-400 truncate">
+                              {place.subtitleMl}
+                            </p>
+                          </div>
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onSelectCustomDestination?.({
-                              x: place.x,
-                              z: place.z,
-                              labelMl: place.nameMl,
-                              mode: gpsMode,
-                              startAutoRide: true,
-                              action: 'auto_travel',
-                            });
-                            onClose();
-                          }}
-                          className="px-2 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[9.5px] font-black inline-flex items-center gap-0.5 cursor-pointer"
-                          title="ഓട്ടോ-ഡ്രൈവ് / ഓട്ടോ-യാത്ര"
-                        >
-                          <Navigation className="w-3 h-3" />
-                          <span>ഓട്ടോ</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onSelectCustomDestination?.({
-                              x: place.x,
-                              z: place.z,
-                              labelMl: place.nameMl,
-                              mode: gpsMode,
-                              startAutoRide: false,
-                              action: 'spawn',
-                            });
-                            onClose();
-                          }}
-                          className="px-2 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-[9.5px] font-black inline-flex items-center gap-0.5 cursor-pointer"
-                          title="നേരിട്ട് പോകുക / സ്പോൺ"
-                        >
-                          <Sparkles className="w-3 h-3" />
-                          <span>പോകുക</span>
-                        </button>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSearchOpen(false);
+                              handleSelectSearchPlace(place);
+                              onSelectCustomDestination?.({
+                                x: place.x,
+                                z: place.z,
+                                labelMl: place.nameMl,
+                                mode: gpsMode,
+                                startAutoRide: false,
+                                action: 'pin',
+                              });
+                            }}
+                            className="px-2 py-1 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[9.5px] font-black inline-flex items-center gap-0.5 cursor-pointer"
+                            title="പിൻ & GPS റൂട്ട്"
+                          >
+                            <MapPin className="w-3 h-3" />
+                            <span>പിൻ</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onSelectCustomDestination?.({
+                                x: place.x,
+                                z: place.z,
+                                labelMl: place.nameMl,
+                                mode: gpsMode,
+                                startAutoRide: true,
+                                action: 'auto_travel',
+                              });
+                              onClose();
+                            }}
+                            className="px-2 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[9.5px] font-black inline-flex items-center gap-0.5 cursor-pointer"
+                            title="ഓട്ടോ-ഡ്രൈവ് / ഓട്ടോ-യാത്ര"
+                          >
+                            <Navigation className="w-3 h-3" />
+                            <span>ഓട്ടോ</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onSelectCustomDestination?.({
+                                x: place.x,
+                                z: place.z,
+                                labelMl: place.nameMl,
+                                mode: gpsMode,
+                                startAutoRide: false,
+                                action: 'spawn',
+                              });
+                              onClose();
+                            }}
+                            className="px-2 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-[9.5px] font-black inline-flex items-center gap-0.5 cursor-pointer"
+                            title="നേരിട്ട് പോകുക / സ്പോൺ"
+                          >
+                            <Sparkles className="w-3 h-3" />
+                            <span>പോകുക</span>
+                          </button>
+                        </div>
                       </div>
-                    </div>
-                  ))}
-                </div>
-              )}
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Clean Uncluttered Hierarchy Bar: District | State | Country | World + Distinct 3D Globe Toggle */}
+          <div className="flex items-center justify-between gap-2">
+            <div
+              role="tablist"
+              aria-label="2D മാപ്പ് സൂം ലെവലുകൾ"
+              className="flex items-center gap-1 p-0.5 rounded-xl bg-slate-950 border border-slate-800 overflow-x-auto flex-1 min-w-0"
+            >
+              {PRIMARY_MAP_LEVEL_TABS.map((tab) => {
+                const isActive = activePrimaryLevel === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={isActive}
+                    onClick={() => handleSelectLevelTab(tab.id)}
+                    title={tab.subtitleMl}
+                    className={`flex-1 min-w-[60px] px-2.5 py-1 rounded-lg text-[10.5px] font-black whitespace-nowrap transition-colors cursor-pointer ${
+                      isActive
+                        ? 'bg-sky-400 text-slate-950 shadow-sm'
+                        : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                    }`}
+                  >
+                    {tab.labelMl}
+                  </button>
+                );
+              })}
             </div>
 
-            <button
-              type="button"
-              onClick={() => centerOnWorldPoint(jeepPose.x, jeepPose.z, Math.max(3.6, mapZoom))}
-              title="എന്റെ സ്ഥാനത്തേക്ക് സൂം ചെയ്യൂ"
-              className="inline-flex items-center gap-1 px-2 py-1.5 rounded-xl bg-slate-950 hover:bg-slate-800 border border-sky-500/60 text-[10px] font-black text-sky-300 shrink-0 cursor-pointer"
-            >
-              <LocateFixed className="w-3.5 h-3.5 shrink-0" />
-              <span className="hidden sm:inline">എന്റെ സ്ഥാനം</span>
-            </button>
-          </div>
-
-          {/* 7-Layer Progressive Semantic Zoom Strip (Clean Malayalam Tick Toggles + Dubai Focus) */}
-          <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
-            <span className="inline-flex items-center gap-1 text-[9px] font-black text-slate-400 shrink-0 pr-0.5">
-              <Layers className="w-3 h-3 text-sky-400" />
-            </span>
-            {SEMANTIC_ZOOM_LAYERS.map((spec) => {
-              const isCurrent = spec.layer === zoomLayer;
-              return (
-                <button
-                  key={`zoom_layer_btn_${spec.layer}`}
-                  type="button"
-                  onClick={() => {
-                    if (spec.layer <= 2) {
-                      setMapZoom(spec.presetZoom);
-                      setMapPan({ x: 0, y: 0 });
-                    } else if (pinnedTarget) {
-                      centerOnWorldPoint(pinnedTarget.x, pinnedTarget.z, spec.presetZoom);
-                    } else {
-                      centerOnWorldPoint(jeepPose.x, jeepPose.z, spec.presetZoom);
-                    }
-                  }}
-                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[9px] font-black whitespace-nowrap border cursor-pointer transition-colors ${
-                    isCurrent
-                      ? 'bg-sky-400 text-slate-950 border-white shadow-sm'
-                      : 'bg-slate-950 text-slate-300 border-slate-700/90 hover:bg-slate-800'
-                  }`}
-                >
-                  {isCurrent && <span aria-hidden="true">✓</span>}
-                  <span>{spec.shortLabelMl}</span>
-                </button>
-              );
-            })}
-            <button
-              type="button"
-              onClick={() => {
-                setMapZoom(0.75);
-                setMapPan(clampPan(vbW * 0.5 - -124, vbH * 0.5 - 112, 0.75));
-              }}
-              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[9px] font-black whitespace-nowrap border border-amber-500/60 bg-amber-950/70 text-amber-200 hover:bg-amber-900/70 cursor-pointer shrink-0"
-              title="ദുബൈ (دُبَيْ) മേഖല കാണൂ"
-            >
-              <span>دُبَيْ</span>
-            </button>
             {onOpen3DGlobe && (
               <button
                 type="button"
@@ -706,10 +1000,11 @@ export const FullMainMapModal: React.FC<{
                   onClose();
                   onOpen3DGlobe();
                 }}
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[9px] font-black whitespace-nowrap border border-sky-400/70 bg-sky-500/25 text-sky-200 hover:bg-sky-400/35 cursor-pointer shrink-0"
-                title="7 ഭൂഖണ്ഡങ്ങളും സൂര്യ-ചന്ദ്ര ചക്രവുമുള്ള 3D ഗ്ലോബ് തുറക്കുക"
+                title="3D ഉരുണ്ട ഭൂഗോളം തുറക്കുക"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[10.5px] font-black whitespace-nowrap border border-amber-400/75 bg-amber-400/15 hover:bg-amber-400/25 text-amber-200 cursor-pointer shrink-0 shadow-sm"
               >
-                <span>3D ഗ്ലോബ്</span>
+                <Globe2 className="w-3.5 h-3.5 shrink-0 text-amber-300" />
+                <span>ഗ്ലോബ്</span>
               </button>
             )}
           </div>
@@ -751,6 +1046,7 @@ export const FullMainMapModal: React.FC<{
           }}
           onPointerDown={(e) => {
             if (pinchRef.current.active) return;
+            cancelCameraAnim();
             panDragRef.current = {
               active: true,
               movedPx: 0,
@@ -792,96 +1088,279 @@ export const FullMainMapModal: React.FC<{
           <svg
             ref={svgRef}
             viewBox={`${curVbX.toFixed(1)} ${curVbY.toFixed(1)} ${curVbW.toFixed(1)} ${curVbH.toFixed(1)}`}
-            className={`w-full h-auto max-h-[52vh] block ${
-              mapZoom > 1.02 ? 'cursor-grab active:cursor-grabbing' : 'cursor-crosshair'
-            }`}
-            aria-label="മലബാർ 7-ലെയർ പ്രധാന മാപ്പ്"
+            className="w-full h-auto max-h-[52vh] block cursor-grab active:cursor-grabbing"
+            aria-label="ഏകീകൃത 2D ലോക-ജില്ലാ മാപ്പ്"
           >
-            {/* Expansive Arabian Sea Ocean Backdrop + Subtle Real-World Lat/Lon Graticule */}
-            <rect x="-500" y="-420" width="1600" height="1300" fill="#072840" />
-            <g className="pointer-events-none" opacity="0.22" stroke="#38BDF8" strokeWidth={(0.75 * invZoom).toFixed(2)}>
-              {[-320, -220, -120, -20, 80, 180, 280, 380, 480, 580, 680].map((gx) => (
-                <line key={`lat_v_${gx}`} x1={gx} y1="-420" x2={gx} y2="880" />
-              ))}
-              {[-260, -160, -60, 40, 140, 240, 340, 440, 540, 640].map((gy) => (
-                <line key={`lon_h_${gy}`} x1="-500" y1={gy} x2="1100" y2={gy} />
-              ))}
-            </g>
+            {/* Full 360° Global Ocean Backdrop + Continuous Lat/Lon Graticule */}
+            <rect x="-180000" y="-70000" width="290000" height="140000" fill="#062238" />
+            {mapZoom < 0.25 && (
+              <g className="pointer-events-none" opacity="0.2" stroke="#38BDF8" strokeWidth={(0.8 * invZoom).toFixed(2)}>
+                {[-150, -120, -90, -60, -30, 0, 30, 60, 90, 120, 150].map((lon) => {
+                  const pTop = projLatLon(85, lon);
+                  const pBot = projLatLon(-85, lon);
+                  return <line key={`glon_${lon}`} x1={pTop.mx} y1={pTop.my} x2={pBot.mx} y2={pBot.my} />;
+                })}
+                {[-60, -30, 0, 30, 60].map((lat) => {
+                  const pW = projLatLon(lat, -180);
+                  const pE = projLatLon(lat, 180);
+                  return <line key={`glat_${lat}`} x1={pW.mx} y1={pW.my} x2={pE.mx} y2={pE.my} />;
+                })}
+              </g>
+            )}
 
-            {/* LAYER 0 (0.55×–0.84×): Surrounding Real-World Macro-Region Silhouettes (Karnataka, Tamil Nadu, Deccan, Ganga Valley, Dubai SIC) */}
-            {zoomLayer <= 1 && (
-              <g opacity={isLayer0World ? 0.96 : 0.42} className="pointer-events-none">
-                {MACRO_WORLD_REGIONS.filter((r) => r.rx > 0).map((reg) => (
-                  <g key={`macro_land_${reg.id}`}>
-                    {reg.silhouettePoints ? (
-                      <polygon
-                        points={reg.silhouettePoints}
-                        fill={reg.fill}
-                        stroke={reg.stroke}
-                        strokeOpacity="0.55"
-                        strokeLinejoin="round"
-                        strokeWidth={(2.0 * invZoom).toFixed(2)}
-                      />
-                    ) : (
-                      <ellipse
-                        cx={reg.svgX}
-                        cy={reg.svgY}
-                        rx={reg.rx}
-                        ry={reg.ry}
-                        fill={reg.fill}
-                        stroke={reg.stroke}
-                        strokeOpacity="0.45"
-                        strokeWidth={(1.8 * invZoom).toFixed(2)}
-                      />
-                    )}
-                  </g>
+            {/* UNIFIED CONTINUOUS MACRO GEOGRAPHY: ALL 7 CONTINENTS + INDIA + SRI LANKA + KERALA STATE */}
+            {showMacroGeography && (
+              <g>
+                {/* All 7 Continents (Plain Sand/Ground Palette matching the 3D Globe) */}
+                {macroSvgPolygons.continents.map(({ spec, points }) => (
+                  <polygon
+                    key={`cont_2d_${spec.id}`}
+                    points={points}
+                    fill={spec.groundHex}
+                    fillOpacity={isLayer2State ? 0.42 : 0.88}
+                    stroke={spec.sandHex}
+                    strokeWidth={(1.6 * invZoom).toFixed(2)}
+                    strokeLinejoin="round"
+                  />
                 ))}
-                {/* International Flight Corridor Arc: Malabar Airport ↔ Dubai SIC (دُبَيْ) */}
-                {isLayer0World && (() => {
-                  const airPt = proj(AIRPORT_WORLD_SPEC.terminalX, AIRPORT_WORLD_SPEC.terminalZ);
-                  const dubai = MACRO_WORLD_REGIONS.find((r) => r.id === 'dubai_sic')!;
-                  return (
-                    <g>
-                      <path
-                        d={`M ${airPt.mx.toFixed(1)} ${airPt.my.toFixed(1)} Q 70 40 ${dubai.svgX} ${dubai.svgY}`}
-                        fill="none"
-                        stroke="#FBBF24"
-                        strokeWidth={(2.2 * invZoom).toFixed(2)}
-                        strokeDasharray={`${(6 * invZoom).toFixed(1)} ${(4 * invZoom).toFixed(1)}`}
-                        opacity="0.85"
-                      />
-                      <g transform={`translate(76, 84) scale(${invZoom.toFixed(3)})`}>
+
+                {/* Complete Real-World India Silhouette & Sri Lanka */}
+                <polygon
+                  points={macroSvgPolygons.india}
+                  fill={isLayer1Country ? '#1e3a5f' : '#2a4d5c'}
+                  fillOpacity={isLayer3District ? 0.25 : 0.94}
+                  stroke="#38BDF8"
+                  strokeWidth={(1.8 * invZoom).toFixed(2)}
+                  strokeLinejoin="round"
+                />
+                <polygon
+                  points={macroSvgPolygons.sriLanka}
+                  fill="#c8b688"
+                  fillOpacity={isLayer2State ? 0.5 : 0.85}
+                  stroke="#e2c997"
+                  strokeWidth={(1.1 * invZoom).toFixed(2)}
+                  strokeLinejoin="round"
+                />
+
+                {/* Real-World Kerala State Silhouette Highlighted in Lush Emerald */}
+                <polygon
+                  points={macroSvgPolygons.kerala}
+                  fill="#065F46"
+                  fillOpacity={mapZoom > 0.7 ? 0.45 : 0.92}
+                  stroke="#34D399"
+                  strokeWidth={(2.1 * invZoom).toFixed(2)}
+                  strokeLinejoin="round"
+                />
+
+                {/* Continent Labels at 2D World Level (zoomLayer === 0) */}
+                {isLayer0World &&
+                  [
+                    { lat: 46, lon: 94, ml: 'ഏഷ്യ', ar: 'آسْيَا' },
+                    { lat: 5, lon: 20, ml: 'ആഫ്രിക്ക', ar: 'إِفْرِيقْيَا' },
+                    { lat: 52, lon: 14, ml: 'യൂറോപ്പ്', ar: 'أُورُوبَّا' },
+                    { lat: 44, lon: -102, ml: 'വടക്കേ അമേരിക്ക', ar: 'أَمْرِيكَا الشَّمَالِيَّة' },
+                    { lat: -16, lon: -58, ml: 'തെക്കേ അമേരിക്ക', ar: 'أَمْرِيكَا الْجَنُوبِيَّة' },
+                    { lat: -25, lon: 134, ml: 'ഓഷ്യാനിയ', ar: 'أُوقْيَانُوسْيَا' },
+                    { lat: -76, lon: 15, ml: 'അന്റാർട്ടിക്ക', ar: 'أَنْتَارْكْتِيكَا' },
+                  ].map((cl) => {
+                    const cp = projLatLon(cl.lat, cl.lon);
+                    return (
+                      <g
+                        key={`cont_lbl_${cl.ml}`}
+                        transform={`translate(${cp.mx.toFixed(1)}, ${cp.my.toFixed(1)}) scale(${invZoom.toFixed(3)})`}
+                        className="pointer-events-none"
+                      >
                         <text
                           x="0"
                           y="0"
                           textAnchor="middle"
-                          fill="#FDE68A"
-                          fontSize="8.5"
+                          fill="#FEF3C7"
+                          fontSize="9.5"
                           fontWeight="900"
                           stroke="#020617"
-                          strokeWidth="2.8"
+                          strokeWidth="3.2"
                           paintOrder="stroke"
                         >
-                          SK-1989 · അറബിക്കടൽ
+                          {cl.ml}
+                        </text>
+                        <text
+                          x="0"
+                          y="10.5"
+                          textAnchor="middle"
+                          fill="#93C5FD"
+                          fontSize="6.8"
+                          fontWeight="800"
+                          stroke="#020617"
+                          strokeWidth="2.2"
+                          paintOrder="stroke"
+                        >
+                          {cl.ar}
                         </text>
                       </g>
-                    </g>
-                  );
-                })()}
+                    );
+                  })}
+
+                {/* Interactive World Region Markers across the 2D World & Country Levels */}
+                {mapZoom < 0.095 &&
+                  WORLD_COUNTRIES_DIRECTORY.map((country) => {
+                    const cp = projLatLon(country.lat, country.lon);
+                    const isSelected = selectedCountryId === country.id;
+                    const showName =
+                      prefs.mapNavShowLabels &&
+                      (isSelected ||
+                        country.isHomeCountry ||
+                        (isLayer1Country && !isLayer0World));
+                    return (
+                      <g
+                        key={`cty_pin_${country.id}`}
+                        transform={`translate(${cp.mx.toFixed(1)}, ${cp.my.toFixed(1)}) scale(${invZoom.toFixed(3)})`}
+                        className="cursor-pointer"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleSelectCountry(country);
+                        }}
+                      >
+                        {isSelected && (
+                          <circle
+                            cx="0"
+                            cy="0"
+                            r="11"
+                            fill="#38BDF8"
+                            fillOpacity="0.28"
+                            stroke="#38BDF8"
+                            strokeWidth="1.8"
+                          />
+                        )}
+                        <circle
+                          cx="0"
+                          cy="0"
+                          r={isSelected ? '5.2' : country.isHomeCountry ? '4.8' : '3.4'}
+                          fill={
+                            isSelected
+                              ? '#FACC15'
+                              : country.isHomeCountry
+                              ? '#10B981'
+                              : '#38BDF8'
+                          }
+                          stroke="#020617"
+                          strokeWidth="1.4"
+                        />
+                        {showName && (
+                          <text
+                            x="0"
+                            y={isSelected ? '-13' : '-8'}
+                            textAnchor="middle"
+                            fill={isSelected ? '#FEF08A' : '#E0F2FE'}
+                            fontSize={isSelected ? '9.5' : '7.6'}
+                            fontWeight="900"
+                            stroke="#020617"
+                            strokeWidth="2.8"
+                            paintOrder="stroke"
+                          >
+                            {formatCountryLabel(country, isSelected)}
+                          </text>
+                        )}
+                      </g>
+                    );
+                  })}
+
+                {/* Interactive Kairali State District Pins (Malabar + Neighboring Districts at State Level) */}
+                {isLayer2State &&
+                  KAIRALI_DISTRICTS_DIRECTORY.map((dist) => {
+                    const dp = projLatLon(dist.lat, dist.lon);
+                    const labelText =
+                      prefs.mapScriptMode === 'local_script'
+                        ? dist.localScript
+                        : prefs.language === 'en'
+                        ? dist.nameEn
+                        : dist.nameMl;
+                    return (
+                      <g
+                        key={`kairali_dist_${dist.id}`}
+                        transform={`translate(${dp.mx.toFixed(1)}, ${dp.my.toFixed(1)}) scale(${invZoom.toFixed(3)})`}
+                        className="cursor-pointer"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleSelectKairaliDistrict(dist);
+                        }}
+                      >
+                        <circle
+                          cx="0"
+                          cy="0"
+                          r={dist.isBuilt ? '8.5' : '6'}
+                          fill={dist.isBuilt ? '#10B981' : '#38BDF8'}
+                          fillOpacity="0.25"
+                          stroke={dist.isBuilt ? '#34D399' : '#7DD3FC'}
+                          strokeWidth="1.4"
+                        />
+                        <circle
+                          cx="0"
+                          cy="0"
+                          r={dist.isBuilt ? '4' : '3'}
+                          fill={dist.isBuilt ? '#10B981' : '#38BDF8'}
+                          stroke="#FFFFFF"
+                          strokeWidth="1.2"
+                        />
+                        {prefs.mapNavShowLabels && (
+                          <text
+                            x="0"
+                            y="-11"
+                            textAnchor="middle"
+                            fill={dist.isBuilt ? '#A7F3D0' : '#E0F2FE'}
+                            fontSize={dist.isBuilt ? '8.5' : '7.6'}
+                            fontWeight="900"
+                            stroke="#020617"
+                            strokeWidth="2.6"
+                            paintOrder="stroke"
+                          >
+                            {labelText}
+                          </text>
+                        )}
+                      </g>
+                    );
+                  })}
+
+                {/* Glowing Malabar Built District Beacon visible at World / Country zoom */}
+                {!showMalabarDistrictDetail && (
+                  <g
+                    transform={`translate(${keralaHomeMx.toFixed(1)}, ${keralaHomeMy.toFixed(1)}) scale(${invZoom.toFixed(3)})`}
+                    className="cursor-pointer"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleSelectLevelTab('district');
+                    }}
+                  >
+                    <circle cx="0" cy="0" r="10" fill="#10B981" fillOpacity="0.28" stroke="#34D399" strokeWidth="1.6" />
+                    <circle cx="0" cy="0" r="4.5" fill="#10B981" stroke="#FFFFFF" strokeWidth="1.4" />
+                    {isLayer1Country && prefs.mapNavShowLabels && (
+                      <text
+                        x="0"
+                        y="17"
+                        textAnchor="middle"
+                        fill="#6EE7B7"
+                        fontSize="8.2"
+                        fontWeight="900"
+                        stroke="#020617"
+                        strokeWidth="2.6"
+                        paintOrder="stroke"
+                      >
+                        കൈരളി · മലബാർ ജില്ല
+                      </text>
+                    )}
+                  </g>
+                )}
               </g>
             )}
 
-            {/* Organic Real-World Kerala Peninsula Landmass (Malabar + Al-Bayan Township + Kayalnad Coastline — NO plain circle disc!) */}
-            {(() => {
+            {/* Organic Built Malabar — Al-Bayan District Landmass (Seamless inside North Kerala!) */}
+            {showMalabarDistrictDetail && (() => {
               const cPt = proj(MAHALLU_BOUNDS.centerX, MAHALLU_BOUNDS.centerZ);
               const rPx = MAHALLU_ISLAND_COAST_RADIUS * scale;
-              // Build a natural scalloped coastal peninsula polygon + Al-Bayan East Township extension
               const coastPts: string[] = [];
               const outerBeachPts: string[] = [];
               const steps = 40;
               for (let i = 0; i < steps; i++) {
                 const ang = (i / steps) * Math.PI * 2;
-                // Natural headland/cove variation along coastline + eastern Al-Bayan plateau bulge
                 const eastBulge = Math.cos(ang - 0.16) > 0.45 ? 1.18 : 1.0;
                 const organic =
                   1 +
@@ -898,31 +1377,23 @@ export const FullMainMapModal: React.FC<{
                 );
               }
               const alBayanPt = proj(AL_BAYAN_DISTRICT_SPEC.centerX, AL_BAYAN_DISTRICT_SPEC.centerZ);
-              const kayalnadPt = proj(-155, 295);
               return (
-                <g>
+                <g opacity={isLayer2State ? 0.82 : 1}>
                   <polygon points={outerBeachPts.join(' ')} fill="#D6C296" opacity="0.58" strokeLinejoin="round" />
                   <polygon
                     points={coastPts.join(' ')}
                     fill="#14332B"
                     stroke="#34D399"
-                    strokeOpacity="0.48"
+                    strokeOpacity="0.55"
                     strokeWidth="1.4"
                     strokeLinejoin="round"
                   />
-                  {/* Subtle Kerala 3-District Boundary Highlights at District Zoom (Layer 2) */}
-                  {zoomLayer === 2 && (
+                  {isLayer3District && (
                     <g className="pointer-events-none">
                       <g transform={`translate(${alBayanPt.mx.toFixed(1)}, ${(alBayanPt.my - 28).toFixed(1)}) scale(${invZoom.toFixed(3)})`}>
                         <rect x="-46" y="-8" width="92" height="16" rx="6" fill="#064E3B" stroke="#34D399" strokeWidth="1" opacity="0.92" />
                         <text x="0" y="3" textAnchor="middle" fill="#A7F3D0" fontSize="7.5" fontWeight="900">
                           അൽ ബയാൻ ടൗൺഷിപ്പ്
-                        </text>
-                      </g>
-                      <g transform={`translate(${kayalnadPt.mx.toFixed(1)}, ${kayalnadPt.my.toFixed(1)}) scale(${invZoom.toFixed(3)})`}>
-                        <rect x="-36" y="-8" width="72" height="15" rx="6" fill="#0C4A6E" stroke="#38BDF8" strokeWidth="1" opacity="0.88" />
-                        <text x="0" y="2.8" textAnchor="middle" fill="#BAE6FD" fontSize="7.2" fontWeight="900">
-                          കായൽനാട് ജില്ല
                         </text>
                       </g>
                     </g>
@@ -931,8 +1402,8 @@ export const FullMainMapModal: React.FC<{
               );
             })()}
 
-            {/* LAYER 3 & 4 Territorial Administrative Polygons (Municipality & Grama Panchayats) */}
-            {zoomLayer >= 3 && zoomLayer <= 5 && (
+            {/* Local Body Territorial Polygons (Municipality & Grama Panchayats — Layer 4..6) */}
+            {zoomLayer >= 4 && zoomLayer <= 6 && (
               <g className="pointer-events-none" opacity={zoomLayer === 3 ? 0.95 : 0.48}>
                 {LOCAL_BODY_TERRITORY_POLYGONS.map((zone) => {
                   const pts = zone.points
@@ -955,8 +1426,8 @@ export const FullMainMapModal: React.FC<{
               </g>
             )}
 
-            {/* Natural Village River & Structured West/East Canals (Visible Layer 2+) */}
-            {zoomLayer >= 2 &&
+            {/* Natural Village River & Structured West/East Canals (Visible District Layer 3+) */}
+            {zoomLayer >= 3 &&
               [
                 WATERWAY_SPECS.villageRiverPath,
                 WATERWAY_SPECS.cityCanalWest,
@@ -982,8 +1453,8 @@ export const FullMainMapModal: React.FC<{
                 );
               })}
 
-            {/* Twin-Track Closed-Loop Railway (Visible Layer 2+) */}
-            {zoomLayer >= 2 &&
+            {/* Twin-Track Closed-Loop Railway (Visible District Layer 3+) */}
+            {zoomLayer >= 3 &&
               (() => {
                 const railPoly = RAILWAY_LOOP_SAMPLES.filter((_, idx) => idx % 2 === 0)
                   .map((s) => {
@@ -1027,8 +1498,8 @@ export const FullMainMapModal: React.FC<{
                 );
               })()}
 
-            {/* Elevated Viaduct Metro (Teal) & Straddle Monorail (Amber) Lines + 7 Sky Stations (Visible Layer 2+) */}
-            {zoomLayer >= 2 &&
+            {/* Elevated Viaduct Metro (Teal) & Straddle Monorail (Amber) Lines + 7 Sky Stations (Visible Layer 3+) */}
+            {zoomLayer >= 3 &&
               (() => {
                 const metroPoly = METRO_LOOP_SAMPLES.filter((_, idx) => idx % 3 === 0)
                   .map((s) => {
@@ -1102,8 +1573,8 @@ export const FullMainMapModal: React.FC<{
                 );
               })()}
 
-            {/* North Airport Runway, Terminal & Helipad (Visible Layer 2+) */}
-            {zoomLayer >= 2 &&
+            {/* North Airport Runway, Terminal & Helipad (Visible Layer 3+) */}
+            {zoomLayer >= 3 &&
               (() => {
                 const rwyLeft = proj(
                   AIRPORT_WORLD_SPEC.centerX - AIRPORT_WORLD_SPEC.runwayLength * 0.5,
@@ -1247,9 +1718,9 @@ export const FullMainMapModal: React.FC<{
                 );
               })()}
 
-            {/* 3-Layer Grade-Separated Highway & Road Corridors (Visible Layer 2+, subtle silhouette at Layer 1) */}
-            {zoomLayer >= 1 && (
-              <g opacity={isLayer1State ? 0.35 : 1}>
+            {/* 3-Layer Grade-Separated Highway & Road Corridors (Visible District Layer 3+, subtle preview at State Layer 2) */}
+            {showMalabarDistrictDetail && (
+              <g opacity={isLayer2State ? 0.36 : 1}>
                 {(['underpass', 'ground', 'overpass'] as const).map((layer) => (
                   <g key={`map_layer_${layer}`}>
                     {layer === 'overpass' ? (
@@ -1465,7 +1936,7 @@ export const FullMainMapModal: React.FC<{
             })()}
 
             {/* Vivid BLUE Continuous Navigation Route — Separate Left/Right Lanes for Opposite Directions */}
-            {navigationOn && zoomLayer >= 2 && navGuidance.pathPoints.length > 1 && (() => {
+            {navigationOn && zoomLayer >= 3 && navGuidance.pathPoints.length > 1 && (() => {
               const rawNav = navGuidance.pathPoints.map((pt) => proj(pt.x, pt.z));
               // Offset each point onto the Kerala left-hand travel lane so opposite directions on the same road render as two distinct parallel blue lines!
               const laneShift = 2.6;
@@ -1522,8 +1993,8 @@ export const FullMainMapModal: React.FC<{
               );
             })()}
 
-            {/* Live Traffic Light Dots (Visible Layer 4+) */}
-            {zoomLayer >= 4 &&
+            {/* Live Traffic Light Dots (Visible Layer 5+) */}
+            {zoomLayer >= 5 &&
               TRAFFIC_SIGNALS.map((sig) => {
                 const s = sampleEdgeAtT(sig.edgeId, sig.t);
                 const pt = proj(s.x, s.z);
@@ -1541,89 +2012,85 @@ export const FullMainMapModal: React.FC<{
               })}
 
             {/* ========================================================================
-                PROGRESSIVE 7-LAYER SEMANTIC LABELS (STRICT ANTI-CLUTTER DISCIPLINE!)
+                UNIFIED CONTINUOUS SEMANTIC LABELS (WORLD -> COUNTRY -> STATE -> DISTRICT -> COMPOUND)
                ======================================================================== */}
 
-            {/* LAYER 0 (0.55×–0.84×): Macro-Regions & Country Overview ONLY */}
-            {isLayer0World &&
-              MACRO_WORLD_REGIONS.map((reg) => (
-                <g
-                  key={`macro_lbl_${reg.id}`}
-                  transform={`translate(${reg.svgX}, ${reg.svgY}) scale(${invZoom.toFixed(3)})`}
-                  className="pointer-events-none"
+            {/* LAYER 1 (Country Level): DAKSHINA & NORTH BHARATA TITLE */}
+            {isLayer1Country && (!selectedCountry || selectedCountry.id === 'dakshina_bharata') && prefs.mapNavShowLabels && (
+              <g
+                transform={`translate(${macroSvgPolygons.indiaCenter.mx.toFixed(1)}, ${macroSvgPolygons.indiaCenter.my.toFixed(1)}) scale(${invZoom.toFixed(3)})`}
+                className="pointer-events-none"
+              >
+                <text
+                  x="0"
+                  y="-4"
+                  textAnchor="middle"
+                  fill="#F8FAFC"
+                  fontSize="14.5"
+                  fontWeight="900"
+                  letterSpacing="1"
+                  stroke="#020617"
+                  strokeWidth="4.2"
+                  paintOrder="stroke"
                 >
-                  <text
-                    x="0"
-                    y="0"
-                    textAnchor="middle"
-                    fill={reg.textColor}
-                    fontSize={reg.id === 'kairali' ? '15.5' : '13.5'}
-                    fontWeight="900"
-                    stroke="#020617"
-                    strokeWidth="3.8"
-                    paintOrder="stroke"
-                  >
-                    {reg.nameMl}
-                  </text>
-                  <text
-                    x="0"
-                    y="12"
-                    textAnchor="middle"
-                    fill="#CBD5E1"
-                    fontSize="7.6"
-                    fontWeight="800"
-                    stroke="#020617"
-                    strokeWidth="2.4"
-                    paintOrder="stroke"
-                  >
-                    {reg.subtitleMl}
-                  </text>
-                </g>
-              ))}
+                  ദക്ഷിണ ഭാരതം · നോർത്ത് ഭാരതം · دَكْشِنَا بَارَتَا
+                </text>
+                <text
+                  x="0"
+                  y="12"
+                  textAnchor="middle"
+                  fill="#93C5FD"
+                  fontSize="8.6"
+                  fontWeight="800"
+                  letterSpacing="1.4"
+                  stroke="#020617"
+                  strokeWidth="2.6"
+                  paintOrder="stroke"
+                >
+                  DAKSHINA & NORTH BHARATA · സൂം ചെയ്ത് കൈരളി കാണൂ
+                </text>
+              </g>
+            )}
 
-            {/* LAYER 1 (0.85×–1.19×): STATE LEVEL — HIGHEST REGIONAL PRIORITY ONLY */}
-            {isLayer1State &&
-              (() => {
-                const cPt = proj(MALABAR_DISTRICT_SPEC.centerX, MALABAR_DISTRICT_SPEC.centerZ);
-                return (
-                  <g
-                    transform={`translate(${cPt.mx.toFixed(1)}, ${cPt.my.toFixed(1)}) scale(${invZoom.toFixed(3)})`}
-                    className="pointer-events-none"
-                  >
-                    <text
-                      x="0"
-                      y="-4"
-                      textAnchor="middle"
-                      fill="#E0F2FE"
-                      fontSize="17"
-                      fontWeight="900"
-                      letterSpacing="1.2"
-                      stroke="#020617"
-                      strokeWidth="4.2"
-                      paintOrder="stroke"
-                    >
-                      {MALABAR_DISTRICT_SPEC.stateMl}
-                    </text>
-                    <text
-                      x="0"
-                      y="13"
-                      textAnchor="middle"
-                      fill="#7DD3FC"
-                      fontSize="9.5"
-                      fontWeight="800"
-                      letterSpacing="2"
-                      stroke="#020617"
-                      strokeWidth="2.8"
-                      paintOrder="stroke"
-                    >
-                      KAIRALI STATE
-                    </text>
-                  </g>
-                );
-              })()}
+            {/* LAYER 2 (State Level): KAIRALI STATE TITLE */}
+            {isLayer2State && prefs.mapNavShowLabels && (
+              <g
+                transform={`translate(${macroSvgPolygons.keralaCenter.mx.toFixed(1)}, ${(macroSvgPolygons.keralaCenter.my + 360).toFixed(1)}) scale(${invZoom.toFixed(3)})`}
+                className="pointer-events-none"
+              >
+                <text
+                  x="0"
+                  y="-4"
+                  textAnchor="middle"
+                  fill="#E0F2FE"
+                  fontSize="16"
+                  fontWeight="900"
+                  letterSpacing="1.2"
+                  stroke="#020617"
+                  strokeWidth="4.2"
+                  paintOrder="stroke"
+                >
+                  കൈരളി സംസ്ഥാനം · كَيْرَلِي
+                </text>
+                <text
+                  x="0"
+                  y="13"
+                  textAnchor="middle"
+                  fill="#6EE7B7"
+                  fontSize="8.8"
+                  fontWeight="800"
+                  letterSpacing="1.5"
+                  stroke="#020617"
+                  strokeWidth="2.8"
+                  paintOrder="stroke"
+                >
+                  KAIRALI STATE · മലബാർ, വയൽനാട്, തീരദേശം, ഹരിതഗിരി
+                </text>
+              </g>
+            )}
 
-            {/* LAYER 2 (1.20×–1.84×): DISTRICT LEVEL DIRECTLY BENEATH STATE + MAIN HIGHWAYS */}
-            {isLayer2District &&
+            {/* LAYER 3 (District Level): MALABAR DISTRICT STRICTLY INSIDE KAIRALI STATE */}
+            {isLayer3District && prefs.mapNavShowLabels &&
               (() => {
                 const dPt = proj(MALABAR_DISTRICT_SPEC.centerX, MALABAR_DISTRICT_SPEC.centerZ - 4);
                 return (
@@ -1643,7 +2110,7 @@ export const FullMainMapModal: React.FC<{
                       strokeWidth="3"
                       paintOrder="stroke"
                     >
-                      {MALABAR_DISTRICT_SPEC.stateMl}
+                      കൈരളി സംസ്ഥാനം
                     </text>
                     <text
                       x="0"
@@ -1676,8 +2143,8 @@ export const FullMainMapModal: React.FC<{
                 );
               })()}
 
-            {/* AL-BAYAN TOWNSHIP DISTRICT (അൽ ബയാൻ ടൗൺഷിപ്പ് ജില്ല) ON EAST GREEN PLATEAU */}
-            {(() => {
+            {/* AL-BAYAN TOWNSHIP ZONE INSIDE MALABAR DISTRICT (Visible Layer 3+) */}
+            {zoomLayer >= 3 && (() => {
               const b = AL_BAYAN_DISTRICT_SPEC.bounds;
               const topL = proj(b.minX, b.minZ);
               const botR = proj(b.maxX, b.maxZ);
@@ -1959,8 +2426,8 @@ export const FullMainMapModal: React.FC<{
               </g>
             )}
 
-            {/* Iconic Landmarks (Compact clickable icons Layer 3–5; Rooftop detail takes over at Layer 6!) */}
-            {zoomLayer >= 3 &&
+            {/* Iconic Landmarks (Compact clickable icons Layer 4–6; Rooftop detail takes over at Layer 7!) */}
+            {zoomLayer >= 4 &&
               !showRooftopCompoundLayer &&
               MAHALLU_LANDMARKS.map((lm) => {
                 const pt = proj(lm.x, lm.z);
@@ -2205,7 +2672,7 @@ export const FullMainMapModal: React.FC<{
             })()}
 
             {/* Active Mission Target Square (#FF2E97) */}
-            {zoomLayer >= 2 &&
+            {zoomLayer >= 3 &&
               (() => {
                 const effectiveMapTarget =
                   nextTargetPoint ??
@@ -2223,7 +2690,7 @@ export const FullMainMapModal: React.FC<{
               })()}
 
             {/* Live Rival Race Vehicle Markers */}
-            {zoomLayer >= 2 &&
+            {zoomLayer >= 3 &&
               rivalPositions.map((rv) => {
                 const rp = proj(rv.x, rv.z);
                 const shortLabel = rv.label.length > 10 ? `${rv.label.slice(0, 9)}…` : rv.label;
@@ -2250,7 +2717,7 @@ export const FullMainMapModal: React.FC<{
                 );
               })}
 
-            {/* Live Rotating Player Arrow */}
+            {/* Live Rotating Player Arrow — Always visible across ALL zoom levels (World -> Street) */}
             <g
               transform={`translate(${jeepPt.mx.toFixed(1)}, ${jeepPt.my.toFixed(1)}) scale(${invZoom.toFixed(3)}) rotate(${jeepArrowDeg.toFixed(1)})`}
             >
@@ -2265,22 +2732,60 @@ export const FullMainMapModal: React.FC<{
             </g>
           </svg>
 
-          {/* Compact Corner Semantic Layer Indicator & Hint */}
-          {!pinnedTarget && !timelineOpen && (
-            <div className="pointer-events-none absolute bottom-2 right-2 px-2 py-0.5 rounded-lg bg-slate-950/88 border border-slate-700 text-[8.5px] font-bold text-slate-200">
-              {activeLayerSpec.shortLabelMl}: {activeLayerSpec.titleMl} · സൂം ചെയ്ത് കോമ്പൗണ്ട് കാണാം
+          {/* Prominent Floating "My Location" (`എന്റെ ലൊക്കേഷൻ`) Centering Button (Bottom-Right) */}
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              centerOnMyLocation();
+            }}
+            aria-label="എന്റെ ലൊക്കേഷനിലേക്ക് കേന്ദ്രീകരിക്കൂ"
+            title="എന്റെ ലൊക്കേഷനിലേക്ക് വേഗത്തിൽ സൂം ചെയ്യൂ"
+            className="pointer-events-auto absolute bottom-2.5 right-2.5 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-500 hover:bg-sky-400 active:scale-95 text-slate-950 border-2 border-white/90 text-[10.5px] font-black shadow-xl cursor-pointer transition-transform"
+          >
+            <LocateFixed className="w-4 h-4 shrink-0" />
+            <span>എന്റെ ലൊക്കേഷൻ</span>
+          </button>
+
+          {/* Compact Selected Country Banner (Top-Left of Canvas when viewing a Country) */}
+          {selectedCountry && mapZoom < 0.105 && (
+            <div className="pointer-events-auto absolute top-2 left-2 max-w-[78%] flex flex-col gap-0.5 px-2.5 py-1.5 rounded-xl bg-slate-950/92 border border-sky-400/60 text-[10px] font-black text-white shadow-lg">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-amber-300">{selectedCountry.nameMl}</span>
+                <span className="text-sky-200">{selectedCountry.arabicName}</span>
+                <span className="text-slate-400">· {selectedCountry.continentMl}</span>
+                {selectedCountry.isHomeCountry && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleSelectLevelTab('state');
+                    }}
+                    className="ml-1 px-1.5 py-0.5 rounded-md bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[9px] font-black cursor-pointer"
+                  >
+                    കൈരളി
+                  </button>
+                )}
+              </div>
+              {selectedCountry.sampleStates.length > 0 && (
+                <div className="text-[8.5px] font-semibold text-slate-300 truncate">
+                  {selectedCountry.sampleStates.join(' · ')}
+                </div>
+              )}
             </div>
           )}
 
           {/* Collapsible Corner Map Legend Toggle Button */}
           <button
             type="button"
-            onClick={() => {
+            onClick={(e) => {
+              e.stopPropagation();
               setLegendOpen((v) => !v);
               setTimelineOpen(false);
+              setCountryDrawerOpen(false);
             }}
             aria-expanded={legendOpen}
-            className={`pointer-events-auto absolute bottom-2 left-2 inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border text-[10px] font-black shadow-lg cursor-pointer transition-colors ${
+            className={`pointer-events-auto absolute bottom-2.5 left-2.5 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-[10px] font-black shadow-lg cursor-pointer transition-colors ${
               legendOpen
                 ? 'bg-sky-400 text-slate-950 border-white'
                 : 'bg-slate-950/90 hover:bg-slate-800 text-sky-200 border-sky-400/60'
@@ -2290,6 +2795,74 @@ export const FullMainMapModal: React.FC<{
             <span>{legendOpen ? 'സൂചിക അടയ്ക്കൂ' : 'സൂചിക'}</span>
           </button>
         </div>
+
+        {/* Collapsible Bottom Country Selector (Pan & Zoom Smoothly to ANY Country on this 2D Map!) */}
+        {!timelineOpen && (
+          <div className="bg-slate-950 border-t border-slate-800 text-white">
+            <button
+              type="button"
+              onClick={() => {
+                setCountryDrawerOpen((v) => !v);
+                setLegendOpen(false);
+              }}
+              aria-expanded={countryDrawerOpen}
+              className="w-full flex items-center justify-between gap-2 px-3.5 py-2 hover:bg-slate-900/90 transition-colors cursor-pointer"
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <Globe2 className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                <span className="text-[10.5px] font-black text-sky-100 truncate">
+                  രാജ്യങ്ങൾ തിരഞ്ഞെടുക്കൂ ({WORLD_COUNTRIES_DIRECTORY.length})
+                </span>
+                {selectedCountry && (
+                  <span className="px-2 py-0.5 rounded-md bg-sky-500/20 border border-sky-400/50 text-[9.5px] font-black text-amber-300 truncate">
+                    {selectedCountry.nameMl} · {selectedCountry.arabicName}
+                  </span>
+                )}
+              </div>
+              <span className="inline-flex items-center gap-1 text-[9.5px] font-black text-slate-300 shrink-0">
+                <span>{countryDrawerOpen ? 'മറയ്ക്കൂ' : 'തുറക്കൂ'}</span>
+                {countryDrawerOpen ? (
+                  <ChevronDown className="w-3.5 h-3.5 text-sky-300" />
+                ) : (
+                  <ChevronUp className="w-3.5 h-3.5 text-sky-300" />
+                )}
+              </span>
+            </button>
+
+            {countryDrawerOpen && (
+              <div className="px-3 pb-2.5 pt-1 max-h-40 overflow-y-auto border-t border-slate-800/80 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-1.5">
+                {WORLD_COUNTRIES_DIRECTORY.map((country) => {
+                  const isSel = selectedCountryId === country.id;
+                  return (
+                    <button
+                      key={`cty_sel_${country.id}`}
+                      type="button"
+                      onClick={() => handleSelectCountry(country)}
+                      className={`px-2 py-1.5 rounded-xl border text-left transition-colors cursor-pointer ${
+                        isSel
+                          ? 'bg-sky-400 text-slate-950 border-white shadow'
+                          : country.isHomeCountry
+                          ? 'bg-emerald-950/75 hover:bg-emerald-900/80 text-emerald-100 border-emerald-500/50'
+                          : 'bg-slate-900 hover:bg-slate-800 text-slate-100 border-slate-700/80'
+                      }`}
+                    >
+                      <div className="text-[10px] font-black leading-tight truncate">
+                        {country.nameMl}
+                      </div>
+                      <div
+                        className={`text-[8.5px] font-bold leading-tight mt-0.5 truncate ${
+                          isSel ? 'text-slate-900' : 'text-amber-300'
+                        }`}
+                      >
+                        {country.arabicName} · {country.continentMl}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Google Maps-Style Visited Places Timeline (`ടൈംലൈൻ`) Panel */}
         {timelineOpen && (

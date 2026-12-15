@@ -153,6 +153,59 @@ function tryUnlockOrientation(): void {
   }
 }
 
+type FullscreenDoc = Document & {
+  webkitFullscreenElement?: Element | null;
+  msFullscreenElement?: Element | null;
+  webkitExitFullscreen?: () => Promise<void> | void;
+  msExitFullscreen?: () => Promise<void> | void;
+};
+
+type FullscreenEl = HTMLElement & {
+  webkitRequestFullscreen?: () => Promise<void> | void;
+  msRequestFullscreen?: () => Promise<void> | void;
+};
+
+function getNativeFullscreenElement(): Element | null {
+  if (typeof document === 'undefined') return null;
+  const doc = document as FullscreenDoc;
+  return doc.fullscreenElement ?? doc.webkitFullscreenElement ?? doc.msFullscreenElement ?? null;
+}
+
+function requestNativeFullscreen(target?: HTMLElement | null): Promise<void> {
+  try {
+    const el = (target ?? document.documentElement) as FullscreenEl;
+    if (getNativeFullscreenElement()) return Promise.resolve();
+    if (el.requestFullscreen) {
+      return Promise.resolve(el.requestFullscreen()).catch(() => {});
+    }
+    if (el.webkitRequestFullscreen) {
+      return Promise.resolve(el.webkitRequestFullscreen()).catch(() => {});
+    }
+    if (el.msRequestFullscreen) {
+      return Promise.resolve(el.msRequestFullscreen()).catch(() => {});
+    }
+  } catch {
+    // CSS fixed-viewport fullscreen fallback handles iframe/browser restrictions seamlessly
+  }
+  return Promise.resolve();
+}
+
+function exitNativeFullscreen(): void {
+  try {
+    const doc = document as FullscreenDoc;
+    if (!getNativeFullscreenElement()) return;
+    if (doc.exitFullscreen) {
+      Promise.resolve(doc.exitFullscreen()).catch(() => {});
+    } else if (doc.webkitExitFullscreen) {
+      Promise.resolve(doc.webkitExitFullscreen()).catch(() => {});
+    } else if (doc.msExitFullscreen) {
+      Promise.resolve(doc.msExitFullscreen()).catch(() => {});
+    }
+  } catch {
+    // Ignore
+  }
+}
+
 export interface GameFullscreenShellProps {
   title: string;
   subtitle?: string;
@@ -390,13 +443,7 @@ export const GameFullscreenShell: React.FC<GameFullscreenShellProps> = ({
       setIsFullscreen(false);
       setAutoFullscreenActive(false);
       if (preferLandscape) tryUnlockOrientation();
-      try {
-        if (document.fullscreenElement && document.exitFullscreen) {
-          document.exitFullscreen().catch(() => {});
-        }
-      } catch {
-        // Ignore
-      }
+      exitNativeFullscreen();
     }
   }, [lessonViewStep, isFullscreen, preferLandscape]);
 
@@ -487,25 +534,25 @@ export const GameFullscreenShell: React.FC<GameFullscreenShellProps> = ({
         setAutoFullscreenActive(false);
         setDismissedLandscapeFs(true);
         if (preferLandscape) tryUnlockOrientation();
-        if (document.fullscreenElement && document.exitFullscreen) {
-          document.exitFullscreen().catch(() => {});
-        }
+        exitNativeFullscreen();
       }
     };
 
     const handleNativeFullscreenChange = () => {
-      // If user exited native fullscreen via browser UI/gesture while we were in native FS, keep state synced cleanly
-      if (!document.fullscreenElement && autoFullscreenActive) {
+      // Keep native fullscreen exit cleanly synced without trapping or blocking re-entry
+      if (!getNativeFullscreenElement() && autoFullscreenActive) {
         setAutoFullscreenActive(false);
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     document.addEventListener('fullscreenchange', handleNativeFullscreenChange);
+    document.addEventListener('webkitfullscreenchange', handleNativeFullscreenChange);
     return () => {
       document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', handleKeyDown);
       document.removeEventListener('fullscreenchange', handleNativeFullscreenChange);
+      document.removeEventListener('webkitfullscreenchange', handleNativeFullscreenChange);
       window.removeEventListener('resize', updatePortrait);
       window.removeEventListener('orientationchange', updatePortrait);
       if (preferLandscape) tryUnlockOrientation();
@@ -541,22 +588,9 @@ export const GameFullscreenShell: React.FC<GameFullscreenShellProps> = ({
     setDismissedRotateHint(false);
     setAutoFullscreenActive(false);
     setIsFullscreen(true);
-    try {
-      const el = document.documentElement;
-      if (el.requestFullscreen && !document.fullscreenElement) {
-        el.requestFullscreen()
-          .then(() => {
-            if (preferLandscape) tryLockLandscapeOrientation();
-          })
-          .catch(() => {
-            if (preferLandscape) tryLockLandscapeOrientation();
-          });
-      } else if (preferLandscape) {
-        tryLockLandscapeOrientation();
-      }
-    } catch {
-      // Overlay fullscreen works cleanly
-    }
+    requestNativeFullscreen(document.documentElement).finally(() => {
+      if (preferLandscape) tryLockLandscapeOrientation();
+    });
   }, [shellId, isExpanded, clearWinGraceTimer, preferLandscape]);
 
   const exitFullscreen = useCallback(() => {
@@ -565,13 +599,7 @@ export const GameFullscreenShell: React.FC<GameFullscreenShellProps> = ({
     setAutoFullscreenActive(false);
     setDismissedLandscapeFs(true);
     if (preferLandscape) tryUnlockOrientation();
-    try {
-      if (document.fullscreenElement && document.exitFullscreen) {
-        document.exitFullscreen().catch(() => {});
-      }
-    } catch {
-      // Ignore
-    }
+    exitNativeFullscreen();
   }, [preferLandscape]);
 
   const handleOpenLessonFromGame = useCallback(() => {
@@ -980,6 +1008,7 @@ export const GameFullscreenShell: React.FC<GameFullscreenShellProps> = ({
                 <div className="absolute top-1.5 right-1.5 z-[150] flex items-center gap-1 pointer-events-auto">
                   <button
                     type="button"
+                    data-symbol-id="replay"
                     onClick={(e) => {
                       e.stopPropagation();
                       handleReplay();
@@ -1011,6 +1040,7 @@ export const GameFullscreenShell: React.FC<GameFullscreenShellProps> = ({
                   )}
                   <button
                     type="button"
+                    data-symbol-id="fullscreen"
                     onClick={(e) => {
                       e.stopPropagation();
                       exitFullscreen();

@@ -72,8 +72,8 @@ const TABS: readonly {
   icon: React.FC<{ className?: string }>;
 }[] = [
   { id: 'globe', labelMl: '3D ഗ്ലോബ്', icon: Globe2 },
-  { id: 'airports', labelMl: '8 എയർപോർട്ട്', icon: Plane },
-  { id: 'regions', labelMl: '4 മേഖലകൾ', icon: Compass },
+  { id: 'airports', labelMl: 'എയർപോർട്ട്', icon: Plane },
+  { id: 'regions', labelMl: 'കേരള ജില്ല', icon: Compass },
   { id: 'scrolls', labelMl: '100 ചുരുളുകൾ', icon: BookOpen },
   { id: 'family', labelMl: 'ഫാമിലി & ആൽബം', icon: Camera },
 ];
@@ -158,10 +158,10 @@ export const WorldExpansionHubModal: React.FC<WorldExpansionHubModalProps> = ({
             </div>
             <div className="min-w-0">
               <div className="text-sm font-black truncate">
-                ഗ്ലോബൽ യാത്ര, 8 എയർപോർട്ട് & ഫാമിലി ഹബ്
+                ഉരുണ്ട ഭൂമി (3D ഗ്ലോബ്) · കേരള ജില്ല & ഫാമിലി ഹബ്
               </div>
               <div className="text-[10.5px] text-slate-300 truncate">
-                7 ഭൂഖണ്ഡങ്ങൾ · 4 മേഖലകൾ · വാട്ടർ മെട്രോ · സീപ്ലെയിൻ · 100 ചരിത്ര ചുരുളുകൾ
+                7 ഭൂഖണ്ഡങ്ങൾ (മണൽ/ഗ്രൗണ്ട് തീരം) · കേരളത്തിലെ ഏക നിർമ്മിത ജില്ല · വാട്ടർ മെട്രോ · 100 ചുരുളുകൾ
               </div>
             </div>
           </div>
@@ -206,10 +206,10 @@ export const WorldExpansionHubModal: React.FC<WorldExpansionHubModalProps> = ({
               <div className="rounded-2xl bg-gradient-to-br from-sky-950 via-slate-900 to-indigo-950 border border-sky-400/40 p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
                 <div className="space-y-1">
                   <div className="text-sm font-black text-sky-200">
-                    3D സ്ഫെറിക്കൽ ഭൂഗോളം (7 ഭൂഖണ്ഡങ്ങൾ · സൂര്യ-ചന്ദ്ര ചക്രം)
+                    ഉരുണ്ട ഭൂമി · 3D സ്ഫെറിക്കൽ ഗ്ലോബ് (7 ഭൂഖണ്ഡങ്ങൾ)
                   </div>
                   <p className="text-xs text-slate-300 leading-relaxed">
-                    7 ഭൂഖണ്ഡങ്ങളും 6-തല ഭൂമിശാസ്ത്ര ശ്രേണിയും (ഗ്ലോബ് → ഭൂഖണ്ഡം → രാജ്യം → സംസ്ഥാനം → ജില്ല → താലൂക്ക് → വാർഡ് 1–6), തത്സമയ പകൽ-രാത്രി സൂര്യപ്രകാശവും ഭ്രമണം ചെയ്യുന്ന ചന്ദ്രനും 360° തടസ്സരഹിത ഭ്രമണത്തോടെ കാണാം.
+                    7 ഭൂഖണ്ഡങ്ങളുടെയും യഥാർത്ഥ കടൽത്തീരങ്ങൾ (മണൽപരപ്പ് / ഗ്രൗണ്ട് മാത്രം), കേരളത്തിലെ ഏക നിർമ്മിത ജില്ല (മലബാർ — അൽ ബയാൻ), തത്സമയ പകൽ-രാത്രി സൂര്യപ്രകാശം, ചന്ദ്രൻ, 360° തടസ്സരഹിത ഭ്രമണം എന്നിവ കാണാം.
                   </p>
                 </div>
                 <button

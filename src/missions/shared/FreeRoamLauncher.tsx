@@ -126,10 +126,10 @@ export const FreeRoamLauncher: React.FC<FreeRoamLauncherProps> = ({
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div className="space-y-1 min-w-0">
             <p className="text-[11px] font-extrabold tracking-widest uppercase text-amber-300">
-              مَدِينَةُ الْبَيَانِ وَمَلَبَارْ · FREE ROAM
+              SKSSF QUIZ GAME · مَدِينَةُ الْبَيَانِ وَمَلَبَارْ · FREE ROAM
             </p>
             <h1 className="text-xl sm:text-2xl font-black text-white leading-tight">
-              മലബാർ & അൽ ബയാൻ ടൗൺഷിപ്പ് ഫ്രീ റോമിംഗ്
+              മലബാർ &amp; അൽ ബയാൻ ടൗൺഷിപ്പ് ഫ്രീ റോമിംഗ്
             </h1>
           </div>
 
@@ -256,8 +256,8 @@ export const FreeRoamLauncher: React.FC<FreeRoamLauncherProps> = ({
               7 ഭൂഖണ്ഡ 3D ഗ്ലോബ് & സ്മാർട്ട്ഫോൺ ആപ്പുകൾ
             </div>
             <p className="text-xs text-slate-400 leading-relaxed">
-              3D ഭൂഗോളത്തിൽ 7 ഭൂഖണ്ഡങ്ങളും 3 കേരള ജില്ലകളും കാണാം. കാലാവസ്ഥ, ലൈവ് ക്ലോക്ക്,
-              ഹിജ്‌രി കലണ്ടർ (تَقْوِيمٌ هِجْرِيّ) ആപ്പുകൾ ഫോണിൽ ലഭ്യം.
+              3D ഭൂഗോളത്തിൽ 7 ഭൂഖണ്ഡങ്ങളും 21 ലോക മേഖലകളും കൈരളി സംസ്ഥാനവും കാണാം. കാലാവസ്ഥ, ലൈവ് ക്ലോക്ക്,
+              ഹിജ്‌രി കലണ്ടർ (تَقْوِيمٌ هِجْرِيٌّ) ആപ്പുകൾ ഫോണിൽ ലഭ്യം.
             </p>
           </div>
         </div>

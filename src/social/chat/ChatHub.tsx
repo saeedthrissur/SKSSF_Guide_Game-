@@ -107,6 +107,7 @@ import { Z_CLASS } from '../../utils/zIndexScale';
 import type { SafeChatQuickMessage } from '../../data/islamicChatKeyboardData';
 import { StickerPeelIcon } from '../../utils/svgPngExport';
 import type { ProfileTapTarget } from '../../profile/tap-actions/ProfileTapActionSheet';
+import { ChatSettingsIcon } from '../../ui/icons/SettingsAccentIcons';
 
 export interface ChatHubProps {
   isOpen: boolean;
@@ -646,8 +647,9 @@ export const ChatHub: React.FC<ChatHubProps> = ({
                       className={`min-h-[34px] w-9 rounded-xl inline-flex items-center justify-center cursor-pointer ${iconBtnCls}`}
                       title="ചാറ്റ് സെറ്റിംഗ്സ് (തീം, ഡിസപ്പിയറിംഗ്, ടിക്ക്)"
                       aria-label="ചാറ്റ് സെറ്റിംഗ്സ്"
+                      data-symbol-id="chat_settings"
                     >
-                      <Settings className="w-4 h-4" />
+                      <ChatSettingsIcon className="w-4 h-4" />
                     </button>
                   </div>
                 </div>

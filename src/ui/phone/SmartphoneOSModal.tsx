@@ -24,6 +24,7 @@ import {
   CloudRain,
   Compass,
   Flower2,
+  Globe2,
   History,
   Home,
   Image,
@@ -40,7 +41,7 @@ import {
 } from 'lucide-react';
 import type { VisitedPlaceTimelineEntry } from '../../storage/visitedPlacesTimelineStore';
 import { PhoneDialerApp } from './PhoneDialerApp';
-import { PhoneTransportApp } from './PhoneTransportApp';
+import { PhoneTransportApp, type TransportVehicleActionId } from './PhoneTransportApp';
 import { PhoneCameraApp, PhoneGalleryApp, PhoneWorldAudioRecorderApp } from './PhoneMediaApps';
 import { PhoneMessagesApp } from './PhoneMessagesApp';
 import {
@@ -86,7 +87,15 @@ export interface SmartphoneOSModalProps {
   spottedNearbyPeers: SpottedNearbyPeer[];
   earnedCertificatesMl: string[];
   onCapture3DSnapshot: (orientation: CameraOrientation) => string;
+  onAdjustCameraAngle?: (deltaYawDeg: number, deltaPitchDeg: number, reset?: boolean) => void;
+  externalRecordingSec?: number | null;
+  onStartWalkVideoRecording?: (orientation: CameraOrientation) => void;
+  onStopWalkVideoRecording?: () => void;
   onExpandFullMap: () => void;
+  onOpen3DGlobe?: () => void;
+  onOpenWorldHub?: () => void;
+  onOpenFleetDrawer?: () => void;
+  onSelectTransportVehicle?: (actionId: TransportVehicleActionId) => void;
   onSetGpsRoute: (x: number, z: number, labelMl: string, mode: 'walking' | 'driving' | 'transit') => void;
   onDispatchServiceVehicle: (kind: DispatchServiceKind) => void;
   onStartMeetingHallPan: (tierTitleMl: string) => void;
@@ -140,7 +149,15 @@ export const SmartphoneOSModal: React.FC<SmartphoneOSModalProps> = ({
   spottedNearbyPeers,
   earnedCertificatesMl,
   onCapture3DSnapshot,
+  onAdjustCameraAngle,
+  externalRecordingSec = null,
+  onStartWalkVideoRecording,
+  onStopWalkVideoRecording,
   onExpandFullMap,
+  onOpen3DGlobe,
+  onOpenWorldHub,
+  onOpenFleetDrawer,
+  onSelectTransportVehicle,
   onSetGpsRoute,
   onDispatchServiceVehicle,
   onStartMeetingHallPan,
@@ -172,17 +189,17 @@ export const SmartphoneOSModal: React.FC<SmartphoneOSModalProps> = ({
   return (
     <div
       data-hud-block
-      className="fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4"
+      className="fixed inset-0 z-[165] bg-slate-950/55 backdrop-blur-xs flex items-center justify-center sm:justify-end p-2 sm:p-3"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      {/* Handheld Smartphone Bezel */}
-      <div className="w-full max-w-[380px] h-[min(680px,92vh)] rounded-[32px] bg-slate-900 border-[5px] border-slate-700 shadow-2xl flex flex-col overflow-hidden ring-1 ring-emerald-400/35">
-        {/* Top Status Bar */}
-        <div className="px-4 py-2 bg-slate-950 border-b border-slate-800 flex items-center justify-between text-[11px] font-black text-slate-200 shrink-0">
+      {/* Responsive Handheld Smartphone Bezel (Side-Docked & Unsquashed in Landscape!) */}
+      <div className="w-full max-w-[360px] h-[min(640px,94dvh)] landscape:max-w-[370px] landscape:h-[94dvh] rounded-[26px] bg-slate-900 border-4 border-slate-700 shadow-2xl flex flex-col overflow-hidden ring-1 ring-emerald-400/35">
+        {/* Compact Top Status Bar */}
+        <div className="px-3.5 py-1.5 bg-slate-950 border-b border-slate-800 flex items-center justify-between text-[10.5px] font-black text-slate-200 shrink-0">
           <span className="tabular-nums">{worldClockText}</span>
-          <div className="w-16 h-3 rounded-full bg-slate-800 border border-slate-700" aria-hidden="true" />
+          <div className="w-14 h-2.5 rounded-full bg-slate-800 border border-slate-700" aria-hidden="true" />
           <div className="flex items-center gap-1.5 text-emerald-300">
             <WeatherStatusIcon className="w-3.5 h-3.5 text-amber-300" />
             <Signal className="w-3.5 h-3.5" />
@@ -220,8 +237,8 @@ export const SmartphoneOSModal: React.FC<SmartphoneOSModalProps> = ({
                 </button>
               </div>
 
-              {/* 4x4 App Icon Grid */}
-              <div className="grid grid-cols-4 gap-x-2 gap-y-3">
+              {/* 4-Column App Icon Grid + Consolidated Globe & Fleet Launchers */}
+              <div className="grid grid-cols-4 gap-x-2 gap-y-2.5">
                 {HOME_APPS.map((app) => {
                   const Icon = app.icon;
                   return (
@@ -232,20 +249,71 @@ export const SmartphoneOSModal: React.FC<SmartphoneOSModalProps> = ({
                       className="flex flex-col items-center gap-1 group cursor-pointer active:scale-95 transition-transform"
                     >
                       <div
-                        className={`w-13 h-13 rounded-2xl bg-gradient-to-br ${app.bgClass} border border-white/25 shadow-lg flex items-center justify-center text-white`}
+                        className={`w-12 h-12 rounded-2xl bg-gradient-to-br ${app.bgClass} border border-white/25 shadow-lg flex items-center justify-center text-white`}
                       >
-                        <Icon className="w-6 h-6" />
+                        <Icon className="w-5 h-5" />
                       </div>
-                      <span className="text-[10px] font-extrabold text-slate-200 leading-tight text-center truncate w-full">
+                      <span className="text-[9.5px] font-extrabold text-slate-200 leading-tight text-center truncate w-full">
                         {app.labelMl}
                       </span>
                     </button>
                   );
                 })}
+                {onOpen3DGlobe && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpen3DGlobe();
+                    }}
+                    className="flex flex-col items-center gap-1 group cursor-pointer active:scale-95 transition-transform"
+                  >
+                    <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-sky-500 to-indigo-700 border border-white/25 shadow-lg flex items-center justify-center text-white">
+                      <Globe2 className="w-5 h-5" />
+                    </div>
+                    <span className="text-[9.5px] font-extrabold text-slate-200 leading-tight text-center truncate w-full">
+                      3D ഗ്ലോബ്
+                    </span>
+                  </button>
+                )}
+                {onOpenFleetDrawer && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenFleetDrawer();
+                    }}
+                    className="flex flex-col items-center gap-1 group cursor-pointer active:scale-95 transition-transform"
+                  >
+                    <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-amber-500 to-orange-600 border border-white/25 shadow-lg flex items-center justify-center text-white">
+                      <Bus className="w-5 h-5" />
+                    </div>
+                    <span className="text-[9.5px] font-extrabold text-slate-200 leading-tight text-center truncate w-full">
+                      ഫ്ലീറ്റ് ഹബ്
+                    </span>
+                  </button>
+                )}
+                {onOpenWorldHub && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenWorldHub();
+                    }}
+                    className="flex flex-col items-center gap-1 group cursor-pointer active:scale-95 transition-transform"
+                  >
+                    <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-emerald-500 to-sky-700 border border-white/25 shadow-lg flex items-center justify-center text-white">
+                      <Compass className="w-5 h-5" />
+                    </div>
+                    <span className="text-[9.5px] font-extrabold text-slate-200 leading-tight text-center truncate w-full">
+                      ലോക ഹബ്
+                    </span>
+                  </button>
+                )}
               </div>
 
-              <div className="text-center text-[10px] font-bold text-slate-400">
-                100% സൗജന്യ ടാക്സി · 6-തല കമ്മിറ്റി · 3D ക്യാമറ & കാലാവസ്ഥ
+              <div className="text-center text-[9.5px] font-bold text-slate-400">
+                100% സൗജന്യ ട്രാൻസ്പോർട്ട് · 3D ക്യാമറ &amp; ഗ്ലോബ്
               </div>
             </div>
           )}
@@ -281,6 +349,10 @@ export const SmartphoneOSModal: React.FC<SmartphoneOSModalProps> = ({
               playerZ={playerZ}
               spottedNearbyPeers={spottedNearbyPeers}
               onCapture3DSnapshot={onCapture3DSnapshot}
+              onAdjustCameraAngle={onAdjustCameraAngle}
+              externalRecordingSec={externalRecordingSec}
+              onStartWalkVideoRecording={onStartWalkVideoRecording}
+              onStopWalkVideoRecording={onStopWalkVideoRecording}
               onNotifyToast={onNotifyToast}
             />
           )}
@@ -334,6 +406,7 @@ export const SmartphoneOSModal: React.FC<SmartphoneOSModalProps> = ({
               playerZ={playerZ}
               onSetGpsRoute={handleRouteAndClose}
               onDispatchServiceVehicle={onDispatchServiceVehicle}
+              onSelectTransportVehicle={onSelectTransportVehicle}
               onNotifyToast={onNotifyToast}
               onClosePhone={onClose}
             />

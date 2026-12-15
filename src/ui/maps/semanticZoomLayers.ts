@@ -1,54 +1,101 @@
 /**
- * Google Maps-Style 7-Layer Progressive Semantic Zoom System (Layers 0..6)
+ * Unified Continuous 2D Map Progressive Semantic Zoom System (0.0022× World .. 12.0× Compound)
  *
- * Strictly prevents initial text clutter by revealing geographic hierarchy progressively:
- *  - Layer 0 (0.55×–0.84×): Outermost World / Macro-Regions (കൈരളി, തമിഴകം, ഗംഗാവാലി, ഡെക്കാൻ, دُبَيْ)
- *  - Layer 1 (0.85×–1.19×): State Level — Highest Regional Priority (കൈരളി സംസ്ഥാനം)
- *  - Layer 2 (1.20×–1.84×): District Level (മലബാർ ജില്ല) + Main Highway Corridors
- *  - Layer 3 (1.85×–2.79×): Municipality & Grama Panchayat Level + Major Junctions
- *  - Layer 4 (2.80×–4.39×): Wards (ഒന്നാം വാർഡ്..ആറാം വാർഡ്) & 18 Distinct Localities
- *  - Layer 5 (4.40×–7.19×): 14 Bus Stops, Rail/Metro/Kadavu Stations & 7 Honorific Streets
- *  - Layer 6 (7.20×–12.0×): Maximum Rooftop & Compound Zoom (കെട്ടിടത്തിന്റെ മുകൾഭാഗം & കോമ്പൗണ്ട്)
+ * One single continuous zoomable 2D canvas calibrated at 640 SVG px/deg so Malabar sits
+ * 100% strictly inside Kairali State (`കൈരളി സംസ്ഥാനം`) with zero coastal protrusion:
+ *  - Layer 0 (0.0022×–0.012×): World 2D Map (`ലോകം` — all 7 continents & 21 made-up regions)
+ *  - Layer 1 (0.012×–0.075×):  Macro Region Level (`മേഖല` — ദക്ഷിണ ഭാരതം / നോർത്ത് ഭാരതം / any region)
+ *  - Layer 2 (0.075×–0.45×):   State Level (`സംസ്ഥാനം` — കൈരളി സംസ്ഥാനം & neighboring districts)
+ *  - Layer 3 (0.45×–1.85×):    District Level (`ജില്ല` — മലബാർ നിർമ്മിത ജില്ല)
+ *  - Layer 4 (1.85×–2.80×):    Local Bodies (Municipality & Grama Panchayats)
+ *  - Layer 5 (2.80×–4.40×):    Wards & Localities
+ *  - Layer 6 (4.40×–7.20×):    Bus Stops, Rail/Metro/Kadavu Stations & Streets
+ *  - Layer 7 (7.20×–12.0×):    Maximum Rooftop & Compound Zoom
  */
 
-export type SemanticZoomLayerIndex = 0 | 1 | 2 | 3 | 4 | 5 | 6;
+export type SemanticZoomLayerIndex = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
+
+export type PrimaryMapLevelId = 'district' | 'state' | 'country' | 'world';
+
+export interface PrimaryMapLevelTab {
+  id: PrimaryMapLevelId;
+  labelMl: string;
+  subtitleMl: string;
+  targetZoom: number;
+}
 
 export interface SemanticZoomLayerSpec {
   layer: SemanticZoomLayerIndex;
   minZoom: number;
   maxZoom: number;
-  /** Ideal jump-to zoom value when user taps this layer preset */
   presetZoom: number;
   shortLabelMl: string;
   titleMl: string;
   badgeColor: string;
 }
 
-export const MAP_MIN_ZOOM = 0.55;
+export const MAP_MIN_ZOOM = 0.0022;
 export const MAP_MAX_ZOOM = 12.0;
+
+/** Clean 4-level top hierarchy tabs for the unified continuous 2D Map (made-up names only) */
+export const PRIMARY_MAP_LEVEL_TABS: readonly PrimaryMapLevelTab[] = [
+  {
+    id: 'district',
+    labelMl: 'ജില്ല',
+    subtitleMl: 'മലബാർ ജില്ല',
+    targetZoom: 1.48,
+  },
+  {
+    id: 'state',
+    labelMl: 'സംസ്ഥാനം',
+    subtitleMl: 'കൈരളി സംസ്ഥാനം',
+    targetZoom: 0.16,
+  },
+  {
+    id: 'country',
+    labelMl: 'രാജ്യം',
+    subtitleMl: 'ദക്ഷിണ & നോർത്ത് ഭാരതം',
+    targetZoom: 0.024,
+  },
+  {
+    id: 'world',
+    labelMl: 'ലോകം',
+    subtitleMl: '2D ലോക മാപ്പ്',
+    targetZoom: 0.0026,
+  },
+] as const;
 
 export const SEMANTIC_ZOOM_LAYERS: readonly SemanticZoomLayerSpec[] = [
   {
     layer: 0,
-    minZoom: 0.55,
-    maxZoom: 0.85,
-    presetZoom: 0.62,
+    minZoom: 0.0022,
+    maxZoom: 0.012,
+    presetZoom: 0.0026,
     shortLabelMl: 'ലോകം',
-    titleMl: 'മേഖലകൾ · ലോകം',
+    titleMl: '2D ലോക മാപ്പ് · 7 ഭൂഖണ്ഡങ്ങൾ · 21 മേഖലകൾ',
     badgeColor: '#818cf8',
   },
   {
     layer: 1,
-    minZoom: 0.85,
-    maxZoom: 1.2,
-    presetZoom: 1.0,
-    shortLabelMl: 'സംസ്ഥാനം',
-    titleMl: 'കൈരളി സംസ്ഥാനം',
-    badgeColor: '#38bdf8',
+    minZoom: 0.012,
+    maxZoom: 0.075,
+    presetZoom: 0.024,
+    shortLabelMl: 'രാജ്യം',
+    titleMl: 'ദക്ഷിണ ഭാരതം · നോർത്ത് ഭാരതം',
+    badgeColor: '#60a5fa',
   },
   {
     layer: 2,
-    minZoom: 1.2,
+    minZoom: 0.075,
+    maxZoom: 0.45,
+    presetZoom: 0.16,
+    shortLabelMl: 'സംസ്ഥാനം',
+    titleMl: 'കൈരളി സംസ്ഥാനം · ജില്ലകൾ',
+    badgeColor: '#38bdf8',
+  },
+  {
+    layer: 3,
+    minZoom: 0.45,
     maxZoom: 1.85,
     presetZoom: 1.48,
     shortLabelMl: 'ജില്ല',
@@ -56,7 +103,7 @@ export const SEMANTIC_ZOOM_LAYERS: readonly SemanticZoomLayerSpec[] = [
     badgeColor: '#34d399',
   },
   {
-    layer: 3,
+    layer: 4,
     minZoom: 1.85,
     maxZoom: 2.8,
     presetZoom: 2.25,
@@ -65,7 +112,7 @@ export const SEMANTIC_ZOOM_LAYERS: readonly SemanticZoomLayerSpec[] = [
     badgeColor: '#2dd4bf',
   },
   {
-    layer: 4,
+    layer: 5,
     minZoom: 2.8,
     maxZoom: 4.4,
     presetZoom: 3.45,
@@ -74,7 +121,7 @@ export const SEMANTIC_ZOOM_LAYERS: readonly SemanticZoomLayerSpec[] = [
     badgeColor: '#fbbf24',
   },
   {
-    layer: 5,
+    layer: 6,
     minZoom: 4.4,
     maxZoom: 7.2,
     presetZoom: 5.5,
@@ -83,7 +130,7 @@ export const SEMANTIC_ZOOM_LAYERS: readonly SemanticZoomLayerSpec[] = [
     badgeColor: '#fb923c',
   },
   {
-    layer: 6,
+    layer: 7,
     minZoom: 7.2,
     maxZoom: 12.0,
     presetZoom: 9.2,
@@ -103,16 +150,21 @@ export function resolveSemanticZoomLayer(zoom: number): SemanticZoomLayerSpec {
   return SEMANTIC_ZOOM_LAYERS[0];
 }
 
+export function resolvePrimaryMapLevel(zoom: number): PrimaryMapLevelId {
+  if (zoom < 0.012) return 'world';
+  if (zoom < 0.075) return 'country';
+  if (zoom < 0.45) return 'state';
+  return 'district';
+}
+
 export interface MacroRegionMapNode {
-  id: 'kairali' | 'karnataka' | 'tamizhagam' | 'deccan' | 'ganga_valley' | 'dubai_sic';
+  id: 'kairali' | 'arabian_sea' | 'indian_ocean';
   nameMl: string;
   subtitleMl: string;
-  /** Positioned in base SVG coordinate space (560x440, extending outside island when zoomed out to Layer 0) */
   svgX: number;
   svgY: number;
   rx: number;
   ry: number;
-  /** Realistic organic coastline / landmass silhouette polygon points in base SVG space */
   silhouettePoints?: string;
   fill: string;
   stroke: string;
@@ -120,72 +172,11 @@ export interface MacroRegionMapNode {
   isInternational?: boolean;
 }
 
-/**
- * Layer 0 Macro-Regions shown ONLY when zoomed out to Outermost World Overview (0.55×–0.84×).
- * Surrounding landmasses frame Kerala (3 Districts: Malabar, Al-Bayan Township, Kayalnad),
- * neighboring Karnataka & Tamil Nadu, and the Arabian Sea corridor to Gulf SIC Hub (دُبَيْ).
- */
 export const MACRO_WORLD_REGIONS: readonly MacroRegionMapNode[] = [
   {
-    id: 'ganga_valley',
-    nameMl: 'ഗംഗാവാലി',
-    subtitleMl: 'ഉത്തരേന്ത്യ · വടക്കൻ സമതലം',
-    svgX: 336,
-    svgY: -138,
-    rx: 144,
-    ry: 48,
-    silhouettePoints:
-      '188,-146 235,-184 312,-192 406,-186 476,-156 492,-120 448,-94 358,-88 262,-96 196,-116',
-    fill: '#1e3a2f',
-    stroke: '#34d399',
-    textColor: '#a7f3d0',
-  },
-  {
-    id: 'deccan',
-    nameMl: 'ഡെക്കാൻ',
-    subtitleMl: 'മധ്യ-ദക്ഷിണ പീഠഭൂമി',
-    svgX: 392,
-    svgY: -36,
-    rx: 120,
-    ry: 52,
-    silhouettePoints:
-      '274,-62 346,-86 442,-84 514,-56 522,-6 474,24 384,22 302,6 266,-26',
-    fill: '#2c2f24',
-    stroke: '#fbbf24',
-    textColor: '#fde68a',
-  },
-  {
-    id: 'karnataka',
-    nameMl: 'കർണാടക',
-    subtitleMl: 'വടക്കൻ അയൽ സംസ്ഥാനം',
-    svgX: 224,
-    svgY: 22,
-    rx: 108,
-    ry: 50,
-    silhouettePoints:
-      '118,8 164,-24 246,-28 318,-10 338,24 310,58 232,68 158,56 116,34',
-    fill: '#21362a',
-    stroke: '#60a5fa',
-    textColor: '#bfdbfe',
-  },
-  {
-    id: 'tamizhagam',
-    nameMl: 'തമിഴകം',
-    subtitleMl: 'കിഴക്കൻ അയൽ സംസ്ഥാനം',
-    svgX: 548,
-    svgY: 248,
-    rx: 96,
-    ry: 112,
-    silhouettePoints:
-      '456,128 532,126 624,158 656,228 638,318 574,368 492,356 458,288 452,196',
-    fill: '#23342c',
-    stroke: '#fb923c',
-    textColor: '#fed7aa',
-  },
-  {
     id: 'kairali',
-    nameMl: 'കേരളം · കൈരളി',
-    subtitleMl: 'മലബാർ · അൽ ബയാൻ · കായൽനാട്',
+    nameMl: 'കൈരളി · മലബാർ — അൽ ബയാൻ ജില്ല',
+    subtitleMl: 'നിർമ്മിത ജില്ല · ഏഷ്യ',
     svgX: 280,
     svgY: 215,
     rx: 0,
@@ -194,35 +185,15 @@ export const MACRO_WORLD_REGIONS: readonly MacroRegionMapNode[] = [
     stroke: '#34d399',
     textColor: '#6ee7b7',
   },
-  {
-    id: 'dubai_sic',
-    nameMl: 'دُبَيْ',
-    subtitleMl: 'ഗൾഫ് എസ്.ഐ.സി ഹബ്ബ്',
-    svgX: -124,
-    svgY: 112,
-    rx: 84,
-    ry: 64,
-    silhouettePoints:
-      '-212,96 -178,56 -112,48 -46,72 -38,124 -74,168 -144,174 -202,146',
-    fill: '#3b2f1e',
-    stroke: '#f59e0b',
-    textColor: '#fef08a',
-    isInternational: true,
-  },
 ] as const;
 
 export interface LocalBodyZonePolygonSpec {
   id: 'kayalkkara_municipality' | 'kunnummal_grama_panchayat' | 'theeranagar_grama_panchayat';
   fill: string;
   stroke: string;
-  /** World-space polygon vertices outlining each fictional local body cleanly across Malabar Island */
   points: ReadonlyArray<{ x: number; z: number }>;
 }
 
-/**
- * Clean territorial boundary overlays rendered at Layer 3 (Municipality & Grama Panchayat)
- * and subtly retained at Layer 4 so administrative borders are visually unmistakable.
- */
 export const LOCAL_BODY_TERRITORY_POLYGONS: readonly LocalBodyZonePolygonSpec[] = [
   {
     id: 'kayalkkara_municipality',

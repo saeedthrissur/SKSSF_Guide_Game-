@@ -48,6 +48,20 @@ import {
   buildHistoryScrollsWorld3D,
   type HistoryScrollsWorldBundle,
 } from '../world/infrastructure/roads/historyScrollsWorld3D';
+import {
+  buildWorldUpgrades2026World3D,
+  type WorldUpgrades2026Bundle,
+} from '../world/props/worldUpgrades2026World3D';
+import { spatialWorldAudio } from '../audio/spatialWorldAudio';
+import { displayPrefs } from '../storage/prefs/displayPrefs';
+import {
+  buildWorldContinents3D,
+  type WorldContinents3DBundle,
+} from '../world/globe/worldContinents3D';
+import {
+  paintSevenContinentsEquirectangularCanvas,
+  worldXZToLatLon,
+} from '../world/globe/worldGlobeData';
 import { buildCargoPassengerShip3D } from '../world/infrastructure/waterways/marineVessels3D';
 import {
   buildMechanicalRobotHelper3D,
@@ -476,6 +490,14 @@ export interface AnnouncementJeep3DSceneProps {
   activeRegionId?: InterStateRegionId;
   /** Collected History Scroll IDs (100 scrolls across 4 regions) */
   collectedHistoryScrollIds?: readonly string[];
+  /** When true, hides map collectibles (scrolls/gems/pickups) for clean realistic exploration */
+  disableCollectibles?: boolean;
+  /** Synchronous WebGL render callback for Phone Camera / Video readback (zero black screens!) */
+  forceRenderFrameRef?: React.MutableRefObject<(() => void) | null>;
+  /** Framing angle pan offset controlled from Phone Camera App */
+  cameraAngleOffsetRef?: React.MutableRefObject<{ yawRad: number; pitchRad: number }>;
+  /** True when the on-foot player is seated on an interactive park/roadside bench */
+  seatedOnBench?: boolean;
   /** Enables touch/pointer drag 360° free-look orbit camera during Auto-Ride / Auto-Play / Transit */
   freeLookOrbitEnabled?: boolean;
   /** Switchable cinematic camera angle during Auto-Ride / Auto-Play (never involuntarily auto-spins) */
@@ -549,6 +571,7 @@ interface MalabarWorldHandles {
   streetLightPoolMat: THREE.MeshBasicMaterial;
   oceanMesh: THREE.Mesh;
   highAltitudeGlobeGroup: THREE.Group;
+  highAltitudeEarthMesh: THREE.Mesh;
   highAltitudeGlobeMat: THREE.MeshStandardMaterial;
   highAltitudeAtmoMat: THREE.MeshBasicMaterial;
   airportAndRail: AirportAndRailwayBundle | null;
@@ -559,7 +582,9 @@ interface MalabarWorldHandles {
   waterMetroWorld: WaterMetroWorldBundle | null;
   interStateScenery: InterStateSceneryBundle | null;
   historyScrollsWorld: HistoryScrollsWorldBundle | null;
+  worldContinents3D: WorldContinents3DBundle | null;
   robotHelper: MechanicalRobotHelperBundle | null;
+  worldUpgrades2026: WorldUpgrades2026Bundle | null;
   placedHouseCoords: Array<{ x: number; z: number }>;
   waypointPingBeacon: PinkParkingBeaconBundle;
   madrasaParkedJeep: THREE.Group;
@@ -769,15 +794,15 @@ function buildVennCircleMahalluWorld(
     archTex
   );
 
-  // ---- 1. SKY DOME & SUN ----
-  const skyGeo = new THREE.SphereGeometry(540, 20, 14);
+  // ---- 1. SKY DOME & SUN (High-segment 680m dome so far clip plane NEVER creates a black pentagon horizon artifact!) ----
+  const skyGeo = new THREE.SphereGeometry(680, 32, 20);
   const posAttr = skyGeo.attributes.position as THREE.BufferAttribute;
   const skyColors = new Float32Array(posAttr.count * 3);
   const zenithColor = new THREE.Color(0x0284c7);
   const midColor = new THREE.Color(0x7dd3fc);
   const horizonColor = new THREE.Color(0xfef3c7);
   for (let i = 0; i < posAttr.count; i++) {
-    const t = Math.max(0, Math.min(1, posAttr.getY(i) / 310));
+    const t = Math.max(0, Math.min(1, posAttr.getY(i) / 380));
     if (t < 0.34) _tmpColor.copy(horizonColor).lerp(midColor, t / 0.34);
     else _tmpColor.copy(midColor).lerp(zenithColor, (t - 0.34) / 0.66);
     skyColors[i * 3] = _tmpColor.r;
@@ -789,6 +814,7 @@ function buildVennCircleMahalluWorld(
     skyGeo,
     new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false })
   );
+  skyDome.frustumCulled = false;
   scene.add(skyDome);
 
   const sunDisc = new THREE.Mesh(
@@ -855,84 +881,17 @@ function buildVennCircleMahalluWorld(
   oceanMesh.receiveShadow = true;
   scene.add(oceanMesh);
 
-  // ---- 1c. HIGH-ALTITUDE HELICOPTER SPHERICAL 7-CONTINENT EARTH CURVATURE HORIZON (REVEALED ABOVE 42m!) ----
+  // ---- 1c. HIGH-ALTITUDE SPHERICAL 7-CONTINENT EARTH CURVATURE HORIZON (SHARED REAL COASTLINE DATASET!) ----
   const globeCanvas = document.createElement('canvas');
   globeCanvas.width = 512;
   globeCanvas.height = 256;
   const gCtx = globeCanvas.getContext('2d')!;
-  const oceanGrad = gCtx.createLinearGradient(0, 0, 0, 256);
-  oceanGrad.addColorStop(0, '#0c4a6e');
-  oceanGrad.addColorStop(0.5, '#0369a1');
-  oceanGrad.addColorStop(1, '#082f49');
-  gCtx.fillStyle = oceanGrad;
-  gCtx.fillRect(0, 0, 512, 256);
-
-  // Stylized 7 Continents painted on spherical equirectangular canvas (compact 512x256 low-VRAM!)
-  const drawContinent = (pts: Array<[number, number]>, color: string, label: string, lx: number, ly: number) => {
-    gCtx.fillStyle = color;
-    gCtx.beginPath();
-    pts.forEach(([px, py], idx) => (idx === 0 ? gCtx.moveTo(px * 0.5, py * 0.5) : gCtx.lineTo(px * 0.5, py * 0.5)));
-    gCtx.closePath();
-    gCtx.fill();
-    gCtx.strokeStyle = 'rgba(255,255,255,0.28)';
-    gCtx.lineWidth = 1;
-    gCtx.stroke();
-    gCtx.fillStyle = '#fef3c7';
-    gCtx.font = 'bold 9px system-ui, sans-serif';
-    gCtx.textAlign = 'center';
-    gCtx.fillText(label, lx * 0.5, ly * 0.5);
-  };
-  drawContinent(
-    [[570, 95], [760, 82], [860, 165], [810, 255], [705, 290], [645, 240], [565, 195]],
-    '#15803d',
-    'ASIA · KERALA · AL-BAYAN',
-    715,
-    185
-  );
-  drawContinent(
-    [[465, 195], [560, 195], [595, 275], [545, 385], [495, 365], [455, 265]],
-    '#22c55e',
-    'AFRICA',
-    525,
-    290
-  );
-  drawContinent(
-    [[465, 95], [575, 90], [570, 175], [468, 178]],
-    '#16a34a',
-    'EUROPE',
-    520,
-    138
-  );
-  drawContinent(
-    [[115, 92], [295, 88], [315, 180], [235, 235], [160, 195]],
-    '#15803d',
-    'NORTH AMERICA',
-    215,
-    155
-  );
-  drawContinent(
-    [[245, 248], [335, 268], [310, 412], [268, 395], [235, 305]],
-    '#16a34a',
-    'SOUTH AMERICA',
-    285,
-    330
-  );
-  drawContinent(
-    [[795, 310], [895, 312], [905, 385], [805, 380]],
-    '#22c55e',
-    'OCEANIA',
-    850,
-    350
-  );
-  gCtx.fillStyle = '#e2e8f0';
-  gCtx.fillRect(0, 229, 512, 27);
-  gCtx.fillStyle = '#0f172a';
-  gCtx.font = 'bold 8px system-ui, sans-serif';
-  gCtx.textAlign = 'center';
-  gCtx.fillText('ANTARCTICA', 256, 245);
+  paintSevenContinentsEquirectangularCanvas(gCtx, 512, 256, { showLabels: true });
 
   const highAltGlobeTex = new THREE.CanvasTexture(globeCanvas);
   highAltGlobeTex.colorSpace = THREE.SRGBColorSpace;
+  highAltGlobeTex.wrapS = THREE.RepeatWrapping;
+  highAltGlobeTex.wrapT = THREE.ClampToEdgeWrapping;
   highAltGlobeTex.generateMipmaps = false;
   highAltGlobeTex.minFilter = THREE.LinearFilter;
   texturesToDispose.push(highAltGlobeTex);
@@ -4853,6 +4812,7 @@ function buildVennCircleMahalluWorld(
     streetLightPoolMat,
     oceanMesh,
     highAltitudeGlobeGroup,
+    highAltitudeEarthMesh: earthSphere,
     highAltitudeGlobeMat,
     highAltitudeAtmoMat,
     airportAndRail: null,
@@ -4863,7 +4823,9 @@ function buildVennCircleMahalluWorld(
     waterMetroWorld: null,
     interStateScenery: null,
     historyScrollsWorld: null,
+    worldContinents3D: null,
     robotHelper: null,
+    worldUpgrades2026: null,
     placedHouseCoords,
     waypointPingBeacon,
     madrasaParkedJeep,
@@ -5000,6 +4962,10 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
   roadCleanupStateRef,
   activeRegionId = 'kairali',
   collectedHistoryScrollIds = [],
+  disableCollectibles = false,
+  forceRenderFrameRef,
+  cameraAngleOffsetRef,
+  seatedOnBench = false,
   freeLookOrbitEnabled = false,
   autoRideCameraAngle = 'chase',
   skipRideZoomRef,
@@ -5068,6 +5034,8 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     customPlayerChassis,
     activeRegionId,
     collectedHistoryScrollIds,
+    disableCollectibles,
+    seatedOnBench,
     freeLookOrbitEnabled,
     autoRideCameraAngle,
   });
@@ -5120,6 +5088,8 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     customPlayerChassis,
     activeRegionId,
     collectedHistoryScrollIds,
+    disableCollectibles,
+    seatedOnBench,
     freeLookOrbitEnabled,
     autoRideCameraAngle,
   };
@@ -5715,12 +5685,28 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
                 } catch (err) {
                   recordDiagnosticEvent('three_raf', err, { stage: 'stage3_interstate_scenery' });
                 }
+                if (!propsRef.current.disableCollectibles) {
+                  try {
+                    const historyScrollsWorld = buildHistoryScrollsWorld3D();
+                    scene.add(historyScrollsWorld.root);
+                    world.historyScrollsWorld = historyScrollsWorld;
+                  } catch (err) {
+                    recordDiagnosticEvent('three_raf', err, { stage: 'stage3_history_scrolls' });
+                  }
+                }
                 try {
-                  const historyScrollsWorld = buildHistoryScrollsWorld3D();
-                  scene.add(historyScrollsWorld.root);
-                  world.historyScrollsWorld = historyScrollsWorld;
+                  const worldUpgrades2026 = buildWorldUpgrades2026World3D(scene);
+                  for (const tex of worldUpgrades2026.texturesToDispose) texturesToDispose.push(tex);
+                  world.worldUpgrades2026 = worldUpgrades2026;
                 } catch (err) {
-                  recordDiagnosticEvent('three_raf', err, { stage: 'stage3_history_scrolls' });
+                  recordDiagnosticEvent('three_raf', err, { stage: 'stage3_world_upgrades_2026' });
+                }
+                try {
+                  const worldContinents3D = buildWorldContinents3D();
+                  scene.add(worldContinents3D.root);
+                  world.worldContinents3D = worldContinents3D;
+                } catch (err) {
+                  recordDiagnosticEvent('three_raf', err, { stage: 'stage3_world_continents_3d' });
                 }
                 try {
                   world.robotHelper = buildMechanicalRobotHelper3D(scene);
@@ -6882,13 +6868,24 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         }
       }
 
-      // High-Altitude Helicopter Spherical 7-Continent Earth Curvature Reveal (above 42m altitude!)
+      // Seamless 360° 7-Continent Sand/Ground Coastlines & Endless Curved Spherical Ocean Horizon
+      if (world.worldContinents3D) {
+        world.worldContinents3D.update(jeepX, jeepZ, visualElapsed);
+      }
+
+      // High-Altitude Spherical 7-Continent Earth Curvature Reveal (synced live to player lat/lon!)
       const showHighAltEarth = jeepY > 42;
       world.highAltitudeGlobeGroup.visible = showHighAltEarth;
       if (showHighAltEarth) {
         const altBlend = Math.min(1, (jeepY - 42) / 55);
         world.highAltitudeGlobeMat.opacity = altBlend * 0.96;
         world.highAltitudeAtmoMat.opacity = altBlend * 0.34;
+        const geo = worldXZToLatLon(jeepX, jeepZ);
+        world.highAltitudeEarthMesh.rotation.set(
+          ((90 - geo.lat) * Math.PI) / 180,
+          -((geo.lon + 90) * Math.PI) / 180,
+          0
+        );
         world.highAltitudeGlobeGroup.position.set(
           jeepX,
           -2420 - Math.max(0, 120 - jeepY) * 0.4,
@@ -7410,12 +7407,14 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         nearScale: activeProfile.fogNearScale,
         farScale: activeProfile.fogFarScale,
       });
-      // Sync camera far clip smoothly with atmospheric fog horizon so geometry beyond mist isn't rasterized
-      const targetCamFar = THREE.MathUtils.clamp(distanceFog.getFarDistance() + 190, 520, 1100);
+      // Sync camera far clip safely ABOVE the 680m skyDome radius so the sky dome NEVER clips into a black horizon pentagon!
+      const targetCamFar = THREE.MathUtils.clamp(distanceFog.getFarDistance() + 260, 920, 1400);
       if (Math.abs(camera.far - targetCamFar) > 35) {
         camera.far = targetCamFar;
         camera.updateProjectionMatrix();
       }
+      scene.background = _horizonFogColor;
+      activeRenderer.setClearColor(_horizonFogColor, 1);
       if (renderFrameIdx % 6 === 0) {
         chunkStreamer.update(jeepX, jeepZ, playerAltForStream);
       }
@@ -7478,8 +7477,8 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
       jeep.leftTurnMat.color.setHex((hazardOn || curTurnSignal === 'left') && blinkOn ? 0xffb703 : 0x5c2d0c);
       jeep.rightTurnMat.color.setHex((hazardOn || curTurnSignal === 'right') && blinkOn ? 0xffb703 : 0x5c2d0c);
 
-      // Position Sky Dome, East->West Sun Disc, East->West Moon Disc & Directional Shadow Light!
-      world.skyDome.position.set(jeepX, 0, jeepZ);
+      // Position Sky Dome centered directly on camera.position (prevents ANY horizon seam/black pentagon!)
+      world.skyDome.position.copy(camera.position);
       const orbitR = 290;
       world.sunDisc.visible = sunSin > -0.14;
       world.sunDisc.position.set(
@@ -8497,7 +8496,101 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
           .set(rightX * Math.sin(netRollRad), Math.cos(netRollRad), rightZ * Math.sin(netRollRad))
           .normalize();
       }
+      // Apply subtle Phone Camera framing pan offset when active
+      const camAngOff = cameraAngleOffsetRef?.current;
+      if (camAngOff && (Math.abs(camAngOff.yawRad) > 0.001 || Math.abs(camAngOff.pitchRad) > 0.001)) {
+        const dx = _camCurrentLook.x - camera.position.x;
+        const dy = _camCurrentLook.y - camera.position.y;
+        const dz = _camCurrentLook.z - camera.position.z;
+        const dist = Math.hypot(dx, dy, dz) || 1;
+        const baseYaw = Math.atan2(dx, dz) + camAngOff.yawRad;
+        const basePitch = THREE.MathUtils.clamp(Math.asin(THREE.MathUtils.clamp(dy / dist, -0.95, 0.95)) + camAngOff.pitchRad, -1.1, 1.1);
+        _camCurrentLook.set(
+          camera.position.x + Math.sin(baseYaw) * Math.cos(basePitch) * dist,
+          camera.position.y + Math.sin(basePitch) * dist,
+          camera.position.z + Math.cos(baseYaw) * Math.cos(basePitch) * dist
+        );
+      }
       camera.lookAt(_camCurrentLook);
+      world.skyDome.position.copy(camera.position);
+
+      // Update unified world upgrades (mechanical robot walkers/dogs, player avatar swap, boat wake trail)
+      if (world.worldUpgrades2026) {
+        world.worldUpgrades2026.update({
+          visualElapsed,
+          rawDt,
+          isNight: smoothNightBlend > 0.5,
+          playerX: jeepX,
+          playerY: jeepY,
+          playerZ: jeepZ,
+          playerHeadingRad: smoothHeading,
+          onFootMode: curOnFootMode,
+          seatedOnBench: propsRef.current.seatedOnBench,
+          playerMoving: absSpeed > 0.4,
+          playerAvatarMode: displayPrefs.getSnapshot().playerAvatarMode,
+          inWaterVehicle: isBoatActive,
+          vehicleSpeedKmh: absSpeed,
+        });
+      }
+
+      // Tick distance-attenuated spatial & Doppler Web Audio world soundscape (~8-10 Hz)
+      if (!curPaused && renderFrameIdx % 6 === 0) {
+        const trSnap = passengerTrainRef?.current;
+        const mSnap = elevatedTransitRef?.current?.metroSnapshot;
+        const trainDistM = trSnap ? Math.hypot(jeepX - trSnap.x, jeepZ - trSnap.z) : 400;
+        const metroDistM = mSnap ? Math.hypot(jeepX - mSnap.x, jeepZ - mSnap.z) : 400;
+        const ohSnap = overheadHeliRef?.current;
+        const heliDistM =
+          curVehicleKind === 'helicopter'
+            ? 3
+            : ohSnap && ohSnap.phase !== 'idle'
+              ? Math.hypot(jeepX - ohSnap.x, jeepZ - ohSnap.z)
+              : 400;
+        const riverDistM = Math.abs(jeepX - 150);
+        const seaDistM = Math.max(0, 410 - Math.hypot(jeepX, jeepZ));
+        const waterfallDistM = Math.hypot(jeepX + 290, jeepZ - 210);
+        const forestDistM = Math.hypot(jeepX + 380, jeepZ - 220);
+        const seaportDistM = Math.hypot(jeepX - 250, jeepZ - 420);
+        const townCenterDistM = Math.min(
+          Math.hypot(jeepX, jeepZ),
+          Math.hypot(jeepX + 320, jeepZ + 235)
+        );
+        spatialWorldAudio.update({
+          playerX: jeepX,
+          playerY: jeepY,
+          playerZ: jeepZ,
+          playerSpeedMps: absSpeed / 3.6,
+          isOnFoot: curOnFootMode,
+          isRunning: curOnFootMode && absSpeed > 12,
+          isRaining: isMonsoonRain,
+          isNight: smoothNightBlend > 0.5,
+          inWater: isBoatActive,
+          onTrainOrMetro: curRidingTrain || Boolean(elevatedTransitRef?.current?.activeLine),
+          trainSpeedKmh: Math.max(35, absSpeed),
+          trainDistM,
+          trainApproachMps: trSnap && trainDistM < 180 ? 14 : 0,
+          metroDistM,
+          metroApproachMps: mSnap && metroDistM < 150 ? 12 : 0,
+          heliDistM,
+          heliApproachMps: ohSnap && ohSnap.phase === 'approaching' ? 18 : 0,
+          shipDistM: seaportDistM,
+          seaportDistM,
+          riverDistM,
+          seaDistM,
+          waterfallDistM,
+          forestDistM,
+          townCenterDistM,
+        });
+      }
+
+      // Bind synchronous render hook for Phone Camera / Video snapshot capture (ZERO black frames!)
+      if (forceRenderFrameRef) {
+        forceRenderFrameRef.current = () => {
+          if (!disposed && !contextLost) {
+            activeRenderer.render(scene, camera);
+          }
+        };
+      }
 
       prevCamMode = curCamMode;
 
@@ -8555,7 +8648,10 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
       window.removeEventListener('pointerup', onOrbitPointerUp);
       canvasEl.removeEventListener('dblclick', onOrbitDoubleClick);
 
+      if (forceRenderFrameRef) forceRenderFrameRef.current = null;
+      spatialWorldAudio.silenceAll();
       world.alBayanTownship?.dispose();
+      world.worldContinents3D?.dispose();
       scene.traverse((obj) => {
         if ((obj as THREE.Mesh).isMesh) {
           const mesh = obj as THREE.Mesh;

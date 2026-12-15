@@ -9,7 +9,6 @@ import {
   ArrowUp,
   Award,
   BookOpen,
-  Bus,
   Calendar,
   Camera,
   Check,
@@ -348,7 +347,13 @@ import {
   TRAFFIC_NEXT_EDGE,
 } from '../vehicles/land/ai-traffic/trafficAiLoop';
 import { SmartphoneOSModal } from '../ui/phone/SmartphoneOSModal';
-import { loadPhoneAlarms, loadWeatherSeason, saveWeatherSeason } from '../ui/phone/phoneStorage';
+import { addGalleryItem, loadPhoneAlarms, loadWeatherSeason, saveWeatherSeason } from '../ui/phone/phoneStorage';
+import type { TransportVehicleActionId } from '../ui/phone/PhoneTransportApp';
+import { GameSettingsAccentIcon } from '../ui/icons/SettingsAccentIcons';
+import {
+  findNearbyInteractiveBench,
+  type InteractiveBenchSpec,
+} from '../world/props/worldBenchesRegistry';
 import { playTimBellChime } from '../ui/phone/ProgressiveVoiceNoteCard';
 import type {
   CameraOrientation,
@@ -394,10 +399,15 @@ import {
 import { SymbolNamesWalkthroughOverlay } from '../ui/tutorial/SymbolNamesWalkthroughOverlay';
 import type { ElevatedTransitMissionSpec } from './rail-transit/metroMonorailMissions';
 import {
+  INTERNATIONAL_SEA_PORTS,
   SHIPYARD_DEPARTURE_BERTH,
   type InternationalSeaPortSpec,
   type OceanShipVariant,
 } from '../vehicles/marine/ocean-ships/oceanNavigation';
+import {
+  isPointOnGlobalContinentLand,
+  wrapWorldGlobePose,
+} from '../world/globe/worldGlobeData';
 import type { RoadCleanupMissionSpec } from './rescue-cleanup/roadCleanupMissions';
 import { WorldExpansionHubModal } from '../components/vehicleGame/WorldExpansionHubModal';
 import {
@@ -1124,6 +1134,33 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   const liftTeleportCooldownRef = useRef<number>(0);
   const nearbyHaltedAiBusIdxRef = useRef<number | null>(null);
   const lastNearestMasjidIdRef = useRef<'mahallu' | 'albayan'>('mahallu');
+
+  // Synchronous WebGL frame capture ref (prevents black screen on Phone Camera / Video!)
+  const forceRenderFrameRef = useRef<(() => void) | null>(null);
+  // Subtle camera framing yaw/pitch offset controlled from Phone Camera App
+  const cameraAngleOffsetRef = useRef<{ yawRad: number; pitchRad: number }>({ yawRad: 0, pitchRad: 0 });
+  // Walk-while-recording 3D video state (compact floating REC badge while walking/driving freely)
+  const [walkVideoRecSec, setWalkVideoRecSec] = useState<number | null>(null);
+  const walkVideoOrientRef = useRef<CameraOrientation>('landscape');
+  // Interactive bench sitting & walk-in lift controls (B.10 / B.11)
+  const [nearbyBench, setNearbyBench] = useState<InteractiveBenchSpec | null>(null);
+  const [seatedBench, setSeatedBench] = useState<InteractiveBenchSpec | null>(null);
+  const seatedBenchRef = useRef<InteractiveBenchSpec | null>(null);
+  seatedBenchRef.current = seatedBench;
+  const [nearbyLiftPanel, setNearbyLiftPanel] = useState<{
+    station: ElevatedStationSpec;
+    atUpperPlatform: boolean;
+    doorsOpen: boolean;
+  } | null>(null);
+  const nearbyLiftStationIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (walkVideoRecSec === null) return;
+    const t = window.setInterval(() => {
+      setWalkVideoRecSec((s) => (s === null ? null : s + 1));
+    }, 1000);
+    return () => window.clearInterval(t);
+  }, [walkVideoRecSec !== null]);
 
   const [secondaryHudAwake, setSecondaryHudAwake] = useState<boolean>(true);
   const [secondaryHudWakeTick, setSecondaryHudWakeTick] = useState<number>(0);
@@ -2507,6 +2544,13 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       const ctx = outCanvas.getContext('2d');
       if (!ctx) return '';
 
+      // Force synchronous WebGL draw immediately before readback so preserveDrawingBuffer:false NEVER yields a black frame
+      try {
+        forceRenderFrameRef.current?.();
+      } catch {
+        // Ignore transient WebGL context errors
+      }
+
       const srcCanvas = viewportRef.current?.querySelector('canvas') as HTMLCanvasElement | null;
       let drewLiveFrame = false;
       if (srcCanvas && srcCanvas.width > 16 && srcCanvas.height > 16) {
@@ -2548,13 +2592,57 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       ctx.fillText(`📍 ${currentMalabarLocalityMl} — ദൃശ്യം · SKSSF മലബാർ`, 12, outH - 13);
 
       try {
-        return outCanvas.toDataURL('image/jpeg', 0.82);
+        return outCanvas.toDataURL('image/jpeg', 0.84);
       } catch {
         return '';
       }
     },
     [currentMalabarLocalityMl]
   );
+
+  const handleAdjustCameraAngle = useCallback(
+    (deltaYawDeg: number, deltaPitchDeg: number, reset?: boolean) => {
+      if (reset) {
+        cameraAngleOffsetRef.current = { yawRad: 0, pitchRad: 0 };
+        return;
+      }
+      const cur = cameraAngleOffsetRef.current;
+      const nextYaw = Math.max(-Math.PI, Math.min(Math.PI, cur.yawRad + (deltaYawDeg * Math.PI) / 180));
+      const nextPitch = Math.max(-0.55, Math.min(0.65, cur.pitchRad + (deltaPitchDeg * Math.PI) / 180));
+      cameraAngleOffsetRef.current = { yawRad: nextYaw, pitchRad: nextPitch };
+    },
+    []
+  );
+
+  const handleStartWalkVideoRecording = useCallback((orientation: CameraOrientation) => {
+    walkVideoOrientRef.current = orientation;
+    setWalkVideoRecSec(0);
+    setSmartphoneOpen(false);
+    sound.playClick();
+    showToast('🎥 വീഡിയോ റെക്കോർഡിംഗ് തുടങ്ങി! നടന്നും ഓടിച്ചും ദൃശ്യം പകർത്താം.');
+  }, [showToast]);
+
+  const handleStopWalkVideoRecording = useCallback(() => {
+    const dur = Math.max(1, walkVideoRecSec ?? 1);
+    setWalkVideoRecSec(null);
+    const dataUrl = capture3DSnapshot(walkVideoOrientRef.current);
+    const pose = jeepPoseRef.current;
+    addGalleryItem({
+      id: `vid_walk_${Date.now()}`,
+      album: 'camera',
+      kind: 'video',
+      orientation: walkVideoOrientRef.current,
+      dataUrl,
+      captionMl: `${currentMalabarLocalityMl} — 3D വീഡിയോ (${dur}s)`,
+      locationNameMl: currentMalabarLocalityMl,
+      worldX: Math.round(pose.x),
+      worldZ: Math.round(pose.z),
+      createdAtMs: Date.now(),
+      durationSec: dur,
+    });
+    sound.playSuccess(1);
+    showToast(`🎥 ${dur}s 3D വീഡിയോ ഫോൺ ഗാലറിയിൽ സേവ് ചെയ്തു!`);
+  }, [capture3DSnapshot, currentMalabarLocalityMl, showToast, walkVideoRecSec]);
 
   const handleCallOverheadHelicopter = useCallback(() => {
     if (activeVehicleKindRef.current === 'helicopter' && !onFootModeRef.current) {
@@ -3833,16 +3921,51 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   );
 
   const handleStartOceanVoyage = useCallback(
-    (port: InternationalSeaPortSpec) => {
+    (port: InternationalSeaPortSpec, variant?: OceanShipVariant) => {
       sound.unlockAudio();
       sound.playSuccess(2);
+      const chosenVariant = variant ?? oceanShipVariant;
+      if (variant && variant !== oceanShipVariant) {
+        setOceanShipVariant(variant);
+      }
+      if (!customPlayerChassisRef.current?.startsWith('ship:')) {
+        handleBoardOceanShip(chosenVariant, false);
+      }
+      if (port.id === 'theeranagar_home') {
+        setActiveOceanVoyage(null);
+        const homePose: Jeep2DPose = {
+          x: SHIPYARD_DEPARTURE_BERTH.x,
+          z: SHIPYARD_DEPARTURE_BERTH.z,
+          headingRad: SHIPYARD_DEPARTURE_BERTH.headingRad,
+          y: 0,
+          pitchRad: 0,
+        };
+        jeepPoseRef.current = homePose;
+        setJeepPoseUi({ ...homePose });
+        setSeaMapOpen(false);
+        showToast('⚓ തീരനഗർ ഷിപ്പ്‌യാർഡിൽ (കേരള ജില്ല) സുരക്ഷിതമായി തിരിച്ചെത്തി!');
+        return;
+      }
+      // Orient the ship smoothly toward the real-world continent coastline bearing & set GPS waypoint
+      const cur = jeepPoseRef.current;
+      const aimHeading = Math.atan2(port.worldTargetX - cur.x, port.worldTargetZ - cur.z);
+      cur.headingRad = aimHeading;
+      setCustomMapDestination({
+        x: port.worldTargetX,
+        z: port.worldTargetZ,
+        labelMl: `${port.nameMl} (${port.continentNameMl})`,
+        mode: 'driving',
+      });
+      customMapDestinationRef.current = {
+        x: port.worldTargetX,
+        z: port.worldTargetZ,
+        labelMl: `${port.nameMl} (${port.continentNameMl})`,
+        mode: 'driving',
+      };
       setActiveOceanVoyage({ port, progressPct: 4 });
       setSeaMapOpen(false);
-      if (!customPlayerChassisRef.current?.startsWith('ship:')) {
-        handleBoardOceanShip(oceanShipVariant, false);
-      }
       showToast(
-        `⚓ ${port.nameMl} (${port.arabicName}) ലക്ഷ്യമാക്കി അറബിക്കടൽ യാത്ര ആരംഭിച്ചു! (${port.nauticalMiles} NM)`
+        `⚓ ${port.continentNameMl} — ${port.nameMl} (${port.arabicName}) തീരത്തേക്ക് യാത്ര ആരംഭിച്ചു! (${port.nauticalMiles} NM)`
       );
     },
     [handleBoardOceanShip, oceanShipVariant, showToast]
@@ -3853,9 +3976,23 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       sound.playSuccess(3);
       setActiveOceanVoyage(null);
       setSeaMapOpen(false);
+      // Position the container ship right at the real 3D continent's sandy coastal anchorage!
+      const arrivePose: Jeep2DPose = {
+        x: port.worldTargetX,
+        z: port.worldTargetZ,
+        headingRad: (port.bearingDeg * Math.PI) / 180,
+        y: 0,
+        pitchRad: 0,
+      };
+      jeepPoseRef.current = arrivePose;
+      setJeepPoseUi({ ...arrivePose });
+      speedRef.current = 0;
+      setSpeedKmh(0);
+      setCustomMapDestination(null);
+      customMapDestinationRef.current = null;
       onAwardCivicBonusRef.current(`ocean_port_${port.id}`, port.rewardCoins);
       showToast(
-        `🎉 ${port.nameMl} (${port.arabicName}) തുറമുഖത്ത് കപ്പൽ സുരക്ഷിതമായി നങ്കൂരമിട്ടു! +${port.rewardCoins} കോയിൻ!`
+        `🎉 ${port.continentNameMl} — ${port.nameMl} (${port.arabicName}) മണൽതീരത്ത് കപ്പൽ നങ്കൂരമിട്ടു! +${port.rewardCoins} കോയിൻ!`
       );
     },
     [showToast]
@@ -4035,10 +4172,15 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         }
       }
 
-      // 2. Ocean Ship international voyage progress (while sailing in Arabian Sea)
+      // 2. Ocean Ship 7-Continent voyage progress (supports both manual real-ocean sailing & cruise progress)
       if (activeOceanVoyage && customPlayerChassisRef.current?.startsWith('ship:')) {
+        const poseNow = jeepPoseRef.current;
+        const distToCoast = Math.hypot(
+          poseNow.x - activeOceanVoyage.port.worldTargetX,
+          poseNow.z - activeOceanVoyage.port.worldTargetZ
+        );
         const shipSpeed = Math.abs(speedRef.current);
-        const stepPct = shipSpeed > 1.5 ? 2.4 + Math.min(3.5, shipSpeed * 0.14) : 0.7;
+        const stepPct = distToCoast < 180 ? 100 : shipSpeed > 1.5 ? 2.4 + Math.min(3.5, shipSpeed * 0.14) : 0.7;
         setActiveOceanVoyage((prev) => {
           if (!prev) return null;
           const nextPct = prev.progressPct + stepPct;
@@ -6853,7 +6995,8 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
           }
         }
 
-        // Railway Station ATM Kiosk Auto-Prompt & Elevated Metro/Monorail Lift Teleport!
+        // Railway Station ATM Kiosk Auto-Prompt & Interactive Walk-in Elevated Lift Controls!
+        // IMPORTANT (B.10): Elevated Metro/Monorail ATM NEVER triggers at ground level — ONLY when player is up on the elevated platform!
         if (railwayAtmCooldownRef.current > 0) {
           railwayAtmCooldownRef.current = Math.max(0, railwayAtmCooldownRef.current - dt);
         }
@@ -6867,19 +7010,53 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
             setRailwayAtmStation(nearKiosk);
           }
         }
-        if (liftTeleportCooldownRef.current <= 0 && (pose.y ?? 0) < 3.0) {
-          const nearLift = findNearbyTransitLift(pose.x, pose.z, 2.5);
-          if (nearLift) {
-            liftTeleportCooldownRef.current = 6.0;
-            // Smooth lift teleport directly onto the upper Metro / Monorail platform beside the ATM kiosk!
-            pose.x = nearLift.zone.platformX;
-            pose.z = nearLift.zone.platformZ;
-            pose.y = nearLift.zone.platformY;
-            setJeepPoseUi({ ...pose });
-            sound.playSuccess(1);
-            setTransitPlatformAtm(nearLift.zone.station);
-            showToast(`🛗 ലിഫ്റ്റിലൂടെ ${nearLift.zone.station.shortMl} പ്ലാറ്റ്ഫോമിൽ എത്തി! ATM-ൽ നിന്ന് സ്റ്റോപ്പ് തിരഞ്ഞെടുക്കൂ.`);
+        const playerElevY = pose.y ?? 0;
+        const nearLift = findNearbyTransitLift(pose.x, pose.z, 3.2);
+        let activeLiftStation: ElevatedStationSpec | null = nearLift?.zone.station ?? null;
+        let liftAtUpper = false;
+        if (!activeLiftStation && playerElevY >= 4.0) {
+          const nearStHit = findNearestElevatedStation(pose.x, pose.z);
+          if (nearStHit && Math.hypot(pose.x - nearStHit.station.liftX, pose.z - nearStHit.station.liftZ) < 5.5) {
+            activeLiftStation = nearStHit.station;
+            liftAtUpper = true;
           }
+        } else if (activeLiftStation && playerElevY >= activeLiftStation.deckY - 1.4) {
+          liftAtUpper = true;
+        }
+        const nextLiftKey = activeLiftStation ? `${activeLiftStation.id}:${liftAtUpper ? 'up' : 'dn'}` : null;
+        if (nextLiftKey !== nearbyLiftStationIdRef.current) {
+          nearbyLiftStationIdRef.current = nextLiftKey;
+          setNearbyLiftPanel(
+            activeLiftStation
+              ? { station: activeLiftStation, atUpperPlatform: liftAtUpper, doorsOpen: true }
+              : null
+          );
+        }
+
+        // Trigger Elevated Platform ATM ONLY when player has climbed/ridden lift UP onto the elevated platform!
+        if (liftTeleportCooldownRef.current <= 0 && playerElevY >= 4.2) {
+          const stUpHit = findNearestElevatedStation(pose.x, pose.z);
+          const stUp = stUpHit?.station ?? null;
+          if (
+            stUp &&
+            playerElevY >= stUp.deckY - 1.2 &&
+            Math.hypot(pose.x - stUp.platformX, pose.z - stUp.platformZ) < 3.4
+          ) {
+            liftTeleportCooldownRef.current = 10.0;
+            setTransitPlatformAtm(stUp);
+          }
+        }
+
+        // Detect nearby interactive sit-able bench (B.11)
+        const foundBench = seatedBenchRef.current
+          ? seatedBenchRef.current
+          : findNearbyInteractiveBench(pose.x, pose.z, playerElevY, 3.2);
+        setNearbyBench((prev) => (prev?.id === foundBench?.id ? prev : foundBench));
+        if (seatedBenchRef.current) {
+          pose.x = seatedBenchRef.current.x;
+          pose.z = seatedBenchRef.current.z;
+          pose.y = (seatedBenchRef.current.y ?? 0) + 0.36;
+          pose.headingRad = seatedBenchRef.current.facingRad;
         }
 
         // Detect any halted AI Bus beside the walking player so they can tap Board (Drive vs. Auto Ride)!
@@ -7546,6 +7723,11 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                 }
               );
 
+              // Proximity collision sensor emergency braking alert ("ടി ടി ടി") before buildings, walls, footpaths or vehicles!
+              if (multiRay.centerBlocked && multiRay.speedScale <= 0.25 && Math.abs(speedRef.current) > 4.5) {
+                jeepAudio.playEmergencyBrakeBeep();
+              }
+
               if (unstuck.shouldHonk || (multiRay.shouldHonk && autoRideUnstuckRef.current.hornCooldownSec <= 0)) {
                 autoRideUnstuckRef.current.hornCooldownSec = 3.5;
                 jeepAudio.playTrafficHorn('car');
@@ -7720,14 +7902,26 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       const dzOcean = pose.z - MAHALLU_BOUNDS.centerZ;
       const distFromCenter = Math.hypot(dxOcean, dzOcean);
 
-      // Seamless Ocean Wrapping: Crossing OCEAN_WRAP_RADIUS smoothly wraps to opposite ocean side facing shoreline!
-      if (distFromCenter > OCEAN_WRAP_RADIUS) {
-        const nx = dxOcean / distFromCenter;
-        const nz = dzOcean / distFromCenter;
-        pose.x = MAHALLU_BOUNDS.centerX - nx * (OCEAN_WRAP_RADIUS * 0.9);
-        pose.z = MAHALLU_BOUNDS.centerZ - nz * (OCEAN_WRAP_RADIUS * 0.9);
-        // Orient vehicle/helicopter/boat smoothly back toward the island shoreline
-        pose.headingRad = Math.atan2(pose.x - MAHALLU_BOUNDS.centerX, pose.z - MAHALLU_BOUNDS.centerZ);
+      // True Spherical 360° Globe Wrap-Around (ZERO sudden heading flip or boundary jump!)
+      const wrappedGlobe = wrapWorldGlobePose(pose.x, pose.z, pose.headingRad);
+      if (wrappedGlobe.wrappedLon || wrappedGlobe.crossedPole) {
+        pose.x = wrappedGlobe.x;
+        pose.z = wrappedGlobe.z;
+        pose.headingRad = wrappedGlobe.headingRad;
+      }
+
+      // If sailing a boat/ship into any of the 7 continents' sandy shorelines, gently anchor at the beach!
+      if (isBoatSailingNow && distFromCenter > MAHALLU_ISLAND_COAST_RADIUS + 40) {
+        const coastHit = isPointOnGlobalContinentLand(pose.x, pose.z, 10);
+        if (coastHit.onLand) {
+          pose.x = prevX;
+          pose.z = prevZ;
+          speedRef.current *= -0.15;
+          if (footpathCooldownRef.current <= 0) {
+            footpathCooldownRef.current = 3.2;
+            showToast(`🏖️ ${coastHit.nameMl} (${coastHit.arabicName}) മണൽതീരത്ത് എത്തി — കപ്പൽ തീരത്ത് നങ്കൂരമിട്ടു!`);
+          }
+        }
       }
 
       // Enforce Solid Building Walls, Compound Walls, Closed Gates & Airport Perimeter Security Wall for ground vehicles!
@@ -9953,6 +10147,10 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
             roadCleanupStateRef={roadCleanupStateRef}
             activeRegionId={activeRegionId}
             collectedHistoryScrollIds={collectedScrollIds}
+            disableCollectibles={true}
+            forceRenderFrameRef={forceRenderFrameRef}
+            cameraAngleOffsetRef={cameraAngleOffsetRef}
+            seatedOnBench={Boolean(seatedBench)}
             autoRideCameraAngle={autoRideCameraAngle}
             skipRideZoomRef={skipRideZoomRef}
             onWebGLFallback={() => {
@@ -10153,71 +10351,30 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                   </button>
                 )}
                 {/* Automatic Day/Night follows the 10x Game Clock — manual Day/Night toggle intentionally removed! */}
-                {/* Step 6: Personal In-Game Smartphone OS Trigger Button (Hotkey: P) */}
+                {/* Compact Symbol-Only Top Bar (Fleet, 3D Globe & World Hub consolidated cleanly inside Smartphone OS!) */}
                 <button
                   type="button"
+                  data-symbol-id="phone"
                   aria-label="പേഴ്സണൽ സ്മാർട്ട്ഫോൺ (P)"
-                  title="പേഴ്സണൽ സ്മാർട്ട്ഫോൺ (ഫോൺ, മെസ്സേജ്, ക്യാമറ, 6-തല കമ്മിറ്റി, കാലാവസ്ഥ)"
+                  title="സ്മാർട്ട്ഫോൺ (ട്രാൻസ്പോർട്ട്, ഗ്ലോബ്, ക്യാമറ, മെസ്സേജ്, കാലാവസ്ഥ)"
                   onClick={() => {
                     sound.playClick();
                     setSmartphoneOpen((prev) => !prev);
                   }}
-                  className={`inline-flex items-center justify-center gap-1 ${
-                    showButtonLabels ? 'px-2 h-7' : 'w-7 h-7'
-                  } rounded-xl border text-[10px] font-black shadow-md cursor-pointer transition-colors ${
+                  className={`inline-flex items-center justify-center w-8 h-8 rounded-xl border shadow-md cursor-pointer transition-colors ${
                     smartphoneOpen
                       ? 'bg-emerald-400 text-slate-950 border-white'
                       : 'bg-slate-950/92 hover:bg-slate-800 text-emerald-300 border-emerald-400/60'
                   }`}
                 >
-                  <Smartphone className="w-3.5 h-3.5 shrink-0" />
-                  {showButtonLabels && <span>ഫോൺ</span>}
+                  <Smartphone className="w-4 h-4 shrink-0" />
                 </button>
-                {/* Step 8: Collapsible Tabbed Kerala Buses (8), Free Taxis, Metro/Monorail, Shipyard Ocean Ships & Cleanup Hub */}
+                {/* Persistent Compact "i" Info Drawer Button */}
                 <button
                   type="button"
-                  aria-label="കേരള ബസ്, മെട്രോ, ടാക്സി & കപ്പൽ"
-                  title="കേരള ബസ് (8), സൗജന്യ ടാക്സി, മെട്രോ/മോണോറെയിൽ, ഷിപ്പ്‌യാർഡ് കപ്പൽ, വിഖായ ദൗത്യം"
-                  onClick={() => {
-                    sound.playClick();
-                    setFleetDrawerOpen((prev) => !prev);
-                  }}
-                  className={`inline-flex items-center justify-center gap-1 ${
-                    showButtonLabels ? 'px-2 h-7' : 'w-7 h-7'
-                  } rounded-xl border text-[10px] font-black shadow-md cursor-pointer transition-colors ${
-                    fleetDrawerOpen
-                      ? 'bg-amber-400 text-slate-950 border-white'
-                      : 'bg-slate-950/92 hover:bg-slate-800 text-amber-300 border-amber-400/60'
-                  }`}
-                >
-                  <Bus className="w-3.5 h-3.5 shrink-0" />
-                  {showButtonLabels && <span>ഫ്ലീറ്റ്</span>}
-                </button>
-                {/* Step 9: 7-Continent 3D Globe, 8 Airports, 4 Inter-State Regions, 100 Scrolls & Kids Easy-Drive Hub */}
-                <button
-                  type="button"
-                  aria-label="3D ഗ്ലോബ്, 8 എയർപോർട്ട് & 4 മേഖലകൾ"
-                  title="3D ഗ്ലോബ്, 8 എയർപോർട്ട്, 4 മേഖലകൾ, വാട്ടർ മെട്രോ, സീപ്ലെയിൻ, 100 ചുരുളുകൾ & ഈസി ഡ്രൈവ്"
-                  onClick={() => {
-                    sound.playClick();
-                    setWorldHubOpen((prev) => !prev);
-                  }}
-                  className={`inline-flex items-center justify-center gap-1 ${
-                    showButtonLabels ? 'px-2 h-7' : 'w-7 h-7'
-                  } rounded-xl border text-[10px] font-black shadow-md cursor-pointer transition-colors ${
-                    worldHubOpen || globe3DOpen
-                      ? 'bg-sky-400 text-slate-950 border-white'
-                      : 'bg-slate-950/92 hover:bg-slate-800 text-sky-300 border-sky-400/60'
-                  }`}
-                >
-                  <Globe2 className="w-3.5 h-3.5 shrink-0" />
-                  {showButtonLabels && <span>ഗ്ലോബ്</span>}
-                </button>
-                {/* Persistent Compact "i" Info Log Button (opens timestamped GTA-style instruction history) */}
-                <button
-                  type="button"
-                  aria-label="നിർദ്ദേശ ലോഗ് (Info)"
-                  title="മുൻ നിർദ്ദേശങ്ങളും സമയവും കാണാം"
+                  data-symbol-id="info"
+                  aria-label="വിവരങ്ങളും നിർദ്ദേശങ്ങളും (Info)"
+                  title="സൂചനകളും വിവരങ്ങളും (i)"
                   onClick={() => {
                     sound.playClick();
                     setInfoLogOpen((prev) => {
@@ -10226,25 +10383,26 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                       return next;
                     });
                   }}
-                  className={`relative inline-flex items-center justify-center w-7 h-7 rounded-xl border text-[11px] font-black shadow-md cursor-pointer transition-colors ${
+                  className={`relative inline-flex items-center justify-center w-8 h-8 rounded-xl border shadow-md cursor-pointer transition-colors ${
                     infoLogOpen
                       ? 'bg-sky-400 text-slate-950 border-white'
                       : 'bg-slate-950/92 hover:bg-slate-800 text-sky-300 border-sky-400/60'
                   }`}
                 >
-                  <Info className="w-3.5 h-3.5" />
+                  <Info className="w-4 h-4" />
                   {unreadInfoCount > 0 && !infoLogOpen && (
                     <span className="absolute -top-1 -right-1 min-w-[14px] h-[14px] px-0.5 rounded-full bg-amber-400 text-slate-950 text-[8px] font-black flex items-center justify-center tabular-nums">
                       {unreadInfoCount}
                     </span>
                   )}
                 </button>
-                {/* Quick Top-Bar Sound Off / Mute All Shortcut */}
+                {/* Quick Top-Bar Sound Off / Mute All Symbol Shortcut */}
                 <button
                   type="button"
+                  data-symbol-id="audio"
                   aria-pressed={globalAudioMuted}
                   aria-label={globalAudioMuted ? 'ശബ്ദം ഓൺ ആക്കുക' : 'എല്ലാ ശബ്ദവും ഓഫ് ആക്കുക'}
-                  title={globalAudioMuted ? 'Sound OFF ആണ് — ഓൺ ആക്കാൻ തൊടുക' : 'Sound OFF (എല്ലാ ശബ്ദവും നിർത്തുക)'}
+                  title={globalAudioMuted ? 'ശബ്ദം ഓൺ' : 'ശബ്ദം ഓഫ്'}
                   onClick={() => {
                     const nextMuted = !globalAudioMuted;
                     sound.setMuted(nextMuted);
@@ -10253,21 +10411,33 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                       sound.playClick();
                     }
                   }}
-                  className={`inline-flex items-center justify-center gap-1 ${
-                    showButtonLabels ? 'px-2 h-7' : 'w-7 h-7'
-                  } rounded-xl border text-[10px] font-black shadow-md cursor-pointer transition-colors ${
+                  className={`inline-flex items-center justify-center w-8 h-8 rounded-xl border shadow-md cursor-pointer transition-colors ${
                     globalAudioMuted
                       ? 'bg-rose-600 text-white border-rose-200'
                       : 'bg-slate-950/92 hover:bg-slate-800 text-emerald-300 border-emerald-400/50'
                   }`}
                 >
                   {globalAudioMuted ? (
-                    <VolumeX className="w-3.5 h-3.5 shrink-0" />
+                    <VolumeX className="w-4 h-4 shrink-0" />
                   ) : (
-                    <Volume2 className="w-3.5 h-3.5 shrink-0" />
+                    <Volume2 className="w-4 h-4 shrink-0" />
                   )}
-                  {showButtonLabels && <span>{globalAudioMuted ? 'മ്യൂട്ട്' : 'ശബ്ദം'}</span>}
                 </button>
+                {/* Compact Non-Blocking Floating REC Badge while walking/driving & recording 3D video! */}
+                {walkVideoRecSec !== null && (
+                  <button
+                    type="button"
+                    onClick={handleStopWalkVideoRecording}
+                    title="വീഡിയോ റെക്കോർഡിംഗ് നിർത്തി സേവ് ചെയ്യൂ"
+                    className="inline-flex items-center gap-1.5 px-2.5 h-8 rounded-xl bg-rose-600 hover:bg-rose-500 text-white border border-white/80 text-[10px] font-black shadow-lg cursor-pointer animate-pulse"
+                  >
+                    <span className="w-2 h-2 rounded-full bg-white" />
+                    <span className="tabular-nums">
+                      REC {Math.floor(walkVideoRecSec / 60)}:{String(walkVideoRecSec % 60).padStart(2, '0')}
+                    </span>
+                    <span className="px-1 py-0.5 rounded bg-slate-950/40 text-[9px]">■</span>
+                  </button>
+                )}
               </div>
             </HudDraggableBlock>
 
@@ -10300,6 +10470,18 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                     navGuidance={navGuidance}
                     freeRoam={freeRoam}
                     highlight={highlightTarget === 'minimap'}
+                    speedKmh={
+                      elevatedTransitUi.activeLine !== null
+                        ? elevatedTransitUi.speedKmh
+                        : speedKmh
+                    }
+                    onFootMode={onFootMode || isGardenMode}
+                    isAirborne={
+                      !onFootMode &&
+                      (activeVehicleKind === 'helicopter' || (jeepPoseUi.y ?? 0) > 6)
+                    }
+                    isRidingTrain={ridingTrain || elevatedTransitUi.activeLine !== null}
+                    altitudeM={Math.max(0, jeepPoseUi.y ?? 0)}
                     onTapOpenFullMap={handleTapNavigationMinimap}
                     onToggleNavigation={handleToggleNavigation}
                   />
@@ -11444,6 +11626,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                 {showSettingsSlot && (
                   <button
                     type="button"
+                    data-symbol-id="game_settings"
                     onClick={() => {
                       sound.unlockAudio();
                       sound.playClick();
@@ -11453,9 +11636,9 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                       }
                     }}
                     aria-expanded={sidebarOpen}
-                    aria-label="സെറ്റിംഗ്സ് / സൈഡ് ബാർ"
-                    title="സെറ്റിംഗ്സ്"
-                    className={`inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-xl border-2 shadow-xl transition-all cursor-pointer min-h-[34px] ${
+                    aria-label="ഗെയിം സെറ്റിംഗ്സ്"
+                    title="ഗെയിം സെറ്റിംഗ്സ്"
+                    className={`inline-flex items-center justify-center w-9 h-9 rounded-xl border-2 shadow-xl transition-all cursor-pointer ${
                       highlightTarget === 'sidebar'
                         ? 'bg-amber-400 text-slate-950 border-white ring-4 ring-amber-300/80'
                         : sidebarOpen
@@ -11466,14 +11649,14 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                     {sidebarOpen ? (
                       <X className="w-4 h-4 shrink-0" />
                     ) : (
-                      <SlidersHorizontal className="w-4 h-4 shrink-0" />
+                      <GameSettingsAccentIcon className="w-4 h-4 shrink-0" />
                     )}
                   </button>
                 )}
               </div>
             )}
 
-            {/* ROW 2: Crisp Symbol-Only Route Eye + Camera Switch + Camera Zoom (- / 1.0x / +) */}
+            {/* ROW 2: Crisp Symbol-Only Route Eye + Camera Switch + Symbol-Only Zoom (- / +) right next to Camera */}
             {showCameraSlot && visOf('camera') === 'hud' && !sidebarOpen && !layoutEditMode && (
               <div
                 className={`inline-flex items-center gap-0.5 px-1 py-0.5 rounded-xl bg-slate-950/92 border border-slate-700/80 shadow-lg text-white transition-opacity ${
@@ -11486,7 +11669,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                     sound.playClick();
                     triggerRoutePreviewToNext();
                   }}
-                  title="അടുത്ത ലക്ഷ്യത്തിലേക്കുള്ള വഴി മുകളിൽ നിന്ന് കാണാം (3s)"
+                  title="വഴി പ്രിവ്യൂ (3s)"
                   aria-label="വഴി പ്രിവ്യൂ"
                   className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-pink-600/90 hover:bg-pink-500 text-white cursor-pointer"
                 >
@@ -11497,45 +11680,38 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                     <span className="w-px h-3.5 bg-slate-700" aria-hidden="true" />
                     <button
                       type="button"
+                      data-symbol-id="camera"
                       onClick={cycleCameraMode}
-                      title={`ക്യാമറ വ്യൂ: ${
+                      title={`ക്യാമറ: ${
                         [...CAMERA_OPTIONS, ...CORNER_CAMERA_OPTIONS].find((c) => c.id === cameraMode)
                           ?.shortLabel ?? 'ക്യാമറ'
                       }`}
-                      aria-label="ക്യാമറ ആംഗിൾ മാറ്റാം"
+                      aria-label="ക്യാമറ വ്യൂ മാറ്റാം"
                       className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-slate-900 hover:bg-slate-800 text-emerald-300 cursor-pointer"
                     >
                       <Camera className="w-3.5 h-3.5 shrink-0" />
                     </button>
-                    <span className="w-px h-3.5 bg-slate-700" aria-hidden="true" />
                     <button
                       type="button"
                       onClick={handleZoomOut}
+                      onDoubleClick={handleZoomReset}
                       disabled={cameraZoom <= MIN_CAMERA_ZOOM + 0.01}
                       title="സൂം ഔട്ട് (-)"
-                      aria-label="ക്യാമറ സൂം ഔട്ട്"
-                      className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-35 text-slate-200 cursor-pointer"
+                      aria-label="സൂം ഔട്ട്"
+                      className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-35 text-slate-200 text-sm font-black cursor-pointer"
                     >
-                      <ZoomOut className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleZoomReset}
-                      title="സൂം റീസെറ്റ് (1.0×)"
-                      aria-label="സൂം റീസെറ്റ്"
-                      className="px-1 py-0.5 rounded text-[9px] font-black text-amber-300 hover:bg-slate-800 tabular-nums cursor-pointer"
-                    >
-                      {cameraZoom.toFixed(1)}×
+                      −
                     </button>
                     <button
                       type="button"
                       onClick={handleZoomIn}
+                      onDoubleClick={handleZoomReset}
                       disabled={cameraZoom >= MAX_CAMERA_ZOOM - 0.01}
                       title="സൂം ഇൻ (+)"
-                      aria-label="ക്യാമറ സൂം ഇൻ"
-                      className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-35 text-emerald-300 cursor-pointer"
+                      aria-label="സൂം ഇൻ"
+                      className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-35 text-emerald-300 text-sm font-black cursor-pointer"
                     >
-                      <ZoomIn className="w-3.5 h-3.5" />
+                      +
                     </button>
                   </>
                 )}
@@ -13207,6 +13383,129 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
 
             {/* Floating Context Action Cluster (Safely positioned ABOVE Bottom-Right Run & Jump buttons — ZERO overlap!) */}
             <div className="pointer-events-auto fixed right-4 bottom-[86px] sm:right-7 sm:bottom-[94px] z-30 flex flex-col items-end gap-2">
+              {/* Interactive Walk-in Elevated Lift Controls (Up / Down / Open / Close) */}
+              {nearbyLiftPanel && !isGardenMode && (
+                <div className="rounded-2xl bg-slate-950/95 border-2 border-cyan-400/80 p-2.5 shadow-2xl text-white flex flex-col gap-1.5 min-w-[205px]">
+                  <p className="text-[10px] font-black text-cyan-300 flex items-center justify-between gap-2">
+                    <span>🛗 {nearbyLiftPanel.station.shortMl} ലിഫ്റ്റ്</span>
+                    <span className="text-[9px] text-slate-300">
+                      {nearbyLiftPanel.doorsOpen ? 'വാതിൽ തുറന്നു' : 'വാതിൽ അടഞ്ഞു'}
+                    </span>
+                  </p>
+                  <div className="grid grid-cols-2 gap-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sound.playSuccess(1);
+                        const st = nearbyLiftPanel.station;
+                        const upPose: Jeep2DPose = {
+                          x: st.platformX,
+                          z: st.platformZ,
+                          y: st.deckY,
+                          headingRad: jeepPoseRef.current.headingRad,
+                          pitchRad: 0,
+                        };
+                        jeepPoseRef.current = upPose;
+                        setJeepPoseUi({ ...upPose });
+                        setNearbyLiftPanel({ station: st, atUpperPlatform: true, doorsOpen: true });
+                        showToast(`🛗 ${st.shortMl} മുകളിലെ പ്ലാറ്റ്ഫോമിൽ എത്തി! ഉള്ളിലെ ATM-ൽ ടിക്കറ്റ് എടുക്കാം.`);
+                      }}
+                      disabled={nearbyLiftPanel.atUpperPlatform}
+                      className="px-2 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-35 text-slate-950 text-[10px] font-black cursor-pointer"
+                    >
+                      ↑ മുകളിലേക്ക്
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sound.playClick();
+                        const st = nearbyLiftPanel.station;
+                        const dnPose: Jeep2DPose = {
+                          x: st.liftX + 3.0,
+                          z: st.liftZ + 3.0,
+                          y: 0,
+                          headingRad: jeepPoseRef.current.headingRad,
+                          pitchRad: 0,
+                        };
+                        jeepPoseRef.current = dnPose;
+                        setJeepPoseUi({ ...dnPose });
+                        setNearbyLiftPanel({ station: st, atUpperPlatform: false, doorsOpen: true });
+                        showToast(`🛗 താഴത്തെ നിലയിൽ ഇറങ്ങി.`);
+                      }}
+                      disabled={!nearbyLiftPanel.atUpperPlatform}
+                      className="px-2 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 disabled:opacity-35 text-slate-950 text-[10px] font-black cursor-pointer"
+                    >
+                      ↓ താഴേക്ക്
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sound.playClick();
+                        setNearbyLiftPanel((p) => (p ? { ...p, doorsOpen: true } : p));
+                      }}
+                      className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-200 text-[9.5px] font-black cursor-pointer"
+                    >
+                      ◀▶ തുറക്കുക
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sound.playClick();
+                        setNearbyLiftPanel((p) => (p ? { ...p, doorsOpen: false } : p));
+                      }}
+                      className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[9.5px] font-black cursor-pointer"
+                    >
+                      ▶◀ അടയ്ക്കുക
+                    </button>
+                  </div>
+                  {nearbyLiftPanel.atUpperPlatform && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sound.playClick();
+                        setTransitPlatformAtm(nearbyLiftPanel.station);
+                      }}
+                      className="w-full py-1.5 rounded-lg bg-sky-400 hover:bg-sky-300 text-slate-950 text-[10px] font-black cursor-pointer"
+                    >
+                      🎫 സ്റ്റേഷൻ ATM കിയോസ്ക് തുറക്കൂ
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {/* Interactive Bench Sit / Stand Button (B.11) */}
+              {(nearbyBench || seatedBench) && !isGardenMode && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playClick();
+                    if (seatedBench) {
+                      const b = seatedBench;
+                      setSeatedBench(null);
+                      const standPose: Jeep2DPose = {
+                        x: b.x + Math.sin(b.facingRad) * 1.4,
+                        z: b.z + Math.cos(b.facingRad) * 1.4,
+                        y: b.y,
+                        headingRad: b.facingRad,
+                        pitchRad: 0,
+                      };
+                      jeepPoseRef.current = standPose;
+                      setJeepPoseUi({ ...standPose });
+                    } else if (nearbyBench) {
+                      setSeatedBench(nearbyBench);
+                      showToast(`🪑 ${nearbyBench.labelMl}-ൽ ഇരുന്നു.`);
+                    }
+                  }}
+                  className={`min-h-[42px] px-4 py-2 rounded-2xl border-2 border-white text-xs font-black shadow-2xl cursor-pointer ${
+                    seatedBench
+                      ? 'bg-amber-400 hover:bg-amber-300 text-slate-950'
+                      : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'
+                  }`}
+                >
+                  {seatedBench ? '🧍 എഴുന്നേൽക്കൂ' : '🪑 ഇരിക്കുക'}
+                </button>
+              )}
+
               {nearbyHaltedAiBus && !isGardenMode && (
                 <button
                   type="button"
@@ -14849,9 +15148,109 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
             'മലബാർ പഠന കൂട്ടായ്മ മികച്ച പഠിതാവ് സർട്ടിഫിക്കറ്റ്',
           ]}
           onCapture3DSnapshot={capture3DSnapshot}
+          onAdjustCameraAngle={handleAdjustCameraAngle}
+          externalRecordingSec={walkVideoRecSec}
+          onStartWalkVideoRecording={handleStartWalkVideoRecording}
+          onStopWalkVideoRecording={handleStopWalkVideoRecording}
           onExpandFullMap={() => {
             setSmartphoneOpen(false);
             setFullMapOpen(true);
+          }}
+          onOpen3DGlobe={() => {
+            setSmartphoneOpen(false);
+            setFullMapOpen(false);
+            setGlobe3DOpen(true);
+          }}
+          onOpenFleetDrawer={() => {
+            setSmartphoneOpen(false);
+            setFleetDrawerOpen(true);
+          }}
+          onOpenWorldHub={() => {
+            setSmartphoneOpen(false);
+            setWorldHubOpen(true);
+          }}
+          onSelectTransportVehicle={(actionId: TransportVehicleActionId) => {
+            setSmartphoneOpen(false);
+            if (actionId === 'helicopter') {
+              handleCallOverheadHelicopter();
+              return;
+            }
+            if (actionId === 'vande_bharat_train') {
+              handleBoardFreeRoamTrain('passenger');
+              return;
+            }
+            if (actionId === 'ksrtc_fast' || actionId === 'ksrtc_super') {
+              handleBoardKeralaBus(
+                actionId === 'ksrtc_super' ? 'ksrtc_super_fast' : 'ksrtc_ordinary'
+              );
+              return;
+            }
+            if (actionId === 'car_taxi' || actionId === 'auto_taxi') {
+              handleDispatchFreeTaxi(actionId, true);
+              return;
+            }
+            if (actionId === 'water_metro') {
+              handleBoardWaterMetro();
+              return;
+            }
+            if (actionId === 'seaplane') {
+              handleBoardSeaplane();
+              return;
+            }
+            if (actionId === 'rescue_boat') {
+              handleBoardFreeRoamVehicle('boat');
+              return;
+            }
+            if (
+              actionId === 'ocean_container' ||
+              actionId === 'ocean_cruise' ||
+              actionId === 'ocean_yacht' ||
+              actionId === 'naval_patrol_unarmed'
+            ) {
+              const v: OceanShipVariant =
+                actionId === 'ocean_cruise' || actionId === 'ocean_yacht'
+                  ? 'passenger'
+                  : 'cargo';
+              handleBoardOceanShip(v, true);
+              return;
+            }
+            if (actionId === 'ambulance' || actionId === 'fireforce') {
+              handleBoardFreeRoamVehicle(actionId === 'fireforce' ? 'fire_truck' : 'ambulance');
+              return;
+            }
+            // Expanded enclosed road vehicles, aircraft & unarmed military vehicles
+            sound.unlockAudio();
+            jeepAudio.unlockAudio();
+            sound.playSuccess(1);
+            onFootModeRef.current = false;
+            setOnFootMode(false);
+            ridingTrainRef.current = false;
+            setRidingTrain(false);
+            setEngineOn(true);
+            engineOnRef.current = true;
+            setGearMode('D');
+            gearRef.current = 'D';
+            if (
+              actionId === 'private_jet' ||
+              actionId === 'cargo_plane' ||
+              actionId === 'passenger_airliner' ||
+              actionId === 'military_plane_unarmed'
+            ) {
+              customPlayerChassisRef.current = actionId;
+              setCustomPlayerChassis(actionId);
+              setVehicleOverrideKind('helicopter');
+              showToast('✈️ വിമാനം പറത്താൻ തയ്യാറാണ്! (നിരായുധ / പൂർണ്ണമായും സമാധാനപരം)');
+              return;
+            }
+            customPlayerChassisRef.current = actionId;
+            setCustomPlayerChassis(actionId);
+            setVehicleOverrideKind('car');
+            if (isNavigableWaterAt(jeepPoseRef.current.x, jeepPoseRef.current.z)) {
+              const roadPose: Jeep2DPose = { x: 4, z: 12, headingRad: 0, y: 0, pitchRad: 0 };
+              jeepPoseRef.current = roadPose;
+              setJeepPoseUi({ ...roadPose });
+            }
+            showToast('🚗 തിരഞ്ഞെടുത്ത വാഹനത്തിൽ കയറി — സുരക്ഷിതമായി യാത്ര തുടങ്ങാം!');
           }}
           onSetGpsRoute={(x, z, labelMl, mode) => {
             const nextDest = { x, z, labelMl, mode };
@@ -14883,7 +15282,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
           onStartCleanupMission={handleStartCleanupMission}
         />
 
-        {/* STEP 8: INTERACTIVE ARABIAN SEA & RED SEA NAVIGATION MAP (دُبَيْ / جُدَّة) */}
+        {/* GLOBAL 7-CONTINENT OCEAN CONTAINER SHIP NAVIGATION MAP */}
         <OceanSeaNavigationModal
           open={seaMapOpen}
           onClose={() => setSeaMapOpen(false)}
@@ -14895,6 +15294,8 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
               setCustomPlayerChassis(`ship:${v}`);
             }
           }}
+          playerX={jeepPoseUi.x}
+          playerZ={jeepPoseUi.z}
           activeDestinationId={activeOceanVoyage?.port.id ?? null}
           voyageProgressPct={activeOceanVoyage?.progressPct ?? 0}
           onStartVoyage={handleStartOceanVoyage}
@@ -14959,8 +15360,16 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
               open={globe3DOpen}
               onClose={() => setGlobe3DOpen(false)}
               activeRegionId={activeRegionId}
+              playerX={jeepPoseUi.x}
+              playerZ={jeepPoseUi.z}
               onSelectRegion={handleSelectInterStateRegion}
               onFlyToAirport={handleFlyToAirport}
+              onSailToContinentPort={(portId) => {
+                const targetPort =
+                  INTERNATIONAL_SEA_PORTS.find((p) => p.id === portId) ??
+                  INTERNATIONAL_SEA_PORTS[1];
+                handleStartOceanVoyage(targetPort, 'cargo');
+              }}
               onOpenFullMap={() => setFullMapOpen(true)}
             />
           </React.Suspense>

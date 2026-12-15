@@ -1,5 +1,6 @@
 import { sound } from '../audio/ui-sfx/sound';
 import type { KeralaCityVehicleId } from '../storage/passes-rewards/featureUnlockStore';
+import { displayPrefs } from '../storage/prefs/displayPrefs';
 
 export type JeepAnnouncementStatus = 'idle' | 'loading' | 'playing' | 'error';
 export type SirenTonePattern = 'wail' | 'yelp' | 'priority';
@@ -73,6 +74,7 @@ class JeepAudioEngine {
   private vehicleKind: KeralaCityVehicleId = 'car';
   private lastCycleClickAt = 0;
   private lastReverseBeepAt = 0;
+  private lastEmergencyBeepAt = 0;
 
   // --- Emergency Siren Nodes (Ambulance & Fire Force) ---
   private sirenActive = false;
@@ -546,21 +548,88 @@ class JeepAudioEngine {
     }
   }
 
-  public playTrainHornBell(): void {
+  /** Crisp triple-pulse "ടി ടി ടി" proximity/collision emergency braking sensor beep (Part B.6 & B.7) */
+  public playEmergencyBrakeBeep(): void {
+    const nowMs = performance.now();
+    if (nowMs - this.lastEmergencyBeepAt < 650) return;
+    this.lastEmergencyBeepAt = nowMs;
     const ctx = this.ensureContext();
-    const scale = this.getSfxScale();
+    const scale = this.getSfxScale() * displayPrefs.getEffectiveCategoryGain('emergencyBeep');
     if (!ctx || scale <= 0) return;
     const now = ctx.currentTime;
     try {
-      // Dual-chime railway locomotive horn + station warning bell
-      for (const freq of [277, 349, 415]) {
+      for (const offset of [0, 0.125, 0.25]) {
+        const t0 = now + offset;
         const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(1680, t0);
+        gain.gain.setValueAtTime(0.0001, t0);
+        gain.gain.linearRampToValueAtTime(0.095 * scale, t0 + 0.01);
+        gain.gain.setValueAtTime(0.09 * scale, t0 + 0.075);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.095);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(t0);
+        osc.stop(t0 + 0.105);
+      }
+    } catch {
+      // Ignore
+    }
+  }
+
+  /** Deep resonant ocean vessel / container ship foghorn */
+  public playShipFoghorn(): void {
+    const ctx = this.ensureContext();
+    const scale = this.getSfxScale() * displayPrefs.getEffectiveCategoryGain('horns');
+    if (!ctx || scale <= 0) return;
+    const now = ctx.currentTime;
+    try {
+      for (const freq of [88, 132, 176]) {
+        const osc = ctx.createOscillator();
+        const flt = ctx.createBiquadFilter();
         const gain = ctx.createGain();
         osc.type = 'sawtooth';
         osc.frequency.setValueAtTime(freq, now);
+        flt.type = 'lowpass';
+        flt.frequency.setValueAtTime(340, now);
         gain.gain.setValueAtTime(0.0001, now);
-        gain.gain.linearRampToValueAtTime(0.055 * scale, now + 0.06);
-        gain.gain.setValueAtTime(0.05 * scale, now + 0.6);
+        gain.gain.linearRampToValueAtTime(0.075 * scale, now + 0.14);
+        gain.gain.setValueAtTime(0.07 * scale, now + 0.95);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 1.5);
+        osc.connect(flt);
+        flt.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 1.55);
+      }
+    } catch {
+      // Ignore
+    }
+  }
+
+  public playTrainHornBell(): void {
+    const ctx = this.ensureContext();
+    const scale = this.getSfxScale() * displayPrefs.getEffectiveCategoryGain('horns');
+    if (!ctx || scale <= 0) return;
+    const now = ctx.currentTime;
+    const style = displayPrefs.getSnapshot().trainHornStyle;
+    const freqs =
+      style === 'vande_bharat'
+        ? [370, 466, 554]
+        : style === 'double_chime'
+          ? [233, 294, 349]
+          : [277, 349, 415];
+    try {
+      // Selectable railway locomotive horn + station warning bell
+      for (const freq of freqs) {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = style === 'vande_bharat' ? 'triangle' : 'sawtooth';
+        osc.frequency.setValueAtTime(freq, now);
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.linearRampToValueAtTime(0.06 * scale, now + 0.06);
+        gain.gain.setValueAtTime(0.055 * scale, now + 0.6);
         gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.95);
         osc.connect(gain);
         gain.connect(ctx.destination);
@@ -1078,27 +1147,39 @@ class JeepAudioEngine {
       const filter = ctx.createBiquadFilter();
       const gain = ctx.createGain();
 
-      // Tailored horn pitches for each vehicle
-      let freqA = 392;
-      let freqB = 493.88;
-      let formantHz = 1120;
-      let vol = 0.22;
+      // Tailored horn pitches respecting user's Settings vehicleHornStyle preference
+      const hornStyle = displayPrefs.getSnapshot().vehicleHornStyle;
+      const hornGainMul = displayPrefs.getEffectiveCategoryGain('horns');
+      let freqA =
+        hornStyle === 'bus_air'
+          ? 275
+          : hornStyle === 'city_beep'
+            ? 440
+            : 392;
+      let freqB =
+        hornStyle === 'bus_air'
+          ? 348
+          : hornStyle === 'city_beep'
+            ? 554.37
+            : 493.88;
+      let formantHz = hornStyle === 'bus_air' ? 820 : 1120;
+      let vol = 0.22 * hornGainMul;
 
       if (this.vehicleKind === 'jcb' || this.vehicleKind === 'fireforce') {
         freqA = 258;
         freqB = 326;
         formantHz = 760;
-        vol = 0.25;
+        vol = 0.25 * hornGainMul;
       } else if (this.vehicleKind === 'ambulance') {
         freqA = 440;
         freqB = 554;
         formantHz = 1180;
-        vol = 0.21;
+        vol = 0.21 * hornGainMul;
       } else if (this.vehicleKind === 'helicopter') {
         freqA = 680;
         freqB = 880;
         formantHz = 1650;
-        vol = 0.13;
+        vol = 0.13 * hornGainMul;
       }
 
       oscA.type = this.vehicleKind === 'helicopter' ? 'sine' : 'sawtooth';

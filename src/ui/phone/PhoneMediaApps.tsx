@@ -10,11 +10,16 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
   Camera,
   Check,
   Copy,
   Mic,
   Play,
+  RotateCcw,
   RotateCw,
   Square,
   Trash2,
@@ -47,6 +52,10 @@ interface PhoneCameraAppProps {
   playerZ: number;
   spottedNearbyPeers: SpottedNearbyPeer[];
   onCapture3DSnapshot: (orientation: CameraOrientation) => string;
+  onAdjustCameraAngle?: (deltaYawDeg: number, deltaPitchDeg: number, reset?: boolean) => void;
+  externalRecordingSec?: number | null;
+  onStartWalkVideoRecording?: (orientation: CameraOrientation) => void;
+  onStopWalkVideoRecording?: () => void;
   onNotifyToast: (msgMl: string) => void;
 }
 
@@ -56,17 +65,32 @@ export const PhoneCameraApp: React.FC<PhoneCameraAppProps> = ({
   playerZ,
   spottedNearbyPeers,
   onCapture3DSnapshot,
+  onAdjustCameraAngle,
+  externalRecordingSec = null,
+  onStartWalkVideoRecording,
+  onStopWalkVideoRecording,
   onNotifyToast,
 }) => {
   const [orientation, setOrientation] = useState<CameraOrientation>('landscape');
   const [captureMode, setCaptureMode] = useState<'photo' | 'video'>('photo');
-  const [recordingSec, setRecordingSec] = useState<number | null>(null);
+  const [localRecordingSec, setLocalRecordingSec] = useState<number | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string>(() => onCapture3DSnapshot('landscape'));
   const [lastSavedCaption, setLastSavedCaption] = useState<string | null>(null);
   const recIntervalRef = useRef<number | null>(null);
 
+  const recordingSec = externalRecordingSec ?? localRecordingSec;
+
   useEffect(() => {
     setPreviewUrl(onCapture3DSnapshot(orientation));
+  }, [orientation, onCapture3DSnapshot]);
+
+  // Periodically refresh viewfinder from synchronous 3D render so preview is always live & never black
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      const snap = onCapture3DSnapshot(orientation);
+      if (snap) setPreviewUrl(snap);
+    }, 650);
+    return () => window.clearInterval(id);
   }, [orientation, onCapture3DSnapshot]);
 
   useEffect(() => {
@@ -74,6 +98,14 @@ export const PhoneCameraApp: React.FC<PhoneCameraAppProps> = ({
       if (recIntervalRef.current !== null) window.clearInterval(recIntervalRef.current);
     };
   }, []);
+
+  const handlePanAngle = (yawDeg: number, pitchDeg: number, reset = false) => {
+    onAdjustCameraAngle?.(yawDeg, pitchDeg, reset);
+    window.requestAnimationFrame(() => {
+      const snap = onCapture3DSnapshot(orientation);
+      if (snap) setPreviewUrl(snap);
+    });
+  };
 
   const handleCapturePhoto = () => {
     const dataUrl = onCapture3DSnapshot(orientation);
@@ -102,12 +134,22 @@ export const PhoneCameraApp: React.FC<PhoneCameraAppProps> = ({
   };
 
   const handleToggleVideoRecord = () => {
-    if (recordingSec !== null) {
+    // Walk-while-recording mode: collapses Phone into compact non-blocking REC badge so player can move freely!
+    if (onStartWalkVideoRecording && onStopWalkVideoRecording) {
+      if (recordingSec !== null) {
+        onStopWalkVideoRecording();
+      } else {
+        onStartWalkVideoRecording(orientation);
+      }
+      return;
+    }
+
+    if (localRecordingSec !== null) {
       if (recIntervalRef.current !== null) {
         window.clearInterval(recIntervalRef.current);
         recIntervalRef.current = null;
       }
-      const dur = Math.max(2, recordingSec);
+      const dur = Math.max(2, localRecordingSec);
       const posterUrl = onCapture3DSnapshot(orientation);
       const captionMl = `${currentLocationMl} — 3D വീഡിയോ (${dur}s)`;
       addGalleryItem({
@@ -123,68 +165,122 @@ export const PhoneCameraApp: React.FC<PhoneCameraAppProps> = ({
         createdAtMs: Date.now(),
         durationSec: dur,
       });
-      setRecordingSec(null);
+      setLocalRecordingSec(null);
       setLastSavedCaption(captionMl);
       onNotifyToast(`🎬 "ക്യാമറ" ആൽബത്തിൽ 3D വീഡിയോ സേവ് ചെയ്തു!`);
       return;
     }
 
-    setRecordingSec(1);
+    setLocalRecordingSec(1);
     recIntervalRef.current = window.setInterval(() => {
-      setRecordingSec((s) => (s === null ? null : s + 1));
+      setLocalRecordingSec((s) => (s === null ? null : s + 1));
     }, 1000);
   };
 
   return (
-    <div className="flex flex-col h-full bg-slate-950 text-white p-3 space-y-2.5">
+    <div className="flex flex-col h-full bg-slate-950 text-white p-2.5 space-y-2 overflow-y-auto">
       <div className="flex items-center justify-between gap-2">
-        <div>
-          <h3 className="text-xs font-black text-white">3D ക്യാമറ (ഫോട്ടോ & വീഡിയോ)</h3>
+        <div className="min-w-0">
+          <h3 className="text-xs font-black text-white">3D ക്യാമറ (ഫോട്ടോ &amp; വീഡിയോ)</h3>
           <p className="text-[10px] text-emerald-300 font-bold truncate">📍 {currentLocationMl} — ദൃശ്യം</p>
         </div>
         <button
           type="button"
           onClick={() => setOrientation((o) => (o === 'landscape' ? 'portrait' : 'landscape'))}
-          className="px-2.5 min-h-[34px] rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-[10.5px] font-black text-sky-300 flex items-center gap-1 cursor-pointer"
+          className="px-2 min-h-[32px] rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-[10px] font-black text-sky-300 flex items-center gap-1 cursor-pointer shrink-0"
         >
           <RotateCw className="w-3.5 h-3.5" />
-          <span>{orientation === 'landscape' ? 'ലാൻഡ്‌സ്‌കേപ്പ് 16:9' : 'പോർട്രെയ്റ്റ് 9:16'}</span>
+          <span>{orientation === 'landscape' ? '16:9' : '9:16'}</span>
         </button>
       </div>
 
       {/* Live 3D Viewfinder Frame */}
-      <div className="flex-1 rounded-2xl bg-slate-900 border border-slate-700 overflow-hidden flex items-center justify-center relative p-2">
+      <div className="flex-1 min-h-[120px] rounded-2xl bg-slate-900 border border-slate-700 overflow-hidden flex items-center justify-center relative p-1.5">
         <div
           className={`relative overflow-hidden rounded-xl border-2 border-emerald-400/60 shadow-xl ${
-            orientation === 'portrait' ? 'w-44 h-full max-h-64' : 'w-full aspect-video'
+            orientation === 'portrait' ? 'w-36 h-full max-h-56' : 'w-full aspect-video max-h-52'
           }`}
         >
           <img src={previewUrl} alt="3D ക്യാമറ വ്യൂഫൈൻഡർ" className="w-full h-full object-cover" />
-          <div className="absolute bottom-1.5 left-1.5 right-1.5 px-2 py-0.5 rounded bg-slate-950/80 text-[9.5px] font-black text-amber-200 truncate">
+          <div className="absolute bottom-1 left-1 right-1 px-2 py-0.5 rounded bg-slate-950/80 text-[9px] font-black text-amber-200 truncate">
             📍 {currentLocationMl} — ദൃശ്യം
           </div>
           {recordingSec !== null && (
-            <div className="absolute top-2 right-2 px-2 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-black animate-pulse tabular-nums">
+            <div className="absolute top-1.5 right-1.5 px-2 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-black animate-pulse tabular-nums">
               ● REC 0:{String(recordingSec).padStart(2, '0')}
             </div>
           )}
         </div>
       </div>
 
+      {/* Framing Angle Shift Controls (Pan Left / Right / Up / Down / Reset) */}
+      {onAdjustCameraAngle && (
+        <div className="flex items-center justify-between gap-1 px-2 py-1 rounded-xl bg-slate-900 border border-slate-800">
+          <span className="text-[9.5px] font-black text-slate-300 shrink-0">ആംഗിൾ:</span>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => handlePanAngle(-12, 0)}
+              aria-label="ക്യാമറ ഇടത്തേക്ക് തിരിക്കുക"
+              title="ഇടത്തേക്ക്"
+              className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 flex items-center justify-center cursor-pointer"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => handlePanAngle(12, 0)}
+              aria-label="ക്യാമറ വലത്തേക്ക് തിരിക്കുക"
+              title="വലത്തേക്ക്"
+              className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 flex items-center justify-center cursor-pointer"
+            >
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => handlePanAngle(0, 8)}
+              aria-label="ക്യാമറ മുകളിലേക്ക്"
+              title="മുകളിലേക്ക്"
+              className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-300 flex items-center justify-center cursor-pointer"
+            >
+              <ArrowUp className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => handlePanAngle(0, -8)}
+              aria-label="ക്യാമറ താഴേക്ക്"
+              title="താഴേക്ക്"
+              className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-300 flex items-center justify-center cursor-pointer"
+            >
+              <ArrowDown className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => handlePanAngle(0, 0, true)}
+              aria-label="ആംഗിൾ റീസെറ്റ്"
+              title="റീസെറ്റ്"
+              className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 flex items-center justify-center cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
+
       {lastSavedCaption && (
-        <div className="rounded-lg bg-emerald-950/80 border border-emerald-500/40 px-2.5 py-1.5 text-[10px] font-bold text-emerald-200 flex items-center gap-1.5">
+        <div className="rounded-lg bg-emerald-950/80 border border-emerald-500/40 px-2.5 py-1 text-[9.5px] font-bold text-emerald-200 flex items-center gap-1.5">
           <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
           <span className="truncate">ക്യാമറ ആൽബത്തിൽ സേവ്: {lastSavedCaption}</span>
         </div>
       )}
 
       {/* Mode Switch + Capture Button */}
-      <div className="flex items-center justify-between gap-2 pt-1">
+      <div className="flex items-center justify-between gap-2 pt-0.5">
         <div className="flex gap-1 bg-slate-900 p-1 rounded-xl border border-slate-800">
           <button
             type="button"
             onClick={() => setCaptureMode('photo')}
-            className={`px-3 min-h-[36px] rounded-lg text-[11px] font-black cursor-pointer ${
+            className={`px-2.5 min-h-[34px] rounded-lg text-[10.5px] font-black cursor-pointer ${
               captureMode === 'photo' ? 'bg-emerald-400 text-slate-950' : 'text-slate-300'
             }`}
           >
@@ -193,7 +289,7 @@ export const PhoneCameraApp: React.FC<PhoneCameraAppProps> = ({
           <button
             type="button"
             onClick={() => setCaptureMode('video')}
-            className={`px-3 min-h-[36px] rounded-lg text-[11px] font-black cursor-pointer ${
+            className={`px-2.5 min-h-[34px] rounded-lg text-[10.5px] font-black cursor-pointer ${
               captureMode === 'video' ? 'bg-rose-500 text-white' : 'text-slate-300'
             }`}
           >
@@ -204,7 +300,7 @@ export const PhoneCameraApp: React.FC<PhoneCameraAppProps> = ({
         <button
           type="button"
           onClick={captureMode === 'photo' ? handleCapturePhoto : handleToggleVideoRecord}
-          className={`min-h-[46px] px-5 rounded-2xl font-black text-xs flex items-center gap-1.5 cursor-pointer shadow-lg border-2 ${
+          className={`min-h-[42px] px-4 rounded-2xl font-black text-xs flex items-center gap-1.5 cursor-pointer shadow-lg border-2 ${
             captureMode === 'video'
               ? recordingSec !== null
                 ? 'bg-rose-600 border-white text-white'
@@ -225,7 +321,7 @@ export const PhoneCameraApp: React.FC<PhoneCameraAppProps> = ({
           ) : (
             <>
               <Video className="w-4 h-4" />
-              <span>റെക്കോർഡ്</span>
+              <span>നടന്ന് റെക്കോർഡ്</span>
             </>
           )}
         </button>

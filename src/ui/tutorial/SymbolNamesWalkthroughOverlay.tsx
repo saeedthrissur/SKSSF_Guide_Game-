@@ -1,11 +1,11 @@
 /**
- * Interactive "Symbol Names" (സിംബൽ നെയിംസ്) Step-by-Step HUD Walkthrough
+ * Interactive "Symbol Names" (സിംബൽ നെയിംസ്) Step-by-Step HUD Spotlight Walkthrough
  *
- * Launched from Settings to help players learn every symbol-only switch on screen
- * one by one using a clean "നെക്സ്റ്റ്" (Next) button.
- * Strictly titled "Symbol Names" (സിംബൽ നെയിംസ്) — never "Key Names".
+ * Launched from Settings to teach players every symbol-only switch on screen
+ * by dimming/blurring surroundings, spotlighting the exact matching symbol in DOM
+ * when visible, and advancing step-by-step via "നെക്സ്റ്റ്" (Next).
  */
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -17,10 +17,15 @@ import {
   Map as MapIcon,
   Maximize2,
   Phone,
-  SlidersHorizontal,
+  RotateCcw,
   X,
   ZoomIn,
 } from 'lucide-react';
+import {
+  ChatSettingsIcon,
+  GlobalSettingsGearIcon,
+  VehicleSettingsAccentIcon,
+} from '../icons/SettingsAccentIcons';
 
 interface SymbolStepSpec {
   id: string;
@@ -33,10 +38,24 @@ interface SymbolStepSpec {
 const SYMBOL_NAME_STEPS: readonly SymbolStepSpec[] = [
   {
     id: 'settings',
-    symbolTitleMl: 'സെറ്റിംഗ്സ് (Settings)',
-    meaningMl: 'ഗെയിം, വാഹനം, ക്യാമറ, ഗിയർ സെറ്റിംഗ്സുകൾ തുറക്കാനുള്ള സ്വിച്ച്.',
-    icon: <SlidersHorizontal className="w-7 h-7" />,
+    symbolTitleMl: 'സെറ്റിംഗ്സ് (Global Settings)',
+    meaningMl: 'പ്രധാന ആപ്പ്, ഭാഷ, തീം, ശബ്ദം, ബാക്കപ്പ് സെറ്റിംഗ്സുകൾ തുറക്കാനുള്ള ഗിയർ സിംബൽ.',
+    icon: <GlobalSettingsGearIcon className="w-7 h-7" />,
     accentBg: 'bg-emerald-500/20 border-emerald-400 text-emerald-300',
+  },
+  {
+    id: 'vehicle_settings',
+    symbolTitleMl: 'വാഹന സെറ്റിംഗ്സ് (Vehicle Settings)',
+    meaningMl: 'സ്റ്റിയറിംഗ്, ഗിയർ, ആക്സിലറേഷൻ, HUD കൺട്രോളുകൾ ക്രമീകരിക്കാനുള്ള സിംബൽ.',
+    icon: <VehicleSettingsAccentIcon className="w-7 h-7" />,
+    accentBg: 'bg-teal-500/20 border-teal-400 text-teal-300',
+  },
+  {
+    id: 'chat_settings',
+    symbolTitleMl: 'ചാറ്റ് സെറ്റിംഗ്സ് (Chat Settings)',
+    meaningMl: 'ചാറ്റ് തീം, വാൾപേപ്പർ, ടൈമർ എന്നിവ മാറ്റാനുള്ള പ്രത്യേകം ചാറ്റ് സ്ലൈഡർ സിംബൽ.',
+    icon: <ChatSettingsIcon className="w-7 h-7" />,
+    accentBg: 'bg-sky-500/20 border-sky-400 text-sky-300',
   },
   {
     id: 'info',
@@ -62,21 +81,21 @@ const SYMBOL_NAME_STEPS: readonly SymbolStepSpec[] = [
   {
     id: 'route_eye',
     symbolTitleMl: 'വഴി പ്രിവ്യൂ (Route Eye)',
-    meaningMl: 'അടുത്ത ലക്ഷ്യത്തിലേക്കുള്ള വഴി മുകളിൽ നിന്ന് 3 സെക്കൻഡ് കാണാനുള്ള കണ്ണ് സിംബൽ.',
+    meaningMl: 'അടുത്ത ലക്ഷ്യത്തിലേക്കുള്ള വഴി മുകളിൽ നിന്ന് കാണാനുള്ള കണ്ണ് സിംബൽ.',
     icon: <Eye className="w-7 h-7" />,
     accentBg: 'bg-pink-500/20 border-pink-400 text-pink-300',
   },
   {
     id: 'map',
     symbolTitleMl: 'മാപ്പ് & 3D ഗ്ലോബ് (Map)',
-    meaningMl: 'മിനി മാപ്പ് തൊട്ടാൽ വലിയ വേൾഡ് മാപ്പും 3D ഭൂഗോളവും തുറന്ന് പിൻ ചെയ്യാം.',
+    meaningMl: 'മിനി മാപ്പ് തൊട്ടാൽ വലിയ വേൾഡ് മാപ്പും 3D ഗ്ലോബും തുറന്ന് യാത്ര പിൻ ചെയ്യാം.',
     icon: <MapIcon className="w-7 h-7" />,
     accentBg: 'bg-blue-500/20 border-blue-400 text-blue-300',
   },
   {
     id: 'phone',
     symbolTitleMl: 'സ്മാർട്ട്ഫോൺ (Phone)',
-    meaningMl: 'ടാക്സി, മെട്രോ ട്രാൻസ്പോർട്ട്, ഹെലികോപ്റ്റർ, കാലാവസ്ഥ, സമയം എന്നിവയ്ക്കുള്ള ഫോൺ.',
+    meaningMl: 'ട്രാൻസ്പോർട്ട്, ടാക്സി, മെട്രോ, ഹെലികോപ്റ്റർ, ക്യാമറ, കാലാവസ്ഥ എന്നിവയ്ക്കുള്ള ഫോൺ.',
     icon: <Phone className="w-7 h-7" />,
     accentBg: 'bg-violet-500/20 border-violet-400 text-violet-300',
   },
@@ -93,6 +112,13 @@ const SYMBOL_NAME_STEPS: readonly SymbolStepSpec[] = [
     meaningMl: 'പടികളും തടസ്സങ്ങളും ചാടിക്കടക്കാൻ മുകളിലേക്കുള്ള അമ്പടയാളം സിംബൽ തൊടുക.',
     icon: <ArrowUp className="w-7 h-7" />,
     accentBg: 'bg-emerald-500/20 border-emerald-400 text-emerald-300',
+  },
+  {
+    id: 'replay',
+    symbolTitleMl: 'റീപ്ലേ / റീസെറ്റ് (Replay)',
+    meaningMl: 'നിലവിലെ മിഷൻ അല്ലെങ്കിൽ റൈഡ് ക്ലീനായി വീണ്ടും തുടങ്ങാനുള്ള സിംബൽ.',
+    icon: <RotateCcw className="w-7 h-7" />,
+    accentBg: 'bg-rose-500/20 border-rose-400 text-rose-300',
   },
   {
     id: 'fullscreen',
@@ -113,28 +139,69 @@ export const SymbolNamesWalkthroughOverlay: React.FC<SymbolNamesWalkthroughOverl
   onClose,
 }) => {
   const [stepIdx, setStepIdx] = useState(0);
+  const [spotRect, setSpotRect] = useState<DOMRect | null>(null);
+
+  const step = SYMBOL_NAME_STEPS[stepIdx] ?? SYMBOL_NAME_STEPS[0];
+
+  useEffect(() => {
+    if (!open) {
+      setSpotRect(null);
+      return;
+    }
+    const updateSpot = () => {
+      const el = document.querySelector(`[data-symbol-id="${step.id}"]`);
+      if (el) {
+        const rect = el.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          setSpotRect(rect);
+          return;
+        }
+      }
+      setSpotRect(null);
+    };
+    updateSpot();
+    window.addEventListener('resize', updateSpot);
+    return () => window.removeEventListener('resize', updateSpot);
+  }, [open, step.id]);
 
   if (!open) return null;
 
-  const step = SYMBOL_NAME_STEPS[stepIdx] ?? SYMBOL_NAME_STEPS[0];
   const isFirst = stepIdx === 0;
   const isLast = stepIdx === SYMBOL_NAME_STEPS.length - 1;
 
   return (
     <div
       data-hud-block
-      className="pointer-events-auto fixed inset-0 z-[190] bg-slate-950/82 flex items-center justify-center p-4"
-      onClick={onClose}
+      className="pointer-events-auto fixed inset-0 z-[210] bg-slate-950/78 backdrop-blur-sm flex items-center justify-center p-4"
+      onClick={() => {
+        setStepIdx(0);
+        onClose();
+      }}
     >
+      {/* Live Spotlight Ring over matching on-screen symbol button when present */}
+      {spotRect && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed rounded-2xl border-2 border-amber-300 bg-white/10 shadow-[0_0_0_9999px_rgba(2,6,23,0.45),0_0_24px_rgba(52,211,153,0.75)] transition-all duration-200"
+          style={{
+            left: Math.max(4, spotRect.left - 6),
+            top: Math.max(4, spotRect.top - 6),
+            width: spotRect.width + 12,
+            height: spotRect.height + 12,
+          }}
+        />
+      )}
+
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-sm rounded-2xl bg-slate-900 border-2 border-emerald-400 shadow-2xl overflow-hidden text-white"
+        className="relative z-10 w-full max-w-sm rounded-2xl bg-slate-900 border-2 border-emerald-400 shadow-2xl overflow-hidden text-white"
       >
         <div className="px-4 py-3 bg-slate-950 border-b border-slate-800 flex items-center justify-between gap-2">
           <div>
             <div className="text-xs font-black text-emerald-300">സിംബൽ നെയിംസ് · Symbol Names</div>
             <div className="text-[10.5px] font-bold text-slate-400">
               {stepIdx + 1} / {SYMBOL_NAME_STEPS.length}
+              {spotRect ? ' · സ്ക്രീനിൽ ഹൈലൈറ്റ് ചെയ്തിരിക്കുന്നു' : ''}
             </div>
           </div>
           <button
@@ -160,6 +227,9 @@ export const SymbolNamesWalkthroughOverlay: React.FC<SymbolNamesWalkthroughOverl
           <div className="space-y-1.5">
             <h4 className="text-base font-black text-white">{step.symbolTitleMl}</h4>
             <p className="text-xs font-semibold text-slate-300 leading-relaxed">{step.meaningMl}</p>
+            <p className="text-[10.5px] font-bold text-emerald-300/90">
+              ടിപ്പ്: ഏത് സിംബലിലും രണ്ട് തവണ തൊട്ടാൽ (Double-Tap) അതിന്റെ പേര് മുകളിൽ കാണാം.
+            </p>
           </div>
 
           <div className="w-full flex items-center justify-between gap-2 pt-2">
@@ -185,7 +255,7 @@ export const SymbolNamesWalkthroughOverlay: React.FC<SymbolNamesWalkthroughOverl
               }}
               className="flex-1 min-h-[42px] px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black inline-flex items-center justify-center gap-1.5 shadow-lg cursor-pointer"
             >
-              <span>{isLast ? 'പൂർത്തിയായി ✓' : 'നെക്സ്റ്റ് (Next)'}</span>
+              <span>{isLast ? 'പൂർത്തിയായി ✓' : 'നെക്സ്റ്റ്'}</span>
               {!isLast && <ArrowRight className="w-3.5 h-3.5" />}
             </button>
           </div>

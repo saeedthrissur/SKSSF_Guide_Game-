@@ -35,7 +35,29 @@ body > .skiptranslate {
   display: none !important;
 }
 
-/* Cohesive Deep Slate + Emerald + Warm Amber Dark Mode */
+/* Cohesive Deep Slate + Emerald + Warm Amber Dark Mode & True-Black AMOLED */
+:root {
+  --skssf-accent: #059669;
+  --skssf-accent-strong: #047857;
+  --skssf-accent-surface: linear-gradient(135deg, #065f46 0%, #059669 50%, #0d9488 100%);
+}
+
+html[data-accent="sky"] .bg-emerald-700,
+html[data-accent="sky"] .bg-emerald-800 {
+  background-color: #0369a1 !important;
+}
+html[data-accent="amber"] .bg-emerald-700,
+html[data-accent="amber"] .bg-emerald-800 {
+  background-color: #b45309 !important;
+}
+html[data-accent="violet"] .bg-emerald-700,
+html[data-accent="violet"] .bg-emerald-800 {
+  background-color: #6d28d9 !important;
+}
+html[data-gradient="off"] [class*="bg-gradient-to-"] {
+  background-image: none !important;
+}
+
 html.dark {
   color-scheme: dark;
 }
@@ -43,6 +65,33 @@ html.dark {
 html.dark body {
   background-color: #0b1220 !important;
   color: #e2e8f0 !important;
+}
+
+html.amoled body {
+  background-color: #000000 !important;
+  color: #f8fafc !important;
+}
+
+html.amoled .bg-white,
+html.amoled .bg-white\/95,
+html.amoled .bg-white\/90,
+html.amoled .bg-white\/85,
+html.amoled .bg-white\/80,
+html.amoled .bg-slate-50,
+html.amoled .bg-slate-900,
+html.amoled .bg-slate-950 {
+  background-color: #000000 !important;
+}
+
+html.amoled .bg-slate-100,
+html.amoled .bg-slate-800 {
+  background-color: #090d14 !important;
+}
+
+html.amoled .border-slate-200,
+html.amoled .border-slate-700,
+html.amoled .border-slate-800 {
+  border-color: #1f2937 !important;
 }
 
 /* White & Neutral Light Surfaces (preserves translucent glass bg-white/5..25 on dark banners) */

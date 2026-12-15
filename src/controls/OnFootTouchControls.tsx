@@ -149,7 +149,7 @@ export const OnFootTouchControls: React.FC<OnFootTouchControlsProps> = ({
       {/* LEFT SIDE: Semi-Transparent Virtual Walking Joystick + Drag-Up Forward Walk Lock Zone */}
       {showJoystick && (
         <div className="pointer-events-auto absolute left-4 bottom-[max(1.25rem,env(safe-area-inset-bottom))] sm:left-8 sm:bottom-8 touch-none flex flex-col items-center">
-          {/* Top Drag-Up Lock Indicator & Direct Toggle Button */}
+          {/* Top Drag-Up Lock Indicator & Symbol-Only Direct Toggle Button */}
           {onSetWalkLock && (
             <button
               type="button"
@@ -158,8 +158,13 @@ export const OnFootTouchControls: React.FC<OnFootTouchControlsProps> = ({
                 onSetWalkLock(!walkLockActive);
               }}
               aria-pressed={walkLockActive}
-              title="മുന്നോട്ട് നടത്തം ലോക്ക് ചെയ്യുക / അൺലോക്ക് ചെയ്യുക"
-              className={`mb-2 px-2.5 py-1 rounded-full text-[10px] font-black border inline-flex items-center gap-1 shadow-lg transition-all cursor-pointer ${
+              aria-label={walkLockActive ? 'നടത്തം ലോക്ക് ON' : 'നടത്തം ലോക്ക്'}
+              title={
+                walkLockActive
+                  ? 'നടത്തം ലോക്ക് ON — നിർത്താൻ തൊടുക'
+                  : 'മുന്നോട്ട് നടത്തം ലോക്ക് ചെയ്യുക'
+              }
+              className={`mb-2 w-8 h-8 rounded-full border inline-flex items-center justify-center shadow-lg transition-all cursor-pointer ${
                 walkLockActive
                   ? 'bg-emerald-400 border-white text-slate-950 scale-105'
                   : dragHoverLockZone
@@ -168,17 +173,10 @@ export const OnFootTouchControls: React.FC<OnFootTouchControlsProps> = ({
               }`}
             >
               {walkLockActive || dragHoverLockZone ? (
-                <Lock className="w-3 h-3" />
+                <Lock className="w-3.5 h-3.5" />
               ) : (
-                <LockOpen className="w-3 h-3 text-emerald-300" />
+                <LockOpen className="w-3.5 h-3.5 text-emerald-300" />
               )}
-              <span>
-                {walkLockActive
-                  ? 'ലോക്ക് ON'
-                  : dragHoverLockZone
-                  ? 'വിട്ടാൽ ലോക്ക്!'
-                  : 'നടത്തം ലോക്ക്'}
-              </span>
             </button>
           )}
 
@@ -291,6 +289,7 @@ export const OnFootTouchControls: React.FC<OnFootTouchControlsProps> = ({
               {onToggleSprint && (
                 <button
                   type="button"
+                  data-symbol-id="run_footprints"
                   onPointerDown={(e) => {
                     e.preventDefault();
                     e.stopPropagation();
@@ -319,6 +318,7 @@ export const OnFootTouchControls: React.FC<OnFootTouchControlsProps> = ({
               {onJump && (
                 <button
                   type="button"
+                  data-symbol-id="jump_arrow"
                   onPointerDown={(e) => {
                     e.preventDefault();
                     e.stopPropagation();

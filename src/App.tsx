@@ -257,7 +257,6 @@ import {
   EASTER_EGG_ITEMS,
   EasterEggItem,
   ScoreComparisonModal,
-  SettingsModal,
   StoryNarrationStrip,
   SurpriseGiftChestModal,
   UnseenLessonBanner,
@@ -450,10 +449,8 @@ function AppInner() {
     )
   );
 
-  const [showIntro, setShowIntro] = useState<boolean>(() => !initialDeepLink);
-  const [showWelcomeGiftFlow, setShowWelcomeGiftFlow] = useState<boolean>(
-    () => !initialDeepLink && !ecoState.progression.welcomeBonusClaimed
-  );
+  const [showIntro, setShowIntro] = useState<boolean>(false);
+  const [showWelcomeGiftFlow, setShowWelcomeGiftFlow] = useState<boolean>(false);
   const [previewLessonId, setPreviewLessonId] = useState<string | null>(() =>
     initialIsPreview && initialDeepLink ? initialDeepLink.id : null
   );
@@ -499,7 +496,7 @@ function AppInner() {
   const [lesson5UnitInput, setLesson5UnitInput] = useState<string>('');
   const [lesson5LockError, setLesson5LockError] = useState<string | null>(null);
   const [activeBottomTab, setActiveBottomTab] = useState<'home' | 'game' | 'community' | 'profile'>('game');
-  const [gameSubTab, setGameSubTab] = useState<'lessons' | 'career' | 'instant' | 'arena' | 'free_roam'>('career');
+  const [gameSubTab, setGameSubTab] = useState<'lessons' | 'career' | 'instant' | 'arena' | 'free_roam'>('free_roam');
   const [profileInitialTab, setProfileInitialTab] = useState<'profile' | 'ranks' | 'collections' | 'settings'>('profile');
   const [settingsInitialSection, setSettingsInitialSection] = useState<SettingsHubSection>('all');
   const [sideDrawerOpen, setSideDrawerOpen] = useState<boolean>(false);
@@ -627,7 +624,7 @@ function AppInner() {
         setInitialOpenStudyCircle({
           circleId: detail.circleId,
           circleName: detail.circleName,
-          districtMl: detail.districtMl || 'കേരളം',
+          districtMl: detail.districtMl || 'കൈരളി',
           memberCount: detail.memberCount ?? 1,
         });
       } else {
@@ -667,33 +664,18 @@ function AppInner() {
     }
   }, [studyOnlyTrack, featureSettings.features.quizzes, gameSubTab]);
 
-  // Ask 2-Choice Learning Path once at startup; NEVER ask 2D/3D for Study-Only learners!
+  // Zero startup pop-up chain: auto-claim welcome rewards silently and default graphics cleanly!
   useEffect(() => {
-    if (
-      showIntro ||
-      showWelcomeGiftFlow ||
-      graphicsModePromptOpen ||
-      activeBottomTab !== 'game'
-    ) {
-      return;
+    if (!ecoState.progression.welcomeBonusClaimed) {
+      claimWelcomeBonus();
     }
     if (!featureSettings.hasChosenStartupPath) {
-      setStartupModalStep('path');
-      setGraphicsModePromptOpen(true);
-      return;
+      chooseStartupTrack('game_and_study');
     }
-    if (!studyOnlyTrack && !hasChosenGraphicsMode()) {
-      setStartupModalStep('graphics');
-      setGraphicsModePromptOpen(true);
+    if (!hasChosenGraphicsMode()) {
+      setGraphicsMode('3d', true);
     }
-  }, [
-    showIntro,
-    showWelcomeGiftFlow,
-    graphicsModePromptOpen,
-    activeBottomTab,
-    featureSettings.hasChosenStartupPath,
-    studyOnlyTrack,
-  ]);
+  }, [ecoState.progression.welcomeBonusClaimed, claimWelcomeBonus, featureSettings.hasChosenStartupPath]);
 
   const isOnline = useOnlineStatus();
   const { isInstallable, isInstalled, install } = usePWAInstall();
@@ -779,9 +761,8 @@ function AppInner() {
       : getInitialTabForLesson<L4Tab>(savedInit?.activeLessonId, 'world', 4)
   );
 
-  const [showFirstStartPrompt, setShowFirstStartPrompt] = useState<boolean>(() =>
-    isFreshInstallNeedingStartPrompt()
-  );
+  // Never interrupt first launch with a .skbkp restore modal (available anytime in Profile & Settings)
+  const [showFirstStartPrompt, setShowFirstStartPrompt] = useState<boolean>(false);
 
   // Sync completed lessons to legacy key & auto-save full progress to browser localStorage (blocked during nuclear wipe!)
   useEffect(() => {
@@ -890,32 +871,16 @@ function AppInner() {
     [completedLessonIds]
   );
 
-  // Progressive Unlock Sync + 1-Step Spotlight Tutorial Queue Listener (Suppressed in Study-Only mode!)
+  // Progressive Unlock Sync (silently unlocks features without unrequested bonus crane/spotlight pop-ups)
   useEffect(() => {
     if (studyOnlyTrack || !featureSettings.features.allGames) {
       setActiveUnlockSpotlightId(null);
       return;
     }
-    const { state: st } = syncFeatureUnlocks({
+    syncFeatureUnlocks({
       completedLessonsCount: canonicalCompletedCount,
     });
-    if (!showWelcomeGiftFlow && st.pendingSpotlightQueue.length > 0) {
-      setActiveUnlockSpotlightId(st.pendingSpotlightQueue[0]);
-    }
-  }, [canonicalCompletedCount, showWelcomeGiftFlow, studyOnlyTrack, featureSettings.features.allGames]);
-
-  useEffect(() => {
-    const syncQueue = () => {
-      if (showWelcomeGiftFlow || studyOnlyTrack || !featureSettings.features.allGames) {
-        setActiveUnlockSpotlightId(null);
-        return;
-      }
-      const st = loadFeatureUnlockState();
-      setActiveUnlockSpotlightId(st.pendingSpotlightQueue[0] || null);
-    };
-    window.addEventListener(FEATURE_UNLOCKS_UPDATED_EVENT, syncQueue);
-    return () => window.removeEventListener(FEATURE_UNLOCKS_UPDATED_EVENT, syncQueue);
-  }, [showWelcomeGiftFlow, studyOnlyTrack, featureSettings.features.allGames]);
+  }, [canonicalCompletedCount, studyOnlyTrack, featureSettings.features.allGames]);
 
   const activeLessonTitle = useMemo(
     () => ALL_LESSONS.find((l) => l.id === activeLessonId)?.title,
@@ -2461,7 +2426,7 @@ function AppInner() {
                     userId={ecoState.identity.userId}
                     displayName={effectivePlayerName || 'പഠിതാവ്'}
                     regionLabel={
-                      dailyState.profile.district || dailyState.profile.unitName || 'കേരളം'
+                      dailyState.profile.district || dailyState.profile.unitName || 'കൈരളി'
                     }
                     avatarId={sanitizeAvatarEmblemId(dailyState.profile.avatarEmblemId)}
                     rankTier={computedPlayerRank.current.tier}

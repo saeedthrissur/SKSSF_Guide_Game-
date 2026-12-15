@@ -1,4 +1,5 @@
 import { MAHALLU_BOUNDS, MAHALLU_ISLAND_COAST_RADIUS } from "../../../utils/mahalluLoopRoute";
+import { isPointOnGlobalContinentLand } from "../../globe/worldGlobeData";
 
 export interface WaterwayPoint {
   x: number;
@@ -128,7 +129,10 @@ function isNearWaterPath(
  */
 export function isNavigableWaterAt(x: number, z: number, floodLevel = 0): boolean {
   const distFromIslandCenter = Math.hypot(x - MAHALLU_BOUNDS.centerX, z - MAHALLU_BOUNDS.centerZ);
-  if (distFromIslandCenter >= MAHALLU_ISLAND_COAST_RADIUS - 6) return true;
+  if (distFromIslandCenter >= MAHALLU_ISLAND_COAST_RADIUS - 6) {
+    // Open global oceans are navigable everywhere EXCEPT inside the 7 continents' sandy coastlines/ground!
+    return !isPointOnGlobalContinentLand(x, z, 8).onLand;
+  }
   const canalMargin = floodLevel > 0.25 ? floodLevel * 8 : -1.0;
   if (isNearWaterPath(x, z, WATERWAY_SPECS.villageRiverPath, canalMargin)) return true;
   if (isNearWaterPath(x, z, WATERWAY_SPECS.cityCanalWest, canalMargin)) return true;

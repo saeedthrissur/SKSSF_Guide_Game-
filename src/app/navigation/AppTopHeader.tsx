@@ -82,6 +82,9 @@ export const AppTopHeader: React.FC<AppTopHeaderProps> = ({
               <Menu className="w-4 h-4" />
             </span>
             <GuideGameBrandLogo size="sm" />
+            <span className="hidden xs:inline sm:inline text-sm font-black tracking-tight text-emerald-950 dark:text-white leading-none truncate">
+              SKSSF Quiz Game
+            </span>
           </button>
 
           <div className="flex flex-nowrap items-center justify-end gap-1.5 sm:gap-2 shrink-0">

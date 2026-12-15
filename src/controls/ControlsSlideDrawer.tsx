@@ -5,7 +5,8 @@
 
 import React from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { SlidersHorizontal, X } from 'lucide-react';
+import { X } from 'lucide-react';
+import { VehicleSettingsAccentIcon } from '../ui/icons/SettingsAccentIcons';
 
 export interface ControlsSlideDrawerProps {
   open: boolean;
@@ -35,14 +36,14 @@ export const ControlsSlideDrawer: React.FC<ControlsSlideDrawerProps> = ({
     >
       <button
         type="button"
+        data-symbol-id="vehicle_settings"
         onClick={onToggleOpen}
         aria-expanded={open}
         aria-label="വാഹന സ്വിച്ചുകൾ ഡ്രോയർ തുറക്കൂ"
         title="വാഹന സ്വിച്ചുകൾ & ഓട്ടോ-റൈഡ്"
-        className="pointer-events-auto flex flex-col items-center justify-center gap-1 px-1.5 py-3 rounded-l-2xl bg-slate-950/92 hover:bg-slate-900 border-l-2 border-y-2 border-emerald-400/80 text-emerald-300 shadow-2xl cursor-pointer"
+        className="pointer-events-auto flex flex-col items-center justify-center gap-1 px-1.5 py-2.5 rounded-l-2xl bg-slate-950/92 hover:bg-slate-900 border-l-2 border-y-2 border-emerald-400/80 text-emerald-300 shadow-2xl cursor-pointer"
       >
-        <SlidersHorizontal className="w-4 h-4 shrink-0" />
-        <span className="text-[8.5px] font-black leading-none">{open ? '▶' : '⚙️'}</span>
+        <VehicleSettingsAccentIcon className="w-4 h-4 shrink-0" />
       </button>
 
       <AnimatePresence>
@@ -55,8 +56,9 @@ export const ControlsSlideDrawer: React.FC<ControlsSlideDrawerProps> = ({
             className="pointer-events-auto w-[272px] sm:w-[300px] max-h-[72vh] overflow-y-auto bg-slate-950/96 border-l-2 border-y-2 border-emerald-400/75 rounded-l-2xl p-2.5 shadow-2xl text-white flex flex-col gap-2"
           >
             <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-1.5">
-              <span className="text-[11px] font-black text-emerald-300">
-                ⚙️ വാഹന സ്വിച്ചുകൾ &amp; അസിസ്റ്റ്
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-black text-emerald-300">
+                <VehicleSettingsAccentIcon className="w-4 h-4 shrink-0" />
+                <span>വാഹന സ്വിച്ചുകൾ &amp; അസിസ്റ്റ്</span>
               </span>
               <div className="flex items-center gap-1">
                 <button

@@ -1,8 +1,9 @@
 /**
- * Kerala Flood Rescue Motor Boat — Marine buoyancy, rudder, throttle, anchor & navigable-water guard.
+ * Kerala Flood Rescue Motor Boat & Global Ocean Ship — Marine buoyancy, rudder, throttle,
+ * seamless 360° spherical ocean wrap-around & real 7-continent coastline guard.
  */
 import { isNavigableWaterAt } from '../../../world/infrastructure/waterways';
-import { OCEAN_WRAP_RADIUS } from '../../../utils/mahalluLoopRoute';
+import { wrapWorldGlobePose } from '../../../world/globe/worldGlobeData';
 
 export interface RescueBoatPose {
   x: number;
@@ -48,19 +49,22 @@ export function stepRescueBoatPhysics(
   }
 
   const turnAuthority = 0.55 + Math.min(1.0, Math.abs(speedMs) / 5.5) * 0.95;
-  const headingRad = pose.headingRad + input.rudder * turnAuthority * dt;
+  let headingRad = pose.headingRad + input.rudder * turnAuthority * dt;
 
-  const candX = pose.x + Math.sin(headingRad) * speedMs * dt;
-  const candZ = pose.z + Math.cos(headingRad) * speedMs * dt;
+  const rawCandX = pose.x + Math.sin(headingRad) * speedMs * dt;
+  const rawCandZ = pose.z + Math.cos(headingRad) * speedMs * dt;
+
+  // Seamless spherical 360° wrap-around — zero invisible ocean boundary wall or sudden heading flip!
+  const wrapped = wrapWorldGlobePose(rawCandX, rawCandZ, headingRad);
+  headingRad = wrapped.headingRad;
 
   let nextX = pose.x;
   let nextZ = pose.z;
-  const withinOcean = Math.hypot(candX, candZ) <= OCEAN_WRAP_RADIUS - 12;
-  if (withinOcean && isNavigableWaterAt(candX, candZ)) {
-    nextX = candX;
-    nextZ = candZ;
+  if (isNavigableWaterAt(wrapped.x, wrapped.z)) {
+    nextX = wrapped.x;
+    nextZ = wrapped.z;
   } else {
-    // Gentle hull rebound off riverbanks
+    // Gentle hull rebound off riverbanks or real 7-continent sandy coastlines
     speedMs *= -0.18;
   }
 

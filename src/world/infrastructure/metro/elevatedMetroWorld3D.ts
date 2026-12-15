@@ -237,9 +237,23 @@ export function buildElevatedMetroAndMonorailWorld(
     clearcoat: 0.85,
   });
   const liftDoorMat = new THREE.MeshStandardMaterial({
-    color: 0x64748b,
-    roughness: 0.28,
-    metalness: 0.68,
+    color: 0xdbeafe,
+    roughness: 0.24,
+    metalness: 0.52,
+  });
+  const liftInteriorWallMat = new THREE.MeshStandardMaterial({
+    color: 0xf1f5f9,
+    roughness: 0.45,
+    metalness: 0.12,
+  });
+  const liftInteriorLightMat = new THREE.MeshStandardMaterial({
+    color: 0xfef9c3,
+    emissive: 0xfef08a,
+    emissiveIntensity: 0.9,
+  });
+  const stationCompoundWallMat = new THREE.MeshStandardMaterial({
+    color: 0xe2e8f0,
+    roughness: 0.8,
   });
   const railSteelMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.35, metalness: 0.75 });
   const stationLightMat = new THREE.MeshStandardMaterial({
@@ -492,24 +506,58 @@ export function buildElevatedMetroAndMonorailWorld(
     const finalTowerZ = foundOffRoadSpot ? towerZ : 0;
     const towerX = finalTowerSide * finalTowerDist;
 
-    // Back & side walls of lift tower leaving a walk-in front portal
-    const entryTower = new THREE.Mesh(new THREE.BoxGeometry(3.8, deckY + 0.6, 6.2), concreteDeckMat);
-    entryTower.position.set(towerX, (deckY + 0.6) * 0.5, finalTowerZ);
-    stGrp.add(entryTower);
-
-    // Animated twin sliding steel elevator doors facing outward
+    // Walk-in hollow lift shaft with recessed pocket walls (ZERO protruding doors!) & lit interior cabin
     const faceSign = finalTowerSide;
-    const doorX = towerX + faceSign * 1.94;
-    const doorL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 3.05, 1.55), liftDoorMat);
-    doorL.position.set(doorX, 1.58, finalTowerZ - 0.8);
+    const shaftUpperH = Math.max(1.8, deckY + 0.6 - 3.35);
+    const upperShaft = new THREE.Mesh(new THREE.BoxGeometry(3.8, shaftUpperH, 6.2), concreteDeckMat);
+    upperShaft.position.set(towerX, 3.35 + shaftUpperH * 0.5, finalTowerZ);
+    stGrp.add(upperShaft);
+
+    // Back wall of walk-in lift cabin
+    const cabinBack = new THREE.Mesh(new THREE.BoxGeometry(0.45, 3.35, 6.2), concreteDeckMat);
+    cabinBack.position.set(towerX - faceSign * 1.68, 1.675, finalTowerZ);
+    stGrp.add(cabinBack);
+
+    // Flanking thick concrete pocket walls (left & right of the 2.7m clear portal) so doors retract cleanly INSIDE!
+    for (const sideZ of [-1, 1]) {
+      const pocketWall = new THREE.Mesh(new THREE.BoxGeometry(3.8, 3.35, 1.75), concreteDeckMat);
+      pocketWall.position.set(towerX, 1.675, finalTowerZ + sideZ * 2.225);
+      stGrp.add(pocketWall);
+    }
+
+    // Lit walk-in lift interior cabin floor, inner wall panel & ceiling panel
+    const cabinFloor = new THREE.Mesh(new THREE.BoxGeometry(3.1, 0.14, 2.7), liftInteriorWallMat);
+    cabinFloor.position.set(towerX, 0.08, finalTowerZ);
+    stGrp.add(cabinFloor);
+    const cabinCeiling = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.12, 2.4), liftInteriorLightMat);
+    cabinCeiling.position.set(towerX, 3.24, finalTowerZ);
+    stGrp.add(cabinCeiling);
+
+    // Pocket-retracting brushed-steel twin elevator doors flush inside the portal frame
+    const doorX = towerX + faceSign * 1.78;
+    const doorL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 3.12, 1.36), liftDoorMat);
+    doorL.position.set(doorX, 1.6, finalTowerZ - 0.68);
     stGrp.add(doorL);
-    const doorR = new THREE.Mesh(new THREE.BoxGeometry(0.16, 3.05, 1.55), liftDoorMat);
-    doorR.position.set(doorX, 1.58, finalTowerZ + 0.8);
+    const doorR = new THREE.Mesh(new THREE.BoxGeometry(0.1, 3.12, 1.36), liftDoorMat);
+    doorR.position.set(doorX, 1.6, finalTowerZ + 0.68);
     stGrp.add(doorR);
 
+    // Clean low compound boundary wall + open gate framing ONLY the ground lift plaza (metro pillars remain untouched!)
+    const wallBack = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.15, 7.6), stationCompoundWallMat);
+    wallBack.position.set(towerX - faceSign * 2.4, 0.58, finalTowerZ);
+    stGrp.add(wallBack);
+    for (const sZ of [-1, 1]) {
+      const sideWall = new THREE.Mesh(new THREE.BoxGeometry(5.6, 1.15, 0.28), stationCompoundWallMat);
+      sideWall.position.set(towerX + faceSign * 0.3, 0.58, finalTowerZ + sZ * 3.8);
+      stGrp.add(sideWall);
+      const gatePillar = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.55, 0.5), accentMat);
+      gatePillar.position.set(towerX + faceSign * 3.1, 0.78, finalTowerZ + sZ * 2.15);
+      stGrp.add(gatePillar);
+    }
+
     // Glowing emerald boarding floor pad right in front of / inside the lift entrance
-    const liftPad = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.1, 3.0), liftPadMat);
-    liftPad.position.set(towerX + faceSign * 2.55, 0.06, finalTowerZ);
+    const liftPad = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.1, 2.7), liftPadMat);
+    liftPad.position.set(towerX + faceSign * 2.45, 0.06, finalTowerZ);
     stGrp.add(liftPad);
 
     const entryAwning = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.32, 5.2), accentMat);
@@ -635,16 +683,19 @@ export function buildElevatedMetroAndMonorailWorld(
 
     stationLightMat.emissiveIntensity = isNight ? 1.35 : 0.35;
 
-    // Smoothly slide open ground-level station lift doors when player approaches (< 9.5m)
+    // Smoothly retract lift doors cleanly INSIDE the flanking wall pockets (zero side protrusion!)
     if (playerX !== undefined && playerZ !== undefined) {
       for (let i = 0; i < animatedLiftDoors.length; i++) {
         const ld = animatedLiftDoors[i];
         const dist = Math.hypot(playerX - ld.worldX, playerZ - ld.worldZ);
-        const targetOpen = dist < 9.5 ? 1.0 : 0.0;
+        const targetOpen = dist < 8.5 ? 1.0 : 0.0;
         ld.openAmount = THREE.MathUtils.damp(ld.openAmount, targetOpen, 6.5, dt);
-        const slide = ld.openAmount * 1.15;
-        ld.doorL.position.z = ld.baseZ - 0.8 - slide;
-        ld.doorR.position.z = ld.baseZ + 0.8 + slide;
+        const visibleFrac = Math.max(0.04, 1 - ld.openAmount * 0.94);
+        const halfW = 0.68 * visibleFrac;
+        ld.doorL.scale.z = visibleFrac;
+        ld.doorR.scale.z = visibleFrac;
+        ld.doorL.position.z = ld.baseZ - 1.36 + halfW;
+        ld.doorR.position.z = ld.baseZ + 1.36 - halfW;
       }
     }
 

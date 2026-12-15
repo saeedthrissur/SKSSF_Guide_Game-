@@ -56,11 +56,28 @@ import {
 import { resetLiveNotificationBusMemory } from '../../utils/liveNotificationBus';
 import { useEcosystem } from '../../storage/ecosystemStore';
 import {
+  ACCENT_PRESET_META,
   displayPrefs,
+  ensureGoogleTranslateMounted,
   FONT_LEVEL_META,
+  type AccentPreset,
   type AppLanguageCode,
+  type AudioCategoryKey,
   type DisplayPrefsSnapshot,
+  type MapScriptMode,
+  type PlayerAvatarMode,
+  type ThemeMode,
+  type TrainHornStyle,
+  type VehicleHornStyle,
 } from '../../storage/prefs/displayPrefs';
+import {
+  ChatSettingsIcon,
+  FeatureSettingsAccentIcon,
+  GameSettingsAccentIcon,
+  GlobalSettingsGearIcon,
+  VehicleSettingsAccentIcon,
+} from '../icons/SettingsAccentIcons';
+import { SymbolNamesWalkthroughOverlay } from '../tutorial/SymbolNamesWalkthroughOverlay';
 import {
   detectBrowserInstallEnvironment,
   getNotificationPermissionState,
@@ -326,6 +343,7 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
   const [graphicsMode, setGraphicsModeState] = useState<AppGraphicsMode>(() => getGraphicsMode());
   const [soundSnap, setSoundSnap] = useState<SoundStateSnapshot>(() => sound.getSnapshot());
   const [hapticsOn, setHapticsOn] = useState<boolean>(() => loadHapticsEnabled());
+  const [symbolWalkthroughOpen, setSymbolWalkthroughOpen] = useState<boolean>(false);
 
   // Single-source-of-truth 3D/Vehicle Controller Settings (live-synced with VehicleSimulationHost)
   const [steeringMode, setSteeringModeState] = useState<SteeringControlMode>(() => loadSteeringMode());
@@ -492,25 +510,25 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
       subtitle: anyFeatureDisabled
         ? 'ചില ഫീച്ചറുകൾ ഓഫ് ആണ് — സർട്ടിഫിക്കറ്റ് ലോക്ക്'
         : 'ചാറ്റ്, 2D/3D ഗെയിം, ക്വിസ്, കോയിൻ, കമ്മ്യൂണിറ്റി',
-      Icon: SlidersHorizontal,
+      Icon: FeatureSettingsAccentIcon,
     },
     {
       id: 'game_settings',
       title: 'ഗെയിം സെറ്റിംഗ്സ് (ഓരോ ഗെയിമിനും)',
-      subtitle: 'ജീപ്പ്, പൂന്തോട്ടം, ക്വിസ്, HUD കൺട്രോളുകൾ, കീബോർഡ് കീകൾ',
-      Icon: Gamepad2,
+      subtitle: 'കഥാപാത്രം/റോബോട്ട്, സിംബൽ നെയിംസ്, ജീപ്പ്, പൂന്തോട്ടം, ക്വിസ്, HUD, കീബോർഡ്',
+      Icon: GameSettingsAccentIcon,
     },
     {
       id: 'controller_settings',
-      title: 'കൺട്രോളർ സെറ്റിംഗ്സ് (Steering & HUD)',
+      title: 'വാഹന & കൺട്രോളർ സെറ്റിംഗ്സ് (Vehicle & HUD)',
       subtitle: 'സ്റ്റിയറിംഗ് മോഡ്, വേഗത, ബട്ടൺ പേരുകൾ, ഇടത്/വലത് വശം',
-      Icon: SlidersHorizontal,
+      Icon: VehicleSettingsAccentIcon,
     },
     {
       id: 'chat_settings',
       title: 'ചാറ്റ് സെറ്റിംഗ്സ്',
       subtitle: 'ചാറ്റ് തീം, വാൾപേപ്പർ, സ്റ്റിക്കർ, ടൈമർ, ടിക്ക്',
-      Icon: MessageCircle,
+      Icon: ChatSettingsIcon,
     },
     {
       id: 'display',
@@ -783,15 +801,18 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
                 <ArrowLeft className="w-4 h-4 shrink-0" />
                 <span>തിരികെ</span>
               </button>
-              <div className="min-w-0">
-                <h2 className="text-base sm:text-lg font-black truncate">
-                  {activeSection === 'all' || isSearching
-                    ? 'App Settings'
-                    : SECTION_CARDS.find((s) => s.id === activeSection)?.title || 'Settings'}
-                </h2>
-                <p className="text-[11px] font-semibold text-emerald-100 truncate">
-                  ഭാഷ, ഫോണ്ട്, ഡാർക്ക് മോഡ്, ശബ്ദം &amp; ബാക്കപ്പ്
-                </p>
+              <div className="min-w-0 flex items-center gap-2">
+                <GlobalSettingsGearIcon className="w-5 h-5 text-amber-300 shrink-0" />
+                <div className="min-w-0">
+                  <h2 className="text-base sm:text-lg font-black truncate">
+                    {activeSection === 'all' || isSearching
+                      ? 'SKSSF Quiz Game · Settings'
+                      : SECTION_CARDS.find((s) => s.id === activeSection)?.title || 'Settings'}
+                  </h2>
+                  <p className="text-[11px] font-semibold text-emerald-100 truncate">
+                    ഭാഷ, തീം, മാപ്പ്, റോബോട്ട്, ശബ്ദം &amp; ബാക്കപ്പ് (എല്ലാം കൊളാപ്സ്ഡ്)
+                  </p>
+                </div>
               </div>
             </div>
             <button
@@ -959,7 +980,7 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
                   ? 'ചില ഫീച്ചറുകൾ ഓഫ് ആണ് — സർട്ടിഫിക്കറ്റ് ലോക്ക്'
                   : 'ചാറ്റ്, 2D/3D ഗെയിം, ക്വിസ്, കോയിൻ, കമ്മ്യൂണിറ്റി'
               }
-              Icon={SlidersHorizontal}
+              Icon={FeatureSettingsAccentIcon}
               badgeText={anyFeatureDisabled ? 'ലോക്ക്' : undefined}
               badgeWarn={anyFeatureDisabled}
               isOpen={isAccordionExpanded('features')}
@@ -1049,10 +1070,90 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
               id="game_settings"
               title="ഗെയിം സെറ്റിംഗ്സ് (ഓരോ ഗെയിമിനും)"
               subtitle="അനൗൺസ്‌മെന്റ് ജീപ്പ്, അൽബിർറ് പൂന്തോട്ടം, ക്വിസ്, കീബോർഡ് കീകൾ"
-              Icon={Gamepad2}
+              Icon={GameSettingsAccentIcon}
               isOpen={isAccordionExpanded('game_settings')}
               onToggle={() => toggleAccordion('game_settings')}
             >
+              {/* Mechanical Character Swap (Strictly Aniconic — Eye-Only / Mechanical Robot / Robotic Dog) */}
+              <div className="rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/50 dark:bg-emerald-950/30 p-3 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-black text-emerald-950 dark:text-emerald-100">
+                    🤖 കഥാപാത്രം മാറ്റുക (Character Swap — മെക്കാനിക്കൽ മാത്രം)
+                  </p>
+                  <span className="px-2 py-0.5 rounded-md bg-emerald-700 text-white text-[10px] font-black">
+                    {prefs.playerAvatarMode === 'robot_unit'
+                      ? 'UNIT-01'
+                      : prefs.playerAvatarMode === 'robo_dog'
+                      ? 'K9-BOT'
+                      : 'Eye-Only'}
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
+                  {(
+                    [
+                      {
+                        id: 'eye_only' as PlayerAvatarMode,
+                        label: '👁️ ക്ലാസിക് ഐ-വ്യൂ',
+                        sub: 'രൂപരഹിത ഫസ്റ്റ്-പേഴ്‌സൺ',
+                      },
+                      {
+                        id: 'robot_unit' as PlayerAvatarMode,
+                        label: '🤖 മെറ്റൽ റോബോട്ട് (UNIT-01)',
+                        sub: 'യാന്ത്രിക മെറ്റൽ റോബോട്ട്',
+                      },
+                      {
+                        id: 'robo_dog' as PlayerAvatarMode,
+                        label: '🦾 റോബോട്ടിക് ഡോഗ് (K9-BOT)',
+                        sub: 'യാന്ത്രിക മെറ്റൽ റോബോ-ഡോഗ്',
+                      },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        sound.playClick();
+                        displayPrefs.setPlayerAvatarMode(opt.id);
+                        onToast(`കഥാപാത്രം മാറ്റി: ${opt.label}`);
+                      }}
+                      className={`p-2.5 rounded-xl border text-left cursor-pointer transition-colors ${
+                        prefs.playerAvatarMode === opt.id
+                          ? 'bg-emerald-700 text-white border-emerald-700'
+                          : 'bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 border-slate-200 dark:border-slate-700'
+                      }`}
+                    >
+                      <p className="text-[11px] font-black leading-tight">{opt.label}</p>
+                      <p
+                        className={`text-[10px] mt-0.5 ${
+                          prefs.playerAvatarMode === opt.id ? 'text-emerald-100' : 'text-slate-500 dark:text-slate-400'
+                        }`}
+                      >
+                        {opt.sub}
+                      </p>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Symbol Names Interactive Spotlight Walkthrough */}
+              <button
+                type="button"
+                onClick={() => {
+                  sound.playClick();
+                  setSymbolWalkthroughOpen(true);
+                }}
+                className="w-full rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100/80 px-3.5 py-2.5 flex items-center justify-between gap-2 text-left cursor-pointer"
+              >
+                <div className="min-w-0">
+                  <p className="text-xs font-black text-amber-950 dark:text-amber-100">
+                    ✨ സിംബൽ നെയിംസ് (Symbol Names Walkthrough)
+                  </p>
+                  <p className="text-[10.5px] font-semibold text-amber-800 dark:text-amber-300">
+                    ഓരോ സിംബലും ഹൈലൈറ്റ് ചെയ്ത് നെക്സ്റ്റ് വഴി പേരും ഉപയോഗവും പഠിക്കാം
+                  </p>
+                </div>
+                <ChevronRight className="w-4 h-4 text-amber-700 dark:text-amber-300 shrink-0" />
+              </button>
 
               {/* Game 1: Announcement Jeep */}
               <div className="rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden">
@@ -1294,9 +1395,9 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
           {showControllerSettingsSec && (
             <SettingsAccordionSection
               id="controller_settings"
-              title="കൺട്രോളർ സെറ്റിംഗ്സ് (Steering & HUD)"
+              title="വാഹന & കൺട്രോളർ സെറ്റിംഗ്സ് (Vehicle & HUD)"
               subtitle="3D വാഹന സ്റ്റിയറിംഗ്, ആക്സിലറേഷൻ, ബട്ടൺ പേരുകൾ, ട്യൂട്ടോറിയൽ"
-              Icon={SlidersHorizontal}
+              Icon={VehicleSettingsAccentIcon}
               isOpen={isAccordionExpanded('controller_settings')}
               onToggle={() => toggleAccordion('controller_settings')}
             >
@@ -1506,7 +1607,7 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
               id="chat_settings"
               title="ചാറ്റ് സെറ്റിംഗ്സ്"
               subtitle="ചാറ്റ് തീം, വാൾപേപ്പർ, സ്റ്റിക്കർ, ടൈമർ, ഫോർവേർഡ് സുരക്ഷ"
-              Icon={MessageCircle}
+              Icon={ChatSettingsIcon}
               isOpen={isAccordionExpanded('chat_settings')}
               onToggle={() => toggleAccordion('chat_settings')}
             >
@@ -1657,42 +1758,163 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
                 </div>
               </div>
 
-              {/* Dark Mode Toggle */}
-              <div className="rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 px-3.5 py-3 flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <span className="w-9 h-9 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-emerald-700 dark:text-amber-300 shrink-0">
-                    {prefs.darkMode ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
+              {/* Google Translate Option */}
+              <div className="rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 p-3 space-y-2">
+                <SettingsSwitchRow
+                  title="🌐 Google Translate (അധിക ഭാഷകൾ)"
+                  desc="മലയാളം, English, الْعَرَبِيَّةُ എന്നിവയ്ക്ക് പുറമെ മറ്റ് ലോകഭാഷകളിലേക്ക് തർജ്ജമ ചെയ്യാം."
+                  checked={prefs.googleTranslateEnabled}
+                  onToggle={() => {
+                    sound.playClick();
+                    const next = !prefs.googleTranslateEnabled;
+                    displayPrefs.setGoogleTranslateEnabled(next);
+                    if (next) {
+                      window.setTimeout(() => ensureGoogleTranslateMounted('skssf_google_translate_el'), 120);
+                      onToast('Google Translate ഓൺ ആക്കി — താഴെ ഭാഷ തിരഞ്ഞെടുക്കാം.');
+                    } else {
+                      onToast('Google Translate ഓഫ് ആക്കി.');
+                    }
+                  }}
+                />
+                {prefs.googleTranslateEnabled && (
+                  <div className="rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-2 text-xs">
+                    <div id="skssf_google_translate_el" className="min-h-[32px]" />
+                  </div>
+                )}
+              </div>
+
+              {/* Clean Theme Controls: Light / Dark / AMOLED + Simple Accent & Gradient Toggle */}
+              <div className="rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 p-3 space-y-3">
+                <div className="flex items-center gap-2">
+                  <span className="w-8 h-8 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-emerald-700 dark:text-amber-300 shrink-0">
+                    {prefs.themeMode === 'light' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
                   </span>
                   <div className="min-w-0">
                     <p className="text-xs font-black text-slate-900 dark:text-slate-100">
-                      ഡാർക്ക് മോഡ്
+                      തീം മോഡ് (Light / Dark / AMOLED)
                     </p>
-                    <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                      രാത്രി വായനയ്ക്ക് കണ്ണിന് ആയാസരഹിതമായ ഇരുണ്ട തീം
+                    <p className="text-[10.5px] font-semibold text-slate-500 dark:text-slate-400">
+                      പ്രകാശം, ഇരുണ്ടത്, അല്ലെങ്കിൽ പ്യുവർ ബ്ലാക്ക് AMOLED തീം തിരഞ്ഞെടുക്കുക
                     </p>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={prefs.darkMode}
-                  aria-label="ഡാർക്ക് മോഡ്"
-                  onClick={() => {
+                <div className="grid grid-cols-3 gap-2">
+                  {(
+                    [
+                      { id: 'light' as ThemeMode, label: '☀️ ലൈറ്റ്' },
+                      { id: 'dark' as ThemeMode, label: '🌙 ഡാർക്ക്' },
+                      { id: 'amoled' as ThemeMode, label: '⬛ AMOLED' },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        sound.playClick();
+                        displayPrefs.setThemeMode(opt.id);
+                      }}
+                      className={`min-h-[38px] px-2.5 rounded-xl border text-xs font-black cursor-pointer ${
+                        prefs.themeMode === opt.id
+                          ? 'bg-emerald-700 text-white border-emerald-700'
+                          : 'bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 border-slate-200 dark:border-slate-700'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="space-y-1.5">
+                  <p className="text-[11px] font-black text-slate-700 dark:text-slate-300">
+                    പ്രധാന നിറം (Accent Color)
+                  </p>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                    {(Object.keys(ACCENT_PRESET_META) as AccentPreset[]).map((preset) => {
+                      const meta = ACCENT_PRESET_META[preset];
+                      const active = prefs.accentPreset === preset;
+                      return (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => {
+                            sound.playClick();
+                            displayPrefs.setAccentPreset(preset);
+                          }}
+                          className={`min-h-[36px] px-2.5 rounded-xl border text-[11px] font-black inline-flex items-center gap-1.5 cursor-pointer ${
+                            active
+                              ? 'border-slate-900 dark:border-amber-300 bg-white dark:bg-slate-900 text-slate-900 dark:text-white'
+                              : 'border-slate-200 dark:border-slate-700 bg-white/70 dark:bg-slate-900/60 text-slate-700 dark:text-slate-300'
+                          }`}
+                        >
+                          <span
+                            className="w-3.5 h-3.5 rounded-full shrink-0 border border-black/15"
+                            style={{ background: prefs.gradientAccent ? meta.grad : meta.hex }}
+                          />
+                          <span className="truncate">{meta.labelMl}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <SettingsSwitchRow
+                  title="ഗ്രേഡിയന്റ് നിറം (Gradient Accent)"
+                  desc="ബാനറുകളിലും കാർഡുകളിലും മനോഹരമായ ഗ്രേഡിയന്റ് നിറങ്ങൾ ഉപയോഗിക്കുക."
+                  checked={prefs.gradientAccent}
+                  onToggle={() => {
                     sound.playClick();
-                    displayPrefs.toggleDarkMode();
+                    displayPrefs.setGradientAccent(!prefs.gradientAccent);
                   }}
-                  className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border transition-colors cursor-pointer ${
-                    prefs.darkMode
-                      ? 'bg-emerald-600 border-emerald-700'
-                      : 'bg-slate-200 border-slate-300'
-                  }`}
-                >
-                  <span
-                    className={`inline-block h-5 w-5 rounded-full bg-white shadow-xs transition-transform ${
-                      prefs.darkMode ? 'translate-x-6' : 'translate-x-1'
-                    }`}
-                  />
-                </button>
+                />
+              </div>
+
+              {/* Map Language & Navigation Settings */}
+              <div className="rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 p-3 space-y-2.5">
+                <p className="text-xs font-black text-slate-900 dark:text-slate-100">
+                  🗺️ മാപ്പ് ഭാഷ &amp; നാവിഗേഷൻ (Map Language &amp; Navigation)
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  {(
+                    [
+                      { id: 'local_script' as MapScriptMode, label: 'പ്രാദേശിക ലിപി (Google Maps രീതി)' },
+                      { id: 'unified' as MapScriptMode, label: 'ഒരൊറ്റ ആപ്പ് ഭാഷ (Unified)' },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        sound.playClick();
+                        displayPrefs.setMapScriptMode(opt.id);
+                      }}
+                      className={`min-h-[38px] px-2.5 rounded-xl border text-[11px] font-black cursor-pointer ${
+                        prefs.mapScriptMode === opt.id
+                          ? 'bg-emerald-700 text-white border-emerald-700'
+                          : 'bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 border-slate-200 dark:border-slate-700'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+                <SettingsSwitchRow
+                  title="വേഗതയ്ക്കനുസരിച്ച് മിനി-മാപ്പ് ഓട്ടോ-സൂം"
+                  desc="നടക്കുമ്പോൾ അടുത്ത കാഴ്ചയും വേഗത്തിൽ ഓടിക്കുമ്പോൾ വിശാല കാഴ്ചയും കാണിക്കും."
+                  checked={prefs.mapNavAutoZoom}
+                  onToggle={() => {
+                    sound.playClick();
+                    displayPrefs.setMapNavPrefs({ mapNavAutoZoom: !prefs.mapNavAutoZoom });
+                  }}
+                />
+                <SettingsSwitchRow
+                  title="മാപ്പ് സ്ഥലപ്പേരുകൾ കാണിക്കുക"
+                  desc="2D മാപ്പിലും 3D ഗ്ലോബിലും പ്രാദേശിക സ്ഥലപ്പേരുകൾ പ്രദർശിപ്പിക്കുക."
+                  checked={prefs.mapNavShowLabels}
+                  onToggle={() => {
+                    sound.playClick();
+                    displayPrefs.setMapNavPrefs({ mapNavShowLabels: !prefs.mapNavShowLabels });
+                  }}
+                />
               </div>
             </SettingsAccordionSection>
           )}
@@ -1785,6 +2007,129 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
                     );
                   })}
                 </div>
+              </div>
+              {/* Selectable Indian Train & Vehicle Horn Styles */}
+              <div className="rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 p-3 space-y-2.5">
+                <p className="text-xs font-black text-slate-900 dark:text-slate-100">
+                  📯 ഇന്ത്യൻ ട്രെയിൻ &amp; വാഹന ഹോൺ ശബ്ദങ്ങൾ
+                </p>
+                <div className="space-y-1">
+                  <p className="text-[10.5px] font-bold text-slate-500 dark:text-slate-400">ട്രെയിൻ ഹോൺ ശൈലി</p>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {(
+                      [
+                        { id: 'classic_wap' as TrainHornStyle, label: 'ക്ലാസിക് WAP' },
+                        { id: 'vande_bharat' as TrainHornStyle, label: 'വന്ദേ ഭാരത്' },
+                        { id: 'double_chime' as TrainHornStyle, label: 'ഡബിൾ ചൈം' },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => {
+                          sound.playClick();
+                          displayPrefs.setTrainHornStyle(opt.id);
+                        }}
+                        className={`min-h-[34px] px-2 rounded-xl border text-[11px] font-black cursor-pointer ${
+                          prefs.trainHornStyle === opt.id
+                            ? 'bg-emerald-700 text-white border-emerald-700'
+                            : 'bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 border-slate-200 dark:border-slate-700'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  <p className="text-[10.5px] font-bold text-slate-500 dark:text-slate-400">വാഹന ഹോൺ ശൈലി</p>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {(
+                      [
+                        { id: 'dual_jeep' as VehicleHornStyle, label: 'ജീപ്പ് ഡ്യുവൽ' },
+                        { id: 'city_beep' as VehicleHornStyle, label: 'സിറ്റി ബീപ്പ്' },
+                        { id: 'bus_air' as VehicleHornStyle, label: 'ബസ് എയർ ഹോൺ' },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => {
+                          sound.playClick();
+                          displayPrefs.setVehicleHornStyle(opt.id);
+                        }}
+                        className={`min-h-[34px] px-2 rounded-xl border text-[11px] font-black cursor-pointer ${
+                          prefs.vehicleHornStyle === opt.id
+                            ? 'bg-emerald-700 text-white border-emerald-700'
+                            : 'bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 border-slate-200 dark:border-slate-700'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* Per-Category Spatial Soundscape Mixer */}
+              <div className="rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 p-3 space-y-2.5">
+                <p className="text-xs font-black text-slate-900 dark:text-slate-100">
+                  🎚️ ഓരോ ശബ്ദ വിഭാഗവും (On/Off &amp; Volume)
+                </p>
+                {(
+                  [
+                    { key: 'horns' as AudioCategoryKey, label: '📯 ഹോണുകൾ (ട്രെയിൻ / വാഹനം / കപ്പൽ)' },
+                    { key: 'emergencyBeep' as AudioCategoryKey, label: '🚨 എമർജൻസി ബ്രേക്ക് ബീപ്പ് (ടി ടി ടി)' },
+                    { key: 'enginesTransit' as AudioCategoryKey, label: '🚆 എഞ്ചിൻ, റെയിൽ കടകടക്ക്, മെട്രോ, വിമാനം' },
+                    { key: 'footsteps' as AudioCategoryKey, label: '👣 കാൽപ്പാദ ശബ്ദം (Footsteps)' },
+                    { key: 'natureWater' as AudioCategoryKey, label: '🌊 പ്രകൃതി (പക്ഷി ശബ്ദം മാത്രം, കാറ്റ്, മഴ, കടൽ, പുഴ, വെള്ളച്ചാട്ടം)' },
+                    { key: 'seaportCrane' as AudioCategoryKey, label: '⚓ തുറമുഖം & ക്രെയിൻ ശബ്ദങ്ങൾ' },
+                    { key: 'cityAmbience' as AudioCategoryKey, label: '🏙️ നഗര പശ്ചാത്തല ശബ്ദം' },
+                  ] as const
+                ).map(({ key, label }) => {
+                  const cat = prefs.audioCategories[key];
+                  return (
+                    <div key={key} className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-2.5 space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-black text-slate-800 dark:text-slate-100">
+                          {label}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            sound.playClick();
+                            displayPrefs.setAudioCategory(key, { enabled: !cat.enabled });
+                          }}
+                          className={`px-2 py-0.5 rounded-lg text-[10px] font-black cursor-pointer ${
+                            cat.enabled
+                              ? 'bg-emerald-600 text-white'
+                              : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
+                          }`}
+                        >
+                          {cat.enabled ? 'ON' : 'OFF'}
+                        </button>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="range"
+                          min={0}
+                          max={100}
+                          step={5}
+                          disabled={!cat.enabled}
+                          value={Math.round(cat.volume * 100)}
+                          aria-label={label}
+                          onChange={(e) =>
+                            displayPrefs.setAudioCategory(key, { volume: Number(e.target.value) / 100 })
+                          }
+                          className="flex-1 h-1.5 accent-emerald-600 cursor-pointer disabled:opacity-40"
+                        />
+                        <span className="w-8 text-right text-[10px] font-black text-slate-500 tabular-nums">
+                          {Math.round(cat.volume * 100)}%
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             </SettingsAccordionSection>
           )}
@@ -1944,6 +2289,18 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
                 >
                   <RefreshCw className="w-4 h-4 shrink-0" />
                   <span>ആപ്പ് ഗൈഡ് വീണ്ടും കാണുക</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playClick();
+                    setSymbolWalkthroughOpen(true);
+                  }}
+                  className="min-h-[44px] px-4 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black inline-flex items-center gap-2 cursor-pointer"
+                >
+                  <Sparkles className="w-4 h-4 shrink-0" />
+                  <span>സിംബൽ നെയിംസ് (Symbol Names)</span>
                 </button>
 
                 <button
@@ -2328,6 +2685,11 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
           )}
         </div>
       </div>
+
+      <SymbolNamesWalkthroughOverlay
+        open={symbolWalkthroughOpen}
+        onClose={() => setSymbolWalkthroughOpen(false)}
+      />
     </div>
   );
 };

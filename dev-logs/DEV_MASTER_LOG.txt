@@ -417,3 +417,55 @@ ELEVATION SYNC, TRANSIT ATM/LIFT, AL-BAYAN PARITY, WORLD MAP/GLOBE, HUD & TUNNEL
   - Optimized Elevated Metro pavilion placement search (~85% fewer road-surface probes).
   - Reduced sculpted terrain grid from `128` to `64` (4,225 vertices — 75% less Stage-1 CPU/VRAM) and split monolithic 3D boot into 6 breathable micro-stages (Waterways -> Airport/Rail/Mountain -> Elevated Metro -> Water Metro/Skywalks/Hazards/Traffic -> Al-Bayan Township -> Inter-State/History/Robot).
 - **Compliance:** Strictly aniconic (zero human/animal figures), zero real-world personal names, zero sacred site imitations, full Arabic `تَشْكِيلْ`.
+
+---
+### [True Spherical 3D Globe, 7-Continent Sand/Ground Coastlines & Unified Kerala District Milestone]
+- **1. True Spherical 3D Globe & Seamless 360° Edge Continuity:**
+  - Created `/src/world/globe/worldGlobeData.ts` (pure TypeScript math & real geographic dataset, zero Three.js imports) mapping the full 360° globe (`lat ∈ [-85°, 85°]`, `lon ∈ [-180°, 180°)`) around the Kerala Home District anchor (`11.14°N, 75.95°E`) at `36m/deg` (`12,960m` seamless equatorial wrap).
+  - Replaced the abrupt `OCEAN_WRAP_RADIUS` teleport/heading-flip in `VehicleSimulationHost.tsx` and the finite `withinOcean` clamp in `src/vehicles/marine/rescue-boat/physics.ts` with continuous `wrapWorldGlobePose` (zero heading flip, zero dead-end edge, smooth over-the-North-Pole continuation, and continuous 360° Antarctica southern shoreline).
+  - Added curved spherical ocean horizon tracking (`endlessOceanGroup`) in `/src/world/globe/worldContinents3D.ts` and synced the high-altitude 3D Earth sphere in `AnnouncementJeep3DScene.tsx` live to `worldXZToLatLon(playerX, playerZ)`.
+- **2. All 7 Continents on Real-World Map & Live 3D Ocean (Plain Sand/Ground Only):**
+  - Defined real geographic `[lat, lon]` coastal polygons for all 7 continents (`asia`, `africa`, `europe`, `north_america`, `south_america`, `oceania`, `antarctica`) shared across `worldContinents3D.ts`, `InteractiveGlobe3DModal.tsx`, `OceanSeaNavigationModal.tsx`, and `AnnouncementJeep3DScene.tsx`.
+  - Rendered all 7 continents in 3D as lightweight plain sand/ground coastlines (`മണൽപരപ്പ് / ഗ്രൗണ്ട് മാത്രം`) using beveled `ExtrudeGeometry` + flat `ShapeGeometry` ground caps and 1 `InstancedMesh` of coastal anchorage buoys (~15 total draw calls, <1 MB VRAM, zero extra cities/buildings, zero dynamic `PointLight`s).
+  - Enforced real continental shoreline collision in `isNavigableWaterAt` and `VehicleSimulationHost.tsx` (`isPointOnGlobalContinentLand`) so container ships sail freely across all oceans and anchor cleanly along actual sandy beaches of all 7 continents.
+  - Upgraded `oceanNavigation.ts` and `OceanSeaNavigationModal.tsx` with 11 real-world coastal anchorages spanning all 7 continents with true haversine nautical miles, compass bearings, live ship tracking, and direct offshore arrival at each continent's 3D sandy shore.
+- **3. Existing Built World Grouped as One Unified District Inside Kerala:**
+  - Consolidated `globeHierarchy.ts`, `worldMapRegistry.ts`, `mahalluRegion.ts`, `semanticZoomLayers.ts`, `FullMainMapModal.tsx`, `InteractiveGlobe3DModal.tsx`, and `WorldExpansionHubModal.tsx` so all currently built roads, landmarks, Al-Bayan Township, airport, metro, railways, and harbor are grouped cleanly as **one district inside Kerala** (`മലബാർ — അൽ ബയാൻ ജില്ല`).
+  - Converted `interStateScenery3D.ts` into a zero-draw-call no-op stub so no extra unneeded inter-state buildings are spawned.
+- **Compliance & Stability:** Strictly aniconic (zero human/animal figures), family-friendly, non-religious-imitation, zero real personal names, full Arabic `تَشْكِيلْ`, staged loading preserved, zero WebGL shader recompiles.
+
+---
+[2026-12-15] Unified Speed-Responsive Mini-Map, Continuous 2D World-to-Compound Map & 21 Authentic Native Entities
+- Audited prior Mini-Map static coverage: fixed inner radius ~106.5m (rim ~109.3m, diameter ~213m) at constant scale=0.54.
+- Upgraded CompactNavigationMinimap.tsx + VehicleSimulationHost.tsx with smooth exponential speed/mode-responsive zoom:
+  * Walking / low speed: 52m–60m close-up showing footpaths/sidewalks, immediate streets, and nearby architectural building footprints.
+  * Ground driving: smoothly expands 62m -> 165m proportional to speed.
+  * Train / Metro / Monorail: smoothly expands 115m -> 195m.
+  * Helicopter / Aircraft / Airborne: smoothly expands 185m -> 310m proportional to airspeed & altitude.
+- Unified FullMainMapModal.tsx & semanticZoomLayers.ts into ONE continuous zoomable 2D SVG canvas (0.0085x full 7-continent 2D World -> 0.088x Country -> 0.44x Kerala State -> 1.48x Malabar District -> 12.0x Rooftop Compound) with zero separate page transitions.
+- Cleaned top bar to 4 clear hierarchy tabs (ജില്ല | സംസ്ഥാനം | രാജ്യം | ലോകം) + distinct 3D Globe (ഗ്ലോബ്) toggle (reciprocal 2D മാപ്പ് toggle in InteractiveGlobe3DModal.tsx).
+- Added prominent floating My Location (എന്റെ ലൊക്കേഷൻ) centering button and collapsible bottom Country Selector populated with the 2026 7 Continents Authentic Native World Blueprint (21 composite entities keeping authentic native local scripts without Malayalamizing foreign names, full Arabic tashkeel, zero personal names, zero living figures).
+
+
+================================================================================
+[2026-12-15] UNIFIED UPGRADE & CLEANUP PASS — SKSSF QUIZ GAME (PARTS A + B.0–B.15)
+================================================================================
+1. App Identity, Startup & Unified Settings (B.1–B.3):
+   - Renamed visible branding everywhere to "SKSSF Quiz Game" (metadata.json, index.html, App.tsx, GameLivesHud.tsx, FreeRoamLauncher.tsx, AppTopHeader.tsx) and removed all blocking startup/tutorial pop-ups on initial load.
+   - Upgraded SettingsHubModal & displayPrefs.ts: all sections collapsed by default (കൊളാപ്സ്), distinct gear-accent icons (GlobalSettingsGearIcon, GameSettingsAccentIcon, FeatureSettingsAccentIcon, VehicleSettingsAccentIcon, ChatSettingsIcon), മലയാളം / English / الْعَرَبِيَّةُ + Google Translate bridge, Light/Dark/AMOLED themes with accent presets & gradient toggle, audio category mixer + selectable train/vehicle horn styles, player character swap (eye_only / robot_unit / robo_dog), and live spotlight "Symbol Names" (സിംബൽ നെയിംസ്) walkthrough.
+2. Continuous 2D Map, Mini-Map & 3D Globe with Made-Up Place Names (B.0):
+   - Scrubbed all real-world state/country names ("Kerala"/"കേരളം", "India"/"ഇന്ത്യ", etc.) across globeHierarchy.ts, worldGlobeData.ts, semanticZoomLayers.ts, InteractiveGlobe3DModal.tsx, and FullMainMapModal.tsx, keeping Malabar inside കൈരളി (Kairali) alongside ദക്ഷിണ ഭാരതം / നോർത്ത് ഭാരതം and 21 made-up regions with full Arabic تَشْكِيلْ.
+   - Unlocked smooth continuous macro zooming, panning, and tap-to-travel across Kairali districts and all 21 world regions; added Google Maps-style local-script vs. unified labels from Settings, symbol-only +/- zoom buttons, and collapsible lens-only Search icon.
+3. Fullscreen, Consolidated HUD, Responsive Phone & Zero Black Screen Capture (B.4–B.5):
+   - Fixed cross-browser native fullscreen entry/exit/re-entry in GameFullscreenShell.tsx.
+   - Consolidated extra top-bar buttons (3D Globe, Fleet Hub, World Hub) into SmartphoneOSModal, made Phone responsive in landscape, upgraded PhoneTransportApp with live search + 6 category filters + 28 strictly enclosed vehicles (excluding tractors, harvesters, cement mixers, JCBs, goods lorries, giant dump trucks, and quad bikes).
+   - Fixed Phone Camera/Video black screen via synchronous WebGL forceRenderFrameRef readback, added photo angle-shift pan controls, and added walk-while-recording compact floating REC badge.
+4. Spatial Audio Engine, Emergency Brake Beep & Full Soundscape (B.6):
+   - Created src/audio/spatialWorldAudio.ts with distance-attenuated spatial audio + Doppler pitch shift, audio-only birdsong (zero visual creatures), wind, rain, shoreline waves, river flow, waterfall, city hum, Indian rail clatter (കടകടക്ക്), seaport crane ambience, ship foghorn, and walking footsteps wired to displayPrefs mixer.
+   - Added triple-pulse "ടി ടി ടി" emergency braking proximity sensor beep (playEmergencyBrakeBeep) in jeepAudioEngine.ts and wired it into Auto-Drive collision sensors.
+5. 3D World, Horizon Sky Fix, Pocket-Retracting Lifts, Water, Transit, Robots & Mountain (B.7–B.14):
+   - Fixed giant black pentagon sky/horizon artifact in AnnouncementJeep3DScene.tsx (680m high-segment skyDome centered on camera.position, camera.far >= 920m, synced scene.background & renderer clearColor).
+   - Upgraded elevated transit lifts (elevatedMetroWorld3D.ts) to hollow walk-in lit cabins with brushed-steel pocket-retracting doors (zero protruding black doors), interactive Up/Down/Open/Close lift panel, upper-platform-only ATM trigger, and ground plaza compound walls leaving metro pillars untouched.
+   - Deepened river (-3.8m) and canal (-3.1m) beds with gentle wave undulation (waterwaysWorld3D.ts) and added dynamic frothy/lined boat propeller wake trail.
+   - Added unified instanced worldUpgrades2026World3D.ts bundle: interactive sit-able benches (ഇരിക്കുക / എഴുന്നേൽക്കൂ), arterial KSRTC bus stops, explorable strictly unarmed military base (zero humans/weapons/attacks), purely metallic mechanical humanoid robots & robotic dogs on footpaths/zebra crossings, player avatar swapper, dual-side railway platforms + overhead catenary + crushed-stone ballast/sleepers, entrance archway (കവാടം), and extended mountain with twin lit rail tunnels, spiral road with cliff safety walls, and summit bamboo village (3 aniconic huts).
+   - Disabled map collectibles (scrolls/gems/pickups) via disableCollectibles={true}.

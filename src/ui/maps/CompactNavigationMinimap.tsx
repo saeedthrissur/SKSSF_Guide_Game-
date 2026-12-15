@@ -1,14 +1,12 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Maximize2, Navigation } from 'lucide-react';
 import type { Jeep2DPose } from '../../components/AnnouncementJeep3DScene';
 import { WATERWAY_SPECS } from '../../world/infrastructure/waterways';
+import { AL_BAYAN_COMPOUNDS } from '../../world/districts/al-bayan-township/alBayanTownshipSpecs';
 import {
-  AIRPORT_WORLD_SPEC,
   ANNOUNCEMENT_BAYS,
   EDGE_IDS,
-  MAHALLU_ISLAND_COAST_RADIUS,
   MAHALLU_LANDMARKS,
-  MASJID_LANDMARK,
   RAILWAY_LOOP_SAMPLES,
   RAILWAY_WORLD_SPEC,
   ROAD_NODES,
@@ -17,17 +15,52 @@ import {
   getCrossWestElevation,
   getMapEdgePolylines,
   sampleEdgeAtT,
-  type MahalluEdgeId,
   type NavigationGuidance,
 } from '../../utils/mahalluLoopRoute';
-import { TurnIconBadge } from "../../controls/gearSpecs";
+import { TurnIconBadge } from '../../controls/gearSpecs';
 import {
   GtaPinkTargetSquareSvg,
   LandmarkMapIconSvg,
-  MasjidMapIconSvg,
   NavRouteChevrons,
   NavTurnMarkersSvg,
 } from './MapIconsSvg';
+import { displayPrefs, type DisplayPrefsSnapshot } from '../../storage/prefs/displayPrefs';
+
+/**
+ * Compute target GTA-style local mini-map radius (in meters) based on movement speed & vehicle mode:
+ *  - Walking / Standing / Low Speed: tight 52m–60m close-up showing nearby buildings, footpaths & immediate streets
+ *  - Ground Driving (Car/Jeep/Bus/Auto/Boat): smoothly expands 62m -> 165m proportionally with speed
+ *  - Train / Metro / Monorail: smoothly expands 115m -> 195m proportionally with rail speed
+ *  - Helicopter / Seaplane / Aircraft: smoothly expands 185m -> 310m proportionally with airspeed & altitude
+ */
+function computeTargetMinimapRadiusM(
+  speedKmh: number,
+  onFootMode: boolean,
+  isAirborne: boolean,
+  isRidingTrain: boolean,
+  altitudeM: number
+): number {
+  const absSpeed = Math.max(0, Math.abs(speedKmh));
+  if (isAirborne || altitudeM > 6) {
+    const speedFactor = Math.min(1, absSpeed / 150);
+    const altFactor = Math.min(1, Math.max(0, altitudeM) / 110);
+    return 185 + speedFactor * 75 + altFactor * 50; // 185m .. 310m
+  }
+  if (isRidingTrain) {
+    const railFactor = Math.min(1, absSpeed / 90);
+    return 115 + railFactor * 80; // 115m .. 195m
+  }
+  if (onFootMode) {
+    const walkFactor = Math.min(1, absSpeed / 16);
+    return 52 + walkFactor * 8; // 52m .. 60m tight close-up
+  }
+  // Ground vehicle driving (smoothly zooms out as speed rises, zooms back in when slowing down)
+  if (absSpeed < 4) {
+    return 62;
+  }
+  const driveFactor = Math.min(1, (absSpeed - 4) / 92);
+  return 62 + driveFactor * 103; // 62m .. 165m
+}
 
 export const CompactNavigationMinimap: React.FC<{
   jeepPose: Jeep2DPose;
@@ -46,6 +79,11 @@ export const CompactNavigationMinimap: React.FC<{
   navGuidance: NavigationGuidance;
   freeRoam: boolean;
   highlight?: boolean;
+  speedKmh?: number;
+  onFootMode?: boolean;
+  isAirborne?: boolean;
+  isRidingTrain?: boolean;
+  altitudeM?: number;
   onTapOpenFullMap: () => void;
   onToggleNavigation: () => void;
 }> = ({
@@ -65,17 +103,75 @@ export const CompactNavigationMinimap: React.FC<{
   navGuidance,
   freeRoam,
   highlight = false,
+  speedKmh = 0,
+  onFootMode = false,
+  isAirborne = false,
+  isRidingTrain = false,
+  altitudeM = 0,
   onTapOpenFullMap,
   onToggleNavigation,
 }) => {
   const edgePolylines = useMemo(() => getMapEdgePolylines(), []);
+  const [prefs, setPrefs] = useState<DisplayPrefsSnapshot>(() => displayPrefs.getSnapshot());
+  useEffect(() => displayPrefs.subscribe(setPrefs), []);
 
-  // GTA Vice City Circular Radar: Exact Heading-Up centered on Player (UP = straight ahead!)
+  const targetRadiusM = prefs.mapNavAutoZoom
+    ? computeTargetMinimapRadiusM(
+        speedKmh,
+        onFootMode,
+        isAirborne,
+        isRidingTrain,
+        altitudeM
+      )
+    : 110;
+  const [displayRadiusM, setDisplayRadiusM] = useState<number>(targetRadiusM);
+  const smoothRadiusRef = useRef<number>(targetRadiusM);
+  const targetRadiusRef = useRef<number>(targetRadiusM);
+  targetRadiusRef.current = targetRadiusM;
+
+  // Smooth exponential damping for GTA-style speed-responsive zoom (stops rAF once settled)
+  useEffect(() => {
+    let rafId = 0;
+    let lastTs = performance.now();
+
+    const step = (now: number) => {
+      const dt = Math.min(0.05, Math.max(0.004, (now - lastTs) / 1000));
+      lastTs = now;
+      const cur = smoothRadiusRef.current;
+      const tgt = targetRadiusRef.current;
+      const diff = tgt - cur;
+      if (Math.abs(diff) < 0.35) {
+        smoothRadiusRef.current = tgt;
+        setDisplayRadiusM(tgt);
+        return;
+      }
+      // Slightly faster zoom-out on acceleration, smooth gentle zoom-in when braking
+      const rate = diff > 0 ? 4.8 : 3.2;
+      const next = cur + diff * (1 - Math.exp(-rate * dt));
+      smoothRadiusRef.current = next;
+      setDisplayRadiusM(next);
+      rafId = window.requestAnimationFrame(step);
+    };
+
+    if (Math.abs(targetRadiusRef.current - smoothRadiusRef.current) >= 0.35) {
+      rafId = window.requestAnimationFrame(step);
+    }
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, [targetRadiusM]);
+
+  // GTA-Style Circular Heading-Up Local Radar (UP = straight ahead!)
   const vb = 136;
   const cx = vb * 0.5;
   const cy = vb * 0.5;
   const radarR = 59;
-  const scale = 0.54;
+  const innerRadarR = radarR - 1.5; // 57.5 SVG units
+  const clampedRadiusM = Math.max(45, Math.min(340, displayRadiusM));
+  const scale = innerRadarR / clampedRadiusM; // SVG units per world meter (dynamic!)
+  const showCloseLocalDetail = clampedRadiusM <= 98;
+  const roadStrokeScale = Math.max(0.68, Math.min(1.55, scale / 0.54));
+
   const cosH = Math.cos(jeepPose.headingRad);
   const sinH = Math.sin(jeepPose.headingRad);
   const rotDegOffset = (jeepPose.headingRad * 180) / Math.PI;
@@ -116,7 +212,7 @@ export const CompactNavigationMinimap: React.FC<{
           .filter((p) => Math.hypot(p.mx - cx, p.my - cy) <= radarR + 4)
       : [];
 
-  // GTA Vice City Edge-Clamped Hot-Pink Target Square (#FF2E97) — ALWAYS visible on the circular rim!
+  // Edge-Clamped Hot-Pink Target Square (#FF2E97) — ALWAYS visible on the circular rim!
   const effectiveTarget =
     nextTargetPoint ??
     navGuidance.targetPoint ??
@@ -144,14 +240,21 @@ export const CompactNavigationMinimap: React.FC<{
     };
   })();
 
+  const radiusLabelM = Math.round(clampedRadiusM / 5) * 5;
+
   return (
     <div className="pointer-events-auto flex flex-col items-center gap-1 select-none w-[114px] sm:w-[130px]">
-      {/* Circular GTA Vice City Radar Dial (Tap to Open Full Interactive Map!) */}
+      {/* Circular Speed-Responsive GTA Radar Dial (Tap to Open Full Unified 2D Map!) */}
       <div className="relative">
         <button
           type="button"
+          data-symbol-id="map"
           onClick={onTapOpenFullMap}
-          title={navigationOn ? 'വലിയ പ്രധാന മാപ്പ് തുറക്കാൻ തൊടൂ' : 'നാവിഗേഷൻ ഓൺ ആക്കി വലിയ മാപ്പ് കാണൂ'}
+          title={
+            navigationOn
+              ? `വലിയ മാപ്പ് തുറക്കാൻ തൊടൂ (റേഞ്ച്: ${radiusLabelM}m)`
+              : `നാവിഗേഷൻ ഓൺ ആക്കി വലിയ മാപ്പ് കാണൂ (റേഞ്ച്: ${radiusLabelM}m)`
+          }
           aria-label="നാവിഗേഷൻ റഡാർ മാപ്പ് — വലിയ മാപ്പ് തുറക്കാൻ തൊടൂ"
           className={`relative block w-[108px] h-[108px] sm:w-[122px] sm:h-[122px] rounded-full cursor-pointer group focus:outline-none shadow-2xl transition-transform active:scale-95 ${
             highlight ? 'ring-4 ring-amber-300/90' : ''
@@ -160,14 +263,14 @@ export const CompactNavigationMinimap: React.FC<{
           <svg viewBox={`0 0 ${vb} ${vb}`} className="w-full h-full block overflow-visible">
             <defs>
               <clipPath id="gtaRadarCircleClip">
-                <circle cx={cx} cy={cy} r={radarR - 1.5} />
+                <circle cx={cx} cy={cy} r={innerRadarR} />
               </clipPath>
             </defs>
 
             {/* Dark Radar Base Disc */}
             <circle cx={cx} cy={cy} r={radarR} fill="#0B1220" />
 
-            {/* Clipped Circular World View */}
+            {/* Clipped Circular Local World View */}
             <g clipPath="url(#gtaRadarCircleClip)">
               {/* Subtle Radar Range Rings */}
               <circle cx={cx} cy={cy} r={radarR * 0.48} fill="none" stroke="#1E293B" strokeWidth="0.8" />
@@ -191,13 +294,66 @@ export const CompactNavigationMinimap: React.FC<{
                     points={ptsStr}
                     fill="none"
                     stroke="#0284C7"
-                    strokeWidth="4.6"
+                    strokeWidth={(4.6 * roadStrokeScale).toFixed(2)}
                     strokeLinecap="round"
                     strokeLinejoin="round"
-                    opacity="0.72"
+                    opacity="0.76"
                   />
                 );
               })}
+
+              {/* Close-Up Local Building Footprints (Visible when Walking / Low Speed <= 98m radius) */}
+              {showCloseLocalDetail && (
+                <g opacity="0.88">
+                  {MAHALLU_LANDMARKS.map((lm) => {
+                    const lp = toLocal(lm.x, lm.z);
+                    if (Math.hypot(lp.mx - cx, lp.my - cy) > radarR + 18) return null;
+                    const bw = Math.max(8, 16 * scale);
+                    const bh = Math.max(7, 13 * scale);
+                    return (
+                      <g
+                        key={`mm_bldg_${lm.id}`}
+                        transform={`translate(${lp.mx.toFixed(1)}, ${lp.my.toFixed(1)}) rotate(${rotDegOffset.toFixed(1)})`}
+                      >
+                        <rect
+                          x={-bw * 0.5}
+                          y={-bh * 0.5}
+                          width={bw}
+                          height={bh}
+                          rx="2"
+                          fill="#1E293B"
+                          stroke="#64748B"
+                          strokeWidth="1"
+                        />
+                      </g>
+                    );
+                  })}
+                  {AL_BAYAN_COMPOUNDS.map((comp) => {
+                    const cp = toLocal(comp.x, comp.z);
+                    if (Math.hypot(cp.mx - cx, cp.my - cy) > radarR + 20) return null;
+                    const cw = Math.max(9, comp.compoundHalfX * 2 * 0.42 * scale);
+                    const ch = Math.max(7, comp.compoundHalfZ * 2 * 0.42 * scale);
+                    return (
+                      <g
+                        key={`mm_comp_${comp.id}`}
+                        transform={`translate(${cp.mx.toFixed(1)}, ${cp.my.toFixed(1)}) rotate(${rotDegOffset.toFixed(1)})`}
+                      >
+                        <rect
+                          x={-cw * 0.5}
+                          y={-ch * 0.5}
+                          width={cw}
+                          height={ch}
+                          rx="2"
+                          fill="#172554"
+                          stroke="#60A5FA"
+                          strokeOpacity="0.65"
+                          strokeWidth="0.9"
+                        />
+                      </g>
+                    );
+                  })}
+                </g>
+              )}
 
               {/* Scenic Mixed Straight+Curved Closed-Loop Railway Track on Minimap */}
               {(() => {
@@ -209,12 +365,17 @@ export const CompactNavigationMinimap: React.FC<{
                   .join(' ');
                 return (
                   <g opacity="0.9">
-                    <polygon points={railStr} fill="none" stroke="#475569" strokeWidth="3.2" />
+                    <polygon
+                      points={railStr}
+                      fill="none"
+                      stroke="#475569"
+                      strokeWidth={(3.0 * roadStrokeScale).toFixed(2)}
+                    />
                     <polygon
                       points={railStr}
                       fill="none"
                       stroke="#CBD5E1"
-                      strokeWidth="1.4"
+                      strokeWidth={(1.3 * roadStrokeScale).toFixed(2)}
                       strokeDasharray="2.5 2.5"
                     />
                   </g>
@@ -238,7 +399,7 @@ export const CompactNavigationMinimap: React.FC<{
                 );
               })}
 
-              {/* 3-Layer Grade-Separated Roads: Coverage Paint ONLY in 2P/4P Full-Map Race Mode! */}
+              {/* 3-Layer Grade-Separated Roads + Walking-Zoom Footpaths/Sidewalks */}
               {(['underpass', 'ground', 'overpass'] as const).map((layer) =>
                 EDGE_IDS.map((eid) => {
                   const pts = edgePolylines[eid];
@@ -253,10 +414,10 @@ export const CompactNavigationMinimap: React.FC<{
                     const a = toLocal(p0.x, p0.z);
                     const b = toLocal(p1.x, p1.z);
                     if (
-                      Math.max(a.mx, b.mx) < 0 ||
-                      Math.min(a.mx, b.mx) > vb ||
-                      Math.max(a.my, b.my) < 0 ||
-                      Math.min(a.my, b.my) > vb
+                      Math.max(a.mx, b.mx) < -8 ||
+                      Math.min(a.mx, b.mx) > vb + 8 ||
+                      Math.max(a.my, b.my) < -8 ||
+                      Math.min(a.my, b.my) > vb + 8
                     ) {
                       return null;
                     }
@@ -273,8 +434,23 @@ export const CompactNavigationMinimap: React.FC<{
                         ? '#F59E0B'
                         : '#334155';
                     }
+                    const asphaltW = (layer === 'underpass' ? 4.8 : 5.8) * roadStrokeScale;
+                    const footpathW = asphaltW + 2.6 * roadStrokeScale;
                     return (
                       <g key={`${layer}_${eid}_${i}`}>
+                        {/* Sidewalk / Footpath shoulders clearly visible at walking & low-speed zoom */}
+                        {showCloseLocalDetail && layer === 'ground' && (
+                          <line
+                            x1={a.mx}
+                            y1={a.my}
+                            x2={b.mx}
+                            y2={b.my}
+                            stroke="#64748B"
+                            strokeWidth={footpathW.toFixed(2)}
+                            strokeLinecap="round"
+                            opacity="0.65"
+                          />
+                        )}
                         {(layer === 'overpass' || eid === 'lens_left') && (
                           <line
                             x1={a.mx}
@@ -282,7 +458,7 @@ export const CompactNavigationMinimap: React.FC<{
                             x2={b.mx}
                             y2={b.my}
                             stroke="#020617"
-                            strokeWidth={layer === 'overpass' ? '9.2' : '8.4'}
+                            strokeWidth={((layer === 'overpass' ? 9.0 : 8.2) * roadStrokeScale).toFixed(2)}
                             strokeLinecap="round"
                           />
                         )}
@@ -292,11 +468,23 @@ export const CompactNavigationMinimap: React.FC<{
                           x2={b.mx}
                           y2={b.my}
                           stroke={baseColor}
-                          strokeWidth={layer === 'underpass' ? '5.0' : '6.0'}
+                          strokeWidth={asphaltW.toFixed(2)}
                           strokeDasharray={layer === 'underpass' ? '3 2.5' : undefined}
                           strokeLinecap="round"
                           opacity={layer === 'underpass' ? 0.8 : 1}
                         />
+                        {showCloseLocalDetail && layer !== 'underpass' && (
+                          <line
+                            x1={a.mx}
+                            y1={a.my}
+                            x2={b.mx}
+                            y2={b.my}
+                            stroke="#CBD5E1"
+                            strokeWidth="0.7"
+                            strokeDasharray="2.5 3"
+                            opacity="0.45"
+                          />
+                        )}
                       </g>
                     );
                   });
@@ -307,7 +495,7 @@ export const CompactNavigationMinimap: React.FC<{
               {(['RB_N', 'RB_S'] as const).map((nid) => {
                 const rb = ROAD_NODES[nid];
                 const p = toLocal(rb.x, rb.z);
-                if (Math.hypot(p.mx - cx, p.my - cy) > radarR + 24) return null;
+                if (Math.hypot(p.mx - cx, p.my - cy) > radarR + 30) return null;
                 return (
                   <g key={nid}>
                     <circle
@@ -337,7 +525,7 @@ export const CompactNavigationMinimap: React.FC<{
                     points={navLocalPts.map((lp) => `${lp.mx.toFixed(1)},${lp.my.toFixed(1)}`).join(' ')}
                     fill="none"
                     stroke="#2563EB"
-                    strokeWidth="7.0"
+                    strokeWidth={(6.4 * Math.min(1.25, roadStrokeScale)).toFixed(2)}
                     strokeLinecap="round"
                     strokeLinejoin="round"
                     opacity="0.86"
@@ -346,7 +534,7 @@ export const CompactNavigationMinimap: React.FC<{
                     points={navLocalPts.map((lp) => `${lp.mx.toFixed(1)},${lp.my.toFixed(1)}`).join(' ')}
                     fill="none"
                     stroke="#60A5FA"
-                    strokeWidth="3.5"
+                    strokeWidth={(3.2 * Math.min(1.25, roadStrokeScale)).toFixed(2)}
                     strokeLinecap="round"
                     strokeLinejoin="round"
                   />
@@ -473,7 +661,7 @@ export const CompactNavigationMinimap: React.FC<{
               </g>
             </g>
 
-            {/* Sleek Circular GTA Vice City Radar Bezel Ring */}
+            {/* Sleek Circular GTA Radar Bezel Ring */}
             <circle
               cx={cx}
               cy={cy}
@@ -499,7 +687,7 @@ export const CompactNavigationMinimap: React.FC<{
               </text>
             </g>
 
-            {/* GTA VICE CITY HOT-PINK TARGET SQUARE (#FF2E97) — DIRECT OR CLAMPED ON CIRCULAR RIM BORDER! */}
+            {/* Hot-Pink Target Square (#FF2E97) — Direct or Clamped on Circular Rim */}
             {pinkTargetInfo && (
               <g>
                 {pinkTargetInfo.onRim && (
@@ -523,6 +711,11 @@ export const CompactNavigationMinimap: React.FC<{
               </g>
             )}
           </svg>
+
+          {/* Subtle Live Dynamic Radius Tag (Bottom-Left) */}
+          <span className="absolute -bottom-0.5 left-0 px-1.5 py-0.5 rounded-full bg-slate-950/92 border border-slate-600/80 text-[6.5px] font-black text-sky-200 tabular-nums shadow">
+            {radiusLabelM}m
+          </span>
 
           {/* Compact Bottom-Right Map Expand Chip on Radar */}
           <span className="absolute -bottom-0.5 right-0 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-slate-950/95 border border-blue-400/80 text-[7px] font-black text-blue-200 group-hover:bg-blue-500 group-hover:text-white shadow-md">
@@ -573,11 +766,3 @@ export const CompactNavigationMinimap: React.FC<{
     </div>
   );
 };
-
-/* ============================================================================
- * 2. FULL MAIN MAP OVERLAY (OPENS ON TAPPING NAVIGATION MINIMAP!)
- *  - Shows ENTIRE Venn-Circle + Vertical T-Junction Chord Main Map
- *  - Distinctly highlights Covered (Emerald) vs Unvisited (Glowing Blue) roads
- *  - Shows Live Navigation Route to unvisited segments + all 4 Malayalam landmarks
- * ========================================================================== */
-

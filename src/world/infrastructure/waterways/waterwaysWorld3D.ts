@@ -575,17 +575,17 @@ export function buildWaterwaysAndMarineWorld(scene: THREE.Scene): WaterwaysAndMa
     polygonOffsetUnits: 1,
   });
 
-  // Deep recessed river & canal beds (-2.65m / -2.25m) for authentic deep-water realism!
+  // Deep recessed river & canal beds (-3.8m / -3.1m) for authentic clear deep-water realism!
   const riverBedMesh = new THREE.Mesh(
-    buildCarvedRiverbedGeometry(WATERWAY_SPECS.villageRiverPath, 0.34, -2.65),
+    buildCarvedRiverbedGeometry(WATERWAY_SPECS.villageRiverPath, 0.34, -3.8),
     carvedBedMat
   );
   const canalWestBedMesh = new THREE.Mesh(
-    buildCarvedRiverbedGeometry(WATERWAY_SPECS.cityCanalWest, 0.28, -2.25),
+    buildCarvedRiverbedGeometry(WATERWAY_SPECS.cityCanalWest, 0.28, -3.1),
     carvedCanalBedMat
   );
   const canalEastBedMesh = new THREE.Mesh(
-    buildCarvedRiverbedGeometry(WATERWAY_SPECS.cityCanalEast, 0.28, -2.25),
+    buildCarvedRiverbedGeometry(WATERWAY_SPECS.cityCanalEast, 0.28, -3.1),
     carvedCanalBedMat
   );
   root.add(riverBedMesh, canalWestBedMesh, canalEastBedMesh);
@@ -1069,7 +1069,8 @@ export function buildWaterwaysAndMarineWorld(scene: THREE.Scene): WaterwaysAndMa
 
     const targetFlood = floodActive ? 1.05 : 0;
     currentFloodLevel = THREE.MathUtils.damp(currentFloodLevel, targetFlood, 0.85, dt);
-    waterSurfaceGroup.position.y = currentFloodLevel * 0.82;
+    const gentleShoreWaveY = Math.sin(visualElapsed * 1.85) * 0.032;
+    waterSurfaceGroup.position.y = currentFloodLevel * 0.82 + gentleShoreWaveY;
 
     if (currentFloodLevel > 0.02) {
       overflowMat.opacity = Math.min(0.68, currentFloodLevel * 0.68);

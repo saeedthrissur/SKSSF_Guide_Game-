@@ -319,7 +319,7 @@ export const GuideGameBrandLogo: React.FC<{
     >
       <img
         src={guideLogoUrl}
-        alt="ഗൈഡ് ഗെയിം (Guide Game) ലോഗോ"
+        alt="SKSSF Quiz Game ലോഗോ"
         referrerPolicy="no-referrer"
         onError={() => setImgErr(true)}
         className="w-full h-full object-cover scale-110"
@@ -390,10 +390,10 @@ export const GuideGameAboutModal: React.FC<{
                   SKSSF · വിജ്ഞാനം · വിനയം · സേവനം
                 </p>
                 <h2 className="text-xl sm:text-2xl font-extrabold text-white leading-tight">
-                  ഗൈഡ് ഗെയിം (Guide Game)
+                  SKSSF Quiz Game
                 </h2>
                 <p className="text-xs font-semibold text-emerald-100">
-                  സമസ്ത &amp; SKSSF ഇന്ററാക്ടീവ് പഠന–സാഹസിക ഗെയിം
+                  വിജ്ഞാന ക്വിസ് · 3D ഓപ്പൺ വേൾഡ് · പഠന ഗെയിം
                 </p>
               </div>
 
@@ -455,10 +455,10 @@ export const GuideGameAboutModal: React.FC<{
               <div className="rounded-2xl bg-slate-50 border border-slate-200 p-4 space-y-2 text-left">
                 <div className="flex items-center gap-1.5 text-xs font-extrabold text-emerald-900">
                   <Info className="w-4 h-4 text-emerald-700 shrink-0" />
-                  <span>ഗൈഡ് ഗെയിമിനെക്കുറിച്ച് (About Guide Game)</span>
+                  <span>SKSSF Quiz Game വിവരണം</span>
                 </div>
                 <p className="text-xs text-slate-700 leading-relaxed font-medium">
-                  <strong>ഗൈഡ് ഗെയിം (Guide Game)</strong> എന്നത് സമസ്തയുടെയും SKSSF-ന്റെയും ചരിത്രം, ആദർശം, സംഘടനാ ഘടന, വിങ്ങുകൾ, പ്രായോഗിക പ്രവർത്തനങ്ങൾ എന്നിവ രസകരമായ ഗെയിമുകളിലൂടെയും ചെറുപാഠങ്ങളിലൂടെയും ക്വിസുകളിലൂടെയും പഠിക്കാനുള്ള സമ്പൂർണ്ണ പഠന ഗെയിമാണ്.
+                  <strong>SKSSF Quiz Game</strong> എന്നത് വിജ്ഞാന ക്വിസുകൾ, 3D ഓപ്പൺ വേൾഡ് ഫ്രീ റോം, കരിയർ &amp; സ്റ്റോറി ദൗത്യങ്ങൾ, 62 സംവേദനാത്മക പാഠങ്ങൾ എന്നിവയിലൂടെ രസകരമായി പഠിക്കാനുള്ള സമ്പൂർണ്ണ വിദ്യാഭ്യാസ ഗെയിമാണ്.
                 </p>
                 <div className="pt-1.5 border-t border-slate-200 flex flex-wrap items-center gap-3 text-[11px] font-bold text-slate-600">
                   <span className="inline-flex items-center gap-1">
