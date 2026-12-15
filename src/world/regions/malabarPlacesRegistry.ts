@@ -580,7 +580,7 @@ function buildRoadsideKmBoard(
   entries: JunctionKmDestination[]
 ): JunctionKmSignboardSpec {
   const s = sampleEdgeAtT(edgeId, t);
-  const offsetM = ROAD_HALF_WIDTH + 3.4;
+  const offsetM = ROAD_HALF_WIDTH + 4.8;
   const x = s.x + s.rx * side * offsetM;
   const z = s.z + s.rz * side * offsetM;
   const facingRad = Math.atan2(-s.tx, -s.tz);
@@ -1002,7 +1002,7 @@ export function computeGpsModePlan(
       etaMinutes: etaMin,
       headlineMl: `🚗 ഡ്രൈവിംഗ് ${realisticKm.toFixed(1)} km · ~${etaMin} മിനിറ്റ്`,
       stepsMl: [
-        'കേരള ഇടതുവശം ലെയ്ൻ പാലിച്ച് റോഡ് വഴി ഓടിക്കുക.',
+        'കൈരളി ഇടതുവശം ലെയ്ൻ പാലിച്ച് റോഡ് വഴി ഓടിക്കുക.',
         `ഓട്ടോ-റൈഡ് ON ആക്കിയാൽ നേരിട്ട് ${destinationLabelMl} എത്തിക്കും.`,
       ],
     };

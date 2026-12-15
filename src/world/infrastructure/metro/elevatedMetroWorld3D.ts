@@ -372,6 +372,35 @@ export function buildElevatedMetroAndMonorailWorld(
     emissiveIntensity: 0.72,
     roughness: 0.3,
   });
+  const stairStepMat = new THREE.MeshStandardMaterial({ color: 0xdbeafe, roughness: 0.72 });
+  const stairRailMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.28, metalness: 0.65 });
+
+  const makeSmallBadgeTex = (txt: string, bg: string, fg: string) => {
+    const c = document.createElement('canvas');
+    c.width = 512;
+    c.height = 128;
+    const ctx = c.getContext('2d')!;
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, 512, 128);
+    ctx.strokeStyle = fg;
+    ctx.lineWidth = 8;
+    ctx.strokeRect(6, 6, 500, 116);
+    drawCenteredCanvasText(ctx, txt, 24, 488, 66, {
+      maxFontSize: 44,
+      minFontSize: 20,
+      fontWeight: '900',
+      fontFamily: '"Noto Sans Malayalam", system-ui, sans-serif',
+      fillStyle: fg,
+    });
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 2;
+    texturesToDispose.push(t);
+    return t;
+  };
+  const liftBadgeMat = new THREE.MeshBasicMaterial({ map: makeSmallBadgeTex('ലിഫ്റ്റ് · LIFT', '#064e3b', '#6ee7b7') });
+  const stairBadgeMat = new THREE.MeshBasicMaterial({ map: makeSmallBadgeTex('കോണിപ്പടി · STAIRS', '#1e3a8a', '#bae6fd') });
+  const atmBadgeMat = new THREE.MeshBasicMaterial({ map: makeSmallBadgeTex('ടിക്കറ്റ് ATM', '#0f172a', '#38bdf8') });
 
   for (const st of ELEVATED_TRANSIT_STATIONS) {
     const s = sampleElevatedLine(st.lineId, st.trackU);
@@ -379,111 +408,29 @@ export function buildElevatedMetroAndMonorailWorld(
     stGrp.position.set(s.x, 0, s.z);
     stGrp.rotation.y = s.yaw;
 
-    const accentMat = st.lineId === 'metro' ? metroTealTrimMat : monoAmberTrimMat;
-    const deckY = st.deckY;
-    const platOffset = st.lineId === 'metro' ? 4.4 : 3.2;
-
-    // Twin elevated side platforms
-    for (const sx of [-1, 1] as const) {
-      const plat = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.7, 22), concreteDeckMat);
-      plat.position.set(sx * platOffset, deckY + 0.15, 0);
-      stGrp.add(plat);
-
-      const safetyStripe = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.74, 22), accentMat);
-      safetyStripe.position.set(sx * (platOffset - 1.15), deckY + 0.18, 0);
-      stGrp.add(safetyStripe);
-
-      // Platform screen glass wall
-      const pWall = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.2, 20.5), steelGlassCanopyMat);
-      pWall.position.set(sx * (platOffset + 1.2), deckY + 1.6, 0);
-      stGrp.add(pWall);
-
-      // Support columns under platforms — strictly validated off road asphalt & footpaths!
-      const cosY = Math.cos(s.yaw);
-      const sinY = Math.sin(s.yaw);
-      for (const cz of [-8.2, 8.2]) {
-        const baseLat = sx * (platOffset + 0.4);
-        let chosenLat: number | null = null;
-        for (const extra of [0, 3.0, 6.0, 9.0, 12.0]) {
-          const candLat = baseLat + sx * extra;
-          const wx = s.x + candLat * cosY + cz * sinY;
-          const wz = s.z - candLat * sinY + cz * cosY;
-          if (isPillarSpotClear(wx, wz, 8.6)) {
-            chosenLat = candLat;
-            break;
-          }
-        }
-        if (chosenLat !== null) {
-          const col = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.5, deckY, 8), pillarConcreteMat);
-          col.position.set(chosenLat, deckY * 0.5, cz);
-          stGrp.add(col);
-          if (Math.abs(chosenLat - baseLat) > 0.2) {
-            const beamLen = Math.abs(chosenLat - baseLat) + 1.2;
-            const beam = new THREE.Mesh(new THREE.BoxGeometry(beamLen, 0.62, 0.85), concreteDeckMat);
-            beam.position.set((chosenLat + baseLat) * 0.5, deckY - 0.35, cz);
-            stGrp.add(beam);
-          }
-        }
-      }
-    }
-
-    // 3D ATM-Style Ticket Kiosk on Upper Boarding Platform
-    const atmX = platOffset + 0.45;
-    const atmBody = new THREE.Mesh(new THREE.BoxGeometry(0.9, 2.15, 1.35), atmBodyMat);
-    atmBody.position.set(atmX, deckY + 1.55, 4.2);
-    stGrp.add(atmBody);
-    const atmScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.86, 0.64), atmScreenMat);
-    atmScreen.position.set(atmX - 0.47, deckY + 1.9, 4.2);
-    atmScreen.rotation.y = -Math.PI / 2;
-    stGrp.add(atmScreen);
-    const atmHeader = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.3, 1.4), accentMat);
-    atmHeader.position.set(atmX, deckY + 2.75, 4.2);
-    stGrp.add(atmHeader);
-
-    // Sweeping arched canopy roof spanning both platforms & track
-    const canopySpan = platOffset * 2 + 3.4;
-    const canopyRoof = new THREE.Mesh(new THREE.BoxGeometry(canopySpan, 0.36, 23.5), accentMat);
-    canopyRoof.position.set(0, deckY + 4.75, 0);
-    stGrp.add(canopyRoof);
-
-    const canopyGlass = new THREE.Mesh(new THREE.BoxGeometry(canopySpan - 1.2, 0.22, 21.5), steelGlassCanopyMat);
-    canopyGlass.position.set(0, deckY + 4.5, 0);
-    stGrp.add(canopyGlass);
-
-    // Warm station ceiling light strip
-    const lightStrip = new THREE.Mesh(new THREE.BoxGeometry(canopySpan - 2.4, 0.16, 19.5), stationLightMat);
-    lightStrip.position.set(0, deckY + 4.3, 0);
-    stGrp.add(lightStrip);
-
-    // Malayalam Station Nameboards (pixel-centered, zero clipping!)
-    const signTex = makeStationSignTexture(
-      st.shortMl,
-      st.lineId === 'metro' ? 'ELEVATED METRO · ഉയരപ്പാത മെട്രോ' : 'SKYWAY MONORAIL · മോണോറെയിൽ',
-      st.lineId === 'metro' ? '#042f2e' : '#451a03',
-      st.lineId === 'metro' ? '#2dd4bf' : '#fbbf24'
-    );
-    texturesToDispose.push(signTex);
-    const signMat = new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.35 });
-    for (const sx of [-1, 1] as const) {
-      const board = new THREE.Mesh(new THREE.PlaneGeometry(8.8, 2.2), signMat);
-      board.position.set(sx * (platOffset + 1.38), deckY + 3.45, 0);
-      board.rotation.y = sx > 0 ? Math.PI / 2 : -Math.PI / 2;
-      stGrp.add(board);
-    }
-
-    // Ground-level animated elevator access pavilion placed strictly OFF the asphalt road
     const cosYaw = Math.cos(s.yaw);
     const sinYaw = Math.sin(s.yaw);
+    const toWorld = (lx: number, lz: number) => ({
+      wx: s.x + lx * cosYaw + lz * sinYaw,
+      wz: s.z - lx * sinYaw + lz * cosYaw,
+    });
+
+    const accentMat = st.lineId === 'metro' ? metroTealTrimMat : monoAmberTrimMat;
+    const deckY = st.deckY;
+    const walkDeckY = deckY + 0.52; // Exact top surface of upper boarding platform & skybridge!
+    const platOffset = st.lineId === 'metro' ? 4.4 : 3.2;
+
+    // Pick verified off-road side FIRST so we make the lift-side upper platform EXTRA SPACIOUS (5.4m × 28m)!
     let towerSide: 1 | -1 = 1;
-    let towerDist = platOffset + 12.0;
+    let towerDist = platOffset + 12.5;
     let towerZ = 0;
     let foundOffRoadSpot = false;
     const distSteps = [
-      platOffset + 10.5,
-      platOffset + 16.0,
+      platOffset + 11.5,
+      platOffset + 16.5,
       platOffset + 22.0,
     ];
-    const zSteps = [0, 10.0, -10.0, 18.0];
+    const zSteps = [0, 8.0, -8.0, 14.0];
     outerSearch: for (const d of distSteps) {
       for (const side of [1, -1] as const) {
         for (const lz of zSteps) {
@@ -501,31 +448,216 @@ export function buildElevatedMetroAndMonorailWorld(
       }
     }
 
-    const finalTowerSide = foundOffRoadSpot ? towerSide : 1;
-    const finalTowerDist = foundOffRoadSpot ? towerDist : platOffset + 11.5;
+    const finalTowerSide: 1 | -1 = foundOffRoadSpot ? towerSide : 1;
+    const finalTowerDist = foundOffRoadSpot ? towerDist : platOffset + 12.0;
     const finalTowerZ = foundOffRoadSpot ? towerZ : 0;
     const towerX = finalTowerSide * finalTowerDist;
-
-    // Walk-in hollow lift shaft with recessed pocket walls (ZERO protruding doors!) & lit interior cabin
     const faceSign = finalTowerSide;
-    const shaftUpperH = Math.max(1.8, deckY + 0.6 - 3.35);
-    const upperShaft = new THREE.Mesh(new THREE.BoxGeometry(3.8, shaftUpperH, 6.2), concreteDeckMat);
-    upperShaft.position.set(towerX, 3.35 + shaftUpperH * 0.5, finalTowerZ);
-    stGrp.add(upperShaft);
 
-    // Back wall of walk-in lift cabin
+    const walkableDecks: Array<{
+      originX: number;
+      originZ: number;
+      cosY: number;
+      sinY: number;
+      minLX: number;
+      maxLX: number;
+      minLZ: number;
+      maxLZ: number;
+      deckY: number;
+    }> = [];
+    const stairFlights: Array<{
+      originX: number;
+      originZ: number;
+      cosY: number;
+      sinY: number;
+      minLX: number;
+      maxLX: number;
+      minLZ: number;
+      maxLZ: number;
+      axis: 'x' | 'z';
+      startCoord: number;
+      endCoord: number;
+      yStart: number;
+      yEnd: number;
+    }> = [];
+
+    // Twin elevated side platforms (Lift-side is EXTRA WIDE 5.4m × 28m for comfortable walking, ATM & boarding!)
+    const widePlatHalfW = 2.7; // 5.4m wide!
+    const widePlatCenterLat = platOffset + 1.4; // Inner edge at platOffset - 1.3, outer edge at platOffset + 4.1!
+    const widePlatOuterLat = platOffset + 4.1;
+    const platLenZ = 28.0;
+
+    for (const sx of [-1, 1] as const) {
+      const isMainSide = sx === finalTowerSide;
+      const pW = isMainSide ? widePlatHalfW * 2 : 3.2;
+      const pCenterX = sx * (isMainSide ? widePlatCenterLat : platOffset + 0.3);
+      const pInnerEdgeX = sx * (platOffset - 1.3);
+      const pOuterEdgeX = sx * (isMainSide ? widePlatOuterLat : platOffset + 1.9);
+
+      const plat = new THREE.Mesh(new THREE.BoxGeometry(pW, 0.7, platLenZ), concreteDeckMat);
+      plat.position.set(pCenterX, deckY + 0.17, 0);
+      stGrp.add(plat);
+
+      // Register spacious walkable upper deck
+      walkableDecks.push({
+        originX: s.x,
+        originZ: s.z,
+        cosY: cosYaw,
+        sinY: sinYaw,
+        minLX: Math.min(pInnerEdgeX, pOuterEdgeX) - 0.15,
+        maxLX: Math.max(pInnerEdgeX, pOuterEdgeX) + 0.15,
+        minLZ: -platLenZ * 0.5,
+        maxLZ: platLenZ * 0.5,
+        deckY: walkDeckY,
+      });
+
+      const safetyStripe = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.74, platLenZ), accentMat);
+      safetyStripe.position.set(sx * (platOffset - 1.15), deckY + 0.2, 0);
+      stGrp.add(safetyStripe);
+
+      // Outer glass balustrade wall — on lift/concourse side, leave WIDE 5.0m OPEN DOORWAY for skybridge arrival!
+      const wallX = sx * (isMainSide ? widePlatOuterLat - 0.08 : platOffset + 1.82);
+      if (isMainSide) {
+        const gapMinZ = Math.max(-platLenZ * 0.48, finalTowerZ - 2.6);
+        const gapMaxZ = Math.min(platLenZ * 0.48, finalTowerZ + 2.6);
+        const northLen = Math.max(0, gapMinZ - -platLenZ * 0.48);
+        const southLen = Math.max(0, platLenZ * 0.48 - gapMaxZ);
+        if (northLen > 0.6) {
+          const wN = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.2, northLen), steelGlassCanopyMat);
+          wN.position.set(wallX, deckY + 1.62, -platLenZ * 0.48 + northLen * 0.5);
+          stGrp.add(wN);
+        }
+        if (southLen > 0.6) {
+          const wS = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.2, southLen), steelGlassCanopyMat);
+          wS.position.set(wallX, deckY + 1.62, gapMaxZ + southLen * 0.5);
+          stGrp.add(wS);
+        }
+      } else {
+        const pWall = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.2, platLenZ - 1.2), steelGlassCanopyMat);
+        pWall.position.set(wallX, deckY + 1.62, 0);
+        stGrp.add(pWall);
+      }
+
+      // End safety glass railings at both ends of platform (z = ±platLenZ/2)
+      for (const ez of [-1, 1] as const) {
+        const endRail = new THREE.Mesh(new THREE.BoxGeometry(pW - 0.3, 1.3, 0.12), steelGlassCanopyMat);
+        endRail.position.set(pCenterX, deckY + 1.15, ez * (platLenZ * 0.5 - 0.1));
+        stGrp.add(endRail);
+      }
+
+      // Support columns under platforms — strictly validated off road asphalt & footpaths!
+      for (const cz of [-10.0, 10.0]) {
+        const baseLat = sx * (platOffset + 1.2);
+        let chosenLat: number | null = null;
+        for (const extra of [0, 3.0, 6.0, 9.0, 12.0]) {
+          const candLat = baseLat + sx * extra;
+          const wx = s.x + candLat * cosYaw + cz * sinYaw;
+          const wz = s.z - candLat * sinYaw + cz * cosYaw;
+          if (isPillarSpotClear(wx, wz, 8.8)) {
+            chosenLat = candLat;
+            break;
+          }
+        }
+        if (chosenLat !== null) {
+          const col = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.5, deckY, 8), pillarConcreteMat);
+          col.position.set(chosenLat, deckY * 0.5, cz);
+          stGrp.add(col);
+          if (Math.abs(chosenLat - baseLat) > 0.2) {
+            const beamLen = Math.abs(chosenLat - baseLat) + 1.6;
+            const beam = new THREE.Mesh(new THREE.BoxGeometry(beamLen, 0.62, 0.85), concreteDeckMat);
+            beam.position.set((chosenLat + baseLat) * 0.5, deckY - 0.35, cz);
+            stGrp.add(beam);
+          }
+        }
+      }
+    }
+
+    // 3D ATM-Style Ticket Kiosk placed inside the SPACIOUS lift-side upper boarding platform!
+    const clampedTowerZ = Math.max(-9.0, Math.min(9.0, finalTowerZ));
+    const atmLocalX = finalTowerSide * (platOffset + 3.05);
+    const atmLocalZ = clampedTowerZ + (clampedTowerZ > 4 ? -4.2 : 4.2);
+    const atmBody = new THREE.Mesh(new THREE.BoxGeometry(0.95, 2.2, 1.45), atmBodyMat);
+    atmBody.position.set(atmLocalX, walkDeckY + 1.1, atmLocalZ);
+    stGrp.add(atmBody);
+    const atmScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.92, 0.68), atmScreenMat);
+    atmScreen.position.set(atmLocalX - finalTowerSide * 0.49, walkDeckY + 1.42, atmLocalZ);
+    atmScreen.rotation.y = finalTowerSide > 0 ? -Math.PI / 2 : Math.PI / 2;
+    stGrp.add(atmScreen);
+    const atmHeader = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.32, 1.5), accentMat);
+    atmHeader.position.set(atmLocalX, walkDeckY + 2.34, atmLocalZ);
+    stGrp.add(atmHeader);
+    const atmSign = new THREE.Mesh(new THREE.PlaneGeometry(1.42, 0.36), atmBadgeMat);
+    atmSign.position.set(atmLocalX - finalTowerSide * 0.52, walkDeckY + 2.34, atmLocalZ);
+    atmSign.rotation.y = finalTowerSide > 0 ? -Math.PI / 2 : Math.PI / 2;
+    stGrp.add(atmSign);
+    // Glowing blue ATM floor pad on upper platform
+    const atmPad = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.06, 2.1), atmScreenMat);
+    atmPad.position.set(atmLocalX - finalTowerSide * 1.15, walkDeckY + 0.03, atmLocalZ);
+    stGrp.add(atmPad);
+
+    // Sweeping arched canopy roof spanning both platforms & track
+    const canopyMinX = finalTowerSide > 0 ? -(platOffset + 2.2) : -(widePlatOuterLat + 0.6);
+    const canopyMaxX = finalTowerSide > 0 ? widePlatOuterLat + 0.6 : platOffset + 2.2;
+    const canopySpan = canopyMaxX - canopyMinX;
+    const canopyMidX = (canopyMinX + canopyMaxX) * 0.5;
+    const canopyRoof = new THREE.Mesh(new THREE.BoxGeometry(canopySpan, 0.36, platLenZ + 1.2), accentMat);
+    canopyRoof.position.set(canopyMidX, deckY + 4.95, 0);
+    stGrp.add(canopyRoof);
+
+    const canopyGlass = new THREE.Mesh(new THREE.BoxGeometry(canopySpan - 1.2, 0.22, platLenZ - 0.8), steelGlassCanopyMat);
+    canopyGlass.position.set(canopyMidX, deckY + 4.7, 0);
+    stGrp.add(canopyGlass);
+
+    // Warm station ceiling light strip
+    const lightStrip = new THREE.Mesh(new THREE.BoxGeometry(canopySpan - 2.4, 0.16, platLenZ - 3.0), stationLightMat);
+    lightStrip.position.set(canopyMidX, deckY + 4.5, 0);
+    stGrp.add(lightStrip);
+
+    // Crisp bright Malayalam Station Nameboards (emissiveMap so NEVER dim!)
+    const signTex = makeStationSignTexture(
+      st.shortMl,
+      st.lineId === 'metro' ? 'ELEVATED METRO · ഉയരപ്പാത മെട്രോ' : 'SKYWAY MONORAIL · മോണോറെയിൽ',
+      st.lineId === 'metro' ? '#042f2e' : '#451a03',
+      st.lineId === 'metro' ? '#2dd4bf' : '#fbbf24'
+    );
+    texturesToDispose.push(signTex);
+    const signMat = new THREE.MeshStandardMaterial({
+      map: signTex,
+      emissiveMap: signTex,
+      emissive: 0xffffff,
+      emissiveIntensity: 0.48,
+      roughness: 0.3,
+    });
+    for (const sx of [-1, 1] as const) {
+      const bX = sx === finalTowerSide ? sx * (widePlatOuterLat + 0.14) : sx * (platOffset + 2.02);
+      const board = new THREE.Mesh(new THREE.PlaneGeometry(9.6, 2.3), signMat);
+      board.position.set(bX, deckY + 3.65, 0);
+      board.rotation.y = sx > 0 ? Math.PI / 2 : -Math.PI / 2;
+      stGrp.add(board);
+    }
+
+    // ---- A) WALK-IN HOLLOW LIFT SHAFT (GROUND + UPPER POCKET-RETRACTING DOORS!) ----
+    const midShaftBottom = 3.35;
+    const midShaftTop = walkDeckY - 0.04;
+    const midShaftH = Math.max(1.8, midShaftTop - midShaftBottom);
+    const midShaft = new THREE.Mesh(new THREE.BoxGeometry(3.8, midShaftH, 6.2), concreteDeckMat);
+    midShaft.position.set(towerX, midShaftBottom + midShaftH * 0.5, finalTowerZ);
+    stGrp.add(midShaft);
+
+    // Upper lift machine room cap above upper doorway (walkDeckY + 3.25 .. walkDeckY + 4.45)
+    const upperCap = new THREE.Mesh(new THREE.BoxGeometry(4.0, 1.25, 6.4), accentMat);
+    upperCap.position.set(towerX, walkDeckY + 3.85, finalTowerZ);
+    stGrp.add(upperCap);
+
+    // Ground walk-in hollow lift cabin (facing outward along +faceSign X)
     const cabinBack = new THREE.Mesh(new THREE.BoxGeometry(0.45, 3.35, 6.2), concreteDeckMat);
     cabinBack.position.set(towerX - faceSign * 1.68, 1.675, finalTowerZ);
     stGrp.add(cabinBack);
-
-    // Flanking thick concrete pocket walls (left & right of the 2.7m clear portal) so doors retract cleanly INSIDE!
     for (const sideZ of [-1, 1]) {
       const pocketWall = new THREE.Mesh(new THREE.BoxGeometry(3.8, 3.35, 1.75), concreteDeckMat);
       pocketWall.position.set(towerX, 1.675, finalTowerZ + sideZ * 2.225);
       stGrp.add(pocketWall);
     }
-
-    // Lit walk-in lift interior cabin floor, inner wall panel & ceiling panel
     const cabinFloor = new THREE.Mesh(new THREE.BoxGeometry(3.1, 0.14, 2.7), liftInteriorWallMat);
     cabinFloor.position.set(towerX, 0.08, finalTowerZ);
     stGrp.add(cabinFloor);
@@ -533,89 +665,297 @@ export function buildElevatedMetroAndMonorailWorld(
     cabinCeiling.position.set(towerX, 3.24, finalTowerZ);
     stGrp.add(cabinCeiling);
 
-    // Pocket-retracting brushed-steel twin elevator doors flush inside the portal frame
-    const doorX = towerX + faceSign * 1.78;
+    // Ground pocket-retracting brushed-steel twin elevator doors
+    const gDoorLocalX = towerX + faceSign * 1.78;
     const doorL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 3.12, 1.36), liftDoorMat);
-    doorL.position.set(doorX, 1.6, finalTowerZ - 0.68);
+    doorL.position.set(gDoorLocalX, 1.6, finalTowerZ - 0.68);
     stGrp.add(doorL);
     const doorR = new THREE.Mesh(new THREE.BoxGeometry(0.1, 3.12, 1.36), liftDoorMat);
-    doorR.position.set(doorX, 1.6, finalTowerZ + 0.68);
+    doorR.position.set(gDoorLocalX, 1.6, finalTowerZ + 0.68);
     stGrp.add(doorR);
 
-    // Clean low compound boundary wall + open gate framing ONLY the ground lift plaza (metro pillars remain untouched!)
-    const wallBack = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.15, 7.6), stationCompoundWallMat);
-    wallBack.position.set(towerX - faceSign * 2.4, 0.58, finalTowerZ);
+    // Upper-level walk-in lift cabin opening INWARD onto the concourse skybridge (-faceSign X)!
+    const uBack = new THREE.Mesh(new THREE.BoxGeometry(0.42, 3.3, 6.2), steelGlassCanopyMat);
+    uBack.position.set(towerX + faceSign * 1.68, walkDeckY + 1.65, finalTowerZ);
+    stGrp.add(uBack);
+    for (const sideZ of [-1, 1]) {
+      const uPocket = new THREE.Mesh(new THREE.BoxGeometry(3.8, 3.3, 1.75), concreteDeckMat);
+      uPocket.position.set(towerX, walkDeckY + 1.65, finalTowerZ + sideZ * 2.225);
+      stGrp.add(uPocket);
+    }
+    const uFloor = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.2, 2.8), liftInteriorWallMat);
+    uFloor.position.set(towerX, walkDeckY - 0.1, finalTowerZ);
+    stGrp.add(uFloor);
+    const uDoorLocalX = towerX - faceSign * 1.78;
+    const uDoorL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 3.05, 1.36), liftDoorMat);
+    uDoorL.position.set(uDoorLocalX, walkDeckY + 1.56, finalTowerZ - 0.68);
+    stGrp.add(uDoorL);
+    const uDoorR = new THREE.Mesh(new THREE.BoxGeometry(0.1, 3.05, 1.36), liftDoorMat);
+    uDoorR.position.set(uDoorLocalX, walkDeckY + 1.56, finalTowerZ + 0.68);
+    stGrp.add(uDoorR);
+    const uLiftBadge = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.62), liftBadgeMat);
+    uLiftBadge.position.set(towerX - faceSign * 1.94, walkDeckY + 3.45, finalTowerZ);
+    uLiftBadge.rotation.y = faceSign > 0 ? -Math.PI / 2 : Math.PI / 2;
+    stGrp.add(uLiftBadge);
+
+    // Glowing emerald boarding pad & crisp ground boards
+    const liftPad = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.1, 2.7), liftPadMat);
+    liftPad.position.set(towerX + faceSign * 2.45, 0.06, finalTowerZ);
+    stGrp.add(liftPad);
+    const entryAwning = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.3, 5.4), accentMat);
+    entryAwning.position.set(towerX + faceSign * 2.35, 3.55, finalTowerZ);
+    stGrp.add(entryAwning);
+    const groundBoard = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 1.38), signMat);
+    groundBoard.position.set(towerX + faceSign * 1.96, 4.55, finalTowerZ);
+    groundBoard.rotation.y = faceSign > 0 ? Math.PI / 2 : -Math.PI / 2;
+    stGrp.add(groundBoard);
+    const liftGroundBadge = new THREE.Mesh(new THREE.PlaneGeometry(2.5, 0.6), liftBadgeMat);
+    liftGroundBadge.position.set(towerX + faceSign * 3.38, 3.55, finalTowerZ);
+    liftGroundBadge.rotation.y = faceSign > 0 ? Math.PI / 2 : -Math.PI / 2;
+    stGrp.add(liftGroundBadge);
+
+    // ---- B) WALKABLE 2-FLIGHT SWITCHBACK STAIRCASE (കോണിപ്പടി) BESIDE EVERY METRO/MONORAIL LIFT! ----
+    // Positioned cleanly beside the lift shaft at z ∈ [finalTowerZ + 3.2 .. finalTowerZ + 8.0]
+    // Runs along local X between towerOuter (ground entry) <-> midLanding (inward) <-> upperLanding (meets skybridge!)
+    const stairDirZ = finalTowerZ > 4 ? -1 : 1; // Keep staircase tucked toward station center!
+    const stairF1Z = finalTowerZ + stairDirZ * 4.35; // Ground -> Mid-landing flight
+    const stairF2Z = finalTowerZ + stairDirZ * 6.55; // Mid-landing -> Upper deck flight
+    const stairStartX = towerX + faceSign * 1.9;     // Ground entry & Upper landing X (flush with lift plaza!)
+    const stairMidX = towerX - faceSign * 5.6;       // Mid-landing X (tucked cleanly under the skybridge!)
+    const midY = walkDeckY * 0.5;
+    const stairFlightW = 2.05;
+    const stepsPerFlight = 18;
+
+    // Mid-landing concrete slab + support pillars + safety rail
+    const midSlabX = stairMidX - faceSign * 1.1;
+    const midSlabZ = (stairF1Z + stairF2Z) * 0.5;
+    const midSlab = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.36, 4.45), concreteDeckMat);
+    midSlab.position.set(midSlabX, midY - 0.18, midSlabZ);
+    stGrp.add(midSlab);
+    for (const szOff of [-1.8, 1.8]) {
+      const mCol = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, midY, 8), pillarConcreteMat);
+      mCol.position.set(midSlabX, midY * 0.5, midSlabZ + szOff);
+      stGrp.add(mCol);
+    }
+    const midEndRail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.15, 4.4), steelGlassCanopyMat);
+    midEndRail.position.set(stairMidX - faceSign * 2.25, midY + 0.55, midSlabZ);
+    stGrp.add(midEndRail);
+
+    walkableDecks.push({
+      originX: s.x,
+      originZ: s.z,
+      cosY: cosYaw,
+      sinY: sinYaw,
+      minLX: Math.min(stairMidX, stairMidX - faceSign * 2.3),
+      maxLX: Math.max(stairMidX, stairMidX - faceSign * 2.3),
+      minLZ: Math.min(stairF1Z, stairF2Z) - 1.15,
+      maxLZ: Math.max(stairF1Z, stairF2Z) + 1.15,
+      deckY: midY,
+    });
+
+    // Upper stair landing slab seamlessly joining Flight 2 top right into the skybridge concourse!
+    const upperStairLandingX = stairStartX + faceSign * 0.4;
+    const upperLandingSpanZ = Math.abs(stairF2Z - finalTowerZ) + 2.4;
+    const upperLandingMidZ = (stairF2Z + finalTowerZ) * 0.5;
+    const upperStairDeck = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.42, upperLandingSpanZ), concreteDeckMat);
+    upperStairDeck.position.set(towerX - faceSign * 0.6, walkDeckY - 0.21, upperLandingMidZ);
+    stGrp.add(upperStairDeck);
+    walkableDecks.push({
+      originX: s.x,
+      originZ: s.z,
+      cosY: cosYaw,
+      sinY: sinYaw,
+      minLX: Math.min(towerX - faceSign * 2.4, upperStairLandingX + faceSign * 1.4),
+      maxLX: Math.max(towerX - faceSign * 2.4, upperStairLandingX + faceSign * 1.4),
+      minLZ: Math.min(finalTowerZ, stairF2Z) - 1.5,
+      maxLZ: Math.max(finalTowerZ, stairF2Z) + 1.5,
+      deckY: walkDeckY,
+    });
+
+    const addStationStairFlight = (
+      centerZ: number,
+      xStart: number,
+      xEnd: number,
+      yStart: number,
+      yEnd: number
+    ) => {
+      const dxStep = (xEnd - xStart) / stepsPerFlight;
+      const dyStep = (yEnd - yStart) / stepsPerFlight;
+      for (let k = 0; k < stepsPerFlight; k++) {
+        const sxPos = xStart + (k + 0.5) * dxStep;
+        const syPos = yStart + (k + 0.5) * dyStep;
+        const tread = new THREE.Mesh(
+          new THREE.BoxGeometry(Math.abs(dxStep) + 0.08, Math.max(0.24, Math.abs(dyStep) + 0.1), stairFlightW),
+          stairStepMat
+        );
+        tread.position.set(sxPos, syPos, centerZ);
+        stGrp.add(tread);
+      }
+      // Side stringers & handrails
+      const spanX = xEnd - xStart;
+      const spanY = yEnd - yStart;
+      const hyp = Math.hypot(spanX, spanY);
+      const slopeAngle = Math.atan2(spanY, Math.abs(spanX)) * (spanX >= 0 ? 1 : -1);
+      for (const rz of [-stairFlightW * 0.48, stairFlightW * 0.48]) {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(hyp, 0.1, 0.08), stairRailMat);
+        rail.position.set((xStart + xEnd) * 0.5, (yStart + yEnd) * 0.5 + 0.98, centerZ + rz);
+        rail.rotation.z = slopeAngle;
+        stGrp.add(rail);
+      }
+
+      stairFlights.push({
+        originX: s.x,
+        originZ: s.z,
+        cosY: cosYaw,
+        sinY: sinYaw,
+        minLX: Math.min(xStart, xEnd) - 0.4,
+        maxLX: Math.max(xStart, xEnd) + 0.4,
+        minLZ: centerZ - stairFlightW * 0.56,
+        maxLZ: centerZ + stairFlightW * 0.56,
+        axis: 'x',
+        startCoord: xStart,
+        endCoord: xEnd,
+        yStart,
+        yEnd,
+      });
+    };
+
+    // Flight 1: Ground (y=0 at stairStartX) -> Mid-Landing (y=midY at stairMidX)
+    addStationStairFlight(stairF1Z, stairStartX, stairMidX, 0, midY);
+    // Flight 2: Mid-Landing (y=midY at stairMidX) -> Upper Deck (y=walkDeckY at stairStartX)
+    addStationStairFlight(stairF2Z, stairMidX, stairStartX, midY, walkDeckY);
+
+    // Ground Stair Entry Sign ("കോണിപ്പടി · STAIRS")
+    const stairArchBeam = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.28, 2.4), accentMat);
+    stairArchBeam.position.set(stairStartX + faceSign * 0.3, 2.95, stairF1Z);
+    stGrp.add(stairArchBeam);
+    const stairSign = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.6), stairBadgeMat);
+    stairSign.position.set(stairStartX + faceSign * 0.48, 3.35, stairF1Z);
+    stairSign.rotation.y = faceSign > 0 ? Math.PI / 2 : -Math.PI / 2;
+    stGrp.add(stairSign);
+
+    // ---- C) GROUND PLAZA COMPOUND WALL (ചുറ്റുമതിൽ), TWIN GATE PILLARS & PAVED ENTRY APRON ----
+    // Frames BOTH Lift Lobby & Staircase Entry cleanly — viaduct support pillars remain 100% open & untouched!
+    const plazaMinZ = Math.min(finalTowerZ - 3.6, stairF1Z - 1.6, stairF2Z - 1.6);
+    const plazaMaxZ = Math.max(finalTowerZ + 3.6, stairF1Z + 1.6, stairF2Z + 1.6);
+    const plazaMidZ = (plazaMinZ + plazaMaxZ) * 0.5;
+    const plazaLenZ = plazaMaxZ - plazaMinZ;
+
+    // Paved concrete ground plaza floor pad
+    const plazaPad = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.08, plazaLenZ + 0.6), concreteDeckMat);
+    plazaPad.position.set(towerX + faceSign * 0.8, 0.03, plazaMidZ);
+    stGrp.add(plazaPad);
+
+    // Low 3-sided compound wall with wide front entrance gate & twin gate pillars
+    const wallBack = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.15, plazaLenZ), stationCompoundWallMat);
+    wallBack.position.set(towerX - faceSign * 2.45, 0.58, plazaMidZ);
     stGrp.add(wallBack);
-    for (const sZ of [-1, 1]) {
-      const sideWall = new THREE.Mesh(new THREE.BoxGeometry(5.6, 1.15, 0.28), stationCompoundWallMat);
-      sideWall.position.set(towerX + faceSign * 0.3, 0.58, finalTowerZ + sZ * 3.8);
+    for (const ez of [plazaMinZ, plazaMaxZ]) {
+      const sideWall = new THREE.Mesh(new THREE.BoxGeometry(6.4, 1.15, 0.28), stationCompoundWallMat);
+      sideWall.position.set(towerX + faceSign * 0.75, 0.58, ez);
       stGrp.add(sideWall);
-      const gatePillar = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.55, 0.5), accentMat);
-      gatePillar.position.set(towerX + faceSign * 3.1, 0.78, finalTowerZ + sZ * 2.15);
+    }
+    for (const gpZ of [plazaMinZ + 0.2, plazaMaxZ - 0.2]) {
+      const gatePillar = new THREE.Mesh(new THREE.BoxGeometry(0.54, 1.65, 0.54), accentMat);
+      gatePillar.position.set(towerX + faceSign * 3.9, 0.82, gpZ);
       stGrp.add(gatePillar);
     }
 
-    // Glowing emerald boarding floor pad right in front of / inside the lift entrance
-    const liftPad = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.1, 2.7), liftPadMat);
-    liftPad.position.set(towerX + faceSign * 2.45, 0.06, finalTowerZ);
-    stGrp.add(liftPad);
-
-    const entryAwning = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.32, 5.2), accentMat);
-    entryAwning.position.set(towerX + faceSign * 2.35, 3.55, finalTowerZ);
-    stGrp.add(entryAwning);
-    const groundBoard = new THREE.Mesh(new THREE.PlaneGeometry(5.0, 1.3), signMat);
-    groundBoard.position.set(towerX + faceSign * 1.98, 4.45, finalTowerZ);
-    groundBoard.rotation.y = faceSign > 0 ? Math.PI / 2 : -Math.PI / 2;
-    stGrp.add(groundBoard);
-
-    // Register exact world coordinates of the lift entrance & upper platform ATM spot
-    const localDoorX = towerX + faceSign * 2.55;
-    const worldDoorX = s.x + localDoorX * cosYaw + finalTowerZ * sinYaw;
-    const worldDoorZ = s.z - localDoorX * sinYaw + finalTowerZ * cosYaw;
-    const worldPlatX = s.x + platOffset * cosYaw + 1.5 * sinYaw;
-    const worldPlatZ = s.z - platOffset * sinYaw + 1.5 * cosYaw;
-    placedLifts.push({
-      station: st,
-      doorX: worldDoorX,
-      doorZ: worldDoorZ,
-      platformX: worldPlatX,
-      platformY: deckY + 0.55,
-      platformZ: worldPlatZ,
-    });
-    animatedLiftDoors.push({
-      doorL,
-      doorR,
-      baseZ: finalTowerZ,
-      worldX: worldDoorX,
-      worldZ: worldDoorZ,
-      openAmount: 0,
-    });
-
-    // High-clearance enclosed pedestrian skybridge connecting platform to off-road elevator shaft
-    const platEdgeX = finalTowerSide * (platOffset + 1.2);
-    const towerInnerX = towerX - finalTowerSide * 1.8;
-    const bridgeSpanX = Math.abs(towerInnerX - platEdgeX);
-    if (bridgeSpanX > 0.4) {
-      const midBridgeX = (platEdgeX + towerInnerX) * 0.5;
-      const bridgeFloor = new THREE.Mesh(new THREE.BoxGeometry(bridgeSpanX + 0.6, 0.48, 3.4), concreteDeckMat);
-      bridgeFloor.position.set(midBridgeX, deckY + 0.15, finalTowerZ);
+    // ---- D) WIDE 4.4m COVERED CONCOURSE SKYBRIDGE JOINING LIFT + STAIRS DIRECTLY TO SPACIOUS UPPER PLATFORM ----
+    const platOuterX = finalTowerSide * widePlatOuterLat;
+    const towerInnerX = towerX - faceSign * 1.8;
+    const bridgeSpanX = Math.abs(towerInnerX - platOuterX);
+    if (bridgeSpanX > 0.2) {
+      const midBridgeX = (platOuterX + towerInnerX) * 0.5;
+      const bridgeFloor = new THREE.Mesh(new THREE.BoxGeometry(bridgeSpanX + 1.2, 0.48, 4.4), concreteDeckMat);
+      bridgeFloor.position.set(midBridgeX, walkDeckY - 0.24, finalTowerZ);
       stGrp.add(bridgeFloor);
-      const bridgeRoof = new THREE.Mesh(new THREE.BoxGeometry(bridgeSpanX + 0.6, 0.24, 3.6), accentMat);
-      bridgeRoof.position.set(midBridgeX, deckY + 3.25, finalTowerZ);
+      const bridgeRoof = new THREE.Mesh(new THREE.BoxGeometry(bridgeSpanX + 1.2, 0.24, 4.6), accentMat);
+      bridgeRoof.position.set(midBridgeX, walkDeckY + 3.15, finalTowerZ);
       stGrp.add(bridgeRoof);
-      for (const bz of [-1.62, 1.62]) {
-        const bridgeGlass = new THREE.Mesh(new THREE.BoxGeometry(bridgeSpanX + 0.4, 2.55, 0.12), steelGlassCanopyMat);
-        bridgeGlass.position.set(midBridgeX, deckY + 1.68, finalTowerZ + bz);
+      for (const bz of [-2.12, 2.12]) {
+        const bridgeGlass = new THREE.Mesh(new THREE.BoxGeometry(bridgeSpanX + 0.6, 2.55, 0.12), steelGlassCanopyMat);
+        bridgeGlass.position.set(midBridgeX, walkDeckY + 1.4, finalTowerZ + bz);
         stGrp.add(bridgeGlass);
       }
+      walkableDecks.push({
+        originX: s.x,
+        originZ: s.z,
+        cosY: cosYaw,
+        sinY: sinYaw,
+        minLX: Math.min(platOuterX, towerInnerX) - 0.9,
+        maxLX: Math.max(platOuterX, towerInnerX) + 0.9,
+        minLZ: finalTowerZ - 2.35,
+        maxLZ: finalTowerZ + 2.35,
+        deckY: walkDeckY,
+      });
     }
-    if (Math.abs(finalTowerZ) > 9.5) {
-      const zConnLen = Math.abs(finalTowerZ) - 9.0;
-      const zConnMid = Math.sign(finalTowerZ) * (9.5 + zConnLen * 0.5);
-      const zFloor = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.48, zConnLen + 2.2), concreteDeckMat);
-      zFloor.position.set(platEdgeX, deckY + 0.15, zConnMid);
+    if (Math.abs(finalTowerZ) > platLenZ * 0.46) {
+      const zConnLen = Math.abs(finalTowerZ) - platLenZ * 0.42;
+      const zConnMid = Math.sign(finalTowerZ) * (platLenZ * 0.44 + zConnLen * 0.5);
+      const zFloor = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.48, zConnLen + 2.8), concreteDeckMat);
+      zFloor.position.set(platOuterX - finalTowerSide * 1.1, walkDeckY - 0.24, zConnMid);
       stGrp.add(zFloor);
+      walkableDecks.push({
+        originX: s.x,
+        originZ: s.z,
+        cosY: cosYaw,
+        sinY: sinYaw,
+        minLX: platOuterX - finalTowerSide * 2.9,
+        maxLX: platOuterX + finalTowerSide * 0.8,
+        minLZ: zConnMid - zConnLen * 0.5 - 1.5,
+        maxLZ: zConnMid + zConnLen * 0.5 + 1.5,
+        deckY: walkDeckY,
+      });
     }
+
+    // Register exact world coordinates of Ground Lift Door, Upper Lift Door, Spacious Upper Platform Landing & ATM Kiosk!
+    const gDoorWorld = toWorld(towerX + faceSign * 2.65, finalTowerZ);
+    const uDoorWorld = toWorld(towerX - faceSign * 2.45, finalTowerZ);
+    // Spawn on Lift "Up" cleanly inside the spacious 5.4m upper boarding deck right beside the concourse arrival & facing ATM/train!
+    const platSpawnLocalX = finalTowerSide * (platOffset + 1.55);
+    const platSpawnLocalZ = clampedTowerZ;
+    const platWorld = toWorld(platSpawnLocalX, platSpawnLocalZ);
+    const atmWorld = toWorld(atmLocalX - finalTowerSide * 1.15, atmLocalZ);
+
+    // Heading facing INWARD from platform/lift toward the track & ATM kiosk (never behind the metro!)
+    const groundYaw = Math.atan2(-faceSign * cosYaw, faceSign * sinYaw);
+    const platformYaw = Math.atan2(atmWorld.wx - platWorld.wx, atmWorld.wz - platWorld.wz);
+
+    placedLifts.push({
+      station: st,
+      doorX: gDoorWorld.wx,
+      doorZ: gDoorWorld.wz,
+      groundYaw,
+      platformX: platWorld.wx,
+      platformY: walkDeckY,
+      platformZ: platWorld.wz,
+      platformYaw,
+      upperDoorX: uDoorWorld.wx,
+      upperDoorZ: uDoorWorld.wz,
+      atmX: atmWorld.wx,
+      atmZ: atmWorld.wz,
+      walkableDecks,
+      stairFlights,
+    });
+    animatedLiftDoors.push(
+      {
+        doorL,
+        doorR,
+        baseZ: finalTowerZ,
+        worldX: gDoorWorld.wx,
+        worldZ: gDoorWorld.wz,
+        openAmount: 0,
+      },
+      {
+        doorL: uDoorL,
+        doorR: uDoorR,
+        baseZ: finalTowerZ,
+        worldX: uDoorWorld.wx,
+        worldZ: uDoorWorld.wz,
+        openAmount: 0,
+      }
+    );
 
     root.add(stGrp);
   }

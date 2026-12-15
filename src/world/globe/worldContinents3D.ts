@@ -126,11 +126,11 @@ export function buildWorldContinents3D(): WorldContinents3DBundle {
     });
     shape.closePath();
 
-    // Beveled coastal sand extrusion: seabed (-2.2m) rising smoothly to beach sand (+1.6m)
+    // Beveled coastal sand extrusion: seabed (-2.8m) rising smoothly flush to beach ground level (0.0m)
     const sandGeo = new THREE.ExtrudeGeometry(shape, {
-      depth: 3.4,
+      depth: 2.35,
       bevelEnabled: true,
-      bevelThickness: 0.45,
+      bevelThickness: 0.42,
       bevelSize: 16,
       bevelSegments: 1,
       curveSegments: 1,
@@ -142,12 +142,12 @@ export function buildWorldContinents3D(): WorldContinents3DBundle {
       sandGeo,
       isAntarctica ? antarcticaSandMat : coastalSandMat
     );
-    sandMesh.position.y = -2.0;
+    sandMesh.position.y = -2.8;
     sandMesh.receiveShadow = false;
     sandMesh.castShadow = false;
     cGroup.add(sandMesh);
 
-    // Flat plain ground interior cap sitting flush atop the coastal sand shelf (+1.88m)
+    // Flat plain ground interior cap sitting cleanly at walkable y = 0.01m (ഒഴിഞ്ഞു കിടക്കുന്ന ഭൂമി)
     const groundCapGeo = new THREE.ShapeGeometry(shape, 1);
     groundCapGeo.rotateX(-Math.PI / 2);
     geometriesToDispose.push(groundCapGeo);
@@ -156,7 +156,7 @@ export function buildWorldContinents3D(): WorldContinents3DBundle {
       groundCapGeo,
       isAntarctica ? antarcticaSandMat : inlandGroundMat
     );
-    groundCapMesh.position.y = 1.9;
+    groundCapMesh.position.y = 0.01;
     groundCapMesh.receiveShadow = false;
     groundCapMesh.castShadow = false;
     cGroup.add(groundCapMesh);

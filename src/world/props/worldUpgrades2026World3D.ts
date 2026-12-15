@@ -15,6 +15,12 @@
 import * as THREE from 'three';
 import { INTERACTIVE_WORLD_BENCHES } from './worldBenchesRegistry';
 import type { PlayerAvatarMode } from '../../storage/prefs/displayPrefs';
+import { drawCenteredCanvasText } from '../infrastructure/textures/flagTextures';
+import {
+  minDistanceToAnyRoad,
+  RAILWAY_LOOP_SAMPLES,
+  RAILWAY_WORLD_SPEC,
+} from '../../utils/mahalluLoopRoute';
 
 export interface WorldUpgrades2026Bundle {
   root: THREE.Group;
@@ -38,23 +44,29 @@ export interface WorldUpgrades2026Bundle {
 
 function makeCrispBoardTexture(title: string, subtitle: string, bgHex: string, accentHex: string): THREE.CanvasTexture {
   const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 160;
+  c.width = 768;
+  c.height = 224;
   const ctx = c.getContext('2d');
   if (ctx) {
     ctx.fillStyle = bgHex;
     ctx.fillRect(0, 0, c.width, c.height);
     ctx.strokeStyle = accentHex;
-    ctx.lineWidth = 10;
-    ctx.strokeRect(8, 8, c.width - 16, c.height - 16);
-    ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 34px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(title, c.width / 2, 62);
-    ctx.fillStyle = accentHex;
-    ctx.font = 'bold 22px sans-serif';
-    ctx.fillText(subtitle, c.width / 2, 114);
+    ctx.lineWidth = 12;
+    ctx.strokeRect(10, 10, c.width - 20, c.height - 20);
+    drawCenteredCanvasText(ctx, title, 34, c.width - 34, 82, {
+      maxFontSize: 44,
+      minFontSize: 20,
+      fontWeight: '900',
+      fontFamily: '"Noto Sans Malayalam", system-ui, sans-serif',
+      fillStyle: '#ffffff',
+    });
+    drawCenteredCanvasText(ctx, subtitle, 34, c.width - 34, 158, {
+      maxFontSize: 28,
+      minFontSize: 15,
+      fontWeight: '800',
+      fontFamily: '"Amiri", "Noto Sans Malayalam", system-ui, sans-serif',
+      fillStyle: accentHex,
+    });
   }
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -199,12 +211,13 @@ export function buildWorldUpgrades2026World3D(scene: THREE.Scene): WorldUpgrades
   });
 
   // -------------------------------------------------------------------------
-  // 1. INTERACTIVE SIT-ABLE BENCHES (Teak Wood & Granite Stone)
+  // 1. INTERACTIVE SIT-ABLE BENCHES (Teak Wood & Granite Stone — strictly off-road!)
   // -------------------------------------------------------------------------
   const seatGeo = new THREE.BoxGeometry(1.9, 0.12, 0.58);
   const backGeo = new THREE.BoxGeometry(1.9, 0.44, 0.09);
   const legGeo = new THREE.BoxGeometry(0.12, 0.44, 0.52);
   for (const b of INTERACTIVE_WORLD_BENCHES) {
+    if (b.y < 1 && minDistanceToAnyRoad(b.x, b.z) < 8.5) continue;
     const bg = new THREE.Group();
     const mat = b.material === 'granite_stone' ? graniteMat : teakMat;
     const seat = new THREE.Mesh(seatGeo, mat);
@@ -225,15 +238,16 @@ export function buildWorldUpgrades2026World3D(scene: THREE.Scene): WorldUpgrades
   }
 
   // -------------------------------------------------------------------------
-  // 2. BUS STOPS SPACED ALONG ARTERIAL CORRIDORS (Every ~2 km scaled spacing)
+  // 2. BUS STOPS SPACED ALONG ARTERIAL CORRIDORS (Strictly >= 10m clear of asphalt!)
   // -------------------------------------------------------------------------
   const busStopSpots = [
-    { x: -13.2, z: -185, yaw: Math.PI * 0.5, name: 'നോർത്ത് ബസ് സ്റ്റോപ്പ്', sub: 'KSRTC · കൈരളി' },
-    { x: 13.2, z: -48, yaw: -Math.PI * 0.5, name: 'മലബാർ സെൻട്രൽ സ്റ്റോപ്പ്', sub: 'KSRTC · ലോക്കൽ' },
-    { x: 13.2, z: 192, yaw: -Math.PI * 0.5, name: 'സൗത്ത് അവന്യൂ സ്റ്റോപ്പ്', sub: 'KSRTC · സൂപ്പർ ഫാസ്റ്റ്' },
-    { x: -292, z: -222, yaw: -Math.PI * 0.5, name: 'അൽ-ബയാൻ ടൗൺഷിപ്പ് സ്റ്റോപ്പ്', sub: 'KSRTC · എയർപോർട്ട് ലിങ്ക്' },
+    { x: -16.5, z: -154, yaw: Math.PI * 0.5, name: 'നോർത്ത് ബസ് സ്റ്റോപ്പ്', sub: 'KSRTC · കൈരളി' },
+    { x: 16.5, z: -48, yaw: -Math.PI * 0.5, name: 'മലബാർ സെൻട്രൽ സ്റ്റോപ്പ്', sub: 'KSRTC · ലോക്കൽ' },
+    { x: 16.5, z: 158, yaw: -Math.PI * 0.5, name: 'സൗത്ത് അവന്യൂ സ്റ്റോപ്പ്', sub: 'KSRTC · സൂപ്പർ ഫാസ്റ്റ്' },
+    { x: 468, z: 24, yaw: -Math.PI * 0.5, name: 'അൽ-ബയാൻ ടൗൺഷിപ്പ് സ്റ്റോപ്പ്', sub: 'KSRTC · എയർപോർട്ട് ലിങ്ക്' },
   ];
   for (const st of busStopSpots) {
+    if (minDistanceToAnyRoad(st.x, st.z) < 9.5) continue;
     const sg = new THREE.Group();
     const slab = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.14, 2.2), graniteMat);
     slab.position.y = 0.07;
@@ -252,7 +266,7 @@ export function buildWorldUpgrades2026World3D(scene: THREE.Scene): WorldUpgrades
     const boardTex = makeCrispBoardTexture(st.name, st.sub, '#7f1d1d', '#fde68a');
     texturesToDispose.push(boardTex);
     const board = new THREE.Mesh(
-      new THREE.PlaneGeometry(4.2, 0.88),
+      new THREE.PlaneGeometry(4.2, 0.92),
       new THREE.MeshBasicMaterial({ map: boardTex })
     );
     board.position.set(0, 2.75, 1.24);
@@ -340,65 +354,78 @@ export function buildWorldUpgrades2026World3D(scene: THREE.Scene): WorldUpgrades
   root.add(milGroup);
 
   // -------------------------------------------------------------------------
-  // 4. DUAL-SIDE RAILWAY PLATFORMS, CATENARY POLES/WIRES & CRUSHED-STONE BALLAST
-  // Along main railway corridor (x = -175, z from -220 to +220)
+  // 4. OVERHEAD ELECTRIC CATENARY POLES & DUAL-SIDE PLATFORM EXTENSIONS ON THE REAL RAILWAY LOOP!
+  // Strictly aligned to RAILWAY_LOOP_SAMPLES & RAILWAY_WORLD_SPEC.stations (ZERO stray city-road beams!)
   // -------------------------------------------------------------------------
-  const railX = -175;
-  // Raised crushed-stone ballast bed + instanced concrete sleepers
-  const ballastBed = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.42, 440), ballastMat);
-  ballastBed.position.set(railX, 0.21, 0);
-  root.add(ballastBed);
-
-  const sleeperCount = 160;
-  const sleeperInst = new THREE.InstancedMesh(new THREE.BoxGeometry(3.4, 0.14, 0.32), sleeperMat, sleeperCount);
   const dummy = new THREE.Object3D();
-  for (let i = 0; i < sleeperCount; i++) {
-    dummy.position.set(railX, 0.46, -216 + i * 2.7);
-    dummy.rotation.set(0, 0, 0);
-    dummy.scale.set(1, 1, 1);
-    dummy.updateMatrix();
-    sleeperInst.setMatrixAt(i, dummy.matrix);
-  }
-  sleeperInst.computeBoundingSphere();
-  root.add(sleeperInst);
+  const catenarySamples = RAILWAY_LOOP_SAMPLES.filter(
+    (s, idx) => idx % 10 === 0 && s.y < 0.25 && minDistanceToAnyRoad(s.x, s.z) >= 14
+  );
+  if (catenarySamples.length > 0) {
+    const mastInst = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(0.24, 7.2, 0.24),
+      steelMat,
+      catenarySamples.length * 2
+    );
+    const crossInst = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(9.2, 0.2, 0.2),
+      steelMat,
+      catenarySamples.length
+    );
+    const sleeperInst = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(7.2, 0.12, 0.36),
+      sleeperMat,
+      catenarySamples.length * 3
+    );
+    let sleeperIdx = 0;
+    for (let i = 0; i < catenarySamples.length; i++) {
+      const s = catenarySamples[i];
+      const yaw = s.heading;
+      dummy.rotation.set(0, yaw, 0);
+      dummy.scale.set(1, 1, 1);
 
-  // Overhead Electric Catenary Gantry Poles (instanced) + Continuous Contact Wire
-  const mastCount = 18;
-  const mastInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.28, 7.2, 0.28), steelMat, mastCount * 2);
-  const crossInst = new THREE.InstancedMesh(new THREE.BoxGeometry(8.2, 0.22, 0.22), steelMat, mastCount);
-  for (let i = 0; i < mastCount; i++) {
-    const mz = -205 + i * 24;
-    dummy.position.set(railX - 4.0, 3.6, mz);
-    dummy.updateMatrix();
-    mastInst.setMatrixAt(i * 2, dummy.matrix);
-    dummy.position.set(railX + 4.0, 3.6, mz);
-    dummy.updateMatrix();
-    mastInst.setMatrixAt(i * 2 + 1, dummy.matrix);
-    dummy.position.set(railX, 6.75, mz);
-    dummy.updateMatrix();
-    crossInst.setMatrixAt(i, dummy.matrix);
-  }
-  mastInst.computeBoundingSphere();
-  crossInst.computeBoundingSphere();
-  root.add(mastInst, crossInst);
+      dummy.position.set(s.x - s.nx * 4.5, 3.6, s.z - s.nz * 4.5);
+      dummy.updateMatrix();
+      mastInst.setMatrixAt(i * 2, dummy.matrix);
 
-  const catenaryWire = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 430, 6), ironMat);
-  catenaryWire.rotation.x = Math.PI * 0.5;
-  catenaryWire.position.set(railX, 6.25, 0);
-  root.add(catenaryWire);
+      dummy.position.set(s.x + s.nx * 4.5, 3.6, s.z + s.nz * 4.5);
+      dummy.updateMatrix();
+      mastInst.setMatrixAt(i * 2 + 1, dummy.matrix);
 
-  // Dual-side platforms + Cross-platform Skywalk Bridge at main station (z = 12)
-  for (const side of [-1, 1]) {
-    const plat = new THREE.Mesh(new THREE.BoxGeometry(4.6, 1.15, 58), graniteMat);
-    plat.position.set(railX + side * 6.0, 0.58, 12);
-    root.add(plat);
-    const canopy = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.2, 42), steelMat);
-    canopy.position.set(railX + side * 6.0, 4.4, 12);
-    root.add(canopy);
+      dummy.position.set(s.x, 6.95, s.z);
+      dummy.updateMatrix();
+      crossInst.setMatrixAt(i, dummy.matrix);
+
+      for (const off of [-2.4, 0, 2.4]) {
+        dummy.position.set(s.x + Math.sin(yaw) * off, 0.16, s.z + Math.cos(yaw) * off);
+        dummy.updateMatrix();
+        sleeperInst.setMatrixAt(sleeperIdx++, dummy.matrix);
+      }
+    }
+    mastInst.computeBoundingSphere();
+    crossInst.computeBoundingSphere();
+    sleeperInst.computeBoundingSphere();
+    root.add(mastInst, crossInst, sleeperInst);
   }
-  const railSkywalkDeck = new THREE.Mesh(new THREE.BoxGeometry(16.5, 0.36, 3.6), creamMat);
-  railSkywalkDeck.position.set(railX, 7.6, 12);
-  root.add(railSkywalkDeck);
+
+  // Dual-side passenger platforms + cross-track skywalk at BOTH real railway stations
+  for (const st of RAILWAY_WORLD_SPEC.stations) {
+    const stGrp = new THREE.Group();
+    stGrp.position.set(st.x, 0, st.z);
+    stGrp.rotation.y = st.headingRad;
+    // Opposite-side secondary platform & canopy so both tracks have dual-side boarding
+    const oppPlat = new THREE.Mesh(new THREE.BoxGeometry(4.2, 1.05, 44), ballastMat);
+    oppPlat.position.set(-7.6, 0.52, 0);
+    stGrp.add(oppPlat);
+    const oppCanopy = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.2, 34), steelMat);
+    oppCanopy.position.set(-7.6, 4.35, 0);
+    stGrp.add(oppCanopy);
+    // High-clearance pedestrian foot-overbridge strictly spanning the railway tracks (y = 7.8m)
+    const railSkywalkDeck = new THREE.Mesh(new THREE.BoxGeometry(16.8, 0.34, 3.2), creamMat);
+    railSkywalkDeck.position.set(0, 7.8, 0);
+    stGrp.add(railSkywalkDeck);
+    root.add(stGrp);
+  }
 
   // -------------------------------------------------------------------------
   // 5. EXTENDED MOUNTAIN, TWIN LIT RAIL TUNNELS, TREKKING TRAIL, SPIRAL ROAD & SUMMIT BAMBOO VILLAGE
@@ -471,12 +498,12 @@ export function buildWorldUpgrades2026World3D(scene: THREE.Scene): WorldUpgrades
   root.add(mtnGroup);
 
   // -------------------------------------------------------------------------
-  // 6. ENTRANCE ARCHWAY (`കവാടം`) AT AL-BAYAN TOWNSHIP & AIRPORT CORRIDOR
+  // 6. ENTRANCE ARCHWAY (`കവാടം`) AT KUNNUMMAL ECO-MOUNTAIN GATEWAY (Strictly off city roads!)
   // -------------------------------------------------------------------------
-  const archTex = makeCrispBoardTexture('അൽ-ബയാൻ ടൗൺഷിപ്പ് കവാടം', 'بَوَّابَةُ الْبَيَانِ · AL-BAYAN GATEWAY', '#064e3b', '#fcd34d');
+  const archTex = makeCrispBoardTexture('കുന്നുംമൽ മലനിര കവാടം', 'بَوَّابَةُ الْجَبَلِ · MOUNTAIN GATEWAY', '#064e3b', '#fcd34d');
   texturesToDispose.push(archTex);
   const archGrp = new THREE.Group();
-  archGrp.position.set(-245, 0, -210);
+  archGrp.position.set(-388, 0, 250);
   for (const az of [-9.5, 9.5]) {
     const col = new THREE.Mesh(new THREE.BoxGeometry(1.6, 7.6, 1.6), creamMat);
     col.position.set(0, 3.8, az);
@@ -485,7 +512,7 @@ export function buildWorldUpgrades2026World3D(scene: THREE.Scene): WorldUpgrades
   const lintel = new THREE.Mesh(new THREE.BoxGeometry(1.8, 2.0, 21), new THREE.MeshStandardMaterial({ color: 0x065f46, roughness: 0.5 }));
   lintel.position.set(0, 7.4, 0);
   archGrp.add(lintel);
-  const archBoardF = new THREE.Mesh(new THREE.PlaneGeometry(18, 1.65), new THREE.MeshBasicMaterial({ map: archTex }));
+  const archBoardF = new THREE.Mesh(new THREE.PlaneGeometry(18, 1.75), new THREE.MeshBasicMaterial({ map: archTex }));
   archBoardF.position.set(0.95, 7.4, 0);
   archBoardF.rotation.y = Math.PI * 0.5;
   archGrp.add(archBoardF);
@@ -493,7 +520,7 @@ export function buildWorldUpgrades2026World3D(scene: THREE.Scene): WorldUpgrades
 
   // -------------------------------------------------------------------------
   // 7. PURELY METALLIC MECHANICAL ROBOT PEDESTRIANS & ROBO DOGS
-  // Walk strictly on footpaths & cross ONLY at zebra crossings!
+  // Walk strictly on actual footpaths (±5.4m beside main chord) & cross ONLY at zebra crossings!
   // -------------------------------------------------------------------------
   interface FootpathRobotWalker {
     unit: ReturnType<typeof buildMechanicalRobotUnit>;
@@ -506,16 +533,16 @@ export function buildWorldUpgrades2026World3D(scene: THREE.Scene): WorldUpgrades
   }
   const robotWalkers: FootpathRobotWalker[] = [];
   const sidewalkConfigs: Array<Omit<FootpathRobotWalker, 'unit'>> = [
-    { pathType: 'sidewalk_z', fixedCoord: -11.4, minVal: -140, maxVal: 140, speed: 1.55, phase: 0.1 },
-    { pathType: 'sidewalk_z', fixedCoord: 11.4, minVal: -140, maxVal: 140, speed: 1.45, phase: 0.45 },
-    { pathType: 'sidewalk_z', fixedCoord: -11.4, minVal: -140, maxVal: 140, speed: 1.35, phase: 0.78 },
-    { pathType: 'sidewalk_z', fixedCoord: 11.4, minVal: -140, maxVal: 140, speed: 1.6, phase: 0.22 },
-    // Zebra-crossing-only mechanical robots (crossing strictly at z = 0 and z = -72 zebra stripes!)
-    { pathType: 'zebra_x', fixedCoord: 0, minVal: -11.4, maxVal: 11.4, speed: 1.25, phase: 0.0 },
-    { pathType: 'zebra_x', fixedCoord: -72, minVal: -11.4, maxVal: 11.4, speed: 1.2, phase: 0.5 },
-    // Al-Bayan Township active footpath robots
-    { pathType: 'sidewalk_z', fixedCoord: -312, minVal: -275, maxVal: -195, speed: 1.4, phase: 0.3 },
-    { pathType: 'sidewalk_z', fixedCoord: -332, minVal: -275, maxVal: -195, speed: 1.5, phase: 0.7 },
+    { pathType: 'sidewalk_z', fixedCoord: -5.45, minVal: -84, maxVal: -18, speed: 1.55, phase: 0.1 },
+    { pathType: 'sidewalk_z', fixedCoord: 5.45, minVal: -84, maxVal: -18, speed: 1.45, phase: 0.45 },
+    { pathType: 'sidewalk_z', fixedCoord: -5.45, minVal: 18, maxVal: 84, speed: 1.35, phase: 0.78 },
+    { pathType: 'sidewalk_z', fixedCoord: 5.45, minVal: 18, maxVal: 84, speed: 1.6, phase: 0.22 },
+    // Zebra-crossing-only mechanical robots (crossing strictly at north/south crosswalks!)
+    { pathType: 'zebra_x', fixedCoord: -16, minVal: -5.45, maxVal: 5.45, speed: 1.25, phase: 0.0 },
+    { pathType: 'zebra_x', fixedCoord: 16, minVal: -5.45, maxVal: 5.45, speed: 1.2, phase: 0.5 },
+    // Al-Bayan Township East Plateau Spine Avenue active footpath robots
+    { pathType: 'sidewalk_z', fixedCoord: 451.0, minVal: -95, maxVal: 55, speed: 1.4, phase: 0.3 },
+    { pathType: 'sidewalk_z', fixedCoord: 465.0, minVal: -95, maxVal: 55, speed: 1.5, phase: 0.7 },
   ];
   for (const cfg of sidewalkConfigs) {
     const unit = buildMechanicalRobotUnit(robotBodyMat, robotJointMat, robotVisorMat, 1.0);
@@ -533,9 +560,9 @@ export function buildWorldUpgrades2026World3D(scene: THREE.Scene): WorldUpgrades
   }
   const roboDogs: FootpathRoboDog[] = [];
   for (const cfg of [
-    { fixedX: -12.2, minZ: -95, maxZ: 95, speed: 1.9, phase: 0.15 },
-    { fixedX: 12.2, minZ: -95, maxZ: 95, speed: 2.05, phase: 0.62 },
-    { fixedX: -315, minZ: -265, maxZ: -210, speed: 1.85, phase: 0.4 },
+    { fixedX: -5.75, minZ: -80, maxZ: -20, speed: 1.9, phase: 0.15 },
+    { fixedX: 5.75, minZ: 20, maxZ: 80, speed: 2.05, phase: 0.62 },
+    { fixedX: 451.8, minZ: -85, maxZ: 45, speed: 1.85, phase: 0.4 },
   ]) {
     const dog = buildMechanicalRoboDog(roboDogMat, robotJointMat, robotVisorMat, 0.95);
     root.add(dog.group);

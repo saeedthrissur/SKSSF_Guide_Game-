@@ -23,6 +23,8 @@ import type { KeralaBusLiveryId } from '../vehicles/land/kerala-buses/busSpecs';
 import type { OceanShipVariant } from '../vehicles/marine/ocean-ships/oceanNavigation';
 import {
   ELEVATED_TRANSIT_STATIONS,
+  METRO_LOOP_SAMPLES,
+  MONORAIL_LOOP_SAMPLES,
   type ElevatedTransitLineId,
 } from '../world/infrastructure/metro/metroSpecs';
 import type { InterStateRegionId } from '../world/regions/globeHierarchy';
@@ -30,6 +32,7 @@ import {
   buildElevatedMetroAndMonorailWorld,
   type ElevatedMetroWorldBundle,
   type ElevatedTransitSnapshot,
+  getPlacedTransitLiftZones,
 } from '../world/infrastructure/metro';
 import {
   buildRoadCleanupHazards3D,
@@ -39,7 +42,12 @@ import {
   buildWaterMetroAndCoastalWorld3D,
   type WaterMetroWorldBundle,
 } from '../world/infrastructure/waterways/waterMetroWorld3D';
-import { buildPedestrianSkywalks3D } from '../world/infrastructure/roads/skywalksWorld3D';
+import {
+  buildPedestrianSkywalks3D,
+  MALABAR_SKYWALKS,
+  type SkywalksWorldBundle,
+} from '../world/infrastructure/roads/skywalksWorld3D';
+import { getPlacedSkywalkLifts } from '../world/infrastructure/roads/skywalkRegistry';
 import {
   buildInterStateScenery3D,
   type InterStateSceneryBundle,
@@ -578,6 +586,7 @@ interface MalabarWorldHandles {
   waterwaysAndMarine: WaterwaysAndMarineBundle | null;
   alBayanTownship: AlBayanTownship3DHandle | null;
   elevatedMetro: ElevatedMetroWorldBundle | null;
+  skywalksWorld: SkywalksWorldBundle | null;
   roadCleanupHazards: RoadCleanupHazardsBundle | null;
   waterMetroWorld: WaterMetroWorldBundle | null;
   interStateScenery: InterStateSceneryBundle | null;
@@ -815,12 +824,14 @@ function buildVennCircleMahalluWorld(
     new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false })
   );
   skyDome.frustumCulled = false;
+  skyDome.renderOrder = -100;
   scene.add(skyDome);
 
   const sunDisc = new THREE.Mesh(
     new THREE.CircleGeometry(24, 24),
-    new THREE.MeshBasicMaterial({ color: 0xfef08a, fog: false })
+    new THREE.MeshBasicMaterial({ color: 0xfef08a, fog: false, depthWrite: false })
   );
+  sunDisc.renderOrder = -99;
   scene.add(sunDisc);
 
   // Moving Moon Disc (East -> West at night!) + Sparkling Night Starfield
@@ -953,12 +964,17 @@ function buildVennCircleMahalluWorld(
   const holeZ0 = -CROSS_WEST_ZONES.trenchHalfWidthZ;
   const holeZ1 = CROSS_WEST_ZONES.trenchHalfWidthZ;
 
-  // Build balanced 64x64 circular ground so vertices over rivers, canals & underpass drop cleanly below riverbed (-4.2m) with 75% less Stage-1 memory/CPU!
-  const gridN = 64;
+  // Build high-precision 128x128 circular ground and REMOVE EVERY TRIANGLE overlapping the
+  // underpass trench or navigable rivers/canals so ZERO green grass can ever protrude into
+  // the 4.8m clearance underpass or over roadways/waterways!
+  const gridN = 128;
   const span = islandRadius * 2;
   const islandGeo = new THREE.PlaneGeometry(span, span, gridN, gridN);
   islandGeo.rotateX(-Math.PI / 2);
   const islandPosAttr = islandGeo.attributes.position as THREE.BufferAttribute;
+  const underpassCutX0 = holeX0 - 6.0;
+  const underpassCutX1 = holeX1 + 6.0;
+  const underpassCutZ = holeZ1 + 1.4;
   for (let i = 0; i < islandPosAttr.count; i++) {
     const lx = islandPosAttr.getX(i);
     const lz = islandPosAttr.getZ(i);
@@ -971,12 +987,12 @@ function buildVennCircleMahalluWorld(
       islandPosAttr.setX(i, lx * clampedScale);
       islandPosAttr.setZ(i, lz * clampedScale);
       islandPosAttr.setY(i, -4.6);
-    } else if (wx >= holeX0 && wx <= holeX1 && wz >= holeZ0 && wz <= holeZ1) {
-      // Underpass trench cutout
-      islandPosAttr.setY(i, -4.8);
+    } else if (wx >= underpassCutX0 && wx <= underpassCutX1 && Math.abs(wz) <= underpassCutZ + 3.2) {
+      // Deeply depress terrain around & beneath the underpass trench (well below -5.4m road floor!)
+      islandPosAttr.setY(i, -6.2);
     } else if (isNavigableWaterAt(wx, wz)) {
       // Depress green terrain well below carved riverbed (-2.65m) & canal beds (-2.25m) so real water depth shows!
-      islandPosAttr.setY(i, -4.2);
+      islandPosAttr.setY(i, -4.4);
     } else if (dist > islandRadius - 10) {
       // Gentle coastal slope into stone seawall bund
       const edgeT = (dist - (islandRadius - 10)) / 10;
@@ -984,6 +1000,47 @@ function buildVennCircleMahalluWorld(
     } else {
       islandPosAttr.setY(i, -0.14);
     }
+  }
+  // Explicitly filter out every triangle touching the underpass opening so NO green ground sheet spans across it!
+  const rawIndex = islandGeo.getIndex();
+  if (rawIndex) {
+    const srcIdx = rawIndex.array;
+    const keptIdx: number[] = [];
+    for (let t = 0; t < srcIdx.length; t += 3) {
+      const a = srcIdx[t];
+      const b = srcIdx[t + 1];
+      const c = srcIdx[t + 2];
+      const ax = cx + islandPosAttr.getX(a);
+      const az = cz + islandPosAttr.getZ(a);
+      const bx = cx + islandPosAttr.getX(b);
+      const bz = cz + islandPosAttr.getZ(b);
+      const cxp = cx + islandPosAttr.getX(c);
+      const czp = cz + islandPosAttr.getZ(c);
+      const minX = Math.min(ax, bx, cxp);
+      const maxX = Math.max(ax, bx, cxp);
+      const minZ = Math.min(az, bz, czp);
+      const maxZ = Math.max(az, bz, czp);
+      const overlapsUnderpass =
+        maxX >= holeX0 - 3.5 &&
+        minX <= holeX1 + 3.5 &&
+        maxZ >= holeZ0 - 2.2 &&
+        minZ <= holeZ1 + 2.2;
+      if (overlapsUnderpass) continue;
+      const triCx = (ax + bx + cxp) / 3;
+      const triCz = (az + bz + czp) / 3;
+      const insideCoast = Math.hypot(triCx - cx, triCz - cz) < islandRadius - 4;
+      if (
+        insideCoast &&
+        (isNavigableWaterAt(triCx, triCz) ||
+          isNavigableWaterAt(ax, az) ||
+          isNavigableWaterAt(bx, bz) ||
+          isNavigableWaterAt(cxp, czp))
+      ) {
+        continue;
+      }
+      keptIdx.push(a, b, c);
+    }
+    islandGeo.setIndex(keptIdx);
   }
   islandPosAttr.needsUpdate = true;
   islandGeo.computeVertexNormals();
@@ -1610,13 +1667,13 @@ function buildVennCircleMahalluWorld(
       bridgeRail.position.set(parapetX, 1.28, 0);
       scene.add(bridgeRail);
 
-      // Flush underpass portal fascia beam directly below the bridge parapet (never intrudes on `lens_left` road!)
-      const header = new THREE.Mesh(new THREE.BoxGeometry(0.55, 1.1, trenchZ * 2 + 0.8), concreteMat);
-      header.position.set(parapetX + dirSign * 0.16, -0.18, 0);
+      // Flush underpass portal fascia beam strictly beneath bridge deck (zero low-beam obstruction, full 4.8m headroom!)
+      const header = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.72, trenchZ * 2 + 0.6), concreteMat);
+      header.position.set(parapetX + dirSign * 0.14, -0.34, 0);
       scene.add(header);
 
-      const portalSign = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 1.28), unSignMat);
-      portalSign.position.set(parapetX + dirSign * 0.48, -0.12, 0);
+      const portalSign = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 1.24), unSignMat);
+      portalSign.position.set(parapetX + dirSign * 0.42, 0.34, 0);
       portalSign.rotation.y = dirSign > 0 ? Math.PI / 2 : -Math.PI / 2;
       scene.add(portalSign);
     }
@@ -2071,14 +2128,17 @@ function buildVennCircleMahalluWorld(
   // Pre-compute direction board world positions so no residential gate spawns directly behind a signboard
   const dirSignPts = ADVANCE_DIRECTION_SIGNS.map((ds) => {
     const sp = sampleEdgeAtT(ds.edgeId, ds.t);
-    return { x: sp.x + sp.rx * ds.side * 6.8, z: sp.z + sp.rz * ds.side * 6.8 };
+    return { x: sp.x + sp.rx * ds.side * 10.2, z: sp.z + sp.rz * ds.side * 10.2 };
   });
   const nearAnyDirSign = (x: number, z: number, distM: number) =>
     dirSignPts.some((p) => Math.hypot(x - p.x, z - p.z) < distM);
 
   const placedHouseCoords: Array<{ x: number; z: number }> = [];
+  const drivewayList: { x: number; y: number; z: number; rotY: number }[] = [];
 
-  // 5a. Continuous 4.6m-step walls & varied closed gates along BOTH sides of ALL road edges (ZERO gaps!)
+  // 5a. Authentic 3D Kerala houses, modern villas & glass mini-supermarkets — EACH enclosed by its own
+  //     4-sided individual compound wall (`ചുറ്റുമതിൽ`), twin gate pillars + gate (`ഗേറ്റ്`), and paved
+  //     connecting driveway to the main road! Zero cluttering walls along empty roads or around metro pillars!
   for (const eid of EDGE_IDS) {
     const edgeLen = getEdgeLength(eid);
     const segCount = Math.max(18, Math.ceil(edgeLen / 4.6));
@@ -2086,261 +2146,190 @@ function buildVennCircleMahalluWorld(
     for (let i = 0; i < segCount; i++) {
       const t = (i + 0.5) / segCount;
       const s = sampleEdgeAtT(eid, t);
-      // Skip ground compound walls along the elevated Overpass & subterranean Underpass stretches of `cross_west`
       if (eid === 'cross_west' && Math.abs(s.y) > 0.12) continue;
-      // Skip ground compound walls on `lens_left` directly above the Underpass Trench (dedicated bridge parapets built in 3e!)
       if (eid === 'lens_left' && Math.abs(s.z) < CROSS_WEST_ZONES.trenchHalfWidthZ + 2.4) continue;
 
       const cosH = Math.cos(s.headingRad);
       const sinH = Math.sin(s.headingRad);
+      const plotGroup = Math.floor(i / 4);
 
       for (const side of [-1, 1] as const) {
-        // Parking Bays have their own U-shaped enclosure built in section 3d
         const bay = isParkingBayAt(eid, t);
         if (bay && bay.side === side) continue;
+        if (!(i % 4 === 2 || (i % 6 === 0 && (plotGroup + (side > 0 ? 1 : 0)) % 2 === 1))) continue;
 
-        // Keep compound walls strictly behind the footpath outer curb (8.25m offset; ROAD_HALF_WIDTH + 2.55m clearance)
-        const wx = s.x + s.rx * side * 8.25;
-        const wz = s.z + s.rz * side * 8.25;
+        const gateX = s.x + s.rx * side * 8.6;
+        const gateZ = s.z + s.rz * side * 8.6;
+        const hx = s.x + s.rx * side * 15.2;
+        const hz = s.z + s.rz * side * 15.2;
 
-        // Check BOTH endpoints of the 5.35m wall segment so perpendicular walls NEVER protrude onto footpaths or roads!
-        const halfSeg = 2.68;
-        const wx1 = wx - halfSeg * sinH;
-        const wz1 = wz - halfSeg * cosH;
-        const wx2 = wx + halfSeg * sinH;
-        const wz2 = wz + halfSeg * cosH;
-        const ptBlocked = (px: number, pz: number) =>
-          nearAnyRoundabout(px, pz, 2.8) ||
-          nearAnyTJunction(px, pz, 2.7) ||
-          distToAnyEdgeCenterline(px, pz) < ROAD_HALF_WIDTH + 2.55 ||
-          (eid !== 'cross_west' &&
-            px > CROSS_WEST_ZONES.underpassWestRampEndX - 1 &&
-            px < CROSS_WEST_ZONES.underpassEastRampStartX + 1 &&
-            Math.abs(pz) < CROSS_WEST_ZONES.trenchHalfWidthZ + 2.0);
-
-        // Keep BOTH road-facing sides of Petrol Pump corner lot 100% unobstructed, keep Airport Access Road open, and respect strict 25m railway corridor!
-        const nearPetrolPumpFront =
-          isNearPetrolCornerOpenFrontage(wx, wz) ||
-          isNearPetrolCornerOpenFrontage(wx1, wz1) ||
-          isNearPetrolCornerOpenFrontage(wx2, wz2) ||
-          Math.hypot(wx - PETROL_PUMP_ZONE.pumpX, wz - PETROL_PUMP_ZONE.pumpZ) < 16.5;
-        const nearAirportAccessRoad =
-          Math.abs(wx - AIRPORT_WORLD_SPEC.accessRoadX) < 12.5 && wz < MAHALLU_BOUNDS.minZ + 18;
-        const inRailCorridor = minDistanceToRailwayTrack(wx, wz) < 25;
-        // Keep ALL bus stops 100% unobstructed — zero outer road-edge walls blocking bus shelters!
-        const nearAnyBusStop = MALABAR_BUS_STOPS.some(
-          (bs) => Math.hypot(wx - bs.roadX, wz - bs.roadZ) < 12.5
+        const clearOfHouses = placedHouseCoords.every((h) => Math.hypot(hx - h.x, hz - h.z) >= 24.0);
+        const clearOfMetroStations = ELEVATED_TRANSIT_STATIONS.every(
+          (st) => Math.hypot(hx - st.x, hz - st.z) >= 34.0
         );
-        // Keep Al-Bayan Township Boulevard junction (x=249.6, z=80) 100% open!
-        const nearAlBayanConnector = Math.hypot(wx - 249.6, wz - 80) < 14.5;
+        const nearAnyBusStop = MALABAR_BUS_STOPS.some(
+          (bs) => Math.hypot(gateX - bs.roadX, gateZ - bs.roadZ) < 13.5
+        );
+        const nearPetrolPumpFront =
+          isNearPetrolCornerOpenFrontage(gateX, gateZ) ||
+          Math.hypot(hx - PETROL_PUMP_ZONE.pumpX, hz - PETROL_PUMP_ZONE.pumpZ) < 22.0;
+        const nearAirportAccessRoad =
+          Math.abs(hx - AIRPORT_WORLD_SPEC.accessRoadX) < 16.0 && hz < MAHALLU_BOUNDS.minZ + 22;
+        const nearAlBayanConnector = Math.hypot(hx - 249.6, hz - 80) < 18.0;
+        const lm = findClosestLandmark(hx, hz, 30);
 
-        const lm = findClosestLandmark(wx, wz, 22);
-        // Landmarks already have their own dedicated individual compound walls (`addLandmarkCompoundWalls`)!
-        // Skipping redundant outer road-edge walls in front of landmarks prevents trapped gates and double-wall clutter.
         if (
-          ptBlocked(wx, wz) ||
-          ptBlocked(wx1, wz1) ||
-          ptBlocked(wx2, wz2) ||
+          lm !== null ||
+          nearAnyRoundabout(gateX, gateZ, 5.5) ||
+          nearAnyTJunction(gateX, gateZ, 5.5) ||
+          nearAnyDirSign(gateX, gateZ, 6.2) ||
+          nearAnyBusStop ||
           nearPetrolPumpFront ||
           nearAirportAccessRoad ||
-          inRailCorridor ||
-          nearAnyBusStop ||
           nearAlBayanConnector ||
-          lm !== null
+          isNavigableWaterAt(hx, hz) ||
+          minDistanceToAnyRoad(hx, hz) < 12.8 ||
+          minDistanceToAnyRoad(gateX, gateZ) < ROAD_HALF_WIDTH + 3.2 ||
+          minDistanceToRailwayTrack(hx, hz) < 28 ||
+          inGradeSeparatedCorridor(hx, hz, 13.5) ||
+          !clearOfHouses ||
+          !clearOfMetroStations
         ) {
           continue;
         }
-        const plotGroup = Math.floor(i / 4);
-        const isLandmarkGate = false;
 
-        // Pick varied wall & gate styles per residential property plot
+        const styleIdx = (plotGroup * 5 + i + (side > 0 ? 2 : 0)) % 3;
+        const faceRotY = s.headingRad + (side < 0 ? Math.PI / 2 : -Math.PI / 2);
+        const bodyCenterX = hx + s.rx * side * 2.55;
+        const bodyCenterZ = hz + s.rz * side * 2.55;
+        placedHouseCoords.push({ x: hx, z: hz }, { x: bodyCenterX, z: bodyCenterZ });
+
+        const facadeH = styleIdx === 0 ? 4.4 : styleIdx === 1 ? 5.6 : 4.8;
+        houseBuckets[styleIdx].push({
+          x: hx,
+          y: facadeH * 0.5,
+          z: hz,
+          rotY: faceRotY,
+        });
+        houseBackList.push({
+          x: bodyCenterX,
+          y: facadeH * 0.5,
+          z: bodyCenterZ,
+          rotY: s.headingRad,
+        });
+        if (styleIdx === 0) {
+          houseTileRoofList.push({
+            x: bodyCenterX,
+            y: facadeH + 1.28,
+            z: bodyCenterZ,
+            rotY: s.headingRad,
+          });
+          houseTileRidgeList.push({
+            x: bodyCenterX,
+            y: facadeH + 2.52,
+            z: bodyCenterZ,
+            rotY: s.headingRad,
+          });
+        } else if (styleIdx === 1) {
+          houseVillaSlabList.push({
+            x: bodyCenterX,
+            y: facadeH + 0.22,
+            z: bodyCenterZ,
+            rotY: s.headingRad,
+          });
+        } else {
+          houseShopCanopyList.push({
+            x: hx - s.rx * side * 0.55,
+            y: 3.45,
+            z: hz - s.rz * side * 0.55,
+            rotY: s.headingRad,
+          });
+        }
+
+        // Individual 4-sided Compound Wall (`ചുറ്റുമതിൽ`), Twin Gate Pillars + Gate (`ഗേറ്റ്`) & Driveway Apron!
         const wallIdx = (plotGroup * 5 + (side > 0 ? 2 : 0) + eid.length) % wallTexs.length;
         const gateIdx = (plotGroup * 3 + (side > 0 ? 1 : 0)) % gateTexs.length;
 
-        // Keep a wide clean gateway opening at the Madrasa entrance (dedicated hinged animated gate built below!)
-        if (
-          eid === MADRASA_GARDEN_ZONE.edgeId &&
-          side === MADRASA_GARDEN_ZONE.side &&
-          Math.hypot(wx - MADRASA_GARDEN_ZONE.gateX, wz - MADRASA_GARDEN_ZONE.gateZ) < 4.1
-        ) {
-          continue;
+        // 1) Front gate pillars + decorative gate centered on front wall (offset 8.6m)
+        for (const pz of [-2.35, 2.35]) {
+          pushPillarWithCap(gateX + pz * sinH, gateZ + pz * cosH, s.headingRad, true);
         }
-        // Keep a wide clean gateway opening at the Masjid entrance (dedicated Islamic Archway + auto-gate built below!)
-        if (
-          eid === MASJID_COMPOUND_ZONE.edgeId &&
-          side === MASJID_COMPOUND_ZONE.side &&
-          Math.hypot(wx - MASJID_COMPOUND_ZONE.gateX, wz - MASJID_COMPOUND_ZONE.gateZ) < 4.5
-        ) {
-          continue;
-        }
-
-        // Floating-Gate Prevention Audit: ONLY allow a gate when BOTH adjacent wall spans exist (never standalone floating gates!)
-        const prevNeighborBlocked =
-          ptBlocked(wx - 5.1 * sinH, wz - 5.1 * cosH) ||
-          isNearPetrolCornerOpenFrontage(wx - 5.1 * sinH, wz - 5.1 * cosH);
-        const nextNeighborBlocked =
-          ptBlocked(wx + 5.1 * sinH, wz + 5.1 * cosH) ||
-          isNearPetrolCornerOpenFrontage(wx + 5.1 * sinH, wz + 5.1 * cosH);
-        const canAttachGateCleanly = !prevNeighborBlocked && !nextNeighborBlocked;
-
-        const isRegularGate =
-          canAttachGateCleanly && !lm && i % 4 === 2 && i > 1 && i < segCount - 2 && !nearAnyDirSign(wx, wz, 5.5);
-
-        if (isLandmarkGate && canAttachGateCleanly) {
-          // Open driveway approach framed by heavy capped stone pillars leading directly to the landmark's own animated archway gate!
-          for (const pz of [-2.3, 2.3]) {
-            pushPillarWithCap(wx + pz * sinH, wz + pz * cosH, s.headingRad, true);
-          }
-        } else if (isRegularGate) {
-          // Closed decorative residential gate spanning the full 4.6m bay between two heavy capped stone pillars (ZERO gap!)
-          for (const pz of [-2.3, 2.3]) {
-            pushPillarWithCap(wx + pz * sinH, wz + pz * cosH, s.headingRad, true);
-          }
-          gateBuckets[gateIdx].push({
-            x: wx,
-            y: 0.96,
-            z: wz,
-            rotY: s.headingRad + (side < 0 ? Math.PI / 2 : -Math.PI / 2),
-          });
-        } else {
-          // Solid cleanly-trimmed compound wall block anchored into grass (NO X-crossing protrusions!)
-          wallBuckets[wallIdx].push({
-            x: wx,
-            y: 0.86,
-            z: wz,
-            rotY: s.headingRad,
-          });
-          if (i % 4 === 0) {
-            pushPillarWithCap(wx - 2.3 * sinH, wz - 2.3 * cosH, s.headingRad, false);
-          }
-        }
-
-        // Place authentic 3D Kerala houses & glass-front mini-supermarkets cleanly behind compound walls
-        // Strict >= 10m compound clearance around EVERY building (24m center-to-center between houses, 30m from landmarks, 34m from Metro stations!)
-        if (!lm && (i % 4 === 2 || (i % 6 === 0 && (plotGroup + (side > 0 ? 1 : 0)) % 2 === 1))) {
-          const hx = s.x + s.rx * side * 14.8;
-          const hz = s.z + s.rz * side * 14.8;
-          const clearOfHouses = placedHouseCoords.every((h) => Math.hypot(hx - h.x, hz - h.z) >= 24.0);
-          const clearOfMetroStations = ELEVATED_TRANSIT_STATIONS.every(
-            (st) => Math.hypot(hx - st.x, hz - st.z) >= 34.0
-          );
-          if (
-            minDistanceToAnyRoad(hx, hz) >= 12.2 &&
-            minDistanceToRailwayTrack(hx, hz) >= 26 &&
-            !nearAnyLandmark(hx, hz, 30) &&
-            !inGradeSeparatedCorridor(hx, hz, 12.6) &&
-            clearOfHouses &&
-            clearOfMetroStations
-          ) {
-            const styleIdx = (plotGroup * 5 + i + (side > 0 ? 2 : 0)) % 3; // 0: malabar_tile, 1: modern_villa, 2: village_shop (glass mini-mart)
-            const faceRotY = s.headingRad + (side < 0 ? Math.PI / 2 : -Math.PI / 2);
-            const bodyCenterX = hx + s.rx * side * 2.55;
-            const bodyCenterZ = hz + s.rz * side * 2.55;
-            placedHouseCoords.push({ x: hx, z: hz }, { x: bodyCenterX, z: bodyCenterZ });
-            const facadeH = styleIdx === 0 ? 4.4 : styleIdx === 1 ? 5.6 : 4.8;
-            houseBuckets[styleIdx].push({
-              x: hx,
-              y: facadeH * 0.5,
-              z: hz,
-              rotY: faceRotY,
-            });
-            houseBackList.push({
-              x: bodyCenterX,
-              y: facadeH * 0.5,
-              z: bodyCenterZ,
-              rotY: s.headingRad,
-            });
-            if (styleIdx === 0) {
-              // Real 3D pitched Mangalore terracotta hip roof + ridge beam (replaces flat flex-board roof!)
-              houseTileRoofList.push({
-                x: bodyCenterX,
-                y: facadeH + 1.28,
-                z: bodyCenterZ,
-                rotY: s.headingRad,
-              });
-              houseTileRidgeList.push({
-                x: bodyCenterX,
-                y: facadeH + 2.52,
-                z: bodyCenterZ,
-                rotY: s.headingRad,
-              });
-            } else if (styleIdx === 1) {
-              // Modern cantilevered 3D villa roof slab
-              houseVillaSlabList.push({
-                x: bodyCenterX,
-                y: facadeH + 0.22,
-                z: bodyCenterZ,
-                rotY: s.headingRad,
-              });
-            } else {
-              // Glass-front mini-supermarket 3D entrance canopy & parapet cap
-              houseShopCanopyList.push({
-                x: hx - s.rx * side * 0.55,
-                y: 3.45,
-                z: hz - s.rz * side * 0.55,
-                rotY: s.headingRad,
-              });
-            }
-          }
-        }
-      }
-    }
-  }
-
-  // 5b. Seal ALL non-road outer perimeter quadrants around BOTH Roundabouts (RB_N & RB_S) with curved walls & gates!
-  const rbWallRadius = ROUNDABOUT_OUTER_RADIUS + 2.35;
-  const rbSteps = 34;
-  for (const nid of ['RB_N', 'RB_S'] as const) {
-    const rb = ROAD_NODES[nid];
-    for (let k = 0; k < rbSteps; k++) {
-      const ang = (k / rbSteps) * TAU;
-      const wx = rb.x + Math.cos(ang) * rbWallRadius;
-      const wz = rb.z + Math.sin(ang) * rbWallRadius;
-      // Leave road mouths open where edges connect; seal every meter of non-road ground around the roundabout!
-      if (distToAnyEdgeCenterline(wx, wz) < ROAD_HALF_WIDTH + 1.85) continue;
-
-      const tangentX = -Math.sin(ang);
-      const tangentZ = Math.cos(ang);
-      const rotY = Math.atan2(-tangentX, -tangentZ);
-      const wallIdx = (Math.floor(k / 3) + (nid === 'RB_N' ? 1 : 4)) % wallTexs.length;
-
-      if (k % 6 === 3) {
-        const sinH = Math.sin(rotY);
-        const cosH = Math.cos(rotY);
-        pushPillarWithCap(wx - 2.2 * sinH, wz - 2.2 * cosH, rotY, true);
-        pushPillarWithCap(wx + 2.2 * sinH, wz + 2.2 * cosH, rotY, true);
-        gateBuckets[(k + (nid === 'RB_N' ? 0 : 2)) % gateTexs.length].push({
-          x: wx,
+        gateBuckets[gateIdx].push({
+          x: gateX,
           y: 0.96,
-          z: wz,
-          rotY: rotY + Math.PI / 2,
+          z: gateZ,
+          rotY: faceRotY,
         });
-      } else {
-        wallBuckets[wallIdx].push({ x: wx, y: 0.86, z: wz, rotY });
+
+        // 2) Front flanking compound wall segments (left & right of the gate)
+        for (const along of [-5.0, 5.0]) {
+          const fwx = gateX + along * sinH;
+          const fwz = gateZ + along * cosH;
+          if (minDistanceToAnyRoad(fwx, fwz) >= ROAD_HALF_WIDTH + 2.8) {
+            wallBuckets[wallIdx].push({ x: fwx, y: 0.86, z: fwz, rotY: s.headingRad });
+          }
+        }
+        for (const along of [-7.65, 7.65]) {
+          pushPillarWithCap(gateX + along * sinH, gateZ + along * cosH, s.headingRad, false);
+        }
+
+        // 3) Left & Right side compound walls (spanning from front wall 8.6m back to rear wall 23.6m)
+        const perpRotY = s.headingRad + Math.PI / 2;
+        for (const along of [-7.65, 7.65]) {
+          for (const depthOff of [11.2, 16.4, 21.4]) {
+            const swx = s.x + s.rx * side * depthOff + along * sinH;
+            const swz = s.z + s.rz * side * depthOff + along * cosH;
+            wallBuckets[wallIdx].push({ x: swx, y: 0.86, z: swz, rotY: perpRotY });
+          }
+          pushPillarWithCap(
+            s.x + s.rx * side * 23.8 + along * sinH,
+            s.z + s.rz * side * 23.8 + along * cosH,
+            s.headingRad,
+            false
+          );
+        }
+
+        // 4) Rear compound wall enclosing the backyard (offset 23.8m)
+        for (const along of [-5.0, 0, 5.0]) {
+          const bwx = s.x + s.rx * side * 23.8 + along * sinH;
+          const bwz = s.z + s.rz * side * 23.8 + along * cosH;
+          wallBuckets[wallIdx].push({ x: bwx, y: 0.86, z: bwz, rotY: s.headingRad });
+        }
+
+        // 5) Paved Connecting Driveway joining the main road edge cleanly through the gate into the yard!
+        drivewayList.push({
+          x: s.x + s.rx * side * 9.1,
+          y: 0.045,
+          z: s.z + s.rz * side * 9.1,
+          rotY: s.headingRad,
+        });
       }
     }
   }
 
-  // 5c. Seal the outer back & shoulder perimeter of ALL FOUR T-Junctions (TJ_N, TJ_S, TJ_E, TJ_W) where roads flare!
-  const tjSteps = 22;
-  for (const nid of TJUNCTION_NODE_IDS) {
-    const tj = ROAD_NODES[nid];
-    const tjWallRadius = tj.outerRadius + 2.1;
-    for (let k = 0; k < tjSteps; k++) {
-      const ang = (k / tjSteps) * TAU;
-      const wx = tj.x + Math.cos(ang) * tjWallRadius;
-      const wz = tj.z + Math.sin(ang) * tjWallRadius;
-      if (distToAnyEdgeCenterline(wx, wz) < ROAD_HALF_WIDTH + 1.75) continue;
-
-      const tangentX = -Math.sin(ang);
-      const tangentZ = Math.cos(ang);
-      const rotY = Math.atan2(-tangentX, -tangentZ);
-      const wallIdx = (Math.floor(k / 2) + nid.charCodeAt(3)) % wallTexs.length;
-      wallBuckets[wallIdx].push({ x: wx, y: 0.86, z: wz, rotY });
-      if (k % 3 === 0) {
-        pushPillarWithCap(wx, wz, rotY, false);
-      }
+  // Render all per-building connecting driveways in one batched InstancedMesh
+  if (drivewayList.length > 0) {
+    const drivewayGeo = new THREE.BoxGeometry(9.4, 0.06, 4.1);
+    const drivewayMat = new THREE.MeshStandardMaterial({
+      color: 0x475569,
+      roughness: 0.86,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    });
+    const dwInst = new THREE.InstancedMesh(drivewayGeo, drivewayMat, drivewayList.length);
+    for (let i = 0; i < drivewayList.length; i++) {
+      const it = drivewayList[i];
+      _dummyObj.position.set(it.x, it.y, it.z);
+      _dummyObj.rotation.set(0, it.rotY, 0);
+      _dummyObj.scale.set(1, 1, 1);
+      _dummyObj.updateMatrix();
+      dwInst.setMatrixAt(i, _dummyObj.matrix);
     }
+    dwInst.instanceMatrix.needsUpdate = true;
+    dwInst.receiveShadow = true;
+    dwInst.computeBoundingSphere();
+    scene.add(dwInst);
   }
 
   const addInstancedBatch = (
@@ -2511,26 +2500,47 @@ function buildVennCircleMahalluWorld(
   streetPoolGeo.rotateX(-Math.PI / 2);
   addInstancedBatch(streetPoolGeo, streetLightPoolMat, streetPoolList);
 
-  // ---- 6. INSTANCED SWAYING LAYERED KERALA TREES ----
+  // ---- 6. INSTANCED SWAYING LAYERED KAIRALI TREES (Strict >= 10m clearance from roads, metro, tracks, houses & water!) ----
   const coconutSeeds: { x: number; y: number; z: number; scale: number; rot: number }[] = [];
   const mangoSeeds: { x: number; y: number; z: number; scale: number; rot: number }[] = [];
+  const nearMetroOrMonorailTrack = (tx: number, tz: number, clearanceM: number): boolean => {
+    for (let k = 0; k < METRO_LOOP_SAMPLES.length; k += 2) {
+      const p = METRO_LOOP_SAMPLES[k];
+      if (Math.hypot(tx - p.x, tz - p.z) < clearanceM) return true;
+    }
+    for (let k = 0; k < MONORAIL_LOOP_SAMPLES.length; k += 2) {
+      const p = MONORAIL_LOOP_SAMPLES[k];
+      if (Math.hypot(tx - p.x, tz - p.z) < clearanceM) return true;
+    }
+    return false;
+  };
 
   for (const eid of EDGE_IDS) {
     const count = Math.max(12, Math.round(getEdgeLength(eid) / 14));
     for (let i = 0; i < count; i++) {
       const t = (i + 0.3) / count;
       const s = sampleEdgeAtT(eid, t);
-      if (nearAnyRoundabout(s.x, s.z, 6) || nearAnyTJunction(s.x, s.z, 6)) continue;
+      if (nearAnyRoundabout(s.x, s.z, 10) || nearAnyTJunction(s.x, s.z, 10)) continue;
       for (const side of [-1, 1] as const) {
-        const dist = 12.2 + ((i * 13 + (side > 0 ? 5 : 0)) % 18);
+        const dist = 16.0 + ((i * 13 + (side > 0 ? 5 : 0)) % 18);
         const tx = s.x + s.rx * side * dist;
         const tz = s.z + s.rz * side * dist;
+        const nearStation = ELEVATED_TRANSIT_STATIONS.some((st) => Math.hypot(tx - st.x, tz - st.z) < 34.0);
+        const nearSkywalk = MALABAR_SKYWALKS.some((sw) => Math.hypot(tx - sw.x, tz - sw.z) < 22.0);
+        const nearHouse = placedHouseCoords.some((h) => Math.hypot(tx - h.x, tz - h.z) < 12.5);
+        const nearBusStop = MALABAR_BUS_STOPS.some((bs) => Math.hypot(tx - bs.roadX, tz - bs.roadZ) < 13.0);
         if (
-          minDistanceToAnyRoad(tx, tz) < 10.5 ||
-          minDistanceToRailwayTrack(tx, tz) < 25 ||
+          minDistanceToAnyRoad(tx, tz) < 15.0 ||
+          minDistanceToRailwayTrack(tx, tz) < 26 ||
+          isNavigableWaterAt(tx, tz) ||
           isNearPetrolCornerOpenFrontage(tx, tz) ||
-          nearAnyLandmark(tx, tz, 22) ||
-          inGradeSeparatedCorridor(tx, tz, 11.2)
+          nearAnyLandmark(tx, tz, 24) ||
+          inGradeSeparatedCorridor(tx, tz, 14.0) ||
+          nearStation ||
+          nearSkywalk ||
+          nearHouse ||
+          nearBusStop ||
+          nearMetroOrMonorailTrack(tx, tz, 14.0)
         )
           continue;
         const seed = { x: tx, y: 0, z: tz, scale: 0.88 + ((i * 7) % 4) * 0.14, rot: (i * 1.4) % TAU };
@@ -2617,11 +2627,20 @@ function buildVennCircleMahalluWorld(
   }
 
   // ---- 7. GREEN INDIAN HIGHWAY DIRECTION BOARDS & RED-CIRCLE SPEED LIMIT SIGNS ----
+  // Strictly placed OUTSIDE roads & footpaths (offset 10.2m / 7.8m) and strictly level (zero tilt!)
   for (const ds of ADVANCE_DIRECTION_SIGNS) {
     const s = sampleEdgeAtT(ds.edgeId, ds.t);
+    const sx = s.x + s.rx * ds.side * 10.6;
+    const sz = s.z + s.rz * ds.side * 10.6;
+    // Validate center AND both outer board endpoints (±2.6m) so ZERO Masjid/direction signs ever overhang asphalt or footpaths!
+    const endClear =
+      minDistanceToAnyRoad(sx, sz) >= 8.6 &&
+      minDistanceToAnyRoad(sx + s.rx * 2.6, sz + s.rz * 2.6) >= 6.8 &&
+      minDistanceToAnyRoad(sx - s.rx * 2.6, sz - s.rz * 2.6) >= 6.8;
+    if (!endClear || isNavigableWaterAt(sx, sz)) continue;
     const sg = new THREE.Group();
-    sg.position.set(s.x + s.rx * ds.side * 6.8, 0, s.z + s.rz * ds.side * 6.8);
-    sg.rotation.y = s.headingRad;
+    sg.position.set(sx, 0, sz);
+    sg.rotation.set(0, s.headingRad, 0);
 
     for (const px of [-1.7, 1.7]) {
       const p = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 3.2, 8), poleMat);
@@ -2634,8 +2653,8 @@ function buildVennCircleMahalluWorld(
       map: tex,
       emissiveMap: tex,
       emissive: 0xffffff,
-      emissiveIntensity: 0.38,
-      roughness: 0.25,
+      emissiveIntensity: 0.42,
+      roughness: 0.24,
     });
     const board = new THREE.Mesh(new THREE.BoxGeometry(5.1, 1.72, 0.14), housingMat);
     board.position.set(0, 3.3, 0);
@@ -2659,9 +2678,12 @@ function buildVennCircleMahalluWorld(
       texturesToDispose.push(tex);
     }
     const s = sampleEdgeAtT(sl.edgeId, sl.t);
+    const slx = s.x + s.rx * sl.side * 7.8;
+    const slz = s.z + s.rz * sl.side * 7.8;
+    if (minDistanceToAnyRoad(slx, slz) < 6.8 || isNavigableWaterAt(slx, slz)) continue;
     const grp = new THREE.Group();
-    grp.position.set(s.x + s.rx * sl.side * 6.0, 0, s.z + s.rz * sl.side * 6.0);
-    grp.rotation.y = s.headingRad;
+    grp.position.set(slx, 0, slz);
+    grp.rotation.set(0, s.headingRad, 0);
 
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 3.2, 8), poleMat);
     pole.position.y = 1.6;
@@ -2689,18 +2711,25 @@ function buildVennCircleMahalluWorld(
   const kmPostMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.5, roughness: 0.35 });
   const kmBackMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.65 });
   for (const kb of JUNCTION_KM_SIGNBOARDS) {
+    const cosF = Math.cos(kb.facingRad);
+    const sinF = Math.sin(kb.facingRad);
+    const kmClear =
+      minDistanceToAnyRoad(kb.x, kb.z) >= 8.2 &&
+      minDistanceToAnyRoad(kb.x + cosF * 2.3, kb.z - sinF * 2.3) >= 6.8 &&
+      minDistanceToAnyRoad(kb.x - cosF * 2.3, kb.z + sinF * 2.3) >= 6.8;
+    if (!kmClear || isNavigableWaterAt(kb.x, kb.z)) continue;
     const tex = createJunctionKmSignTexture(kb.headerMl, kb.entries, kb.variant, maxAnisotropy);
     texturesToDispose.push(tex);
     const faceMat = new THREE.MeshStandardMaterial({
       map: tex,
       emissiveMap: tex,
       emissive: 0xffffff,
-      emissiveIntensity: 0.38,
-      roughness: 0.32,
+      emissiveIntensity: 0.42,
+      roughness: 0.3,
     });
     const kg = new THREE.Group();
     kg.position.set(kb.x, 0, kb.z);
-    kg.rotation.y = kb.facingRad;
+    kg.rotation.set(0, kb.facingRad, 0);
 
     for (const px of [-1.75, 1.75]) {
       const post = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.095, 4.1, 8), kmPostMat);
@@ -2972,22 +3001,21 @@ function buildVennCircleMahalluWorld(
     scene.add(indGroup);
   }
 
-  // 2) തോണിപ്പറമ്പ് (Thonipparambu — riverside/backwater bank with beached wooden Kerala country boats resting on land!)
+  // 2) തോണിപ്പറമ്പ് (Thonipparambu — wooden country boats moored strictly IN the West Village River water, NEVER on land/roads!)
   {
     const thoniGroup = new THREE.Group();
-    thoniGroup.position.set(-268, 0, 38);
+    thoniGroup.position.set(-318, -0.06, 62);
     const hullWoodMat = new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.72 });
     const hullAccentMat = new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.58 });
     const hullTrimMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.5 });
     const benchWoodMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.7 });
-    const mooringPostMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.85 });
 
     const boatPlacements: Array<[number, number, number, number]> = [
-      [-6.5, -10.5, 0.42, 1.05],
-      [-2.2, -3.4, 0.55, 0.92],
-      [2.6, 4.2, 0.36, 1.12],
-      [-3.8, 11.4, 0.62, 0.88],
-      [6.4, -6.2, 0.28, 0.98],
+      [-1.5, -14.0, 0.08, 1.02],
+      [1.8, -5.5, -0.06, 0.92],
+      [-1.2, 4.2, 0.12, 1.08],
+      [2.1, 13.5, -0.05, 0.9],
+      [-0.8, 22.0, 0.04, 0.96],
     ];
 
     for (const [bx, bz, rotY, sc] of boatPlacements) {
@@ -2996,16 +3024,9 @@ function buildVennCircleMahalluWorld(
       boat.rotation.y = rotY;
       boat.scale.setScalar(sc);
 
-      // Wooden ground skids so every beached boat rests cleanly on land
-      for (const sz of [-1.4, 1.4]) {
-        const skid = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.14, 0.18), mooringPostMat);
-        skid.position.set(0, 0.07, sz);
-        boat.add(skid);
-      }
-
-      // Main elongated wooden Kerala country boat (തോണി) hull
+      // Main elongated wooden country boat (തോണി) hull floating cleanly in water
       const mainHull = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.58, 4.2), hullWoodMat);
-      mainHull.position.set(0, 0.42, 0);
+      mainHull.position.set(0, 0.28, 0);
       boat.add(mainHull);
 
       // Tapered upturned bow & stern prows
@@ -3013,36 +3034,31 @@ function buildVennCircleMahalluWorld(
       const bow = new THREE.Mesh(prowGeo, hullWoodMat);
       bow.rotation.x = Math.PI * 0.44;
       bow.rotation.y = Math.PI * 0.25;
-      bow.position.set(0, 0.62, 2.8);
+      bow.position.set(0, 0.48, 2.8);
       boat.add(bow);
 
       const stern = new THREE.Mesh(prowGeo, hullWoodMat);
       stern.rotation.x = -Math.PI * 0.44;
       stern.rotation.y = Math.PI * 0.25;
-      stern.position.set(0, 0.62, -2.8);
+      stern.position.set(0, 0.48, -2.8);
       boat.add(stern);
 
-      // Painted Kerala gunwale stripe & wooden cross-thwarts
+      // Painted gunwale stripe & wooden cross-thwarts
       const stripeL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.18, 4.24), hullAccentMat);
-      stripeL.position.set(-0.69, 0.62, 0);
+      stripeL.position.set(-0.69, 0.48, 0);
       boat.add(stripeL);
       const stripeR = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.18, 4.24), hullAccentMat);
-      stripeR.position.set(0.69, 0.62, 0);
+      stripeR.position.set(0.69, 0.48, 0);
       boat.add(stripeR);
       const trimBand = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.08, 4.24), hullTrimMat);
-      trimBand.position.set(0, 0.72, 0);
+      trimBand.position.set(0, 0.58, 0);
       boat.add(trimBand);
       for (const tz of [-1.2, 0, 1.2]) {
         const seat = new THREE.Mesh(new THREE.BoxGeometry(1.26, 0.08, 0.34), benchWoodMat);
-        seat.position.set(0, 0.68, tz);
+        seat.position.set(0, 0.54, tz);
         boat.add(seat);
       }
-
-      // Mooring bollard post beside each beached boat
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 1.15, 8), mooringPostMat);
-      post.position.set(1.35, 0.57, 1.8);
       thoniGroup.add(boat);
-      boat.add(post);
     }
 
     scene.add(thoniGroup);
@@ -3106,6 +3122,29 @@ function buildVennCircleMahalluWorld(
       crate.position.set(sx + 1.35, 0.53, 2.65);
       marketGroup.add(crate);
     }
+
+    // Individual compound wall (ചുറ്റുമതിൽ), twin gate pillars (ഗേറ്റ്) & paved front apron framing Thazhathangadi Market
+    const mWallMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.85 });
+    const mPillarMat = new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.55 });
+    const mBackWall = new THREE.Mesh(new THREE.BoxGeometry(31.2, 1.5, 0.28), mWallMat);
+    mBackWall.position.set(0, 0.75, -4.6);
+    marketGroup.add(mBackWall);
+    for (const sx of [-15.5, 15.5]) {
+      const mSide = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.5, 10.6), mWallMat);
+      mSide.position.set(sx, 0.75, 0.7);
+      marketGroup.add(mSide);
+    }
+    for (const sx of [-1, 1] as const) {
+      const mFrontWing = new THREE.Mesh(new THREE.BoxGeometry(10.5, 1.45, 0.28), mWallMat);
+      mFrontWing.position.set(sx * 10.35, 0.72, 6.0);
+      marketGroup.add(mFrontWing);
+      const mGatePillar = new THREE.Mesh(new THREE.BoxGeometry(0.55, 1.95, 0.55), mPillarMat);
+      mGatePillar.position.set(sx * 5.0, 0.98, 6.0);
+      marketGroup.add(mGatePillar);
+    }
+    const mApron = new THREE.Mesh(new THREE.BoxGeometry(10.0, 0.08, 4.2), verandaMat);
+    mApron.position.set(0, 0.04, 7.6);
+    marketGroup.add(mApron);
 
     scene.add(marketGroup);
   }
@@ -3833,7 +3872,7 @@ function buildVennCircleMahalluWorld(
           : pv.id === 'parked_skssf_car'
             ? buildSculptedCityVehicle('car', 0x047857)
             : buildSculptedCityVehicle(pv.vehicleKind);
-    bundle.root.position.set(pv.x, 0.02, pv.z);
+    bundle.root.position.set(pv.x, pv.vehicleKind === 'boat' ? -0.18 : 0.02, pv.z);
     bundle.root.rotation.y = pv.headingRad;
     scene.add(bundle.root);
     parkedFleetMeshes.push({ id: pv.id, group: bundle.root });
@@ -4819,6 +4858,7 @@ function buildVennCircleMahalluWorld(
     waterwaysAndMarine: null,
     alBayanTownship: null,
     elevatedMetro: null,
+    skywalksWorld: null,
     roadCleanupHazards: null,
     waterMetroWorld: null,
     interStateScenery: null,
@@ -5223,7 +5263,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     const initH = Math.max(2, container.clientHeight);
     activeRenderer.setSize(initW, initH, false);
 
-    const camera = new THREE.PerspectiveCamera(56, initW / initH, 0.22, 760);
+    const camera = new THREE.PerspectiveCamera(56, initW / initH, 0.22, 1200);
     scene.add(camera);
 
     // Sculpted First-Person POV 3D Watering Can (വെള്ളപ്പാത്രം) attached cleanly to the POV camera!
@@ -5578,6 +5618,29 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
             const elevatedMetro = buildElevatedMetroAndMonorailWorld(scene, world.placedHouseCoords);
             for (const tex of elevatedMetro.texturesToDispose) texturesToDispose.push(tex);
             world.elevatedMetro = elevatedMetro;
+            // Strictly prune any tree/palm instance within 16m of any placed Metro/Monorail lift tower, stair tower or station!
+            const placedZones = getPlacedTransitLiftZones();
+            const pruneDummy = new THREE.Object3D();
+            pruneDummy.scale.set(0, 0, 0);
+            pruneDummy.updateMatrix();
+            for (const tm of world.treeMeshes) {
+              let changed = false;
+              for (let i = 0; i < tm.seeds.length; i++) {
+                const sd = tm.seeds[i];
+                const hitsLift = placedZones.some(
+                  (z) =>
+                    Math.hypot(sd.x - z.doorX, sd.z - z.doorZ) < 16.5 ||
+                    Math.hypot(sd.x - z.upperDoorX, sd.z - z.upperDoorZ) < 16.5 ||
+                    Math.hypot(sd.x - z.station.x, sd.z - z.station.z) < 24.0
+                );
+                if (hitsLift) {
+                  sd.scale = 0;
+                  tm.mesh.setMatrixAt(i, pruneDummy.matrix);
+                  changed = true;
+                }
+              }
+              if (changed) tm.mesh.instanceMatrix.needsUpdate = true;
+            }
           } catch (err) {
             recordDiagnosticEvent('three_raf', err, { stage: 'stage2_elevated_metro' });
           }
@@ -5612,6 +5675,23 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
               const skywalksWorld = buildPedestrianSkywalks3D();
               scene.add(skywalksWorld.root);
               for (const tex of skywalksWorld.texturesToDispose) texturesToDispose.push(tex);
+              world.skywalksWorld = skywalksWorld;
+              const skyZones = getPlacedSkywalkLifts();
+              const pruneDummy = new THREE.Object3D();
+              pruneDummy.scale.set(0, 0, 0);
+              pruneDummy.updateMatrix();
+              for (const tm of world.treeMeshes) {
+                let changed = false;
+                for (let i = 0; i < tm.seeds.length; i++) {
+                  const sd = tm.seeds[i];
+                  if (skyZones.some((sz) => Math.hypot(sd.x - sz.doorX, sd.z - sz.doorZ) < 14.0)) {
+                    sd.scale = 0;
+                    tm.mesh.setMatrixAt(i, pruneDummy.matrix);
+                    changed = true;
+                  }
+                }
+                if (changed) tm.mesh.instanceMatrix.needsUpdate = true;
+              }
               chunkStreamer.registerChunk({
                 id: 'zone_pedestrian_skywalks',
                 centerX: 0,
@@ -6960,6 +7040,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
       if (elevCtrl && elevCtrl.snapToStationU) {
         elevCtrl.snapToStationU = null;
       }
+      world.skywalksWorld?.update(rawDt, pose.x, pose.z);
 
       // Viqaya Fallen-Tree & Fire Force Oil-Spill 3D Road Hazards
       const cleanupRef = roadCleanupStateRef?.current;

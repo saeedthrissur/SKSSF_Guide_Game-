@@ -22,9 +22,9 @@ export interface WaterMetroPontoonSpec {
 }
 
 export const WATER_METRO_PONTOONS: readonly WaterMetroPontoonSpec[] = [
-  { id: 'wm_thonipparambu', nameMl: 'തോണിപ്പറമ്പ് വാട്ടർ മെട്രോ കടവ്', x: 184, z: 362, yaw: 0.25 },
-  { id: 'wm_theeranagar_harbor', nameMl: 'തീരനഗർ വാട്ടർ മെട്രോ ടെർമിനൽ', x: 256, z: 452, yaw: 0.65 },
-  { id: 'wm_kayal_central', nameMl: 'കായൽനാട് സെൻട്രൽ പോണ്ടൂൺ', x: -168, z: 382, yaw: -0.35 },
+  { id: 'wm_thonipparambu', nameMl: 'തോണിപ്പറമ്പ് വാട്ടർ മെട്രോ കടവ്', x: -148, z: 548, yaw: -0.26 },
+  { id: 'wm_kayal_central', nameMl: 'കായൽനാട് സെൻട്രൽ പോണ്ടൂൺ', x: 32, z: 568, yaw: 0.05 },
+  { id: 'wm_theeranagar_harbor', nameMl: 'തീരനഗർ വാട്ടർ മെട്രോ ടെർമിനൽ', x: 222, z: 524, yaw: 0.40 },
 ] as const;
 
 export interface WaterMetroWorldBundle {
@@ -208,6 +208,39 @@ export function buildWaterMetroAndCoastalWorld3D(): WaterMetroWorldBundle {
   const flatConcreteMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.65 });
   const flatAccentMat = new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.5 });
 
+  const compoundWallMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.85 });
+  const gatePillarMat = new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.55 });
+  const gateGrillMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.5, roughness: 0.4 });
+
+  const addCompoundWallAndGate = (parent: THREE.Group, halfW: number, halfD: number, gateHalfW: number) => {
+    const wallH = 1.55;
+    const wallT = 0.24;
+    // Back wall (-Z)
+    const back = new THREE.Mesh(new THREE.BoxGeometry(halfW * 2, wallH, wallT), compoundWallMat);
+    back.position.set(0, wallH * 0.5, -halfD);
+    parent.add(back);
+    // Left & Right side walls (±X)
+    for (const sx of [-1, 1] as const) {
+      const sideW = new THREE.Mesh(new THREE.BoxGeometry(wallT, wallH, halfD * 2), compoundWallMat);
+      sideW.position.set(sx * halfW, wallH * 0.5, 0);
+      parent.add(sideW);
+    }
+    // Front wall (+Z) split around open gate driveway
+    const wingW = Math.max(0.6, halfW - gateHalfW);
+    for (const sx of [-1, 1] as const) {
+      const wing = new THREE.Mesh(new THREE.BoxGeometry(wingW, wallH, wallT), compoundWallMat);
+      wing.position.set(sx * (gateHalfW + wingW * 0.5), wallH * 0.5, halfD);
+      parent.add(wing);
+      const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.46, wallH + 0.42, 0.46), gatePillarMat);
+      pillar.position.set(sx * gateHalfW, (wallH + 0.42) * 0.5, halfD);
+      parent.add(pillar);
+      // Open folded iron gate leaf beside each pillar
+      const leaf = new THREE.Mesh(new THREE.BoxGeometry(0.08, wallH - 0.12, gateHalfW * 0.82), gateGrillMat);
+      leaf.position.set(sx * (gateHalfW - 0.14), (wallH - 0.12) * 0.5 + 0.06, halfD - gateHalfW * 0.42);
+      parent.add(leaf);
+    }
+  };
+
   const ruralHouseCandidates: readonly [number, number][] = [
     [-132, -32], [-152, 22], [148, 38], [134, -84],
   ];
@@ -233,19 +266,22 @@ export function buildWaterMetroAndCoastalWorld3D(): WaterMetroWorldBundle {
     veranda.position.set(0, 0.18, 4.9);
     house.add(veranda);
 
-    // Clean paved driveway link to nearest road edge
-    if (drive.drivewayLengthM > 2.5) {
+    // Individual compound wall (ചുറ്റുമതിൽ) & gate (ഗേറ്റ്)
+    addCompoundWallAndGate(house, 6.4, 6.6, 2.1);
+
+    // Clean paved driveway link from gate to nearest road edge
+    if (drive.drivewayLengthM > 2.0) {
       const dw = new THREE.Mesh(
         new THREE.BoxGeometry(3.4, 0.06, drive.drivewayLengthM),
         asphaltDrivewayMat
       );
-      dw.position.set(0, 0.04, 4.2 + drive.drivewayLengthM * 0.5);
+      dw.position.set(0, 0.04, 6.6 + drive.drivewayLengthM * 0.5);
       house.add(dw);
     }
     root.add(house);
   }
 
-  // Multi-storey urban flats with glazed balconies & driveway connectors
+  // Multi-storey urban flats with glazed balconies, compound walls, gates & driveway connectors
   const urbanFlatCandidates: readonly [number, number][] = [
     [106, 76], [-108, -118],
   ];
@@ -272,12 +308,15 @@ export function buildWaterMetroAndCoastalWorld3D(): WaterMetroWorldBundle {
       flat.add(balcony);
     }
 
-    if (drive.drivewayLengthM > 2.5) {
+    // Individual compound wall (ചുറ്റുമതിൽ) & wide gate (ഗേറ്റ്)
+    addCompoundWallAndGate(flat, 8.6, 7.6, 2.5);
+
+    if (drive.drivewayLengthM > 2.0) {
       const dw = new THREE.Mesh(
         new THREE.BoxGeometry(4.2, 0.06, drive.drivewayLengthM),
         asphaltDrivewayMat
       );
-      dw.position.set(0, 0.04, 5.8 + drive.drivewayLengthM * 0.5);
+      dw.position.set(0, 0.04, 7.6 + drive.drivewayLengthM * 0.5);
       flat.add(dw);
     }
     root.add(flat);
@@ -292,16 +331,18 @@ export function buildWaterMetroAndCoastalWorld3D(): WaterMetroWorldBundle {
         floatingPontoons[i].position.y = 0.25 + Math.sin(visualElapsed * 1.6 + i * 1.7) * 0.09;
       }
 
-      // Animate 2 electric Water Metro ferries cruising smoothly between pontoons
+      // Animate 2 electric Water Metro ferries cruising strictly in deep coastal sea (r = 602m > 560m coastline!)
       for (let i = 0; i < ferries.length; i++) {
-        const phase = (visualElapsed * 0.045 + i * 0.5) % 1;
-        const p0 = WATER_METRO_PONTOONS[0];
-        const p1 = WATER_METRO_PONTOONS[1];
+        const phase = (visualElapsed * 0.038 + i * 0.5) % 1;
         const pingPong = phase < 0.5 ? phase * 2 : (1 - phase) * 2;
-        const fx = THREE.MathUtils.lerp(p0.x, p1.x, pingPong) + (i === 0 ? 12 : -12);
-        const fz = THREE.MathUtils.lerp(p0.z, p1.z, pingPong) + 22;
-        ferries[i].position.set(fx, 0.1 + Math.sin(visualElapsed * 2.1 + i) * 0.08, fz);
-        ferries[i].rotation.y = Math.atan2(p1.x - p0.x, p1.z - p0.z) + (phase >= 0.5 ? Math.PI : 0);
+        const arcAngle = THREE.MathUtils.lerp(-0.28, 0.44, pingPong);
+        const arcRadius = i === 0 ? 596 : 614;
+        const fx = Math.sin(arcAngle) * arcRadius;
+        const fz = Math.cos(arcAngle) * arcRadius;
+        ferries[i].position.set(fx, 0.08 + Math.sin(visualElapsed * 2.1 + i) * 0.08, fz);
+        // Tangent along circular arc
+        const dirSign = phase < 0.5 ? 1 : -1;
+        ferries[i].rotation.y = Math.atan2(Math.cos(arcAngle) * dirSign, -Math.sin(arcAngle) * dirSign);
       }
 
       // Offshore rig safety aviation warning beacon

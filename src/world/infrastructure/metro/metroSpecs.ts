@@ -280,14 +280,50 @@ export const ELEVATED_TRANSIT_STATIONS: readonly ElevatedStationSpec[] = [
   ),
 ];
 
-/** Runtime registry updated by elevatedMetroWorld3D with exact placed off-road ground lift doors */
+export interface OrientedDeckRect {
+  originX: number;
+  originZ: number;
+  cosY: number;
+  sinY: number;
+  minLX: number;
+  maxLX: number;
+  minLZ: number;
+  maxLZ: number;
+  deckY: number;
+}
+
+export interface OrientedStairFlight {
+  originX: number;
+  originZ: number;
+  cosY: number;
+  sinY: number;
+  minLX: number;
+  maxLX: number;
+  minLZ: number;
+  maxLZ: number;
+  axis: 'x' | 'z';
+  startCoord: number;
+  endCoord: number;
+  yStart: number;
+  yEnd: number;
+}
+
+/** Runtime registry updated by elevatedMetroWorld3D with exact placed off-road ground lift doors, stairs, wide platforms & ATM kiosk */
 export interface PlacedTransitLiftZone {
   station: ElevatedStationSpec;
   doorX: number;
   doorZ: number;
+  groundYaw: number;
   platformX: number;
   platformY: number;
   platformZ: number;
+  platformYaw: number;
+  upperDoorX: number;
+  upperDoorZ: number;
+  atmX: number;
+  atmZ: number;
+  walkableDecks: readonly OrientedDeckRect[];
+  stairFlights: readonly OrientedStairFlight[];
 }
 
 const placedTransitLiftRegistry: PlacedTransitLiftZone[] = [];
@@ -303,27 +339,148 @@ export function getPlacedTransitLiftZones(): readonly PlacedTransitLiftZone[] {
     station,
     doorX: station.liftX,
     doorZ: station.liftZ,
+    groundYaw: 0,
     platformX: station.platformX,
     platformY: station.deckY + 0.55,
     platformZ: station.platformZ,
+    platformYaw: 0,
+    upperDoorX: station.platformX,
+    upperDoorZ: station.platformZ,
+    atmX: station.platformX,
+    atmZ: station.platformZ,
+    walkableDecks: [],
+    stairFlights: [],
   }));
+}
+
+export function findPlacedTransitLiftByStationId(stationId: string): PlacedTransitLiftZone | null {
+  for (const zone of getPlacedTransitLiftZones()) {
+    if (zone.station.id === stationId) return zone;
+  }
+  return null;
 }
 
 export function findNearbyTransitLift(
   x: number,
   z: number,
-  maxDistM = 4.6
+  maxDistM = 4.8,
+  playerY = 0
+): { zone: PlacedTransitLiftZone; distM: number; atUpperFloor: boolean } | null {
+  let best: PlacedTransitLiftZone | null = null;
+  let bestDist = maxDistM;
+  let bestUpper = false;
+  for (const zone of getPlacedTransitLiftZones()) {
+    if (playerY >= zone.platformY - 2.4) {
+      const du = Math.hypot(zone.upperDoorX - x, zone.upperDoorZ - z);
+      if (du <= bestDist) {
+        bestDist = du;
+        best = zone;
+        bestUpper = true;
+      }
+    } else if (playerY <= 3.5) {
+      const dg = Math.hypot(zone.doorX - x, zone.doorZ - z);
+      if (dg <= bestDist) {
+        bestDist = dg;
+        best = zone;
+        bestUpper = false;
+      }
+    }
+  }
+  return best ? { zone: best, distM: bestDist, atUpperFloor: bestUpper } : null;
+}
+
+export function findNearbyUpperPlatformAtm(
+  x: number,
+  z: number,
+  playerY: number,
+  maxDistM = 4.8
 ): { zone: PlacedTransitLiftZone; distM: number } | null {
   let best: PlacedTransitLiftZone | null = null;
   let bestDist = maxDistM;
   for (const zone of getPlacedTransitLiftZones()) {
-    const d = Math.hypot(zone.doorX - x, zone.doorZ - z);
+    if (playerY < zone.platformY - 2.2) continue;
+    const d = Math.hypot(zone.atmX - x, zone.atmZ - z);
     if (d <= bestDist) {
       bestDist = d;
       best = zone;
     }
   }
   return best ? { zone: best, distM: bestDist } : null;
+}
+
+/**
+ * Shared local-space transform matching Three.js Object3D.rotation.y = yaw:
+ *   wx = ox + lx * cosY + lz * sinY
+ *   wz = oz - lx * sinY + lz * cosY
+ * Inverse:
+ *   lx =  dx * cosY - dz * sinY
+ *   lz =  dx * sinY + dz * cosY
+ */
+export function queryOrientedDecksAndStairs(
+  x: number,
+  z: number,
+  currentY: number,
+  decks: readonly OrientedDeckRect[],
+  stairs: readonly OrientedStairFlight[]
+): { onSurface: boolean; y: number } {
+  let bestY: number | null = null;
+  let bestDiff = Infinity;
+
+  // 1. Check walkable stair flights first (smooth vertical climb/descent)
+  for (let i = 0; i < stairs.length; i++) {
+    const fl = stairs[i];
+    const dx = x - fl.originX;
+    const dz = z - fl.originZ;
+    const lx = dx * fl.cosY - dz * fl.sinY;
+    const lz = dx * fl.sinY + dz * fl.cosY;
+    if (lx < fl.minLX || lx > fl.maxLX || lz < fl.minLZ || lz > fl.maxLZ) continue;
+    const coord = fl.axis === 'x' ? lx : lz;
+    const span = fl.endCoord - fl.startCoord;
+    const t = Math.abs(span) < 1e-4 ? 0 : Math.max(0, Math.min(1, (coord - fl.startCoord) / span));
+    const stairY = fl.yStart + t * (fl.yEnd - fl.yStart);
+    const diff = Math.abs(stairY - currentY);
+    if (diff <= 2.35 && diff < bestDiff) {
+      bestDiff = diff;
+      bestY = stairY;
+    }
+  }
+
+  // 2. Check horizontal elevated decks & stair landings (only engage if player is already near/above deck level)
+  for (let i = 0; i < decks.length; i++) {
+    const dk = decks[i];
+    if (currentY < dk.deckY - 2.35) continue;
+    const dx = x - dk.originX;
+    const dz = z - dk.originZ;
+    const lx = dx * dk.cosY - dz * dk.sinY;
+    const lz = dx * dk.sinY + dz * dk.cosY;
+    if (lx < dk.minLX || lx > dk.maxLX || lz < dk.minLZ || lz > dk.maxLZ) continue;
+    const diff = Math.abs(dk.deckY - currentY);
+    if (diff < bestDiff) {
+      bestDiff = diff;
+      bestY = dk.deckY;
+    }
+  }
+
+  if (bestY !== null) {
+    return { onSurface: true, y: bestY };
+  }
+  return { onSurface: false, y: 0 };
+}
+
+export function queryElevatedTransitWalkableElevation(
+  x: number,
+  z: number,
+  currentY: number
+): { onTransit: boolean; y: number } {
+  const zones = placedTransitLiftRegistry;
+  for (let i = 0; i < zones.length; i++) {
+    const zZone = zones[i];
+    const res = queryOrientedDecksAndStairs(x, z, currentY, zZone.walkableDecks, zZone.stairFlights);
+    if (res.onSurface) {
+      return { onTransit: true, y: res.y };
+    }
+  }
+  return { onTransit: false, y: 0 };
 }
 
 export function findNearestElevatedStation(
@@ -344,3 +501,4 @@ export function findNearestElevatedStation(
   }
   return best ? { station: best, distM: bestDist } : null;
 }
+

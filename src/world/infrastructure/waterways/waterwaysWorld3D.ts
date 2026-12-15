@@ -58,7 +58,8 @@ function buildWaterRibbonGeometry(
       const b = a + 1;
       const c = a + 2;
       const d = a + 3;
-      idx.push(a, c, b, b, c, d);
+      // Counter-clockwise from above (+Y normal) so water surface is ALWAYS visible from above!
+      idx.push(a, b, c, b, d, c);
     }
   }
 
@@ -125,7 +126,8 @@ function buildCarvedRiverbedGeometry(
         const b = rowA + c + 1;
         const d = rowB + c;
         const e = rowB + c + 1;
-        idx.push(a, d, b, b, d, e);
+        // Upward (+Y) normals so recessed riverbed & sloped banks render visibly from above
+        idx.push(a, b, d, b, e, d);
       }
     }
   }
@@ -320,7 +322,8 @@ export function buildWaterwaysAndMarineWorld(scene: THREE.Scene): WaterwaysAndMa
     roughness: 0.16,
     metalness: 0.18,
     transparent: true,
-    opacity: 0.76,
+    opacity: 0.88,
+    side: THREE.DoubleSide,
     depthWrite: false,
   });
 
@@ -607,9 +610,9 @@ export function buildWaterwaysAndMarineWorld(scene: THREE.Scene): WaterwaysAndMa
   }
 
   const waterSurfaceGroup = new THREE.Group();
-  const riverMesh = new THREE.Mesh(buildWaterRibbonGeometry(WATERWAY_SPECS.villageRiverPath, -0.22), waterMat);
-  const canalWestMesh = new THREE.Mesh(buildWaterRibbonGeometry(WATERWAY_SPECS.cityCanalWest, -0.24), waterMat);
-  const canalEastMesh = new THREE.Mesh(buildWaterRibbonGeometry(WATERWAY_SPECS.cityCanalEast, -0.24), waterMat);
+  const riverMesh = new THREE.Mesh(buildWaterRibbonGeometry(WATERWAY_SPECS.villageRiverPath, -0.04), waterMat);
+  const canalWestMesh = new THREE.Mesh(buildWaterRibbonGeometry(WATERWAY_SPECS.cityCanalWest, -0.04), waterMat);
+  const canalEastMesh = new THREE.Mesh(buildWaterRibbonGeometry(WATERWAY_SPECS.cityCanalEast, -0.04), waterMat);
   riverMesh.renderOrder = 2;
   canalWestMesh.renderOrder = 2;
   canalEastMesh.renderOrder = 2;
@@ -1084,7 +1087,7 @@ export function buildWaterwaysAndMarineWorld(scene: THREE.Scene): WaterwaysAndMa
       cityOverflowSheet.visible = false;
     }
 
-    const canalY = 0.22 + currentFloodLevel * 0.82;
+    const canalY = 0.0 + currentFloodLevel * 0.82;
 
     for (let i = 0; i < aiVessels.length; i++) {
       const v = aiVessels[i];

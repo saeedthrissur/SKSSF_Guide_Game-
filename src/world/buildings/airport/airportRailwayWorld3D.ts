@@ -1166,13 +1166,14 @@ export function buildAirportAndRailwayWorld(scene: THREE.Scene): AirportAndRailw
     dummy.updateMatrix();
     sleeperInst.setMatrixAt(i * 2 + 1, dummy.matrix);
 
-    // Concrete viaduct piers along elevated bridge ramps (never inside navigable center channels!)
-    if (p.y > 0.65 && i % 3 === 0) {
+    // Concrete viaduct piers along elevated bridge ramps (strictly below track soffit & never inside navigable water channels!)
+    if (p.y > 0.95 && i % 3 === 0) {
       const inNavChannel =
-        Math.abs(p.x - -202) < 22 || Math.abs(p.x - 76) < 20;
+        Math.abs(p.x - -202) < 26 || Math.abs(p.x - 76) < 24;
       if (!inNavChannel) {
-        const pier = new THREE.Mesh(new THREE.BoxGeometry(9.6, p.y, 1.35), concreteMat);
-        pier.position.set(p.x, p.y * 0.5, p.z);
+        const pierH = Math.max(0.25, p.y - 0.68);
+        const pier = new THREE.Mesh(new THREE.BoxGeometry(9.4, pierH, 1.3), concreteMat);
+        pier.position.set(p.x, pierH * 0.5 - 0.18, p.z);
         pier.rotation.y = p.heading;
         railRoot.add(pier);
       }
@@ -1193,21 +1194,23 @@ export function buildAirportAndRailwayWorld(scene: THREE.Scene): AirportAndRailw
   }
 
   // ---- HIGH-CLEARANCE (+9.2m) ELEVATED STEEL ARCH RAILWAY BRIDGES OVER WEST RIVER & EAST CANAL ----
-  // Wide unobstructed 44m boat navigation channels underneath — boats pass safely with ZERO collision!
+  // Wide unobstructed 44m boat navigation channels underneath — abutments stop strictly UNDER the steel deck (ZERO rail blockage!)
   for (const br of RAILWAY_HIGH_BRIDGES) {
     const brGrp = new THREE.Group();
     brGrp.position.set(br.centerX, 0, br.centerZ);
-    const spanW = br.flatHalfSpanM * 2 + 6;
+    const spanW = br.flatHalfSpanM * 2 + 2;
     const deckY = br.deckY;
-    const deck = new THREE.Mesh(new THREE.BoxGeometry(spanW, 0.85, 11.4), darkMetalMat);
-    deck.position.set(0, deckY - 0.35, 0);
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(spanW, 0.72, 11.4), darkMetalMat);
+    deck.position.set(0, deckY - 0.42, 0);
     deck.castShadow = true;
     brGrp.add(deck);
 
-    // Massive concrete bank abutments strictly OUTSIDE navigable boat channel (x = ±spanW/2)
+    // Massive concrete bank abutments strictly UNDERNEATH bridge deck soffit & outside navigable boat channel!
     for (const ax of [-spanW * 0.48, spanW * 0.48]) {
-      const abutment = new THREE.Mesh(new THREE.BoxGeometry(4.2, deckY + 1.2, 12.6), concreteMat);
-      abutment.position.set(ax, (deckY + 1.2) * 0.5 - 0.6, 0);
+      const abutTopY = deckY - 0.78;
+      const abutH = Math.max(1.2, abutTopY + 1.2);
+      const abutment = new THREE.Mesh(new THREE.BoxGeometry(3.8, abutH, 12.2), concreteMat);
+      abutment.position.set(ax, abutTopY - abutH * 0.5, 0);
       abutment.castShadow = true;
       brGrp.add(abutment);
     }

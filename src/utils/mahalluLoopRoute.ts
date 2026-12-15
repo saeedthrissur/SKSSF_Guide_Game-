@@ -1516,7 +1516,7 @@ export const MAHALLU_PARKED_VEHICLES: MahalluParkedVehicleSpec[] = [
     vehicleKind: 'boat',
     nameMl: 'സഹചാരി റെസ്ക്യൂ ബോട്ട് (കടവ്)',
     emoji: '🚤',
-    x: -242,
+    x: -251,
     z: 222,
     headingRad: 0.35,
   },

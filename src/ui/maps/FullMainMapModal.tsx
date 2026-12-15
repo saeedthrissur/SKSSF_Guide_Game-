@@ -2747,9 +2747,9 @@ export const FullMainMapModal: React.FC<{
             <span>എന്റെ ലൊക്കേഷൻ</span>
           </button>
 
-          {/* Compact Selected Country Banner (Top-Left of Canvas when viewing a Country) */}
+          {/* Compact Selected Country Banner (Top-Left of Canvas — Pin / Auto-Travel / Go to ANY Made-Up Region!) */}
           {selectedCountry && mapZoom < 0.105 && (
-            <div className="pointer-events-auto absolute top-2 left-2 max-w-[78%] flex flex-col gap-0.5 px-2.5 py-1.5 rounded-xl bg-slate-950/92 border border-sky-400/60 text-[10px] font-black text-white shadow-lg">
+            <div className="pointer-events-auto absolute top-2 left-2 max-w-[84%] flex flex-col gap-1 px-2.5 py-2 rounded-xl bg-slate-950/94 border border-sky-400/70 text-[10px] font-black text-white shadow-xl">
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="text-amber-300">{selectedCountry.nameMl}</span>
                 <span className="text-sky-200">{selectedCountry.arabicName}</span>
@@ -2770,6 +2770,65 @@ export const FullMainMapModal: React.FC<{
               {selectedCountry.sampleStates.length > 0 && (
                 <div className="text-[8.5px] font-semibold text-slate-300 truncate">
                   {selectedCountry.sampleStates.join(' · ')}
+                </div>
+              )}
+              {onSelectCustomDestination && (
+                <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      const pt = latLonToWorldXZ(selectedCountry.lat, selectedCountry.lon);
+                      onSelectCustomDestination({
+                        x: pt.x,
+                        z: pt.z,
+                        labelMl: `${selectedCountry.nameMl} (${selectedCountry.continentMl})`,
+                        mode: selectedCountry.isHomeCountry ? 'driving' : 'transit',
+                        action: 'pin',
+                      });
+                      onClose();
+                    }}
+                    className="px-2 py-1 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 text-[9px] font-black cursor-pointer"
+                  >
+                    📍 പിൻ ചെയ്യൂ
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      const pt = latLonToWorldXZ(selectedCountry.lat, selectedCountry.lon);
+                      onSelectCustomDestination({
+                        x: pt.x,
+                        z: pt.z,
+                        labelMl: `${selectedCountry.nameMl} (${selectedCountry.continentMl})`,
+                        mode: selectedCountry.isHomeCountry ? 'driving' : 'transit',
+                        startAutoRide: true,
+                        action: 'auto_travel',
+                      });
+                      onClose();
+                    }}
+                    className="px-2 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[9px] font-black cursor-pointer"
+                  >
+                    🧭 ഓട്ടോ യാത്ര
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      const pt = latLonToWorldXZ(selectedCountry.lat, selectedCountry.lon);
+                      onSelectCustomDestination({
+                        x: pt.x,
+                        z: pt.z,
+                        labelMl: `${selectedCountry.nameMl} (${selectedCountry.continentMl})`,
+                        mode: 'walking',
+                        action: 'spawn',
+                      });
+                      onClose();
+                    }}
+                    className="px-2 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-[9px] font-black cursor-pointer"
+                  >
+                    ✨ ഇവിടേക്ക് പോകാം
+                  </button>
                 </div>
               )}
             </div>

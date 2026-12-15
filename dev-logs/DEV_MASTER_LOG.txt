@@ -469,3 +469,53 @@ ELEVATION SYNC, TRANSIT ATM/LIFT, AL-BAYAN PARITY, WORLD MAP/GLOBE, HUD & TUNNEL
    - Deepened river (-3.8m) and canal (-3.1m) beds with gentle wave undulation (waterwaysWorld3D.ts) and added dynamic frothy/lined boat propeller wake trail.
    - Added unified instanced worldUpgrades2026World3D.ts bundle: interactive sit-able benches (ഇരിക്കുക / എഴുന്നേൽക്കൂ), arterial KSRTC bus stops, explorable strictly unarmed military base (zero humans/weapons/attacks), purely metallic mechanical humanoid robots & robotic dogs on footpaths/zebra crossings, player avatar swapper, dual-side railway platforms + overhead catenary + crushed-stone ballast/sleepers, entrance archway (കവാടം), and extended mountain with twin lit rail tunnels, spiral road with cliff safety walls, and summit bamboo village (3 aniconic huts).
    - Disabled map collectibles (scrolls/gems/pickups) via disableCollectibles={true}.
+
+
+================================================================================
+[2026-12-15] SCREENSHOT VISUAL FIXES & DEEP AUDIT PASS — SKSSF QUIZ GAME
+================================================================================
+1. Underpass Grass Removal & Flush Portal Clearance (AnnouncementJeep3DScene.tsx):
+   - Upgraded circular island ground mesh (`islandGeo`) to 128×128 and added explicit triangle-index filtering that omits every terrain triangle overlapping the `4.8m CLEARANCE` underpass trench (`cross_west`) and inland navigable river/canal channels, plus depressed rim vertices to `-6.2m` so zero green grass can ever protrude into the underpass or over roadways.
+   - Tightened underpass portal fascia header flush beneath the `lens_left` bridge deck (`y = -0.34m`, height `0.72m`) with clean unobstructed clearance signboards (`അടിപ്പാത · UNDERPASS · 4.8m CLEARANCE`).
+
+2. Boats & Vessels Strictly In Water (waterMetroWorld3D.ts, AnnouncementJeep3DScene.tsx, mahalluLoopRoute.ts):
+   - Relocated all 3 Water Metro floating pontoons (`WATER_METRO_PONTOONS`) from dry inland coordinates (`r < 560m`) onto the true Arabian Sea coastline (`r ≈ 568m`), and curved the 2 animated electric Water Metro ferries along deep offshore coastal sea arcs (`r = 596m / 614m`) so zero boats/ferries ever touch land, roads, or shops.
+   - Relocated the 5 Thonipparambu wooden country boats (`തോണി`) from dry land (`-268, 0, 38`) directly onto the navigable West Village River surface (`-318, -0.18, 62`) without dry-land skids.
+   - Centered `parked_jetty_rescue_boat` at `(-251, 222)` and spawned parked boats at water level `y = -0.18m`.
+
+3. Removed Stray Overhead Beams Crossing Roads & Fixed Railway Catenary (worldUpgrades2026World3D.ts):
+   - Removed the stray hardcoded straight railway corridor at `x = -175` (which had placed 18 overhead steel gantries & a skywalk deck directly across city roads).
+   - Mounted overhead electric catenary poles, crossbeams, concrete sleepers, dual-side passenger platform canopies, and high-clearance foot-overbridges directly onto the real `RAILWAY_LOOP_SAMPLES` & `RAILWAY_WORLD_SPEC.stations` (`>= 14m` clear of all roads).
+   - Relocated the extra entrance archway cleanly to the Kunnummal Eco-Mountain Gateway (`-388, 0, 250`, full Arabic `تَشْكِيلْ`: `بَوَّابَةُ الْجَبَلِ`).
+
+4. Strict >= 10m Clearance for Trees, Palms & Benches + Per-Building Compound Walls & Driveways:
+   - Upgraded `AnnouncementJeep3DScene.tsx` coconut/mango tree spawning to enforce `>= 15m` from road centerlines (`>= 10m` past curb), `>= 20m` from all `ELEVATED_TRANSIT_STATIONS`, `>= 12.5m` from `METRO_LOOP_SAMPLES` / `MONORAIL_LOOP_SAMPLES`, `>= 12.5m` from houses, `>= 13m` from bus stops, and zero placement in water.
+   - Replaced continuous open-roadside edge walls (including roundabout & T-junction perimeter walls) with individual 4-sided compound walls (`ചുറ്റുമതിൽ`), twin capped gate pillars + gates (`ഗേറ്റ്`), and batched paved connecting driveways around every placed house, villa, and glass mini-mart—leaving metro viaduct pillars 100% untouched.
+   - Validated all interactive sit-able benches (`worldBenchesRegistry.ts`) and bus stops (`worldUpgrades2026World3D.ts`) strictly off-road (`>= 8.5m` / `>= 9.5m` from roads) and aligned mechanical footpath robots & robo-dogs strictly to true sidewalks & zebra crossings.
+
+5. Roadway Signs, Crisp Contrast, Sky/Camera Far Clip & Double-Tap Symbol Tooltip:
+   - Moved `ADVANCE_DIRECTION_SIGNS` (`10.2m`) and `SPEED_LIMIT_SIGNS` (`7.8m`) strictly outside roads & footpaths, locked level upright rotation (`rotation.set(0, heading, 0)`), and increased canvas padding in `signageTextures.ts` & `worldUpgrades2026World3D.ts` (`drawCenteredCanvasText`) so zero letters clip at edges.
+   - Raised initial `camera.far` to `1200` and locked `skyDome` (`renderOrder = -100`) & `sunDisc` (`renderOrder = -99`, `depthWrite = false`) to prevent frame-1 or sun-horizon dark polygon artifacts.
+   - Added global `<SymbolDoubleTapTooltip />` (`src/ui/onboarding/SymbolDoubleTapTooltip.tsx`) mounted in `App.tsx` so double-tapping any symbol-only button shows its label cleanly above it for 2.2s.
+
+================================================================================
+[2026-12-15] LIVE-PREVIEW 9-SCREENSHOT BUG FIXES, STAIRS/LIFTS & 21-REGION LAND PASS
+================================================================================
+1. Visible River & Canal Water Surface (waterwaysWorld3D.ts, AnnouncementJeep3DScene.tsx):
+   - Fixed backwards triangle winding in `buildWaterRibbonGeometry` and `buildCarvedRiverbedGeometry` so water normals face +Y, enabled `DoubleSide` with `opacity: 0.88`, raised river/canal water ribbons from `-0.24m` to `-0.04m`, set canal surface to `0.0m`, and widened `islandGeo` cutout to exclude every triangle touching `isNavigableWaterAt` so boats visibly float on blue water rather than green grass.
+2. Unobstructed Red Twin-Arch Railway Bridge & Clean Catenary (airportRailwayWorld3D.ts, worldUpgrades2026World3D.ts):
+   - Capped Red Twin-Arch Railway Bridge concrete abutments (`deckY - 0.78m`) and ramp viaduct piers (`p.y - 0.68m`) strictly beneath the railway deck soffit, widened navigation channel clearance (`26m` / `24m`), and filtered catenary poles/sleepers to ground-level segments (`s.y < 0.25`) so zero concrete or beams obstruct or float beneath railway tracks.
+3. Zero Green Grass in 4.8m Clearance Underpass & Zero Boats on Roads (AnnouncementJeep3DScene.tsx):
+   - Expanded `islandGeo` underpass cutout margins (`±3.5m` X, `±2.2m` Z) so zero terrain grass pokes into the `4.8m CLEARANCE` underpass ramp.
+   - Seated the Thonipparambu wooden country boats (`തോണി`) cleanly in West Village River (`-318, -0.06, 62`) with zero dry-land mooring posts.
+4. Walkable Staircases, Hollow Walk-In Lifts, Wide Platforms & Bright Signs on ALL Metro/Monorail Stations & Skywalks (metroSpecs.ts, elevatedMetroWorld3D.ts, skywalkRegistry.ts, skywalksWorld3D.ts, walkableElevation.ts, VehicleSimulationHost.tsx):
+   - Widened all 9 Metro/Monorail lift-side upper boarding platforms (`5.4m × 28m`) with open `5.0m` concourse entrance, upper pocket-retracting lift doors, glowing `emissiveMap` station nameboards, spacious upper-platform ATM Ticket Kiosk (`findNearbyUpperPlatformAtm` strictly upstairs only), ground plaza 3-sided compound wall + twin gate pillars (`ചുറ്റുമതിൽ / ഗേറ്റ്`), and real walkable 2-flight switchback staircases (`കോണിപ്പടി`) beside every lift tower.
+   - Rebuilt all 3 Pedestrian Skywalks (`ആകാശപാത`) with `4.0m` decks (`y = 6.8m`), animated walk-in lifts (ground + upper retracting doors), and walkable 2-flight switchback staircases on both ends registered in `skywalkRegistry.ts`.
+   - Wired `queryElevatedTransitWalkableElevation` and `querySkywalkWalkableElevation` into `getWorldWalkableElevationAt(x, z, currentY)` and updated `VehicleSimulationHost.tsx` to pass `curBaseGroundY` and use exact runtime lift door/platform coordinates so Lift Up/Down lands accurately on the spacious platform without dropping to `y = 0` or behind the station.
+5. Zero Trees Clipping Lift Towers & Off-Road Signboard Validation (AnnouncementJeep3DScene.tsx, malabarPlacesRegistry.ts):
+   - Increased Stage 1 tree clearance to `34m` around elevated transit stations and `22m` around skywalks, and added post-build instanced tree pruning after Stage 2c/2d (`16.5m` around placed lift/stair towers, `14.0m` around skywalk lifts) eliminating trees clipping into Metro lift shafts/signboards.
+   - Validated both outer endpoints of `ADVANCE_DIRECTION_SIGNS` and `JUNCTION_KM_SIGNBOARDS` off-road (`>= 6.8m`) and pushed km signboard roadside offset to `ROAD_HALF_WIDTH + 4.8`.
+6. Remaining Unwalled Buildings & All 21 Made-Up Regions Walkable Open Land (waterMetroWorld3D.ts, AnnouncementJeep3DScene.tsx, worldContinents3D.ts, FullMainMapModal.tsx):
+   - Added individual compound walls (`ചുറ്റുമതിൽ`) and gates (`ഗേറ്റ്`) to Thazhathangadi market plus all 4 rural tiled houses and 2 multi-storey urban flats.
+   - Aligned outer-continent sand/ground extrusion caps flush to `y = 0.0 / 0.01` (`ഒഴിഞ്ഞു കിടക്കുന്ന ഭൂമി`) and added `📍 പിൻ ചെയ്യൂ`, `🧭 ഓട്ടോ യാത്ര`, and `✨ ഇവിടേക്ക് പോകാം` controls for all 21 made-up regions in `FullMainMapModal.tsx`.
+

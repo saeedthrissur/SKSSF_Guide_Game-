@@ -375,10 +375,17 @@ import {
 import {
   ELEVATED_TRANSIT_STATIONS,
   findNearbyTransitLift,
+  findNearbyUpperPlatformAtm,
   findNearestElevatedStation,
+  findPlacedTransitLiftByStationId,
   type ElevatedStationSpec,
   type ElevatedTransitLineId,
+  type PlacedTransitLiftZone,
 } from '../world/infrastructure/metro/metroSpecs';
+import {
+  findNearbySkywalkLift,
+  type PlacedSkywalkLiftZone,
+} from '../world/infrastructure/roads/skywalkRegistry';
 import {
   clampAgainstAlBayanBridgeParapets,
   clampAgainstMountainSafetyWalls,
@@ -1148,7 +1155,11 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   const seatedBenchRef = useRef<InteractiveBenchSpec | null>(null);
   seatedBenchRef.current = seatedBench;
   const [nearbyLiftPanel, setNearbyLiftPanel] = useState<{
-    station: ElevatedStationSpec;
+    kind: 'transit' | 'skywalk';
+    labelMl: string;
+    station?: ElevatedStationSpec;
+    transitZone?: PlacedTransitLiftZone;
+    skywalkZone?: PlacedSkywalkLiftZone;
     atUpperPlatform: boolean;
     doorsOpen: boolean;
   } | null>(null);
@@ -6984,7 +6995,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
             pose.x = brClamp.x;
             pose.z = brClamp.z;
             const nextSurf = queryRoadSurface(pose.x, pose.z, curBaseGroundY, true, true);
-            const worldElev = getWorldWalkableElevationAt(pose.x, pose.z);
+            const worldElev = getWorldWalkableElevationAt(pose.x, pose.z, curBaseGroundY);
             const roadElev = nextSurf.onRoad ? nextSurf.sample.y : 0;
             const nextGroundY =
               worldElev.surfaceTag !== 'ground'
@@ -6995,8 +7006,8 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
           }
         }
 
-        // Railway Station ATM Kiosk Auto-Prompt & Interactive Walk-in Elevated Lift Controls!
-        // IMPORTANT (B.10): Elevated Metro/Monorail ATM NEVER triggers at ground level — ONLY when player is up on the elevated platform!
+        // Railway Station ATM Kiosk Auto-Prompt & Interactive Walk-in Elevated Lift Controls (Metro/Monorail + Skywalks)!
+        // IMPORTANT: Elevated Metro/Monorail ATM NEVER triggers at ground level — ONLY when player is up on the elevated platform!
         if (railwayAtmCooldownRef.current > 0) {
           railwayAtmCooldownRef.current = Math.max(0, railwayAtmCooldownRef.current - dt);
         }
@@ -7011,39 +7022,48 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
           }
         }
         const playerElevY = pose.y ?? 0;
-        const nearLift = findNearbyTransitLift(pose.x, pose.z, 3.2);
-        let activeLiftStation: ElevatedStationSpec | null = nearLift?.zone.station ?? null;
-        let liftAtUpper = false;
-        if (!activeLiftStation && playerElevY >= 4.0) {
-          const nearStHit = findNearestElevatedStation(pose.x, pose.z);
-          if (nearStHit && Math.hypot(pose.x - nearStHit.station.liftX, pose.z - nearStHit.station.liftZ) < 5.5) {
-            activeLiftStation = nearStHit.station;
-            liftAtUpper = true;
-          }
-        } else if (activeLiftStation && playerElevY >= activeLiftStation.deckY - 1.4) {
-          liftAtUpper = true;
-        }
-        const nextLiftKey = activeLiftStation ? `${activeLiftStation.id}:${liftAtUpper ? 'up' : 'dn'}` : null;
-        if (nextLiftKey !== nearbyLiftStationIdRef.current) {
-          nearbyLiftStationIdRef.current = nextLiftKey;
-          setNearbyLiftPanel(
-            activeLiftStation
-              ? { station: activeLiftStation, atUpperPlatform: liftAtUpper, doorsOpen: true }
-              : null
-          );
+        const nearTransitLift = findNearbyTransitLift(pose.x, pose.z, 4.4, playerElevY);
+        const nearSkywalkLift = !nearTransitLift
+          ? findNearbySkywalkLift(pose.x, pose.z, 4.2, playerElevY)
+          : null;
+
+        let nextLiftKey: string | null = null;
+        if (nearTransitLift) {
+          nextLiftKey = `transit:${nearTransitLift.zone.station.id}:${nearTransitLift.atUpperFloor ? 'up' : 'dn'}`;
+        } else if (nearSkywalkLift) {
+          nextLiftKey = `skywalk:${nearSkywalkLift.zone.id}:${nearSkywalkLift.atUpperFloor ? 'up' : 'dn'}`;
         }
 
-        // Trigger Elevated Platform ATM ONLY when player has climbed/ridden lift UP onto the elevated platform!
-        if (liftTeleportCooldownRef.current <= 0 && playerElevY >= 4.2) {
-          const stUpHit = findNearestElevatedStation(pose.x, pose.z);
-          const stUp = stUpHit?.station ?? null;
-          if (
-            stUp &&
-            playerElevY >= stUp.deckY - 1.2 &&
-            Math.hypot(pose.x - stUp.platformX, pose.z - stUp.platformZ) < 3.4
-          ) {
+        if (nextLiftKey !== nearbyLiftStationIdRef.current) {
+          nearbyLiftStationIdRef.current = nextLiftKey;
+          if (nearTransitLift) {
+            setNearbyLiftPanel({
+              kind: 'transit',
+              labelMl: nearTransitLift.zone.station.shortMl,
+              station: nearTransitLift.zone.station,
+              transitZone: nearTransitLift.zone,
+              atUpperPlatform: nearTransitLift.atUpperFloor,
+              doorsOpen: true,
+            });
+          } else if (nearSkywalkLift) {
+            setNearbyLiftPanel({
+              kind: 'skywalk',
+              labelMl: nearSkywalkLift.zone.labelMl,
+              skywalkZone: nearSkywalkLift.zone,
+              atUpperPlatform: nearSkywalkLift.atUpperFloor,
+              doorsOpen: true,
+            });
+          } else {
+            setNearbyLiftPanel(null);
+          }
+        }
+
+        // Trigger Elevated Platform ATM strictly when standing inside the spacious upper platform near the 3D ATM Kiosk!
+        if (liftTeleportCooldownRef.current <= 0 && playerElevY >= 6.0) {
+          const atmHit = findNearbyUpperPlatformAtm(pose.x, pose.z, playerElevY, 4.2);
+          if (atmHit) {
             liftTeleportCooldownRef.current = 10.0;
-            setTransitPlatformAtm(stUp);
+            setTransitPlatformAtm(atmHit.zone.station);
           }
         }
 
@@ -13383,11 +13403,11 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
 
             {/* Floating Context Action Cluster (Safely positioned ABOVE Bottom-Right Run & Jump buttons — ZERO overlap!) */}
             <div className="pointer-events-auto fixed right-4 bottom-[86px] sm:right-7 sm:bottom-[94px] z-30 flex flex-col items-end gap-2">
-              {/* Interactive Walk-in Elevated Lift Controls (Up / Down / Open / Close) */}
+              {/* Interactive Walk-in Elevated Lift Controls (Metro/Monorail Stations & Skywalks — Up / Down / Open / Close) */}
               {nearbyLiftPanel && !isGardenMode && (
-                <div className="rounded-2xl bg-slate-950/95 border-2 border-cyan-400/80 p-2.5 shadow-2xl text-white flex flex-col gap-1.5 min-w-[205px]">
+                <div className="rounded-2xl bg-slate-950/95 border-2 border-cyan-400/80 p-2.5 shadow-2xl text-white flex flex-col gap-1.5 min-w-[215px]">
                   <p className="text-[10px] font-black text-cyan-300 flex items-center justify-between gap-2">
-                    <span>🛗 {nearbyLiftPanel.station.shortMl} ലിഫ്റ്റ്</span>
+                    <span>🛗 {nearbyLiftPanel.labelMl} ലിഫ്റ്റ്</span>
                     <span className="text-[9px] text-slate-300">
                       {nearbyLiftPanel.doorsOpen ? 'വാതിൽ തുറന്നു' : 'വാതിൽ അടഞ്ഞു'}
                     </span>
@@ -13397,18 +13417,40 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                       type="button"
                       onClick={() => {
                         sound.playSuccess(1);
-                        const st = nearbyLiftPanel.station;
+                        if (nearbyLiftPanel.kind === 'skywalk' && nearbyLiftPanel.skywalkZone) {
+                          const z = nearbyLiftPanel.skywalkZone;
+                          const upPose: Jeep2DPose = {
+                            x: z.upperX,
+                            z: z.upperZ,
+                            y: z.upperY,
+                            headingRad: z.upperYaw,
+                            pitchRad: 0,
+                          };
+                          jeepPoseRef.current = upPose;
+                          setJeepPoseUi({ ...upPose });
+                          nearbyLiftStationIdRef.current = `skywalk:${z.id}:up`;
+                          setNearbyLiftPanel({ ...nearbyLiftPanel, atUpperPlatform: true, doorsOpen: true });
+                          showToast(`🛗 ${z.labelMl} മുകളിലെ നടപ്പാലത്തിൽ എത്തി!`);
+                          return;
+                        }
+                        const zone =
+                          nearbyLiftPanel.transitZone ??
+                          (nearbyLiftPanel.station
+                            ? findPlacedTransitLiftByStationId(nearbyLiftPanel.station.id)
+                            : null);
+                        if (!zone) return;
                         const upPose: Jeep2DPose = {
-                          x: st.platformX,
-                          z: st.platformZ,
-                          y: st.deckY,
-                          headingRad: jeepPoseRef.current.headingRad,
+                          x: zone.platformX,
+                          z: zone.platformZ,
+                          y: zone.platformY,
+                          headingRad: zone.platformYaw,
                           pitchRad: 0,
                         };
                         jeepPoseRef.current = upPose;
                         setJeepPoseUi({ ...upPose });
-                        setNearbyLiftPanel({ station: st, atUpperPlatform: true, doorsOpen: true });
-                        showToast(`🛗 ${st.shortMl} മുകളിലെ പ്ലാറ്റ്ഫോമിൽ എത്തി! ഉള്ളിലെ ATM-ൽ ടിക്കറ്റ് എടുക്കാം.`);
+                        nearbyLiftStationIdRef.current = `transit:${zone.station.id}:up`;
+                        setNearbyLiftPanel({ ...nearbyLiftPanel, atUpperPlatform: true, doorsOpen: true });
+                        showToast(`🛗 ${zone.station.shortMl} വിശാലമായ മുകളിലെ പ്ലാറ്റ്ഫോമിൽ എത്തി! മുന്നിലെ ATM-ൽ ടിക്കറ്റ് എടുക്കാം.`);
                       }}
                       disabled={nearbyLiftPanel.atUpperPlatform}
                       className="px-2 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-35 text-slate-950 text-[10px] font-black cursor-pointer"
@@ -13419,17 +13461,39 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                       type="button"
                       onClick={() => {
                         sound.playClick();
-                        const st = nearbyLiftPanel.station;
+                        if (nearbyLiftPanel.kind === 'skywalk' && nearbyLiftPanel.skywalkZone) {
+                          const z = nearbyLiftPanel.skywalkZone;
+                          const dnPose: Jeep2DPose = {
+                            x: z.doorX,
+                            z: z.doorZ,
+                            y: 0,
+                            headingRad: z.groundYaw,
+                            pitchRad: 0,
+                          };
+                          jeepPoseRef.current = dnPose;
+                          setJeepPoseUi({ ...dnPose });
+                          nearbyLiftStationIdRef.current = `skywalk:${z.id}:dn`;
+                          setNearbyLiftPanel({ ...nearbyLiftPanel, atUpperPlatform: false, doorsOpen: true });
+                          showToast(`🛗 താഴത്തെ നടപ്പാതയിൽ ഇറങ്ങി.`);
+                          return;
+                        }
+                        const zone =
+                          nearbyLiftPanel.transitZone ??
+                          (nearbyLiftPanel.station
+                            ? findPlacedTransitLiftByStationId(nearbyLiftPanel.station.id)
+                            : null);
+                        if (!zone) return;
                         const dnPose: Jeep2DPose = {
-                          x: st.liftX + 3.0,
-                          z: st.liftZ + 3.0,
+                          x: zone.doorX,
+                          z: zone.doorZ,
                           y: 0,
-                          headingRad: jeepPoseRef.current.headingRad,
+                          headingRad: zone.groundYaw,
                           pitchRad: 0,
                         };
                         jeepPoseRef.current = dnPose;
                         setJeepPoseUi({ ...dnPose });
-                        setNearbyLiftPanel({ station: st, atUpperPlatform: false, doorsOpen: true });
+                        nearbyLiftStationIdRef.current = `transit:${zone.station.id}:dn`;
+                        setNearbyLiftPanel({ ...nearbyLiftPanel, atUpperPlatform: false, doorsOpen: true });
                         showToast(`🛗 താഴത്തെ നിലയിൽ ഇറങ്ങി.`);
                       }}
                       disabled={!nearbyLiftPanel.atUpperPlatform}
@@ -13458,12 +13522,12 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                       ▶◀ അടയ്ക്കുക
                     </button>
                   </div>
-                  {nearbyLiftPanel.atUpperPlatform && (
+                  {nearbyLiftPanel.kind === 'transit' && nearbyLiftPanel.atUpperPlatform && nearbyLiftPanel.station && (
                     <button
                       type="button"
                       onClick={() => {
                         sound.playClick();
-                        setTransitPlatformAtm(nearbyLiftPanel.station);
+                        if (nearbyLiftPanel.station) setTransitPlatformAtm(nearbyLiftPanel.station);
                       }}
                       className="w-full py-1.5 rounded-lg bg-sky-400 hover:bg-sky-300 text-slate-950 text-[10px] font-black cursor-pointer"
                     >
@@ -15527,11 +15591,12 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
           onTakeLiftDown={(station) => {
             setTransitPlatformAtm(null);
             liftTeleportCooldownRef.current = 5.0;
+            const zone = findPlacedTransitLiftByStationId(station.id);
             const groundPose: Jeep2DPose = {
-              x: station.liftX + 3.2,
+              x: zone ? zone.doorX : station.liftX + 3.2,
               y: 0,
-              z: station.liftZ + 3.2,
-              headingRad: 0,
+              z: zone ? zone.doorZ : station.liftZ + 3.2,
+              headingRad: zone ? zone.groundYaw : 0,
               pitchRad: 0,
             };
             jeepPoseRef.current = groundPose;

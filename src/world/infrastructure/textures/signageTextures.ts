@@ -24,7 +24,7 @@ export function createUniformSkimvbMadrasaBoardTexture(
   const locationText =
     options.locationLine && options.locationLine.trim().length > 0
       ? options.locationLine.trim()
-      : 'മലബാർ, കേരള';
+      : 'മലബാർ, കൈരളി';
 
   const drawBoardBase = (logoImg?: HTMLImageElement) => {
     // 1) Deep navy board background
@@ -433,21 +433,21 @@ export function createGreenHighwaySignTexture(
     ctx.fill();
   }
 
-  // Right Side Bold Malayalam Place Name + Subtitle (pixel-measured exact centering — ZERO iOS shift or clipping!)
-  const leftBound = bx + bs + 34;
-  const rightBound = w - 44;
+  // Right Side Bold Malayalam Place Name + Subtitle (generous padding — ZERO bottom/side clipping!)
+  const leftBound = bx + bs + 38;
+  const rightBound = w - 52;
 
-  drawCenteredCanvasText(ctx, titleMl, leftBound, rightBound, 114, {
-    maxFontSize: 64,
-    minFontSize: 28,
+  drawCenteredCanvasText(ctx, titleMl, leftBound, rightBound, 118, {
+    maxFontSize: 58,
+    minFontSize: 26,
     fontWeight: '900',
     fontFamily: '"Noto Sans Malayalam", system-ui, sans-serif',
     fillStyle: '#FFFFFF',
   });
 
-  drawCenteredCanvasText(ctx, distanceMl, leftBound, rightBound, 214, {
-    maxFontSize: 42,
-    minFontSize: 22,
+  drawCenteredCanvasText(ctx, distanceMl, leftBound, rightBound, 212, {
+    maxFontSize: 38,
+    minFontSize: 20,
     fontWeight: '900',
     fontFamily: '"Noto Sans Malayalam", system-ui, sans-serif',
     fillStyle: '#FEF08A',

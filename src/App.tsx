@@ -34,6 +34,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { AppSpotlightWalkthrough } from './ui/onboarding/GentleCoachMark';
+import { SymbolDoubleTapTooltip } from './ui/onboarding/SymbolDoubleTapTooltip';
 import { AppSideDrawer, type SideDrawerActionId } from './components/AppSideDrawer';
 import { NextMilestonePullBanner } from './components/NextMilestonePullBanner';
 import { PhoneNotificationBanner } from './ui/notifications/PhoneNotificationBanner';
@@ -3344,6 +3345,7 @@ function AppInner() {
           />
         </Suspense>
       )}
+      <SymbolDoubleTapTooltip />
       <CelebrationMilestoneModal
         milestone={celebrationPayload}
         onClose={() => setCelebrationPayload(null)}

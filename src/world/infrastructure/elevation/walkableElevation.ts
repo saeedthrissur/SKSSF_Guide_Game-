@@ -20,6 +20,8 @@ import {
   getCrossWestElevation,
   RAILWAY_WORLD_SPEC,
 } from '../../../utils/mahalluLoopRoute';
+import { queryElevatedTransitWalkableElevation } from '../metro/metroSpecs';
+import { querySkywalkWalkableElevation } from '../roads/skywalkRegistry';
 
 /* ============================================================================
  * 1. AL-BAYAN TOWNSHIP OVERBRIDGE (OVER EAST RAILWAY AT x = 372, z = 80)
@@ -411,7 +413,11 @@ export function clampAgainstAlBayanBridgeParapets(
  * Used by both on-foot walking physics and land vehicle physics so nothing EVER sinks through
  * overbridges, railway station stairs/platforms, overpass/underpass, or mountain roads!
  */
-export function getWorldWalkableElevationAt(x: number, z: number): {
+export function getWorldWalkableElevationAt(
+  x: number,
+  z: number,
+  currentY = 0
+): {
   y: number;
   slopeX: number;
   surfaceTag:
@@ -419,11 +425,25 @@ export function getWorldWalkableElevationAt(x: number, z: number): {
     | 'cross_west'
     | 'al_bayan_overbridge'
     | 'railway_station'
+    | 'metro_platform'
+    | 'skywalk'
     | 'mountain_spiral'
     | 'mountain_summit'
     | 'mountain_trek'
     | 'mountain_slope';
 } {
+  // 0A. Elevated Metro & Monorail Spacious Platforms, Concourse Skybridges & Walkable 2-Flight Staircases
+  const transitElev = queryElevatedTransitWalkableElevation(x, z, currentY);
+  if (transitElev.onTransit) {
+    return { y: transitElev.y, slopeX: 0, surfaceTag: 'metro_platform' };
+  }
+
+  // 0B. Elevated Pedestrian Skywalks (ആകാശപാത) Decks & Walkable 2-Flight Staircases
+  const skywalkElev = querySkywalkWalkableElevation(x, z, currentY);
+  if (skywalkElev.onSkywalk) {
+    return { y: skywalkElev.y, slopeX: 0, surfaceTag: 'skywalk' };
+  }
+
   // 1. Al-Bayan Overbridge over East Railway Track (x = 372, z = 80)
   const bridge = getAlBayanOverbridgeElevationAt(x, z);
   if (bridge.onBridge) {
