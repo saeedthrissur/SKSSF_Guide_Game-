@@ -14,8 +14,9 @@ import {
   DoorOpen,
   FastForward,
   Gauge,
+  Minus,
   Navigation,
-  OctagonX,
+  Plus,
   TrainFront,
   Volume2,
 } from 'lucide-react';
@@ -44,6 +45,7 @@ export interface ElevatedTransitDeckProps {
   onSkipRide: () => void;
   onThrottleChange: (val: number) => void;
   onBrakeChange: (val: number) => void;
+  onStepTargetSpeed?: (deltaNorm: number) => void;
   onHonkHorn: () => void;
   onStartMission: (mission: ElevatedTransitMissionSpec) => void;
   onExitTransit: () => void;
@@ -64,6 +66,7 @@ export const ElevatedTransitDeck: React.FC<ElevatedTransitDeckProps> = ({
   onSkipRide,
   onThrottleChange,
   onBrakeChange,
+  onStepTargetSpeed,
   onHonkHorn,
   onStartMission,
   onExitTransit,
@@ -248,23 +251,31 @@ export const ElevatedTransitDeck: React.FC<ElevatedTransitDeckProps> = ({
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
-                onPointerDown={() => onThrottleChange(1)}
+                onPointerDown={() => {
+                  onStepTargetSpeed?.(0.14);
+                  onThrottleChange(1);
+                }}
                 onPointerUp={() => onThrottleChange(0)}
                 onPointerLeave={() => onThrottleChange(0)}
-                className="min-h-[38px] px-3.5 rounded-xl bg-emerald-500 active:bg-emerald-400 text-slate-950 text-xs font-black inline-flex items-center gap-1 cursor-pointer select-none"
+                onPointerCancel={() => onThrottleChange(0)}
+                className="min-h-[38px] px-3 rounded-xl bg-emerald-500 active:bg-emerald-400 text-slate-950 text-xs font-black inline-flex items-center gap-1 cursor-pointer select-none"
               >
-                <Gauge className="w-4 h-4" />
-                <span>വേഗത +</span>
+                <Plus className="w-4 h-4" />
+                <span>സ്പീഡ് കൂട്ടുക</span>
               </button>
               <button
                 type="button"
-                onPointerDown={() => onBrakeChange(1)}
+                onPointerDown={() => {
+                  onStepTargetSpeed?.(-0.14);
+                  onBrakeChange(1);
+                }}
                 onPointerUp={() => onBrakeChange(0)}
                 onPointerLeave={() => onBrakeChange(0)}
+                onPointerCancel={() => onBrakeChange(0)}
                 className="min-h-[38px] px-3 rounded-xl bg-rose-600 active:bg-rose-500 text-white text-xs font-black inline-flex items-center gap-1 cursor-pointer select-none"
               >
-                <OctagonX className="w-4 h-4" />
-                <span>ബ്രേക്ക്</span>
+                <Minus className="w-4 h-4" />
+                <span>സ്പീഡ് കുറയ്ക്കുക</span>
               </button>
               <button
                 type="button"

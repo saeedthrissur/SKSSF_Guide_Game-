@@ -114,6 +114,7 @@ export interface ElevatedMetroWorldBundle {
     playerControlMode: 'drive' | 'passenger' | null;
     playerThrottle: number;
     playerBrake: number;
+    targetSpeedNorm?: number;
     passengerTargetStationU: number | null;
     snapToStationU?: { lineId: ElevatedTransitLineId; u: number } | null;
     playerX?: number;
@@ -822,8 +823,8 @@ export function buildElevatedMetroAndMonorailWorld(
         sinY: sinYaw,
         minLX: Math.min(xStart, xEnd) - 0.4,
         maxLX: Math.max(xStart, xEnd) + 0.4,
-        minLZ: centerZ - stairFlightW * 0.56,
-        maxLZ: centerZ + stairFlightW * 0.56,
+        minLZ: centerZ - stairFlightW * 0.48,
+        maxLZ: centerZ + stairFlightW * 0.48,
         axis: 'x',
         startCoord: xStart,
         endCoord: xEnd,
@@ -1024,6 +1025,7 @@ export function buildElevatedMetroAndMonorailWorld(
     playerControlMode,
     playerThrottle,
     playerBrake,
+    targetSpeedNorm = 0,
     passengerTargetStationU,
     snapToStationU,
     playerX,
@@ -1061,12 +1063,19 @@ export function buildElevatedMetroAndMonorailWorld(
       }
     }
 
+    const METRO_MAX_SPEED_U = 0.028; // ~105 km/h
+    const MONO_MAX_SPEED_U = 0.025; // ~110 km/h
+    const clampedTargetNorm = Math.max(0, Math.min(1, targetSpeedNorm));
+
     // Update Metro train speed & position
     if (activePlayerLine === 'metro' && playerControlMode === 'drive') {
-      const accel = playerThrottle * 0.012 - playerBrake * 0.022;
-      metroSpeedU = Math.max(-0.012, Math.min(0.026, metroSpeedU + accel * dt));
-      if (Math.abs(playerThrottle) < 0.05 && playerBrake < 0.05) {
-        metroSpeedU = THREE.MathUtils.damp(metroSpeedU, 0, 0.45, dt);
+      if (playerThrottle > 0.05) {
+        metroSpeedU = Math.min(METRO_MAX_SPEED_U, metroSpeedU + 0.016 * playerThrottle * dt);
+      } else if (playerBrake > 0.05) {
+        metroSpeedU = Math.max(0, metroSpeedU - 0.028 * playerBrake * dt);
+      } else {
+        const targetU = clampedTargetNorm * METRO_MAX_SPEED_U;
+        metroSpeedU = THREE.MathUtils.damp(metroSpeedU, targetU, 3.6, dt);
       }
     } else if (activePlayerLine === 'metro' && playerControlMode === 'passenger' && passengerTargetStationU !== null) {
       const forwardDist = ((passengerTargetStationU - metroU) % 1 + 1) % 1;
@@ -1084,10 +1093,13 @@ export function buildElevatedMetroAndMonorailWorld(
 
     // Update Monorail train speed & position
     if (activePlayerLine === 'monorail' && playerControlMode === 'drive') {
-      const accel = playerThrottle * 0.013 - playerBrake * 0.022;
-      monoSpeedU = Math.max(-0.011, Math.min(0.024, monoSpeedU + accel * dt));
-      if (Math.abs(playerThrottle) < 0.05 && playerBrake < 0.05) {
-        monoSpeedU = THREE.MathUtils.damp(monoSpeedU, 0, 0.45, dt);
+      if (playerThrottle > 0.05) {
+        monoSpeedU = Math.min(MONO_MAX_SPEED_U, monoSpeedU + 0.015 * playerThrottle * dt);
+      } else if (playerBrake > 0.05) {
+        monoSpeedU = Math.max(0, monoSpeedU - 0.026 * playerBrake * dt);
+      } else {
+        const targetU = clampedTargetNorm * MONO_MAX_SPEED_U;
+        monoSpeedU = THREE.MathUtils.damp(monoSpeedU, targetU, 3.6, dt);
       }
     } else if (activePlayerLine === 'monorail' && playerControlMode === 'passenger' && passengerTargetStationU !== null) {
       const forwardDist = ((passengerTargetStationU - monoU) % 1 + 1) % 1;

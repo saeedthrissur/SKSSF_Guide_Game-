@@ -1,581 +1,609 @@
+================================================================================
+SKSSF QUIZ GAME — SINGLE UNIFIED MASTER DEVELOPER LOG
+================================================================================
+MANDATORY MAINTENANCE RULE (SINGLE LOG POLICY):
+- `dev-logs/DEV_MASTER_LOG.txt` is the ONLY permitted developer log file inside
+  `dev-logs/`. Never create extra `.txt`/`.md` log files in `dev-logs/`.
+- Every future feature, bug fix, refactor, or file addition/deletion MUST:
+  1) Append a dated section to the Changelog below, and
+  2) Update the Verified Workspace File & Folder Tree at the bottom of this file.
+
+NON-NEGOTIABLE PROJECT STANDARDS (ENFORCED EVERYWHERE):
+- Zero living figures: strictly zero biological human faces/figures, animals,
+  biological birds, or living creatures anywhere in 3D scenes, UI, or visuals
+  (purely mechanical/metallic robots & robotic dogs only; nature ambience audio
+  is audio-only).
+- Zero real personal names: never use any real individual/personal names.
+- Made-up place names only: zero real-world state/country/city names (such as
+  Kerala/India/Dubai) in UI, maps, or labels — use made-up names only (കൈരളി,
+  മലബാർ strictly inside കൈരളി, ദക്ഷിണ ഭാരതം / നോർത്ത് ഭാരതം, മർജാൻ
+  എമിറേറ്റ്, and 21 made-up regions).
+- Zero weapons or attacks: zero weapons, shooting, combat, or attacking anywhere.
+- Family-friendly & non-imitation: strictly family-friendly with zero imitation
+  of religious rites or sacred forms.
+- Full Arabic `تَشْكِيلْ`: complete Arabic diacritics wherever Arabic text appears.
+- Zero "Bot" / "AI" user-facing labels across UI, maps, messages, and logs.
+- ZERO `'And'` IN FILE OR FOLDER NAMES (Plugin / Mod / Skin / Map Store Ready):
+  Never create/name any file or folder containing `"And"`/`"and"` combining
+  multiple entities. Every vehicle, bus skin/livery, map region, building, prop,
+  and aniconic mechanical character lives in its own isolated single-entity
+  folder with a plug-and-play registry contract (`manifest.ts`, `model3D.ts`,
+  `physics.ts`, `skins.ts` via `src/types/pluginEntityContract.ts`).
+- WebGL / CSS rules: ZERO `MeshPhysicalMaterial`, ZERO `backdrop-filter`.
+================================================================================
+
+--------------------------------------------------------------------------------
+HISTORICAL EVOLUTION & MILESTONE LOG (STEPS 1–5 & PRE-CONSOLIDATION)
+--------------------------------------------------------------------------------
+[STEP 1 — DONE]
+- Implemented realistic vehicle & helicopter inertia (yaw angular momentum,
+  damped vertical lift/descent, pitch/roll banking), critically-damped follow
+  camera, automatic Reverse (R) rear camera, solid wall/gate/airport-boundary
+  collisions, authorized service/public-transit fleet only, auto-dismissing
+  info banners, and 2-tab Settings (Game Settings + Controller Settings).
+
+[STEP 2 — DONE & AUDITED 100%]
+- Implemented Smart Error Diagnostics & Self-Troubleshooter (`AppErrorBoundary.tsx`)
+  diagnosing Offline/No Network, Slow Network/Timeout, WebGL/GPU Memory Limit, and
+  Cache/Chunk/Module Wiring Error in clear Malayalam with one-tap self-repair
+  actions preserving player progress/coins.
+- Implemented end-to-end Mission Auto-Play, road-waypoint navigation with
+  proactive 5-ray forward obstacle/traffic avoidance (`computeMultiRayAvoidance`)
+  + full steering lock (±52°) + 3-point reverse unstuck recovery (>1.5s),
+  automatic night headlights/taillights/streetlamps & rain wipers, and On-Foot
+  walking.
+- Enforced clean icon-only HUD across Steering, Pedals & Helicopter Flight Deck,
+  persisted `"ബട്ടൺ പേരുകൾ (Show Button Labels)"` toggle and `"ബട്ടൺ ട്യൂട്ടോറിയൽ"`
+  inside Controller Settings, dynamic player/peer number plates, 360° manual
+  look-around, cockpit steering-wheel Skip-Ride zoom, and map search + 3-mode GPS.
+
+[STEP 3 — DONE] (2026-12-12)
+- Upgraded `src/world/regions/malabarPlacesRegistry.ts` to 18 terrain-matched
+  localities under Kairali State (`കൈരളി സംസ്ഥാനം`) and Malabar District
+  (`മലബാർ ജില്ല`), 7 honorific-title roads/nagars with full Arabic tashkeel
+  (`نَوَّرَ اللّٰهُ مَرْقَدَهُ`, `حَفِظَهُ اللّٰهُ`), and 14 landmark bus stops.
+- Built 3D aniconic scenery in `AnnouncementJeep3DScene.tsx` (Industrial Area
+  factories/warehouses, Thonipparambu country boats, Thazhathangadi market row).
+- Created `src/world/regions/borderSignLogic.ts` partitioning Kairali State,
+  Malabar District, 3 local bodies (`കായൽക്കര മുനിസിപ്പാലിറ്റി`,
+  `കുന്നുംമൽ ഗ്രാമപഞ്ചായത്ത്`, `തീരനഗർ ഗ്രാമപഞ്ചായത്ത്`), and 6 Wards
+  (`ഒന്നാം വാർഡ്`..`ആറാം വാർഡ്`), with place-first two-sided boundary signs.
+- Added switchable `AutoRideCameraAngle` (`chase`, `door_low`, `overhead`,
+  `scenic_far`, `coconut_top`), `src/storage/visitedPlacesTimelineStore.ts`,
+  and Zero-Screen-Text `(i)` Info Panel & Timeline discipline.
+
+[STEP 4 — DONE] (2026-12-12)
+- Built 7-Layer Progressive Semantic Zoom (`src/ui/maps/semanticZoomLayers.ts`,
+  `FullMainMapModal.tsx`) across `0.55×`..`12.0×` with fixed-size labels
+  (`invZoom`) and `CompoundRooftopLayerSvg.tsx` Layer 6 rooftop/compound view.
+- Indexed all 7 administrative & transit layers in Place Search, Tap-to-Pin,
+  3-Mode GPS (`ഡ്രൈവിംഗ്`, `നടത്തം`, `പൊതുഗതാഗതം`), and `MapTimelinePanel.tsx`.
+
+[PART A — GITHUB PAGES CACHE/CHUNK FIX & SMART DIAGNOSTICS UPGRADE — DONE]
+- Eliminated circular Vite 8 / Rolldown chunk imports (`vite.config.ts`), kept
+  `vendor-three` strictly lazy, switched Workbox navigation/JS caching to
+  `NetworkFirst`, and upgraded `AppErrorBoundary.tsx` / `main.tsx` / `index.html`
+  with 5-category error classification and progress-preserving Cache Wipe & Repair.
+
+[STEP 5 — FREE ROAM SPAWN, CENTRAL-PILLAR PETROL PUMP, RIVERBEDS & OFFICES — DONE]
+- Free Roam spawns On-Foot outside SKSSF Office (`ഓഫീസ്പടി`) with open gates
+  and proximity boarding within 7.5m; Petrol Pump (`cornerStation3D.ts`) uses 2
+  central spine pillars; waterways (`waterwaysWorld3D.ts`) feature carved
+  riverbeds and cascading 3D waterfalls; single Rescue Helicopter at helipad;
+  full vehicle glass/doors and 5 organization offices (`organizationOffices3D.ts`).
+
+[UNIFIED ARCHITECTURE & PRE-2026-12-13 AUDIT NOTES]
+- Core Game Modes: Story Mode (62-lesson curriculum + mini-games), Quick Game /
+  Missions, Knowledge Quiz, and Free Roam Sandbox.
+- Player Context Framing: Zero in-game home/job/family; player enters in free
+  time for community service. Relative `./` base and offline ZIP resilience.
+- 10x Game Clock & 5 Daily Adhan Schedule (`gameWorldCalendar.ts`): 1.0x real
+  duration Adhan, prayer pause & logging inside `(i)`.
+- Superseded legacy files `AlbirrGardenWateringGame.tsx`, `level1Data.ts`, and
+  `KeralaCityVehicleFleet3D.tsx` remain noted for final cleanup in Phase 2/3.
+- Runtime cache `.tts-cache/` stays inactive offline while `server.ts` TTS
+  model IDs remain flagged for update when enabling live server TTS.
+- Open Petrol Pump, 3-state HUD Control Visibility (`HUD | Drawer | Hidden` in
+  `hudControlRegistry.ts`), full `.skbkp` encrypted backup preview, and Deep
+  Factory Wipe (`siteDataReset.ts` / `storageGuard.ts`) verified across Safari/WebKit.
 
 ================================================================================
-SKSSF GUIDE GAME & DIGITAL ECOSYSTEM — UNIFIED MASTER LOG
+[STEP 6 — DONE] Player's Personal In-Game Smartphone OS & 6-Tier Governance
 ================================================================================
-[STEPS 1–5 — DONE]
-- Vehicle/helicopter inertia, spring-damper camera, reverse rear camera, solid wall/gate collisions, authorized fleet only, 2-tab Settings, Smart Error Diagnostics & Self-Troubleshooter (GitHub Pages cache/chunk fix + 0 circular chunks), Mission Auto-Play, road-waypoint AI traffic, Malabar 18 terrain-matched localities, 14 bus stops, 7-layer progressive semantic zoom map + 3-mode GPS + Timeline, Free Roam on-foot spawn, proximity boarding, central-pillar petrol pump, carved riverbed + Kunnummal waterfalls, single Rescue Helicopter, full vehicle glass/doors, and 5 organization offices.
-
-[STEP 6 — DONE] Player's Personal In-Game Smartphone OS + Progressive Voice Buttons & 6-Tier Committee Governance
-- Created modular Smartphone OS subsystem under src/ui/phone/:
-  * phoneTypes.ts, phoneStorage.ts (separated "ക്യാമറ" & "ചാറ്റ്" Gallery albums, 3D audio recordings, 100% free digital tickets, alarms, weather season, peer chats).
-  * PhoneDialerApp.tsx: Animated dialing & ringing WebAudio tones, Loudspeaker ON by default (with toggle), pre-loaded Gemini TTS office reply ("അസ്സലാമു അലൈക്കും, ഞങ്ങൾ വണ്ടി നിങ്ങൾ നിൽക്കുന്ന സ്ഥലത്തേക്ക് അയക്കാം, വിളിച്ചതിന് നന്ദി"), and 100% free dispatch of Ambulance, Fire Force, Sahachari Van, Car Taxi, and Auto Taxi right beside the player in 3D.
-  * PhoneMessagesApp.tsx: Unified Peer Chats & 6-Tier Committee Groups, Peer Vehicle Snapshot spotting ("നിങ്ങളെ ഞാൻ ഇവിടെ കണ്ടിരുന്നു") + incoming friend requests, strictly in-game `+` menu (Gallery-only "ചിത്രം"/"വീഡിയോ", Download to "ചാറ്റ്" album + Forward, "ഫയൽ" Certificates/Voice Notes/Textbooks/3D Audio, and Game Location search/pin setting active 3D GPS route).
-  * ProgressiveVoiceNoteCard.tsx: Collapsed-by-default `🎙️ -> أَ /അ` (Arabic tashkeel transcript) and `أَ -> അ` (Malayalam meaning) toggles, distinct Question vs Answer speech playback, and WebAudio "ടിം" (Tim) bell chime for group voice auto-play.
-  * committeeGovernanceStore.ts: Persistent 6-Tier Committee Governance (Unit -> Mekhala -> District -> State -> National -> Global/SIC) keeping അമീർ (أَمِيرْ), അമീൻ (أَمِينْ), and ഹഫീള് (حَفِيظْ) names consistent per tier, official resignation/handover logging, 360° meeting-hall camera pan posting full Attendance, Discussions, Activity/Annual Report & Income/Expenditure (വരവ്-ചെലവ് കണക്ക്) ledger, guided 1-tap etiquette replies, and player promotions.
-  * PhoneMediaApps.tsx: Live 3D canvas Portrait/Landscape Camera (Photo & Video) with auto location tags, separated "ക്യാമറ" & "ചാറ്റ്" Gallery albums, and strictly 3D-audio-only Sound Recorder (zero external mic access).
-  * PhoneNavigationApps.tsx & PhoneUtilityApps.tsx: Mini GPS Map (tap to expand FullMainMapModal), Visited Places Timeline, Standard 3D Compass (N/S/E/W only — NO Qibla), 4-Season Weather App (Monsoon rain + wipers / Winter dense fog / Summer sun / Spring blossom petals live in Three.js), Transit Timetable, 100% Free Ticket Booking (Bus/Train/Flight), Certificate Wallet, Community Preview, Calendar, Clock (Alarm & Timer), and Calculator.
-  * Wired into AnnouncementJeep3DScene.tsx, DistanceFogController.ts, and VehicleSimulationHost.tsx (icon-only Smartphone HUD button + Hotkey 'P').
-================================================================================
+- Created modular Smartphone OS subsystem under `src/ui/phone/`:
+  * `phoneTypes.ts`, `phoneStorage.ts` (separated "ക്യാമറ" & "ചാറ്റ്" Gallery
+    albums, 3D audio recordings, 100% free tickets, alarms, weather, peer chats).
+  * `PhoneDialerApp.tsx`: WebAudio dialing/ringing, Loudspeaker ON toggle,
+    pre-loaded voice reply, and 100% free dispatch of Ambulance, Fire Force,
+    Sahachari Van, Car Taxi, Auto Taxi, Boat, and Helicopter.
+  * `PhoneMessagesApp.tsx` & `ProgressiveVoiceNoteCard.tsx`: Unified Peer Chats &
+    6-Tier Committee Groups, Peer Vehicle snapshots, collapsed-by-default
+    transcript/meaning toggles, and "ടിം" group bell chime.
+  * `committeeGovernanceStore.ts`: 6-Tier Committee Governance (Unit -> Mekhala ->
+    District -> State -> National -> Global/SIC) keeping أَمِيرْ / أَمِينْ /
+    حَفِيظْ roles consistent with zero real personal names.
+  * `PhoneMediaApps.tsx`, `PhoneNavigationApps.tsx`, `PhoneUtilityApps.tsx`:
+    Live 3D Camera (Photo/Video), 3D-Audio-Only Sound Recorder, Mini GPS Map,
+    Standard N/S/E/W Compass, 4-Season Weather (Monsoon/Winter/Summer/Spring),
+    Transit App, Free Tickets, Certificates, Calendar, Clock & Calculator.
 
 [FULL CODEBASE AUDIT & FIXES — DONE]
-- On-Foot Start vs. Jeep Cabin POV Lock (CRITICAL FIX):
-  * Fixed AnnouncementJeep3DScene.tsx hiding the active player vehicle mesh (`jeep.root` & `customVehicleHolder`) whenever `curOnFootMode || curRidingTrain || curGardenMode` is true, preventing the Announcement Jeep mesh from sitting at `(jeepX, jeepY, jeepZ)` around the ground-level On-Foot eye camera on Free Roam spawn.
-  * Unified Free Roam initial-state detection (`campaignMode === 'free_roam' || freeRoam`) across `onFootMode`, `onFootModeRef`, and `getModeInitialPose` in VehicleSimulationHost.tsx so On-Foot spawns cleanly on the footpath outside SKSSF Office (`ഓഫീസ്പടി`) with ground-level POV and On-Foot HUD controls.
-- HUD Icon-Set Consistency:
-  * Replaced mixed Unicode/emoji arrows (`◀`, `▶`, `▲`, `▼`, `↻`, `⚙️`) in VehicleSimulationHost.tsx and AdvancedVehicleControlDecks.tsx (Fire Force ladder/cannon & Train look deck) with uniform Lucide SVG icons (`ChevronUp/Down/Left/Right`, `RotateCw`).
-- Map & Legal Navigation Fixes:
-  * Removed developer `L0..L6` prefixes from `semanticZoomLayers.ts` and `FullMainMapModal.tsx` (replaced with clean Malayalam layer names + `✓` active tick + `دُبَيْ` quick focus).
-  * Widened `clampPan` bounds in `FullMainMapModal.tsx` so users can smoothly pan and zoom all the way to Dubai (`دُبَيْ`) and neighboring regions.
-  * Widened roads on the main map and offset blue GPS route polylines onto the Kerala left-hand lane normal so opposite directions on the same road render as two distinct parallel blue lines.
-  * Updated `computeNavigationToBay` in `mahalluLoopRoute.ts` to prohibit illegal cross-road turns into opposite-side parking bays and route legally around the ahead Roundabout instead; increased overpass/underpass vertical clearance (`+6.6m` / `-6.0m`).
-- Airport Pushback Tug Alignment:
-  * Updated `airportRailwayWorld3D.ts` so the pushback tug aligns analytically to the aircraft's front nose-gear vector with smooth `dampAngle` rotation (zero yaw snaps).
-- Terminology & Arabic Tashkeel Cleanup:
-  * Replaced all remaining user-facing `"ഗിൽഡ്"` / `"ക്ലാൻ"` strings across `ChatPlusDrawer.tsx`, `MessengerHubPanels.tsx`, `ForwardMessagesSheet.tsx`, `PublicProfileShowcaseModal.tsx`, `ChatHub.tsx`, and `liveCommunityPulse.ts` with **"പഠന കൂട്ടായ്മ"** (Study Group).
-  * Standardized full Arabic tashkeel (`رَضِيَ اللّٰهُ عَنْهُمْ`, `نَوَّرَ اللّٰهُ مَرْقَدَهُ`) in `hudLayoutPersistence.ts`.
-================================================================================
+- Fixed On-Foot Start vs. Jeep Cabin POV Lock (`AnnouncementJeep3DScene.tsx` hides
+  active player vehicle mesh in `curOnFootMode || curRidingTrain || curGardenMode`).
+- Unified HUD Lucide SVG icon set, left-hand lane GPS polyline separation, legal
+  `computeNavigationToBay` roundabout routing, coaxial aircraft pushback tug,
+  `"പഠന കൂട്ടായ്മ"` terminology cleanup, and full Arabic tashkeel.
 
-[TDZ CRASH FIX + SETTINGS AUDIT / UNIFICATION + TOP-BAR SOUND OFF + STEP 6 POLISH — DONE]
-- Fixed `ReferenceError: Cannot access 'Q' before initialization.` in `AnnouncementVehicleGame` (`src/missions/VehicleSimulationHost.tsx`):
-  * Root cause: Step 6 `useMemo` selectors (`currentMalabarLocalityMl` and `spottedNearbyPeers`) and callbacks (`handleChangeWeatherSeason`, `capture3DSnapshot`, `handleDispatchServiceVehicle`, `handleStartMeetingHallPan`, `handleTriggerSkipRide`) were declared at lines 1467–1790 before `jeepPoseRef` (line 2058), `trafficVehiclesRef` (line 2082), `speedRef`, `steerAngleRef`, `setJeepPoseUi`, `setSpeedKmh`, and `showToast` (line 2324).
-  * Relocated all 7 selectors/callbacks below `showToast` and verified zero synchronous TDZ references across all 680 component declarations.
-  * Broke circular module import between `src/ui/artwork/CurrencyIcons.tsx` and `src/ui/rewards/CoinRewardAnimator.tsx` by owning `WALLET_IMPACT_EVENT` in `CurrencyIcons.tsx` and re-exporting it from `CoinRewardAnimator.tsx`.
-- Global Master Mute & Top-Bar Sound Off Shortcut:
-  * Persisted `muted` state in `src/audio/ui-sfx/sound.ts` (`skssf_guide_audio_v3`) and canceled `window.speechSynthesis` immediately on mute.
-  * Added one-tap Sound Off / Mute All toggle buttons (`Volume2` / `VolumeX`, rose active indicator when muted) right next to the Notification Bell and Settings Gear in `src/app/navigation/AppTopHeader.tsx` and in the 3D HUD top bar in `src/missions/VehicleSimulationHost.tsx`.
-  * Guarded `PhoneDialerApp.tsx` (ringing + office speech) and `ProgressiveVoiceNoteCard.tsx` ("ടിം" bell chime + voice playback) with `sound.isMuted()`.
-- Settings Hub Audit, Deduplication & Uniform Collapsible Accordions:
-  * Refactored `src/ui/settings-hub/SettingsHubModal.tsx` so ALL settings sections render inside uniform collapsible accordions (collapsed by default; auto-opened on search or direct section jump), removing all loose spotlighted/duplicate top cards (Version Switcher, top GraphicsTierSelector, top Reset/Wipe block, broken duplicate `jeepSteeringMode`, and duplicate `autoNarrate`).
-  * Added a top collapsible "All Settings Links" directory linking directly to Profile Settings, Game Settings, Controller Settings, Chat Settings, Display & Graphics, Sound & Vibration, Notifications, Feature Controls, App Version, Guide, and Backup & Reset.
-  * Added a dedicated Controller Settings accordion wired to `src/controls/hudLayoutPersistence.ts` with live `HUD_CONTROLLER_PREFS_UPDATED_EVENT` sync into `VehicleSimulationHost.tsx`.
-  * Removed hardware telemetry footer from `GraphicsTierSelector.tsx`, removed duplicate `BrowserNotificationSettingsRow` when `ChatSettingsSheet` is embedded, and replaced remaining emoji/Unicode arrows in the 3D Settings modal with Lucide SVG icons.
-- Step 6 3D Spring Flowering Trees Polish:
-  * Added lightweight `springBlossomMesh` (`THREE.InstancedMesh` of vibrant pink/Kanikonna golden flower clusters on tree crowns) in `src/components/AnnouncementJeep3DScene.tsx`, toggled visibly during `പൂക്കാലം` (Spring) alongside drifting petals.
-================================================================================
-
-[STEP 7] Full Road Connectivity, Landscaped Airport Entrance, Railway Reroute & High-Clearance Bridges, Smooth Nose-Tow Pushback & Air Cargo Logistics, Separate JCB & Mobile Crane (6 Missions), and Drivable Passenger & Goods Trains (12 Missions) — VERIFIED (tsc --noEmit + npm run build: 0 errors)
-- Seamless Full Road Network & Landscaped Airport Approach:
-  * Connected Airport Approach Boulevard seamlessly from northern roundabout `RB_N` (`-24.6, -123.3`) with zero road gap, plus added `CITY_CONNECTOR_ROADS` in `src/utils/mahalluLoopRoute.ts` (Airport Cargo Spur, East & South Railway Station Roads with concrete canal road bridge at `z = 276`, Shipyard/Harbor Road, and Backwater/Kayal Road), wired into `queryRoadSurface()`, 3D road geometry (`src/world/buildings/airport/airportRailwayWorld3D.ts`), and the 2D Full Map (`src/ui/maps/FullMainMapModal.tsx`).
-  * Built Grand Airport Entrance Arch/Gate (`z = -236`) flanked by landscaped gardens, flowerbeds, trimmed hedges, and flowering avenue trees.
-- Railway Track Reroute & High-Clearance Steel Arch Waterway Bridges:
-  * Removed the railway level crossing on the Airport road (`z = -248`) and rerouted the northern coastal railway corridor completely north of the Airport perimeter (`z = -504..-510`, 22–60m clear outside the airport fence and inside the `r = 560m` coastline) through the Kunnummal Hill Ridge Tunnel.
-  * Elevated both southern waterway crossings (`bridge_west_river` at `x = -202, z = 342` and `bridge_east_canal` at `x = +76, z = 342`) to `+9.2m` high-clearance steel arch viaduct bridges via smooth `getRailwayElevationAt(x, z)` baked into `RAILWAY_LOOP_SAMPLES`, elevated rails/sleepers/piers, and pitched Passenger & Goods train physics, with bank abutments placed clear outside the 44m navigable boat channels.
-- Smooth Airport Aircraft Taxiing, Straight Front-Nose Towing & Air Cargo Logistics:
-  * Refined `sampleSmoothPlaneRoute` and the pushback `tow_tug` (`src/vehicles/aviation/airport-ground-support/model3D.ts` & `airportRailwayWorld3D.ts`) so pushback moves straight back coaxially along the nose gear axis with a rigid towbar + nose clamp, then arcs cleanly onto the taxiway while keeping grounded taxiing strictly level (`pitch = 0, roll = 0`).
-  * Built Air Cargo Terminal & Loading Bay (`x = -124, z = -354`) with composite 3D `'container_truck'` (3 animated) and `'fuel_tanker'` (2 animated) vehicles looping between the cargo spur, loading bays, and aviation fuel depot.
-- Separate JCB Excavator & Mobile Hydraulic Crane (6 Heavy Machinery Missions Total):
-  * Separated JCB (`jcb`) and Mobile Hydraulic Crane (`crane`) into distinct vehicles with a new composite 3D `buildMobileCraneModel` (`src/vehicles/land/mobile-crane/model3D.ts`), separate parked spawns at Construction Site & Shipyard Harbor, dedicated `CraneAdvancedBar` (`src/components/vehicleGame/AdvancedVehicleControlDecks.tsx`), `crane_hoist` HUD control profile (`vehicleControlsConfig.ts` & `hudControlRegistry.ts`), and 6 Heavy Machinery Missions (3 JCB + 3 Crane in `src/missions/heavy-machinery/jcbCraneMissions.ts`).
-- Drivable Passenger & Goods Trains (12 Train Missions Total):
-  * Made both Passenger and Goods trains drivable in Free Roam along city stations, `+9.2m` arch bridges, and Kunnummal tunnel, with 12 dedicated Train Missions (6 Passenger + 6 Goods in `src/missions/rail-transit/trainMissions.ts`) selectable via the tabbed mission drawer inside `TrainControlDeck` with live loop-progress tracking and coin rewards in `src/missions/VehicleSimulationHost.tsx`.
-================================================================================
-
-[STEP 8] Elevated Viaduct Metro & Straddle Monorail, Shipyard Cranes & Drivable Ocean Ships, Authentic Kerala Bus Fleet (8 Liveries), 100% Free Car & Auto Taxis, and Viqaya/Fire Force Cleanup Missions — VERIFIED (tsc --noEmit + npm run build: 0 errors)
-- Pillar-Supported Elevated Viaduct Metro & Straddle Monorail:
-  * Built pure math/station specs (`src/world/infrastructure/metro/metroSpecs.ts`), composite 3D trains (`src/vehicles/rail/metro-monorail/model3D.ts`), instanced T-pier viaduct (`y = 10.4m`, 4 sky stations) & single-beam straddle monorail (`y = 13.8m`, 3 sky stations) in `src/world/infrastructure/metro/elevatedMetroWorld3D.ts`, and 5 Elevated Transit Missions (`src/missions/rail-transit/metroMonorailMissions.ts`).
-  * Added `src/components/vehicleGame/ElevatedTransitDeck.tsx` supporting Passenger 360° scenic elevated camera + destination station picker + Skip Ride AND Free Roam Driver mode + 5 Transit Missions, and rendered both elevated lines and all 7 stations on the 7-layer Full Main Map (`src/ui/maps/FullMainMapModal.tsx`).
-- Shipyard Container Logistics, Port Gantry Cranes & Drivable Ocean Ships:
-  * Upgraded തീരനഗർ Shipyard/Harbor (`src/world/infrastructure/waterways/waterwaysWorld3D.ts`) with 2 animated Ship-to-Shore (STS) Port Gantry Cranes (traversing trolley + lifting container spreader), RTG yard crane, and 2 animated Shipyard Container Trucks shuttling quay lanes.
-  * Enabled drivable large Ocean Cargo Container Ship & Ocean Passenger Liner (`customPlayerChassis: 'ship:cargo' | 'ship:passenger'` with wide ocean chase camera in `AnnouncementJeep3DScene.tsx`) plus interactive Arabian Sea & Red Sea Navigation Map (`src/ui/maps/OceanSeaNavigationModal.tsx` & `src/vehicles/marine/ocean-ships/oceanNavigation.ts`) to sail to `دُبَيْ` (Port Rashid), `جُدَّة` (Jeddah), `صَلَالَة` (Salalah), and കൊച്ചി with Skip Voyage & coin rewards.
-- Authentic Kerala Bus Fleet (8 Liveries) & 100% Free Mobile-Booked Car/Auto Taxis:
-  * Created all 8 authentic Kerala bus liveries (`src/vehicles/land/kerala-buses/busSpecs.ts` & `model3D.ts`: KSRTC Ordinary/City, Super Fast, Super Deluxe, Minnal, Private Blue Local, Pink/Red Limited Stop, Green Inter-town, White Tourist Coach) circulating in live 3D AI traffic (`trafficAiLoop.ts` & `ai-traffic/model3D.ts`) AND player-drivable via the 5-tab `src/components/vehicleGame/KeralaFleetDrawer.tsx`.
-  * Created composite 3D aniconic 100% Free Kerala Car Taxi & Classic Yellow-Black 3-wheel closed-cabin Auto Taxi (`src/vehicles/land/kerala-taxis/model3D.ts`), dispatchable via Phone Dialer (`555`/`556`) or `KeralaFleetDrawer` with full abandoned-vehicle `customChassis` persistence.
-- Viqaya Fallen-Tree Clearance & Fire Force Oil-Spill Road Washdown Missions:
-  * Added `src/missions/rescue-cleanup/roadCleanupMissions.ts` and `src/world/infrastructure/roads/roadCleanupHazards3D.ts` placing 3 fallen-tree roadblocks and 3 shimmering oil slicks with foam-wash progress overlays across Malabar roads, wired to live GPS routing, quick cleanup action button, and Fire Force Water Cannon live washdown in `VehicleSimulationHost.tsx`.
-================================================================================
-
-[STEP 9] 7-Continent 3D Spherical Globe (Sun Day/Night & Orbiting Moon), Strict Spatial Clearance Guards, 8 Airports & 4 Inter-State Regions, Water Metro, Seaplane, Skywalks, 100 History Scrolls, Kids Easy-Drive & Scenic Photo Album — VERIFIED (tsc --noEmit + npm run build: 0 errors)
-- Interactive 3D Spherical Earth Globe & Celestial Cycle:
-  * Built pure spherical math & 7-continent 6-tier drill-down registry (`src/world/regions/globeHierarchy.ts` & `src/world/regions/worldMapRegistry.ts`: `Globe → Continent → Country → State/Province → District → Taluk → Ward 1–6`, seamless `wrapLongitudeDeg` wrap-around with zero dead-end walls).
-  * Created lazy-loaded Three.js `src/ui/maps/InteractiveGlobe3DModal.tsx` with procedural 7-continent Earth map (`SRGBColorSpace`), Sun `DirectionalLight` dynamic Day/Night terminator + 24h solar scrubber, orbiting cratered 3D Moon + starfield, 360° wrap-around drag navigation, 8 Airport pins + flight arcs, and collapsible bottom drill-down dock (also launched directly from `FullMainMapModal.tsx` and HUD Globe button).
-- Strict Building-to-Road Connectivity & Zero-Obstacle Spatial Clearance Guard:
-  * Created `src/world/infrastructure/roads/spatialClearanceGuard.ts` validating placements against roads, center medians, railway tracks, rivers (`isNavigableWaterAt`), and open sea (rejecting standard land buildings in water/roads while explicitly allowing designated offshore marine structures like Offshore Oil Rigs and Water Metro pontoons) and computing clean paved driveway links (`computeBuildingDrivewayLink`).
-- Multi-Region Inter-State Expansion & 8 Airports:
-  * Added 4 Domestic Airports (`MLB`, `COK`, `MAA`, `VNS`) + 4 International SIC Airports (`DXB` `دُبَيْ`, `JED` `جُدَّة`, `DOH` `اَلدَّوْحَة`, `RUH` `اَلرِّيَاض`) and 4 playable Inter-State Regions (`കൈരളി`, `തമിഴകം`, `ഗംഗാവാലി`, `ഡെക്കാൻ പീഠഭൂമി`) with dynamic 3D regional scenery (`src/world/regions/interStateScenery3D.ts`: spinning Wind Turbine Farm, Ganga Valley Rural College JCB/Crane construction site + dense-fog Winter Blanket Relief Camp, Deccan Plateau Central University Hostels & TREND Academic Hub).
-- Water Metro, Seaplane, Skywalks (ആകാശപാത) & Family-Friendly Modes:
-  * Created composite 3D `src/vehicles/aviation/seaplane/model3D.ts` (water takeoff lift + spinning nose propeller), `src/world/infrastructure/waterways/waterMetroWorld3D.ts` (Water Metro floating pontoons, animated electric ferries, offshore marine Oil Rig, Kairali rural tiled houses & multi-storey urban flats with driveways), and `src/world/infrastructure/roads/skywalksWorld3D.ts` (`6.8m` clearance pedestrian skywalks with zero center-median obstruction).
-  * Added 100 Collectible History Scrolls (`src/education/historyScrollsRegistry.ts` & `src/world/infrastructure/roads/historyScrollsWorld3D.ts`), Kids Easy-Drive Mode (`loadKidsEasyDriveMode`/`saveKidsEasyDriveMode` in `hudLayoutPersistence.ts`, Controller Settings in `SettingsHubModal.tsx`, and forgiving steering/speed assist in `VehicleSimulationHost.tsx`), and Scenic Photo Album inside the 5-tab `src/components/vehicleGame/WorldExpansionHubModal.tsx`.
-================================================================================
-
-[AUDIT & ENHANCEMENT PASS] Globe/World Map Portal & WebGL Fallback, Elevated Metro/Monorail Clearance Audit, Autonomous Phone Vehicle Dispatch, 3-Action Map Search + On-Foot Auto-Walk, Walk & Vehicle Forward Movement Locks, and Optional Aniconic Mechanical Humanoid Robot Helper — VERIFIED (tsc --noEmit + npm run build: 0 errors)
-- 1. Fixed Invisible / Disconnected Globe & World Map:
-  * Mounted both `InteractiveGlobe3DModal.tsx` (`z-[200]`) and `FullMainMapModal.tsx` (`z-[180]`) via `ReactDOM.createPortal(..., document.body)` so parent `overflow-hidden` containers or higher-z modals (`SmartphoneOSModal`, `WorldExpansionHubModal`) can never clip or hide them; `onExpandFullMap` and `onOpen3DGlobe` cleanly close sibling modals and provide bidirectional 2D Map <-> 3D Globe switching + visible `<React.Suspense>` loading overlay.
-  * Hardened `InteractiveGlobe3DModal.tsx` with `ResizeObserver` sizing, brighter hemisphere/solar lighting (`0.68` hemi + `preserveDrawingBuffer: true`), and an automatic interactive 2D Canvas Orthographic Shaded Globe fallback (7 Continents, Sun Day/Night shading, orbiting Moon, 8 Airports & flight arcs) if concurrent WebGL contexts are exhausted or lost.
-- 2. Fixed Elevated Metro & Monorail Clipping & Audited All Routes/Piers:
-  * Rerouted `METRO_CONTROL_POINTS` (`METRO_DECK_Y = 12.4m`) and `MONORAIL_CONTROL_POINTS` (`MONORAIL_DECK_Y = 15.6m`) in `src/world/infrastructure/metro/metroSpecs.ts` so viaducts & stations clear Al-Birr Madrasa (`>=57m` from gate, `>=80m` from building), SKSSF Office, Samastha Office, Library, Supermarket, and all 14 landmarks (`>=32m` minimum clearance, 0m river/sea overlap on Metro).
-  * Added an automatic Road/Landmark/Water Pier Clearance Guard (`collectClearPillarSamples`) in `src/world/infrastructure/metro/elevatedMetroWorld3D.ts` so concrete T-piers never land inside road carriageways, building footprints, or river channels.
-- 3. Autonomous Phone Vehicle Dispatch (Zero Instant Pop-In):
-  * Added `pickAutonomousDispatchOrigin` and inbound road-waypoint driving (`isDispatchInbound`, `dispatchTargetX/Z`, smooth arrival braking & `arrivedDispatches` toast/sound) in `src/components/vehicleGame/VehiclePersistenceManager.ts` and `VehicleSimulationHost.tsx` so Phone-called vehicles (`ambulance`, `fireforce`, `sahachari`, `car_taxi`, `auto_taxi`) travel autonomously from `~75–125m` away along the road network to the player.
-- 4. Map Search 3 Clear Actions & On-Foot Auto-Walk:
-  * Updated `src/ui/maps/FullMainMapModal.tsx` (both Search Results rows and Pinned Destination panel) with 3 explicit actions: **Pin + GPS** (`പിൻ`), **Auto-Drive / Auto-Walk** (`ഓട്ടോ` — now enabled for BOTH Vehicles and On-Foot walking), and **Go / Spawn** (`പോകുക` — clean road/footpath teleport). Added On-Foot Auto-Walk GPS waypoint navigation inside `VehicleSimulationHost.tsx`.
-- 5. Forward Movement Locks (Walk Lock & Vehicle Forward/Cruise Lock):
-  * Upgraded `src/controls/OnFootTouchControls.tsx` with a drag-up Forward Walk Lock threshold zone (`ലോക്ക്`) and quick toggle pill (auto-unlocks when pulling back or tapping again).
-  * Upgraded Gas pedal in `VehicleSimulationHost.tsx` with a drag-up Forward/Cruise Lock threshold (`>=36px` upward drag) plus a compact Lock toggle pill above the Gas pedal (auto-unlocks on Brake, Handbrake, or shifting to `R`/`P`).
-- 6. Optional Strictly Aniconic Mechanical Humanoid Robot Helper:
-  * Created 11-part composite 3D industrial mechanical humanoid utility robot (`src/vehicles/helpers/robotHelper3D.ts`: brushed titanium chassis, faceted visor helmet with cyan optical scanner strip — zero human face/flesh/living features, articulated servo arms/legs, grounded bottom-center pivot + contact shadow) wired optionally in `AnnouncementJeep3DScene.tsx` and toggled cleanly in `WorldExpansionHubModal.tsx` (Family/Utility tab; never assigned leadership/committee roles; zero "Bot"/"AI" UI labels).
-================================================================================
+[TDZ CRASH FIX + SETTINGS UNIFICATION + TOP-BAR SOUND OFF — DONE]
+- Fixed `ReferenceError: Cannot access 'Q' before initialization.` in
+  `VehicleSimulationHost.tsx` by relocating `useMemo`/callbacks below `showToast`
+  and breaking circular `WALLET_IMPACT_EVENT` import in `CurrencyIcons.tsx`.
+- Persisted master mute in `sound.ts`, wired top-bar Sound Off shortcuts, and
+  unified `SettingsHubModal.tsx` into collapsible accordions by default.
+- Added lightweight `springBlossomMesh` instanced blossoms in `AnnouncementJeep3DScene.tsx`.
 
 ================================================================================
-[2026-12-13] Free Roam Zero-Game-Over, Instant Direct Free Roam, All Gates Open,
-Full Vehicle Unlock, Custom Keyboard Keybindings, HUD/Settings Cleanup,
-Anti-Home-Drop Diagnostics & Smartphone OS Weather/Clock/Calendar Upgrades
+[STEP 7] Roads, Landscaped Airport, High Bridges, Trains (12) & JCB/Crane (6)
 ================================================================================
-1. Zero Game-Over / Zero "Out" in Free Roam:
-   - Disabled all Game Over, Fail, Shield-Depletion, Timer-Expiry, and Pedestrian-Hit-Out
-     triggers in Free Roam mode (src/missions/VehicleSimulationHost.tsx).
-   - On-foot traffic contact in Free Roam now gently nudges the player safely aside and
-     brakes the traffic vehicle with a brief auto-fading toast instead of ending gameplay.
-   - Added automatic Free Roam deep-water safety rescue for both on-foot and land vehicles
-     to smoothly reposition onto the nearest safe road/shore with an auto-fading toast.
-2. Instant Direct Free Roam Entry, All Gates Open & Full Vehicle Access:
-   - Selecting Free Roam launches straight into active 3D gameplay with engine running,
-     zero active missions, and zero announcement-jeep popups (FreeRoamLauncher.tsx).
-   - Opened all gates by default in Free Roam (airport booms, airside gate, terminal
-     sliding doors, Madrasa & Masjid gates) both visually and in collision physics.
-   - Added 100% unlocked "എല്ലാ വാഹനങ്ങളും" tab in KeralaFleetDrawer.tsx covering all road,
-     heavy, rail, water, and air vehicles (jeep, auto, ambulance, fire truck, JCB, crane,
-     boat, helicopter, 8 buses, taxis, metro/monorail, ocean ships).
-3. Universal Custom Keyboard Keybindings, HUD Whitelist & Settings Cleanup:
-   - Added full custom keyboard keybinding system (keybindingsStore.ts,
-     KeyboardBindingsPanel.tsx) wired into 3D and 2D modes.
-   - Added live HUD visibility controls (HudVisibilityPanel.tsx) inside Game Settings to
-     toggle Steering Wheel, Mini-Map, Pedals, Gear, Action Button, etc.
-   - Removed persistent Career "അടുത്ത ഘട്ടം" bar (moved into (i) Info drawer), added X
-     close buttons to overlays, and removed duplicate links/controls in SettingsHubModal.tsx.
-4. Anti-Home-Screen-Drop Runtime Diagnostics:
-   - Replaced silent window reloads in main.tsx with runtimeDiagnosticsLog.ts ->
-     AppErrorBoundary.tsx Smart Troubleshooter + Recent Runtime Trail.
-   - Guarded AnnouncementJeep3DScene.tsx RAF loop & WebGL context loss and modalStack.tsx
-     popstate history guard in App.tsx.
-5. Smartphone OS Weather, Clock & Calendar Upgrades:
-   - Weather App (PhoneNavigationApps.tsx): Current locality weather readout (temp,
-     humidity, wind, visibility, status) + 4 weather override controls below.
-   - Clock App (PhoneUtilityApps.tsx + gameWorldCalendar.ts): Live world clock, tabbed
-     Alarm (custom time/label add, toggle, delete + live world-clock chime trigger) and
-     Countdown Timer + working "Set Time of Day" presets & custom HH:MM setter.
-   - Calendar App (PhoneUtilityApps.tsx + phoneStorage.ts + gameWorldCalendar.ts):
-     Interactive monthly calendar grid highlighting active in-game date + Hijri readout +
-     working Date changer (day tap, +/-1 day, date picker) + persisted Tasks (ടാസ്ക്കുകൾ).
-6. Verification:
-   - tsc --noEmit (lint_applet) and full Vite production build (compile_applet) passed
-     with 0 errors.
+- Connected Airport Approach Boulevard + `CITY_CONNECTOR_ROADS`, built Grand
+  Airport Entrance Arch/Gate with landscaped gardens, rerouted northern railway
+  north of the Airport perimeter, elevated river railway crossings to `+9.2m`
+  steel arch viaducts, added Air Cargo Terminal + container/fuel trucks, split
+  JCB & Mobile Hydraulic Crane (6 missions), and added drivable Passenger &
+  Goods trains (12 missions).
 
+[STEP 8] Viaduct Metro & Monorail, Port Cranes, Ships, 8 Buses & Cleanup Missions
+================================================================================
+- Built elevated T-pier Metro & straddle Monorail (`metroSpecs.ts`,
+  `elevatedMetroWorld3D.ts`, `ElevatedTransitDeck.tsx`, 5 missions), Ship-to-Shore
+  gantry cranes + drivable Ocean Ships + `OceanSeaNavigationModal.tsx`, 8 regional
+  bus liveries (`kerala-buses/`), free Car/Auto Taxis (`kerala-taxis/`), and 6
+  Viqaya/Fire Force road-cleanup missions (`roadCleanupMissions.ts`).
+
+[STEP 9] 7-Continent 3D Globe, Spatial Clearance, Water Metro, Seaplane & Skywalks
+================================================================================
+- Built `InteractiveGlobe3DModal.tsx` (7 continents, Sun Day/Night terminator,
+  orbiting Moon, starfield, 8 airports, 6-tier drill-down, 2D orthographic canvas
+  fallback), `spatialClearanceGuard.ts`, `waterMetroWorld3D.ts`, `seaplane/model3D.ts`,
+  `skywalksWorld3D.ts`, 100 History Scrolls, Kids Easy-Drive mode, and Scenic Photo Album.
+
+[AUDIT & ENHANCEMENT PASS]
+- Portaled `InteractiveGlobe3DModal.tsx` & `FullMainMapModal.tsx` to `document.body`;
+  rerouted Metro/Monorail clear of landmarks (`>= 32m`) with pier clearance guard;
+  added autonomous road-waypoint Phone Vehicle Dispatch (`75–125m` approach);
+  added Map Search 3 actions (`പിൻ`, `ഓട്ടോ`, `പോകുക`) + On-Foot Auto-Walk;
+  added Walk & Cruise Forward Locks; created optional purely metallic mechanical
+  utility robot (`src/vehicles/helpers/robotHelper3D.ts`).
 
 ================================================================================
-2026-12-13 | COMPREHENSIVE AUDIT, UNIFICATION & SCREENSHOT BUG-FIX PASS
+[2026-12-13] FREE ROAM POLISH, ALL GATES OPEN, KEYBINDINGS, DIAGNOSTICS & LIFT PASS
 ================================================================================
-1. Instant Direct Mission-Free Free Roam & Zero Auto-Assigned Routes/Beacons:
-   - Passed `defaultExpanded={isFreeRoamCampaign}` to `GameFullscreenShell` (and synced
-     expansion via `useEffect` in `GameFullscreenShell.tsx`) so selecting Free Roam
-     launches straight into active 3D gameplay with zero `"SKSSF പ്രചരണ വാഹനം"` /
-     `"▶ കളി തുടങ്ങാം!"` intermediate card.
-   - Gated `navGuidance` and `nextTargetPoint` in `VehicleSimulationHost.tsx` so Free Roam
-     starts with ZERO auto-assigned GPS routes (`"മദ്രസയിലേക്ക്..."`), blue lines, or pink
-     target squares unless the user explicitly pins a destination.
-   - Passed `freeRoam` to `FullMainMapModal.tsx` to replace career gate/mission subtitles
-     with clean Free Roam map context.
-   - Hidden ALL floating yellow diamonds, blue interior rings, Madrasa/Masjid park beacons,
-     and parking bay arrows in Free Roam (`AnnouncementJeep3DScene.tsx`).
-
-2. Off-Road Metro Lift Pavilions, Centered Auto-Fit Signboards, Courtyard Jeep & Physics:
-   - Relocated ALL Metro & Monorail ground elevator pavilions (`elevatedMetroWorld3D.ts`)
-     strictly OFF asphalt roads (`>= 10.2m` road setback via `isPavilionFootprintClear`
-     and `isPillarSpotClear >= 9.4m`), connecting each off-road lift tower to the elevated
-     station platform with a high-clearance enclosed pedestrian skybridge.
-   - Fixed iOS Safari right-shifted / clipped signboard text across ALL 3D signboard texture
-     generators (`elevatedMetroWorld3D.ts`, `airportRailwayWorld3D.ts`, `interStateScenery3D.ts`,
-     `waterwaysWorld3D.ts`, `waterMetroWorld3D.ts`, `skywalksWorld3D.ts`, and
-     `AnnouncementJeep3DScene.tsx` clearance boards) by upgrading to 1024px canvases with
-     pixel-bounding-box `drawCenteredCanvasText` + `SRGBColorSpace` + anisotropy.
-   - Repositioned `parked_skssf_car` and adjacent landmark vehicles (`mahalluLoopRoute.ts`)
-     cleanly away from compound walls and sidewalks.
-   - Fixed On-Foot Overpass & Underpass vertical elevation physics (`VehicleSimulationHost.tsx`
-     and `onFootPhysics.ts`): tracks true positive overpass ramps (+5.8m) and negative
-     underpass tunnel floors (-5.2m) plus jump offset, with solid overpass parapet and
-     underpass retaining-wall lateral bounds instead of hardcoding `pose.y = 0`.
-
-3. HUD Whitelist, Button Overlap Fix, Uniform 4-Way SVG Joystick & Phone/Calendar Polish:
-   - Removed cluttering `"സ്വൈപ്പ് ചെയ്ത് നോക്കാം · Drag to Look"`, `"നടക്കാം · Walk"`, and
-     `"ലോക്ക് · മുന്നോട്ട് നടക്കുന്നു"` hints in `OnFootTouchControls.tsx`, replaced all 4
-     joystick arrows with crisp uniform inline SVGs (eliminating iOS emoji boxes), and
-     applied safe-area bottom spacing to Run (`ഓട്ടം`) & Jump (`ചാടാം`).
-   - Moved bottom-right context action container above Run/Jump (`bottom-[86px] sm:bottom-[94px]`)
-     and suppressed interior mission prompts & idle `"വാഹനത്തിന് അരികിലേക്ക് നടക്കുക"` pill
-     in Free Roam so Run & Jump are never overlapped or clipped.
-   - Added autonomous waterway Boat / Water Metro dispatch (`boat_ferry` · 557) to Phone Dialer
-     (`phoneTypes.ts`, `PhoneDialerApp.tsx`, `VehiclePersistenceManager.ts`, `VehicleSimulationHost.tsx`).
-   - Added full-tashkeel Arabic `تَقْوِيمٌ هِجْرِيّ` header label in `PhoneCalendarApp` and removed
-     user-facing `"AI"` text from auto-ride toast.
-
-=== LIVE-TESTING FEEDBACK PASS (Fullscreen Free Roam, Spawn Gate, Metro Clearance, 10m Compounds, Full Phone Fleet & Smart Shuttles) ===
-- True Fullscreen Free Roam & Zero Auto-Tutorial: GameFullscreenShell now enters immersive fullscreen immediately when defaultExpanded && autoFullscreenOnPlay, and App.tsx suppresses AppSpotlightWalkthrough during Free Roam / Instant Quick Game so no notification/settings tutorial overlays or spills controls outside the viewport.
-- Spawn & Landmark Gates Open ONLY in Free Roam: Replaced static closed landmark road gates with open pillar driveways leading into each landmark's dedicated compound wall (ചുറ്റുമതിൽ), entrance archway (കവാടം), and animated hinged double-gate (ഗേറ്റ്), swinging open exclusively when freeRoam === true and staying closed in regular/Career games.
-- Metro Lift Clearance, Floating Tile Fix & 10m Building Compounds: Passed placedHouseCoords into buildElevatedMetroAndMonorailWorld so Metro/Monorail lift pavilions stay strictly clear of houses (18m), landmarks (22m), and roads (11.2m); enforced >= 24m house spacing, >= 30m landmark clearance, and >= 34m Metro station clearance; replaced pitch-black glass canopy/door materials with translucent sky-tinted glass and brushed steel doors.
-- Complete Phone Fleet Directory, Smart Air/Water Shuttle Taxis & Road Connectivity: Listed all land, air, and water vehicles with dial codes (108, 101, 109, 551–556, 601–603, 701–702) in PhoneDialerApp; air and water calls dispatch a Free Shuttle Car Taxi with tailored Malayalam voice/text instructions that auto-routes via GPS & Auto-Drive straight to the Airport Helipad, Airport Terminal, nearest Boat Jetty, or Seaport upon boarding; enforced strict land/water separation and added paved airport_helipad_spur and coastal_jetty_road connectors.
-
-=== AL-BAYAN TOWNSHIP DISTRICT, INFRASTRUCTURE, AIRPORT, EARTH CURVATURE & FREE ROAM OVERVIEW ===
-- Dedicated Al-Bayan Township District (`അൽ ബയാൻ ടൗൺഷിപ്പ് ജില്ല`): Built modular 3D district (`src/world/districts/al-bayan-township/alBayanTownshipSpecs.ts` & `alBayanTownshipWorld3D.ts`) on the East Green Plateau (`x ∈ [404, 514], z ∈ [-178, +178]`, 44m+ clear of East Railway and 30m inside island coastline) connected via paved `al_bayan_township_boulevard` & `al_bayan_spine_avenue`. Includes all 13 zones across 14 compounds (Grand Masjid & Sufi Library, Sufi Retreat/Shuhada Museum/Living Heritage Village, SHE Campus & Islamic University, Madrasas/Schools/Hostels, Specialty Hospital & Wellness, Off-Grid Eco Sufi Village, Commercial Market & Villas, Organic Farms & Greenhouses, Cyber Center & Renewable Energy Park with spinning turbines/solar arrays, Eco-Industrial Hub, Islamic Science Museum & Rotating Astronomical Observatory, Governance & Waqf Hub, Sports Academy with Football Pitch & Swimming Pool, Emergency Helipad & Community Empowerment Hub) with zero real personal names and full Arabic tashkeel. Registered across `globeHierarchy.ts`, `malabarPlacesRegistry.ts`, `FullMainMapModal.tsx`, and `onFootPhysics.ts`.
-- 10m Compounds, Internal Parking & Bus Stop/Landmark Wall Cleanup: Removed outer road-edge walls blocking bus stops (`nearAnyBusStop`) and redundant outer road walls trapping landmark gates (`lm !== null`); added dedicated paved internal car parking bays inside every landmark and Al-Bayan Township compound with hinged gates swinging open exclusively in Free Roam.
-- Airport Incoming/Outgoing Lanes & 3-Second Doorway/Parking Cycle: Added divided Incoming (`പ്രവേശനം`) and Outgoing (`പുറത്തേക്ക്`) airport approach lanes, Domestic/International doorway drop-off signs, and 3 animated airport passenger cars executing Incoming -> CCTV check -> 3.0s doorway pause -> Airport Parking -> 3.0s return doorway pause -> Outgoing exit.
-- Deep Rivers/Sea, Refined Waterfalls & High-Altitude Spherical 7-Continent Earth Curvature: Deepened river (-2.65m) and canal (-2.25m) beds, added deep abyssal ocean seabed (-4.2m) beneath translucent sea surface, enriched Kunnummal Hillside Waterfalls with layered foam veils and ripple rings, and added a procedural 7-Continent Spherical Earth Curvature horizon revealed above 42m altitude during helicopter flight.
-- Free Roam Overview + "Start Game" Page, Crash-Safe Persistence & Smart AI: Added a zero-pill Free Roam Overview & Spawn Selector (`FreeRoamLauncher.tsx`) with Malabar City, Al-Bayan Township, and Auto-Saved Resume options (`skssf_free_roam_saved_state_v1` persisted every 2s and on unload); upgraded `autoRideNavigator.ts` with 7-ray front + ±78° side obstacle sensors, alternate-angle reverse retry, and alternate GPS road rerouting (`needsAlternateGpsReroute`) to prevent oscillation.
-
+- Disabled all Game-Over/Out triggers in Free Roam; added safe deep-water rescue
+  and gentle traffic nudge; launched Free Roam directly fullscreen with open gates
+  and 100% unlocked Fleet drawer; added custom keyboard keybindings (`keybindingsStore.ts`)
+  and HUD visibility controls (`HudVisibilityPanel.tsx`); hardened anti-home-drop
+  diagnostics (`runtimeDiagnosticsLog.ts`); upgraded Smartphone Weather/Clock/Calendar.
+- Fixed iOS Safari canvas text shifting via centered 1024px/512px canvases,
+  relocated Metro lift pavilions off roads, synced On-Foot Overpass/Underpass
+  vertical elevation physics, added Boat Ferry (557) dispatch, built Al-Bayan
+  Township District (13 zones / 14 compounds across East Green Plateau), divided
+  airport incoming/outgoing lanes with 3s terminal cycles, and deepened waterways.
 
 ================================================================================
-[2026-12-14] FULL CODEBASE & WORLD INVENTORY AUDIT + PHASE 2 STABILITY & CONTENT FIXES
+[2026-12-14] FULL AUDIT, CRASH ISOLATION, ADAPTIVE QUALITY & 16-POINT OVERHAUL
 ================================================================================
-Summary:
-- Completed full Phase 1 audit across all places/regions (7 Continents, 4 Inter-State
-  Regions including Ganga Valley, Malabar 18 Localities, 3 Local Bodies, 6 Wards,
-  Al-Bayan Township 13 Zones/14 Compounds), all 2D/3D maps, all buildings & transit hubs,
-  all land/water/air vehicles & dialer codes, all missions/modes, and preview crash triggers.
-- Phase 2 Fixes Applied:
-  1. Preview Crash / Root Teardown Fix (src/main.tsx):
-     - Added WebSocket/@vite/client/HMR and transient dynamic-import retry patterns to
-       BENIGN_ERROR_PATTERN so transient dev/preview preload warnings no longer dispatch
-       FATAL_RUNTIME_ERROR_EVENT to tear down the entire root AppErrorBoundary.
-     - Non-render runtime errors are logged via recordDiagnosticEvent() while keeping the
-       active React tree alive; genuine WebGL/OOM crashes still surface Smart Diagnostics.
-  2. International Flight & Ganga Valley Mapping Fix (globeHierarchy.ts, worldMapRegistry.ts,
-     semanticZoomLayers.ts):
-     - Fixed JED, DOH, and RUH international SIC airport routes/links that previously pointed
-       to Indian domestic regions (Deccan Plateau, Tamizhagam, Ganga Valley).
-     - Clarified Ganga Valley on the Layer 0 world map as "ഉത്തരേന്ത്യ · വടക്കൻ സമതലം"
-       positioned cleanly at svgY: -122 to prevent confusion with Malabar Island.
-  3. Zero Real Personal/City Names in Fictional World (malabarPlacesRegistry.ts,
-     committeeGovernanceStore.ts, globeHierarchy.ts, oceanNavigation.ts,
-     OceanSeaNavigationModal.tsx, busSpecs.ts):
-     - Removed personal/family names from Malabar roads & signboards (replaced with
-       "വടക്കേമൂല ഹെറിറ്റേജ് റോഡ്", "മലബാർ സൗഹൃദ റോഡ്", and pure honorific "താജുൽ ഉലമ നഗർ")
-       and committeeGovernanceStore member pool.
-     - Replaced real Kerala city names ("കൊച്ചി", "കോഴിക്കോട്", "എറണാകുളം", "തിരുവനന്തപുരം")
-       in fictional airport/port/bus route specs with fictional Kayalnad, Theeranagar, and
-       Al-Bayan Township destinations.
-  4. Full Arabic Tashkeel Fix (src/world/buildings/madrasa/exterior3D.ts):
-     - Added full Arabic tashkeel to Al-Birr Madrasa signboard: "مَدْرَسَةُ الْبِرِّ الْإِسْلَامِيَّةِ".
-================================================================================
+- Fixed benign Vite/HMR error handling in `main.tsx`, fixed international flight
+  links, removed remaining personal/real city strings, and added full Arabic
+  tashkeel on Al-Birr Madrasa signboard.
+- Eliminated Stage-1 ~600MB canvas `getImageData` allocation spike (`flagTextures.ts`),
+  removed `preserveDrawingBuffer: true` and unconditional PMREM/shadow allocations,
+  auto-detected preview iframes in `graphicsModePrefs.ts`, split 3D boot into
+  micro-stages, and exposed immediate readable diagnostics on error.
+- Added YouTube-style runtime FPS quality scaling (`reportRuntimeFrameSample`),
+  GTA-style `DistanceFogController.ts` tuning, `ChunkStreamManager.ts` streaming,
+  and overhead Helicopter rope-boarding rescue hoist.
+- Executed 16-Point Pass: strict AI footpath/water avoidance, bus stop halts,
+  64x64 carved underwater terrain + unbroken bunds, vertical elevation sync across
+  stations/bridges/mountain (+26m), ATM kiosks, Al-Bayan Masjid dynamic GPS,
+  Real World Map + 3D Globe, symbol-only HUD + 5s auto-hide + Symbol Names
+  walkthrough, separate Metro (5 stops) & Monorail (4 stops) corridors, and
+  eliminated dynamic mid-session `PointLight` GLSL shader recompiles.
+- Replaced abrupt `OCEAN_WRAP_RADIUS` teleport with continuous spherical
+  `wrapWorldGlobePose` across all 7 plain sand/ground 3D continents (`worldGlobeData.ts`,
+  `worldContinents3D.ts`) and unified the built city into one district inside കൈരളി.
 
 ================================================================================
-[2026-12-14] CRASH ROOT-CAUSE ISOLATION & STAGED SAFE-BOOT FIX (LIVE PREVIEW)
+[2026-12-15] SPEED-RESPONSIVE MINI-MAP, UNIFIED SKSSF QUIZ GAME & VISUAL FIX PASS
 ================================================================================
-Isolated Root Causes:
-1. ~600 MB Synchronous JS Heap Spike & Main-Thread Freeze on 3D Mount:
-   - src/world/infrastructure/textures/flagTextures.ts: drawCenteredCanvasText() allocated an
-     1800x280 scratch canvas and called getImageData(0, 0, 1800, 280) (2.016 MB per call) inside
-     a while loop across 80-120 signboards synchronously before Frame 1.
-   - Fix: Replaced pixel-scanning loop with instant zero-allocation native ctx.measureText()
-     proportional width fitting + ctx.fillText(text, centerX, centerY, availW).
-2. Double Framebuffer VRAM & Unconditional PMREM / Shadow Map Allocation:
-   - src/components/AnnouncementJeep3DScene.tsx: WebGLRenderer had preserveDrawingBuffer: true,
-     PMREMGenerator + RoomEnvironment ran unconditionally even when envReflections was false,
-     and sunLight.castShadow allocated a 1024x1024 shadow map on non-shadow tiers.
-   - Fix: Switched to preserveDrawingBuffer: false, lazy-created RoomEnvironment PMREM only
-     when envReflections is enabled, and guarded sunLight.castShadow by shadowsEnabled.
-3. Single-Frame 10-Subsystem 3D Build Spike:
-   - buildVennCircleMahalluWorld() synchronously built all heavy sub-worlds plus all AI traffic
-     vehicles before Frame 1.
-   - Fix: Split initialization into 3 non-blocking stages with a top-center progress indicator:
-     * Stage 1 (35%): Base terrain, roads, core Malabar landmarks, player vehicle & first render.
-     * Stage 2 (70%): Waterways/Marine, Airport/Railway, Elevated Metro, Water Metro, Skywalks,
-       Road Cleanup Hazards, and AI traffic capped by active graphics tier (High:18, Med:8, Low:5).
-     * Stage 3 (92% -> done): Al-Bayan Township district, Inter-State Scenery, History Scrolls,
-       and optional aniconic mechanical Robot Helper.
-4. Preview Iframe Defaulted to Heavy High Tier:
-   - src/storage/prefs/graphicsModePrefs.ts: Desktop preview iframes (window.self !== window.top
-     or ais-dev-*/ais-pre-* hosts) previously defaulted to high tier (DPR 2.0, AA, shadows).
-   - Fix: Auto-detect preview iframes in detectOptimalGraphicsTier() to run safe low-memory
-     medium tier (DPR 1.1, antialias: false, shadowsEnabled: false, envReflections: false,
-     maxTrafficVehicles: 8, springPetalCount: 48).
-5. Blank White Screen Prevention & Immediate Readable Diagnostics:
-   - src/components/AnnouncementJeep3DScene.tsx: Added try/catch around Stage 1-3 builds, tick()
-     loop, and WebGL context loss, rendering an inline Malayalam + technical diagnostic recovery
-     card (exact stage, error name, message, stack trace + Retry 3D / Low 3D Lite / 2D Mode).
-   - src/components/AppErrorBoundary.tsx: Defaulted showDiagnosticLog to true so exact error
-     name, message, and component stack are always visible immediately without hiding behind a toggle.
-================================================================================
+- Upgraded `CompactNavigationMinimap.tsx` with smooth speed/mode-responsive zoom
+  (52m walking -> 310m airborne) and unified `FullMainMapModal.tsx` into one
+  continuous 2D world-to-rooftop SVG canvas (`0.0085×`..`12.0×`) with 21 regions.
+- Rebranded app to **SKSSF Quiz Game**, unified collapsed Settings accordions,
+  multi-language bridge (മലയാളം / English / الْعَرَبِيَّةُ), Light/Dark/AMOLED
+  themes, spatial world audio engine (`spatialWorldAudio.ts`) with audio-only
+  nature ambience & triple-pulse emergency brake beep, fixed black horizon polygon
+  (`skyDome` + `camera.far`), built walk-in pocket-retracting lifts, instanced
+  2026 props (`worldUpgrades2026World3D.ts`), and disabled collectibles (`disableCollectibles`).
+- Removed grass from `4.8m` underpass (`islandGeo` triangle filtering), moved all
+  Water Metro pontoons & Thonipparambu boats strictly onto water, fixed river/canal
+  triangle winding normals, capped Red Twin-Arch bridge abutments beneath deck
+  soffit, enforced >=10–34m tree/palm/bench clearances, built walkable 2-flight
+  switchback stairs + wide platforms on all 9 Metro/Monorail stations & 3 Skywalks,
+  built Vande Bharat Express + full crushed-stone railway ballast & loop catenary,
+  rebuilt open-sided 3-wheel Auto-Taxi, fixed airliner wing sweep & coaxial pushback,
+  and added `<SymbolDoubleTapTooltip />`.
 
 ================================================================================
-[2026-12-14] ADAPTIVE QUALITY, GTA-STYLE FOG & ZONE SPACING, AND OVERHEAD HELICOPTER ROPE BOARDING
-================================================================================
-1. YouTube-Style Auto Quality (Device + Network + Offline/Full-Build + Live FPS):
-   - src/storage/prefs/graphicsModePrefs.ts:
-     * Restored full HD strength on High tier (dprCap: 2.0, maxAnisotropy: 8, chunkRadiusScale: 1.32,
-       fogNearScale: 1.15, fogFarScale: 1.25, "High 3D HD") while automatically scaling DPR,
-       shadows, detail, and draw distance based on device memory/CPU cores and network speed
-       (effectiveType, downlink, rtt, saveData).
-     * Preserved full HD quality on offline/local/standalone strong builds when not inside a
-       constrained preview iframe.
-     * Added live runtime FPS adaptation via reportRuntimeFrameSample(avgFps): smoothly steps
-       down on sustained < 26 FPS and steps back up toward hardware/network ceiling on >= 50 FPS;
-       useGraphicsQuality() reacts live to network change and online/offline events.
-   - src/components/AnnouncementJeep3DScene.tsx:
-     * Sampled rolling 3-second average FPS inside the animation loop and fed it to
-       reportRuntimeFrameSample() while in Auto mode.
-2. GTA San Andreas-Style Distance Fog/Clarity & Spaced-Out Heavy Zones:
-   - src/world/streaming/DistanceFogController.ts:
-     * Tuned sharp foreground clarity (baseNear: 122m) with progressive atmospheric distance
-       blending (baseFar: 430m day, +up to 280m altitude boost in flight) and exposed
-       getFarDistance() to sync camera.far cleanly.
-   - src/utils/mahalluLoopRoute.ts:
-     * Relocated the heavy animated construction_site (tower crane + JCB + Mobile Crane) out to
-       an open North-West development plot (c1_outer_n, t: 0.14, offsetM: 36.0) away from dense
-       central city blocks.
-   - src/world/districts/al-bayan-township/alBayanTownshipWorld3D.ts & AnnouncementJeep3DScene.tsx:
-     * Exposed modular compoundChunks (all 14 Al-Bayan Township compounds) for per-compound
-       distance streaming and future customization.
-     * Registered all 14 Malabar landmarks, parked fleet meshes, Water Metro, Skywalks, and all
-       14 Al-Bayan compounds into chunkStreamer and distance-throttled heavy distant animations.
-3. Overhead Helicopter Call & Animated Rope Boarding:
-   - src/ui/phone/PhoneDialerApp.tsx, src/missions/VehicleSimulationHost.tsx,
-     src/components/AnnouncementJeep3DScene.tsx:
-     * Calling the Rescue Helicopter (Phone Dialer 701 or Fleet Drawer) flies it directly overhead
-       near the player instead of requiring a helipad trip, showing a clear high-contrast HUD
-       card with approach distance, Cancel, and Board ("🚁 കയറുക (റോപ്പ് ബോർഡിംഗ്)") button.
-     * Pressing Board opens the sliding cabin door, lowers an animated rescue hoist rope with a
-       glowing aniconic emerald harness ring + ground pickup ring, smoothly hoists the player up
-       and seats them inside the helicopter, and transitions cleanly into 6-DOF helicopter flight.
-================================================================================
-
-================================================================================
-[2026-12-14] 16-POINT COMPREHENSIVE UPGRADE PASS (TRAFFIC RULES, WATER BUNDS,
-ELEVATION SYNC, TRANSIT ATM/LIFT, AL-BAYAN PARITY, WORLD MAP/GLOBE, HUD & TUNNELS)
-================================================================================
-1. Auto-Drive & AI Traffic Rules Audit + Enforcement (autoRideNavigator.ts, trafficAiLoop.ts,
-   VehicleSimulationHost.tsx):
-   - Audit: Previously manual driving enforced curb/water penalties while AI traffic could
-     drift onto footpaths (±3.45m), reversed without checking rear clearance, buses never
-     halted at bus stops, and Auto-Drive did not explicitly reject footpaths/water in its rays.
-   - Fixes: Enforced zero footpath climbing (isFootpathAt + AI_SAFE_MAX_LANE_OFFSET_M = 3.05),
-     strict Indian left-hand lane discipline, calm braking/waiting behind slow/stopped ahead
-     vehicles, rear-checked reversing (rearBlocked), and strict land-vs-water separation.
-2. Land vs. River vs. Sea Separation, Deep Water Beds & Unbroken Bunds (AnnouncementJeep3DScene.tsx,
-   waterwaysWorld3D.ts):
-   - Sculpted 128x128 terrain ground vertices deep under rivers, canals, and ocean for real
-     visible water depth; built continuous unbroken mitered bunds (തിണ്ട്) along all river,
-     canal, and coastal shorelines.
-3. Camera & Player Vertical Elevation Sync (walkableElevation.ts, onFootPhysics.ts,
-   AnnouncementJeep3DScene.tsx, VehicleSimulationHost.tsx):
-   - Locked Train camera Y to tr.y; synced on-foot player, vehicles, and camera across
-     railway station stairs/platforms (+1.05m), Al-Bayan Overbridge (+7.8m), and Kunnummal
-     Mountain spiral road/trekking trail/summit (+26m).
-4. Railway Station ATM-Style Ticket Kiosks (airportRailwayWorld3D.ts, TransitAndBoardingModals.tsx,
-   VehicleSimulationHost.tsx):
-   - Added 3D ATM ticket kiosks inside East & South stations; approaching auto-prompts
-     destination selection ("ഏത് സ്റ്റോപ്പിൽ ഇറങ്ങണം?") with passenger or drive boarding.
-5. Bus Stop Halts & Bus/Taxi Dual Boarding Options (trafficAiLoop.ts, TransitAndBoardingModals.tsx,
-   VehicleSimulationHost.tsx):
-   - AI buses slow and halt at MALABAR_BUS_STOPS; boarding any Bus, Car Taxi, or Auto Taxi
-     (halted AI bus, parked, dispatched, or Fleet Drawer) prompts Drive vs. Auto Ride
-     (stop picker for Bus/Auto; interactive Map Pin "പിൻ" for Car Taxi).
-6. Al-Bayan Masjid Prayer Support & Nearest-Masjid Dynamic Navigation (alBayanTownshipSpecs.ts,
-   AnnouncementJeep3DScene.tsx, VehicleSimulationHost.tsx):
-   - Full Adhan, quiet-zone, open gate, parking detection, 360° prayer drone & XP parity at
-     Al-Bayan Grand Masjid; dynamic GPS automatically routes to whichever Masjid is closest
-     and switches live if player moves closer to the other masjid.
-7. Al-Bayan Road Connection, Entrance Archway & Crisp Black-Text Boards (alBayanTownshipWorld3D.ts,
-   mahalluLoopRoute.ts):
-   - Zero-gap boulevard connection to Malabar East Ring road across Al-Bayan Overbridge; bold
-     "അൽ ബയാൻ ടൗൺഷിപ്പ്" + full-tashkeel Arabic entrance archway; crisp centered dark text boards.
-8. Collision Integrity, Road Clearance & Real World Map / 3D Globe (onFootPhysics.ts,
-   AnnouncementJeep3DScene.tsx, globeHierarchy.ts, semanticZoomLayers.ts, FullMainMapModal.tsx,
-   InteractiveGlobe3DModal.tsx):
-   - Removed 7 phantom invisible walls, added solid walls to Kerala houses & summit bamboo huts,
-     relocated blocking factory off-road to (-318, 0, -82).
-   - Replaced plain circle disc with Real World Map (organic 7-continent coastlines + lat/lon
-     graticule) and 3D Spherical Globe organizing Kerala into 3 districts (Malabar, Al-Bayan
-     Township, Kayalnad) alongside Karnataka and Tamil Nadu.
-9. Symbol-Only HUD, 5s Auto-Hide, (i) Info Auto-Drive, "Symbol Names" Tutorial, Camera Zoom,
-   Hood/Cinematic/Heli POV & Fullscreen/On-Foot Polish (VehicleSimulationHost.tsx, cameraSpecs.ts,
-   SymbolNamesWalkthroughOverlay.tsx, OnFootTouchControls.tsx, FreeRoamLauncher.tsx,
-   GameFullscreenShell.tsx):
-   - Converted Route Eye, Camera View, Auto-Ride, Run (Footsteps -> instant forward run), and
-     Jump (Up Arrow -> instant pointerDown jump) to clean symbol-only controls.
-   - Default HUD Auto-Hide changed to 5 seconds; moved Auto-Drive controls into (i) Info drawer;
-     added "സിംബൽ നെയിംസ് (Symbol Names)" step-by-step Next walkthrough in Settings; added
-     Hood & Cinematic cameras + fixed Helicopter cockpit POV + Camera Zoom (- / 1.0x / +);
-     moved Free Roam Start Game CTA to top; hardened Fullscreen & Replay switches.
-10. Separate Metro (5 stops) & Monorail (4 stops), Phone Transport App, Lift Teleport, Twin Lit
-    Tunnels & Enlarged Kunnummal Mountain (metroSpecs.ts, elevatedMetroWorld3D.ts,
-    PhoneTransportApp.tsx, PhoneDialerApp.tsx, SmartphoneOSModal.tsx, airportRailwayWorld3D.ts):
-    - Separated Metro and Monorail onto zero-overlap corridors with animated ground lift doors
-      teleporting players up to the platform ATM kiosk; added dedicated Phone "ട്രാൻസ്പോർട്ട്"
-      app + dialer codes 703/704; built solid Al-Bayan Overbridge, parallel twin lit 96m tunnels,
-      and enlarged +26m Kunnummal Mountain with spiral road, trekking path, 3 aniconic bamboo
-      huts, and solid cliff safety walls.
-================================================================================
-
----
-### [Post-16-Point Upgrade Crash Root-Cause Fix — WebGL Shader Recompile & GPU/VRAM Spike Elimination]
-- **Root Causes Isolated:**
-  1. **Dynamic `PointLight` Shader Recompile Crash:** 6 `THREE.PointLight`s added inside the Twin Tunnels during Stage 2 (`airportRailwayWorld3D.ts`) plus 1 dynamic `THREE.PointLight` inside `customNightBeamsGroup` (`AnnouncementJeep3DScene.tsx`) changed `NUM_POINT_LIGHTS` mid-session, triggering synchronous full-scene GLSL shader recompilation freezes and GPU OOM crashes.
-  2. **~580 Unmerged Geometries & Draw Calls:** Kunnummal Mountain Spiral Road, Trekking Path, Summit Rim Wall, Twin Tunnel ceiling lamps, and Al-Bayan Overbridge created ~580 individual geometries/meshes in a single Stage 2 burst.
-  3. **Monolithic Stage 2 + High-Vertex Terrain + Redundant Road Probes:** Stage 1 synchronously built a 128x128 (16,641-vertex) sculpted terrain with 16,641 `isNavigableWaterAt` checks, while Stage 2 mounted 7 heavy sub-worlds and ran thousands of road-surface probes in a single 50ms callback.
-  4. **Signboard CanvasTexture VRAM Bloat:** ~42+ mipmapped `1024x256` / `1024x288` signboard textures consumed ~60+ MB of GPU VRAM.
-- **Fixes Applied:**
-  - Removed all 6 tunnel `THREE.PointLight`s and the dynamic custom-vehicle `THREE.PointLight` (relying on emissive fixtures and headlight cones with zero shader recompilation).
-  - Replaced ~580 mountain spiral, overbridge, trekking step, rim wall, and tunnel lamp meshes with ~12 merged `BufferGeometry` ribbons and `InstancedMesh` batches, and shared summit hut geometries.
-  - Reduced signboard CanvasTexture sizes by 75% (`512x128` / `512x144`, `generateMipmaps = false`, `LinearFilter`, `anisotropy = 2`) across Airport/Rail, Elevated Metro, and Al-Bayan Township.
-  - Optimized Elevated Metro pavilion placement search (~85% fewer road-surface probes).
-  - Reduced sculpted terrain grid from `128` to `64` (4,225 vertices — 75% less Stage-1 CPU/VRAM) and split monolithic 3D boot into 6 breathable micro-stages (Waterways -> Airport/Rail/Mountain -> Elevated Metro -> Water Metro/Skywalks/Hazards/Traffic -> Al-Bayan Township -> Inter-State/History/Robot).
-- **Compliance:** Strictly aniconic (zero human/animal figures), zero real-world personal names, zero sacred site imitations, full Arabic `تَشْكِيلْ`.
-
----
-### [True Spherical 3D Globe, 7-Continent Sand/Ground Coastlines & Unified Kerala District Milestone]
-- **1. True Spherical 3D Globe & Seamless 360° Edge Continuity:**
-  - Created `/src/world/globe/worldGlobeData.ts` (pure TypeScript math & real geographic dataset, zero Three.js imports) mapping the full 360° globe (`lat ∈ [-85°, 85°]`, `lon ∈ [-180°, 180°)`) around the Kerala Home District anchor (`11.14°N, 75.95°E`) at `36m/deg` (`12,960m` seamless equatorial wrap).
-  - Replaced the abrupt `OCEAN_WRAP_RADIUS` teleport/heading-flip in `VehicleSimulationHost.tsx` and the finite `withinOcean` clamp in `src/vehicles/marine/rescue-boat/physics.ts` with continuous `wrapWorldGlobePose` (zero heading flip, zero dead-end edge, smooth over-the-North-Pole continuation, and continuous 360° Antarctica southern shoreline).
-  - Added curved spherical ocean horizon tracking (`endlessOceanGroup`) in `/src/world/globe/worldContinents3D.ts` and synced the high-altitude 3D Earth sphere in `AnnouncementJeep3DScene.tsx` live to `worldXZToLatLon(playerX, playerZ)`.
-- **2. All 7 Continents on Real-World Map & Live 3D Ocean (Plain Sand/Ground Only):**
-  - Defined real geographic `[lat, lon]` coastal polygons for all 7 continents (`asia`, `africa`, `europe`, `north_america`, `south_america`, `oceania`, `antarctica`) shared across `worldContinents3D.ts`, `InteractiveGlobe3DModal.tsx`, `OceanSeaNavigationModal.tsx`, and `AnnouncementJeep3DScene.tsx`.
-  - Rendered all 7 continents in 3D as lightweight plain sand/ground coastlines (`മണൽപരപ്പ് / ഗ്രൗണ്ട് മാത്രം`) using beveled `ExtrudeGeometry` + flat `ShapeGeometry` ground caps and 1 `InstancedMesh` of coastal anchorage buoys (~15 total draw calls, <1 MB VRAM, zero extra cities/buildings, zero dynamic `PointLight`s).
-  - Enforced real continental shoreline collision in `isNavigableWaterAt` and `VehicleSimulationHost.tsx` (`isPointOnGlobalContinentLand`) so container ships sail freely across all oceans and anchor cleanly along actual sandy beaches of all 7 continents.
-  - Upgraded `oceanNavigation.ts` and `OceanSeaNavigationModal.tsx` with 11 real-world coastal anchorages spanning all 7 continents with true haversine nautical miles, compass bearings, live ship tracking, and direct offshore arrival at each continent's 3D sandy shore.
-- **3. Existing Built World Grouped as One Unified District Inside Kerala:**
-  - Consolidated `globeHierarchy.ts`, `worldMapRegistry.ts`, `mahalluRegion.ts`, `semanticZoomLayers.ts`, `FullMainMapModal.tsx`, `InteractiveGlobe3DModal.tsx`, and `WorldExpansionHubModal.tsx` so all currently built roads, landmarks, Al-Bayan Township, airport, metro, railways, and harbor are grouped cleanly as **one district inside Kerala** (`മലബാർ — അൽ ബയാൻ ജില്ല`).
-  - Converted `interStateScenery3D.ts` into a zero-draw-call no-op stub so no extra unneeded inter-state buildings are spawned.
-- **Compliance & Stability:** Strictly aniconic (zero human/animal figures), family-friendly, non-religious-imitation, zero real personal names, full Arabic `تَشْكِيلْ`, staged loading preserved, zero WebGL shader recompiles.
-
----
-[2026-12-15] Unified Speed-Responsive Mini-Map, Continuous 2D World-to-Compound Map & 21 Authentic Native Entities
-- Audited prior Mini-Map static coverage: fixed inner radius ~106.5m (rim ~109.3m, diameter ~213m) at constant scale=0.54.
-- Upgraded CompactNavigationMinimap.tsx + VehicleSimulationHost.tsx with smooth exponential speed/mode-responsive zoom:
-  * Walking / low speed: 52m–60m close-up showing footpaths/sidewalks, immediate streets, and nearby architectural building footprints.
-  * Ground driving: smoothly expands 62m -> 165m proportional to speed.
-  * Train / Metro / Monorail: smoothly expands 115m -> 195m.
-  * Helicopter / Aircraft / Airborne: smoothly expands 185m -> 310m proportional to airspeed & altitude.
-- Unified FullMainMapModal.tsx & semanticZoomLayers.ts into ONE continuous zoomable 2D SVG canvas (0.0085x full 7-continent 2D World -> 0.088x Country -> 0.44x Kerala State -> 1.48x Malabar District -> 12.0x Rooftop Compound) with zero separate page transitions.
-- Cleaned top bar to 4 clear hierarchy tabs (ജില്ല | സംസ്ഥാനം | രാജ്യം | ലോകം) + distinct 3D Globe (ഗ്ലോബ്) toggle (reciprocal 2D മാപ്പ് toggle in InteractiveGlobe3DModal.tsx).
-- Added prominent floating My Location (എന്റെ ലൊക്കേഷൻ) centering button and collapsible bottom Country Selector populated with the 2026 7 Continents Authentic Native World Blueprint (21 composite entities keeping authentic native local scripts without Malayalamizing foreign names, full Arabic tashkeel, zero personal names, zero living figures).
-
-
-================================================================================
-[2026-12-15] UNIFIED UPGRADE & CLEANUP PASS — SKSSF QUIZ GAME (PARTS A + B.0–B.15)
-================================================================================
-1. App Identity, Startup & Unified Settings (B.1–B.3):
-   - Renamed visible branding everywhere to "SKSSF Quiz Game" (metadata.json, index.html, App.tsx, GameLivesHud.tsx, FreeRoamLauncher.tsx, AppTopHeader.tsx) and removed all blocking startup/tutorial pop-ups on initial load.
-   - Upgraded SettingsHubModal & displayPrefs.ts: all sections collapsed by default (കൊളാപ്സ്), distinct gear-accent icons (GlobalSettingsGearIcon, GameSettingsAccentIcon, FeatureSettingsAccentIcon, VehicleSettingsAccentIcon, ChatSettingsIcon), മലയാളം / English / الْعَرَبِيَّةُ + Google Translate bridge, Light/Dark/AMOLED themes with accent presets & gradient toggle, audio category mixer + selectable train/vehicle horn styles, player character swap (eye_only / robot_unit / robo_dog), and live spotlight "Symbol Names" (സിംബൽ നെയിംസ്) walkthrough.
-2. Continuous 2D Map, Mini-Map & 3D Globe with Made-Up Place Names (B.0):
-   - Scrubbed all real-world state/country names ("Kerala"/"കേരളം", "India"/"ഇന്ത്യ", etc.) across globeHierarchy.ts, worldGlobeData.ts, semanticZoomLayers.ts, InteractiveGlobe3DModal.tsx, and FullMainMapModal.tsx, keeping Malabar inside കൈരളി (Kairali) alongside ദക്ഷിണ ഭാരതം / നോർത്ത് ഭാരതം and 21 made-up regions with full Arabic تَشْكِيلْ.
-   - Unlocked smooth continuous macro zooming, panning, and tap-to-travel across Kairali districts and all 21 world regions; added Google Maps-style local-script vs. unified labels from Settings, symbol-only +/- zoom buttons, and collapsible lens-only Search icon.
-3. Fullscreen, Consolidated HUD, Responsive Phone & Zero Black Screen Capture (B.4–B.5):
-   - Fixed cross-browser native fullscreen entry/exit/re-entry in GameFullscreenShell.tsx.
-   - Consolidated extra top-bar buttons (3D Globe, Fleet Hub, World Hub) into SmartphoneOSModal, made Phone responsive in landscape, upgraded PhoneTransportApp with live search + 6 category filters + 28 strictly enclosed vehicles (excluding tractors, harvesters, cement mixers, JCBs, goods lorries, giant dump trucks, and quad bikes).
-   - Fixed Phone Camera/Video black screen via synchronous WebGL forceRenderFrameRef readback, added photo angle-shift pan controls, and added walk-while-recording compact floating REC badge.
-4. Spatial Audio Engine, Emergency Brake Beep & Full Soundscape (B.6):
-   - Created src/audio/spatialWorldAudio.ts with distance-attenuated spatial audio + Doppler pitch shift, audio-only birdsong (zero visual creatures), wind, rain, shoreline waves, river flow, waterfall, city hum, Indian rail clatter (കടകടക്ക്), seaport crane ambience, ship foghorn, and walking footsteps wired to displayPrefs mixer.
-   - Added triple-pulse "ടി ടി ടി" emergency braking proximity sensor beep (playEmergencyBrakeBeep) in jeepAudioEngine.ts and wired it into Auto-Drive collision sensors.
-5. 3D World, Horizon Sky Fix, Pocket-Retracting Lifts, Water, Transit, Robots & Mountain (B.7–B.14):
-   - Fixed giant black pentagon sky/horizon artifact in AnnouncementJeep3DScene.tsx (680m high-segment skyDome centered on camera.position, camera.far >= 920m, synced scene.background & renderer clearColor).
-   - Upgraded elevated transit lifts (elevatedMetroWorld3D.ts) to hollow walk-in lit cabins with brushed-steel pocket-retracting doors (zero protruding black doors), interactive Up/Down/Open/Close lift panel, upper-platform-only ATM trigger, and ground plaza compound walls leaving metro pillars untouched.
-   - Deepened river (-3.8m) and canal (-3.1m) beds with gentle wave undulation (waterwaysWorld3D.ts) and added dynamic frothy/lined boat propeller wake trail.
-   - Added unified instanced worldUpgrades2026World3D.ts bundle: interactive sit-able benches (ഇരിക്കുക / എഴുന്നേൽക്കൂ), arterial KSRTC bus stops, explorable strictly unarmed military base (zero humans/weapons/attacks), purely metallic mechanical humanoid robots & robotic dogs on footpaths/zebra crossings, player avatar swapper, dual-side railway platforms + overhead catenary + crushed-stone ballast/sleepers, entrance archway (കവാടം), and extended mountain with twin lit rail tunnels, spiral road with cliff safety walls, and summit bamboo village (3 aniconic huts).
-   - Disabled map collectibles (scrolls/gems/pickups) via disableCollectibles={true}.
-
-
-================================================================================
-[2026-12-15] SCREENSHOT VISUAL FIXES & DEEP AUDIT PASS — SKSSF QUIZ GAME
-================================================================================
-1. Underpass Grass Removal & Flush Portal Clearance (AnnouncementJeep3DScene.tsx):
-   - Upgraded circular island ground mesh (`islandGeo`) to 128×128 and added explicit triangle-index filtering that omits every terrain triangle overlapping the `4.8m CLEARANCE` underpass trench (`cross_west`) and inland navigable river/canal channels, plus depressed rim vertices to `-6.2m` so zero green grass can ever protrude into the underpass or over roadways.
-   - Tightened underpass portal fascia header flush beneath the `lens_left` bridge deck (`y = -0.34m`, height `0.72m`) with clean unobstructed clearance signboards (`അടിപ്പാത · UNDERPASS · 4.8m CLEARANCE`).
-
-2. Boats & Vessels Strictly In Water (waterMetroWorld3D.ts, AnnouncementJeep3DScene.tsx, mahalluLoopRoute.ts):
-   - Relocated all 3 Water Metro floating pontoons (`WATER_METRO_PONTOONS`) from dry inland coordinates (`r < 560m`) onto the true Arabian Sea coastline (`r ≈ 568m`), and curved the 2 animated electric Water Metro ferries along deep offshore coastal sea arcs (`r = 596m / 614m`) so zero boats/ferries ever touch land, roads, or shops.
-   - Relocated the 5 Thonipparambu wooden country boats (`തോണി`) from dry land (`-268, 0, 38`) directly onto the navigable West Village River surface (`-318, -0.18, 62`) without dry-land skids.
-   - Centered `parked_jetty_rescue_boat` at `(-251, 222)` and spawned parked boats at water level `y = -0.18m`.
-
-3. Removed Stray Overhead Beams Crossing Roads & Fixed Railway Catenary (worldUpgrades2026World3D.ts):
-   - Removed the stray hardcoded straight railway corridor at `x = -175` (which had placed 18 overhead steel gantries & a skywalk deck directly across city roads).
-   - Mounted overhead electric catenary poles, crossbeams, concrete sleepers, dual-side passenger platform canopies, and high-clearance foot-overbridges directly onto the real `RAILWAY_LOOP_SAMPLES` & `RAILWAY_WORLD_SPEC.stations` (`>= 14m` clear of all roads).
-   - Relocated the extra entrance archway cleanly to the Kunnummal Eco-Mountain Gateway (`-388, 0, 250`, full Arabic `تَشْكِيلْ`: `بَوَّابَةُ الْجَبَلِ`).
-
-4. Strict >= 10m Clearance for Trees, Palms & Benches + Per-Building Compound Walls & Driveways:
-   - Upgraded `AnnouncementJeep3DScene.tsx` coconut/mango tree spawning to enforce `>= 15m` from road centerlines (`>= 10m` past curb), `>= 20m` from all `ELEVATED_TRANSIT_STATIONS`, `>= 12.5m` from `METRO_LOOP_SAMPLES` / `MONORAIL_LOOP_SAMPLES`, `>= 12.5m` from houses, `>= 13m` from bus stops, and zero placement in water.
-   - Replaced continuous open-roadside edge walls (including roundabout & T-junction perimeter walls) with individual 4-sided compound walls (`ചുറ്റുമതിൽ`), twin capped gate pillars + gates (`ഗേറ്റ്`), and batched paved connecting driveways around every placed house, villa, and glass mini-mart—leaving metro viaduct pillars 100% untouched.
-   - Validated all interactive sit-able benches (`worldBenchesRegistry.ts`) and bus stops (`worldUpgrades2026World3D.ts`) strictly off-road (`>= 8.5m` / `>= 9.5m` from roads) and aligned mechanical footpath robots & robo-dogs strictly to true sidewalks & zebra crossings.
-
-5. Roadway Signs, Crisp Contrast, Sky/Camera Far Clip & Double-Tap Symbol Tooltip:
-   - Moved `ADVANCE_DIRECTION_SIGNS` (`10.2m`) and `SPEED_LIMIT_SIGNS` (`7.8m`) strictly outside roads & footpaths, locked level upright rotation (`rotation.set(0, heading, 0)`), and increased canvas padding in `signageTextures.ts` & `worldUpgrades2026World3D.ts` (`drawCenteredCanvasText`) so zero letters clip at edges.
-   - Raised initial `camera.far` to `1200` and locked `skyDome` (`renderOrder = -100`) & `sunDisc` (`renderOrder = -99`, `depthWrite = false`) to prevent frame-1 or sun-horizon dark polygon artifacts.
-   - Added global `<SymbolDoubleTapTooltip />` (`src/ui/onboarding/SymbolDoubleTapTooltip.tsx`) mounted in `App.tsx` so double-tapping any symbol-only button shows its label cleanly above it for 2.2s.
-
-================================================================================
-[2026-12-15] LIVE-PREVIEW 9-SCREENSHOT BUG FIXES, STAIRS/LIFTS & 21-REGION LAND PASS
-================================================================================
-1. Visible River & Canal Water Surface (waterwaysWorld3D.ts, AnnouncementJeep3DScene.tsx):
-   - Fixed backwards triangle winding in `buildWaterRibbonGeometry` and `buildCarvedRiverbedGeometry` so water normals face +Y, enabled `DoubleSide` with `opacity: 0.88`, raised river/canal water ribbons from `-0.24m` to `-0.04m`, set canal surface to `0.0m`, and widened `islandGeo` cutout to exclude every triangle touching `isNavigableWaterAt` so boats visibly float on blue water rather than green grass.
-2. Unobstructed Red Twin-Arch Railway Bridge & Clean Catenary (airportRailwayWorld3D.ts, worldUpgrades2026World3D.ts):
-   - Capped Red Twin-Arch Railway Bridge concrete abutments (`deckY - 0.78m`) and ramp viaduct piers (`p.y - 0.68m`) strictly beneath the railway deck soffit, widened navigation channel clearance (`26m` / `24m`), and filtered catenary poles/sleepers to ground-level segments (`s.y < 0.25`) so zero concrete or beams obstruct or float beneath railway tracks.
-3. Zero Green Grass in 4.8m Clearance Underpass & Zero Boats on Roads (AnnouncementJeep3DScene.tsx):
-   - Expanded `islandGeo` underpass cutout margins (`±3.5m` X, `±2.2m` Z) so zero terrain grass pokes into the `4.8m CLEARANCE` underpass ramp.
-   - Seated the Thonipparambu wooden country boats (`തോണി`) cleanly in West Village River (`-318, -0.06, 62`) with zero dry-land mooring posts.
-4. Walkable Staircases, Hollow Walk-In Lifts, Wide Platforms & Bright Signs on ALL Metro/Monorail Stations & Skywalks (metroSpecs.ts, elevatedMetroWorld3D.ts, skywalkRegistry.ts, skywalksWorld3D.ts, walkableElevation.ts, VehicleSimulationHost.tsx):
-   - Widened all 9 Metro/Monorail lift-side upper boarding platforms (`5.4m × 28m`) with open `5.0m` concourse entrance, upper pocket-retracting lift doors, glowing `emissiveMap` station nameboards, spacious upper-platform ATM Ticket Kiosk (`findNearbyUpperPlatformAtm` strictly upstairs only), ground plaza 3-sided compound wall + twin gate pillars (`ചുറ്റുമതിൽ / ഗേറ്റ്`), and real walkable 2-flight switchback staircases (`കോണിപ്പടി`) beside every lift tower.
-   - Rebuilt all 3 Pedestrian Skywalks (`ആകാശപാത`) with `4.0m` decks (`y = 6.8m`), animated walk-in lifts (ground + upper retracting doors), and walkable 2-flight switchback staircases on both ends registered in `skywalkRegistry.ts`.
-   - Wired `queryElevatedTransitWalkableElevation` and `querySkywalkWalkableElevation` into `getWorldWalkableElevationAt(x, z, currentY)` and updated `VehicleSimulationHost.tsx` to pass `curBaseGroundY` and use exact runtime lift door/platform coordinates so Lift Up/Down lands accurately on the spacious platform without dropping to `y = 0` or behind the station.
-5. Zero Trees Clipping Lift Towers & Off-Road Signboard Validation (AnnouncementJeep3DScene.tsx, malabarPlacesRegistry.ts):
-   - Increased Stage 1 tree clearance to `34m` around elevated transit stations and `22m` around skywalks, and added post-build instanced tree pruning after Stage 2c/2d (`16.5m` around placed lift/stair towers, `14.0m` around skywalk lifts) eliminating trees clipping into Metro lift shafts/signboards.
-   - Validated both outer endpoints of `ADVANCE_DIRECTION_SIGNS` and `JUNCTION_KM_SIGNBOARDS` off-road (`>= 6.8m`) and pushed km signboard roadside offset to `ROAD_HALF_WIDTH + 4.8`.
-6. Remaining Unwalled Buildings & All 21 Made-Up Regions Walkable Open Land (waterMetroWorld3D.ts, AnnouncementJeep3DScene.tsx, worldContinents3D.ts, FullMainMapModal.tsx):
-   - Added individual compound walls (`ചുറ്റുമതിൽ`) and gates (`ഗേറ്റ്`) to Thazhathangadi market plus all 4 rural tiled houses and 2 multi-storey urban flats.
-   - Aligned outer-continent sand/ground extrusion caps flush to `y = 0.0 / 0.01` (`ഒഴിഞ്ഞു കിടക്കുന്ന ഭൂമി`) and added `📍 പിൻ ചെയ്യൂ`, `🧭 ഓട്ടോ യാത്ര`, and `✨ ഇവിടേക്ക് പോകാം` controls for all 21 made-up regions in `FullMainMapModal.tsx`.
-
-
-================================================================================
-[2026-12-15] Comprehensive 3D World, Transit, Railway, Airport, River & UI Fix Pass
-================================================================================
-Standards verified:
-- Zero living figures (strictly mechanical/metallic robots & robotic dogs only)
-- Zero real personal names (replaced legacy peer fallback names in AI traffic with non-personal fleet unit codes)
-- Made-up place names only (കൈരളി, മലബാർ, ദക്ഷിണ/നോർത്ത് ഭാരതം & 21 made-up regions)
-- Zero weapons or attacks anywhere
-- Full Arabic tashkeel (تَشْكِيلْ) preserved across all Arabic labels & signs
-
-Completed fixes:
-1. iOS WebKit Malayalam/Arabic Canvas Text Fix:
-   - Rewrote drawCenteredCanvasText in src/world/infrastructure/textures/flagTextures.ts to scale/shrink font size cleanly without fillText 4th maxWidth parameter, preventing iOS Safari right-shift and clipping across all 3D signs.
-2. Skywalk, Metro Lifts/Stairs, Petrol Pump, SYS Office & Bridge Signs:
-   - Added Skywalk entrance gates, deck pedestrian footpaths, and crisp horizontal overhead "ആകാശപാത" fascia boards (skywalksWorld3D.ts).
-   - Separated Metro ground station board from "ലിഫ്റ്റ് · LIFT" lintel badge + added dry-land tower fallback check (elevatedMetroWorld3D.ts).
-   - Fixed Metro/Skywalk lift ascent & staircase elevation queries plus stair edge-guard rails and free-roam outer Kairali walk radius (VehicleSimulationHost.tsx, onFootPhysics.ts).
-   - Replaced Petrol Pump canopy signage and oversized price pylon with crisp Petrol Pump canopy fascia and balanced Fuel Price Board (cornerStation3D.ts).
-   - Relocated KM signboard blocking SYS Office entrance (malabarPlacesRegistry.ts).
-   - Moved Al-Bayan Overbridge sign onto a top-facing overhead portal gantry with deck footpaths (airportRailwayWorld3D.ts).
-3. Road Clearance, Underpass Floating Wall, Fresh Mart Open Gates, Vending Machines & Clean Free Roam Jeep:
-   - Added CITY_CONNECTOR_ROADS clearance checks into minDistanceToAnyRoad so trees/palms & Masjid boards never spawn on roads; moved parked standard jeep out of SKSSF Office pillar collision (mahalluLoopRoute.ts).
-   - Expanded underpass grade-separated corridor footprint check to remove overhanging floating compound wall; kept Fresh Mart front gates open; added free alcohol-free vending machines in Supermarket; disabled Announcement Jeep speaker/flag/sticker rigs during Free Roam (AnnouncementJeep3DScene.tsx).
-4. Natural Curved Rivers, Deep Riverbeds, 2-km Boat Landings, Riverbank Parks & Dry-Land Monorail:
-   - Catmull-Rom densified waterways, added confluence-safe bunds (zero X-shaped bund protrusions), deepened riverbeds, fixed terrain cutout sawtooth triangles, added 6 granite boat landing steps with moored boats and 3 scenic riverbank parks (waterwaysSpecs.ts, waterwaysWorld3D.ts, AnnouncementJeep3DScene.tsx).
-   - Shifted southern Monorail route onto solid dry land clear of rivers/canals (metroSpecs.ts).
-5. Solid Railway Viaducts, Crushed-Stone Ballast, Full-Loop Overhead Catenary & Vande Bharat Express:
-   - Built continuous full-width trapezoidal crushed-stone ballast embankment (മെറ്റൽ കല്ലുകൾ), solid concrete viaduct decks & parapets with enclosed support walls (open spans only over rivers & roads), full-loop overhead electric catenary masts/crossbeams/droppers and 4 continuous contact/messenger wires including across bridges, roof pantographs, and dual high-speed Vande Bharat Express trainsets (airportRailwayWorld3D.ts, passenger-train/model3D.ts).
-6. Lively City & Al-Bayan Traffic, Open-Sided 3-Wheel Auto-Taxi & Custom Vehicle Icons:
-   - Expanded city road traffic to 18 vehicles (4 KSRTC buses, private buses, auto-taxis, car taxis, jeeps, vans, ambulance) using non-personal unit codes (trafficAiLoop.ts).
-   - Populated Al-Bayan Township with parked compound cars and animated Spine Avenue traffic (alBayanTownshipWorld3D.ts).
-   - Rebuilt Auto-Taxi as authentic open-sided yellow-and-black 3-wheeler with tubular canopy pillars, handlebar column, and zero side glass doors (kerala-taxis/model3D.ts).
-   - Added distinct custom SVG icons for every vehicle type (Auto-Taxi, Helicopter, Sedan, SUV, EV, Van, Jeep, KSRTC Bus, Vande Bharat, Boats, Ships, Seaplane, Jets, Ambulance, Fire Engine, Unarmed Explorer Tank) (PhoneTransportApp.tsx).
-7. Airport Realism:
-   - Flipped commercial airliner wing & tailplane sweep angles backward toward winglets (commercial-airliners/model3D.ts).
-   - Fixed coaxial front-nose aircraft pushback keyframes so planes never slide sideways; upgraded Airport entrance boulevard with diplomatic colonnade & separate IN/OUT security checkpoints; routed cargo & fuel lorries strictly on wall-free tarmac lanes (airportRailwayWorld3D.ts).
-8. 2D Map Modal Layout, HUD Overlap, Footpath Robots & Benches:
-   - Prevented 2D Map canvas crushing on mobile landscape by enforcing minimum map canvas height, removing duplicate floating country overlay when pinned destination bar is shown, and compacting bottom GPS panel on short screens (FullMainMapModal.tsx).
-   - Hid idle '↑ ഫ്രീ-റോം' pill below Mini-Map (CompactNavigationMinimap.tsx) and moved on-foot walk-lock toggle beside the joystick to prevent Mini-Map overlap (OnFootTouchControls.tsx).
-   - Relocated walking robots & paired companion robo-dogs strictly onto real paved road footpaths sampled along road edges & Al-Bayan sidewalks (worldUpgrades2026World3D.ts).
-   - Removed stray wall/grass benches and aligned sit-able benches cleanly in courtyards, scenic riverbank parks, beach promenade, Al-Bayan parks & summit viewpoint (worldBenchesRegistry.ts).
-
-
-================================================================================
-[2026-12-16] FREE VENDING MACHINES, MALAYALAM FONTS, MAP/GLOBE TELEPORT & MOBILE LAYOUT PASS
+[2026-12-16] FREE VENDING, MALAYALAM FONTS, TELEPORT, METRO FIXES, PERFORMANCE & PHASE 1 SPLIT
 ================================================================================
 1. Interactive Free Vending Machines (`آلَةُ بَيْعٍ · مَجَّانًا` — Zero Coins/Payment):
-   - Created `src/world/props/vendingMachines3D.ts` and `src/ui/overlays/VendingMachineModal.tsx`, and wired into `AnnouncementJeep3DScene.tsx`, `OnFootTouchControls.tsx`, `worldUpgrades2026World3D.ts`, and `VehicleSimulationHost.tsx`.
-   - Placed interactive vending machines inside Supermarket (interior + porch), all Fresh Mart (`styleIdx === 2`) walk-in shops, Railway Stations A & B, Metro/Monorail plazas, Bus Stops, and River/Al-Bayan parks.
-   - Added 1-tap free dispensing with 3D dispenser hatch & item-pop animations for Alcohol-Free Drinks (`الْمَاءُ الْبَارِدُ`, `عَصِيرٌ طَازَجٌ`, `شَايٌ وَقَهْوَةٌ`), Snacks (`بِسْكُوتٌ مَقْرَمِشٌ`, `حَلْوَى الشُّوكُولَاتَةِ`, `كَعْكَةٌ طَرِيَّةٌ`, `فَوَاكِهُ مُجَفَّفَةٌ وَمُكَسَّرَاتٌ`), and Useful Gear (`مِظَلَّةٌ وَاقِيَةٌ` animated opening umbrella in both 1st-person POV & 3rd-person robot/robo-dog avatar, `مِصْبَاحٌ يَدَوِيٌّ` handheld torch + beam cone, and `تَنْشِيطٌ` 1.32× walk speed refreshment boost).
-2. Malayalam Font & Glyph Clarity:
-   - Updated `/index.html` and `/src/index.css` to load and prioritize open-source Google Fonts for Malayalam (**Noto Sans Malayalam**, **Manjari**, **Anek Malayalam**, **Gayathri**) alongside **Noto Serif Malayalam**, **Noto Naskh Arabic**, and **Amiri** so UI, maps, and 3D signage textures render sharp Malayalam ligatures cleanly.
-3. Map & 3D Globe-to-3D Gameplay Teleport + Mobile Landscape Fixes:
-   - Added `findNearestWalkableGlobalLandXZ()` in `worldGlobeData.ts`, relaxed outer global terrain walking bounds in `onFootPhysics.ts`, and wired `onTeleportToCoords` across `VehicleSimulationHost.tsx`, `FullMainMapModal.tsx`, and `InteractiveGlobe3DModal.tsx` so pinning & going to any of the 7 continents or 21 world regions teleports directly onto walkable continental ground.
-   - Fixed `FullMainMapModal.tsx` mobile landscape squeezing & overlapping banners (`max-h-[96dvh]`, uncluttered bottom-docked controls, suppressed colliding continent/region labels, and double-tap zoom + label reveal) and removed unconditional landmark text labels inside the closed `CompactNavigationMinimap.tsx` radar.
-4. Seated Bench Alignment & Made-Up Place Name Cleanup:
-   - Aligned 3rd-person robot & robo-dog avatar forward heading (`playerHeadingRad + Math.PI`) in `worldUpgrades2026World3D.ts` and positioned benches inside bus stops & plazas in `worldBenchesRegistry.ts`.
-   - Scrubbed remaining real-world place labels (`കേരളം`, `ഇന്ത്യ`, `ദുബായ്`, mixed `Africa/Asia/Europe/...` suffixes) across `mahalluRegion.ts`, `OceanSeaNavigationModal.tsx`, `CelebrationMilestoneModal.tsx`, `chapter-10-global-flight/index.ts`, `dubaiHubSpec.ts`, `borderSignLogic.ts`, `worldGlobeData.ts`, and `globeHierarchy.ts`.
+   - Created `src/ui/overlays/VendingMachineModal.tsx` & `vendingMachines3D.ts`
+     (now cleanly modularized under `src/world/props/vending/`).
+   - Placed machines inside Supermarket, Fresh Mart (`styleIdx === 2`) shops,
+     Railway Stations, Metro/Monorail plazas, Bus Stops, and parks with 1-tap
+     free Drinks (`الْمَاءُ الْبَارِدُ`, `عَصِيرٌ طَازَجٌ`, `شَايٌ وَقَهْوَةٌ`), Snacks
+     (`بِسْكُوتٌ مَقْرَمِشٌ`, `حَلْوَى الشُّوكُولَاتَةِ`, `كَعْكَةٌ طَرِيَّةٌ`,
+     `فَوَاكِهُ مُجَفَّفَةٌ وَمُكَسَّرَةٌ`), and Gear (`مِظَلَّةٌ وَاقِيَةٌ` animated
+     umbrella in POV & 3rd-person, `مِصْبَاحٌ يَدَوِيٌّ` torch + beam cone, and
+     `تَنْشِيطٌ` 1.32× speed boost).
+2. Malayalam Font Clarity, Map/Globe Teleport & Place-Name Scrubbing:
+   - Loaded Noto Sans Malayalam, Manjari, Anek Malayalam, Gayathri, Noto Serif
+     Malayalam, Noto Naskh Arabic, and Amiri in `index.html` & `src/index.css`.
+   - Added `findNearestWalkableGlobalLandXZ()` (`worldGlobeData.ts`) and wired
+     `onTeleportToCoords` across `FullMainMapModal.tsx`, `InteractiveGlobe3DModal.tsx`,
+     and `VehicleSimulationHost.tsx`; improved mobile landscape map sizing and
+     aligned 3rd-person seated robot/robo-dog headings (`playerHeadingRad + Math.PI`).
+   - Scrubbed remaining real-world names across `mahalluRegion.ts`, `dubaiHubSpec.ts`,
+     `OceanSeaNavigationModal.tsx`, `CelebrationMilestoneModal.tsx`,
+     `chapter-10-global-flight/index.ts`, `borderSignLogic.ts`, `worldGlobeData.ts`,
+     and `globeHierarchy.ts`.
+3. Metro Staircase Teleport-to-Bridge Bug Fix:
+   - Added mid-flight stair lock (`onStairFlight`) and strict `1.15m` upper-deck
+     snap tolerance in `src/world/infrastructure/metro/metroSpecs.ts` &
+     `src/world/infrastructure/roads/skywalkRegistry.ts`.
+   - Tightened stair flight half-width (`0.56 -> 0.48`) in `elevatedMetroWorld3D.ts`
+     and `skywalksWorld3D.ts`.
+   - Guarded overbridge/overpass deck snapping (`Math.abs(bridgeY - currentY) <= 1.85`)
+     in `src/world/infrastructure/elevation/walkableElevation.ts` and clamped
+     non-stair upward bridge snap (`nextGroundY - curBaseGroundY > 1.65`) in
+     `src/missions/VehicleSimulationHost.tsx` so climbing Metro stairs never
+     teleports players onto adjacent overpasses.
+4. Metro & Monorail Speed Increase/Decrease + Cruise Hold & 60 FPS Stutter Fix:
+   - Replaced reverse/drop-to-zero behavior with smooth `targetSpeedNorm` cruise
+     speed retention in `elevatedMetroWorld3D.ts`, `ElevatedTransitDeck.tsx`
+     (`സ്പീഡ് കൂട്ടുക` / `സ്പീഡ് കുറയ്ക്കുക` tap-step `±0.12` + hold ramp +
+     `onPointerCancel`), `AnnouncementJeep3DScene.tsx` (`targetSpeedNorm` sync to
+     `speedKmh / maxKmh`), and `VehicleSimulationHost.tsx` (keyboard gas/brake
+     tap + hold sync).
+   - Eliminated 60 FPS React reconciliation lag via `lastUiSyncRef` throttling/
+     deduplication on `setSpeedKmh`, `setRpm`, `setSteerAngle`, `setJeepPoseUi`,
+     `setTrafficClockSec`, `setHeliAltUi`, `setHeliVsiUi`, `setLaneAlertMsg`, and
+     equality-guarded `setElevatedTransitUi`.
+   - Eliminated per-frame heap allocations in `AnnouncementJeep3DScene.tsx`
+     (`_activeRivalIdSet`, `_activeAbandonedIdSet`, `AL_BAYAN_MASJID_CACHE`),
+     gated idle bay beacon scans by `bayCelActive`, and disposed replaced
+     `customPlateTex`/`customPlateMat` instances.
+5. Phase 1 Modular File Split (Non-Breaking Barrel Re-Exports):
+   - Split `src/utils/mahalluLoopRoute.ts` into:
+     * `src/world/roads/roadNetworkSpecs.ts`
+     * `src/world/roads/roadElevationAndClearance.ts`
+     * `src/transit/rail/railwayLoopGeometry.ts`
+     * `src/transit/navigation/bayAndRoutePlanner.ts`
+     (`src/utils/mahalluLoopRoute.ts` kept as clean barrel re-export).
+   - Split `src/world/props/vendingMachines3D.ts` into:
+     * `src/world/props/vending/vendingItemsCatalog.ts`
+     * `src/world/props/vending/vendingPlacementsRegistry.ts`
+     * `src/world/props/vending/vendingCabinet3D.ts`
+5. Phase 1 Zero-'And' Single-Entity Modular Split (Non-Breaking + Plugin Ready):
+   - Created shared plug-and-play contract `src/types/pluginEntityContract.ts`
+     and `manifest.ts` files across all new single-entity folders.
+   - Split `src/utils/mahalluLoopRoute.ts` into zero-'And' single-purpose modules:
+     * `src/world/roads/roadNetworkSpecs.ts`
+     * `src/world/roads/roadElevationQueries.ts`
+     * `src/world/roads/roadClearanceQueries.ts`
+     * `src/transit/rail/railwayLoopGeometry.ts`
+     * `src/transit/navigation/bayPlanner.ts`
+     * `src/transit/navigation/routePlanner.ts`
+     (`src/utils/mahalluLoopRoute.ts` kept as clean barrel re-export).
+   - Split `src/world/props/vendingMachines3D.ts` into:
+     * `src/world/props/vending/manifest.ts`
+     * `src/world/props/vending/vendingItemsCatalog.ts`
+     * `src/world/props/vending/vendingPlacementsRegistry.ts`
+     * `src/world/props/vending/vendingCabinet3D.ts`
+     (`src/world/props/vendingMachines3D.ts` kept as clean barrel re-export).
+   - Split `src/world/props/worldUpgrades2026World3D.ts` into isolated
+     single-entity folders (zero `'And'` in any folder/file name):
+     * `src/world/robots/humanoid-robot/footpathRobots3D.ts` (+ `manifest.ts`, pre-created `avatarUmbrella`)
+     * `src/world/robo-dogs/companion-dog/companionRoboDogs3D.ts` (+ `manifest.ts`)
+     * `src/world/bus-stops/busStops3D.ts` (+ `manifest.ts`)
+     * `src/world/benches/sitBenches3D.ts` (+ `manifest.ts`)
+     * `src/world/unarmed-base/unarmedBase3D.ts` (+ `manifest.ts`)
+     * `src/world/mountain-tunnel/mountainTunnel3D.ts` (+ `manifest.ts`)
+     * `src/world/summit-village/summitVillage3D.ts` (+ `manifest.ts`)
+     * `src/world/infrastructure/waterways/boatWake3D.ts`
+     * `src/world/infrastructure/textures/crispBoardTexture.ts`
+     (`src/world/props/worldUpgrades2026World3D.ts` composes & re-exports all).
+6. Single Developer Log Consolidation & Roadmap/Audit Tracking:
+   - Merged `DEV_EVOLUTION_LOG.txt` and `UNIFIED_DEVELOPER_LOG_AND_AUDIT.txt`
+     into this single `dev-logs/DEV_MASTER_LOG.txt` and deleted the two extra logs.
+
 ================================================================================
+9-STEP MASTER ROADMAP & FUTURE UPDATES LIST (SINGLE SOURCE OF TRUTH)
+================================================================================
+- [DONE — Step 1] Single `dev-logs/DEV_MASTER_LOG.txt` consolidation (full tree,
+  full 9-Step Roadmap & `UNWIRED & INCOMPLETE AUDIT LIST`) + Metro staircase
+  teleport fix + Metro train speed (`+/-`) & frame stutter/lag fix + Phase 1
+  zero-'And' single-entity modular split (`mahalluLoopRoute.ts`,
+  `vendingMachines3D.ts`, `worldUpgrades2026World3D.ts`).
+- [PENDING — Step 2] Phase 2 zero-'And' single-entity modular split: break up
+  `AnnouncementJeep3DScene.tsx` & `VehicleSimulationHost.tsx` into separate
+  single-purpose folders/files (`terrain/`, `settlements/`, `cameras/`,
+  `pov-equipment/`, `staged-loader/`, `simulation/`, `auto-drive/`, `transit/`,
+  `hud/`).
+- [PENDING — Step 3] Phase 3 zero-'And' single-entity modular split: break up
+  `FullMainMapModal.tsx`, `InteractiveGlobe3DModal.tsx`, `SettingsHubModal.tsx`,
+  `App.tsx`, `PhoneUtilityApps.tsx`, `PhoneMessagesApp.tsx`, and pre-existing
+  `TransitAndBoardingModals.tsx` into isolated single-entity folders/files.
+- [PENDING — Step 4] Legacy folder path cleanup (`india/kerala/thrissur` ->
+  `dakshina-bharata/kairali/malabar`, `uae-dubai` -> `al-mashriq`, `kerala-buses`
+  -> `kairali-buses`, `kerala-taxis` -> `kairali-taxis`) + unused asset &
+  orphan file cleanup (remove 15 unused images in `public/assets/aistudio/`
+  keeping `image_52ac759d.png` & `image_d5faca3e.png`, remove
+  `skssf_social_banner_1795867074151.jpg`, and remove orphaned
+  `AlbirrGardenWateringGame.tsx`, `level1Data.ts`, and dead legacy 3D code in
+  `KeralaCityVehicleFleet3D.tsx`).
+- [PENDING — Step 5] Full live gameplay, flight altitude ceiling, `server.ts`
+  Gemini TTS model ID (`gemini-2.5-flash-preview-tts`) & edge-case verification.
+- [PENDING — Step 6] New 3D World Features (each in its own isolated
+  single-entity folder with `manifest.ts` Add-on/Mod/Skin Store readiness) —
+  Vehicle Wash, Paint Shop, Mechanic Garage, Ship Repair Drydock, non-violent
+  Farming/Quarry/Construction vehicles & missions, Billboards, Road Signs, and
+  walkable interiors for Hospital, Library, Airport Terminal, and Organization
+  Offices.
+- [PENDING — Step 7] Social/Profile/Chat Update Phases 1–4 — Profile granular
+  Show/Hide switches, 'എന്റെ പേജ്' 100% comment count sync & universal profile
+  navigation, custom slide-up 1-tap Chat keyboard, green tick in white circle,
+  Study Group eligibility guard & Friend Request separation, floating pop-up
+  notifications & unread count badges, and Custom Cover Studio
+  (`الْكَعْبَةُ الْمُشَرَّفَةُ` outline & 3D depth designs).
+- [PENDING — Step 8] Social/Quiz/Game Mode Update Phases 5–6 & 8–10 + Unified
+  Main-App <-> In-Game Phone Mirroring (`IlmWallTab` & `ChatHub` via
+  `compactPhoneMode`), Achievement/Badge/Lesson/Quiz/Milestone high-res PNG Card
+  rendering (saveable/sendable/shareable), Strict Safe-Keyboard Parity (zero
+  unlisted words; Poll Discussion options + `@` Mention/Tag button), Private Chat
+  3D Spotting Photo Messages, rich Geo/Time/Hijri/Weather post metadata + Climate
+  History Log, Auto-Identification & Tagging Prompts, Arena modes, speed-reward
+  up-timer, `❓ സഹായം & FAQ` hub & Add-on/Mod/Skin Store integration.
+- [PENDING — Step 9] Final `dev-logs/DEV_MASTER_LOG.txt` sync, multi-expert
+  inspection audit & release build verification.
+
+================================================================================
+UNWIRED & INCOMPLETE AUDIT LIST (LIVE CODEBASE SCAN — 2026-12-16)
+================================================================================
+1. `server.ts` Gemini TTS Model IDs (lines 107 & 257):
+   - Still references `'gemini-3.8-flash-lite-tts'` and `'gemini-3.8-flash-tts'`;
+     must be updated to active supported `@google/genai` TTS model ID
+     `'gemini-2.5-flash-preview-tts'`. (Scheduled: Step 5).
+2. Orphaned & Dead Legacy Modules (`src/components/`, `src/data/`):
+   - `src/components/AlbirrGardenWateringGame.tsx` (2,087 lines — unimported).
+   - `src/data/level1Data.ts` (201 lines — unimported).
+   - `src/components/KeralaCityVehicleFleet3D.tsx` (2,912 lines — ~2,750 dead
+     lines; only metadata types/constants referenced). (Scheduled: Step 4).
+3. Unused Visual Assets (`public/assets/aistudio/`, `src/assets/images/`):
+   - Unreferenced screenshots/reference images in `public/assets/aistudio/` (keep
+     only `image_52ac759d.png` & `image_d5faca3e.png`) plus unused
+     `src/assets/images/skssf_social_banner_1795867074151.jpg`. (Scheduled: Step 4).
+4. Legacy Real-World Folder Paths (Contents Already Made-Up, Paths Pending Rename):
+   - `src/world/regions/india/kerala/thrissur/` -> `dakshina-bharata/kairali/malabar/`
+   - `src/world/regions/international/uae-dubai/` -> `al-mashriq/`
+   - `src/vehicles/land/kerala-buses/` -> `kairali-buses/`
+   - `src/vehicles/land/kerala-taxis/` -> `kairali-taxis/` (Scheduled: Step 4).
+5. Remaining Compound `'And'` File / Wrapper Cleanups & Oversized Monoliths:
+   - `src/ui/transit/TransitAndBoardingModals.tsx` still uses `"And"` in filename
+     (split into isolated transit-ticket & boarding modals in Step 3).
+   - Oversized monoliths queued for Steps 2–3: `VehicleSimulationHost.tsx`,
+     `AnnouncementJeep3DScene.tsx`, `FullMainMapModal.tsx`,
+     `InteractiveGlobe3DModal.tsx`, `SettingsHubModal.tsx`, `App.tsx`,
+     `PhoneUtilityApps.tsx`, `PhoneMessagesApp.tsx`.
+   - Duplicate thin barrel wrappers queued for consolidation:
+     `src/components/vehicleGame/OnFootTouchControls.tsx`,
+     `src/missions/shared/cityVehicleMissions.ts`.
+6. Incomplete Walkable 3D Building Interiors:
+   - Library (`library`), School (`school`), 5 Organization Offices
+     (`organization-offices`), and full Airport Terminal concourse (beyond check-in
+     desk) lack walkable 3D interiors. (Scheduled: Step 6).
+7. Unbuilt 3D World Stations & Service Facilities:
+   - Vehicle Wash, Paint Shop, Mechanic Garage, Ship Repair Drydock, non-violent
+     Farming/Quarry hubs, and dynamic Billboards are not yet built. (Scheduled: Step 6).
+8. Unwired / Unused Helpers & Flight Ceiling Check:
+   - `toggleWorldDayNight` exported in `gameWorldCalendar.ts` (uncalled).
+   - Helicopter/aircraft upper flight altitude ceiling & spherical globe altitude
+     clamp audit pending live edge-case verification. (Scheduled: Step 5).
+9. Social, Phone Mirroring, PNG Achievement Cards & Safe-Keyboard Parity:
+   - Embedded Phone <-> Main-App `IlmWallTab`/`ChatHub` mirroring (`compactPhoneMode`),
+     PNG Achievement/Badge/Milestone Cards, Poll Discussion & `@` Mention button in
+     `SafeChatKeyboard`, 3D Private Chat spotting photo messages, Climate History
+     Log, `❓ സഹായം & FAQ`, and Plugin/Mod/Skin Store UI are pending. (Steps 7–8).
+
+================================================================================
+VERIFIED WORKSPACE FILE & FOLDER TREE (UPDATED 2026-12-16 — STEP 1)
+================================================================================
+.
+├── .env.example
+├── .gitignore
+├── LICENSE
+├── README.md
+├── bun.lock
+├── index.html
+├── metadata.json
+├── package.json
+├── server.ts
+├── tsconfig.json
+├── vite.config.ts
+├── dev-logs/
+│   └── DEV_MASTER_LOG.txt
+├── public/
+│   ├── 404.html
+│   ├── apple-touch-icon.png
+│   ├── pwa-192x192.png
+│   ├── pwa-512x512.png
+│   ├── pwa-maskable-512x512.png
+│   ├── sw-notifications.js
+│   └── assets/
+│       ├── favicon.svg
+│       ├── og-guide-game.jpg
+│       ├── aistudio/ (SKIMVB & Al-Birr logos + reference assets [cleanup Step 4])
+│       ├── audio/ (19 audio assets: adhan, birds, waves, announcements, quran)
+│       ├── illustrations/ (31 static artwork assets)
+│       ├── official/ (8 official wing logos)
+│       └── voice-gemini/ (58 pre-rendered Malayalam TTS MP3 clips)
+└── src/
+    ├── App.tsx
+    ├── index.css
+    ├── main.tsx
+    ├── app/
+    │   ├── home-screen/ (index.ts, LessonWorkspaceFrame.tsx, ModeAwareWelcomeGiftBox.tsx, WelcomeIntroScreen.tsx)
+    │   ├── modals-host/ (FreshInstallBackupModal.tsx, index.ts, StarterBadgeLockModal.tsx, StartupOnboardingModal.tsx)
+    │   └── navigation/ (AppFooter.tsx, AppTopHeader.tsx, BottomTabBar.tsx, index.ts, LessonFooterNav.tsx, levelMeta.tsx)
+    ├── assets/images/ (23 bundled UI card & story images)
+    ├── audio/
+    │   ├── spatialWorldAudio.ts
+    │   ├── malayalam-narrator/ (narrator.ts, voiceManifest.ts)
+    │   ├── quran-adhan-player/ (quranAdhanPlayer.ts)
+    │   └── ui-sfx/ (sound.ts)
+    ├── components/
+    │   ├── AnnouncementJeep3DScene.tsx
+    │   ├── AnnouncementVehicleGame.tsx
+    │   ├── AppErrorBoundary.tsx
+    │   ├── AppSideDrawer.tsx
+    │   ├── CelebrationMilestoneModal.tsx
+    │   ├── Classic2DAnnouncementJeepGame.tsx
+    │   ├── FeatureUnlockSpotlightModal.tsx
+    │   ├── GameEffects.tsx
+    │   ├── GameFullscreenShell.tsx
+    │   ├── GameLivesHud.tsx
+    │   ├── GameLoadingProgressCard.tsx
+    │   ├── LazyAnnouncementVehicleActivity.tsx
+    │   ├── NextMilestonePullBanner.tsx
+    │   ├── WelcomeGiftBoxExperience.tsx
+    │   └── vehicleGame/
+    │       ├── AdvancedVehicleControlDecks.tsx
+    │       ├── BoatControlDeck.tsx
+    │       ├── careerCampaignConfig.ts
+    │       ├── ElevatedTransitDeck.tsx
+    │       ├── HelicopterFlightDeck.tsx
+    │       ├── JcbAttachmentDeck.tsx
+    │       ├── KeralaFleetDrawer.tsx
+    │       ├── OnFootTouchControls.tsx
+    │       ├── RefuelPromptModal.tsx
+    │       ├── SahachariReliefLogisticsModal.tsx
+    │       ├── vehicleControlsConfig.ts
+    │       ├── VehiclePersistenceManager.ts
+    │       └── WorldExpansionHubModal.tsx
+    ├── controls/
+    │   ├── cameraSpecs.ts
+    │   ├── ControlsSlideDrawer.tsx
+    │   ├── gearSpecs.tsx
+    │   ├── hudControlRegistry.ts
+    │   ├── HudDraggableBlock.tsx
+    │   ├── hudLayoutPersistence.ts
+    │   ├── HudVisibilityPanel.tsx
+    │   ├── keybindingsStore.ts
+    │   ├── KeyboardBindingsPanel.tsx
+    │   ├── OnFootTouchControls.tsx
+    │   └── missionOverrides/ (index.ts)
+    ├── data/
+    │   ├── cityVehicleMissions.ts
+    │   ├── islamicChatKeyboardData.ts
+    │   ├── officialLinks.ts
+    │   └── officialLogos.ts
+    ├── education/
+    │   ├── historyScrollsRegistry.ts
+    │   ├── lessons/ (AllLessonsMapPage.tsx, LessonAnimatedBanner.tsx, lessonStorylines.tsx, Level1Story.tsx, level2Data.ts, Level2Ecosystem.tsx, level3Data.ts, Level3Organizer.tsx, level4Data.ts, Level4Strategy.tsx, StoryBoard.tsx, StoryIntro.tsx)
+    │   ├── minigames/ (24 modular mini-games + instant-play hub + shared configs/controls)
+    │   └── quizzes/ (LessonCheckQuiz.tsx, lessonQuizzes.ts, visualQuizPack.ts, VisualQuizWidgets.tsx)
+    ├── missions/
+    │   ├── index.ts
+    │   ├── VehicleSimulationHost.tsx
+    │   ├── chapter-01-announcement/index.ts .. chapter-10-global-flight/index.ts
+    │   ├── free-roam/index.ts
+    │   ├── heavy-machinery/jcbCraneMissions.ts
+    │   ├── rail-transit/ (metroMonorailMissions.ts, trainMissions.ts)
+    │   ├── rescue-cleanup/roadCleanupMissions.ts
+    │   └── shared/ (CareerCampaignLauncher.tsx, careerCampaignTypes.ts, cityVehicleMissions.ts, FreeRoamLauncher.tsx, RefuelPromptModal.tsx, SahachariReliefLogisticsModal.tsx)
+    ├── profile/
+    │   └── (avatar, badge-studio, boss-challenge, certificates, cooldown-gate, cover-banner, grand-finale, greeting-cards, heritage-album, knowledge-market, knowledge-pass, lucky-vault, public-showcase, qr-verifier, seasonal-event, tap-actions, unified-profile)
+    ├── social/
+    │   └── (arena, chat, engagement, friends, ilm-wall, leaderboard, messenger, new-learners, study-circles)
+    ├── storage/
+    │   ├── ecosystemStore.tsx
+    │   ├── visitedPlacesTimelineStore.ts
+    │   ├── backup-skbkp/ (ecosystemCrypto.ts, genesisStorage.ts, syncAdapter.ts, useIdentityBackupActions.ts)
+    │   ├── nuclear-cache-reset/ (siteDataReset.ts, storageGuard.ts)
+    │   ├── passes-rewards/ (featureUnlockStore.ts, knowledgePassCatalog.ts, seasonalEventsCatalog.ts, usePassesRewardsActions.ts)
+    │   ├── prefs/ (appFeatureSettings.ts, displayPrefs.ts, graphicsModePrefs.ts, onboardingHints.ts)
+    │   ├── trading-cards/ (heritageCardsCatalog.ts, useTradingCardActions.ts)
+    │   └── wallet-coins/ (coinBoosts.ts, currencyCaps.ts, types.ts, useWalletCoinActions.ts)
+    ├── transit/
+    │   ├── navigation/
+    │   │   ├── bayPlanner.ts
+    │   │   └── routePlanner.ts
+    │   └── rail/
+    │       └── railwayLoopGeometry.ts
+    ├── types/
+    │   ├── appContracts.ts
+    │   └── pluginEntityContract.ts
+    ├── ui/
+    │   ├── artwork/ (CurrencyIcons.tsx, SvgArtwork.tsx, WhatsAppBrandSvg.tsx)
+    │   ├── hud/ (AudioEqualizerBars.tsx, DigitalSpeedNumberChip.tsx, FourModeSteeringDeck.tsx, ModernGearShifter.tsx, NotificationsBanner.tsx, SpeedometerGauge.tsx)
+    │   ├── icons/ (SettingsAccentIcons.tsx)
+    │   ├── legal-privacy/ (LegalPrivacyModal.tsx)
+    │   ├── maps/ (CompactNavigationMinimap.tsx, CompoundRooftopLayerSvg.tsx, FullMainMapModal.tsx, InteractiveGlobe3DModal.tsx, MapIconsSvg.tsx, MapTimelinePanel.tsx, OceanSeaNavigationModal.tsx, semanticZoomLayers.ts)
+    │   ├── notifications/ (NotificationsDrawer.tsx, PhoneNotificationBanner.tsx)
+    │   ├── official-resources/ (OfficialResourceHubModal.tsx)
+    │   ├── onboarding/ (GentleCoachMark.tsx, SpotlightTutorialKit.tsx, SymbolDoubleTapTooltip.tsx, VisualOnboardingHint.tsx)
+    │   ├── overlays/ (VendingMachineModal.tsx)
+    │   ├── phone/ (committeeGovernanceStore.ts, PhoneDialerApp.tsx, PhoneMediaApps.tsx, PhoneMessagesApp.tsx, PhoneNavigationApps.tsx, phoneStorage.ts, PhoneTransportApp.tsx, phoneTypes.ts, PhoneUtilityApps.tsx, ProgressiveVoiceNoteCard.tsx, SmartphoneOSModal.tsx)
+    │   ├── rewards/ (CoinRewardAnimator.tsx)
+    │   ├── settings-hub/ (GraphicsTierSelector.tsx, SettingsHubModal.tsx)
+    │   ├── support-developer/ (SupportDeveloperModal.tsx)
+    │   ├── transit/ (TransitAndBoardingModals.tsx [split queued Step 3])
+    │   └── tutorial/ (SymbolNamesWalkthroughOverlay.tsx)
+    ├── utils/ (30 shared utility modules + mahalluLoopRoute.ts barrel)
+    ├── vehicles/
+    │   ├── index.ts, VehiclePersistenceManager.ts
+    │   ├── helpers/robotHelper3D.ts
+    │   ├── aviation/ (airport-ground-support, commercial-airliners, rescue-helicopter, seaplane)
+    │   ├── land/ (ai-traffic, ambulance, fire-truck, jcb-excavator, kerala-buses [rename Step 4], kerala-taxis [rename Step 4], mobile-crane, skssf-jeep)
+    │   ├── marine/ (ocean-ships, rescue-boat, wooden-canoe)
+    │   ├── rail/ (goods-fuel-train, metro-monorail, passenger-train)
+    │   └── shared/ (autoRideNavigator.ts, groundPhysicsCore.ts, materials.ts, missionAutoPlayEngine.ts, onFootPhysics.ts)
+    └── world/
+        ├── gameWorldCalendar.ts
+        ├── benches/ (manifest.ts, sitBenches3D.ts)
+        ├── buildings/ (airport, fire-station, hospital, madrasa, masjid, organization-offices, petrol-pump, railway-stations, sahachari-center, buildingContext.ts, index.ts)
+        ├── bus-stops/ (manifest.ts, busStops3D.ts)
+        ├── districts/al-bayan-township/ (alBayanTownshipSpecs.ts, alBayanTownshipWorld3D.ts)
+        ├── globe/ (worldContinents3D.ts, worldGlobeData.ts)
+        ├── infrastructure/
+        │   ├── elevation/walkableElevation.ts
+        │   ├── metro/ (elevatedMetroWorld3D.ts, index.ts, metroSpecs.ts)
+        │   ├── railways/ (index.ts)
+        │   ├── roads/ (historyScrollsWorld3D.ts, index.ts, roadCleanupHazards3D.ts, skywalkRegistry.ts, skywalksWorld3D.ts, spatialClearanceGuard.ts)
+        │   ├── textures/ (buildingTextures.ts, crispBoardTexture.ts, flagTextures.ts, groundTextures.ts, index.ts, roadTextures.ts, signageTextures.ts, wallTextures.ts)
+        │   └── waterways/ (boatWake3D.ts, index.ts, marineVessels3D.ts, waterMetroWorld3D.ts, waterwaysSpecs.ts, waterwaysWorld3D.ts)
+        ├── mountain-tunnel/ (manifest.ts, mountainTunnel3D.ts)
+        ├── props/
+        │   ├── vendingMachines3D.ts (barrel re-export)
+        │   ├── worldBenchesRegistry.ts
+        │   ├── worldUpgrades2026World3D.ts
+        │   └── vending/ (manifest.ts, vendingCabinet3D.ts, vendingItemsCatalog.ts, vendingPlacementsRegistry.ts)
+        ├── regions/ (borderSignLogic.ts, globeHierarchy.ts, interStateScenery3D.ts, malabarPlacesRegistry.ts, worldMapRegistry.ts, india/kerala/thrissur/mahalluRegion.ts [rename Step 4], international/uae-dubai/dubaiHubSpec.ts [rename Step 4])
+        ├── roads/ (roadClearanceQueries.ts, roadElevationQueries.ts, roadNetworkSpecs.ts)
+        ├── robo-dogs/companion-dog/ (manifest.ts, companionRoboDogs3D.ts)
+        ├── robots/humanoid-robot/ (manifest.ts, footpathRobots3D.ts)
+        ├── streaming/ (ChunkStreamManager.ts, DistanceFogController.ts)
+        ├── summit-village/ (manifest.ts, summitVillage3D.ts)
+        └── unarmed-base/ (manifest.ts, unarmedBase3D.ts)
+================================================================================
+

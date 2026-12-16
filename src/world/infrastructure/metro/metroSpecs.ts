@@ -422,11 +422,12 @@ export function queryOrientedDecksAndStairs(
   currentY: number,
   decks: readonly OrientedDeckRect[],
   stairs: readonly OrientedStairFlight[]
-): { onSurface: boolean; y: number } {
-  let bestY: number | null = null;
-  let bestDiff = Infinity;
+): { onSurface: boolean; y: number; onStairFlight?: boolean } {
+  let bestStairY: number | null = null;
+  let bestStairDiff = Infinity;
+  let bestStairT = 0;
 
-  // 1. Check walkable stair flights first (smooth vertical climb/descent)
+  // 1. Check walkable stair flights first (smooth vertical climb/descent, tight +/-1.15m capture)
   for (let i = 0; i < stairs.length; i++) {
     const fl = stairs[i];
     const dx = x - fl.originX;
@@ -439,16 +440,25 @@ export function queryOrientedDecksAndStairs(
     const t = Math.abs(span) < 1e-4 ? 0 : Math.max(0, Math.min(1, (coord - fl.startCoord) / span));
     const stairY = fl.yStart + t * (fl.yEnd - fl.yStart);
     const diff = Math.abs(stairY - currentY);
-    if (diff <= 2.35 && diff < bestDiff) {
-      bestDiff = diff;
-      bestY = stairY;
+    if (diff <= 1.15 && diff < bestStairDiff) {
+      bestStairDiff = diff;
+      bestStairY = stairY;
+      bestStairT = t;
     }
   }
 
-  // 2. Check horizontal elevated decks & stair landings (only engage if player is already near/above deck level)
+  // While actively climbing or descending mid-flight, stay locked strictly to the staircase flight
+  if (bestStairY !== null && bestStairT > 0.02 && bestStairT < 0.94) {
+    return { onSurface: true, y: bestStairY, onStairFlight: true };
+  }
+
+  let bestDeckY: number | null = bestStairY;
+  let bestDiff = bestStairDiff;
+
+  // 2. Check horizontal elevated decks & stair landings (engage only when already within +/-1.15m of deckY)
   for (let i = 0; i < decks.length; i++) {
     const dk = decks[i];
-    if (currentY < dk.deckY - 2.35) continue;
+    if (Math.abs(dk.deckY - currentY) > 1.15) continue;
     const dx = x - dk.originX;
     const dz = z - dk.originZ;
     const lx = dx * dk.cosY - dz * dk.sinY;
@@ -457,30 +467,34 @@ export function queryOrientedDecksAndStairs(
     const diff = Math.abs(dk.deckY - currentY);
     if (diff < bestDiff) {
       bestDiff = diff;
-      bestY = dk.deckY;
+      bestDeckY = dk.deckY;
     }
   }
 
-  if (bestY !== null) {
-    return { onSurface: true, y: bestY };
+  if (bestDeckY !== null) {
+    return {
+      onSurface: true,
+      y: bestDeckY,
+      onStairFlight: bestStairY !== null && bestDeckY === bestStairY,
+    };
   }
-  return { onSurface: false, y: 0 };
+  return { onSurface: false, y: 0, onStairFlight: false };
 }
 
 export function queryElevatedTransitWalkableElevation(
   x: number,
   z: number,
   currentY: number
-): { onTransit: boolean; y: number } {
+): { onTransit: boolean; y: number; onStairFlight?: boolean } {
   const zones = placedTransitLiftRegistry;
   for (let i = 0; i < zones.length; i++) {
     const zZone = zones[i];
     const res = queryOrientedDecksAndStairs(x, z, currentY, zZone.walkableDecks, zZone.stairFlights);
     if (res.onSurface) {
-      return { onTransit: true, y: res.y };
+      return { onTransit: true, y: res.y, onStairFlight: res.onStairFlight };
     }
   }
-  return { onTransit: false, y: 0 };
+  return { onTransit: false, y: 0, onStairFlight: false };
 }
 
 export function findNearestElevatedStation(

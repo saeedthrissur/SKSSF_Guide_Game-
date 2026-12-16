@@ -1219,6 +1219,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     mode: null,
     throttle: 0,
     brake: 0,
+    targetSpeedNorm: 0,
     passengerTargetU: null,
     snapToStationU: null,
     metroSnapshot: {
@@ -2186,6 +2187,20 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   const [micTestPulse, setMicTestPulse] = useState(false);
   const [civicToast, setCivicToast] = useState<string | null>(null);
   const [laneAlertMsg, setLaneAlertMsg] = useState<string | null>(null);
+  const lastUiSyncRef = useRef({
+    speedKmh: 0,
+    rpm: 0,
+    steerDeg: 0,
+    x: 0,
+    z: 0,
+    y: 0,
+    heading: 0,
+    pitch: 0,
+    clockSec: 0,
+    heliAlt: 7,
+    heliVsi: 0,
+    laneAlert: null as string | null,
+  });
   const [bayProgressPct, setBayProgressPct] = useState(0);
   const [completedBays, setCompletedBays] = useState<string[]>([]);
   const [cameraMode, setCameraMode] = useState<Jeep3DCameraMode>('chase');
@@ -3812,8 +3827,9 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       sound.playSuccess(2);
       elevatedTransitRef.current.activeLine = lineId;
       elevatedTransitRef.current.mode = mode;
-      elevatedTransitRef.current.throttle = mode === 'drive' ? 0.45 : 0;
+      elevatedTransitRef.current.throttle = 0;
       elevatedTransitRef.current.brake = 0;
+      elevatedTransitRef.current.targetSpeedNorm = mode === 'drive' ? 0.42 : 0;
       elevatedTransitRef.current.passengerTargetU =
         mode === 'passenger' && targetStation ? targetStation.trackU : null;
       ridingTrainRef.current = false;
@@ -3853,6 +3869,9 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     elevatedTransitRef.current.passengerTargetU = null;
     elevatedTransitRef.current.activeLine = null;
     elevatedTransitRef.current.mode = null;
+    elevatedTransitRef.current.throttle = 0;
+    elevatedTransitRef.current.brake = 0;
+    elevatedTransitRef.current.targetSpeedNorm = 0;
     setElevatedTransitUi({
       activeLine: null,
       mode: null,
@@ -3889,6 +3908,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     elevatedTransitRef.current.mode = null;
     elevatedTransitRef.current.throttle = 0;
     elevatedTransitRef.current.brake = 0;
+    elevatedTransitRef.current.targetSpeedNorm = 0;
     elevatedTransitRef.current.passengerTargetU = null;
     setElevatedTransitUi({
       activeLine: null,
@@ -4162,13 +4182,24 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       const elev = elevatedTransitRef.current;
       if (elev.activeLine) {
         const snap = elev.activeLine === 'metro' ? elev.metroSnapshot : elev.monorailSnapshot;
-        setElevatedTransitUi((prev) => ({
-          ...prev,
-          activeLine: elev.activeLine,
-          mode: elev.mode,
-          speedKmh: Math.round(snap.speedKmh),
-          nearestStationMl: snap.nearestStationMl,
-        }));
+        const nextSpeed = Math.round(snap.speedKmh);
+        setElevatedTransitUi((prev) => {
+          if (
+            prev.activeLine === elev.activeLine &&
+            prev.mode === elev.mode &&
+            prev.speedKmh === nextSpeed &&
+            prev.nearestStationMl === snap.nearestStationMl
+          ) {
+            return prev;
+          }
+          return {
+            ...prev,
+            activeLine: elev.activeLine,
+            mode: elev.mode,
+            speedKmh: nextSpeed,
+            nearestStationMl: snap.nearestStationMl,
+          };
+        });
 
         // Passenger auto-arrival notification
         if (elev.mode === 'passenger' && elev.passengerTargetU !== null) {
@@ -5979,12 +6010,28 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         }
         if (matchesAction('gas', key, e.code)) {
           e.preventDefault();
-          elevatedTransitRef.current.throttle = 1;
+          if (elevatedTransitRef.current.mode === 'drive') {
+            if (!e.repeat) {
+              elevatedTransitRef.current.targetSpeedNorm = Math.min(
+                1,
+                elevatedTransitRef.current.targetSpeedNorm + 0.12
+              );
+            }
+            elevatedTransitRef.current.throttle = 1;
+          }
           return;
         }
         if (matchesAction('brake', key, e.code)) {
           e.preventDefault();
-          elevatedTransitRef.current.brake = 1;
+          if (elevatedTransitRef.current.mode === 'drive') {
+            if (!e.repeat) {
+              elevatedTransitRef.current.targetSpeedNorm = Math.max(
+                0,
+                elevatedTransitRef.current.targetSpeedNorm - 0.12
+              );
+            }
+            elevatedTransitRef.current.brake = 1;
+          }
           return;
         }
         if (matchesAction('horn', key, e.code) && !e.repeat) {
@@ -6597,16 +6644,31 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         }
 
         uiSyncAccum += dt;
-        if (uiSyncAccum >= 0.08) {
+        if (uiSyncAccum >= 0.1) {
           uiSyncAccum = 0;
-          setJeepPoseUi({
-            x: pose.x,
-            z: pose.z,
-            headingRad: pose.headingRad,
-            y: pose.y,
-            pitchRad: 0,
-          });
-          setTrafficClockSec(tClock);
+          const lu = lastUiSyncRef.current;
+          if (
+            Math.abs(pose.x - lu.x) > 0.04 ||
+            Math.abs(pose.z - lu.z) > 0.04 ||
+            Math.abs((pose.y ?? 0) - lu.y) > 0.04 ||
+            Math.abs(pose.headingRad - lu.heading) > 0.015
+          ) {
+            lu.x = pose.x;
+            lu.z = pose.z;
+            lu.y = pose.y ?? 0;
+            lu.heading = pose.headingRad;
+            setJeepPoseUi({
+              x: pose.x,
+              z: pose.z,
+              headingRad: pose.headingRad,
+              y: pose.y,
+              pitchRad: 0,
+            });
+          }
+          if (Math.abs(tClock - lu.clockSec) > 0.08) {
+            lu.clockSec = tClock;
+            setTrafficClockSec(tClock);
+          }
         }
         rafId = window.requestAnimationFrame(tick);
         return;
@@ -7061,6 +7123,11 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
               pose.x = brClamp.x;
               pose.z = brClamp.z;
             }
+            // Strict Staircase / Ground Isolation Guard:
+            // Prevent sudden vertical teleportation from ground or low stair flights onto high bridge/overpass decks
+            if (!worldElevCand.onStairFlight && nextGroundY - curBaseGroundY > 1.65) {
+              nextGroundY = curBaseGroundY;
+            }
             pose.y = nextGroundY + onFootJumpYRef.current;
             pose.pitchRad = candSurfFinal.onRoad ? candSurfFinal.sample.slopeRad * 0.18 : 0;
           }
@@ -7345,16 +7412,32 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         }
 
         uiSyncAccum += dt;
-        if (uiSyncAccum >= 0.08) {
+        if (uiSyncAccum >= 0.1) {
           uiSyncAccum = 0;
-          setJeepPoseUi({
-            x: pose.x,
-            z: pose.z,
-            headingRad: pose.headingRad,
-            y: 0,
-            pitchRad: 0,
-          });
-          setTrafficClockSec(tClock);
+          const lu = lastUiSyncRef.current;
+          const poseYNow = pose.y ?? 0;
+          if (
+            Math.abs(pose.x - lu.x) > 0.04 ||
+            Math.abs(pose.z - lu.z) > 0.04 ||
+            Math.abs(poseYNow - lu.y) > 0.04 ||
+            Math.abs(pose.headingRad - lu.heading) > 0.015
+          ) {
+            lu.x = pose.x;
+            lu.z = pose.z;
+            lu.y = poseYNow;
+            lu.heading = pose.headingRad;
+            setJeepPoseUi({
+              x: pose.x,
+              z: pose.z,
+              headingRad: pose.headingRad,
+              y: poseYNow,
+              pitchRad: pose.pitchRad ?? 0,
+            });
+          }
+          if (Math.abs(tClock - lu.clockSec) > 0.08) {
+            lu.clockSec = tClock;
+            setTrafficClockSec(tClock);
+          }
         }
         rafId = window.requestAnimationFrame(tick);
         return;
@@ -7458,7 +7541,11 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         heliAltVelRef.current += (targetAltRate - heliAltVelRef.current) * altAlpha;
         hp.altitudeM = Math.max(0, Math.min(75, hp.altitudeM + heliAltVelRef.current * dt));
         if (hp.altitudeM <= 0.01 && heliAltVelRef.current < 0) heliAltVelRef.current = 0;
-        setHeliVsiUi(Math.round(heliAltVelRef.current * 10) / 10);
+        const roundedVsi = Math.round(heliAltVelRef.current * 10) / 10;
+        if (roundedVsi !== lastUiSyncRef.current.heliVsi) {
+          lastUiSyncRef.current.heliVsi = roundedVsi;
+          setHeliVsiUi(roundedVsi);
+        }
 
         // Smooth yaw angular momentum (eliminates snappy instant-turn rotation)
         const targetHeliYawVel = activeYaw * 1.48;
@@ -8062,8 +8149,10 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       } else if (isHeliFlyingNow) {
         pose.y = 0;
         pose.pitchRad = 0;
-        if (Math.round(heliFlightRef.current.altitudeM) !== heliAltUi) {
-          setHeliAltUi(Math.round(heliFlightRef.current.altitudeM));
+        const roundedAlt = Math.round(heliFlightRef.current.altitudeM);
+        if (roundedAlt !== lastUiSyncRef.current.heliAlt) {
+          lastUiSyncRef.current.heliAlt = roundedAlt;
+          setHeliAltUi(roundedAlt);
         }
       } else if (onDrivableMountain || onAlBayanBridge) {
         // Smooth vehicle climbing across Kunnummal Mountain Spiral Road (+26m) & Al-Bayan Overbridge (+7.8m)!
@@ -8665,7 +8754,11 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       // Strict Vehicle-Class Traffic Rules: Road vehicle collisions & lane proximity ONLY apply to road vehicles!
       const isRoadVehiclePhysicsNow =
         !isHeliFlyingNow && !isBoatSailingNow && !onFootModeRef.current && !ridingTrainRef.current;
-      setLaneAlertMsg(isRoadVehiclePhysicsNow ? activeWarn : null);
+      const nextLaneWarn = isRoadVehiclePhysicsNow ? activeWarn : null;
+      if (nextLaneWarn !== lastUiSyncRef.current.laneAlert) {
+        lastUiSyncRef.current.laneAlert = nextLaneWarn;
+        setLaneAlertMsg(nextLaneWarn);
+      }
 
       // 7. Track EXACT Mic-ON Announced Roads (Green) vs Mic-OFF Driven Roads (Orange -> revisit!)
       const segQuietKind =
@@ -9163,22 +9256,52 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         }
       }
 
-      // 10. Commit React UI state smoothly
-      setSpeedKmh(speedRef.current);
-      setRpm(rpmRef.current);
-      setSteerAngle(sAngle);
-
+      // 10. Commit React UI state smoothly (throttled & deduplicated to eliminate 60 FPS stutter)
       uiSyncAccum += dt;
-      if (uiSyncAccum >= 0.1) {
+      if (uiSyncAccum >= 0.09) {
         uiSyncAccum = 0;
-        setJeepPoseUi({
-          x: pose.x,
-          z: pose.z,
-          headingRad: pose.headingRad,
-          y: pose.y ?? 0,
-          pitchRad: pose.pitchRad ?? 0,
-        });
-        setTrafficClockSec(tClock);
+        const lu = lastUiSyncRef.current;
+        const nextSpd = Math.round(speedRef.current * 10) / 10;
+        if (nextSpd !== lu.speedKmh) {
+          lu.speedKmh = nextSpd;
+          setSpeedKmh(speedRef.current);
+        }
+        const nextRpm = Math.round(rpmRef.current / 25) * 25;
+        if (nextRpm !== lu.rpm) {
+          lu.rpm = nextRpm;
+          setRpm(rpmRef.current);
+        }
+        const nextSteerRounded = Math.round(sAngle * 10) / 10;
+        if (nextSteerRounded !== lu.steerDeg) {
+          lu.steerDeg = nextSteerRounded;
+          setSteerAngle(sAngle);
+        }
+        const pyNow = pose.y ?? 0;
+        const ppNow = pose.pitchRad ?? 0;
+        if (
+          Math.abs(pose.x - lu.x) > 0.04 ||
+          Math.abs(pose.z - lu.z) > 0.04 ||
+          Math.abs(pyNow - lu.y) > 0.04 ||
+          Math.abs(pose.headingRad - lu.heading) > 0.015 ||
+          Math.abs(ppNow - lu.pitch) > 0.015
+        ) {
+          lu.x = pose.x;
+          lu.z = pose.z;
+          lu.y = pyNow;
+          lu.heading = pose.headingRad;
+          lu.pitch = ppNow;
+          setJeepPoseUi({
+            x: pose.x,
+            z: pose.z,
+            headingRad: pose.headingRad,
+            y: pyNow,
+            pitchRad: ppNow,
+          });
+        }
+        if (Math.abs(tClock - lu.clockSec) > 0.08) {
+          lu.clockSec = tClock;
+          setTrafficClockSec(tClock);
+        }
         if (isRaceModeRef.current && rivalVehiclesRef.current.length > 0) {
           setRivalPositionsUi(
             rivalVehiclesRef.current.map((rv, idx) => ({
@@ -13220,6 +13343,12 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
               }}
               onBrakeChange={(val) => {
                 elevatedTransitRef.current.brake = val;
+              }}
+              onStepTargetSpeed={(deltaNorm) => {
+                elevatedTransitRef.current.targetSpeedNorm = Math.max(
+                  0,
+                  Math.min(1, elevatedTransitRef.current.targetSpeedNorm + deltaNorm)
+                );
               }}
               onHonkHorn={() => {
                 jeepAudio.tapHorn(280);

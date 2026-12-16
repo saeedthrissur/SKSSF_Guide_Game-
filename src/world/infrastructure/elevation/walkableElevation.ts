@@ -420,6 +420,7 @@ export function getWorldWalkableElevationAt(
 ): {
   y: number;
   slopeX: number;
+  onStairFlight?: boolean;
   surfaceTag:
     | 'ground'
     | 'cross_west'
@@ -435,18 +436,28 @@ export function getWorldWalkableElevationAt(
   // 0A. Elevated Metro & Monorail Spacious Platforms, Concourse Skybridges & Walkable 2-Flight Staircases
   const transitElev = queryElevatedTransitWalkableElevation(x, z, currentY);
   if (transitElev.onTransit) {
-    return { y: transitElev.y, slopeX: 0, surfaceTag: 'metro_platform' };
+    return {
+      y: transitElev.y,
+      slopeX: 0,
+      onStairFlight: transitElev.onStairFlight,
+      surfaceTag: 'metro_platform',
+    };
   }
 
   // 0B. Elevated Pedestrian Skywalks (ആകാശപാത) Decks & Walkable 2-Flight Staircases
   const skywalkElev = querySkywalkWalkableElevation(x, z, currentY);
   if (skywalkElev.onSkywalk) {
-    return { y: skywalkElev.y, slopeX: 0, surfaceTag: 'skywalk' };
+    return {
+      y: skywalkElev.y,
+      slopeX: 0,
+      onStairFlight: skywalkElev.onStairFlight,
+      surfaceTag: 'skywalk',
+    };
   }
 
-  // 1. Al-Bayan Overbridge over East Railway Track (x = 372, z = 80)
+  // 1. Al-Bayan Overbridge over East Railway Track (x = 372, z = 80) — only engage when already near bridge/ramp level
   const bridge = getAlBayanOverbridgeElevationAt(x, z);
-  if (bridge.onBridge) {
+  if (bridge.onBridge && Math.abs(bridge.y - currentY) <= 1.85) {
     return { y: bridge.y, slopeX: bridge.slopeX, surfaceTag: 'al_bayan_overbridge' };
   }
 
@@ -472,10 +483,10 @@ export function getWorldWalkableElevationAt(
     };
   }
 
-  // 4. Cross-West Grade-Separated Overpass & Underpass
+  // 4. Cross-West Grade-Separated Overpass & Underpass — engage only when vertically continuous with currentY!
   if (Math.abs(z) <= 6.4) {
     const cw = getCrossWestElevation(x);
-    if (Math.abs(cw.y) > 0.01) {
+    if (Math.abs(cw.y) > 0.01 && Math.abs(cw.y - currentY) <= 1.85) {
       return { y: cw.y, slopeX: cw.slopeRad, surfaceTag: 'cross_west' };
     }
   }

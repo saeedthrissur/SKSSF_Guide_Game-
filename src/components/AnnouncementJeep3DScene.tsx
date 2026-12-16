@@ -378,6 +378,7 @@ export interface ElevatedTransitControlRefState {
   mode: 'drive' | 'passenger' | null;
   throttle: number;
   brake: number;
+  targetSpeedNorm: number;
   passengerTargetU: number | null;
   snapToStationU: { lineId: ElevatedTransitLineId; u: number } | null;
   metroSnapshot: ElevatedTransitSnapshot;
@@ -6062,6 +6063,10 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     const skyDomeMat = world.skyDome.material as THREE.MeshBasicMaterial;
     const sunDiscMat = world.sunDisc.material as THREE.MeshBasicMaterial;
     const _horizonFogColor = new THREE.Color(0xd9f0f7);
+    const _activeRivalIdSet = new Set<string>();
+    const _activeAbandonedIdSet = new Set<string>();
+    const AL_BAYAN_MASJID_CACHE =
+      AL_BAYAN_COMPOUNDS.find((c) => c.id === 'albayan_grand_masjid') ?? null;
 
     let rafCrashCount = 0;
     const tick = () => {
@@ -6134,9 +6139,18 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         while (customVehicleHolder.children.length > 0) {
           customVehicleHolder.remove(customVehicleHolder.children[0]);
         }
+        if (customPlateTex) {
+          const idx = texturesToDispose.indexOf(customPlateTex);
+          if (idx >= 0) texturesToDispose.splice(idx, 1);
+          customPlateTex.dispose();
+          customPlateTex = null;
+        }
+        if (customPlateMat) {
+          customPlateMat.dispose();
+          customPlateMat = null;
+        }
         customVehicleBundle = null;
         customNightBeamsGroup = null;
-        customPlateMat = null;
         customPlateCurrentLabel = '__none__';
         if (desiredChassisKey !== 'car') {
           if (desiredChassisKey.startsWith('bus:')) {
@@ -6794,9 +6808,10 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
 
       // ---- C1b. 2P / 4P QUICK GAME RIVAL VEHICLES IN 3D WORLD ----
       const activeRivals = rivalVehiclesRef?.current ?? [];
-      const activeRivalIds = new Set(activeRivals.map((r) => r.id));
+      _activeRivalIdSet.clear();
+      for (let i = 0; i < activeRivals.length; i++) _activeRivalIdSet.add(activeRivals[i].id);
       for (const [rid, entry] of rivalMeshMap.entries()) {
-        if (!activeRivalIds.has(rid)) {
+        if (!_activeRivalIdSet.has(rid)) {
           entry.group.visible = false;
         }
       }
@@ -7197,6 +7212,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         playerControlMode: elevCtrl?.mode ?? null,
         playerThrottle: elevCtrl?.throttle ?? 0,
         playerBrake: elevCtrl?.brake ?? 0,
+        targetSpeedNorm: elevCtrl?.targetSpeedNorm ?? 0,
         passengerTargetStationU: elevCtrl?.passengerTargetU ?? null,
         snapToStationU: elevCtrl?.snapToStationU ?? null,
         playerX: pose.x,
@@ -7204,6 +7220,17 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         metroSnapshotOut: elevCtrl?.metroSnapshot,
         monorailSnapshotOut: elevCtrl?.monorailSnapshot,
       });
+      if (
+        elevCtrl &&
+        elevCtrl.activeLine &&
+        elevCtrl.mode === 'drive' &&
+        (elevCtrl.throttle > 0.05 || elevCtrl.brake > 0.05)
+      ) {
+        const snapNow =
+          elevCtrl.activeLine === 'metro' ? elevCtrl.metroSnapshot : elevCtrl.monorailSnapshot;
+        const maxKmh = elevCtrl.activeLine === 'metro' ? 104.832 : 109.8;
+        elevCtrl.targetSpeedNorm = Math.max(0, Math.min(1, snapNow.speedKmh / maxKmh));
+      }
       if (elevCtrl && elevCtrl.snapToStationU) {
         elevCtrl.snapToStationU = null;
       }
@@ -7327,9 +7354,9 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
       // Render Persistent Abandoned Vehicles & Free Mobile-Booked Taxis left anywhere on the map!
       if (abandonedVehiclesRef) {
         const activeAbandoned = abandonedVehiclesRef.current;
-        const activeIds = new Set<string>();
+        _activeAbandonedIdSet.clear();
         for (const av of activeAbandoned) {
-          activeIds.add(av.id);
+          _activeAbandonedIdSet.add(av.id);
           const chKey = av.customChassis || av.vehicleKind;
           let entry = abandonedMeshMap.get(av.id);
           if (!entry || entry.chassisKey !== chKey) {
@@ -7359,7 +7386,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
           }
         }
         for (const [id, entry] of abandonedMeshMap.entries()) {
-          if (!activeIds.has(id)) {
+          if (!_activeAbandonedIdSet.has(id)) {
             scene.remove(entry.group);
             abandonedMeshMap.delete(id);
           }
@@ -7410,7 +7437,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
 
       // Only show nextBayPinkBeacon during celebration if not already represented by one of the 4 active bayVisuals
       const celMatchesExistingBay =
-        Boolean(bayCel) &&
+        Boolean(bayCelActive && bayCel && bayCel.progress >= 0.24) &&
         world.bayVisuals.some((bv) => {
           bv.pinkBeacon.group.getWorldPosition(tmpBayBeaconPos);
           return (
@@ -7884,7 +7911,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
       let bankTilt = 0;
       let useTopUpVec = false;
 
-      const alBayanMasjid = AL_BAYAN_COMPOUNDS.find((c) => c.id === 'albayan_grand_masjid');
+      const alBayanMasjid = AL_BAYAN_MASJID_CACHE;
       const dMainMasjidCam = Math.hypot(jeepX - MASJID_LANDMARK.x, jeepZ - MASJID_LANDMARK.z);
       const dAlBayanMasjidCam = alBayanMasjid
         ? Math.hypot(jeepX - alBayanMasjid.x, jeepZ - alBayanMasjid.z)

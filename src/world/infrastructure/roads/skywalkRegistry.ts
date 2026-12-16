@@ -79,13 +79,13 @@ export function querySkywalkWalkableElevation(
   x: number,
   z: number,
   currentY: number
-): { onSkywalk: boolean; y: number } {
+): { onSkywalk: boolean; y: number; onStairFlight?: boolean } {
   for (let i = 0; i < placedSkywalkWalkableRegistry.length; i++) {
     const sw = placedSkywalkWalkableRegistry[i];
     const res = queryOrientedDecksAndStairs(x, z, currentY, sw.walkableDecks, sw.stairFlights);
     if (res.onSurface) {
-      return { onSkywalk: true, y: res.y };
+      return { onSkywalk: true, y: res.y, onStairFlight: res.onStairFlight };
     }
   }
-  return { onSkywalk: false, y: 0 };
+  return { onSkywalk: false, y: 0, onStairFlight: false };
 }
