@@ -1471,7 +1471,7 @@ export const OCEAN_WRAP_RADIUS = 780;
 // STRICTLY 4-wheel / heavy / aviation vehicles — ZERO two-wheelers!
 // Players can ONLY board these stationary institution vehicles (never moving AI traffic).
 export const MAHALLU_PARKED_VEHICLES: MahalluParkedVehicleSpec[] = [
-  createParkedVehicleAtLandmark('parked_skssf_car', 'skssf_office', 'car', 'SKSSF ജീപ്പ്', '🚙', 10.2, 0.0),
+  createParkedVehicleAtLandmark('parked_skssf_car', 'skssf_office', 'car', 'സ്റ്റാൻഡേർഡ് ജീപ്പ്', '🚙', 13.6, 0.0),
   createParkedVehicleAtLandmark('parked_samastha_sedan', 'samastha_office', 'car', 'സമസ്ത ഓഫീസ് സെഡാൻ', '🚗', 10.2, 0.0),
   createParkedVehicleAtLandmark('parked_sahachari_car', 'sahachari_center', 'car', 'സഹചാരി പാലിയേറ്റീവ് കെയർ വാൻ', '🚐', 10.4, 2.2),
   createParkedVehicleAtLandmark('parked_hospital_ambulance', 'hospital', 'ambulance', 'ആശുപത്രി എമർജൻസി ആംബുലൻസ്', '🚑', 10.6, 2.4),
@@ -2049,6 +2049,22 @@ export function minDistanceToAnyRoad(x: number, z: number): number {
     const tb = EDGE_TABLES[eid];
     for (let i = 0; i <= tb.count; i++) {
       const d = Math.hypot(x - tb.x[i], z - tb.z[i]);
+      if (d < minD) minD = d;
+    }
+  }
+  // Also enforce full clearance from ALL City Connector Roads (airport, railway, al-bayan, harbor, canal approaches)!
+  for (const road of CITY_CONNECTOR_ROADS) {
+    const pts = road.points;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const ax = pts[i].x;
+      const az = pts[i].z;
+      const bx = pts[i + 1].x;
+      const bz = pts[i + 1].z;
+      const dx = bx - ax;
+      const dz = bz - az;
+      const lenSq = dx * dx + dz * dz || 1;
+      const u = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / lenSq));
+      const d = Math.hypot(x - (ax + dx * u), z - (az + dz * u));
       if (d < minD) minD = d;
     }
   }

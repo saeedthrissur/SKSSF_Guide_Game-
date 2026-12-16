@@ -218,56 +218,100 @@ function buildContinuousBundGeometry(
   return geo;
 }
 
-function addCanalWallsAndGhats(
+/**
+ * Checks whether a bank coordinate falls inside ANY OTHER waterway channel
+ * so retaining bunds NEVER protrude as X-shaped walls across river/canal confluences!
+ */
+function isPointInOtherChannel(
+  px: number,
+  pz: number,
+  otherPaths: readonly (readonly WaterwayPoint[])[]
+): boolean {
+  for (const op of otherPaths) {
+    for (let i = 0; i < op.length - 1; i++) {
+      const a = op[i];
+      const b = op[i + 1];
+      const dx = b.x - a.x;
+      const dz = b.z - a.z;
+      const lenSq = dx * dx + dz * dz || 1;
+      const u = Math.max(0, Math.min(1, ((px - a.x) * dx + (pz - a.z) * dz) / lenSq));
+      const d = Math.hypot(px - (a.x + dx * u), pz - (a.z + dz * u));
+      const hw = a.halfWidth + (b.halfWidth - a.halfWidth) * u;
+      if (d < hw + 1.2) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Splits a continuous bank into clean dry-land sub-runs that stop smoothly at every river/canal junction
+ * (eliminating 100% of X-shaped protruding bund blocks inside water!)
+ */
+function addConfluenceSafeBunds(
   parent: THREE.Group,
   path: readonly WaterwayPoint[],
+  otherPaths: readonly (readonly WaterwayPoint[])[],
   wallMat: THREE.Material,
   stepMat: THREE.Material,
-  ghatIndices: number[],
+  grassCollarMat: THREE.Material,
   stopIndexOffset = 1,
-  topY = 0.72
+  topY = 0.42
 ): void {
-  // Continuous unbroken mitered retaining bunds on BOTH banks (seated deep into riverbed at y = -2.4m!)
+  const count = Math.max(2, path.length - stopIndexOffset);
   for (const side of [-1, 1] as const) {
-    const bundMesh = new THREE.Mesh(
-      buildContinuousBundGeometry(path, side, topY, -2.4, 1.15, stopIndexOffset),
-      wallMat
-    );
-    bundMesh.receiveShadow = true;
-    bundMesh.castShadow = false;
-    parent.add(bundMesh);
+    let run: WaterwayPoint[] = [];
+    const flushRun = () => {
+      if (run.length >= 2) {
+        const bundMesh = new THREE.Mesh(
+          buildContinuousBundGeometry(run, side, topY, -3.2, 1.1, 0),
+          wallMat
+        );
+        bundMesh.receiveShadow = true;
+        parent.add(bundMesh);
 
-    // Crisp dark stone coping cap along the top rim of the bund
-    const capMesh = new THREE.Mesh(
-      buildContinuousBundGeometry(path, side, topY + 0.12, topY - 0.04, 1.28, stopIndexOffset),
-      stepMat
-    );
-    parent.add(capMesh);
-  }
+        const capMesh = new THREE.Mesh(
+          buildContinuousBundGeometry(run, side, topY + 0.1, topY - 0.04, 1.24, 0),
+          stepMat
+        );
+        parent.add(capMesh);
 
-  for (let i = 0; i < path.length - 1; i++) {
-    if (!ghatIndices.includes(i)) continue;
-    const a = path[i];
-    const b = path[i + 1];
-    const dx = b.x - a.x;
-    const dz = b.z - a.z;
-    const segLen = Math.hypot(dx, dz) || 1;
-    const rx = -dz / segLen;
-    const rz = dx / segLen;
-    const midX = (a.x + b.x) * 0.5;
-    const midZ = (a.z + b.z) * 0.5;
-    const hw = (a.halfWidth + b.halfWidth) * 0.5;
-    const yaw = Math.atan2(dx, dz);
+        // Smooth wide lush grass collar seamlessly blending riverbank top into island terrain (ZERO jagged white triangles!)
+        const collarMesh = new THREE.Mesh(
+          buildContinuousBundGeometry(
+            run.map((pt) => ({ x: pt.x, z: pt.z, halfWidth: pt.halfWidth + 1.18 })),
+            side,
+            -0.06,
+            -0.45,
+            10.8,
+            0
+          ),
+          grassCollarMat
+        );
+        collarMesh.receiveShadow = true;
+        parent.add(collarMesh);
+      }
+      run = [];
+    };
 
-    const ghatGrp = new THREE.Group();
-    ghatGrp.position.set(midX + rx * (hw + 1.1), 0.04, midZ + rz * (hw + 1.1));
-    ghatGrp.rotation.y = yaw;
-    for (let s = 0; s < 5; s++) {
-      const step = new THREE.Mesh(new THREE.BoxGeometry(2.6 - s * 0.35, 0.24, 9.5), stepMat);
-      step.position.set(-s * 0.42, 0.78 - s * 0.22, 0);
-      ghatGrp.add(step);
+    for (let i = 0; i < count; i++) {
+      const p = path[i];
+      const prev = path[Math.max(0, i - 1)];
+      const next = path[Math.min(count - 1, i + 1)];
+      const tx = next.x - prev.x;
+      const tz = next.z - prev.z;
+      const len = Math.hypot(tx, tz) || 1;
+      const rx = -tz / len;
+      const rz = tx / len;
+      const bx = p.x + rx * side * (p.halfWidth + 0.65);
+      const bz = p.z + rz * side * (p.halfWidth + 0.65);
+
+      if (isPointInOtherChannel(bx, bz, otherPaths)) {
+        flushRun();
+      } else {
+        run.push(p);
+      }
     }
-    parent.add(ghatGrp);
+    flushRun();
   }
 }
 
@@ -329,25 +373,25 @@ export function buildWaterwaysAndMarineWorld(scene: THREE.Scene): WaterwaysAndMa
 
   const makeMarineSignBoard = (mlTitle: string, enSub: string, bgHex: string, accentHex: string) => {
     const c = document.createElement('canvas');
-    c.width = 1024;
-    c.height = 256;
+    c.width = 512;
+    c.height = 128;
     const ctx = c.getContext('2d');
     if (ctx) {
       ctx.fillStyle = bgHex;
-      ctx.fillRect(0, 0, 1024, 256);
+      ctx.fillRect(0, 0, 512, 128);
       ctx.strokeStyle = accentHex;
-      ctx.lineWidth = 14;
-      ctx.strokeRect(10, 10, 1004, 236);
-      drawCenteredCanvasText(ctx, mlTitle, 44, 980, 96, {
-        maxFontSize: 60,
-        minFontSize: 26,
+      ctx.lineWidth = 7;
+      ctx.strokeRect(5, 5, 502, 118);
+      drawCenteredCanvasText(ctx, mlTitle, 22, 490, 48, {
+        maxFontSize: 32,
+        minFontSize: 14,
         fontWeight: '900',
         fontFamily: '"Noto Sans Malayalam", system-ui, sans-serif',
         fillStyle: '#ffffff',
       });
-      drawCenteredCanvasText(ctx, enSub, 44, 980, 188, {
-        maxFontSize: 38,
-        minFontSize: 18,
+      drawCenteredCanvasText(ctx, enSub, 22, 490, 94, {
+        maxFontSize: 20,
+        minFontSize: 10,
         fontWeight: '800',
         fontFamily: '"Noto Sans Malayalam", system-ui, sans-serif',
         fillStyle: accentHex,
@@ -355,7 +399,9 @@ export function buildWaterwaysAndMarineWorld(scene: THREE.Scene): WaterwaysAndMa
     }
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = 4;
+    tex.generateMipmaps = false;
+    tex.minFilter = THREE.LinearFilter;
+    tex.anisotropy = 2;
     texturesToDispose.push(tex);
     return new THREE.Mesh(
       new THREE.BoxGeometry(6.8, 1.75, 0.24),
@@ -578,23 +624,23 @@ export function buildWaterwaysAndMarineWorld(scene: THREE.Scene): WaterwaysAndMa
     polygonOffsetUnits: 1,
   });
 
-  // Deep recessed river & canal beds (-3.8m / -3.1m) for authentic clear deep-water realism!
+  // Deep recessed river & canal beds (-4.6m / -4.0m) with water recessed cleanly below ground (-0.58m)!
   const riverBedMesh = new THREE.Mesh(
-    buildCarvedRiverbedGeometry(WATERWAY_SPECS.villageRiverPath, 0.34, -3.8),
+    buildCarvedRiverbedGeometry(WATERWAY_SPECS.villageRiverPath, 0.12, -4.6),
     carvedBedMat
   );
   const canalWestBedMesh = new THREE.Mesh(
-    buildCarvedRiverbedGeometry(WATERWAY_SPECS.cityCanalWest, 0.28, -3.1),
+    buildCarvedRiverbedGeometry(WATERWAY_SPECS.cityCanalWest, 0.10, -4.0),
     carvedCanalBedMat
   );
   const canalEastBedMesh = new THREE.Mesh(
-    buildCarvedRiverbedGeometry(WATERWAY_SPECS.cityCanalEast, 0.28, -3.1),
+    buildCarvedRiverbedGeometry(WATERWAY_SPECS.cityCanalEast, 0.10, -4.0),
     carvedCanalBedMat
   );
   root.add(riverBedMesh, canalWestBedMesh, canalEastBedMesh);
 
-  // Natural riverbank boulders along the village river bends
-  for (let i = 1; i < WATERWAY_SPECS.villageRiverPath.length - 1; i++) {
+  // Natural riverbank boulders spaced softly along the curved village river bends
+  for (let i = 4; i < WATERWAY_SPECS.villageRiverPath.length - 4; i += 6) {
     const pt = WATERWAY_SPECS.villageRiverPath[i];
     const prev = WATERWAY_SPECS.villageRiverPath[i - 1];
     const tx = pt.x - prev.x;
@@ -602,17 +648,18 @@ export function buildWaterwaysAndMarineWorld(scene: THREE.Scene): WaterwaysAndMa
     const len = Math.hypot(tx, tz) || 1;
     const rx = -tz / len;
     const rz = tx / len;
-    const side = i % 2 === 0 ? 1 : -1;
-    const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(1.15 + (i % 3) * 0.35, 0), cliffRockMat);
-    rock.scale.set(1.3, 0.65, 1.1);
-    rock.position.set(pt.x + rx * side * (pt.halfWidth + 0.9), 0.32, pt.z + rz * side * (pt.halfWidth + 0.9));
+    const side = (i / 6) % 2 === 0 ? 1 : -1;
+    const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(1.05 + (i % 3) * 0.25, 0), cliffRockMat);
+    rock.scale.set(1.25, 0.62, 1.05);
+    rock.position.set(pt.x + rx * side * (pt.halfWidth + 1.4), 0.18, pt.z + rz * side * (pt.halfWidth + 1.4));
     root.add(rock);
   }
 
+  // Water surface recessed cleanly inside the carved channel at y = -0.58m (never overflowing onto ground!)
   const waterSurfaceGroup = new THREE.Group();
-  const riverMesh = new THREE.Mesh(buildWaterRibbonGeometry(WATERWAY_SPECS.villageRiverPath, -0.04), waterMat);
-  const canalWestMesh = new THREE.Mesh(buildWaterRibbonGeometry(WATERWAY_SPECS.cityCanalWest, -0.04), waterMat);
-  const canalEastMesh = new THREE.Mesh(buildWaterRibbonGeometry(WATERWAY_SPECS.cityCanalEast, -0.04), waterMat);
+  const riverMesh = new THREE.Mesh(buildWaterRibbonGeometry(WATERWAY_SPECS.villageRiverPath, -0.58), waterMat);
+  const canalWestMesh = new THREE.Mesh(buildWaterRibbonGeometry(WATERWAY_SPECS.cityCanalWest, -0.58), waterMat);
+  const canalEastMesh = new THREE.Mesh(buildWaterRibbonGeometry(WATERWAY_SPECS.cityCanalEast, -0.58), waterMat);
   riverMesh.renderOrder = 2;
   canalWestMesh.renderOrder = 2;
   canalEastMesh.renderOrder = 2;
@@ -623,11 +670,146 @@ export function buildWaterwaysAndMarineWorld(scene: THREE.Scene): WaterwaysAndMa
   const stoneStepMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.92 });
   const riverBundStoneMat = new THREE.MeshStandardMaterial({ color: 0x78716c, roughness: 0.92 });
   const asphaltMat = new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.86 });
+  const grassCollarMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.95 });
 
-  // Continuous unbroken retaining bunds (തിണ്ട്) along ALL rivers & canals (zero gaps/cracks!)
-  addCanalWallsAndGhats(root, WATERWAY_SPECS.villageRiverPath, riverBundStoneMat, stoneStepMat, [2, 5], 1, 0.56);
-  addCanalWallsAndGhats(root, WATERWAY_SPECS.cityCanalWest, concreteWallMat, stoneStepMat, [0], 1, 0.72);
-  addCanalWallsAndGhats(root, WATERWAY_SPECS.cityCanalEast, concreteWallMat, stoneStepMat, [1, 2], 1, 0.72);
+  // Confluence-safe smooth curved retaining bunds + seamless green embankment collars (ZERO X-shaped bund protrusions!)
+  addConfluenceSafeBunds(
+    root,
+    WATERWAY_SPECS.villageRiverPath,
+    [WATERWAY_SPECS.cityCanalEast],
+    riverBundStoneMat,
+    stoneStepMat,
+    grassCollarMat,
+    2,
+    0.36
+  );
+  addConfluenceSafeBunds(
+    root,
+    WATERWAY_SPECS.cityCanalWest,
+    [WATERWAY_SPECS.cityCanalEast],
+    concreteWallMat,
+    stoneStepMat,
+    grassCollarMat,
+    6,
+    0.42
+  );
+  addConfluenceSafeBunds(
+    root,
+    WATERWAY_SPECS.cityCanalEast,
+    [WATERWAY_SPECS.villageRiverPath, WATERWAY_SPECS.cityCanalWest],
+    concreteWallMat,
+    stoneStepMat,
+    grassCollarMat,
+    6,
+    0.42
+  );
+
+  // Regular 2-km-equivalent Stone Landing Steps (പടികൾ) down to water + Moored Wooden Boat (വഞ്ചി) at every landing!
+  for (const landing of WATERWAY_SPECS.riverLandingSteps) {
+    const path = WATERWAY_SPECS[landing.pathKey];
+    const idxF = Math.max(1, Math.min(path.length - 2, Math.round(landing.t * (path.length - 1))));
+    const pt = path[idxF];
+    const prev = path[idxF - 1];
+    const next = path[idxF + 1];
+    const tx = next.x - prev.x;
+    const tz = next.z - prev.z;
+    const len = Math.hypot(tx, tz) || 1;
+    const rx = -tz / len;
+    const rz = tx / len;
+    const yaw = Math.atan2(tx, tz);
+
+    const stepGrp = new THREE.Group();
+    stepGrp.position.set(
+      pt.x + rx * landing.side * (pt.halfWidth + 0.8),
+      0,
+      pt.z + rz * landing.side * (pt.halfWidth + 0.8)
+    );
+    stepGrp.rotation.y = yaw;
+    // 6 clean descending granite steps leading right down to the -0.58m water edge
+    for (let s = 0; s < 6; s++) {
+      const stMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(1.15, 0.24, 6.4),
+        s % 2 === 0 ? stoneStepMat : concreteWallMat
+      );
+      stMesh.position.set(-landing.side * (s * 0.56 - 0.5), 0.36 - s * 0.19, 0);
+      stepGrp.add(stMesh);
+    }
+    // Twin stone mooring bollards flanking the landing steps
+    for (const bz of [-2.85, 2.85]) {
+      const bollard = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 0.85, 8), riverBundStoneMat);
+      bollard.position.set(landing.side * 0.9, 0.42, bz);
+      stepGrp.add(bollard);
+    }
+    root.add(stepGrp);
+
+    // Moored traditional Kerala wooden boat (വഞ്ചി) resting gently in the water right beside the bottom step!
+    const mooredBoat = buildTraditionalVanchi3D();
+    const boatChannelOff = Math.max(1.6, pt.halfWidth - 3.6);
+    mooredBoat.position.set(
+      pt.x + rx * landing.side * boatChannelOff,
+      -0.50,
+      pt.z + rz * landing.side * boatChannelOff
+    );
+    mooredBoat.rotation.y = yaw + 0.08;
+    root.add(mooredBoat);
+  }
+
+  // Scenic Riverbank Parks (പുഴയോര പാർക്കുകൾ) — shaded lawns, paved walkways, shade trees & forward-facing park benches
+  const parkLawnMat = new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.9 });
+  const parkPathMat = new THREE.MeshStandardMaterial({ color: 0xd6d3d1, roughness: 0.82 });
+  const parkTrunkMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.88 });
+  const parkCanopyMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.78 });
+  const parkBenchMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.72 });
+  const parkIronMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.6, roughness: 0.4 });
+  for (const park of WATERWAY_SPECS.riverbankParks) {
+    const pg = new THREE.Group();
+    pg.position.set(park.x, 0, park.z);
+    pg.rotation.y = park.yaw;
+
+    const lawn = new THREE.Mesh(new THREE.BoxGeometry(20, 0.14, 14), parkLawnMat);
+    lawn.position.set(0, 0.06, 0);
+    pg.add(lawn);
+    const walkway = new THREE.Mesh(new THREE.BoxGeometry(18.4, 0.16, 2.8), parkPathMat);
+    walkway.position.set(0, 0.08, 3.8);
+    pg.add(walkway);
+
+    // 4 Lush Shade Trees (aniconic foliage canopies, strictly off-road!)
+    for (const [tx, tz] of [
+      [-7.2, -4.0],
+      [7.2, -4.0],
+      [-7.4, 0.8],
+      [7.4, 0.8],
+    ] as const) {
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.34, 3.6, 8), parkTrunkMat);
+      trunk.position.set(tx, 1.8, tz);
+      pg.add(trunk);
+      const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(2.35, 1), parkCanopyMat);
+      crown.scale.set(1.15, 0.82, 1.15);
+      crown.position.set(tx, 4.1, tz);
+      pg.add(crown);
+    }
+
+    // 2 Forward-Facing Park Benches overlooking the river (+Z faces river!)
+    for (const bx of [-3.4, 3.4]) {
+      const seat = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.12, 0.56), parkBenchMat);
+      seat.position.set(bx, 0.54, 1.9);
+      pg.add(seat);
+      const back = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.44, 0.09), parkBenchMat);
+      back.position.set(bx, 0.82, 1.65);
+      pg.add(back);
+      for (const lx of [-0.82, 0.82]) {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.44, 0.5), parkIronMat);
+        leg.position.set(bx + lx, 0.3, 1.9);
+        pg.add(leg);
+      }
+    }
+
+    const parkSign = makeMarineSignBoard(park.nameMl, 'RIVERBANK PARK · പുഴയോര ഉദ്യാനം', '#065f46', '#fde047');
+    parkSign.scale.set(0.62, 0.62, 0.62);
+    parkSign.position.set(0, 2.1, -5.6);
+    pg.add(parkSign);
+    root.add(pg);
+  }
 
   // Continuous coastal stone seawall bund (കടൽത്തിണ്ട്) cleanly framing land vs sea (open at river/canal mouths & harbor!)
   {
@@ -842,21 +1024,22 @@ export function buildWaterwaysAndMarineWorld(scene: THREE.Scene): WaterwaysAndMa
   quayApronEdge.position.set(0, 2.05, -0.2);
   harborGrp.add(quayApronEdge);
 
+  const bollardGeo = new THREE.CylinderGeometry(0.32, 0.4, 0.9, 10);
+  const bollardMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.45, metalness: 0.4 });
   for (let bx = -30; bx <= 30; bx += 8) {
-    const bol = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.32, 0.4, 0.9, 10),
-      new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.45, metalness: 0.4 })
-    );
+    const bol = new THREE.Mesh(bollardGeo, bollardMat);
     bol.position.set(bx, 2.4, -1.2);
     harborGrp.add(bol);
   }
 
   const containerColors = [0x0284c7, 0xdc2626, 0x059669, 0xd97706, 0x1d4ed8];
+  const containerGeo = new THREE.BoxGeometry(6.8, 2.7, 2.7);
+  const containerMats = containerColors.map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.65 }));
   for (let row = 0; row < 2; row++) {
     for (let col = 0; col < 6; col++) {
       const cMesh = new THREE.Mesh(
-        new THREE.BoxGeometry(6.8, 2.7, 2.7),
-        new THREE.MeshStandardMaterial({ color: containerColors[(col + row * 2) % containerColors.length], roughness: 0.65 })
+        containerGeo,
+        containerMats[(col + row * 2) % containerMats.length]
       );
       cMesh.position.set(-25 + col * 8.2, 3.35 + row * 2.72, -19.5);
       cMesh.castShadow = true;
@@ -937,19 +1120,21 @@ export function buildWaterwaysAndMarineWorld(scene: THREE.Scene): WaterwaysAndMa
   harborGrp.add(rtgGrp);
 
   // 2 Animated Shipyard Container Trucks shuttling along the quay apron lane (z = -7.4)
+  const portCabMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.3, metalness: 0.25 });
+  const portChassisMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7 });
+  const portGlassMat = new THREE.MeshStandardMaterial({ color: 0x04070c, roughness: 0.1, metalness: 0.5 });
+  const portWheelGeo = new THREE.CylinderGeometry(0.46, 0.46, 0.32, 10);
+  portWheelGeo.rotateZ(Math.PI / 2);
   const buildPortContainerTruck = (containerHex: number): THREE.Group => {
     const t = new THREE.Group();
-    const cabMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.3, metalness: 0.25 });
-    const chassisMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7 });
-    const glassMat = new THREE.MeshPhysicalMaterial({ color: 0x04070c, roughness: 0.08, metalness: 0.45, clearcoat: 1 });
     const contMat = new THREE.MeshStandardMaterial({ color: containerHex, roughness: 0.55 });
-    const cab = new THREE.Mesh(new THREE.BoxGeometry(2.3, 2.1, 2.1), cabMat);
+    const cab = new THREE.Mesh(new THREE.BoxGeometry(2.3, 2.1, 2.1), portCabMat);
     cab.position.set(0, 1.55, 3.4);
     t.add(cab);
-    const ws = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.85, 0.08), glassMat);
+    const ws = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.85, 0.08), portGlassMat);
     ws.position.set(0, 1.9, 4.46);
     t.add(ws);
-    const flatbed = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.35, 7.2), chassisMat);
+    const flatbed = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.35, 7.2), portChassisMat);
     flatbed.position.set(0, 0.85, -0.6);
     t.add(flatbed);
     const cont = new THREE.Mesh(new THREE.BoxGeometry(2.35, 2.45, 6.2), contMat);
@@ -957,8 +1142,7 @@ export function buildWaterwaysAndMarineWorld(scene: THREE.Scene): WaterwaysAndMa
     t.add(cont);
     for (const wz of [-3.2, -1.4, 3.2]) {
       for (const wx of [-1.15, 1.15]) {
-        const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.46, 0.32, 10), chassisMat);
-        wheel.rotation.z = Math.PI / 2;
+        const wheel = new THREE.Mesh(portWheelGeo, portChassisMat);
         wheel.position.set(wx, 0.46, wz);
         t.add(wheel);
       }

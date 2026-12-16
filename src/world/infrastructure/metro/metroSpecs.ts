@@ -63,14 +63,14 @@ export const MONORAIL_DECK_Y = 15.6;
 export const MONORAIL_CONTROL_POINTS: readonly [number, number][] = [
   [-62, 138],   // South Town / School Skyway
   [54, 142],    // South-East Library Interchange
-  [144, 178],   // East Coastal Curve
+  [144, 178],   // East Coastal Curve (strictly east of East Canal)
   [172, 266],   // South-East Harbor Approach
-  [154, 366],   // Shipyard & Harbor Skyway
-  [36, 404],    // Coastal Boulevard Skyway
-  [-86, 376],   // South-West Backwater Curve
-  [-136, 304],  // Thoniparambu Water Metro Interchange
-  [-148, 214],  // West Riverfront Skyway (clear of Supermarket)
-  [-124, 152],  // South-West Canal Overpass
+  [158, 368],   // Shipyard & Harbor Skyway (well east of East Canal at x=82)
+  [18, 404],    // Coastal Boulevard Skyway (dry land between canals!)
+  [-92, 372],   // South-West Coastal Meadow (strictly east of West River x=-194 & south of East Canal z=274)
+  [-128, 326],  // Thoniparambu Dry-Land Park Interchange (well clear of both canals!)
+  [-142, 224],  // West Canal North Promenade (strictly north of East Canal z=274 & east of Village River x=-252)
+  [-120, 152],  // South-West Dry-Land Boulevard
 ];
 
 function sampleClosedCatmullRom2D(

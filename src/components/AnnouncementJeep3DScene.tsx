@@ -80,6 +80,7 @@ import { computeAlignedSolarArc } from '../world/gameWorldCalendar';
 import { ChunkStreamManager } from '../world/streaming/ChunkStreamManager';
 import { DistanceFogController } from '../world/streaming/DistanceFogController';
 import {
+  detectOptimalGraphicsTier,
   getActiveGraphicsProfile,
   GRAPHICS_TIER_PROFILES,
   reportRuntimeFrameSample,
@@ -175,6 +176,7 @@ import {
 import {
   buildWaterwaysAndMarineWorld,
   isNavigableWaterAt,
+  isPointInCarvedWaterChannel,
   type WaterwaysAndMarineBundle,
 } from '../world/infrastructure/waterways';
 import { AL_BAYAN_COMPOUNDS } from '../world/districts/al-bayan-township/alBayanTownshipSpecs';
@@ -518,6 +520,7 @@ export interface AnnouncementJeep3DSceneProps {
     onTeleportAtPeak?: () => void;
     onFinish?: () => void;
   } | null>;
+  renderSuspended?: boolean;
   onWebGLFallback?: () => void;
 }
 
@@ -877,12 +880,10 @@ function buildVennCircleMahalluWorld(
 
   const oceanMesh = new THREE.Mesh(
     new THREE.RingGeometry(coastRadius - 10, 3200, 96),
-    new THREE.MeshPhysicalMaterial({
+    new THREE.MeshStandardMaterial({
       color: 0x0369a1,
       roughness: 0.16,
-      metalness: 0.18,
-      clearcoat: 0.9,
-      clearcoatRoughness: 0.14,
+      metalness: 0.22,
       transparent: true,
       opacity: 0.86,
     })
@@ -1029,14 +1030,24 @@ function buildVennCircleMahalluWorld(
       const triCx = (ax + bx + cxp) / 3;
       const triCz = (az + bz + czp) / 3;
       const insideCoast = Math.hypot(triCx - cx, triCz - cz) < islandRadius - 4;
-      if (
-        insideCoast &&
-        (isNavigableWaterAt(triCx, triCz) ||
-          isNavigableWaterAt(ax, az) ||
-          isNavigableWaterAt(bx, bz) ||
-          isNavigableWaterAt(cxp, czp))
-      ) {
-        continue;
+      if (insideCoast) {
+        const abMx = (ax + bx) * 0.5;
+        const abMz = (az + bz) * 0.5;
+        const bcMx = (bx + cxp) * 0.5;
+        const bcMz = (bz + czp) * 0.5;
+        const caMx = (cxp + ax) * 0.5;
+        const caMz = (czp + az) * 0.5;
+        const touchesCarvedWater =
+          isPointInCarvedWaterChannel(triCx, triCz, 1.4) ||
+          isPointInCarvedWaterChannel(ax, az, 1.4) ||
+          isPointInCarvedWaterChannel(bx, bz, 1.4) ||
+          isPointInCarvedWaterChannel(cxp, czp, 1.4) ||
+          isPointInCarvedWaterChannel(abMx, abMz, 1.4) ||
+          isPointInCarvedWaterChannel(bcMx, bcMz, 1.4) ||
+          isPointInCarvedWaterChannel(caMx, caMz, 1.4);
+        if (touchesCarvedWater) {
+          continue;
+        }
       }
       keptIdx.push(a, b, c);
     }
@@ -2111,11 +2122,11 @@ function buildVennCircleMahalluWorld(
     }
     return minD;
   };
-  // Corridor box covering both Overpass Bridge & Underpass Trench so no house/tree ever pokes through them
-  const inGradeSeparatedCorridor = (x: number, z: number, zPad = 10.8): boolean =>
+  // Corridor box covering both Overpass Bridge & Underpass Trench (with generous 19m margin so ZERO compound walls ever overhang or float over the cut slope!)
+  const inGradeSeparatedCorridor = (x: number, z: number, zPad = 19.0): boolean =>
     Math.abs(z) < zPad &&
-    x > CROSS_WEST_ZONES.underpassWestRampEndX - 6 &&
-    x < CROSS_WEST_ZONES.overpassEastRampStartX + 6;
+    x > CROSS_WEST_ZONES.underpassWestRampEndX - 12 &&
+    x < CROSS_WEST_ZONES.overpassEastRampStartX + 12;
 
   const pushPillarWithCap = (px: number, pz: number, rotY: number, withLamp: boolean) => {
     pillarList.push({ x: px, y: 1.02, z: pz, rotY });
@@ -2178,6 +2189,10 @@ function buildVennCircleMahalluWorld(
         const nearAlBayanConnector = Math.hypot(hx - 249.6, hz - 80) < 18.0;
         const lm = findClosestLandmark(hx, hz, 30);
 
+        const rearCorner1X = s.x + s.rx * side * 24.2 + 7.8 * sinH;
+        const rearCorner1Z = s.z + s.rz * side * 24.2 + 7.8 * cosH;
+        const rearCorner2X = s.x + s.rx * side * 24.2 - 7.8 * sinH;
+        const rearCorner2Z = s.z + s.rz * side * 24.2 - 7.8 * cosH;
         if (
           lm !== null ||
           nearAnyRoundabout(gateX, gateZ, 5.5) ||
@@ -2191,7 +2206,10 @@ function buildVennCircleMahalluWorld(
           minDistanceToAnyRoad(hx, hz) < 12.8 ||
           minDistanceToAnyRoad(gateX, gateZ) < ROAD_HALF_WIDTH + 3.2 ||
           minDistanceToRailwayTrack(hx, hz) < 28 ||
-          inGradeSeparatedCorridor(hx, hz, 13.5) ||
+          inGradeSeparatedCorridor(hx, hz, 20.5) ||
+          inGradeSeparatedCorridor(gateX, gateZ, 19.0) ||
+          inGradeSeparatedCorridor(rearCorner1X, rearCorner1Z, 19.0) ||
+          inGradeSeparatedCorridor(rearCorner2X, rearCorner2Z, 19.0) ||
           !clearOfHouses ||
           !clearOfMetroStations
         ) {
@@ -2250,16 +2268,19 @@ function buildVennCircleMahalluWorld(
         const wallIdx = (plotGroup * 5 + (side > 0 ? 2 : 0) + eid.length) % wallTexs.length;
         const gateIdx = (plotGroup * 3 + (side > 0 ? 1 : 0)) % gateTexs.length;
 
-        // 1) Front gate pillars + decorative gate centered on front wall (offset 8.6m)
+        // 1) Front gate pillars + gate centered on front wall (offset 8.6m)
+        // Keep ALL Fresh Mart mini-supermarkets (styleIdx === 2) WIDE OPEN for walk-in entry!
         for (const pz of [-2.35, 2.35]) {
           pushPillarWithCap(gateX + pz * sinH, gateZ + pz * cosH, s.headingRad, true);
         }
-        gateBuckets[gateIdx].push({
-          x: gateX,
-          y: 0.96,
-          z: gateZ,
-          rotY: faceRotY,
-        });
+        if (styleIdx !== 2) {
+          gateBuckets[gateIdx].push({
+            x: gateX,
+            y: 0.96,
+            z: gateZ,
+            rotY: faceRotY,
+          });
+        }
 
         // 2) Front flanking compound wall segments (left & right of the gate)
         for (const along of [-5.0, 5.0]) {
@@ -3432,21 +3453,19 @@ function buildVennCircleMahalluWorld(
       const smWallMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.45 });
       const smFloorMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.32 });
       const smFrameMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.3, metalness: 0.65 });
-      const smGlassMat = new THREE.MeshPhysicalMaterial({
+      const smGlassMat = new THREE.MeshStandardMaterial({
         color: 0x7dd3fc,
-        roughness: 0.08,
+        roughness: 0.12,
         metalness: 0.25,
         transparent: true,
         opacity: 0.42,
-        clearcoat: 1.0,
       });
-      const smVeilMat = new THREE.MeshPhysicalMaterial({
+      const smVeilMat = new THREE.MeshStandardMaterial({
         color: 0x0c4a6e,
         emissive: 0x0369a1,
         emissiveIntensity: 0.16,
-        roughness: 0.12,
+        roughness: 0.14,
         metalness: 0.42,
-        clearcoat: 1.0,
         side: THREE.DoubleSide,
       });
       nightWindowMats.push(smVeilMat);
@@ -3578,6 +3597,92 @@ function buildVennCircleMahalluWorld(
       );
       posScreen.position.set(4.1, 1.66, 2.15);
       supermarketInteriorGroup.add(posScreen);
+
+      // Free Vending Machines (آلَةُ بَيْعٍ · مَجَّانًا) — alcohol-free drinks, snacks, umbrella (مِظَلَّةٌ), flashlight (مِصْبَاحٌ)
+      const makeVendingFrontTex = () => {
+        const vc = document.createElement('canvas');
+        vc.width = 512;
+        vc.height = 768;
+        const vctx = vc.getContext('2d')!;
+        vctx.fillStyle = '#064e3b';
+        vctx.fillRect(0, 0, 512, 768);
+        vctx.fillStyle = '#10b981';
+        vctx.fillRect(16, 16, 480, 118);
+        vctx.strokeStyle = '#fde047';
+        vctx.lineWidth = 8;
+        vctx.strokeRect(12, 12, 488, 744);
+        drawCenteredCanvasText(vctx, 'آلَةُ بَيْعٍ · مَجَّانًا', 26, 486, 56, {
+          maxFontSize: 38,
+          minFontSize: 20,
+          fontWeight: '900',
+          fontFamily: '"Amiri", "Noto Naskh Arabic", system-ui, sans-serif',
+          fillStyle: '#ffffff',
+        });
+        drawCenteredCanvasText(vctx, 'സൗജന്യ വെൻഡിംഗ് മെഷീൻ · FREE', 26, 486, 106, {
+          maxFontSize: 24,
+          minFontSize: 15,
+          fontWeight: '900',
+          fontFamily: '"Noto Sans Malayalam", system-ui, sans-serif',
+          fillStyle: '#fef08a',
+        });
+        // Glass showcase grid with drinks, snacks, umbrella (مِظَلَّةٌ), flashlight (مِصْبَاحٌ)
+        vctx.fillStyle = '#0f172a';
+        vctx.fillRect(36, 156, 440, 420);
+        const rows = [
+          { y: 210, label: '🧃 عَصِيرٌ طَازَجٌ · ജ്യൂസ് (0%)' },
+          { y: 310, label: '🍪 وَجْبَةٌ خَفِيفَةٌ · ലഘുഭക്ഷണം' },
+          { y: 410, label: '☂️ مِظَلَّةٌ · കുട (FREE)' },
+          { y: 510, label: '🔦 مِصْبَاحٌ · ടോർച്ച് (FREE)' },
+        ];
+        for (const r of rows) {
+          vctx.fillStyle = '#1e293b';
+          vctx.fillRect(48, r.y - 36, 416, 74);
+          drawCenteredCanvasText(vctx, r.label, 58, 454, r.y, {
+            maxFontSize: 25,
+            minFontSize: 15,
+            fontWeight: '800',
+            fontFamily: '"Amiri", "Noto Sans Malayalam", system-ui, sans-serif',
+            fillStyle: '#e2e8f0',
+          });
+        }
+        vctx.fillStyle = '#fbbf24';
+        vctx.fillRect(116, 616, 280, 76);
+        drawCenteredCanvasText(vctx, 'مَجَّانًا · സൗജന്യം', 124, 388, 654, {
+          maxFontSize: 32,
+          minFontSize: 18,
+          fontWeight: '900',
+          fontFamily: '"Amiri", "Noto Sans Malayalam", system-ui, sans-serif',
+          fillStyle: '#0f172a',
+        });
+        const vTex = new THREE.CanvasTexture(vc);
+        vTex.colorSpace = THREE.SRGBColorSpace;
+        vTex.anisotropy = maxAnisotropy;
+        texturesToDispose.push(vTex);
+        return vTex;
+      };
+      const vendingFrontMat = new THREE.MeshStandardMaterial({
+        map: makeVendingFrontTex(),
+        emissive: 0xffffff,
+        emissiveIntensity: 0.28,
+        roughness: 0.25,
+      });
+      const vendingBodyMat = new THREE.MeshStandardMaterial({ color: 0x065f46, roughness: 0.4, metalness: 0.3 });
+      for (const [vx, vz, vRot] of [
+        [-6.3, 2.2, Math.PI * 0.5],
+        [-5.2, 5.15, 0],
+      ] as const) {
+        const vm = new THREE.Group();
+        const vBox = new THREE.Mesh(new THREE.BoxGeometry(1.25, 2.15, 0.86), vendingBodyMat);
+        vBox.position.y = 1.08;
+        vm.add(vBox);
+        const vFace = new THREE.Mesh(new THREE.PlaneGeometry(1.16, 1.98), vendingFrontMat);
+        vFace.position.set(0, 1.08, 0.44);
+        vm.add(vFace);
+        vm.position.set(vx, 0.42, vz);
+        vm.rotation.y = vRot;
+        if (vz > 4.2) g.add(vm);
+        else supermarketInteriorGroup.add(vm);
+      }
 
       // Bright interior ceiling LED strips
       const ledStripMat = new THREE.MeshBasicMaterial({ color: 0xfffbeb });
@@ -5010,6 +5115,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
   autoRideCameraAngle = 'chase',
   skipRideZoomRef,
   overheadHeliRef,
+  renderSuspended = false,
   onWebGLFallback,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -5078,6 +5184,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     seatedOnBench,
     freeLookOrbitEnabled,
     autoRideCameraAngle,
+    renderSuspended,
   });
   propsRef.current = {
     placed,
@@ -5132,6 +5239,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     seatedOnBench,
     freeLookOrbitEnabled,
     autoRideCameraAngle,
+    renderSuspended,
   };
 
   const onFallbackRef = useRef(onWebGLFallback);
@@ -5150,25 +5258,20 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     const initialProfile: GraphicsRuntimeProfile = getActiveGraphicsProfile();
     let activeProfile: GraphicsRuntimeProfile = initialProfile;
 
-    let isSoftwareGl = false;
+    const autoReport = detectOptimalGraphicsTier();
+    const isSoftwareGl = autoReport.isSoftwareGl;
+    const isIosUa =
+      typeof navigator !== 'undefined' && /iPhone|iPad|iPod/i.test(navigator.userAgent || '');
     let renderer: THREE.WebGLRenderer | null = null;
     try {
-      const probeCanvas = document.createElement('canvas');
-      const probeGl = probeCanvas.getContext('webgl2') || probeCanvas.getContext('webgl');
-      if (!probeGl) {
+      if (!autoReport.webglSupported) {
         onFallbackRef.current?.();
         return;
       }
-      const debugInfo = probeGl.getExtension('WEBGL_debug_renderer_info');
-      const unmasked = debugInfo
-        ? String(probeGl.getParameter(debugInfo.UNMASKED_RENDERER_WEBGL) || '')
-        : '';
-      isSoftwareGl = /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(unmasked);
-      probeGl.getExtension('WEBGL_lose_context')?.loseContext();
 
       renderer = new THREE.WebGLRenderer({
-        antialias: !isSoftwareGl && initialProfile.antialias,
-        powerPreference: initialProfile.tier === 'low' ? 'low-power' : 'high-performance',
+        antialias: !isSoftwareGl && !isIosUa && initialProfile.antialias,
+        powerPreference: isIosUa || initialProfile.tier !== 'high' ? 'default' : 'high-performance',
         alpha: false,
         preserveDrawingBuffer: false,
       });
@@ -5178,8 +5281,11 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     }
 
     const activeRenderer = renderer;
-    const computeTierDpr = (prof: GraphicsRuntimeProfile): number =>
-      isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, prof.dprCap);
+    const computeTierDpr = (prof: GraphicsRuntimeProfile): number => {
+      if (isSoftwareGl) return 1;
+      const dprLimit = isIosUa ? Math.min(prof.dprCap, 1.35) : prof.dprCap;
+      return Math.min(window.devicePixelRatio || 1, dprLimit);
+    };
     activeRenderer.setPixelRatio(computeTierDpr(initialProfile));
     activeRenderer.outputColorSpace = THREE.SRGBColorSpace;
     activeRenderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -6133,11 +6239,13 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
       const missionSpin = missionCompleteSpinRef?.current ?? null;
       const missionSpinActive = Boolean(missionSpin && missionSpin.active);
 
-      // Sync interactive Jeep Rigging parts live (Flag, PA Horns, Side Sticker Banner, Amplifier!)
-      jeep.flagRigGroup.visible = curPlaced.flag;
-      jeep.speakerRigGroup.visible = curPlaced.speaker;
-      jeep.stickerRigGroup.visible = curPlaced.sticker;
-      jeep.ampRigGroup.visible = curPlaced.amp;
+      // Sync interactive Jeep Rigging parts live — STRICTLY restricted to the Announcement Career Mission!
+      // In Free Roam, the standard Jeep has ZERO loudspeakers, ZERO stickers, ZERO flags, and ZERO amplifier.
+      const isAnnouncementMission = !propsRef.current.freeRoam;
+      jeep.flagRigGroup.visible = isAnnouncementMission && curPlaced.flag;
+      jeep.speakerRigGroup.visible = isAnnouncementMission && curPlaced.speaker;
+      jeep.stickerRigGroup.visible = isAnnouncementMission && curPlaced.sticker;
+      jeep.ampRigGroup.visible = isAnnouncementMission && curPlaced.amp;
 
       const dt = curPaused ? 0 : rawDt;
       elapsed += dt;
@@ -8675,10 +8783,13 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
 
       prevCamMode = curCamMode;
 
-      if (!contextLost) activeRenderer.render(scene, camera);
+      const curRenderSuspended = Boolean(propsRef.current.renderSuspended);
+      if (!contextLost && !curRenderSuspended) {
+        activeRenderer.render(scene, camera);
+      }
 
       // YouTube-style live FPS sampling (every 3.0s, zero allocations) for automatic runtime quality scaling
-      if (!curPaused && !contextLost) {
+      if (!curPaused && !curRenderSuspended && !contextLost) {
         fpsWindowFrames += 1;
         const fpsElapsedMs = now - fpsWindowStartMs;
         if (fpsElapsedMs >= 3000) {

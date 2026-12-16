@@ -398,17 +398,28 @@ export function stepOnFootPhysics(
     nextZ = pose.z;
   }
 
-  // Unified Walkable Elevation (Overpass/Underpass, Railway Station Steps/Platforms, Al-Bayan Overbridge, Kunnummal Mountain)
-  const elevInfo = getWorldWalkableElevationAt(nextX, nextZ);
+  // Unified Walkable Elevation (Metro/Monorail/Skywalk Platforms & Stairs, Overpass/Underpass, Railway Steps, Al-Bayan Overbridge, Mountain)
+  const elevInfo = getWorldWalkableElevationAt(nextX, nextZ, pose.y);
   const groundY = elevInfo.y;
 
-  // Shoreline water guard: prevent walking into deep navigable river/canal unless on an elevated bridge deck
+  // Shoreline water guard: prevent walking into deep navigable river/canal unless on an elevated bridge/station deck
   if (groundY < 0.8 && isNavigableWaterAt(nextX, nextZ)) {
     nextX = pose.x;
     nextZ = pose.z;
   }
 
-  const finalGroundY = getWorldWalkableElevationAt(nextX, nextZ).y;
+  const finalElev = getWorldWalkableElevationAt(nextX, nextZ, pose.y);
+  let finalGroundY = finalElev.y;
+  // Prevent accidentally slipping sideways off an elevated staircase or platform deck (>2.2m high) into empty air
+  if (pose.y > 1.8 && finalGroundY < pose.y - 2.4 && !input.jumpPressed) {
+    const stayElev = getWorldWalkableElevationAt(pose.x, pose.z, pose.y);
+    if (stayElev.y > 1.5) {
+      nextX = pose.x;
+      nextZ = pose.z;
+      finalGroundY = stayElev.y;
+    }
+  }
+
   let vy = pose.vy;
   let y = pose.y;
   let grounded = pose.grounded;
@@ -418,9 +429,9 @@ export function stepOnFootPhysics(
     grounded = false;
   }
 
-  // Smooth step-up when walking onto railway stairs, ramps, overbridge, or mountain trail!
+  // Smooth step-up / step-down when walking on Metro/Skywalk stairs, ramps, overbridge, or mountain trail!
   const stepDiff = finalGroundY - y;
-  if (grounded && stepDiff > 0 && stepDiff <= 1.25) {
+  if (grounded && stepDiff > -1.35 && stepDiff <= 1.65) {
     y = finalGroundY;
     vy = 0;
     grounded = true;

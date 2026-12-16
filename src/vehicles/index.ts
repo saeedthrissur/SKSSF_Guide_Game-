@@ -9,6 +9,7 @@ import {
   createSculptedPinkTargetBeacon,
   makeCarPaint,
   buildDetailedAlloyWheel,
+  buildLightweightParkedCarMesh,
   createExtrudedSideProfile,
   type PinkParkingBeaconBundle,
   type SculptedVehicleBundle,
@@ -31,7 +32,7 @@ import { buildRescueHelicopterModel } from './aviation/rescue-helicopter/model3D
 import { buildSeaplaneModel } from './aviation/seaplane/model3D';
 import { buildCommercialAirliner } from './aviation/commercial-airliners/model3D';
 import { buildAirportGroundVehicle } from './aviation/airport-ground-support/model3D';
-import { buildPassengerTrainUnit } from './rail/passenger-train/model3D';
+import { buildPassengerTrainUnit, buildVandeBharatTrainUnit } from './rail/passenger-train/model3D';
 import { buildGoodsTrainUnit } from './rail/goods-fuel-train/model3D';
 import {
   buildElevatedMetroTrain3D,
@@ -44,6 +45,7 @@ export {
   createSculptedPinkTargetBeacon,
   makeCarPaint,
   buildDetailedAlloyWheel,
+  buildLightweightParkedCarMesh,
   createExtrudedSideProfile,
   buildModernSkssfJeep,
   buildRegularCarSuvModel,
@@ -63,6 +65,7 @@ export {
   buildCommercialAirliner,
   buildAirportGroundVehicle,
   buildPassengerTrainUnit,
+  buildVandeBharatTrainUnit,
   buildGoodsTrainUnit,
   buildElevatedMetroTrain3D,
   buildStraddleMonorailTrain3D,

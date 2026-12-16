@@ -519,3 +519,45 @@ ELEVATION SYNC, TRANSIT ATM/LIFT, AL-BAYAN PARITY, WORLD MAP/GLOBE, HUD & TUNNEL
    - Added individual compound walls (`ചുറ്റുമതിൽ`) and gates (`ഗേറ്റ്`) to Thazhathangadi market plus all 4 rural tiled houses and 2 multi-storey urban flats.
    - Aligned outer-continent sand/ground extrusion caps flush to `y = 0.0 / 0.01` (`ഒഴിഞ്ഞു കിടക്കുന്ന ഭൂമി`) and added `📍 പിൻ ചെയ്യൂ`, `🧭 ഓട്ടോ യാത്ര`, and `✨ ഇവിടേക്ക് പോകാം` controls for all 21 made-up regions in `FullMainMapModal.tsx`.
 
+
+================================================================================
+[2026-12-15] Comprehensive 3D World, Transit, Railway, Airport, River & UI Fix Pass
+================================================================================
+Standards verified:
+- Zero living figures (strictly mechanical/metallic robots & robotic dogs only)
+- Zero real personal names (replaced legacy peer fallback names in AI traffic with non-personal fleet unit codes)
+- Made-up place names only (കൈരളി, മലബാർ, ദക്ഷിണ/നോർത്ത് ഭാരതം & 21 made-up regions)
+- Zero weapons or attacks anywhere
+- Full Arabic tashkeel (تَشْكِيلْ) preserved across all Arabic labels & signs
+
+Completed fixes:
+1. iOS WebKit Malayalam/Arabic Canvas Text Fix:
+   - Rewrote drawCenteredCanvasText in src/world/infrastructure/textures/flagTextures.ts to scale/shrink font size cleanly without fillText 4th maxWidth parameter, preventing iOS Safari right-shift and clipping across all 3D signs.
+2. Skywalk, Metro Lifts/Stairs, Petrol Pump, SYS Office & Bridge Signs:
+   - Added Skywalk entrance gates, deck pedestrian footpaths, and crisp horizontal overhead "ആകാശപാത" fascia boards (skywalksWorld3D.ts).
+   - Separated Metro ground station board from "ലിഫ്റ്റ് · LIFT" lintel badge + added dry-land tower fallback check (elevatedMetroWorld3D.ts).
+   - Fixed Metro/Skywalk lift ascent & staircase elevation queries plus stair edge-guard rails and free-roam outer Kairali walk radius (VehicleSimulationHost.tsx, onFootPhysics.ts).
+   - Replaced Petrol Pump canopy signage and oversized price pylon with crisp Petrol Pump canopy fascia and balanced Fuel Price Board (cornerStation3D.ts).
+   - Relocated KM signboard blocking SYS Office entrance (malabarPlacesRegistry.ts).
+   - Moved Al-Bayan Overbridge sign onto a top-facing overhead portal gantry with deck footpaths (airportRailwayWorld3D.ts).
+3. Road Clearance, Underpass Floating Wall, Fresh Mart Open Gates, Vending Machines & Clean Free Roam Jeep:
+   - Added CITY_CONNECTOR_ROADS clearance checks into minDistanceToAnyRoad so trees/palms & Masjid boards never spawn on roads; moved parked standard jeep out of SKSSF Office pillar collision (mahalluLoopRoute.ts).
+   - Expanded underpass grade-separated corridor footprint check to remove overhanging floating compound wall; kept Fresh Mart front gates open; added free alcohol-free vending machines in Supermarket; disabled Announcement Jeep speaker/flag/sticker rigs during Free Roam (AnnouncementJeep3DScene.tsx).
+4. Natural Curved Rivers, Deep Riverbeds, 2-km Boat Landings, Riverbank Parks & Dry-Land Monorail:
+   - Catmull-Rom densified waterways, added confluence-safe bunds (zero X-shaped bund protrusions), deepened riverbeds, fixed terrain cutout sawtooth triangles, added 6 granite boat landing steps with moored boats and 3 scenic riverbank parks (waterwaysSpecs.ts, waterwaysWorld3D.ts, AnnouncementJeep3DScene.tsx).
+   - Shifted southern Monorail route onto solid dry land clear of rivers/canals (metroSpecs.ts).
+5. Solid Railway Viaducts, Crushed-Stone Ballast, Full-Loop Overhead Catenary & Vande Bharat Express:
+   - Built continuous full-width trapezoidal crushed-stone ballast embankment (മെറ്റൽ കല്ലുകൾ), solid concrete viaduct decks & parapets with enclosed support walls (open spans only over rivers & roads), full-loop overhead electric catenary masts/crossbeams/droppers and 4 continuous contact/messenger wires including across bridges, roof pantographs, and dual high-speed Vande Bharat Express trainsets (airportRailwayWorld3D.ts, passenger-train/model3D.ts).
+6. Lively City & Al-Bayan Traffic, Open-Sided 3-Wheel Auto-Taxi & Custom Vehicle Icons:
+   - Expanded city road traffic to 18 vehicles (4 KSRTC buses, private buses, auto-taxis, car taxis, jeeps, vans, ambulance) using non-personal unit codes (trafficAiLoop.ts).
+   - Populated Al-Bayan Township with parked compound cars and animated Spine Avenue traffic (alBayanTownshipWorld3D.ts).
+   - Rebuilt Auto-Taxi as authentic open-sided yellow-and-black 3-wheeler with tubular canopy pillars, handlebar column, and zero side glass doors (kerala-taxis/model3D.ts).
+   - Added distinct custom SVG icons for every vehicle type (Auto-Taxi, Helicopter, Sedan, SUV, EV, Van, Jeep, KSRTC Bus, Vande Bharat, Boats, Ships, Seaplane, Jets, Ambulance, Fire Engine, Unarmed Explorer Tank) (PhoneTransportApp.tsx).
+7. Airport Realism:
+   - Flipped commercial airliner wing & tailplane sweep angles backward toward winglets (commercial-airliners/model3D.ts).
+   - Fixed coaxial front-nose aircraft pushback keyframes so planes never slide sideways; upgraded Airport entrance boulevard with diplomatic colonnade & separate IN/OUT security checkpoints; routed cargo & fuel lorries strictly on wall-free tarmac lanes (airportRailwayWorld3D.ts).
+8. 2D Map Modal Layout, HUD Overlap, Footpath Robots & Benches:
+   - Prevented 2D Map canvas crushing on mobile landscape by enforcing minimum map canvas height, removing duplicate floating country overlay when pinned destination bar is shown, and compacting bottom GPS panel on short screens (FullMainMapModal.tsx).
+   - Hid idle '↑ ഫ്രീ-റോം' pill below Mini-Map (CompactNavigationMinimap.tsx) and moved on-foot walk-lock toggle beside the joystick to prevent Mini-Map overlap (OnFootTouchControls.tsx).
+   - Relocated walking robots & paired companion robo-dogs strictly onto real paved road footpaths sampled along road edges & Al-Bayan sidewalks (worldUpgrades2026World3D.ts).
+   - Removed stray wall/grass benches and aligned sit-able benches cleanly in courtyards, scenic riverbank parks, beach promenade, Al-Bayan parks & summit viewpoint (worldBenchesRegistry.ts).

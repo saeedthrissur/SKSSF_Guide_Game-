@@ -21,6 +21,7 @@ import {
   AIRPORT_SECURITY_WALL_SPEC,
   AIRPORT_WORLD_SPEC,
   CITY_CONNECTOR_ROADS,
+  minDistanceToAnyRoad,
   RAILWAY_HIGH_BRIDGES,
   RAILWAY_LOOP_SAMPLES,
   RAILWAY_TOTAL_LENGTH_M,
@@ -29,12 +30,14 @@ import {
   sampleRailwayOffset,
   type RailwayStationSpec,
 } from '../../../utils/mahalluLoopRoute';
+import { isNavigableWaterAt } from '../../infrastructure/waterways';
 import {
   buildAirportGroundVehicle,
   buildCommercialAirliner,
   buildGoodsTrainUnit,
+  buildLightweightParkedCarMesh,
   buildPassengerTrainUnit,
-  buildSculptedCityVehicle,
+  buildVandeBharatTrainUnit,
   createOneWayBlackGlassMaterial,
 } from '../../../utils/cityVehicleModels3D';
 import {
@@ -334,6 +337,11 @@ export function buildAirportAndRailwayWorld(scene: THREE.Scene): AirportAndRailw
     new THREE.MeshStandardMaterial({ color: 0xe879f9, roughness: 0.65 }),
   ];
 
+  const gardenBedGeo = new THREE.BoxGeometry(2.6, 0.35, 5.2);
+  const gardenTrunkGeo = new THREE.CylinderGeometry(0.22, 0.32, 3.8, 7);
+  const gardenCrownGeo = new THREE.DodecahedronGeometry(2.35, 1);
+  const gardenBlossomGeo = new THREE.SphereGeometry(0.75, 8, 6);
+
   for (const side of [-1, 1] as const) {
     const stripX = A.accessRoadX + side * 12.2;
     const gardenStrip = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.22, 168), gardenLawnMat);
@@ -352,23 +360,23 @@ export function buildAirportAndRailwayWorld(scene: THREE.Scene): AirportAndRailw
       if (Math.abs(z - A.entranceArchZ) < 7 || Math.abs(z - A.securityGateZ) < 8) continue;
       // Colorful flowerbed cluster
       const bed = new THREE.Mesh(
-        new THREE.BoxGeometry(2.6, 0.35, 5.2),
+        gardenBedGeo,
         flowerMats[fIdx % flowerMats.length]
       );
       bed.position.set(A.accessRoadX + side * 12.0, 0.36, z);
       airportRoot.add(bed);
       // Avenue flowering tree
       const treeX = A.accessRoadX + side * 14.4;
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.32, 3.8, 7), trunkMat);
+      const trunk = new THREE.Mesh(gardenTrunkGeo, trunkMat);
       trunk.position.set(treeX, 2.0, z);
       trunk.castShadow = true;
       airportRoot.add(trunk);
-      const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(2.35, 1), canopyMat);
+      const crown = new THREE.Mesh(gardenCrownGeo, canopyMat);
       crown.position.set(treeX, 4.7, z);
       crown.castShadow = true;
       airportRoot.add(crown);
       const blossomAccent = new THREE.Mesh(
-        new THREE.SphereGeometry(0.75, 8, 6),
+        gardenBlossomGeo,
         flowerMats[(fIdx + 1) % flowerMats.length]
       );
       blossomAccent.position.set(treeX - side * 0.9, 4.9, z + 0.6);
@@ -459,9 +467,10 @@ export function buildAirportAndRailwayWorld(scene: THREE.Scene): AirportAndRailw
   cargoTerminalGrp.add(cargoSign);
   // Stacked air-freight ULDs & cargo pallets outside loading bay
   const uldColors = [0x0284c7, 0xf59e0b, 0x059669, 0xdc2626];
+  const uldGeo = new THREE.BoxGeometry(3.2, 2.3, 2.5);
   for (let u = 0; u < 4; u++) {
     const uld = new THREE.Mesh(
-      new THREE.BoxGeometry(3.2, 2.3, 2.5),
+      uldGeo,
       new THREE.MeshStandardMaterial({ color: uldColors[u], roughness: 0.55 })
     );
     uld.position.set(-22 + u * 3.8, 1.25, 12.5);
@@ -482,65 +491,104 @@ export function buildAirportAndRailwayWorld(scene: THREE.Scene): AirportAndRailw
     return { mesh: tanker, phase: idx * 0.5 };
   });
 
-  // ---- TOLL-BOOTH STYLE AIRPORT SECURITY GATE + BOOM BARRIERS + CCTV CAMERAS ----
+  // ---- DIGNIFIED DIPLOMATIC AIRPORT SECURITY CHECKPOINT (SEPARATE IN / OUT BOOTHS + LIFTING BARRIERS + CCTV) ----
   const gateGroup = new THREE.Group();
   gateGroup.position.set(A.securityGateX, 0, A.securityGateZ);
-  const gantryRoof = new THREE.Mesh(new THREE.BoxGeometry(20.5, 1.2, 6.2), emeraldMat);
-  gantryRoof.position.set(0, 5.2, 0);
+  const diplomaticStoneMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.58 });
+  const diplomaticGoldMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.3, metalness: 0.65 });
+
+  // Architectural canopy roof with emerald crown & gold cornice trim
+  const gantryRoof = new THREE.Mesh(new THREE.BoxGeometry(22.6, 1.35, 7.2), emeraldMat);
+  gantryRoof.position.set(0, 5.45, 0);
+  gantryRoof.castShadow = true;
   gateGroup.add(gantryRoof);
-  const secSignTex = makeSignTexture('AIRPORT SECURITY GATE', 'TOLL & CHECKPOINT · CCTV ACTIVE', '#0f172a', '#fbbf24');
-  texturesToDispose.push(secSignTex);
+  const gantryGoldTrim = new THREE.Mesh(new THREE.BoxGeometry(23.0, 0.22, 7.5), diplomaticGoldMat);
+  gantryGoldTrim.position.set(0, 4.72, 0);
+  gateGroup.add(gantryGoldTrim);
+
+  // Main overhead Diplomatic Airport Security Gate title + dedicated IN (പ്രവേശനം) & OUT (പുറത്തേക്ക്) lane boards
+  const secSignTex = makeSignTexture('മലബാർ അന്താരാഷ്ട്ര വിമാനത്താവളം', 'DIPLOMATIC SECURITY CHECKPOINT · CCTV', '#064e3b', '#fde68a');
+  const inLaneTex = makeSignTexture('പ്രവേശനം · IN', 'SECURITY CHECK', '#047857', '#fef08a');
+  const outLaneTex = makeSignTexture('പുറത്തേക്ക് · OUT', 'EXIT CLEARANCE', '#1e3a8a', '#bae6fd');
+  texturesToDispose.push(secSignTex, inLaneTex, outLaneTex);
+
   const secSign = new THREE.Mesh(
-    new THREE.BoxGeometry(15.2, 1.5, 0.22),
-    new THREE.MeshStandardMaterial({ map: secSignTex, roughness: 0.3 })
+    new THREE.BoxGeometry(16.6, 1.55, 0.22),
+    new THREE.MeshStandardMaterial({ map: secSignTex, emissiveMap: secSignTex, emissive: 0xffffff, emissiveIntensity: 0.35, roughness: 0.3 })
   );
-  secSign.position.set(0, 5.3, 3.16);
+  secSign.position.set(0, 5.55, 3.66);
   gateGroup.add(secSign);
   const secSignBack = secSign.clone();
-  secSignBack.position.z = -3.16;
+  secSignBack.position.z = -3.66;
   secSignBack.rotation.y = Math.PI;
   gateGroup.add(secSignBack);
 
-  for (const bx of [-8.8, 0, 8.8]) {
-    const booth = new THREE.Mesh(new THREE.BoxGeometry(2.4, 3.1, 3.8), whiteMat);
-    booth.position.set(bx, 1.55, 0);
+  const inBadge = new THREE.Mesh(
+    new THREE.BoxGeometry(5.6, 0.96, 0.18),
+    new THREE.MeshStandardMaterial({ map: inLaneTex, emissiveMap: inLaneTex, emissive: 0xffffff, emissiveIntensity: 0.4, roughness: 0.3 })
+  );
+  inBadge.position.set(-4.4, 4.18, 3.62);
+  gateGroup.add(inBadge);
+  const outBadge = new THREE.Mesh(
+    new THREE.BoxGeometry(5.6, 0.96, 0.18),
+    new THREE.MeshStandardMaterial({ map: outLaneTex, emissiveMap: outLaneTex, emissive: 0xffffff, emissiveIntensity: 0.4, roughness: 0.3 })
+  );
+  outBadge.position.set(4.4, 4.18, 3.62);
+  gateGroup.add(outBadge);
+  const outBadgeBack = outBadge.clone();
+  outBadgeBack.position.z = -3.62;
+  outBadgeBack.rotation.y = Math.PI;
+  gateGroup.add(outBadgeBack);
+
+  // Three dignified stone-clad Security Inspection Booths (West IN booth, Center Divider booth, East OUT booth)
+  for (const bx of [-9.2, 0, 9.2]) {
+    const boothPlinth = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.3, 4.6), darkMetalMat);
+    boothPlinth.position.set(bx, 0.15, 0);
+    gateGroup.add(boothPlinth);
+    const booth = new THREE.Mesh(new THREE.BoxGeometry(2.45, 3.2, 4.1), diplomaticStoneMat);
+    booth.position.set(bx, 1.72, 0);
     booth.castShadow = true;
     gateGroup.add(booth);
-    const boothWin = new THREE.Mesh(new THREE.BoxGeometry(2.46, 1.25, 2.8), terminalGlassMat);
-    boothWin.position.set(bx, 2.1, 0);
+    const boothWin = new THREE.Mesh(new THREE.BoxGeometry(2.52, 1.25, 3.0), terminalGlassMat);
+    boothWin.position.set(bx, 2.25, 0);
     gateGroup.add(boothWin);
-    const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.55, 5.2, 0.55), steelMat);
-    pillar.position.set(bx, 2.6, 2.2);
-    gateGroup.add(pillar);
+    const boothCollar = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.24, 4.25), emeraldMat);
+    boothCollar.position.set(bx, 3.36, 0);
+    gateGroup.add(boothCollar);
+    for (const pz of [-2.4, 2.4]) {
+      const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.64, 5.2, 0.64), diplomaticStoneMat);
+      pillar.position.set(bx, 2.6, pz);
+      gateGroup.add(pillar);
+    }
   }
 
   const makeBoomBarrier = (pivotX: number, dirSign: 1 | -1) => {
     const pivot = new THREE.Group();
-    pivot.position.set(pivotX, 1.22, 1.85);
-    const housing = new THREE.Mesh(new THREE.BoxGeometry(0.65, 1.25, 0.65), yellowMat);
+    pivot.position.set(pivotX, 1.22, 2.05);
+    const housing = new THREE.Mesh(new THREE.BoxGeometry(0.68, 1.28, 0.68), yellowMat);
     housing.position.set(0, -0.55, 0);
     pivot.add(housing);
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.16, 0.14), redMat);
-    arm.position.set(dirSign * 3.1, 0, 0);
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.16, 0.14), redMat);
+    arm.position.set(dirSign * 3.2, 0, 0);
     pivot.add(arm);
-    for (let s = 0.8; s <= 5.4; s += 1.4) {
+    for (let s = 0.8; s <= 5.6; s += 1.4) {
       const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.18, 0.16), whiteMat);
       stripe.position.set(dirSign * s, 0, 0);
       pivot.add(stripe);
     }
     return pivot;
   };
-  const securityBoomLeft = makeBoomBarrier(-7.2, 1);
-  const securityBoomRight = makeBoomBarrier(7.2, -1);
+  const securityBoomLeft = makeBoomBarrier(-7.6, 1);
+  const securityBoomRight = makeBoomBarrier(7.6, -1);
   gateGroup.add(securityBoomLeft);
   gateGroup.add(securityBoomRight);
 
-  for (const cx of [-9.5, 9.5]) {
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 6.4, 8), darkMetalMat);
-    pole.position.set(cx, 3.2, 3.4);
+  for (const cx of [-10.2, 10.2]) {
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 6.6, 8), darkMetalMat);
+    pole.position.set(cx, 3.3, 3.6);
     gateGroup.add(pole);
     const camHead = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.24, 0.62), whiteMat);
-    camHead.position.set(cx, 6.2, 3.65);
+    camHead.position.set(cx, 6.4, 3.85);
     camHead.rotation.x = 0.35;
     camHead.rotation.y = cx > 0 ? -0.35 : 0.35;
     gateGroup.add(camHead);
@@ -548,38 +596,58 @@ export function buildAirportAndRailwayWorld(scene: THREE.Scene): AirportAndRailw
       new THREE.SphereGeometry(0.06, 6, 6),
       new THREE.MeshBasicMaterial({ color: 0xef4444 })
     );
-    camLed.position.set(cx, 6.22, 3.98);
+    camLed.position.set(cx, 6.42, 4.18);
     gateGroup.add(camLed);
   }
   airportRoot.add(gateGroup);
 
-  // ---- SEPARATED INCOMING (പ്രവേശനം) & OUTGOING (പുറത്തേക്ക്) AIRPORT APPROACH MEDIAN + LANE GANTRY ----
+  // ---- DIPLOMATIC LANDSCAPED BOULEVARD MEDIAN + COLONNADE + SEPARATED IN/OUT APPROACH GANTRY ----
   const medianDivider = new THREE.Mesh(
-    new THREE.BoxGeometry(0.9, 0.42, 136),
+    new THREE.BoxGeometry(1.1, 0.44, 136),
     new THREE.MeshStandardMaterial({ color: 0x059669, roughness: 0.72 })
   );
   medianDivider.position.set(A.securityGateX, 0.24, A.securityGateZ + 74);
   airportRoot.add(medianDivider);
+  // Diplomatic boulevard twin stone lamp piers along both outer edges of the airport approach
+  for (let lz = A.securityGateZ + 18; lz <= A.securityGateZ + 126; lz += 22) {
+    for (const sx of [-9.4, 9.4]) {
+      const bPier = new THREE.Mesh(new THREE.BoxGeometry(0.65, 2.2, 0.65), diplomaticStoneMat);
+      bPier.position.set(A.securityGateX + sx, 1.1, lz);
+      airportRoot.add(bPier);
+      const bLampPole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 3.2, 8), darkMetalMat);
+      bLampPole.position.set(A.securityGateX + sx, 3.7, lz);
+      airportRoot.add(bLampPole);
+      const bLampGlobe = new THREE.Mesh(
+        new THREE.SphereGeometry(0.28, 10, 8),
+        new THREE.MeshBasicMaterial({ color: 0xfef08a })
+      );
+      bLampGlobe.position.set(A.securityGateX + sx, 5.35, lz);
+      airportRoot.add(bLampGlobe);
+    }
+  }
 
   const laneSignTex = makeSignTexture(
     '← പ്രവേശനം (INCOMING)  |  പുറത്തേക്ക് (OUTGOING) →',
-    'CCTV SECURITY CHECK · DOMESTIC & INTERNATIONAL TERMINAL',
+    'DIPLOMATIC AIRPORT AVENUE · SECURITY CHECKPOINT AHEAD',
     '#064e3b',
     '#fde68a'
   );
   texturesToDispose.push(laneSignTex);
   const approachGantry = new THREE.Group();
   approachGantry.position.set(A.securityGateX, 0, A.securityGateZ + 38);
-  for (const px of [-7.4, 7.4]) {
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 5.8, 8), steelMat);
-    post.position.set(px, 2.9, 0);
+  for (const px of [-8.2, 8.2]) {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.55, 6.0, 0.55), diplomaticStoneMat);
+    post.position.set(px, 3.0, 0);
     approachGantry.add(post);
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.25, 0.72), diplomaticGoldMat);
+    cap.position.set(px, 6.08, 0);
+    approachGantry.add(cap);
   }
   const laneSignMesh = new THREE.Mesh(
-    new THREE.BoxGeometry(15.2, 1.5, 0.22),
-    new THREE.MeshStandardMaterial({ map: laneSignTex, roughness: 0.3 })
+    new THREE.BoxGeometry(16.6, 1.55, 0.24),
+    new THREE.MeshStandardMaterial({ map: laneSignTex, emissiveMap: laneSignTex, emissive: 0xffffff, emissiveIntensity: 0.35, roughness: 0.3 })
   );
-  laneSignMesh.position.set(0, 5.4, 0);
+  laneSignMesh.position.set(0, 5.45, 0);
   approachGantry.add(laneSignMesh);
   airportRoot.add(approachGantry);
 
@@ -611,23 +679,26 @@ export function buildAirportAndRailwayWorld(scene: THREE.Scene): AirportAndRailw
   airportRoot.add(intlSign);
 
   // ---- 3 ANIMATED AIRPORT PASSENGER CARS (INCOMING -> CCTV -> 3s DOORWAY PAUSE -> PARKING -> 3s DOORWAY PAUSE -> OUTGOING) ----
+  const sharedCarWheelGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.22, 10);
+  sharedCarWheelGeo.rotateZ(Math.PI / 2);
+  const sharedCarChassisGeo = new THREE.BoxGeometry(1.85, 0.68, 4.15);
+  const sharedCarCabinGeo = new THREE.BoxGeometry(1.62, 0.58, 2.1);
+  const sharedCarRoofGeo = new THREE.BoxGeometry(1.56, 0.1, 1.75);
   const makeAirportPassengerCar = (bodyHex: number) => {
     const cg = new THREE.Group();
     const bMat = new THREE.MeshStandardMaterial({ color: bodyHex, roughness: 0.28, metalness: 0.42 });
-    const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.68, 4.15), bMat);
+    const chassis = new THREE.Mesh(sharedCarChassisGeo, bMat);
     chassis.position.set(0, 0.56, 0);
     cg.add(chassis);
-    const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.58, 2.1), terminalGlassMat);
+    const cabin = new THREE.Mesh(sharedCarCabinGeo, terminalGlassMat);
     cabin.position.set(0, 1.12, -0.1);
     cg.add(cabin);
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.1, 1.75), bMat);
+    const roof = new THREE.Mesh(sharedCarRoofGeo, bMat);
     roof.position.set(0, 1.42, -0.1);
     cg.add(roof);
-    const wheelGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.22, 10);
-    wheelGeo.rotateZ(Math.PI / 2);
     for (const wx of [-0.92, 0.92]) {
       for (const wz of [-1.25, 1.25]) {
-        const wh = new THREE.Mesh(wheelGeo, darkMetalMat);
+        const wh = new THREE.Mesh(sharedCarWheelGeo, darkMetalMat);
         wh.position.set(wx, 0.32, wz);
         cg.add(wh);
       }
@@ -722,9 +793,9 @@ export function buildAirportAndRailwayWorld(scene: THREE.Scene): AirportAndRailw
   frontTopGlass.position.set(0, 7.0, A.terminalDepth * 0.5);
   termGroup.add(frontTopGlass);
 
-  const doorGlassMat = new THREE.MeshPhysicalMaterial({
+  const doorGlassMat = new THREE.MeshStandardMaterial({
     color: 0x0f172a,
-    roughness: 0.1,
+    roughness: 0.12,
     metalness: 0.35,
     transparent: true,
     opacity: 0.62,
@@ -874,10 +945,12 @@ export function buildAirportAndRailwayWorld(scene: THREE.Scene): AirportAndRailw
       line.position.set(sx - 4.4, 0.14, sz);
       airportRoot.add(line);
       if ((row + col) % 2 === 0 && !(row === 1 && col === 3)) {
-        const parkedCar = buildSculptedCityVehicle('car', parkedColors[(row * 6 + col) % parkedColors.length]);
-        parkedCar.root.position.set(sx, 0.13, sz);
-        parkedCar.root.rotation.y = row === 0 ? 0 : Math.PI;
-        airportRoot.add(parkedCar.root);
+        const parkedCar = buildLightweightParkedCarMesh(
+          parkedColors[(row * 6 + col) % parkedColors.length]
+        );
+        parkedCar.position.set(sx, 0.13, sz);
+        parkedCar.rotation.y = row === 0 ? 0 : Math.PI;
+        airportRoot.add(parkedCar);
       }
     }
   }
@@ -1033,11 +1106,11 @@ export function buildAirportAndRailwayWorld(scene: THREE.Scene): AirportAndRailw
       { u: 0.40, x: gx + 14, y: 0.2, z: taxiZ, pitch: 0, roll: 0 },
       { u: 0.43, x: gx, y: 0.2, z: (taxiZ + gateZ) * 0.5, pitch: 0, roll: 0 },
       { u: 0.46, x: gx, y: 0.2, z: gateZ, pitch: 0, roll: 0, parkedYaw: 0 },
-      // Parked at Jet Bridge Boarding Gate
-      { u: 0.62, x: gx, y: 0.2, z: gateZ, pitch: 0, roll: 0, parkedYaw: 0 },
-      // Smooth Pushback onto Taxiway
-      { u: 0.69, x: gx, y: 0.2, z: taxiZ, pitch: 0, roll: 0, reverse: true },
-      // Smooth Taxi West along Taxiway & Sweeping Curve onto West Runway Threshold
+      // Parked at Jet Bridge Boarding Gate (nose facing +Z toward terminal!)
+      { u: 0.62, x: gx, y: 0.2, z: gateZ, pitch: 0, roll: 0, parkedYaw: 0, reverse: true },
+      // Straight Coaxial Front-Nose Tow Pushback along -Z onto Taxiway (ZERO sideways sliding!)
+      { u: 0.69, x: gx, y: 0.2, z: taxiZ, pitch: 0, roll: 0 },
+      // Smooth Forward Taxi West along Taxiway & Sweeping Curve onto West Runway Threshold
       { u: 0.76, x: A.centerX - 102, y: 0.2, z: taxiZ, pitch: 0, roll: 0 },
       { u: 0.79, x: A.centerX - 126, y: 0.2, z: (taxiZ + rwZ) * 0.5, pitch: 0, roll: 0 },
       { u: 0.82, x: A.centerX - 110, y: 0.2, z: rwZ, pitch: 0, roll: 0 },
@@ -1126,9 +1199,45 @@ export function buildAirportAndRailwayWorld(scene: THREE.Scene): AirportAndRailw
    * 2. MIXED STRAIGHT + CURVED TWIN-TRACK RAILWAY, WALK-THROUGH STATIONS & RIVER BRIDGES
    * ======================================================================== */
   const railRoot = new THREE.Group();
-  const ballastMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.94 });
+  // Procedural speckled crushed-stone railway ballast texture (മെറ്റൽ കല്ലുകൾ)
+  const ballastCanvas = document.createElement('canvas');
+  ballastCanvas.width = 256;
+  ballastCanvas.height = 256;
+  const bCtx = ballastCanvas.getContext('2d');
+  if (bCtx) {
+    bCtx.fillStyle = '#64748b';
+    bCtx.fillRect(0, 0, 256, 256);
+    const stonePalette = ['#475569', '#94a3b8', '#334155', '#cbd5e1', '#52525b', '#78716c'];
+    let seed = 1337;
+    const nextRand = () => {
+      seed = (seed * 16807) % 2147483647;
+      return (seed - 1) / 2147483646;
+    };
+    for (let k = 0; k < 2200; k++) {
+      bCtx.fillStyle = stonePalette[Math.floor(nextRand() * stonePalette.length)];
+      const sx = nextRand() * 256;
+      const sy = nextRand() * 256;
+      const sw = 2 + nextRand() * 5.5;
+      const sh = 2 + nextRand() * 4.5;
+      bCtx.fillRect(sx, sy, sw, sh);
+    }
+  }
+  const ballastStoneTex = new THREE.CanvasTexture(ballastCanvas);
+  ballastStoneTex.wrapS = THREE.RepeatWrapping;
+  ballastStoneTex.wrapT = THREE.RepeatWrapping;
+  ballastStoneTex.colorSpace = THREE.SRGBColorSpace;
+  texturesToDispose.push(ballastStoneTex);
+
+  const ballastMat = new THREE.MeshStandardMaterial({
+    map: ballastStoneTex,
+    color: 0xd1d5db,
+    roughness: 0.96,
+  });
   const sleeperMat = new THREE.MeshStandardMaterial({ color: 0x573b22, roughness: 0.9 });
   const railSteelMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.28, metalness: 0.88 });
+  const oheMastMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.38, metalness: 0.72 });
+  const oheWireMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.35, metalness: 0.8 });
+  const viaductParapetMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.82 });
   const tunnelStoneMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.88 });
   const tunnelDarkVaultMat = new THREE.MeshStandardMaterial({
     color: 0x111827,
@@ -1139,43 +1248,157 @@ export function buildAirportAndRailwayWorld(scene: THREE.Scene): AirportAndRailw
 
   const trackSamples = RAILWAY_LOOP_SAMPLES.length;
   const halfTrack = RAILWAY_WORLD_SPEC.trackHalfSpacingM; // 2.25m
-  const ballastPts: THREE.Vector3[] = [];
   const railCurvesPts: THREE.Vector3[][] = [[], [], [], []];
+  const oheContactUpPts: THREE.Vector3[] = [];
+  const oheCatenaryUpPts: THREE.Vector3[] = [];
+  const oheContactDownPts: THREE.Vector3[] = [];
+  const oheCatenaryDownPts: THREE.Vector3[] = [];
   const sleeperGeo = new THREE.BoxGeometry(3.2, 0.14, 0.34);
   const sleeperInst = new THREE.InstancedMesh(sleeperGeo, sleeperMat, trackSamples * 2);
   const dummy = new THREE.Object3D();
 
-  for (let i = 0; i < trackSamples; i++) {
-    const p = RAILWAY_LOOP_SAMPLES[i];
-    ballastPts.push(new THREE.Vector3(p.x, p.y + 0.08, p.z));
+  // Build continuous full-width trapezoidal crushed-stone ballast embankment (9.6m top / 11.8m base)
+  // PLUS continuous solid concrete viaduct deck + raised side parapets along elevated bridge ramps!
+  const ballastPositions: number[] = [];
+  const ballastUvs: number[] = [];
+  const ballastIndices: number[] = [];
+  const viaductPositions: number[] = [];
+  const viaductIndices: number[] = [];
+  const oheMastMatrices: THREE.Matrix4[] = [];
+  const oheCrossMatrices: THREE.Matrix4[] = [];
+  const oheDropperMatrices: THREE.Matrix4[] = [];
+  const retainingWallMatrices: THREE.Matrix4[] = [];
 
-    // Up-line (inner city side: +halfTrack along inward normal nx/nz) & Down-line (outer: -halfTrack)
-    railCurvesPts[0].push(new THREE.Vector3(p.x + p.nx * (halfTrack - 0.82), p.y + 0.28, p.z + p.nz * (halfTrack - 0.82)));
-    railCurvesPts[1].push(new THREE.Vector3(p.x + p.nx * (halfTrack + 0.82), p.y + 0.28, p.z + p.nz * (halfTrack + 0.82)));
-    railCurvesPts[2].push(new THREE.Vector3(p.x + p.nx * (-halfTrack - 0.82), p.y + 0.28, p.z + p.nz * (-halfTrack - 0.82)));
-    railCurvesPts[3].push(new THREE.Vector3(p.x + p.nx * (-halfTrack + 0.82), p.y + 0.28, p.z + p.nz * (-halfTrack + 0.82)));
+  const tunnelRef = sampleRailwayLoop(RAILWAY_WORLD_SPEC.tunnels[0].trackU);
+  let accumArc = 0;
 
-    dummy.rotation.order = 'YXZ';
-    dummy.position.set(p.x + p.nx * halfTrack, p.y + 0.16, p.z + p.nz * halfTrack);
-    dummy.rotation.set(-p.pitchRad, p.heading, 0);
-    dummy.updateMatrix();
-    sleeperInst.setMatrixAt(i * 2, dummy.matrix);
+  for (let i = 0; i <= trackSamples; i++) {
+    const p = RAILWAY_LOOP_SAMPLES[i % trackSamples];
+    if (i > 0) {
+      const prev = RAILWAY_LOOP_SAMPLES[(i - 1) % trackSamples];
+      accumArc += Math.hypot(p.x - prev.x, p.z - prev.z);
+    }
+    const vUv = accumArc * 0.14;
+    const topHalfW = 4.75;
+    const botHalfW = 5.95;
+    const yTop = p.y + 0.14;
+    const yBot = p.y > 0.35 ? p.y - 0.58 : -0.18;
 
-    dummy.position.set(p.x - p.nx * halfTrack, p.y + 0.16, p.z - p.nz * halfTrack);
-    dummy.rotation.set(-p.pitchRad, p.heading, 0);
-    dummy.updateMatrix();
-    sleeperInst.setMatrixAt(i * 2 + 1, dummy.matrix);
+    // 4 vertices per cross-section ring: bot-Left, top-Left, top-Right, bot-Right
+    ballastPositions.push(
+      p.x - p.nx * botHalfW, yBot, p.z - p.nz * botHalfW,
+      p.x - p.nx * topHalfW, yTop, p.z - p.nz * topHalfW,
+      p.x + p.nx * topHalfW, yTop, p.z + p.nz * topHalfW,
+      p.x + p.nx * botHalfW, yBot, p.z + p.nz * botHalfW
+    );
+    ballastUvs.push(
+      0, vUv,
+      0.18, vUv,
+      0.82, vUv,
+      1, vUv
+    );
 
-    // Concrete viaduct piers along elevated bridge ramps (strictly below track soffit & never inside navigable water channels!)
-    if (p.y > 0.95 && i % 3 === 0) {
-      const inNavChannel =
-        Math.abs(p.x - -202) < 26 || Math.abs(p.x - 76) < 24;
-      if (!inNavChannel) {
-        const pierH = Math.max(0.25, p.y - 0.68);
-        const pier = new THREE.Mesh(new THREE.BoxGeometry(9.4, pierH, 1.3), concreteMat);
-        pier.position.set(p.x, pierH * 0.5 - 0.18, p.z);
-        pier.rotation.y = p.heading;
-        railRoot.add(pier);
+    // Solid concrete viaduct deck with raised side parapet curbs on elevated spans (y > 0.25m)
+    const deckY = p.y > 0.25 ? p.y - 0.56 : -0.85;
+    const paraTopY = p.y > 0.25 ? p.y + 0.62 : -0.55;
+    const vHalf = 5.35;
+    viaductPositions.push(
+      p.x - p.nx * vHalf, paraTopY, p.z - p.nz * vHalf,
+      p.x - p.nx * vHalf, deckY, p.z - p.nz * vHalf,
+      p.x + p.nx * vHalf, deckY, p.z + p.nz * vHalf,
+      p.x + p.nx * vHalf, paraTopY, p.z + p.nz * vHalf
+    );
+
+    if (i < trackSamples) {
+      const a = i * 4;
+      const b = (i + 1) * 4;
+      // Left gravel slope, flat top gravel bed, right gravel slope
+      ballastIndices.push(
+        a, b, a + 1, a + 1, b, b + 1,
+        a + 1, b + 1, a + 2, a + 2, b + 1, b + 2,
+        a + 2, b + 2, a + 3, a + 3, b + 2, b + 3
+      );
+      if (p.y > 0.25 || RAILWAY_LOOP_SAMPLES[(i + 1) % trackSamples].y > 0.25) {
+        // Left parapet wall, solid soffit bottom slab, right parapet wall
+        viaductIndices.push(
+          a, b, a + 1, a + 1, b, b + 1,
+          a + 1, b + 1, a + 2, a + 2, b + 1, b + 2,
+          a + 2, b + 2, a + 3, a + 3, b + 2, b + 3,
+          // Double-sided inward parapet faces so parapet looks solid from train & camera
+          a + 1, a, b, a + 1, b, b + 1,
+          a + 3, a + 2, b + 2, a + 3, b + 2, b + 3
+        );
+      }
+
+      // Up-line (+halfTrack) & Down-line (-halfTrack) twin steel rails
+      railCurvesPts[0].push(new THREE.Vector3(p.x + p.nx * (halfTrack - 0.82), p.y + 0.28, p.z + p.nz * (halfTrack - 0.82)));
+      railCurvesPts[1].push(new THREE.Vector3(p.x + p.nx * (halfTrack + 0.82), p.y + 0.28, p.z + p.nz * (halfTrack + 0.82)));
+      railCurvesPts[2].push(new THREE.Vector3(p.x + p.nx * (-halfTrack - 0.82), p.y + 0.28, p.z + p.nz * (-halfTrack - 0.82)));
+      railCurvesPts[3].push(new THREE.Vector3(p.x + p.nx * (-halfTrack + 0.82), p.y + 0.28, p.z + p.nz * (-halfTrack + 0.82)));
+
+      // Continuous Overhead Electric Catenary Contact Wire (y + 5.55m) & Messenger Wire (y + 6.12m) on BOTH tracks!
+      oheContactUpPts.push(new THREE.Vector3(p.x + p.nx * halfTrack, p.y + 5.55, p.z + p.nz * halfTrack));
+      oheCatenaryUpPts.push(new THREE.Vector3(p.x + p.nx * halfTrack, p.y + 6.12, p.z + p.nz * halfTrack));
+      oheContactDownPts.push(new THREE.Vector3(p.x - p.nx * halfTrack, p.y + 5.55, p.z - p.nz * halfTrack));
+      oheCatenaryDownPts.push(new THREE.Vector3(p.x - p.nx * halfTrack, p.y + 6.12, p.z - p.nz * halfTrack));
+
+      dummy.rotation.order = 'YXZ';
+      dummy.scale.set(1, 1, 1);
+      dummy.position.set(p.x + p.nx * halfTrack, p.y + 0.19, p.z + p.nz * halfTrack);
+      dummy.rotation.set(-p.pitchRad, p.heading, 0);
+      dummy.updateMatrix();
+      sleeperInst.setMatrixAt(i * 2, dummy.matrix);
+
+      dummy.position.set(p.x - p.nx * halfTrack, p.y + 0.19, p.z - p.nz * halfTrack);
+      dummy.rotation.set(-p.pitchRad, p.heading, 0);
+      dummy.updateMatrix();
+      sleeperInst.setMatrixAt(i * 2 + 1, dummy.matrix);
+
+      // Solid enclosed viaduct retaining walls under ALL elevated spans (EXCEPT open channels over rivers & roads!)
+      if (p.y > 0.45) {
+        const overWater =
+          isNavigableWaterAt(p.x, p.z, 0) ||
+          Math.abs(p.x - -202) < 28 ||
+          Math.abs(p.x - 76) < 26;
+        const overRoad = minDistanceToAnyRoad(p.x, p.z) < 13.5;
+        if (!overWater && !overRoad) {
+          const nextP = RAILWAY_LOOP_SAMPLES[(i + 1) % trackSamples];
+          const segLen = Math.max(1.8, Math.hypot(nextP.x - p.x, nextP.z - p.z) + 0.85);
+          const wallH = Math.max(0.4, p.y - 0.42);
+          dummy.position.set(
+            (p.x + nextP.x) * 0.5,
+            wallH * 0.5 - 0.25,
+            (p.z + nextP.z) * 0.5
+          );
+          dummy.rotation.set(0, p.heading, 0);
+          dummy.scale.set(1, wallH, segLen);
+          dummy.updateMatrix();
+          retainingWallMatrices.push(dummy.matrix.clone());
+        }
+      }
+
+      // Overhead Electric Catenary Masts + Portal Crossbeams EVERYWHERE (including bridges; skipping inside tunnel & on roads!)
+      if (i % 4 === 0) {
+        const insideTunnel = Math.hypot(p.x - tunnelRef.x, p.z - tunnelRef.z) < 54;
+        const onRoad = minDistanceToAnyRoad(p.x, p.z) < 11.5;
+        if (!insideTunnel && !onRoad) {
+          for (const side of [-1, 1] as const) {
+            dummy.position.set(p.x + p.nx * side * 5.05, p.y + 3.15, p.z + p.nz * side * 5.05);
+            dummy.rotation.set(0, p.heading, 0);
+            dummy.updateMatrix();
+            oheMastMatrices.push(dummy.matrix.clone());
+
+            // Vertical dropper hanger connecting messenger wire to contact wire
+            dummy.position.set(p.x + p.nx * side * halfTrack, p.y + 5.84, p.z + p.nz * side * halfTrack);
+            dummy.rotation.set(0, p.heading, 0);
+            dummy.updateMatrix();
+            oheDropperMatrices.push(dummy.matrix.clone());
+          }
+          dummy.position.set(p.x, p.y + 6.24, p.z);
+          dummy.rotation.set(0, p.heading, 0);
+          dummy.updateMatrix();
+          oheCrossMatrices.push(dummy.matrix.clone());
+        }
       }
     }
   }
@@ -1183,14 +1406,65 @@ export function buildAirportAndRailwayWorld(scene: THREE.Scene): AirportAndRailw
   sleeperInst.computeBoundingSphere();
   railRoot.add(sleeperInst);
 
-  const ballastCurve = new THREE.CatmullRomCurve3(ballastPts, true);
-  // Note: Do NOT scale Y on ballastMesh since ballastCurve now climbs smoothly up +9.2m high-clearance bridges!
-  const ballastMesh = new THREE.Mesh(new THREE.TubeGeometry(ballastCurve, 340, 0.36, 6, true), ballastMat);
+  // Add Continuous Full-Width Crushed-Stone Ballast Embankment Mesh (മെറ്റൽ കല്ലുകൾ)
+  const ballastGeo = new THREE.BufferGeometry();
+  ballastGeo.setAttribute('position', new THREE.Float32BufferAttribute(ballastPositions, 3));
+  ballastGeo.setAttribute('uv', new THREE.Float32BufferAttribute(ballastUvs, 2));
+  ballastGeo.setIndex(ballastIndices);
+  ballastGeo.computeVertexNormals();
+  const ballastMesh = new THREE.Mesh(ballastGeo, ballastMat);
+  ballastMesh.receiveShadow = true;
   railRoot.add(ballastMesh);
 
+  // Add Continuous Solid Elevated Concrete Viaduct Deck + Side Parapets
+  if (viaductIndices.length > 0) {
+    const viaductGeo = new THREE.BufferGeometry();
+    viaductGeo.setAttribute('position', new THREE.Float32BufferAttribute(viaductPositions, 3));
+    viaductGeo.setIndex(viaductIndices);
+    viaductGeo.computeVertexNormals();
+    const viaductMesh = new THREE.Mesh(viaductGeo, viaductParapetMat);
+    viaductMesh.receiveShadow = true;
+    railRoot.add(viaductMesh);
+  }
+
+  if (retainingWallMatrices.length > 0) {
+    const wallInst = new THREE.InstancedMesh(new THREE.BoxGeometry(10.2, 1, 1), concreteMat, retainingWallMatrices.length);
+    retainingWallMatrices.forEach((m, idx) => wallInst.setMatrixAt(idx, m));
+    wallInst.instanceMatrix.needsUpdate = true;
+    wallInst.computeBoundingSphere();
+    wallInst.receiveShadow = true;
+    railRoot.add(wallInst);
+  }
+
+  // Instanced Overhead Electric Catenary Masts, Portal Crossbeams & Droppers
+  if (oheMastMatrices.length > 0) {
+    const mastInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.24, 6.45, 0.24), oheMastMat, oheMastMatrices.length);
+    oheMastMatrices.forEach((m, idx) => mastInst.setMatrixAt(idx, m));
+    mastInst.instanceMatrix.needsUpdate = true;
+    mastInst.computeBoundingSphere();
+    railRoot.add(mastInst);
+
+    const crossInst = new THREE.InstancedMesh(new THREE.BoxGeometry(10.4, 0.22, 0.22), oheMastMat, oheCrossMatrices.length);
+    oheCrossMatrices.forEach((m, idx) => crossInst.setMatrixAt(idx, m));
+    crossInst.instanceMatrix.needsUpdate = true;
+    crossInst.computeBoundingSphere();
+    railRoot.add(crossInst);
+
+    const dropInst = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.03, 0.03, 0.62, 5), oheWireMat, oheDropperMatrices.length);
+    oheDropperMatrices.forEach((m, idx) => dropInst.setMatrixAt(idx, m));
+    dropInst.instanceMatrix.needsUpdate = true;
+    dropInst.computeBoundingSphere();
+    railRoot.add(dropInst);
+  }
+
+  // 4 Continuous Steel Rails + 4 Continuous Overhead Electric Catenary & Contact Wires across the entire loop!
   for (const pts of railCurvesPts) {
     const rCurve = new THREE.CatmullRomCurve3(pts, true);
-    railRoot.add(new THREE.Mesh(new THREE.TubeGeometry(rCurve, 340, 0.11, 6, true), railSteelMat));
+    railRoot.add(new THREE.Mesh(new THREE.TubeGeometry(rCurve, 192, 0.11, 4, true), railSteelMat));
+  }
+  for (const wirePts of [oheContactUpPts, oheCatenaryUpPts, oheContactDownPts, oheCatenaryDownPts]) {
+    const wCurve = new THREE.CatmullRomCurve3(wirePts, true);
+    railRoot.add(new THREE.Mesh(new THREE.TubeGeometry(wCurve, 180, 0.042, 3, true), oheWireMat));
   }
 
   // ---- HIGH-CLEARANCE (+9.2m) ELEVATED STEEL ARCH RAILWAY BRIDGES OVER WEST RIVER & EAST CANAL ----
@@ -1411,7 +1685,7 @@ export function buildAirportAndRailwayWorld(scene: THREE.Scene): AirportAndRailw
     // Flat landscaped emerald Summit Village Plateau (+26.0m)
     const summitDeck = new THREE.Mesh(
       new THREE.CylinderGeometry(summitRadiusM, summitRadiusM + 0.8, 0.5, 24),
-      new THREE.MeshStandardMaterial({ color: 0x2d7a47, roughness: 0.9 })
+      mtnSoilMat
     );
     summitDeck.position.set(0, summitY - 0.25, 0);
     mtnGroup.add(summitDeck);
@@ -1677,20 +1951,58 @@ export function buildAirportAndRailwayWorld(scene: THREE.Scene): AirportAndRailw
       obGroup.add(poleInst, bulbInst);
     }
 
-    // Overbridge Name Board facing West & East approaches
-    const obSignTex = makeSignTexture('അൽ ബയാൻ ടൗൺഷിപ്പ് ഓവർ ബ്രിഡ്ജ്', 'RAILWAY OVERBRIDGE · CLEARANCE 7.8m', '#064e3b', '#fbbf24');
+    // Raised Pedestrian Footpaths (ഫുട്പാത്ത്) along both edges of the Al-Bayan Overbridge deck
+    const obFootpathMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.78 });
+    for (const sgn of [-1, 1] as const) {
+      const fpX = centerX;
+      const fpZ = centerZ + sgn * (halfWidthZ - 0.95);
+      const fpTop = new THREE.Mesh(
+        new THREE.BoxGeometry(AL_BAYAN_OVERBRIDGE_SPEC.flatHalfSpanX * 2, 0.16, 1.35),
+        obFootpathMat
+      );
+      fpTop.position.set(fpX, AL_BAYAN_OVERBRIDGE_SPEC.deckY + 0.09, fpZ);
+      obGroup.add(fpTop);
+    }
+
+    // Overhead Portal Gantry Sign mounted ON TOP of the Bridge Deck (NEVER underneath the bridge!)
+    // Faces both Westbound and Eastbound drivers & pedestrians crossing over the bridge!
+    const obSignTex = makeSignTexture('അൽ ബയാൻ ടൗൺഷിപ്പ് ഓവർ ബ്രിഡ്ജ്', 'AL-BAYAN OVERBRIDGE · ഫുട്പാത്ത് & സുരക്ഷിത പാലം', '#064e3b', '#fbbf24');
     texturesToDispose.push(obSignTex);
-    const obSign = new THREE.Mesh(
-      new THREE.BoxGeometry(10.8, 1.5, 0.28),
-      new THREE.MeshStandardMaterial({ map: obSignTex, roughness: 0.35 })
-    );
-    obSign.position.set(centerX, AL_BAYAN_OVERBRIDGE_SPEC.deckY - 0.1, centerZ + halfWidthZ + 0.25);
-    obGroup.add(obSign);
+    const obGantryMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.55, roughness: 0.35 });
+    const obSignMat = new THREE.MeshStandardMaterial({
+      map: obSignTex,
+      emissiveMap: obSignTex,
+      emissive: 0xffffff,
+      emissiveIntensity: 0.38,
+      roughness: 0.3,
+    });
+    const gantryY = AL_BAYAN_OVERBRIDGE_SPEC.deckY;
+    for (const sgn of [-1, 1] as const) {
+      const gPost = new THREE.Mesh(new THREE.BoxGeometry(0.42, 6.2, 0.42), obGantryMat);
+      gPost.position.set(centerX, gantryY + 3.1, centerZ + sgn * (halfWidthZ - 0.25));
+      obGroup.add(gPost);
+    }
+    const gCrossBeam = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.44, halfWidthZ * 2), obGantryMat);
+    gCrossBeam.position.set(centerX, gantryY + 6.05, centerZ);
+    obGroup.add(gCrossBeam);
+    const obBoardBacking = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.48, 9.6), obGantryMat);
+    obBoardBacking.position.set(centerX, gantryY + 5.25, centerZ);
+    obGroup.add(obBoardBacking);
+    for (const faceDir of [-1, 1] as const) {
+      const obFace = new THREE.Mesh(new THREE.PlaneGeometry(9.3, 1.36), obSignMat);
+      obFace.position.set(centerX + faceDir * 0.16, gantryY + 5.25, centerZ);
+      obFace.rotation.y = faceDir > 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
+      obGroup.add(obFace);
+    }
 
     railRoot.add(obGroup);
   }
 
   // ---- 2 REALISTIC WALK-THROUGH PASSENGER RAILWAY STATIONS (ROAD -> STATION BUILDING -> PLATFORM -> TRACK!) ----
+  const sharedStationDeskMat = new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.4 });
+  const sharedAtmBodyMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.35, metalness: 0.4 });
+  const sharedAtmScreenMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+  const sharedAtmRingMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide });
   for (const st of RAILWAY_WORLD_SPEC.stations) {
     const p = sampleRailwayLoop(st.trackU);
     const stGroup = new THREE.Group();
@@ -1751,7 +2063,7 @@ export function buildAirportAndRailwayWorld(scene: THREE.Scene): AirportAndRailw
       stGroup.add(header);
     }
     // Interior Ticket Counter, Waiting Benches & 3D ATM-Style Self-Service Ticket Kiosk!
-    const ticketDesk = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.1, 5.4), new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.4 }));
+    const ticketDesk = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.1, 5.4), sharedStationDeskMat);
     ticketDesk.position.set(-9.0, 0.65, -7.2);
     stGroup.add(ticketDesk);
     for (const bz of [5.8, 8.2]) {
@@ -1768,7 +2080,7 @@ export function buildAirportAndRailwayWorld(scene: THREE.Scene): AirportAndRailw
       atmGrp.rotation.y = st.id === 'station_north' ? -Math.PI * 0.5 : Math.PI;
       const atmBody = new THREE.Mesh(
         new THREE.BoxGeometry(1.15, 2.15, 0.85),
-        new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.35, metalness: 0.4 })
+        sharedAtmBodyMat
       );
       atmBody.position.y = 1.08;
       atmGrp.add(atmBody);
@@ -1777,7 +2089,7 @@ export function buildAirportAndRailwayWorld(scene: THREE.Scene): AirportAndRailw
       atmGrp.add(atmFrame);
       const atmScreen = new THREE.Mesh(
         new THREE.PlaneGeometry(0.84, 0.62),
-        new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+        sharedAtmScreenMat
       );
       atmScreen.position.set(0, 1.48, 0.44);
       atmGrp.add(atmScreen);
@@ -1796,7 +2108,7 @@ export function buildAirportAndRailwayWorld(scene: THREE.Scene): AirportAndRailw
       // Glowing cyan floor ring inviting approach
       const atmRing = new THREE.Mesh(
         new THREE.RingGeometry(1.25, 1.55, 24),
-        new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide })
+        sharedAtmRingMat
       );
       atmRing.rotation.x = -Math.PI / 2;
       atmRing.position.set(0, 0.26, 1.15);
@@ -1909,6 +2221,21 @@ export function buildAirportAndRailwayWorld(scene: THREE.Scene): AirportAndRailw
     railRoot.add(car);
   }
 
+  // ---- SECOND FREQUENT HIGH-SPEED VANDE BHARAT EXPRESS (5-CAR AERODYNAMIC BULLET TRAINSET ON INNER UP-LINE!) ----
+  const vandeBharatCars = [
+    buildVandeBharatTrainUnit('lead'),
+    buildVandeBharatTrainUnit('coach'),
+    buildVandeBharatTrainUnit('coach'),
+    buildVandeBharatTrainUnit('coach'),
+    buildVandeBharatTrainUnit('tail'),
+  ];
+  for (const car of vandeBharatCars) {
+    car.traverse((o) => {
+      o.frustumCulled = false;
+    });
+    railRoot.add(car);
+  }
+
   // ---- SEPARATE GOODS & OIL TANKER TRAIN (ON OUTER DOWN-LINE TRACK!) ----
   const goodsTrainCars = [
     buildGoodsTrainUnit('freight_loco'),
@@ -1920,6 +2247,20 @@ export function buildAirportAndRailwayWorld(scene: THREE.Scene): AirportAndRailw
     buildGoodsTrainUnit('cargo_flat'),
   ];
   for (const car of goodsTrainCars) {
+    car.traverse((o) => {
+      o.frustumCulled = false;
+    });
+    railRoot.add(car);
+  }
+
+  // ---- SECOND EXPRESS VANDE BHARAT ON OUTER DOWN-LINE (OPPOSITE DIRECTION — FREQUENT BRIDGE CROSSINGS!) ----
+  const vandeBharatDownCars = [
+    buildVandeBharatTrainUnit('lead'),
+    buildVandeBharatTrainUnit('coach'),
+    buildVandeBharatTrainUnit('coach'),
+    buildVandeBharatTrainUnit('tail'),
+  ];
+  for (const car of vandeBharatDownCars) {
     car.traverse((o) => {
       o.frustumCulled = false;
     });
@@ -1939,6 +2280,8 @@ export function buildAirportAndRailwayWorld(scene: THREE.Scene): AirportAndRailw
   let trainDwellTimer = 6.0;
   let lastDockedStationId: string | null = RAILWAY_WORLD_SPEC.stations[0].id;
   let goodsU = 0.62;
+  let vandeUpU = (RAILWAY_WORLD_SPEC.stations[0].trackU + 0.5) % 1;
+  let vandeDownU = 0.12;
 
   let manualPassSpeedU = 0;
   let manualGoodsSpeedU = 0.0082;
@@ -1947,20 +2290,20 @@ export function buildAirportAndRailwayWorld(scene: THREE.Scene): AirportAndRailw
   const carSpacingU = 17.5 / RAILWAY_TOTAL_LENGTH_M;
   const goodsCarSpacingU = 14.8 / RAILWAY_TOTAL_LENGTH_M;
 
+  // Strictly wall-free, open-apron/landside lorry service loops (NEVER crossing southWallZ = -340 or Cargo Hall z = -354 ± 9!)
   const cargoWaypoints = [
-    { x: -24.6, z: -316 },
-    { x: -124, z: -316 },
-    { x: -124, z: -340 },
-    { x: -96, z: -340 },
-    { x: -96, z: -316 },
+    { x: -138, z: -374 },
+    { x: -72, z: -374 },
+    { x: -72, z: -392 },
+    { x: -138, z: -392 },
   ] as const;
 
   const tankerWaypoints = [
-    { x: A.aviationFuelX - 10, z: A.aviationFuelZ },
-    { x: A.terminalX + 58, z: A.terminalZ - 26 },
-    { x: A.terminalX - 42, z: A.terminalZ - 26 },
-    { x: A.terminalX - 42, z: A.terminalZ - 42 },
-    { x: A.aviationFuelX - 10, z: A.terminalZ - 42 },
+    { x: A.aviationFuelX - 12, z: A.aviationFuelZ - 4 },
+    { x: A.terminalX + 58, z: A.terminalZ - 34 },
+    { x: A.terminalX - 42, z: A.terminalZ - 34 },
+    { x: A.terminalX - 42, z: A.terminalZ - 48 },
+    { x: A.aviationFuelX - 12, z: A.terminalZ - 48 },
   ] as const;
 
   const update: AirportAndRailwayBundle['update'] = ({
@@ -2190,6 +2533,15 @@ export function buildAirportAndRailwayWorld(scene: THREE.Scene): AirportAndRailw
       passengerTrainCars[ci].rotation.set(-cp.pitchRad, cp.heading, 0);
     }
 
+    // 5b. HIGH-SPEED VANDE BHARAT EXPRESS ON INNER UP-LINE (KEPT HALF A LOOP CLEAR OF PASSENGER TRAIN!)
+    vandeUpU = (trainU + 0.5) % 1;
+    for (let vi = 0; vi < vandeBharatCars.length; vi++) {
+      const vp = sampleRailwayOffset(vandeUpU - vi * carSpacingU, +halfTrack);
+      vandeBharatCars[vi].rotation.order = 'YXZ';
+      vandeBharatCars[vi].position.set(vp.x, vp.y + 0.16, vp.z);
+      vandeBharatCars[vi].rotation.set(-vp.pitchRad, vp.heading, 0);
+    }
+
     // 6. SEPARATE GOODS & OIL TANKER TRAIN ON PARALLEL OUTER DOWN-LINE TRACK (-2.25m)
     if (drivingGoods && trainDriverControl) {
       const targetG = trainDriverControl.braking ? 0 : trainDriverControl.throttle * 0.017;
@@ -2203,6 +2555,15 @@ export function buildAirportAndRailwayWorld(scene: THREE.Scene): AirportAndRailw
       goodsTrainCars[gi].rotation.order = 'YXZ';
       goodsTrainCars[gi].position.set(gp.x, gp.y + 0.16, gp.z);
       goodsTrainCars[gi].rotation.set(gp.pitchRad, gp.heading + Math.PI, 0);
+    }
+
+    // 6b. OPPOSITE-DIRECTION VANDE BHARAT EXPRESS ON OUTER DOWN-LINE (KEPT HALF A LOOP CLEAR OF GOODS TRAIN!)
+    vandeDownU = (goodsU + 0.5) % 1;
+    for (let di = 0; di < vandeBharatDownCars.length; di++) {
+      const dp = sampleRailwayOffset(vandeDownU + di * carSpacingU, -halfTrack);
+      vandeBharatDownCars[di].rotation.order = 'YXZ';
+      vandeBharatDownCars[di].position.set(dp.x, dp.y + 0.16, dp.z);
+      vandeBharatDownCars[di].rotation.set(dp.pitchRad, dp.heading + Math.PI, 0);
     }
 
     const pLead = sampleRailwayOffset(trainU, +halfTrack);

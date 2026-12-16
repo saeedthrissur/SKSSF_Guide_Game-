@@ -620,8 +620,8 @@ export const JUNCTION_KM_SIGNBOARDS: readonly JunctionKmSignboardSpec[] = [
   buildRoadsideKmBoard(
     'km_tj_east',
     'chord_vert_n',
-    0.72,
-    1,
+    0.54,
+    -1,
     'blue',
     'റഈസുൽ മുഹഖിഖീൻ റോഡ്',
     [

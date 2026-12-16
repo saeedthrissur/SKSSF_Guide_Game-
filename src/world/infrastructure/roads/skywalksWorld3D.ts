@@ -49,31 +49,33 @@ export interface SkywalksWorldBundle {
 
 function createSkywalkSignTexture(labelMl: string, subtitleMl = 'ലിഫ്റ്റ് & കോണിപ്പടി · LIFT & STAIRS'): THREE.CanvasTexture {
   const c = document.createElement('canvas');
-  c.width = 1024;
-  c.height = 208;
+  c.width = 512;
+  c.height = 128;
   const ctx = c.getContext('2d')!;
   ctx.fillStyle = '#0f766e';
-  ctx.fillRect(0, 0, 1024, 208);
+  ctx.fillRect(0, 0, 512, 128);
   ctx.strokeStyle = '#5eead4';
-  ctx.lineWidth = 10;
-  ctx.strokeRect(8, 8, 1008, 192);
-  drawCenteredCanvasText(ctx, labelMl, 44, 980, 84, {
-    maxFontSize: 60,
-    minFontSize: 28,
+  ctx.lineWidth = 6;
+  ctx.strokeRect(5, 5, 502, 118);
+  drawCenteredCanvasText(ctx, labelMl, 22, 490, 50, {
+    maxFontSize: 34,
+    minFontSize: 16,
     fontWeight: '900',
     fontFamily: '"Noto Sans Malayalam", system-ui, sans-serif',
     fillStyle: '#ffffff',
   });
-  drawCenteredCanvasText(ctx, subtitleMl, 44, 980, 156, {
-    maxFontSize: 34,
-    minFontSize: 18,
+  drawCenteredCanvasText(ctx, subtitleMl, 22, 490, 96, {
+    maxFontSize: 20,
+    minFontSize: 10,
     fontWeight: '800',
     fontFamily: '"Noto Sans Malayalam", system-ui, sans-serif',
     fillStyle: '#ccfbf1',
   });
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.generateMipmaps = false;
+  tex.minFilter = THREE.LinearFilter;
+  tex.anisotropy = 2;
   return tex;
 }
 
@@ -96,6 +98,8 @@ function createSmallBadgeTexture(textMl: string, bgHex: string, fgHex: string): 
   });
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.generateMipmaps = false;
+  tex.minFilter = THREE.LinearFilter;
   tex.anisotropy = 2;
   return tex;
 }
@@ -135,10 +139,10 @@ export function buildPedestrianSkywalks3D(): SkywalksWorldBundle {
     emissiveIntensity: 0.65,
     roughness: 0.32,
   });
-  const glassMat = new THREE.MeshPhysicalMaterial({
+  const glassMat = new THREE.MeshStandardMaterial({
     color: 0x99f6e4,
     roughness: 0.14,
-    metalness: 0.12,
+    metalness: 0.16,
     transparent: true,
     opacity: 0.48,
   });
@@ -372,19 +376,19 @@ export function buildPedestrianSkywalks3D(): SkywalksWorldBundle {
       ) => {
         const stepRun = (zEnd - zStart) / stepsPerFlight;
         const stepRise = (yEnd - yStart) / stepsPerFlight;
+        const sharedTreadGeo = new THREE.BoxGeometry(
+          flightW,
+          Math.max(0.24, Math.abs(stepRise) + 0.08),
+          Math.abs(stepRun) + 0.08
+        );
+        const sharedNosingGeo = new THREE.BoxGeometry(flightW + 0.02, 0.05, 0.08);
         for (let k = 0; k < stepsPerFlight; k++) {
           const sy = yStart + (k + 0.5) * stepRise;
           const sz = zStart + (k + 0.5) * stepRun;
-          const tread = new THREE.Mesh(
-            new THREE.BoxGeometry(flightW, Math.max(0.24, Math.abs(stepRise) + 0.08), Math.abs(stepRun) + 0.08),
-            stairStepMat
-          );
+          const tread = new THREE.Mesh(sharedTreadGeo, stairStepMat);
           tread.position.set(centerX, sy, sz);
           group.add(tread);
-          const nosing = new THREE.Mesh(
-            new THREE.BoxGeometry(flightW + 0.02, 0.05, 0.08),
-            stairNosingMat
-          );
+          const nosing = new THREE.Mesh(sharedNosingGeo, stairNosingMat);
           nosing.position.set(centerX, yStart + (k + 1) * stepRise + 0.01, zStart + k * stepRun);
           group.add(nosing);
         }
@@ -426,10 +430,38 @@ export function buildPedestrianSkywalks3D(): SkywalksWorldBundle {
       const stairArch = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.24, 0.24), steelMat);
       stairArch.position.set(flight1X, 2.75, stairZNear - side * 0.15);
       group.add(stairArch);
-      const sBadge = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 0.58), stairBadgeMat);
-      sBadge.position.set(flight1X, 3.15, stairZNear - side * 0.22);
+      const sBadge = new THREE.Mesh(new THREE.PlaneGeometry(2.35, 0.56), stairBadgeMat);
+      sBadge.position.set(flight1X, 3.18, stairZNear - side * 0.24);
       sBadge.rotation.y = side > 0 ? Math.PI : 0;
       group.add(sBadge);
+
+      // Dedicated Ground Entrance Gate (ഗേറ്റ്) & Paved Entry Plaza framing both Lift & Staircase!
+      const gatePlazaZ = gDoorZ + side * 2.1;
+      const plazaFloor = new THREE.Mesh(new THREE.BoxGeometry(7.8, 0.1, 4.4), deckMat);
+      plazaFloor.position.set(0.75, 0.04, gatePlazaZ - side * 0.6);
+      group.add(plazaFloor);
+      for (const gx of [-3.05, 4.55]) {
+        const gPillar = new THREE.Mesh(new THREE.BoxGeometry(0.46, 2.85, 0.46), steelMat);
+        gPillar.position.set(gx, 1.425, gatePlazaZ + side * 1.15);
+        group.add(gPillar);
+        const gCap = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.2, 0.62), stairNosingMat);
+        gCap.position.set(gx, 2.92, gatePlazaZ + side * 1.15);
+        group.add(gCap);
+      }
+      // Open overhead Skywalk Entrance Gate header lintel (high 3.0m clearance, unobstructed walk-in!)
+      const gateHeader = new THREE.Mesh(new THREE.BoxGeometry(8.1, 0.34, 0.42), roofMat);
+      gateHeader.position.set(0.75, 2.95, gatePlazaZ + side * 1.15);
+      group.add(gateHeader);
+    }
+
+    // Raised Pedestrian Footpaths (ഫുട്പാത്ത്) + Yellow Tactile Guide Strips along the full Skywalk Bridge Deck!
+    for (const fx of [-1.52, 1.52]) {
+      const sidePath = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.08, totalSpan + 2.6), stairStepMat);
+      sidePath.position.set(fx, WALK_DECK_Y + 0.03, 0);
+      group.add(sidePath);
+      const tactile = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.09, totalSpan + 2.4), stairNosingMat);
+      tactile.position.set(fx * 0.72, WALK_DECK_Y + 0.035, 0);
+      group.add(tactile);
     }
 
     placedSkywalkWalkableRegistry.push({
@@ -438,13 +470,16 @@ export function buildPedestrianSkywalks3D(): SkywalksWorldBundle {
       stairFlights,
     });
 
-    // Overhead Malayalam "ആകാശപാത" fascia sign on both faces
+    // Crisp Horizontal Malayalam "ആകാശപാത" Fascia Sign mounted cleanly along the upper canopy beam (never clipped!)
     const signTex = createSkywalkSignTexture(sw.labelMl);
     texturesToDispose.push(signTex);
     const signMat = new THREE.MeshBasicMaterial({ map: signTex });
     for (const faceSign of [-1, 1] as const) {
-      const fascia = new THREE.Mesh(new THREE.PlaneGeometry(8.0, 1.35), signMat);
-      fascia.position.set(faceSign * 2.08, DECK_Y + 0.42, 0);
+      const signBacking = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.48, 8.8), steelMat);
+      signBacking.position.set(faceSign * 2.24, DECK_Y + 3.42, 0);
+      group.add(signBacking);
+      const fascia = new THREE.Mesh(new THREE.PlaneGeometry(8.5, 1.34), signMat);
+      fascia.position.set(faceSign * 2.35, DECK_Y + 3.42, 0);
       fascia.rotation.y = faceSign > 0 ? Math.PI / 2 : -Math.PI / 2;
       group.add(fascia);
     }

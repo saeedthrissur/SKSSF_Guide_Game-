@@ -35,30 +35,32 @@ export interface WaterMetroWorldBundle {
 
 function makeWaterMetroSignTex(titleMl: string, subtitleMl: string): THREE.CanvasTexture {
   const c = document.createElement('canvas');
-  c.width = 1024;
-  c.height = 256;
+  c.width = 512;
+  c.height = 128;
   const ctx = c.getContext('2d')!;
   ctx.fillStyle = '#0c4a6e';
-  ctx.fillRect(0, 0, 1024, 256);
+  ctx.fillRect(0, 0, 512, 128);
   ctx.fillStyle = '#38bdf8';
-  ctx.fillRect(0, 0, 1024, 26);
-  drawCenteredCanvasText(ctx, titleMl, 44, 980, 108, {
-    maxFontSize: 58,
-    minFontSize: 26,
+  ctx.fillRect(0, 0, 512, 14);
+  drawCenteredCanvasText(ctx, titleMl, 22, 490, 56, {
+    maxFontSize: 32,
+    minFontSize: 14,
     fontWeight: '900',
     fontFamily: '"Noto Sans Malayalam", system-ui, sans-serif',
     fillStyle: '#ffffff',
   });
-  drawCenteredCanvasText(ctx, subtitleMl, 44, 980, 194, {
-    maxFontSize: 38,
-    minFontSize: 18,
+  drawCenteredCanvasText(ctx, subtitleMl, 22, 490, 98, {
+    maxFontSize: 20,
+    minFontSize: 10,
     fontWeight: '800',
     fontFamily: '"Noto Sans Malayalam", system-ui, sans-serif',
     fillStyle: '#bae6fd',
   });
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.generateMipmaps = false;
+  tex.minFilter = THREE.LinearFilter;
+  tex.anisotropy = 2;
   return tex;
 }
 
@@ -68,10 +70,10 @@ export function buildWaterMetroAndCoastalWorld3D(): WaterMetroWorldBundle {
 
   const concreteMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.78 });
   const marineSteelMat = new THREE.MeshStandardMaterial({ color: 0x0369a1, roughness: 0.35, metalness: 0.55 });
-  const glassMat = new THREE.MeshPhysicalMaterial({
+  const glassMat = new THREE.MeshStandardMaterial({
     color: 0x7dd3fc,
     roughness: 0.14,
-    metalness: 0.15,
+    metalness: 0.16,
     transparent: true,
     opacity: 0.68,
   });

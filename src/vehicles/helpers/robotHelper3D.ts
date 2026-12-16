@@ -65,11 +65,10 @@ export function buildMechanicalRobotHelper3D(scene: THREE.Scene): MechanicalRobo
     })
   );
   const visorGlassMat = trackMat(
-    new THREE.MeshPhysicalMaterial({
+    new THREE.MeshStandardMaterial({
       color: 0x0f172a,
       roughness: 0.12,
       metalness: 0.55,
-      clearcoat: 1.0,
     })
   );
   const cyanLedMat = trackMat(

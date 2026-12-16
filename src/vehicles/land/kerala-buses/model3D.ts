@@ -19,18 +19,15 @@ export function buildKeralaBusModel(
   const wheels: THREE.Object3D[] = [];
   const glassMeshes: THREE.Object3D[] = [];
 
-  const primaryMat = new THREE.MeshPhysicalMaterial({
+  const primaryMat = new THREE.MeshStandardMaterial({
     color: spec.primaryHex,
     roughness: 0.24,
-    metalness: 0.28,
-    clearcoat: 0.88,
-    clearcoatRoughness: 0.12,
+    metalness: 0.3,
   });
-  const secondaryMat = new THREE.MeshPhysicalMaterial({
+  const secondaryMat = new THREE.MeshStandardMaterial({
     color: spec.secondaryHex,
     roughness: 0.26,
-    metalness: 0.22,
-    clearcoat: 0.8,
+    metalness: 0.25,
   });
   const stripeMat = new THREE.MeshStandardMaterial({
     color: spec.stripeHex,

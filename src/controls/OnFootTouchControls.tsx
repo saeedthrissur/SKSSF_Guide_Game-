@@ -146,40 +146,9 @@ export const OnFootTouchControls: React.FC<OnFootTouchControlsProps> = ({
         aria-label="Touch and drag to look around"
       />
 
-      {/* LEFT SIDE: Semi-Transparent Virtual Walking Joystick + Drag-Up Forward Walk Lock Zone */}
+      {/* LEFT SIDE: Semi-Transparent Virtual Walking Joystick + Side-Mounted Walk Lock Button (Zero Mini-Map Overlap!) */}
       {showJoystick && (
-        <div className="pointer-events-auto absolute left-4 bottom-[max(1.25rem,env(safe-area-inset-bottom))] sm:left-8 sm:bottom-8 touch-none flex flex-col items-center">
-          {/* Top Drag-Up Lock Indicator & Symbol-Only Direct Toggle Button */}
-          {onSetWalkLock && (
-            <button
-              type="button"
-              onClick={() => {
-                onUnlockAudio?.();
-                onSetWalkLock(!walkLockActive);
-              }}
-              aria-pressed={walkLockActive}
-              aria-label={walkLockActive ? 'നടത്തം ലോക്ക് ON' : 'നടത്തം ലോക്ക്'}
-              title={
-                walkLockActive
-                  ? 'നടത്തം ലോക്ക് ON — നിർത്താൻ തൊടുക'
-                  : 'മുന്നോട്ട് നടത്തം ലോക്ക് ചെയ്യുക'
-              }
-              className={`mb-2 w-8 h-8 rounded-full border inline-flex items-center justify-center shadow-lg transition-all cursor-pointer ${
-                walkLockActive
-                  ? 'bg-emerald-400 border-white text-slate-950 scale-105'
-                  : dragHoverLockZone
-                  ? 'bg-amber-300 border-white text-slate-950 scale-110'
-                  : 'bg-slate-950/80 border-white/30 text-white/90 hover:bg-slate-800'
-              }`}
-            >
-              {walkLockActive || dragHoverLockZone ? (
-                <Lock className="w-3.5 h-3.5" />
-              ) : (
-                <LockOpen className="w-3.5 h-3.5 text-emerald-300" />
-              )}
-            </button>
-          )}
-
+        <div className="pointer-events-auto absolute left-4 bottom-[max(1.1rem,env(safe-area-inset-bottom))] sm:left-8 sm:bottom-8 touch-none flex flex-row items-end gap-2">
           <div
             ref={joyBaseRef}
             onPointerDown={(e) => {
@@ -198,7 +167,7 @@ export const OnFootTouchControls: React.FC<OnFootTouchControlsProps> = ({
               if (joyPointerIdRef.current === e.pointerId) resetJoystick(true);
             }}
             onPointerCancel={() => resetJoystick(false)}
-            className={`relative flex h-32 w-32 items-center justify-center rounded-full bg-slate-950/55 border-2 shadow-xl transition-colors ${
+            className={`relative flex h-28 w-28 sm:h-32 sm:w-32 items-center justify-center rounded-full bg-slate-950/55 border-2 shadow-xl transition-colors ${
               walkLockActive ? 'border-emerald-400 ring-2 ring-emerald-400/50' : 'border-white/55'
             }`}
             aria-label="On-Foot Movement Virtual Joystick"
@@ -236,14 +205,45 @@ export const OnFootTouchControls: React.FC<OnFootTouchControlsProps> = ({
             <div
               style={{
                 transform: `translate3d(${knobOffset.x}px, ${
-                  walkLockActive && joyPointerIdRef.current === null ? -26 : knobOffset.y
+                  walkLockActive && joyPointerIdRef.current === null ? -24 : knobOffset.y
                 }px, 0)`,
               }}
-              className={`pointer-events-none h-13 w-13 rounded-full border-2 border-white shadow-lg ${
+              className={`pointer-events-none h-12 w-12 sm:h-13 sm:w-13 rounded-full border-2 border-white shadow-lg ${
                 walkLockActive ? 'bg-emerald-300' : 'bg-emerald-400/90'
               }`}
             />
           </div>
+
+          {/* Side-Mounted Walk Lock Toggle Button (Never collides with Mini-Map pills above!) */}
+          {onSetWalkLock && (
+            <button
+              type="button"
+              onClick={() => {
+                onUnlockAudio?.();
+                onSetWalkLock(!walkLockActive);
+              }}
+              aria-pressed={walkLockActive}
+              aria-label={walkLockActive ? 'നടത്തം ലോക്ക് ON' : 'നടത്തം ലോക്ക്'}
+              title={
+                walkLockActive
+                  ? 'നടത്തം ലോക്ക് ON — നിർത്താൻ തൊടുക'
+                  : 'മുന്നോട്ട് നടത്തം ലോക്ക് ചെയ്യുക'
+              }
+              className={`mb-1 w-9 h-9 rounded-full border inline-flex items-center justify-center shadow-lg transition-all cursor-pointer ${
+                walkLockActive
+                  ? 'bg-emerald-400 border-white text-slate-950 scale-105'
+                  : dragHoverLockZone
+                  ? 'bg-amber-300 border-white text-slate-950 scale-110'
+                  : 'bg-slate-950/85 border-white/35 text-white/90 hover:bg-slate-800'
+              }`}
+            >
+              {walkLockActive || dragHoverLockZone ? (
+                <Lock className="w-4 h-4" />
+              ) : (
+                <LockOpen className="w-4 h-4 text-emerald-300" />
+              )}
+            </button>
+          )}
         </div>
       )}
 

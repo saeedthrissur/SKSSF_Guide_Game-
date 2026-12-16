@@ -270,15 +270,25 @@ export function createDetailedWheel(
   return wg;
 }
 
-/** Helper: Glossy automotive paint with Physical clearcoat */
-export function makeCarPaint(hex: number, metalness = 0.48, roughness = 0.22): THREE.MeshPhysicalMaterial {
-  return new THREE.MeshPhysicalMaterial({
-    color: hex,
-    metalness,
-    roughness,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.12,
-  });
+const _carPaintCache = new Map<string, THREE.MeshStandardMaterial>();
+let _sharedOneWayGlassMat: THREE.MeshStandardMaterial | null = null;
+let _sharedTireMat: THREE.MeshStandardMaterial | null = null;
+let _sharedAlloyMat: THREE.MeshStandardMaterial | null = null;
+let _sharedDarkTrimMat: THREE.MeshStandardMaterial | null = null;
+
+/** Helper: Glossy automotive paint cached by color/finish (standard PBR, zero clearcoat shader bloat) */
+export function makeCarPaint(hex: number, metalness = 0.48, roughness = 0.22): THREE.MeshStandardMaterial {
+  const key = `${hex}_${metalness.toFixed(2)}_${roughness.toFixed(2)}`;
+  let mat = _carPaintCache.get(key);
+  if (!mat) {
+    mat = new THREE.MeshStandardMaterial({
+      color: hex,
+      metalness,
+      roughness,
+    });
+    _carPaintCache.set(key, mat);
+  }
+  return mat;
 }
 
 /**
@@ -286,15 +296,16 @@ export function makeCarPaint(hex: number, metalness = 0.48, roughness = 0.22): T
  * - Opaque glossy jet-black from the outside (`side: THREE.FrontSide`) so empty interiors are never seen.
  * - Completely transparent when viewed from inside the cabin in First-Person (POV) camera!
  */
-export function createOneWayBlackGlassMaterial(): THREE.MeshPhysicalMaterial {
-  return new THREE.MeshPhysicalMaterial({
-    color: 0x030508,
-    roughness: 0.06,
-    metalness: 0.54,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.04,
-    side: THREE.FrontSide,
-  });
+export function createOneWayBlackGlassMaterial(): THREE.MeshStandardMaterial {
+  if (!_sharedOneWayGlassMat) {
+    _sharedOneWayGlassMat = new THREE.MeshStandardMaterial({
+      color: 0x030508,
+      roughness: 0.08,
+      metalness: 0.56,
+      side: THREE.FrontSide,
+    });
+  }
+  return _sharedOneWayGlassMat;
 }
 
 /** Helper: Creates an outward-facing single-sided tinted window pane (opaque outside, invisible from inside!) */
@@ -395,8 +406,8 @@ export interface VehicleBuilderContext {
   tireMat: THREE.MeshStandardMaterial;
   alloyMat: THREE.MeshStandardMaterial;
   darkTrimMat: THREE.MeshStandardMaterial;
-  glassMat: THREE.MeshPhysicalMaterial;
-  goldAccentMat: THREE.MeshPhysicalMaterial;
+  glassMat: THREE.MeshStandardMaterial;
+  goldAccentMat: THREE.MeshStandardMaterial;
   headlampMat: THREE.MeshStandardMaterial;
   tailLampMat: THREE.MeshStandardMaterial;
   addWheel: (r: number, w: number, x: number, y: number, z: number) => THREE.Group;
@@ -409,9 +420,18 @@ export function createVehicleBuilderContext(): VehicleBuilderContext {
   const wheels: THREE.Object3D[] = [];
   const glassMeshes: THREE.Object3D[] = [];
 
-  const tireMat = new THREE.MeshStandardMaterial({ color: 0x18212f, roughness: 0.88, metalness: 0.06 });
-  const alloyMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.18, metalness: 0.88 });
-  const darkTrimMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.62, metalness: 0.35 });
+  if (!_sharedTireMat) {
+    _sharedTireMat = new THREE.MeshStandardMaterial({ color: 0x18212f, roughness: 0.88, metalness: 0.06 });
+  }
+  if (!_sharedAlloyMat) {
+    _sharedAlloyMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.18, metalness: 0.88 });
+  }
+  if (!_sharedDarkTrimMat) {
+    _sharedDarkTrimMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.62, metalness: 0.35 });
+  }
+  const tireMat = _sharedTireMat;
+  const alloyMat = _sharedAlloyMat;
+  const darkTrimMat = _sharedDarkTrimMat;
   const glassMat = createOneWayBlackGlassMaterial();
   const goldAccentMat = makeCarPaint(0xf59e0b, 0.72, 0.24);
   const headlampMat = new THREE.MeshStandardMaterial({
@@ -449,4 +469,78 @@ export function createVehicleBuilderContext(): VehicleBuilderContext {
     tailLampMat,
     addWheel,
   };
+}
+
+let _parkedCarGeos: {
+  lowerBody: THREE.BoxGeometry;
+  upperCabin: THREE.BoxGeometry;
+  windshield: THREE.BoxGeometry;
+  wheel: THREE.CylinderGeometry;
+  hub: THREE.CylinderGeometry;
+  bumper: THREE.BoxGeometry;
+} | null = null;
+
+/**
+ * Ultra-lightweight static parked SUV/car mesh sharing geometry buffers and cached materials
+ * for parking lots across Al-Bayan Township and the Airport (cuts ~30x vertex & material overhead).
+ */
+export function buildLightweightParkedCarMesh(colorHex: number): THREE.Group {
+  if (!_parkedCarGeos) {
+    const wheel = new THREE.CylinderGeometry(0.35, 0.35, 0.22, 10);
+    wheel.rotateZ(Math.PI / 2);
+    const hub = new THREE.CylinderGeometry(0.2, 0.2, 0.24, 8);
+    hub.rotateZ(Math.PI / 2);
+    _parkedCarGeos = {
+      lowerBody: new THREE.BoxGeometry(1.86, 0.68, 4.18),
+      upperCabin: new THREE.BoxGeometry(1.6, 0.56, 2.25),
+      windshield: new THREE.BoxGeometry(1.64, 0.44, 2.3),
+      wheel,
+      hub,
+      bumper: new THREE.BoxGeometry(1.9, 0.22, 0.24),
+    };
+  }
+  if (!_sharedTireMat) {
+    _sharedTireMat = new THREE.MeshStandardMaterial({ color: 0x18212f, roughness: 0.88, metalness: 0.06 });
+  }
+  if (!_sharedAlloyMat) {
+    _sharedAlloyMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.18, metalness: 0.88 });
+  }
+  if (!_sharedDarkTrimMat) {
+    _sharedDarkTrimMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.62, metalness: 0.35 });
+  }
+
+  const paintMat = makeCarPaint(colorHex, 0.38, 0.26);
+  const glassMat = createOneWayBlackGlassMaterial();
+  const root = new THREE.Group();
+
+  const lower = new THREE.Mesh(_parkedCarGeos.lowerBody, paintMat);
+  lower.position.set(0, 0.62, 0);
+  root.add(lower);
+
+  const cabin = new THREE.Mesh(_parkedCarGeos.upperCabin, paintMat);
+  cabin.position.set(0, 1.2, -0.18);
+  root.add(cabin);
+
+  const glassBand = new THREE.Mesh(_parkedCarGeos.windshield, glassMat);
+  glassBand.position.set(0, 1.18, -0.18);
+  root.add(glassBand);
+
+  for (const bz of [-2.05, 2.05]) {
+    const bumper = new THREE.Mesh(_parkedCarGeos.bumper, _sharedDarkTrimMat);
+    bumper.position.set(0, 0.38, bz);
+    root.add(bumper);
+  }
+
+  for (const wx of [-0.9, 0.9]) {
+    for (const wz of [-1.26, 1.26]) {
+      const tire = new THREE.Mesh(_parkedCarGeos.wheel, _sharedTireMat);
+      tire.position.set(wx, 0.35, wz);
+      root.add(tire);
+      const hub = new THREE.Mesh(_parkedCarGeos.hub, _sharedAlloyMat);
+      hub.position.set(wx, 0.35, wz);
+      root.add(hub);
+    }
+  }
+
+  return root;
 }

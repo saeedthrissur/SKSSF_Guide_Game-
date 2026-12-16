@@ -9,17 +9,15 @@ export function buildSeaplaneModel(ctx: VehicleBuilderContext): SculptedVehicleB
   const root = new THREE.Group();
   const glassMeshes: THREE.Object3D[] = [];
 
-  const fuselageMat = new THREE.MeshPhysicalMaterial({
+  const fuselageMat = new THREE.MeshStandardMaterial({
     color: 0xf8fafc,
     roughness: 0.24,
-    metalness: 0.14,
-    clearcoat: 0.85,
+    metalness: 0.18,
   });
-  const marineBlueMat = new THREE.MeshPhysicalMaterial({
+  const marineBlueMat = new THREE.MeshStandardMaterial({
     color: 0x0284c7,
     roughness: 0.28,
-    metalness: 0.2,
-    clearcoat: 0.8,
+    metalness: 0.24,
   });
   const floatMat = new THREE.MeshStandardMaterial({
     color: 0xdbeafe,

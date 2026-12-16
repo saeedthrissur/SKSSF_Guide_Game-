@@ -17,9 +17,11 @@ import { INTERACTIVE_WORLD_BENCHES } from './worldBenchesRegistry';
 import type { PlayerAvatarMode } from '../../storage/prefs/displayPrefs';
 import { drawCenteredCanvasText } from '../infrastructure/textures/flagTextures';
 import {
-  minDistanceToAnyRoad,
-  RAILWAY_LOOP_SAMPLES,
   RAILWAY_WORLD_SPEC,
+  ROAD_HALF_WIDTH,
+  minDistanceToAnyRoad,
+  sampleEdgeAtT,
+  type MahalluEdgeId,
 } from '../../utils/mahalluLoopRoute';
 
 export interface WorldUpgrades2026Bundle {
@@ -354,61 +356,10 @@ export function buildWorldUpgrades2026World3D(scene: THREE.Scene): WorldUpgrades
   root.add(milGroup);
 
   // -------------------------------------------------------------------------
-  // 4. OVERHEAD ELECTRIC CATENARY POLES & DUAL-SIDE PLATFORM EXTENSIONS ON THE REAL RAILWAY LOOP!
-  // Strictly aligned to RAILWAY_LOOP_SAMPLES & RAILWAY_WORLD_SPEC.stations (ZERO stray city-road beams!)
+  // 4. DUAL-SIDE RAILWAY STATION PLATFORM EXTENSIONS & CROSS-TRACK SKYWALKS
+  // (Full-loop Overhead Electric Catenary Masts & 4 Continuous Contact/Messenger Wires
+  //  including across elevated bridges are built natively in airportRailwayWorld3D.ts!)
   // -------------------------------------------------------------------------
-  const dummy = new THREE.Object3D();
-  const catenarySamples = RAILWAY_LOOP_SAMPLES.filter(
-    (s, idx) => idx % 10 === 0 && s.y < 0.25 && minDistanceToAnyRoad(s.x, s.z) >= 14
-  );
-  if (catenarySamples.length > 0) {
-    const mastInst = new THREE.InstancedMesh(
-      new THREE.BoxGeometry(0.24, 7.2, 0.24),
-      steelMat,
-      catenarySamples.length * 2
-    );
-    const crossInst = new THREE.InstancedMesh(
-      new THREE.BoxGeometry(9.2, 0.2, 0.2),
-      steelMat,
-      catenarySamples.length
-    );
-    const sleeperInst = new THREE.InstancedMesh(
-      new THREE.BoxGeometry(7.2, 0.12, 0.36),
-      sleeperMat,
-      catenarySamples.length * 3
-    );
-    let sleeperIdx = 0;
-    for (let i = 0; i < catenarySamples.length; i++) {
-      const s = catenarySamples[i];
-      const yaw = s.heading;
-      dummy.rotation.set(0, yaw, 0);
-      dummy.scale.set(1, 1, 1);
-
-      dummy.position.set(s.x - s.nx * 4.5, 3.6, s.z - s.nz * 4.5);
-      dummy.updateMatrix();
-      mastInst.setMatrixAt(i * 2, dummy.matrix);
-
-      dummy.position.set(s.x + s.nx * 4.5, 3.6, s.z + s.nz * 4.5);
-      dummy.updateMatrix();
-      mastInst.setMatrixAt(i * 2 + 1, dummy.matrix);
-
-      dummy.position.set(s.x, 6.95, s.z);
-      dummy.updateMatrix();
-      crossInst.setMatrixAt(i, dummy.matrix);
-
-      for (const off of [-2.4, 0, 2.4]) {
-        dummy.position.set(s.x + Math.sin(yaw) * off, 0.16, s.z + Math.cos(yaw) * off);
-        dummy.updateMatrix();
-        sleeperInst.setMatrixAt(sleeperIdx++, dummy.matrix);
-      }
-    }
-    mastInst.computeBoundingSphere();
-    crossInst.computeBoundingSphere();
-    sleeperInst.computeBoundingSphere();
-    root.add(mastInst, crossInst, sleeperInst);
-  }
-
-  // Dual-side passenger platforms + cross-track skywalk at BOTH real railway stations
   for (const st of RAILWAY_WORLD_SPEC.stations) {
     const stGrp = new THREE.Group();
     stGrp.position.set(st.x, 0, st.z);
@@ -519,54 +470,96 @@ export function buildWorldUpgrades2026World3D(scene: THREE.Scene): WorldUpgrades
   root.add(archGrp);
 
   // -------------------------------------------------------------------------
-  // 7. PURELY METALLIC MECHANICAL ROBOT PEDESTRIANS & ROBO DOGS
-  // Walk strictly on actual footpaths (±5.4m beside main chord) & cross ONLY at zebra crossings!
+  // 7. PURELY METALLIC MECHANICAL ROBOT PEDESTRIANS & PAIRED ROBO-DOGS
+  // Walk STRICTLY on real paved road footpaths (sampled via sampleEdgeAtT at ±(ROAD_HALF_WIDTH + 1.45m))
+  // and Al-Bayan Spine Avenue sidewalks — ZERO walking on open grass!
   // -------------------------------------------------------------------------
-  interface FootpathRobotWalker {
-    unit: ReturnType<typeof buildMechanicalRobotUnit>;
-    pathType: 'sidewalk_z' | 'zebra_x';
-    fixedCoord: number;
-    minVal: number;
-    maxVal: number;
-    speed: number;
-    phase: number;
-  }
+  type FootpathRobotWalker =
+    | {
+        mode: 'edge_footpath';
+        unit: ReturnType<typeof buildMechanicalRobotUnit>;
+        edgeId: MahalluEdgeId;
+        side: 1 | -1;
+        minT: number;
+        maxT: number;
+        cycleSec: number;
+        phase: number;
+        pairedDog?: ReturnType<typeof buildMechanicalRoboDog>;
+      }
+    | {
+        mode: 'albayan_sidewalk';
+        unit: ReturnType<typeof buildMechanicalRobotUnit>;
+        fixedX: number;
+        minZ: number;
+        maxZ: number;
+        speed: number;
+        phase: number;
+        pairedDog?: ReturnType<typeof buildMechanicalRoboDog>;
+      };
+
   const robotWalkers: FootpathRobotWalker[] = [];
-  const sidewalkConfigs: Array<Omit<FootpathRobotWalker, 'unit'>> = [
-    { pathType: 'sidewalk_z', fixedCoord: -5.45, minVal: -84, maxVal: -18, speed: 1.55, phase: 0.1 },
-    { pathType: 'sidewalk_z', fixedCoord: 5.45, minVal: -84, maxVal: -18, speed: 1.45, phase: 0.45 },
-    { pathType: 'sidewalk_z', fixedCoord: -5.45, minVal: 18, maxVal: 84, speed: 1.35, phase: 0.78 },
-    { pathType: 'sidewalk_z', fixedCoord: 5.45, minVal: 18, maxVal: 84, speed: 1.6, phase: 0.22 },
-    // Zebra-crossing-only mechanical robots (crossing strictly at north/south crosswalks!)
-    { pathType: 'zebra_x', fixedCoord: -16, minVal: -5.45, maxVal: 5.45, speed: 1.25, phase: 0.0 },
-    { pathType: 'zebra_x', fixedCoord: 16, minVal: -5.45, maxVal: 5.45, speed: 1.2, phase: 0.5 },
-    // Al-Bayan Township East Plateau Spine Avenue active footpath robots
-    { pathType: 'sidewalk_z', fixedCoord: 451.0, minVal: -95, maxVal: 55, speed: 1.4, phase: 0.3 },
-    { pathType: 'sidewalk_z', fixedCoord: 465.0, minVal: -95, maxVal: 55, speed: 1.5, phase: 0.7 },
+  const edgeConfigs: Array<{
+    edgeId: MahalluEdgeId;
+    side: 1 | -1;
+    minT: number;
+    maxT: number;
+    cycleSec: number;
+    phase: number;
+    withDog?: boolean;
+  }> = [
+    { edgeId: 'chord_vert_n', side: 1, minT: 0.14, maxT: 0.86, cycleSec: 52, phase: 0.12, withDog: true },
+    { edgeId: 'chord_vert_n', side: -1, minT: 0.16, maxT: 0.84, cycleSec: 58, phase: 0.62 },
+    { edgeId: 'chord_vert_s', side: 1, minT: 0.14, maxT: 0.86, cycleSec: 54, phase: 0.35, withDog: true },
+    { edgeId: 'chord_vert_s', side: -1, minT: 0.15, maxT: 0.85, cycleSec: 56, phase: 0.78 },
+    { edgeId: 'c2_top_mid', side: 1, minT: 0.14, maxT: 0.86, cycleSec: 64, phase: 0.24 },
+    { edgeId: 'c2_bot_mid', side: -1, minT: 0.14, maxT: 0.86, cycleSec: 62, phase: 0.51, withDog: true },
+    { edgeId: 'c1_outer_s', side: 1, minT: 0.18, maxT: 0.78, cycleSec: 72, phase: 0.4 },
+    { edgeId: 'c1_outer_n', side: -1, minT: 0.2, maxT: 0.8, cycleSec: 70, phase: 0.88 },
   ];
-  for (const cfg of sidewalkConfigs) {
+
+  for (const cfg of edgeConfigs) {
     const unit = buildMechanicalRobotUnit(robotBodyMat, robotJointMat, robotVisorMat, 1.0);
     root.add(unit.group);
-    robotWalkers.push({ ...cfg, unit });
+    let pairedDog: ReturnType<typeof buildMechanicalRoboDog> | undefined;
+    if (cfg.withDog) {
+      pairedDog = buildMechanicalRoboDog(roboDogMat, robotJointMat, robotVisorMat, 0.92);
+      root.add(pairedDog.group);
+    }
+    robotWalkers.push({
+      mode: 'edge_footpath',
+      unit,
+      edgeId: cfg.edgeId,
+      side: cfg.side,
+      minT: cfg.minT,
+      maxT: cfg.maxT,
+      cycleSec: cfg.cycleSec,
+      phase: cfg.phase,
+      pairedDog,
+    });
   }
 
-  interface FootpathRoboDog {
-    dog: ReturnType<typeof buildMechanicalRoboDog>;
-    fixedX: number;
-    minZ: number;
-    maxZ: number;
-    speed: number;
-    phase: number;
-  }
-  const roboDogs: FootpathRoboDog[] = [];
-  for (const cfg of [
-    { fixedX: -5.75, minZ: -80, maxZ: -20, speed: 1.9, phase: 0.15 },
-    { fixedX: 5.75, minZ: 20, maxZ: 80, speed: 2.05, phase: 0.62 },
-    { fixedX: 451.8, minZ: -85, maxZ: 45, speed: 1.85, phase: 0.4 },
+  // Al-Bayan Township Spine Avenue active footpath robots & companion robo-dog (strictly on paved sidewalks!)
+  for (const abCfg of [
+    { fixedX: 450.2, minZ: -115, maxZ: 75, speed: 1.45, phase: 0.22, withDog: true },
+    { fixedX: 465.8, minZ: -115, maxZ: 75, speed: 1.55, phase: 0.68, withDog: false },
   ]) {
-    const dog = buildMechanicalRoboDog(roboDogMat, robotJointMat, robotVisorMat, 0.95);
-    root.add(dog.group);
-    roboDogs.push({ ...cfg, dog });
+    const unit = buildMechanicalRobotUnit(robotBodyMat, robotJointMat, robotVisorMat, 1.0);
+    root.add(unit.group);
+    let pairedDog: ReturnType<typeof buildMechanicalRoboDog> | undefined;
+    if (abCfg.withDog) {
+      pairedDog = buildMechanicalRoboDog(roboDogMat, robotJointMat, robotVisorMat, 0.92);
+      root.add(pairedDog.group);
+    }
+    robotWalkers.push({
+      mode: 'albayan_sidewalk',
+      unit,
+      fixedX: abCfg.fixedX,
+      minZ: abCfg.minZ,
+      maxZ: abCfg.maxZ,
+      speed: abCfg.speed,
+      phase: abCfg.phase,
+      pairedDog,
+    });
   }
 
   // -------------------------------------------------------------------------
@@ -625,43 +618,64 @@ export function buildWorldUpgrades2026World3D(scene: THREE.Scene): WorldUpgrades
     const dt = Math.min(0.08, Math.max(0.001, rawDt));
     tunnelLightMat.emissiveIntensity = isNight ? 1.55 : 0.75;
 
-    // 1. Animate footpath mechanical humanoid robots
+    // 1. Animate footpath mechanical robots & companion robo-dogs strictly along paved road sidewalks
+    const sidewalkLatOffset = ROAD_HALF_WIDTH + 1.42;
     for (let i = 0; i < robotWalkers.length; i++) {
       const rw = robotWalkers[i];
-      const span = Math.max(1, rw.maxVal - rw.minVal);
-      const rawCycle = ((visualElapsed * rw.speed) / span + rw.phase) % 2;
-      const forward = rawCycle <= 1;
-      const t = forward ? rawCycle : 2 - rawCycle;
-      const pos = rw.minVal + t * span;
-      if (rw.pathType === 'sidewalk_z') {
-        rw.unit.group.position.set(rw.fixedCoord, 0.14, pos);
-        rw.unit.group.rotation.y = forward ? 0 : Math.PI;
-      } else {
-        rw.unit.group.position.set(pos, 0.14, rw.fixedCoord);
-        rw.unit.group.rotation.y = forward ? Math.PI * 0.5 : -Math.PI * 0.5;
-      }
       const swing = Math.sin(visualElapsed * 6.2 + i * 1.4) * 0.42;
+      const trot = Math.sin(visualElapsed * 9.5 + i * 2.1) * 0.48;
+
+      if (rw.mode === 'edge_footpath') {
+        const rawCycle = ((visualElapsed / rw.cycleSec) + rw.phase) % 2;
+        const forward = rawCycle <= 1;
+        const u = forward ? rawCycle : 2 - rawCycle;
+        const t = rw.minT + u * (rw.maxT - rw.minT);
+        const s = sampleEdgeAtT(rw.edgeId, t);
+        const fx = forward ? s.tx : -s.tx;
+        const fz = forward ? s.tz : -s.tz;
+        const yaw = Math.atan2(fx, fz);
+        const wx = s.x + s.rx * rw.side * sidewalkLatOffset;
+        const wz = s.z + s.rz * rw.side * sidewalkLatOffset;
+        rw.unit.group.position.set(wx, s.y + 0.16, wz);
+        rw.unit.group.rotation.y = yaw;
+
+        if (rw.pairedDog) {
+          const dogLat = rw.side * (sidewalkLatOffset + 0.58);
+          rw.pairedDog.group.position.set(
+            s.x + s.rx * dogLat + fx * 1.05,
+            s.y + 0.16,
+            s.z + s.rz * dogLat + fz * 1.05
+          );
+          rw.pairedDog.group.rotation.y = yaw;
+          rw.pairedDog.legs[0].rotation.x = trot;
+          rw.pairedDog.legs[1].rotation.x = -trot;
+          rw.pairedDog.legs[2].rotation.x = -trot;
+          rw.pairedDog.legs[3].rotation.x = trot;
+        }
+      } else {
+        const span = Math.max(1, rw.maxZ - rw.minZ);
+        const rawCycle = ((visualElapsed * rw.speed) / span + rw.phase) % 2;
+        const forward = rawCycle <= 1;
+        const u = forward ? rawCycle : 2 - rawCycle;
+        const posZ = rw.minZ + u * span;
+        const yaw = forward ? 0 : Math.PI;
+        rw.unit.group.position.set(rw.fixedX, 0.14, posZ);
+        rw.unit.group.rotation.y = yaw;
+
+        if (rw.pairedDog) {
+          rw.pairedDog.group.position.set(rw.fixedX + 0.65, 0.14, posZ + (forward ? 1.05 : -1.05));
+          rw.pairedDog.group.rotation.y = yaw;
+          rw.pairedDog.legs[0].rotation.x = trot;
+          rw.pairedDog.legs[1].rotation.x = -trot;
+          rw.pairedDog.legs[2].rotation.x = -trot;
+          rw.pairedDog.legs[3].rotation.x = trot;
+        }
+      }
+
       rw.unit.legL.rotation.x = swing;
       rw.unit.legR.rotation.x = -swing;
       rw.unit.armL.rotation.x = -swing * 0.75;
       rw.unit.armR.rotation.x = swing * 0.75;
-    }
-
-    // 2. Animate footpath mechanical robotic dogs
-    for (let i = 0; i < roboDogs.length; i++) {
-      const rd = roboDogs[i];
-      const span = Math.max(1, rd.maxZ - rd.minZ);
-      const rawCycle = ((visualElapsed * rd.speed) / span + rd.phase) % 2;
-      const forward = rawCycle <= 1;
-      const t = forward ? rawCycle : 2 - rawCycle;
-      const z = rd.minZ + t * span;
-      rd.dog.group.position.set(rd.fixedX, 0.14, z);
-      rd.dog.group.rotation.y = forward ? 0 : Math.PI;
-      const trot = Math.sin(visualElapsed * 9.5 + i * 2.1) * 0.48;
-      rd.dog.legs[0].rotation.x = trot;
-      rd.dog.legs[1].rotation.x = -trot;
-      rd.dog.legs[2].rotation.x = -trot;
-      rd.dog.legs[3].rotation.x = trot;
     }
 
     // 3. Player On-Foot Character Swap (`eye_only` | `robot_unit` | `robo_dog`)

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createGreenHighwaySignTexture } from '../../infrastructure/textures';
+import { drawCenteredCanvasText } from '../../infrastructure/textures/flagTextures';
 import type { LandmarkBuildContext } from '../buildingContext';
 import { buildPetrolPumpDispensers3D } from './dispensers';
 
@@ -99,60 +99,202 @@ export function buildPetrolPumpCornerStation3D(ctx: LandmarkBuildContext): void 
   cabinWin.position.set(-1.5, 2.15, -8.06);
   g.add(cabinWin);
 
+  // Dedicated high-DPI Petrol Pump Canopy Fascia Texture (centered title, fuel icon — NO parking "P" icon!)
+  const makePetrolCanopyTex = () => {
+    const c = document.createElement('canvas');
+    c.width = 1024;
+    c.height = 256;
+    const cx = c.getContext('2d')!;
+    cx.fillStyle = '#064e3b';
+    cx.fillRect(0, 0, 1024, 256);
+    cx.fillStyle = '#f59e0b';
+    cx.fillRect(0, 0, 1024, 18);
+    cx.fillRect(0, 238, 1024, 18);
+    cx.strokeStyle = '#ffffff';
+    cx.lineWidth = 8;
+    cx.strokeRect(12, 24, 1000, 208);
+
+    // Crisp vector Fuel Pump emblem on left
+    cx.fillStyle = '#dc2626';
+    cx.fillRect(46, 56, 118, 144);
+    cx.strokeStyle = '#ffffff';
+    cx.lineWidth = 6;
+    cx.strokeRect(46, 56, 118, 144);
+    cx.fillStyle = '#fef08a';
+    cx.fillRect(64, 74, 82, 48);
+    cx.fillStyle = '#ffffff';
+    cx.fillRect(72, 136, 66, 42);
+    // Nozzle handle on right of pump icon
+    cx.strokeStyle = '#fde047';
+    cx.lineWidth = 8;
+    cx.beginPath();
+    cx.moveTo(164, 96);
+    cx.lineTo(186, 96);
+    cx.lineTo(186, 168);
+    cx.lineTo(164, 168);
+    cx.stroke();
+
+    // Perfectly centered Malayalam + English title in x ∈ [210, 990]
+    drawCenteredCanvasText(cx, 'മഹല്ല് പെട്രോൾ പമ്പ് · PETROL PUMP', 210, 990, 104, {
+      maxFontSize: 52,
+      minFontSize: 24,
+      fontWeight: '900',
+      fontFamily: '"Noto Sans Malayalam", system-ui, sans-serif',
+      fillStyle: '#ffffff',
+    });
+    drawCenteredCanvasText(cx, '24×7 FUEL STATION · IN (തെക്ക്) · OUT (കിഴക്ക്)', 210, 990, 180, {
+      maxFontSize: 30,
+      minFontSize: 16,
+      fontWeight: '800',
+      fontFamily: '"Noto Sans Malayalam", system-ui, sans-serif',
+      fillStyle: '#fde68a',
+    });
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = maxAnisotropy;
+    return tex;
+  };
+
+  // Dedicated compact sharp vertical Fuel Price Board Texture (512×640 mapped cleanly onto 2.2m × 2.8m board)
+  const makeFuelPriceBoardTex = () => {
+    const c = document.createElement('canvas');
+    c.width = 512;
+    c.height = 640;
+    const cx = c.getContext('2d')!;
+    cx.fillStyle = '#0f172a';
+    cx.fillRect(0, 0, 512, 640);
+    cx.fillStyle = '#059669';
+    cx.fillRect(0, 0, 512, 128);
+    cx.strokeStyle = '#fbbf24';
+    cx.lineWidth = 12;
+    cx.strokeRect(10, 10, 492, 620);
+
+    drawCenteredCanvasText(cx, 'പെട്രോൾ പമ്പ്', 28, 484, 52, {
+      maxFontSize: 44,
+      minFontSize: 22,
+      fontWeight: '900',
+      fontFamily: '"Noto Sans Malayalam", system-ui, sans-serif',
+      fillStyle: '#ffffff',
+    });
+    drawCenteredCanvasText(cx, 'TODAY FUEL RATES', 28, 484, 102, {
+      maxFontSize: 24,
+      minFontSize: 15,
+      fontWeight: '800',
+      fontFamily: 'system-ui, sans-serif',
+      fillStyle: '#fef08a',
+    });
+
+    // PETROL Price Row
+    cx.fillStyle = '#1e293b';
+    cx.fillRect(32, 158, 448, 178);
+    cx.strokeStyle = '#ef4444';
+    cx.lineWidth = 6;
+    cx.strokeRect(32, 158, 448, 178);
+    drawCenteredCanvasText(cx, 'PETROL · പെട്രോൾ', 44, 468, 206, {
+      maxFontSize: 32,
+      minFontSize: 18,
+      fontWeight: '900',
+      fontFamily: '"Noto Sans Malayalam", system-ui, sans-serif',
+      fillStyle: '#fca5a5',
+    });
+    drawCenteredCanvasText(cx, '₹ 105.40 / L', 44, 468, 286, {
+      maxFontSize: 64,
+      minFontSize: 34,
+      fontWeight: '900',
+      fontFamily: 'monospace, system-ui, sans-serif',
+      fillStyle: '#4ade80',
+    });
+
+    // DIESEL Price Row
+    cx.fillStyle = '#1e293b';
+    cx.fillRect(32, 366, 448, 178);
+    cx.strokeStyle = '#f59e0b';
+    cx.lineWidth = 6;
+    cx.strokeRect(32, 366, 448, 178);
+    drawCenteredCanvasText(cx, 'DIESEL · ഡീസൽ', 44, 468, 414, {
+      maxFontSize: 32,
+      minFontSize: 18,
+      fontWeight: '900',
+      fontFamily: '"Noto Sans Malayalam", system-ui, sans-serif',
+      fillStyle: '#fde68a',
+    });
+    drawCenteredCanvasText(cx, '₹ 94.20 / L', 44, 468, 494, {
+      maxFontSize: 64,
+      minFontSize: 34,
+      fontWeight: '900',
+      fontFamily: 'monospace, system-ui, sans-serif',
+      fillStyle: '#38bdf8',
+    });
+
+    drawCenteredCanvasText(cx, '24×7 OPEN · സൗജന്യ എയർ & വാട്ടർ', 24, 488, 592, {
+      maxFontSize: 24,
+      minFontSize: 14,
+      fontWeight: '800',
+      fontFamily: '"Noto Sans Malayalam", system-ui, sans-serif',
+      fillStyle: '#e2e8f0',
+    });
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = maxAnisotropy;
+    return tex;
+  };
+
   // Canopy Fascia Signboard facing BOTH open road sides (South & East)
-  const pumpSignTex = createGreenHighwaySignTexture(
-    '⛽ മഹല്ല് പെട്രോൾ പമ്പ്',
-    'IN (തെക്ക്) · OUT (കിഴക്ക്) · 24×7 FUEL',
-    'parking',
-    maxAnisotropy
-  );
+  const pumpSignTex = makePetrolCanopyTex();
   texturesToDispose.push(pumpSignTex);
   const pumpSignMat = new THREE.MeshStandardMaterial({
     map: pumpSignTex,
     emissiveMap: pumpSignTex,
     emissive: 0xffffff,
-    emissiveIntensity: 0.45,
+    emissiveIntensity: 0.42,
+    roughness: 0.28,
   });
-  const pumpSignSouth = new THREE.Mesh(new THREE.BoxGeometry(10.4, 1.5, 0.26), pumpSignMat);
+  const pumpSignSouth = new THREE.Mesh(new THREE.PlaneGeometry(11.2, 1.55), pumpSignMat);
   pumpSignSouth.position.set(0, 5.72, 5.28);
   g.add(pumpSignSouth);
-  const pumpSignEast = new THREE.Mesh(new THREE.BoxGeometry(0.26, 1.5, 9.2), pumpSignMat);
+  const pumpSignEast = new THREE.Mesh(new THREE.PlaneGeometry(9.6, 1.55), pumpSignMat);
   pumpSignEast.position.set(8.88, 5.72, -0.5);
+  pumpSignEast.rotation.y = Math.PI * 0.5;
   g.add(pumpSignEast);
 
-  // Prominent Price Pylon / Totem Sign at Outer SE Road Corner (+11.3, +11.3)
+  // Compact, Sharp Readable Fuel Price Board Totem at Outer SE Road Corner (+11.2, +11.2)
   const pylonGrp = new THREE.Group();
-  pylonGrp.position.set(11.3, 0, 11.3);
+  pylonGrp.position.set(11.2, 0, 11.2);
   pylonGrp.rotation.y = Math.PI * 0.25;
-  const pylonBase = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.6, 1.3), rbCurbMat);
-  pylonBase.position.set(0, 0.3, 0);
+  const pylonBase = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.52, 1.05), rbCurbMat);
+  pylonBase.position.set(0, 0.26, 0);
   pylonGrp.add(pylonBase);
-  const pylonBody = new THREE.Mesh(new THREE.BoxGeometry(2.2, 8.6, 0.85), canopyMat);
-  pylonBody.position.set(0, 4.6, 0);
-  pylonBody.castShadow = true;
-  pylonGrp.add(pylonBody);
-  const pylonCrown = new THREE.Mesh(new THREE.BoxGeometry(2.45, 0.6, 1.05), amberBandMat);
-  pylonCrown.position.set(0, 9.0, 0);
+  for (const px of [-0.88, 0.88]) {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.24, 4.9, 0.26), canopyMat);
+    post.position.set(px, 2.7, 0);
+    pylonGrp.add(post);
+  }
+  const pylonFrame = new THREE.Mesh(new THREE.BoxGeometry(2.38, 2.98, 0.34), canopyMat);
+  pylonFrame.position.set(0, 3.45, 0);
+  pylonFrame.castShadow = true;
+  pylonGrp.add(pylonFrame);
+  const pylonCrown = new THREE.Mesh(new THREE.BoxGeometry(2.52, 0.28, 0.42), amberBandMat);
+  pylonCrown.position.set(0, 5.05, 0);
   pylonGrp.add(pylonCrown);
 
-  const pylonPriceTex = createGreenHighwaySignTexture(
-    '⛽ PETROL ₹105 · DIESEL ₹94',
-    'മഹല്ല് ഫ്യുവൽ സ്റ്റേഷൻ · IN ⬇ · OUT ➡',
-    'parking',
-    maxAnisotropy
-  );
+  const pylonPriceTex = makeFuelPriceBoardTex();
   texturesToDispose.push(pylonPriceTex);
-  const pylonFace = new THREE.Mesh(
-    new THREE.BoxGeometry(2.05, 5.8, 0.92),
-    new THREE.MeshStandardMaterial({
-      map: pylonPriceTex,
-      emissiveMap: pylonPriceTex,
-      emissive: 0xffffff,
-      emissiveIntensity: 0.72,
-    })
-  );
-  pylonFace.position.set(0, 5.2, 0);
-  pylonGrp.add(pylonFace);
+  const pylonFaceMat = new THREE.MeshStandardMaterial({
+    map: pylonPriceTex,
+    emissiveMap: pylonPriceTex,
+    emissive: 0xffffff,
+    emissiveIntensity: 0.52,
+    roughness: 0.22,
+  });
+  const pylonFaceFront = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 2.78), pylonFaceMat);
+  pylonFaceFront.position.set(0, 3.45, 0.19);
+  pylonGrp.add(pylonFaceFront);
+  const pylonFaceBack = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 2.78), pylonFaceMat);
+  pylonFaceBack.position.set(0, 3.45, -0.19);
+  pylonFaceBack.rotation.y = Math.PI;
+  pylonGrp.add(pylonFaceBack);
   g.add(pylonGrp);
 
   // Solid Continuous L-Shaped Inner Back Boundary Walls ONLY (North -Z & West -X)

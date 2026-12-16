@@ -101,11 +101,10 @@ export function buildDedicatedOrganizationOffices3D(
   const stuccoMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.62 });
   const creamWallMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.72 });
   const plinthMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.86 });
-  const darkGlassMat = new THREE.MeshPhysicalMaterial({
+  const darkGlassMat = new THREE.MeshStandardMaterial({
     color: 0x0b172a,
     roughness: 0.12,
-    metalness: 0.42,
-    clearcoat: 0.85,
+    metalness: 0.48,
   });
   const terracottaMat = new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.76 });
   const lampGlowMat = new THREE.MeshStandardMaterial({

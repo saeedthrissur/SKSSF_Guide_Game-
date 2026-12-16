@@ -9,7 +9,6 @@
  *  - Safe ahead-vehicle braking & rear-checked safe reversing (zero bumping, zero curb climbing)
  */
 import type { TrafficVehicleState } from '../../../components/AnnouncementJeep3DScene';
-import { getCommunityPeerPool } from '../../../utils/communityPeersEngine';
 import {
   getEdgeLength,
   getTrafficLightState,
@@ -23,30 +22,9 @@ import { MALABAR_BUS_STOPS } from '../../../world/regions/malabarPlacesRegistry'
 /** Strict asphalt carriageway lane clamp — prevents AI vehicles from EVER touching footpaths (curb starts at ±4.8m, vehicle half-width ~1.15m -> safe max ±3.05m) */
 export const AI_SAFE_MAX_LANE_OFFSET_M = 3.05;
 
-function resolveTrafficPeerNames(count: number): string[] {
-  try {
-    const pool = getCommunityPeerPool(Math.max(count + 8, 24), 17);
-    const cleaned = pool
-      .map((p) => (p.displayName || '').trim())
-      .filter((n) => n.length >= 3 && !/bot/i.test(n) && n !== 'പഠിതാവ്' && n !== 'Learner');
-    if (cleaned.length >= count) return cleaned.slice(0, count);
-  } catch {
-    // Fallback to authentic Kerala community names below
-  }
-  return [
-    'ASHRAF K',
-    'SALMAN P',
-    'FARHAN V',
-    'SHAFEEQ M',
-    'RASHID T',
-    'NAUFAL C',
-    'IRSHAD K',
-  ].slice(0, count);
-}
-
 export function createInitialTrafficVehicles(): TrafficVehicleState[] {
-  const peerNames = resolveTrafficPeerNames(13);
   const base: TrafficVehicleState[] = [
+    // ---- KSRTC & CITY BUSES (Frequent & Visibly Active Across All Major Corridors!) ----
     {
       id: 'tv_ksrtc_ord',
       kind: 'bus',
@@ -57,7 +35,7 @@ export function createInitialTrafficVehicles(): TrafficVehicleState[] {
       dir: 1,
       laneOffsetM: -2.25,
       speedKmh: 24,
-      driverPeerName: peerNames[0],
+      driverPeerName: 'KSRTC-01',
     },
     {
       id: 'tv_ksrtc_sf',
@@ -69,7 +47,31 @@ export function createInitialTrafficVehicles(): TrafficVehicleState[] {
       dir: -1,
       laneOffsetM: 2.25,
       speedKmh: 27,
-      driverPeerName: peerNames[1],
+      driverPeerName: 'KSRTC-02',
+    },
+    {
+      id: 'tv_ksrtc_fp_chord',
+      kind: 'bus',
+      busLiveryId: 'ksrtc_ordinary',
+      colorHex: 0xdc2626,
+      edgeId: 'chord_vert_s',
+      distM: 52,
+      dir: 1,
+      laneOffsetM: -2.25,
+      speedKmh: 24,
+      driverPeerName: 'KSRTC-03',
+    },
+    {
+      id: 'tv_ksrtc_sf_east',
+      kind: 'bus',
+      busLiveryId: 'ksrtc_super_fast',
+      colorHex: 0xb91c1c,
+      edgeId: 'c2_outer_right',
+      distM: 45,
+      dir: 1,
+      laneOffsetM: -2.25,
+      speedKmh: 26,
+      driverPeerName: 'KSRTC-04',
     },
     {
       id: 'tv_priv_blue_bus',
@@ -77,11 +79,11 @@ export function createInitialTrafficVehicles(): TrafficVehicleState[] {
       busLiveryId: 'private_blue_local',
       colorHex: 0x0284c7,
       edgeId: 'c2_outer_right',
-      distM: 140,
+      distM: 145,
       dir: -1,
       laneOffsetM: 2.25,
       speedKmh: 24,
-      driverPeerName: peerNames[2],
+      driverPeerName: 'BUS-05',
     },
     {
       id: 'tv_priv_pink_bus',
@@ -93,7 +95,7 @@ export function createInitialTrafficVehicles(): TrafficVehicleState[] {
       dir: 1,
       laneOffsetM: -2.25,
       speedKmh: 26,
-      driverPeerName: peerNames[3],
+      driverPeerName: 'BUS-06',
     },
     {
       id: 'tv_priv_green_bus',
@@ -105,7 +107,7 @@ export function createInitialTrafficVehicles(): TrafficVehicleState[] {
       dir: -1,
       laneOffsetM: 2.25,
       speedKmh: 23,
-      driverPeerName: peerNames[4],
+      driverPeerName: 'BUS-07',
     },
     {
       id: 'tv_tourist_bus',
@@ -117,8 +119,9 @@ export function createInitialTrafficVehicles(): TrafficVehicleState[] {
       dir: 1,
       laneOffsetM: -2.25,
       speedKmh: 25,
-      driverPeerName: peerNames[5],
+      driverPeerName: 'TOUR-08',
     },
+    // ---- CAR TAXIS, OPEN-SIDED AUTO-TAXIS, JEEPS, VANS & CIVIC VEHICLES ----
     {
       id: 'tv_car_taxi_1',
       kind: 'car_taxi',
@@ -128,7 +131,18 @@ export function createInitialTrafficVehicles(): TrafficVehicleState[] {
       dir: 1,
       laneOffsetM: -2.25,
       speedKmh: 27,
-      driverPeerName: peerNames[6],
+      driverPeerName: 'TAXI-01',
+    },
+    {
+      id: 'tv_car_taxi_2',
+      kind: 'car_taxi',
+      colorHex: 0xf8fafc,
+      edgeId: 'c2_bot_mid',
+      distM: 28,
+      dir: 1,
+      laneOffsetM: -2.25,
+      speedKmh: 28,
+      driverPeerName: 'TAXI-02',
     },
     {
       id: 'tv_auto_taxi_1',
@@ -139,7 +153,51 @@ export function createInitialTrafficVehicles(): TrafficVehicleState[] {
       dir: 1,
       laneOffsetM: -2.25,
       speedKmh: 22,
-      driverPeerName: peerNames[7] || 'NAUFAL C',
+      driverPeerName: 'AUTO-01',
+    },
+    {
+      id: 'tv_auto_taxi_2',
+      kind: 'auto_taxi',
+      colorHex: 0xfacc15,
+      edgeId: 'c1_outer_s',
+      distM: 36,
+      dir: -1,
+      laneOffsetM: 2.25,
+      speedKmh: 21,
+      driverPeerName: 'AUTO-02',
+    },
+    {
+      id: 'tv_auto_taxi_3',
+      kind: 'auto_taxi',
+      colorHex: 0xfacc15,
+      edgeId: 'lens_left',
+      distM: 25,
+      dir: 1,
+      laneOffsetM: -2.25,
+      speedKmh: 22,
+      driverPeerName: 'AUTO-03',
+    },
+    {
+      id: 'tv_jeep_1',
+      kind: 'jeep',
+      colorHex: 0x0f766e,
+      edgeId: 'c2_top_mid',
+      distM: 18,
+      dir: -1,
+      laneOffsetM: 2.25,
+      speedKmh: 27,
+      driverPeerName: 'UNIT-14',
+    },
+    {
+      id: 'tv_jeep_2',
+      kind: 'jeep',
+      colorHex: 0x1d4ed8,
+      edgeId: 'cross_west',
+      distM: 32,
+      dir: -1,
+      laneOffsetM: 2.25,
+      speedKmh: 26,
+      driverPeerName: 'UNIT-15',
     },
     {
       id: 'tv_amb_c1',
@@ -150,7 +208,7 @@ export function createInitialTrafficVehicles(): TrafficVehicleState[] {
       dir: 1,
       laneOffsetM: -2.25,
       speedKmh: 26,
-      driverPeerName: peerNames[8] || 'IRSHAD K',
+      driverPeerName: 'MED-01',
     },
     {
       id: 'tv_van_bot',
@@ -161,7 +219,18 @@ export function createInitialTrafficVehicles(): TrafficVehicleState[] {
       dir: -1,
       laneOffsetM: 2.25,
       speedKmh: 23,
-      driverPeerName: peerNames[9] || 'SHAFEEQ M',
+      driverPeerName: 'VAN-01',
+    },
+    {
+      id: 'tv_van_east',
+      kind: 'van',
+      colorHex: 0xd97706,
+      edgeId: 'chord_vert_s',
+      distM: 14,
+      dir: -1,
+      laneOffsetM: 2.25,
+      speedKmh: 24,
+      driverPeerName: 'VAN-02',
     },
   ];
   return base.map((v) => {

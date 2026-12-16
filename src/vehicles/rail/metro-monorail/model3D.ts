@@ -4,13 +4,11 @@
  */
 import * as THREE from 'three';
 
-function createSleekTransitGlassMat(): THREE.MeshPhysicalMaterial {
-  return new THREE.MeshPhysicalMaterial({
+function createSleekTransitGlassMat(): THREE.MeshStandardMaterial {
+  return new THREE.MeshStandardMaterial({
     color: 0x05080f,
-    roughness: 0.08,
-    metalness: 0.42,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.06,
+    roughness: 0.1,
+    metalness: 0.45,
   });
 }
 
@@ -28,17 +26,15 @@ export function buildElevatedMetroTrain3D(): ElevatedTrainMeshBundle {
   const headlightMats: THREE.MeshStandardMaterial[] = [];
   const taillightMats: THREE.MeshStandardMaterial[] = [];
 
-  const bodySilverMat = new THREE.MeshPhysicalMaterial({
+  const bodySilverMat = new THREE.MeshStandardMaterial({
     color: 0xf1f5f9,
     roughness: 0.22,
-    metalness: 0.35,
-    clearcoat: 0.85,
+    metalness: 0.38,
   });
-  const tealBandMat = new THREE.MeshPhysicalMaterial({
+  const tealBandMat = new THREE.MeshStandardMaterial({
     color: 0x0d9488,
     roughness: 0.25,
-    metalness: 0.28,
-    clearcoat: 0.75,
+    metalness: 0.3,
   });
   const emeraldAccentMat = new THREE.MeshStandardMaterial({
     color: 0x10b981,
@@ -173,17 +169,15 @@ export function buildStraddleMonorailTrain3D(): ElevatedTrainMeshBundle {
   const headlightMats: THREE.MeshStandardMaterial[] = [];
   const taillightMats: THREE.MeshStandardMaterial[] = [];
 
-  const pearlMat = new THREE.MeshPhysicalMaterial({
+  const pearlMat = new THREE.MeshStandardMaterial({
     color: 0xfefce8,
     roughness: 0.18,
-    metalness: 0.24,
-    clearcoat: 0.92,
+    metalness: 0.28,
   });
-  const amberLiveryMat = new THREE.MeshPhysicalMaterial({
+  const amberLiveryMat = new THREE.MeshStandardMaterial({
     color: 0xd97706,
     roughness: 0.24,
-    metalness: 0.34,
-    clearcoat: 0.8,
+    metalness: 0.36,
   });
   const slateSkirtMat = new THREE.MeshStandardMaterial({
     color: 0x0f172a,

@@ -84,7 +84,7 @@ const TRANSPORT_CATALOG: readonly TransportCatalogEntry[] = [
   { id: 'skssf_jeep', category: 'cars', nameMl: 'അനൗൺസ്‌മെന്റ് ജീപ്പ്', nameEn: 'Announcement Jeep', subtitleMl: 'മഹല്ല് റോഡ് അനൗൺസ്‌മെന്റ് ജീപ്പ്', badgeClass: 'bg-emerald-500/20 text-emerald-200 border-emerald-400/40', dispatchKind: 'skssf_jeep' },
   { id: 'highland_jeep', category: 'cars', nameMl: '4×4 മലയോര ജീപ്പ്', nameEn: '4x4 Highland Jeep', subtitleMl: 'കുന്നിൻചെരിവുകളിലും ചുരത്തിലും', badgeClass: 'bg-lime-500/20 text-lime-200 border-lime-400/40' },
   { id: 'car_taxi', category: 'cars', nameMl: 'കാർ ടാക്സി (സൗജന്യം)', nameEn: 'Car Taxi', subtitleMl: 'നിങ്ങളുടെ അരികിലേക്ക് ടാക്സി വിളിക്കൂ', badgeClass: 'bg-amber-500/20 text-amber-200 border-amber-400/40', dispatchKind: 'car_taxi' },
-  { id: 'auto_taxi', category: 'cars', nameMl: 'ഓട്ടോ ടാക്സി (സൗജന്യം)', nameEn: 'Auto Taxi', subtitleMl: 'ക്ലോസ്ഡ്-ക്യാബിൻ ഓട്ടോറിക്ഷ', badgeClass: 'bg-yellow-500/20 text-yellow-200 border-yellow-400/40', dispatchKind: 'auto_taxi' },
+  { id: 'auto_taxi', category: 'cars', nameMl: 'ഓട്ടോ ടാക്സി (സൗജന്യം)', nameEn: 'Auto Taxi', subtitleMl: 'മഞ്ഞ-കറുപ്പ് 3-ചക്ര ഓപ്പൺ ഓട്ടോറിക്ഷ', badgeClass: 'bg-yellow-500/20 text-yellow-200 border-yellow-400/40', dispatchKind: 'auto_taxi' },
 
   // Transit: KSRTC Buses & Trains
   { id: 'ksrtc_fast', category: 'transit', nameMl: 'KSRTC ഫാസ്റ്റ് പാസഞ്ചർ ബസ്', nameEn: 'KSRTC Fast Bus', subtitleMl: 'ഓരോ 2 കി.മീ. ബസ് സ്റ്റോപ്പിലും നിർത്തും · ഡ്രൈവ് / ഓട്ടോ-റൈഡ്', badgeClass: 'bg-rose-500/20 text-rose-200 border-rose-400/40', dispatchKind: 'kerala_bus' },
@@ -113,6 +113,197 @@ const TRANSPORT_CATALOG: readonly TransportCatalogEntry[] = [
   { id: 'military_jeep_unarmed', category: 'service', nameMl: 'ബേസ് ടാക്റ്റിക്കൽ ജീപ്പ് (ആയുധരഹിതം)', nameEn: 'Unarmed Base Jeep', subtitleMl: 'മിലിട്ടറി ക്യാമ്പ് പര്യവേക്ഷണ 4×4 ജീപ്പ്', badgeClass: 'bg-emerald-900/50 text-emerald-200 border-emerald-400/40' },
   { id: 'military_plane_unarmed', category: 'service', nameMl: 'ബേസ് റീക്കൺ വിമാനം (ആയുധരഹിതം)', nameEn: 'Unarmed Recon Plane', subtitleMl: 'ആകാശ നിരീക്ഷണ വിമാനം (ആയുധങ്ങളില്ല)', badgeClass: 'bg-slate-700/60 text-sky-200 border-sky-400/40' },
 ];
+
+export const VehicleTypeIcon: React.FC<{ id: TransportVehicleActionId; className?: string }> = ({
+  id,
+  className = 'w-6 h-6 shrink-0',
+}) => {
+  switch (id) {
+    case 'auto_taxi':
+      // Authentic 3-Wheel Open-Sided Yellow-Black Auto-Taxi (1 front wheel + open side + curved yellow canopy!)
+      return (
+        <svg viewBox="0 0 32 32" fill="none" className={className} aria-hidden="true">
+          <path d="M7 11 C7 8 10 7 15 7 L22 7 C24.5 7 26 9 26 12 L26 21 L22 21 L22 14 L12 14 L12 21 L6 21 L7 15 Z" fill="#facc15" stroke="#fde047" strokeWidth="1.2" />
+          <path d="M6 17 L12 17 L12 21 L26 21 L26 23 L6 23 Z" fill="#0f172a" />
+          <rect x="7" y="10" width="4.5" height="5" rx="1" fill="#38bdf8" opacity="0.8" />
+          <circle cx="9.5" cy="24" r="3" fill="#1e293b" stroke="#facc15" strokeWidth="1.4" />
+          <circle cx="22.5" cy="24" r="3" fill="#1e293b" stroke="#facc15" strokeWidth="1.4" />
+        </svg>
+      );
+    case 'helicopter':
+      // Distinct Helicopter with overhead main rotor + tail boom & tail rotor + landing skids
+      return (
+        <svg viewBox="0 0 32 32" fill="none" className={className} aria-hidden="true">
+          <line x1="4" y1="7" x2="28" y2="7" stroke="#c4b5fd" strokeWidth="2.2" strokeLinecap="round" />
+          <line x1="16" y1="7" x2="16" y2="12" stroke="#94a3b8" strokeWidth="2" />
+          <path d="M9 14 C9 12 12 11 17 11 C21 11 23 13 24 16 L24 19 C24 20.5 22 21 19 21 L12 21 C10 21 9 19.5 9 18 Z" fill="#8b5cf6" />
+          <path d="M17 12.5 L22.5 13.5 L22.5 17 L17 17 Z" fill="#38bdf8" />
+          <line x1="9" y1="16" x2="3" y2="15" stroke="#a78bfa" strokeWidth="2.2" strokeLinecap="round" />
+          <line x1="3" y1="12" x2="3" y2="18" stroke="#e2e8f0" strokeWidth="1.6" strokeLinecap="round" />
+          <line x1="11" y1="24" x2="24" y2="24" stroke="#cbd5e1" strokeWidth="1.8" strokeLinecap="round" />
+          <line x1="14" y1="21" x2="13" y2="24" stroke="#cbd5e1" strokeWidth="1.5" />
+          <line x1="20" y1="21" x2="21" y2="24" stroke="#cbd5e1" strokeWidth="1.5" />
+        </svg>
+      );
+    case 'seaplane':
+      // High-Wing Floatplane with Twin Pontoons
+      return (
+        <svg viewBox="0 0 32 32" fill="none" className={className} aria-hidden="true">
+          <line x1="5" y1="11" x2="27" y2="11" stroke="#22d3ee" strokeWidth="2.4" strokeLinecap="round" />
+          <path d="M6 17 L23 15 L27 17 L23 19 L6 18 Z" fill="#f8fafc" />
+          <path d="M6 17 L4 12 L8 15 Z" fill="#06b6d4" />
+          <path d="M9 23 L24 23 L26 24.5 L8 24.5 Z" fill="#0284c7" />
+          <line x1="13" y1="18.5" x2="13" y2="23" stroke="#94a3b8" strokeWidth="1.4" />
+          <line x1="20" y1="18.5" x2="20" y2="23" stroke="#94a3b8" strokeWidth="1.4" />
+        </svg>
+      );
+    case 'private_jet':
+    case 'cargo_plane':
+    case 'passenger_airliner':
+    case 'military_plane_unarmed':
+      // Swept-Wing Aircraft
+      return (
+        <svg viewBox="0 0 32 32" fill="none" className={className} aria-hidden="true">
+          <path d="M4 17 L24 15 C27 15 29 16 29 17 C29 18 27 19 24 19 L4 18 Z" fill="#e2e8f0" />
+          <path d="M12 16 L17 7 L20 7 L17 16 Z" fill="#38bdf8" />
+          <path d="M12 18 L17 25 L20 25 L17 18 Z" fill="#0284c7" />
+          <path d="M5 17 L3 11 L6 11 L8 16 Z" fill="#f59e0b" />
+        </svg>
+      );
+    case 'ksrtc_fast':
+    case 'ksrtc_super':
+      // KSRTC Bus
+      return (
+        <svg viewBox="0 0 32 32" fill="none" className={className} aria-hidden="true">
+          <rect x="3" y="9" width="26" height="13" rx="2.5" fill={id === 'ksrtc_fast' ? '#dc2626' : '#ea580c'} />
+          <rect x="5" y="11" width="22" height="5" rx="1" fill="#bae6fd" />
+          <rect x="3" y="17.5" width="26" height="2" fill="#facc15" />
+          <circle cx="9" cy="23.5" r="2.6" fill="#0f172a" stroke="#e2e8f0" strokeWidth="1.2" />
+          <circle cx="23" cy="23.5" r="2.6" fill="#0f172a" stroke="#e2e8f0" strokeWidth="1.2" />
+        </svg>
+      );
+    case 'vande_bharat_train':
+      // Aerodynamic Vande Bharat Express Bullet Train with Pantograph
+      return (
+        <svg viewBox="0 0 32 32" fill="none" className={className} aria-hidden="true">
+          <path d="M9 10 L13 6 L17 10" stroke="#94a3b8" strokeWidth="1.4" />
+          <path d="M3 11 L21 11 C25 11 29 15 29 19 L29 21 L3 21 Z" fill="#f8fafc" />
+          <path d="M3 18 L28.5 18 L28.5 20.5 L3 20.5 Z" fill="#f97316" />
+          <path d="M6 13 L23 13 L25.5 16 L6 16 Z" fill="#0f172a" />
+          <line x1="2" y1="23.5" x2="30" y2="23.5" stroke="#64748b" strokeWidth="1.6" />
+        </svg>
+      );
+    case 'rescue_boat':
+    case 'water_metro':
+    case 'ocean_yacht':
+      // Boat / Water Metro / Yacht
+      return (
+        <svg viewBox="0 0 32 32" fill="none" className={className} aria-hidden="true">
+          <path d="M4 18 L28 18 L24 23 L7 23 Z" fill={id === 'water_metro' ? '#14b8a6' : '#38bdf8'} />
+          <path d="M9 18 L12 12 L21 12 L23 18 Z" fill="#f8fafc" />
+          <rect x="13" y="13.5" width="7" height="2.6" rx="0.6" fill="#0284c7" />
+          <path d="M3 25.5 Q9 23.5 16 25.5 T29 25.5" stroke="#38bdf8" strokeWidth="1.6" strokeLinecap="round" />
+        </svg>
+      );
+    case 'ocean_container':
+    case 'ocean_cruise':
+    case 'naval_patrol_unarmed':
+      // Ocean Ship / Cruise / Unarmed Rescue Vessel
+      return (
+        <svg viewBox="0 0 32 32" fill="none" className={className} aria-hidden="true">
+          <path d="M3 18 L29 18 L25 23.5 L6 23.5 Z" fill={id === 'naval_patrol_unarmed' ? '#64748b' : '#0284c7'} />
+          <rect x="6" y="13" width="6" height="5" rx="0.6" fill="#f97316" />
+          <rect x="13" y="13" width="6" height="5" rx="0.6" fill="#10b981" />
+          <rect x="20" y="9" width="5" height="9" rx="0.8" fill="#f8fafc" />
+          <path d="M3 26 Q10 24 16 26 T29 26" stroke="#38bdf8" strokeWidth="1.6" strokeLinecap="round" />
+        </svg>
+      );
+    case 'ambulance':
+      return (
+        <svg viewBox="0 0 32 32" fill="none" className={className} aria-hidden="true">
+          <rect x="4" y="10" width="20" height="12" rx="2" fill="#f8fafc" />
+          <path d="M24 13 L28 15 L28 22 L24 22 Z" fill="#e2e8f0" />
+          <rect x="13" y="8" width="4" height="2" rx="0.8" fill="#ef4444" />
+          <path d="M12 13 V19 M9 16 H15" stroke="#ef4444" strokeWidth="2.2" strokeLinecap="round" />
+          <circle cx="9.5" cy="23.5" r="2.5" fill="#0f172a" stroke="#cbd5e1" strokeWidth="1.2" />
+          <circle cx="23.5" cy="23.5" r="2.5" fill="#0f172a" stroke="#cbd5e1" strokeWidth="1.2" />
+        </svg>
+      );
+    case 'fireforce':
+      return (
+        <svg viewBox="0 0 32 32" fill="none" className={className} aria-hidden="true">
+          <rect x="3" y="11" width="25" height="11" rx="2" fill="#dc2626" />
+          <line x1="5" y1="9" x2="21" y2="9" stroke="#facc15" strokeWidth="2.2" strokeLinecap="round" />
+          <rect x="21" y="13" width="5" height="4" rx="0.6" fill="#bae6fd" />
+          <circle cx="9" cy="23.5" r="2.6" fill="#0f172a" stroke="#fca5a5" strokeWidth="1.2" />
+          <circle cx="23" cy="23.5" r="2.6" fill="#0f172a" stroke="#fca5a5" strokeWidth="1.2" />
+        </svg>
+      );
+    case 'military_tank_unarmed':
+      // Unarmed Tracked Explorer Tank with Radar Dome (ZERO gun barrel!)
+      return (
+        <svg viewBox="0 0 32 32" fill="none" className={className} aria-hidden="true">
+          <rect x="5" y="18" width="22" height="6" rx="3" fill="#365314" stroke="#a3e635" strokeWidth="1.3" />
+          <path d="M7 18 L10 13 L22 13 L25 18 Z" fill="#4d7c0f" />
+          <circle cx="16" cy="11" r="2.6" fill="#84cc16" />
+          <line x1="16" y1="6.5" x2="16" y2="9" stroke="#d9f99d" strokeWidth="1.6" />
+        </svg>
+      );
+    case 'car_taxi':
+      return (
+        <svg viewBox="0 0 32 32" fill="none" className={className} aria-hidden="true">
+          <rect x="13" y="8" width="6" height="2.4" rx="0.8" fill="#facc15" />
+          <path d="M5 17 L9 11 L22 11 L26 17 L28 18 L28 22 L4 22 L4 18 Z" fill="#f8fafc" />
+          <rect x="4" y="17.5" width="24" height="2" fill="#facc15" />
+          <circle cx="9.5" cy="23.5" r="2.5" fill="#0f172a" stroke="#facc15" strokeWidth="1.2" />
+          <circle cx="22.5" cy="23.5" r="2.5" fill="#0f172a" stroke="#facc15" strokeWidth="1.2" />
+        </svg>
+      );
+    case 'skssf_jeep':
+    case 'highland_jeep':
+    case 'suv_tourer':
+    case 'military_jeep_unarmed':
+      // Boxy 4x4 Jeep / SUV
+      return (
+        <svg viewBox="0 0 32 32" fill="none" className={className} aria-hidden="true">
+          <path d="M5 12 L21 12 L23 16 L27 16.5 L27 22 L5 22 Z" fill={id === 'military_jeep_unarmed' ? '#4d7c0f' : '#10b981'} />
+          <rect x="7" y="13.5" width="5" height="3.5" rx="0.6" fill="#bae6fd" />
+          <rect x="14" y="13.5" width="6" height="3.5" rx="0.6" fill="#bae6fd" />
+          <circle cx="10" cy="23.5" r="2.8" fill="#0f172a" stroke="#cbd5e1" strokeWidth="1.3" />
+          <circle cx="22.5" cy="23.5" r="2.8" fill="#0f172a" stroke="#cbd5e1" strokeWidth="1.3" />
+        </svg>
+      );
+    case 'executive_van':
+      return (
+        <svg viewBox="0 0 32 32" fill="none" className={className} aria-hidden="true">
+          <path d="M4 11 L23 11 L28 16 L28 22 L4 22 Z" fill="#6366f1" />
+          <rect x="6" y="13" width="6" height="4" rx="0.6" fill="#c7d2fe" />
+          <rect x="14" y="13" width="6" height="4" rx="0.6" fill="#c7d2fe" />
+          <circle cx="9.5" cy="23.5" r="2.5" fill="#0f172a" stroke="#c7d2fe" strokeWidth="1.2" />
+          <circle cx="22.5" cy="23.5" r="2.5" fill="#0f172a" stroke="#c7d2fe" strokeWidth="1.2" />
+        </svg>
+      );
+    case 'ev_hatch':
+      return (
+        <svg viewBox="0 0 32 32" fill="none" className={className} aria-hidden="true">
+          <path d="M5 17 L9 12 L21 12 L26 17 L28 18 L28 22 L4 22 L4 18 Z" fill="#14b8a6" />
+          <path d="M16.5 13 L13.5 17 H16 L15 20.5 L18.5 16 H16 Z" fill="#fef08a" />
+          <circle cx="9.5" cy="23.5" r="2.5" fill="#0f172a" stroke="#99f6e4" strokeWidth="1.2" />
+          <circle cx="22.5" cy="23.5" r="2.5" fill="#0f172a" stroke="#99f6e4" strokeWidth="1.2" />
+        </svg>
+      );
+    default:
+      // Family Sedan / Compact Hatchback
+      return (
+        <svg viewBox="0 0 32 32" fill="none" className={className} aria-hidden="true">
+          <path d="M4 17 L9 12 L21 12 L25 17 L28 18 L28 22 L4 22 Z" fill="#38bdf8" />
+          <path d="M10 13.5 L20 13.5 L22.5 16.5 L8 16.5 Z" fill="#0f172a" />
+          <circle cx="9.5" cy="23.5" r="2.5" fill="#0f172a" stroke="#e2e8f0" strokeWidth="1.2" />
+          <circle cx="22.5" cy="23.5" r="2.5" fill="#0f172a" stroke="#e2e8f0" strokeWidth="1.2" />
+        </svg>
+      );
+  }
+};
 
 interface PhoneTransportAppProps {
   playerX: number;
@@ -313,9 +504,14 @@ export const PhoneTransportApp: React.FC<PhoneTransportAppProps> = ({
                   onClick={() => handleLaunchVehicle(v)}
                   className="w-full rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 hover:border-emerald-400/60 p-2 flex items-center justify-between gap-2 text-left cursor-pointer transition-colors"
                 >
-                  <div className="min-w-0">
-                    <div className="text-[11px] font-black text-white truncate">{v.nameMl}</div>
-                    <div className="text-[9.5px] text-slate-400 truncate">{v.subtitleMl}</div>
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className="w-8 h-8 rounded-lg bg-slate-950/90 border border-slate-800 flex items-center justify-center shrink-0">
+                      <VehicleTypeIcon id={v.id} className="w-6 h-6" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-[11px] font-black text-white truncate">{v.nameMl}</div>
+                      <div className="text-[9.5px] text-slate-400 truncate">{v.subtitleMl}</div>
+                    </div>
                   </div>
                   <span className={`px-2 py-1 rounded-lg border text-[9px] font-black shrink-0 ${v.badgeClass}`}>
                     കയറൂ

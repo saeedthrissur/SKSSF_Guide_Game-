@@ -50,11 +50,11 @@ export function buildCommercialAirliner(liveryHex = 0x0284c7, tailHex = 0x047857
     g.add(winLine);
   }
 
-  // Swept wings + winglets + twin underwing turbofan engines
+  // Backward-swept wings + winglets + twin underwing turbofan engines
   for (const sx of [-1, 1] as const) {
     const wing = new THREE.Mesh(new THREE.BoxGeometry(10.2, 0.24, 3.2), metalMat);
     wing.position.set(sx * 5.6, 1.88, -0.4);
-    wing.rotation.y = sx * -0.28;
+    wing.rotation.y = sx * 0.28;
     wing.rotation.z = sx * 0.06;
     wing.castShadow = true;
     g.add(wing);
@@ -82,7 +82,7 @@ export function buildCommercialAirliner(liveryHex = 0x0284c7, tailHex = 0x047857
     g.add(navLight);
   }
 
-  // Vertical tail stabilizer & horizontal tailplanes
+  // Vertical tail stabilizer & backward-swept horizontal tailplanes
   const vTail = new THREE.Mesh(
     extrudeSideProfile([[-12.2, 2.8], [-8.8, 2.8], [-10.8, 7.2], [-12.6, 7.2]], 0.36, 0.05, 0.05),
     tailMat
@@ -91,7 +91,7 @@ export function buildCommercialAirliner(liveryHex = 0x0284c7, tailHex = 0x047857
   for (const sx of [-1, 1] as const) {
     const hTail = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.16, 1.6), metalMat);
     hTail.position.set(sx * 2.1, 2.95, -10.8);
-    hTail.rotation.y = sx * -0.26;
+    hTail.rotation.y = sx * 0.26;
     g.add(hTail);
   }
 

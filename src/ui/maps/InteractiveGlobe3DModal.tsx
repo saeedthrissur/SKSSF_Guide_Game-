@@ -48,6 +48,7 @@ import {
   INTERNATIONAL_SEA_PORTS,
   type SeaPortId,
 } from '../../vehicles/marine/ocean-ships/oceanNavigation';
+import { detectOptimalGraphicsTier } from '../../storage/prefs/graphicsModePrefs';
 
 export interface InteractiveGlobe3DModalProps {
   open: boolean;
@@ -61,9 +62,9 @@ export interface InteractiveGlobe3DModalProps {
   onOpenFullMap?: () => void;
 }
 
-function createProceduralEarthTexture(): THREE.CanvasTexture {
-  const w = 1024;
-  const h = 512;
+function createProceduralEarthTexture(lowMem = false): THREE.CanvasTexture {
+  const w = lowMem ? 512 : 1024;
+  const h = lowMem ? 256 : 512;
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
@@ -74,6 +75,8 @@ function createProceduralEarthTexture(): THREE.CanvasTexture {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.generateMipmaps = false;
+  tex.minFilter = THREE.LinearFilter;
   return tex;
 }
 
@@ -370,19 +373,10 @@ export const InteractiveGlobe3DModal: React.FC<InteractiveGlobe3DModalProps> = (
     };
 
     try {
-      const isSoftwareGl = (() => {
-        try {
-          const probe = document.createElement('canvas').getContext('webgl2');
-          if (!probe) return true;
-          const ext = probe.getExtension('WEBGL_debug_renderer_info');
-          const param = ext ? ext.UNMASKED_RENDERER_WEBGL : probe.RENDERER;
-          const gpu = String(probe.getParameter(param));
-          probe.getExtension('WEBGL_lose_context')?.loseContext();
-          return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
-        } catch {
-          return true;
-        }
-      })();
+      const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+      const isIosUa = /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+      const tierProfile = detectOptimalGraphicsTier();
+      const isSoftwareGl = tierProfile.isSoftwareGl || (tierProfile.detectedTier === '2d' && !isIosUa);
 
       const scene = new THREE.Scene();
       scene.background = new THREE.Color(0x030712);
@@ -392,14 +386,15 @@ export const InteractiveGlobe3DModal: React.FC<InteractiveGlobe3DModalProps> = (
       camera.position.set(0, 1.4, 5.8);
 
       const renderer = new THREE.WebGLRenderer({
-        antialias: !isSoftwareGl,
-        powerPreference: 'high-performance',
-        preserveDrawingBuffer: true,
+        antialias: !isSoftwareGl && !isIosUa,
+        powerPreference: isIosUa || isSoftwareGl ? 'default' : 'high-performance',
+        preserveDrawingBuffer: false,
       });
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       renderer.toneMappingExposure = 1.16;
-      renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
+      const dprCap = isSoftwareGl ? 1 : isIosUa ? Math.min(window.devicePixelRatio || 1, 1.25) : Math.min(window.devicePixelRatio || 1, 2);
+      renderer.setPixelRatio(dprCap);
       renderer.setSize(width, height);
       renderer.domElement.style.width = '100%';
       renderer.domElement.style.height = '100%';
@@ -438,8 +433,8 @@ export const InteractiveGlobe3DModal: React.FC<InteractiveGlobe3DModalProps> = (
       const earthGroup = new THREE.Group();
       scene.add(earthGroup);
 
-      const earthTex = createProceduralEarthTexture();
-      earthTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+      const earthTex = createProceduralEarthTexture(isIosUa || isSoftwareGl);
+      earthTex.anisotropy = Math.min(2, renderer.capabilities.getMaxAnisotropy());
       const earthGeo = new THREE.SphereGeometry(EARTH_R, 48, 36);
       const earthMat = new THREE.MeshStandardMaterial({
         map: earthTex,

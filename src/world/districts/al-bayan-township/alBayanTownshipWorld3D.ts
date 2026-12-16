@@ -29,6 +29,13 @@
 import * as THREE from 'three';
 import { drawCenteredCanvasText } from '../../infrastructure/textures/flagTextures';
 import {
+  buildKeralaAutoTaxiModel,
+  buildKeralaBusModel,
+  buildLightweightParkedCarMesh,
+  buildSculptedCityVehicle,
+  createVehicleBuilderContext,
+} from '../../../vehicles';
+import {
   AL_BAYAN_COMPOUNDS,
   AL_BAYAN_DISTRICT_SPEC,
   type AlBayanCompoundSpec,
@@ -286,6 +293,7 @@ export function buildAlBayanTownshipWorld3D(scene: THREE.Scene): AlBayanTownship
 
     // Spacious Internal Car Parking Bay right inside the compound (local Z ∈ [4.2, 10.6], left & right of entry driveway!)
     if (!spec.isOffGridEco) {
+      const bayCarPalette = [0x0f766e, 0x1d4ed8, 0xd97706, 0x334155, 0xbe123c, 0x059669];
       for (const sideSign of [-1, 1] as const) {
         const parkPad = new THREE.Mesh(
           new THREE.BoxGeometry(10.2, 0.09, 5.4),
@@ -300,6 +308,15 @@ export function buildAlBayanTownshipWorld3D(scene: THREE.Scene): AlBayanTownship
           stripe.position.set(sx, 0.11, 7.4);
           cg.add(stripe);
         }
+        // Place a cleanly parked car in 1 stall per side so Al-Bayan parking bays look lively!
+        const slotIdx = (spec.zoneNumber + (sideSign > 0 ? 1 : 0)) % 3;
+        const parkedX = sideSign * 10.2 - 3.2 + slotIdx * 3.2;
+        const parkedCar = buildLightweightParkedCarMesh(
+          bayCarPalette[(spec.zoneNumber * 2 + (sideSign > 0 ? 1 : 0)) % bayCarPalette.length]
+        );
+        parkedCar.position.set(parkedX, 0.11, 7.4);
+        parkedCar.rotation.y = Math.PI;
+        cg.add(parkedCar);
       }
     }
 
@@ -399,12 +416,10 @@ export function buildAlBayanTownshipWorld3D(scene: THREE.Scene): AlBayanTownship
       const botBar = new THREE.Mesh(new THREE.BoxGeometry(leafW, 0.14, 0.12), gateSteelMat);
       botBar.position.set(ox, 0.34, 0);
       pivot.add(botBar);
+      const picketGeo = new THREE.CylinderGeometry(0.032, 0.032, 1.6, 6);
       for (let b = 0; b <= 6; b++) {
         const bx = -dir * (0.16 + (b / 6) * (leafW - 0.32));
-        const picket = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.032, 0.032, 1.6, 6),
-          gateSteelMat
-        );
+        const picket = new THREE.Mesh(picketGeo, gateSteelMat);
         picket.position.set(bx, 1.12, 0);
         pivot.add(picket);
       }
@@ -418,7 +433,9 @@ export function buildAlBayanTownshipWorld3D(scene: THREE.Scene): AlBayanTownship
     return cg;
   };
 
-  // Helper: Decorative geometric trees inside compound corners
+  // Helper: Decorative geometric trees inside compound corners (shared geometries!)
+  const cornerTrunkGeo = new THREE.CylinderGeometry(0.18, 0.24, 2.2, 6);
+  const cornerCrownGeo = new THREE.DodecahedronGeometry(1.35, 0);
   const addCornerTrees = (parent: THREE.Group, halfW: number, halfD: number) => {
     const trunkMat = warmTimberMat;
     const crownMat = cropLeafMat;
@@ -428,10 +445,10 @@ export function buildAlBayanTownshipWorld3D(scene: THREE.Scene): AlBayanTownship
       [-halfW + 1.8, halfD - 1.8],
       [halfW - 1.8, halfD - 1.8],
     ]) {
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 2.2, 6), trunkMat);
+      const trunk = new THREE.Mesh(cornerTrunkGeo, trunkMat);
       trunk.position.set(tx, 1.1, tz);
       parent.add(trunk);
-      const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(1.35, 0), crownMat);
+      const crown = new THREE.Mesh(cornerCrownGeo, crownMat);
       crown.position.set(tx, 2.85, tz);
       parent.add(crown);
     }
@@ -853,6 +870,60 @@ export function buildAlBayanTownshipWorld3D(scene: THREE.Scene): AlBayanTownship
     });
   }
 
+  // ---- LIVELY AL-BAYAN SPINE AVENUE TRAFFIC (KSRTC SHUTTLE, SEDANS & OPEN-SIDED AUTO-TAXI!) ----
+  const alBayanCtx = createVehicleBuilderContext();
+  interface AlBayanTrafficCar {
+    mesh: THREE.Object3D;
+    laneX: number;
+    dirZ: 1 | -1;
+    minZ: number;
+    maxZ: number;
+    speedMps: number;
+    phase: number;
+  }
+  const alBayanTraffic: AlBayanTrafficCar[] = [
+    {
+      mesh: buildKeralaBusModel(alBayanCtx, 'ksrtc_ordinary').root,
+      laneX: 454.8,
+      dirZ: 1,
+      minZ: -165,
+      maxZ: 155,
+      speedMps: 7.2,
+      phase: 0.1,
+    },
+    {
+      mesh: buildSculptedCityVehicle('car', 0x0284c7).root,
+      laneX: 454.8,
+      dirZ: 1,
+      minZ: -165,
+      maxZ: 155,
+      speedMps: 8.6,
+      phase: 0.58,
+    },
+    {
+      mesh: buildKeralaAutoTaxiModel(alBayanCtx).root,
+      laneX: 461.2,
+      dirZ: -1,
+      minZ: -165,
+      maxZ: 155,
+      speedMps: 6.4,
+      phase: 0.28,
+    },
+    {
+      mesh: buildSculptedCityVehicle('car', 0x059669).root,
+      laneX: 461.2,
+      dirZ: -1,
+      minZ: -165,
+      maxZ: 155,
+      speedMps: 8.2,
+      phase: 0.78,
+    },
+  ];
+  for (const tv of alBayanTraffic) {
+    tv.mesh.rotation.y = tv.dirZ > 0 ? 0 : Math.PI;
+    group.add(tv.mesh);
+  }
+
   scene.add(group);
 
   return {
@@ -868,6 +939,14 @@ export function buildAlBayanTownshipWorld3D(scene: THREE.Scene): AlBayanTownship
       }
       if (helipadBeaconMat) {
         helipadBeaconMat.emissiveIntensity = 0.65 + 0.65 * Math.abs(Math.sin(elapsed * 3.2));
+      }
+      for (let i = 0; i < alBayanTraffic.length; i++) {
+        const tv = alBayanTraffic[i];
+        const span = tv.maxZ - tv.minZ;
+        const frac = ((elapsed * tv.speedMps) / span + tv.phase) % 1;
+        const zPos = tv.dirZ > 0 ? tv.minZ + frac * span : tv.maxZ - frac * span;
+        tv.mesh.position.set(tv.laneX, 0.14, zPos);
+        tv.mesh.rotation.y = tv.dirZ > 0 ? 0 : Math.PI;
       }
     },
     dispose: () => {

@@ -22,27 +22,35 @@ export function drawCenteredCanvasText(
   const minSize = options.minFontSize ?? 16;
 
   destCtx.save();
-  destCtx.textAlign = 'center';
+  destCtx.textAlign = 'left';
   destCtx.textBaseline = 'middle';
   destCtx.fillStyle = options.fillStyle;
 
-  // Fast O(1) proportional text fitting using native measureText (zero getImageData / zero heap spikes!)
+  // Shrink font size iteratively until text fits comfortably inside availW (safe on iOS WebKit for Malayalam & Arabic!)
   let fontSize = options.maxFontSize;
   destCtx.font = `${weight} ${fontSize}px ${options.fontFamily}`;
   let measuredW = destCtx.measureText(text).width;
 
-  if (measuredW > availW && fontSize > minSize) {
-    const ratio = (availW * 0.96) / Math.max(1, measuredW);
-    fontSize = Math.max(minSize, Math.floor(fontSize * ratio));
+  const targetW = availW * 0.90;
+  let guard = 0;
+  while (measuredW > targetW && fontSize > minSize && guard < 8) {
+    const ratio = (targetW * 0.96) / Math.max(1, measuredW);
+    const nextSize = Math.max(minSize, Math.floor(fontSize * Math.min(0.92, ratio)));
+    if (nextSize === fontSize) break;
+    fontSize = nextSize;
     destCtx.font = `${weight} ${fontSize}px ${options.fontFamily}`;
     measuredW = destCtx.measureText(text).width;
-    if (measuredW > availW && fontSize > minSize) {
-      fontSize = Math.max(minSize, Math.floor(fontSize * ((availW * 0.95) / Math.max(1, measuredW))));
-      destCtx.font = `${weight} ${fontSize}px ${options.fontFamily}`;
-    }
+    guard++;
   }
 
-  destCtx.fillText(text, centerX, centerY, availW);
+  // Never pass the 4th maxWidth arg to fillText (triggers iOS Safari Indic/Malayalam right-shift clipping!)
+  // Instead apply a clean uniform horizontal scale transform when text still slightly exceeds targetW.
+  const scaleX = measuredW > targetW ? targetW / Math.max(1, measuredW) : 1;
+  destCtx.translate(centerX, centerY);
+  if (scaleX < 0.999) {
+    destCtx.scale(scaleX, 1);
+  }
+  destCtx.fillText(text, -measuredW * 0.5, 0);
   destCtx.restore();
 }
 

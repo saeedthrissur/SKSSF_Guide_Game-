@@ -680,10 +680,10 @@ export const FullMainMapModal: React.FC<{
         exit={{ scale: 0.94, opacity: 0 }}
         transition={{ duration: 0.18 }}
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-2xl rounded-2xl bg-slate-900 border-2 border-blue-500/85 shadow-2xl overflow-hidden flex flex-col max-h-full"
+        className="w-full max-w-2xl rounded-2xl bg-slate-900 border-2 border-blue-500/85 shadow-2xl overflow-y-auto overflow-x-hidden flex flex-col max-h-full"
       >
         {/* Top Modal Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 px-3.5 py-2 bg-slate-950 border-b border-slate-800 text-white">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 sm:gap-2 px-3 py-1.5 sm:px-3.5 sm:py-2 bg-slate-950 border-b border-slate-800 text-white shrink-0">
           <div className="flex items-start gap-2 w-full sm:flex-1 min-w-0 pr-12 sm:pr-0">
             <MapIcon className="w-4 h-4 text-blue-400 shrink-0 mt-0.5" />
             <div className="min-w-0 flex-1">
@@ -1012,7 +1012,7 @@ export const FullMainMapModal: React.FC<{
 
         {/* Full Interactive Main Map Canvas (7-Layer Semantic Zoom, Pinch-to-Zoom, Drag Pan & Tap-to-Pin!) */}
         <div
-          className="relative bg-[#062238] flex-1 min-h-0 flex items-center justify-center p-1 overflow-hidden touch-none select-none"
+          className="relative bg-[#062238] shrink-0 min-h-[210px] [@media(min-height:580px)]:shrink [@media(min-height:580px)]:flex-1 [@media(min-height:580px)]:min-h-[44vh] flex items-center justify-center p-1 overflow-hidden touch-none select-none"
           onWheel={(e) => {
             e.preventDefault();
             const factor = e.deltaY < 0 ? 1.18 : 1 / 1.18;
@@ -1088,7 +1088,7 @@ export const FullMainMapModal: React.FC<{
           <svg
             ref={svgRef}
             viewBox={`${curVbX.toFixed(1)} ${curVbY.toFixed(1)} ${curVbW.toFixed(1)} ${curVbH.toFixed(1)}`}
-            className="w-full h-auto max-h-[52vh] block cursor-grab active:cursor-grabbing"
+            className="w-full h-auto min-h-[195px] max-h-[52vh] block cursor-grab active:cursor-grabbing"
             aria-label="ഏകീകൃത 2D ലോക-ജില്ലാ മാപ്പ്"
           >
             {/* Full 360° Global Ocean Backdrop + Continuous Lat/Lon Graticule */}
@@ -2741,15 +2741,15 @@ export const FullMainMapModal: React.FC<{
             }}
             aria-label="എന്റെ ലൊക്കേഷനിലേക്ക് കേന്ദ്രീകരിക്കൂ"
             title="എന്റെ ലൊക്കേഷനിലേക്ക് വേഗത്തിൽ സൂം ചെയ്യൂ"
-            className="pointer-events-auto absolute bottom-2.5 right-2.5 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-500 hover:bg-sky-400 active:scale-95 text-slate-950 border-2 border-white/90 text-[10.5px] font-black shadow-xl cursor-pointer transition-transform"
+            className="pointer-events-auto z-10 absolute bottom-2 right-2 inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-sky-500 hover:bg-sky-400 active:scale-95 text-slate-950 border border-white/90 text-[9.5px] sm:text-[10.5px] font-black shadow-xl cursor-pointer transition-transform"
           >
-            <LocateFixed className="w-4 h-4 shrink-0" />
+            <LocateFixed className="w-3.5 h-3.5 shrink-0" />
             <span>എന്റെ ലൊക്കേഷൻ</span>
           </button>
 
-          {/* Compact Selected Country Banner (Top-Left of Canvas — Pin / Auto-Travel / Go to ANY Made-Up Region!) */}
-          {selectedCountry && mapZoom < 0.105 && (
-            <div className="pointer-events-auto absolute top-2 left-2 max-w-[84%] flex flex-col gap-1 px-2.5 py-2 rounded-xl bg-slate-950/94 border border-sky-400/70 text-[10px] font-black text-white shadow-xl">
+          {/* Compact Selected Country Banner (Shown ONLY when no bottom pin bar is already displaying this destination!) */}
+          {selectedCountry && !pinnedTarget && mapZoom < 0.105 && (
+            <div className="pointer-events-auto z-10 absolute top-2 left-2 max-w-[78%] flex flex-col gap-1 px-2.5 py-1.5 rounded-xl bg-slate-950/94 border border-sky-400/70 text-[9.5px] font-black text-white shadow-xl">
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="text-amber-300">{selectedCountry.nameMl}</span>
                 <span className="text-sky-200">{selectedCountry.arabicName}</span>
@@ -2844,7 +2844,7 @@ export const FullMainMapModal: React.FC<{
               setCountryDrawerOpen(false);
             }}
             aria-expanded={legendOpen}
-            className={`pointer-events-auto absolute bottom-2.5 left-2.5 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-[10px] font-black shadow-lg cursor-pointer transition-colors ${
+            className={`pointer-events-auto z-10 absolute bottom-2 left-2 inline-flex items-center gap-1 px-2 py-1 rounded-xl border text-[9.5px] sm:text-[10px] font-black shadow-lg cursor-pointer transition-colors ${
               legendOpen
                 ? 'bg-sky-400 text-slate-950 border-white'
                 : 'bg-slate-950/90 hover:bg-slate-800 text-sky-200 border-sky-400/60'
@@ -2857,7 +2857,7 @@ export const FullMainMapModal: React.FC<{
 
         {/* Collapsible Bottom Country Selector (Pan & Zoom Smoothly to ANY Country on this 2D Map!) */}
         {!timelineOpen && (
-          <div className="bg-slate-950 border-t border-slate-800 text-white">
+          <div className="bg-slate-950 border-t border-slate-800 text-white shrink-0">
             <button
               type="button"
               onClick={() => {
@@ -2945,16 +2945,19 @@ export const FullMainMapModal: React.FC<{
           />
         )}
 
-        {/* 3-Mode GPS Navigation Panel (Shown when a place is searched or tapped/pinned!) */}
+        {/* 3-Mode GPS Navigation Panel (Compact on short landscape screens so map canvas stays tall & unobstructed!) */}
         {pinnedTarget && gpsPlan && !timelineOpen && (
-          <div className="px-3.5 py-2.5 bg-slate-950 border-t border-sky-500/40 text-white space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="px-3 py-1.5 sm:px-3.5 sm:py-2 bg-slate-950 border-t border-sky-500/40 text-white space-y-1.5 max-h-[34vh] overflow-y-auto shrink-0">
+            <div className="flex flex-wrap items-center justify-between gap-1.5">
               <div className="flex items-center gap-1.5 min-w-0">
-                <MapPin className="w-4 h-4 text-rose-400 shrink-0" />
+                <MapPin className="w-3.5 h-3.5 text-rose-400 shrink-0" />
                 <div className="min-w-0">
-                  <span className="text-xs font-black text-white block truncate">{pinnedTarget.labelMl}</span>
+                  <span className="text-[11px] sm:text-xs font-black text-white block truncate">
+                    {pinnedTarget.labelMl}
+                    <span className="ml-1.5 text-[9.5px] font-bold text-amber-300">{gpsPlan.headlineMl}</span>
+                  </span>
                   {pinnedTarget.subtitleMl && (
-                    <span className="text-[9px] font-semibold text-slate-400 block truncate">
+                    <span className="text-[8.5px] font-semibold text-slate-400 block truncate [@media(max-height:460px)]:hidden">
                       {pinnedTarget.subtitleMl}
                     </span>
                   )}
@@ -2962,7 +2965,7 @@ export const FullMainMapModal: React.FC<{
               </div>
 
               {/* 3-Mode GPS Selector: Driving | Walking | Public Transit */}
-              <div className="inline-flex items-center gap-1 p-0.5 rounded-xl bg-slate-900 border border-slate-700">
+              <div className="inline-flex items-center gap-0.5 p-0.5 rounded-xl bg-slate-900 border border-slate-700">
                 {(
                   [
                     { id: 'driving', label: 'ഡ്രൈവിംഗ്', Icon: Car },
@@ -2974,7 +2977,7 @@ export const FullMainMapModal: React.FC<{
                     key={id}
                     type="button"
                     onClick={() => setGpsMode(id)}
-                    className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[9.5px] font-black cursor-pointer transition-colors ${
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 sm:py-1 rounded-lg text-[9px] sm:text-[9.5px] font-black cursor-pointer transition-colors ${
                       gpsMode === id
                         ? 'bg-sky-400 text-slate-950'
                         : 'text-slate-300 hover:bg-slate-800'
@@ -2987,8 +2990,7 @@ export const FullMainMapModal: React.FC<{
               </div>
             </div>
 
-            <div className="rounded-xl bg-slate-900/90 border border-slate-800 px-2.5 py-1.5 space-y-0.5">
-              <p className="text-[10.5px] font-black text-amber-300">{gpsPlan.headlineMl}</p>
+            <div className="rounded-xl bg-slate-900/90 border border-slate-800 px-2.5 py-1 space-y-0.5 [@media(max-height:520px)]:hidden">
               {gpsPlan.stepsMl.map((step, sIdx) => (
                 <p key={sIdx} className="text-[9.5px] font-semibold text-slate-300 leading-snug">
                   {step}

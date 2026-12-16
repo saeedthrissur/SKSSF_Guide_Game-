@@ -228,13 +228,12 @@ export function buildElevatedMetroAndMonorailWorld(
   const pillarConcreteMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.82, metalness: 0.06 });
   const metroTealTrimMat = new THREE.MeshStandardMaterial({ color: 0x0d9488, roughness: 0.42, metalness: 0.25 });
   const monoAmberTrimMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.42, metalness: 0.28 });
-  const steelGlassCanopyMat = new THREE.MeshPhysicalMaterial({
+  const steelGlassCanopyMat = new THREE.MeshStandardMaterial({
     color: 0x38bdf8,
     roughness: 0.16,
-    metalness: 0.24,
+    metalness: 0.28,
     transparent: true,
     opacity: 0.44,
-    clearcoat: 0.85,
   });
   const liftDoorMat = new THREE.MeshStandardMaterial({
     color: 0xdbeafe,
@@ -448,7 +447,16 @@ export function buildElevatedMetroAndMonorailWorld(
       }
     }
 
-    const finalTowerSide: 1 | -1 = foundOffRoadSpot ? towerSide : 1;
+    let fallbackSide: 1 | -1 = 1;
+    if (!foundOffRoadSpot) {
+      const lxPos = platOffset + 12.0;
+      const wxPos = s.x + lxPos * cosYaw;
+      const wzPos = s.z - lxPos * sinYaw;
+      if (isNavigableWaterAt(wxPos, wzPos, 0)) {
+        fallbackSide = -1;
+      }
+    }
+    const finalTowerSide: 1 | -1 = foundOffRoadSpot ? towerSide : fallbackSide;
     const finalTowerDist = foundOffRoadSpot ? towerDist : platOffset + 12.0;
     const finalTowerZ = foundOffRoadSpot ? towerZ : 0;
     const towerX = finalTowerSide * finalTowerDist;
@@ -702,15 +710,17 @@ export function buildElevatedMetroAndMonorailWorld(
     const liftPad = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.1, 2.7), liftPadMat);
     liftPad.position.set(towerX + faceSign * 2.45, 0.06, finalTowerZ);
     stGrp.add(liftPad);
-    const entryAwning = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.3, 5.4), accentMat);
+    const entryAwning = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.36, 5.4), accentMat);
     entryAwning.position.set(towerX + faceSign * 2.35, 3.55, finalTowerZ);
     stGrp.add(entryAwning);
-    const groundBoard = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 1.38), signMat);
-    groundBoard.position.set(towerX + faceSign * 1.96, 4.55, finalTowerZ);
+    // Mount station header sign well ABOVE the awning (y = 5.55) so it is 100% unobstructed from every angle!
+    const groundBoard = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 1.34), signMat);
+    groundBoard.position.set(towerX + faceSign * 1.98, 5.55, finalTowerZ);
     groundBoard.rotation.y = faceSign > 0 ? Math.PI / 2 : -Math.PI / 2;
     stGrp.add(groundBoard);
-    const liftGroundBadge = new THREE.Mesh(new THREE.PlaneGeometry(2.5, 0.6), liftBadgeMat);
-    liftGroundBadge.position.set(towerX + faceSign * 3.38, 3.55, finalTowerZ);
+    // Compact "ലിഫ്റ്റ് · LIFT" lintel badge flush on the outer edge of the entry awning (zero overlap!)
+    const liftGroundBadge = new THREE.Mesh(new THREE.PlaneGeometry(2.45, 0.44), liftBadgeMat);
+    liftGroundBadge.position.set(towerX + faceSign * 3.37, 3.55, finalTowerZ);
     liftGroundBadge.rotation.y = faceSign > 0 ? Math.PI / 2 : -Math.PI / 2;
     stGrp.add(liftGroundBadge);
 
@@ -781,13 +791,15 @@ export function buildElevatedMetroAndMonorailWorld(
     ) => {
       const dxStep = (xEnd - xStart) / stepsPerFlight;
       const dyStep = (yEnd - yStart) / stepsPerFlight;
+      const sharedTreadGeo = new THREE.BoxGeometry(
+        Math.abs(dxStep) + 0.08,
+        Math.max(0.24, Math.abs(dyStep) + 0.1),
+        stairFlightW
+      );
       for (let k = 0; k < stepsPerFlight; k++) {
         const sxPos = xStart + (k + 0.5) * dxStep;
         const syPos = yStart + (k + 0.5) * dyStep;
-        const tread = new THREE.Mesh(
-          new THREE.BoxGeometry(Math.abs(dxStep) + 0.08, Math.max(0.24, Math.abs(dyStep) + 0.1), stairFlightW),
-          stairStepMat
-        );
+        const tread = new THREE.Mesh(sharedTreadGeo, stairStepMat);
         tread.position.set(sxPos, syPos, centerZ);
         stGrp.add(tread);
       }

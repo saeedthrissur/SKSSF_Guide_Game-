@@ -6,7 +6,9 @@ import type { KeralaCityVehicleId } from '../../../storage/passes-rewards/featur
 import {
   buildDetailedAlloyWheel,
   createExtrudedSideProfile,
+  createOneWayBlackGlassMaterial,
   createVehicleBuilderContext,
+  makeCarPaint,
   type SculptedVehicleBundle,
 } from '../../shared/materials';
 import {
@@ -70,33 +72,51 @@ export function buildAniconicTrafficMesh(
     g.add(rPlate);
   };
 
+let _beamConeMat: THREE.MeshBasicMaterial | null = null;
+let _beamPoolMat: THREE.MeshBasicMaterial | null = null;
+let _beamConeGeo: THREE.ConeGeometry | null = null;
+let _beamPoolGeo: THREE.PlaneGeometry | null = null;
+let _vanRubberMat: THREE.MeshStandardMaterial | null = null;
+let _vanTrimMat: THREE.MeshStandardMaterial | null = null;
+let _vanAlloyMat: THREE.MeshStandardMaterial | null = null;
+let _vanChromeMat: THREE.MeshStandardMaterial | null = null;
+
   // Shared night headlight beam cone helper facing -Z forward
   const buildNightBeams = (frontZ: number, lampY: number, halfSpanX: number): THREE.Group => {
     const bg = new THREE.Group();
-    const coneMat = new THREE.MeshBasicMaterial({
-      color: 0xfffbeb,
-      transparent: true,
-      opacity: 0.24,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-    });
-    const poolMat = new THREE.MeshBasicMaterial({
-      color: 0xfef9c3,
-      transparent: true,
-      opacity: 0.34,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
+    if (!_beamConeMat) {
+      _beamConeMat = new THREE.MeshBasicMaterial({
+        color: 0xfffbeb,
+        transparent: true,
+        opacity: 0.24,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+    }
+    if (!_beamPoolMat) {
+      _beamPoolMat = new THREE.MeshBasicMaterial({
+        color: 0xfef9c3,
+        transparent: true,
+        opacity: 0.34,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+    }
+    if (!_beamConeGeo) {
+      _beamConeGeo = new THREE.ConeGeometry(0.95, 8.2, 10, 1, true);
+      _beamConeGeo.translate(0, -4.1, 0);
+    }
+    if (!_beamPoolGeo) {
+      _beamPoolGeo = new THREE.PlaneGeometry(3.1, 7.6);
+    }
     for (const hx of [-halfSpanX, halfSpanX]) {
-      const coneGeo = new THREE.ConeGeometry(0.95, 8.2, 10, 1, true);
-      coneGeo.translate(0, -4.1, 0);
-      const cone = new THREE.Mesh(coneGeo, coneMat);
+      const cone = new THREE.Mesh(_beamConeGeo, _beamConeMat);
       cone.position.set(hx, lampY, frontZ);
       cone.rotation.x = Math.PI / 2 - 0.06;
       bg.add(cone);
     }
-    const pool = new THREE.Mesh(new THREE.PlaneGeometry(3.1, 7.6), poolMat);
+    const pool = new THREE.Mesh(_beamPoolGeo, _beamPoolMat);
     pool.rotation.x = -Math.PI / 2;
     pool.position.set(0, 0.06, frontZ - 4.4);
     bg.add(pool);
@@ -161,17 +181,15 @@ export function buildAniconicTrafficMesh(
   const grilleTex = createCarGrilleTexture('#CBD5E1', maxAnisotropy);
   texturesToDispose.push(grilleTex);
 
-  const rubberMat = new THREE.MeshStandardMaterial({ color: 0x0f141e, roughness: 0.9 });
-  const trimBlackMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.55, metalness: 0.25 });
-  const alloyMat = new THREE.MeshStandardMaterial({ color: 0xdbeafe, roughness: 0.2, metalness: 0.9 });
-  const chromeMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.14, metalness: 0.94 });
-  const tintedGlassMat = new THREE.MeshPhysicalMaterial({
-    color: 0x04060a,
-    roughness: 0.08,
-    metalness: 0.44,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.05,
-  });
+  if (!_vanRubberMat) _vanRubberMat = new THREE.MeshStandardMaterial({ color: 0x0f141e, roughness: 0.9 });
+  if (!_vanTrimMat) _vanTrimMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.55, metalness: 0.25 });
+  if (!_vanAlloyMat) _vanAlloyMat = new THREE.MeshStandardMaterial({ color: 0xdbeafe, roughness: 0.2, metalness: 0.9 });
+  if (!_vanChromeMat) _vanChromeMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.14, metalness: 0.94 });
+  const rubberMat = _vanRubberMat;
+  const trimBlackMat = _vanTrimMat;
+  const alloyMat = _vanAlloyMat;
+  const chromeMat = _vanChromeMat;
+  const tintedGlassMat = createOneWayBlackGlassMaterial();
   const headlightMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     emissive: 0xfef08a,
@@ -184,13 +202,7 @@ export function buildAniconicTrafficMesh(
     emissiveIntensity: 0.55,
     roughness: 0.2,
   });
-  const paintMat = new THREE.MeshPhysicalMaterial({
-    color: colorHex,
-    roughness: 0.22,
-    metalness: 0.32,
-    clearcoat: 0.9,
-    clearcoatRoughness: 0.12,
-  });
+  const paintMat = makeCarPaint(colorHex, 0.32, 0.22);
 
   const bodyWidth = 1.88;
   const wheelRadius = 0.37;

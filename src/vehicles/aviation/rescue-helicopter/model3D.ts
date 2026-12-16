@@ -51,12 +51,10 @@ export function buildRescueHelicopterModel(
   const bladeMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.28, metalness: 0.78 });
   const cockpitInteriorMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85 });
   const seatMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.78 });
-  const canopyGlassMat = new THREE.MeshPhysicalMaterial({
+  const canopyGlassMat = new THREE.MeshStandardMaterial({
     color: 0x0b172a,
-    roughness: 0.08,
-    metalness: 0.15,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.06,
+    roughness: 0.1,
+    metalness: 0.18,
     transparent: true,
     opacity: 0.42,
     depthWrite: false,

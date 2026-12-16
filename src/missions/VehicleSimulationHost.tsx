@@ -2010,6 +2010,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     shellPaused ||
     sidebarOpen ||
     fullMapOpen ||
+    globe3DOpen ||
     layoutEditMode ||
     quickTimeUpModal ||
     prayerState === 'praying_drone' ||
@@ -3441,7 +3442,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
             vehicleLabelMl:
               rec.dispatchLabelMl ??
               (vKind === 'bus'
-                ? 'കേരള ബസ്'
+                ? 'കൈരളി ബസ്'
                 : vKind === 'car_taxi'
                 ? 'സൗജന്യ കാർ ടാക്സി'
                 : 'സൗജന്യ ഓട്ടോ ടാക്സി'),
@@ -6821,7 +6822,12 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
           }
         }
         const curBaseGroundY = (() => {
-          const curSurf = queryRoadSurface(pose.x, pose.z, pose.y ?? 0, true, true);
+          const prevY = pose.y ?? 0;
+          const worldElev = getWorldWalkableElevationAt(pose.x, pose.z, prevY);
+          if (worldElev.surfaceTag !== 'ground') {
+            return worldElev.y;
+          }
+          const curSurf = queryRoadSurface(pose.x, pose.z, prevY, true, true);
           return curSurf.onRoad ? curSurf.sample.y : 0;
         })();
         pose.y = curBaseGroundY + onFootJumpYRef.current;
@@ -6902,14 +6908,18 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
           const fz = -Math.cos(pose.headingRad);
           const rx = Math.cos(pose.headingRad);
           const rz = -Math.sin(pose.headingRad);
-          // Allow walking across the entire 560m Circular Island (Mahallu, Airport Terminal & Airside, Railway Stations A & B, Jetties!)
+          // Allow walking across Malabar Island AND any outer Kairali district or 21 world regions (never snap back to Malabar!)
           let candX = pose.x + (fx * nf + rx * ns) * walkSpeed * dt;
           let candZ = pose.z + (fz * nf + rz * ns) * walkSpeed * dt;
+          const curDistFromCenter = Math.hypot(pose.x - MAHALLU_BOUNDS.centerX, pose.z - MAHALLU_BOUNDS.centerZ);
           const distCenterWalk = Math.hypot(candX - MAHALLU_BOUNDS.centerX, candZ - MAHALLU_BOUNDS.centerZ);
           const maxWalkRadius = MAHALLU_ISLAND_COAST_RADIUS - 10;
-          if (distCenterWalk > maxWalkRadius) {
+          if (curDistFromCenter <= MAHALLU_ISLAND_COAST_RADIUS + 20 && distCenterWalk > maxWalkRadius) {
             candX = MAHALLU_BOUNDS.centerX + ((candX - MAHALLU_BOUNDS.centerX) / distCenterWalk) * maxWalkRadius;
             candZ = MAHALLU_BOUNDS.centerZ + ((candZ - MAHALLU_BOUNDS.centerZ) / distCenterWalk) * maxWalkRadius;
+          } else if (distCenterWalk > 48000) {
+            candX = MAHALLU_BOUNDS.centerX + ((candX - MAHALLU_BOUNDS.centerX) / distCenterWalk) * 48000;
+            candZ = MAHALLU_BOUNDS.centerZ + ((candZ - MAHALLU_BOUNDS.centerZ) / distCenterWalk) * 48000;
           }
 
           // Strict Solid Building Footprints, Compound Perimeter Walls, Closed Gates & Airport Security Wall Enforcement
@@ -6992,17 +7002,36 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
               onFootWallWarnCooldownRef.current = 2.4;
               showToast(mtnClamp.reasonMl ?? brClamp.reasonMl ?? '🛡️ സുരക്ഷാ ഭിത്തി!');
             }
-            pose.x = brClamp.x;
-            pose.z = brClamp.z;
-            const nextSurf = queryRoadSurface(pose.x, pose.z, curBaseGroundY, true, true);
-            const worldElev = getWorldWalkableElevationAt(pose.x, pose.z, curBaseGroundY);
-            const roadElev = nextSurf.onRoad ? nextSurf.sample.y : 0;
-            const nextGroundY =
-              worldElev.surfaceTag !== 'ground'
-                ? worldElev.y
-                : roadElev;
+            const candSurfFinal = queryRoadSurface(brClamp.x, brClamp.z, curBaseGroundY, true, true);
+            const worldElevCand = getWorldWalkableElevationAt(brClamp.x, brClamp.z, curBaseGroundY);
+            const roadElevCand = candSurfFinal.onRoad ? candSurfFinal.sample.y : 0;
+            let nextGroundY =
+              worldElevCand.surfaceTag !== 'ground'
+                ? worldElevCand.y
+                : roadElevCand;
+
+            // Elevated Staircase & Upper Platform Safety Handrail Guard:
+            // When climbing a Metro/Skywalk staircase or standing on an upper platform (>1.6m),
+            // never let the player accidentally step sideways off the edge and fall to ground!
+            if (curBaseGroundY > 1.6 && nextGroundY < curBaseGroundY - 2.2) {
+              // Slide along only the safe axis if possible, otherwise keep player on the stairs/platform
+              const tryX = getWorldWalkableElevationAt(brClamp.x, pose.z, curBaseGroundY);
+              const tryZ = getWorldWalkableElevationAt(pose.x, brClamp.z, curBaseGroundY);
+              if (tryX.surfaceTag !== 'ground' && tryX.y >= curBaseGroundY - 1.8) {
+                pose.x = brClamp.x;
+                nextGroundY = tryX.y;
+              } else if (tryZ.surfaceTag !== 'ground' && tryZ.y >= curBaseGroundY - 1.8) {
+                pose.z = brClamp.z;
+                nextGroundY = tryZ.y;
+              } else {
+                nextGroundY = curBaseGroundY;
+              }
+            } else {
+              pose.x = brClamp.x;
+              pose.z = brClamp.z;
+            }
             pose.y = nextGroundY + onFootJumpYRef.current;
-            pose.pitchRad = nextSurf.onRoad ? nextSurf.sample.slopeRad * 0.18 : 0;
+            pose.pitchRad = candSurfFinal.onRoad ? candSurfFinal.sample.slopeRad * 0.18 : 0;
           }
         }
 
@@ -7076,7 +7105,8 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
           pose.x = seatedBenchRef.current.x;
           pose.z = seatedBenchRef.current.z;
           pose.y = (seatedBenchRef.current.y ?? 0) + 0.36;
-          pose.headingRad = seatedBenchRef.current.facingRad;
+          // Camera forward is (-sin(heading), -cos(heading)), while bench open front (+Z) faces (+sin(facing), +cos(facing))
+          pose.headingRad = seatedBenchRef.current.facingRad + Math.PI;
         }
 
         // Detect any halted AI Bus beside the walking player so they can tap Board (Drive vs. Auto Ride)!
@@ -10024,12 +10054,16 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                 if (unit && dist && unit.toLowerCase() !== dist.toLowerCase()) {
                   return `${unit}, ${dist}`;
                 }
-                return unit || dist || 'മലബാർ, കേരള';
+                return unit || dist || 'മലബാർ, കൈരളി';
               } catch {
-                return 'മലബാർ, കേരള';
+                return 'മലബാർ, കൈരളി';
               }
             })()}
-            placed={placed}
+            placed={
+              freeRoam || campaignMode === 'free_roam'
+                ? { flag: false, speaker: false, sticker: false, amp: false }
+                : placed
+            }
             stagePhase={stagePhase}
             freeRoam={freeRoam}
             cameraMode={cameraMode}
@@ -10173,6 +10207,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
             seatedOnBench={Boolean(seatedBench)}
             autoRideCameraAngle={autoRideCameraAngle}
             skipRideZoomRef={skipRideZoomRef}
+            renderSuspended={shellPaused || fullMapOpen || globe3DOpen}
             onWebGLFallback={() => {
               setWebglFallback(true);
               setGraphicsQualityPref('2d', false);

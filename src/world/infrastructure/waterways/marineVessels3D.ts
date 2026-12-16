@@ -37,6 +37,12 @@ function makeHullGeometry(length: number, beam: number, depth: number): THREE.Bu
   return geo;
 }
 
+const _sharedBoatWhiteHullMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.28, metalness: 0.14 });
+const _sharedBoatEmeraldMat = new THREE.MeshStandardMaterial({ color: 0x059669, roughness: 0.36, metalness: 0.15 });
+const _sharedBoatRubberMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.78, metalness: 0.05 });
+const _sharedBoatDeckMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.65, metalness: 0.08 });
+const _sharedBoatChromeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.18, metalness: 0.85 });
+
 export function buildRescueBoat3D(accentHex = 0xea580c): SculptedBoatBundle {
   const root = new THREE.Group();
   const hullGroup = new THREE.Group();
@@ -45,12 +51,12 @@ export function buildRescueBoat3D(accentHex = 0xea580c): SculptedBoatBundle {
   const glassMeshes: THREE.Object3D[] = [];
   const cargoCrateMeshes: THREE.Mesh[] = [];
 
-  const whiteHullMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.28, metalness: 0.14 });
+  const whiteHullMat = _sharedBoatWhiteHullMat;
   const rescueAccentMat = new THREE.MeshStandardMaterial({ color: accentHex, roughness: 0.34, metalness: 0.18 });
-  const emeraldStripeMat = new THREE.MeshStandardMaterial({ color: 0x059669, roughness: 0.36, metalness: 0.15 });
-  const rubberFenderMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.78, metalness: 0.05 });
-  const deckMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.65, metalness: 0.08 });
-  const chromeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.18, metalness: 0.85 });
+  const emeraldStripeMat = _sharedBoatEmeraldMat;
+  const rubberFenderMat = _sharedBoatRubberMat;
+  const deckMat = _sharedBoatDeckMat;
+  const chromeMat = _sharedBoatChromeMat;
   const oneWayGlass = createOneWayBlackGlassMaterial();
 
   const hull = new THREE.Mesh(makeHullGeometry(7.6, 2.75, 0.95), whiteHullMat);

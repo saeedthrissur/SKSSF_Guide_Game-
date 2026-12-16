@@ -744,25 +744,29 @@ export const CompactNavigationMinimap: React.FC<{
         </button>
       </div>
 
-      {/* Compact Turn-by-Turn Instruction Strip below Circular Radar */}
-      <div className="w-full px-1.5 py-1 rounded-xl bg-slate-950/92 border border-slate-700/85 flex items-center gap-1 text-white shadow-lg">
-        {navigationOn ? (
-          <>
-            <TurnIconBadge icon={navGuidance.turnIcon} />
-            <span className="text-[7.5px] font-black leading-tight text-blue-100 break-words line-clamp-2 flex-1">
-              {navGuidance.instructionMl}
+      {/* Compact Turn-by-Turn Instruction Strip — hidden in idle Free Roam so no '↑ ഫ്രീ-റോം' clutter sits under the radar */}
+      {((navigationOn &&
+        navGuidance.instructionMl &&
+        navGuidance.instructionMl.trim() !== 'ഫ്രീ-റോം' &&
+        !navGuidance.instructionMl.trim().startsWith('ഫ്രീ-റോം')) ||
+        (!navigationOn && !freeRoam)) && (
+        <div className="w-full px-1.5 py-1 rounded-xl bg-slate-950/92 border border-slate-700/85 flex items-center gap-1 text-white shadow-lg">
+          {navigationOn ? (
+            <>
+              <TurnIconBadge icon={navGuidance.turnIcon} />
+              <span className="text-[7.5px] font-black leading-tight text-blue-100 break-words line-clamp-2 flex-1">
+                {navGuidance.instructionMl}
+              </span>
+            </>
+          ) : (
+            <span className="text-[7.5px] font-bold text-slate-400 leading-tight w-full text-center">
+              {showRoadCoverage
+                ? `${coveragePct}%`
+                : `${completedBays.length}/${ANNOUNCEMENT_BAYS.length}`}
             </span>
-          </>
-        ) : (
-          <span className="text-[7.5px] font-bold text-slate-400 leading-tight w-full text-center">
-            {freeRoam
-              ? 'ഫ്രീ-റോം'
-              : showRoadCoverage
-              ? `${coveragePct}%`
-              : `${completedBays.length}/${ANNOUNCEMENT_BAYS.length}`}
-          </span>
-        )}
-      </div>
+          )}
+        </div>
+      )}
     </div>
   );
 };

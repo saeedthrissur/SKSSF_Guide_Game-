@@ -27,12 +27,10 @@ export function buildRoadCleanupHazards3D(scene: THREE.Scene): RoadCleanupHazard
     emissiveIntensity: 0.45,
     roughness: 0.3,
   });
-  const oilMat = new THREE.MeshPhysicalMaterial({
+  const oilMat = new THREE.MeshStandardMaterial({
     color: 0x0b1020,
     roughness: 0.08,
     metalness: 0.65,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.05,
     transparent: true,
     opacity: 0.92,
   });

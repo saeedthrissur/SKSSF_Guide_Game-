@@ -76,19 +76,15 @@ export function buildModernSkssfJeep(
     contactShadowTex
   );
 
-  const pearlWhiteMat = new THREE.MeshPhysicalMaterial({
+  const pearlWhiteMat = new THREE.MeshStandardMaterial({
     color: 0xf8fafc,
     roughness: 0.18,
-    metalness: 0.12,
-    clearcoat: 0.9,
-    clearcoatRoughness: 0.12,
+    metalness: 0.16,
   });
-  const metallicEmeraldMat = new THREE.MeshPhysicalMaterial({
+  const metallicEmeraldMat = new THREE.MeshStandardMaterial({
     color: 0x047857,
     roughness: 0.22,
-    metalness: 0.28,
-    clearcoat: 0.85,
-    clearcoatRoughness: 0.14,
+    metalness: 0.3,
   });
   const glossBlackTrimMat = new THREE.MeshStandardMaterial({
     color: 0x0f172a,
@@ -133,12 +129,10 @@ export function buildModernSkssfJeep(
   // ONE-WAY BLACK TINTED AUTOMOTIVE GLASS:
   // Exterior face = 100% opaque glossy jet-black (nobody can see inside from outside)
   // Interior face = crystal-clear faint white tint (clear unobstructed view looking out from Cockpit POV!)
-  const oneWayOuterBlackGlassMat = new THREE.MeshPhysicalMaterial({
+  const oneWayOuterBlackGlassMat = new THREE.MeshStandardMaterial({
     color: 0x04060a,
     roughness: 0.08,
-    metalness: 0.48,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.05,
+    metalness: 0.52,
     side: THREE.FrontSide,
   });
   const oneWayInnerClearGlassMat = new THREE.MeshBasicMaterial({
@@ -733,7 +727,7 @@ export function buildModernSkssfJeep(
   paConsole.position.set(0, 0.08, 0);
   speakerModule.add(paConsole);
 
-  const hornOuterMat = new THREE.MeshPhysicalMaterial({
+  const hornOuterMat = new THREE.MeshStandardMaterial({
     color: 0xf8fafc,
     roughness: 0.22,
     metalness: 0.14,
