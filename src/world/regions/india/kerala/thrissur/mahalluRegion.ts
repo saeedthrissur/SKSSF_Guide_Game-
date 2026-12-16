@@ -28,10 +28,10 @@ export interface RegionalZoneSpec {
 export const MAHALLU_THRISSUR_REGION: RegionalZoneSpec = {
   regionId: 'india/kerala/thrissur/mahallu-island',
   countryCode: 'IN',
-  countryNameMl: 'ഇന്ത്യ',
-  stateNameMl: 'കേരളം',
+  countryNameMl: 'ദക്ഷിണ ഭാരതം',
+  stateNameMl: 'കൈരളി',
   districtNameMl: 'മലബാർ — അൽ ബയാൻ ജില്ല',
-  hubNameMl: 'കേരളം · മലബാർ — അൽ ബയാൻ നിർമ്മിത ജില്ല',
+  hubNameMl: 'കൈരളി · മലബാർ — അൽ ബയാൻ നിർമ്മിത ജില്ല',
   airportCode: 'MLB',
   airportNameMl: 'മലബാർ അന്താരാഷ്ട്ര വിമാനത്താവളം',
   islandCoastRadiusM: MAHALLU_ISLAND_COAST_RADIUS,

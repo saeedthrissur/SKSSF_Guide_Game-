@@ -111,7 +111,7 @@ export const OceanSeaNavigationModal: React.FC<OceanSeaNavigationModalProps> = (
                 7 ഭൂഖണ്ഡ സമുദ്ര കണ്ടെയ്നർ നാവിഗേഷൻ മാപ്പ്
               </h2>
               <p className="text-[11px] text-sky-300 font-semibold truncate">
-                കേരള ജില്ലാ ഹാർബറിൽ നിന്ന് 7 ഭൂഖണ്ഡങ്ങളിലെ യഥാർത്ഥ മണൽതീരങ്ങളിലേക്ക് ({liveGeo.lat.toFixed(1)}°, {liveGeo.lon.toFixed(1)}°)
+                കൈരളി ജില്ലാ ഹാർബറിൽ നിന്ന് 7 ഭൂഖണ്ഡങ്ങളിലെ മണൽതീരങ്ങളിലേക്ക് ({liveGeo.lat.toFixed(1)}°, {liveGeo.lon.toFixed(1)}°)
               </p>
             </div>
           </div>
@@ -162,7 +162,7 @@ export const OceanSeaNavigationModal: React.FC<OceanSeaNavigationModalProps> = (
               className="min-h-[40px] px-3 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/50 text-emerald-200 text-xs font-black inline-flex items-center gap-1.5 cursor-pointer"
             >
               <Home className="w-4 h-4" />
-              <span>കേരള ഹാർബർ</span>
+              <span>കൈരളി ഹാർബർ</span>
             </button>
           </div>
 
@@ -249,7 +249,7 @@ export const OceanSeaNavigationModal: React.FC<OceanSeaNavigationModalProps> = (
                   fontSize="2.3"
                   fontWeight="900"
                 >
-                  കേരളം
+                  കൈരളി
                 </text>
               </g>
 
@@ -360,7 +360,7 @@ export const OceanSeaNavigationModal: React.FC<OceanSeaNavigationModalProps> = (
           <div className="rounded-xl bg-slate-950 border border-slate-800 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="space-y-0.5 min-w-0">
               <div className="text-xs font-black text-white flex items-center gap-1.5 flex-wrap">
-                <span>കേരളം (തീരനഗർ) → {selectedPort.nameMl}</span>
+                <span>കൈരളി (തീരനഗർ) → {selectedPort.nameMl}</span>
                 <span className="text-amber-300">({selectedPort.arabicName})</span>
               </div>
               <p className="text-[11px] text-slate-300">

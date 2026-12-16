@@ -354,6 +354,12 @@ import {
   findNearbyInteractiveBench,
   type InteractiveBenchSpec,
 } from '../world/props/worldBenchesRegistry';
+import {
+  findNearbyVendingMachine,
+  type PlacedVendingMachineSpec,
+  type VendingMachineItem,
+} from '../world/props/vendingMachines3D';
+import { VendingMachineModal } from '../ui/overlays/VendingMachineModal';
 import { playTimBellChime } from '../ui/phone/ProgressiveVoiceNoteCard';
 import type {
   CameraOrientation,
@@ -412,6 +418,7 @@ import {
   type OceanShipVariant,
 } from '../vehicles/marine/ocean-ships/oceanNavigation';
 import {
+  findNearestWalkableGlobalLandXZ,
   isPointOnGlobalContinentLand,
   wrapWorldGlobePose,
 } from '../world/globe/worldGlobeData';
@@ -1154,6 +1161,15 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   const [seatedBench, setSeatedBench] = useState<InteractiveBenchSpec | null>(null);
   const seatedBenchRef = useRef<InteractiveBenchSpec | null>(null);
   seatedBenchRef.current = seatedBench;
+  // Interactive 100% Free Vending Machines (آلَةُ بَيْعٍ · مَجَّانًا) & On-Foot Umbrella/Refreshment gear
+  const [nearbyVendingMachine, setNearbyVendingMachine] = useState<PlacedVendingMachineSpec | null>(null);
+  const [activeVendingMachine, setActiveVendingMachine] = useState<PlacedVendingMachineSpec | null>(null);
+  const [vendingLastDispensed, setVendingLastDispensed] = useState<{ item: VendingMachineItem; atMs: number } | null>(null);
+  const [vendingDispenseTrigger, setVendingDispenseTrigger] = useState<{
+    nonce: number;
+    machineId: string;
+    colorHex: number;
+  } | null>(null);
   const [nearbyLiftPanel, setNearbyLiftPanel] = useState<{
     kind: 'transit' | 'skywalk';
     labelMl: string;
@@ -1622,6 +1638,11 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   const onFootJumpYRef = useRef<number>(0);
   const onFootJumpVelRef = useRef<number>(0);
   const [onFootFlashlightOn, setOnFootFlashlightOn] = useState<boolean>(false);
+  const [onFootUmbrellaOpen, setOnFootUmbrellaOpen] = useState<boolean>(false);
+  const [onFootUmbrellaUnlocked, setOnFootUmbrellaUnlocked] = useState<boolean>(false);
+  const [onFootRefreshBoostUntil, setOnFootRefreshBoostUntil] = useState<number>(0);
+  const onFootRefreshBoostUntilRef = useRef<number>(0);
+  onFootRefreshBoostUntilRef.current = onFootRefreshBoostUntil;
   const [onFootHoseSpraying, setOnFootHoseSpraying] = useState<boolean>(false);
   const [onFootPointerLock, setOnFootPointerLock] = useState<boolean>(false);
   const [onFootLookSens, setOnFootLookSens] = useState<number>(1.0);
@@ -1652,6 +1673,9 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     boatCratesLoaded: 0,
     boatAnchored: false,
     onFootFlashlightOn: false,
+    onFootUmbrellaOpen: false,
+    onFootRefreshmentPulseUntilMs: 0,
+    vendingDispenseTrigger: null,
     onFootHoseSpraying: false,
     waypointPing: null,
     trainInteriorYawRad: 0,
@@ -1679,6 +1703,9 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     ex.boatCratesLoaded = boatCratesLoaded;
     ex.boatAnchored = boatAnchored;
     ex.onFootFlashlightOn = onFootFlashlightOn;
+    ex.onFootUmbrellaOpen = onFootUmbrellaOpen;
+    ex.onFootRefreshmentPulseUntilMs = onFootRefreshBoostUntil;
+    ex.vendingDispenseTrigger = vendingDispenseTrigger;
     ex.onFootHoseSpraying = onFootHoseSpraying;
     ex.waypointPing = waypointPing;
     ex.craneTurretYawDeg = craneCtrl.turretYawDeg;
@@ -1700,6 +1727,9 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     boatCratesLoaded,
     boatAnchored,
     onFootFlashlightOn,
+    onFootUmbrellaOpen,
+    onFootRefreshBoostUntil,
+    vendingDispenseTrigger,
     onFootHoseSpraying,
     waypointPing,
   ]);
@@ -2526,7 +2556,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       } else if (nextSeason === 'spring') {
         showToast('🌸 പൂക്കാലം സജീവമായി — പൂക്കുന്ന മരങ്ങളും സ്വർണ്ണ പ്രകാശവും!');
       } else {
-        showToast('☀️ വേനൽക്കാലം സജീവമായി — തെളിഞ്ഞ കേരള ആകാശം!');
+        showToast('☀️ വേനൽക്കാലം സജീവമായി — തെളിഞ്ഞ കൈരളി ആകാശം!');
       }
     },
     [showToast]
@@ -2845,7 +2875,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         fireforce: 'ഫയർ ഫോഴ്സ്',
         sahachari: 'സഹചാരി വാൻ',
         skssf_jeep: 'SKSSF ജീപ്പ്',
-        kerala_bus: 'കേരള ബസ്',
+        kerala_bus: 'കൈരളി ബസ്',
         jcb: 'JCB എക്സ്കവേറ്റർ',
         crane: 'മൊബൈൽ ക്രെയിൻ',
         car_taxi: 'സൗജന്യ കാർ ടാക്സി',
@@ -3701,8 +3731,8 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         autoRideActiveRef.current = false;
         showToast(
           kind === 'auto_taxi'
-            ? '🛺 സൗജന്യ കേരള ഓട്ടോ ടാക്സിയിൽ കയറി (100% സൗജന്യം)!'
-            : '🚕 സൗജന്യ കേരള കാർ ടാക്സിയിൽ കയറി (100% സൗജന്യം)!'
+            ? '🛺 സൗജന്യ കൈരളി ഓട്ടോ ടാക്സിയിൽ കയറി (100% സൗജന്യം)!'
+            : '🚕 സൗജന്യ കൈരളി കാർ ടാക്സിയിൽ കയറി (100% സൗജന്യം)!'
         );
       }
     },
@@ -3721,7 +3751,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       setFleetDrawerOpen(false);
       setDualBoardingPrompt({
         vehicleKind: kind,
-        vehicleLabelMl: kind === 'auto_taxi' ? 'സൗജന്യ കേരള ഓട്ടോ ടാക്സി' : 'സൗജന്യ കേരള കാർ ടാക്സി',
+        vehicleLabelMl: kind === 'auto_taxi' ? 'സൗജന്യ കൈരളി ഓട്ടോ ടാക്സി' : 'സൗജന്യ കൈരളി കാർ ടാക്സി',
         liveryOrChassis: kind,
       });
     },
@@ -3955,7 +3985,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         jeepPoseRef.current = homePose;
         setJeepPoseUi({ ...homePose });
         setSeaMapOpen(false);
-        showToast('⚓ തീരനഗർ ഷിപ്പ്‌യാർഡിൽ (കേരള ജില്ല) സുരക്ഷിതമായി തിരിച്ചെത്തി!');
+        showToast('⚓ തീരനഗർ ഷിപ്പ്‌യാർഡിൽ (കൈരളി · മലബാർ) സുരക്ഷിതമായി തിരിച്ചെത്തി!');
         return;
       }
       // Orient the ship smoothly toward the real-world continent coastline bearing & set GPS waypoint
@@ -6897,7 +6927,8 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         const moveFwd = Math.max(-1, Math.min(1, autoWalkFwd > 0 ? autoWalkFwd : Math.max(rawFwd, lockedFwd)));
         const moveStrafe = Math.max(-1, Math.min(1, autoWalkFwd > 0 ? 0 : rawStrafe));
         const mag = Math.hypot(moveFwd, moveStrafe);
-        const walkSpeed = autoWalkFwd > 0 ? 7.2 : onFootSprintRef.current ? 10.2 : 5.8;
+        const refreshMult = onFootRefreshBoostUntilRef.current > Date.now() ? 1.32 : 1.0;
+        const walkSpeed = (autoWalkFwd > 0 ? 7.2 : onFootSprintRef.current ? 10.2 : 5.8) * refreshMult;
         speedRef.current = (mag > 0.01 ? walkSpeed * Math.min(1, mag) : 0) * 3.6;
 
         if (mag > 0.01) {
@@ -7109,6 +7140,10 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
           pose.headingRad = seatedBenchRef.current.facingRad + Math.PI;
         }
 
+        // Detect nearby 100% Free Vending Machine (آلَةُ بَيْعٍ · مَجَّانًا)
+        const foundVending = findNearbyVendingMachine(pose.x, pose.z, playerElevY, 3.8);
+        setNearbyVendingMachine((prev) => (prev?.id === foundVending?.id ? prev : foundVending));
+
         // Detect any halted AI Bus beside the walking player so they can tap Board (Drive vs. Auto Ride)!
         let foundBusIdx: number | null = null;
         for (let bi = 0; bi < trafficVehiclesRef.current.length; bi++) {
@@ -7127,7 +7162,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
           nearbyHaltedAiBusIdxRef.current = foundBusIdx;
           setNearbyHaltedAiBus(
             foundBusIdx !== null
-              ? { index: foundBusIdx, labelMl: 'കേരള സിറ്റി ബസ്' }
+              ? { index: foundBusIdx, labelMl: 'കൈരളി സിറ്റി ബസ്' }
               : null
           );
         }
@@ -9403,7 +9438,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
           allCovered: false,
           pathPoints: [],
           targetEdgeNameMl: '',
-          instructionMl: 'ഫ്രീ-റോം',
+          instructionMl: '',
           turnIcon: 'straight',
           distToNextTurnM: 0,
           remainingSegments: 0,
@@ -13374,6 +13409,8 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                 showToast(locked ? '🔒 നടത്തം ഫോർവേഡ് ലോക്ക് ON' : '🔓 നടത്തം ലോക്ക് OFF');
               }}
               flashlightOn={onFootFlashlightOn}
+              umbrellaOpen={onFootUmbrellaOpen}
+              showAuxBar={visOf('onfoot_aux') === 'hud' || onFootUmbrellaUnlocked || onFootFlashlightOn || onFootUmbrellaOpen}
               pointerLockActive={onFootPointerLock}
               lookSensitivity={onFootLookSens}
               wateringActive={onFootHoseSpraying}
@@ -13393,6 +13430,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                 }
               }}
               onToggleFlashlight={() => setOnFootFlashlightOn((v) => !v)}
+              onToggleUmbrella={() => setOnFootUmbrellaOpen((v) => !v)}
               onTogglePointerLock={() => {
                 if (document.pointerLockElement) {
                   document.exitPointerLock?.();
@@ -13433,7 +13471,6 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
               }}
               showJoystick={visOf('steering') === 'hud'}
               showActions={visOf('pedals') === 'hud'}
-              showAuxBar={visOf('onfoot_aux') === 'hud'}
             />
 
             {/* Floating Context Action Cluster (Safely positioned ABOVE Bottom-Right Run & Jump buttons — ZERO overlap!) */}
@@ -13602,6 +13639,20 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                   }`}
                 >
                   {seatedBench ? '🧍 എഴുന്നേൽക്കൂ' : '🪑 ഇരിക്കുക'}
+                </button>
+              )}
+
+              {/* Interactive 100% Free Vending Machine Button (آلَةُ بَيْعٍ · مَجَّانًا) */}
+              {nearbyVendingMachine && !isGardenMode && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playClick();
+                    setActiveVendingMachine(nearbyVendingMachine);
+                  }}
+                  className="min-h-[44px] px-4 py-2 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 border-2 border-white text-xs font-black shadow-2xl cursor-pointer inline-flex items-center gap-1.5"
+                >
+                  <span>🥤 വെൻഡിംഗ് മെഷീൻ (مَجَّانًا · FREE)</span>
                 </button>
               )}
 
@@ -15462,6 +15513,37 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
               playerX={jeepPoseUi.x}
               playerZ={jeepPoseUi.z}
               onSelectRegion={handleSelectInterStateRegion}
+              onTeleportToCoords={(x, z, labelMl) => {
+                sound.playSuccess(1);
+                const distIsland = Math.hypot(x - MAHALLU_BOUNDS.centerX, z - MAHALLU_BOUNDS.centerZ);
+                let safeX = x;
+                let safeZ = z;
+                let safeHeading = jeepPoseRef.current.headingRad;
+                if (distIsland <= MAHALLU_ISLAND_COAST_RADIUS + 20) {
+                  const surf = queryRoadSurface(x, z, 0, true, true);
+                  safeX = surf.distFromCenter < 38 ? surf.sample.x + (onFootModeRef.current ? surf.sample.rx * 4.6 : 0) : x;
+                  safeZ = surf.distFromCenter < 38 ? surf.sample.z + (onFootModeRef.current ? surf.sample.rz * 4.6 : 0) : z;
+                  safeHeading = surf.distFromCenter < 38 ? surf.sample.headingRad : safeHeading;
+                } else {
+                  const landed = findNearestWalkableGlobalLandXZ(x, z);
+                  safeX = landed.x;
+                  safeZ = landed.z;
+                  if (activeVehicleKindRef.current === 'boat' && !onFootModeRef.current) {
+                    onFootModeRef.current = true;
+                    setOnFootMode(true);
+                  }
+                }
+                jeepPoseRef.current = { x: safeX, z: safeZ, y: 0, headingRad: safeHeading, pitchRad: 0 };
+                speedRef.current = 0;
+                setAutoRideActive(false);
+                autoRideActiveRef.current = false;
+                setCruiseOn(false);
+                setWalkForwardLock(false);
+                walkForwardLockRef.current = false;
+                setJeepPoseUi({ ...jeepPoseRef.current });
+                setGlobe3DOpen(false);
+                showToast(`✨ ${labelMl}-ലേക്ക് നേരിട്ട് എത്തി! ഇവിടെ നടക്കാനും സഞ്ചരിക്കാനും സാധിക്കും.`);
+              }}
               onFlyToAirport={handleFlyToAirport}
               onSailToContinentPort={(portId) => {
                 const targetPort =
@@ -15542,11 +15624,26 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                 if (!navigationOn) handleToggleNavigation();
 
                 if (resolvedAction === 'spawn') {
-                  // Direct Go / Spawn cleanly onto nearest safe road/footpath surface at destination
-                  const surf = queryRoadSurface(sel.x, sel.z, 0, true, true);
-                  const safeX = surf.distFromCenter < 38 ? surf.sample.x + (onFootModeRef.current ? surf.sample.rx * 4.6 : 0) : sel.x;
-                  const safeZ = surf.distFromCenter < 38 ? surf.sample.z + (onFootModeRef.current ? surf.sample.rz * 4.6 : 0) : sel.z;
-                  const safeHeading = surf.distFromCenter < 38 ? surf.sample.headingRad : jeepPoseRef.current.headingRad;
+                  // Direct Go / Spawn cleanly onto nearest safe walkable ground (island OR global 7-continent sand/earth)
+                  const distIsland = Math.hypot(sel.x - MAHALLU_BOUNDS.centerX, sel.z - MAHALLU_BOUNDS.centerZ);
+                  let safeX = sel.x;
+                  let safeZ = sel.z;
+                  let safeHeading = jeepPoseRef.current.headingRad;
+                  if (distIsland <= MAHALLU_ISLAND_COAST_RADIUS + 20) {
+                    const surf = queryRoadSurface(sel.x, sel.z, 0, true, true);
+                    safeX = surf.distFromCenter < 38 ? surf.sample.x + (onFootModeRef.current ? surf.sample.rx * 4.6 : 0) : sel.x;
+                    safeZ = surf.distFromCenter < 38 ? surf.sample.z + (onFootModeRef.current ? surf.sample.rz * 4.6 : 0) : sel.z;
+                    safeHeading = surf.distFromCenter < 38 ? surf.sample.headingRad : safeHeading;
+                  } else {
+                    const landed = findNearestWalkableGlobalLandXZ(sel.x, sel.z);
+                    safeX = landed.x;
+                    safeZ = landed.z;
+                    // If teleporting onto dry outer continent land while in a boat, switch cleanly to on-foot exploration!
+                    if (activeVehicleKindRef.current === 'boat' && !onFootModeRef.current) {
+                      onFootModeRef.current = true;
+                      setOnFootMode(true);
+                    }
+                  }
                   jeepPoseRef.current.x = safeX;
                   jeepPoseRef.current.z = safeZ;
                   jeepPoseRef.current.y = 0;
@@ -15649,6 +15746,56 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
             setDualBoardingPrompt(null);
             setCarTaxiPinPendingPrompt(prompt);
             setFullMapOpen(true);
+          }}
+        />
+
+        {/* INTERACTIVE 100% FREE VENDING MACHINE MODAL (آلَةُ بَيْعٍ · مَجَّانًا) */}
+        <VendingMachineModal
+          machine={activeVendingMachine}
+          umbrellaOpen={onFootUmbrellaOpen}
+          flashlightOn={onFootFlashlightOn}
+          refreshBoostActive={onFootRefreshBoostUntil > Date.now()}
+          lastDispensed={vendingLastDispensed}
+          onClose={() => setActiveVendingMachine(null)}
+          onDispenseItem={(machine, item) => {
+            sound.unlockAudio();
+            sound.playSuccess(1);
+            setVendingDispenseTrigger({
+              nonce: Date.now(),
+              machineId: machine.id,
+              colorHex: item.colorHex,
+            });
+            setVendingLastDispensed({ item, atMs: Date.now() });
+            if (item.gearAction === 'toggle_umbrella') {
+              setOnFootUmbrellaUnlocked(true);
+              setOnFootUmbrellaOpen((prev) => {
+                const next = !prev;
+                showToast(
+                  next
+                    ? '☂️ مِظَلَّةٌ · കുട തുറന്നു! (വെയിലിലും മഴയിലും സംരക്ഷണം)'
+                    : '☂️ مِظَلَّةٌ · കുട മടക്കി!'
+                );
+                return next;
+              });
+            } else if (item.gearAction === 'toggle_flashlight') {
+              setOnFootFlashlightOn((prev) => {
+                const next = !prev;
+                showToast(
+                  next
+                    ? '🔦 مِصْبَاحٌ · ടോർച്ച് ഓണാക്കി!'
+                    : '🔦 مِصْبَاحٌ · ടോർച്ച് ഓഫാക്കി!'
+                );
+                return next;
+              });
+            } else if (item.gearAction === 'refresh_boost') {
+              setOnFootRefreshBoostUntil(Date.now() + 25_000);
+              showToast('✨ تَنْشِيطٌ · പൂർണ്ണ ഉന്മേഷം ലഭിച്ചു! (25 സെക്കൻഡ് വേഗത ബൂസ്റ്റ്)');
+            } else {
+              setOnFootRefreshBoostUntil(Date.now() + 12_000);
+              showToast(
+                `${item.emoji} ${item.malayalamName} (${item.arabicName}) — تَنْشِيطٌ സൗജന്യമായി ലഭിച്ചു!`
+              );
+            }
           }}
         />
 

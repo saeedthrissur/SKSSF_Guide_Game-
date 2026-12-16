@@ -9,6 +9,7 @@ import {
   MapPin,
   MousePointer2,
   Sliders,
+  Umbrella,
 } from 'lucide-react';
 
 export interface OnFootJoystickVector {
@@ -23,6 +24,7 @@ interface OnFootTouchControlsProps {
   sprintOn?: boolean;
   walkLockActive?: boolean;
   flashlightOn?: boolean;
+  umbrellaOpen?: boolean;
   pointerLockActive?: boolean;
   lookSensitivity?: number;
   wateringActive?: boolean;
@@ -34,6 +36,7 @@ interface OnFootTouchControlsProps {
   onSetWalkLock?: (locked: boolean) => void;
   onJump?: () => void;
   onToggleFlashlight?: () => void;
+  onToggleUmbrella?: () => void;
   onTogglePointerLock?: () => void;
   onChangeLookSensitivity?: (v: number) => void;
   onPingWaypoint?: () => void;
@@ -47,6 +50,7 @@ export const OnFootTouchControls: React.FC<OnFootTouchControlsProps> = ({
   sprintOn = false,
   walkLockActive = false,
   flashlightOn = false,
+  umbrellaOpen = false,
   pointerLockActive = false,
   lookSensitivity = 1.0,
   wateringActive = false,
@@ -58,6 +62,7 @@ export const OnFootTouchControls: React.FC<OnFootTouchControlsProps> = ({
   onSetWalkLock,
   onJump,
   onToggleFlashlight,
+  onToggleUmbrella,
   onTogglePointerLock,
   onChangeLookSensitivity,
   onPingWaypoint,
@@ -350,6 +355,21 @@ export const OnFootTouchControls: React.FC<OnFootTouchControlsProps> = ({
                 >
                   <Flashlight className="w-3.5 h-3.5" />
                   <span>ടോർച്ച്</span>
+                </button>
+              )}
+              {onToggleUmbrella && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onUnlockAudio?.();
+                    onToggleUmbrella();
+                  }}
+                  className={`min-h-[34px] px-2.5 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer ${
+                    umbrellaOpen ? 'bg-emerald-400 text-slate-950' : 'bg-slate-800 hover:bg-slate-700'
+                  }`}
+                >
+                  <Umbrella className="w-3.5 h-3.5" />
+                  <span>കുട</span>
                 </button>
               )}
               {onPingWaypoint && (

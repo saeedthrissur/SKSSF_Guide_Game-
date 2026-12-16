@@ -177,6 +177,7 @@ export const FullMainMapModal: React.FC<{
   const [showTimelinePath, setShowTimelinePath] = useState<boolean>(true);
   const [countryDrawerOpen, setCountryDrawerOpen] = useState<boolean>(false);
   const [selectedCountryId, setSelectedCountryId] = useState<string | null>(null);
+  const [labelsRevealedByDoubleTap, setLabelsRevealedByDoubleTap] = useState<boolean>(false);
   const [searchOpen, setSearchOpen] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [searchFocused, setSearchFocused] = useState<boolean>(false);
@@ -382,15 +383,19 @@ export const FullMainMapModal: React.FC<{
       setSearchFocused(false);
       if (levelId === 'district') {
         setSelectedCountryId(null);
+        setLabelsRevealedByDoubleTap(true);
         centerOnWorldPoint(MAHALLU_BOUNDS.centerX, MAHALLU_BOUNDS.centerZ, 1.48);
       } else if (levelId === 'state') {
         setSelectedCountryId('dakshina_bharata');
+        setLabelsRevealedByDoubleTap(true);
         centerOnLatLon(10.75, 76.15, 0.16);
       } else if (levelId === 'country') {
         setSelectedCountryId('dakshina_bharata');
+        setLabelsRevealedByDoubleTap(true);
         centerOnLatLon(19.5, 78.4, 0.024);
       } else {
         setSelectedCountryId(null);
+        setLabelsRevealedByDoubleTap(false);
         centerOnLatLon(12, 10, 0.0026);
       }
     },
@@ -680,22 +685,22 @@ export const FullMainMapModal: React.FC<{
         exit={{ scale: 0.94, opacity: 0 }}
         transition={{ duration: 0.18 }}
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-2xl rounded-2xl bg-slate-900 border-2 border-blue-500/85 shadow-2xl overflow-y-auto overflow-x-hidden flex flex-col max-h-full"
+        className="w-full max-w-2xl rounded-2xl bg-slate-900 border-2 border-blue-500/85 shadow-2xl overflow-hidden flex flex-col max-h-[96dvh]"
       >
         {/* Top Modal Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 sm:gap-2 px-3 py-1.5 sm:px-3.5 sm:py-2 bg-slate-950 border-b border-slate-800 text-white shrink-0">
-          <div className="flex items-start gap-2 w-full sm:flex-1 min-w-0 pr-12 sm:pr-0">
-            <MapIcon className="w-4 h-4 text-blue-400 shrink-0 mt-0.5" />
+        <div className="flex flex-row flex-wrap sm:flex-nowrap items-center justify-between gap-1.5 sm:gap-2 px-2.5 py-1.5 sm:px-3.5 sm:py-2 bg-slate-950 border-b border-slate-800 text-white shrink-0">
+          <div className="flex items-center gap-1.5 flex-1 min-w-[160px]">
+            <MapIcon className="w-4 h-4 text-blue-400 shrink-0" />
             <div className="min-w-0 flex-1">
-              <h3 className="text-xs sm:text-sm font-black text-white leading-snug truncate">
+              <h3 className="text-[11px] sm:text-sm font-black text-white leading-tight truncate">
                 {MALABAR_DISTRICT_SPEC.nameMl} · {MALABAR_DISTRICT_SPEC.stateMl}
                 {showRoadCoverage ? ` · ${coveragePct}%` : ''}
               </h3>
-              <p className="text-[10px] font-bold text-blue-200 leading-snug mt-0.5 truncate">
+              <p className="text-[9.5px] sm:text-[10px] font-bold text-blue-200 leading-tight truncate">
                 {freeRoam
                   ? activeCustomDestination
                     ? `📍 ലക്ഷ്യം: ${activeCustomDestination.labelMl} · ${activeLayerSpec.titleMl}`
-                    : `ഫ്രീ-റോം ഓപ്പൺ വേൾഡ് · ${activeLayerSpec.titleMl}`
+                    : `ഓപ്പൺ വേൾഡ് · ${activeLayerSpec.titleMl}`
                   : masjidGateOpen
                   ? 'പള്ളി ഗേറ്റ് തുറന്നിരിക്കുന്നു — നീല റൂട്ടിലൂടെ പള്ളി പാർക്കിംഗിൽ എത്തൂ.'
                   : madrasaGateOpen
@@ -819,7 +824,7 @@ export const FullMainMapModal: React.FC<{
         )}
 
         {/* Clean 4-Level Continuous Hierarchy Tabs + Dedicated 3D Globe Toggle (Search box expands ONLY when lens icon tapped) */}
-        <div className="px-3 py-2 bg-slate-900 border-b border-slate-800 space-y-2 z-20">
+        <div className="px-2.5 py-1 sm:px-3 sm:py-1.5 bg-slate-900 border-b border-slate-800 space-y-1.5 z-20 shrink-0">
           {searchOpen && (
             <div className="relative flex items-center gap-2">
               <div className="relative flex-1 min-w-0">
@@ -1010,13 +1015,29 @@ export const FullMainMapModal: React.FC<{
           </div>
         </div>
 
-        {/* Full Interactive Main Map Canvas (7-Layer Semantic Zoom, Pinch-to-Zoom, Drag Pan & Tap-to-Pin!) */}
+        {/* Full Interactive Main Map Canvas (7-Layer Semantic Zoom, Pinch-to-Zoom, Double-Tap Reveal, Drag Pan & Tap-to-Pin!) */}
         <div
-          className="relative bg-[#062238] shrink-0 min-h-[210px] [@media(min-height:580px)]:shrink [@media(min-height:580px)]:flex-1 [@media(min-height:580px)]:min-h-[44vh] flex items-center justify-center p-1 overflow-hidden touch-none select-none"
+          className="relative bg-[#062238] flex-1 min-h-[155px] sm:min-h-[250px] flex items-center justify-center p-0.5 overflow-hidden touch-none select-none"
           onWheel={(e) => {
             e.preventDefault();
             const factor = e.deltaY < 0 ? 1.18 : 1 / 1.18;
             applyZoom(mapZoom * factor);
+          }}
+          onDoubleClick={(e) => {
+            e.stopPropagation();
+            setLabelsRevealedByDoubleTap(true);
+            const svgEl = svgRef.current;
+            if (!svgEl) {
+              applyZoom(mapZoom * 2.1, true);
+              return;
+            }
+            const rect = svgEl.getBoundingClientRect();
+            const relX = rect.width > 0 ? (e.clientX - rect.left) / rect.width : 0.5;
+            const relY = rect.height > 0 ? (e.clientY - rect.top) / rect.height : 0.5;
+            const svgX = curVbX + relX * curVbW;
+            const svgY = curVbY + relY * curVbH;
+            const { wx, wz } = unproj(svgX, svgY);
+            centerOnWorldPoint(wx, wz, Math.min(MAP_MAX_ZOOM, Math.max(0.024, mapZoom * 2.15)));
           }}
           onTouchStart={(e) => {
             if (e.touches.length === 2) {
@@ -1088,7 +1109,7 @@ export const FullMainMapModal: React.FC<{
           <svg
             ref={svgRef}
             viewBox={`${curVbX.toFixed(1)} ${curVbY.toFixed(1)} ${curVbW.toFixed(1)} ${curVbH.toFixed(1)}`}
-            className="w-full h-auto min-h-[195px] max-h-[52vh] block cursor-grab active:cursor-grabbing"
+            className="w-full h-full min-h-[155px] max-h-full block cursor-grab active:cursor-grabbing"
             aria-label="ഏകീകൃത 2D ലോക-ജില്ലാ മാപ്പ്"
           >
             {/* Full 360° Global Ocean Backdrop + Continuous Lat/Lon Graticule */}
@@ -1152,7 +1173,7 @@ export const FullMainMapModal: React.FC<{
                   strokeLinejoin="round"
                 />
 
-                {/* Continent Labels at 2D World Level (zoomLayer === 0) */}
+                {/* Continent Labels at 2D World Level (suppressed near active selectedCountry pin to prevent collisions) */}
                 {isLayer0World &&
                   [
                     { lat: 46, lon: 94, ml: 'ഏഷ്യ', ar: 'آسْيَا' },
@@ -1162,43 +1183,49 @@ export const FullMainMapModal: React.FC<{
                     { lat: -16, lon: -58, ml: 'തെക്കേ അമേരിക്ക', ar: 'أَمْرِيكَا الْجَنُوبِيَّة' },
                     { lat: -25, lon: 134, ml: 'ഓഷ്യാനിയ', ar: 'أُوقْيَانُوسْيَا' },
                     { lat: -76, lon: 15, ml: 'അന്റാർട്ടിക്ക', ar: 'أَنْتَارْكْتِيكَا' },
-                  ].map((cl) => {
-                    const cp = projLatLon(cl.lat, cl.lon);
-                    return (
-                      <g
-                        key={`cont_lbl_${cl.ml}`}
-                        transform={`translate(${cp.mx.toFixed(1)}, ${cp.my.toFixed(1)}) scale(${invZoom.toFixed(3)})`}
-                        className="pointer-events-none"
-                      >
-                        <text
-                          x="0"
-                          y="0"
-                          textAnchor="middle"
-                          fill="#FEF3C7"
-                          fontSize="9.5"
-                          fontWeight="900"
-                          stroke="#020617"
-                          strokeWidth="3.2"
-                          paintOrder="stroke"
+                  ]
+                    .filter(
+                      (cl) =>
+                        !selectedCountry ||
+                        Math.hypot(cl.lat - selectedCountry.lat, cl.lon - selectedCountry.lon) > 26
+                    )
+                    .map((cl) => {
+                      const cp = projLatLon(cl.lat, cl.lon);
+                      return (
+                        <g
+                          key={`cont_lbl_${cl.ml}`}
+                          transform={`translate(${cp.mx.toFixed(1)}, ${cp.my.toFixed(1)}) scale(${invZoom.toFixed(3)})`}
+                          className="pointer-events-none"
                         >
-                          {cl.ml}
-                        </text>
-                        <text
-                          x="0"
-                          y="10.5"
-                          textAnchor="middle"
-                          fill="#93C5FD"
-                          fontSize="6.8"
-                          fontWeight="800"
-                          stroke="#020617"
-                          strokeWidth="2.2"
-                          paintOrder="stroke"
-                        >
-                          {cl.ar}
-                        </text>
-                      </g>
-                    );
-                  })}
+                          <text
+                            x="0"
+                            y="0"
+                            textAnchor="middle"
+                            fill="#FEF3C7"
+                            fontSize="9.5"
+                            fontWeight="900"
+                            stroke="#020617"
+                            strokeWidth="3.2"
+                            paintOrder="stroke"
+                          >
+                            {cl.ml}
+                          </text>
+                          <text
+                            x="0"
+                            y="10.5"
+                            textAnchor="middle"
+                            fill="#93C5FD"
+                            fontSize="6.8"
+                            fontWeight="800"
+                            stroke="#020617"
+                            strokeWidth="2.2"
+                            paintOrder="stroke"
+                          >
+                            {cl.ar}
+                          </text>
+                        </g>
+                      );
+                    })}
 
                 {/* Interactive World Region Markers across the 2D World & Country Levels */}
                 {mapZoom < 0.095 &&
@@ -1208,8 +1235,8 @@ export const FullMainMapModal: React.FC<{
                     const showName =
                       prefs.mapNavShowLabels &&
                       (isSelected ||
-                        country.isHomeCountry ||
-                        (isLayer1Country && !isLayer0World));
+                        (isLayer1Country && !isLayer0World) ||
+                        (labelsRevealedByDoubleTap && country.isHomeCountry));
                     return (
                       <g
                         key={`cty_pin_${country.id}`}
@@ -2747,93 +2774,6 @@ export const FullMainMapModal: React.FC<{
             <span>എന്റെ ലൊക്കേഷൻ</span>
           </button>
 
-          {/* Compact Selected Country Banner (Shown ONLY when no bottom pin bar is already displaying this destination!) */}
-          {selectedCountry && !pinnedTarget && mapZoom < 0.105 && (
-            <div className="pointer-events-auto z-10 absolute top-2 left-2 max-w-[78%] flex flex-col gap-1 px-2.5 py-1.5 rounded-xl bg-slate-950/94 border border-sky-400/70 text-[9.5px] font-black text-white shadow-xl">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-amber-300">{selectedCountry.nameMl}</span>
-                <span className="text-sky-200">{selectedCountry.arabicName}</span>
-                <span className="text-slate-400">· {selectedCountry.continentMl}</span>
-                {selectedCountry.isHomeCountry && (
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleSelectLevelTab('state');
-                    }}
-                    className="ml-1 px-1.5 py-0.5 rounded-md bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[9px] font-black cursor-pointer"
-                  >
-                    കൈരളി
-                  </button>
-                )}
-              </div>
-              {selectedCountry.sampleStates.length > 0 && (
-                <div className="text-[8.5px] font-semibold text-slate-300 truncate">
-                  {selectedCountry.sampleStates.join(' · ')}
-                </div>
-              )}
-              {onSelectCustomDestination && (
-                <div className="flex flex-wrap items-center gap-1 pt-0.5">
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      const pt = latLonToWorldXZ(selectedCountry.lat, selectedCountry.lon);
-                      onSelectCustomDestination({
-                        x: pt.x,
-                        z: pt.z,
-                        labelMl: `${selectedCountry.nameMl} (${selectedCountry.continentMl})`,
-                        mode: selectedCountry.isHomeCountry ? 'driving' : 'transit',
-                        action: 'pin',
-                      });
-                      onClose();
-                    }}
-                    className="px-2 py-1 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 text-[9px] font-black cursor-pointer"
-                  >
-                    📍 പിൻ ചെയ്യൂ
-                  </button>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      const pt = latLonToWorldXZ(selectedCountry.lat, selectedCountry.lon);
-                      onSelectCustomDestination({
-                        x: pt.x,
-                        z: pt.z,
-                        labelMl: `${selectedCountry.nameMl} (${selectedCountry.continentMl})`,
-                        mode: selectedCountry.isHomeCountry ? 'driving' : 'transit',
-                        startAutoRide: true,
-                        action: 'auto_travel',
-                      });
-                      onClose();
-                    }}
-                    className="px-2 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[9px] font-black cursor-pointer"
-                  >
-                    🧭 ഓട്ടോ യാത്ര
-                  </button>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      const pt = latLonToWorldXZ(selectedCountry.lat, selectedCountry.lon);
-                      onSelectCustomDestination({
-                        x: pt.x,
-                        z: pt.z,
-                        labelMl: `${selectedCountry.nameMl} (${selectedCountry.continentMl})`,
-                        mode: 'walking',
-                        action: 'spawn',
-                      });
-                      onClose();
-                    }}
-                    className="px-2 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-[9px] font-black cursor-pointer"
-                  >
-                    ✨ ഇവിടേക്ക് പോകാം
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
-
           {/* Collapsible Corner Map Legend Toggle Button */}
           <button
             type="button"
@@ -2858,35 +2798,47 @@ export const FullMainMapModal: React.FC<{
         {/* Collapsible Bottom Country Selector (Pan & Zoom Smoothly to ANY Country on this 2D Map!) */}
         {!timelineOpen && (
           <div className="bg-slate-950 border-t border-slate-800 text-white shrink-0">
-            <button
-              type="button"
-              onClick={() => {
-                setCountryDrawerOpen((v) => !v);
-                setLegendOpen(false);
-              }}
-              aria-expanded={countryDrawerOpen}
-              className="w-full flex items-center justify-between gap-2 px-3.5 py-2 hover:bg-slate-900/90 transition-colors cursor-pointer"
-            >
-              <div className="flex items-center gap-2 min-w-0">
-                <Globe2 className="w-3.5 h-3.5 text-sky-400 shrink-0" />
-                <span className="text-[10.5px] font-black text-sky-100 truncate">
-                  രാജ്യങ്ങൾ തിരഞ്ഞെടുക്കൂ ({WORLD_COUNTRIES_DIRECTORY.length})
-                </span>
-                {selectedCountry && (
-                  <span className="px-2 py-0.5 rounded-md bg-sky-500/20 border border-sky-400/50 text-[9.5px] font-black text-amber-300 truncate">
-                    {selectedCountry.nameMl} · {selectedCountry.arabicName}
+            <div className="w-full flex items-center justify-between gap-2 px-3 py-1.5 hover:bg-slate-900/90 transition-colors">
+              <button
+                type="button"
+                onClick={() => {
+                  setCountryDrawerOpen((v) => !v);
+                  setLegendOpen(false);
+                }}
+                aria-expanded={countryDrawerOpen}
+                className="flex-1 flex items-center justify-between gap-2 min-w-0 cursor-pointer text-left"
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <Globe2 className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                  <span className="text-[10.5px] font-black text-sky-100 truncate">
+                    മേഖലകൾ തിരഞ്ഞെടുക്കൂ ({WORLD_COUNTRIES_DIRECTORY.length})
                   </span>
-                )}
-              </div>
-              <span className="inline-flex items-center gap-1 text-[9.5px] font-black text-slate-300 shrink-0">
-                <span>{countryDrawerOpen ? 'മറയ്ക്കൂ' : 'തുറക്കൂ'}</span>
-                {countryDrawerOpen ? (
-                  <ChevronDown className="w-3.5 h-3.5 text-sky-300" />
-                ) : (
-                  <ChevronUp className="w-3.5 h-3.5 text-sky-300" />
-                )}
-              </span>
-            </button>
+                  {selectedCountry && (
+                    <span className="px-2 py-0.5 rounded-md bg-sky-500/20 border border-sky-400/50 text-[9.5px] font-black text-amber-300 truncate">
+                      {selectedCountry.nameMl} · {selectedCountry.arabicName}
+                    </span>
+                  )}
+                </div>
+                <span className="inline-flex items-center gap-1 text-[9.5px] font-black text-slate-300 shrink-0">
+                  <span>{countryDrawerOpen ? 'മറയ്ക്കൂ' : 'തുറക്കൂ'}</span>
+                  {countryDrawerOpen ? (
+                    <ChevronDown className="w-3.5 h-3.5 text-sky-300" />
+                  ) : (
+                    <ChevronUp className="w-3.5 h-3.5 text-sky-300" />
+                  )}
+                </span>
+              </button>
+
+              {selectedCountry && selectedCountry.isHomeCountry && !pinnedTarget && (
+                <button
+                  type="button"
+                  onClick={() => handleSelectLevelTab('state')}
+                  className="shrink-0 px-2 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[9.5px] font-black cursor-pointer"
+                >
+                  കൈരളിയിലേക്ക്
+                </button>
+              )}
+            </div>
 
             {countryDrawerOpen && (
               <div className="px-3 pb-2.5 pt-1 max-h-40 overflow-y-auto border-t border-slate-800/80 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-1.5">
@@ -2947,7 +2899,7 @@ export const FullMainMapModal: React.FC<{
 
         {/* 3-Mode GPS Navigation Panel (Compact on short landscape screens so map canvas stays tall & unobstructed!) */}
         {pinnedTarget && gpsPlan && !timelineOpen && (
-          <div className="px-3 py-1.5 sm:px-3.5 sm:py-2 bg-slate-950 border-t border-sky-500/40 text-white space-y-1.5 max-h-[34vh] overflow-y-auto shrink-0">
+          <div className="px-2.5 py-1.5 sm:px-3.5 sm:py-2 bg-slate-950 border-t border-sky-500/40 text-white space-y-1 max-h-[30vh] sm:max-h-[34vh] overflow-y-auto shrink-0">
             <div className="flex flex-wrap items-center justify-between gap-1.5">
               <div className="flex items-center gap-1.5 min-w-0">
                 <MapPin className="w-3.5 h-3.5 text-rose-400 shrink-0" />

@@ -60,6 +60,12 @@ import {
   buildWorldUpgrades2026World3D,
   type WorldUpgrades2026Bundle,
 } from '../world/props/worldUpgrades2026World3D';
+import {
+  attachVendingMachinesToScene,
+  registerVendingMachineSpot,
+  resetDynamicVendingMachines,
+  type VendingDispenseAnimHandle,
+} from '../world/props/vendingMachines3D';
 import { spatialWorldAudio } from '../audio/spatialWorldAudio';
 import { displayPrefs } from '../storage/prefs/displayPrefs';
 import {
@@ -346,6 +352,9 @@ export interface VehicleControlExtrasState {
   boatCratesLoaded: number;
   boatAnchored: boolean;
   onFootFlashlightOn: boolean;
+  onFootUmbrellaOpen?: boolean;
+  onFootRefreshmentPulseUntilMs?: number;
+  vendingDispenseTrigger?: { nonce: number; machineId: string; colorHex: number } | null;
   onFootHoseSpraying: boolean;
   waypointPing: { x: number; z: number } | null;
   trainInteriorYawRad: number;
@@ -597,6 +606,7 @@ interface MalabarWorldHandles {
   worldContinents3D: WorldContinents3DBundle | null;
   robotHelper: MechanicalRobotHelperBundle | null;
   worldUpgrades2026: WorldUpgrades2026Bundle | null;
+  vendingMachines: VendingDispenseAnimHandle | null;
   placedHouseCoords: Array<{ x: number; z: number }>;
   waypointPingBeacon: PinkParkingBeaconBundle;
   madrasaParkedJeep: THREE.Group;
@@ -2146,6 +2156,7 @@ function buildVennCircleMahalluWorld(
 
   const placedHouseCoords: Array<{ x: number; z: number }> = [];
   const drivewayList: { x: number; y: number; z: number; rotY: number }[] = [];
+  resetDynamicVendingMachines();
 
   // 5a. Authentic 3D Kerala houses, modern villas & glass mini-supermarkets — EACH enclosed by its own
   //     4-sided individual compound wall (`ചുറ്റുമതിൽ`), twin gate pillars + gate (`ഗേറ്റ്`), and paved
@@ -2262,6 +2273,21 @@ function buildVennCircleMahalluWorld(
             z: hz - s.rz * side * 0.55,
             rotY: s.headingRad,
           });
+          // Register a 100% Free Interactive Vending Machine beside open Fresh Mart mini-supermarkets
+          const vmX = hx - s.rx * side * 1.45 + sinH * 4.15;
+          const vmZ = hz - s.rz * side * 1.45 + cosH * 4.15;
+          if (minDistanceToAnyRoad(vmX, vmZ) >= ROAD_HALF_WIDTH + 3.0) {
+            registerVendingMachineSpot({
+              id: `vm_freshmart_${eid}_${i}_${side}`,
+              x: vmX,
+              y: 0.08,
+              z: vmZ,
+              rotY: faceRotY,
+              locationMl: 'ഫ്രഷ് മാർട്ട് (Fresh Mart)',
+              locationAr: 'مَتْجَرُ فْرِيشْ مَارْتِ',
+              attachGroup: 'world',
+            });
+          }
         }
 
         // Individual 4-sided Compound Wall (`ചുറ്റുമതിൽ`), Twin Gate Pillars + Gate (`ഗേറ്റ്`) & Driveway Apron!
@@ -3598,91 +3624,7 @@ function buildVennCircleMahalluWorld(
       posScreen.position.set(4.1, 1.66, 2.15);
       supermarketInteriorGroup.add(posScreen);
 
-      // Free Vending Machines (آلَةُ بَيْعٍ · مَجَّانًا) — alcohol-free drinks, snacks, umbrella (مِظَلَّةٌ), flashlight (مِصْبَاحٌ)
-      const makeVendingFrontTex = () => {
-        const vc = document.createElement('canvas');
-        vc.width = 512;
-        vc.height = 768;
-        const vctx = vc.getContext('2d')!;
-        vctx.fillStyle = '#064e3b';
-        vctx.fillRect(0, 0, 512, 768);
-        vctx.fillStyle = '#10b981';
-        vctx.fillRect(16, 16, 480, 118);
-        vctx.strokeStyle = '#fde047';
-        vctx.lineWidth = 8;
-        vctx.strokeRect(12, 12, 488, 744);
-        drawCenteredCanvasText(vctx, 'آلَةُ بَيْعٍ · مَجَّانًا', 26, 486, 56, {
-          maxFontSize: 38,
-          minFontSize: 20,
-          fontWeight: '900',
-          fontFamily: '"Amiri", "Noto Naskh Arabic", system-ui, sans-serif',
-          fillStyle: '#ffffff',
-        });
-        drawCenteredCanvasText(vctx, 'സൗജന്യ വെൻഡിംഗ് മെഷീൻ · FREE', 26, 486, 106, {
-          maxFontSize: 24,
-          minFontSize: 15,
-          fontWeight: '900',
-          fontFamily: '"Noto Sans Malayalam", system-ui, sans-serif',
-          fillStyle: '#fef08a',
-        });
-        // Glass showcase grid with drinks, snacks, umbrella (مِظَلَّةٌ), flashlight (مِصْبَاحٌ)
-        vctx.fillStyle = '#0f172a';
-        vctx.fillRect(36, 156, 440, 420);
-        const rows = [
-          { y: 210, label: '🧃 عَصِيرٌ طَازَجٌ · ജ്യൂസ് (0%)' },
-          { y: 310, label: '🍪 وَجْبَةٌ خَفِيفَةٌ · ലഘുഭക്ഷണം' },
-          { y: 410, label: '☂️ مِظَلَّةٌ · കുട (FREE)' },
-          { y: 510, label: '🔦 مِصْبَاحٌ · ടോർച്ച് (FREE)' },
-        ];
-        for (const r of rows) {
-          vctx.fillStyle = '#1e293b';
-          vctx.fillRect(48, r.y - 36, 416, 74);
-          drawCenteredCanvasText(vctx, r.label, 58, 454, r.y, {
-            maxFontSize: 25,
-            minFontSize: 15,
-            fontWeight: '800',
-            fontFamily: '"Amiri", "Noto Sans Malayalam", system-ui, sans-serif',
-            fillStyle: '#e2e8f0',
-          });
-        }
-        vctx.fillStyle = '#fbbf24';
-        vctx.fillRect(116, 616, 280, 76);
-        drawCenteredCanvasText(vctx, 'مَجَّانًا · സൗജന്യം', 124, 388, 654, {
-          maxFontSize: 32,
-          minFontSize: 18,
-          fontWeight: '900',
-          fontFamily: '"Amiri", "Noto Sans Malayalam", system-ui, sans-serif',
-          fillStyle: '#0f172a',
-        });
-        const vTex = new THREE.CanvasTexture(vc);
-        vTex.colorSpace = THREE.SRGBColorSpace;
-        vTex.anisotropy = maxAnisotropy;
-        texturesToDispose.push(vTex);
-        return vTex;
-      };
-      const vendingFrontMat = new THREE.MeshStandardMaterial({
-        map: makeVendingFrontTex(),
-        emissive: 0xffffff,
-        emissiveIntensity: 0.28,
-        roughness: 0.25,
-      });
-      const vendingBodyMat = new THREE.MeshStandardMaterial({ color: 0x065f46, roughness: 0.4, metalness: 0.3 });
-      for (const [vx, vz, vRot] of [
-        [-6.3, 2.2, Math.PI * 0.5],
-        [-5.2, 5.15, 0],
-      ] as const) {
-        const vm = new THREE.Group();
-        const vBox = new THREE.Mesh(new THREE.BoxGeometry(1.25, 2.15, 0.86), vendingBodyMat);
-        vBox.position.y = 1.08;
-        vm.add(vBox);
-        const vFace = new THREE.Mesh(new THREE.PlaneGeometry(1.16, 1.98), vendingFrontMat);
-        vFace.position.set(0, 1.08, 0.44);
-        vm.add(vFace);
-        vm.position.set(vx, 0.42, vz);
-        vm.rotation.y = vRot;
-        if (vz > 4.2) g.add(vm);
-        else supermarketInteriorGroup.add(vm);
-      }
+      // Interactive Free Vending Machines at Supermarket are mounted via attachVendingMachinesToScene()
 
       // Bright interior ceiling LED strips
       const ledStripMat = new THREE.MeshBasicMaterial({ color: 0xfffbeb });
@@ -4971,6 +4913,7 @@ function buildVennCircleMahalluWorld(
     worldContinents3D: null,
     robotHelper: null,
     worldUpgrades2026: null,
+    vendingMachines: null,
     placedHouseCoords,
     waypointPingBeacon,
     madrasaParkedJeep,
@@ -5428,10 +5371,85 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     povWateringCan.visible = false;
     camera.add(povWateringCan);
 
-    // On-Foot First-Person Flashlight + Garden Watering Hose Spray (attached cleanly to POV camera!)
-    const onFootFlashlight = new THREE.PointLight(0xfef3c7, 0, 26, 1.5);
-    onFootFlashlight.position.set(0, -0.1, -0.4);
+    // On-Foot First-Person Flashlight (PointLight + Handheld Torch Mesh & Volumetric Cone Beam)
+    const onFootFlashlight = new THREE.PointLight(0xfef3c7, 0, 30, 1.4);
+    onFootFlashlight.position.set(0.24, -0.15, -0.45);
     camera.add(onFootFlashlight);
+
+    const povTorchGroup = new THREE.Group();
+    const torchHandleMesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.026, 0.024, 0.22, 10),
+      new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.65, roughness: 0.3 })
+    );
+    torchHandleMesh.rotation.x = Math.PI * 0.5;
+    povTorchGroup.add(torchHandleMesh);
+    const torchHeadMesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.036, 0.026, 0.06, 10),
+      new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xfef08a, emissiveIntensity: 0.65, roughness: 0.25 })
+    );
+    torchHeadMesh.rotation.x = Math.PI * 0.5;
+    torchHeadMesh.position.z = -0.12;
+    povTorchGroup.add(torchHeadMesh);
+    const torchBeamConeMat = new THREE.MeshBasicMaterial({
+      color: 0xfef9c3,
+      transparent: true,
+      opacity: 0.16,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const torchBeamCone = new THREE.Mesh(new THREE.ConeGeometry(0.95, 5.2, 14, 1, true), torchBeamConeMat);
+    torchBeamCone.rotation.x = Math.PI * 0.5;
+    torchBeamCone.position.z = -2.75;
+    povTorchGroup.add(torchBeamCone);
+    povTorchGroup.position.set(-0.28, -0.22, -0.52);
+    povTorchGroup.visible = false;
+    camera.add(povTorchGroup);
+
+    // Animated Opening POV Umbrella (مِظَلَّةٌ) overhead when carried on foot
+    const povUmbrellaGroup = new THREE.Group();
+    const umbrellaShaft = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.012, 0.012, 0.65, 8),
+      new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.65, roughness: 0.3 })
+    );
+    umbrellaShaft.position.y = 0.05;
+    povUmbrellaGroup.add(umbrellaShaft);
+    const umbrellaCanopyPivot = new THREE.Group();
+    umbrellaCanopyPivot.position.y = 0.34;
+    const umbrellaCanopy = new THREE.Mesh(
+      new THREE.ConeGeometry(0.72, 0.22, 8, 1, true),
+      new THREE.MeshStandardMaterial({
+        color: 0x059669,
+        roughness: 0.45,
+        side: THREE.DoubleSide,
+      })
+    );
+    umbrellaCanopy.position.y = 0.04;
+    umbrellaCanopyPivot.add(umbrellaCanopy);
+    const umbrellaRim = new THREE.Mesh(
+      new THREE.TorusGeometry(0.7, 0.014, 6, 8),
+      new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.35 })
+    );
+    umbrellaRim.rotation.x = Math.PI * 0.5;
+    umbrellaRim.position.y = -0.06;
+    umbrellaCanopyPivot.add(umbrellaRim);
+    povUmbrellaGroup.add(umbrellaCanopyPivot);
+    povUmbrellaGroup.position.set(0.02, 0.32, -0.34);
+    povUmbrellaGroup.visible = false;
+    camera.add(povUmbrellaGroup);
+    let smoothUmbrellaOpen = 0;
+
+    // Refreshment Pack (تَنْشِيطٌ) golden energy sparkle ring in POV
+    const povRefreshAuraMat = new THREE.MeshBasicMaterial({
+      color: 0x34d399,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const povRefreshAura = new THREE.Mesh(new THREE.RingGeometry(0.45, 0.52, 24), povRefreshAuraMat);
+    povRefreshAura.position.set(0, 0, -0.85);
+    povRefreshAura.visible = false;
+    camera.add(povRefreshAura);
 
     const povHoseGroup = new THREE.Group();
     const hoseNozzle = new THREE.Mesh(
@@ -5886,6 +5904,17 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
                   world.worldUpgrades2026 = worldUpgrades2026;
                 } catch (err) {
                   recordDiagnosticEvent('three_raf', err, { stage: 'stage3_world_upgrades_2026' });
+                }
+                try {
+                  const vendingMachines = attachVendingMachinesToScene({
+                    worldRoot: scene,
+                    supermarketInteriorGroup: world.supermarketInteriorGroup ?? undefined,
+                    maxAnisotropy,
+                  });
+                  for (const tex of vendingMachines.texturesToDispose) texturesToDispose.push(tex);
+                  world.vendingMachines = vendingMachines;
+                } catch (err) {
+                  recordDiagnosticEvent('three_raf', err, { stage: 'stage3_vending_machines' });
                 }
                 try {
                   const worldContinents3D = buildWorldContinents3D();
@@ -7081,8 +7110,38 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         );
       }
 
-      // On-Foot Flashlight, Garden Watering Hose Spray & Waypoint Ping Beacon
-      onFootFlashlight.intensity = (curOnFootMode || curGardenMode) && extras?.onFootFlashlightOn ? 6.5 : 0;
+      // On-Foot Flashlight, Animated Umbrella (مِظَلَّةٌ), Refreshment Aura & Vending Machine Dispense
+      const flashOn = (curOnFootMode || curGardenMode) && Boolean(extras?.onFootFlashlightOn);
+      onFootFlashlight.intensity = flashOn ? 7.5 : 0;
+      povTorchGroup.visible = flashOn && curCamMode !== 'top';
+
+      const wantUmbrella = curOnFootMode && Boolean(extras?.onFootUmbrellaOpen);
+      smoothUmbrellaOpen = THREE.MathUtils.damp(smoothUmbrellaOpen, wantUmbrella ? 1 : 0, 7.5, rawDt);
+      const showPovUmbrella = smoothUmbrellaOpen > 0.04 && curCamMode === 'pov';
+      povUmbrellaGroup.visible = showPovUmbrella;
+      if (showPovUmbrella) {
+        const radScale = 0.2 + 0.8 * smoothUmbrellaOpen;
+        umbrellaCanopyPivot.scale.set(radScale, 0.7 + 0.3 * smoothUmbrellaOpen, radScale);
+        povUmbrellaGroup.rotation.z = Math.sin(visualElapsed * 2.1) * 0.025;
+      }
+
+      const refreshActive = (extras?.onFootRefreshmentPulseUntilMs ?? 0) > Date.now();
+      povRefreshAura.visible = refreshActive && curOnFootMode;
+      if (povRefreshAura.visible) {
+        const pulseFrac = (visualElapsed * 2.2) % 1;
+        povRefreshAura.scale.setScalar(0.65 + pulseFrac * 0.95);
+        povRefreshAuraMat.opacity = (1 - pulseFrac) * 0.55;
+      }
+
+      if (world.vendingMachines) {
+        const trig = extras?.vendingDispenseTrigger;
+        if (trig && trig.nonce !== (world.vendingMachines as { __lastNonce?: number }).__lastNonce) {
+          (world.vendingMachines as { __lastNonce?: number }).__lastNonce = trig.nonce;
+          world.vendingMachines.triggerDispense(trig.machineId, trig.colorHex);
+        }
+        world.vendingMachines.update(rawDt, visualElapsed);
+      }
+
       const showPovHose = (curOnFootMode || curGardenMode) && Boolean(extras?.onFootHoseSpraying);
       povHoseGroup.visible = showPovHose;
       if (showPovHose) {
@@ -8717,6 +8776,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
           seatedOnBench: propsRef.current.seatedOnBench,
           playerMoving: absSpeed > 0.4,
           playerAvatarMode: displayPrefs.getSnapshot().playerAvatarMode,
+          umbrellaOpen: Boolean(extras?.onFootUmbrellaOpen),
           inWaterVehicle: isBoatActive,
           vehicleSpeedKmh: absSpeed,
         });

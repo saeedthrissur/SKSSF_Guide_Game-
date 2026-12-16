@@ -561,3 +561,21 @@ Completed fixes:
    - Hid idle '↑ ഫ്രീ-റോം' pill below Mini-Map (CompactNavigationMinimap.tsx) and moved on-foot walk-lock toggle beside the joystick to prevent Mini-Map overlap (OnFootTouchControls.tsx).
    - Relocated walking robots & paired companion robo-dogs strictly onto real paved road footpaths sampled along road edges & Al-Bayan sidewalks (worldUpgrades2026World3D.ts).
    - Removed stray wall/grass benches and aligned sit-able benches cleanly in courtyards, scenic riverbank parks, beach promenade, Al-Bayan parks & summit viewpoint (worldBenchesRegistry.ts).
+
+
+================================================================================
+[2026-12-16] FREE VENDING MACHINES, MALAYALAM FONTS, MAP/GLOBE TELEPORT & MOBILE LAYOUT PASS
+================================================================================
+1. Interactive Free Vending Machines (`آلَةُ بَيْعٍ · مَجَّانًا` — Zero Coins/Payment):
+   - Created `src/world/props/vendingMachines3D.ts` and `src/ui/overlays/VendingMachineModal.tsx`, and wired into `AnnouncementJeep3DScene.tsx`, `OnFootTouchControls.tsx`, `worldUpgrades2026World3D.ts`, and `VehicleSimulationHost.tsx`.
+   - Placed interactive vending machines inside Supermarket (interior + porch), all Fresh Mart (`styleIdx === 2`) walk-in shops, Railway Stations A & B, Metro/Monorail plazas, Bus Stops, and River/Al-Bayan parks.
+   - Added 1-tap free dispensing with 3D dispenser hatch & item-pop animations for Alcohol-Free Drinks (`الْمَاءُ الْبَارِدُ`, `عَصِيرٌ طَازَجٌ`, `شَايٌ وَقَهْوَةٌ`), Snacks (`بِسْكُوتٌ مَقْرَمِشٌ`, `حَلْوَى الشُّوكُولَاتَةِ`, `كَعْكَةٌ طَرِيَّةٌ`, `فَوَاكِهُ مُجَفَّفَةٌ وَمُكَسَّرَاتٌ`), and Useful Gear (`مِظَلَّةٌ وَاقِيَةٌ` animated opening umbrella in both 1st-person POV & 3rd-person robot/robo-dog avatar, `مِصْبَاحٌ يَدَوِيٌّ` handheld torch + beam cone, and `تَنْشِيطٌ` 1.32× walk speed refreshment boost).
+2. Malayalam Font & Glyph Clarity:
+   - Updated `/index.html` and `/src/index.css` to load and prioritize open-source Google Fonts for Malayalam (**Noto Sans Malayalam**, **Manjari**, **Anek Malayalam**, **Gayathri**) alongside **Noto Serif Malayalam**, **Noto Naskh Arabic**, and **Amiri** so UI, maps, and 3D signage textures render sharp Malayalam ligatures cleanly.
+3. Map & 3D Globe-to-3D Gameplay Teleport + Mobile Landscape Fixes:
+   - Added `findNearestWalkableGlobalLandXZ()` in `worldGlobeData.ts`, relaxed outer global terrain walking bounds in `onFootPhysics.ts`, and wired `onTeleportToCoords` across `VehicleSimulationHost.tsx`, `FullMainMapModal.tsx`, and `InteractiveGlobe3DModal.tsx` so pinning & going to any of the 7 continents or 21 world regions teleports directly onto walkable continental ground.
+   - Fixed `FullMainMapModal.tsx` mobile landscape squeezing & overlapping banners (`max-h-[96dvh]`, uncluttered bottom-docked controls, suppressed colliding continent/region labels, and double-tap zoom + label reveal) and removed unconditional landmark text labels inside the closed `CompactNavigationMinimap.tsx` radar.
+4. Seated Bench Alignment & Made-Up Place Name Cleanup:
+   - Aligned 3rd-person robot & robo-dog avatar forward heading (`playerHeadingRad + Math.PI`) in `worldUpgrades2026World3D.ts` and positioned benches inside bus stops & plazas in `worldBenchesRegistry.ts`.
+   - Scrubbed remaining real-world place labels (`കേരളം`, `ഇന്ത്യ`, `ദുബായ്`, mixed `Africa/Asia/Europe/...` suffixes) across `mahalluRegion.ts`, `OceanSeaNavigationModal.tsx`, `CelebrationMilestoneModal.tsx`, `chapter-10-global-flight/index.ts`, `dubaiHubSpec.ts`, `borderSignLogic.ts`, `worldGlobeData.ts`, and `globeHierarchy.ts`.
+================================================================================

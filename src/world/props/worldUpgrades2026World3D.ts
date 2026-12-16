@@ -39,6 +39,7 @@ export interface WorldUpgrades2026Bundle {
     seatedOnBench: boolean;
     playerMoving: boolean;
     playerAvatarMode: PlayerAvatarMode;
+    umbrellaOpen?: boolean;
     inWaterVehicle: boolean;
     vehicleSpeedKmh: number;
   }) => void;
@@ -612,6 +613,7 @@ export function buildWorldUpgrades2026World3D(scene: THREE.Scene): WorldUpgrades
     seatedOnBench,
     playerMoving,
     playerAvatarMode,
+    umbrellaOpen,
     inWaterVehicle,
     vehicleSpeedKmh,
   }) => {
@@ -683,9 +685,10 @@ export function buildWorldUpgrades2026World3D(scene: THREE.Scene): WorldUpgrades
     const showDog = onFootMode && playerAvatarMode === 'robo_dog';
     playerRobotAvatar.group.visible = showRobot;
     playerRoboDogAvatar.group.visible = showDog;
+    const avatarYaw = playerHeadingRad + Math.PI;
     if (showRobot) {
       playerRobotAvatar.group.position.set(playerX, playerY + (seatedOnBench ? -0.18 : 0), playerZ);
-      playerRobotAvatar.group.rotation.y = playerHeadingRad;
+      playerRobotAvatar.group.rotation.y = avatarYaw;
       const sw = playerMoving && !seatedOnBench ? Math.sin(visualElapsed * 8.5) * 0.52 : 0;
       playerRobotAvatar.legL.rotation.x = seatedOnBench ? -1.1 : sw;
       playerRobotAvatar.legR.rotation.x = seatedOnBench ? -1.1 : -sw;
@@ -693,12 +696,34 @@ export function buildWorldUpgrades2026World3D(scene: THREE.Scene): WorldUpgrades
       playerRobotAvatar.armR.rotation.x = sw * 0.7;
     } else if (showDog) {
       playerRoboDogAvatar.group.position.set(playerX, playerY, playerZ);
-      playerRoboDogAvatar.group.rotation.y = playerHeadingRad;
+      playerRoboDogAvatar.group.rotation.y = avatarYaw;
       const sw = playerMoving && !seatedOnBench ? Math.sin(visualElapsed * 10.5) * 0.55 : 0;
       playerRoboDogAvatar.legs[0].rotation.x = sw;
       playerRoboDogAvatar.legs[1].rotation.x = -sw;
       playerRoboDogAvatar.legs[2].rotation.x = -sw;
       playerRoboDogAvatar.legs[3].rotation.x = sw;
+    }
+
+    // 3b. Openable 3D Umbrella above 3rd-person robot/robo-dog avatar when toggled!
+    let avatarUmbrella = root.getObjectByName('PlayerAvatarUmbrella3D') as THREE.Group | undefined;
+    if (!avatarUmbrella) {
+      avatarUmbrella = new THREE.Group();
+      avatarUmbrella.name = 'PlayerAvatarUmbrella3D';
+      const uPole = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 1.05, 8), steelMat);
+      uPole.position.y = 0.52;
+      avatarUmbrella.add(uPole);
+      const uTop = new THREE.Mesh(
+        new THREE.ConeGeometry(0.82, 0.28, 10, 1, true),
+        new THREE.MeshStandardMaterial({ color: 0x059669, roughness: 0.45, side: THREE.DoubleSide })
+      );
+      uTop.position.y = 1.05;
+      avatarUmbrella.add(uTop);
+      root.add(avatarUmbrella);
+    }
+    avatarUmbrella.visible = (showRobot || showDog) && Boolean(umbrellaOpen);
+    if (avatarUmbrella.visible) {
+      avatarUmbrella.position.set(playerX, playerY + (showDog ? 0.55 : 1.15), playerZ);
+      avatarUmbrella.rotation.y = avatarYaw;
     }
 
     // 4. Dynamic frothy/lined wake trail behind moving boats & ocean ships

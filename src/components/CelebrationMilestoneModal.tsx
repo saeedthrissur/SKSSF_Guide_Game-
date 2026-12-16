@@ -114,7 +114,7 @@ export const CelebrationMilestoneModal: React.FC<CelebrationMilestoneModalProps>
   const finalSubline =
     sanitizeFinalPlayerText(sublineDraft, 120).trim() || milestone.subtitleMl;
   const displayAuthorName = cleanExistingName || nameInput.trim() || 'SKSSF പഠിതാവ്';
-  const displayAuthorPlace = cleanExistingPlace || placeInput.trim() || 'കേരളം';
+  const displayAuthorPlace = cleanExistingPlace || placeInput.trim() || 'കൈരളി';
   const statsSummary = `${xp} XP · ${completedLessonsCount}/62 പാഠങ്ങൾ`;
 
   const doPublish = (finalName: string, finalPlace: string) => {
@@ -152,7 +152,7 @@ export const CelebrationMilestoneModal: React.FC<CelebrationMilestoneModalProps>
       return;
     }
     setErrorMsg(null);
-    doPublish(cleanExistingName.slice(0, 40), (cleanExistingPlace || 'കേരളം').slice(0, 45));
+    doPublish(cleanExistingName.slice(0, 40), (cleanExistingPlace || 'കൈരളി').slice(0, 45));
   };
 
   const handleDownloadSquarePng = async () => {

@@ -357,11 +357,16 @@ export function stepOnFootPhysics(
   let nextX = pose.x + vx * dt;
   let nextZ = pose.z + vz * dt;
 
-  // Keep on-foot camera safely inside coastal shoreline
+  // Keep on-foot camera inside island shoreline when in Malabar, or allow global continent roaming outside
+  const curDist = Math.hypot(pose.x, pose.z);
   const distFromCenter = Math.hypot(nextX, nextZ);
   const maxFootRadius = MAHALLU_ISLAND_COAST_RADIUS - 2.5;
-  if (distFromCenter > maxFootRadius && distFromCenter > 0.001) {
+  if (curDist <= MAHALLU_ISLAND_COAST_RADIUS + 20 && distFromCenter > maxFootRadius && distFromCenter > 0.001) {
     const scale = maxFootRadius / distFromCenter;
+    nextX *= scale;
+    nextZ *= scale;
+  } else if (distFromCenter > 48000 && distFromCenter > 0.001) {
+    const scale = 48000 / distFromCenter;
     nextX *= scale;
     nextZ *= scale;
   }

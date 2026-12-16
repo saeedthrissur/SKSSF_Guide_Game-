@@ -24,6 +24,7 @@ import {
   Pause,
   Play,
   Ship,
+  Sparkles,
   Sun,
   X,
   ZoomIn,
@@ -41,6 +42,8 @@ import {
 import {
   KERALA_HOME_LAT,
   KERALA_HOME_LON,
+  WORLD_COUNTRIES_DIRECTORY,
+  latLonToWorldXZ,
   paintSevenContinentsEquirectangularCanvas,
   worldXZToLatLon,
 } from '../../world/globe/worldGlobeData';
@@ -59,6 +62,7 @@ export interface InteractiveGlobe3DModalProps {
   onSelectRegion: (regionId: InterStateRegionId, labelMl?: string) => void;
   onFlyToAirport: (airport: AirportHubSpec) => void;
   onSailToContinentPort?: (portId: SeaPortId) => void;
+  onTeleportToCoords?: (x: number, z: number, labelMl: string) => void;
   onOpenFullMap?: () => void;
 }
 
@@ -112,11 +116,13 @@ export const InteractiveGlobe3DModal: React.FC<InteractiveGlobe3DModalProps> = (
   playerZ = 0,
   onSelectRegion,
   onSailToContinentPort,
+  onTeleportToCoords,
   onOpenFullMap,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const liveGeo = useMemo(() => worldXZToLatLon(playerX, playerZ), [playerX, playerZ]);
   const [selectedContinentId, setSelectedContinentId] = useState<ContinentId>('asia');
+  const [selectedRegionId, setSelectedRegionId] = useState<string>('dakshina_bharata');
   const [selectedTalukIdx, setSelectedTalukIdx] = useState<number>(0);
   const [selectedWardIdx, setSelectedWardIdx] = useState<number>(0);
   const [solarHour, setSolarHour] = useState<number>(11.5);
@@ -152,6 +158,14 @@ export const InteractiveGlobe3DModal: React.FC<InteractiveGlobe3DModalProps> = (
   const continent = useMemo(
     () => SEVEN_CONTINENTS.find((c) => c.id === selectedContinentId) ?? SEVEN_CONTINENTS[0],
     [selectedContinentId]
+  );
+  const continentRegions = useMemo(
+    () => WORLD_COUNTRIES_DIRECTORY.filter((c) => c.continentId === selectedContinentId),
+    [selectedContinentId]
+  );
+  const activeWorldRegion = useMemo(
+    () => continentRegions.find((r) => r.id === selectedRegionId) ?? continentRegions[0],
+    [continentRegions, selectedRegionId]
   );
   const country = continent.sampleCountries[0];
   const stateObj = country?.states[0];
@@ -785,6 +799,8 @@ export const InteractiveGlobe3DModal: React.FC<InteractiveGlobe3DModalProps> = (
                       type="button"
                       onClick={() => {
                         setSelectedContinentId(c.id);
+                        const firstReg = WORLD_COUNTRIES_DIRECTORY.find((r) => r.continentId === c.id);
+                        if (firstReg) setSelectedRegionId(firstReg.id);
                         setSelectedTalukIdx(0);
                         setSelectedWardIdx(0);
                         focusGlobeOn(c.centerLat, c.centerLon, 5.2);
@@ -817,7 +833,7 @@ export const InteractiveGlobe3DModal: React.FC<InteractiveGlobe3DModalProps> = (
                 </div>
               </div>
 
-              {/* Row 2: Selected Continent & Single Built Kerala District Info */}
+              {/* Row 2: Selected Continent, 21 World Regions Picker & Direct 3D Gameplay Teleport */}
               <div className="flex flex-wrap items-center gap-1.5 text-[10.5px] bg-slate-900/90 border border-white/10 rounded-xl p-2">
                 <span className="font-black text-sky-300 inline-flex items-center gap-1">
                   <Compass className="w-3.5 h-3.5" /> ഗ്ലോബ്
@@ -826,7 +842,27 @@ export const InteractiveGlobe3DModal: React.FC<InteractiveGlobe3DModalProps> = (
                 <span className="font-black text-emerald-300">
                   {continent.nameMl} ({continent.arabicName})
                 </span>
-                {continent.hasBuiltDistrict ? (
+                {continentRegions.length > 0 && (
+                  <select
+                    value={activeWorldRegion?.id ?? ''}
+                    onChange={(e) => {
+                      const next = continentRegions.find((r) => r.id === e.target.value);
+                      if (next) {
+                        setSelectedRegionId(next.id);
+                        focusGlobeOn(next.lat, next.lon, 4.4);
+                      }
+                    }}
+                    aria-label="ലോക മേഖല തിരഞ്ഞെടുക്കുക"
+                    className="bg-slate-800 text-amber-200 rounded-md px-1.5 py-0.5 border border-amber-400/35 font-bold max-w-[180px]"
+                  >
+                    {continentRegions.map((reg) => (
+                      <option key={reg.id} value={reg.id}>
+                        {reg.nameMl}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                {continent.hasBuiltDistrict && activeWorldRegion?.id === 'dakshina_bharata' ? (
                   <>
                     <ChevronRight className="w-3 h-3 text-slate-500" />
                     <span className="font-bold text-white">{stateObj?.nameMl}</span>
@@ -864,20 +900,39 @@ export const InteractiveGlobe3DModal: React.FC<InteractiveGlobe3DModalProps> = (
                     <button
                       type="button"
                       onClick={() => {
-                        onSelectRegion('kairali', 'കൈരളി · മലബാർ — അൽ ബയാൻ ജില്ല');
+                        if (onTeleportToCoords) {
+                          onTeleportToCoords(0, 0, 'കൈരളി · മലബാർ — അൽ ബയാൻ ജില്ല');
+                        } else {
+                          onSelectRegion('kairali', 'കൈരളി · മലബാർ — അൽ ബയാൻ ജില്ല');
+                        }
                         onClose();
                       }}
-                      className="ml-auto px-2.5 py-1 rounded-lg bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-black cursor-pointer"
+                      className="ml-auto px-2.5 py-1 rounded-lg bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-black inline-flex items-center gap-1 cursor-pointer"
                     >
-                      കൈരളി ജില്ലയിലേക്ക്
+                      <Sparkles className="w-3.5 h-3.5" />
+                      <span>കൈരളി ജില്ലയിലേക്ക്</span>
                     </button>
                   </>
                 ) : (
-                  <>
-                    <ChevronRight className="w-3 h-3 text-slate-500" />
-                    <span className="text-amber-200 font-bold">
-                      മണൽപരപ്പ് / ഗ്രൗണ്ട് തീരം മാത്രം (കപ്പൽ തീര യാത്ര)
-                    </span>
+                  <div className="ml-auto flex flex-wrap items-center gap-1.5">
+                    {onTeleportToCoords && activeWorldRegion && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const pt = latLonToWorldXZ(activeWorldRegion.lat, activeWorldRegion.lon);
+                          onTeleportToCoords(
+                            pt.x,
+                            pt.z,
+                            `${activeWorldRegion.nameMl} (${activeWorldRegion.continentMl})`
+                          );
+                          onClose();
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-black inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Sparkles className="w-3.5 h-3.5" />
+                        <span>നേരിട്ട് പോകുക</span>
+                      </button>
+                    )}
                     {onSailToContinentPort && continentPorts[0] && (
                       <button
                         type="button"
@@ -885,13 +940,13 @@ export const InteractiveGlobe3DModal: React.FC<InteractiveGlobe3DModalProps> = (
                           onSailToContinentPort(continentPorts[0].id);
                           onClose();
                         }}
-                        className="ml-auto px-2.5 py-1 rounded-lg bg-sky-400 hover:bg-sky-300 text-slate-950 font-black inline-flex items-center gap-1 cursor-pointer"
+                        className="px-2.5 py-1 rounded-lg bg-sky-400 hover:bg-sky-300 text-slate-950 font-black inline-flex items-center gap-1 cursor-pointer"
                       >
                         <Ship className="w-3.5 h-3.5" />
-                        <span>കണ്ടെയ്നർ കപ്പൽ യാത്ര</span>
+                        <span>കപ്പൽ യാത്ര</span>
                       </button>
                     )}
-                  </>
+                  </div>
                 )}
               </div>
 

@@ -150,7 +150,7 @@ export const SEVEN_CONTINENTS: readonly ContinentSpec[] = [
   {
     id: 'asia',
     nameEn: 'Asia',
-    nameMl: 'ഏഷ്യ · Asia',
+    nameMl: 'ഏഷ്യ',
     arabicName: 'آسْيَا',
     centerLat: 18,
     centerLon: 78,
@@ -382,7 +382,7 @@ export const SEVEN_CONTINENTS: readonly ContinentSpec[] = [
   {
     id: 'africa',
     nameEn: 'Africa',
-    nameMl: 'ആഫ്രിക്ക · Africa',
+    nameMl: 'ആഫ്രിക്ക',
     arabicName: 'إِفْرِيقْيَا',
     centerLat: 6,
     centerLon: 22,
@@ -552,7 +552,7 @@ export const SEVEN_CONTINENTS: readonly ContinentSpec[] = [
   {
     id: 'europe',
     nameEn: 'Europe',
-    nameMl: 'യൂറോപ്പ് · Europe',
+    nameMl: 'യൂറോപ്പ്',
     arabicName: 'أُورُوبَّا',
     centerLat: 50,
     centerLon: 12,
@@ -716,7 +716,7 @@ export const SEVEN_CONTINENTS: readonly ContinentSpec[] = [
   {
     id: 'north_america',
     nameEn: 'North America',
-    nameMl: 'വടക്കേ അമേരിക്ക · North America',
+    nameMl: 'വടക്കേ അമേരിക്ക',
     arabicName: 'أَمْرِيكَا الشَّمَالِيَّة',
     centerLat: 42,
     centerLon: -96,
@@ -835,7 +835,7 @@ export const SEVEN_CONTINENTS: readonly ContinentSpec[] = [
   {
     id: 'south_america',
     nameEn: 'South America',
-    nameMl: 'തെക്കേ അമേരിക്ക · South America',
+    nameMl: 'തെക്കേ അമേരിക്ക',
     arabicName: 'أَمْرِيكَا الْجَنُوبِيَّة',
     centerLat: -16,
     centerLon: -60,
@@ -949,7 +949,7 @@ export const SEVEN_CONTINENTS: readonly ContinentSpec[] = [
   {
     id: 'oceania',
     nameEn: 'Oceania',
-    nameMl: 'ഓഷ്യാനിയ · Oceania',
+    nameMl: 'ഓഷ്യാനിയ',
     arabicName: 'أُوقْيَانُوسْيَا',
     centerLat: -25,
     centerLon: 142,
@@ -1063,7 +1063,7 @@ export const SEVEN_CONTINENTS: readonly ContinentSpec[] = [
   {
     id: 'antarctica',
     nameEn: 'Antarctica',
-    nameMl: 'അന്റാർട്ടിക്ക · Antarctica',
+    nameMl: 'അന്റാർട്ടിക്ക',
     arabicName: 'أَنْتَارْكْتِيكَا',
     centerLat: -74,
     centerLon: 18,

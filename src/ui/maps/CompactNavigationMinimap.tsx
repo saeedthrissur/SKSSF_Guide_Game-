@@ -563,19 +563,6 @@ export const CompactNavigationMinimap: React.FC<{
                       />
                     )}
                     <LandmarkMapIconSvg id={lm.id} color={lm.color} cx={lp.mx} cy={lp.my} r={5.8} />
-                    <text
-                      x={lp.mx}
-                      y={lp.my - 7.6}
-                      textAnchor="middle"
-                      fill={isAzanMasjid ? '#FDE047' : '#FFFFFF'}
-                      fontSize="5.6"
-                      fontWeight="900"
-                      stroke="#0F172A"
-                      strokeWidth="1.8"
-                      paintOrder="stroke"
-                    >
-                      {lm.shortMl}
-                    </text>
                   </g>
                 );
               })}

@@ -6,21 +6,21 @@
   }
 
   body {
-    font-family: 'Noto Serif Malayalam', 'Noto Serif', 'Amiri', 'Noto Naskh Arabic', Georgia, serif;
+    font-family: 'Noto Sans Malayalam', 'Manjari', 'Anek Malayalam', 'Noto Serif Malayalam', 'Noto Naskh Arabic', 'Amiri', system-ui, sans-serif;
     font-feature-settings: "tnum" on;
     overflow-x: clip;
     top: 0 !important;
   }
 
   .font-arabic {
-    font-family: 'Amiri', 'Noto Naskh Arabic', serif;
+    font-family: 'Noto Naskh Arabic', 'Amiri', serif;
     direction: rtl;
     unicode-bidi: isolate;
     line-height: 1.9;
   }
 
   .font-display {
-    font-family: 'Noto Serif', 'Noto Serif Malayalam', Georgia, serif;
+    font-family: 'Anek Malayalam', 'Manjari', 'Noto Sans Malayalam', 'Noto Serif Malayalam', 'Gayathri', Georgia, serif;
   }
 }
 

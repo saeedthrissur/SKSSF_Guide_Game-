@@ -636,6 +636,72 @@ export function isPointOnGlobalContinentLand(
 }
 
 /**
+ * Resolves a guaranteed solid walkable continental (x, z) ground coordinate when teleporting
+ * outside the Malabar Home Island so coastal/island pins never drop the player into deep ocean.
+ */
+export function findNearestWalkableGlobalLandXZ(
+  x: number,
+  z: number
+): { x: number; z: number; hit: GlobalCoastalLandHit } {
+  const direct = isPointOnGlobalContinentLand(x, z, 0);
+  if (direct.onLand) return { x, z, hit: direct };
+
+  let bestX = x;
+  let bestZ = z;
+  let bestDistSq = Infinity;
+  let bestHit: GlobalCoastalLandHit = { onLand: false, continentId: null, nameMl: '', arabicName: '' };
+
+  for (let i = 0; i < WORLD_CONTINENT_POLYGONS.length; i++) {
+    const c = WORLD_CONTINENT_POLYGONS[i];
+    if (c.points.length < 3) continue;
+    const shiftX = c.anchorX + shortestModularDelta(x, c.anchorX, GLOBE_WRAP_LON_M) - x;
+    let sumX = 0;
+    let sumZ = 0;
+    for (let k = 0; k < c.points.length; k++) {
+      sumX += c.points[k].x - shiftX;
+      sumZ += c.points[k].z;
+    }
+    const cx = sumX / c.points.length;
+    const cz = sumZ / c.points.length;
+
+    // Sample vertices pulled 20% inward toward centroid so landing point is solidly on dry sand/ground
+    for (let k = 0; k < c.points.length; k++) {
+      const px = c.points[k].x - shiftX;
+      const pz = c.points[k].z;
+      const inX = px + (cx - px) * 0.22;
+      const inZ = pz + (cz - pz) * 0.22;
+      const dSq = (inX - x) * (inX - x) + (inZ - z) * (inZ - z);
+      if (dSq < bestDistSq && isPointOnGlobalContinentLand(inX, inZ, -2).onLand) {
+        bestDistSq = dSq;
+        bestX = inX;
+        bestZ = inZ;
+        bestHit = {
+          onLand: true,
+          continentId: c.spec.continentId,
+          nameMl: c.spec.nameMl,
+          arabicName: c.spec.arabicName,
+        };
+      }
+    }
+    // Check centroid itself as fallback
+    const cSq = (cx - x) * (cx - x) + (cz - z) * (cz - z);
+    if (cSq < bestDistSq && isPointOnGlobalContinentLand(cx, cz, -2).onLand) {
+      bestDistSq = cSq;
+      bestX = cx;
+      bestZ = cz;
+      bestHit = {
+        onLand: true,
+        continentId: c.spec.continentId,
+        nameMl: c.spec.nameMl,
+        arabicName: c.spec.arabicName,
+      };
+    }
+  }
+
+  return { x: bestX, z: bestZ, hit: bestHit };
+}
+
+/**
  * Shared procedural equirectangular canvas painter for the True 3D Spherical Earth Globe
  * (used by BOTH `InteractiveGlobe3DModal` AND `AnnouncementJeep3DScene` high-altitude globe!).
  * Renders deep spherical oceans, graticule lines, all 7 continents as clean sand/ground coastlines,
@@ -895,7 +961,7 @@ export const WORLD_COUNTRIES_DIRECTORY: readonly WorldCountryMapEntry[] = [
     nameEn: 'Dakshina Bharata',
     arabicName: 'ദക്ഷിണ ഭാരതം · دَكْشِنَا بَارَتَا',
     continentId: 'asia',
-    continentMl: 'ഏഷ്യ · Asia',
+    continentMl: 'ഏഷ്യ',
     sampleStates: ['കൈരളി സംസ്ഥാനം (മലബാർ, വയൽനാട്, തീരദേശം)', 'ചോളതീരം പ്രവിശ്യ', 'സഹ്യപീഠം സംസ്ഥാനം'],
     lat: 12.8,
     lon: 77.4,
@@ -908,7 +974,7 @@ export const WORLD_COUNTRIES_DIRECTORY: readonly WorldCountryMapEntry[] = [
     nameEn: 'North Bharata',
     arabicName: 'उत्तर भारतम् · നോർത്ത് ഭാരതം',
     continentId: 'asia',
-    continentMl: 'ഏഷ്യ · Asia',
+    continentMl: 'ഏഷ്യ',
     sampleStates: ['ഹിമവൽ പ്രവിശ്യ', 'നദീതട സമതലം', 'മരുഭൂമി പീഠഭൂമി'],
     lat: 25.4,
     lon: 79.2,
@@ -920,7 +986,7 @@ export const WORLD_COUNTRIES_DIRECTORY: readonly WorldCountryMapEntry[] = [
     nameEn: 'Al-Mashriq Maritime Realm',
     arabicName: 'اَلْمَشْرِقُ السَّاحِلِيُّ',
     continentId: 'asia',
-    continentMl: 'ഏഷ്യ · Asia',
+    continentMl: 'ഏഷ്യ',
     sampleStates: ['إِمَارَةُ السَّاحِلِ الشَّرْقِيِّ', 'مُحَافَظَةُ الْجَبَلِ الْأَخْضَرِ', 'وِلَايَةُ الْمَرْسَى الذَّهَبِيِّ'],
     lat: 23.6,
     lon: 48.2,
@@ -932,7 +998,7 @@ export const WORLD_COUNTRIES_DIRECTORY: readonly WorldCountryMapEntry[] = [
     nameEn: 'Dōngyà Waterland Realm',
     arabicName: '东亚水乡 · 雲海地方 · 동해고원',
     continentId: 'asia',
-    continentMl: 'ഏഷ്യ · Asia',
+    continentMl: 'ഏഷ്യ',
     sampleStates: ['水乡运河省 (Shuixiang)', '雲海古都地方 (Unkai)', '동해고원도 (Donghae)'],
     lat: 33.8,
     lon: 118.5,
@@ -946,7 +1012,7 @@ export const WORLD_COUNTRIES_DIRECTORY: readonly WorldCountryMapEntry[] = [
     nameEn: 'Al-Maghrib Zaytuna Realm',
     arabicName: 'اَلْمَغْرِبُ الزَّيْتُونِيُّ',
     continentId: 'africa',
-    continentMl: 'ആഫ്രിക്ക · Africa',
+    continentMl: 'ആഫ്രിക്ക',
     sampleStates: ['وِلَايَةُ الزَّيْتُونَةِ السَّاحِلِيَّةِ', 'مُحَافَظَةُ الْوَاحَةِ الْغَرْبِيَّةِ', 'إِقْلِيمُ الْجَبَلِ الْعَالِي'],
     lat: 30.8,
     lon: 2.6,
@@ -958,7 +1024,7 @@ export const WORLD_COUNTRIES_DIRECTORY: readonly WorldCountryMapEntry[] = [
     nameEn: 'Muqran Oasis Realm',
     arabicName: 'وَادِي الْمُقْرَنِ وَالنَّخِيلِ',
     continentId: 'africa',
-    continentMl: 'ആഫ്രിക്ക · Africa',
+    continentMl: 'ആഫ്രിക്ക',
     sampleStates: ['وِلَايَةُ الْمُقْرَنِ النَّهْرِيَّةِ', 'مِنْطَقَةُ الْوَاحَةِ الْخَضْرَاءِ'],
     lat: 18.8,
     lon: 31.2,
@@ -970,7 +1036,7 @@ export const WORLD_COUNTRIES_DIRECTORY: readonly WorldCountryMapEntry[] = [
     nameEn: 'Pwani Coral Riftland',
     arabicName: 'Shirikisho la Pwani na Visiwa',
     continentId: 'africa',
-    continentMl: 'ആഫ്രിക്ക · Africa',
+    continentMl: 'ആഫ്രിക്ക',
     sampleStates: ['Mkoa wa Pwani ya Matumbawe', 'Jimbo la Bonde la Kijani'],
     lat: -3.2,
     lon: 37.8,
@@ -984,7 +1050,7 @@ export const WORLD_COUNTRIES_DIRECTORY: readonly WorldCountryMapEntry[] = [
     nameEn: 'Nordisk Fjordheim',
     arabicName: 'Nordisk Fjordheim',
     continentId: 'europe',
-    continentMl: 'യൂറോപ്പ് · Europe',
+    continentMl: 'യൂറോപ്പ്',
     sampleStates: ['Vestfjord Distrikt', 'Nordlys Høyfjell'],
     lat: 63.2,
     lon: 14.5,
@@ -996,7 +1062,7 @@ export const WORLD_COUNTRIES_DIRECTORY: readonly WorldCountryMapEntry[] = [
     nameEn: 'Mitteleuropa Alpland',
     arabicName: 'Alpenland Eidgenossenschaft',
     continentId: 'europe',
-    continentMl: 'യൂറോപ്പ് · Europe',
+    continentMl: 'യൂറോപ്പ്',
     sampleStates: ['Kanton Bergtal', 'Alpenwald Kreis'],
     lat: 47.4,
     lon: 10.2,
@@ -1008,7 +1074,7 @@ export const WORLD_COUNTRIES_DIRECTORY: readonly WorldCountryMapEntry[] = [
     nameEn: 'Mediterra Andalus Coast',
     arabicName: 'Costa Mediterra del Sur',
     continentId: 'europe',
-    continentMl: 'യൂറോപ്പ് · Europe',
+    continentMl: 'യൂറോപ്പ്',
     sampleStates: ['Comunidad de Sierra Clara', 'Valle del Olivo'],
     lat: 37.9,
     lon: -4.4,
@@ -1022,7 +1088,7 @@ export const WORLD_COUNTRIES_DIRECTORY: readonly WorldCountryMapEntry[] = [
     nameEn: 'Laurentian Boreal',
     arabicName: 'Province Maritime de Laurentia',
     continentId: 'north_america',
-    continentMl: 'വടക്കേ അമേരിക്ക · North America',
+    continentMl: 'വടക്കേ അമേരിക്ക',
     sampleStates: ['Province des Sapins', 'Baie Boréale District'],
     lat: 49.4,
     lon: -70.8,
@@ -1034,7 +1100,7 @@ export const WORLD_COUNTRIES_DIRECTORY: readonly WorldCountryMapEntry[] = [
     nameEn: 'Alderbay Maritime Basin',
     arabicName: 'Commonwealth of Alderbay',
     continentId: 'north_america',
-    continentMl: 'വടക്കേ അമേരിക്ക · North America',
+    continentMl: 'വടക്കേ അമേരിക്ക',
     sampleStates: ['Alderbay Coastal District', 'Cascade Falls Valley'],
     lat: 42.4,
     lon: -76.5,
@@ -1046,7 +1112,7 @@ export const WORLD_COUNTRIES_DIRECTORY: readonly WorldCountryMapEntry[] = [
     nameEn: 'Desierto Sierras',
     arabicName: 'Región de las Sierras Doradas',
     continentId: 'north_america',
-    continentMl: 'വടക്കേ അമേരിക്ക · North America',
+    continentMl: 'വടക്കേ അമേരിക്ക',
     sampleStates: ['Estado de las Barrancas', 'Valle del Cobre'],
     lat: 27.6,
     lon: -107.2,
@@ -1060,7 +1126,7 @@ export const WORLD_COUNTRIES_DIRECTORY: readonly WorldCountryMapEntry[] = [
     nameEn: 'Hylea Fluvial Realm',
     arabicName: 'Região Fluvial da Hileia',
     continentId: 'south_america',
-    continentMl: 'തെക്കേ അമേരിക്ക · South America',
+    continentMl: 'തെക്കേ അമേരിക്ക',
     sampleStates: ['Estado das Águas Verdes', 'Distrito Fluvial das Palmeiras'],
     lat: -3.4,
     lon: -61.5,
@@ -1072,7 +1138,7 @@ export const WORLD_COUNTRIES_DIRECTORY: readonly WorldCountryMapEntry[] = [
     nameEn: 'Andes Altiplano',
     arabicName: 'Confederación del Altiplano',
     continentId: 'south_america',
-    continentMl: 'തെക്കേ അമേരിക്ക · South America',
+    continentMl: 'തെക്കേ അമേരിക്ക',
     sampleStates: ['Departamento de las Cumbres', 'Cuenca Salina Blanca'],
     lat: -16.8,
     lon: -69.2,
@@ -1084,7 +1150,7 @@ export const WORLD_COUNTRIES_DIRECTORY: readonly WorldCountryMapEntry[] = [
     nameEn: 'Australis Pampa Basin',
     arabicName: 'Región Austral de Glaciares',
     continentId: 'south_america',
-    continentMl: 'തെക്കേ അമേരിക്ക · South America',
+    continentMl: 'തെക്കേ അമേരിക്ക',
     sampleStates: ['Provincia de Lagos del Sur', 'Canal de los Vientos'],
     lat: -46.5,
     lon: -70.8,
@@ -1098,7 +1164,7 @@ export const WORLD_COUNTRIES_DIRECTORY: readonly WorldCountryMapEntry[] = [
     nameEn: 'Sahul Coral Outback',
     arabicName: 'Commonwealth of Sahul Seas',
     continentId: 'oceania',
-    continentMl: 'ഓഷ്യാനിയ · Oceania',
+    continentMl: 'ഓഷ്യാനിയ',
     sampleStates: ['Central Red Ranges Territory', 'Coral Barrier Reef Coast'],
     lat: -23.2,
     lon: 136.8,
@@ -1110,7 +1176,7 @@ export const WORLD_COUNTRIES_DIRECTORY: readonly WorldCountryMapEntry[] = [
     nameEn: 'Southern Alpine Isles',
     arabicName: 'Te Waipounamu Alpine Isles',
     continentId: 'oceania',
-    continentMl: 'ഓഷ്യാനിയ · Oceania',
+    continentMl: 'ഓഷ്യാനിയ',
     sampleStates: ['Southern Fjordland Province', 'Emerald Sound Basin'],
     lat: -43.6,
     lon: 170.4,
@@ -1122,7 +1188,7 @@ export const WORLD_COUNTRIES_DIRECTORY: readonly WorldCountryMapEntry[] = [
     nameEn: 'Coral Atoll Archipelago',
     arabicName: 'Pasifik Koral Ailan',
     continentId: 'oceania',
-    continentMl: 'ഓഷ്യാനിയ · Oceania',
+    continentMl: 'ഓഷ്യാനിയ',
     sampleStates: ['Lagoon Reef Province', 'Azure Atoll Marine District'],
     lat: -17.6,
     lon: 177.4,
@@ -1136,7 +1202,7 @@ export const WORLD_COUNTRIES_DIRECTORY: readonly WorldCountryMapEntry[] = [
     nameEn: 'Terra Australis Glaciem',
     arabicName: 'Regio Glacialis Australis',
     continentId: 'antarctica',
-    continentMl: 'അന്റാർട്ടിക്ക · Antarctica',
+    continentMl: 'അന്റാർട്ടിക്ക',
     sampleStates: ['Glacial Peninsula Research Zone', 'Crystal Bay Ice Harbor'],
     lat: -65.2,
     lon: -63.5,
@@ -1148,7 +1214,7 @@ export const WORLD_COUNTRIES_DIRECTORY: readonly WorldCountryMapEntry[] = [
     nameEn: 'Transpolar Ice Basin',
     arabicName: 'Fimbulisen & Transpolar Basin',
     continentId: 'antarctica',
-    continentMl: 'അന്റാർട്ടിക്ക · Antarctica',
+    continentMl: 'അന്റാർട്ടിക്ക',
     sampleStates: ['Blue Ice Runway Sector', 'Dry Valleys Polar Station'],
     lat: -74.5,
     lon: 108.0,
