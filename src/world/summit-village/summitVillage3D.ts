@@ -60,6 +60,23 @@ export function attachSummitVillage3D(params: {
     const lantern = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 6), tunnelLightMat);
     lantern.position.set(0, 2.0, 2.0);
     hut.add(lantern);
+    const doorPanel = new THREE.Mesh(new THREE.BoxGeometry(1.0, 1.9, 0.14), cliffWallMat);
+    doorPanel.position.set(0, 0.95, 1.82);
+    hut.add(doorPanel);
+    // Low rural bamboo perimeter fence with front gate gap + short stone path toward summit courtyard
+    const fBack = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.85, 0.16), bambooMat);
+    fBack.position.set(0, 0.42, -3.2);
+    const fLeft = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.85, 6.4), bambooMat);
+    fLeft.position.set(-3.4, 0.42, 0);
+    const fRight = fLeft.clone();
+    fRight.position.x = 3.4;
+    const fFrontL = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.85, 0.16), bambooMat);
+    fFrontL.position.set(-2.4, 0.42, 3.2);
+    const fFrontR = fFrontL.clone();
+    fFrontR.position.x = 2.4;
+    const gatePath = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.08, 3.2), graniteMat);
+    gatePath.position.set(0, 0.04, 3.4);
+    hut.add(fBack, fLeft, fRight, fFrontL, fFrontR, gatePath);
     hut.position.set(hx, 24.3, hz);
     mtnGroup.add(hut);
   }

@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react';
+import { isInsideMarkedParkingOrGarage } from '../../world/parking/parkingLayoutSpecs';
 import type {
   ElevatedTransitControlRefState,
   HelicopterFlightPose,
@@ -1330,6 +1331,11 @@ export function useVehicleSimulationLoop(params: UseVehicleSimulationLoopParams)
     let rafId = 0;
     let lastTs = performance.now();
     let uiSyncAccum = 0;
+    let lastNearbyBenchId: string | null = null;
+    let lastNearbyVendingId: string | null = null;
+    let lastBayProgressPct = -1;
+    let lastBaySecLeft = -1;
+    let lastTrainClockSec = -1;
 
     const tick = (now: number) => {
       const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
@@ -1619,14 +1625,14 @@ export function useVehicleSimulationLoop(params: UseVehicleSimulationLoopParams)
         }
 
         uiSyncAccum += dt;
-        if (uiSyncAccum >= 0.1) {
+        if (uiSyncAccum >= 0.16) {
           uiSyncAccum = 0;
           const lu = lastUiSyncRef.current;
           if (
-            Math.abs(pose.x - lu.x) > 0.04 ||
-            Math.abs(pose.z - lu.z) > 0.04 ||
-            Math.abs((pose.y ?? 0) - lu.y) > 0.04 ||
-            Math.abs(pose.headingRad - lu.heading) > 0.015
+            Math.abs(pose.x - lu.x) > 0.25 ||
+            Math.abs(pose.z - lu.z) > 0.25 ||
+            Math.abs((pose.y ?? 0) - lu.y) > 0.2 ||
+            Math.abs(pose.headingRad - lu.heading) > 0.035
           ) {
             lu.x = pose.x;
             lu.z = pose.z;
@@ -1640,9 +1646,9 @@ export function useVehicleSimulationLoop(params: UseVehicleSimulationLoopParams)
               pitchRad: 0,
             });
           }
-          if (Math.abs(tClock - lu.clockSec) > 0.08) {
+          if (Math.floor(tClock) !== Math.floor(lu.clockSec)) {
             lu.clockSec = tClock;
-            setTrafficClockSec(tClock);
+            setTrafficClockSec(Math.floor(tClock));
           }
         }
         rafId = window.requestAnimationFrame(tick);
@@ -1841,7 +1847,11 @@ export function useVehicleSimulationLoop(params: UseVehicleSimulationLoopParams)
         if (uiSyncAccum >= 0.12) {
           uiSyncAccum = 0;
           setJeepPoseUi({ ...jeepPoseRef.current });
-          setTrafficClockSec(tClock);
+          const nextClockInt = Math.floor(tClock);
+          if (nextClockInt !== lastTrainClockSec) {
+            lastTrainClockSec = nextClockInt;
+            setTrafficClockSec(nextClockInt);
+          }
           setTrainTimetableUi({
             etaA: tr.etaStationASec ?? 0,
             etaB: tr.etaStationBSec ?? 0,
@@ -2173,7 +2183,11 @@ export function useVehicleSimulationLoop(params: UseVehicleSimulationLoopParams)
         const foundBench = seatedBenchRef.current
           ? seatedBenchRef.current
           : findNearbyInteractiveBench(pose.x, pose.z, playerElevY, 3.2);
-        setNearbyBench((prev) => (prev?.id === foundBench?.id ? prev : foundBench));
+        const foundBenchId = foundBench?.id ?? null;
+        if (foundBenchId !== lastNearbyBenchId) {
+          lastNearbyBenchId = foundBenchId;
+          setNearbyBench(foundBench);
+        }
         if (seatedBenchRef.current) {
           pose.x = seatedBenchRef.current.x;
           pose.z = seatedBenchRef.current.z;
@@ -2184,7 +2198,11 @@ export function useVehicleSimulationLoop(params: UseVehicleSimulationLoopParams)
 
         // Detect nearby 100% Free Vending Machine (آلَةُ بَيْعٍ · مَجَّانًا)
         const foundVending = findNearbyVendingMachine(pose.x, pose.z, playerElevY, 3.8);
-        setNearbyVendingMachine((prev) => (prev?.id === foundVending?.id ? prev : foundVending));
+        const foundVendingId = foundVending?.id ?? null;
+        if (foundVendingId !== lastNearbyVendingId) {
+          lastNearbyVendingId = foundVendingId;
+          setNearbyVendingMachine(foundVending);
+        }
 
         // Detect any halted AI Bus beside the walking player so they can tap Board (Drive vs. Auto Ride)!
         let foundBusIdx: number | null = null;
@@ -2391,15 +2409,15 @@ export function useVehicleSimulationLoop(params: UseVehicleSimulationLoopParams)
         }
 
         uiSyncAccum += dt;
-        if (uiSyncAccum >= 0.1) {
+        if (uiSyncAccum >= 0.16) {
           uiSyncAccum = 0;
           const lu = lastUiSyncRef.current;
           const poseYNow = pose.y ?? 0;
           if (
-            Math.abs(pose.x - lu.x) > 0.04 ||
-            Math.abs(pose.z - lu.z) > 0.04 ||
-            Math.abs(poseYNow - lu.y) > 0.04 ||
-            Math.abs(pose.headingRad - lu.heading) > 0.015
+            Math.abs(pose.x - lu.x) > 0.25 ||
+            Math.abs(pose.z - lu.z) > 0.25 ||
+            Math.abs(poseYNow - lu.y) > 0.2 ||
+            Math.abs(pose.headingRad - lu.heading) > 0.035
           ) {
             lu.x = pose.x;
             lu.z = pose.z;
@@ -2413,9 +2431,9 @@ export function useVehicleSimulationLoop(params: UseVehicleSimulationLoopParams)
               pitchRad: pose.pitchRad ?? 0,
             });
           }
-          if (Math.abs(tClock - lu.clockSec) > 0.08) {
+          if (Math.floor(tClock) !== Math.floor(lu.clockSec)) {
             lu.clockSec = tClock;
-            setTrafficClockSec(tClock);
+            setTrafficClockSec(Math.floor(tClock));
           }
         }
         rafId = window.requestAnimationFrame(tick);
@@ -2870,6 +2888,7 @@ export function useVehicleSimulationLoop(params: UseVehicleSimulationLoopParams)
               z: tv.worldZ as number,
               radiusM: tv.kind === 'fireforce' || tv.kind === 'jcb' ? 3.1 : 2.25,
             }));
+          const startInParkingPad = isInsideMarkedParkingOrGarage(pose.x, pose.z, 3.0);
           const safetyCheck = evaluateForwardSafetySensor({
             x: pose.x,
             z: pose.z,
@@ -2877,6 +2896,9 @@ export function useVehicleSimulationLoop(params: UseVehicleSimulationLoopParams)
             speedMs: speedMps,
             obstacles: nearObstacles,
             isFootpathAt: (sx, sz) => {
+              if (startInParkingPad || isInsideMarkedParkingOrGarage(sx, sz, 2.5)) {
+                return false;
+              }
               const q = queryRoadSurface(
                 sx,
                 sz,
@@ -3056,8 +3078,23 @@ export function useVehicleSimulationLoop(params: UseVehicleSimulationLoopParams)
         // Freely navigable Waterways/Canals/Ocean, Airport Access Road & Landside Parking Lot!
         pose.y = vehWorldElev.surfaceTag !== 'ground' ? vehWorldElev.y : 0;
         pose.pitchRad = 0;
-      } else if (!surf.onRoad && !isInAlBayanMasjidCourtyard(pose.x, pose.z)) {
-        // Solid wall / roundabout monument / protective half-wall / kerb bounce-stop
+      } else if (
+        surf.hitRoundaboutIsland ||
+        surf.hitMasjidWall ||
+        surf.hitMadrasaWall ||
+        (!surf.onRoad &&
+          !isInAlBayanMasjidCourtyard(pose.x, pose.z) &&
+          !isInsideMarkedParkingOrGarage(pose.x, pose.z, 4.0) &&
+          queryRoadSurface(
+            prevX,
+            prevZ,
+            prevY,
+            madrasaGateOpenRef.current,
+            masjidGateOpenRef.current
+          ).onRoad)
+      ) {
+        // Solid wall / roundabout monument / protective half-wall OR kerb bounce-stop when leaving an active road
+        // (Parked vehicles starting in lots, driveways, or open yards NEVER get frozen in place!)
         pose.x = prevX;
         pose.z = prevZ;
         pose.y = prevY;
@@ -3921,12 +3958,21 @@ export function useVehicleSimulationLoop(params: UseVehicleSimulationLoopParams)
           const prevSec = bayHoldSecRef.current[surf.inParkingBay.id] ?? 0;
           const nextSec = prevSec + dt;
           bayHoldSecRef.current[surf.inParkingBay.id] = nextSec;
-          setBayProgressPct(Math.min(100, Math.round((nextSec / requiredSec) * 100)));
-          setBaySecLeft(Math.max(1, Math.ceil(requiredSec - nextSec)));
+          const nextPct = Math.min(100, Math.round((nextSec / requiredSec) * 100));
+          const nextSecLeft = Math.max(1, Math.ceil(requiredSec - nextSec));
+          if (nextPct !== lastBayProgressPct) {
+            lastBayProgressPct = nextPct;
+            setBayProgressPct(nextPct);
+          }
+          if (nextSecLeft !== lastBaySecLeft) {
+            lastBaySecLeft = nextSecLeft;
+            setBaySecLeft(nextSecLeft);
+          }
           if (nextSec >= requiredSec) {
             const finishedBay = surf.inParkingBay;
             completedBaysRef.current.add(finishedBay.id);
             setCompletedBays(Array.from(completedBaysRef.current));
+            lastBayProgressPct = 0;
             setBayProgressPct(0);
             speedRef.current = 0;
             gasRef.current = false;
@@ -3949,8 +3995,16 @@ export function useVehicleSimulationLoop(params: UseVehicleSimulationLoopParams)
           }
         } else {
           const held = bayHoldSecRef.current[surf.inParkingBay.id] ?? 0;
-          setBayProgressPct(Math.min(99, Math.round((held / requiredSec) * 100)));
-          setBaySecLeft(Math.max(1, Math.ceil(requiredSec - held)));
+          const nextPct = Math.min(99, Math.round((held / requiredSec) * 100));
+          const nextSecLeft = Math.max(1, Math.ceil(requiredSec - held));
+          if (nextPct !== lastBayProgressPct) {
+            lastBayProgressPct = nextPct;
+            setBayProgressPct(nextPct);
+          }
+          if (nextSecLeft !== lastBaySecLeft) {
+            lastBaySecLeft = nextSecLeft;
+            setBaySecLeft(nextSecLeft);
+          }
           // If the player stops inside a later parking bay and sits idle >= 2.2s without turning Announcement ON,
           // automatically re-show the pointing tutorial arrow on the real Announcement HUD button!
           if (
@@ -3977,7 +4031,10 @@ export function useVehicleSimulationLoop(params: UseVehicleSimulationLoopParams)
           setBayIdleNeedMic(false);
         }
       } else {
-        setBayProgressPct(0);
+        if (lastBayProgressPct !== 0) {
+          lastBayProgressPct = 0;
+          setBayProgressPct(0);
+        }
         if (bayIdleNoMicSecRef.current > 0 || bayIdleNeedMicRef.current) {
           bayIdleNoMicSecRef.current = 0;
           bayIdleNeedMicRef.current = false;
@@ -4133,32 +4190,32 @@ export function useVehicleSimulationLoop(params: UseVehicleSimulationLoopParams)
 
       // 10. Commit React UI state smoothly (throttled & deduplicated to eliminate 60 FPS stutter)
       uiSyncAccum += dt;
-      if (uiSyncAccum >= 0.09) {
+      if (uiSyncAccum >= 0.16) {
         uiSyncAccum = 0;
         const lu = lastUiSyncRef.current;
-        const nextSpd = Math.round(speedRef.current * 10) / 10;
+        const nextSpd = Math.round(speedRef.current);
         if (nextSpd !== lu.speedKmh) {
           lu.speedKmh = nextSpd;
-          setSpeedKmh(speedRef.current);
+          setSpeedKmh(nextSpd);
         }
-        const nextRpm = Math.round(rpmRef.current / 25) * 25;
+        const nextRpm = Math.round(rpmRef.current / 100) * 100;
         if (nextRpm !== lu.rpm) {
           lu.rpm = nextRpm;
-          setRpm(rpmRef.current);
+          setRpm(nextRpm);
         }
-        const nextSteerRounded = Math.round(sAngle * 10) / 10;
+        const nextSteerRounded = Math.round(sAngle);
         if (nextSteerRounded !== lu.steerDeg) {
           lu.steerDeg = nextSteerRounded;
-          setSteerAngle(sAngle);
+          setSteerAngle(nextSteerRounded);
         }
         const pyNow = pose.y ?? 0;
         const ppNow = pose.pitchRad ?? 0;
         if (
-          Math.abs(pose.x - lu.x) > 0.04 ||
-          Math.abs(pose.z - lu.z) > 0.04 ||
-          Math.abs(pyNow - lu.y) > 0.04 ||
-          Math.abs(pose.headingRad - lu.heading) > 0.015 ||
-          Math.abs(ppNow - lu.pitch) > 0.015
+          Math.abs(pose.x - lu.x) > 0.25 ||
+          Math.abs(pose.z - lu.z) > 0.25 ||
+          Math.abs(pyNow - lu.y) > 0.2 ||
+          Math.abs(pose.headingRad - lu.heading) > 0.035 ||
+          Math.abs(ppNow - lu.pitch) > 0.04
         ) {
           lu.x = pose.x;
           lu.z = pose.z;
@@ -4173,9 +4230,9 @@ export function useVehicleSimulationLoop(params: UseVehicleSimulationLoopParams)
             pitchRad: ppNow,
           });
         }
-        if (Math.abs(tClock - lu.clockSec) > 0.08) {
+        if (Math.floor(tClock) !== Math.floor(lu.clockSec)) {
           lu.clockSec = tClock;
-          setTrafficClockSec(tClock);
+          setTrafficClockSec(Math.floor(tClock));
         }
         if (isRaceModeRef.current && rivalVehiclesRef.current.length > 0) {
           setRivalPositionsUi(

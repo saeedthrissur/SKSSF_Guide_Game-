@@ -675,6 +675,7 @@ interface MalabarWorldHandles {
     geo: THREE.PlaneGeometry;
     rest: Float32Array;
     phase: number;
+    anchor: THREE.Object3D;
   }>;
   treeMeshes: { mesh: THREE.InstancedMesh; seeds: { x: number; y: number; z: number; scale: number; rot: number }[] }[];
   springBlossomMesh: THREE.InstancedMesh | null;
@@ -2469,6 +2470,7 @@ function buildVennCircleMahalluWorld(
       geo: clothGeoF,
       rest: new Float32Array((clothGeoF.attributes.position as THREE.BufferAttribute).array),
       phase,
+      anchor: fg,
     });
 
     const clothGeoB = new THREE.PlaneGeometry(2.1, 1.32, 10, 5);
@@ -2483,6 +2485,7 @@ function buildVennCircleMahalluWorld(
       geo: clothGeoB,
       rest: new Float32Array((clothGeoB.attributes.position as THREE.BufferAttribute).array),
       phase,
+      anchor: fg,
     });
 
     parent.add(fg);
@@ -4384,7 +4387,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     const activeRenderer = renderer;
     const computeTierDpr = (prof: GraphicsRuntimeProfile): number => {
       if (isSoftwareGl) return 1;
-      const dprLimit = isIosUa ? Math.min(prof.dprCap, 1.35) : prof.dprCap;
+      const dprLimit = isIosUa ? Math.min(prof.dprCap, 1.25) : Math.min(prof.dprCap, 1.5);
       return Math.min(window.devicePixelRatio || 1, dprLimit);
     };
     activeRenderer.setPixelRatio(computeTierDpr(initialProfile));
@@ -4919,12 +4922,39 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
       const curCustomChassis = propsRef.current.customPlayerChassis ?? null;
       const desiredChassisKey = curCustomChassis || effectiveVehicleKind;
 
+      const disposeObject3D = (rootObj: THREE.Object3D) => {
+        const geos = new Set<THREE.BufferGeometry>();
+        const mats = new Set<THREE.Material>();
+        rootObj.traverse((node) => {
+          const mesh = node as THREE.Mesh;
+          if (mesh.isMesh) {
+            if (mesh.geometry && !geos.has(mesh.geometry)) {
+              geos.add(mesh.geometry);
+              mesh.geometry.dispose();
+            }
+            if (Array.isArray(mesh.material)) {
+              for (const m of mesh.material) {
+                if (m && !mats.has(m)) {
+                  mats.add(m);
+                  m.dispose();
+                }
+              }
+            } else if (mesh.material && !mats.has(mesh.material)) {
+              mats.add(mesh.material);
+              mesh.material.dispose();
+            }
+          }
+        });
+      };
+
       // Seamlessly swap between rigged SKSSF Jeep ('car'), sculpted fleet vehicles, Kerala Buses (8 liveries), Free Taxis & Ocean Ships!
       if (desiredChassisKey !== mountedCustomChassisKey) {
         mountedCustomChassisKey = desiredChassisKey;
         mountedCustomKind = effectiveVehicleKind;
         while (customVehicleHolder.children.length > 0) {
-          customVehicleHolder.remove(customVehicleHolder.children[0]);
+          const child = customVehicleHolder.children[0];
+          customVehicleHolder.remove(child);
+          disposeObject3D(child);
         }
         if (customPlateTex) {
           const idx = texturesToDispose.indexOf(customPlateTex);
@@ -5655,7 +5685,10 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
       for (const rv of activeRivals) {
         let entry = rivalMeshMap.get(rv.id);
         if (!entry || entry.kind !== rv.vehicleKind) {
-          if (entry) scene.remove(entry.group);
+          if (entry) {
+            scene.remove(entry.group);
+            disposeObject3D(entry.group);
+          }
           const grp = new THREE.Group();
           grp.rotation.order = 'YXZ';
           const built = buildSculptedCityVehicle(rv.vehicleKind);
@@ -5854,9 +5887,14 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         world.constructionCraneJib.rotation.y = Math.sin(visualElapsed * 0.28) * 0.65;
       }
 
-      // Waving official flags at SKSSF Office, Samastha Office, Al-Birr Madrasa & Regular Madrasa (tier-throttled)
-      if (renderFrameIdx % activeProfile.treeSwayFrameStride === 0) {
+      // Waving official flags — distance-culled & tier-throttled so distant flags never thrash GPU buffer uploads
+      const flagStride = adaptivePerfTier === 2 ? 6 : Math.max(2, activeProfile.treeSwayFrameStride);
+      if (!curPaused && frameTickCount % flagStride === 0) {
         for (const fc of world.landmarkFlagCloths) {
+          fc.anchor.getWorldPosition(tmpBayBeaconPos);
+          const fdx = jeepX - tmpBayBeaconPos.x;
+          const fdz = jeepZ - tmpBayBeaconPos.z;
+          if (fdx * fdx + fdz * fdz > 95 * 95) continue;
           const posAttr = fc.geo.attributes.position as THREE.BufferAttribute;
           for (let i = 0; i < posAttr.count; i++) {
             const rx = fc.rest[i * 3];
@@ -6140,7 +6178,10 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
           const chKey = av.customChassis || av.vehicleKind;
           let entry = abandonedMeshMap.get(av.id);
           if (!entry || entry.chassisKey !== chKey) {
-            if (entry) scene.remove(entry.group);
+            if (entry) {
+              scene.remove(entry.group);
+              disposeObject3D(entry.group);
+            }
             const bundle =
               chKey === 'car_taxi'
                 ? buildKeralaCarTaxiModel(createVehicleBuilderContext())
@@ -6168,6 +6209,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         for (const [id, entry] of abandonedMeshMap.entries()) {
           if (!_activeAbandonedIdSet.has(id)) {
             scene.remove(entry.group);
+            disposeObject3D(entry.group);
             abandonedMeshMap.delete(id);
           }
         }
@@ -6266,21 +6308,23 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
           const sY = Math.max(0.05, bv.flagScale);
           bv.flagsGroup.scale.set(1, sY, 1);
 
-          // Lush lively breeze flutter on all 6 alternating flags!
-          for (const fc of bv.flagCloths) {
-            const posAttr = fc.geo.attributes.position as THREE.BufferAttribute;
-            for (let i = 0; i < posAttr.count; i++) {
-              const rx = fc.rest[i * 3];
-              const ry = fc.rest[i * 3 + 1];
-              const rz = fc.rest[i * 3 + 2];
-              const u = Math.max(0, rx / 1.28);
-              const waveZ =
-                Math.sin(visualElapsed * 6.4 - u * 5.2 + fc.phase) * 0.14 * u +
-                Math.cos(visualElapsed * 10.2 - u * 8.4 + fc.phase) * 0.035 * u;
-              const waveY = Math.sin(visualElapsed * 4.2 - u * 3.6 + fc.phase) * 0.03 * u;
-              posAttr.setXYZ(i, rx, ry + waveY, rz + waveZ);
+          // Lush breeze flutter — distance-culled & throttled so distant bays don't upload vertex buffers every frame
+          if (!curPaused && distToBayMarker < 95 && frameTickCount % 2 === 0) {
+            for (const fc of bv.flagCloths) {
+              const posAttr = fc.geo.attributes.position as THREE.BufferAttribute;
+              for (let i = 0; i < posAttr.count; i++) {
+                const rx = fc.rest[i * 3];
+                const ry = fc.rest[i * 3 + 1];
+                const rz = fc.rest[i * 3 + 2];
+                const u = Math.max(0, rx / 1.28);
+                const waveZ =
+                  Math.sin(visualElapsed * 6.4 - u * 5.2 + fc.phase) * 0.14 * u +
+                  Math.cos(visualElapsed * 10.2 - u * 8.4 + fc.phase) * 0.035 * u;
+                const waveY = Math.sin(visualElapsed * 4.2 - u * 3.6 + fc.phase) * 0.03 * u;
+                posAttr.setXYZ(i, rx, ry + waveY, rz + waveZ);
+              }
+              posAttr.needsUpdate = true;
             }
-            posAttr.needsUpdate = true;
           }
         } else {
           bv.flagsGroup.visible = false;
@@ -6500,7 +6544,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
           signedSpeed
         );
       }
-      if (frameTickCount % 18 === 0) {
+      if (frameTickCount % 36 === 0) {
         proceduralSectorEngine.tick(sceneFocusX, sceneFocusZ, smoothHeading, signedSpeed, frameTickCount);
       }
       sunDiscMat.color.copy(dayDiscColor).lerp(sunsetDiscColor, goldenFactor * 0.85);
@@ -6595,8 +6639,8 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
       sunLight.target.position.set(sceneFocusX, sceneFocusY, sceneFocusZ);
       sunLight.target.updateMatrixWorld();
 
-      // Official SKSSF Cloth Wave — skip CPU trig & GPU buffer upload when paused or Jeep is hidden!
-      if (!curPaused && jeep.root.visible) {
+      // Official SKSSF Cloth Wave — skip CPU trig & GPU buffer upload when paused, hidden, or throttled on weak GPUs!
+      if (!curPaused && jeep.root.visible && (adaptivePerfTier === 0 || frameTickCount % 2 === 0)) {
         const speedNorm = Math.min(1, absSpeed / 46);
         const waveFreq = 5.2 + speedNorm * 16.5;
         const waveAmp = 0.024 + speedNorm * 0.11;
@@ -6620,20 +6664,35 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
 
       // Gentle breeze on layered trees — skip GPU instanceMatrix uploads while paused!
       renderFrameIdx = (renderFrameIdx + 1) % 4;
+      // Periodic shadow map refresh when shadowAutoUpdate is disabled (~0.5–1 Hz; paused when struggling on tier 2)
+      if (
+        !isSoftwareGl &&
+        !curPaused &&
+        activeProfile.shadowsEnabled &&
+        !activeRenderer.shadowMap.autoUpdate &&
+        adaptivePerfTier < 2 &&
+        frameTickCount % 90 === 0
+      ) {
+        activeRenderer.shadowMap.needsUpdate = true;
+      }
+
+      // Skip full-island tree sway matrix uploads on low/struggling devices & prologue cutscenes
       const effectiveSwayStride = Math.max(
         activeProfile.treeSwayFrameStride,
-        adaptivePerfTier === 0 ? 1 : adaptivePerfTier === 1 ? 2 : 4,
-        storyPrologueActive ? 4 : 1
+        adaptivePerfTier === 0 ? 4 : 8
       );
       const runTreeSway =
         !curPaused &&
-        (effectiveSwayStride === 1 ||
-          (effectiveSwayStride === 2 && renderFrameIdx % 2 === 0) ||
-          renderFrameIdx === 0);
+        !storyPrologueActive &&
+        activeProfile.tier !== 'low' &&
+        adaptivePerfTier < 2 &&
+        (frameTickCount % effectiveSwayStride === 0 || frameTickCount === 1);
       if (runTreeSway) {
         for (const tm of world.treeMeshes) {
+          if (!tm.mesh.visible || tm.seeds.length === 0) continue;
           for (let i = 0; i < tm.seeds.length; i++) {
             const sd = tm.seeds[i];
+            if (sd.scale === 0) continue;
             const sway = Math.sin(elapsed * 1.4 + sd.x * 0.08 + sd.z * 0.08) * 0.032;
             _dummyObj.position.set(sd.x, sd.y, sd.z);
             _dummyObj.rotation.set(sway, sd.rot, sway * 0.6);
@@ -6645,28 +6704,31 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         }
       }
 
-      // Runtime Adaptive Performance Monitor (respects active Graphics Tier ceiling; preserves High 3D on capable devices!)
+      // Runtime Adaptive Performance Monitor (steps down DPR, shadow refresh & draw distance on weak GPUs)
       if (!isSoftwareGl && !curPaused && document.visibilityState === 'visible') {
         const tierDpr = computeTierDpr(activeProfile);
         fpsSampleFrames += 1;
         fpsSampleSec += rawDt;
-        if (fpsSampleSec >= 0.85) {
+        if (fpsSampleSec >= 0.75) {
           const measuredFps = fpsSampleFrames / fpsSampleSec;
-          if (measuredFps < 28) {
+          if (measuredFps < 34) {
             lowFpsStreakSec += fpsSampleSec;
             highFpsStreakSec = 0;
-            if (lowFpsStreakSec >= 2.5 && adaptivePerfTier < 2) {
+            if (lowFpsStreakSec >= 1.5 && adaptivePerfTier < 2) {
               adaptivePerfTier = (adaptivePerfTier + 1) as 0 | 1 | 2;
               lowFpsStreakSec = 0;
               const targetDpr =
-                adaptivePerfTier === 1 ? Math.min(tierDpr, 1.35) : Math.min(tierDpr, 1.0);
+                adaptivePerfTier === 1 ? Math.min(tierDpr, 1.2) : Math.min(tierDpr, 1.0);
               activeRenderer.setPixelRatio(targetDpr);
-              if (adaptivePerfTier === 2 && activeProfile.shadowsEnabled) {
+              if (adaptivePerfTier === 2) {
+                chunkStreamer.setBaseRadiusScale(Math.max(0.5, activeProfile.chunkRadiusScale * 0.72));
+                activeRenderer.shadowMap.autoUpdate = false;
+              } else if (activeProfile.shadowsEnabled) {
                 activeRenderer.shadowMap.autoUpdate = false;
                 activeRenderer.shadowMap.needsUpdate = true;
               }
             }
-          } else if (measuredFps >= 48) {
+          } else if (measuredFps >= 52) {
             highFpsStreakSec += fpsSampleSec;
             lowFpsStreakSec = 0;
             const minAdaptiveForTier =
@@ -6674,8 +6736,13 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
             if (highFpsStreakSec >= 5.0 && adaptivePerfTier > minAdaptiveForTier) {
               adaptivePerfTier = (adaptivePerfTier - 1) as 0 | 1 | 2;
               highFpsStreakSec = 0;
-              const targetDpr = adaptivePerfTier === 0 ? tierDpr : Math.min(tierDpr, 1.35);
+              const targetDpr = adaptivePerfTier === 0 ? tierDpr : Math.min(tierDpr, 1.25);
               activeRenderer.setPixelRatio(targetDpr);
+              chunkStreamer.setBaseRadiusScale(
+                adaptivePerfTier === 2
+                  ? Math.max(0.5, activeProfile.chunkRadiusScale * 0.72)
+                  : activeProfile.chunkRadiusScale
+              );
               if (activeProfile.shadowsEnabled) {
                 activeRenderer.shadowMap.autoUpdate = activeProfile.shadowAutoUpdate;
               }

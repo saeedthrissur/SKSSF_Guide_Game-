@@ -386,8 +386,10 @@ export function buildAirportAndRailwayWorld(scene: THREE.Scene): AirportAndRailw
     }
   }
 
-  // ---- SEAMLESS 3D CONNECTOR ROADS (Station East, Station South + Canal Bridge, Shipyard Harbor, Backwater Kayal, Cargo Spur) ----
+  // ---- SEAMLESS 3D CONNECTOR ROADS (Station East, Station South + Auto River Bridges, Shipyard Harbor, Backwater Kayal, Cargo Spur) ----
   const connectorRoadGroup = new THREE.Group();
+  const sharedRoadDashGeo = new THREE.BoxGeometry(0.24, 0.03, 3.0);
+  const sharedBridgePierGeo = new THREE.CylinderGeometry(0.46, 0.56, 3.6, 10);
   for (const road of CITY_CONNECTOR_ROADS) {
     if (road.id === 'airport_boulevard') continue; // already rendered with grand landscaped boulevard above
     const pts = road.points;
@@ -414,23 +416,132 @@ export function buildAirportAndRailwayWorld(scene: THREE.Scene): AirportAndRailw
       const dashCount = Math.max(1, Math.floor(segLen / 8.5));
       for (let d = 0; d < dashCount; d++) {
         const u = (d + 0.5) / dashCount;
-        const dash = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.03, 3.2), yellowMat);
+        const dash = new THREE.Mesh(sharedRoadDashGeo, yellowMat);
         dash.position.set(a.x + dx * u, 0.135, a.z + dz * u);
         dash.rotation.y = yaw;
         connectorRoadGroup.add(dash);
       }
     }
-    // Concrete canal road bridge deck + railings where Station South Road crosses East City Canal (z = 276)
-    if (road.canalBridgeZ !== undefined) {
-      const brZ = road.canalBridgeZ;
-      const brX = -56;
-      const bridgeDeck = new THREE.Mesh(new THREE.BoxGeometry(road.halfWidth * 2 + 2.4, 0.6, 26), concreteMat);
-      bridgeDeck.position.set(brX, 0.32, brZ);
-      connectorRoadGroup.add(bridgeDeck);
-      for (const rx of [-road.halfWidth - 0.8, road.halfWidth + 0.8]) {
-        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.15, 26), steelMat);
-        rail.position.set(brX + rx, 1.05, brZ);
-        connectorRoadGroup.add(rail);
+    // Auto-detect ALL water-channel crossings along this connector road and build real raised concrete bridges!
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i];
+      const b = pts[i + 1];
+      const dx = b.x - a.x;
+      const dz = b.z - a.z;
+      const segLen = Math.hypot(dx, dz);
+      if (segLen < 4) continue;
+      const yaw = Math.atan2(dx, dz);
+      const stepN = Math.max(8, Math.ceil(segLen / 3.0));
+      let inSpan = false;
+      let spanStart = 0;
+      const flushBridgeSpan = (tStart: number, tEnd: number) => {
+        const s0 = Math.max(0, tStart - 5.5 / segLen);
+        const s1 = Math.min(1, tEnd + 5.5 / segLen);
+        const spanM = (s1 - s0) * segLen;
+        if (spanM < 6) return;
+        const cx = a.x + dx * ((s0 + s1) * 0.5);
+        const cz = a.z + dz * ((s0 + s1) * 0.5);
+        const deckW = road.halfWidth * 2 + 2.2;
+        const deckY = 1.65;
+
+        // Flat concrete road bridge deck
+        const deck = new THREE.Mesh(new THREE.BoxGeometry(deckW, 0.58, spanM), concreteMat);
+        deck.position.set(cx, deckY - 0.29, cz);
+        deck.rotation.y = yaw;
+        deck.receiveShadow = true;
+        deck.castShadow = false;
+        connectorRoadGroup.add(deck);
+
+        // Dark asphalt road surface on bridge deck
+        const topAsphalt = new THREE.Mesh(new THREE.BoxGeometry(road.halfWidth * 2, 0.08, spanM), asphaltMat);
+        topAsphalt.position.set(cx, deckY + 0.04, cz);
+        topAsphalt.rotation.y = yaw;
+        topAsphalt.receiveShadow = true;
+        connectorRoadGroup.add(topAsphalt);
+
+        // Dashed yellow centerline along bridge deck
+        const bDashN = Math.max(1, Math.floor(spanM / 7.5));
+        for (let bd = 0; bd < bDashN; bd++) {
+          const bt = s0 + ((bd + 0.5) / bDashN) * (s1 - s0);
+          const dash = new THREE.Mesh(sharedRoadDashGeo, yellowMat);
+          dash.position.set(a.x + dx * bt, deckY + 0.095, a.z + dz * bt);
+          dash.rotation.y = yaw;
+          connectorRoadGroup.add(dash);
+        }
+
+        // Raised concrete parapet curbs + steel safety handrails on both sides
+        const nx = dz / segLen;
+        const nz = -dx / segLen;
+        for (const side of [-1, 1] as const) {
+          const px = cx + nx * side * (road.halfWidth + 0.65);
+          const pz = cz + nz * side * (road.halfWidth + 0.65);
+          const curb = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.72, spanM), concreteMat);
+          curb.position.set(px, deckY + 0.36, pz);
+          curb.rotation.y = yaw;
+          connectorRoadGroup.add(curb);
+
+          const rail = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.14, spanM), steelMat);
+          rail.position.set(px, deckY + 1.12, pz);
+          rail.rotation.y = yaw;
+          connectorRoadGroup.add(rail);
+        }
+
+        // Cylindrical concrete bridge piers supporting the span cleanly above the river bed
+        const pierN = Math.max(2, Math.floor(spanM / 14) + 1);
+        for (let pi = 0; pi < pierN; pi++) {
+          const pt = s0 + (pi / Math.max(1, pierN - 1)) * (s1 - s0);
+          const pbx = a.x + dx * pt;
+          const pbz = a.z + dz * pt;
+          const cap = new THREE.Mesh(new THREE.BoxGeometry(deckW - 0.8, 0.48, 1.35), concreteMat);
+          cap.position.set(pbx, deckY - 0.72, pbz);
+          cap.rotation.y = yaw;
+          connectorRoadGroup.add(cap);
+          for (const side of [-1, 1] as const) {
+            const pier = new THREE.Mesh(sharedBridgePierGeo, concreteMat);
+            pier.position.set(
+              pbx + nx * side * (road.halfWidth * 0.65),
+              deckY - 2.6,
+              pbz + nz * side * (road.halfWidth * 0.65)
+            );
+            connectorRoadGroup.add(pier);
+          }
+        }
+
+        // Smooth sloped concrete approach ramps at both ends connecting road y=0 <-> bridge deck y=1.65
+        const rampLen = 11.5;
+        const rampAngle = Math.atan2(deckY, rampLen);
+        const rampHyp = Math.hypot(rampLen, deckY);
+        for (const endDir of [-1, 1] as const) {
+          const anchorT = endDir < 0 ? s0 : s1;
+          const rx = a.x + dx * anchorT + (dx / segLen) * (endDir * rampLen * 0.5);
+          const rz = a.z + dz * anchorT + (dz / segLen) * (endDir * rampLen * 0.5);
+          const rampGrp = new THREE.Group();
+          rampGrp.position.set(rx, deckY * 0.5, rz);
+          rampGrp.rotation.y = yaw;
+          const rampSlab = new THREE.Mesh(new THREE.BoxGeometry(deckW - 0.4, 0.45, rampHyp), concreteMat);
+          rampSlab.rotation.x = endDir * rampAngle;
+          rampGrp.add(rampSlab);
+          const rampAsphalt = new THREE.Mesh(new THREE.BoxGeometry(road.halfWidth * 2, 0.08, rampHyp), asphaltMat);
+          rampAsphalt.position.y = 0.24;
+          rampAsphalt.rotation.x = endDir * rampAngle;
+          rampGrp.add(rampAsphalt);
+          connectorRoadGroup.add(rampGrp);
+        }
+      };
+
+      for (let s = 0; s <= stepN; s++) {
+        const t = s / stepN;
+        const inWater = isNavigableWaterAt(a.x + dx * t, a.z + dz * t, 0);
+        if (inWater && !inSpan) {
+          inSpan = true;
+          spanStart = t;
+        } else if (!inWater && inSpan) {
+          inSpan = false;
+          flushBridgeSpan(spanStart, t);
+        }
+      }
+      if (inSpan) {
+        flushBridgeSpan(spanStart, 1);
       }
     }
   }
@@ -1282,7 +1393,11 @@ export function buildAirportAndRailwayWorld(scene: THREE.Scene): AirportAndRailw
   const oheMastMatrices: THREE.Matrix4[] = [];
   const oheCrossMatrices: THREE.Matrix4[] = [];
   const oheDropperMatrices: THREE.Matrix4[] = [];
-  const retainingWallMatrices: THREE.Matrix4[] = [];
+  const viaductPierMatrices: THREE.Matrix4[] = [];
+  const viaductCapMatrices: THREE.Matrix4[] = [];
+  const viaductFootingMatrices: THREE.Matrix4[] = [];
+  const viaductAbutmentMatrices: THREE.Matrix4[] = [];
+  let accumPierArc = 0;
 
   const tunnelRef = sampleRailwayLoop(RAILWAY_WORLD_SPEC.tunnels[0].trackU);
   let accumArc = 0;
@@ -1369,27 +1484,55 @@ export function buildAirportAndRailwayWorld(scene: THREE.Scene): AirportAndRailw
       dummy.updateMatrix();
       sleeperInst.setMatrixAt(i * 2 + 1, dummy.matrix);
 
-      // Solid enclosed viaduct retaining walls under ALL elevated spans (EXCEPT open channels over rivers & roads!)
-      if (p.y > 0.45) {
+      // Standard flat concrete railway bridge piers (smooth continuous deck above — ZERO stepped staircase blocks!)
+      const nextP = RAILWAY_LOOP_SAMPLES[(i + 1) % trackSamples];
+      const segArc = Math.hypot(nextP.x - p.x, nextP.z - p.z);
+      if (p.y > 0.35) {
         const overWater =
           isNavigableWaterAt(p.x, p.z, 0) ||
           Math.abs(p.x - -202) < 28 ||
           Math.abs(p.x - 76) < 26;
         const overRoad = minDistanceToAnyRoad(p.x, p.z) < 13.5;
-        if (!overWater && !overRoad) {
-          const nextP = RAILWAY_LOOP_SAMPLES[(i + 1) % trackSamples];
-          const segLen = Math.max(1.8, Math.hypot(nextP.x - p.x, nextP.z - p.z) + 0.85);
-          const wallH = Math.max(0.4, p.y - 0.42);
-          dummy.position.set(
-            (p.x + nextP.x) * 0.5,
-            wallH * 0.5 - 0.25,
-            (p.z + nextP.z) * 0.5
-          );
+        accumPierArc += segArc;
+        const wasLow = RAILWAY_LOOP_SAMPLES[(i - 1 + trackSamples) % trackSamples].y <= 0.35;
+        const willBeLow = nextP.y <= 0.35;
+        if ((wasLow || willBeLow) && !overWater && !overRoad) {
+          // Clean sloped concrete abutment transition where bridge ramp meets grade
+          const abH = Math.max(0.8, p.y + 0.3);
+          dummy.position.set(p.x, abH * 0.5 - 0.35, p.z);
           dummy.rotation.set(0, p.heading, 0);
-          dummy.scale.set(1, wallH, segLen);
+          dummy.scale.set(1, abH, 1);
           dummy.updateMatrix();
-          retainingWallMatrices.push(dummy.matrix.clone());
+          viaductAbutmentMatrices.push(dummy.matrix.clone());
+          dummy.scale.set(1, 1, 1);
+        } else if (p.y > 1.35 && accumPierArc >= 20 && !overWater && !overRoad) {
+          accumPierArc = 0;
+          const pierH = Math.max(1.0, p.y - 1.05);
+          // Pier cap crossbeam directly beneath viaduct soffit
+          dummy.position.set(p.x, p.y - 0.85, p.z);
+          dummy.rotation.set(0, p.heading, 0);
+          dummy.scale.set(1, 1, 1);
+          dummy.updateMatrix();
+          viaductCapMatrices.push(dummy.matrix.clone());
+          // Twin cylindrical concrete piers + base footing pad
+          for (const side of [-1, 1] as const) {
+            const px = p.x + p.nx * side * 3.15;
+            const pz = p.z + p.nz * side * 3.15;
+            dummy.position.set(px, pierH * 0.5 - 0.35, pz);
+            dummy.rotation.set(0, p.heading, 0);
+            dummy.scale.set(1, pierH, 1);
+            dummy.updateMatrix();
+            viaductPierMatrices.push(dummy.matrix.clone());
+          }
+          dummy.position.set(p.x, 0.08, p.z);
+          dummy.rotation.set(0, p.heading, 0);
+          dummy.scale.set(1, 1, 1);
+          dummy.updateMatrix();
+          viaductFootingMatrices.push(dummy.matrix.clone());
+          dummy.scale.set(1, 1, 1);
         }
+      } else {
+        accumPierArc = 0;
       }
 
       // Overhead Electric Catenary Masts + Portal Crossbeams EVERYWHERE (including bridges; skipping inside tunnel & on roads!)
@@ -1442,13 +1585,53 @@ export function buildAirportAndRailwayWorld(scene: THREE.Scene): AirportAndRailw
     railRoot.add(viaductMesh);
   }
 
-  if (retainingWallMatrices.length > 0) {
-    const wallInst = new THREE.InstancedMesh(new THREE.BoxGeometry(10.2, 1, 1), concreteMat, retainingWallMatrices.length);
-    retainingWallMatrices.forEach((m, idx) => wallInst.setMatrixAt(idx, m));
-    wallInst.instanceMatrix.needsUpdate = true;
-    wallInst.computeBoundingSphere();
-    wallInst.receiveShadow = true;
-    railRoot.add(wallInst);
+  // Standard flat concrete railway bridge piers, cap beams, footings & abutments (ZERO staircase steps!)
+  if (viaductPierMatrices.length > 0) {
+    const pierInst = new THREE.InstancedMesh(
+      new THREE.CylinderGeometry(0.72, 0.86, 1, 12),
+      concreteMat,
+      viaductPierMatrices.length
+    );
+    viaductPierMatrices.forEach((m, idx) => pierInst.setMatrixAt(idx, m));
+    pierInst.instanceMatrix.needsUpdate = true;
+    pierInst.computeBoundingSphere();
+    pierInst.castShadow = true;
+    pierInst.receiveShadow = true;
+    railRoot.add(pierInst);
+  }
+  if (viaductCapMatrices.length > 0) {
+    const capInst = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(10.6, 0.82, 2.2),
+      concreteMat,
+      viaductCapMatrices.length
+    );
+    viaductCapMatrices.forEach((m, idx) => capInst.setMatrixAt(idx, m));
+    capInst.instanceMatrix.needsUpdate = true;
+    capInst.computeBoundingSphere();
+    capInst.receiveShadow = true;
+    railRoot.add(capInst);
+  }
+  if (viaductFootingMatrices.length > 0) {
+    const footInst = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(9.6, 0.48, 2.8),
+      darkMetalMat,
+      viaductFootingMatrices.length
+    );
+    viaductFootingMatrices.forEach((m, idx) => footInst.setMatrixAt(idx, m));
+    footInst.instanceMatrix.needsUpdate = true;
+    footInst.computeBoundingSphere();
+    railRoot.add(footInst);
+  }
+  if (viaductAbutmentMatrices.length > 0) {
+    const abInst = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(10.8, 1, 4.2),
+      concreteMat,
+      viaductAbutmentMatrices.length
+    );
+    viaductAbutmentMatrices.forEach((m, idx) => abInst.setMatrixAt(idx, m));
+    abInst.instanceMatrix.needsUpdate = true;
+    abInst.computeBoundingSphere();
+    railRoot.add(abInst);
   }
 
   // Instanced Overhead Electric Catenary Masts, Portal Crossbeams & Droppers

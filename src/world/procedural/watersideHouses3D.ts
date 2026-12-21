@@ -141,15 +141,56 @@ export function buildWatersideHouses3D(scene: THREE.Scene): WatersideHousesBundl
     door.position.set(0, 1.38, 2.62);
 
     houseGroup.add(plinth, body, roofBase, porchColL, porchColR, winL, winR, door);
+
+    // Rural 4-sided compound wall / fence + twin gate pillars + aniconic gate opening toward driveway
+    const fenceMat = new THREE.MeshStandardMaterial({ color: 0xd6d3d1, roughness: 0.85 });
+    const gatePillarMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.65 });
+    const backWall = new THREE.Mesh(new THREE.BoxGeometry(13.2, 1.25, 0.34), fenceMat);
+    backWall.position.set(0, 0.62, -5.8);
+    const sideWallL = new THREE.Mesh(new THREE.BoxGeometry(0.34, 1.25, 11.4), fenceMat);
+    sideWallL.position.set(-6.5, 0.62, 0);
+    const sideWallR = sideWallL.clone();
+    sideWallR.position.x = 6.5;
+    const frontWallL = new THREE.Mesh(new THREE.BoxGeometry(4.4, 1.25, 0.34), fenceMat);
+    frontWallL.position.set(-4.3, 0.62, 5.7);
+    const frontWallR = frontWallL.clone();
+    frontWallR.position.x = 4.3;
+    const gatePilL = new THREE.Mesh(new THREE.BoxGeometry(0.58, 1.85, 0.58), gatePillarMat);
+    gatePilL.position.set(-2.05, 0.92, 5.7);
+    const gatePilR = gatePilL.clone();
+    gatePilR.position.x = 2.05;
+    const openGateLeafL = new THREE.Mesh(new THREE.BoxGeometry(1.75, 1.35, 0.1), trimMat);
+    openGateLeafL.position.set(-2.15, 0.72, 6.55);
+    openGateLeafL.rotation.y = Math.PI * 0.42;
+    const openGateLeafR = new THREE.Mesh(new THREE.BoxGeometry(1.75, 1.35, 0.1), trimMat);
+    openGateLeafR.position.set(2.15, 0.72, 6.55);
+    openGateLeafR.rotation.y = -Math.PI * 0.42;
+    houseGroup.add(
+      backWall,
+      sideWallL,
+      sideWallR,
+      frontWallL,
+      frontWallR,
+      gatePilL,
+      gatePilR,
+      openGateLeafL,
+      openGateLeafR
+    );
+
     root.add(houseGroup);
 
-    // Connecting gravel/paved spur driveway from house porch straight to nearby backwater road!
+    // Connecting gravel/paved spur driveway strictly from the GATE straight out to the nearby road!
     const dx = spec.roadConnectX - spec.x;
     const dz = spec.roadConnectZ - spec.z;
     const driveLen = Math.hypot(dx, dz);
-    if (driveLen > 4 && driveLen < 68) {
-      const driveStrip = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.06, driveLen), drivewayMat);
-      driveStrip.position.set((spec.x + spec.roadConnectX) * 0.5, 0.03, (spec.z + spec.roadConnectZ) * 0.5);
+    if (driveLen > 6 && driveLen < 68) {
+      const gateDist = 5.7;
+      const effLen = Math.max(2.0, driveLen - gateDist);
+      const midDist = gateDist + effLen * 0.5;
+      const dirX = dx / driveLen;
+      const dirZ = dz / driveLen;
+      const driveStrip = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.06, effLen), drivewayMat);
+      driveStrip.position.set(spec.x + dirX * midDist, 0.03, spec.z + dirZ * midDist);
       driveStrip.rotation.y = yaw;
       root.add(driveStrip);
     }

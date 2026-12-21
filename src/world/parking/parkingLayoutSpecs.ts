@@ -37,10 +37,25 @@ export interface OpenHouseGarageSpec {
 export function buildBuildingParkingLots(): ParkingLotSpec[] {
   const lots: ParkingLotSpec[] = [];
 
-  // 1. Mahallu Landmarks (aligned laterally clear of front doorways & roadways)
+  // 1. Mahallu Landmarks (aligned laterally with >= 6.0m clearance from every building wall!)
+  const landmarkLateralMap: Record<string, number> = {
+    masjid: 14.2,
+    madrasa: 14.0,
+    auditorium: -14.0,
+    supermarket: 13.4,
+    hospital: 13.4,
+    school: 13.6,
+    fire_station: 13.0,
+    general_madrasa: 12.8,
+    sahachari_center: 12.4,
+    skssf_office: 12.2,
+    samastha_office: 12.2,
+    library: 12.0,
+    construction_site: 12.2,
+  };
   for (const lm of MAHALLU_LANDMARKS) {
     if (lm.id === 'petrol_pump') continue;
-    const lateral = lm.id === 'auditorium' ? -11.5 : 10.8;
+    const lateral = landmarkLateralMap[lm.id] ?? 13.5;
     const front = 8.5;
     const fwdX = Math.sin(lm.headingRad);
     const fwdZ = Math.cos(lm.headingRad);
@@ -218,3 +233,44 @@ export function buildOpenHouseGarages(
 
   return garages;
 }
+
+let _cachedDrivableLots: ParkingLotSpec[] | null = null;
+
+/**
+ * Checks whether (x, z) sits on any marked building parking lot, station parking lot,
+ * peaceful base tarmac & East gate driveway spur, or harbor staging yard so vehicles
+ * parked in legal bays can ALWAYS drive smoothly out onto the road network.
+ */
+export function isInsideMarkedParkingOrGarage(
+  x: number,
+  z: number,
+  extraPadM = 2.0
+): boolean {
+  if (!_cachedDrivableLots) {
+    _cachedDrivableLots = buildBuildingParkingLots();
+  }
+  for (let i = 0; i < _cachedDrivableLots.length; i++) {
+    const lot = _cachedDrivableLots[i];
+    const halfW = lot.slots * lot.slotWidthM * 0.5 + extraPadM;
+    const halfD = lot.slotDepthM * 0.5 + extraPadM + 2.2;
+    const dx = x - lot.x;
+    const dz = z - lot.z;
+    if (dx * dx + dz * dz > (halfW + halfD) * (halfW + halfD)) continue;
+    const fwdX = Math.sin(lot.headingRad);
+    const fwdZ = Math.cos(lot.headingRad);
+    const rightX = Math.cos(lot.headingRad);
+    const rightZ = -Math.sin(lot.headingRad);
+    const lf = dx * fwdX + dz * fwdZ;
+    const lr = dx * rightX + dz * rightZ;
+    if (Math.abs(lr) <= halfW && Math.abs(lf) <= halfD) return true;
+  }
+  // Peaceful Unarmed Base tarmac pad (265, -265) + East gatehouse driveway spur -> x=340
+  if (x >= 225 && x <= 305 && z >= -299 && z <= -231) return true;
+  if (x >= 300 && x <= 345 && z >= -272 && z <= -258) return true;
+  // Harbor mobile crane apron
+  if (x >= 210 && x <= 258 && z >= 460 && z <= 496) return true;
+  // Boat jetty road apron
+  if (Math.hypot(x - -248, z - 222) <= 14) return true;
+  return false;
+}
+

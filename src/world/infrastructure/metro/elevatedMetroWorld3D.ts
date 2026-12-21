@@ -771,6 +771,13 @@ export function buildElevatedMetroAndMonorailWorld(
     const upperStairDeck = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.42, upperLandingSpanZ), concreteDeckMat);
     upperStairDeck.position.set(towerX - faceSign * 0.6, walkDeckY - 0.21, upperLandingMidZ);
     stGrp.add(upperStairDeck);
+    // Outer safety guardrail along upper landing edge + upper entry portal frame
+    const upperOuterRail = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.15, upperLandingSpanZ), steelGlassCanopyMat);
+    upperOuterRail.position.set(towerX + faceSign * 1.05, walkDeckY + 0.56, upperLandingMidZ);
+    stGrp.add(upperOuterRail);
+    const upperDoorBeam = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.32, 0.26), accentMat);
+    upperDoorBeam.position.set(towerX - faceSign * 0.6, walkDeckY + 2.55, finalTowerZ + stairDirZ * 1.2);
+    stGrp.add(upperDoorBeam);
     walkableDecks.push({
       originX: s.x,
       originZ: s.z,

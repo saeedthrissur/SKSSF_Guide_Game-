@@ -1112,15 +1112,15 @@ export function isInsideAviationFuelZone(x: number, z: number, altitudeM = 0): b
 export const OCEAN_WRAP_RADIUS = 780;
 
 export const MAHALLU_PARKED_VEHICLES: MahalluParkedVehicleSpec[] = [
-  createParkedVehicleAtLandmark('parked_skssf_car', 'skssf_office', 'car', 'സ്റ്റാൻഡേർഡ് ജീപ്പ്', '🚙', 8.5, 10.5),
-  createParkedVehicleAtLandmark('parked_samastha_sedan', 'samastha_office', 'car', 'സമസ്ത ഓഫീസ് സെഡാൻ', '🚗', 8.5, 10.5),
-  createParkedVehicleAtLandmark('parked_sahachari_car', 'sahachari_center', 'car', 'സഹചാരി പാലിയേറ്റീവ് കെയർ വാൻ', '🚐', 8.5, 10.5),
-  createParkedVehicleAtLandmark('parked_hospital_ambulance', 'hospital', 'ambulance', 'ആശുപത്രി എമർജൻസി ആംബുലൻസ്', '🚑', 8.5, 11.5),
-  createParkedVehicleAtLandmark('parked_fire_truck', 'fire_station', 'fireforce', 'ഫയർ ഫോഴ്സ് എൻജിൻ', '🚒', 8.5, 10.5),
-  createParkedVehicleAtLandmark('parked_auditorium_jcb', 'auditorium', 'jcb', 'സമ്മേളന JCB എക്സ്കവേറ്റർ', '🚜', 8.5, -11.5),
-  createParkedVehicleAtLandmark('parked_construction_jcb', 'construction_site', 'jcb', 'നിർമ്മാണ JCB എക്സ്കവേറ്റർ', '🚜', 8.5, 11.5),
-  createParkedVehicleAtLandmark('parked_construction_crane', 'construction_site', 'crane', 'നിർമ്മാണ മൊബൈൽ ക്രെയിൻ', '🏗️', 8.5, -12.0),
-  createParkedVehicleAtLandmark('parked_library_car', 'library', 'car', 'മഹല്ല് സർവീസ് കാർ', '🚗', 8.5, 10.5),
+  createParkedVehicleAtLandmark('parked_skssf_car', 'skssf_office', 'car', 'സ്റ്റാൻഡേർഡ് ജീപ്പ്', '🚙', 8.5, 12.2),
+  createParkedVehicleAtLandmark('parked_samastha_sedan', 'samastha_office', 'car', 'സമസ്ത ഓഫീസ് സെഡാൻ', '🚗', 8.5, 12.2),
+  createParkedVehicleAtLandmark('parked_sahachari_car', 'sahachari_center', 'car', 'സഹചാരി പാലിയേറ്റീവ് കെയർ വാൻ', '🚐', 8.5, 12.4),
+  createParkedVehicleAtLandmark('parked_hospital_ambulance', 'hospital', 'ambulance', 'ആശുപത്രി എമർജൻസി ആംബുലൻസ്', '🚑', 8.5, 13.4),
+  createParkedVehicleAtLandmark('parked_fire_truck', 'fire_station', 'fireforce', 'ഫയർ ഫോഴ്സ് എൻജിൻ', '🚒', 8.5, 13.0),
+  createParkedVehicleAtLandmark('parked_auditorium_jcb', 'auditorium', 'jcb', 'സമ്മേളന JCB എക്സ്കവേറ്റർ', '🚜', 8.5, -14.0),
+  createParkedVehicleAtLandmark('parked_construction_jcb', 'construction_site', 'jcb', 'നിർമ്മാണ JCB എക്സ്കവേറ്റർ', '🚜', 8.5, 11.4),
+  createParkedVehicleAtLandmark('parked_construction_crane', 'construction_site', 'crane', 'നിർമ്മാണ മൊബൈൽ ക്രെയിൻ', '🏗️', 8.5, 14.5),
+  createParkedVehicleAtLandmark('parked_library_car', 'library', 'car', 'മഹല്ല് സർവീസ് കാർ', '🚗', 8.5, 12.0),
   {
     id: 'parked_harbor_crane',
     buildingId: 'construction_site',

@@ -400,6 +400,18 @@ export function startStagedWorldLoader({
                 try {
                   const farm = buildFarmingHub3D(scene, maxAnisotropy);
                   for (const tex of farm.texturesToDispose) texturesToDispose.push(tex);
+                  const hubPos = farm.root.children[0]?.position;
+                  if (hubPos) {
+                    chunkStreamer.registerChunk({
+                      id: 'hub_farming',
+                      centerX: hubPos.x,
+                      centerZ: hubPos.z,
+                      boundingRadius: 34,
+                      loadRadius: 240,
+                      unloadRadius: 310,
+                      group: farm.root,
+                    });
+                  }
                 } catch (err) {
                   recordDiagnosticEvent('three_raf', err, { stage: 'stage3_farming_hub' });
                 }
@@ -411,6 +423,18 @@ export function startStagedWorldLoader({
                   try {
                     const quarry = buildQuarryHub3D(scene, maxAnisotropy);
                     for (const tex of quarry.texturesToDispose) texturesToDispose.push(tex);
+                    const qPos = quarry.root.children[0]?.position;
+                    if (qPos) {
+                      chunkStreamer.registerChunk({
+                        id: 'hub_quarry',
+                        centerX: qPos.x,
+                        centerZ: qPos.z,
+                        boundingRadius: 36,
+                        loadRadius: 240,
+                        unloadRadius: 310,
+                        group: quarry.root,
+                      });
+                    }
                   } catch (err) {
                     recordDiagnosticEvent('three_raf', err, { stage: 'stage3_quarry_hub' });
                   }
@@ -429,6 +453,15 @@ export function startStagedWorldLoader({
                   try {
                     const mobileShopGroup = createMobileShopMesh();
                     scene.add(mobileShopGroup);
+                    chunkStreamer.registerChunk({
+                      id: 'hub_mobile_shop',
+                      centerX: mobileShopGroup.position.x,
+                      centerZ: mobileShopGroup.position.z,
+                      boundingRadius: 18,
+                      loadRadius: 220,
+                      unloadRadius: 280,
+                      group: mobileShopGroup,
+                    });
                   } catch (err) {
                     recordDiagnosticEvent('three_raf', err, { stage: 'stage3_mobile_shop' });
                   }
@@ -457,6 +490,15 @@ export function startStagedWorldLoader({
                       const earthSandbox = buildActiveEarthSandbox3D(scene, maxAnisotropy);
                       for (const tex of earthSandbox.texturesToDispose) texturesToDispose.push(tex);
                       world.activeEarthSandbox = earthSandbox;
+                      chunkStreamer.registerChunk({
+                        id: 'hub_earth_sandbox',
+                        centerX: earthSandbox.centerX,
+                        centerZ: earthSandbox.centerZ,
+                        boundingRadius: 26,
+                        loadRadius: 220,
+                        unloadRadius: 290,
+                        group: earthSandbox.root,
+                      });
                     } catch (err) {
                       recordDiagnosticEvent('three_raf', err, { stage: 'stage3_earth_sandbox' });
                     }
@@ -464,6 +506,15 @@ export function startStagedWorldLoader({
                       const housePlot = buildHouseBuilderWorld3D(scene, maxAnisotropy);
                       for (const tex of housePlot.texturesToDispose) texturesToDispose.push(tex);
                       world.houseBuilder = housePlot;
+                      chunkStreamer.registerChunk({
+                        id: 'hub_house_builder',
+                        centerX: housePlot.centerX,
+                        centerZ: housePlot.centerZ,
+                        boundingRadius: 24,
+                        loadRadius: 220,
+                        unloadRadius: 290,
+                        group: housePlot.root,
+                      });
                     } catch (err) {
                       recordDiagnosticEvent('three_raf', err, { stage: 'stage3_house_builder' });
                     }
@@ -471,6 +522,15 @@ export function startStagedWorldLoader({
                       const teaShop = buildTeaShopWorld3D(scene, maxAnisotropy);
                       for (const tex of teaShop.texturesToDispose) texturesToDispose.push(tex);
                       world.teaShopCenter = { x: teaShop.centerX, z: teaShop.centerZ };
+                      chunkStreamer.registerChunk({
+                        id: 'hub_tea_shop',
+                        centerX: teaShop.centerX,
+                        centerZ: teaShop.centerZ,
+                        boundingRadius: 16,
+                        loadRadius: 220,
+                        unloadRadius: 280,
+                        group: teaShop.root,
+                      });
                     } catch (err) {
                       recordDiagnosticEvent('three_raf', err, { stage: 'stage3_tea_shop' });
                     }

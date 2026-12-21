@@ -1392,3 +1392,44 @@ Status: COMPLETED & VERIFIED (0 TS / Lint / Build errors)
    - lint_applet (npm run lint): 0 errors
    - compile_applet (npm run build): succeeded (0 errors)
 ===============================================================================
+
+===============================================================================
+[SPATIAL AUDIT, BRIDGE/CAMP REDESIGN, >=5M PARKING & DRIVING UNBLOCK FIXES]
+Date: 2026-12-21
+Status: COMPLETED & VERIFIED
+
+1. RAILWAY BRIDGE REDESIGN (/src/world/buildings/airport/airportRailwayWorld3D.ts):
+   - Replaced discrete stepped retainingWallMatrices blocks beneath elevated spans
+     with smooth continuous viaduct deck/parapets + spaced cylindrical concrete
+     piers, cap beams, footings, and concrete approach abutments (open over water & roads).
+   - Auto-detected ALL connector road water-channel crossings (station_south_road,
+     west_coastal_ring, water_metro_harbor_link, backwater_kayal_road) and added
+     raised concrete bridges (y=1.65m) with approach ramps, piers, curbs & steel rails.
+
+2. UNARMED PEACEFUL BASE REDESIGN & RELOCATION (/src/world/unarmed-base/unarmedBase3D.ts):
+   - Relocated from (340, -340) [4.7m from railway centerline — intersected!] to
+     (265, -265) [99.0m clear of railway, 92m+ from Airport, 185m inside coastline].
+   - Added East gatehouse driveway spur connecting straight to north_east_ring_collector.
+   - Redesigned strictly unarmed/aniconic compound & PBR MeshStandardMaterial vehicles
+     (opaque dark glass, ZERO weapons/barrels): HQ, radar dome tower, hangar, helipad,
+     marked parking bays, unarmed 6x6 rescue carrier, 4x4 utility jeep, transport plane.
+
+3. RURAL HOUSES, FENCES, DRIVEWAYS & STAIRS:
+   - /src/world/procedural/watersideHouses3D.ts: Added 4-sided boundary walls, twin
+     gate pillars, open gate leaves, and gate-to-road driveways for all 6 waterside houses.
+   - /src/world/summit-village/summitVillage3D.ts: Added doors, bamboo perimeter fences,
+     front gate openings, and stone walkways to all 3 summit huts.
+   - /src/world/infrastructure/metro/elevatedMetroWorld3D.ts: Added outer safety guardrail
+     and upper portal arch connecting stair upper landings into skybridge concourses.
+
+4. >=5M PARKING CLEARANCE & DRIVING UNBLOCK FIX:
+   - /src/world/parking/parkingLayoutSpecs.ts & /src/world/roads/roadNetworkSpecs.ts:
+     Moved all 13 landmark parking lots & 9 MAHALLU_PARKED_VEHICLES cleanly into marked
+     stalls with 6.08m–9.49m clearance from every building wall (0 violations < 5m).
+     Moved parked_construction_crane into its marked construction parking bay.
+   - /src/missions/sim/useVehicleSimulationLoop.ts: Fixed off-road bounce-trap that
+     froze parked vehicles (all had onRoad=false) when trying to drive out; exempted
+     isInsideMarkedParkingOrGarage() from footpath auto-brake & kerb lock while keeping
+     all solid walls, roundabout islands, Masjid/Madrasa walls, and water enforced.
+===============================================================================
+
