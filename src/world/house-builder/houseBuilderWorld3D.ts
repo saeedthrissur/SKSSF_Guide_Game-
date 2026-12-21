@@ -32,9 +32,9 @@ export function getHouseBuilderPlotPlacement(): {
   roadX: number;
   roadZ: number;
 } {
-  const sample = sampleEdgeAtT('c1_outer_s', 0.42);
-  const rawX = sample.x + sample.rx * 29;
-  const rawZ = sample.z + sample.rz * 29;
+  const sample = sampleEdgeAtT('c1_outer_n', 0.58);
+  const rawX = sample.x + sample.rx * 36;
+  const rawZ = sample.z + sample.rz * 36;
   const safe = resolveSafeLandPlacement(rawX, rawZ, 13, 'standard_building');
   return {
     x: Math.round(safe.x * 10) / 10,

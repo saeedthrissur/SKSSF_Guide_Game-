@@ -21,7 +21,7 @@ export const CIVIC_BILLBOARD_SPECS: readonly CivicBillboardSpec[] = [
   {
     id: 'bb_kairali_knowledge',
     edgeId: 'c1_outer_n',
-    t: 0.56,
+    t: 0.66,
     side: 1,
     titleMl: 'കൈരളി വിജ്ഞാന സന്ദേശം · വായനയിലൂടെ വെളിച്ചം',
     subtitleAr: 'الْعِلْمُ نُورٌ فِي كَيْرَلِي وَمَلَابَارَ',
@@ -31,7 +31,7 @@ export const CIVIC_BILLBOARD_SPECS: readonly CivicBillboardSpec[] = [
   {
     id: 'bb_sahachari_mercy',
     edgeId: 'c2_outer_right',
-    t: 0.52,
+    t: 0.44,
     side: 1,
     titleMl: 'സഹചാരി സേവന കേന്ദ്രം · കാരുണ്യഹസ്തം',
     subtitleAr: 'التَّعَاوُنُ عَلَى الْبِرِّ وَالتَّقْوَىٰ',
@@ -41,8 +41,8 @@ export const CIVIC_BILLBOARD_SPECS: readonly CivicBillboardSpec[] = [
   {
     id: 'bb_traffic_peace',
     edgeId: 'c1_outer_s',
-    t: 0.48,
-    side: 1,
+    t: 0.30,
+    side: -1,
     titleMl: 'മലബാർ സുരക്ഷിത യാത്ര · നിയമങ്ങൾ പാലിക്കൂ',
     subtitleAr: 'السَّلَامَةُ فِي الطَّرِيقِ أَمَانَةٌ',
     bgHex: '#1e3a8a',

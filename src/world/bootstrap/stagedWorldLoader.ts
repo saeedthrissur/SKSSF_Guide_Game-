@@ -73,6 +73,7 @@ import {
   type HouseBuilderWorldHandle,
 } from '../house-builder/houseBuilderWorld3D';
 import { buildTeaShopWorld3D } from '../tea-shop/teaShopWorld3D';
+import { buildParkingGaragesWorld3D } from '../parking/manifest';
 import type { ChunkStreamManager } from '../streaming/ChunkStreamManager';
 import type { GraphicsRuntimeProfile } from '../../storage/prefs/graphicsModePrefs';
 import type { KeralaBusLiveryId } from '../../vehicles/land/kairali-buses/busSpecs';
@@ -457,6 +458,11 @@ export function startStagedWorldLoader({
                 world.teaShopCenter = { x: teaShop.centerX, z: teaShop.centerZ };
               } catch (err) {
                 recordDiagnosticEvent('three_raf', err, { stage: 'stage3_tea_shop' });
+              }
+              try {
+                buildParkingGaragesWorld3D(scene, world.placedHouseCoords);
+              } catch (err) {
+                recordDiagnosticEvent('three_raf', err, { stage: 'stage3_parking_garages' });
               }
               if (!isDisposed()) {
                 setLoadStage(null);

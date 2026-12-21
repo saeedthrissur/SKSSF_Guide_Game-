@@ -14,7 +14,7 @@ export interface WatersideHouseSpec {
   wallColor: number;
 }
 
-const WATERSIDE_HOUSE_SPECS: readonly WatersideHouseSpec[] = [
+export const WATERSIDE_HOUSE_SPECS: readonly WatersideHouseSpec[] = [
   {
     id: 'ws_house_kayal_west',
     nameMl: 'കായൽക്കര പരമ്പരാഗത വീട് 1',
@@ -58,10 +58,10 @@ const WATERSIDE_HOUSE_SPECS: readonly WatersideHouseSpec[] = [
   {
     id: 'ws_house_harbor_bank',
     nameMl: 'തീരക്കര നാളികേര വീട്',
-    x: 132,
-    z: 306,
-    roadConnectX: 162,
-    roadConnectZ: 266,
+    x: 166,
+    z: 294,
+    roadConnectX: 194,
+    roadConnectZ: 292,
     roofColor: 0x9a3412,
     wallColor: 0xfafaf9,
   },

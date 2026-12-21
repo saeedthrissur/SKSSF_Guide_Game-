@@ -39,8 +39,8 @@ export const DIRECTIONAL_ROAD_SIGN_SPECS: readonly DirectionalRoadSignSpec[] = [
   {
     id: 'rs_harbor_malabar',
     edgeId: 'c2_bot_mid',
-    t: 0.22,
-    side: -1,
+    t: 0.88,
+    side: 1,
     titleMl: 'മലബാർ തുറമുഖം · 3 km ↓',
     subtitleArAndKm: 'مِينَاءُ مَلَابَارَ الْبَحْرِيُّ · ٣ كَم',
     icon: 'parking',

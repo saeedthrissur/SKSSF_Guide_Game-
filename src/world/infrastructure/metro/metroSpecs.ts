@@ -228,7 +228,7 @@ export const ELEVATED_TRANSIT_STATIONS: readonly ElevatedStationSpec[] = [
     'സെൻട്രൽ പ്ലാസ · അങ്ങാടി മെട്രോ',
     'സെൻട്രൽ മെട്രോ',
     'ടൗൺ മാർക്കറ്റ് & സെൻട്രൽ പ്ലാസ',
-    0.64,
+    0.58,
     '#0d9488'
   ),
   makeStation(
@@ -248,7 +248,7 @@ export const ELEVATED_TRANSIT_STATIONS: readonly ElevatedStationSpec[] = [
     'തെക്കേ അങ്ങാടി · സ്കൂൾ മോണോറെയിൽ',
     'സ്കൂൾ മോണോറെയിൽ',
     'വിദ്യാഭ്യാസ-ലൈബ്രറി സ്കൈസ്റ്റേഷൻ',
-    0.06,
+    0.15,
     '#d97706'
   ),
   makeStation(
@@ -275,7 +275,7 @@ export const ELEVATED_TRANSIT_STATIONS: readonly ElevatedStationSpec[] = [
     'പടിഞ്ഞാറൻ കനാൽ സ്കൈ മോണോറെയിൽ',
     'കനാൽ മോണോറെയിൽ',
     'സൂപ്പർമാർക്കറ്റ് & കനാൽ പ്രൊമെനേഡ്',
-    0.89,
+    0.81,
     '#d97706'
   ),
 ];

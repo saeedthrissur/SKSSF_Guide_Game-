@@ -10,10 +10,10 @@ import { makeCrispBoardTexture } from '../infrastructure/textures/crispBoardText
 export { makeCrispBoardTexture };
 
 export const ARTERIAL_BUS_STOP_SPOTS = [
-  { x: -16.5, z: -154, yaw: Math.PI * 0.5, name: 'നോർത്ത് ബസ് സ്റ്റോപ്പ്', sub: 'KSRTC · കൈരളി' },
-  { x: 16.5, z: -48, yaw: -Math.PI * 0.5, name: 'മലബാർ സെൻട്രൽ സ്റ്റോപ്പ്', sub: 'KSRTC · ലോക്കൽ' },
-  { x: 16.5, z: 158, yaw: -Math.PI * 0.5, name: 'സൗത്ത് അവന്യൂ സ്റ്റോപ്പ്', sub: 'KSRTC · സൂപ്പർ ഫാസ്റ്റ്' },
-  { x: 468, z: 24, yaw: -Math.PI * 0.5, name: 'അൽ-ബയാൻ ടൗൺഷിപ്പ് സ്റ്റോപ്പ്', sub: 'KSRTC · എയർപോർട്ട് ലിങ്ക്' },
+  { x: -12.0, z: -158, yaw: Math.PI * 0.5, name: 'നോർത്ത് ബസ് സ്റ്റോപ്പ്', sub: 'KSRTC · കൈരളി' },
+  { x: 24.5, z: -34, yaw: -Math.PI * 0.5, name: 'മലബാർ സെൻട്രൽ സ്റ്റോപ്പ്', sub: 'KSRTC · ലോക്കൽ' },
+  { x: 32.0, z: 148, yaw: -Math.PI * 0.5, name: 'സൗത്ത് അവന്യൂ സ്റ്റോപ്പ്', sub: 'KSRTC · സൂപ്പർ ഫാസ്റ്റ്' },
+  { x: 470, z: 24, yaw: -Math.PI * 0.5, name: 'അൽ-ബയാൻ ടൗൺഷിപ്പ് സ്റ്റോപ്പ്', sub: 'KSRTC · എയർപോർട്ട് ലിങ്ക്' },
 ] as const;
 
 export function attachBusStops3D(params: {

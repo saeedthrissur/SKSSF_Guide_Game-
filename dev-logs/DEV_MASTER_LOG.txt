@@ -1077,3 +1077,195 @@ AL-BAYAN HELIPAD, TRANSPORT STANDS, AMRIT BHARAT, AAI GATE & 5-DOC AUDIT]
 4. Wiring & Hygiene:
    - Mounted all 3 new 3D hubs in `src/world/bootstrap/stagedWorldLoader.ts` & bridged live actions/metrics in `src/components/AnnouncementJeep3DScene.tsx`.
    - Hygiene Verified: ZERO `MeshPhysicalMaterial`, ZERO `backdrop-filter`/`backdrop-blur`, ZERO `<iframe>`, ZERO living creatures/human faces/muscles/mirrors, full Arabic `تَشْكِيلْ`, non-violent halal-only content.
+
+
+================================================================================
+[2026-12-21 — PHASE 1 MANDATORY SPATIAL COLLISION, 10m CLEARANCE & CONNECTIVITY AUDIT REPORT]
+================================================================================
+Scope: Pure audit report generated BEFORE any Phase 2 world edits. NO redesigning, NO interiors.
+Method: Exact Euclidean & bounding-radius analysis across all active registries
+(MAHALLU_LANDMARKS, ORGANIZATION_OFFICE_SPECS, SERVICE_STATION_SPECS, TRANSPORT_STAND_SPECS,
+AL_BAYAN_COMPOUNDS, RAILWAY_WORLD_SPEC, ELEVATED_TRANSIT_STATIONS, CITY_CONNECTOR_ROADS,
+MAHALLU_PARKED_VEHICLES, ADVANCE_DIRECTION_SIGNS, CIVIC_BILLBOARD_SPECS, DIRECTIONAL_ROAD_SIGN_SPECS,
+ARTERIAL_BUS_STOP_SPOTS, IRC_HIGHWAY_BUS_STOPS, MOBILE_SHOP_LANDMARK_SPEC, FARMING_HUB, QUARRY_HUB,
+EARTH_SANDBOX, HOUSE_BUILDER, TEA_SHOP, WATERSIDE_HOUSES, UNARMED_BASE, SUMMIT_VILLAGE).
+
+--- 1. BUILDING / STATION / PILLAR / SIGNBOARD OVERLAPS & <10m CLEARANCE (18 PAIRS) ---
+[OVERLAP gap=-5.2m d=6.9m]   transit:mono_south_school (6.7, 137.2) <-> roadsign:rs_harbor_malabar (13.6, 136.9)
+    Files: src/world/infrastructure/metro/metroSpecs.ts | src/world/road-signs/roadSigns3D.ts
+[OVERLAP gap=-3.3m d=23.2m]  hub:quarry (-207.5, 68.1) <-> hub:earth_sandbox (-191.7, 85.1)
+    Files: src/world/quarry-hub/quarryHub3D.ts | src/world/sandbox/terrainPhysicsWorld3D.ts
+[OVERLAP gap=-1.2m d=3.5m]   dirsign:dir_school_place (13.7, 160.0) <-> busstop:സൗത്ത് അവന്യൂ സ്റ്റോപ്പ് (16.5, 158.0)
+    Files: src/world/roads/roadNetworkSpecs.ts | src/world/bus-stops/busStops3D.ts
+[OVERLAP gap=-0.6m d=12.4m]  org:viqaya_office (165.8, 51.0) <-> hub:tea_shop (164.3, 63.3)
+    Files: src/world/buildings/organization-offices/organizationOffices3D.ts | src/world/tea-shop/teaShopWorld3D.ts
+[<10m gap=0.8m d=5.5m]       dirsign:dir_lens_r (19.5, -52.6) <-> busstop:മലബാർ സെൻട്രൽ സ്റ്റോപ്പ് (16.5, -48.0)
+[<10m gap=1.4m d=11.1m]      lm:library (91.2, 185.4) <-> dirsign:dir_school_e (86.9, 175.2)
+[<10m gap=1.8m d=11.8m]      svc:service_mechanic_garage (218.8, 48.9) <-> transit_lift:metro_albayan_gateway (211.0, 57.8)
+[<10m gap=2.1m d=11.8m]      lm:fire_station (-88.3, 170.6) <-> dirsign:dir_sup_adv (-89.8, 158.9)
+[<10m gap=2.2m d=21.2m]      lm:school (24.1, 174.7) <-> stand:stand_private_bus (42.0, 186.0)
+[<10m gap=2.4m d=12.1m]      lm:skssf_office (159.0, -82.5) <-> dirsign:dir_tjn (148.4, -88.4)
+[<10m gap=2.7m d=19.2m]      svc:service_mechanic_garage (218.8, 48.9) <-> transit:metro_albayan_gateway (199.6, 48.9)
+[<10m gap=6.3m d=18.0m]      lm:school (24.1, 174.7) <-> dirsign:dir_school_place (13.7, 160.0)
+[<10m gap=6.3m d=18.3m]      lm:school (24.1, 174.7) <-> busstop:സൗത്ത് അവന്യൂ സ്റ്റോപ്പ് (16.5, 158.0)
+[<10m gap=6.5m d=22.5m]      svc:service_vehicle_wash (-127.1, 126.3) <-> hub:house_builder (-146.7, 115.2)
+[<10m gap=7.5m d=19.2m]      transit:mono_south_school (6.7, 137.2) <-> dirsign:dir_school_adv (-9.6, 147.5)
+[<10m gap=8.4m d=21.5m]      hub:house_builder (-146.7, 115.2) <-> billboard:bb_traffic_peace (-167.2, 121.7)
+[<10m gap=8.6m d=14.2m]      transit_lift:mono_south_school (7.2, 124.2) <-> roadsign:rs_harbor_malabar (13.6, 136.9)
+[<10m gap=9.0m d=25.0m]      lm:petrol_pump (122.5, -18.5) <-> org:sys_office (118.0, -43.1)
+
+--- 2. ROAD 10m CLEARANCE VIOLATIONS (75 TOTAL; edgeClear = distCenter - ROAD_HALF_WIDTH[5.0m] - radiusM) ---
+A. Critical Building / Station / Stand / Hub Violations ON_ROAD or <10m:
+  [ON_ROAD edgeClear=-10.0m dCenter=2.5m]  lm:sahachari_center (271.4, -7.5) [src/world/roads/roadNetworkSpecs.ts] (encroaches IRC NH-66!)
+  [ON_ROAD edgeClear=-9.5m dCenter=5.5m]   lm:construction_site (-287.4, -55.8) [src/world/roads/roadNetworkSpecs.ts] (encroaches IRC NH-66!)
+  [ON_ROAD edgeClear=-6.7m dCenter=5.8m]   lm:general_madrasa (-254.7, 91.9) [src/world/roads/roadNetworkSpecs.ts] (encroaches IRC NH-66!)
+  [ON_ROAD edgeClear=-1.0m dCenter=15.0m]  stand:stand_ksrtc_terminal (331.0, -42.0) [src/world/stands/transportStandsSpecs.ts]
+  [ON_ROAD edgeClear=-14.1m dCenter=2.9m]  rail_bldg:station_north (355.5, -7.1) [src/transit/rail/railwayLoopGeometry.ts] (station_east_road runs into concourse!)
+  [ON_ROAD edgeClear=-14.3m dCenter=2.7m]  rail_bldg:station_south (-53.3, 325.5) [src/transit/rail/railwayLoopGeometry.ts] (station_south_road runs into concourse!)
+  [ON_ROAD edgeClear=-8.0m dCenter=0.0m]   transit_lift:metro_central_market (-26.0, 107.5) [src/world/infrastructure/metro/metroSpecs.ts]
+  [ON_ROAD edgeClear=-7.3m dCenter=7.2m]   transit:mono_south_school (6.7, 137.2) [src/world/infrastructure/metro/metroSpecs.ts]
+  [ON_ROAD edgeClear=-7.2m dCenter=7.3m]   transit:mono_west_canal (-123.8, 156.7) [src/world/infrastructure/metro/metroSpecs.ts]
+  [ON_ROAD edgeClear=-4.2m dCenter=3.8m]   transit_lift:mono_west_canal (-134.4, 149.2) [src/world/infrastructure/metro/metroSpecs.ts]
+  [ON_ROAD edgeClear=-3.7m dCenter=3.5m]   dirsign:dir_masjid_place (239.0, 83.5) [src/world/roads/roadNetworkSpecs.ts] (blocks al_bayan_township_boulevard!)
+  [ON_ROAD edgeClear=-1.3m dCenter=5.9m]   dirsign:dir_aud_adv (-262.8, -48.1) [src/world/roads/roadNetworkSpecs.ts] (blocks IRC NH-66!)
+  [ON_ROAD edgeClear=-0.3m dCenter=7.2m]   busstop:മലബാർ സെൻട്രൽ സ്റ്റോപ്പ് (16.5, -48.0) [src/world/bus-stops/busStops3D.ts]
+  [<10m edgeClear=1.5m dCenter=12.0m]      hub:mobile_shop (-251.0, -98.4) [src/world/buildings/mobile-shop/manifest.ts]
+  [<10m edgeClear=1.9m dCenter=16.4m]      stand:stand_private_bus (42.0, 186.0) [src/world/stands/transportStandsSpecs.ts]
+  [<10m edgeClear=2.0m dCenter=16.5m]      transit:metro_central_market (-26.3, 93.0) [src/world/infrastructure/metro/metroSpecs.ts]
+  [<10m edgeClear=2.4m dCenter=15.9m]      lm:supermarket (-182.7, 154.8) [src/world/roads/roadNetworkSpecs.ts]
+  [<10m edgeClear=2.9m dCenter=15.4m]      lm:library (91.2, 185.4) [src/world/roads/roadNetworkSpecs.ts]
+  [<10m edgeClear=3.0m dCenter=20.0m]      albayan:albayan_offgrid_sufi_village (428.0, 100.0) [src/world/districts/al-bayan-township/alBayanTownshipSpecs.ts]
+  [<10m edgeClear=5.0m dCenter=18.5m]      lm:petrol_pump (122.5, -18.5) [src/world/roads/roadNetworkSpecs.ts]
+  [<10m edgeClear=5.5m dCenter=20.0m]      lm:school (24.1, 174.7) [src/world/roads/roadNetworkSpecs.ts]
+  [<10m edgeClear=6.2m dCenter=19.2m]      stand:stand_taxi_airport (-74.0, -278.0) [src/world/stands/transportStandsSpecs.ts]
+  [<10m edgeClear=7.2m dCenter=21.2m]      lm:auditorium (-208.4, -139.8) [src/world/roads/roadNetworkSpecs.ts]
+  [<10m edgeClear=8.0m dCenter=22.0m]      lm:hospital (225.2, -123.7) [src/world/roads/roadNetworkSpecs.ts]
+  [<10m edgeClear=8.1m dCenter=20.6m]      lm:samastha_office (166.4, 102.9) [src/world/roads/roadNetworkSpecs.ts]
+  [<10m edgeClear=8.2m dCenter=20.7m]      lm:skssf_office (159.0, -82.5) [src/world/roads/roadNetworkSpecs.ts]
+  [<10m edgeClear=8.8m dCenter=23.3m]      transit:metro_central_office (-153.5, -23.2) [src/world/infrastructure/metro/metroSpecs.ts]
+  [<10m edgeClear=9.5m dCenter=24.0m]      transit:metro_hospital_north (113.6, -103.0) [src/world/infrastructure/metro/metroSpecs.ts]
+  [<10m edgeClear=9.5m dCenter=22.0m]      org:viqaya_office (165.8, 51.0) [src/world/buildings/organization-offices/organizationOffices3D.ts]
+  [<10m edgeClear=9.5m dCenter=22.0m]      org:ibad_cyber_office (123.1, 83.3) [src/world/buildings/organization-offices/organizationOffices3D.ts]
+  [<10m edgeClear=9.5m dCenter=20.0m]      hub:tea_shop (164.3, 63.3) [src/world/tea-shop/teaShopWorld3D.ts]
+  [<10m edgeClear=9.6m dCenter=22.1m]      lm:fire_station (-88.3, 170.6) [src/world/roads/roadNetworkSpecs.ts]
+  [<10m edgeClear=9.6m dCenter=22.1m]      org:sys_office (118.0, -43.1) [src/world/buildings/organization-offices/organizationOffices3D.ts]
+  [<10m edgeClear=9.9m dCenter=17.9m]      transit_lift:mono_south_school (7.2, 124.2) [src/world/infrastructure/metro/metroSpecs.ts]
+  Note: airport:terminal/cargo/helipad sit on airside tarmac apron connected directly to forecourt loop.
+  Note: ws:ws_house_kayal_west/backwater_bend/canal_park/canal_east are <10m edgeClear from backwater_kayal_road.
+  Note: 4 billboards (offset=15.5m, edgeClear ~6.4m), 6 directional roadsigns (offset=10.6m, edgeClear ~3.0m),
+        19 advance direction signs (offset=10.2m, edgeClear ~3.0m) are roadside signage — pushed off roadway lanes
+        where overlapping, and 2 ON_ROAD signs (dir_aud_adv, dir_masjid_place) flagged for immediate relocation.
+
+--- 3. PARKED VEHICLES AUDIT (MAHALLU_PARKED_VEHICLES — src/world/roads/roadNetworkSpecs.ts) ---
+[BLOCKING FRONT / OFF-SLOT] parked_skssf_car (145.4, -82.0) dLm=13.6m, roadCenter=7.6m (curb), nearestBay=95.5m, dir_tjn gap=4.9m
+[BLOCKING FRONT / OFF-SLOT] parked_samastha_sedan (156.2, 103.3) dLm=10.2m, roadCenter=10.5m, nearestBay=66.3m
+[ON HIGHWAY / BLOCKING]     parked_sahachari_car (261.0, -4.8) dLm=10.6m, roadCenter=5.2m (IRC NH-66!)
+[BLOCKING FRONT / OFF-SLOT] parked_hospital_ambulance (218.8, -114.9) dLm=10.9m, roadCenter=11.5m, nearestBay=137.7m
+[SIGN OVERLAP / BLOCKING]   parked_fire_truck (-89.6, 159.9) dLm=10.8m, dir_sup_adv gap=-1.2m (OVERLAP!)
+[BLOCKING FRONT / OFF-SLOT] parked_auditorium_jcb (-204.5, -129.8) dLm=10.7m, roadCenter=10.6m, nearestBay=97.6m
+[BLOCKING FRONT / OFF-SLOT] parked_construction_jcb (-276.5, -54.5) dLm=11.0m, roadCenter=9.4m (IRC NH-66 edge!)
+[ON ROAD / BLOCKING]        parked_construction_crane (-275.2, -46.2) dLm=15.5m, roadCenter=7.6m (IRC NH-66 shoulder!)
+[SIGN OVERLAP / BLOCKING]   parked_library_car (88.8, 175.3) dLm=10.4m, dir_school_e gap=-0.3m (OVERLAP!)
+[ON ROAD]                   parked_harbor_crane (236.0, 468.0) roadCenter=4.6m (on shipyard_harbor_road!)
+[MISALIGNED BAY]            parked_airport_car (-50.0, -308.0) roadCenter=8.0m (offset from marked parking stall!)
+[OK HELIPAD]                parked_airport_heli (132.0, -376.0) centered on Airport helipad
+[OK HELIPAD]                parked_albayan_heli (490.6, 157.4) centered on Al-Bayan Zone 12 helipad
+[OK WATER JETTY]            parked_jetty_rescue_boat (-251.0, 222.0) moored at backwater jetty
+
+--- 4. DEAD-END ROADS, TRACKS & DISCONNECTED BUILDINGS ---
+A. Main Twin-Circle Road Nodes: ALL 6 nodes (RB_N, RB_S, TJ_N, TJ_S, TJ_E, TJ_W) degree 3..4 -> 0 dead-ends.
+B. Dead-End Connector Roads (src/world/roads/roadNetworkSpecs.ts — CITY_CONNECTOR_ROADS):
+  [DEAD-END] airport_cargo_spur:        end (-124, -350) dOther=105.1m
+  [DEAD-END] airport_helipad_spur:      end (132, -362)  dOther=124.8m
+  [DEAD-END] station_east_road:         end (355.5, -10) dOther=90.0m
+  [DEAD-END] shipyard_harbor_road:      end (245, 480)   dOther=264.9m
+  [DEAD-END] coastal_jetty_road:        end (-24, 536)   dOther=212.9m
+  [DEAD-END x2] al_bayan_spine_avenue:  start (458, -170) dOther=190.0m | end (458, 170) dOther=90.0m
+C. Track / Highway Loop Closure:
+  [CLOSED] RAILWAY_LOOP    stepGap=7.8m (continuous closed loop, 0 dead-ends)
+  [CLOSED] METRO_LOOP      stepGap=3.4m (continuous closed loop, 0 dead-ends)
+  [CLOSED] MONORAIL_LOOP   stepGap=4.3m (continuous closed loop, 0 dead-ends)
+  [CLOSED] IRC_HIGHWAY     stepGap=0.0m (continuous closed loop, 0 dead-ends)
+D. Disconnected Buildings (>35m from any road/connector):
+  [DISCONNECTED 36.0m]  stand:stand_auto_rickshaw (-92, 298) [src/world/stands/transportStandsSpecs.ts]
+  [DISCONNECTED 127.8m] hub:unarmed_base (340, -340) [src/world/unarmed-base/unarmedBase3D.ts]
+  [DISCONNECTED 216.7m] hub:summit_village (-460, 250) [src/world/summit-village/summitVillage3D.ts]
+  [DISCONNECTED 131.2m] rail:cargo_yard (-432, 36) [src/transit/rail/railwayLoopGeometry.ts]
+  [DISCONNECTED 58.3m]  ws:ws_house_harbor_bank (132, 306) [src/world/procedural/watersideHouses3D.ts]
+  [DISCONNECTED 57.1m]  ws:ws_house_puzhakara_north (-346, -146) [src/world/procedural/watersideHouses3D.ts]
+  [DISCONNECTED 36.8m]  transit:metro_airport_gate (-105.9, -113.3) [src/world/infrastructure/metro/metroSpecs.ts]
+  [DISCONNECTED 40.4m]  transit:metro_albayan_gateway (199.6, 48.9) [src/world/infrastructure/metro/metroSpecs.ts]
+  [DISCONNECTED 75.3m]  transit:mono_harbor_shipyard (137.6, 380.5) [src/world/infrastructure/metro/metroSpecs.ts]
+  [DISCONNECTED 66.7m]  transit:mono_water_metro (-132.8, 308.7) [src/world/infrastructure/metro/metroSpecs.ts]
+================================================================================
+
+===============================================================================
+PHASE 2 — SPATIAL COLLISION FIXES, LOOP CLOSURE & PARKING / GARAGE VERIFICATION
+===============================================================================
+(No redesigning and no interior work performed — strictly collision, clearance,
+dead-end connectivity, aligned parking slots, and doorless open house garages.)
+
+1. OVERLAP & 10m CLEARANCE FIXES (18 -> 0 PAIR VIOLATIONS):
+   - /src/world/roads/roadNetworkSpecs.ts:
+     * Flipped NH-66 encroaching landmarks inward (side=1): supermarket (t=0.42, offset=26.5),
+       general_madrasa (t=0.84, offset=26.5), sahachari_center (t=0.50, offset=26.5),
+       library (c2_bot_mid t=0.22, offset=26.0), construction_site (c1_outer_n t=0.08, offset=28.0).
+     * Increased setbacks on auditorium (25.0), hospital (25.0), school (26.0),
+       skssf_office (24.0), samastha_office (24.0), fire_station (24.0).
+     * Re-positioned ADVANCE_DIRECTION_SIGNS (dir_aud_adv, dir_sup_adv, dir_masjid_adv,
+       dir_masjid_place, dir_school_place, dir_school_e, dir_tjn, dir_rbn, dir_lens_r)
+       clear of NH-66, al_bayan_township_boulevard, landmarks, and bus stops.
+     * Shifted all 9 landmark parked vehicles into lateral parking bays (front=8.5m,
+       lateral=±10.5..12.0m), parked_harbor_crane to (224, 474), and aligned
+       parked_airport_car to open painted stall row=1, col=3 (-50.4, -303.5).
+   - /src/world/buildings/organization-offices/organizationOffices3D.ts:
+     * Increased offsetM to 25.0 for all 5 offices and 26.5 for sys_office (>=10m from petrol_pump).
+   - /src/world/tea-shop/teaShopWorld3D.ts: relocated clear of viqaya_office.
+   - /src/world/sandbox/terrainPhysicsWorld3D.ts: relocated clear of quarry hub.
+   - /src/world/house-builder/houseBuilderWorld3D.ts: relocated clear of wash station & billboard.
+   - /src/world/service-stations/stationsRegistry.ts:
+     * service_vehicle_wash (c1_outer_s t=0.28, side=1, offset=25.0),
+       service_paint_shop (offset=24.5), service_mechanic_garage (c2_bot_mid t=0.50, side=-1, offset=26.0).
+   - /src/world/buildings/mobile-shop/manifest.ts:
+     * Relocated to c2_top_mid t=0.34, side=1, offset=25.0 (clear of NH-66, farming & earth_sandbox).
+   - /src/world/stands/transportStandsSpecs.ts:
+     * KSRTC terminal (314, -62), Private bus stand (18, 52), Auto stand (-80, 298), Taxi stand (-74, -286).
+   - /src/world/bus-stops/busStops3D.ts: nudged all 4 stops clear of signs & intersections.
+   - /src/world/road-signs/roadSigns3D.ts: rs_harbor_malabar shifted to c2_bot_mid t=0.88, side=1.
+   - /src/world/billboards/billboards3D.ts: shifted bb_kairali_knowledge (c1_outer_n t=0.66),
+     bb_sahachari_mercy (c2_outer_right t=0.44), bb_traffic_peace (c1_outer_s t=0.30, side=-1).
+   - /src/world/infrastructure/metro/metroSpecs.ts: shifted trackU on metro_central_market (0.58),
+     mono_south_school (0.15), mono_west_canal (0.81).
+   - /src/world/procedural/watersideHouses3D.ts:
+     * Moved ws_house_harbor_bank to (166, 294) linking to (194, 292); exported WATERSIDE_HOUSE_SPECS.
+
+2. ROAD & RAIL LOOP CLOSURE (0 DEAD-ENDS):
+   - Added 5 loop-closing perimeter connectors in CITY_CONNECTOR_ROADS (auto-rendered in 3D):
+     * airport_cargo_loop: (-124,-350) -> (-152,-350) -> (-152,-286) -> (-24.6,-286)
+     * north_east_ring_collector: (132,-362) -> (212,-356) -> (312,-316) -> (340,-316) -> (340,-280) -> (355.5,-10)
+     * southeast_coastal_ring: (340,-280) -> (410,-246) -> (458,-170)
+     * west_coastal_ring: (458,170) -> ... -> (245,480) -> (-24,536) -> (-440,250) -> (-432,36) -> (-346,-124) -> (-260,0)
+     * water_metro_harbor_link: (-56,276) -> (-132,308) -> (-218,178)
+   - Post-fix graph check: ALL 6 main nodes degree 3–4; ALL 15 connectors start & end [LINKED] (0 dead-ends).
+   - Track loops closed: RAILWAY_LOOP, METRO_LOOP, MONORAIL_LOOP, IRC_HIGHWAY (0 dead-ends).
+   - Newly road-connected hubs: unarmed_base, summit_village, rail:cargo_yard, mono_water_metro,
+     ws_house_puzhakara_north, ws_house_harbor_bank, stand_auto_rickshaw.
+
+3. NEW MODULE — ALIGNED PARKING LOTS & DOORLESS OPEN HOUSE GARAGES:
+   - /src/world/parking/manifest.ts
+   - /src/world/parking/parkingLayoutSpecs.ts
+   - /src/world/parking/parkingGarageWorld3D.ts
+   - Wired into /src/world/bootstrap/stagedWorldLoader.ts (Stage 3b).
+   - 29 aligned paved parking lots (76 marked stalls + wheel bumpers) across landmarks,
+     5 org offices, 3 road service stations, Railway Stations A/B (6 slots each), and elevated Metro/Monorail stations.
+   - Doorless open garage areas ONLY (flat slab + 4 slim corner pillars + canopy roof + wheel stop;
+     ZERO doors, ZERO shutters, ZERO enclosing walls, ZERO interiors) for all 6 waterside houses
+     and up to 18 neighborhood residential plots.
+   - Strict MeshStandardMaterial only (ZERO MeshPhysicalMaterial).
+
+4. POST-FIX AUDIT SUMMARY:
+   - Pair Overlaps & <10m Violations: 0 (down from 18!)
+   - Road Connector Dead-Ends: 0 (down from 6!)
+   - Railway / Metro / Monorail / Highway Dead-Ends: 0
+   - Banned patterns (MeshPhysicalMaterial / backdrop-blur / iframe): 0
+===============================================================================

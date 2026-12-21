@@ -755,15 +755,15 @@ function createLandmark(
 }
 
 export const MAHALLU_LANDMARKS: MahalluLandmarkSpec[] = [
-  createLandmark('auditorium', 'മഹല്ല് ഓഡിറ്റോറിയം', 'ഓഡിറ്റോറിയം', 'c1_outer_n', 0.44, -1, 21, '#8b5cf6'),
-  createLandmark('supermarket', 'മഹല്ല് സൂപ്പർമാർക്കറ്റ്', 'സൂപ്പർമാർക്കറ്റ്', 'c1_outer_s', 0.48, -1, 21, '#ec4899'),
+  createLandmark('auditorium', 'മഹല്ല് ഓഡിറ്റോറിയം', 'ഓഡിറ്റോറിയം', 'c1_outer_n', 0.44, -1, 25.0, '#8b5cf6'),
+  createLandmark('supermarket', 'മഹല്ല് സൂപ്പർമാർക്കറ്റ്', 'സൂപ്പർമാർക്കറ്റ്', 'c1_outer_s', 0.42, 1, 26.5, '#ec4899'),
   createLandmark('madrasa', 'അൽബിർ പ്രീ-സ്കൂൾ', 'അൽബിർ പ്രീ-സ്കൂൾ', 'c2_top_mid', 0.48, -1, 29.0, '#0ea5e9'),
-  createLandmark('hospital', 'മഹല്ല് ആശുപത്രി', 'ആശുപത്രി', 'c2_outer_right', 0.22, -1, 22, '#ef4444'),
-  createLandmark('school', 'മഹല്ല് സ്കൂൾ', 'സ്കൂൾ', 'c2_bot_mid', 0.35, 1, 20, '#f59e0b'),
+  createLandmark('hospital', 'മഹല്ല് ആശുപത്രി', 'ആശുപത്രി', 'c2_outer_right', 0.22, -1, 25.0, '#ef4444'),
+  createLandmark('school', 'മഹല്ല് സ്കൂൾ', 'സ്കൂൾ', 'c2_bot_mid', 0.35, 1, 26.0, '#f59e0b'),
   createLandmark('masjid', 'മഹല്ല് ജുമാ മസ്ജിദ്', 'പള്ളി', 'c2_outer_right', 0.78, -1, 29.0, '#059669'),
-  createLandmark('skssf_office', 'എസ്കെഎസ്എസ്എഫ് ഓഫീസ്', 'എസ്കെഎസ്എസ്എഫ് ഓഫീസ്', 'chord_vert_n', 0.48, -1, 20.5, '#1d4ed8'),
-  createLandmark('samastha_office', 'സമസ്ത ഓഫീസ്', 'സമസ്ത ഓഫീസ്', 'chord_vert_s', 0.68, -1, 20.5, '#881337'),
-  createLandmark('general_madrasa', 'മഹല്ല് മദ്രസ (SKIMVB)', 'മദ്രസ', 'c1_outer_s', 0.74, -1, 21.5, '#0369a1'),
+  createLandmark('skssf_office', 'എസ്കെഎസ്എസ്എഫ് ഓഫീസ്', 'എസ്കെഎസ്എസ്എഫ് ഓഫീസ്', 'chord_vert_n', 0.48, -1, 24.0, '#1d4ed8'),
+  createLandmark('samastha_office', 'സമസ്ത ഓഫീസ്', 'സമസ്ത ഓഫീസ്', 'chord_vert_s', 0.68, -1, 24.0, '#881337'),
+  createLandmark('general_madrasa', 'മഹല്ല് മദ്രസ (SKIMVB)', 'മദ്രസ', 'c1_outer_s', 0.84, 1, 26.5, '#0369a1'),
   {
     id: 'petrol_pump',
     nameMl: 'മഹല്ല് പെട്രോൾ പമ്പ്',
@@ -777,10 +777,10 @@ export const MAHALLU_LANDMARKS: MahalluLandmarkSpec[] = [
     z: -18.5,
     headingRad: 0,
   },
-  createLandmark('sahachari_center', 'സഹചാരി റിലീഫ് സെന്റർ', 'സഹചാരി', 'c2_outer_right', 0.50, -1, 21.5, '#0d9488'),
-  createLandmark('fire_station', 'മഹല്ല് ഫയർ സ്റ്റേഷൻ', 'ഫയർ സ്റ്റേഷൻ', 'c1_outer_s', 0.22, -1, 22.0, '#dc2626'),
-  createLandmark('library', 'മഹല്ല് പൊതുവായനശാല', 'വായനശാല', 'c2_bot_mid', 0.68, 1, 20.5, '#6366f1'),
-  createLandmark('construction_site', 'മഹല്ല് നിർമ്മാണ സ്ഥലം', 'നിർമ്മാണം', 'c1_outer_n', 0.14, -1, 36.0, '#ea580c'),
+  createLandmark('sahachari_center', 'സഹചാരി റിലീഫ് സെന്റർ', 'സഹചാരി', 'c2_outer_right', 0.50, 1, 26.5, '#0d9488'),
+  createLandmark('fire_station', 'മഹല്ല് ഫയർ സ്റ്റേഷൻ', 'ഫയർ സ്റ്റേഷൻ', 'c1_outer_s', 0.22, -1, 24.0, '#dc2626'),
+  createLandmark('library', 'മഹല്ല് പൊതുവായനശാല', 'വായനശാല', 'c2_bot_mid', 0.22, -1, 26.0, '#6366f1'),
+  createLandmark('construction_site', 'മഹല്ല് നിർമ്മാണ സ്ഥലം', 'നിർമ്മാണം', 'c1_outer_n', 0.08, 1, 28.0, '#ea580c'),
 ];
 
 function createParkedVehicleAtLandmark(
@@ -845,13 +845,18 @@ export interface CityConnectorRoadSpec {
     | 'airport_boulevard'
     | 'airport_cargo_spur'
     | 'airport_helipad_spur'
+    | 'airport_cargo_loop'
     | 'station_east_road'
     | 'station_south_road'
     | 'shipyard_harbor_road'
     | 'backwater_kayal_road'
     | 'coastal_jetty_road'
     | 'al_bayan_township_boulevard'
-    | 'al_bayan_spine_avenue';
+    | 'al_bayan_spine_avenue'
+    | 'north_east_ring_collector'
+    | 'southeast_coastal_ring'
+    | 'west_coastal_ring'
+    | 'water_metro_harbor_link';
   nameMl: string;
   halfWidth: number;
   points: ReadonlyArray<{ x: number; z: number }>;
@@ -982,6 +987,76 @@ export const CITY_CONNECTOR_ROADS: readonly CityConnectorRoadSpec[] = [
       { x: 458, z: 170 },
     ],
   },
+  {
+    id: 'airport_cargo_loop',
+    nameMl: 'എയർപോർട്ട് കാർഗോ സർവീസ് ലൂപ്പ്',
+    halfWidth: 4.8,
+    points: [
+      { x: -124, z: -350 },
+      { x: -152, z: -350 },
+      { x: -152, z: -286 },
+      { x: -24.6, z: -286 },
+    ],
+  },
+  {
+    id: 'north_east_ring_collector',
+    nameMl: 'ഈസ്റ്റ് - എയർപോർട്ട് റിംഗ് റോഡ്',
+    halfWidth: 5.0,
+    points: [
+      { x: 132, z: -362 },
+      { x: 212, z: -356 },
+      { x: 312, z: -316 },
+      { x: 340, z: -316 },
+      { x: 340, z: -280 },
+      { x: 340, z: -168 },
+      { x: 340, z: -96 },
+      { x: 340, z: -28 },
+      { x: 355.5, z: -10 },
+    ],
+  },
+  {
+    id: 'southeast_coastal_ring',
+    nameMl: 'അൽ ബയാൻ - തീരദേശ റിംഗ് റോഡ്',
+    halfWidth: 5.0,
+    points: [
+      { x: 340, z: -280 },
+      { x: 410, z: -246 },
+      { x: 458, z: -170 },
+    ],
+  },
+  {
+    id: 'west_coastal_ring',
+    nameMl: 'പടിഞ്ഞാറൻ തീരദേശ - ഉന്നതഗ്രാമ റിംഗ് റോഡ്',
+    halfWidth: 5.0,
+    points: [
+      { x: 458, z: 170 },
+      { x: 440, z: 290 },
+      { x: 358, z: 400 },
+      { x: 245, z: 480 },
+      { x: 152, z: 414 },
+      { x: 84, z: 472 },
+      { x: -24, z: 536 },
+      { x: -158, z: 482 },
+      { x: -284, z: 396 },
+      { x: -394, z: 316 },
+      { x: -440, z: 250 },
+      { x: -448, z: 138 },
+      { x: -432, z: 36 },
+      { x: -386, z: -76 },
+      { x: -346, z: -124 },
+      { x: -260, z: 0 },
+    ],
+  },
+  {
+    id: 'water_metro_harbor_link',
+    nameMl: 'വാട്ടർ മെട്രോ - കായൽ കണക്ട് റോഡ്',
+    halfWidth: 4.8,
+    points: [
+      { x: -56, z: 276 },
+      { x: -132, z: 308 },
+      { x: -218, z: 178 },
+    ],
+  },
 ] as const;
 
 export function isOnCityConnectorRoad(x: number, z: number, extraMargin = 0.8): boolean {
@@ -1037,23 +1112,23 @@ export function isInsideAviationFuelZone(x: number, z: number, altitudeM = 0): b
 export const OCEAN_WRAP_RADIUS = 780;
 
 export const MAHALLU_PARKED_VEHICLES: MahalluParkedVehicleSpec[] = [
-  createParkedVehicleAtLandmark('parked_skssf_car', 'skssf_office', 'car', 'സ്റ്റാൻഡേർഡ് ജീപ്പ്', '🚙', 13.6, 0.0),
-  createParkedVehicleAtLandmark('parked_samastha_sedan', 'samastha_office', 'car', 'സമസ്ത ഓഫീസ് സെഡാൻ', '🚗', 10.2, 0.0),
-  createParkedVehicleAtLandmark('parked_sahachari_car', 'sahachari_center', 'car', 'സഹചാരി പാലിയേറ്റീവ് കെയർ വാൻ', '🚐', 10.4, 2.2),
-  createParkedVehicleAtLandmark('parked_hospital_ambulance', 'hospital', 'ambulance', 'ആശുപത്രി എമർജൻസി ആംബുലൻസ്', '🚑', 10.6, 2.4),
-  createParkedVehicleAtLandmark('parked_fire_truck', 'fire_station', 'fireforce', 'ഫയർ ഫോഴ്സ് എൻജിൻ', '🚒', 10.8, 0),
-  createParkedVehicleAtLandmark('parked_auditorium_jcb', 'auditorium', 'jcb', 'സമ്മേളന JCB എക്സ്കവേറ്റർ', '🚜', 10.4, -2.6),
-  createParkedVehicleAtLandmark('parked_construction_jcb', 'construction_site', 'jcb', 'നിർമ്മാണ JCB എക്സ്കവേറ്റർ', '🚜', 10.8, 2.0),
-  createParkedVehicleAtLandmark('parked_construction_crane', 'construction_site', 'crane', 'നിർമ്മാണ മൊബൈൽ ക്രെയിൻ', '🏗️', 14.5, -5.5),
-  createParkedVehicleAtLandmark('parked_library_car', 'library', 'car', 'മഹല്ല് സർവീസ് കാർ', '🚗', 10.2, 2.0),
+  createParkedVehicleAtLandmark('parked_skssf_car', 'skssf_office', 'car', 'സ്റ്റാൻഡേർഡ് ജീപ്പ്', '🚙', 8.5, 10.5),
+  createParkedVehicleAtLandmark('parked_samastha_sedan', 'samastha_office', 'car', 'സമസ്ത ഓഫീസ് സെഡാൻ', '🚗', 8.5, 10.5),
+  createParkedVehicleAtLandmark('parked_sahachari_car', 'sahachari_center', 'car', 'സഹചാരി പാലിയേറ്റീവ് കെയർ വാൻ', '🚐', 8.5, 10.5),
+  createParkedVehicleAtLandmark('parked_hospital_ambulance', 'hospital', 'ambulance', 'ആശുപത്രി എമർജൻസി ആംബുലൻസ്', '🚑', 8.5, 11.5),
+  createParkedVehicleAtLandmark('parked_fire_truck', 'fire_station', 'fireforce', 'ഫയർ ഫോഴ്സ് എൻജിൻ', '🚒', 8.5, 10.5),
+  createParkedVehicleAtLandmark('parked_auditorium_jcb', 'auditorium', 'jcb', 'സമ്മേളന JCB എക്സ്കവേറ്റർ', '🚜', 8.5, -11.5),
+  createParkedVehicleAtLandmark('parked_construction_jcb', 'construction_site', 'jcb', 'നിർമ്മാണ JCB എക്സ്കവേറ്റർ', '🚜', 8.5, 11.5),
+  createParkedVehicleAtLandmark('parked_construction_crane', 'construction_site', 'crane', 'നിർമ്മാണ മൊബൈൽ ക്രെയിൻ', '🏗️', 8.5, -12.0),
+  createParkedVehicleAtLandmark('parked_library_car', 'library', 'car', 'മഹല്ല് സർവീസ് കാർ', '🚗', 8.5, 10.5),
   {
     id: 'parked_harbor_crane',
     buildingId: 'construction_site',
     vehicleKind: 'crane',
     nameMl: 'തുറമുഖം ഹെവി മൊബൈൽ ക്രെയിൻ',
     emoji: '🏗️',
-    x: 236,
-    z: 468,
+    x: 224,
+    z: 474,
     headingRad: 0.4,
   },
   {
@@ -1062,8 +1137,8 @@ export const MAHALLU_PARKED_VEHICLES: MahalluParkedVehicleSpec[] = [
     vehicleKind: 'car',
     nameMl: 'എയർപോർട്ട് പാർക്കിംഗ് കാർ',
     emoji: '🚗',
-    x: AIRPORT_WORLD_SPEC.parkingX + 4,
-    z: AIRPORT_WORLD_SPEC.parkingZ + 4,
+    x: AIRPORT_WORLD_SPEC.parkingX - 24 + 3 * 9.2,
+    z: AIRPORT_WORLD_SPEC.parkingZ - 9 + 17.5,
     headingRad: 0,
   },
   {
@@ -1400,25 +1475,25 @@ export const SPEED_LIMIT_ZONES: SpeedLimitZone[] = [
 ];
 
 export const ADVANCE_DIRECTION_SIGNS: AdvanceDirectionSign[] = [
-  { id: 'dir_aud_adv', edgeId: 'c1_outer_n', t: 0.14, side: -1, titleMl: 'മഹല്ല് ഓഡിറ്റോറിയം', distanceMl: '100 m · പാർക്കിംഗ്', icon: 'auditorium' },
+  { id: 'dir_aud_adv', edgeId: 'c1_outer_n', t: 0.30, side: 1, titleMl: 'മഹല്ല് ഓഡിറ്റോറിയം', distanceMl: '100 m · പാർക്കിംഗ്', icon: 'auditorium' },
   { id: 'dir_aud_place', edgeId: 'c1_outer_n', t: 0.35, side: -1, titleMl: 'മഹല്ല് ഓഡിറ്റോറിയം', distanceMl: 'P3 പാർക്കിംഗ് മുന്നിൽ →', icon: 'auditorium' },
-  { id: 'dir_sup_adv', edgeId: 'c1_outer_s', t: 0.22, side: -1, titleMl: 'സൂപ്പർമാർക്കറ്റ്', distanceMl: '90 m · പാർക്കിംഗ്', icon: 'supermarket' },
+  { id: 'dir_sup_adv', edgeId: 'c1_outer_s', t: 0.14, side: -1, titleMl: 'സൂപ്പർമാർക്കറ്റ്', distanceMl: '90 m · പാർക്കിംഗ്', icon: 'supermarket' },
   { id: 'dir_sup_place', edgeId: 'c1_outer_s', t: 0.39, side: -1, titleMl: 'മഹല്ല് സൂപ്പർമാർക്കറ്റ്', distanceMl: 'P4 പാർക്കിംഗ് മുന്നിൽ →', icon: 'supermarket' },
   { id: 'dir_mad_place', edgeId: 'c2_top_mid', t: 0.65, side: -1, titleMl: 'അൽബിർ പ്രീ-സ്കൂൾ', distanceMl: 'P2 എതിർവശം പാർക്കിംഗ്', icon: 'madrasa' },
   { id: 'dir_hosp_adv', edgeId: 'c2_outer_right', t: 0.08, side: -1, titleMl: 'മഹല്ല് ആശുപത്രി', distanceMl: '80 m · 25 km/h', icon: 'hospital' },
   { id: 'dir_hosp_place', edgeId: 'c2_outer_right', t: 0.17, side: -1, titleMl: 'ആശുപത്രി മേഖല', distanceMl: 'നിശ്ശബ്ദ മേഖല', icon: 'hospital' },
-  { id: 'dir_masjid_adv', edgeId: 'c2_outer_right', t: 0.60, side: -1, titleMl: 'മഹല്ല് പള്ളി', distanceMl: 'മൈക്ക് OFF മേഖല', icon: 'masjid' },
-  { id: 'dir_masjid_place', edgeId: 'c2_outer_right', t: 0.72, side: -1, titleMl: 'മഹല്ല് ജുമാ മസ്ജിദ്', distanceMl: 'നിശ്ശബ്ദ മേഖല', icon: 'masjid' },
+  { id: 'dir_masjid_adv', edgeId: 'c2_outer_right', t: 0.60, side: 1, titleMl: 'മഹല്ല് പള്ളി', distanceMl: 'മൈക്ക് OFF മേഖല', icon: 'masjid' },
+  { id: 'dir_masjid_place', edgeId: 'c2_outer_right', t: 0.69, side: 1, titleMl: 'മഹല്ല് ജുമാ മസ്ജിദ്', distanceMl: 'നിശ്ശബ്ദ മേഖല', icon: 'masjid' },
   { id: 'dir_school_adv', edgeId: 'c2_bot_mid', t: 0.14, side: 1, titleMl: 'മഹല്ല് സ്കൂൾ', distanceMl: '60 m · 25 km/h', icon: 'school' },
-  { id: 'dir_school_place', edgeId: 'c2_bot_mid', t: 0.275, side: 1, titleMl: 'സ്കൂൾ മേഖല', distanceMl: 'നിശ്ശബ്ദ മേഖല', icon: 'school' },
-  { id: 'dir_school_e', edgeId: 'c2_bot_mid', t: 0.66, side: 1, titleMl: 'സ്കൂൾ മുന്നിൽ', distanceMl: '25 km/h', icon: 'school' },
-  { id: 'dir_tjn', edgeId: 'chord_vert_n', t: 0.44, side: -1, titleMl: 'വടക്കേ ടി-ജംഗ്ഷൻ', distanceMl: 'ആശുപത്രി / അൽബിർ', icon: 'angadi' },
+  { id: 'dir_school_place', edgeId: 'c2_bot_mid', t: 0.255, side: 1, titleMl: 'സ്കൂൾ മേഖല', distanceMl: 'നിശ്ശബ്ദ മേഖല', icon: 'school' },
+  { id: 'dir_school_e', edgeId: 'c2_bot_mid', t: 0.59, side: 1, titleMl: 'സ്കൂൾ മുന്നിൽ', distanceMl: '25 km/h', icon: 'school' },
+  { id: 'dir_tjn', edgeId: 'chord_vert_n', t: 0.18, side: -1, titleMl: 'വടക്കേ ടി-ജംഗ്ഷൻ', distanceMl: 'ആശുപത്രി / അൽബിർ', icon: 'angadi' },
   { id: 'dir_tje', edgeId: 'chord_vert_s', t: 0.54, side: -1, titleMl: 'മേൽപ്പാലം / അടിപ്പാത', distanceMl: '← പടിഞ്ഞാറൻ റോഡ്', icon: 'angadi' },
   { id: 'dir_tjw', edgeId: 'cross_west', t: 0.90, side: -1, titleMl: 'പടിഞ്ഞാറൻ ടി-ജംഗ്ഷൻ', distanceMl: 'ഓഡിറ്റോറിയം / മാർക്കറ്റ്', icon: 'angadi' },
   { id: 'dir_cross_e', edgeId: 'cross_west', t: 0.06, side: -1, titleMl: 'മേൽപ്പാലം & അടിപ്പാത', distanceMl: 'നേരെ മുന്നോട്ട് →', icon: 'angadi' },
-  { id: 'dir_rbn', edgeId: 'c2_top_mid', t: 0.22, side: -1, titleMl: 'വടക്കേ റൗണ്ട് എബൗട്ട്', distanceMl: 'ഓഡിറ്റോറിയം →', icon: 'angadi' },
+  { id: 'dir_rbn', edgeId: 'c2_top_mid', t: 0.27, side: -1, titleMl: 'വടക്കേ റൗണ്ട് എബൗട്ട്', distanceMl: 'ഓഡിറ്റോറിയം →', icon: 'angadi' },
   { id: 'dir_rbs', edgeId: 'lens_left', t: 0.30, side: -1, titleMl: 'പടിഞ്ഞാറൻ ഇടറോഡ്', distanceMl: 'അടിപ്പാത പാലം', icon: 'angadi' },
-  { id: 'dir_lens_r', edgeId: 'lens_right', t: 0.30, side: 1, titleMl: 'കിഴക്കൻ ഇടറോഡ്', distanceMl: 'മേൽപ്പാലത്തിന് താഴെ', icon: 'angadi' },
+  { id: 'dir_lens_r', edgeId: 'lens_right', t: 0.56, side: 1, titleMl: 'കിഴക്കൻ ഇടറോഡ്', distanceMl: 'മേൽപ്പാലത്തിന് താഴെ', icon: 'angadi' },
 ];
 
 export const SPEED_LIMIT_SIGNS: SpeedLimitSignSpec[] = [

@@ -19,9 +19,9 @@ export interface MobileShopLandmarkSpec {
 }
 
 function buildMobileShopSpec(): MobileShopLandmarkSpec {
-  const sample = sampleEdgeAtT('c1_outer_n', 0.28);
-  const rawX = sample.x + sample.rx * -1 * 22.0;
-  const rawZ = sample.z + sample.rz * -1 * 22.0;
+  const sample = sampleEdgeAtT('c2_top_mid', 0.34);
+  const rawX = sample.x + sample.rx * 1 * 25.0;
+  const rawZ = sample.z + sample.rz * 1 * 25.0;
   const safe = resolveSafeLandPlacement(rawX, rawZ, 7.5, 'standard_building');
 
   let fx = safe.x;

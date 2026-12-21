@@ -43,9 +43,9 @@ const _tempScale = new THREE.Vector3();
 const _tempColor = new THREE.Color();
 
 export function getEarthSandboxPlacement(): { x: number; z: number; headingRad: number } {
-  const sample = sampleEdgeAtT('c1_outer_s', 0.63);
-  const rawX = sample.x + sample.rx * 32;
-  const rawZ = sample.z + sample.rz * 32;
+  const sample = sampleEdgeAtT('c1_outer_n', 0.42);
+  const rawX = sample.x + sample.rx * 38;
+  const rawZ = sample.z + sample.rz * 38;
   const safe = resolveSafeLandPlacement(rawX, rawZ, 16, 'standard_building');
   return {
     x: Math.round(safe.x * 10) / 10,

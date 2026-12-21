@@ -93,9 +93,9 @@ export const SERVICE_STATION_SPECS: readonly ServiceStationSpec[] = [
     'വാഹന വാഷ് സ്റ്റേഷൻ',
     '🧼 വാഹനം വാഷ് ചെയ്യൂ',
     'c1_outer_s',
-    0.34,
+    0.28,
     1,
-    22.5
+    25.0
   ),
   buildSafeRoadStation(
     'service_paint_shop',
@@ -105,17 +105,17 @@ export const SERVICE_STATION_SPECS: readonly ServiceStationSpec[] = [
     'c2_outer_right',
     0.36,
     1,
-    22.5
+    24.5
   ),
   buildSafeRoadStation(
     'service_mechanic_garage',
     'mechanic_garage',
     'മെക്കാനിക് & EV ഗാരേജ്',
     '🔧 മെക്കാനിക് സർവീസ് & ഫ്യുവൽ',
-    'c2_outer_right',
-    0.66,
-    1,
-    22.5
+    'c2_bot_mid',
+    0.50,
+    -1,
+    26.0
   ),
   {
     id: 'service_ship_drydock',

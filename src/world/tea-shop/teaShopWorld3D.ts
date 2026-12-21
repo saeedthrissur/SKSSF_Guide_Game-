@@ -10,10 +10,10 @@ export interface TeaShopPlacement {
 }
 
 export function getTeaShopPlacement(): TeaShopPlacement {
-  const sample = sampleEdgeAtT('chord_vert_s', 0.42);
-  const rawX = sample.x - sample.rx * 20;
-  const rawZ = sample.z - sample.rz * 20;
-  const safe = resolveSafeLandPlacement(rawX, rawZ, 9.0, 'standard_building');
+  const sample = sampleEdgeAtT('chord_vert_n', 0.28);
+  const rawX = sample.x - sample.rx * 23.5;
+  const rawZ = sample.z - sample.rz * 23.5;
+  const safe = resolveSafeLandPlacement(rawX, rawZ, 9.5, 'standard_building');
   return {
     x: Math.round(safe.x * 10) / 10,
     z: Math.round(safe.z * 10) / 10,
