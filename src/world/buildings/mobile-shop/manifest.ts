@@ -40,9 +40,9 @@ function buildMobileShopSpec(): MobileShopLandmarkSpec {
 
   return {
     id: 'mobile_shop_malabar',
-    nameMl: 'മൊബൈൽ ഷോപ്പ് · مَحَلُّ الْهَوَاتِفِ',
+    nameMl: 'മൊബൈൽ ഷോപ്പ്',
     shortLabelMl: 'മൊബൈൽ ഷോപ്പ്',
-    arabicLabel: 'مَحَلُّ الْهَوَاتِفِ',
+    arabicLabel: '',
     x: Math.round(fx * 10) / 10,
     z: Math.round(fz * 10) / 10,
     headingRad: Math.atan2(sample.x - fx, sample.z - fz),

@@ -10,7 +10,6 @@ import {
   MAHALLU_BOUNDS,
   MAHALLU_ISLAND_COAST_RADIUS,
 } from '../../../utils/mahalluLoopRoute';
-import { AL_BAYAN_DISTRICT_SPEC } from '../../../world/districts/al-bayan-township/alBayanTownshipSpecs';
 import { LOCAL_BODY_TERRITORY_POLYGONS } from '../semanticZoomLayers';
 import type { DisplayPrefsSnapshot } from '../../../storage/prefs/displayPrefs';
 
@@ -70,13 +69,50 @@ export const MapMacroLayersSvg: React.FC<MapMacroLayersSvgProps> = ({
   const isLayer1Country = zoomLayer === 1;
   const isLayer2State = zoomLayer === 2;
   const isLayer3District = zoomLayer === 3;
-  const showMacroGeography = mapZoom < 0.72;
-  const showMalabarDistrictDetail = mapZoom >= 0.12;
+  const showMacroGeography = mapZoom < 0.42;
+  const showMalabarDistrictDetail = mapZoom >= 0.055;
+
+  const coastPolygonPoints = React.useMemo(() => {
+    const cPt = proj(MAHALLU_BOUNDS.centerX, MAHALLU_BOUNDS.centerZ);
+    const rPx = MAHALLU_ISLAND_COAST_RADIUS * scale;
+    const coastPts: string[] = [];
+    const outerBeachPts: string[] = [];
+    const steps = 40;
+    for (let i = 0; i < steps; i++) {
+      const ang = (i / steps) * Math.PI * 2;
+      const eastBulge = Math.cos(ang - 0.16) > 0.45 ? 1.18 : 1.0;
+      const organic =
+        1 +
+        0.065 * Math.sin(ang * 3 + 0.4) +
+        0.042 * Math.cos(ang * 5 - 0.8) +
+        0.024 * Math.sin(ang * 7 + 1.1);
+      const rLand = rPx * organic * eastBulge;
+      const rBeach = rLand + 3.2;
+      coastPts.push(
+        `${(cPt.mx + Math.cos(ang) * rLand).toFixed(1)},${(cPt.my + Math.sin(ang) * rLand).toFixed(1)}`
+      );
+      outerBeachPts.push(
+        `${(cPt.mx + Math.cos(ang) * rBeach).toFixed(1)},${(cPt.my + Math.sin(ang) * rBeach).toFixed(1)}`
+      );
+    }
+    return { coast: coastPts.join(' '), beach: outerBeachPts.join(' ') };
+  }, [proj, scale]);
 
   return (
     <>
-      <rect x="-180000" y="-70000" width="290000" height="140000" fill="#062238" />
-      {mapZoom < 0.25 && (
+      <defs>
+        <clipPath id="clip_country_india">
+          <polygon points={macroSvgPolygons.india} />
+        </clipPath>
+        <clipPath id="clip_kerala_state">
+          <polygon points={macroSvgPolygons.kerala} />
+        </clipPath>
+        <clipPath id="clip_malabar_island">
+          <polygon points={coastPolygonPoints.coast} />
+        </clipPath>
+      </defs>
+      <rect x="-320000" y="-140000" width="580000" height="280000" fill="#062238" />
+      {mapZoom < 0.13 && (
         <g className="pointer-events-none" opacity="0.2" stroke="#38BDF8" strokeWidth={(0.8 * invZoom).toFixed(2)}>
           {[-150, -120, -90, -60, -30, 0, 30, 60, 90, 120, 150].map((lon) => {
             const pTop = projLatLon(85, lon);
@@ -108,7 +144,7 @@ export const MapMacroLayersSvg: React.FC<MapMacroLayersSvgProps> = ({
           <polygon
             points={macroSvgPolygons.india}
             fill={isLayer1Country ? '#1e3a5f' : '#2a4d5c'}
-            fillOpacity={isLayer3District ? 0.25 : 0.94}
+            fillOpacity={isLayer3District ? 0.2 : 0.94}
             stroke="#38BDF8"
             strokeWidth={(1.8 * invZoom).toFixed(2)}
             strokeLinejoin="round"
@@ -122,14 +158,16 @@ export const MapMacroLayersSvg: React.FC<MapMacroLayersSvgProps> = ({
             strokeLinejoin="round"
           />
 
-          <polygon
-            points={macroSvgPolygons.kerala}
-            fill="#065F46"
-            fillOpacity={mapZoom > 0.7 ? 0.45 : 0.92}
-            stroke="#34D399"
-            strokeWidth={(2.1 * invZoom).toFixed(2)}
-            strokeLinejoin="round"
-          />
+          <g clipPath="url(#clip_country_india)">
+            <polygon
+              points={macroSvgPolygons.kerala}
+              fill="#065F46"
+              fillOpacity={mapZoom > 0.7 ? 0.42 : 0.92}
+              stroke="#34D399"
+              strokeWidth={(2.1 * invZoom).toFixed(2)}
+              strokeLinejoin="round"
+            />
+          </g>
 
           {isLayer0World &&
             [
@@ -184,7 +222,7 @@ export const MapMacroLayersSvg: React.FC<MapMacroLayersSvgProps> = ({
                 );
               })}
 
-          {mapZoom < 0.095 &&
+          {mapZoom < 0.05 &&
             WORLD_COUNTRIES_DIRECTORY.map((country) => {
               const cp = projLatLon(country.lat, country.lon);
               const isSelected = selectedCountryId === country.id;
@@ -333,54 +371,22 @@ export const MapMacroLayersSvg: React.FC<MapMacroLayersSvgProps> = ({
         </g>
       )}
 
-      {showMalabarDistrictDetail && (() => {
-        const cPt = proj(MAHALLU_BOUNDS.centerX, MAHALLU_BOUNDS.centerZ);
-        const rPx = MAHALLU_ISLAND_COAST_RADIUS * scale;
-        const coastPts: string[] = [];
-        const outerBeachPts: string[] = [];
-        const steps = 40;
-        for (let i = 0; i < steps; i++) {
-          const ang = (i / steps) * Math.PI * 2;
-          const eastBulge = Math.cos(ang - 0.16) > 0.45 ? 1.18 : 1.0;
-          const organic =
-            1 +
-            0.065 * Math.sin(ang * 3 + 0.4) +
-            0.042 * Math.cos(ang * 5 - 0.8) +
-            0.024 * Math.sin(ang * 7 + 1.1);
-          const rLand = rPx * organic * eastBulge;
-          const rBeach = rLand + 3.2;
-          coastPts.push(
-            `${(cPt.mx + Math.cos(ang) * rLand).toFixed(1)},${(cPt.my + Math.sin(ang) * rLand).toFixed(1)}`
-          );
-          outerBeachPts.push(
-            `${(cPt.mx + Math.cos(ang) * rBeach).toFixed(1)},${(cPt.my + Math.sin(ang) * rBeach).toFixed(1)}`
-          );
-        }
-        const alBayanPt = proj(AL_BAYAN_DISTRICT_SPEC.centerX, AL_BAYAN_DISTRICT_SPEC.centerZ);
-        return (
-          <g opacity={isLayer2State ? 0.82 : 1}>
-            <polygon points={outerBeachPts.join(' ')} fill="#D6C296" opacity="0.58" strokeLinejoin="round" />
-            <polygon
-              points={coastPts.join(' ')}
-              fill="#14332B"
-              stroke="#34D399"
-              strokeOpacity="0.55"
-              strokeWidth="1.4"
-              strokeLinejoin="round"
-            />
-            {isLayer3District && (
-              <g className="pointer-events-none">
-                <g transform={`translate(${alBayanPt.mx.toFixed(1)}, ${(alBayanPt.my - 28).toFixed(1)}) scale(${invZoom.toFixed(3)})`}>
-                  <rect x="-46" y="-8" width="92" height="16" rx="6" fill="#064E3B" stroke="#34D399" strokeWidth="1" opacity="0.92" />
-                  <text x="0" y="3" textAnchor="middle" fill="#A7F3D0" fontSize="7.5" fontWeight="900">
-                    അൽ ബയാൻ ടൗൺഷിപ്പ്
-                  </text>
-                </g>
-              </g>
-            )}
-          </g>
-        );
-      })()}
+      {showMalabarDistrictDetail && (
+        <g
+          opacity={isLayer2State ? 0.92 : 1}
+          clipPath={showMacroGeography ? 'url(#clip_kerala_state)' : undefined}
+        >
+          <polygon points={coastPolygonPoints.beach} fill="#D6C296" opacity="0.58" strokeLinejoin="round" />
+          <polygon
+            points={coastPolygonPoints.coast}
+            fill="#14332B"
+            stroke="#34D399"
+            strokeOpacity="0.72"
+            strokeWidth="1.8"
+            strokeLinejoin="round"
+          />
+        </g>
+      )}
 
       {zoomLayer >= 4 && zoomLayer <= 6 && (
         <g className="pointer-events-none" opacity={zoomLayer === 3 ? 0.95 : 0.48}>

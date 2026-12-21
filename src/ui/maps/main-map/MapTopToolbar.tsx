@@ -116,41 +116,52 @@ export const MapTopToolbar: React.FC<MapTopToolbarProps> = ({
 }) => {
   return (
     <>
-      <div className="flex flex-row flex-wrap sm:flex-nowrap items-center justify-between gap-1.5 sm:gap-2 px-2.5 py-1.5 sm:px-3.5 sm:py-2 bg-slate-950 border-b border-slate-800 text-white shrink-0">
-        <div className="flex items-center gap-1.5 flex-1 min-w-[160px]">
-          <MapIcon className="w-4 h-4 text-blue-400 shrink-0" />
-          <div className="min-w-0 flex-1">
-            <h3 className="text-[11px] sm:text-sm font-black text-white leading-tight truncate">
-              {MALABAR_DISTRICT_SPEC.nameMl} · {MALABAR_DISTRICT_SPEC.stateMl}
-              {showRoadCoverage ? ` · ${coveragePct}%` : ''}
-            </h3>
-            <p className="text-[9.5px] sm:text-[10px] font-bold text-blue-200 leading-tight truncate">
-              {freeRoam
-                ? activeCustomDestination
-                  ? `📍 ലക്ഷ്യം: ${activeCustomDestination.labelMl} · ${activeLayerTitleMl}`
-                  : `ഓപ്പൺ വേൾഡ് · ${activeLayerTitleMl}`
-                : masjidGateOpen
-                ? 'പള്ളി ഗേറ്റ് തുറന്നിരിക്കുന്നു — നീല റൂട്ടിലൂടെ പള്ളി പാർക്കിംഗിൽ എത്തൂ.'
-                : madrasaGateOpen
-                ? 'അൽബിർ പ്രീ-സ്കൂൾ ഗേറ്റ് തുറന്നു — പൂന്തോട്ടത്തിന് അരികിൽ പാർക്ക് ചെയ്യൂ.'
-                : navGuidance.allCovered
-                ? 'എല്ലാ റോഡുകളിലും അനൗൺസ്‌മെന്റ് പൂർത്തിയായി!'
-                : missedMicCount > 0
-                ? 'ഓറഞ്ച് ഭാഗങ്ങളിൽ മൈക്ക് OFF ആയിരുന്നു — നീല റൂട്ടിലൂടെ വീണ്ടും പോകൂ!'
-                : `നിലവിലെ ലെയർ: ${activeLayerTitleMl}`}
-            </p>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 px-2 py-1.5 sm:px-3.5 sm:py-2 bg-slate-950 border-b border-slate-800 text-white shrink-0">
+        <div className="flex items-center justify-between gap-1.5 min-w-0 flex-1">
+          <div className="flex items-center gap-1.5 min-w-0 flex-1">
+            <MapIcon className="w-4 h-4 text-blue-400 shrink-0" />
+            <div className="min-w-0 flex-1">
+              <h3 className="text-[11px] sm:text-sm font-black text-white leading-tight truncate">
+                {MALABAR_DISTRICT_SPEC.nameMl} · {MALABAR_DISTRICT_SPEC.stateMl}
+                {showRoadCoverage ? ` · ${coveragePct}%` : ''}
+              </h3>
+              <p className="text-[9px] sm:text-[10px] font-bold text-blue-200 leading-tight truncate">
+                {freeRoam
+                  ? activeCustomDestination
+                    ? `📍 ലക്ഷ്യം: ${activeCustomDestination.labelMl} · ${activeLayerTitleMl}`
+                    : `ഓപ്പൺ വേൾഡ് · ${activeLayerTitleMl}`
+                  : masjidGateOpen
+                  ? 'പള്ളി ഗേറ്റ് തുറന്നിരിക്കുന്നു — നീല റൂട്ടിലൂടെ പള്ളി പാർക്കിംഗിൽ എത്തൂ.'
+                  : madrasaGateOpen
+                  ? 'അൽബിർ പ്രീ-സ്കൂൾ ഗേറ്റ് തുറന്നു — പൂന്തോട്ടത്തിന് അരികിൽ പാർക്ക് ചെയ്യൂ.'
+                  : navGuidance.allCovered
+                  ? 'എല്ലാ റോഡുകളിലും അനൗൺസ്‌മെന്റ് പൂർത്തിയായി!'
+                  : missedMicCount > 0
+                  ? 'ഓറഞ്ച് ഭാഗങ്ങളിൽ മൈക്ക് OFF ആയിരുന്നു — നീല റൂട്ടിലൂടെ വീണ്ടും പോകൂ!'
+                  : `നിലവിലെ ലെയർ: ${activeLayerTitleMl}`}
+              </p>
+            </div>
           </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="വലിയ മാപ്പ് അടയ്ക്കാം"
+            className="sm:hidden inline-flex items-center gap-1 px-2 py-1 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[9.5px] font-black cursor-pointer shrink-0 whitespace-nowrap"
+          >
+            <X className="w-3.5 h-3.5 shrink-0" />
+            <span>തിരികെ</span>
+          </button>
         </div>
 
-        <div className="flex flex-wrap items-center justify-end gap-1.5 shrink-0">
-          <div className="inline-flex items-center gap-1 p-0.5 rounded-xl bg-slate-900 border border-slate-700">
+        <div className="flex flex-wrap items-center justify-between sm:justify-end gap-1 sm:gap-1.5 shrink-0">
+          <div className="inline-flex items-center gap-0.5 p-0.5 rounded-xl bg-slate-900 border border-slate-700 shrink-0">
             <button
               type="button"
               onClick={onZoomOut}
               disabled={mapZoom <= MAP_MIN_ZOOM + 0.0002}
               aria-label="മാപ്പ് സൂം ഔട്ട്"
               title="സൂം ഔട്ട് (−)"
-              className="w-7 h-7 inline-flex items-center justify-center rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-35 text-slate-200 text-sm font-black cursor-pointer"
+              className="w-6.5 h-6.5 sm:w-7 sm:h-7 inline-flex items-center justify-center rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-35 text-slate-200 text-sm font-black cursor-pointer"
             >
               <ZoomOut className="w-3.5 h-3.5" />
             </button>
@@ -160,68 +171,70 @@ export const MapTopToolbar: React.FC<MapTopToolbarProps> = ({
               disabled={mapZoom >= MAP_MAX_ZOOM - 0.01}
               aria-label="മാപ്പ് സൂം ഇൻ"
               title="സൂം ഇൻ (+)"
-              className="w-7 h-7 inline-flex items-center justify-center rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-35 text-emerald-300 text-sm font-black cursor-pointer"
+              className="w-6.5 h-6.5 sm:w-7 sm:h-7 inline-flex items-center justify-center rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-35 text-emerald-300 text-sm font-black cursor-pointer"
             >
               <ZoomIn className="w-3.5 h-3.5" />
             </button>
           </div>
 
-          <button
-            type="button"
-            onClick={onToggleSearchOpen}
-            aria-label="സ്ഥലം തിരയൂ"
-            title="തിരയൂ (Search)"
-            aria-expanded={searchOpen}
-            className={`w-7 h-7 inline-flex items-center justify-center rounded-xl border cursor-pointer transition-colors ${
-              searchOpen
-                ? 'bg-sky-400 text-slate-950 border-white'
-                : 'bg-slate-800 hover:bg-slate-700 text-sky-200 border-slate-600'
-            }`}
-          >
-            <Search className="w-3.5 h-3.5" />
-          </button>
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={onToggleSearchOpen}
+              aria-label="സ്ഥലം തിരയൂ"
+              title="തിരയൂ (Search)"
+              aria-expanded={searchOpen}
+              className={`w-6.5 h-6.5 sm:w-7 sm:h-7 inline-flex items-center justify-center rounded-xl border cursor-pointer transition-colors shrink-0 ${
+                searchOpen
+                  ? 'bg-sky-400 text-slate-950 border-white'
+                  : 'bg-slate-800 hover:bg-slate-700 text-sky-200 border-slate-600'
+              }`}
+            >
+              <Search className="w-3.5 h-3.5" />
+            </button>
 
-          <button
-            type="button"
-            onClick={onToggleTimeline}
-            aria-pressed={timelineOpen}
-            className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-xl text-[10px] font-black border cursor-pointer transition-colors ${
-              timelineOpen
-                ? 'bg-amber-400 text-slate-950 border-amber-200'
-                : 'bg-slate-800 text-amber-200 border-amber-500/50 hover:bg-slate-700'
-            }`}
-          >
-            <Clock className="w-3.5 h-3.5 shrink-0" />
-            <span>ടൈംലൈൻ</span>
-            {visitedCount > 0 && (
-              <span className="px-1 rounded-md bg-slate-950/75 text-amber-300 text-[8.5px] tabular-nums">
-                {visitedCount}
-              </span>
-            )}
-          </button>
+            <button
+              type="button"
+              onClick={onToggleTimeline}
+              aria-pressed={timelineOpen}
+              className={`inline-flex items-center gap-1 px-1.5 sm:px-2 py-1 sm:py-1.5 rounded-xl text-[9.5px] sm:text-[10px] font-black border cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
+                timelineOpen
+                  ? 'bg-amber-400 text-slate-950 border-amber-200'
+                  : 'bg-slate-800 text-amber-200 border-amber-500/50 hover:bg-slate-700'
+              }`}
+            >
+              <Clock className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+              <span>ടൈംലൈൻ</span>
+              {visitedCount > 0 && (
+                <span className="px-1 rounded-md bg-slate-950/75 text-amber-300 text-[8.5px] tabular-nums">
+                  {visitedCount}
+                </span>
+              )}
+            </button>
 
-          <button
-            type="button"
-            onClick={onToggleNavigation}
-            className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-xl text-[10px] font-black border cursor-pointer ${
-              navigationOn
-                ? 'bg-blue-500 text-white border-blue-200'
-                : 'bg-slate-800 text-slate-200 border-slate-600'
-            }`}
-          >
-            <Navigation className="w-3.5 h-3.5 shrink-0" />
-            <span>{navigationOn ? 'GPS ON' : 'GPS OFF'}</span>
-          </button>
+            <button
+              type="button"
+              onClick={onToggleNavigation}
+              className={`inline-flex items-center gap-1 px-1.5 sm:px-2 py-1 sm:py-1.5 rounded-xl text-[9.5px] sm:text-[10px] font-black border cursor-pointer whitespace-nowrap shrink-0 ${
+                navigationOn
+                  ? 'bg-blue-500 text-white border-blue-200'
+                  : 'bg-slate-800 text-slate-200 border-slate-600'
+              }`}
+            >
+              <Navigation className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+              <span>{navigationOn ? 'GPS ON' : 'GPS OFF'}</span>
+            </button>
 
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="വലിയ മാപ്പ് അടയ്ക്കാം"
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[10px] font-black cursor-pointer"
-          >
-            <X className="w-3.5 h-3.5 shrink-0" />
-            <span>തിരികെ</span>
-          </button>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="വലിയ മാപ്പ് അടയ്ക്കാം"
+              className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[10px] font-black cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <X className="w-3.5 h-3.5 shrink-0" />
+              <span>തിരികെ</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -372,7 +385,7 @@ export const MapTopToolbar: React.FC<MapTopToolbarProps> = ({
           <div
             role="tablist"
             aria-label="2D മാപ്പ് സൂം ലെവലുകൾ"
-            className="flex items-center gap-1 p-0.5 rounded-xl bg-slate-950 border border-slate-800 overflow-x-auto flex-1 min-w-0"
+            className="flex items-center gap-0.5 sm:gap-1 p-0.5 rounded-xl bg-slate-950 border border-slate-800 overflow-x-auto flex-1 min-w-0"
           >
             {PRIMARY_MAP_LEVEL_TABS.map((tab) => {
               const isActive = activePrimaryLevel === tab.id;
@@ -384,7 +397,7 @@ export const MapTopToolbar: React.FC<MapTopToolbarProps> = ({
                   aria-selected={isActive}
                   onClick={() => onSelectLevelTab(tab.id)}
                   title={tab.subtitleMl}
-                  className={`flex-1 min-w-[60px] px-2.5 py-1 rounded-lg text-[10.5px] font-black whitespace-nowrap transition-colors cursor-pointer ${
+                  className={`flex-1 shrink-0 px-1.5 sm:px-2.5 py-1 rounded-lg text-[9.5px] sm:text-[10.5px] font-black whitespace-nowrap transition-colors cursor-pointer ${
                     isActive
                       ? 'bg-sky-400 text-slate-950 shadow-sm'
                       : 'text-slate-300 hover:bg-slate-800 hover:text-white'
@@ -404,7 +417,7 @@ export const MapTopToolbar: React.FC<MapTopToolbarProps> = ({
                 onOpen3DGlobe();
               }}
               title="3D ഉരുണ്ട ഭൂഗോളം തുറക്കുക"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[10.5px] font-black whitespace-nowrap border border-amber-400/75 bg-amber-400/15 hover:bg-amber-400/25 text-amber-200 cursor-pointer shrink-0 shadow-sm"
+              className="inline-flex items-center gap-1 px-2 sm:px-3 py-1 sm:py-1.5 rounded-xl text-[9.5px] sm:text-[10.5px] font-black whitespace-nowrap border border-amber-400/75 bg-amber-400/15 hover:bg-amber-400/25 text-amber-200 cursor-pointer shrink-0 shadow-sm"
             >
               <Globe2 className="w-3.5 h-3.5 shrink-0 text-amber-300" />
               <span>ഗ്ലോബ്</span>
@@ -420,10 +433,10 @@ export const MapTopToolbar: React.FC<MapTopToolbarProps> = ({
             </span>
             {SERVICE_STATION_SPECS.map((st) => {
               const labelMap: Record<string, { icon: string; short: string }> = {
-                vehicle_wash: { icon: '🧼', short: 'Vehicle Wash' },
-                paint_shop: { icon: '🎨', short: 'Paint Shop' },
-                mechanic_garage: { icon: '🔧', short: 'Mechanic Garage' },
-                ship_drydock: { icon: '⚓', short: 'Ship Drydock' },
+                vehicle_wash: { icon: '🧼', short: 'വാഹന വാഷ്' },
+                paint_shop: { icon: '🎨', short: 'പെയിന്റ് ഷോപ്പ്' },
+                mechanic_garage: { icon: '🔧', short: 'മെക്കാനിക് ഗാരേജ്' },
+                ship_drydock: { icon: '⚓', short: 'കപ്പൽ ഡ്രൈഡോക്ക്' },
               };
               const meta = labelMap[st.kind] || { icon: '🛠️', short: st.nameMl };
               const isPinned = activePinnedLabelMl === st.nameMl;
@@ -432,7 +445,7 @@ export const MapTopToolbar: React.FC<MapTopToolbarProps> = ({
                   key={st.id}
                   type="button"
                   onClick={() => onQuickPinServiceStation(st)}
-                  title={`${st.nameMl} (${meta.short}) — 1-ടാപ്പ് GPS പിൻ`}
+                  title={`${st.nameMl} — 1-ടാപ്പ് ജി.പി.എസ് പിൻ`}
                   className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-black whitespace-nowrap shrink-0 border transition-colors cursor-pointer ${
                     isPinned
                       ? 'bg-emerald-400 text-slate-950 border-white shadow-xs'
@@ -448,7 +461,7 @@ export const MapTopToolbar: React.FC<MapTopToolbarProps> = ({
               <button
                 type="button"
                 onClick={onQuickPinMobileShop}
-                title={`${MOBILE_SHOP_LANDMARK_SPEC.nameMl} — 1-ടാപ്പ് GPS പിൻ`}
+                title={`${MOBILE_SHOP_LANDMARK_SPEC.nameMl} — 1-ടാപ്പ് ജി.പി.എസ് പിൻ`}
                 className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-black whitespace-nowrap shrink-0 border transition-colors cursor-pointer ${
                   activePinnedLabelMl === MOBILE_SHOP_LANDMARK_SPEC.nameMl
                     ? 'bg-emerald-400 text-slate-950 border-white shadow-xs'
@@ -456,7 +469,7 @@ export const MapTopToolbar: React.FC<MapTopToolbarProps> = ({
                 }`}
               >
                 <span>📱</span>
-                <span>Mobile Shop</span>
+                <span>മൊബൈൽ ഷോപ്പ്</span>
               </button>
             )}
           </div>

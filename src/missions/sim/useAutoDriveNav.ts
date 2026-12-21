@@ -41,6 +41,11 @@ import {
   computeMultiRayAvoidance,
   stepAutoRideUnstuck,
 } from '../../vehicles/shared/autoRideNavigator';
+import {
+  computeUnifiedCurveSpeedScale,
+  planMalabarUnifiedRoute,
+  queryUnifiedRoadSurface,
+} from '../../vehicles/autodrive/malabarRoadGraphAdapter';
 import { checkSolidWorldCollision } from '../../vehicles/shared/onFootPhysics';
 import { isNavigableWaterAt } from '../../world/infrastructure/waterways';
 import type { GpsTravelMode } from '../../world/regions/malabarPlacesRegistry';
@@ -249,8 +254,22 @@ export function stepAutoDriveAutopilot(params: AutoDriveAutopilotParams): void {
         speedRef.current = 30;
       }
     } else {
-      // Road-Graph Following Autopilot: pick lookahead waypoint 16..22m ahead along Dijkstra nav path!
-      const navPts = navLastStableRef.current?.pathPoints ?? [];
+      // Unified 25-Road Graph Following Autopilot (Twin-Circle Core + ALL 15 Outer Connector Roads!)
+      let navPts = navLastStableRef.current?.pathPoints ?? [];
+      const coreEnd = navPts.length > 0 ? navPts[navPts.length - 1] : null;
+      const coreReachesGoal =
+        coreEnd !== null && Math.hypot(coreEnd.x - aiTarget.x, coreEnd.z - aiTarget.z) <= 26;
+      if (!coreReachesGoal || navPts.length < 2) {
+        const unifiedPlan = planMalabarUnifiedRoute(
+          jeepPoseRef.current.x,
+          jeepPoseRef.current.z,
+          aiTarget.x,
+          aiTarget.z
+        );
+        if (unifiedPlan.success && unifiedPlan.waypoints.length >= 2) {
+          navPts = unifiedPlan.waypoints;
+        }
+      }
       let aimX = aiTarget.x;
       let aimZ = aiTarget.z;
       let nearestIdx = 0;
@@ -283,7 +302,15 @@ export function stepAutoDriveAutopilot(params: AutoDriveAutopilotParams): void {
         aimX = ptB.x + leftNx * 1.9;
         aimZ = ptB.z + leftNz * 1.9;
       }
-      const curveSpeedScale = computeCurveLookaheadSpeedScale(navPts, nearestIdx);
+      const egoRoadHit = queryUnifiedRoadSurface(jeepPoseRef.current.x, jeepPoseRef.current.z);
+      const kappaSpeedScale = computeUnifiedCurveSpeedScale(
+        egoRoadHit.upcomingCurvatureKappa,
+        egoRoadHit.speedLimitMs
+      );
+      const curveSpeedScale = Math.min(
+        computeCurveLookaheadSpeedScale(navPts, nearestIdx),
+        kappaSpeedScale
+      );
       const wdx = aimX - jeepPoseRef.current.x;
       const wdz = aimZ - jeepPoseRef.current.z;
       const desiredHeading = Math.atan2(-wdx, -wdz);
@@ -332,9 +359,12 @@ export function stepAutoDriveAutopilot(params: AutoDriveAutopilotParams): void {
             checkAirportAirside: true,
           }).blocked,
         // Strict Auto-Drive Rules: NEVER climb footpaths/sidewalks & NEVER enter water!
+        // Uses unified 25-road query so outer connector roads (Airport, Al-Bayan, Harbor, Ring) are NEVER misclassified as footpaths!
         isFootpathAt: (sx, sz) => {
           const q = queryRoadSurface(sx, sz, jeepPoseRef.current.y ?? 0, true, true);
-          return !q.onRoad || Math.abs(q.signedLateral) > ROAD_HALF_WIDTH - 0.55;
+          if (q.onRoad && Math.abs(q.signedLateral) <= ROAD_HALF_WIDTH - 0.55) return false;
+          const uq = queryUnifiedRoadSurface(sx, sz);
+          return !uq.onAnyRoad || Math.abs(uq.signedLateralM) > uq.halfWidth - 0.55;
         },
         isWaterAt: (sx, sz) => isNavigableWaterAt(sx, sz, 0),
       });

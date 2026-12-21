@@ -203,7 +203,7 @@ export function buildKairaliHousesWorld(
               z: vmZ,
               rotY: faceRotY,
               locationMl: 'ഫ്രഷ് മാർട്ട് (Fresh Mart)',
-              locationAr: 'مَتْجَرُ فْرِيشْ مَارْتِ',
+              locationAr: '',
               attachGroup: 'world',
             });
           }

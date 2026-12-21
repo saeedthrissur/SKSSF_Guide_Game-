@@ -139,7 +139,7 @@ export function buildFarmingHub3D(
 
   // Bilingual Hub Entrance Signboard
   const signTex = createGreenHighwaySignTexture(
-    'ഹരിത കാർഷിക കേന്ദ്രം · الْمَزْرَعَةُ الْخَضْرَاءُ',
+    'ഹരിത കാർഷിക കേന്ദ്രം',
     'ORGANIC FARMING · TRACTOR & HARVESTER HUB',
     'madrasa',
     maxAnisotropy

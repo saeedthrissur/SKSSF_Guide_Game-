@@ -15,7 +15,7 @@ export interface CivicBillboardSpec {
 }
 
 /**
- * Strictly non-living-figure, made-up place names & full-Tashkeel Arabic civic wisdom billboards.
+ * Strictly aniconic civic wisdom billboards inside Kairali/Malabar (Malayalam only).
  */
 export const CIVIC_BILLBOARD_SPECS: readonly CivicBillboardSpec[] = [
   {
@@ -24,7 +24,7 @@ export const CIVIC_BILLBOARD_SPECS: readonly CivicBillboardSpec[] = [
     t: 0.66,
     side: 1,
     titleMl: 'കൈരളി വിജ്ഞാന സന്ദേശം · വായനയിലൂടെ വെളിച്ചം',
-    subtitleAr: 'الْعِلْمُ نُورٌ فِي كَيْرَلِي وَمَلَابَارَ',
+    subtitleAr: 'അറിവാണ് നാടിന്റെ വെളിച്ചം · ലൈബ്രറി സന്ദർശിക്കൂ',
     bgHex: '#064e3b',
     accentHex: '#fde68a',
   },
@@ -34,7 +34,7 @@ export const CIVIC_BILLBOARD_SPECS: readonly CivicBillboardSpec[] = [
     t: 0.44,
     side: 1,
     titleMl: 'സഹചാരി സേവന കേന്ദ്രം · കാരുണ്യഹസ്തം',
-    subtitleAr: 'التَّعَاوُنُ عَلَى الْبِرِّ وَالتَّقْوَىٰ',
+    subtitleAr: 'നന്മയിലും പരസ്പര സഹായത്തിലും ഒന്നിക്കാം',
     bgHex: '#0f172a',
     accentHex: '#38bdf8',
   },
@@ -44,7 +44,7 @@ export const CIVIC_BILLBOARD_SPECS: readonly CivicBillboardSpec[] = [
     t: 0.30,
     side: -1,
     titleMl: 'മലബാർ സുരക്ഷിത യാത്ര · നിയമങ്ങൾ പാലിക്കൂ',
-    subtitleAr: 'السَّلَامَةُ فِي الطَّرِيقِ أَمَانَةٌ',
+    subtitleAr: 'ഗതാഗത സുരക്ഷ നമ്മുടെ പൊതു ഉത്തരവാദിത്വം',
     bgHex: '#1e3a8a',
     accentHex: '#facc15',
   },
@@ -53,8 +53,8 @@ export const CIVIC_BILLBOARD_SPECS: readonly CivicBillboardSpec[] = [
     edgeId: 'c2_top_mid',
     t: 0.62,
     side: 1,
-    titleMl: 'അൽ-ബയാൻ ടൗൺഷിപ്പ് & ഹരിത ക്യാമ്പസ്',
-    subtitleAr: 'أَهْلًا وَسَهْلًا بِكُمْ فِي حَيِّ الْبَيَانِ',
+    titleMl: 'അൽ ബയാൻ ടൗൺഷിപ്പ് & ഹരിത ക്യാമ്പസ്',
+    subtitleAr: 'ആത്മീയ · വിദ്യാഭ്യാസ · ഹരിത മേഖലയിലേക്ക് സ്വാഗതം',
     bgHex: '#0f766e',
     accentHex: '#fef08a',
   },

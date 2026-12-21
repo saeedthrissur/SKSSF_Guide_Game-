@@ -130,7 +130,7 @@ export function buildQuarryHub3D(
 
   // Entrance Arch Signboard (Full Tashkeel Arabic + Malayalam)
   const signTex = createGreenHighwaySignTexture(
-    'നിർമ്മാണ ക്വാറി ഹബ് · مَحْجَرُ الْبِنَاءِ',
+    'നിർമ്മാണ ക്വാറി ഹബ്',
     'ECO STONE AGGREGATES · DUMP TRUCK & MIXER YARD',
     'parking',
     maxAnisotropy

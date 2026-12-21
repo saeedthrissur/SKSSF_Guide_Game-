@@ -128,7 +128,7 @@ export function buildActiveEarthSandbox3D(
 
   // Bilingual Signboard (Full Tashkeel Arabic)
   const signTex = createGreenHighwaySignTexture(
-    'മണ്ണ് & വെള്ള ഫിസിക്സ് · التُّرْبَةُ وَالْمَاءُ',
+    'മണ്ണ് & വെള്ള ഫിസിക്സ്',
     'JCB DIG · DUMP MOUND · WATER CHANNEL',
     'parking',
     maxAnisotropy

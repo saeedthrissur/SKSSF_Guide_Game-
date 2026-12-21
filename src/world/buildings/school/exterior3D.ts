@@ -61,7 +61,7 @@ export function buildSchoolExterior3D(ctx: LandmarkBuildContext): void {
   g.add(roof);
 
   const signTex = createGreenHighwaySignTexture(
-    'മഹല്ല് സ്കൂൾ · مَدْرَسَةُ الْمَحَلَّةِ',
+    'മഹല്ല് സ്കൂൾ',
     'വിജ്ഞാനം വിനയം സേവനം · COURTYARD SCHOOL',
     'school',
     maxAnisotropy

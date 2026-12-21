@@ -64,7 +64,7 @@ export function buildLibraryExterior3D(ctx: LandmarkBuildContext): void {
   }
 
   const libSignTex = createGreenHighwaySignTexture(
-    'മഹല്ല് പൊതുവായനശാല · مَكْتَبَةُ الْمَحَلَّةِ',
+    'മഹല്ല് പൊതുവായനശാല',
     'വായനയിലൂടെ അറിവിലേക്ക് · PUBLIC LIBRARY',
     'school',
     maxAnisotropy

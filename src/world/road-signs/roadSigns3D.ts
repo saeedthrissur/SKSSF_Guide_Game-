@@ -14,8 +14,7 @@ export interface DirectionalRoadSignSpec {
 }
 
 /**
- * Highway directional shoulder signs strictly using made-up place names,
- * full Arabic Tashkeel, and metric distances in km (zero real-world places).
+ * Highway directional shoulder signs inside Kairali/Malabar (Malayalam only).
  */
 export const DIRECTIONAL_ROAD_SIGN_SPECS: readonly DirectionalRoadSignSpec[] = [
   {
@@ -23,8 +22,8 @@ export const DIRECTIONAL_ROAD_SIGN_SPECS: readonly DirectionalRoadSignSpec[] = [
     edgeId: 'c1_outer_n',
     t: 0.88,
     side: 1,
-    titleMl: 'കൈരളി എയർപോർട്ട് · 2 km →',
-    subtitleArAndKm: 'مَطَارُ كَيْرَلِي الدَّوْلِيُّ · ٢ كَم',
+    titleMl: 'കൈരളി എയർപോർട്ട് · 2 കി.മീ →',
+    subtitleArAndKm: 'അന്താരാഷ്ട്ര വിമാനത്താവളം · വലത്തേക്ക്',
     icon: 'parking',
   },
   {
@@ -32,8 +31,8 @@ export const DIRECTIONAL_ROAD_SIGN_SPECS: readonly DirectionalRoadSignSpec[] = [
     edgeId: 'c2_outer_right',
     t: 0.28,
     side: 1,
-    titleMl: 'അൽ-ബയാൻ ടൗൺഷിപ്പ് · 4 km →',
-    subtitleArAndKm: 'حَيُّ الْبَيَانِ السَّكَنِيُّ · ٤ كَم',
+    titleMl: 'അൽ ബയാൻ ടൗൺഷിപ്പ് · 4 കി.മീ →',
+    subtitleArAndKm: 'വിദ്യാഭ്യാസ · ഹരിത മേഖല',
     icon: 'conference',
   },
   {
@@ -41,8 +40,8 @@ export const DIRECTIONAL_ROAD_SIGN_SPECS: readonly DirectionalRoadSignSpec[] = [
     edgeId: 'c2_bot_mid',
     t: 0.88,
     side: 1,
-    titleMl: 'മലബാർ തുറമുഖം · 3 km ↓',
-    subtitleArAndKm: 'مِينَاءُ مَلَابَارَ الْبَحْرِيُّ · ٣ كَم',
+    titleMl: 'മലബാർ തുറമുഖം · 3 കി.മീ ↓',
+    subtitleArAndKm: 'കപ്പൽ ഹാർബർ · വാട്ടർ മെട്രോ കടവ്',
     icon: 'parking',
   },
   {
@@ -50,8 +49,8 @@ export const DIRECTIONAL_ROAD_SIGN_SPECS: readonly DirectionalRoadSignSpec[] = [
     edgeId: 'cross_west',
     t: 0.82,
     side: -1,
-    titleMl: 'ദക്ഷിണ ഭാരതം · 18 km ←',
-    subtitleArAndKm: 'جَنُوبُ بَهَارَتَ · ١٨ كَم',
+    titleMl: 'ദക്ഷിണ ഭാരതം · 18 കി.മീ ←',
+    subtitleArAndKm: 'ദേശീയ പാത തെക്കൻ ദിശ',
     icon: 'conference',
   },
   {
@@ -59,8 +58,8 @@ export const DIRECTIONAL_ROAD_SIGN_SPECS: readonly DirectionalRoadSignSpec[] = [
     edgeId: 'cross_west',
     t: 0.16,
     side: 1,
-    titleMl: 'നോർത്ത് ഭാരതം · 45 km →',
-    subtitleArAndKm: 'شَمَالُ بَهَارَتَ · ٤٥ كَم',
+    titleMl: 'നോർത്ത് ഭാരതം · 45 കി.മീ →',
+    subtitleArAndKm: 'ദേശീയ പാത വടക്കൻ ദിശ',
     icon: 'conference',
   },
   {
@@ -68,8 +67,8 @@ export const DIRECTIONAL_ROAD_SIGN_SPECS: readonly DirectionalRoadSignSpec[] = [
     edgeId: 'c1_outer_n',
     t: 0.18,
     side: 1,
-    titleMl: 'ഹരിത കാർഷിക കേന്ദ്രം · 1 km ↑',
-    subtitleArAndKm: 'الْمَزْرَعَةُ الْخَضْرَاءُ · ١ كَم',
+    titleMl: 'ഹരിത കാർഷിക കേന്ദ്രം · 1 കി.മീ ↑',
+    subtitleArAndKm: 'കാർഷിക ഹബ് & ക്വാറി മേഖല',
     icon: 'school',
   },
 ] as const;

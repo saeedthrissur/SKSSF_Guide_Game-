@@ -69,7 +69,7 @@ export function buildShipDrydockStation3D(
   }
 
   const signTex = createGreenHighwaySignTexture(
-    'കപ്പൽ ഡ്രൈഡോക്ക് · حَوْضُ السُّفُنِ',
+    'കപ്പൽ ഡ്രൈഡോക്ക്',
     'SHIP & BOAT HULL REPAIR · MARINE FUEL',
     'parking',
     maxAnisotropy

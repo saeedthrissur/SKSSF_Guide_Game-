@@ -79,21 +79,21 @@ function makeBoardTexture(
   ctx.lineWidth = 2.5;
   ctx.strokeRect(12, 12, c.width - 24, c.height - 24);
 
-  // Subtle top header band for full-tashkeel Arabic architectural title
+  // Crisp Malayalam-only architectural board (zero Arabic inside Kerala/Malabar)
   ctx.fillStyle = '#ecfdf5';
-  ctx.fillRect(15, 15, c.width - 30, 37);
+  ctx.fillRect(15, 15, c.width - 30, 30);
 
-  drawCenteredCanvasText(ctx, arabicLine, 24, c.width - 24, 34, {
-    maxFontSize: 20,
-    minFontSize: 11,
-    fontWeight: '700',
-    fontFamily: '"Noto Naskh Arabic", "Amiri", "Geeza Pro", serif',
-    fillStyle: '#064e3b',
+  drawCenteredCanvasText(ctx, 'മലബാർ ജില്ല · കൈരളി സംസ്ഥാനം', 24, c.width - 24, 30, {
+    maxFontSize: 15,
+    minFontSize: 10,
+    fontWeight: '800',
+    fontFamily: '"Noto Sans Malayalam", system-ui, sans-serif',
+    fillStyle: '#065f46',
   });
 
   // Malayalam primary title — crisp solid BLACK lettering (#0f172a), guaranteed centered & full!
-  drawCenteredCanvasText(ctx, titleMl, 22, c.width - 22, 79, {
-    maxFontSize: 26,
+  drawCenteredCanvasText(ctx, titleMl, 22, c.width - 22, 74, {
+    maxFontSize: 28,
     minFontSize: 13,
     fontWeight: '900',
     fontFamily: '"Noto Sans Malayalam", system-ui, sans-serif',
@@ -101,8 +101,8 @@ function makeBoardTexture(
   });
 
   // Malayalam subtitle — crisp dark slate/black lettering
-  drawCenteredCanvasText(ctx, subtitleMl, 24, c.width - 24, 114, {
-    maxFontSize: 15,
+  drawCenteredCanvasText(ctx, subtitleMl, 24, c.width - 24, 112, {
+    maxFontSize: 16,
     minFontSize: 9,
     fontWeight: '700',
     fontFamily: '"Noto Sans Malayalam", system-ui, sans-serif',
@@ -218,7 +218,7 @@ export function buildAlBayanTownshipWorld3D(scene: THREE.Scene): AlBayanTownship
 
     const welcomeTex = makeBoardTexture(
       'അൽ ബയാൻ ടൗൺഷിപ്പ്',
-      'مَدِينَةُ الْبَيَانِ التَّعْلِيمِيَّةُ وَالثَّقَافِيَّةُ',
+      '',
       'സ്വാഗതം · ആത്മീയ · വിദ്യാഭ്യാസ · ഹരിത ടൗൺഷിപ്പ്',
       '#fffbeb',
       '#d97706'
@@ -234,11 +234,11 @@ export function buildAlBayanTownshipWorld3D(scene: THREE.Scene): AlBayanTownship
     group.add(entryGroup);
   }
 
-  // 3. Honorific Scholarly Promenade Memorial Pillars along Spine Avenue median edges (non-personal titles with full tashkeel!)
+  // 3. Honorific Scholarly Promenade Memorial Pillars along Spine Avenue median edges (Malayalam only)
   const honorificWalkways = [
-    { z: -125, ml: 'ഷംസുൽ ഉലമ സ്മാരക ഉദ്യാനം', ar: 'حَدِيقَةُ شَمْسِ الْعُلَمَاءِ نَوَّرَ اللّٰهُ مَرْقَدَهُ' },
-    { z: -25, ml: 'സയ്യിദുൽ ഉലമ വിജ്ഞാന ഇടനാഴി', ar: 'مَمَرُّ سَيِّدِ الْعُلَمَاءِ حَفِظَهُ اللّٰهُ' },
-    { z: 75, ml: 'റഈസുൽ മുഹഖിഖീൻ ഗവേഷണ പാത', ar: 'طَرِيقُ رَئِيسِ الْمُحَقِّقِينَ نَوَّرَ اللّٰهُ مَرْقَدَهُ' },
+    { z: -125, ml: 'ഷംസുൽ ഉലമ സ്മാരക ഉദ്യാനം', ar: '' },
+    { z: -25, ml: 'സയ്യിദുൽ ഉലമ വിജ്ഞാന ഇടനാഴി', ar: '' },
+    { z: 75, ml: 'റഈസുൽ മുഹഖിഖീൻ ഗവേഷണ പാത', ar: '' },
   ];
   for (const hw of honorificWalkways) {
     const marker = new THREE.Group();

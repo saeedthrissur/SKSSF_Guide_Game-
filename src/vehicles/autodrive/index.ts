@@ -12,3 +12,4 @@ export * from './lateralController';
 export * from './pathPlanner';
 export * from './recoveryStateMachine';
 export * from './autoDriveController';
+export * from './malabarRoadGraphAdapter';

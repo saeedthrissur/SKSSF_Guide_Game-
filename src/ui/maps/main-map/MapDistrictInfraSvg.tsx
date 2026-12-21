@@ -132,7 +132,7 @@ export const MapDistrictInfraSvg: React.FC<MapDistrictInfraSvgProps> = ({
   const isLayer1Country = zoomLayer === 1;
   const isLayer2State = zoomLayer === 2;
   const isLayer3District = zoomLayer === 3;
-  const showMalabarDistrictDetail = mapZoom >= 0.12;
+  const showMalabarDistrictDetail = mapZoom >= 0.055;
   const showLocalBodiesLayer = zoomLayer >= 4 && zoomLayer <= 5;
   const showWardsAndLocalitiesLayer = zoomLayer >= 5 && zoomLayer <= 6;
   const showLandmarkLabels = zoomLayer >= 5 && zoomLayer <= 6 && prefs.mapNavShowLabels;
@@ -141,31 +141,60 @@ export const MapDistrictInfraSvg: React.FC<MapDistrictInfraSvgProps> = ({
 
   return (
     <>
-      {zoomLayer >= 3 &&
-        [
-          WATERWAY_SPECS.villageRiverPath,
-          WATERWAY_SPECS.cityCanalWest,
-          WATERWAY_SPECS.cityCanalEast,
-        ].map((wPath, wi) => {
-          const ptsStr = wPath
-            .map((p) => {
-              const pp = proj(p.x, p.z);
-              return `${pp.mx.toFixed(1)},${pp.my.toFixed(1)}`;
-            })
-            .join(' ');
-          return (
-            <polyline
-              key={`fullmap_water_${wi}`}
-              points={ptsStr}
-              fill="none"
-              stroke="#0284C7"
-              strokeWidth={wi === 0 ? '6.5' : '5.5'}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              opacity="0.92"
-            />
-          );
-        })}
+      {zoomLayer >= 3 && (
+        <g clipPath="url(#clip_malabar_island)">
+          {[
+            WATERWAY_SPECS.villageRiverPath,
+            WATERWAY_SPECS.cityCanalWest,
+            WATERWAY_SPECS.cityCanalEast,
+          ].map((wPath, wi) => {
+            const ptsStr = wPath
+              .map((p) => {
+                const pp = proj(p.x, p.z);
+                return `${pp.mx.toFixed(1)},${pp.my.toFixed(1)}`;
+              })
+              .join(' ');
+            return (
+              <polyline
+                key={`fullmap_water_${wi}`}
+                points={ptsStr}
+                fill="none"
+                stroke="#0284C7"
+                strokeWidth={wi === 0 ? '6.5' : '5.5'}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                opacity="0.92"
+              />
+            );
+          })}
+        </g>
+      )}
+
+      {zoomLayer >= 3 && (() => {
+        const b = AL_BAYAN_DISTRICT_SPEC.bounds;
+        const topL = proj(b.minX, b.minZ);
+        const botR = proj(b.maxX, b.maxZ);
+        const rectX = Math.min(topL.mx, botR.mx);
+        const rectY = Math.min(topL.my, botR.my);
+        const rectW = Math.abs(botR.mx - topL.mx);
+        const rectH = Math.abs(botR.my - topL.my);
+        return (
+          <rect
+            x={rectX}
+            y={rectY}
+            width={rectW}
+            height={rectH}
+            rx="12"
+            fill="#065f46"
+            fillOpacity="0.30"
+            stroke="#34d399"
+            strokeOpacity="0.55"
+            strokeWidth="1.4"
+            strokeDasharray="6 4"
+            className="pointer-events-none"
+          />
+        );
+      })()}
 
       {zoomLayer >= 3 &&
         (() => {
@@ -339,6 +368,32 @@ export const MapDistrictInfraSvg: React.FC<MapDistrictInfraSvgProps> = ({
                   </g>
                 );
               })}
+              {/* Clean Junction Node Caps so connector intersections never look sliced or jagged */}
+              {[
+                { x: 458, z: 80 },
+                { x: 458, z: -170 },
+                { x: 458, z: 170 },
+                { x: 340, z: -280 },
+                { x: 355.5, z: -10 },
+                { x: 249.7, z: -10 },
+                { x: 229.6, z: 80 },
+                { x: -56, z: 276 },
+                { x: -56, z: 325.5 },
+                { x: -158, z: 242 },
+                { x: 174, z: 218 },
+                { x: -24.6, z: -316 },
+                { x: 16, z: -316 },
+                { x: -124, z: -316 },
+                { x: 84, z: -316 },
+              ].map((jn, idx) => {
+                const jp = proj(jn.x, jn.z);
+                return (
+                  <g key={`conn_junc_${idx}`} className="pointer-events-none">
+                    <circle cx={jp.mx} cy={jp.my} r="4.6" fill="#334155" stroke="#E2E8F0" strokeWidth="0.8" />
+                    <circle cx={jp.mx} cy={jp.my} r="2.1" fill="#64748B" />
+                  </g>
+                );
+              })}
               <line
                 x1={accStart.mx}
                 y1={accStart.my}
@@ -420,7 +475,7 @@ export const MapDistrictInfraSvg: React.FC<MapDistrictInfraSvgProps> = ({
                 >
                   <circle cx="0" cy="0" r="5" fill="#059669" stroke="#FEF08A" strokeWidth="1.1" />
                   <text x="0" y="12" textAnchor="middle" fill="#A7F3D0" fontSize="7" fontWeight="900">
-                    Jet Fuel
+                    വിമാന ഇന്ധനം
                   </text>
                 </g>
               )}
@@ -760,7 +815,6 @@ export const MapDistrictInfraSvg: React.FC<MapDistrictInfraSvgProps> = ({
             fill="#F8FAFC"
             fontSize="14.5"
             fontWeight="900"
-            letterSpacing="1"
             stroke="#020617"
             strokeWidth="4.2"
             paintOrder="stroke"
@@ -772,21 +826,20 @@ export const MapDistrictInfraSvg: React.FC<MapDistrictInfraSvgProps> = ({
             y="12"
             textAnchor="middle"
             fill="#93C5FD"
-            fontSize="8.6"
+            fontSize="8.8"
             fontWeight="800"
-            letterSpacing="1.4"
             stroke="#020617"
             strokeWidth="2.6"
             paintOrder="stroke"
           >
-            DAKSHINA & NORTH BHARATA · സൂം ചെയ്ത് കൈരളി കാണൂ
+            South &amp; North Bharata · സൂം ചെയ്ത് കൈരളി കാണൂ
           </text>
         </g>
       )}
 
       {isLayer2State && prefs.mapNavShowLabels && (
         <g
-          transform={`translate(${macroSvgPolygons.keralaCenter.mx.toFixed(1)}, ${(macroSvgPolygons.keralaCenter.my + 360).toFixed(1)}) scale(${invZoom.toFixed(3)})`}
+          transform={`translate(${macroSvgPolygons.keralaCenter.mx.toFixed(1)}, ${(macroSvgPolygons.keralaCenter.my + 2600).toFixed(1)}) scale(${invZoom.toFixed(3)})`}
           className="pointer-events-none"
         >
           <text
@@ -794,14 +847,13 @@ export const MapDistrictInfraSvg: React.FC<MapDistrictInfraSvgProps> = ({
             y="-4"
             textAnchor="middle"
             fill="#E0F2FE"
-            fontSize="16"
+            fontSize="15.5"
             fontWeight="900"
-            letterSpacing="1.2"
             stroke="#020617"
             strokeWidth="4.2"
             paintOrder="stroke"
           >
-            കൈരളി സംസ്ഥാനം · كَيْرَلِي
+            കൈരളി സംസ്ഥാനം
           </text>
           <text
             x="0"
@@ -810,124 +862,100 @@ export const MapDistrictInfraSvg: React.FC<MapDistrictInfraSvgProps> = ({
             fill="#6EE7B7"
             fontSize="8.8"
             fontWeight="800"
-            letterSpacing="1.5"
             stroke="#020617"
             strokeWidth="2.8"
             paintOrder="stroke"
           >
-            KAIRALI STATE · മലബാർ, വയൽനാട്, തീരദേശം, ഹരിതഗിരി
+            മലബാർ · വയൽനാട് · തീരദേശം · ഹരിതഗിരി
           </text>
         </g>
       )}
 
       {isLayer3District && prefs.mapNavShowLabels &&
         (() => {
-          const dPt = proj(MALABAR_DISTRICT_SPEC.centerX, MALABAR_DISTRICT_SPEC.centerZ - 4);
+          const dPt = proj(-15, -365);
           return (
             <g
               transform={`translate(${dPt.mx.toFixed(1)}, ${dPt.my.toFixed(1)}) scale(${invZoom.toFixed(3)})`}
               className="pointer-events-none"
             >
+              <rect
+                x="-82"
+                y="-15"
+                width="164"
+                height="32"
+                rx="8"
+                fill="#022C22"
+                fillOpacity="0.88"
+                stroke="#34D399"
+                strokeWidth="1.2"
+              />
               <text
                 x="0"
-                y="-14"
-                textAnchor="middle"
-                fill="#7DD3FC"
-                fontSize="10.2"
-                fontWeight="900"
-                letterSpacing="1"
-                stroke="#020617"
-                strokeWidth="3"
-                paintOrder="stroke"
-              >
-                കൈരളി സംസ്ഥാനം
-              </text>
-              <text
-                x="0"
-                y="5"
+                y="-1"
                 textAnchor="middle"
                 fill="#F8FAFC"
-                fontSize="16"
+                fontSize="13.5"
                 fontWeight="900"
-                letterSpacing="1.4"
-                stroke="#020617"
-                strokeWidth="4"
-                paintOrder="stroke"
               >
                 {MALABAR_DISTRICT_SPEC.nameMl}
               </text>
               <text
                 x="0"
-                y="19"
+                y="11"
                 textAnchor="middle"
                 fill="#6EE7B7"
-                fontSize="8.2"
+                fontSize="7.4"
                 fontWeight="800"
-                stroke="#020617"
-                strokeWidth="2.5"
-                paintOrder="stroke"
               >
-                MALABAR DISTRICT · പ്രധാന ഹൈവേകൾ
+                പ്രധാന ഹൈവേകൾ · റെയിൽവേ · മെട്രോ
               </text>
             </g>
           );
         })()}
 
       {zoomLayer >= 3 && (() => {
-        const b = AL_BAYAN_DISTRICT_SPEC.bounds;
-        const topL = proj(b.minX, b.minZ);
-        const botR = proj(b.maxX, b.maxZ);
-        const cPt = proj(AL_BAYAN_DISTRICT_SPEC.centerX, AL_BAYAN_DISTRICT_SPEC.centerZ);
-        const rectX = Math.min(topL.mx, botR.mx);
-        const rectY = Math.min(topL.my, botR.my);
-        const rectW = Math.abs(botR.mx - topL.mx);
-        const rectH = Math.abs(botR.my - topL.my);
+        const cPt = proj(AL_BAYAN_DISTRICT_SPEC.centerX, AL_BAYAN_DISTRICT_SPEC.bounds.maxZ + 22);
         return (
           <g>
-            <rect
-              x={rectX}
-              y={rectY}
-              width={rectW}
-              height={rectH}
-              rx="10"
-              fill="#065f46"
-              fillOpacity="0.28"
-              stroke="#34d399"
-              strokeWidth="1.8"
-              strokeDasharray="6 4"
-              className="pointer-events-none"
-            />
-            <g
-              transform={`translate(${cPt.mx.toFixed(1)}, ${cPt.my.toFixed(1)}) scale(${invZoom.toFixed(3)})`}
-              className="pointer-events-none"
-            >
-              <text
-                x="0"
-                y="-4"
-                textAnchor="middle"
-                fill="#A7F3D0"
-                fontSize="11.5"
-                fontWeight="900"
-                stroke="#020617"
-                strokeWidth="3.4"
-                paintOrder="stroke"
+            {zoomLayer <= 5 && (
+              <g
+                transform={`translate(${cPt.mx.toFixed(1)}, ${cPt.my.toFixed(1)}) scale(${invZoom.toFixed(3)})`}
+                className="pointer-events-none"
               >
-                {AL_BAYAN_DISTRICT_SPEC.shortNameMl}
-              </text>
-              <text
-                x="0"
-                y="10"
-                textAnchor="middle"
-                fill="#FDE68A"
-                fontSize="7.4"
-                fontWeight="800"
-                stroke="#020617"
-                strokeWidth="2.4"
-                paintOrder="stroke"
-              >
-                AL-BAYAN TOWNSHIP · 13 ZONES
-              </text>
-            </g>
+                <rect
+                  x="-54"
+                  y="-12"
+                  width="108"
+                  height="24"
+                  rx="6"
+                  fill="#022C22"
+                  fillOpacity="0.9"
+                  stroke="#34D399"
+                  strokeWidth="1.0"
+                />
+                <text
+                  x="0"
+                  y="-1.5"
+                  textAnchor="middle"
+                  fill="#A7F3D0"
+                  fontSize="8.8"
+                  fontWeight="900"
+                >
+                  {AL_BAYAN_DISTRICT_SPEC.shortNameMl}
+                </text>
+                <text
+                  x="0"
+                  y="8"
+                  textAnchor="middle"
+                  fill="#FDE68A"
+                  fontSize="6.8"
+                  fontWeight="800"
+                >
+                  13 മേഖലകൾ
+                </text>
+              </g>
+            )}
             {showWardsAndLocalitiesLayer &&
               AL_BAYAN_COMPOUNDS.map((comp) => {
                 const cp = proj(comp.x, comp.z);
@@ -1091,20 +1119,17 @@ export const MapDistrictInfraSvg: React.FC<MapDistrictInfraSvgProps> = ({
             >
               <rect
                 x="-58"
-                y="-9.5"
+                y="-8"
                 width="116"
-                height="19"
+                height="16"
                 rx="5"
                 fill="#0F172A"
-                fillOpacity="0.84"
+                fillOpacity="0.86"
                 stroke="#38BDF8"
                 strokeWidth="0.9"
               />
-              <text x="0" y="-1" textAnchor="middle" fill="#E0F2FE" fontSize="6.8" fontWeight="900">
+              <text x="0" y="2.6" textAnchor="middle" fill="#E0F2FE" fontSize="6.9" fontWeight="900">
                 {rd.nameMl}
-              </text>
-              <text x="0" y="6.8" textAnchor="middle" fill="#FDE68A" fontSize="6.0" fontWeight="800">
-                {rd.honorificAr}
               </text>
             </g>
           );

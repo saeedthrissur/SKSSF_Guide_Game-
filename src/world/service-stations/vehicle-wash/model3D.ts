@@ -109,7 +109,7 @@ export function buildVehicleWashStation3D(
 
   // Bilingual Signage (Full Tashkeel Arabic + Malayalam)
   const signTex = createGreenHighwaySignTexture(
-    'വാഹന വാഷ് സ്റ്റേഷൻ · مَغْسَلَةٌ',
+    'വാഹന വാഷ് സ്റ്റേഷൻ',
     'AUTOMATIC ECO CAR & BUS WASH',
     'parking',
     maxAnisotropy

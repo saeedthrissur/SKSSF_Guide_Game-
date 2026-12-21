@@ -34,7 +34,7 @@ export interface SemanticZoomLayerSpec {
   badgeColor: string;
 }
 
-export const MAP_MIN_ZOOM = 0.0022;
+export const MAP_MIN_ZOOM = 0.0011;
 export const MAP_MAX_ZOOM = 12.0;
 
 /** Clean 4-level top hierarchy tabs for the unified continuous 2D Map (made-up names only) */
@@ -49,53 +49,53 @@ export const PRIMARY_MAP_LEVEL_TABS: readonly PrimaryMapLevelTab[] = [
     id: 'state',
     labelMl: 'സംസ്ഥാനം',
     subtitleMl: 'കൈരളി സംസ്ഥാനം',
-    targetZoom: 0.16,
+    targetZoom: 0.072,
   },
   {
     id: 'country',
     labelMl: 'രാജ്യം',
     subtitleMl: 'ദക്ഷിണ & നോർത്ത് ഭാരതം',
-    targetZoom: 0.024,
+    targetZoom: 0.012,
   },
   {
     id: 'world',
     labelMl: 'ലോകം',
     subtitleMl: '2D ലോക മാപ്പ്',
-    targetZoom: 0.0026,
+    targetZoom: 0.0013,
   },
 ] as const;
 
 export const SEMANTIC_ZOOM_LAYERS: readonly SemanticZoomLayerSpec[] = [
   {
     layer: 0,
-    minZoom: 0.0022,
-    maxZoom: 0.012,
-    presetZoom: 0.0026,
+    minZoom: 0.0011,
+    maxZoom: 0.006,
+    presetZoom: 0.0013,
     shortLabelMl: 'ലോകം',
     titleMl: '2D ലോക മാപ്പ് · 7 ഭൂഖണ്ഡങ്ങൾ · 21 മേഖലകൾ',
     badgeColor: '#818cf8',
   },
   {
     layer: 1,
-    minZoom: 0.012,
-    maxZoom: 0.075,
-    presetZoom: 0.024,
+    minZoom: 0.006,
+    maxZoom: 0.038,
+    presetZoom: 0.012,
     shortLabelMl: 'രാജ്യം',
     titleMl: 'ദക്ഷിണ ഭാരതം · നോർത്ത് ഭാരതം',
     badgeColor: '#60a5fa',
   },
   {
     layer: 2,
-    minZoom: 0.075,
-    maxZoom: 0.45,
-    presetZoom: 0.16,
+    minZoom: 0.038,
+    maxZoom: 0.34,
+    presetZoom: 0.08,
     shortLabelMl: 'സംസ്ഥാനം',
     titleMl: 'കൈരളി സംസ്ഥാനം · ജില്ലകൾ',
     badgeColor: '#38bdf8',
   },
   {
     layer: 3,
-    minZoom: 0.45,
+    minZoom: 0.34,
     maxZoom: 1.85,
     presetZoom: 1.48,
     shortLabelMl: 'ജില്ല',
@@ -151,9 +151,9 @@ export function resolveSemanticZoomLayer(zoom: number): SemanticZoomLayerSpec {
 }
 
 export function resolvePrimaryMapLevel(zoom: number): PrimaryMapLevelId {
-  if (zoom < 0.012) return 'world';
-  if (zoom < 0.075) return 'country';
-  if (zoom < 0.45) return 'state';
+  if (zoom < 0.006) return 'world';
+  if (zoom < 0.038) return 'country';
+  if (zoom < 0.34) return 'state';
   return 'district';
 }
 

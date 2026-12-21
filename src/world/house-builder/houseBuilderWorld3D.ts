@@ -87,7 +87,7 @@ export function buildHouseBuilderWorld3D(
 
   // Bilingual full-tashkeel plot signboard
   const signTex = createGreenHighwaySignTexture(
-    'വീട് നിർമ്മാണ പ്ലോട്ട് · بِنَاءُ الْمَنْزِلِ',
+    'വീട് നിർമ്മാണ പ്ലോട്ട്',
     'SANDBOX BUILDER · AUTO-SAVED IN BROWSER',
     'parking',
     maxAnisotropy

@@ -73,7 +73,7 @@ export function buildMechanicGarageStation3D(
   group.add(evScreen);
 
   const signTex = createGreenHighwaySignTexture(
-    'മെക്കാനിക് & EV സർവീസ് · الصِّيَانَةُ',
+    'മെക്കാനിക് & ഇ.വി സർവീസ്',
     'FULL REPAIR · TYRE CHECK · FAST CHARGE',
     'parking',
     maxAnisotropy

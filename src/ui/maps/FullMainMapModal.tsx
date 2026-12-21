@@ -139,7 +139,7 @@ export const FullMainMapModal: React.FC<FullMainMapModalProps> = ({
   const offX = (vbW - spanX * scale) * 0.5;
   const offY = (vbH - spanZ * scale) * 0.5;
 
-  const MAP_2D_PX_PER_DEG = 640;
+  const MAP_2D_PX_PER_DEG = 1280;
   const keralaHomeMx = offX + (MAHALLU_BOUNDS.centerX - mapMinX) * scale;
   const keralaHomeMy = offY + (MAHALLU_BOUNDS.centerZ - mapMinZ) * scale;
 
@@ -276,15 +276,15 @@ export const FullMainMapModal: React.FC<FullMainMapModalProps> = ({
       } else if (levelId === 'state') {
         setSelectedCountryId('dakshina_bharata');
         setLabelsRevealedByDoubleTap(true);
-        centerOnLatLon(10.75, 76.15, 0.16);
+        centerOnLatLon(10.72, 76.22, 0.072);
       } else if (levelId === 'country') {
         setSelectedCountryId('dakshina_bharata');
         setLabelsRevealedByDoubleTap(true);
-        centerOnLatLon(19.5, 78.4, 0.024);
+        centerOnLatLon(19.5, 78.4, 0.012);
       } else {
         setSelectedCountryId(null);
         setLabelsRevealedByDoubleTap(false);
-        centerOnLatLon(12, 10, 0.0026);
+        centerOnLatLon(12, 10, 0.0013);
       }
     },
     [centerOnLatLon, centerOnWorldPoint]
@@ -296,7 +296,7 @@ export const FullMainMapModal: React.FC<FullMainMapModalProps> = ({
       setSearchFocused(false);
       setTimelineOpen(false);
       setCountryDrawerOpen(false);
-      const calibratedZoom = Math.max(MAP_MIN_ZOOM, Math.min(0.45, country.focusZoom * 0.28));
+      const calibratedZoom = Math.max(MAP_MIN_ZOOM, Math.min(0.24, country.focusZoom * 0.14));
       centerOnLatLon(country.lat, country.lon, calibratedZoom);
       if (!country.isHomeCountry) {
         const wpos = latLonToWorldXZ(country.lat, country.lon);
@@ -326,7 +326,7 @@ export const FullMainMapModal: React.FC<FullMainMapModalProps> = ({
         });
       } else {
         setSelectedCountryId('dakshina_bharata');
-        centerOnLatLon(dist.lat, dist.lon, 0.28);
+        centerOnLatLon(dist.lat, dist.lon, 0.14);
         const wpos = latLonToWorldXZ(dist.lat, dist.lon);
         setPinnedTarget({
           x: Math.round(wpos.x),
@@ -478,7 +478,7 @@ export const FullMainMapModal: React.FC<FullMainMapModalProps> = ({
     const svgY = curVbY + relY * curVbH;
     const { wx, wz } = unproj(svgX, svgY);
 
-    if (mapZoom < 0.48) {
+    if (mapZoom < 0.34) {
       const tapLon = KERALA_HOME_LON + (svgX - keralaHomeMx) / MAP_2D_PX_PER_DEG;
       const tapLat = KERALA_HOME_LAT - (svgY - keralaHomeMy) / MAP_2D_PX_PER_DEG;
       if (isLayer2State) {

@@ -115,7 +115,7 @@ export function buildTeaShopWorld3D(
 
   // Full Tashkeel Bilingual Signboard
   const signTex = createGreenHighwaySignTexture(
-    'മലബാർ ചായക്കട · مَقْهَى الشَّايِ',
+    'മലബാർ ചായക്കട',
     'HOT CHAI · SULAIMANI · PATHIRI · ENERGY & HEALTH',
     'parking',
     maxAnisotropy

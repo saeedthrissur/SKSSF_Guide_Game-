@@ -29,14 +29,14 @@ export function makeVendingFrontTexture(
   vctx.strokeStyle = '#fde047';
   vctx.lineWidth = 8;
   vctx.strokeRect(12, 12, 488, 744);
-  drawCenteredCanvasText(vctx, 'آلَةُ بَيْعٍ · مَجَّانًا', 26, 486, 56, {
-    maxFontSize: 38,
-    minFontSize: 20,
+  drawCenteredCanvasText(vctx, 'സൗജന്യ വെൻഡിംഗ് മെഷീൻ', 26, 486, 56, {
+    maxFontSize: 32,
+    minFontSize: 18,
     fontWeight: '900',
-    fontFamily: '"Amiri", "Noto Naskh Arabic", system-ui, sans-serif',
+    fontFamily: '"Noto Sans Malayalam", system-ui, sans-serif',
     fillStyle: '#ffffff',
   });
-  drawCenteredCanvasText(vctx, '100% സൗജന്യ വെൻഡിംഗ് · FREE', 26, 486, 108, {
+  drawCenteredCanvasText(vctx, '100% സൗജന്യ സേവനം', 26, 486, 108, {
     maxFontSize: 24,
     minFontSize: 14,
     fontWeight: '900',
@@ -47,10 +47,10 @@ export function makeVendingFrontTexture(
   vctx.fillStyle = '#0f172a';
   vctx.fillRect(36, 156, 440, 424);
   const rows = [
-    { y: 210, label: '💧 عَصِيرٌ وَمَاءٌ · പാനീയം (0%)' },
-    { y: 310, label: '🍪 حَلْوَى وَفَوَاكِهُ · സ്നാക്സ്' },
-    { y: 410, label: '☂️ مِظَلَّةٌ وَمِصْبَاحٌ · കുട & ടോർച്ച്' },
-    { y: 510, label: '✨ تَنْشِيطٌ · റിഫ്രഷ് പാക്ക്' },
+    { y: 210, label: '💧 പാനീയവും ശുദ്ധജലവും' },
+    { y: 310, label: '🍪 ലഘുഭക്ഷണവും പഴങ്ങളും' },
+    { y: 410, label: '☂️ കുടയും ടോർച്ചും' },
+    { y: 510, label: '✨ ഉന്മേഷ പാക്ക്' },
   ];
   for (const r of rows) {
     vctx.fillStyle = '#1e293b';
@@ -59,17 +59,17 @@ export function makeVendingFrontTexture(
       maxFontSize: 24,
       minFontSize: 14,
       fontWeight: '800',
-      fontFamily: '"Amiri", "Noto Sans Malayalam", system-ui, sans-serif',
+      fontFamily: '"Noto Sans Malayalam", system-ui, sans-serif',
       fillStyle: '#e2e8f0',
     });
   }
   vctx.fillStyle = '#fbbf24';
   vctx.fillRect(96, 616, 320, 76);
-  drawCenteredCanvasText(vctx, 'مَجَّانًا · 100% സൗജന്യം', 104, 408, 654, {
+  drawCenteredCanvasText(vctx, '100% സൗജന്യം', 104, 408, 654, {
     maxFontSize: 30,
     minFontSize: 16,
     fontWeight: '900',
-    fontFamily: '"Amiri", "Noto Sans Malayalam", system-ui, sans-serif',
+    fontFamily: '"Noto Sans Malayalam", system-ui, sans-serif',
     fillStyle: '#0f172a',
   });
   const vTex = new THREE.CanvasTexture(vc);

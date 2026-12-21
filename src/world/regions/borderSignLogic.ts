@@ -353,9 +353,9 @@ export const ADMINISTRATIVE_BORDER_SIGNS: readonly TwoSidedBoundarySignSpec[] = 
       z: AIRPORT_WORLD_SPEC.accessRoadEndZ + 56,
       facingRad: 0,
       frontTitleMl: f.welcomeMl,
-      frontSubtitleMl: 'KAIRALI STATE · അന്താരാഷ്ട്ര കവാടം',
+      frontSubtitleMl: 'കൈരളി സംസ്ഥാനം · അന്താരാഷ്ട്ര കവാടം',
       backTitleMl: f.farewellMl,
-      backSubtitleMl: 'KAIRALI STATE · സുരക്ഷിത യാത്ര',
+      backSubtitleMl: 'കൈരളി സംസ്ഥാനം · സുരക്ഷിത യാത്ര',
     };
   })(),
 
@@ -383,7 +383,7 @@ export const ADMINISTRATIVE_BORDER_SIGNS: readonly TwoSidedBoundarySignSpec[] = 
     1,
     'മലബാർ',
     'district',
-    'കൈരളി സംസ്ഥാനം · MALABAR DISTRICT'
+    'കൈരളി സംസ്ഥാനം · മലബാർ ജില്ല'
   ),
 
   // 4. Local Body Border: Kunnummal Grama Panchayat (North-East Highway Crossing)
@@ -394,7 +394,7 @@ export const ADMINISTRATIVE_BORDER_SIGNS: readonly TwoSidedBoundarySignSpec[] = 
     1,
     'കുന്നുംമൽ',
     'grama_panchayat',
-    'മലബാർ ജില്ല · KUNNUMMAL GRAMA PANCHAYAT'
+    'മലബാർ ജില്ല · കുന്നുംമൽ ഗ്രാമപഞ്ചായത്ത്'
   ),
 
   // 5. Local Body Border: Kayalkkara Municipality (Central-West Border Crossing)
@@ -405,7 +405,7 @@ export const ADMINISTRATIVE_BORDER_SIGNS: readonly TwoSidedBoundarySignSpec[] = 
     -1,
     'കായൽക്കര',
     'municipality',
-    'മലബാർ ജില്ല · KAYALKKARA MUNICIPALITY'
+    'മലബാർ ജില്ല · കായൽക്കര മുനിസിപ്പാലിറ്റി'
   ),
 
   // 6. Local Body Border: Theeranagar Grama Panchayat (South Campus Highway Border)
@@ -416,7 +416,7 @@ export const ADMINISTRATIVE_BORDER_SIGNS: readonly TwoSidedBoundarySignSpec[] = 
     -1,
     'തീരനഗർ',
     'grama_panchayat',
-    'മലബാർ ജില്ല · THEERANAGAR GRAMA PANCHAYAT'
+    'മലബാർ ജില്ല · തീരനഗർ ഗ്രാമപഞ്ചായത്ത്'
   ),
 
   // 7. Ward Boundaries — strictly at actual ward crossing chords
@@ -427,7 +427,7 @@ export const ADMINISTRATIVE_BORDER_SIGNS: readonly TwoSidedBoundarySignSpec[] = 
     1,
     'ഒന്നാം',
     'ward',
-    'കായൽക്കര മുനിസിപ്പാലിറ്റി · WARD 01'
+    'കായൽക്കര മുനിസിപ്പാലിറ്റി · വാർഡ് 01'
   ),
   buildRoadsideBorderSign(
     'border_ward_2_hill',
@@ -436,7 +436,7 @@ export const ADMINISTRATIVE_BORDER_SIGNS: readonly TwoSidedBoundarySignSpec[] = 
     1,
     'രണ്ടാം',
     'ward',
-    'കുന്നുംമൽ ഗ്രാമപഞ്ചായത്ത് · WARD 02'
+    'കുന്നുംമൽ ഗ്രാമപഞ്ചായത്ത് · വാർഡ് 02'
   ),
   buildRoadsideBorderSign(
     'border_ward_3_east',
@@ -445,7 +445,7 @@ export const ADMINISTRATIVE_BORDER_SIGNS: readonly TwoSidedBoundarySignSpec[] = 
     1,
     'മൂന്നാം',
     'ward',
-    'കുന്നുംമൽ ഗ്രാമപഞ്ചായത്ത് · WARD 03'
+    'കുന്നുംമൽ ഗ്രാമപഞ്ചായത്ത് · വാർഡ് 03'
   ),
   buildRoadsideBorderSign(
     'border_ward_4_central',
@@ -454,7 +454,7 @@ export const ADMINISTRATIVE_BORDER_SIGNS: readonly TwoSidedBoundarySignSpec[] = 
     -1,
     'നാലാം',
     'ward',
-    'കായൽക്കര മുനിസിപ്പാലിറ്റി · WARD 04'
+    'കായൽക്കര മുനിസിപ്പാലിറ്റി · വാർഡ് 04'
   ),
   buildRoadsideBorderSign(
     'border_ward_5_market',
@@ -463,7 +463,7 @@ export const ADMINISTRATIVE_BORDER_SIGNS: readonly TwoSidedBoundarySignSpec[] = 
     1,
     'അഞ്ചാം',
     'ward',
-    'തീരനഗർ ഗ്രാമപഞ്ചായത്ത് · WARD 05'
+    'തീരനഗർ ഗ്രാമപഞ്ചായത്ത് · വാർഡ് 05'
   ),
   buildRoadsideBorderSign(
     'border_ward_6_coast',

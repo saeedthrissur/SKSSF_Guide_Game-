@@ -98,7 +98,7 @@ export function buildMadrasaExterior3D(ctx: LandmarkBuildContext): void {
   const madNameTex = createUniformSkimvbMadrasaBoardTexture(
     {
       regNo: '7678',
-      arabicName: 'مَدْرَسَةُ الْبِرِّ الْإِسْلَامِيَّةِ',
+      arabicName: '',
       malayalamName: 'അൽബിർ പ്രീ-സ്കൂൾ',
       englishName: 'AL-BIRR PRE-SCHOOL',
       locationLine: playerLocationLabel,

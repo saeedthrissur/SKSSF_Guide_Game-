@@ -114,9 +114,9 @@ export function createMobileShopMesh(): THREE.Group {
   solar.rotation.x = 0.12;
   group.add(solar);
 
-  // Facade fascia signboard ("മൊബൈൽ ഷോപ്പ് · مَحَلُّ الْهَوَاتِفِ")
+  // Facade fascia signboard ("മൊബൈൽ ഷോപ്പ്")
   const signTex = createShopBannerTexture(
-    'മൊബൈൽ ഷോപ്പ് · مَحَلُّ الْهَوَاتِفِ',
+    'മൊബൈൽ ഷോപ്പ്',
     '⚡ 100% ചാർജിംഗ് · شَحْنٌ سَرِيعٌ',
     '#0f172a',
     '#34d399'

@@ -75,7 +75,7 @@ export function buildPaintShopStation3D(
   }
 
   const signTex = createGreenHighwaySignTexture(
-    'ഓട്ടോ പെയിന്റ് ബൂത്ത് · وَرْشَةُ الدِّهَانِ',
+    'ഓട്ടോ പെയിന്റ് ബൂത്ത്',
     'CUSTOM VEHICLE METALLIC COATING',
     'conference',
     maxAnisotropy

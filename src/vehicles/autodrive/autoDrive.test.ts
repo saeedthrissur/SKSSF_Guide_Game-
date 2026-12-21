@@ -12,6 +12,9 @@ import {
   TempBlockedEdgeRegistry,
   BreadcrumbStack,
   createAutoDriveConfig,
+  getMalabarUnifiedNavGraph,
+  planMalabarUnifiedRoute,
+  queryUnifiedRoadSurface,
   type ActuatorCommand,
   type AutoDriveEvent,
   type EgoPose,
@@ -597,4 +600,35 @@ runTest('SpatialFailureMemory cell hashing, opposite bias & TTL decay', () => {
   assert.equal(mem.getHeadingPenalty(1.0, 1.0, 0, 7000), 0);
 });
 
-console.log('\nAll 10 autonomous driving test scenarios passed.');
+// 11) Unified 25-road Malabar graph connects Masjid -> Airport -> Al-Bayan -> Shipyard -> Coastal Jetty
+runTest('Unified 25-road Malabar graph routes seamlessly across all outer connectors', () => {
+  const bundle = getMalabarUnifiedNavGraph();
+  assert.equal(bundle.coreEdgeCount, 10, 'expected 10 core twin-circle edges');
+  assert.equal(bundle.connectorEdgeCount, 15, 'expected 15 outer connector roads');
+  assert.ok(bundle.junctionCount >= 14, `expected >=14 stitched junctions, got ${bundle.junctionCount}`);
+
+  // Route 1: Masjid (240, 116) -> Airport Boulevard / Terminal (-24.6, -302)
+  const toAirport = planMalabarUnifiedRoute(240, 116, -24.6, -302);
+  assert.equal(toAirport.success, true, 'Masjid -> Airport must be reachable');
+  assert.ok(toAirport.waypoints.length >= 4);
+
+  // Route 2: Airport -> Al-Bayan Spine (458, 0)
+  const toAlBayan = planMalabarUnifiedRoute(-24.6, -302, 458, 0);
+  assert.equal(toAlBayan.success, true, 'Airport -> Al-Bayan must be reachable');
+
+  // Route 3: Al-Bayan -> Shipyard Harbor (245, 468)
+  const toShipyard = planMalabarUnifiedRoute(458, 0, 245, 468);
+  assert.equal(toShipyard.success, true, 'Al-Bayan -> Shipyard must be reachable');
+
+  // Route 4: Shipyard -> Coastal Jetty (-24, 516)
+  const toJetty = planMalabarUnifiedRoute(245, 468, -24, 516);
+  assert.equal(toJetty.success, true, 'Shipyard -> Coastal Jetty must be reachable');
+
+  // Outer connector roads MUST be recognized as drivable roads (fixes bug A4!)
+  assert.equal(queryUnifiedRoadSurface(458, 0).onAnyRoad, true, 'Al-Bayan Spine must be onAnyRoad');
+  assert.equal(queryUnifiedRoadSurface(-24.6, -250).onAnyRoad, true, 'Airport Blvd must be onAnyRoad');
+  assert.equal(queryUnifiedRoadSurface(212, 368).onAnyRoad, true, 'Shipyard road must be onAnyRoad');
+  assert.equal(queryUnifiedRoadSurface(340, -168).onAnyRoad, true, 'NE Ring must be onAnyRoad');
+});
+
+console.log('\nAll 11 autonomous driving test scenarios passed.');
