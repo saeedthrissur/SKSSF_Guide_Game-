@@ -334,9 +334,10 @@ export function startStagedWorldLoader({
               recordDiagnosticEvent('three_raf', err, { stage: 'stage3_albayan_township' });
             }
 
-            // Stage 3b: Inter-State Scenery, History Scrolls, World Upgrades & Continents
-            scheduleStage(120, () => {
+            // Stage 3b: Inter-State Scenery, History Scrolls, World Upgrades & Vending
+            scheduleStage(90, () => {
               if (isDisposed()) return;
+              setLoadStage({ pct: 94, labelMl: 'ദൃശ്യങ്ങളും പരിസരങ്ങളും ലോഡ് ചെയ്യുന്നു...' });
               try {
                 const interStateScenery = buildInterStateScenery3D();
                 scene.add(interStateScenery.root);
@@ -372,101 +373,118 @@ export function startStagedWorldLoader({
               } catch (err) {
                 recordDiagnosticEvent('three_raf', err, { stage: 'stage3_vending_machines' });
               }
-              try {
-                const worldContinents3D = buildWorldContinents3D();
-                scene.add(worldContinents3D.root);
-                world.worldContinents3D = worldContinents3D;
-              } catch (err) {
-                recordDiagnosticEvent('three_raf', err, { stage: 'stage3_world_continents_3d' });
-              }
-              try {
-                world.robotHelper = buildMechanicalRobotHelper3D(scene);
-              } catch (err) {
-                recordDiagnosticEvent('three_raf', err, { stage: 'stage3_robot_helper' });
-              }
-              try {
-                const serviceStations = buildServiceStationsWorld3D(scene, maxAnisotropy);
-                for (const tex of serviceStations.texturesToDispose) texturesToDispose.push(tex);
-                world.serviceStations = serviceStations;
-              } catch (err) {
-                recordDiagnosticEvent('three_raf', err, { stage: 'stage3_service_stations' });
-              }
-              try {
-                const farm = buildFarmingHub3D(scene, maxAnisotropy);
-                for (const tex of farm.texturesToDispose) texturesToDispose.push(tex);
-              } catch (err) {
-                recordDiagnosticEvent('three_raf', err, { stage: 'stage3_farming_hub' });
-              }
-              try {
-                const quarry = buildQuarryHub3D(scene, maxAnisotropy);
-                for (const tex of quarry.texturesToDispose) texturesToDispose.push(tex);
-              } catch (err) {
-                recordDiagnosticEvent('three_raf', err, { stage: 'stage3_quarry_hub' });
-              }
-              try {
-                const billboards = buildBillboardsWorld3D(scene, maxAnisotropy);
-                for (const tex of billboards.texturesToDispose) texturesToDispose.push(tex);
-              } catch (err) {
-                recordDiagnosticEvent('three_raf', err, { stage: 'stage3_billboards' });
-              }
-              try {
-                const roadSigns = buildRoadSignsWorld3D(scene, maxAnisotropy);
-                for (const tex of roadSigns.texturesToDispose) texturesToDispose.push(tex);
-              } catch (err) {
-                recordDiagnosticEvent('three_raf', err, { stage: 'stage3_road_signs' });
-              }
-              try {
-                const mobileShopGroup = createMobileShopMesh();
-                scene.add(mobileShopGroup);
-              } catch (err) {
-                recordDiagnosticEvent('three_raf', err, { stage: 'stage3_mobile_shop' });
-              }
-              try {
-                const ircHighway = buildIrcHighwayWorld3D(scene, maxAnisotropy);
-                for (const tex of ircHighway.texturesToDispose) texturesToDispose.push(tex);
-              } catch (err) {
-                recordDiagnosticEvent('three_raf', err, { stage: 'stage3_irc_highway' });
-              }
-              try {
-                buildWatersideHouses3D(scene);
-              } catch (err) {
-                recordDiagnosticEvent('three_raf', err, { stage: 'stage3_waterside_houses' });
-              }
-              try {
-                const stands = buildTransportStandsWorld3D(scene, maxAnisotropy);
-                for (const tex of stands.texturesToDispose) texturesToDispose.push(tex);
-              } catch (err) {
-                recordDiagnosticEvent('three_raf', err, { stage: 'stage3_transport_stands' });
-              }
-              try {
-                const earthSandbox = buildActiveEarthSandbox3D(scene, maxAnisotropy);
-                for (const tex of earthSandbox.texturesToDispose) texturesToDispose.push(tex);
-                world.activeEarthSandbox = earthSandbox;
-              } catch (err) {
-                recordDiagnosticEvent('three_raf', err, { stage: 'stage3_earth_sandbox' });
-              }
-              try {
-                const housePlot = buildHouseBuilderWorld3D(scene, maxAnisotropy);
-                for (const tex of housePlot.texturesToDispose) texturesToDispose.push(tex);
-                world.houseBuilder = housePlot;
-              } catch (err) {
-                recordDiagnosticEvent('three_raf', err, { stage: 'stage3_house_builder' });
-              }
-              try {
-                const teaShop = buildTeaShopWorld3D(scene, maxAnisotropy);
-                for (const tex of teaShop.texturesToDispose) texturesToDispose.push(tex);
-                world.teaShopCenter = { x: teaShop.centerX, z: teaShop.centerZ };
-              } catch (err) {
-                recordDiagnosticEvent('three_raf', err, { stage: 'stage3_tea_shop' });
-              }
-              try {
-                buildParkingGaragesWorld3D(scene, world.placedHouseCoords);
-              } catch (err) {
-                recordDiagnosticEvent('three_raf', err, { stage: 'stage3_parking_garages' });
-              }
-              if (!isDisposed()) {
-                setLoadStage(null);
-              }
+
+              // Stage 3c: Continents, Helper, Service Stations & Farming Hub
+              scheduleStage(90, () => {
+                if (isDisposed()) return;
+                setLoadStage({ pct: 96, labelMl: 'സർവീസ് സ്റ്റേഷനുകളും കൃഷിയിടവും ലോഡ് ചെയ്യുന്നു...' });
+                try {
+                  const worldContinents3D = buildWorldContinents3D();
+                  scene.add(worldContinents3D.root);
+                  world.worldContinents3D = worldContinents3D;
+                } catch (err) {
+                  recordDiagnosticEvent('three_raf', err, { stage: 'stage3_world_continents_3d' });
+                }
+                try {
+                  world.robotHelper = buildMechanicalRobotHelper3D(scene);
+                } catch (err) {
+                  recordDiagnosticEvent('three_raf', err, { stage: 'stage3_robot_helper' });
+                }
+                try {
+                  const serviceStations = buildServiceStationsWorld3D(scene, maxAnisotropy);
+                  for (const tex of serviceStations.texturesToDispose) texturesToDispose.push(tex);
+                  world.serviceStations = serviceStations;
+                } catch (err) {
+                  recordDiagnosticEvent('three_raf', err, { stage: 'stage3_service_stations' });
+                }
+                try {
+                  const farm = buildFarmingHub3D(scene, maxAnisotropy);
+                  for (const tex of farm.texturesToDispose) texturesToDispose.push(tex);
+                } catch (err) {
+                  recordDiagnosticEvent('three_raf', err, { stage: 'stage3_farming_hub' });
+                }
+
+                // Stage 3d: Quarry, Billboards, Road Signs, Mobile Shop & Highway
+                scheduleStage(90, () => {
+                  if (isDisposed()) return;
+                  setLoadStage({ pct: 98, labelMl: 'ഹൈവേയും സൈൻബോർഡുകളും ലോഡ് ചെയ്യുന്നു...' });
+                  try {
+                    const quarry = buildQuarryHub3D(scene, maxAnisotropy);
+                    for (const tex of quarry.texturesToDispose) texturesToDispose.push(tex);
+                  } catch (err) {
+                    recordDiagnosticEvent('three_raf', err, { stage: 'stage3_quarry_hub' });
+                  }
+                  try {
+                    const billboards = buildBillboardsWorld3D(scene, maxAnisotropy);
+                    for (const tex of billboards.texturesToDispose) texturesToDispose.push(tex);
+                  } catch (err) {
+                    recordDiagnosticEvent('three_raf', err, { stage: 'stage3_billboards' });
+                  }
+                  try {
+                    const roadSigns = buildRoadSignsWorld3D(scene, maxAnisotropy);
+                    for (const tex of roadSigns.texturesToDispose) texturesToDispose.push(tex);
+                  } catch (err) {
+                    recordDiagnosticEvent('three_raf', err, { stage: 'stage3_road_signs' });
+                  }
+                  try {
+                    const mobileShopGroup = createMobileShopMesh();
+                    scene.add(mobileShopGroup);
+                  } catch (err) {
+                    recordDiagnosticEvent('three_raf', err, { stage: 'stage3_mobile_shop' });
+                  }
+                  try {
+                    const ircHighway = buildIrcHighwayWorld3D(scene, maxAnisotropy);
+                    for (const tex of ircHighway.texturesToDispose) texturesToDispose.push(tex);
+                  } catch (err) {
+                    recordDiagnosticEvent('three_raf', err, { stage: 'stage3_irc_highway' });
+                  }
+
+                  // Stage 3e: Houses, Transport Stands, Sandbox, Tea Shop & Parking Garages
+                  scheduleStage(90, () => {
+                    if (isDisposed()) return;
+                    try {
+                      buildWatersideHouses3D(scene);
+                    } catch (err) {
+                      recordDiagnosticEvent('three_raf', err, { stage: 'stage3_waterside_houses' });
+                    }
+                    try {
+                      const stands = buildTransportStandsWorld3D(scene, maxAnisotropy);
+                      for (const tex of stands.texturesToDispose) texturesToDispose.push(tex);
+                    } catch (err) {
+                      recordDiagnosticEvent('three_raf', err, { stage: 'stage3_transport_stands' });
+                    }
+                    try {
+                      const earthSandbox = buildActiveEarthSandbox3D(scene, maxAnisotropy);
+                      for (const tex of earthSandbox.texturesToDispose) texturesToDispose.push(tex);
+                      world.activeEarthSandbox = earthSandbox;
+                    } catch (err) {
+                      recordDiagnosticEvent('three_raf', err, { stage: 'stage3_earth_sandbox' });
+                    }
+                    try {
+                      const housePlot = buildHouseBuilderWorld3D(scene, maxAnisotropy);
+                      for (const tex of housePlot.texturesToDispose) texturesToDispose.push(tex);
+                      world.houseBuilder = housePlot;
+                    } catch (err) {
+                      recordDiagnosticEvent('three_raf', err, { stage: 'stage3_house_builder' });
+                    }
+                    try {
+                      const teaShop = buildTeaShopWorld3D(scene, maxAnisotropy);
+                      for (const tex of teaShop.texturesToDispose) texturesToDispose.push(tex);
+                      world.teaShopCenter = { x: teaShop.centerX, z: teaShop.centerZ };
+                    } catch (err) {
+                      recordDiagnosticEvent('three_raf', err, { stage: 'stage3_tea_shop' });
+                    }
+                    try {
+                      buildParkingGaragesWorld3D(scene, world.placedHouseCoords);
+                    } catch (err) {
+                      recordDiagnosticEvent('three_raf', err, { stage: 'stage3_parking_garages' });
+                    }
+                    if (!isDisposed()) {
+                      setLoadStage(null);
+                    }
+                  });
+                });
+              });
             });
           });
         });

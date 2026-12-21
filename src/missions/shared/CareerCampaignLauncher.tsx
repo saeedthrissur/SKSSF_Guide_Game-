@@ -13,7 +13,6 @@ import {
   ActiveGraphicsModeBadge,
   GraphicsTierSelector,
 } from "../../ui/settings-hub/GraphicsTierSelector";
-import { MorningTimelinePrologue } from "../../education/story/MorningTimelinePrologue";
 import {
   isSubhPrologueCompleted,
   REPLAY_PROLOGUE_EVENT,
@@ -75,30 +74,9 @@ export const CareerCampaignLauncher: React.FC<CareerCampaignLauncherProps> = ({
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  // MANDATORY ENTRY GATE: Never mount AnnouncementVehicleActivity before Subh Prologue completes/skips
-  if (showPrologueGate) {
-    return (
-      <div className="space-y-3">
-        <MorningTimelinePrologue
-          key={`career_prologue_${prologueKey}`}
-          defaultExpanded
-          lockCollapse
-          onBackToMenu={() => setShowPrologueGate(false)}
-          onAwardXp={onAwardXp}
-          onLaunchAnnouncementMission={() => {
-            setPrologueDone(true);
-            setShowPrologueGate(false);
-            saveCareerChapterId('ch1_madrasa_announcement');
-            setSavedChapterId('ch1_madrasa_announcement');
-            setActive3D(true);
-            onToast('10:00 AM അനൗൺസ്‌മെന്റ് ജീപ്പ് ദൗത്യം തുറന്നു!');
-          }}
-        />
-      </div>
-    );
-  }
-
-  if (active3D) {
+  // UNIFIED LIVE 3D WORLD: Plays the GTA-style Subh Prologue inside Malabar Kairali 3D and
+  // hands off seamlessly into Ch1 Announcement Jeep with ZERO WebGL remount!
+  if (showPrologueGate || active3D) {
     return (
       <div className="space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2 px-1">
@@ -107,6 +85,7 @@ export const CareerCampaignLauncher: React.FC<CareerCampaignLauncherProps> = ({
               type="button"
               onClick={() => {
                 sound.playClick();
+                setShowPrologueGate(false);
                 setActive3D(false);
               }}
               className="min-h-[38px] px-3 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-900 dark:text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
@@ -114,31 +93,46 @@ export const CareerCampaignLauncher: React.FC<CareerCampaignLauncherProps> = ({
               <ArrowLeft className="w-4 h-4 shrink-0" />
               <span>കരിയർ മെനുവിലേക്ക്</span>
             </button>
-            <button
-              type="button"
-              onClick={handleReplayPrologue}
-              className="min-h-[38px] px-3 rounded-xl bg-amber-100 hover:bg-amber-200 dark:bg-amber-950/60 dark:hover:bg-amber-900 text-amber-900 dark:text-amber-200 border border-amber-300 dark:border-amber-700 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <RotateCcw className="w-3.5 h-3.5 shrink-0" />
-              <span>ആദ്യം മുതൽ കഥ കാണുക</span>
-            </button>
+            {!showPrologueGate && (
+              <button
+                type="button"
+                onClick={handleReplayPrologue}
+                className="min-h-[38px] px-3 rounded-xl bg-amber-100 hover:bg-amber-200 dark:bg-amber-950/60 dark:hover:bg-amber-900 text-amber-900 dark:text-amber-200 border border-amber-300 dark:border-amber-700 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                <span>ആദ്യം മുതൽ കഥ കാണുക</span>
+              </button>
+            )}
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <ActiveGraphicsModeBadge />
             <span className="text-xs font-bold text-emerald-800 dark:text-emerald-300">
-              {currentChapter.titleMl}
+              {showPrologueGate ? '05:35 AM സുബഹി പ്രോലോഗ് · മലബാർ കൈരളി' : currentChapter.titleMl}
             </span>
           </div>
         </div>
         <AnnouncementVehicleActivity
+          key={`career_world_3d_${prologueKey}`}
           campaignMode="career_story"
-          initialCareerChapterId={savedChapterId}
+          initialCareerChapterId={showPrologueGate ? 'ch1_madrasa_announcement' : savedChapterId}
+          autoPlaySubhPrologue={showPrologueGate}
+          onSubhPrologueComplete={() => {
+            setPrologueDone(true);
+            setShowPrologueGate(false);
+            saveCareerChapterId('ch1_madrasa_announcement');
+            setSavedChapterId('ch1_madrasa_announcement');
+            setActive3D(true);
+            onToast('10:00 AM അനൗൺസ്‌മെന്റ് ജീപ്പ് ദൗത്യം തുറന്നു!');
+          }}
           onCareerChapterAdvance={(nextId) => {
             saveCareerChapterId(nextId);
             setSavedChapterId(nextId);
           }}
           playerDisplayName={playerDisplayName}
-          onExitQuickMode={() => setActive3D(false)}
+          onExitQuickMode={() => {
+            setShowPrologueGate(false);
+            setActive3D(false);
+          }}
           onAwardXp={onAwardXp}
           onComplete={() =>
             onToast('🎉 കരിയർ സ്റ്റോറി അധ്യായം പൂർത്തിയായി! അടുത്ത ദൗത്യം തുടങ്ങാം!')

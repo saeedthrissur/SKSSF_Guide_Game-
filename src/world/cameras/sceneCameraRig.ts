@@ -9,6 +9,7 @@ import type { ElevatedTransitLineId } from '../infrastructure/metro/metroSpecs';
 import type { ElevatedTransitSnapshot } from '../infrastructure/metro';
 import type { LivePassengerTrainSnapshot } from '../buildings/airport/airportRailwayWorld3D';
 import type { KeralaCityVehicleId } from '../../storage/passes-rewards/featureUnlockStore';
+import type { StoryPrologueCameraFrame } from '../../education/story/inWorldPrologueDirector';
 import type {
   AutoRideCameraAngle,
   BayCelebrationCameraState,
@@ -72,6 +73,7 @@ export interface SceneCameraUpdateParams {
   masjidPrayerDroneProgressRef?: React.MutableRefObject<number>;
   azanIntroActive: boolean;
   azanIntro?: SceneCameraAzanIntroState | null;
+  storyPrologueCam?: StoryPrologueCameraFrame | null;
   bayCelActive: boolean;
   bayCel?: BayCelebrationCameraState | null;
   missionSpinActive: boolean;
@@ -194,6 +196,7 @@ export function createSceneCameraRig(
     masjidPrayerDroneProgressRef,
     azanIntroActive,
     azanIntro,
+    storyPrologueCam,
     bayCelActive,
     bayCel,
     missionSpinActive,
@@ -238,7 +241,12 @@ export function createSceneCameraRig(
     const activeMasjidCamZ =
       dAlBayanMasjidCam < dMainMasjidCam && alBayanMasjidPos ? alBayanMasjidPos.z : MASJID_LANDMARK.z;
 
-    if (curMasjidDrone) {
+    if (storyPrologueCam && storyPrologueCam.active) {
+      _camGoalPos.set(storyPrologueCam.posX, storyPrologueCam.posY, storyPrologueCam.posZ);
+      _camGoalLook.set(storyPrologueCam.lookX, storyPrologueCam.lookY, storyPrologueCam.lookZ);
+      targetFov = storyPrologueCam.fov;
+      dampLambda = storyPrologueCam.dampLambda;
+    } else if (curMasjidDrone) {
       const pRaw = Math.max(0, masjidPrayerDroneProgressRef?.current ?? 0);
       const startAng = Math.atan2(jeepZ - activeMasjidCamZ, jeepX - activeMasjidCamX);
       const orbitAng = startAng + pRaw * TAU;

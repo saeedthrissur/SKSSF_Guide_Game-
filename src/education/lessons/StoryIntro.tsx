@@ -15,7 +15,6 @@ import {
   SwayingGardenPlants,
 } from '../../components/GameEffects';
 import { LessonCheckQuiz, scrollToActiveQuiz } from '../quizzes/LessonCheckQuiz';
-import { MorningTimelinePrologue } from '../story/MorningTimelinePrologue';
 import {
   isSubhPrologueCompleted,
   REPLAY_PROLOGUE_EVENT,
@@ -316,67 +315,46 @@ export const StoryPrologueTheater: React.FC<StoryPrologueProps> = ({
 
       {isCuriosity ? (
         <div className="space-y-4">
-          {/* 0. MANDATORY SECTION 23 MORNING TIMELINE PROLOGUE (05:35-05:39 AM -> 10:00 AM HANDOFF + MAJLISUNNOOR) */}
-          <MorningTimelinePrologue
-            key={`story_intro_prologue_${prologueResetKey}`}
-            defaultExpanded={!prologueUnlocked}
-            lockCollapse={!prologueUnlocked}
-            onAwardXp={onAwardXp}
-            onLaunchAnnouncementMission={() => {
-              setPrologueUnlocked(true);
-              window.setTimeout(() => {
-                const target = document.getElementById('announcement-mission-slot');
-                target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-              }, 120);
-            }}
-          />
-
-          {/* 1. 10:00 AM ANNOUNCEMENT JEEP — ONLY UNLOCKS AFTER SUBH PROLOGUE + MAJLISUNNOOR/SKIP */}
+          {/* 0 & 1. REAL IN-WORLD MALABAR KAIRALI 3D OPENING CUTSCENE -> SEAMLESS 10:00 AM JEEP HANDOFF */}
           {gamesEnabled && (
-            <div id="announcement-mission-slot" data-tour-target="play-game-cta">
-              {prologueUnlocked ? (
-                <div className="space-y-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-                    <span className="text-xs font-black text-emerald-800 dark:text-emerald-300">
-                      ✅ 05:35 AM പ്രോലോഗ് പൂർത്തിയായി · 10:00 AM അനൗൺസ്‌മെന്റ് ജീപ്പ് തുറന്നു
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        sound.playClick();
-                        resetSubhPrologueState();
-                        setPrologueUnlocked(false);
-                        setPrologueResetKey((k) => k + 1);
-                        window.scrollTo({ top: 0, behavior: 'smooth' });
-                      }}
-                      className="min-h-[34px] px-3 rounded-xl border border-amber-400 bg-amber-50 dark:bg-amber-950/50 text-amber-900 dark:text-amber-200 text-[11px] font-black cursor-pointer"
-                    >
-                      ↺ ആദ്യം മുതൽ കഥ കാണുക (Replay Prologue)
-                    </button>
-                  </div>
-                  <AnnouncementVehicleActivity
-                    allowFreeRoam={allLessonsCompleted}
-                    onComplete={() => {
-                      setJeepCompleted(true);
-                    }}
-                    onProceedNext={() => {
-                      window.dispatchEvent(new CustomEvent('skssf:go-to-study'));
-                      window.setTimeout(() => scrollToActiveQuiz(), 160);
-                    }}
-                    onAwardXp={onAwardXp}
-                    onOpenBadgeStudio={onOpenBadgeStudio}
-                  />
-                </div>
-              ) : (
-                <div className="rounded-2xl border-2 border-dashed border-amber-400/70 bg-amber-50/80 dark:bg-slate-900 p-4 text-center space-y-1.5">
-                  <p className="text-sm font-black text-amber-950 dark:text-amber-200">
-                    🔒 10:00 AM അനൗൺസ്‌മെന്റ് ജീപ്പ് ദൗത്യം ലോക്കിലാണ്
-                  </p>
-                  <p className="text-xs text-slate-700 dark:text-slate-300 max-w-xl mx-auto">
-                    മുകളിലുള്ള <strong>05:35 AM സുബഹി പ്രോലോഗും മജ്‌ലിസുന്നൂറും</strong> (അല്ലെങ്കിൽ സ്കിപ്പ്) പൂർത്തിയാക്കിയാലേ അനൗൺസ്‌മെന്റ് ജീപ്പ് മിഷൻ തുറക്കുകയുള്ളൂ.
-                  </p>
-                </div>
-              )}
+            <div id="announcement-mission-slot" data-tour-target="play-game-cta" className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+                <span className="text-xs font-black text-emerald-800 dark:text-emerald-300">
+                  {prologueUnlocked
+                    ? '✅ 05:35 AM പ്രോലോഗ് പൂർത്തിയായി · 10:00 AM അനൗൺസ്‌മെന്റ് ജീപ്പ്'
+                    : '🎬 05:35 AM സുബഹി പ്രോലോഗ് · മലബാർ കൈരളി 3D വേൾഡിൽ'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playClick();
+                    resetSubhPrologueState();
+                    setPrologueUnlocked(false);
+                    setPrologueResetKey((k) => k + 1);
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                  className="min-h-[34px] px-3 rounded-xl border border-amber-400 bg-amber-50 dark:bg-amber-950/50 text-amber-900 dark:text-amber-200 text-[11px] font-black cursor-pointer"
+                >
+                  ↺ ആദ്യം മുതൽ കഥ കാണുക (Replay Prologue)
+                </button>
+              </div>
+              <AnnouncementVehicleActivity
+                key={`story_intro_world_${prologueResetKey}`}
+                campaignMode="career_story"
+                initialCareerChapterId="ch1_madrasa_announcement"
+                autoPlaySubhPrologue={!prologueUnlocked}
+                onSubhPrologueComplete={() => setPrologueUnlocked(true)}
+                allowFreeRoam={allLessonsCompleted}
+                onComplete={() => {
+                  setJeepCompleted(true);
+                }}
+                onProceedNext={() => {
+                  window.dispatchEvent(new CustomEvent('skssf:go-to-study'));
+                  window.setTimeout(() => scrollToActiveQuiz(), 160);
+                }}
+                onAwardXp={onAwardXp}
+                onOpenBadgeStudio={onOpenBadgeStudio}
+              />
             </div>
           )}
 

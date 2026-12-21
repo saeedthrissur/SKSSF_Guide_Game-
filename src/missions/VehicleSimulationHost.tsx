@@ -240,6 +240,16 @@ import {
   sampleRailwayLoop,
 } from '../utils/mahalluLoopRoute';
 import {
+  evaluateInWorldPrologueCamera,
+  getPrologueShotAt,
+  IN_WORLD_PROLOGUE_SHOTS,
+  IN_WORLD_PROLOGUE_TOTAL_SEC,
+  type InWorldPrologueShotId,
+  type StoryPrologueCameraFrame,
+} from '../education/story/inWorldPrologueDirector';
+import { InWorldPrologueOverlay } from '../education/story/InWorldPrologueOverlay';
+import { markSubhPrologueCompleted } from '../education/story/prologueProgressStore';
+import {
   getControlsForVehicle,
   HUD_VISIBILITY_UPDATED_EVENT,
   loadHudScale,
@@ -505,6 +515,8 @@ export interface AnnouncementVehicleActivityProps {
   initialFreeRoamSpawnPreset?: 'resume' | 'malabar' | 'al_bayan';
   initialCareerChapterId?: CareerChapterId;
   onCareerChapterAdvance?: (nextId: CareerChapterId) => void;
+  autoPlaySubhPrologue?: boolean;
+  onSubhPrologueComplete?: () => void;
 }
 
 export const AnnouncementVehicleActivity: React.FC<AnnouncementVehicleActivityProps> = (props) => {
@@ -558,6 +570,8 @@ const AnnouncementVehicle3DActivity: React.FC<AnnouncementVehicleActivityProps> 
   initialFreeRoamSpawnPreset,
   initialCareerChapterId,
   onCareerChapterAdvance,
+  autoPlaySubhPrologue,
+  onSubhPrologueComplete,
 }) => {
   const { state: ecoState, transactCurrency } = useEcosystem();
   const initialMissionId = quickModeMissionId ?? storyModeMissionId ?? null;
@@ -910,6 +924,8 @@ const AnnouncementVehicle3DActivity: React.FC<AnnouncementVehicleActivityProps> 
         initialFreeRoamSpawnPreset={initialFreeRoamSpawnPreset}
         initialCareerChapterId={initialCareerChapterId}
         onCareerChapterAdvance={onCareerChapterAdvance}
+        autoPlaySubhPrologue={autoPlaySubhPrologue}
+        onSubhPrologueComplete={onSubhPrologueComplete}
       />
     </GameFullscreenShell>
   );
@@ -968,6 +984,8 @@ interface AnnouncementVehicleInnerProps {
   initialFreeRoamSpawnPreset?: 'resume' | 'malabar' | 'al_bayan';
   initialCareerChapterId?: CareerChapterId;
   onCareerChapterAdvance?: (nextId: CareerChapterId) => void;
+  autoPlaySubhPrologue?: boolean;
+  onSubhPrologueComplete?: () => void;
 }
 
 const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
@@ -1019,6 +1037,8 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   initialFreeRoamSpawnPreset,
   initialCareerChapterId,
   onCareerChapterAdvance,
+  autoPlaySubhPrologue = false,
+  onSubhPrologueComplete,
 }) => {
   const isFullscreen = useGameFullscreen();
   const shellPaused = useGameStagePaused();
@@ -2019,13 +2039,116 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   const bayCelebrationRef = useRef<BayCelebrationCameraState | null>(null);
   const [azanIntroActive, setAzanIntroActive] = useState(false);
   const azanIntroCamRef = useRef<{ active: boolean; progress: number } | null>(null);
+
+  // Real In-World GTA-Style Opening Prologue Cutscene (runs strictly inside Malabar Kairali 3D!)
+  const [storyProloguePlaying, setStoryProloguePlaying] = useState<boolean>(
+    () => Boolean(autoPlaySubhPrologue)
+  );
+  const [storyProloguePaused, setStoryProloguePaused] = useState(false);
+  const [storyPrologueReaderPaused, setStoryPrologueReaderPaused] = useState(false);
+  const [storyPrologueShotId, setStoryPrologueShotId] =
+    useState<InWorldPrologueShotId>('airport_dawn');
+  const storyPrologueLastShotIdRef = useRef<InWorldPrologueShotId>('airport_dawn');
+  const storyPrologueElapsedRef = useRef(0);
+  const storyProloguePausedRef = useRef(false);
+  storyProloguePausedRef.current = storyProloguePaused || storyPrologueReaderPaused;
+  const storyPrologueCamRef = useRef<StoryPrologueCameraFrame | null>(null);
+
+  const finishStoryPrologue = useCallback(
+    (skippedMajlis: boolean) => {
+      if (storyPrologueCamRef.current) {
+        storyPrologueCamRef.current.active = false;
+      }
+      setStoryProloguePlaying(false);
+      setStoryProloguePaused(false);
+      setStoryPrologueReaderPaused(false);
+      markSubhPrologueCompleted({ skippedMajlis });
+      onSubhPrologueComplete?.();
+    },
+    [onSubhPrologueComplete]
+  );
+
+  useEffect(() => {
+    if (!storyProloguePlaying) {
+      if (storyPrologueCamRef.current) {
+        storyPrologueCamRef.current.active = false;
+      }
+      return;
+    }
+    if (!storyPrologueCamRef.current) {
+      storyPrologueCamRef.current = {
+        active: true,
+        shotId: 'airport_dawn',
+        posX: 0,
+        posY: 40,
+        posZ: -400,
+        lookX: 0,
+        lookY: 5,
+        lookZ: -446,
+        fov: 54,
+        hourFloat: 5.55,
+        dampLambda: 3.2,
+        focusX: 16,
+        focusZ: -406,
+      };
+    } else {
+      storyPrologueCamRef.current.active = true;
+    }
+
+    let rafId = 0;
+    let lastMs = performance.now();
+
+    const stepCutscene = (nowMs: number) => {
+      // Clamp dt to 50ms so background tab switches or slow boot frames never skip half a shot
+      const dtSec = Math.min(0.05, Math.max(0.001, (nowMs - lastMs) * 0.001));
+      lastMs = nowMs;
+      if (!storyProloguePausedRef.current) {
+        storyPrologueElapsedRef.current = Math.min(
+          IN_WORLD_PROLOGUE_TOTAL_SEC,
+          storyPrologueElapsedRef.current + dtSec
+        );
+      }
+      const curSec = storyPrologueElapsedRef.current;
+      const pose = jeepPoseRef.current;
+      if (storyPrologueCamRef.current) {
+        evaluateInWorldPrologueCamera(
+          curSec,
+          pose.x,
+          pose.y ?? 0,
+          pose.z,
+          pose.headingRad,
+          storyPrologueCamRef.current
+        );
+      }
+      // Re-render VehicleSimulationHost ONLY when the active shot actually changes (6 times total instead of ~485!)
+      const nextShot = getPrologueShotAt(curSec);
+      if (nextShot.id !== storyPrologueLastShotIdRef.current) {
+        storyPrologueLastShotIdRef.current = nextShot.id;
+        setStoryPrologueShotId(nextShot.id);
+      }
+      if (curSec >= IN_WORLD_PROLOGUE_TOTAL_SEC) {
+        finishStoryPrologue(false);
+        return;
+      }
+      rafId = requestAnimationFrame(stepCutscene);
+    };
+
+    rafId = requestAnimationFrame(stepCutscene);
+    return () => cancelAnimationFrame(rafId);
+  }, [storyProloguePlaying, finishStoryPrologue]);
+
+  const activeStoryShot =
+    IN_WORLD_PROLOGUE_SHOTS.find((s) => s.id === storyPrologueShotId) ??
+    IN_WORLD_PROLOGUE_SHOTS[0];
+
   const cinematicActive =
     prayerState === 'praying_drone' ||
     Boolean(bayCelebration) ||
     azanIntroActive ||
+    storyProloguePlaying ||
     missionSpinActive;
 
-  // Pause 3D driving physics during Full Map, Full-Page Game Settings, HUD Layout Edit, Masjid Drone, Azan Intro Cutscene, Time-Up modal, Bay Celebration, or 360° Mission Complete Spin
+  // Pause 3D driving physics during Full Map, Full-Page Game Settings, HUD Layout Edit, Masjid Drone, Azan Intro Cutscene, Story Prologue, Time-Up modal, Bay Celebration, or 360° Mission Complete Spin
   // (IMPORTANT: azanPaused NEVER pauses Azan during praying_drone, azanIntroActive, or bayCelebration!)
   const stagePaused =
     shellPaused ||
@@ -2037,6 +2160,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     prayerState === 'praying_drone' ||
     Boolean(bayCelebration) ||
     azanIntroActive ||
+    storyProloguePlaying ||
     missionSpinActive;
   const azanPaused = shellPaused || sidebarOpen || fullMapOpen || layoutEditMode;
 
@@ -4046,6 +4170,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
             }
             bayCelebrationRef={bayCelebrationRef}
             azanIntroCamRef={azanIntroCamRef}
+            storyPrologueCamRef={storyPrologueCamRef}
             activeVehicleKind={activeVehicleKind}
             activeMissionTarget={
               !isPureFreeRoam && nextVehicleStop && !isRaceMode && !isGardenMode && prayerState !== 'called'
@@ -4151,6 +4276,20 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
           <div className="absolute inset-0 flex items-center justify-center bg-slate-900 text-slate-200 text-sm font-bold p-6 text-center">
             3D WebGL ലഭ്യമല്ല.
           </div>
+        )}
+
+        {/* IN-WORLD GTA-STYLE SUBH PROLOGUE OVERLAY (Over the real Malabar Kairali 3D canvas!) */}
+        {storyProloguePlaying && (
+          <InWorldPrologueOverlay
+            activeShot={activeStoryShot}
+            elapsedSecRef={storyPrologueElapsedRef}
+            paused={storyProloguePaused}
+            onTogglePause={() => setStoryProloguePaused((p) => !p)}
+            onSetPausedForReader={(p) => setStoryPrologueReaderPaused(p)}
+            onSkipToGameplay={(skippedMajlis) => finishStoryPrologue(skippedMajlis)}
+            onMajlisCompleted={() => markSubhPrologueCompleted({ skippedMajlis: false })}
+            onAwardXp={(amount, actionId) => onAwardCivicBonus(actionId, amount)}
+          />
         )}
 
         {/* ====================================================================

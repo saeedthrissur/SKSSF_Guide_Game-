@@ -219,6 +219,7 @@ import {
 } from '../world/settlements/villageFoliageScatter';
 import { createPovEquipmentRig } from '../world/gear/povEquipment3D';
 import { startStagedWorldLoader } from '../world/bootstrap/stagedWorldLoader';
+import type { StoryPrologueCameraFrame } from '../education/story/inWorldPrologueDirector';
 import { createSceneCameraRig } from '../world/cameras/sceneCameraRig';
 
 export {
@@ -493,6 +494,7 @@ export interface AnnouncementJeep3DSceneProps {
   hideBayBeacons?: boolean;
   bayCelebrationRef?: React.MutableRefObject<BayCelebrationCameraState | null>;
   azanIntroCamRef?: React.MutableRefObject<{ active: boolean; progress: number } | null>;
+  storyPrologueCamRef?: React.MutableRefObject<StoryPrologueCameraFrame | null>;
   activeVehicleKind?: KeralaCityVehicleId;
   activeMissionTarget?: ActiveMissionTarget3D | null;
   completedVehicleStopIds?: string[];
@@ -4147,6 +4149,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
   hideBayBeacons = false,
   bayCelebrationRef,
   azanIntroCamRef,
+  storyPrologueCamRef,
   activeVehicleKind = 'car',
   activeMissionTarget = null,
   completedVehicleStopIds = [],
@@ -4396,12 +4399,8 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     canvasEl.className = `block w-full h-full ${PROTECTED_CANVAS_CLASS}`;
     canvasEl.setAttribute('draggable', 'false');
     const blockCtx = (e: Event) => e.preventDefault();
-    const onWebglContextLost = (e: Event) => {
-      e.preventDefault();
-    };
     canvasEl.addEventListener('contextmenu', blockCtx);
     canvasEl.addEventListener('dragstart', blockCtx);
-    canvasEl.addEventListener('webglcontextlost', onWebglContextLost, false);
     container.appendChild(canvasEl);
 
     const maxAnisotropy = Math.min(
@@ -4833,6 +4832,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     let lowFpsStreakSec = 0;
     let highFpsStreakSec = 0;
     let renderFrameIdx = 0;
+    let frameTickCount = 0;
     let smoothNightBlend = propsRef.current.isNightMode ? 1 : 0;
     const dayFogColor = new THREE.Color(0xd9f0f7);
     const sunsetFogColor = new THREE.Color(0xfdba74);
@@ -5089,6 +5089,8 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
       const bayCelActive = Boolean(bayCel && bayCel.active);
       const azanIntro = azanIntroCamRef?.current ?? null;
       const azanIntroActive = Boolean(azanIntro && azanIntro.active);
+      const storyPrologueCam = storyPrologueCamRef?.current ?? null;
+      const storyPrologueActive = Boolean(storyPrologueCam && storyPrologueCam.active);
       const missionSpin = missionCompleteSpinRef?.current ?? null;
       const missionSpinActive = Boolean(missionSpin && missionSpin.active);
 
@@ -5102,7 +5104,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
 
       const dt = curPaused ? 0 : rawDt;
       elapsed += dt;
-      if (!curPaused || curMasjidDrone || bayCelActive || azanIntroActive || missionSpinActive) {
+      if (!curPaused || curMasjidDrone || bayCelActive || azanIntroActive || storyPrologueActive || missionSpinActive) {
         visualElapsed += rawDt;
       }
 
@@ -6206,7 +6208,11 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
           ? curMasjidBeaconActive
           : curMasjidGateOpen || azanIntroActive);
       world.masjidParkBeacon.visible =
-        wantMasjidBeacon && curPhase === 'driving' && !curMasjidDrone && distToMasjidPark > 4.6;
+        wantMasjidBeacon &&
+        !storyPrologueActive &&
+        curPhase === 'driving' &&
+        !curMasjidDrone &&
+        distToMasjidPark > 4.6;
       if (world.masjidParkBeacon.visible) {
         world.masjidPinkBeacon.arrowGroup.position.y = 3.25 + Math.sin(visualElapsed * 4.5) * 0.45;
         world.masjidPinkBeacon.arrowGroup.rotation.y = -visualElapsed * 1.7;
@@ -6419,7 +6425,17 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
       }
 
       // ---- D. CONTINUOUS 24-HOUR EAST->WEST SUN/MOON CYCLE ALIGNED WITH 5 DAILY ADHAN TIMES ----
-      const rawGameHour = gameHourRef ? gameHourRef.current : curNightMode ? 20.5 : 10.5;
+      const rawGameHour =
+        storyPrologueActive && storyPrologueCam
+          ? storyPrologueCam.hourFloat
+          : gameHourRef
+          ? gameHourRef.current
+          : curNightMode
+          ? 20.5
+          : 10.5;
+      const sceneFocusX = storyPrologueActive && storyPrologueCam ? storyPrologueCam.focusX : jeepX;
+      const sceneFocusY = storyPrologueActive ? 2.0 : jeepY;
+      const sceneFocusZ = storyPrologueActive && storyPrologueCam ? storyPrologueCam.focusZ : jeepZ;
       const gameHour = ((rawGameHour % 24) + 24) % 24;
       const { sunSin, sunCos, goldenFactor, targetNight } = computeAlignedSolarArc(gameHour);
 
@@ -6473,11 +6489,19 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
       }
       scene.background = _horizonFogColor;
       activeRenderer.setClearColor(_horizonFogColor, 1);
-      if (renderFrameIdx % 6 === 0) {
-        chunkStreamer.update(jeepX, jeepZ, playerAltForStream, smoothHeading, signedSpeed);
+      frameTickCount += 1;
+      const chunkStride = adaptivePerfTier === 2 ? 12 : 6;
+      if (frameTickCount % chunkStride === 0) {
+        chunkStreamer.update(
+          sceneFocusX,
+          sceneFocusZ,
+          storyPrologueActive ? 24 : playerAltForStream,
+          smoothHeading,
+          signedSpeed
+        );
       }
-      if (renderFrameIdx % 12 === 0) {
-        proceduralSectorEngine.tick(jeepX, jeepZ, smoothHeading, signedSpeed, renderFrameIdx);
+      if (frameTickCount % 18 === 0) {
+        proceduralSectorEngine.tick(sceneFocusX, sceneFocusZ, smoothHeading, signedSpeed, frameTickCount);
       }
       sunDiscMat.color.copy(dayDiscColor).lerp(sunsetDiscColor, goldenFactor * 0.85);
       sunLight.color
@@ -6492,7 +6516,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
       // Illuminate ALL building windows, porch lamps, petrol canopy & roadside streetlights at night!
       const nightGlowOn = THREE.MathUtils.clamp((smoothNightBlend - 0.22) / 0.45, 0, 1);
       world.starMat.opacity = nightGlowOn * 0.92;
-      world.starField.position.set(jeepX, 0, jeepZ);
+      world.starField.position.set(sceneFocusX, 0, sceneFocusZ);
       world.streetLightBulbMat.emissiveIntensity = THREE.MathUtils.lerp(0.12, 2.8, nightGlowOn);
       world.streetLightPoolMat.opacity = nightGlowOn * 0.42;
       for (const wm of world.nightWindowMats) {
@@ -6543,65 +6567,69 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
       const orbitR = 290;
       world.sunDisc.visible = sunSin > -0.14;
       world.sunDisc.position.set(
-        jeepX + sunCos * orbitR,
+        sceneFocusX + sunCos * orbitR,
         Math.max(-20, sunSin * 210),
-        jeepZ - 95
+        sceneFocusZ - 95
       );
-      world.sunDisc.lookAt(jeepX, jeepY + 2, jeepZ);
+      world.sunDisc.lookAt(sceneFocusX, sceneFocusY + 2, sceneFocusZ);
 
       const moonArcAngle = (((gameHour + 6) % 24) / 12) * Math.PI;
       const moonSin = Math.sin(moonArcAngle);
       const moonCos = Math.cos(moonArcAngle);
       world.moonDisc.visible = moonSin > -0.12;
       world.moonDisc.position.set(
-        jeepX + moonCos * orbitR,
+        sceneFocusX + moonCos * orbitR,
         Math.max(-20, moonSin * 195),
-        jeepZ - 85
+        sceneFocusZ - 85
       );
-      world.moonDisc.lookAt(jeepX, jeepY + 2, jeepZ);
+      world.moonDisc.lookAt(sceneFocusX, sceneFocusY + 2, sceneFocusZ);
 
       // Drive directional light from the active East->West Sun (day) or Moon (night)
       const lightCos = smoothNightBlend < 0.55 ? sunCos : moonCos;
       const lightElev = Math.max(0.28, smoothNightBlend < 0.55 ? sunSin : moonSin);
       sunLight.position.set(
-        jeepX + lightCos * 54,
-        jeepY + lightElev * 56,
-        jeepZ + 18
+        sceneFocusX + lightCos * 54,
+        sceneFocusY + lightElev * 56,
+        sceneFocusZ + 18
       );
-      sunLight.target.position.set(jeepX, jeepY, jeepZ);
+      sunLight.target.position.set(sceneFocusX, sceneFocusY, sceneFocusZ);
       sunLight.target.updateMatrixWorld();
 
-      // Official SKSSF Cloth Wave (both single-sided readable faces wave in exact sync!)
-      const speedNorm = Math.min(1, absSpeed / 46);
-      const waveFreq = 5.2 + speedNorm * 16.5;
-      const waveAmp = 0.024 + speedNorm * 0.11;
-      const droopAmount = (1 - speedNorm) * 0.27;
-      for (const [geo, rest] of [
-        [jeep.flagGeo, jeep.flagRestPos],
-        [jeep.flagGeoBack, jeep.flagRestPosBack],
-      ] as const) {
-        const posAttr = geo.attributes.position as THREE.BufferAttribute;
-        for (let i = 0; i < posAttr.count; i++) {
-          const rx = rest[i * 3];
-          const ry = rest[i * 3 + 1];
-          const rz = rest[i * 3 + 2];
-          const u = Math.max(0, rz / 0.84);
-          const w1 = Math.sin(elapsed * waveFreq - u * 6.8) * waveAmp * u;
-          posAttr.setXYZ(i, rx + w1, ry - droopAmount * u * u, rz * (1 - droopAmount * 0.3 * u));
+      // Official SKSSF Cloth Wave — skip CPU trig & GPU buffer upload when paused or Jeep is hidden!
+      if (!curPaused && jeep.root.visible) {
+        const speedNorm = Math.min(1, absSpeed / 46);
+        const waveFreq = 5.2 + speedNorm * 16.5;
+        const waveAmp = 0.024 + speedNorm * 0.11;
+        const droopAmount = (1 - speedNorm) * 0.27;
+        for (const [geo, rest] of [
+          [jeep.flagGeo, jeep.flagRestPos],
+          [jeep.flagGeoBack, jeep.flagRestPosBack],
+        ] as const) {
+          const posAttr = geo.attributes.position as THREE.BufferAttribute;
+          for (let i = 0; i < posAttr.count; i++) {
+            const rx = rest[i * 3];
+            const ry = rest[i * 3 + 1];
+            const rz = rest[i * 3 + 2];
+            const u = Math.max(0, rz / 0.84);
+            const w1 = Math.sin(elapsed * waveFreq - u * 6.8) * waveAmp * u;
+            posAttr.setXYZ(i, rx + w1, ry - droopAmount * u * u, rz * (1 - droopAmount * 0.3 * u));
+          }
+          posAttr.needsUpdate = true;
         }
-        posAttr.needsUpdate = true;
       }
 
-      // Gentle breeze on layered trees (honors both Graphics Tier stride and adaptive FPS monitor)
+      // Gentle breeze on layered trees — skip GPU instanceMatrix uploads while paused!
       renderFrameIdx = (renderFrameIdx + 1) % 4;
       const effectiveSwayStride = Math.max(
         activeProfile.treeSwayFrameStride,
-        adaptivePerfTier === 0 ? 1 : adaptivePerfTier === 1 ? 2 : 4
+        adaptivePerfTier === 0 ? 1 : adaptivePerfTier === 1 ? 2 : 4,
+        storyPrologueActive ? 4 : 1
       );
       const runTreeSway =
-        effectiveSwayStride === 1 ||
-        (effectiveSwayStride === 2 && renderFrameIdx % 2 === 0) ||
-        renderFrameIdx === 0;
+        !curPaused &&
+        (effectiveSwayStride === 1 ||
+          (effectiveSwayStride === 2 && renderFrameIdx % 2 === 0) ||
+          renderFrameIdx === 0);
       if (runTreeSway) {
         for (const tm of world.treeMeshes) {
           for (let i = 0; i < tm.seeds.length; i++) {
@@ -6714,6 +6742,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
         masjidPrayerDroneProgressRef,
         azanIntroActive,
         azanIntro,
+        storyPrologueCam: storyPrologueActive ? storyPrologueCam : null,
         bayCelActive,
         bayCel,
         missionSpinActive,
@@ -6760,7 +6789,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
       jeep.bodyPaintMat.color.setHex(propsRef.current.vehiclePaintHex ?? 0xf8fafc);
 
       // Tick distance-attenuated spatial & Doppler Web Audio world soundscape (~8-10 Hz)
-      if (!curPaused && renderFrameIdx % 6 === 0) {
+      if (!curPaused && frameTickCount % 6 === 0) {
         const trSnap = passengerTrainRef?.current;
         const mSnap = elevatedTransitRef?.current?.metroSnapshot;
         const trainDistM = trSnap ? Math.hypot(jeepX - trSnap.x, jeepZ - trSnap.z) : 400;
@@ -6878,13 +6907,27 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
       world.alBayanTownship?.dispose();
       world.worldContinents3D?.dispose();
       proceduralSectorEngine.dispose();
+      const disposedGeos = new Set<THREE.BufferGeometry>();
+      const disposedMats = new Set<THREE.Material>();
       scene.traverse((obj) => {
         if ((obj as THREE.Mesh).isMesh) {
           const mesh = obj as THREE.Mesh;
-          mesh.geometry?.dispose();
+          if (mesh.geometry && !disposedGeos.has(mesh.geometry)) {
+            disposedGeos.add(mesh.geometry);
+            mesh.geometry.dispose();
+          }
           const mat = mesh.material;
-          if (Array.isArray(mat)) mat.forEach((m) => m.dispose());
-          else if (mat) mat.dispose();
+          if (Array.isArray(mat)) {
+            mat.forEach((m) => {
+              if (m && !disposedMats.has(m)) {
+                disposedMats.add(m);
+                m.dispose();
+              }
+            });
+          } else if (mat && !disposedMats.has(mat)) {
+            disposedMats.add(mat);
+            mat.dispose();
+          }
         }
       });
       springPetalGeo?.dispose();

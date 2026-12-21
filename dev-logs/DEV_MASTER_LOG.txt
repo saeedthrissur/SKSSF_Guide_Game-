@@ -1269,3 +1269,126 @@ dead-end connectivity, aligned parking slots, and doorless open house garages.)
    - Railway / Metro / Monorail / Highway Dead-Ends: 0
    - Banned patterns (MeshPhysicalMaterial / backdrop-blur / iframe): 0
 ===============================================================================
+
+===============================================================================
+[3D SUBH PROLOGUE REBUILD — ACTS 1–3 (REAL THREE.JS / WEBGL EXPERIENCE)]
+Date: 2026-12-21
+Status: COMPLETED & VERIFIED (0 TS / Lint / Build errors)
+
+1. NEW & UPDATED FILES (ZERO 'And'/'and' filenames):
+   - /src/education/story/prologueWorldBuilder3D.ts (NEW)
+     Pure Three.js procedural world builder (MeshStandardMaterial only):
+     Airport exterior, runway + glowing edge lights, helipad ('H'), commercial
+     airliner landing path (buildCommercialAirliner with YXZ pitch order),
+     Malabar two-lane road, InstancedMesh palms, yellow taxi with opaque
+     one-way black glass (zero interior figures), Mahallu Juma Masjid exterior,
+     Al-Birr Madrasa / Majlisunnoor Maghrib exterior, full Arabic tashkeel signs.
+   - /src/education/story/SubhPrologue3DScene.tsx (NEW)
+     Persistent isolated WebGL canvas with RoomEnvironment PMREM reflections,
+     FogExp2, software-WebGL detection, 6 damped camera/lighting rail presets
+     (airport_exterior, runway_landing, masjid_approach, masjid_courtyard,
+     maghrib_madrasa, morning_overview) fading smoothly dawn -> morning ->
+     Maghrib twilight. Solid/rgba overlays only (ZERO backdrop-filter/blur).
+   - /src/education/story/MorningTimelinePrologue.tsx (UPDATED)
+     Shared by both StoryIntro.tsx and CareerCampaignLauncher.tsx:
+     * Mounted ONE persistent <SubhPrologue3DScene /> across all acts.
+     * Removed all 4 flat 2D SVG mocks and animate-pulse.
+     * Fixed truncated stepper tabs (flex-wrap short Malayalam labels).
+     * Full stacked continuous 05:36–05:39 AM group conversation timeline
+       (Unit President private Salam -> General Group -> Secretary '!' ->
+        Working Secretary + Awrad wal Manaqib links -> members' replies).
+     * Strict Majlisunnoor gate preserved before unlocking 10:00 AM Jeep mission.
+     * Google Docs untouched.
+
+2. VERIFICATION:
+   - npx tsc --noEmit: 0 errors
+   - npm run lint (lint_applet): 0 errors
+   - npm run build (compile_applet): succeeded (0 errors)
+   - Banned patterns (MeshPhysicalMaterial / backdrop-blur / backdrop-filter /
+     <iframe / animate-pulse): 0 actual usages in src/education/story/
+   - Aniconic & non-violent compliance: verified (zero living figures/faces,
+     opaque one-way taxi glass, exterior-only scenes, full Arabic tashkeel).
+===============================================================================
+
+===============================================================================
+[IN-WORLD GTA-STYLE PROLOGUE REBUILD — MALABAR KAIRALI 3D WORLD]
+Date: 2026-12-21
+Status: COMPLETED & VERIFIED (0 TS / Lint / Build errors)
+
+1. DELETED STANDALONE 3D FILES (per user request):
+   - /src/education/story/prologueWorldBuilder3D.ts (DELETED)
+   - /src/education/story/SubhPrologue3DScene.tsx (DELETED)
+
+2. REAL IN-WORLD AUTO-PLAYING CUTSCENE (ZERO duplicate 3D scene):
+   - /src/education/story/inWorldPrologueDirector.ts (NEW)
+     Pure TS GTA-style camera rail using real world coordinates from
+     AIRPORT_WORLD_SPEC, MASJID_LANDMARK, MASJID_COMPOUND_ZONE, and the real
+     SKIMVB Mahallu Madrasa ('general_madrasa'). Auto-advancing 48.5s timeline:
+     05:35 AM Airport/Runway/Helipad (real dynamic AI airliners) ->
+     Airport Terminal/Arch/Boulevard -> Mahallu Juma Masjid orbit ->
+     Maghrib twilight Madrasa / Majlisunnoor -> Rising morning town with
+     05:36-05:39 AM SKSSF phone feed -> GTA swoop drop-in behind Jeep (10:00 AM).
+   - /src/education/story/InWorldPrologueOverlay.tsx (NEW)
+     Slim solid-bar GTA letterbox + subtitle + Pause/Adhan/Majlisunnoor/Skip
+     controls + compact floating chips (Save Ustad, Majlisunnoor 4-part drawer,
+     05:36-05:39 AM phone timeline feed). ZERO backdrop-blur/filter, ZERO iframe.
+   - /src/world/cameras/sceneCameraRig.ts (UPDATED)
+     Added priority storyPrologueCam camera override.
+   - /src/components/AnnouncementJeep3DScene.tsx (UPDATED)
+     Added storyPrologueCamRef prop: drives real 24h solar/sky/lights/fog via
+     hourFloat, keeps visualElapsed running, hides ground beacons, and centers
+     chunkStreamer, starField, sunDisc, moonDisc, sunLight on camera focus.
+   - /src/missions/VehicleSimulationHost.tsx (UPDATED)
+     Added autoPlaySubhPrologue & onSubhPrologueComplete props, rAF cutscene
+     driver, cinematicActive HUD hide, and InWorldPrologueOverlay mount.
+   - /src/missions/shared/CareerCampaignLauncher.tsx & /src/education/lessons/StoryIntro.tsx (UPDATED)
+     Launch straight into the real Malabar Kairali 3D world with zero WebGL
+     remount on cutscene -> 10:00 AM Announcement Jeep gameplay handoff.
+   - /src/education/story/MorningTimelinePrologue.tsx (UPDATED)
+     Removed deleted standalone 3D imports.
+
+3. VERIFICATION:
+   - Deleted files absent from /src/education/story/
+   - npx tsc --noEmit: 0 errors
+   - lint_applet (npm run lint): 0 errors
+   - compile_applet (npm run build): succeeded (0 errors)
+   - Banned patterns (MeshPhysicalMaterial / backdrop-blur / backdrop-filter /
+     <iframe / dead imports): 0 actual usages.
+===============================================================================
+
+===============================================================================
+[LAG & CRASH FIXES — CUTSCENE RE-RENDER, STAGED LOADER & 3D LOOP OPTIMIZATIONS]
+Date: 2026-12-21
+Status: COMPLETED & VERIFIED (0 TS / Lint / Build errors)
+
+1. CUTSCENE REACT RE-RENDER STORM ELIMINATED (~98.8% reduction):
+   - /src/missions/VehicleSimulationHost.tsx: Replaced 10Hz setStoryPrologueSec
+     state updates on the 9,000-line component with shot-change-only
+     setStoryPrologueShotId (6 total updates across 48.5s instead of ~485).
+     Clamped cutscene dtSec <= 0.05s to prevent jumps after slow frames.
+   - /src/education/story/InWorldPrologueOverlay.tsx: Replaced elapsedSec prop
+     with elapsedSecRef driving progress bar width directly via DOM ref on a
+     lightweight 200ms interval (zero React re-renders).
+
+2. MONOLITHIC WORLD BOOT FREEZE / MOBILE CRASH FIX:
+   - /src/world/bootstrap/stagedWorldLoader.ts: Split synchronous Stage 3b
+     (15+ 3D world builders in a single blocking tick) into 4 breathable 90ms
+     micro-stages (3b, 3c, 3d, 3e) so the browser paints frames smoothly and
+     avoids WebKit/mobile OOM tab kills during load.
+
+3. 3D RENDER LOOP & CLEANUP FIXES (/src/components/AnnouncementJeep3DScene.tsx):
+   - Fixed modulo-4 renderFrameIdx bug that caused chunkStreamer.update,
+     proceduralSectorEngine.tick, and spatial audio updates to fire 3x too often
+     (and always passed frameIdx=0 to LRU eviction). Added monotonic
+     frameTickCount (chunkStride 6/12, procedural sectors every 18 frames).
+   - Skipped flag cloth deformation & GPU vertex uploads when paused/hidden.
+   - Skipped tree InstancedMesh matrix rebuild & GPU uploads while paused,
+     and throttled tree sway during the aerial prologue cutscene.
+   - Removed duplicate unremoved webglcontextlost listener leak.
+   - Deduplicated geometry/material .dispose() with Sets on unmount.
+
+4. VERIFICATION:
+   - npx tsc --noEmit: 0 errors
+   - lint_applet (npm run lint): 0 errors
+   - compile_applet (npm run build): succeeded (0 errors)
+===============================================================================

@@ -192,7 +192,6 @@ export const MorningTimelinePrologue: React.FC<MorningTimelinePrologueProps> = (
   const [maghribFading, setMaghribFading] = useState(false);
   const [majlisDone, setMajlisDone] = useState(false);
   const [majlisSkipped, setMajlisSkipped] = useState(false);
-  const [selectedMsgIdx, setSelectedMsgIdx] = useState<0 | 1 | 2 | 3>(0);
   const [repliedSteps, setRepliedSteps] = useState<Record<string, boolean>>({});
   const [majlisPageIdx, setMajlisPageIdx] = useState(0);
   const [recitingLineIdx, setRecitingLineIdx] = useState<number | null>(null);
@@ -259,7 +258,6 @@ export const MorningTimelinePrologue: React.FC<MorningTimelinePrologueProps> = (
     setMaghribFading(false);
     setRecitingLineIdx(null);
     setMajlisPageIdx(0);
-    setSelectedMsgIdx(0);
     setExpanded(true);
   };
 
@@ -275,12 +273,62 @@ export const MorningTimelinePrologue: React.FC<MorningTimelinePrologueProps> = (
   };
 
   const STEPS: ReadonlyArray<{ id: PrologueStageId; label: string; locked?: boolean }> = [
-    { id: 'cold_open', label: '05:35 സുബ്ഹി & എയർപോർട്ട്' },
-    { id: 'masjid_ustad', label: 'ടാക്സി & മസ്ജിദ് ഉസ്താദ്' },
-    { id: 'majlis_cut', label: 'بَعْدَ الْمَغْرِبِ മജ്‌ലിസുന്നൂർ' },
-    { id: 'phone_timeline', label: '05:36–39 SKSSF ഗ്രൂപ്പ്', locked: !canOpenMissionHandoff },
-    { id: 'mission_handoff', label: '10:00 AM ജീപ്പ് ദൗത്യം', locked: !canOpenMissionHandoff },
+    { id: 'cold_open', label: 'സുബ്ഹി & എയർപോർട്ട്' },
+    { id: 'masjid_ustad', label: 'ടാക്സി & മസ്ജിദ്' },
+    { id: 'majlis_cut', label: 'മജ്‌ലിസുന്നൂർ' },
+    { id: 'phone_timeline', label: '05:36–39 ഗ്രൂപ്പ്', locked: !canOpenMissionHandoff },
+    { id: 'mission_handoff', label: '10:00 AM ജീപ്പ്', locked: !canOpenMissionHandoff },
   ];
+
+  const activeCameraCue =
+    stage === 'cold_open'
+      ? exteriorSceneIdx === 0
+        ? 'airport_exterior'
+        : exteriorSceneIdx === 1
+        ? 'runway_landing'
+        : 'masjid_approach'
+      : stage === 'masjid_ustad'
+      ? 'masjid_courtyard'
+      : stage === 'majlis_cut'
+      ? 'maghrib_madrasa'
+      : 'morning_overview';
+
+  const activeSceneMeta =
+    activeCameraCue === 'airport_exterior'
+      ? {
+          timeBadge: '05:35 AM · എയർപോർട്ട്',
+          captionMl: 'മലബാർ എയർപോർട്ട് ടെർമിനൽ പുറംകാഴ്ച & ടാക്സി',
+          captionAr: 'مَطَارُ مَلَبَارَ الدَّوْلِيُّ',
+        }
+      : activeCameraCue === 'runway_landing'
+      ? {
+          timeBadge: '05:35 AM · റൺവേ & ഹെലിപാഡ്',
+          captionMl: 'പ്രഭാത റൺവേ, ഹെലിപാഡ് & ഫ്ലൈറ്റ് ലാൻഡിംഗ്',
+          captionAr: 'تَحْلِيقٌ وَهُبُوطٌ آمِنٌ',
+        }
+      : activeCameraCue === 'masjid_approach'
+      ? {
+          timeBadge: '05:35 AM · യാത്ര',
+          captionMl: 'പ്രഭാത റോഡിലൂടെ മഹല്ല് മസ്ജിദിലേക്ക്',
+          captionAr: 'أَذَانُ الصُّبْحِ',
+        }
+      : activeCameraCue === 'masjid_courtyard'
+      ? {
+          timeBadge: '05:45 AM · മസ്ജിദ് അങ്കണം',
+          captionMl: 'മസ്ജിദിന് പുറത്ത് ഉസ്താദിന്റെ പരിചയപ്പെടുത്തൽ',
+          captionAr: 'بَعْدَ صَلَاةِ الصُّبْحِ',
+        }
+      : activeCameraCue === 'maghrib_madrasa'
+      ? {
+          timeBadge: 'മഗ്രിബ് കട്ട് · മദ്രസ',
+          captionMl: 'മദ്രസ അങ്കണം · മജ്‌ലിസുന്നൂർ പ്രാർത്ഥനാ സദസ്സ്',
+          captionAr: 'بَعْدَ الْمَغْرِبِ · مَجْلِسُ النُّورِ',
+        }
+      : {
+          timeBadge: '05:39 → 10:00 AM',
+          captionMl: 'മഹല്ല് പ്രഭാത ദൃശ്യം · അനൗൺസ്‌മെന്റ് ജീപ്പ് സജ്ജം',
+          captionAr: 'مَجْلِسُ النُّورِ وَالْخِدْمَةِ',
+        };
 
   return (
     <div className="rounded-2xl border-2 border-amber-400/70 bg-slate-950 text-white overflow-hidden shadow-xl">
@@ -340,8 +388,8 @@ export const MorningTimelinePrologue: React.FC<MorningTimelinePrologueProps> = (
 
       {expanded && (
         <div className="p-3.5 sm:p-4 space-y-3 border-t border-slate-800">
-          {/* 5-Step Story Stepper */}
-          <div className="flex items-center gap-1 overflow-x-auto pb-1">
+          {/* 5-Step Story Stepper (full wrapping labels — zero truncation!) */}
+          <div className="flex flex-wrap items-center gap-1.5">
             {STEPS.map((step, idx) => (
               <button
                 key={step.id}
@@ -354,7 +402,7 @@ export const MorningTimelinePrologue: React.FC<MorningTimelinePrologueProps> = (
                     setStage(step.id);
                   }
                 }}
-                className={`px-2.5 py-1.5 rounded-xl text-[10px] font-black whitespace-nowrap border shrink-0 transition-colors ${
+                className={`px-2.5 py-1.5 rounded-xl text-[10.5px] font-black border transition-colors leading-tight ${
                   stage === step.id
                     ? 'bg-emerald-400 text-slate-950 border-white cursor-pointer'
                     : step.locked
@@ -367,12 +415,21 @@ export const MorningTimelinePrologue: React.FC<MorningTimelinePrologueProps> = (
             ))}
           </div>
 
+          <div className="rounded-xl border border-emerald-500/40 bg-emerald-950/60 px-3.5 py-2.5 text-xs text-emerald-100 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <strong className="text-amber-300">{activeSceneMeta.timeBadge}</strong> — {activeSceneMeta.captionMl}
+            </div>
+            <span dir="rtl" lang="ar" className="text-amber-300 font-black">
+              {activeSceneMeta.captionAr}
+            </span>
+          </div>
+
           {/* ACT 1: 05:35 AM SUBH COLD OPEN & AIRPORT EXTERIOR */}
           {stage === 'cold_open' && (
             <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-900 border border-slate-800 px-3 py-2">
                 <div className="flex items-center gap-2 text-xs font-black text-amber-300">
-                  <PhoneIncoming className="w-4 h-4 animate-pulse" />
+                  <PhoneIncoming className="w-4 h-4 shrink-0" />
                   <span>
                     05:35 AM · ഫോൺ ബെല്ലടി +{' '}
                     <span dir="rtl" lang="ar">
@@ -408,75 +465,26 @@ export const MorningTimelinePrologue: React.FC<MorningTimelinePrologueProps> = (
                 </div>
               </div>
 
-              {/* 3 Exterior-Only Architectural Scenes (NO human faces, NO empty interiors) */}
+              {/* 3 Exterior-Only 3D Camera Waypoints (NO human faces, NO empty interiors) */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
                 {[
-                  '1. ടാക്സി → എയർപോർട്ട് (പുറംഭാഗം)',
-                  '2. ഹെലിപാഡ്, റൺവേ & ലാൻഡിംഗ്',
-                  '3. മഹല്ല് മസ്ജിദ് അങ്കണം',
+                  '1. എയർപോർട്ട് ടെർമിനൽ',
+                  '2. റൺവേ & ലാൻഡിംഗ്',
+                  '3. മസ്ജിദ് അങ്കണ യാത്ര',
                 ].map((label, idx) => (
                   <button
                     key={label}
                     type="button"
                     onClick={() => setExteriorSceneIdx(idx as 0 | 1 | 2)}
-                    className={`py-1.5 px-2 rounded-xl text-[10px] font-black border cursor-pointer truncate ${
+                    className={`py-2 px-2.5 rounded-xl text-[10.5px] font-black border cursor-pointer leading-tight ${
                       exteriorSceneIdx === idx
                         ? 'bg-sky-400 text-slate-950 border-white'
-                        : 'bg-slate-900 text-slate-300 border-slate-700'
+                        : 'bg-slate-900 text-slate-300 border-slate-700 hover:bg-slate-800'
                     }`}
                   >
                     {label}
                   </button>
                 ))}
-              </div>
-
-              <div className="rounded-2xl overflow-hidden border border-slate-700 bg-gradient-to-b from-indigo-950 via-slate-900 to-emerald-950 h-44 relative">
-                {exteriorSceneIdx === 0 && (
-                  <svg viewBox="0 0 600 180" className="w-full h-full" aria-hidden="true">
-                    <rect width="600" height="180" fill="#0f172a" />
-                    <circle cx="520" cy="36" r="14" fill="#fef08a" opacity="0.85" />
-                    <rect x="60" y="55" width="320" height="75" rx="8" fill="#1e293b" stroke="#38bdf8" strokeWidth="2" />
-                    <rect x="85" y="75" width="90" height="34" rx="4" fill="#0284c7" opacity="0.7" />
-                    <rect x="195" y="75" width="90" height="34" rx="4" fill="#0284c7" opacity="0.7" />
-                    <rect x="0" y="130" width="600" height="50" fill="#334155" />
-                    <path d="M405 128 L422 104 H490 L512 128 Z" fill="#facc15" />
-                    <circle cx="430" cy="132" r="10" fill="#0f172a" stroke="#e2e8f0" strokeWidth="2" />
-                    <circle cx="488" cy="132" r="10" fill="#0f172a" stroke="#e2e8f0" strokeWidth="2" />
-                    <text x="220" y="42" textAnchor="middle" fill="#bae6fd" fontSize="13" fontWeight="bold">
-                      مَطَارُ مَلَبَار · മലബാർ എയർപോർട്ട് ടെർമിനൽ (പുറം കാഴ്ച)
-                    </text>
-                  </svg>
-                )}
-                {exteriorSceneIdx === 1 && (
-                  <svg viewBox="0 0 600 180" className="w-full h-full" aria-hidden="true">
-                    <rect width="600" height="180" fill="#020617" />
-                    <rect x="0" y="120" width="600" height="60" fill="#1e293b" />
-                    <line x1="20" y1="150" x2="580" y2="150" stroke="#facc15" strokeDasharray="16 10" strokeWidth="3" />
-                    <ellipse cx="180" cy="145" rx="52" ry="12" fill="none" stroke="#34d399" strokeWidth="2.5" />
-                    <text x="180" y="149" textAnchor="middle" fill="#34d399" fontSize="14" fontWeight="bold">
-                      H
-                    </text>
-                    <path d="M320 68 L430 62 L462 72 L430 82 L320 76 Z" fill="#f8fafc" />
-                    <path d="M365 65 L395 42 L408 42 L390 65 Z" fill="#38bdf8" />
-                    <text x="300" y="30" textAnchor="middle" fill="#fde047" fontSize="13" fontWeight="bold">
-                      تَحْلِيقٌ آمِنٌ · പ്രഭാത റൺവേ, ഹെലിപാഡ് &amp; ഫ്ലൈറ്റ് ലാൻഡിംഗ്
-                    </text>
-                  </svg>
-                )}
-                {exteriorSceneIdx === 2 && (
-                  <svg viewBox="0 0 600 180" className="w-full h-full" aria-hidden="true">
-                    <rect width="600" height="180" fill="#064e3b" />
-                    <rect x="0" y="135" width="600" height="45" fill="#0f172a" />
-                    <rect x="185" y="75" width="230" height="60" rx="6" fill="#ecfdf5" stroke="#10b981" strokeWidth="2.5" />
-                    <path d="M240 75 Q300 22 360 75 Z" fill="#059669" stroke="#fde047" strokeWidth="2" />
-                    <rect x="145" y="45" width="18" height="90" fill="#d1fae5" />
-                    <rect x="437" y="45" width="18" height="90" fill="#d1fae5" />
-                    <path d="M480 132 L492 114 H542 L556 132 Z" fill="#10b981" stroke="#ffffff" strokeWidth="1.5" />
-                    <text x="300" y="24" textAnchor="middle" fill="#fde68a" fontSize="13" fontWeight="bold">
-                      مَسْجِدُ الْمَحَلَّةِ · പ്രഭാത നിസ്കാരത്തിന് മഹല്ല് മസ്ജിദിലേക്ക്
-                    </text>
-                  </svg>
-                )}
               </div>
 
               <div className="rounded-xl bg-slate-900 border border-sky-500/35 px-3 py-2 text-[11px] text-sky-100 leading-relaxed">
@@ -635,20 +643,17 @@ export const MorningTimelinePrologue: React.FC<MorningTimelinePrologueProps> = (
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-[190px_1fr] gap-3">
-                {/* Left Archway Card + Awrad wal Manaqib App Links */}
+                {/* Left Awrad wal Manaqib App Card (paired with live 3D Madrasa exterior above — ZERO flat SVG!) */}
                 <div className="rounded-2xl bg-gradient-to-b from-emerald-950 via-teal-950 to-slate-900 border border-emerald-400/50 p-3 flex flex-col justify-between gap-2.5">
-                  <svg viewBox="0 0 180 120" className="w-full h-24" aria-hidden="true">
-                    <rect x="18" y="34" width="144" height="78" rx="10" fill="#064e3b" stroke="#fbbf24" strokeWidth="2" />
-                    <path d="M52 34 Q90 6 128 34 Z" fill="#047857" stroke="#fde047" strokeWidth="2" />
-                    <path d="M72 112 V66 Q90 50 108 66 V112 Z" fill="#022c22" stroke="#34d399" strokeWidth="1.5" />
-                    <circle cx="90" cy="18" r="4.5" fill="#fde047" />
-                  </svg>
-                  <div className="text-center space-y-0.5">
-                    <div className="text-xs font-black text-amber-300" dir="rtl" lang="ar">
+                  <div className="rounded-xl bg-slate-950/75 border border-emerald-500/40 p-2.5 text-center space-y-1">
+                    <div className="text-sm font-black text-amber-300" dir="rtl" lang="ar">
                       مَجْلِسُ النُّورِ
                     </div>
-                    <div className="text-[10px] font-bold text-emerald-200">
+                    <div className="text-[10.5px] font-bold text-emerald-100">
                       ഇൻ-ഫോൺ മജ്‌ലിസുന്നൂർ പുസ്തകം
+                    </div>
+                    <div className="text-[10px] text-emerald-300/90" dir="rtl" lang="ar">
+                      مَدْرَسَةُ الْبِرِّ · بَعْدَ الْمَغْرِبِ
                     </div>
                   </div>
                   <div className="rounded-xl bg-slate-950/90 border border-amber-400/40 p-2 space-y-1.5">
@@ -791,188 +796,169 @@ export const MorningTimelinePrologue: React.FC<MorningTimelinePrologueProps> = (
             </div>
           )}
 
-          {/* ACT 4: 05:36–05:39 AM SKSSF UNIT PRESIDENT & GROUP TIMELINE */}
+          {/* ACT 4: FULL CONTINUOUS 05:36–05:39 AM SKSSF UNIT PRESIDENT & GROUP TIMELINE */}
           {stage === 'phone_timeline' && (
-            <div className="space-y-2.5">
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-                {[
-                  { idx: 0, time: '05:36 AM', title: 'യൂണിറ്റ് പ്രസിഡന്റ്' },
-                  { idx: 1, time: '05:37 AM', title: 'SKSSF പൊതുഗ്രൂപ്പ്' },
-                  { idx: 2, time: '05:38 AM', title: 'സെക്രട്ടറി (!)' },
-                  { idx: 3, time: '05:39 AM', title: 'വർക്കിംഗ് സെക്.' },
-                ].map((item) => (
-                  <button
-                    key={item.time}
-                    type="button"
-                    onClick={() => setSelectedMsgIdx(item.idx as 0 | 1 | 2 | 3)}
-                    className={`p-2 rounded-xl border text-left cursor-pointer ${
-                      selectedMsgIdx === item.idx
-                        ? 'bg-sky-500/25 border-sky-400 text-white'
-                        : 'bg-slate-900 border-slate-700 text-slate-300'
-                    }`}
-                  >
-                    <div className="text-[9.5px] font-black text-amber-300 tabular-nums">{item.time}</div>
-                    <div className="text-[10.5px] font-black truncate">{item.title}</div>
-                  </button>
-                ))}
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+                <div className="text-xs font-black text-amber-300">
+                  📱 05:36–05:39 AM · SKSSF യൂണിറ്റ് സംഭാഷണ ക്രമം
+                </div>
+                <div className="text-[10.5px] font-bold text-emerald-300" dir="rtl" lang="ar">
+                  اَلسَّلَامُ عَلَيْكُمْ وَرَحْمَةُ اللّٰهِ
+                </div>
               </div>
 
-              <div className="rounded-2xl bg-slate-900 border-2 border-slate-700 p-3.5 space-y-2.5">
-                {selectedMsgIdx === 0 && (
-                  <>
-                    <div className="flex items-center justify-between text-[10.5px] font-black text-emerald-300">
-                      <span>05:36 AM · യൂണിറ്റ് പ്രസിഡന്റ് SKSSF (പ്രൈവറ്റ് സലാം)</span>
-                      <span className="px-2 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/40">
-                        1-ന്-1
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-100 leading-relaxed">
-                      <span className="text-amber-300 font-black" dir="rtl" lang="ar">
-                        اَلسَّلَامُ عَلَيْكُمْ وَرَحْمَةُ اللّٰهِ وَبَرَكَاتُهُ
-                      </span>
-                      <br />
-                      സുബ്ഹി നമസ്കാരം കഴിഞ്ഞ് നമ്മുടെ യൂണിറ്റ് പ്രവർത്തനങ്ങൾ ചിട്ടപ്പെടുത്തണം. ഇന്ന് 10:00 AM-ന് അനൗൺസ്‌മെന്റ് ജീപ്പ് സജ്ജമാണല്ലോ?
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => handleToggleReply('0536_pres')}
-                      className={`px-3 py-1.5 rounded-xl text-[11px] font-black inline-flex items-center gap-1.5 cursor-pointer ${
-                        repliedSteps['0536_pres']
-                          ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400'
-                          : 'bg-emerald-400 text-slate-950'
-                      }`}
-                    >
-                      <Check className="w-3.5 h-3.5" />
-                      <span>
-                        {repliedSteps['0536_pres']
-                          ? 'മറുപടി അയച്ചു: وَعَلَيْكُمُ السَّلَامُ وَرَحْمَةُ اللّٰهِ ✓'
-                          : 'സലാം മറുപടി: وَعَلَيْكُمُ السَّلَامُ وَرَحْمَةُ اللّٰهِ'}
-                      </span>
-                    </button>
-                  </>
-                )}
+              <div className="space-y-2.5">
+                {/* 05:36 AM — Unit President SKSSF Private Salam */}
+                <div className="rounded-2xl bg-slate-900 border border-emerald-500/45 p-3 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5 text-[10.5px] font-black text-emerald-300">
+                    <span>05:36 AM · യൂണിറ്റ് പ്രസിഡന്റ് SKSSF (പ്രൈവറ്റ് സലാം)</span>
+                    <span className="px-2 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/40">
+                      1-ന്-1
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-100 leading-relaxed">
+                    <span className="text-amber-300 font-black" dir="rtl" lang="ar">
+                      اَلسَّلَامُ عَلَيْكُمْ وَرَحْمَةُ اللّٰهِ وَبَرَكَاتُهُ
+                    </span>
+                    <br />
+                    സുബ്ഹി നമസ്കാരം കഴിഞ്ഞ് നമ്മുടെ യൂണിറ്റ് പ്രവർത്തനങ്ങൾ ചിട്ടപ്പെടുത്തണം. ഇന്ന് 10:00 AM-ന് അനൗൺസ്‌മെന്റ് ജീപ്പ് സജ്ജമാണല്ലോ?
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => handleToggleReply('0536_pres')}
+                    className={`px-3 py-1.5 rounded-xl text-[11px] font-black inline-flex items-center gap-1.5 cursor-pointer ${
+                      repliedSteps['0536_pres']
+                        ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400'
+                        : 'bg-emerald-400 text-slate-950'
+                    }`}
+                  >
+                    <Check className="w-3.5 h-3.5 shrink-0" />
+                    <span>
+                      {repliedSteps['0536_pres']
+                        ? 'മറുപടി അയച്ചു: وَعَلَيْكُمُ السَّلَامُ وَرَحْمَةُ اللّٰهِ ✓'
+                        : 'സലാം മറുപടി: وَعَلَيْكُمُ السَّلَامُ وَرَحْمَةُ اللّٰهِ'}
+                    </span>
+                  </button>
+                </div>
 
-                {selectedMsgIdx === 1 && (
-                  <>
-                    <div className="flex items-center justify-between text-[10.5px] font-black text-sky-300">
-                      <span>05:37 AM · SKSSF പൊതുഗ്രൂപ്പ്</span>
-                      <span className="px-2 py-0.5 rounded bg-sky-500/20 border border-sky-400/40">
-                        ഗ്രൂപ്പ്
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-100 leading-relaxed">
-                      <strong>SKSSF പൊതുഗ്രൂപ്പ്:</strong> ഇന്നത്തെ യൂണിറ്റ് ദിനചര്യ: പ്രഭാത പഠന വായന കഴിഞ്ഞ് കൃത്യം 10:00 AM-ന് അനൗൺസ്‌മെന്റ് ജീപ്പ് ദൗത്യവും വൈകുന്നേരം മജ്‌ലിസുന്നൂർ പ്രാർത്ഥനാ സംഗമവും നടക്കും.
-                    </p>
-                  </>
-                )}
+                {/* 05:37 AM — SKSSF General Group */}
+                <div className="rounded-2xl bg-slate-900 border border-sky-500/40 p-3 space-y-1.5">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5 text-[10.5px] font-black text-sky-300">
+                    <span>05:37 AM · SKSSF പൊതുഗ്രൂപ്പ്</span>
+                    <span className="px-2 py-0.5 rounded bg-sky-500/20 border border-sky-400/40">
+                      ഗ്രൂപ്പ്
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-100 leading-relaxed">
+                    <strong>SKSSF പൊതുഗ്രൂപ്പ്:</strong> ഇന്നത്തെ യൂണിറ്റ് ദിനചര്യ: പ്രഭാത പഠന വായന കഴിഞ്ഞ് കൃത്യം 10:00 AM-ന് അനൗൺസ്‌മെന്റ് ജീപ്പ് ദൗത്യവും വൈകുന്നേരം മജ്‌ലിസുന്നൂർ പ്രാർത്ഥനാ സംഗമവും നടക്കും.
+                  </p>
+                </div>
 
-                {selectedMsgIdx === 2 && (
-                  <>
-                    <div className="flex items-center justify-between text-[10.5px] font-black text-rose-300">
-                      <span>05:38 AM · സെക്രട്ടറി · പ്രധാന അറിയിപ്പ് (!)</span>
-                      <span className="px-2 py-0.5 rounded bg-rose-500/25 border border-rose-400 text-rose-200">
-                        ! അടിയന്തരം
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-100 leading-relaxed">
-                      <span className="text-amber-300 font-black" dir="rtl" lang="ar">
-                        اَلسَّلَامُ عَلَيْكُمْ — مَجْلِسُ النُّورِ
-                      </span>
-                      <br />
-                      എല്ലാ അംഗങ്ങളും നിർബന്ധമായും മജ്‌ലിസുന്നൂറിൽ പങ്കെടുക്കണമെന്ന് ഓർമ്മിപ്പിക്കുന്നു!
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => handleToggleReply('0538_sec')}
-                      className={`px-3 py-1.5 rounded-xl text-[11px] font-black inline-flex items-center gap-1.5 cursor-pointer ${
-                        repliedSteps['0538_sec']
-                          ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400'
-                          : 'bg-amber-400 text-slate-950'
-                      }`}
-                    >
-                      <Check className="w-3.5 h-3.5" />
-                      <span>
-                        {repliedSteps['0538_sec']
-                          ? 'മറുപടി അയച്ചു: وَعَلَيْكُمُ السَّلَامُ وَرَحْمَةُ اللّٰهِ ✓'
-                          : '1-ടാപ്പ് സലാം മറുപടി അയക്കാം'}
-                      </span>
-                    </button>
-                  </>
-                )}
+                {/* 05:38 AM — Secretary Important Notice (!) */}
+                <div className="rounded-2xl bg-slate-900 border border-rose-500/50 p-3 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5 text-[10.5px] font-black text-rose-300">
+                    <span>05:38 AM · സെക്രട്ടറി · പ്രധാന അറിയിപ്പ് (!)</span>
+                    <span className="px-2 py-0.5 rounded bg-rose-500/25 border border-rose-400 text-rose-200">
+                      ! പ്രധാനം
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-100 leading-relaxed">
+                    <span className="text-amber-300 font-black" dir="rtl" lang="ar">
+                      اَلسَّلَامُ عَلَيْكُمْ — مَجْلِسُ النُّورِ
+                    </span>
+                    <br />
+                    എല്ലാ അംഗങ്ങളും നിർബന്ധമായും മജ്‌ലിസുന്നൂറിൽ പങ്കെടുക്കണമെന്ന് ഓർമ്മിപ്പിക്കുന്നു!
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => handleToggleReply('0538_sec')}
+                    className={`px-3 py-1.5 rounded-xl text-[11px] font-black inline-flex items-center gap-1.5 cursor-pointer ${
+                      repliedSteps['0538_sec']
+                        ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400'
+                        : 'bg-amber-400 text-slate-950'
+                    }`}
+                  >
+                    <Check className="w-3.5 h-3.5 shrink-0" />
+                    <span>
+                      {repliedSteps['0538_sec']
+                        ? 'മറുപടി അയച്ചു: وَعَلَيْكُمُ السَّلَامُ وَرَحْمَةُ اللّٰهِ ✓'
+                        : '1-ടാപ്പ് സലാം മറുപടി അയക്കാം'}
+                    </span>
+                  </button>
+                </div>
 
-                {selectedMsgIdx === 3 && (
-                  <>
-                    <div className="flex items-center justify-between text-[10.5px] font-black text-amber-300">
-                      <span>05:39 AM · വർക്കിംഗ് സെക്രട്ടറി</span>
-                      <span
-                        className="px-2 py-0.5 rounded bg-amber-500/20 border border-amber-400/40"
-                        dir="rtl"
-                        lang="ar"
-                      >
-                        أَوْرَادٌ وَمَنَاقِبُ
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-100 leading-relaxed">
-                      <span className="text-amber-300 font-black" dir="rtl" lang="ar">
-                        اَلسَّلَامُ عَلَيْكُمْ — أَوْرَادٌ وَمَنَاقِبُ
-                      </span>
-                      <br />
-                      മജ്‌ലിസുന്നൂർ പാരായണത്തിനായി ഔദ്യോഗിക <strong>«ഔറാദ് വൽ മനാഖിബ്»</strong> ആപ്പ് താഴെ ലഭ്യമാണ്. എല്ലാ അംഗങ്ങളും സലാം മറുപടി നൽകി സജീവമായി പങ്കെടുക്കാം!
-                    </p>
-                    {/* Members' Reply Salam Feed */}
-                    <div className="rounded-xl bg-slate-950/90 border border-emerald-500/35 p-2.5 space-y-1 text-[11px]">
-                      <div className="text-emerald-300 font-black">അംഗങ്ങളുടെ സലാം മറുപടി:</div>
-                      <div className="text-emerald-100">
-                        • യൂണിറ്റ് അംഗം 1:{' '}
-                        <span dir="rtl" lang="ar" className="text-amber-300 font-bold">
-                          وَعَلَيْكُمُ السَّلَامُ وَرَحْمَةُ اللّٰهِ
-                        </span>
-                      </div>
-                      <div className="text-emerald-100">
-                        • യൂണിറ്റ് അംഗം 2:{' '}
-                        <span dir="rtl" lang="ar" className="text-amber-300 font-bold">
-                          وَعَلَيْكُمُ السَّلَامُ وَرَحْمَةُ اللّٰهِ وَبَرَكَاتُهُ
-                        </span>
-                      </div>
-                    </div>
-                    <div className="grid grid-cols-2 gap-2">
-                      <a
-                        href="https://play.google.com/store"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="rounded-xl bg-emerald-950/70 hover:bg-emerald-900 border border-emerald-500/50 p-2 flex items-center justify-between gap-2 text-[10.5px] font-black text-emerald-200"
-                      >
-                        <span>▶ Google Play · ഔറാദ്</span>
-                        <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-                      </a>
-                      <a
-                        href="https://www.apple.com/app-store/"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="rounded-xl bg-sky-950/70 hover:bg-sky-900 border border-sky-500/50 p-2 flex items-center justify-between gap-2 text-[10.5px] font-black text-sky-200"
-                      >
-                        <span> App Store · ഔറാദ്</span>
-                        <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-                      </a>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleToggleReply('0539_work')}
-                      className={`px-3 py-1.5 rounded-xl text-[11px] font-black inline-flex items-center gap-1.5 cursor-pointer ${
-                        repliedSteps['0539_work']
-                          ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400'
-                          : 'bg-emerald-400 text-slate-950'
-                      }`}
+                {/* 05:39 AM — Working Secretary + Awrad wal Manaqib + Members' Salam Replies */}
+                <div className="rounded-2xl bg-slate-900 border border-amber-400/50 p-3 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5 text-[10.5px] font-black text-amber-300">
+                    <span>05:39 AM · വർക്കിംഗ് സെക്രട്ടറി</span>
+                    <span
+                      className="px-2 py-0.5 rounded bg-amber-500/20 border border-amber-400/40"
+                      dir="rtl"
+                      lang="ar"
                     >
-                      <Check className="w-3.5 h-3.5" />
-                      <span>
-                        {repliedSteps['0539_work']
-                          ? 'സലാം മറുപടി: وَعَلَيْكُمُ السَّلَامُ وَرَحْمَةُ اللّٰهِ ✓'
-                          : '1-ടാപ്പ് സലാം മറുപടി അയക്കാം'}
+                      أَوْرَادٌ وَمَنَاقِبُ
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-100 leading-relaxed">
+                    <span className="text-amber-300 font-black" dir="rtl" lang="ar">
+                      اَلسَّلَامُ عَلَيْكُمْ — أَوْرَادٌ وَمَنَاقِبُ
+                    </span>
+                    <br />
+                    മജ്‌ലിസുന്നൂർ പാരായണത്തിനായി ഔദ്യോഗിക <strong>«ഔറാദ് വൽ മനാഖിബ്»</strong> ആപ്പ് താഴെ ലഭ്യമാണ്. എല്ലാ അംഗങ്ങളും സലാം മറുപടി നൽകി സജീവമായി പങ്കെടുക്കാം!
+                  </p>
+                  <div className="rounded-xl bg-slate-950/90 border border-emerald-500/35 p-2.5 space-y-1 text-[11px]">
+                    <div className="text-emerald-300 font-black">അംഗങ്ങളുടെ സലാം മറുപടി:</div>
+                    <div className="text-emerald-100">
+                      • യൂണിറ്റ് അംഗം 1:{' '}
+                      <span dir="rtl" lang="ar" className="text-amber-300 font-bold">
+                        وَعَلَيْكُمُ السَّلَامُ وَرَحْمَةُ اللّٰهِ
                       </span>
-                    </button>
-                  </>
-                )}
+                    </div>
+                    <div className="text-emerald-100">
+                      • യൂണിറ്റ് അംഗം 2:{' '}
+                      <span dir="rtl" lang="ar" className="text-amber-300 font-bold">
+                        وَعَلَيْكُمُ السَّلَامُ وَرَحْمَةُ اللّٰهِ وَبَرَكَاتُهُ
+                      </span>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <a
+                      href="https://play.google.com/store"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="rounded-xl bg-emerald-950/70 hover:bg-emerald-900 border border-emerald-500/50 p-2 flex items-center justify-between gap-2 text-[10.5px] font-black text-emerald-200"
+                    >
+                      <span>▶ Google Play · ഔറാദ്</span>
+                      <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                    </a>
+                    <a
+                      href="https://www.apple.com/app-store/"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="rounded-xl bg-sky-950/70 hover:bg-sky-900 border border-sky-500/50 p-2 flex items-center justify-between gap-2 text-[10.5px] font-black text-sky-200"
+                    >
+                      <span> App Store · ഔറാദ്</span>
+                      <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                    </a>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleToggleReply('0539_work')}
+                    className={`px-3 py-1.5 rounded-xl text-[11px] font-black inline-flex items-center gap-1.5 cursor-pointer ${
+                      repliedSteps['0539_work']
+                        ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400'
+                        : 'bg-emerald-400 text-slate-950'
+                    }`}
+                  >
+                    <Check className="w-3.5 h-3.5 shrink-0" />
+                    <span>
+                      {repliedSteps['0539_work']
+                        ? 'സലാം മറുപടി: وَعَلَيْكُمُ السَّلَامُ وَرَحْمَةُ اللّٰهِ ✓'
+                        : '1-ടാപ്പ് സലാം മറുപടി അയക്കാം'}
+                    </span>
+                  </button>
+                </div>
               </div>
 
               <button
