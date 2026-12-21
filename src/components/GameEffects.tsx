@@ -584,7 +584,7 @@ export const SettingsModal: React.FC<{
 
   return (
     <div
-      className="fixed inset-0 z-[110] bg-slate-950/65 backdrop-blur-xs flex items-center justify-center p-2.5 sm:p-5 overflow-y-auto overscroll-contain"
+      className="fixed inset-0 z-[110] bg-slate-950/65 flex items-center justify-center p-2.5 sm:p-5 overflow-y-auto overscroll-contain"
       onClick={onClose}
     >
       <div
@@ -1600,7 +1600,7 @@ export const AudioLoadingFloatBadge: React.FC = () => {
           role="status"
           aria-live="polite"
         >
-          <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-950/92 text-amber-200 border border-amber-400/70 shadow-lg backdrop-blur-xs max-w-[88vw]">
+          <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-950/92 text-amber-200 border border-amber-400/70 shadow-lg max-w-[88vw]">
             <span
               className="w-3.5 h-3.5 rounded-full border-2 border-amber-300 border-t-transparent animate-spin shrink-0"
               aria-hidden="true"
@@ -2650,7 +2650,7 @@ export const SurpriseGiftChestModal: React.FC<SurpriseGiftModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[110] bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto overscroll-contain"
+      className="fixed inset-0 z-[110] bg-slate-950/60 flex items-center justify-center p-4 overflow-y-auto overscroll-contain"
       onClick={onClose}
     >
       <motion.div
@@ -2861,7 +2861,7 @@ export const ScoreComparisonModal: React.FC<ScoreComparisonModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[110] bg-slate-950/65 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 overflow-y-auto overscroll-contain"
+      className="fixed inset-0 z-[110] bg-slate-950/65 flex items-center justify-center p-3 sm:p-5 overflow-y-auto overscroll-contain"
       onClick={onClose}
     >
       <motion.div

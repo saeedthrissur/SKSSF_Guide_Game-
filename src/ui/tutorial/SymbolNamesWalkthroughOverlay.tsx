@@ -172,7 +172,7 @@ export const SymbolNamesWalkthroughOverlay: React.FC<SymbolNamesWalkthroughOverl
   return (
     <div
       data-hud-block
-      className="pointer-events-auto fixed inset-0 z-[210] bg-slate-950/78 backdrop-blur-sm flex items-center justify-center p-4"
+      className="pointer-events-auto fixed inset-0 z-[210] bg-slate-950/78 flex items-center justify-center p-4"
       onClick={() => {
         setStepIdx(0);
         onClose();

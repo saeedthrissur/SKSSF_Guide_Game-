@@ -173,6 +173,12 @@ export interface CuratedQuickMessageItem {
   starred?: boolean;
   isForwarded?: boolean;
   noForward?: boolean;
+  /** Optional rendered PNG Achievement Card & Geo/Date/Weather stamp */
+  pngCardDataUrl?: string;
+  locationMl?: string;
+  hijriDateMl?: string;
+  gregorianDateMl?: string;
+  weatherLabelMl?: string;
 }
 
 const USER_POSTS_KEY = 'skssf_ilm_wall_user_posts_v2';
@@ -297,6 +303,9 @@ export function sendCuratedQuickMessage(
   };
   const next = [...loadCuratedQuickMessages(), item].slice(-200);
   saveCuratedQuickMessages(next);
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('skssf:live-notifications-updated'));
+  }
   return next;
 }
 
@@ -325,6 +334,11 @@ export function sendCustomActionChatMessage(
     stickerId?: string;
     isForwarded?: boolean;
     noForward?: boolean;
+    pngCardDataUrl?: string;
+    locationMl?: string;
+    hijriDateMl?: string;
+    gregorianDateMl?: string;
+    weatherLabelMl?: string;
   }
 ): CuratedQuickMessageItem[] {
   const now = clampToPostLaunchTimestamp(Date.now());
@@ -358,6 +372,11 @@ export function sendCustomActionChatMessage(
     stickerId: payload.stickerId,
     isForwarded: payload.isForwarded,
     noForward: payload.noForward,
+    pngCardDataUrl: payload.pngCardDataUrl,
+    locationMl: payload.locationMl,
+    hijriDateMl: payload.hijriDateMl,
+    gregorianDateMl: payload.gregorianDateMl,
+    weatherLabelMl: payload.weatherLabelMl,
   };
 
   const next = [...loadCuratedQuickMessages(), item].slice(-200);
@@ -462,6 +481,9 @@ export function receiveIncomingBotQuickMessage(
 
   const next = [...loadCuratedQuickMessages(), ...createdItems].slice(-200);
   saveCuratedQuickMessages(next);
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('skssf:live-notifications-updated'));
+  }
   return createdItems[createdItems.length - 1];
 }
 
@@ -506,6 +528,9 @@ export function pollCuratedQuickMessageRepliesWithDelta(): {
     return updated;
   });
   if (changed) saveCuratedQuickMessages(next);
+  if (newlyReplied.length > 0 && typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('skssf:live-notifications-updated'));
+  }
   return { items: next, newlyReplied };
 }
 

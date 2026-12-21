@@ -151,6 +151,14 @@ export function buildFixedPublicVendingSpots(): PlacedVendingMachineSpec[] {
       ml: 'അൽ-ബയാൻ ടൗൺഷിപ്പ് പ്ലാസ',
       ar: 'سَاحَةُ الْبَيَانِ',
     },
+    {
+      id: 'vm_ksrtc_service_plaza',
+      x: 339.5,
+      z: -48.0,
+      rotY: -Math.PI * 0.5,
+      ml: 'കെ.എസ്.ആർ.ടി.സി ടെർമിനൽ · NH-66 സർവീസ് പ്ലാസ',
+      ar: 'مَحَطَّةُ الْحَافِلَاتِ · مَجَّانًا',
+    },
   ];
   for (const ps of publicSpots) {
     if (minDistanceToAnyRoad(ps.x, ps.z) >= 8.5) {

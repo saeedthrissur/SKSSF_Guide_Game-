@@ -185,7 +185,7 @@ export const CelebrationMilestoneModal: React.FC<CelebrationMilestoneModalProps>
 
   return (
     <div
-      className="fixed inset-0 z-[150] bg-slate-950/75 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto overscroll-contain"
+      className="fixed inset-0 z-[150] bg-slate-950/75 flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto overscroll-contain"
       role="dialog"
       aria-modal="true"
       aria-label={milestone.titleMl}

@@ -70,6 +70,12 @@ import {
 } from '../messenger/messengerEcosystemStore';
 import { ChatHub } from '../chat/ChatHub';
 import { NewLearnersSpotlightCard } from '../new-learners/NewLearnersSpotlightCard';
+import {
+  MIN_LESSONS_TO_JOIN_STUDY_GROUP,
+  getUserActiveStudyCircle,
+  joinStudyCircleByInvite,
+  loadStudyCirclesState,
+} from '../study-circles/studyCirclesStore';
 import { clampToPostLaunchTimestamp, formatSingleFeedTimestamp } from '../../utils/malayalamDate';
 import { LIVE_NOTIFICATIONS_UPDATED_EVENT } from '../../utils/liveNotificationBus';
 import { useRegisterModal } from '../../utils/modalStack';
@@ -159,16 +165,16 @@ export const FriendsListHubModal: React.FC<FriendsListHubModalProps> = ({
     transactCurrency,
   } = useEcosystem();
 
-  const [tab, setTab] = useState<HubTab>('friends');
-  const [queue, setQueue] = useState<AsyncSocialQueueState>(() => loadAsyncSocialQueue());
-  const [quickMessages, setQuickMessages] = useState<CuratedQuickMessageItem[]>(() =>
+  const [activeHubTab, setActiveHubTab] = useState<HubTab>('friends');
+  const [socialQueue, setSocialQueue] = useState<AsyncSocialQueueState>(() => loadAsyncSocialQueue());
+  const [peerChatMessages, setPeerChatMessages] = useState<CuratedQuickMessageItem[]>(() =>
     loadCuratedQuickMessages()
   );
 
   useEffect(() => {
     const syncLive = () => {
-      setQuickMessages(loadCuratedQuickMessages());
-      setQueue(loadAsyncSocialQueue());
+      setPeerChatMessages(loadCuratedQuickMessages());
+      setSocialQueue(loadAsyncSocialQueue());
     };
     window.addEventListener(LIVE_NOTIFICATIONS_UPDATED_EVENT, syncLive);
     return () => window.removeEventListener(LIVE_NOTIFICATIONS_UPDATED_EVENT, syncLive);
@@ -180,7 +186,7 @@ export const FriendsListHubModal: React.FC<FriendsListHubModalProps> = ({
   const [addFriendSubTab, setAddFriendSubTab] = useState<AddFriendSubTab>('search');
 
   // Floating Chat Inbox & Full 4-Tab Messenger Hub (Zero OS Keyboard!)
-  const [chatInboxOpen, setChatInboxOpen] = useState(false);
+  const [chatHubOpen, setChatHubOpen] = useState(false);
   const [messengerTab, setMessengerTab] = useState<'chats' | 'updates' | 'groups' | 'settings'>('chats');
   const [activeChatFriend, setActiveChatFriend] = useState<CommunityPeerProfile | null>(null);
   const [stories, setStories] = useState<MessengerStory[]>(() => loadMessengerStories());
@@ -215,16 +221,6 @@ export const FriendsListHubModal: React.FC<FriendsListHubModalProps> = ({
     window.addEventListener(SAFETY_MODERATION_UPDATED_EVENT, syncSafety);
     return () => window.removeEventListener(SAFETY_MODERATION_UPDATED_EVENT, syncSafety);
   }, []);
-
-  const storyAuthorIds = useMemo(() => {
-    const set = new Set<string>();
-    for (const s of stories) {
-      if (!shouldHideUserFromEcosystem(s.authorUserId, state.identity.userId, safetyState)) {
-        set.add(s.authorUserId);
-      }
-    }
-    return set;
-  }, [stories, state.identity.userId, safetyState]);
 
 
   // Smart Non-Exact Search + Region Filters inside Add Friend modal
@@ -279,36 +275,36 @@ export const FriendsListHubModal: React.FC<FriendsListHubModalProps> = ({
     }
   }, []);
 
-  const handleCloseAddFriend = useCallback(() => {
+  const handleCloseAddFriendModal = useCallback(() => {
     stopCamera();
     setAddFriendOpen(false);
   }, [stopCamera]);
 
-  const handleCloseChatInbox = useCallback(() => {
-    setChatInboxOpen(false);
+  const handleCloseChatHub = useCallback(() => {
+    setChatHubOpen(false);
     setActiveChatFriend(null);
   }, []);
 
-  useRegisterModal('friends-add-drawer', addFriendOpen, handleCloseAddFriend);
-  useRegisterModal('friends-chat', chatInboxOpen, handleCloseChatInbox);
+  useRegisterModal('friends-add-drawer', addFriendOpen, handleCloseAddFriendModal);
+  useRegisterModal('friends-chat', chatHubOpen, handleCloseChatHub);
 
   // Periodically poll replies & auto-prune 24h expired chat messages while drawer is open
   useEffect(() => {
-    if (!chatInboxOpen) return;
-    setQuickMessages(pollCuratedQuickMessageReplies());
+    if (!chatHubOpen) return;
+    setPeerChatMessages(pollCuratedQuickMessageReplies());
     const timer = window.setInterval(() => {
-      setQuickMessages(pollCuratedQuickMessageReplies());
+      setPeerChatMessages(pollCuratedQuickMessageReplies());
     }, 10_000);
     return () => window.clearInterval(timer);
-  }, [chatInboxOpen]);
+  }, [chatHubOpen]);
 
   // Auto-open friend chat thread when launched directly from a member's Profile Chat button or Notification
   useEffect(() => {
     if (!isOpen || !initialChatPeer) return;
-    setTab('friends');
-    setQuickMessages(pollCuratedQuickMessageReplies());
+    setActiveHubTab('friends');
+    setPeerChatMessages(pollCuratedQuickMessageReplies());
     setActiveChatFriend(initialChatPeer);
-    setChatInboxOpen(true);
+    setChatHubOpen(true);
     onClearInitialChatPeer?.();
   }, [isOpen, initialChatPeer, onClearInitialChatPeer]);
 
@@ -316,12 +312,12 @@ export const FriendsListHubModal: React.FC<FriendsListHubModalProps> = ({
   useEffect(() => {
     if (!isOpen) return;
     if (initialOpenStudyCircle) {
-      setQuickMessages(pollCuratedQuickMessageReplies());
+      setPeerChatMessages(pollCuratedQuickMessageReplies());
       const { groups: nextGroups, group } = joinOrOpenCommunityGroup({
         communityGroupId: `circle_${initialOpenStudyCircle.circleId}`,
         name: initialOpenStudyCircle.circleName,
         districtMl: initialOpenStudyCircle.districtMl,
-        mekhalaMl: 'പഠന കൂട്ടായ്മ (Clan)',
+        mekhalaMl: 'പഠന കൂട്ടായ്മ',
         memberCount: initialOpenStudyCircle.memberCount,
         selfDisplayName: playerDisplayName,
       });
@@ -329,26 +325,26 @@ export const FriendsListHubModal: React.FC<FriendsListHubModalProps> = ({
       setActiveGroupId(group.id);
       setMessengerTab('groups');
       setActiveChatFriend(null);
-      setChatInboxOpen(true);
+      setChatHubOpen(true);
       onClearInitialMessengerRoute?.();
       onClearInitialOpenChatInbox?.();
       return;
     }
     if (initialMessengerTab) {
-      setQuickMessages(pollCuratedQuickMessageReplies());
+      setPeerChatMessages(pollCuratedQuickMessageReplies());
       setMessengerTab(initialMessengerTab);
       if (initialMessengerTab !== 'groups') setActiveGroupId(null);
       setActiveChatFriend(null);
-      setChatInboxOpen(true);
+      setChatHubOpen(true);
       onClearInitialMessengerRoute?.();
       onClearInitialOpenChatInbox?.();
       return;
     }
     if (!initialOpenChatInbox) return;
-    setQuickMessages(pollCuratedQuickMessageReplies());
+    setPeerChatMessages(pollCuratedQuickMessageReplies());
     setMessengerTab('chats');
     setActiveChatFriend(null);
-    setChatInboxOpen(true);
+    setChatHubOpen(true);
     onClearInitialOpenChatInbox?.();
   }, [
     isOpen,
@@ -366,11 +362,11 @@ export const FriendsListHubModal: React.FC<FriendsListHubModalProps> = ({
       return;
     }
     markAllSocialNotificationsSeen();
-    setQueue(loadAsyncSocialQueue());
-    setQuickMessages(pollCuratedQuickMessageReplies());
+    setSocialQueue(loadAsyncSocialQueue());
+    setPeerChatMessages(pollCuratedQuickMessageReplies());
     onSocialQueueChange?.();
 
-    const card = createOriginLockedCardPayload({
+    const friendCardPayload = createOriginLockedCardPayload({
       type: 'friend_card',
       userId: state.identity.userId,
       name: playerDisplayName,
@@ -382,8 +378,8 @@ export const FriendsListHubModal: React.FC<FriendsListHubModalProps> = ({
       verificationTier: state.identity.verificationTier,
       ledgerHead,
     });
-    setMyCardCode(card.code);
-    QRCode.toDataURL(card.code, { width: 192, margin: 1 })
+    setMyCardCode(friendCardPayload.code);
+    QRCode.toDataURL(friendCardPayload.code, { width: 192, margin: 1 })
       .then((u) => setMyQrUrl(u))
       .catch(() => setMyQrUrl(null));
   }, [
@@ -409,56 +405,67 @@ export const FriendsListHubModal: React.FC<FriendsListHubModalProps> = ({
     () => new Set(state.social.friends.map((f) => f.userId)),
     [state.social.friends]
   );
+  const storyAuthorIds = useMemo(() => {
+    const set = new Set<string>();
+    for (const s of stories) {
+      const isFriendOrSelf =
+        s.isSelf || s.authorUserId === state.identity.userId || friendIdSet.has(s.authorUserId);
+      if (isFriendOrSelf && !shouldHideUserFromEcosystem(s.authorUserId, state.identity.userId, safetyState)) {
+        set.add(s.authorUserId);
+      }
+    }
+    return set;
+  }, [stories, state.identity.userId, safetyState, friendIdSet]);
 
   // Convert accepted friends into CommunityPeerProfile list (strictly hiding blocked/sandboxed accounts)
   const acceptedFriendPeers = useMemo<CommunityPeerProfile[]>(() => {
     return state.social.friends
       .filter(
-        (fr) =>
-          !blockedSet.has(fr.userId) &&
-          !shouldHideUserFromEcosystem(fr.userId, state.identity.userId, safetyState)
+        (friendRecord) =>
+          !blockedSet.has(friendRecord.userId) &&
+          !shouldHideUserFromEcosystem(friendRecord.userId, state.identity.userId, safetyState)
       )
-      .map((fr) => {
-        const frXp = fr.xp ?? 0;
-        const frLessons = fr.completedLessons ?? 0;
-        const frGold = fr.gold ?? 0;
-        const frRank = computePlayerRank(frXp, frLessons);
+      .map((friendRecord) => {
+        const friendXp = friendRecord.xp ?? 0;
+        const friendLessons = friendRecord.completedLessons ?? 0;
+        const friendGold = friendRecord.gold ?? 0;
+        const friendRank = computePlayerRank(friendXp, friendLessons);
         const safeName = getSafeModeratedDisplayName(
-          fr.userId,
-          fr.displayName,
+          friendRecord.userId,
+          friendRecord.displayName,
           state.identity.userId,
           safetyState
         );
         return {
-          userId: fr.userId,
+          userId: friendRecord.userId,
           displayName: safeName,
-          country: 'ഇന്ത്യ',
-          state: 'കേരളം',
+          country: 'ദക്ഷിണ ഭാരതം',
+          state: 'കൈരളി',
           district: playerDistrict,
           villageName: playerDistrict,
-          regionLabel: `${playerDistrict} · ${frRank.current.titleMl}`,
-          avatarEmblemId: proceduralAvatarIdFromString(fr.userId),
-        xp: frXp,
-        completedLessons: frLessons,
-        gold: frGold,
-        diamonds: Math.floor(frLessons / 12),
-        rankTier: frRank.current.tier,
-        rankTitleMl: frRank.current.titleMl,
-        rankTitleEn: frRank.current.titleEn,
-        gamesPlayed: Math.max(2, Math.floor(frLessons / 2)),
-        wins: Math.max(1, Math.floor(frLessons / 3)),
-        losses: 1,
-        correctAnswers: frLessons * 3,
-        wrongAnswers: 2,
-        accuracyPct: 90,
-        badgesCount: Math.max(1, Math.floor(frLessons / 5)),
-        joinedAt: clampToPostLaunchTimestamp(fr.addedAt || Date.now()),
-        joinedDateMl: formatLastSyncedMl(fr.addedAt),
-        timelinePosts: [],
-        lastActiveText: formatLastSyncedMl(fr.addedAt),
-        isOnline: false,
-        clanId: 'clan_malabar',
-        isProfileLocked: false,
+          regionLabel: `${playerDistrict} · ${friendRank.current.titleMl}`,
+          avatarEmblemId: proceduralAvatarIdFromString(friendRecord.userId),
+          xp: friendXp,
+          completedLessons: friendLessons,
+          gold: friendGold,
+          diamonds: Math.floor(friendLessons / 12),
+          rankTier: friendRank.current.tier,
+          rankTitleMl: friendRank.current.titleMl,
+          rankTitleEn: friendRank.current.titleEn,
+          gamesPlayed: Math.max(2, Math.floor(friendLessons / 2)),
+          wins: Math.max(1, Math.floor(friendLessons / 3)),
+          losses: 1,
+          correctAnswers: friendLessons * 3,
+          wrongAnswers: 2,
+          accuracyPct: 90,
+          badgesCount: Math.max(1, Math.floor(friendLessons / 5)),
+          joinedAt: clampToPostLaunchTimestamp(friendRecord.addedAt || Date.now()),
+          joinedDateMl: formatLastSyncedMl(friendRecord.addedAt),
+          timelinePosts: [],
+          lastActiveText: formatLastSyncedMl(friendRecord.addedAt),
+          isOnline: false,
+          clanId: 'clan_malabar',
+          isProfileLocked: false,
           privacy: {
             showRank: true,
             showGold: true,
@@ -475,29 +482,35 @@ export const FriendsListHubModal: React.FC<FriendsListHubModalProps> = ({
     const map = new Map<string, CommunityPeerProfile>();
     const lastTs = new Map<string, number>();
 
-    for (const f of acceptedFriendPeers) {
-      if (blockedSet.has(f.userId)) continue;
-      map.set(f.userId, f);
-      lastTs.set(f.userId, f.joinedAt || 0);
+    for (const friendPeer of acceptedFriendPeers) {
+      if (blockedSet.has(friendPeer.userId)) continue;
+      map.set(friendPeer.userId, friendPeer);
+      lastTs.set(friendPeer.userId, friendPeer.joinedAt || 0);
     }
 
-    for (const inv of queue.incoming) {
-      if (blockedSet.has(inv.peer.userId)) continue;
-      if (!map.has(inv.peer.userId)) {
-        map.set(inv.peer.userId, inv.peer);
+    for (const incomingItem of socialQueue.incoming) {
+      if (blockedSet.has(incomingItem.peer.userId)) continue;
+      if (!map.has(incomingItem.peer.userId)) {
+        map.set(incomingItem.peer.userId, incomingItem.peer);
       }
-      lastTs.set(inv.peer.userId, Math.max(lastTs.get(inv.peer.userId) || 0, inv.createdAt));
+      lastTs.set(
+        incomingItem.peer.userId,
+        Math.max(lastTs.get(incomingItem.peer.userId) || 0, incomingItem.createdAt)
+      );
     }
 
-    for (const out of queue.outgoing) {
-      if (blockedSet.has(out.peer.userId)) continue;
-      if (!map.has(out.peer.userId)) {
-        map.set(out.peer.userId, out.peer);
+    for (const outgoingItem of socialQueue.outgoing) {
+      if (blockedSet.has(outgoingItem.peer.userId)) continue;
+      if (!map.has(outgoingItem.peer.userId)) {
+        map.set(outgoingItem.peer.userId, outgoingItem.peer);
       }
-      lastTs.set(out.peer.userId, Math.max(lastTs.get(out.peer.userId) || 0, out.createdAt));
+      lastTs.set(
+        outgoingItem.peer.userId,
+        Math.max(lastTs.get(outgoingItem.peer.userId) || 0, outgoingItem.createdAt)
+      );
     }
 
-    for (const msg of quickMessages) {
+    for (const msg of peerChatMessages) {
       if (blockedSet.has(msg.peerUserId)) continue;
       if (!map.has(msg.peerUserId)) {
         map.set(
@@ -516,7 +529,7 @@ export const FriendsListHubModal: React.FC<FriendsListHubModalProps> = ({
     return Array.from(map.values()).sort(
       (a, b) => (lastTs.get(b.userId) || 0) - (lastTs.get(a.userId) || 0)
     );
-  }, [acceptedFriendPeers, blockedSet, queue.incoming, queue.outgoing, quickMessages]);
+  }, [acceptedFriendPeers, blockedSet, socialQueue.incoming, socialQueue.outgoing, peerChatMessages]);
 
   const hasRegionFilter =
     countryFilter !== 'all' || stateFilter !== 'all' || districtFilter !== 'all';
@@ -556,13 +569,13 @@ export const FriendsListHubModal: React.FC<FriendsListHubModalProps> = ({
 
   const pendingIncoming = useMemo(
     () =>
-      queue.incoming.filter(
-        (i) =>
-          i.status === 'pending' &&
-          !blockedSet.has(i.peer.userId) &&
-          !shouldHideUserFromEcosystem(i.peer.userId, state.identity.userId, safetyState)
+      socialQueue.incoming.filter(
+        (incomingItem) =>
+          incomingItem.status === 'pending' &&
+          !blockedSet.has(incomingItem.peer.userId) &&
+          !shouldHideUserFromEcosystem(incomingItem.peer.userId, state.identity.userId, safetyState)
       ),
-    [queue.incoming, blockedSet, state.identity.userId, safetyState]
+    [socialQueue.incoming, blockedSet, state.identity.userId, safetyState]
   );
 
   const inviteUrl = useMemo(
@@ -583,8 +596,8 @@ export const FriendsListHubModal: React.FC<FriendsListHubModalProps> = ({
       badgeMl: '🤝 സൗഹൃദ അഭ്യർത്ഥന അയച്ചു',
       labelMl: `${peer.displayName}-ലേക്ക് സൗഹൃദ ക്ഷണം അയച്ചു.`,
     });
-    setQuickMessages(updatedMsgs);
-    setQueue(loadAsyncSocialQueue());
+    setPeerChatMessages(updatedMsgs);
+    setSocialQueue(loadAsyncSocialQueue());
     onSocialQueueChange?.();
     setStatusMsg({
       ok: res.ok,
@@ -614,8 +627,8 @@ export const FriendsListHubModal: React.FC<FriendsListHubModalProps> = ({
       badgeMl: `🎁 സമ്മാനം അയച്ചു · +${amount} ${unitMl}`,
       labelMl: `${peer.displayName}-ലേക്ക് +${amount} ${unitMl} സ്നേഹോപഹാരമായി അയച്ചു.`,
     });
-    setQuickMessages(updatedMsgs);
-    setQueue(loadAsyncSocialQueue());
+    setPeerChatMessages(updatedMsgs);
+    setSocialQueue(loadAsyncSocialQueue());
     onSocialQueueChange?.();
     setGiftTargetPeer(null);
     setStatusMsg({
@@ -668,7 +681,7 @@ export const FriendsListHubModal: React.FC<FriendsListHubModalProps> = ({
       setStatusMsg({ ok: false, text: 'സ്വന്തം QR കോഡ് ചേർക്കാൻ കഴിയില്ല.' });
       return;
     }
-    // If this account was reported / bot-sandboxed, require explicit "At your own risk" confirmation!
+    // If this account was reported / safety-sandboxed, require explicit "At your own risk" confirmation!
     if (requiresOwnRiskWarningForDirectAdd(verified.payload.userId, safetyState)) {
       setOwnRiskPendingCard({
         userId: verified.payload.userId,
@@ -696,7 +709,7 @@ export const FriendsListHubModal: React.FC<FriendsListHubModalProps> = ({
     sound.unlockAudio();
     setCameraError(null);
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      setCameraError('ഈ ബ്രൗസറിൽ ക്യാമറ QR സ്കാൻ ലഭ്യമല്ല. താഴെ കോഡ് പേസ്റ്റ് ചെയ്യുക.');
+      setCameraError('ഈ ബ്രൗസറിൽ ക്യാമറ QR സ്കാൻ ലഭ്യമല്ല. താഴെ കോഡ് പേസ്റ്റ് ആക്കാം.');
       return;
     }
     try {
@@ -720,7 +733,7 @@ export const FriendsListHubModal: React.FC<FriendsListHubModalProps> = ({
       ).BarcodeDetector;
 
       if (!DetectorCtor) {
-        setCameraError('ഓട്ടോ QR റീഡർ ലഭ്യമല്ല; താഴെ SKCARD1 കോഡ് പേസ്റ്റ് ചെയ്യുക.');
+        setCameraError('ഓട്ടോ QR റീഡർ ലഭ്യമല്ല; താഴെ SKCARD1 കോഡ് പേസ്റ്റ് ആക്കാം.');
         return;
       }
       const detector = new DetectorCtor({ formats: ['qr_code'] });
@@ -740,7 +753,7 @@ export const FriendsListHubModal: React.FC<FriendsListHubModalProps> = ({
       };
       window.setTimeout(scanLoop, 600);
     } catch {
-      setCameraError('ക്യാമറ അനുമതി ലഭിച്ചില്ല. താഴെ കോഡ് പേസ്റ്റ് ചെയ്യുക.');
+      setCameraError('ക്യാമറ അനുമതി ലഭിച്ചില്ല. താഴെ കോഡ് പേസ്റ്റ് ആക്കാം.');
     }
   };
 
@@ -749,10 +762,10 @@ export const FriendsListHubModal: React.FC<FriendsListHubModalProps> = ({
     if (blockedSet.has(friend.userId)) return;
     sound.unlockAudio();
     sound.playClick();
-    setQuickMessages(pollCuratedQuickMessageReplies());
+    setPeerChatMessages(pollCuratedQuickMessageReplies());
     setMessengerTab('chats');
     setActiveChatFriend(friend);
-    setChatInboxOpen(true);
+    setChatHubOpen(true);
   };
 
   const content = (
@@ -790,19 +803,19 @@ export const FriendsListHubModal: React.FC<FriendsListHubModalProps> = ({
           {(
             [
               { id: 'friends' as const, label: `സുഹൃത്തുക്കൾ (${acceptedFriendPeers.length})`, Icon: Users },
-              { id: 'new_learners' as const, label: 'പുതിയ പഠിതാക്കൾ', Icon: Sparkles },
+              { id: 'new_learners' as const, label: 'Newcomers', Icon: Sparkles },
               { id: 'leaderboard' as const, label: 'ലീഡർബോർഡ്', Icon: Trophy },
               { id: 'inbox' as const, label: 'അഭ്യർത്ഥനകൾ', Icon: Inbox },
             ] as const
           ).map(({ id, label, Icon }) => {
-            const active = tab === id;
+            const active = activeHubTab === id;
             return (
               <button
                 key={id}
                 type="button"
                 onClick={() => {
                   sound.playClick();
-                  setTab(id);
+                  setActiveHubTab(id);
                   if (id === 'leaderboard') {
                     try {
                       localStorage.setItem(LB_SEEN_SIG_KEY, currentLbSig);
@@ -861,8 +874,8 @@ export const FriendsListHubModal: React.FC<FriendsListHubModalProps> = ({
         </div>
       )}
 
-      {/* ==================== TAB 1: COMPACT FACEBOOK-STYLE FRIENDS LIST ROWS ==================== */}
-      {tab === 'friends' && (
+      {/* ==================== TAB 1: COMPACT FRIENDS LIST ROWS ==================== */}
+      {activeHubTab === 'friends' && (
         <div className="rounded-3xl border border-slate-200 bg-white overflow-hidden shadow-2xs">
           {acceptedFriendPeers.length === 0 ? (
             <div className="p-6 text-center space-y-3">
@@ -872,7 +885,7 @@ export const FriendsListHubModal: React.FC<FriendsListHubModalProps> = ({
               <div className="space-y-1">
                 <p className="text-sm font-black text-slate-900">ഇതുവരെ സുഹൃത്തുക്കളെ ചേർത്തിട്ടില്ല</p>
                 <p className="text-xs font-semibold text-slate-500">
-                  മുകളിലെ &lsquo;സുഹൃത്തിനെ ചേർക്കാം&rsquo; ബട്ടൺ അമർത്തി QR സ്കാൻ ചെയ്യുകയോ പേര് തിരയുകയോ ചെയ്യാം.
+                  മുകളിലെ &lsquo;സുഹൃത്തിനെ ചേർക്കാം&rsquo; ബട്ടൺ അമർത്തി QR സ്കാൻ വഴിയോ പേര് തിരഞ്ഞോ ചേർക്കാം.
                 </p>
               </div>
               <button
@@ -997,18 +1010,18 @@ export const FriendsListHubModal: React.FC<FriendsListHubModalProps> = ({
                 ബ്ലോക്ക് ചെയ്തവർ ({state.social.blockedUserIds.length})
               </p>
               <div className="flex flex-wrap gap-1.5">
-                {state.social.blockedUserIds.map((bid) => (
+                {state.social.blockedUserIds.map((blockedUserId) => (
                   <button
-                    key={bid}
+                    key={blockedUserId}
                     type="button"
                     onClick={() => {
                       sound.playClick();
-                      unblockUser(bid);
+                      unblockUser(blockedUserId);
                       setStatusMsg({ ok: true, text: 'അൺബ്ലോക്ക് ചെയ്തു.' });
                     }}
                     className="px-2.5 py-1 rounded-lg bg-white border border-slate-300 hover:bg-emerald-50 text-[10px] font-bold text-slate-800 cursor-pointer"
                   >
-                    {bid.slice(0, 12)}… · അൺബ്ലോക്ക്
+                    {blockedUserId.slice(0, 12)}… · അൺബ്ലോക്ക്
                   </button>
                 ))}
               </div>
@@ -1018,7 +1031,7 @@ export const FriendsListHubModal: React.FC<FriendsListHubModalProps> = ({
       )}
 
       {/* ==================== TAB 2: DEDICATED NEW LEARNERS TAB ==================== */}
-      {tab === 'new_learners' && (
+      {activeHubTab === 'new_learners' && (
         <NewLearnersSpotlightCard
           onOpenChatWithPeer={(peer) => openFriendChat(peer)}
           onInspectPeer={onInspectPeer}
@@ -1027,7 +1040,7 @@ export const FriendsListHubModal: React.FC<FriendsListHubModalProps> = ({
       )}
 
       {/* ==================== TAB 3: 4-TIER CENTERED LEADERBOARD (15 -> 35 -> 62 -> 62+25) ==================== */}
-      {tab === 'leaderboard' && (
+      {activeHubTab === 'leaderboard' && (
         <Leaderboard4TierView
           userId={state.identity.userId}
           playerDisplayName={playerDisplayName}
@@ -1042,8 +1055,8 @@ export const FriendsListHubModal: React.FC<FriendsListHubModalProps> = ({
         />
       )}
 
-      {/* ==================== TAB 3: REQUESTS & GIFTS INBOX ==================== */}
-      {tab === 'inbox' && (
+      {/* ==================== TAB 4: REQUESTS & GIFTS INBOX ==================== */}
+      {activeHubTab === 'inbox' && (
         <div className="space-y-4">
           {acceptedGiftShare && (
             <div className="rounded-2xl border-2 border-amber-400 bg-gradient-to-br from-emerald-950 to-amber-950 text-white p-4 space-y-2.5">
@@ -1059,7 +1072,7 @@ export const FriendsListHubModal: React.FC<FriendsListHubModalProps> = ({
                     publishGiftCelebrationToWall({
                       userId: state.identity.userId,
                       displayName: playerDisplayName,
-                      regionLabel: `${playerDistrict}, കേരളം`,
+                      regionLabel: `${playerDistrict}, കൈരളി`,
                       avatarId: playerAvatarId,
                       rankTier: computedRank.current.tier,
                       rankTitleMl: computedRank.current.titleMl,
@@ -1085,134 +1098,222 @@ export const FriendsListHubModal: React.FC<FriendsListHubModalProps> = ({
             </div>
           )}
 
-          <div className="space-y-2">
-            <p className="text-xs font-black text-slate-800 px-1">
-              പുതിയ ക്ഷണങ്ങളും സമ്മാനങ്ങളും ({pendingIncoming.length})
-            </p>
-            {pendingIncoming.length === 0 ? (
-              <div className="rounded-2xl bg-white border border-slate-200 p-6 text-center text-xs font-semibold text-slate-500">
-                ഇപ്പോൾ പുതിയ ക്ഷണങ്ങളൊന്നുമില്ല.
-              </div>
-            ) : (
-              pendingIncoming.map((inv) => (
-                <div
-                  key={inv.id}
-                  className="rounded-2xl border border-emerald-200 bg-white p-3.5 space-y-2.5"
+          {(() => {
+            const incomingClanInvites = pendingIncoming.filter((i) => i.kind === 'clan_invite');
+            const incomingGeneral = pendingIncoming.filter((i) => i.kind !== 'clan_invite');
+
+            const handleAcceptInboxItem = (incomingItem: (typeof pendingIncoming)[number]) => {
+              sound.unlockAudio();
+
+              if (incomingItem.kind === 'clan_invite') {
+                if (completedLessonsCount < MIN_LESSONS_TO_JOIN_STUDY_GROUP) {
+                  sound.playError();
+                  setStatusMsg({
+                    ok: false,
+                    text: `പഠന കൂട്ടായ്മയിൽ ചേരാൻ കുറഞ്ഞത് ${MIN_LESSONS_TO_JOIN_STUDY_GROUP} പാഠങ്ങൾ പൂർത്തിയാക്കണം (ഇപ്പോൾ: ${completedLessonsCount}).`,
+                  });
+                  return;
+                }
+                const activeCircle = getUserActiveStudyCircle(loadStudyCirclesState(), state.identity.userId);
+                if (activeCircle && activeCircle.id !== incomingItem.clanId) {
+                  sound.playError();
+                  setStatusMsg({
+                    ok: false,
+                    text: `ഒരു സമയം ഒരു പഠന കൂട്ടായ്മയിൽ മാത്രമേ ചേരാൻ കഴിയൂ (നിലവിലെ കൂട്ടായ്മ: "${activeCircle.name}").`,
+                  });
+                  return;
+                }
+                if (!incomingItem.clanId) {
+                  sound.playError();
+                  setStatusMsg({ ok: false, text: 'ക്ഷണിച്ച പഠന കൂട്ടായ്മ കണ്ടെത്താനായില്ല.' });
+                  return;
+                }
+                const joinRes = joinStudyCircleByInvite(incomingItem.clanId, {
+                  userId: state.identity.userId,
+                  displayName: playerDisplayName,
+                  avatarEmblemId: playerAvatarId,
+                  regionLabel: `${playerDistrict}, കൈരളി`,
+                  xp,
+                  completedLessons: completedLessonsCount,
+                });
+                if (!joinRes.ok) {
+                  sound.playError();
+                  setStatusMsg({ ok: false, text: joinRes.errorMl || 'കൂട്ടായ്മയിൽ ചേരാനായില്ല.' });
+                  return;
+                }
+                respondToIncomingInvite(incomingItem.id, 'accepted');
+                sound.playUnlock();
+                setPeerChatMessages(
+                  logPeerTransactionInChat(incomingItem.peer, {
+                    direction: 'system',
+                    actionKind: 'clan_invite',
+                    badgeMl: `🏛️ കൂട്ടായ്മയിൽ ചേർന്നു · ${joinRes.circleNameMl || incomingItem.clanNameMl || 'പഠന കൂട്ടായ്മ'}`,
+                    labelMl: `${incomingItem.peer.displayName}-ന്റെ ക്ഷണം സ്വീകരിച്ച് "${joinRes.circleNameMl || incomingItem.clanNameMl || 'പഠന കൂട്ടായ്മ'}" കൂട്ടായ്മയിൽ ചേർന്നു.`,
+                    dedupeKey: `acc_clan_${incomingItem.id}`,
+                  })
+                );
+                setStatusMsg({
+                  ok: true,
+                  text: `"${joinRes.circleNameMl || incomingItem.clanNameMl || 'പഠന കൂട്ടായ്മ'}" കൂട്ടായ്മയിൽ ചേർന്നു!`,
+                });
+                setSocialQueue(loadAsyncSocialQueue());
+                onSocialQueueChange?.();
+                return;
+              }
+
+              respondToIncomingInvite(incomingItem.id, 'accepted');
+              if (incomingItem.kind === 'friend_request') {
+                addVerifiedFriend({
+                  userId: incomingItem.peer.userId,
+                  displayName: incomingItem.peer.displayName,
+                  xp: incomingItem.peer.xp,
+                  gold: incomingItem.peer.gold,
+                  completedLessons: incomingItem.peer.completedLessons,
+                  rank: incomingItem.peer.rankTitleMl,
+                });
+                sound.playUnlock();
+                setPeerChatMessages(
+                  logPeerTransactionInChat(incomingItem.peer, {
+                    direction: 'system',
+                    actionKind: 'friend_accepted',
+                    badgeMl: '🤝 സുഹൃത്തുക്കളായി',
+                    labelMl: `${incomingItem.peer.displayName}-ന്റെ സൗഹൃദ ക്ഷണം സ്വീകരിച്ചു.`,
+                    dedupeKey: `acc_fr_${incomingItem.id}`,
+                  })
+                );
+                setStatusMsg({
+                  ok: true,
+                  text: `${incomingItem.peer.displayName} സുഹൃത്തായി ചേർന്നു.`,
+                });
+              } else if (incomingItem.kind === 'gift_received') {
+                const cur = incomingItem.giftCurrency || 'silver';
+                const amt = incomingItem.giftAmount || (cur === 'gold' ? 5 : 20);
+                transactCurrency({
+                  action: 'incoming_peer_gift',
+                  deltaSilver: cur === 'silver' ? amt : 0,
+                  deltaGold: cur === 'gold' ? amt : 0,
+                  meta: incomingItem.id,
+                });
+                sound.playRewardCelebration('normal');
+                const giftLabelMl = `${amt} ${cur === 'gold' ? 'സ്വർണ്ണം' : 'വെള്ളി'}`;
+                setPeerChatMessages(
+                  logPeerTransactionInChat(incomingItem.peer, {
+                    direction: 'system',
+                    actionKind: 'gift_claimed',
+                    badgeMl: `🎁 സമ്മാനം സ്വീകരിച്ചു · +${giftLabelMl}`,
+                    labelMl: `${incomingItem.peer.displayName} നൽകിയ +${giftLabelMl} വാലറ്റിലേക്ക് സ്വീകരിച്ചു.`,
+                    dedupeKey: `acc_gift_${incomingItem.id}`,
+                  })
+                );
+                setAcceptedGiftShare({
+                  senderName: incomingItem.peer.displayName,
+                  giftLabelMl,
+                });
+              } else {
+                sound.playPop();
+                setPeerChatMessages(
+                  logPeerTransactionInChat(incomingItem.peer, {
+                    direction: 'system',
+                    actionKind: 'duel_invite',
+                    badgeMl: '🏆 1v1 ക്വിസ് മത്സരം',
+                    labelMl: `${incomingItem.peer.displayName}-മായി 1v1 ക്വിസ് മത്സരം ആരംഭിച്ചു.`,
+                    dedupeKey: `acc_duel_${incomingItem.id}`,
+                  })
+                );
+                onOpenDuel(incomingItem.peer);
+              }
+              setSocialQueue(loadAsyncSocialQueue());
+              onSocialQueueChange?.();
+            };
+
+            const renderInboxCard = (incomingItem: (typeof pendingIncoming)[number]) => (
+              <div
+                key={incomingItem.id}
+                className="rounded-2xl border border-emerald-200 bg-white p-3.5 space-y-2.5"
+              >
+                <button
+                  type="button"
+                  onClick={() => onInspectPeer?.(incomingItem.peer)}
+                  className="flex items-center gap-3 w-full text-left cursor-pointer"
                 >
+                  <ProfileAvatarBadge
+                    avatarEmblemId={incomingItem.peer.avatarEmblemId}
+                    displayName={incomingItem.peer.displayName}
+                    rankTier={incomingItem.peer.rankTier}
+                    size="sm"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-black text-slate-900">{incomingItem.peer.displayName}</p>
+                    <p className="text-[11px] font-semibold text-slate-600">{incomingItem.messageMl}</p>
+                  </div>
+                </button>
+                <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => onInspectPeer?.(inv.peer)}
-                    className="flex items-center gap-3 w-full text-left cursor-pointer"
+                    onClick={() => handleAcceptInboxItem(incomingItem)}
+                    className="flex-1 min-h-[38px] px-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-black cursor-pointer"
                   >
-                    <ProfileAvatarBadge
-                      avatarEmblemId={inv.peer.avatarEmblemId}
-                      displayName={inv.peer.displayName}
-                      rankTier={inv.peer.rankTier}
-                      size="sm"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <p className="text-xs font-black text-slate-900">{inv.peer.displayName}</p>
-                      <p className="text-[11px] font-semibold text-slate-600">{inv.messageMl}</p>
-                    </div>
+                    {incomingItem.kind === 'clan_invite' ? 'കൂട്ടായ്മയിൽ ചേരാം' : 'സ്വീകരിക്കാം'}
                   </button>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        sound.unlockAudio();
-                        respondToIncomingInvite(inv.id, 'accepted');
-                        if (inv.kind === 'friend_request') {
-                          addVerifiedFriend({
-                            userId: inv.peer.userId,
-                            displayName: inv.peer.displayName,
-                            xp: inv.peer.xp,
-                            gold: inv.peer.gold,
-                            completedLessons: inv.peer.completedLessons,
-                            rank: inv.peer.rankTitleMl,
-                          });
-                          sound.playUnlock();
-                          setQuickMessages(
-                            logPeerTransactionInChat(inv.peer, {
-                              direction: 'system',
-                              actionKind: 'friend_accepted',
-                              badgeMl: '🤝 സുഹൃത്തുക്കളായി',
-                              labelMl: `${inv.peer.displayName}-ന്റെ സൗഹൃദ ക്ഷണം സ്വീകരിച്ചു.`,
-                              dedupeKey: `acc_fr_${inv.id}`,
-                            })
-                          );
-                          setStatusMsg({
-                            ok: true,
-                            text: `${inv.peer.displayName} സുഹൃത്തായി ചേർന്നു.`,
-                          });
-                        } else if (inv.kind === 'gift_received') {
-                          const cur = inv.giftCurrency || 'silver';
-                          const amt = inv.giftAmount || (cur === 'gold' ? 5 : 20);
-                          transactCurrency({
-                            action: 'incoming_peer_gift',
-                            deltaSilver: cur === 'silver' ? amt : 0,
-                            deltaGold: cur === 'gold' ? amt : 0,
-                            meta: inv.id,
-                          });
-                          sound.playRewardCelebration('normal');
-                          const giftLabelMl = `${amt} ${cur === 'gold' ? 'സ്വർണ്ണം' : 'വെള്ളി'}`;
-                          setQuickMessages(
-                            logPeerTransactionInChat(inv.peer, {
-                              direction: 'system',
-                              actionKind: 'gift_claimed',
-                              badgeMl: `🎁 സമ്മാനം സ്വീകരിച്ചു · +${giftLabelMl}`,
-                              labelMl: `${inv.peer.displayName} നൽകിയ +${giftLabelMl} വാലറ്റിലേക്ക് സ്വീകരിച്ചു.`,
-                              dedupeKey: `acc_gift_${inv.id}`,
-                            })
-                          );
-                          setAcceptedGiftShare({
-                            senderName: inv.peer.displayName,
-                            giftLabelMl,
-                          });
-                        } else {
-                          sound.playPop();
-                          setQuickMessages(
-                            logPeerTransactionInChat(inv.peer, {
-                              direction: 'system',
-                              actionKind: 'duel_invite',
-                              badgeMl: '🏆 1v1 ക്വിസ് മത്സരം',
-                              labelMl: `${inv.peer.displayName}-മായി 1v1 ക്വിസ് മത്സരം ആരംഭിച്ചു.`,
-                              dedupeKey: `acc_duel_${inv.id}`,
-                            })
-                          );
-                          onOpenDuel(inv.peer);
-                        }
-                        setQueue(loadAsyncSocialQueue());
-                        onSocialQueueChange?.();
-                      }}
-                      className="flex-1 min-h-[38px] px-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-black cursor-pointer"
-                    >
-                      സ്വീകരിക്കാം
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        sound.playClick();
-                        respondToIncomingInvite(inv.id, 'dismissed');
-                        setQueue(loadAsyncSocialQueue());
-                        onSocialQueueChange?.();
-                      }}
-                      className="min-h-[38px] px-3.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-black cursor-pointer"
-                    >
-                      വേണ്ട
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sound.playClick();
+                      respondToIncomingInvite(incomingItem.id, 'dismissed');
+                      setSocialQueue(loadAsyncSocialQueue());
+                      onSocialQueueChange?.();
+                    }}
+                    className="min-h-[38px] px-3.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-black cursor-pointer"
+                  >
+                    വേണ്ട
+                  </button>
                 </div>
-              ))
-            )}
-          </div>
+              </div>
+            );
 
-          {queue.outgoing.length > 0 && (
+            return (
+              <div className="space-y-4">
+                <div className="space-y-2">
+                  <p className="text-xs font-black text-slate-800 px-1">
+                    സൗഹൃദ അഭ്യർത്ഥനകളും സമ്മാനങ്ങളും ({incomingGeneral.length})
+                  </p>
+                  {incomingGeneral.length === 0 ? (
+                    <div className="rounded-2xl bg-white border border-slate-200 p-5 text-center text-xs font-semibold text-slate-500">
+                      ഇപ്പോൾ പുതിയ സൗഹൃദ അഭ്യർത്ഥനകളോ സമ്മാനങ്ങളോ ഇല്ല.
+                    </div>
+                  ) : (
+                    incomingGeneral.map(renderInboxCard)
+                  )}
+                </div>
+
+                <div className="space-y-2 pt-2 border-t border-slate-200">
+                  <div className="flex items-center justify-between gap-2 px-1">
+                    <p className="text-xs font-black text-slate-800">
+                      പഠന കൂട്ടായ്മ ക്ഷണങ്ങൾ ({incomingClanInvites.length})
+                    </p>
+                    <span className="text-[10px] font-bold text-slate-500">
+                      20+ പാഠങ്ങൾ · 1 കൂട്ടായ്മ
+                    </span>
+                  </div>
+                  {incomingClanInvites.length === 0 ? (
+                    <div className="rounded-2xl bg-white border border-slate-200 p-5 text-center text-xs font-semibold text-slate-500">
+                      ഇപ്പോൾ പുതിയ പഠന കൂട്ടായ്മ ക്ഷണങ്ങളൊന്നുമില്ല.
+                    </div>
+                  ) : (
+                    incomingClanInvites.map(renderInboxCard)
+                  )}
+                </div>
+              </div>
+            );
+          })()}
+
+          {socialQueue.outgoing.length > 0 && (
             <div className="space-y-2 pt-2 border-t border-slate-200">
               <p className="text-xs font-black text-slate-700 px-1">
-                അയച്ച അഭ്യർത്ഥനകൾ ({queue.outgoing.length})
+                അയച്ച അഭ്യർത്ഥനകൾ ({socialQueue.outgoing.length})
               </p>
               <div className="space-y-1.5">
-                {queue.outgoing.slice(0, 10).map((item) => (
+                {socialQueue.outgoing.slice(0, 10).map((item) => (
                   <div
                     key={item.id}
                     className="rounded-xl bg-white border border-slate-200 px-3 py-2 flex items-center justify-between gap-2"
@@ -1264,9 +1365,9 @@ export const FriendsListHubModal: React.FC<FriendsListHubModalProps> = ({
         onClick={() => {
           sound.unlockAudio();
           sound.playClick();
-          setQuickMessages(pollCuratedQuickMessageReplies());
+          setPeerChatMessages(pollCuratedQuickMessageReplies());
           setActiveChatFriend(null);
-          setChatInboxOpen(true);
+          setChatHubOpen(true);
         }}
         aria-label="Chat തുറക്കാം"
         className="fixed right-4 bottom-20 sm:bottom-8 z-40 h-14 px-4 rounded-2xl bg-emerald-700 hover:bg-emerald-800 text-white shadow-xl border-2 border-amber-300/80 inline-flex items-center gap-2 cursor-pointer transition-transform active:scale-95"
@@ -1278,8 +1379,8 @@ export const FriendsListHubModal: React.FC<FriendsListHubModalProps> = ({
       {/* ==================== + പുതിയ സുഹൃത്തിനെ ചേർക്കുക MODAL (SEARCH + QR) ==================== */}
       {addFriendOpen && (
         <div
-          className={`fixed inset-0 ${Z_CLASS.MODAL_BACKDROP} bg-slate-950/75 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4`}
-          onClick={handleCloseAddFriend}
+          className={`fixed inset-0 ${Z_CLASS.MODAL_BACKDROP} bg-slate-950/75 flex items-end sm:items-center justify-center p-0 sm:p-4`}
+          onClick={handleCloseAddFriendModal}
         >
           <div
             className="w-full sm:max-w-xl h-[90vh] sm:h-[85vh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-slate-50 border-2 border-emerald-200 shadow-2xl overflow-hidden"
@@ -1447,11 +1548,11 @@ export const FriendsListHubModal: React.FC<FriendsListHubModalProps> = ({
                     <div className="space-y-2">
                       {visibleSearchPeers.map((peer) => {
                         const isFriend = friendIdSet.has(peer.userId);
-                        const pendingReq = queue.outgoing.find(
-                          (o) =>
-                            o.kind === 'friend_request' &&
-                            o.peer.userId === peer.userId &&
-                            o.status === 'pending'
+                        const pendingReq = socialQueue.outgoing.find(
+                          (outgoingItem) =>
+                            outgoingItem.kind === 'friend_request' &&
+                            outgoingItem.peer.userId === peer.userId &&
+                            outgoingItem.status === 'pending'
                         );
                         const isGiftOpen = giftTargetPeer?.userId === peer.userId;
 
@@ -1556,7 +1657,7 @@ export const FriendsListHubModal: React.FC<FriendsListHubModalProps> = ({
                   <div className="rounded-2xl border border-emerald-200 bg-white p-4 space-y-3">
                     <div className="flex items-center justify-between gap-2">
                       <p className="text-xs sm:text-sm font-black text-emerald-950">
-                        QR സ്കാൻ ചെയ്യുക അല്ലെങ്കിൽ കോഡ് പേസ്റ്റ് ചെയ്യുക
+                        QR സ്കാൻ വഴിയോ കോഡ് പേസ്റ്റ് ചെയ്തോ ചേർക്കാം
                       </p>
                       <button
                         type="button"
@@ -1585,7 +1686,7 @@ export const FriendsListHubModal: React.FC<FriendsListHubModalProps> = ({
                         type="text"
                         value={friendCodeInput}
                         onChange={(e) => setFriendCodeInput(e.target.value)}
-                        placeholder="SKCARD1:... കോഡ് ഇവിടെ പേസ്റ്റ് ചെയ്യുക"
+                        placeholder="SKCARD1:... കോഡ് ഇവിടെ പേസ്റ്റ് ആക്കാം"
                         className="flex-1 min-h-[42px] px-3 rounded-xl border border-slate-300 bg-white text-xs font-mono font-bold text-slate-900"
                       />
                       <button
@@ -1665,7 +1766,7 @@ export const FriendsListHubModal: React.FC<FriendsListHubModalProps> = ({
 
       {/* ==================== FULL-SCREEN MESSENGER HUB & CUSTOM PHRASE-PICKER KEYBOARD ==================== */}
       <ChatHub
-        isOpen={chatInboxOpen}
+        isOpen={chatHubOpen}
         messengerTab={messengerTab}
         setMessengerTab={setMessengerTab}
         activeChatFriend={activeChatFriend}
@@ -1681,10 +1782,10 @@ export const FriendsListHubModal: React.FC<FriendsListHubModalProps> = ({
         chatInboxPeers={chatInboxPeers}
         blockedSet={blockedSet}
         friendIdSet={friendIdSet}
-        queue={queue}
-        setQueue={setQueue}
-        quickMessages={quickMessages}
-        setQuickMessages={setQuickMessages}
+        queue={socialQueue}
+        setQueue={setSocialQueue}
+        quickMessages={peerChatMessages}
+        setQuickMessages={setPeerChatMessages}
         playerDisplayName={playerDisplayName}
         playerDistrict={playerDistrict}
         playerAvatarId={playerAvatarId}
@@ -1694,9 +1795,10 @@ export const FriendsListHubModal: React.FC<FriendsListHubModalProps> = ({
         completedLessonsCount={completedLessonsCount}
         setStatusMsg={setStatusMsg}
         setProfileTapTarget={setProfileTapTarget}
-        handleCloseChatInbox={handleCloseChatInbox}
+        handleCloseChatInbox={handleCloseChatHub}
         handleSendFriendRequest={handleSendFriendRequest}
         onInspectPeer={onInspectPeer}
+        onOpenDuel={onOpenDuel}
         onSocialQueueChange={onSocialQueueChange}
       />
 
@@ -1705,16 +1807,16 @@ export const FriendsListHubModal: React.FC<FriendsListHubModalProps> = ({
         target={profileTapTarget}
         onClose={() => setProfileTapTarget(null)}
         onUseAsMyProfilePhoto={onUpdateSelfAvatar}
-        onGoToProfile={(t) => {
+        onGoToProfile={(target) => {
           const hit =
-            acceptedFriendPeers.find((f) => f.userId === t.userId) ||
-            chatInboxPeers.find((f) => f.userId === t.userId) ||
+            acceptedFriendPeers.find((f) => f.userId === target.userId) ||
+            chatInboxPeers.find((f) => f.userId === target.userId) ||
             buildDeterministicPeerFromSummary({
-              userId: t.userId,
-              displayName: t.displayName,
-              avatarEmblemId: sanitizeAvatarEmblemId(t.avatarEmblemId),
+              userId: target.userId,
+              displayName: target.displayName,
+              avatarEmblemId: sanitizeAvatarEmblemId(target.avatarEmblemId),
             });
-          handleCloseChatInbox();
+          handleCloseChatHub();
           onInspectPeer?.(hit);
         }}
       />
@@ -1722,7 +1824,7 @@ export const FriendsListHubModal: React.FC<FriendsListHubModalProps> = ({
       {/* AT-YOUR-OWN-RISK WARNING MODAL WHEN MANUALLY ADDING A REPORTED / SANDBOXED USER VIA QR / ID */}
       {ownRiskPendingCard && (
         <div
-          className="fixed inset-0 z-[140] bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-[140] bg-slate-950/75 flex items-center justify-center p-4"
           onClick={() => setOwnRiskPendingCard(null)}
         >
           <div
@@ -1754,10 +1856,10 @@ export const FriendsListHubModal: React.FC<FriendsListHubModalProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    const card = ownRiskPendingCard;
+                    const selectedRiskCard = ownRiskPendingCard;
                     setOwnRiskPendingCard(null);
-                    approveManualOwnRiskConnection(card.userId);
-                    finalizeVerifiedCardFriendAdd(card);
+                    approveManualOwnRiskConnection(selectedRiskCard.userId);
+                    finalizeVerifiedCardFriendAdd(selectedRiskCard);
                   }}
                   className="min-h-[40px] rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-black cursor-pointer"
                 >
@@ -1777,7 +1879,7 @@ export const FriendsListHubModal: React.FC<FriendsListHubModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs overflow-y-auto p-3 sm:p-6"
+      className="fixed inset-0 z-50 bg-slate-950/75 overflow-y-auto p-3 sm:p-6"
       onClick={onClose}
       role="dialog"
       aria-modal="true"

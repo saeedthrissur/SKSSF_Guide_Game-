@@ -106,16 +106,29 @@ export class ChunkStreamManager {
   }
 
   /**
-   * Call once per frame (or throttled every few frames) with the player's world X/Z position.
+   * Call once per frame (or throttled every few frames) with the player's world X/Z position,
+   * optional heading & speed for directional lookahead streaming.
    * Performs zero object allocations.
    */
-  public update(playerX: number, playerZ: number, altitudeM = 0): void {
+  public update(
+    playerX: number,
+    playerZ: number,
+    altitudeM = 0,
+    headingRad = 0,
+    speedMps = 0
+  ): void {
     if (!this.enabled || this.chunks.length === 0) return;
 
     // Expand visibility envelope smoothly when airborne so high-altitude helicopter flights see the island clearly
     const altMultiplier = altitudeM > 14 ? Math.min(2.0, 1.0 + (altitudeM - 14) * 0.018) : 1.0;
     const desiredScale = this.baseRadiusScale * altMultiplier;
     this.setRadiusScale(desiredScale);
+
+    // Directional lookahead lead along forward heading vector (-sin(heading), -cos(heading))
+    const absSpeed = speedMps < 0 ? -speedMps : speedMps;
+    const leadDist = absSpeed > 0.5 ? Math.min(125, absSpeed * 2.3) : 0;
+    const lookX = playerX - Math.sin(headingRad) * leadDist;
+    const lookZ = playerZ - Math.cos(headingRad) * leadDist;
 
     let active = 0;
     for (let i = 0; i < this.chunks.length; i++) {
@@ -134,8 +147,12 @@ export class ChunkStreamManager {
       const dz = c.centerZ - playerZ;
       const distSq = dx * dx + dz * dz;
 
+      const ldx = c.centerX - lookX;
+      const ldz = c.centerZ - lookZ;
+      const lookDistSq = ldx * ldx + ldz * ldz;
+
       if (c.active) {
-        if (distSq > c.effectiveUnloadSq) {
+        if (distSq > c.effectiveUnloadSq && lookDistSq > c.effectiveUnloadSq) {
           c.active = false;
           c.group.visible = false;
           c.onDeactivate?.();
@@ -143,7 +160,7 @@ export class ChunkStreamManager {
           active += 1;
         }
       } else {
-        if (distSq <= c.effectiveLoadSq) {
+        if (distSq <= c.effectiveLoadSq || lookDistSq <= c.effectiveLoadSq) {
           c.active = true;
           c.group.visible = true;
           c.onActivate?.();

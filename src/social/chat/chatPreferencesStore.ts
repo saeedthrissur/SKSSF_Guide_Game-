@@ -20,7 +20,7 @@
 import type React from 'react';
 
 export type ChatThemeId = 'green' | 'pink' | 'blue';
-export type DisappearingDurationId = '30d' | '14d' | '24h';
+export type DisappearingDurationId = '30d' | '14d' | '7d' | '24h';
 export type ChatWallpaperMode = 'doodle' | 'solid' | 'gradient';
 
 export interface ChatPreferences {
@@ -44,24 +44,24 @@ export interface ChatThemeMeta {
 export const CHAT_THEMES: ChatThemeMeta[] = [
   {
     id: 'green',
-    nameMl: 'ഗ്രീൻ',
-    descMl: 'പച്ച ക്ലാസിക് തീം · നീല റീഡ് ടിക്ക്',
+    nameMl: 'Green · ഗ്രീൻ',
+    descMl: 'പച്ച ക്ലാസിക് തീം · വെളുത്ത സർക്കിളിൽ പച്ച റീഡ് ടിക്ക്',
     swatchBg: '#075E54',
     swatchAccent: '#D9FDD3',
   },
   {
-    id: 'pink',
-    nameMl: 'പിങ്ക്',
-    descMl: 'പിങ്ക് ഗ്രേഡിയന്റ് തീം · "കണ്ടു" സ്റ്റാറ്റസ്',
-    swatchBg: '#DB2777',
-    swatchAccent: '#FCE7F3',
-  },
-  {
     id: 'blue',
-    nameMl: 'നീല',
-    descMl: 'നീല സുരക്ഷിത തീം · സർക്കിൾ ടിക്ക്',
+    nameMl: 'Blue · നീല',
+    descMl: 'നീല സുരക്ഷിത തീം · വെളുത്ത സർക്കിളിൽ പച്ച റീഡ് ടിക്ക്',
     swatchBg: '#2C6BED',
     swatchAccent: '#DBEAFE',
+  },
+  {
+    id: 'pink',
+    nameMl: 'Purple-Pink',
+    descMl: 'പർപ്പിൾ-പിങ്ക് ഗ്രേഡിയന്റ് തീം · വെളുത്ത സർക്കിളിൽ പച്ച റീഡ് ടിക്ക്',
+    swatchBg: 'linear-gradient(135deg, #7E22CE 0%, #DB2777 100%)',
+    swatchAccent: '#F5D0FE',
   },
 ];
 
@@ -133,22 +133,28 @@ export const DISAPPEARING_OPTIONS: Array<{
   ttlMs: number;
 }> = [
   {
+    id: '24h',
+    labelMl: '24 മണിക്കൂർ (24h)',
+    shortMl: '24h',
+    ttlMs: 24 * 60 * 60 * 1000,
+  },
+  {
+    id: '7d',
+    labelMl: '7 ദിവസം (7d)',
+    shortMl: '7 ദിവസം',
+    ttlMs: 7 * 24 * 60 * 60 * 1000,
+  },
+  {
+    id: '14d',
+    labelMl: '14 ദിവസം (14d)',
+    shortMl: '14 ദിവസം',
+    ttlMs: 14 * 24 * 60 * 60 * 1000,
+  },
+  {
     id: '30d',
     labelMl: '1 മാസം (30 ദിവസം)',
     shortMl: '1 മാസം',
     ttlMs: 30 * 24 * 60 * 60 * 1000,
-  },
-  {
-    id: '14d',
-    labelMl: '2 ആഴ്ച (14 ദിവസം)',
-    shortMl: '2 ആഴ്ച',
-    ttlMs: 14 * 24 * 60 * 60 * 1000,
-  },
-  {
-    id: '24h',
-    labelMl: '24 മണിക്കൂർ',
-    shortMl: '24 മണിക്കൂർ',
-    ttlMs: 24 * 60 * 60 * 1000,
   },
 ];
 
@@ -176,6 +182,7 @@ export function loadChatPreferences(): ChatPreferences {
     const disappearingDuration: DisappearingDurationId =
       parsed.disappearingDuration === '30d' ||
       parsed.disappearingDuration === '14d' ||
+      parsed.disappearingDuration === '7d' ||
       parsed.disappearingDuration === '24h'
         ? parsed.disappearingDuration
         : '30d';

@@ -106,8 +106,8 @@ export const AL_BAYAN_DISTRICT_SPEC = {
   },
   /** Emergency Helipad coordinates inside Infrastructure Zone (Zone 12) */
   helipad: {
-    x: 492,
-    z: 150,
+    x: 490.6,
+    z: 157.4,
     radiusM: 8.5,
   },
 } as const;

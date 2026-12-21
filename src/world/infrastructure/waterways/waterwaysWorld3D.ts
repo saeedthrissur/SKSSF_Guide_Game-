@@ -624,7 +624,11 @@ export function buildWaterwaysAndMarineWorld(scene: THREE.Scene): WaterwaysAndMa
     polygonOffsetUnits: 1,
   });
 
-  // Deep recessed river & canal beds (-4.6m / -4.0m) with water recessed cleanly below ground (-0.58m)!
+  // Deep recessed river, mountain feeder & canal beds (-4.6m / -4.0m) with water recessed cleanly below ground (-0.58m)!
+  const mountainBedMesh = new THREE.Mesh(
+    buildCarvedRiverbedGeometry(WATERWAY_SPECS.mountainFeederStream, 0.16, -1.8),
+    carvedBedMat
+  );
   const riverBedMesh = new THREE.Mesh(
     buildCarvedRiverbedGeometry(WATERWAY_SPECS.villageRiverPath, 0.12, -4.6),
     carvedBedMat
@@ -637,7 +641,7 @@ export function buildWaterwaysAndMarineWorld(scene: THREE.Scene): WaterwaysAndMa
     buildCarvedRiverbedGeometry(WATERWAY_SPECS.cityCanalEast, 0.10, -4.0),
     carvedCanalBedMat
   );
-  root.add(riverBedMesh, canalWestBedMesh, canalEastBedMesh);
+  root.add(mountainBedMesh, riverBedMesh, canalWestBedMesh, canalEastBedMesh);
 
   // Natural riverbank boulders spaced softly along the curved village river bends
   for (let i = 4; i < WATERWAY_SPECS.villageRiverPath.length - 4; i += 6) {
@@ -657,13 +661,15 @@ export function buildWaterwaysAndMarineWorld(scene: THREE.Scene): WaterwaysAndMa
 
   // Water surface recessed cleanly inside the carved channel at y = -0.58m (never overflowing onto ground!)
   const waterSurfaceGroup = new THREE.Group();
+  const mountainStreamMesh = new THREE.Mesh(buildWaterRibbonGeometry(WATERWAY_SPECS.mountainFeederStream, -0.42), waterMat);
   const riverMesh = new THREE.Mesh(buildWaterRibbonGeometry(WATERWAY_SPECS.villageRiverPath, -0.58), waterMat);
   const canalWestMesh = new THREE.Mesh(buildWaterRibbonGeometry(WATERWAY_SPECS.cityCanalWest, -0.58), waterMat);
   const canalEastMesh = new THREE.Mesh(buildWaterRibbonGeometry(WATERWAY_SPECS.cityCanalEast, -0.58), waterMat);
+  mountainStreamMesh.renderOrder = 2;
   riverMesh.renderOrder = 2;
   canalWestMesh.renderOrder = 2;
   canalEastMesh.renderOrder = 2;
-  waterSurfaceGroup.add(riverMesh, canalWestMesh, canalEastMesh);
+  waterSurfaceGroup.add(mountainStreamMesh, riverMesh, canalWestMesh, canalEastMesh);
   root.add(waterSurfaceGroup);
 
   const concreteWallMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.88 });

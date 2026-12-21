@@ -65,8 +65,8 @@ export const GameShatterLives: React.FC<{
           ? 'bg-slate-950/85 border-amber-400/35 text-amber-200'
           : 'bg-white border-emerald-200 text-slate-900 shadow-2xs'
       }`}
-      aria-label={`ബാക്കി കവചങ്ങൾ ${safeLives} / ${maxLives}`}
-      title={`കവചം: ${safeLives}/${maxLives}`}
+      aria-label={`വാഹന / യാത്രാ ഫിറ്റ്നസ് ${safeLives} / ${maxLives}`}
+      title={`യാത്രാ ഫിറ്റ്നസ്: ${safeLives}/${maxLives}`}
     >
       {label && !compact && (
         <span className="text-[10px] font-extrabold opacity-80 mr-0.5">{label}</span>
@@ -287,7 +287,7 @@ export const GameDefeatBurstOverlay: React.FC<{
   }
 
   return (
-    <div className="absolute inset-0 z-40 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4">
+    <div className="absolute inset-0 z-40 bg-slate-950/90 flex items-center justify-center p-4">
       {card}
     </div>
   );
@@ -353,7 +353,7 @@ export const GuideGameAboutModal: React.FC<{
     <AnimatePresence>
       {open && (
         <div
-          className="fixed inset-0 z-[110] bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto overscroll-contain"
+          className="fixed inset-0 z-[110] bg-slate-950/85 flex items-center justify-center p-3 sm:p-4 overflow-y-auto overscroll-contain"
           role="dialog"
           aria-modal="true"
           aria-label="ഗൈഡ് ഗെയിം വിവരണം"

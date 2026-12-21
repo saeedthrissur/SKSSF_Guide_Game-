@@ -409,7 +409,7 @@ export const GameOverResetModal: React.FC<{
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          className="fixed inset-0 z-[110] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto overscroll-contain"
+          className="fixed inset-0 z-[110] bg-slate-950/80 flex items-center justify-center p-3 sm:p-4 overflow-y-auto overscroll-contain"
           role="dialog"
           aria-modal="true"
           aria-label="ഹൃദയം തിരിച്ചുപിടിക്കാം"

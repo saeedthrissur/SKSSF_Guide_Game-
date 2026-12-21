@@ -56,6 +56,7 @@ interface PhoneCameraAppProps {
   externalRecordingSec?: number | null;
   onStartWalkVideoRecording?: (orientation: CameraOrientation) => void;
   onStopWalkVideoRecording?: () => void;
+  onSendSpottedToChat?: (peer: SpottedNearbyPeer, snapshotDataUrl: string) => void;
   onNotifyToast: (msgMl: string) => void;
 }
 
@@ -69,6 +70,7 @@ export const PhoneCameraApp: React.FC<PhoneCameraAppProps> = ({
   externalRecordingSec = null,
   onStartWalkVideoRecording,
   onStopWalkVideoRecording,
+  onSendSpottedToChat,
   onNotifyToast,
 }) => {
   const [orientation, setOrientation] = useState<CameraOrientation>('landscape');
@@ -76,7 +78,10 @@ export const PhoneCameraApp: React.FC<PhoneCameraAppProps> = ({
   const [localRecordingSec, setLocalRecordingSec] = useState<number | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string>(() => onCapture3DSnapshot('landscape'));
   const [lastSavedCaption, setLastSavedCaption] = useState<string | null>(null);
+  const [panoYawDeg, setPanoYawDeg] = useState<number>(0);
+  const [sweepActive, setSweepActive] = useState<boolean>(false);
   const recIntervalRef = useRef<number | null>(null);
+  const sweepTimerRef = useRef<number | null>(null);
 
   const recordingSec = externalRecordingSec ?? localRecordingSec;
 
@@ -96,15 +101,59 @@ export const PhoneCameraApp: React.FC<PhoneCameraAppProps> = ({
   useEffect(() => {
     return () => {
       if (recIntervalRef.current !== null) window.clearInterval(recIntervalRef.current);
+      if (sweepTimerRef.current !== null) window.clearInterval(sweepTimerRef.current);
     };
   }, []);
 
   const handlePanAngle = (yawDeg: number, pitchDeg: number, reset = false) => {
     onAdjustCameraAngle?.(yawDeg, pitchDeg, reset);
+    if (reset) setPanoYawDeg(0);
+    else if (yawDeg !== 0) setPanoYawDeg((prev) => (prev + yawDeg + 360) % 360);
     window.requestAnimationFrame(() => {
       const snap = onCapture3DSnapshot(orientation);
       if (snap) setPreviewUrl(snap);
     });
+  };
+
+  const handleSelect360Preset = (targetDeg: number) => {
+    if (!onAdjustCameraAngle) return;
+    if (sweepTimerRef.current !== null) {
+      window.clearInterval(sweepTimerRef.current);
+      sweepTimerRef.current = null;
+      setSweepActive(false);
+    }
+    const delta = ((targetDeg - panoYawDeg + 540) % 360) - 180;
+    onAdjustCameraAngle(delta, 0, targetDeg === 0);
+    setPanoYawDeg(targetDeg);
+    window.requestAnimationFrame(() => {
+      const snap = onCapture3DSnapshot(orientation);
+      if (snap) setPreviewUrl(snap);
+    });
+  };
+
+  const handleToggle360Sweep = () => {
+    if (!onAdjustCameraAngle) return;
+    if (sweepActive && sweepTimerRef.current !== null) {
+      window.clearInterval(sweepTimerRef.current);
+      sweepTimerRef.current = null;
+      setSweepActive(false);
+      return;
+    }
+    setSweepActive(true);
+    let steps = 0;
+    sweepTimerRef.current = window.setInterval(() => {
+      steps += 1;
+      onAdjustCameraAngle(30, 0);
+      setPanoYawDeg((prev) => (prev + 30) % 360);
+      const snap = onCapture3DSnapshot(orientation);
+      if (snap) setPreviewUrl(snap);
+      if (steps >= 12) {
+        if (sweepTimerRef.current !== null) window.clearInterval(sweepTimerRef.current);
+        sweepTimerRef.current = null;
+        setSweepActive(false);
+        onNotifyToast('📷 360° പനോരമ സ്കാൻ പൂർത്തിയായി!');
+      }
+    }, 320);
   };
 
   const handleCapturePhoto = () => {
@@ -213,57 +262,112 @@ export const PhoneCameraApp: React.FC<PhoneCameraAppProps> = ({
         </div>
       </div>
 
-      {/* Framing Angle Shift Controls (Pan Left / Right / Up / Down / Reset) */}
+      {/* Framing Angle + 360° Panorama Controls (STRICTLY NO Selfie Mode) */}
       {onAdjustCameraAngle && (
-        <div className="flex items-center justify-between gap-1 px-2 py-1 rounded-xl bg-slate-900 border border-slate-800">
-          <span className="text-[9.5px] font-black text-slate-300 shrink-0">ആംഗിൾ:</span>
-          <div className="flex items-center gap-1">
+        <div className="space-y-1">
+          <div className="flex items-center justify-between gap-1 px-2 py-1 rounded-xl bg-slate-900 border border-slate-800">
+            <span className="text-[9.5px] font-black text-slate-300 shrink-0">360° ക്യാമറ:</span>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => handlePanAngle(-15, 0)}
+                aria-label="ക്യാമറ ഇടത്തേക്ക് തിരിക്കുക"
+                title="ഇടത്തേക്ക്"
+                className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 flex items-center justify-center cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => handlePanAngle(15, 0)}
+                aria-label="ക്യാമറ വലത്തേക്ക് തിരിക്കുക"
+                title="വലത്തേക്ക്"
+                className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 flex items-center justify-center cursor-pointer"
+              >
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => handlePanAngle(0, 8)}
+                aria-label="ക്യാമറ മുകളിലേക്ക്"
+                title="മുകളിലേക്ക്"
+                className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-300 flex items-center justify-center cursor-pointer"
+              >
+                <ArrowUp className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => handlePanAngle(0, -8)}
+                aria-label="ക്യാമറ താഴേക്ക്"
+                title="താഴേക്ക്"
+                className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-300 flex items-center justify-center cursor-pointer"
+              >
+                <ArrowDown className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => handlePanAngle(0, 0, true)}
+                aria-label="ആംഗിൾ റീസെറ്റ്"
+                title="റീസെറ്റ്"
+                className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 flex items-center justify-center cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
+            {([0, 90, 180, 270] as const).map((deg) => (
+              <button
+                key={deg}
+                type="button"
+                onClick={() => handleSelect360Preset(deg)}
+                className={`px-2 py-1 rounded-lg text-[9.5px] font-black border cursor-pointer shrink-0 ${
+                  Math.abs(panoYawDeg - deg) < 15
+                    ? 'bg-emerald-400 text-slate-950 border-white'
+                    : 'bg-slate-900 text-slate-300 border-slate-700 hover:bg-slate-800'
+                }`}
+              >
+                {deg}°
+              </button>
+            ))}
             <button
               type="button"
-              onClick={() => handlePanAngle(-12, 0)}
-              aria-label="ക്യാമറ ഇടത്തേക്ക് തിരിക്കുക"
-              title="ഇടത്തേക്ക്"
-              className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 flex items-center justify-center cursor-pointer"
+              onClick={handleToggle360Sweep}
+              className={`px-2 py-1 rounded-lg text-[9.5px] font-black border cursor-pointer shrink-0 ${
+                sweepActive
+                  ? 'bg-amber-400 text-slate-950 border-white animate-pulse'
+                  : 'bg-sky-500/20 text-sky-200 border-sky-400/50 hover:bg-sky-500/30'
+              }`}
             >
-              <ArrowLeft className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => handlePanAngle(12, 0)}
-              aria-label="ക്യാമറ വലത്തേക്ക് തിരിക്കുക"
-              title="വലത്തേക്ക്"
-              className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 flex items-center justify-center cursor-pointer"
-            >
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => handlePanAngle(0, 8)}
-              aria-label="ക്യാമറ മുകളിലേക്ക്"
-              title="മുകളിലേക്ക്"
-              className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-300 flex items-center justify-center cursor-pointer"
-            >
-              <ArrowUp className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => handlePanAngle(0, -8)}
-              aria-label="ക്യാമറ താഴേക്ക്"
-              title="താഴേക്ക്"
-              className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-300 flex items-center justify-center cursor-pointer"
-            >
-              <ArrowDown className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => handlePanAngle(0, 0, true)}
-              aria-label="ആംഗിൾ റീസെറ്റ്"
-              title="റീസെറ്റ്"
-              className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 flex items-center justify-center cursor-pointer"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
+              {sweepActive ? '⏹ 360° നിർത്തൂ' : '🔄 360° Sweep'}
             </button>
           </div>
+        </div>
+      )}
+
+      {/* 3D Nearby Peer Spotted -> 1-Tap Send to Private Chat */}
+      {spottedNearbyPeers.length > 0 && onSendSpottedToChat && (
+        <div className="rounded-xl bg-sky-950/75 border border-sky-400/45 p-2 flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <div className="text-[9.5px] font-black text-sky-300 truncate">
+              👁️ സമീപത്ത് കണ്ടെത്തി: {spottedNearbyPeers[0].learnerNameMl}
+            </div>
+            <div className="text-[9px] text-slate-300 truncate">
+              {spottedNearbyPeers[0].plateNumber} · {spottedNearbyPeers[0].vehicleLabelMl}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              const snap = onCapture3DSnapshot(orientation);
+              if (snap) setPreviewUrl(snap);
+              onSendSpottedToChat(spottedNearbyPeers[0], snap);
+            }}
+            className="px-2.5 py-1.5 rounded-lg bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-[9.5px] font-black shrink-0 cursor-pointer"
+          >
+            📨 പ്രൈവറ്റ് ചാറ്റിൽ അയക്കാം
+          </button>
         </div>
       )}
 

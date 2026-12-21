@@ -18,6 +18,7 @@ const QUICK_SEARCH_CHIPS: Array<{ label: string; query: string }> = [
   { label: 'സലാം', query: 'സലാം' },
   { label: 'ദുആ', query: 'ദുആ' },
   { label: 'നന്ദി', query: 'നന്ദി' },
+  { label: 'പോൾ ചർച്ച', query: 'ശരി' },
   { label: 'സമ്മാനം', query: 'സമ്മാന' },
   { label: 'കോയിൻ / Diamond', query: 'Coin' },
   { label: 'മത്സരം', query: 'മത്സര' },
@@ -28,17 +29,34 @@ const QUICK_SEARCH_CHIPS: Array<{ label: string; query: string }> = [
   { label: 'യാത്രാമൊഴി', query: 'കാണാം' },
 ];
 
+export interface SafeKeyboardMentionCandidate {
+  userId: string;
+  displayName: string;
+  roleLabelMl?: string;
+}
+
 /**
  * Authentic Theme-Matched Delivery & Read Receipt Ticks:
- * - green (ഗ്രീൻ): Single grey tick -> Double grey ticks -> Sky-blue double ticks when read
- * - pink  (പിങ്ക്): Single subtle tick -> Double ticks -> Crisp "കണ്ടു" + double tick badge when read
- * - blue  (നീല):  Hollow circle tick -> Double hollow circle ticks -> Solid filled circle double ticks when read
+ * - green (Green · ഗ്രീൻ): Single grey tick -> Double grey ticks -> Green double tick inside white circle when read
+ * - pink  (Purple-Pink):   Single subtle tick -> Double subtle ticks -> Green double tick inside white circle when read
+ * - blue  (Blue · നീല):   Hollow circle tick -> Double hollow circle ticks -> Green double tick inside white circle when read
  */
 export const ChatTickReceipt: React.FC<{
   theme: ChatThemeId;
   state: MessageDeliveryState;
   onDarkBubble?: boolean;
 }> = ({ theme, state, onDarkBubble = false }) => {
+  if (state === 'read') {
+    return (
+      <span
+        className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-white text-emerald-600 ring-1 ring-emerald-500/75 shadow-2xs shrink-0"
+        title="വായിച്ചു"
+      >
+        <CheckCheck className="w-3 h-3 stroke-[2.8]" />
+      </span>
+    );
+  }
+
   if (theme === 'green') {
     if (state === 'sent') {
       return (
@@ -47,16 +65,9 @@ export const ChatTickReceipt: React.FC<{
         </span>
       );
     }
-    if (state === 'delivered') {
-      return (
-        <span className="inline-flex items-center text-slate-500" title="എത്തി">
-          <CheckCheck className="w-3.5 h-3.5" />
-        </span>
-      );
-    }
     return (
-      <span className="inline-flex items-center text-sky-500" title="വായിച്ചു">
-        <CheckCheck className="w-3.5 h-3.5 stroke-[2.6]" />
+      <span className="inline-flex items-center text-slate-500" title="എത്തി">
+        <CheckCheck className="w-3.5 h-3.5" />
       </span>
     );
   }
@@ -64,32 +75,20 @@ export const ChatTickReceipt: React.FC<{
   if (theme === 'pink') {
     if (state === 'sent') {
       return (
-        <span className="inline-flex items-center gap-0.5 text-pink-100/80" title="അയച്ചു">
+        <span className="inline-flex items-center gap-0.5 text-pink-100/85" title="അയച്ചു">
           <Check className="w-3 h-3" />
         </span>
       );
     }
-    if (state === 'delivered') {
-      return (
-        <span className="inline-flex items-center gap-0.5 text-pink-100" title="എത്തി">
-          <CheckCheck className="w-3.5 h-3.5" />
-        </span>
-      );
-    }
     return (
-      <span
-        className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-white/25 text-white text-[9px] font-black"
-        title="കണ്ടു"
-      >
-        <CheckCheck className="w-3 h-3" />
-        <span>കണ്ടു</span>
+      <span className="inline-flex items-center gap-0.5 text-pink-100" title="എത്തി">
+        <CheckCheck className="w-3.5 h-3.5" />
       </span>
     );
   }
 
-  // 'blue' (നീല) — Crisp Circled Ticks (1 hollow circle -> 2 hollow circles -> 2 solid filled circles!)
+  // 'blue' (Blue · നീല) — Crisp Circled Ticks (1 hollow circle -> 2 hollow circles)
   const ringBorder = onDarkBubble ? 'border-blue-100/85 text-blue-50' : 'border-blue-600 text-blue-700';
-  const solidCircle = onDarkBubble ? 'bg-white text-blue-700' : 'bg-blue-600 text-white';
 
   if (state === 'sent') {
     return (
@@ -101,25 +100,13 @@ export const ChatTickReceipt: React.FC<{
       </span>
     );
   }
-  if (state === 'delivered') {
-    return (
-      <span className="inline-flex items-center -space-x-1" title="എത്തി">
-        <span className={`inline-flex items-center justify-center w-3.5 h-3.5 rounded-full border ${ringBorder}`}>
-          <Check className="w-2.5 h-2.5 stroke-[2.6]" />
-        </span>
-        <span className={`inline-flex items-center justify-center w-3.5 h-3.5 rounded-full border ${ringBorder}`}>
-          <Check className="w-2.5 h-2.5 stroke-[2.6]" />
-        </span>
-      </span>
-    );
-  }
   return (
-    <span className="inline-flex items-center -space-x-1" title="വായിച്ചു">
-      <span className={`inline-flex items-center justify-center w-3.5 h-3.5 rounded-full ${solidCircle}`}>
-        <Check className="w-2.5 h-2.5 stroke-[3]" />
+    <span className="inline-flex items-center -space-x-1" title="എത്തി">
+      <span className={`inline-flex items-center justify-center w-3.5 h-3.5 rounded-full border ${ringBorder}`}>
+        <Check className="w-2.5 h-2.5 stroke-[2.6]" />
       </span>
-      <span className={`inline-flex items-center justify-center w-3.5 h-3.5 rounded-full ${solidCircle} ring-1 ring-blue-600`}>
-        <Check className="w-2.5 h-2.5 stroke-[3]" />
+      <span className={`inline-flex items-center justify-center w-3.5 h-3.5 rounded-full border ${ringBorder}`}>
+        <Check className="w-2.5 h-2.5 stroke-[2.6]" />
       </span>
     </span>
   );
@@ -136,6 +123,8 @@ interface SafeChatPhraseKeyboardProps {
     previewMl: string;
     onCancel: () => void;
   };
+  /** Optional @Mention 1-tap tag candidates (peers in DM/group) */
+  mentionCandidates?: SafeKeyboardMentionCandidate[];
   /** Disables tapping keys (e.g. when not yet a member of a study group) */
   disabled?: boolean;
   /** Optional header caption on the left */
@@ -157,6 +146,7 @@ export const SafeChatPhraseKeyboard: React.FC<SafeChatPhraseKeyboardProps> = ({
   mode = 'dm',
   lastIncomingPresetId,
   replyToBanner,
+  mentionCandidates = [],
   disabled = false,
   headerLabelMl = '1-ടാപ്പ് സുരക്ഷിത കീബോർഡ്',
   headerHintMl,
@@ -168,6 +158,16 @@ export const SafeChatPhraseKeyboard: React.FC<SafeChatPhraseKeyboardProps> = ({
   );
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [selectedMention, setSelectedMention] = useState<SafeKeyboardMentionCandidate | null>(null);
+
+  const uniqueMentions = useMemo(() => {
+    const seen = new Set<string>();
+    return mentionCandidates.filter((c) => {
+      if (!c.displayName || seen.has(c.userId)) return false;
+      seen.add(c.userId);
+      return true;
+    }).slice(0, 10);
+  }, [mentionCandidates]);
 
   const availableItems = useMemo(() => {
     if (mode === 'study_group') {
@@ -220,6 +220,16 @@ export const SafeChatPhraseKeyboard: React.FC<SafeChatPhraseKeyboardProps> = ({
     window.setTimeout(() => {
       setRecentlySentId((prev) => (prev === item.id ? null : prev));
     }, 450);
+    if (selectedMention) {
+      const taggedItem: CuratedQuickMessageItemDef = {
+        ...item,
+        id: `${item.id}_mention_${Date.now()}`,
+        labelMl: `@${selectedMention.displayName} — ${item.labelMl}`,
+      };
+      setSelectedMention(null);
+      onSelectPhrase(taggedItem);
+      return;
+    }
     onSelectPhrase(item);
   };
 
@@ -239,7 +249,7 @@ export const SafeChatPhraseKeyboard: React.FC<SafeChatPhraseKeyboardProps> = ({
           <button
             type="button"
             onClick={replyToBanner.onCancel}
-            aria-label="ടാഗ് ഒഴിവാക്കുക"
+            aria-label="ടാഗ് നീക്കാം"
             className="w-6 h-6 rounded-lg bg-white border border-slate-200 text-slate-600 inline-flex items-center justify-center shrink-0 cursor-pointer"
           >
             <X className="w-3.5 h-3.5" />
@@ -273,7 +283,7 @@ export const SafeChatPhraseKeyboard: React.FC<SafeChatPhraseKeyboardProps> = ({
             }`}
           >
             <Search className="w-3 h-3 shrink-0" />
-            <span>തിരയുക</span>
+            <span>തിരയാം</span>
           </button>
           {onClose && (
             <button
@@ -282,7 +292,7 @@ export const SafeChatPhraseKeyboard: React.FC<SafeChatPhraseKeyboardProps> = ({
                 sound.playClick();
                 onClose();
               }}
-              aria-label="കീബോർഡ് അടയ്ക്കുക"
+              aria-label="കീബോർഡ് അടയ്ക്കാം"
               className="min-h-[28px] w-7 rounded-lg bg-white dark:bg-slate-800 hover:bg-slate-200 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 inline-flex items-center justify-center cursor-pointer"
             >
               <ChevronDown className="w-4 h-4" />
@@ -291,24 +301,25 @@ export const SafeChatPhraseKeyboard: React.FC<SafeChatPhraseKeyboardProps> = ({
         </div>
       </div>
 
-      {/* Expandable Search & 1-Tap Keyword Filter Panel (NEVER opens OS keyboard unless user taps inside search box!) */}
+      {/* Expandable 1-Tap Keyword Filter Panel (STRICTLY ZERO OS keyboard!) */}
       {searchOpen && (
         <div className="rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 p-2 space-y-1.5">
-          <div className="flex items-center gap-1.5">
-            <Search className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-            <input
-              type="search"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="വാക്ക് തിരയുക (ഉദാ: സലാം, ദുആ, ക്വിസ്, Coin)..."
-              className="w-full bg-transparent text-xs font-bold text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none"
-            />
+          <div className="flex items-center justify-between gap-1.5 px-1">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <Search className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+              <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200 truncate">
+                {searchQuery ? `തിരഞ്ഞെടുത്ത വാക്ക്: "${searchQuery}"` : 'താഴെയുള്ള 1-ടാപ്പ് കീവേഡ് തൊട്ട് തിരയാം:'}
+              </span>
+            </div>
             {searchQuery && (
               <button
                 type="button"
-                onClick={() => setSearchQuery('')}
-                className="p-0.5 rounded-full text-slate-500 hover:bg-slate-100 cursor-pointer"
-                aria-label="തിരച്ചിൽ മായ്ക്കുക"
+                onClick={() => {
+                  sound.playClick();
+                  setSearchQuery('');
+                }}
+                className="p-0.5 rounded-full text-slate-500 hover:bg-slate-100 cursor-pointer shrink-0"
+                aria-label="തിരച്ചിൽ മായ്ക്കാം"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -384,6 +395,36 @@ export const SafeChatPhraseKeyboard: React.FC<SafeChatPhraseKeyboardProps> = ({
               );
             })}
           </div>
+        </div>
+      )}
+
+      {/* 1-Tap @ Mention / Tag Strip */}
+      {uniqueMentions.length > 0 && !disabled && (
+        <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
+          <span className="text-[10px] font-black text-emerald-800 dark:text-emerald-300 shrink-0 px-1">
+            @ ടാഗ്:
+          </span>
+          {uniqueMentions.map((cand) => {
+            const active = selectedMention?.userId === cand.userId;
+            return (
+              <button
+                key={`m_${cand.userId}`}
+                type="button"
+                onClick={() => {
+                  sound.playClick();
+                  setSelectedMention(active ? null : cand);
+                }}
+                className={`min-h-[26px] px-2 rounded-md text-[10px] font-black shrink-0 cursor-pointer transition-colors ${
+                  active
+                    ? 'bg-amber-400 text-slate-950 border border-amber-500'
+                    : 'bg-white dark:bg-slate-800 text-emerald-900 dark:text-emerald-200 border border-emerald-200 dark:border-slate-700 hover:bg-emerald-50'
+                }`}
+              >
+                @{cand.displayName}
+                {active ? ' ×' : ''}
+              </button>
+            );
+          })}
         </div>
       )}
 
@@ -495,6 +536,8 @@ interface SafePostCommentKeyboardProps {
   collapsible?: boolean;
   /** Strict post context so Gift posts never show practice/quiz comments and Quiz posts surface quiz replies */
   postContext?: PostCommentContext;
+  /** Optional 1-tap @Mention / Tag candidates for comments */
+  mentionCandidates?: SafeKeyboardMentionCandidate[];
 }
 
 export const SafePostCommentKeyboard: React.FC<SafePostCommentKeyboardProps> = ({
@@ -502,6 +545,7 @@ export const SafePostCommentKeyboard: React.FC<SafePostCommentKeyboardProps> = (
   compact = false,
   collapsible = false,
   postContext = 'general',
+  mentionCandidates = [],
 }) => {
   const categories = useMemo(
     () => getPostCommentCategoriesForContext(postContext),
@@ -513,10 +557,21 @@ export const SafePostCommentKeyboard: React.FC<SafePostCommentKeyboardProps> = (
   const [tab, setTab] = useState<'all' | PostCommentCategoryGroup['id']>(defaultTabId);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [selectedMention, setSelectedMention] = useState<SafeKeyboardMentionCandidate | null>(null);
+
+  const uniqueMentions = useMemo(() => {
+    const seen = new Set<string>();
+    return mentionCandidates.filter((c) => {
+      if (!c.displayName || seen.has(c.userId)) return false;
+      seen.add(c.userId);
+      return true;
+    }).slice(0, 8);
+  }, [mentionCandidates]);
 
   useEffect(() => {
     setTab(defaultTabId);
     setSearchQuery('');
+    setSelectedMention(null);
   }, [defaultTabId, postContext]);
 
   const allItems = useMemo(
@@ -618,17 +673,17 @@ export const SafePostCommentKeyboard: React.FC<SafePostCommentKeyboardProps> = (
           }`}
         >
           <Search className="w-3 h-3" />
-          <span className="hidden sm:inline">തിരയുക</span>
+          <span className="hidden sm:inline">തിരയാം</span>
         </button>
 
         {collapsible && (
           <button
             type="button"
             onClick={() => {
-              sound.playClick();
+              sound.playWhoosh('out');
               setExpanded(false);
             }}
-            aria-label="കീബോർഡ് അടയ്ക്കുക"
+            aria-label="കീബോർഡ് അടയ്ക്കാം"
             className="min-h-[28px] w-7 rounded-lg bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 inline-flex items-center justify-center shrink-0 cursor-pointer"
           >
             <ChevronDown className="w-3.5 h-3.5" />
@@ -637,24 +692,79 @@ export const SafePostCommentKeyboard: React.FC<SafePostCommentKeyboardProps> = (
       </div>
 
       {searchOpen && (
-        <div className="rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-2.5 py-1.5 flex items-center gap-1.5">
-          <Search className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-          <input
-            type="search"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="കമന്റ് / ദുആ തിരയുക..."
-            className="w-full bg-transparent text-xs font-bold text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none"
-          />
-          {searchQuery && (
-            <button
-              type="button"
-              onClick={() => setSearchQuery('')}
-              className="text-slate-400 hover:text-slate-600 cursor-pointer"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          )}
+        <div className="rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 p-2 space-y-1.5">
+          <div className="flex items-center justify-between gap-1.5 px-1">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <Search className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+              <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200 truncate">
+                {searchQuery ? `കമന്റ് ഫിൽട്ടർ: "${searchQuery}"` : '1-ടാപ്പ് കമന്റ് കീവേഡ് തിരഞ്ഞെടുക്കാം:'}
+              </span>
+            </div>
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => {
+                  sound.playClick();
+                  setSearchQuery('');
+                }}
+                className="text-slate-400 hover:text-slate-600 cursor-pointer shrink-0"
+                aria-label="ഫിൽട്ടർ നീക്കാം"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+          <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
+            {QUICK_SEARCH_CHIPS.slice(0, 7).map((chip) => {
+              const active = searchQuery.toLowerCase() === chip.query.toLowerCase();
+              return (
+                <button
+                  key={`cmt_${chip.label}`}
+                  type="button"
+                  onClick={() => {
+                    sound.playClick();
+                    setSearchQuery(active ? '' : chip.query);
+                  }}
+                  className={`px-2 py-0.5 rounded-md text-[10px] font-black shrink-0 cursor-pointer transition-colors ${
+                    active
+                      ? 'bg-emerald-700 text-white'
+                      : 'bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 hover:bg-emerald-50'
+                  }`}
+                >
+                  {chip.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {uniqueMentions.length > 0 && (
+        <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
+          <span className="text-[10px] font-black text-emerald-800 dark:text-emerald-300 shrink-0 px-0.5">
+            @ മെൻഷൻ:
+          </span>
+          {uniqueMentions.map((cand) => {
+            const active = selectedMention?.userId === cand.userId;
+            return (
+              <button
+                key={`pcm_${cand.userId}`}
+                type="button"
+                onClick={() => {
+                  sound.playClick();
+                  setSelectedMention(active ? null : cand);
+                }}
+                className={`min-h-[26px] px-2 rounded-md text-[10px] font-black shrink-0 cursor-pointer transition-colors ${
+                  active
+                    ? 'bg-amber-400 text-slate-950 border border-amber-500'
+                    : 'bg-white dark:bg-slate-800 text-emerald-900 dark:text-emerald-200 border border-emerald-200 dark:border-slate-700 hover:bg-emerald-50'
+                }`}
+              >
+                @{cand.displayName}
+                {active ? ' ×' : ''}
+              </button>
+            );
+          })}
         </div>
       )}
 
@@ -669,7 +779,11 @@ export const SafePostCommentKeyboard: React.FC<SafePostCommentKeyboardProps> = (
             type="button"
             onClick={() => {
               sound.playPop();
-              onSelectComment(item.text);
+              const finalComment = selectedMention
+                ? `@${selectedMention.displayName} ${item.text}`
+                : item.text;
+              setSelectedMention(null);
+              onSelectComment(finalComment);
               if (collapsible) setExpanded(false);
             }}
             className="px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-800 hover:bg-emerald-100/80 dark:hover:bg-slate-700 border border-emerald-200 dark:border-slate-700 text-left cursor-pointer active:scale-[0.98] transition-all"

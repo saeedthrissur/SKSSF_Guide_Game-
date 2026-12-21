@@ -36,7 +36,7 @@ export const StartupOnboardingModal: React.FC<StartupOnboardingModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[135] bg-slate-950/82 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto overscroll-contain"
+      className="fixed inset-0 z-[135] bg-slate-950/82 flex items-center justify-center p-3 sm:p-4 overflow-y-auto overscroll-contain"
       role="dialog"
       aria-modal="true"
       aria-label="പഠന രീതി തിരഞ്ഞെടുക്കൂ"

@@ -21,7 +21,8 @@ try {
   // Ignore if filesystem cache dir cannot be created
 }
 
-const ai = process.env.GEMINI_API_KEY
+// Dedicated module-scope audioAi client required for @google/genai >= 3.0.0 TTS on v1beta
+const audioAi = process.env.GEMINI_API_KEY
   ? new GoogleGenAI({
       apiKey: process.env.GEMINI_API_KEY,
       apiVersion: 'v1beta',
@@ -50,7 +51,7 @@ const modelCooldownUntil: Record<string, number> = {};
 type TtsVoiceMode = 'narrator' | 'announcement';
 
 function makeCacheKey(text: string, mode: TtsVoiceMode = 'narrator'): string {
-  const prefix = mode === 'announcement' ? 'v6_gemini_charon_announcement' : 'v5_gemini_charon_male';
+  const prefix = mode === 'announcement' ? 'v7_gemini_charon_announcement' : 'v7_gemini_charon_male';
   return crypto.createHash('sha256').update(`${prefix}:${text}`).digest('hex').slice(0, 24);
 }
 
@@ -104,132 +105,169 @@ function writeDiskCache(key: string, entry: CachedAudio): void {
   }
 }
 
-type GeminiTtsModel = 'gemini-3.8-flash-lite-tts' | 'gemini-3.8-flash-tts';
+type GeminiTtsModel =
+  | 'gemini-3.8-flash-lite-tts'
+  | 'gemini-3.8-flash-tts'
+  | 'gemini-2.5-flash-preview-tts';
 
 const MALAYALAM_MALE_STYLE =
-  'Speak in a warm, deep, natural, fluent native Malayalam male conversational voice — relaxed, expressive, friendly storytelling style just like Gemini Live natural Malayalam voice, with clear native Kerala pronunciation.';
+  'Speak in a warm, deep, natural, fluent native Malayalam male conversational voice — relaxed, expressive, friendly storytelling style with clear native Malabar Malayalam pronunciation.';
 
 const MALAYALAM_ANNOUNCEMENT_STYLE =
-  'Speak in a powerful, resonant, inspiring, dignified native Kerala Malayalam male public announcement orator voice — energetic, proud, clear articulation with dramatic cadence like an authentic Kerala organisation announcement vehicle loudspeaker broadcast.';
+  'Speak in a powerful, resonant, inspiring, dignified native Malabar Malayalam male public announcement orator voice — energetic, proud, clear articulation with dramatic cadence like a classic cultural organisation announcement vehicle loudspeaker broadcast.';
+
+function finalizeWavOrPcmAudio(base64Audio: string, inlineMime: string): CachedAudio {
+  let finalBase64 = base64Audio;
+  let finalMime = inlineMime || 'audio/wav';
+  const rawBuf = Buffer.from(base64Audio, 'base64');
+  const isAlreadyWav =
+    rawBuf.length >= 12 &&
+    rawBuf.toString('ascii', 0, 4) === 'RIFF' &&
+    rawBuf.toString('ascii', 8, 12) === 'WAVE';
+
+  if (
+    !isAlreadyWav &&
+    (finalMime.toLowerCase().includes('l16') || finalMime.toLowerCase().includes('pcm'))
+  ) {
+    const rateMatch = finalMime.match(/rate=(\d+)/i);
+    const sampleRate = rateMatch ? Number(rateMatch[1]) : 24000;
+    const header = Buffer.alloc(44);
+    header.write('RIFF', 0);
+    header.writeUInt32LE(36 + rawBuf.length, 4);
+    header.write('WAVE', 8);
+    header.write('fmt ', 12);
+    header.writeUInt32LE(16, 16);
+    header.writeUInt16LE(1, 20); // PCM
+    header.writeUInt16LE(1, 22); // Mono
+    header.writeUInt32LE(sampleRate, 24);
+    header.writeUInt32LE(sampleRate * 2, 28);
+    header.writeUInt16LE(2, 32);
+    header.writeUInt16LE(16, 34);
+    header.write('data', 36);
+    header.writeUInt32LE(rawBuf.length, 40);
+    finalBase64 = Buffer.concat([header, rawBuf]).toString('base64');
+    finalMime = 'audio/wav';
+  } else if (isAlreadyWav) {
+    finalMime = 'audio/wav';
+  }
+
+  return {
+    audioBase64: finalBase64,
+    mimeType: finalMime,
+    provider: 'gemini-charon',
+  };
+}
 
 async function callGeminiTtsModel(
   modelName: GeminiTtsModel,
   cleanText: string,
   mode: TtsVoiceMode = 'narrator'
 ): Promise<CachedAudio | null> {
-  if (!ai) return null;
+  if (!audioAi) return null;
   const now = Date.now();
   if (now < (modelCooldownUntil[modelName] || 0)) return null;
 
   const stylePrompt = mode === 'announcement' ? MALAYALAM_ANNOUNCEMENT_STYLE : MALAYALAM_MALE_STYLE;
 
   try {
-    let response;
-    try {
-      response = await ai.models.generateContent({
-        model: modelName,
-        contents: [
-          {
-            role: 'user',
-            parts: [
-              {
-                text: cleanText,
-                speechMetadata: {
-                  style: stylePrompt,
-                },
-              },
-            ],
-          },
-        ],
-        config: {
-          responseModalities: ['AUDIO'],
-          speechConfig: {
-            voiceConfig: {
-              // Strictly deep natural Male voice ('Charon')
-              prebuiltVoiceConfig: { voiceName: 'Charon' },
-            },
-          },
-        },
-      });
-    } catch (innerErr) {
-      const msg = innerErr instanceof Error ? innerErr.message : '';
-      if (
-        msg.includes('Unknown name') ||
-        msg.includes('speechMetadata') ||
-        msg.includes('INVALID_ARGUMENT') ||
-        msg.includes('400')
-      ) {
-        response = await ai.models.generateContent({
+    if (modelName === 'gemini-3.8-flash-lite-tts' || modelName === 'gemini-3.8-flash-tts') {
+      let interaction;
+      try {
+        interaction = await audioAi.interactions.create({
           model: modelName,
-          contents: [
+          input: [
             {
-              role: 'user',
-              parts: [
+              type: 'text',
+              text: cleanText,
+              annotations: [
                 {
-                  text:
-                    mode === 'announcement'
-                      ? `Deliver the following Kerala Malayalam public vehicle announcement in a powerful, inspiring, resonant male orator voice (do not read this instruction aloud):\n${cleanText}`
-                      : `Speak the following Malayalam text naturally in a warm, fluent native Malayalam male conversational tone (do not read this instruction aloud):\n${cleanText}`,
+                  type: 'speech_metadata',
+                  style: stylePrompt,
                 },
               ],
             },
           ],
-          config: {
-            responseModalities: ['AUDIO'],
-            speechConfig: {
-              voiceConfig: {
-                prebuiltVoiceConfig: { voiceName: 'Charon' },
+          response_format: { type: 'audio' },
+          generation_config: {
+            speech_config: [
+              {
+                language: 'ml-IN',
+                voice: 'Charon',
               },
-            },
+            ],
           },
+          store: false,
         });
-      } else {
-        throw innerErr;
+      } catch (innerErr) {
+        const msg = innerErr instanceof Error ? innerErr.message : '';
+        if (msg.includes('INVALID_ARGUMENT') || msg.includes('400') || msg.includes('language')) {
+          interaction = await audioAi.interactions.create({
+            model: modelName,
+            input: [
+              {
+                type: 'text',
+                text: cleanText,
+                annotations: [
+                  {
+                    type: 'speech_metadata',
+                    style: stylePrompt,
+                  },
+                ],
+              },
+            ],
+            response_format: { type: 'audio' },
+            generation_config: {
+              speech_config: [
+                {
+                  voice: 'Charon',
+                },
+              ],
+            },
+            store: false,
+          });
+        } else {
+          throw innerErr;
+        }
       }
+
+      const base64Audio = interaction.output_audio?.data;
+      if (!base64Audio) return null;
+      return finalizeWavOrPcmAudio(
+        base64Audio,
+        interaction.output_audio?.mime_type || 'audio/wav'
+      );
     }
+
+    // Fallback generateContent path for gemini-2.5-flash-preview-tts
+    const response = await audioAi.models.generateContent({
+      model: modelName,
+      contents: [
+        {
+          role: 'user',
+          parts: [
+            {
+              text:
+                mode === 'announcement'
+                  ? `Deliver the following Malabar Malayalam public vehicle announcement in a powerful, inspiring, resonant male orator voice (do not read this instruction aloud):\n${cleanText}`
+                  : `Speak the following Malayalam text naturally in a warm, fluent native Malayalam male conversational tone (do not read this instruction aloud):\n${cleanText}`,
+            },
+          ],
+        },
+      ],
+      config: {
+        responseModalities: ['AUDIO'],
+        speechConfig: {
+          voiceConfig: {
+            prebuiltVoiceConfig: { voiceName: 'Charon' },
+          },
+        },
+      },
+    });
 
     const part = response.candidates?.[0]?.content?.parts?.[0];
     const base64Audio = part?.inlineData?.data;
-    const inlineMime = part?.inlineData?.mimeType || 'audio/wav';
-
     if (!base64Audio) return null;
-
-    let finalBase64 = base64Audio;
-    let finalMime = inlineMime;
-    const rawBuf = Buffer.from(base64Audio, 'base64');
-    const isAlreadyWav =
-      rawBuf.length >= 12 &&
-      rawBuf.toString('ascii', 0, 4) === 'RIFF' &&
-      rawBuf.toString('ascii', 8, 12) === 'WAVE';
-
-    if (!isAlreadyWav && (inlineMime.toLowerCase().includes('l16') || inlineMime.toLowerCase().includes('pcm'))) {
-      const rateMatch = inlineMime.match(/rate=(\d+)/i);
-      const sampleRate = rateMatch ? Number(rateMatch[1]) : 24000;
-      const header = Buffer.alloc(44);
-      header.write('RIFF', 0);
-      header.writeUInt32LE(36 + rawBuf.length, 4);
-      header.write('WAVE', 8);
-      header.write('fmt ', 12);
-      header.writeUInt32LE(16, 16);
-      header.writeUInt16LE(1, 20); // PCM
-      header.writeUInt16LE(1, 22); // Mono
-      header.writeUInt32LE(sampleRate, 24);
-      header.writeUInt32LE(sampleRate * 2, 28);
-      header.writeUInt16LE(2, 32);
-      header.writeUInt16LE(16, 34);
-      header.write('data', 36);
-      header.writeUInt32LE(rawBuf.length, 40);
-      finalBase64 = Buffer.concat([header, rawBuf]).toString('base64');
-      finalMime = 'audio/wav';
-    } else if (isAlreadyWav) {
-      finalMime = 'audio/wav';
-    }
-
-    return {
-      audioBase64: finalBase64,
-      mimeType: finalMime,
-      provider: 'gemini-charon',
-    };
+    return finalizeWavOrPcmAudio(base64Audio, part?.inlineData?.mimeType || 'audio/wav');
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     const quotaMatch = msg.match(/quotaId["']?:\s*["']?([^"',}\s]+)/i);
@@ -254,7 +292,11 @@ async function generateWithGeminiCharonMale(
   cleanText: string,
   mode: TtsVoiceMode = 'narrator'
 ): Promise<CachedAudio | null> {
-  const models: GeminiTtsModel[] = ['gemini-3.8-flash-lite-tts', 'gemini-3.8-flash-tts'];
+  const models: GeminiTtsModel[] = [
+    'gemini-3.8-flash-lite-tts',
+    'gemini-3.8-flash-tts',
+    'gemini-2.5-flash-preview-tts',
+  ];
   for (const model of models) {
     const res = await callGeminiTtsModel(model, cleanText, mode);
     if (res) return res;

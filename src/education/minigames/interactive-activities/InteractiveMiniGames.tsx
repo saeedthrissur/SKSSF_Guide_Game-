@@ -1342,7 +1342,7 @@ export const ViqayaRescueVehicleActivity: React.FC<{
 
           {/* Start / Fail / Win Overlays */}
           {!playing && !won && !failed && (
-            <div className="absolute inset-0 z-30 bg-slate-950/80 backdrop-blur-xs flex flex-col items-center justify-center p-4 text-center space-y-3 text-white">
+            <div className="absolute inset-0 z-30 bg-slate-950/80 flex flex-col items-center justify-center p-4 text-center space-y-3 text-white">
               <h4 className="text-base sm:text-lg font-extrabold text-amber-300">
                 വിഖായ &amp; അലേർട്ട് (ALERT) രക്ഷാദൗത്യം
               </h4>
@@ -1368,7 +1368,7 @@ export const ViqayaRescueVehicleActivity: React.FC<{
           )}
 
           {won && (
-            <div className="absolute inset-0 z-30 bg-emerald-950/92 backdrop-blur-xs flex flex-col items-center justify-center p-4 text-center space-y-3 text-white">
+            <div className="absolute inset-0 z-30 bg-emerald-950/92 flex flex-col items-center justify-center p-4 text-center space-y-3 text-white">
               <h4 className="text-base sm:text-lg font-extrabold text-amber-300">
                 വിഖായ &amp; അലേർട്ട് ദൗത്യം വിജയിച്ചു (+40 XP)
               </h4>

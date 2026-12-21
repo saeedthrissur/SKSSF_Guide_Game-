@@ -105,6 +105,12 @@ export interface IlmWallPost {
   customBgHex?: string;
   /** Marks posts created directly by the local player (pinned above infinite stream) */
   isUserPost?: boolean;
+  /** Optional rendered PNG Achievement Card & Geo/Date/Weather stamp */
+  pngCardDataUrl?: string;
+  locationMl?: string;
+  hijriDateMl?: string;
+  gregorianDateMl?: string;
+  weatherLabelMl?: string;
 }
 
 export interface PostReactorEntry {
@@ -637,6 +643,11 @@ export function publishPlayerWallPost(input: {
   giftAmountLabel?: string;
   cardThemeId?: PostCardThemeId;
   customBgHex?: string;
+  pngCardDataUrl?: string;
+  locationMl?: string;
+  hijriDateMl?: string;
+  gregorianDateMl?: string;
+  weatherLabelMl?: string;
 }): IlmWallPost[] {
   const prev = loadUserWallPosts();
   const now = clampToPostLaunchTimestamp(Date.now());
@@ -665,6 +676,11 @@ export function publishPlayerWallPost(input: {
     giftAmountLabel: input.giftAmountLabel,
     ...(input.cardThemeId ? { cardThemeId: input.cardThemeId } : {}),
     ...(input.customBgHex ? { customBgHex: input.customBgHex } : {}),
+    ...(input.pngCardDataUrl ? { pngCardDataUrl: input.pngCardDataUrl } : {}),
+    ...(input.locationMl ? { locationMl: input.locationMl } : {}),
+    ...(input.hijriDateMl ? { hijriDateMl: input.hijriDateMl } : {}),
+    ...(input.gregorianDateMl ? { gregorianDateMl: input.gregorianDateMl } : {}),
+    ...(input.weatherLabelMl ? { weatherLabelMl: input.weatherLabelMl } : {}),
     isUserPost: true,
   };
   const next = [post, ...prev].slice(0, 30);

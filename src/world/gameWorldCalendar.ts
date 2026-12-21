@@ -304,6 +304,11 @@ export function setWorldTimeOfDay(timeOfDay: WorldTimeOfDay): GameWorldCalendarS
   return next;
 }
 
+export function toggleWorldDayNight(): GameWorldCalendarState {
+  const cur = loadGameWorldCalendar();
+  return setWorldTimeOfDay(cur.timeOfDay === 'night' ? 'day' : 'night');
+}
+
 export function advanceWorldDay(days = 1): GameWorldCalendarState {
   const cur = loadGameWorldCalendar();
   const next: GameWorldCalendarState = {

@@ -1,7 +1,7 @@
 /**
  * Centralized Z-Index Layer Hierarchy for SKSSF Guide Game.
  * Guarantees deterministic stacking order across sticky headers, bottom nav,
- * slide-out side drawer, primary & nested modals, backdrop-blur coach spotlights,
+ * slide-out side drawer, primary & nested modals, crisp opaque coach spotlights,
  * coin flight animations, and top-level toast notifications.
  */
 

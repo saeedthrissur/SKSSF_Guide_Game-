@@ -33,6 +33,7 @@ import {
   CRISIS_SCENARIOS,
   DETECTIVE_CASES,
   KERALA_14_DISTRICT_RALLY,
+  MOMENTUM_SAMASTHA_QUIZZES,
   TEAM_RELAY_LAPS,
   UNIT_BUILDER_STEPS,
 } from './instantPlayData';
@@ -40,6 +41,7 @@ import { getCommunityPeerPool, type CommunityPeerProfile } from '../../../utils/
 import { ProfileAvatarBadge } from '../../../utils/profileAvatar';
 import { useEcosystem } from '../../../storage/ecosystemStore';
 import { ALL_LESSONS } from '../../../utils/lessonTracker';
+import { useGameLives } from '../../../utils/gameLivesContext';
 import { sound } from '../../../audio/ui-sfx/sound';
 
 export type InstantPlayModeId =
@@ -102,7 +104,7 @@ function formatMMSS(sec: number): string {
 
 function buildShuffledQuizDeck(count: number): BlitzQuizItem[] {
   const titleById = new Map(ALL_LESSONS.map((l) => [l.id, l.title]));
-  const items: BlitzQuizItem[] = Object.values(LESSON_QUIZZES).map((q) => ({
+  const lessonItems: BlitzQuizItem[] = Object.values(LESSON_QUIZZES).map((q) => ({
     id: q.lessonId,
     question: q.question,
     options: q.options,
@@ -110,6 +112,15 @@ function buildShuffledQuizDeck(count: number): BlitzQuizItem[] {
     explanation: q.explanation,
     lessonTitle: titleById.get(q.lessonId) || 'SKSSF വിജ്ഞാന പാഠം',
   }));
+  const momentumItems: BlitzQuizItem[] = MOMENTUM_SAMASTHA_QUIZZES.map((m) => ({
+    id: m.id,
+    question: m.question,
+    options: m.options,
+    correctIdx: m.correctIdx,
+    explanation: m.explanation,
+    lessonTitle: m.lessonTitle,
+  }));
+  const items = [...lessonItems, ...momentumItems];
   for (let i = items.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     const tmp = items[i];
@@ -143,6 +154,7 @@ export const InstantPlayHub: React.FC<InstantPlayHubProps> = ({
   onOpenChatPeer,
 }) => {
   const { state: ecoState, transactCurrency } = useEcosystem();
+  const { lives, maxLives, openHeartRecovery } = useGameLives();
 
   // Launcher Settings
   const [connectionMode, setConnectionMode] = useState<InstantConnectionMode>('online');
@@ -290,7 +302,7 @@ export const InstantPlayHub: React.FC<InstantPlayHubProps> = ({
   const [quizDeck, setQuizDeck] = useState<BlitzQuizItem[]>([]);
   const [quizIdx, setQuizIdx] = useState(0);
   const [quizPicked, setQuizPicked] = useState<number | null>(null);
-  const [blitzSecondsLeft, setBlitzSecondsLeft] = useState(300);
+  const [blitzElapsedSec, setBlitzElapsedSec] = useState(0);
   const [sessionDone, setSessionDone] = useState(false);
 
   // Crisis Management State
@@ -321,7 +333,7 @@ export const InstantPlayHub: React.FC<InstantPlayHubProps> = ({
   const [rallyScore, setRallyScore] = useState(0);
   const [rallyCombo, setRallyCombo] = useState(0);
   const [rallyMaxCombo, setRallyMaxCombo] = useState(0);
-  const [rallySecondsLeft, setRallySecondsLeft] = useState(300);
+  const [rallyElapsedSec, setRallyElapsedSec] = useState(0);
 
   // Team Relay State
   const [relayLapIdx, setRelayLapIdx] = useState(0);
@@ -429,7 +441,7 @@ export const InstantPlayHub: React.FC<InstantPlayHubProps> = ({
       setQuizDeck(buildShuffledQuizDeck(16));
       setQuizIdx(0);
       setQuizPicked(null);
-      setBlitzSecondsLeft(300);
+      setBlitzElapsedSec(0);
       setActiveMode('quick_blitz');
       return;
     }
@@ -442,7 +454,7 @@ export const InstantPlayHub: React.FC<InstantPlayHubProps> = ({
       setQuizDeck(buildShuffledQuizDeck(effectiveCount === 4 ? 12 : 8));
       setQuizIdx(0);
       setQuizPicked(null);
-      setBlitzSecondsLeft(300);
+      setBlitzElapsedSec(0);
       setActiveMode('arena_multi');
       return;
     }
@@ -484,7 +496,7 @@ export const InstantPlayHub: React.FC<InstantPlayHubProps> = ({
       setRallyScore(0);
       setRallyCombo(0);
       setRallyMaxCombo(0);
-      setRallySecondsLeft(300);
+      setRallyElapsedSec(0);
       setActiveMode('kerala_rally');
       return;
     }
@@ -501,33 +513,24 @@ export const InstantPlayHub: React.FC<InstantPlayHubProps> = ({
     }
   };
 
-  // 5-Minute Countdown Timer for Quick Blitz & 14-District Rally
+  // Up-Counting Elapsed Timer (00:00 -> 00:01 -> ...) for Quick Blitz, Arena Multi & 14-District Rally (Zero timeout lockout!)
   useEffect(() => {
     if (sessionDone) return;
-    if (activeMode !== 'quick_blitz' && activeMode !== 'kerala_rally') return;
+    if (
+      activeMode !== 'quick_blitz' &&
+      activeMode !== 'arena_multi' &&
+      activeMode !== 'kerala_rally'
+    ) {
+      return;
+    }
     const iv = window.setInterval(() => {
-      if (activeMode === 'quick_blitz') {
-        setBlitzSecondsLeft((prev) => {
-          if (prev <= 1) {
-            setSessionDone(true);
-            grantModeCompletionReward('quick_blitz', 30, 10);
-            return 0;
-          }
-          return prev - 1;
-        });
+      if (activeMode === 'kerala_rally') {
+        setRallyElapsedSec((prev) => prev + 1);
       } else {
-        setRallySecondsLeft((prev) => {
-          if (prev <= 1) {
-            setSessionDone(true);
-            grantModeCompletionReward('kerala_rally', 35, 12);
-            return 0;
-          }
-          return prev - 1;
-        });
+        setBlitzElapsedSec((prev) => prev + 1);
       }
     }, 1000);
     return () => window.clearInterval(iv);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeMode, sessionDone]);
 
   // Handler for Quick Blitz & Multi Arena Answer
@@ -590,9 +593,10 @@ export const InstantPlayHub: React.FC<InstantPlayHubProps> = ({
     sound.playClick();
     if (quizIdx + 1 >= quizDeck.length) {
       setSessionDone(true);
+      const speedBonusXp = Math.max(5, 25 - Math.floor(blitzElapsedSec / 25));
       grantModeCompletionReward(
         activeMode === 'arena_multi' ? 'arena_multi' : 'quick_blitz',
-        activeMode === 'arena_multi' ? 35 : 30,
+        (activeMode === 'arena_multi' ? 35 : 30) + speedBonusXp,
         10
       );
       return;
@@ -813,7 +817,7 @@ export const InstantPlayHub: React.FC<InstantPlayHubProps> = ({
               }`}
             >
               <WifiOff className="w-3.5 h-3.5 shrink-0" />
-              <span>ഓഫ്‌ലൈൻ (ബോട്ട് 1-3)</span>
+              <span>ഓഫ്‌ലൈൻ (മത്സരാർത്ഥി 1-3)</span>
             </button>
           </div>
 
@@ -824,11 +828,11 @@ export const InstantPlayHub: React.FC<InstantPlayHubProps> = ({
                 { n: 1 as const, label: '1P · സോളോ' },
                 {
                   n: 2 as const,
-                  label: connectionMode === 'online' ? '2P · ഓൺലൈൻ' : '2P · ബോട്ട് 1',
+                  label: connectionMode === 'online' ? '2P · ഓൺലൈൻ' : '2P · മത്സരാർത്ഥി 1',
                 },
                 {
                   n: 4 as const,
-                  label: connectionMode === 'online' ? '4P · ഓൺലൈൻ' : '4P · ബോട്ട് 1-3',
+                  label: connectionMode === 'online' ? '4P · ഓൺലൈൻ' : '4P · മത്സരാർത്ഥി 1-3',
                 },
               ] as const
             ).map(({ n, label }) => (
@@ -983,9 +987,9 @@ export const InstantPlayHub: React.FC<InstantPlayHubProps> = ({
       },
       {
         id: 'quick_blitz',
-        title: '5-മിനിറ്റ് ക്വിക്ക് ബ്ലിറ്റ്‌സ്',
-        subtitle: 'അതിവേഗ വിജ്ഞാന ചോദ്യങ്ങളും കോംബോ സ്ട്രീക്കും (x4 വരെ)',
-        duration: '05:00',
+        title: '5-മിനിറ്റ് ഇൻസ്റ്റന്റ് പ്ലേ',
+        subtitle: 'അതിവേഗ വിജ്ഞാന ചോദ്യങ്ങളും കോംബോ സ്ട്രീക്കും (വേഗത്തിൽ പൂർത്തിയാക്കൂ, ഉയർന്ന ബോണസ് നേടൂ!)',
+        duration: '~5 മിനിറ്റ്',
         accentClass: 'bg-amber-400 text-slate-950',
         Icon: Zap,
         isQuiz: true,
@@ -1088,6 +1092,20 @@ export const InstantPlayHub: React.FC<InstantPlayHubProps> = ({
               <span>{connectionMode === 'online' ? 'Online' : 'Offline · Pass & Play'}</span>
               <span aria-hidden="true">·</span>
               <span>{playerCount} Players</span>
+              <button
+                type="button"
+                onClick={() => {
+                  sound.playClick();
+                  openHeartRecovery();
+                }}
+                className={`ml-1 px-2.5 py-1 rounded-xl text-[11px] font-black cursor-pointer transition-colors ${
+                  lives <= 0
+                    ? 'bg-rose-500 hover:bg-rose-400 text-white animate-pulse'
+                    : 'bg-white/15 hover:bg-white/25 text-rose-200'
+                }`}
+              >
+                {lives <= 0 ? '❤️‍🩹 ഹൃദയം തിരിച്ചുപിടിക്കാം' : `❤️ ${lives}/${maxLives}`}
+              </button>
             </div>
           </div>
 
@@ -1317,6 +1335,21 @@ export const InstantPlayHub: React.FC<InstantPlayHubProps> = ({
             </span>
           </span>
         )}
+        <button
+          type="button"
+          onClick={() => {
+            sound.playClick();
+            openHeartRecovery();
+          }}
+          title="ഹൃദയം തിരിച്ചുപിടിക്കൽ (2 റിവിഷൻ ചോദ്യങ്ങൾ)"
+          className={`px-2 py-1 rounded-lg text-[11px] font-black cursor-pointer ${
+            lives <= 0
+              ? 'bg-rose-600 hover:bg-rose-700 text-white animate-pulse'
+              : 'bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200'
+          }`}
+        >
+          {lives <= 0 ? '❤️‍🩹 തിരിച്ചുപിടിക്കാം' : `❤️ ${lives}/${maxLives}`}
+        </button>
         <span className="text-emerald-800">{rightText}</span>
       </div>
     </div>
@@ -1334,10 +1367,10 @@ export const InstantPlayHub: React.FC<InstantPlayHubProps> = ({
         {renderModeHeader(
           isArena
             ? `അരീന (${participants.length}P · ${connectionMode === 'online' ? 'Online' : 'Offline'})`
-            : '5-മിനിറ്റ് ക്വിക്ക് ബ്ലിറ്റ്‌സ്',
+            : '5-മിനിറ്റ് ഇൻസ്റ്റന്റ് പ്ലേ',
           isArena
-            ? `ചോദ്യം ${Math.min(quizIdx + 1, quizDeck.length)}/${quizDeck.length}`
-            : formatMMSS(blitzSecondsLeft),
+            ? `⏱️ ${formatMMSS(blitzElapsedSec)} · ചോദ്യം ${Math.min(quizIdx + 1, quizDeck.length)}/${quizDeck.length}`
+            : `⏱️ ${formatMMSS(blitzElapsedSec)}`,
           turnOwner?.combo ?? 0
         )}
 
@@ -1455,7 +1488,9 @@ export const InstantPlayHub: React.FC<InstantPlayHubProps> = ({
             <div className="flex items-center gap-3">
               <Trophy className="w-9 h-9 text-amber-300 shrink-0" />
               <div>
-                <p className="text-xs font-bold text-amber-300">മത്സരം പൂർത്തിയായി!</p>
+                <p className="text-xs font-bold text-amber-300">
+                  മത്സരം പൂർത്തിയായി! · ⏱️ {formatMMSS(blitzElapsedSec)} · ⚡ സ്പീഡ് ബോണസ് +{Math.max(5, 25 - Math.floor(blitzElapsedSec / 25))} XP
+                </p>
                 <h4 className="text-lg font-black">
                   വിജയി: {sortedStandings[0]?.name} ({sortedStandings[0]?.score} പോയിന്റ്)
                 </h4>
@@ -1906,7 +1941,7 @@ export const InstantPlayHub: React.FC<InstantPlayHubProps> = ({
       <div className="rounded-3xl border border-slate-200 bg-white p-4 sm:p-5 space-y-4 shadow-xs">
         {renderModeHeader(
           '14 ജില്ലാ കേരള വിജ്ഞാന റാലി',
-          `${formatMMSS(rallySecondsLeft)} · ${rallyScore} pts`,
+          `⏱️ ${formatMMSS(rallyElapsedSec)} · ${rallyScore} pts`,
           rallyCombo
         )}
 
@@ -1997,7 +2032,8 @@ export const InstantPlayHub: React.FC<InstantPlayHubProps> = ({
                       sound.playClick();
                       if (rallyIdx + 1 >= KERALA_14_DISTRICT_RALLY.length) {
                         setSessionDone(true);
-                        grantModeCompletionReward('kerala_rally', 45, 15);
+                        const speedBonusXp = Math.max(5, 25 - Math.floor(rallyElapsedSec / 25));
+                        grantModeCompletionReward('kerala_rally', 45 + speedBonusXp, 15);
                       } else {
                         setRallyIdx((i) => i + 1);
                         setRallyPicked(null);
@@ -2021,7 +2057,9 @@ export const InstantPlayHub: React.FC<InstantPlayHubProps> = ({
             <div className="flex items-center gap-3">
               <MapPin className="w-9 h-9 text-amber-300 shrink-0" />
               <div>
-                <p className="text-xs font-bold text-amber-300">14 ജില്ലാ കേരള വിജ്ഞാന റാലി സമ്പൂർണ്ണം!</p>
+                <p className="text-xs font-bold text-amber-300">
+                  14 ജില്ലാ കേരള വിജ്ഞാന റാലി സമ്പൂർണ്ണം! · ⏱️ {formatMMSS(rallyElapsedSec)}
+                </p>
                 <h4 className="text-lg font-black tabular-nums">
                   ആകെ സ്കോർ: {rallyScore} · ഉയർന്ന സ്ട്രീക്ക്: {rallyMaxCombo}
                 </h4>

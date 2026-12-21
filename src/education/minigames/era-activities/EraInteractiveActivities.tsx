@@ -1102,7 +1102,7 @@ const MadrasaLanternSweepGame: React.FC<{
         {!failed && !allLit && (
           <div
             onPointerDown={(e) => e.stopPropagation()}
-            className="absolute bottom-2.5 right-2.5 z-30 flex items-center gap-1 bg-slate-900/80 border border-amber-400/40 rounded-xl p-1 backdrop-blur-xs cursor-auto"
+            className="absolute bottom-2.5 right-2.5 z-30 flex items-center gap-1 bg-slate-900/80 border border-amber-400/40 rounded-xl p-1 cursor-auto"
           >
             <button
               type="button"
@@ -1193,7 +1193,7 @@ const ERA4_CALL_MISSIONS = [
     code: '1992',
     badge: 'കോൾ 2 · 1992',
     prompt: 'സമാധാനത്തിന്റെയും ജനാധിപത്യത്തിന്റെയും ഉറച്ച നിലപാടെടുത്ത വർഷം ഡയൽ ചെയ്യൂ!',
-    stationName: '🕊️ 1992 · സമാധാന സന്ദേശ ലൈൻ',
+    stationName: '🌿 1992 · സമാധാന സന്ദേശ ലൈൻ',
   },
   {
     code: '1995',

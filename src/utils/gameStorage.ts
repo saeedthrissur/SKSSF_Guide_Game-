@@ -119,6 +119,7 @@ export interface UnitProfile {
   lockedCertificateName?: string;
   avatarEmblemId?: string;
   coverBannerId?: CoverBannerConfigId;
+  registeredAt?: number;
   privacy?: ProfilePrivacySettings;
 }
 
@@ -200,6 +201,8 @@ const VALID_COVER_BANNER_IDS = new Set<CoverBannerThemeId>([
   'sapphire_dome',
   'royal_olive',
   'heritage_arch',
+  'floral_rosette',
+  'kaaba_outline',
 ]);
 
 const BACKUP_EXTRA_STORAGE_KEYS = {
@@ -582,6 +585,10 @@ function sanitizeDailyState(raw: unknown): DailyAndProfileState {
     ...(lockedCert ? { lockedCertificateName: lockedCert } : {}),
     ...(safeAvatarEmblem ? { avatarEmblemId: safeAvatarEmblem } : {}),
     ...(safeCoverBannerId ? { coverBannerId: safeCoverBannerId } : {}),
+    registeredAt:
+      typeof rawProfile.registeredAt === 'number' && Number.isFinite(rawProfile.registeredAt)
+        ? rawProfile.registeredAt
+        : Date.now(),
     privacy: {
       lockProfile: rawPrivacy.lockProfile === true,
       hideProfile: rawPrivacy.hideProfile === true,

@@ -1194,7 +1194,7 @@ export const StudyGroupsView: React.FC<StudyGroupsViewProps> = ({
       {/* CREATE NEW STUDY GROUP MODAL (STRICT 30+ LESSONS & 25 DIAMONDS GATE + ← തിരികെ) */}
       {createOpen && (
         <div
-          className={`fixed inset-0 ${Z_CLASS.MODAL_BACKDROP} bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto`}
+          className={`fixed inset-0 ${Z_CLASS.MODAL_BACKDROP} bg-slate-950/75 flex items-center justify-center p-3 sm:p-4 overflow-y-auto`}
           role="dialog"
           aria-modal="true"
           aria-label="പുതിയ പഠന കൂട്ടായ്മ രൂപീകരിക്കുക"

@@ -50,6 +50,7 @@ import { sound } from '../../audio/ui-sfx/sound';
 import { MIN_LESSONS_FOR_MULTIPLAYER } from '../study-circles/studyCirclesStore';
 import { InstantPlayHub } from '../../education/minigames/instant-play/InstantPlayHub';
 import { StudyGroupsView } from '../study-circles/StudyGroupsView';
+import { useGameLives } from '../../utils/gameLivesContext';
 
 export interface ArenaHubViewProps {
   completedLessonIds: string[];
@@ -150,6 +151,7 @@ export const ArenaHubView: React.FC<ArenaHubViewProps> = ({
   onToast,
 }) => {
   const { state, recordMultiplayerDuelReward, triggerMysteryPackNow } = useEcosystem();
+  const { lives, maxLives, openHeartRecovery } = useGameLives();
 
   const [subTab, setSubTab] = useState<'instant' | 'arena' | 'circles'>('arena');
   const completedSoloCount = useMemo(
@@ -196,7 +198,8 @@ export const ArenaHubView: React.FC<ArenaHubViewProps> = ({
   const [rivalScore, setRivalScore] = useState(0);
   const [myCombo, setMyCombo] = useState(0);
   const [myCorrectCount, setMyCorrectCount] = useState(0);
-  const [matchTimeLeft, setMatchTimeLeft] = useState(180);
+  const [matchElapsedSec, setMatchElapsedSec] = useState(0);
+  const [earnedSpeedBonus, setEarnedSpeedBonus] = useState(0);
   const [killFeed, setKillFeed] = useState<Array<{ id: string; text: string; isMe: boolean }>>([]);
   const [openBookBrief, setOpenBookBrief] = useState<OpenBookLessonBrief | null>(null);
   const [reviewedList, setReviewedList] = useState<ReviewedArenaQuestion[]>([]);
@@ -205,6 +208,7 @@ export const ArenaHubView: React.FC<ArenaHubViewProps> = ({
   const peerBuzzTimeoutRef = useRef<number | null>(null);
   const myScoreRef = useRef(0);
   const rivalScoreRef = useRef(0);
+  const matchElapsedRef = useRef(0);
   const myAnswersRef = useRef<Record<number, number>>({});
   const matchFinishedRef = useRef(false);
 
@@ -214,6 +218,9 @@ export const ArenaHubView: React.FC<ArenaHubViewProps> = ({
   useEffect(() => {
     rivalScoreRef.current = rivalScore;
   }, [rivalScore]);
+  useEffect(() => {
+    matchElapsedRef.current = matchElapsedSec;
+  }, [matchElapsedSec]);
   useEffect(() => {
     myAnswersRef.current = myAnswers;
   }, [myAnswers]);
@@ -366,8 +373,6 @@ export const ArenaHubView: React.FC<ArenaHubViewProps> = ({
     clearLobbyTimers();
     clearBuzzerTimers();
     const built = buildArenaBuzzerDeck(selectedRange.from, selectedRange.to, questionCount);
-    const totalSeconds =
-      selectedMode === 'speed_sprint' ? 120 : questionCount === 20 ? 300 : 180;
     matchFinishedRef.current = false;
     setDeck(built);
     setQIdx(0);
@@ -382,11 +387,13 @@ export const ArenaHubView: React.FC<ArenaHubViewProps> = ({
     setReviewedList([]);
     setOpenBookBrief(null);
     setLobbyJoinedPeers(peers);
-    setMatchTimeLeft(totalSeconds);
+    setMatchElapsedSec(0);
+    matchElapsedRef.current = 0;
+    setEarnedSpeedBonus(0);
     setKillFeed([
       {
         id: `start_${Date.now()}`,
-        text: `മത്സരം തുടങ്ങി! ${built.length} ചോദ്യങ്ങളും സമയം തീരും വരെ തുറന്നിരിക്കും.`,
+        text: `മത്സരം തുടങ്ങി! ${built.length} ചോദ്യങ്ങളും തുറന്നിരിക്കുന്നു — വേഗത്തിൽ പൂർത്തിയാക്കൂ, ഉയർന്ന സ്പീഡ് ബോണസ് നേടൂ!`,
         isMe: true,
       },
     ]);
@@ -397,19 +404,12 @@ export const ArenaHubView: React.FC<ArenaHubViewProps> = ({
   const currentQuestion = deck[qIdx] || null;
   const primaryRival = lobbyJoinedPeers[0] || null;
 
-  // Global Match Countdown + Live Race Kill-Feed Ticker (ALL 10-20 questions stay open until timer ends!)
+  // Global Match Up-Counting Elapsed Timer (00:00 -> 00:01 -> ...) + Live Race Kill-Feed Ticker (Zero timeout lockout!)
   useEffect(() => {
     if (phase !== 'playing' || deck.length === 0) return;
 
     const timerIv = window.setInterval(() => {
-      setMatchTimeLeft((sec) => {
-        if (sec <= 1) {
-          window.clearInterval(timerIv);
-          window.setTimeout(() => finishArenaMatch(), 80);
-          return 0;
-        }
-        return sec - 1;
-      });
+      setMatchElapsedSec((sec) => sec + 1);
     }, 1000);
 
     let rivalQCounter = 0;
@@ -461,18 +461,30 @@ export const ArenaHubView: React.FC<ArenaHubViewProps> = ({
 
     // Collect any unanswered or wrongly answered questions for post-match study links
     const answersSnap = myAnswersRef.current;
+    let correctSoFar = 0;
     const missed: ReviewedArenaQuestion[] = [];
     deck.forEach((q, idx) => {
       const picked = answersSnap[idx];
-      if (picked === undefined || picked !== q.correctIdx) {
+      if (picked === q.correctIdx) {
+        correctSoFar += 1;
+      } else {
         missed.push({
           question: q,
-          buzzedByMe: picked === q.correctIdx,
+          buzzedByMe: false,
           buzzedByName: primaryRival?.displayName || 'എതിരാളി',
           myPickedIdx: picked !== undefined ? picked : null,
         });
       }
     });
+    const speedBonusPts =
+      correctSoFar >= Math.max(1, Math.floor(deck.length / 3))
+        ? Math.max(5, Math.round((selectedMode === 'speed_sprint' ? 35 : 25) - matchElapsedRef.current / 14))
+        : 0;
+    if (speedBonusPts > 0) {
+      setMyScore((s) => s + speedBonusPts);
+      myScoreRef.current += speedBonusPts;
+    }
+    setEarnedSpeedBonus(speedBonusPts);
     setReviewedList(missed);
     setPhase('result');
 
@@ -484,7 +496,7 @@ export const ArenaHubView: React.FC<ArenaHubViewProps> = ({
       won ? 5 : 1,
       `arena_${selectedMode}_${questionCount}q`
     );
-    onAwardXp(won ? 45 : 20, `arena_match_${Date.now()}`);
+    onAwardXp((won ? 45 : 20) + Math.min(20, speedBonusPts), `arena_match_${Date.now()}`);
     sound.playRewardCelebration(won ? 'big' : 'normal');
     if (outcome.unlockedMysteryPack) {
       triggerMysteryPackNow();
@@ -564,10 +576,24 @@ export const ArenaHubView: React.FC<ArenaHubViewProps> = ({
               </h1>
             </div>
           </div>
-          <div className="flex items-center gap-2 text-xs font-bold text-emerald-100 tabular-nums">
+          <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-emerald-100 tabular-nums">
             <span>വിജയം: {battleStats.wins}/{battleStats.gamesPlayed}</span>
             <span aria-hidden="true">·</span>
             <span>ഭാഗ്യ സമ്മാനപ്പൊതി: {battleStats.mysteryPackProgress}/3</span>
+            <button
+              type="button"
+              onClick={() => {
+                sound.playClick();
+                openHeartRecovery();
+              }}
+              className={`px-2.5 py-1 rounded-xl text-[11px] font-black cursor-pointer transition-colors ${
+                lives <= 0
+                  ? 'bg-rose-500 hover:bg-rose-400 text-white animate-pulse'
+                  : 'bg-white/15 hover:bg-white/25 text-rose-200'
+              }`}
+            >
+              {lives <= 0 ? '❤️‍🩹 ഹൃദയം തിരിച്ചുപിടിക്കാം' : `❤️ ${lives}/${maxLives}`}
+            </button>
           </div>
         </div>
 
@@ -903,7 +929,7 @@ export const ArenaHubView: React.FC<ArenaHubViewProps> = ({
                       {
                         id: 'speed_sprint' as const,
                         title: 'വേഗത മത്സരം',
-                        desc: '2 മിനിറ്റ് അതിവേഗ വൈജ്ഞാനിക റൗണ്ട്',
+                        desc: 'അതിവേഗ വൈജ്ഞാനിക റൗണ്ട് — വേഗത്തിൽ പൂർത്തിയാക്കൂ, ഉയർന്ന സ്പീഡ് ബോണസ് നേടൂ!',
                         Illustration: HourglassLightningIllustrationSvg,
                       },
                     ] as const
@@ -1265,13 +1291,9 @@ export const ArenaHubView: React.FC<ArenaHubViewProps> = ({
                     {selectedMode === 'squad_4v4' ? 'എതിർ കൂട്ടായ്മ' : primaryRival?.displayName?.split(' ')[0] || 'എതിരാളി'}:{' '}
                     {rivalScore}
                   </span>
-                  <span
-                    className={`font-mono px-2.5 py-1 rounded-lg inline-flex items-center gap-1 ${
-                      matchTimeLeft <= 20 ? 'bg-rose-100 text-rose-800' : 'bg-slate-100 text-slate-800'
-                    }`}
-                  >
+                  <span className="font-mono px-2.5 py-1 rounded-lg inline-flex items-center gap-1 bg-emerald-50 text-emerald-900 border border-emerald-200">
                     <Clock className="w-3.5 h-3.5 shrink-0" />
-                    <span>{formatTimerMMSS(matchTimeLeft)}</span>
+                    <span>⏱️ {formatTimerMMSS(matchElapsedSec)}</span>
                   </span>
                 </div>
               </div>
@@ -1398,7 +1420,7 @@ export const ArenaHubView: React.FC<ArenaHubViewProps> = ({
               {/* In-Match Slide-Over Open-Book Lesson Reader Drawer */}
               {openBookBrief && (
                 <div
-                  className="fixed inset-0 z-[135] bg-slate-950/60 backdrop-blur-xs flex justify-end"
+                  className="fixed inset-0 z-[135] bg-slate-950/60 flex justify-end"
                   role="dialog"
                   aria-modal="true"
                   aria-label={`പാഠം #${openBookBrief.lessonNumber} റീഡർ`}
@@ -1504,8 +1526,10 @@ export const ArenaHubView: React.FC<ArenaHubViewProps> = ({
                 </h2>
                 <p className="text-xs font-bold text-slate-600 tabular-nums">
                   നിങ്ങളുടെ സ്കോർ: <strong className="text-emerald-800">{myScore}</strong> · എതിരാളി:{' '}
-                  <strong className="text-amber-700">{rivalScore}</strong> · ആദ്യം ബസർ അടിച്ചത്:{' '}
-                  <strong>{myCorrectCount}/{deck.length}</strong>
+                  <strong className="text-amber-700">{rivalScore}</strong> · ശരിയുത്തരം:{' '}
+                  <strong>{myCorrectCount}/{deck.length}</strong> · ⏱️ സമയം:{' '}
+                  <strong>{formatTimerMMSS(matchElapsedSec)}</strong>
+                  {earnedSpeedBonus > 0 ? ` · ⚡ സ്പീഡ് ബോണസ്: +${earnedSpeedBonus}` : ''}
                 </p>
               </div>
 

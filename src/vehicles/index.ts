@@ -24,8 +24,12 @@ import { buildAmbulanceModel, buildSahachariPalliativeVanModel } from './land/am
 import { buildFireTruckModel } from './land/fire-truck/model3D';
 import { buildJcbExcavatorModel } from './land/jcb-excavator/model3D';
 import { buildMobileCraneModel } from './land/mobile-crane/model3D';
-import { buildKeralaBusModel } from './land/kerala-buses/model3D';
-import { buildKeralaCarTaxiModel, buildKeralaAutoTaxiModel } from './land/kerala-taxis/model3D';
+import { buildTractorModel } from './land/tractor/model3D';
+import { buildHarvesterModel } from './land/harvester/model3D';
+import { buildDumpTruckModel } from './land/dump-truck/model3D';
+import { buildCementMixerModel } from './land/cement-mixer/model3D';
+import { buildKeralaBusModel } from './land/kairali-buses/model3D';
+import { buildKeralaCarTaxiModel, buildKeralaAutoTaxiModel } from './land/kairali-taxis/model3D';
 import { buildAniconicTrafficMesh, type TrafficMeshBundle } from './land/ai-traffic/model3D';
 import { buildRescueBoatModel } from './marine/rescue-boat/model3D';
 import { buildRescueHelicopterModel } from './aviation/rescue-helicopter/model3D';
@@ -55,6 +59,10 @@ export {
   buildFireTruckModel,
   buildJcbExcavatorModel,
   buildMobileCraneModel,
+  buildTractorModel,
+  buildHarvesterModel,
+  buildDumpTruckModel,
+  buildCementMixerModel,
   buildKeralaBusModel,
   buildKeralaCarTaxiModel,
   buildKeralaAutoTaxiModel,

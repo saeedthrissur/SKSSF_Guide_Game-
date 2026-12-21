@@ -73,7 +73,7 @@ export const ChatSettingsSheet: React.FC<ChatSettingsSheetProps> = ({
   };
 
   const currentThemeName =
-    CHAT_THEMES.find((t) => t.id === prefs.theme)?.nameMl || 'ഗ്രീൻ';
+    CHAT_THEMES.find((t) => t.id === prefs.theme)?.nameMl || 'Green · ഗ്രീൻ';
   const currentWallpaperSummary =
     prefs.wallpaperMode === 'solid'
       ? 'സോളിഡ് നിറം'
@@ -95,7 +95,7 @@ export const ChatSettingsSheet: React.FC<ChatSettingsSheetProps> = ({
               <Palette className="w-4 h-4" />
             </span>
             <div className="min-w-0">
-              <p className="text-xs font-black text-slate-900 dark:text-white">ചാറ്റ് തീം</p>
+              <p className="text-xs font-black text-slate-900 dark:text-white">Chat തീം</p>
               <p className="text-[10px] font-semibold text-slate-500">ബബിൾ & ഹെഡർ നിറം</p>
             </div>
           </div>
@@ -129,17 +129,17 @@ export const ChatSettingsSheet: React.FC<ChatSettingsSheetProps> = ({
                     className="h-10 rounded-xl p-1.5 flex flex-col justify-between overflow-hidden border border-black/10"
                     style={{
                       backgroundColor:
-                        t.id === 'green' ? '#ECE5DD' : t.id === 'pink' ? '#FFF5FA' : '#F1F5FB',
+                        t.id === 'green' ? '#ECE5DD' : t.id === 'pink' ? '#FAF5FF' : '#F1F5FB',
                     }}
                   >
-                    <div className="h-2 w-8 rounded-full" style={{ backgroundColor: t.swatchBg }} />
+                    <div className="h-2 w-8 rounded-full" style={{ background: t.swatchBg }} />
                     <div className="flex justify-end">
                       <div
                         className="h-3 w-10 rounded-md"
                         style={{
                           background:
                             t.id === 'pink'
-                              ? 'linear-gradient(90deg, #EC4899, #9333EA)'
+                              ? 'linear-gradient(90deg, #7E22CE, #DB2777)'
                               : t.id === 'green'
                               ? '#D9FDD3'
                               : '#2C6BED',
@@ -170,7 +170,7 @@ export const ChatSettingsSheet: React.FC<ChatSettingsSheetProps> = ({
               <Sparkles className="w-4 h-4" />
             </span>
             <div className="min-w-0">
-              <p className="text-xs font-black text-slate-900 dark:text-white">ചാറ്റ് വാൾപേപ്പർ</p>
+              <p className="text-xs font-black text-slate-900 dark:text-white">Chat വാൾപേപ്പർ</p>
               <p className="text-[10px] font-semibold text-slate-500">ഡൂഡിൽ / സോളിഡ് / ഗ്രേഡിയന്റ്</p>
             </div>
           </div>
@@ -258,7 +258,7 @@ export const ChatSettingsSheet: React.FC<ChatSettingsSheetProps> = ({
           </div>
         </button>
         {openSection === 'timer' && (
-          <div className="px-3.5 pb-3.5 pt-2 border-t border-slate-100 grid grid-cols-3 gap-2">
+          <div className="px-3.5 pb-3.5 pt-2 border-t border-slate-100 grid grid-cols-2 sm:grid-cols-4 gap-2">
             {DISAPPEARING_OPTIONS.map((opt) => {
               const active = prefs.disappearingDuration === opt.id;
               return (
@@ -334,14 +334,18 @@ export const ChatSettingsSheet: React.FC<ChatSettingsSheetProps> = ({
             <div
               className={`rounded-xl border px-2 py-1.5 flex items-center justify-center gap-1 ${
                 prefs.theme === 'pink'
-                  ? 'bg-gradient-to-r from-pink-500 to-purple-600 border-pink-400 text-white'
+                  ? 'bg-gradient-to-r from-purple-700 to-pink-600 border-purple-500 text-white'
                   : 'bg-slate-50 border-slate-200'
               }`}
             >
               <ChatTickReceipt theme={prefs.theme} state="read" />
-              {prefs.theme !== 'pink' && (
-                <span className="text-[10px] font-bold text-slate-700">വായിച്ചു</span>
-              )}
+              <span
+                className={`text-[10px] font-bold ${
+                  prefs.theme === 'pink' ? 'text-white' : 'text-slate-700'
+                }`}
+              >
+                വായിച്ചു
+              </span>
             </div>
           </div>
         )}
@@ -358,7 +362,7 @@ export const ChatSettingsSheet: React.FC<ChatSettingsSheetProps> = ({
               ഫോർവേർഡ് സുരക്ഷ
             </p>
             <p className="text-[10px] font-semibold text-slate-500">
-              എന്റെ മെസ്സേജുകൾ മറ്റുള്ളവർ ഫോർവേർഡ് ചെയ്യുന്നത് തടയുക
+              എന്റെ സന്ദേശങ്ങൾ മറ്റുള്ളവർ ഫോർവേർഡ് ആക്കുന്നത് തടയാം
             </p>
           </div>
         </div>
@@ -393,10 +397,10 @@ export const ChatSettingsSheet: React.FC<ChatSettingsSheetProps> = ({
           സുരക്ഷയും നിയമപരമായ അറിയിപ്പും
         </p>
         <p>
-          ഈ ചാറ്റിൽ കാണുന്ന പ്രൊഫൈലുകളും പേരുകളും യഥാർത്ഥ വ്യക്തികളോ ഒറിജിനൽ വിവരങ്ങളോ ആയിക്കൊള്ളണമെന്നില്ല; അവ ചാറ്റ് സംവിധാനത്തിന്റെ ഭാഗമായി രൂപീകരിക്കപ്പെടുന്നവയാകാം. ചാറ്റിൽ കാണുന്ന വിവരങ്ങൾ സൂക്ഷിച്ചു മാത്രം പരിഗണിക്കുക.
+          ഈ Chat-ൽ കാണുന്ന Profile-കളും പേരുകളും യഥാർത്ഥ വ്യക്തികളോ ഒറിജിനൽ വിവരങ്ങളോ ആയിക്കൊള്ളണമെന്നില്ല; അവ Chat സംവിധാനത്തിന്റെ ഭാഗമായി രൂപീകരിക്കപ്പെടുന്നവയാകാം. Chat-ൽ കാണുന്ന വിവരങ്ങൾ സൂക്ഷിച്ചു മാത്രം പരിഗണിക്കുക.
         </p>
         <p>
-          ഇവിടെ മുൻകൂട്ടി നിശ്ചയിച്ച സുരക്ഷിത സന്ദേശങ്ങൾ മാത്രമേ കൈമാറാനാകൂ. ഏതെങ്കിലും പ്രൊഫൈലിലോ പേരിലോ അനുചിതമായതോ സംശയാസ്പദമായതോ ആയ കാര്യങ്ങൾ ശ്രദ്ധയിൽപ്പെട്ടാൽ ആ പ്രൊഫൈൽ തുറന്ന് ഉടനെ റിപ്പോർട്ട് ചെയ്യാനും ബ്ലോക്ക് ചെയ്യാനും കഴിയും. റിപ്പോർട്ട് ചെയ്യുന്ന അക്കൗണ്ടുകൾ നിങ്ങളുടെ കാഴ്ചയിൽ നിന്ന് ഉടൻ ഒഴിവാക്കപ്പെടുന്നതാണ്.
+          ഇവിടെ മുൻകൂട്ടി നിശ്ചയിച്ച സുരക്ഷിത സന്ദേശങ്ങൾ മാത്രമേ കൈമാറാനാകൂ. ഏതെങ്കിലും Profile-ലോ പേരിലോ അനുചിതമായതോ സംശയാസ്പദമായതോ ആയ കാര്യങ്ങൾ ശ്രദ്ധയിൽപ്പെട്ടാൽ ആ Profile തുറന്ന് ഉടനെ Report നൽകാനും ബ്ലോക്ക് ആക്കാനും കഴിയും. Report ലഭിക്കുന്ന അക്കൗണ്ടുകൾ നിങ്ങളുടെ കാഴ്ചയിൽ നിന്ന് ഉടൻ ഒഴിവാക്കപ്പെടുന്നതാണ്.
         </p>
       </div>
     </div>
@@ -408,7 +412,7 @@ export const ChatSettingsSheet: React.FC<ChatSettingsSheetProps> = ({
 
   return (
     <div
-      className="absolute inset-0 z-30 bg-slate-950/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+      className="absolute inset-0 z-30 bg-slate-950/65 flex items-end sm:items-center justify-center p-0 sm:p-4"
       onClick={onClose}
     >
       <div
@@ -418,12 +422,12 @@ export const ChatSettingsSheet: React.FC<ChatSettingsSheetProps> = ({
         <div className="px-4 py-3 bg-slate-900 text-white flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2">
             <SlidersHorizontal className="w-4 h-4 text-amber-300 shrink-0" />
-            <h3 className="text-sm font-black">ചാറ്റ് സെറ്റിംഗ്സ്</h3>
+            <h3 className="text-sm font-black">Chat Settings</h3>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="അടയ്ക്കുക"
+            aria-label="അടയ്ക്കാം"
             className="w-8 h-8 rounded-xl bg-white/15 hover:bg-white/25 inline-flex items-center justify-center cursor-pointer"
           >
             <X className="w-4 h-4" />

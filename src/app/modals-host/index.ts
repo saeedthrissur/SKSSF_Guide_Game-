@@ -12,3 +12,8 @@ export {
   FreshInstallBackupModal,
   type FreshInstallBackupModalProps,
 } from './FreshInstallBackupModal';
+export {
+  GlobalEcosystemModalsHost,
+  type GlobalEcosystemModalsHostProps,
+} from './GlobalEcosystemModalsHost';
+

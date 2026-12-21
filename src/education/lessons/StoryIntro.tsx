@@ -15,6 +15,7 @@ import {
   SwayingGardenPlants,
 } from '../../components/GameEffects';
 import { LessonCheckQuiz, scrollToActiveQuiz } from '../quizzes/LessonCheckQuiz';
+import { MorningTimelinePrologue } from '../story/MorningTimelinePrologue';
 import { AnnouncementVehicleActivity } from '../minigames/interactive-activities/InteractiveMiniGames';
 import { MiniGameLessonKey, OptionalLessonMiniGame } from '../minigames/OptionalLessonMiniGame';
 import { QuizAnswerMap } from '../../utils/gameStorage';
@@ -294,9 +295,18 @@ export const StoryPrologueTheater: React.FC<StoryPrologueProps> = ({
 
       {isCuriosity ? (
         <div className="space-y-4">
+          {/* 0. MORNING TIMELINE PROLOGUE (05:35-05:39 AM -> 10:00 AM HANDOFF + MAJLISUNNOOR) */}
+          <MorningTimelinePrologue
+            onAwardXp={onAwardXp}
+            onLaunchAnnouncementMission={() => {
+              const target = document.getElementById('announcement-mission-slot');
+              target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }}
+          />
+
           {/* 1. GAME FIRST (hidden automatically in Study-Only / All Games OFF mode) */}
           {gamesEnabled && (
-            <div data-tour-target="play-game-cta">
+            <div id="announcement-mission-slot" data-tour-target="play-game-cta">
               <AnnouncementVehicleActivity
                 allowFreeRoam={allLessonsCompleted}
                 onComplete={() => {

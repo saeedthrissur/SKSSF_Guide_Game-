@@ -20,6 +20,10 @@ import {
   AL_BAYAN_COMPOUNDS,
   AL_BAYAN_DISTRICT_SPEC,
 } from '../districts/al-bayan-township/alBayanTownshipSpecs';
+import { SERVICE_STATION_SPECS } from '../service-stations/stationsRegistry';
+import { MOBILE_SHOP_LANDMARK_SPEC } from '../buildings/mobile-shop/manifest';
+import { TRANSPORT_STAND_SPECS } from '../stands/transportStandsSpecs';
+import { IRC_HIGHWAY_BUS_STOPS } from '../highway/ircHighwaySpecs';
 
 export const MALABAR_DISTRICT_SPEC = {
   id: 'malabar',
@@ -948,6 +952,82 @@ export function getAllSearchableMalabarPlaces(): SearchableMalabarPlace[] {
       z: comp.z,
       icon: comp.zoneNumber === 1 ? '🕌' : comp.zoneNumber === 2 ? '🎓' : comp.zoneNumber === 3 ? '🏥' : comp.zoneNumber === 4 ? '🌿' : comp.zoneNumber === 7 ? '⚡' : comp.zoneNumber === 9 ? '🔭' : comp.zoneNumber === 11 ? '⚽' : comp.zoneNumber === 12 ? '🚁' : '🏛️',
       searchBlob: `${comp.nameMl} ${comp.nameEn} ${comp.subtitleMl} al bayan അൽ ബയാൻ ${comp.keywords.join(' ')}`.toLowerCase(),
+    });
+  }
+
+  // 4 Service Stations (Vehicle Wash, Paint Shop, Mechanic Garage, Ship Drydock)
+  const stationMeta: Record<string, { nameEn: string; icon: string; extraKw: string }> = {
+    vehicle_wash: { nameEn: 'Vehicle Wash', icon: '🧼', extraKw: 'car wash clean water' },
+    paint_shop: { nameEn: 'Paint Shop', icon: '🎨', extraKw: 'auto paint color booth livery' },
+    mechanic_garage: { nameEn: 'Mechanic Garage', icon: '🔧', extraKw: 'repair maintenance fitness fuel ev' },
+    ship_drydock: { nameEn: 'Ship Drydock', icon: '⚓', extraKw: 'boat ship hull repair fitness harbor' },
+  };
+  for (const st of SERVICE_STATION_SPECS) {
+    const m = stationMeta[st.kind] || { nameEn: st.kind, icon: '🛠️', extraKw: '' };
+    results.push({
+      id: st.id,
+      category: 'landmark',
+      nameMl: st.nameMl,
+      nameEn: m.nameEn,
+      subtitleMl: `${m.nameEn} · സർവീസ് സ്റ്റേഷൻ`,
+      x: st.roadAnchorX ?? st.x,
+      z: st.roadAnchorZ ?? st.z,
+      icon: m.icon,
+      searchBlob: `${st.nameMl} ${m.nameEn} ${m.extraKw} service station വാഹന ഫിറ്റ്നസ് അറ്റകുറ്റപ്പണി`.toLowerCase(),
+      preferredZoom: st.marineOnly ? 4.4 : 5.4,
+    });
+  }
+
+  results.push({
+    id: MOBILE_SHOP_LANDMARK_SPEC.id,
+    category: 'landmark',
+    nameMl: MOBILE_SHOP_LANDMARK_SPEC.nameMl,
+    nameEn: 'Mobile Shop & Fast Charger',
+    subtitleMl: 'മൊബൈൽ ഷോപ്പ് · ബാറ്ററി 100% ചാർജിംഗ് സ്റ്റേഷൻ',
+    x: MOBILE_SHOP_LANDMARK_SPEC.roadAnchorX,
+    z: MOBILE_SHOP_LANDMARK_SPEC.roadAnchorZ,
+    icon: '📱',
+    searchBlob: `${MOBILE_SHOP_LANDMARK_SPEC.nameMl} ${MOBILE_SHOP_LANDMARK_SPEC.arabicLabel} mobile shop battery charge smartphone charger മൊബൈൽ ഷോപ്പ് ചാർജിംഗ്`.toLowerCase(),
+    preferredZoom: 5.4,
+  });
+
+  // Transport Stands (KSRTC, Private Bus, Auto-Rickshaw, Taxi)
+  for (const stand of TRANSPORT_STAND_SPECS) {
+    const icon =
+      stand.kind === 'ksrtc_bus'
+        ? '🚌'
+        : stand.kind === 'private_bus'
+        ? '🚍'
+        : stand.kind === 'auto_stand'
+        ? '🛺'
+        : '🚕';
+    results.push({
+      id: stand.id,
+      category: 'transit',
+      nameMl: stand.nameMl,
+      nameEn: stand.nameEn,
+      subtitleMl: stand.subtitleMl,
+      x: stand.x,
+      z: stand.z,
+      icon,
+      searchBlob: `${stand.nameMl} ${stand.nameEn} ${stand.nameAr} ${stand.keywords.join(' ')}`.toLowerCase(),
+      preferredZoom: 5.0,
+    });
+  }
+
+  // NH-66 IRC Highway Service Road Bus Stops (strictly on Service Roads only)
+  for (const stop of IRC_HIGHWAY_BUS_STOPS) {
+    results.push({
+      id: stop.id,
+      category: 'bus_stop',
+      nameMl: stop.nameMl,
+      nameEn: 'NH-66 Service Road Bus Stop',
+      subtitleMl: stop.subtitleMl,
+      x: stop.x,
+      z: stop.z,
+      icon: '🚏',
+      searchBlob: `${stop.nameMl} ${stop.subtitleMl} nh66 highway service road bus stop ഹൈവേ സർവീസ് റോഡ് ബസ് സ്റ്റോപ്പ്`.toLowerCase(),
+      preferredZoom: 5.0,
     });
   }
 

@@ -16,6 +16,7 @@
 export type QuickMessageCategory =
   | 'greetings'
   | 'group_chat'
+  | 'poll_discussion'
   | 'chat'
   | 'boundaries'
   | 'gifts'
@@ -34,6 +35,7 @@ export interface QuickMessageCategoryMeta {
 export const QUICK_MESSAGE_CATEGORIES: QuickMessageCategoryMeta[] = [
   { id: 'greetings', labelMl: 'അഭിവാദ്യങ്ങളും മറുപടികളും', shortMl: 'അഭിവാദ്യം' },
   { id: 'group_chat', labelMl: 'ഗ്രൂപ്പ് ചാറ്റ് സന്ദേശങ്ങൾ', shortMl: 'ഗ്രൂപ്പ് ചാറ്റ്' },
+  { id: 'poll_discussion', labelMl: 'പോൾ ചർച്ചയും ക്വിസ് ഉത്തരങ്ങളും', shortMl: 'പോൾ ചർച്ച' },
   { id: 'chat', labelMl: 'ചാറ്റും മറുപടികളും', shortMl: 'ചാറ്റ്' },
   { id: 'boundaries', labelMl: 'മാന്യമായ അതിർവരമ്പുകൾ', shortMl: 'അതിർവരമ്പ്' },
   { id: 'gifts', labelMl: 'സമ്മാനങ്ങളും നാണയങ്ങളും', shortMl: 'സമ്മാനം' },
@@ -1389,6 +1391,92 @@ export const CURATED_QUICK_MESSAGES: CuratedQuickMessageItemDef[] = [
       },
     ],
   },
+  // ==================== POLL DISCUSSION CHIPS ====================
+  {
+    id: 'poll_choice_a',
+    category: 'poll_discussion',
+    role: 'reply',
+    botCanInitiate: false,
+    arabicScript: 'بِإِذْنِ ٱللّٰهِ',
+    labelMl: 'A ആയിരിക്കും ശരി',
+    meaningMl: 'ഓപ്ഷൻ A ശരിയാകാനാണ് സാധ്യത',
+    showInStudyGroup: true,
+    showInPostComments: true,
+    replyPool: [
+      {
+        arabicScript: 'مَا شَاءَ ٱللّٰهُ',
+        labelMl: 'നല്ല നിരീക്ഷണം! നമുക്ക് ഒരുമിച്ച് പരിശോധിക്കാം.',
+      },
+    ],
+  },
+  {
+    id: 'poll_choice_b',
+    category: 'poll_discussion',
+    role: 'reply',
+    botCanInitiate: false,
+    arabicScript: 'وَٱللّٰهُ أَعْلَمُ',
+    labelMl: 'B ആയിരിക്കും ശരി',
+    meaningMl: 'ഓപ്ഷൻ B ആണ് കൂടുതൽ യോജിക്കുന്നത്',
+    showInStudyGroup: true,
+    showInPostComments: true,
+    replyPool: [
+      {
+        arabicScript: 'جَزَاكَ ٱللّٰهُ خَيْرًا',
+        labelMl: 'മികച്ച അഭിപ്രായം! ബാക്കി കൂട്ടുകാരുടെ വോട്ടും നോക്കാം.',
+      },
+    ],
+  },
+  {
+    id: 'poll_choice_c',
+    category: 'poll_discussion',
+    role: 'reply',
+    botCanInitiate: false,
+    arabicScript: 'بِتَوْفِيقِ ٱللّٰهِ',
+    labelMl: 'C ആയിരിക്കും ശരി',
+    meaningMl: 'ഓപ്ഷൻ C ശരിയാണെന്ന് തോന്നുന്നു',
+    showInStudyGroup: true,
+    showInPostComments: true,
+    replyPool: [
+      {
+        arabicScript: 'بَارَكَ ٱللّٰهُ فِيكَ',
+        labelMl: 'നല്ല ഉത്തരം! പാഠഭാഗത്ത് നിന്ന് ഒരിക്കൽ കൂടി ഉറപ്പിക്കാം.',
+      },
+    ],
+  },
+  {
+    id: 'poll_choice_d',
+    category: 'poll_discussion',
+    role: 'reply',
+    botCanInitiate: false,
+    arabicScript: 'بِإِذْنِ ٱللّٰهِ',
+    labelMl: 'D ആയിരിക്കും ശരി',
+    meaningMl: 'ഓപ്ഷൻ D ആകാനാണ് കൂടുതൽ സാധ്യത',
+    showInStudyGroup: true,
+    showInPostComments: true,
+    replyPool: [
+      {
+        arabicScript: 'ٱلْحَمْدُ لِلّٰهِ',
+        labelMl: 'ഉത്തരം പങ്കുവെച്ചതിന് നന്ദി!',
+      },
+    ],
+  },
+  {
+    id: 'poll_good_question',
+    category: 'poll_discussion',
+    role: 'phrase',
+    botCanInitiate: false,
+    arabicScript: 'جَزَاكَ ٱللّٰهُ خَيْرًا',
+    labelMl: 'നല്ല ചോദ്യം!',
+    meaningMl: 'വളരെ ചിന്തിപ്പിക്കുന്ന പോൾ ചോദ്യം!',
+    showInStudyGroup: true,
+    showInPostComments: true,
+    replyPool: [
+      {
+        arabicScript: 'وَإِيَّاكُمْ',
+        labelMl: 'സന്തോഷം! എല്ലാവരും വോട്ട് ചെയ്ത് ചർച്ചയിൽ പങ്കെടുക്കൂ.',
+      },
+    ],
+  },
 ];
 
 /**
@@ -1519,7 +1607,7 @@ export function getSuggestedUserRepliesForPreset(presetId?: string): CuratedQuic
  * Curated Community Post & Quiz Comment Presets (grouped cleanly for Post Comment Keyboards
  * AND used by bots commenting on user-published posts).
  */
-export type PostCommentContext = 'gift' | 'quiz' | 'achievement' | 'general';
+export type PostCommentContext = 'gift' | 'quiz' | 'poll' | 'achievement' | 'general';
 
 export interface PostCommentItem {
   id: string;
@@ -1529,10 +1617,18 @@ export interface PostCommentItem {
 }
 
 export interface PostCommentCategoryGroup {
-  id: 'quick_comments' | 'community' | 'duas';
+  id: 'quick_comments' | 'community' | 'poll_discussion' | 'duas';
   labelMl: string;
   items: PostCommentItem[];
 }
+
+const POLL_DISCUSSION_COMMENT_ITEMS: PostCommentItem[] = [
+  { id: 'poll_cmt_a', text: 'A ആയിരിക്കും ശരി' },
+  { id: 'poll_cmt_b', text: 'B ആയിരിക്കും ശരി' },
+  { id: 'poll_cmt_c', text: 'C ആയിരിക്കും ശരി' },
+  { id: 'poll_cmt_d', text: 'D ആയിരിക്കും ശരി' },
+  { id: 'poll_cmt_good', text: 'നല്ല ചോദ്യം!' },
+];
 
 const POST_DUA_ITEMS: PostCommentItem[] = CURATED_QUICK_MESSAGES.filter(
   (m) => m.category === 'duas' && m.showInPostComments
@@ -1599,6 +1695,11 @@ export const POST_COMMENT_CATEGORIES: PostCommentCategoryGroup[] = [
     items: GENERAL_COMMENT_ITEMS,
   },
   {
+    id: 'poll_discussion',
+    labelMl: 'പോൾ ചർച്ച',
+    items: POLL_DISCUSSION_COMMENT_ITEMS,
+  },
+  {
     id: 'community',
     labelMl: 'കമ്മ്യൂണിറ്റി & ക്വിസ്',
     items: QUIZ_COMMENT_ITEMS,
@@ -1617,12 +1718,16 @@ export function detectPostCommentContext(
     detailMl?: string;
     quizQuestion?: string;
     quizId?: string;
+    pollOptions?: unknown[];
   } | null
 ): PostCommentContext {
   if (!post) return 'general';
   const kind = (post.kind || '').toLowerCase();
   const combined = `${post.headlineMl || ''} ${post.detailMl || ''}`.toLowerCase();
 
+  if (kind === 'poll' || (Array.isArray(post.pollOptions) && post.pollOptions.length > 0)) {
+    return 'poll';
+  }
   if (kind.includes('quiz') || Boolean(post.quizQuestion) || Boolean(post.quizId)) {
     return 'quiz';
   }
@@ -1655,6 +1760,8 @@ export function getPostCommentContextLabelMl(context: PostCommentContext): strin
   switch (context) {
     case 'gift':
       return '🎁 സമ്മാന പോസ്റ്റിന് അനുയോജ്യമായ കമന്റുകൾ';
+    case 'poll':
+      return '📊 പോൾ ചർച്ചയും വോട്ടെടുപ്പ് മറുപടികളും';
     case 'quiz':
       return '🧠 ക്വിസ് പോസ്റ്റിന് അനുയോജ്യമായ കമന്റുകൾ';
     case 'achievement':
@@ -1673,8 +1780,17 @@ export function getPostCommentCategoriesForContext(
       { id: 'duas', labelMl: 'ദുആ & നന്ദി', items: POST_DUA_ITEMS },
     ];
   }
+  if (context === 'poll') {
+    return [
+      { id: 'poll_discussion', labelMl: 'പോൾ ചർച്ച', items: POLL_DISCUSSION_COMMENT_ITEMS },
+      { id: 'community', labelMl: 'ക്വിസ് ചർച്ച', items: QUIZ_COMMENT_ITEMS },
+      { id: 'quick_comments', labelMl: 'അഭിനന്ദനം', items: GENERAL_COMMENT_ITEMS },
+      { id: 'duas', labelMl: 'ദുആ & ആശംസ', items: POST_DUA_ITEMS },
+    ];
+  }
   if (context === 'quiz') {
     return [
+      { id: 'poll_discussion', labelMl: 'പോൾ ചർച്ച', items: POLL_DISCUSSION_COMMENT_ITEMS },
       { id: 'community', labelMl: 'ക്വിസ് മറുപടി', items: QUIZ_COMMENT_ITEMS },
       { id: 'quick_comments', labelMl: 'അഭിനന്ദനം', items: GENERAL_COMMENT_ITEMS },
       { id: 'duas', labelMl: 'ദുആ & ആശംസ', items: POST_DUA_ITEMS },
@@ -1688,6 +1804,7 @@ export function getPostCommentCategoriesForContext(
   }
   return [
     { id: 'quick_comments', labelMl: 'വേഗ മറുപടി', items: GENERAL_COMMENT_ITEMS },
+    { id: 'poll_discussion', labelMl: 'പോൾ ചർച്ച', items: POLL_DISCUSSION_COMMENT_ITEMS },
     { id: 'duas', labelMl: 'ദുആ & ആശംസ', items: POST_DUA_ITEMS },
   ];
 }
@@ -1699,6 +1816,11 @@ const CONTEXTUAL_BOT_POST_COMMENTS: Record<PostCommentContext, string[]> = {
     'جَزَاكَ ٱللّٰهُ خَيْرًا — ഈ സൗഹൃദവും സ്നേഹവും എപ്പോഴും നിലനിൽക്കട്ടെ.',
     'بَارَكَ ٱللّٰهُ فِيكَ — വളരെ നല്ല സമ്മാനം! ആശംസകൾ.',
     'تَقَبَّلَ ٱللّٰهُ مِنَّا وَمِنْكُمْ — സന്തോഷവും സമാധാനവും ഉണ്ടാകട്ടെ.',
+  ],
+  poll: [
+    'നല്ല ചോദ്യം! എല്ലാവരും വോട്ട് ചെയ്ത് പങ്കെടുക്കൂ.',
+    'مَا شَاءَ ٱللّٰهُ — മികച്ച പോൾ! ഞാൻ എന്റെ വോട്ട് രേഖപ്പെടുത്തി.',
+    'جَزَاكَ ٱللّٰهُ خَيْرًا — പാഠഭാഗം വീണ്ടും ഓർക്കാൻ സഹായിക്കുന്ന ചോദ്യം.',
   ],
   quiz: [
     'നല്ലൊരു ക്വിസ് ചോദ്യം! വളരെ ഉപകാരപ്രദമായ അറിവ്.',

@@ -1,44 +1,9 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MotionConfig } from 'motion/react';
-import {
-  AlertTriangle,
-  ArrowRight,
-  Award,
-  Bell,
-  BookOpen,
-  Check,
-  CheckCircle2,
-  ChevronDown,
-  ChevronUp,
-  Compass,
-  Download,
-  Flame,
-  Gamepad2,
-  Gift,
-  Globe,
-  Home,
-  Lock,
-  Menu,
-  MessageCircle,
-  Scale,
-  Settings,
-  Share2,
-  Sparkles,
-  Trophy,
-  User,
-  Users,
-  Volume2,
-  VolumeX,
-  WifiOff,
-  X,
-  Zap,
-} from 'lucide-react';
+import { AlertTriangle, X } from 'lucide-react';
 import { AppSpotlightWalkthrough } from './ui/onboarding/GentleCoachMark';
-import { SymbolDoubleTapTooltip } from './ui/onboarding/SymbolDoubleTapTooltip';
 import { AppSideDrawer, type SideDrawerActionId } from './components/AppSideDrawer';
-import { NextMilestonePullBanner } from './components/NextMilestonePullBanner';
 import { PhoneNotificationBanner } from './ui/notifications/PhoneNotificationBanner';
-import { WhatsAppBrandSvg } from './ui/artwork/WhatsAppBrandSvg';
 import {
   getUnreadLiveNotificationCount,
   pushLiveNotification,
@@ -46,136 +11,28 @@ import {
   subscribeLiveNotifications,
   type LiveNotificationRoute,
 } from './utils/liveNotificationBus';
-import {
-  NUCLEAR_WIPE_EVENT,
-  dismissFirstStartPrompt,
-  hasUnbackedUpProgress,
-  isFreshInstallNeedingStartPrompt,
-  isWipingData,
-} from './storage/nuclear-cache-reset/siteDataReset';
+import { NUCLEAR_WIPE_EVENT, isWipingData } from './storage/nuclear-cache-reset/siteDataReset';
 import { startLiveCommunityPulse } from './utils/liveCommunityPulse';
 import { ModalHistoryStackProvider, useRegisterModal } from './utils/modalStack';
-import { Z_CLASS } from './utils/zIndexScale';
 import {
   POST_TUTORIAL_NOTIFICATION_DELAY_MS,
   getTutorialCompletedAt,
   resetAllCoachMarks,
   subscribeOnboardingHints,
 } from './storage/prefs/onboardingHints';
-import {
-  CelebrationMilestoneModal,
-  type CelebrationMilestonePayload,
-} from './components/CelebrationMilestoneModal';
+import type { CelebrationMilestonePayload } from './components/CelebrationMilestoneModal';
 import type { SettingsHubSection } from './ui/settings-hub/SettingsHubModal';
 import type { L1Tab } from './education/lessons/Level1Story';
 import type { L2GameTab } from './education/lessons/Level2Ecosystem';
 import type { L3Tab } from './education/lessons/Level3Organizer';
 import type { L4Tab } from './education/lessons/Level4Strategy';
-import {
-  GeometricSpotlightPointer,
-  MinimalFlagIconBadge,
-  isSpotlightTutorialLesson,
-} from './ui/onboarding/SpotlightTutorialKit';
 
-const Level1Story = lazy(() =>
-  import('./education/lessons/Level1Story').then((m) => ({ default: m.Level1Story }))
-);
-const Level2Ecosystem = lazy(() =>
-  import('./education/lessons/Level2Ecosystem').then((m) => ({ default: m.Level2Ecosystem }))
-);
-const Level3Organizer = lazy(() =>
-  import('./education/lessons/Level3Organizer').then((m) => ({ default: m.Level3Organizer }))
-);
-const Level4Strategy = lazy(() =>
-  import('./education/lessons/Level4Strategy').then((m) => ({ default: m.Level4Strategy }))
-);
-const StoryPrologueTheater = lazy(() =>
-  import('./education/lessons/StoryIntro').then((m) => ({ default: m.StoryPrologueTheater }))
-);
-const VisualStoryboardArena = lazy(() =>
-  import('./education/lessons/StoryBoard').then((m) => ({ default: m.VisualStoryboardArena }))
-);
-const SkssfPovJourneyGame = lazy(() =>
-  import('./education/minigames/pov-journey/SkssfPovJourneyGame').then((m) => ({
-    default: m.SkssfPovJourneyGame,
-  }))
-);
 const AllLessonsMapPage = lazy(() =>
   import('./education/lessons/AllLessonsMapPage').then((m) => ({ default: m.AllLessonsMapPage }))
 );
-const ShareableBadgeStudio = lazy(() =>
-  import('./profile/badge-studio/ShareableBadgeStudio').then((m) => ({
-    default: m.ShareableBadgeStudio,
-  }))
-);
-const OfficialResourceHubModal = lazy(() =>
-  import('./ui/official-resources/OfficialResourceHubModal').then((m) => ({
-    default: m.OfficialResourceHubModal,
-  }))
-);
-const DailyChallengeModal = lazy(() =>
-  import('./education/minigames/daily-challenge/DailyChallengeModal').then((m) => ({
-    default: m.DailyChallengeModal,
-  }))
-);
-const KnowledgeMarketModal = lazy(() =>
-  import('./profile/knowledge-market/KnowledgeMarketModal').then((m) => ({
-    default: m.KnowledgeMarketModal,
-  }))
-);
-const HeritageAlbumModal = lazy(() =>
-  import('./profile/heritage-album/HeritageAlbumModal').then((m) => ({
-    default: m.HeritageAlbumModal,
-  }))
-);
-const KnowledgePass14Modal = lazy(() =>
-  import('./profile/knowledge-pass/KnowledgePass14Modal').then((m) => ({
-    default: m.KnowledgePass14Modal,
-  }))
-);
-const EveryThreeLessonsPackModal = lazy(() =>
-  import('./profile/lucky-vault/EveryThreeLessonsPackModal').then((m) => ({
-    default: m.EveryThreeLessonsPackModal,
-  }))
-);
-const AnnualSeasonalEventModal = lazy(() =>
-  import('./profile/seasonal-event/AnnualSeasonalEventModal').then((m) => ({
-    default: m.AnnualSeasonalEventModal,
-  }))
-);
-const FriendsAndChatHubModal = lazy(() =>
+const FriendsListHubModal = lazy(() =>
   import('./social/friends/FriendsListHub').then((m) => ({
     default: m.FriendsListHubModal,
-  }))
-);
-const MultiplayerDuelModal = lazy(() =>
-  import('./social/arena/MultiplayerDuelModal').then((m) => ({
-    default: m.MultiplayerDuelModal,
-  }))
-);
-const CardQrVerifierModal = lazy(() =>
-  import('./profile/qr-verifier/CardQrVerifierModal').then((m) => ({
-    default: m.CardQrVerifierModal,
-  }))
-);
-const GreetingGiftCardStudioModal = lazy(() =>
-  import('./profile/greeting-cards/GreetingGiftCardStudio').then((m) => ({
-    default: m.GreetingGiftCardStudioModal,
-  }))
-);
-const LevelBossChallengeModal = lazy(() =>
-  import('./profile/boss-challenge/LevelBossChallengeModal').then((m) => ({
-    default: m.LevelBossChallengeModal,
-  }))
-);
-const SmartCooldownGateModal = lazy(() =>
-  import('./profile/cooldown-gate/SmartCooldownGateModal').then((m) => ({
-    default: m.SmartCooldownGateModal,
-  }))
-);
-const GrandFinaleVaultModal = lazy(() =>
-  import('./profile/grand-finale/GrandFinaleVaultModal').then((m) => ({
-    default: m.GrandFinaleVaultModal,
   }))
 );
 const UnifiedProfileModal = lazy(() =>
@@ -189,81 +46,39 @@ const ArenaHubView = lazy(() =>
   }))
 );
 import { InstantPlayHub } from './education/minigames/instant-play/InstantPlayHub';
-import { CareerCampaignLauncher } from "./missions/shared/CareerCampaignLauncher";
-import { FreeRoamLauncher } from "./missions/shared/FreeRoamLauncher";
-const NotificationsDrawer = lazy(() =>
-  import('./ui/notifications/NotificationsDrawer').then((m) => ({
-    default: m.NotificationsDrawer,
-  }))
-);
-const PublicProfileShowcaseModal = lazy(() =>
-  import('./profile/public-showcase/PublicProfileShowcaseModal').then((m) => ({
-    default: m.PublicProfileShowcaseModal,
-  }))
-);
-const IlmCommunityWallTab = lazy(() =>
-  import('./social/ilm-wall/IlmWallTab').then((m) => ({
-    default: m.IlmCommunityWallTab,
-  }))
-);
-const SettingsHubModal = lazy(() =>
-  import('./ui/settings-hub/SettingsHubModal').then((m) => ({
-    default: m.SettingsHubModal,
-  }))
-);
+import { CareerCampaignLauncher } from './missions/shared/CareerCampaignLauncher';
+import { FreeRoamLauncher } from './missions/shared/FreeRoamLauncher';
 import {
-  ANTI_INFLATION_CAPS,
   EcosystemProvider,
   ecosystemSyncAdapter,
   sendAnonymousVisitPing,
   useEcosystem,
 } from './storage/ecosystemStore';
-import { computePlayerRank, RankProgressBar } from './utils/rankSystem';
+import { computePlayerRank } from './utils/rankSystem';
 import {
-  detectBrowserInstallEnvironment,
   loadAsyncSocialQueue,
   pollAndProcessScheduledSocialEvents,
   sampleRegistrationTickerEvent,
   type CommunityPeerProfile,
 } from './utils/communityPeersEngine';
+import type { AvatarEmblemId } from './utils/profileAvatar';
 import {
-  ProfileAvatarBadge,
-  sanitizeAvatarEmblemId,
-  type AvatarEmblemId,
-} from './utils/profileAvatar';
-import {
-  dismissSpotlightTutorial,
-  FEATURE_UNLOCKS_UPDATED_EVENT,
-  loadFeatureUnlockState,
   syncFeatureUnlocks,
   type KeralaCityVehicleId,
   type UnlockableFeatureId,
 } from './storage/passes-rewards/featureUnlockStore';
-import { FeatureUnlockSpotlightModal } from './components/FeatureUnlockSpotlightModal';
 import type { InstantPlayModeId } from './education/minigames/instant-play/InstantPlayHub';
-import {
-  DiamondGemSvg,
-  GoldCoinSvg,
-  HeaderProfileAvatarButton,
-  HiddenTreasureStar,
-  SilverCoinSvg,
-  TopWalletButton,
-} from './ui/artwork/CurrencyIcons';
-import { CoinFlyGlobalOverlay, emitXpRewardBurst } from './ui/rewards/CoinRewardAnimator';
-import { WelcomeGiftBoxExperience } from './components/WelcomeGiftBoxExperience';
+import { HiddenTreasureStar } from './ui/artwork/CurrencyIcons';
+import { emitXpRewardBurst } from './ui/rewards/CoinRewardAnimator';
 import { EcosystemChatDockSlot } from './social/chat/ChatHub';
-import { getTodaySpecialGame } from './education/minigames/daily-challenge/DailyChallengeModal';
+import { loadCuratedQuickMessages } from './social/chat/curatedChatStore';
+import { computePeerUnreadCount, loadThreadMetaMap } from './social/messenger/messengerEcosystemStore';
 import {
   AudioLoadingFloatBadge,
-  EASTER_EGG_ITEMS,
   EasterEggItem,
-  ScoreComparisonModal,
   StoryNarrationStrip,
-  SurpriseGiftChestModal,
   UnseenLessonBanner,
 } from './components/GameEffects';
-import { SupportDeveloperModal } from './ui/support-developer/SupportDeveloperModal';
-import { LegalPrivacyModal } from './ui/legal-privacy/LegalPrivacyModal';
 import {
   ALL_LESSONS,
   getAllUnseenLessons,
@@ -292,12 +107,7 @@ import {
 import { useOnlineStatus, usePWAInstall } from './utils/usePWAInstall';
 import { sound } from './audio/ui-sfx/sound';
 import { narrator } from './audio/malayalam-narrator/narrator';
-import {
-  getGraphicsMode,
-  hasChosenGraphicsMode,
-  setGraphicsMode,
-  type AppGraphicsMode,
-} from './storage/prefs/graphicsModePrefs';
+import { hasChosenGraphicsMode, setGraphicsMode } from './storage/prefs/graphicsModePrefs';
 import {
   chooseStartupTrack,
   getIntegrityLockReasonMl,
@@ -306,37 +116,17 @@ import {
   isStudyOnlyTrack,
   useAppFeatureSettings,
 } from './storage/prefs/appFeatureSettings';
-import cardGameWorldImg from './assets/images/card_game_world_1796807188577.jpg';
-import cardStudyQuizImg from './assets/images/card_study_quiz_1796807188680.jpg';
-import card2dClassicImg from './assets/images/card_2d_classic_1796807189401.jpg';
-import cardQuizTrophyImg from './assets/images/card_quiz_trophy_1796807188825.jpg';
-import {
-  GameLivesProvider,
-  GameOverResetModal,
-  HeartBreakEvent,
-  HeartBreakFlightOverlay,
-} from './utils/gameLivesContext';
-import {
-  LessonFlowProvider,
-  useLessonFlow,
-} from './utils/lessonFlowContext';
-import { GuideGameAboutModal, GuideGameBrandLogo } from './components/GameLivesHud';
-import { LessonStorylineCard } from './education/lessons/lessonStorylines';
-import {
-  copyAppShareLink,
-  copyLessonShareLink,
-  getAppShareUrl,
-  getLessonShareUrl,
-  getWhatsAppShareHref,
-  isLocalFileProtocol,
-  LOCAL_FILE_SHARE_NOTICE_ML,
-  resolveLessonFromUrl,
-  syncLessonUrl,
-} from './utils/shareLink';
+import { GameLivesProvider, HeartBreakEvent } from './utils/gameLivesContext';
+import { LessonFlowProvider } from './utils/lessonFlowContext';
+import { resolveLessonFromUrl, syncLessonUrl } from './utils/shareLink';
 import { AppErrorBoundary } from './components/AppErrorBoundary';
 import { displayPrefs } from './storage/prefs/displayPrefs';
 import {
+  CommunityWallSection,
+  GameModeSelectorGrid,
+  LessonStageViewport,
   LessonWorkspaceFrame,
+  MilestoneShareBanner,
   ModeAwareWelcomeGiftBox,
   WelcomeIntroScreen,
 } from './app/home-screen';
@@ -344,20 +134,14 @@ import {
   AppFooter,
   AppTopHeader,
   BottomTabBar,
-  LEVEL_META,
   LevelAndLessonFooterNav,
-  ModeAwareHeaderModeSwitch,
   StageLoadingFallback,
   StudyTrackFlowSync,
   getInitialTabForLesson,
   type AppStage,
   type LevelNumber,
 } from './app/navigation';
-import {
-  FreshInstallBackupModal,
-  StarterBadgeLockModal,
-  StartupOnboardingModal,
-} from './app/modals-host';
+import { FreshInstallBackupModal, GlobalEcosystemModalsHost } from './app/modals-host';
 function AppInner() {
   const {
     state: ecoState,
@@ -500,6 +284,7 @@ function AppInner() {
   const [gameSubTab, setGameSubTab] = useState<'lessons' | 'career' | 'instant' | 'arena' | 'free_roam'>('free_roam');
   const [profileInitialTab, setProfileInitialTab] = useState<'profile' | 'ranks' | 'collections' | 'settings'>('profile');
   const [settingsInitialSection, setSettingsInitialSection] = useState<SettingsHubSection>('all');
+  const [helpFaqOpen, setHelpFaqOpen] = useState<boolean>(false);
   const [sideDrawerOpen, setSideDrawerOpen] = useState<boolean>(false);
   const [notificationsOpen, setNotificationsOpen] = useState<boolean>(false);
   const [inspectedPeer, setInspectedPeer] = useState<CommunityPeerProfile | null>(null);
@@ -693,6 +478,7 @@ function AppInner() {
     aboutModalOpen ||
     resourceHubOpen ||
     legalModalOpen ||
+    helpFaqOpen ||
     marketOpen ||
     albumOpen ||
     pass14Open ||
@@ -890,16 +676,6 @@ function AppInner() {
 
   // Stage-aligned milestone celebrations (Prologue 6, Practical 18, Unit 26, Cluster/Zone 35, District 40, Full)
   const [activeMilestone, setActiveMilestone] = useState<number | null>(null);
-  const [milestoneShareCopied, setMilestoneShareCopied] = useState(false);
-
-  const STAGE_MILESTONE_LABELS: Record<number, { title: string; badgePreset: string }> = {
-    6: { title: 'ആമുഖ ഘട്ടം പൂർത്തിയാക്കി!', badgePreset: 'starter_member' },
-    18: { title: 'പ്രായോഗിക യാത്ര പൂർത്തിയാക്കി!', badgePreset: 'jeep_starter' },
-    26: { title: 'യൂണിറ്റ് തലം പൂർത്തിയാക്കി!', badgePreset: 'flag_keeper' },
-    35: { title: 'ക്ലസ്റ്റർ & മേഖലാ തലം പൂർത്തിയാക്കി!', badgePreset: 'madrasa_guardian' },
-    40: { title: 'ജില്ലാ തലം പൂർത്തിയാക്കി!', badgePreset: 'viqaya_hero' },
-    [ALL_LESSONS.length]: { title: `എല്ലാ ${ALL_LESSONS.length} പാഠങ്ങളും പൂർത്തിയാക്കി!`, badgePreset: 'master_guide' },
-  };
 
   useEffect(() => {
     const milestones = [6, 18, 26, 35, 40, ALL_LESSONS.length];
@@ -1718,6 +1494,8 @@ function AppInner() {
   const [unreadLiveCount, setUnreadLiveCount] = useState<number>(() =>
     getUnreadLiveNotificationCount()
   );
+  const [unreadChatCount, setUnreadChatCount] = useState<number>(0);
+  const [socialUnreadCount, setSocialUnreadCount] = useState<number>(0);
 
   // Background Asynchronous Social Poller & Live Community Pulse
   const refreshSocialUnreadState = useCallback(() => {
@@ -1726,11 +1504,40 @@ function AppInner() {
       (i) => i.status === 'pending' && (allowFriendRequestsSetting || i.kind !== 'friend_request')
     ).length;
     const liveUnread = getUnreadLiveNotificationCount();
+
+    const quickMsgs = loadCuratedQuickMessages();
+    const threadMeta = loadThreadMetaMap();
+    const incomingByPeer = new Map<string, number[]>();
+    for (const m of quickMsgs) {
+      if (m.replyText) {
+        const list = incomingByPeer.get(m.peerUserId) || [];
+        list.push(m.repliedAt || m.sentAt);
+        incomingByPeer.set(m.peerUserId, list);
+      }
+    }
+    const allPeerIds = new Set<string>(incomingByPeer.keys());
+    for (const [tid, meta] of Object.entries(threadMeta)) {
+      if (meta.markedUnread && !tid.startsWith('group_')) {
+        allPeerIds.add(tid);
+      }
+    }
+    let chatUnreadTotal = 0;
+    for (const pid of allPeerIds) {
+      const meta = threadMeta[pid];
+      if (meta?.archived) continue;
+      chatUnreadTotal += computePeerUnreadCount(meta, incomingByPeer.get(pid) || []);
+    }
+
+    setUnreadChatCount(chatUnreadTotal);
     setUnreadLiveCount(Math.max(liveUnread, pendingVisible));
-    setHasSocialUnreadDot(q.unreadNotifications > 0 || pendingVisible > 0 || liveUnread > 0);
+    setSocialUnreadCount(pendingVisible + chatUnreadTotal);
+    setHasSocialUnreadDot(
+      q.unreadNotifications > 0 || pendingVisible > 0 || liveUnread > 0 || chatUnreadTotal > 0
+    );
   }, [allowFriendRequestsSetting]);
 
   useEffect(() => {
+    refreshSocialUnreadState();
     return subscribeLiveNotifications(refreshSocialUnreadState);
   }, [refreshSocialUnreadState]);
 
@@ -2061,6 +1868,7 @@ function AppInner() {
   useRegisterModal('unified-profile', profileModalOpen, () => setProfileModalOpen(false));
   useRegisterModal('support', supportModalOpen, () => setSupportModalOpen(false));
   useRegisterModal('privacy', legalModalOpen, () => setLegalModalOpen(false));
+  useRegisterModal('help-faq', helpFaqOpen, () => setHelpFaqOpen(false));
   useRegisterModal(
     'lessons-map',
     lessonsMapOpen && activeBottomTab === 'game' && gameSubTab === 'lessons',
@@ -2086,6 +1894,7 @@ function AppInner() {
   const hasAnyOverlayOpen =
     sideDrawerOpen ||
     settingsOpen ||
+    helpFaqOpen ||
     notificationsOpen ||
     aboutModalOpen ||
     marketOpen ||
@@ -2240,6 +2049,9 @@ function AppInner() {
           setSettingsInitialSection('all');
           setSettingsOpen(true);
           break;
+        case 'help_faq':
+          setHelpFaqOpen(true);
+          break;
         case 'replay_tour':
           setShowWelcomeGiftFlow(false);
           setActiveBottomTab('game');
@@ -2291,6 +2103,7 @@ function AppInner() {
           setOpenDirectChatInbox(true);
           setActiveBottomTab('community');
         }}
+        unreadChatCount={unreadChatCount}
         hasSocialUnreadDot={hasSocialUnreadDot}
         unreadLiveCount={unreadLiveCount}
         isFridayDoubleXp={isFridayDoubleXp}
@@ -2363,105 +2176,58 @@ function AppInner() {
 
         {/* ==================== TAB 2: COMMUNITY WALL (ABOVE-THE-FOLD NEXT MILESTONE + SOCIAL WALL) ==================== */}
         {activeBottomTab === 'home' ? (
-          <div className="space-y-2.5 sm:space-y-3">
-            {/* Compact Resume Learning & Daily Streak Strip */}
-            <div className="rounded-2xl border border-emerald-200 bg-gradient-to-r from-emerald-950 via-emerald-900 to-teal-900 text-white p-2.5 sm:p-3.5 flex flex-wrap items-center justify-between gap-2">
-              <div className="min-w-0 flex-1 space-y-0.5">
-                <p className="text-[11px] font-bold text-amber-300 tabular-nums truncate">
-                  {currentRank} · {canonicalCompletedCount}/{ALL_LESSONS.length} പാഠങ്ങൾ · {dailyState.streakDays} ദിന സ്ട്രീക്ക്
-                </p>
-                <p className="text-xs sm:text-base font-black truncate">
-                  അടുത്ത പാഠം: #{nextSequentialLesson.number} — {nextSequentialLesson.title}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  sound.unlockAudio();
-                  sound.playClick();
-                  setGameSubTab('lessons');
-                  setActiveBottomTab('game');
-                  setShowIntro(false);
-                  setLessonsMapOpen(false);
-                  handleJumpToLesson(nextSequentialLesson.id);
-                }}
-                className="min-h-[40px] px-3.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black inline-flex items-center gap-1.5 cursor-pointer shrink-0"
-              >
-                <Gamepad2 className="w-4 h-4 shrink-0" />
-                <span>പഠനം തുടരാം</span>
-              </button>
-            </div>
-
-            {/* Active Next-Milestone Pull Banner directly above the fold on Home */}
-            <NextMilestonePullBanner
-              completedLessons={canonicalCompletedCount}
-              replayMasteryCount={ecoState.progression.replayMasteryCount ?? 0}
-              gold={ecoState.wallet.gold}
-              silver={ecoState.wallet.silver}
-              xp={xp}
-              variant="compact"
-              onActionClick={(kind) => {
-                sound.unlockAudio();
-                sound.playClick();
-                if (kind === 'coin_diamond') {
-                  setMarketOpen(true);
-                } else if (kind === 'leaderboard_tier' || kind === 'level_xp') {
-                  setProfileInitialTab('ranks');
-                  setActiveBottomTab('profile');
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                } else {
-                  setGameSubTab('lessons');
-                  setActiveBottomTab('game');
-                  setShowIntro(false);
-                  setLessonsMapOpen(false);
-                  handleJumpToLesson(nextSequentialLesson.id);
-                }
-              }}
-            />
-
-            {/* Primary Home Photo-Free Social Wall */}
-            <AppErrorBoundary resetKey={`feed_${activeBottomTab}`} onReset={() => setActiveBottomTab('game')}>
-              <Suspense fallback={<StageLoadingFallback />}>
-                <div className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 sm:p-5 shadow-2xs">
-                  <IlmCommunityWallTab
-                    userId={ecoState.identity.userId}
-                    displayName={effectivePlayerName || 'പഠിതാവ്'}
-                    regionLabel={
-                      dailyState.profile.district || dailyState.profile.unitName || 'കൈരളി'
-                    }
-                    avatarId={sanitizeAvatarEmblemId(dailyState.profile.avatarEmblemId)}
-                    rankTier={computedPlayerRank.current.tier}
-                    rankTitleMl={currentRank}
-                    xp={xp}
-                    completedLessonsCount={canonicalCompletedCount}
-                    badgesCount={badges.length}
-                    goldBalance={ecoState.wallet.gold}
-                    diamondsBalance={ecoState.wallet.diamond}
-                    hasPlayerNameSet={Boolean(
-                      (dailyState.profile.lockedCertificateName || dailyState.profile.playerName || '').trim()
-                    )}
-                    hasPlayerPlaceSet={Boolean(
-                      (dailyState.profile.district || dailyState.profile.unitName || '').trim()
-                    )}
-                    onUpdateProfile={handleUpdateUnitProfile}
-                    onStatusMessage={(m) => showEcoToast(m.text)}
-                    onInspectPeer={(peer) => handleInspectPeerOrSelf(peer, false)}
-                    onOpenChatWithPeer={(peer) => {
-                      setSelectedChatPeer(peer);
-                      setActiveBottomTab('community');
-                    }}
-                    focusPostId={focusedWallPostId}
-                    onClearFocusPostId={() => setFocusedWallPostId(null)}
-                  />
-                </div>
-              </Suspense>
-            </AppErrorBoundary>
-          </div>
+          <CommunityWallSection
+            userId={ecoState.identity.userId}
+            displayName={effectivePlayerName || 'പഠിതാവ്'}
+            regionLabel={dailyState.profile.district || dailyState.profile.unitName || 'കൈരളി'}
+            avatarEmblemId={dailyState.profile.avatarEmblemId}
+            rankTier={computedPlayerRank.current.tier}
+            rankTitleMl={currentRank}
+            xp={xp}
+            canonicalCompletedCount={canonicalCompletedCount}
+            streakDays={dailyState.streakDays}
+            replayMasteryCount={ecoState.progression.replayMasteryCount ?? 0}
+            goldBalance={ecoState.wallet.gold}
+            silverBalance={ecoState.wallet.silver}
+            diamondsBalance={ecoState.wallet.diamond}
+            badgesCount={badges.length}
+            hasPlayerNameSet={Boolean(
+              (dailyState.profile.lockedCertificateName || dailyState.profile.playerName || '').trim()
+            )}
+            hasPlayerPlaceSet={Boolean(
+              (dailyState.profile.district || dailyState.profile.unitName || '').trim()
+            )}
+            nextSequentialLesson={nextSequentialLesson}
+            focusedWallPostId={focusedWallPostId}
+            onClearFocusPostId={() => setFocusedWallPostId(null)}
+            onUpdateProfile={handleUpdateUnitProfile}
+            onToast={showEcoToast}
+            onInspectPeer={(peer) => handleInspectPeerOrSelf(peer, false)}
+            onOpenChatWithPeer={(peer) => {
+              setSelectedChatPeer(peer);
+              setActiveBottomTab('community');
+            }}
+            onJumpToNextLesson={(lessonId) => {
+              setGameSubTab('lessons');
+              setActiveBottomTab('game');
+              setShowIntro(false);
+              setLessonsMapOpen(false);
+              handleJumpToLesson(lessonId);
+            }}
+            onOpenMarket={() => setMarketOpen(true)}
+            onOpenRanksProfile={() => {
+              setProfileInitialTab('ranks');
+              setActiveBottomTab('profile');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            onFallbackToGameTab={() => setActiveBottomTab('game')}
+            activeBottomTab={activeBottomTab}
+          />
         ) : activeBottomTab === 'community' ? (
           <div className="space-y-3">
             <AppErrorBoundary resetKey={`community_${activeBottomTab}`} onReset={() => setActiveBottomTab('home')}>
               <Suspense fallback={<StageLoadingFallback />}>
-                <FriendsAndChatHubModal
+                <FriendsListHubModal
                   isOpen
                   inline
                   onClose={() => {
@@ -2598,277 +2364,20 @@ function AppInner() {
         ) : (
           /* ==================== TAB 1: GAME (TOP UTILITY QUICKBAR + LESSONS <-> ARENA TOGGLE) ==================== */
           <div className="space-y-3">
-            {/* Game-Scoped Utility Bar: Wallet · Lucky Vault · Play/Study Switch · Sound */}
-            <div
-              data-tour-target="game-quickbar"
-              className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-2.5 py-1.5 sm:px-3 sm:py-2 flex flex-wrap items-center justify-between gap-1.5 sm:gap-2 shadow-2xs"
-            >
-              <div className="flex items-center gap-1.5 flex-wrap">
-                {featureSettings.features.coinsRewards && (
-                  <>
-                    <TopWalletButton xp={xp} onOpenWallet={() => setMarketOpen(true)} />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        sound.unlockAudio();
-                        sound.playClick();
-                        setPackRewardOpen(true);
-                      }}
-                      className="min-h-[38px] px-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-950 text-xs font-black inline-flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <Gift className="w-3.5 h-3.5 text-amber-700 shrink-0" />
-                      <span>ലക്കി വോൾട്ട്</span>
-                    </button>
-                  </>
-                )}
-              </div>
-              <div className="flex items-center gap-1.5">
-                <ModeAwareHeaderModeSwitch />
-                <button
-                  type="button"
-                  onClick={toggleSound}
-                  aria-label={muted ? 'ശബ്ദം ഓൺ' : 'ശബ്ദം മ്യൂട്ട്'}
-                  className="inline-flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 shrink-0 cursor-pointer"
-                >
-                  {muted ? (
-                    <VolumeX className="w-4 h-4 text-slate-500" />
-                  ) : (
-                    <Volume2 className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
-                  )}
-                </button>
-              </div>
-            </div>
-
-            {/* First Page Mode Selector: 3 Visual Cards with Subtle Shaded Matching Art (or Clean Study-Only Strip) */}
-            {studyOnlyTrack ? (
-              <div
-                data-tour-target="play-game-cta"
-                className="relative overflow-hidden rounded-2xl border-2 border-emerald-300 bg-white dark:bg-slate-900 p-3.5 sm:p-4 shadow-2xs"
-              >
-                <img
-                  src={cardStudyQuizImg}
-                  alt=""
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-15"
-                />
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 bg-gradient-to-r from-white/95 via-white/88 to-emerald-50/80 dark:from-slate-900/95 dark:via-slate-900/88 dark:to-emerald-950/75"
-                />
-                <div className="relative z-10 flex flex-wrap items-center justify-between gap-2.5">
-                  <div className="min-w-0">
-                    <p className="text-xs sm:text-sm font-black text-emerald-950 dark:text-emerald-200">
-                      📖 പാഠവും ക്വിസ്സും മാത്രം ({canonicalCompletedCount}/{ALL_LESSONS.length})
-                    </p>
-                    <p className="text-[11px] font-bold text-slate-700 dark:text-slate-300">
-                      ഗെയിമുകൾ ഇല്ലാതെ നേരിട്ട് പാഠം വായിച്ച് ക്വിസ് വിജയിച്ച് സർട്ടിഫിക്കറ്റ് നേടാം.
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    {featureSettings.features.quizzes && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          sound.playClick();
-                          setGameSubTab((cur) => (cur === 'arena' ? 'lessons' : 'arena'));
-                        }}
-                        className={`min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-black border cursor-pointer ${
-                          gameSubTab === 'arena'
-                            ? 'bg-amber-400 text-slate-950 border-amber-500'
-                            : 'bg-emerald-700 text-white border-emerald-800'
-                        }`}
-                      >
-                        {gameSubTab === 'arena' ? '📖 പാഠങ്ങളിലേക്ക്' : '🏆 ക്വിസ് ഗെയിം'}
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <div
-                className={`grid gap-2 ${
-                  featureSettings.features.quizzes ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3'
-                }`}
-              >
-                <button
-                  type="button"
-                  onClick={() => {
-                    sound.playClick();
-                    setGameSubTab('instant');
-                  }}
-                  className={`group relative overflow-hidden min-h-[82px] p-2.5 sm:p-3 rounded-2xl border-2 text-left flex flex-col justify-between transition-all cursor-pointer shadow-xs ${
-                    gameSubTab === 'instant'
-                      ? 'border-amber-500 ring-2 ring-amber-400/50 bg-slate-950 text-white'
-                      : 'border-amber-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-950 dark:text-amber-100 hover:border-amber-400'
-                  }`}
-                >
-                  <img
-                    src={card2dClassicImg}
-                    alt=""
-                    aria-hidden="true"
-                    className={`pointer-events-none absolute inset-0 w-full h-full object-cover transition-transform duration-300 group-hover:scale-105 ${
-                      gameSubTab === 'instant' ? 'opacity-30' : 'opacity-18'
-                    }`}
-                  />
-                  <div
-                    aria-hidden="true"
-                    className={`pointer-events-none absolute inset-0 ${
-                      gameSubTab === 'instant'
-                        ? 'bg-gradient-to-t from-slate-950/92 via-slate-950/72 to-amber-950/50'
-                        : 'bg-gradient-to-t from-white/94 via-white/82 to-amber-50/70 dark:from-slate-950/92 dark:via-slate-900/80 dark:to-slate-900/65'
-                    }`}
-                  />
-                  <div className="relative z-10 flex items-center justify-between gap-1">
-                    <span className="w-7 h-7 rounded-lg inline-flex items-center justify-center shrink-0 bg-amber-500 text-slate-950">
-                      <Zap className="w-4 h-4" />
-                    </span>
-                    <span className={`text-[10px] font-bold ${gameSubTab === 'instant' ? 'text-amber-300' : 'text-amber-800 dark:text-amber-300'}`}>
-                      5-Min
-                    </span>
-                  </div>
-                  <div className="relative z-10 mt-1">
-                    <p className="text-[11px] sm:text-sm font-black leading-tight">ക്വിക്ക് പ്ലേ</p>
-                    <p className={`text-[9.5px] sm:text-[11px] font-semibold truncate mt-0.5 ${gameSubTab === 'instant' ? 'text-amber-100' : 'text-slate-600 dark:text-slate-300'}`}>
-                      Quick Play ചലഞ്ചുകൾ
-                    </p>
-                  </div>
-                </button>
-
-                {featureSettings.features.quizzes && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      sound.playClick();
-                      setGameSubTab('arena');
-                    }}
-                    className={`group relative overflow-hidden min-h-[82px] p-2.5 sm:p-3 rounded-2xl border-2 text-left flex flex-col justify-between transition-all cursor-pointer shadow-xs ${
-                      gameSubTab === 'arena'
-                        ? 'border-amber-500 ring-2 ring-amber-400/50 bg-emerald-950 text-white'
-                        : 'border-emerald-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-emerald-950 dark:text-amber-100 hover:border-amber-400'
-                    }`}
-                  >
-                    <img
-                      src={cardQuizTrophyImg}
-                      alt=""
-                      aria-hidden="true"
-                      className={`pointer-events-none absolute inset-0 w-full h-full object-cover transition-transform duration-300 group-hover:scale-105 ${
-                        gameSubTab === 'arena' ? 'opacity-30' : 'opacity-18'
-                      }`}
-                    />
-                    <div
-                      aria-hidden="true"
-                      className={`pointer-events-none absolute inset-0 ${
-                        gameSubTab === 'arena'
-                          ? 'bg-gradient-to-t from-emerald-950/92 via-emerald-950/70 to-amber-950/50'
-                          : 'bg-gradient-to-t from-white/94 via-white/82 to-amber-50/70 dark:from-slate-950/92 dark:via-slate-900/80 dark:to-slate-900/65'
-                      }`}
-                    />
-                    <div className="relative z-10 flex items-center justify-between gap-1">
-                      <span className={`w-7 h-7 rounded-lg inline-flex items-center justify-center shrink-0 ${gameSubTab === 'arena' ? 'bg-amber-400 text-slate-950' : 'bg-emerald-800 text-amber-300'}`}>
-                        <Trophy className="w-4 h-4" />
-                      </span>
-                      <span className={`text-[10px] font-bold ${gameSubTab === 'arena' ? 'text-amber-300' : 'text-emerald-800 dark:text-amber-300'}`}>
-                        Quiz
-                      </span>
-                    </div>
-                    <div className="relative z-10 mt-1">
-                      <p className="text-[11px] sm:text-sm font-black leading-tight">നോളജ് ക്വിസ്</p>
-                      <p className={`text-[9.5px] sm:text-[11px] font-semibold truncate mt-0.5 ${gameSubTab === 'arena' ? 'text-emerald-100' : 'text-slate-600 dark:text-slate-300'}`}>
-                        Knowledge Quiz
-                      </p>
-                    </div>
-                  </button>
-                )}
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    sound.playClick();
-                    setGameSubTab('career');
-                  }}
-                  className={`group relative overflow-hidden min-h-[82px] p-2.5 sm:p-3 rounded-2xl border-2 text-left flex flex-col justify-between transition-all cursor-pointer shadow-xs ${
-                    gameSubTab === 'career' || gameSubTab === 'lessons'
-                      ? 'border-emerald-600 ring-2 ring-emerald-400/50 bg-emerald-950 text-white'
-                      : 'border-emerald-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-emerald-950 dark:text-emerald-100 hover:border-emerald-400'
-                  }`}
-                >
-                  <img
-                    src={cardGameWorldImg}
-                    alt=""
-                    aria-hidden="true"
-                    className={`pointer-events-none absolute inset-0 w-full h-full object-cover transition-transform duration-300 group-hover:scale-105 ${
-                      gameSubTab === 'career' || gameSubTab === 'lessons' ? 'opacity-30' : 'opacity-18'
-                    }`}
-                  />
-                  <div
-                    aria-hidden="true"
-                    className={`pointer-events-none absolute inset-0 ${
-                      gameSubTab === 'career' || gameSubTab === 'lessons'
-                        ? 'bg-gradient-to-t from-emerald-950/92 via-emerald-950/68 to-emerald-900/45'
-                        : 'bg-gradient-to-t from-white/94 via-white/82 to-emerald-50/70 dark:from-slate-950/92 dark:via-slate-900/80 dark:to-slate-900/65'
-                    }`}
-                  />
-                  <div className="relative z-10 flex items-center justify-between gap-1">
-                    <span className={`w-7 h-7 rounded-lg inline-flex items-center justify-center shrink-0 ${gameSubTab === 'career' || gameSubTab === 'lessons' ? 'bg-amber-400 text-slate-950' : 'bg-emerald-700 text-white'}`}>
-                      <BookOpen className="w-4 h-4" />
-                    </span>
-                    <span className={`text-[10px] font-bold tabular-nums ${gameSubTab === 'career' || gameSubTab === 'lessons' ? 'text-amber-300' : 'text-emerald-800 dark:text-emerald-300'}`}>
-                      9 Chapters
-                    </span>
-                  </div>
-                  <div className="relative z-10 mt-1">
-                    <p className="text-[11px] sm:text-sm font-black leading-tight">കരിയർ & സ്റ്റോറി</p>
-                    <p className={`text-[9.5px] sm:text-[11px] font-semibold truncate mt-0.5 ${gameSubTab === 'career' || gameSubTab === 'lessons' ? 'text-emerald-100' : 'text-slate-600 dark:text-slate-300'}`}>
-                      Career & Story Missions
-                    </p>
-                  </div>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    sound.playClick();
-                    setGameSubTab('free_roam');
-                  }}
-                  className={`group relative overflow-hidden min-h-[82px] p-2.5 sm:p-3 rounded-2xl border-2 text-left flex flex-col justify-between transition-all cursor-pointer shadow-xs ${
-                    gameSubTab === 'free_roam'
-                      ? 'border-sky-500 ring-2 ring-sky-400/50 bg-slate-950 text-white'
-                      : 'border-sky-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-950 dark:text-sky-100 hover:border-sky-400'
-                  }`}
-                >
-                  <img
-                    src={cardGameWorldImg}
-                    alt=""
-                    aria-hidden="true"
-                    className={`pointer-events-none absolute inset-0 w-full h-full object-cover transition-transform duration-300 group-hover:scale-105 ${
-                      gameSubTab === 'free_roam' ? 'opacity-30' : 'opacity-18'
-                    }`}
-                  />
-                  <div
-                    aria-hidden="true"
-                    className={`pointer-events-none absolute inset-0 ${
-                      gameSubTab === 'free_roam'
-                        ? 'bg-gradient-to-t from-slate-950/92 via-sky-950/75 to-sky-900/45'
-                        : 'bg-gradient-to-t from-white/94 via-white/82 to-sky-50/70 dark:from-slate-950/92 dark:via-slate-900/80 dark:to-slate-900/65'
-                    }`}
-                  />
-                  <div className="relative z-10 flex items-center justify-between gap-1">
-                    <span className="w-7 h-7 rounded-lg inline-flex items-center justify-center shrink-0 bg-sky-600 text-white">
-                      <Compass className="w-4 h-4" />
-                    </span>
-                    <span className={`text-[10px] font-bold ${gameSubTab === 'free_roam' ? 'text-sky-300' : 'text-sky-800 dark:text-sky-300'}`}>
-                      Sandbox
-                    </span>
-                  </div>
-                  <div className="relative z-10 mt-1">
-                    <p className="text-[11px] sm:text-sm font-black leading-tight">ഫ്രീ റോം</p>
-                    <p className={`text-[9.5px] sm:text-[11px] font-semibold truncate mt-0.5 ${gameSubTab === 'free_roam' ? 'text-sky-100' : 'text-slate-600 dark:text-slate-300'}`}>
-                      Open-World Free Roam
-                    </p>
-                  </div>
-                </button>
-              </div>
-            )}
+            <GameModeSelectorGrid
+              xp={xp}
+              coinsRewardsEnabled={featureSettings.features.coinsRewards}
+              quizzesEnabled={featureSettings.features.quizzes}
+              studyOnlyTrack={studyOnlyTrack}
+              muted={muted}
+              canonicalCompletedCount={canonicalCompletedCount}
+              gameSubTab={gameSubTab}
+              onChangeGameSubTab={setGameSubTab}
+              onOpenWallet={() => setMarketOpen(true)}
+              onOpenLuckyVault={() => setPackRewardOpen(true)}
+              onToggleSound={toggleSound}
+              onOpenHelpFaq={() => setHelpFaqOpen(true)}
+            />
 
             {gameSubTab === 'career' ? (
               <AppErrorBoundary
@@ -2947,7 +2456,7 @@ function AppInner() {
                     playerDisplayName={effectivePlayerName || 'പഠിതാവ്'}
                     playerAvatarId={dailyState.profile.avatarEmblemId}
                     playerRegionLabel={
-                      dailyState.profile.district || dailyState.profile.unitName || 'കേരളം'
+                      dailyState.profile.district || dailyState.profile.unitName || 'കൈരളി'
                     }
                     initialOpponentPeer={selectedBattleOpponent}
                     onClearInitialOpponent={() => setSelectedBattleOpponent(null)}
@@ -3028,77 +2537,16 @@ function AppInner() {
               />
             ) : (
           <>
-            {activeMilestone && (() => {
-              const meta = STAGE_MILESTONE_LABELS[activeMilestone] ?? {
-                title: `${activeMilestone} പാഠങ്ങൾ പൂർത്തിയാക്കി!`,
-                badgePreset: 'starter_member',
-              };
-              const shareText = `🏆 SKSSF ഗൈഡ് ഗെയിമിൽ ഞാൻ "${meta.title}" (${activeMilestone}/${ALL_LESSONS.length} പാഠങ്ങൾ · ${xp} XP · ${currentRank})! നിങ്ങളും കളിച്ചു പഠിക്കൂ →`;
-              const whatsappHref = getWhatsAppShareHref(shareText, getAppShareUrl());
-              return (
-                <div className="mb-3 rounded-2xl border-2 border-amber-400 bg-gradient-to-r from-emerald-950 via-emerald-900 to-emerald-800 text-white p-3.5 sm:p-4 shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-                  <div className="flex items-start gap-2.5 min-w-0">
-                    <span className="w-9 h-9 rounded-xl bg-amber-400 text-slate-950 flex items-center justify-center shrink-0">
-                      <Trophy className="w-5 h-5" />
-                    </span>
-                    <div className="min-w-0">
-                      <p className="text-sm font-black text-amber-300 leading-snug break-words">
-                        അഭിനന്ദനങ്ങൾ! {meta.title} ({activeMilestone}/{ALL_LESSONS.length})
-                      </p>
-                      <p className="text-xs text-emerald-50 font-medium leading-snug mt-0.5 break-words">
-                        നിങ്ങളുടെ നേട്ടം ({xp} XP · {currentRank}) വാട്സ്ആപ്പിൽ ഷെയർ ചെയ്യാം അല്ലെങ്കിൽ ഫോട്ടോ ബാഡ്ജ് നിർമ്മിക്കാം.
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 shrink-0 w-full sm:w-auto justify-end">
-                    <a
-                      href={whatsappHref}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      onClick={() => sound.playPop()}
-                      className="px-3 py-1.5 rounded-xl bg-[#25D366] hover:bg-[#1ebe5d] text-slate-950 text-xs font-black inline-flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <WhatsAppBrandSvg variant="glyph" className="w-4 h-4 shrink-0" />
-                      <span>WhatsApp ഷെയർ</span>
-                    </a>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        sound.unlockAudio();
-                        sound.playPop();
-                        setBadgeStudioPreset(meta.badgePreset);
-                        setBadgeStudioOpen(true);
-                      }}
-                      className="px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black cursor-pointer"
-                    >
-                      ഫോട്ടോ ബാഡ്ജ്
-                    </button>
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        sound.playClick();
-                        const ok = await copyAppShareLink();
-                        if (ok) {
-                          setMilestoneShareCopied(true);
-                          window.setTimeout(() => setMilestoneShareCopied(false), 2200);
-                        }
-                      }}
-                      className="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-extrabold cursor-pointer"
-                    >
-                      {milestoneShareCopied ? 'കോപ്പി ചെയ്തു!' : 'ലിങ്ക്'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setActiveMilestone(null)}
-                      aria-label="അടയ്ക്കുക"
-                      className="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center text-white cursor-pointer"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                  </div>
-                </div>
-              );
-            })()}
+            <MilestoneShareBanner
+              activeMilestone={activeMilestone}
+              xp={xp}
+              currentRank={currentRank}
+              onOpenBadgeStudio={(presetId) => {
+                setBadgeStudioPreset(presetId);
+                setBadgeStudioOpen(true);
+              }}
+              onDismiss={() => setActiveMilestone(null)}
+            />
 
             {!isPreviewMode && (
               <UnseenLessonBanner
@@ -3115,180 +2563,53 @@ function AppInner() {
               nextSequentialLesson={nextSequentialLesson}
               onReturnToMyProgress={() => handleJumpToLesson(nextSequentialLesson.id)}
             >
-            <AppErrorBoundary
-              resetKey={`${stage}_${currentLevel}_${activeLessonId}_${attemptKey}_${lessonJumpSeq}`}
-              onReset={() => setAttemptKey((k) => k + 1)}
-            >
-            <Suspense fallback={<StageLoadingFallback />}>
-            {stage === 'prologue' && (
-              <StoryPrologueTheater
-                key={`prologue_${attemptKey}_${lessonJumpSeq}`}
+              <LessonStageViewport
+                stage={stage}
+                currentLevel={currentLevel}
+                activeLessonId={activeLessonId}
+                attemptKey={attemptKey}
+                lessonJumpSeq={lessonJumpSeq}
                 xp={xp}
-                badgesCount={badges.length}
-                onStartAdventure={handleStartAdventure}
-                onOpenStoryboard={handleOpenStoryboard}
-                onOpenBadgeStudio={(presetId) => {
-                  setBadgeStudioPreset(presetId);
-                  setBadgeStudioOpen(true);
-                }}
-                onAwardXp={handleAwardXp}
+                currentRank={currentRank}
+                badges={badges}
                 awardedActions={awardedActions}
                 collectedEggs={collectedEggs}
-                onClaimEasterEgg={handleClaimEasterEgg}
-                initialLessonId={prologueInitialLessonId}
-                devUnlocked={devUnlocked}
-                onActiveLessonChange={setActiveLessonId}
-                onMarkLessonCompleted={handleMarkLessonCompleted}
+                completedLevels={completedLevels}
                 completedLessonIds={completedLessonIds}
-                allLessonsCompleted={canonicalCompletedCount >= ALL_LESSONS.length}
+                canonicalCompletedCount={canonicalCompletedCount}
                 quizAnswers={quizAnswers}
-                onQuizAnswered={handleQuizAnswered}
-              />
-            )}
-
-            {stage === 'pov' && (
-              <SkssfPovJourneyGame
-                key={`pov_${attemptKey}_${lessonJumpSeq}`}
-                initialTab={povInitialTab}
                 devUnlocked={devUnlocked}
-                onAwardXp={handleAwardXp}
-                awardedActions={awardedActions}
-                completedLessonIds={completedLessonIds}
-                onUnlockBadge={handleUnlockBadge}
-                onOpenBadgeStudio={(presetId) => {
-                  setBadgeStudioPreset(presetId);
-                  setBadgeStudioOpen(true);
-                }}
-                onActiveLessonChange={setActiveLessonId}
-                onMarkLessonCompleted={handleMarkLessonCompleted}
-                quizAnswers={quizAnswers}
-                onQuizAnswered={handleQuizAnswered}
-                onCompletePovStage={() => {
-                  handleMarkLessonCompleted('pov_journey');
-                  handleStartAdventure();
-                }}
-              />
-            )}
-
-            {stage === 'storyboard' && (
-              <VisualStoryboardArena
-                key={`storyboard_${attemptKey}_${lessonJumpSeq}`}
-                initialTab={storyboardInitialTab}
-                devUnlocked={devUnlocked}
-                onAwardXp={handleAwardXp}
-                onUnlockBadge={handleUnlockBadge}
-                onGoToMission1={() => {
-                  handleMarkLessonCompleted('storyboard');
+                prologueInitialLessonId={prologueInitialLessonId}
+                povInitialTab={povInitialTab}
+                storyboardInitialTab={storyboardInitialTab}
+                l1InitialTab={l1InitialTab}
+                l2InitialTab={l2InitialTab}
+                l3InitialTab={l3InitialTab}
+                l4InitialTab={l4InitialTab}
+                allUnseenLessons={allUnseenLessons}
+                onResetAttempt={() => setAttemptKey((k) => k + 1)}
+                onStartAdventure={handleStartAdventure}
+                onOpenStoryboard={handleOpenStoryboard}
+                onGoToPovFromStoryboard={() => {
                   setStage('pov');
                   window.scrollTo({ top: 0, behavior: 'smooth' });
                 }}
-                collectedEggs={collectedEggs}
+                onOpenBadgeStudio={(presetId) => {
+                  setBadgeStudioPreset(presetId);
+                  setBadgeStudioOpen(true);
+                }}
+                onAwardXp={handleAwardXp}
+                onUnlockBadge={handleUnlockBadge}
                 onClaimEasterEgg={handleClaimEasterEgg}
                 onActiveLessonChange={setActiveLessonId}
                 onMarkLessonCompleted={handleMarkLessonCompleted}
-                completedLessonIds={completedLessonIds}
-                quizAnswers={quizAnswers}
                 onQuizAnswered={handleQuizAnswered}
+                onCompleteLevel={handleCompleteLevel}
+                onJumpToLesson={handleJumpToLesson}
+                onOpenSupport={() => setSupportModalOpen(true)}
+                onOpenGrandFinale={() => setGrandFinaleOpen(true)}
+                onOpenGreetingStudio={() => setGreetingStudioOpen(true)}
               />
-            )}
-
-            {stage === 'world' && (
-              <>
-                {currentLevel === 1 && (
-                  <Level1Story
-                    key={`l1_${attemptKey}_${lessonJumpSeq}`}
-                    isCompleted={completedLevels.includes(1)}
-                    onAwardXp={handleAwardXp}
-                    onUnlockBadge={handleUnlockBadge}
-                    onCompleteLevel={() => handleCompleteLevel(1)}
-                    collectedEggs={collectedEggs}
-                    onClaimEasterEgg={handleClaimEasterEgg}
-                    initialTab={l1InitialTab}
-                    devUnlocked={devUnlocked}
-                    onActiveLessonChange={setActiveLessonId}
-                    onMarkLessonCompleted={handleMarkLessonCompleted}
-                    completedLessonIds={completedLessonIds}
-                    quizAnswers={quizAnswers}
-                    onQuizAnswered={handleQuizAnswered}
-                  />
-                )}
-
-                {currentLevel === 2 && (
-                  <Level2Ecosystem
-                    key={`l2_${attemptKey}_${lessonJumpSeq}`}
-                    isCompleted={completedLevels.includes(2)}
-                    onAwardXp={handleAwardXp}
-                    onUnlockBadge={handleUnlockBadge}
-                    onCompleteLevel={() => handleCompleteLevel(2)}
-                    collectedEggs={collectedEggs}
-                    onClaimEasterEgg={handleClaimEasterEgg}
-                    initialTab={l2InitialTab}
-                    devUnlocked={devUnlocked}
-                    onActiveLessonChange={setActiveLessonId}
-                    onMarkLessonCompleted={handleMarkLessonCompleted}
-                    completedLessonIds={completedLessonIds}
-                    quizAnswers={quizAnswers}
-                    onQuizAnswered={handleQuizAnswered}
-                    onOpenBadgeStudio={(presetId) => {
-                      setBadgeStudioPreset(presetId);
-                      setBadgeStudioOpen(true);
-                    }}
-                  />
-                )}
-
-                {currentLevel === 3 && (
-                  <Level3Organizer
-                    key={`l3_${attemptKey}_${lessonJumpSeq}`}
-                    isCompleted={completedLevels.includes(3)}
-                    onAwardXp={handleAwardXp}
-                    onUnlockBadge={handleUnlockBadge}
-                    onCompleteLevel={() => handleCompleteLevel(3)}
-                    collectedEggs={collectedEggs}
-                    onClaimEasterEgg={handleClaimEasterEgg}
-                    initialTab={l3InitialTab}
-                    devUnlocked={devUnlocked}
-                    onActiveLessonChange={setActiveLessonId}
-                    onMarkLessonCompleted={handleMarkLessonCompleted}
-                    completedLessonIds={completedLessonIds}
-                    quizAnswers={quizAnswers}
-                    onQuizAnswered={handleQuizAnswered}
-                  />
-                )}
-
-                {currentLevel === 4 && (
-                  <Level4Strategy
-                    key={`l4_${attemptKey}_${lessonJumpSeq}`}
-                    xp={xp}
-                    rank={currentRank}
-                    badges={badges}
-                    isCompleted={completedLevels.includes(4)}
-                    onAwardXp={handleAwardXp}
-                    onUnlockBadge={handleUnlockBadge}
-                    onCompleteLevel={() => handleCompleteLevel(4)}
-                    collectedEggs={collectedEggs}
-                    onClaimEasterEgg={handleClaimEasterEgg}
-                    initialTab={l4InitialTab}
-                    devUnlocked={devUnlocked}
-                    unseenLessons={allUnseenLessons}
-                    onJumpToLesson={handleJumpToLesson}
-                    onActiveLessonChange={setActiveLessonId}
-                    onMarkLessonCompleted={handleMarkLessonCompleted}
-                    completedLessonIds={completedLessonIds}
-                    quizAnswers={quizAnswers}
-                    onQuizAnswered={handleQuizAnswered}
-                    onOpenBadgeStudio={(presetId) => {
-                      setBadgeStudioPreset(presetId);
-                      setBadgeStudioOpen(true);
-                    }}
-                    onOpenSupport={() => setSupportModalOpen(true)}
-                    onOpenGrandFinale={() => setGrandFinaleOpen(true)}
-                    onOpenGreetingStudio={() => setGreetingStudioOpen(true)}
-                  />
-                )}
-              </>
-            )}
-            </Suspense>
-            </AppErrorBoundary>
             </LessonWorkspaceFrame>
 
             {/* Narration Bar (Default Collapsed, No Duplicate Settings!) — Below Game */}
@@ -3322,133 +2643,154 @@ function AppInner() {
         )}
       </main>
 
-      {settingsOpen && (
-        <Suspense fallback={null}>
-          <SettingsHubModal
-            isOpen={settingsOpen}
-            initialSection={settingsInitialSection}
-            onClose={() => setSettingsOpen(false)}
-            xp={xp}
-            completedLessonsCount={canonicalCompletedCount}
-            dailyState={dailyState}
-            onUpdateUnitProfile={handleUpdateUnitProfile}
-            onOpenProfileSettings={() => {
-              setSettingsOpen(false);
-              setProfileInitialTab('settings');
-              setProfileModalOpen(true);
-            }}
-            onOpenLegalInfo={() => setLegalModalOpen(true)}
-            onRestoredBackup={handleRestoreFromBackup}
-            onResetGameProgressOnly={handleResetCurrentGame}
-            onDeleteAllProfileData={handleClearAllSavedData}
-            onToast={showEcoToast}
-          />
-        </Suspense>
-      )}
-      <SymbolDoubleTapTooltip />
-      <CelebrationMilestoneModal
-        milestone={celebrationPayload}
-        onClose={() => setCelebrationPayload(null)}
+      <GlobalEcosystemModalsHost
         userId={ecoState.identity.userId}
-        playerName={effectivePlayerName}
-        playerPlace={dailyState.profile.district || dailyState.profile.unitName || ''}
-        avatarId={sanitizeAvatarEmblemId(dailyState.profile.avatarEmblemId)}
+        effectivePlayerName={effectivePlayerName}
         rankTier={computedPlayerRank.current.tier}
-        rankTitleMl={currentRank}
+        currentRank={currentRank}
         xp={xp}
-        completedLessonsCount={canonicalCompletedCount}
-        onUpdateProfile={(patch) => {
-          handleUpdateUnitProfile(patch);
-        }}
-        onPostedToWall={(msg) => {
-          showEcoToast(msg);
-        }}
-      />
-      <ScoreComparisonModal
-        isOpen={scoreModalOpen}
-        onClose={() => setScoreModalOpen(false)}
-        runNumber={runNumber}
-        xp={xp}
-        rank={currentRank}
-        completedLessonsCount={canonicalCompletedCount}
-        totalLessonsCount={ALL_LESSONS.length}
-        quizzesAnswered={quizStats.answered}
-        quizzesCorrect={quizStats.correct}
-        badgesCount={badges.length}
-        eggsCount={collectedEggs.length}
-        runHistory={runHistory}
-        onStartNewAttempt={handleStartNewAttempt}
+        canonicalCompletedCount={canonicalCompletedCount}
+        replayMasteryCount={ecoState.progression.replayMasteryCount ?? 0}
+        quizStats={quizStats}
+        badges={badges}
+        collectedEggs={collectedEggs}
+        completedLessonIds={completedLessonIds}
+        completedLevels={completedLevels}
+        awardedActions={awardedActions}
         dailyState={dailyState}
-        onClaimMission={handleClaimDailyMission}
+        runNumber={runNumber}
+        runHistory={runHistory}
+        devUnlocked={devUnlocked}
+        showIntro={showIntro}
+        showWelcomeGiftFlow={showWelcomeGiftFlow}
+        allGamesEnabled={featureSettings.features.allGames}
+        studyOnlyTrack={studyOnlyTrack}
+        settingsOpen={settingsOpen}
+        settingsInitialSection={settingsInitialSection}
+        celebrationPayload={celebrationPayload}
+        scoreModalOpen={scoreModalOpen}
+        dailyModalOpen={dailyModalOpen}
+        badgeStudioOpen={badgeStudioOpen}
+        badgeStudioPreset={badgeStudioPreset}
+        giftChestOpen={giftChestOpen}
+        celebrationEgg={celebrationEgg}
+        activeFlightEvent={activeFlightEvent}
+        gameOverOpen={gameOverOpen}
+        supportModalOpen={supportModalOpen}
+        legalModalOpen={legalModalOpen}
+        helpFaqOpen={helpFaqOpen}
+        aboutModalOpen={aboutModalOpen}
+        resourceHubOpen={resourceHubOpen}
+        marketOpen={marketOpen}
+        albumOpen={albumOpen}
+        pass14Open={pass14Open}
+        packRewardOpen={packRewardOpen}
+        seasonalOpen={seasonalOpen}
+        friendsOpen={friendsOpen}
+        multiplayerOpen={multiplayerOpen}
+        verifierOpen={verifierOpen}
+        greetingStudioOpen={greetingStudioOpen}
+        bossLevel={bossLevel}
+        cooldownOpen={cooldownOpen}
+        graphicsModePromptOpen={graphicsModePromptOpen}
+        startupModalStep={startupModalStep}
+        grandFinaleOpen={grandFinaleOpen}
+        profileModalOpen={profileModalOpen}
+        profileInitialTab={profileInitialTab}
+        notificationsOpen={notificationsOpen}
+        inspectedPeer={inspectedPeer}
+        inspectedPeerIsNewReg={inspectedPeerIsNewReg}
+        activeUnlockSpotlightId={activeUnlockSpotlightId}
+        lesson5BadgeModalOpen={lesson5BadgeModalOpen}
+        lesson5NameInput={lesson5NameInput}
+        lesson5UnitInput={lesson5UnitInput}
+        lesson5LockError={lesson5LockError}
+        incomingDuelCode={incomingDuelCode}
+        selectedBattleOpponent={selectedBattleOpponent}
+        selectedChatPeer={selectedChatPeer}
+        openDirectChatInbox={openDirectChatInbox}
+        initialMessengerTab={initialMessengerTab}
+        initialOpenStudyCircle={initialOpenStudyCircle}
+        onCloseSettings={() => setSettingsOpen(false)}
+        onSetSettingsInitialSection={setSettingsInitialSection}
+        onOpenSettings={() => setSettingsOpen(true)}
+        onCloseCelebration={() => setCelebrationPayload(null)}
+        onCloseScoreModal={() => setScoreModalOpen(false)}
+        onCloseDailyModal={() => setDailyModalOpen(false)}
+        onCloseBadgeStudio={() => setBadgeStudioOpen(false)}
+        onSetBadgeStudioPreset={setBadgeStudioPreset}
+        onOpenBadgeStudio={() => setBadgeStudioOpen(true)}
+        onCloseGiftChest={() => setGiftChestOpen(false)}
+        onClearActiveFlightEvent={() => setActiveFlightEvent(null)}
+        onCloseSupportModal={() => setSupportModalOpen(false)}
+        onOpenSupportModal={() => setSupportModalOpen(true)}
+        onCloseLegalModal={() => setLegalModalOpen(false)}
+        onOpenLegalModal={() => setLegalModalOpen(true)}
+        onCloseHelpFaq={() => setHelpFaqOpen(false)}
+        onOpenHelpFaq={() => setHelpFaqOpen(true)}
+        onCloseAboutModal={() => setAboutModalOpen(false)}
+        onCloseResourceHub={() => setResourceHubOpen(false)}
+        onOpenResourceHub={() => setResourceHubOpen(true)}
+        onCloseMarket={() => setMarketOpen(false)}
+        onCloseAlbum={() => setAlbumOpen(false)}
+        onOpenAlbum={() => setAlbumOpen(true)}
+        onClosePass14={() => setPass14Open(false)}
+        onOpenPass14={() => setPass14Open(true)}
+        onClosePackReward={() => setPackRewardOpen(false)}
+        onCloseSeasonal={() => setSeasonalOpen(false)}
+        onOpenSeasonal={() => setSeasonalOpen(true)}
+        onCloseFriends={() => setFriendsOpen(false)}
+        onCloseMultiplayer={() => setMultiplayerOpen(false)}
+        onCloseVerifier={() => setVerifierOpen(false)}
+        onOpenVerifier={() => setVerifierOpen(true)}
+        onCloseGreetingStudio={() => setGreetingStudioOpen(false)}
+        onOpenGreetingStudio={() => setGreetingStudioOpen(true)}
+        onCloseBossChallenge={() => setBossLevel(null)}
+        onCloseCooldown={() => setCooldownOpen(false)}
+        onSetStartupModalStep={setStartupModalStep}
+        onCloseGraphicsPrompt={() => setGraphicsModePromptOpen(false)}
+        onCloseGrandFinale={() => setGrandFinaleOpen(false)}
+        onOpenGrandFinale={() => setGrandFinaleOpen(true)}
+        onCloseProfileModal={() => setProfileModalOpen(false)}
+        onOpenProfileModal={(tab) => {
+          setProfileInitialTab(tab);
+          setProfileModalOpen(true);
+        }}
+        onCloseNotifications={() => setNotificationsOpen(false)}
+        onClearInspectedPeer={() => {
+          setInspectedPeer(null);
+          setInspectedPeerIsNewReg(false);
+        }}
+        onClearActiveUnlockSpotlight={() => setActiveUnlockSpotlightId(null)}
+        onConfirmLesson5StarterBadge={handleConfirmLesson5StarterBadge}
+        onDismissLesson5Badge={() => {
+          setLesson5BadgeModalOpen(false);
+          setLesson5BadgeDismissed(true);
+        }}
+        onClearIncomingDuel={() => setIncomingDuelCode(null)}
+        onClearSelectedBattleOpponent={() => setSelectedBattleOpponent(null)}
+        onSetSelectedBattleOpponent={setSelectedBattleOpponent}
+        onSetSelectedChatPeer={setSelectedChatPeer}
+        onClearOpenDirectChatInbox={() => setOpenDirectChatInbox(false)}
+        onSetOpenDirectChatInbox={setOpenDirectChatInbox}
+        onClearInitialMessengerRoute={() => {
+          setInitialMessengerTab(null);
+          setInitialOpenStudyCircle(null);
+        }}
         onUpdateUnitProfile={handleUpdateUnitProfile}
-      />
-      {dailyModalOpen && (
-        <Suspense fallback={null}>
-          <DailyChallengeModal
-            isOpen={dailyModalOpen}
-            onClose={() => setDailyModalOpen(false)}
-            dailyState={dailyState}
-            onCompleteSpecialGame={handleCompleteDailySpecialGame}
-            onClaimMission={handleClaimDailyMission}
-          />
-        </Suspense>
-      )}
-      {badgeStudioOpen && (
-        <Suspense fallback={null}>
-          <ShareableBadgeStudio
-            isOpen={badgeStudioOpen}
-            onClose={() => setBadgeStudioOpen(false)}
-            xp={xp}
-            rank={currentRank}
-            streakDays={dailyState.streakDays}
-            initialBadgeId={badgeStudioPreset}
-            completedLessonIds={completedLessonIds}
-            completedLevels={completedLevels}
-            awardedActions={awardedActions}
-            profile={dailyState.profile}
-            onUpdateUnitProfile={handleUpdateUnitProfile}
-            onOpenSupport={() => setSupportModalOpen(true)}
-          />
-        </Suspense>
-      )}
-      <SurpriseGiftChestModal
-        isOpen={giftChestOpen}
-        onClose={() => setGiftChestOpen(false)}
-        collectedEggIds={collectedEggs}
-        activeCelebrationEgg={celebrationEgg}
-      />
-
-      {/* CENTER-TO-HEADER HEART-BREAK FLIGHT ANIMATION */}
-      <HeartBreakFlightOverlay
-        event={activeFlightEvent}
-        onComplete={() => setActiveFlightEvent(null)}
-      />
-
-      {/* GLOBAL INTERACTIVE TAP-TO-COLLECT REWARD & COIN-FLY OVERLAY */}
-      <CoinFlyGlobalOverlay currentXp={xp} />
-
-      {/* FAIR HEART RECOVERY MODAL (2-Question Revision Restores 2 Hearts!) */}
-      <GameOverResetModal
-        isOpen={gameOverOpen}
-        onRestartFromStart={handleResetCurrentGame}
+        onRestoreFromBackup={handleRestoreFromBackup}
+        onResetCurrentGame={handleResetCurrentGame}
+        onClearAllSavedData={handleClearAllSavedData}
+        onStartNewAttempt={handleStartNewAttempt}
         onRecoverHearts={handleRecoverHearts}
-        onOpenSupport={() => setSupportModalOpen(true)}
-      />
-
-      <SupportDeveloperModal
-        isOpen={supportModalOpen}
-        onClose={() => setSupportModalOpen(false)}
-      />
-
-      <LegalPrivacyModal
-        isOpen={legalModalOpen}
-        onClose={() => setLegalModalOpen(false)}
-      />
-
-      <GuideGameAboutModal
-        open={aboutModalOpen}
-        onClose={() => setAboutModalOpen(false)}
-        onGoHome={() => {
+        onClaimDailyMission={handleClaimDailyMission}
+        onCompleteDailySpecialGame={handleCompleteDailySpecialGame}
+        onAwardXp={handleAwardXp}
+        onGrantExtraHp={() => setLives((l) => Math.min(3, l + 1))}
+        onRefreshSocialUnreadState={refreshSocialUnreadState}
+        onInspectPeerOrSelf={handleInspectPeerOrSelf}
+        onNavigateNotificationRoute={handleNavigateNotificationRoute}
+        onGoHomeIntro={() => {
           setLessonsMapOpen(false);
           setShowIntro(true);
           window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -3458,373 +2800,16 @@ function AppInner() {
           setLessonsMapOpen(true);
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
-        onOpenResourceHub={() => setResourceHubOpen(true)}
-        onOpenSupport={() => setSupportModalOpen(true)}
-        completedCount={canonicalCompletedCount}
-        totalLessons={ALL_LESSONS.length}
-        xp={xp}
-      />
-
-      {resourceHubOpen && (
-        <Suspense fallback={null}>
-          <OfficialResourceHubModal
-            isOpen={resourceHubOpen}
-            onClose={() => setResourceHubOpen(false)}
-            onAwardXp={handleAwardXp}
-          />
-        </Suspense>
-      )}
-
-      {/* ECOSYSTEM & GAMIFICATION MODALS */}
-      {marketOpen && (
-        <Suspense fallback={null}>
-          <KnowledgeMarketModal
-            isOpen={marketOpen}
-            onClose={() => setMarketOpen(false)}
-            xp={xp}
-            onGrantExtraHp={() => setLives((l) => Math.min(3, l + 1))}
-            onUpdatePlayerNameExternal={(newName) =>
-              handleUpdateUnitProfile({ playerName: newName })
-            }
-            onApplyCoverBanner={(themeId) =>
-              handleUpdateUnitProfile({ coverBannerId: themeId })
-            }
-          />
-        </Suspense>
-      )}
-
-      {albumOpen && (
-        <Suspense fallback={null}>
-          <HeritageAlbumModal isOpen={albumOpen} onClose={() => setAlbumOpen(false)} />
-        </Suspense>
-      )}
-
-      {pass14Open && (
-        <Suspense fallback={null}>
-          <KnowledgePass14Modal
-            isOpen={pass14Open}
-            onClose={() => setPass14Open(false)}
-            completedLessonsCount={canonicalCompletedCount}
-            streakDays={dailyState.streakDays}
-          />
-        </Suspense>
-      )}
-
-      {packRewardOpen && (
-        <Suspense fallback={null}>
-          <EveryThreeLessonsPackModal
-            isOpen={packRewardOpen}
-            onClose={() => setPackRewardOpen(false)}
-            onGrantExtraHp={() => setLives((l) => Math.min(3, l + 1))}
-          />
-        </Suspense>
-      )}
-
-      {seasonalOpen && (
-        <Suspense fallback={null}>
-          <AnnualSeasonalEventModal isOpen={seasonalOpen} onClose={() => setSeasonalOpen(false)} />
-        </Suspense>
-      )}
-
-      {friendsOpen && (
-        <Suspense fallback={null}>
-          <FriendsAndChatHubModal
-            isOpen={friendsOpen}
-            onClose={() => {
-              setFriendsOpen(false);
-              refreshSocialUnreadState();
-            }}
-            xp={xp}
-            rank={currentRank}
-            completedLessonsCount={canonicalCompletedCount}
-            replayMasteryCount={ecoState.progression.replayMasteryCount ?? 0}
-            userProfile={dailyState.profile}
-            onSocialQueueChange={refreshSocialUnreadState}
-            onOpenProfile={() => {
-              setFriendsOpen(false);
-              setProfileInitialTab('profile');
-              setActiveBottomTab('profile');
-            }}
-            onInspectPeer={(peer) => handleInspectPeerOrSelf(peer, false)}
-            initialChatPeer={selectedChatPeer}
-            onClearInitialChatPeer={() => setSelectedChatPeer(null)}
-            initialOpenChatInbox={openDirectChatInbox}
-            onClearInitialOpenChatInbox={() => setOpenDirectChatInbox(false)}
-            initialMessengerTab={initialMessengerTab}
-            initialOpenStudyCircle={initialOpenStudyCircle}
-            onClearInitialMessengerRoute={() => {
-              setInitialMessengerTab(null);
-              setInitialOpenStudyCircle(null);
-            }}
-            onDeleteAllProfileData={handleClearAllSavedData}
-            onSyncExternalProfileName={(newName) =>
-              handleUpdateUnitProfile({ playerName: newName })
-            }
-            onUpdateSelfAvatar={(avatarId) =>
-              handleUpdateUnitProfile({ avatarEmblemId: avatarId as AvatarEmblemId })
-            }
-            onOpenDuel={(opponent) => {
-              setFriendsOpen(false);
-              if (opponent) setSelectedBattleOpponent(opponent);
-              setGameSubTab('arena');
-              setActiveBottomTab('game');
-            }}
-          />
-        </Suspense>
-      )}
-
-      {multiplayerOpen && (
-        <Suspense fallback={null}>
-          <MultiplayerDuelModal
-            isOpen={multiplayerOpen}
-            onClose={() => {
-              setMultiplayerOpen(false);
-              refreshSocialUnreadState();
-            }}
-            incomingDuelCode={incomingDuelCode}
-            onClearIncomingDuel={() => setIncomingDuelCode(null)}
-            initialOpponentPeer={selectedBattleOpponent}
-            onClearInitialOpponent={() => setSelectedBattleOpponent(null)}
-          />
-        </Suspense>
-      )}
-
-      {verifierOpen && (
-        <Suspense fallback={null}>
-          <CardQrVerifierModal
-            isOpen={verifierOpen}
-            onClose={() => setVerifierOpen(false)}
-            xp={xp}
-            rank={currentRank}
-            completedLessonsCount={canonicalCompletedCount}
-            onRestoredBackup={handleRestoreFromBackup}
-          />
-        </Suspense>
-      )}
-
-      {greetingStudioOpen && (
-        <Suspense fallback={null}>
-          <GreetingGiftCardStudioModal
-            isOpen={greetingStudioOpen}
-            onClose={() => setGreetingStudioOpen(false)}
-          />
-        </Suspense>
-      )}
-
-      {bossLevel !== null && (
-        <Suspense fallback={null}>
-          <LevelBossChallengeModal level={bossLevel} onClose={() => setBossLevel(null)} />
-        </Suspense>
-      )}
-
-      {cooldownOpen && (
-        <Suspense fallback={null}>
-          <SmartCooldownGateModal
-            isOpen={cooldownOpen}
-            onClose={() => setCooldownOpen(false)}
-          />
-        </Suspense>
-      )}
-
-      {/* 3-STEP STARTUP VISUAL CARD MODAL: 1) Game+Study vs Study+Quiz -> 2) 3D vs 2D -> 3) Game Mode */}
-      <StartupOnboardingModal
-        isOpen={graphicsModePromptOpen}
-        step={startupModalStep}
-        onChangeStep={setStartupModalStep}
-        onSelectStudyOnly={() => {
-          setGameSubTab('lessons');
-          setGraphicsModePromptOpen(false);
-          showEcoToast('പാഠം + ക്വിസ് മോഡ് സജ്ജമാക്കി — നേരിട്ട് പഠിക്കാം!');
+        onSwitchToTab={setActiveBottomTab}
+        onSwitchGameSubTab={setGameSubTab}
+        onRequestInstantLaunch={setInstantLaunchRequest}
+        onOpenDailyModal={() => setDailyModalOpen(true)}
+        onOpenScoreModal={() => setScoreModalOpen(true)}
+        onOpenGiftChest={() => {
+          setCelebrationEgg(null);
+          setGiftChestOpen(true);
         }}
-        onSelectGameMode={(modeId, titleMl) => {
-          setGameSubTab(modeId);
-          setGraphicsModePromptOpen(false);
-          showEcoToast(`${titleMl} തിരഞ്ഞെടുത്തു — ആശംസകൾ!`);
-        }}
-      />
-
-      {grandFinaleOpen && (
-        <Suspense fallback={null}>
-          <GrandFinaleVaultModal
-            isOpen={grandFinaleOpen}
-            onClose={() => setGrandFinaleOpen(false)}
-            xp={xp}
-            rank={currentRank}
-            completedCount={canonicalCompletedCount}
-            devUnlocked={devUnlocked}
-          />
-        </Suspense>
-      )}
-
-      {/* UNIFIED PROFILE HUB MODAL FALLBACK */}
-      {profileModalOpen && (
-        <Suspense fallback={null}>
-          <UnifiedProfileModal
-            isOpen={profileModalOpen}
-            initialTab={profileInitialTab}
-            onClose={() => setProfileModalOpen(false)}
-            xp={xp}
-            rank={currentRank}
-            completedLessonsCount={canonicalCompletedCount}
-            totalLessonsCount={ALL_LESSONS.length}
-            replayMasteryCount={ecoState.progression.replayMasteryCount ?? 0}
-            quizzesAnswered={quizStats.answered}
-            quizzesCorrect={quizStats.correct}
-            badgesCount={badges.length}
-            eggsCount={collectedEggs.length}
-            dailyState={dailyState}
-            devUnlocked={devUnlocked}
-            onUpdateUnitProfile={handleUpdateUnitProfile}
-            onOpenDailyChallenge={() => setDailyModalOpen(true)}
-            onOpenBadgeStudio={() => {
-              setBadgeStudioPreset('starter_member');
-              setBadgeStudioOpen(true);
-            }}
-            onOpenScoreDetails={() => setScoreModalOpen(true)}
-            onOpenGiftChest={() => {
-              setCelebrationEgg(null);
-              setGiftChestOpen(true);
-            }}
-            onOpenAlbum={() => setAlbumOpen(true)}
-            onOpenPass14={() => setPass14Open(true)}
-            onOpenMultiplayer={() => {
-              setProfileModalOpen(false);
-              setGameSubTab('arena');
-              setActiveBottomTab('game');
-            }}
-            onOpenGreetingStudio={() => setGreetingStudioOpen(true)}
-            onOpenVerifier={() => setVerifierOpen(true)}
-            onOpenResourceHub={() => setResourceHubOpen(true)}
-            onOpenSeasonal={() => setSeasonalOpen(true)}
-            onOpenFriends={() => {
-              setProfileModalOpen(false);
-              setActiveBottomTab('community');
-            }}
-            onOpenGrandFinale={() => setGrandFinaleOpen(true)}
-            onInspectPeer={(peer) => handleInspectPeerOrSelf(peer, false)}
-            onOpenProfileSettings={() => {
-              setProfileModalOpen(false);
-              setSettingsInitialSection('display');
-              setSettingsOpen(true);
-            }}
-            onRestoredBackup={handleRestoreFromBackup}
-            onDeleteAllProfileData={handleClearAllSavedData}
-          />
-        </Suspense>
-      )}
-
-      {/* TOP BELL NOTIFICATIONS DRAWER */}
-      {notificationsOpen && (
-        <Suspense fallback={null}>
-          <NotificationsDrawer
-            isOpen={notificationsOpen}
-            onClose={() => {
-              setNotificationsOpen(false);
-              refreshSocialUnreadState();
-            }}
-            onSocialQueueChange={refreshSocialUnreadState}
-            onInspectPeer={(peer, isNewReg) => {
-              setNotificationsOpen(false);
-              handleInspectPeerOrSelf(peer, Boolean(isNewReg));
-            }}
-            onOpenArenaMatch={(peer) => {
-              setNotificationsOpen(false);
-              if (peer) setSelectedBattleOpponent(peer);
-              setGameSubTab('arena');
-              setActiveBottomTab('game');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-            onOpenNotificationSettings={() => {
-              setNotificationsOpen(false);
-              setSettingsInitialSection('notifications');
-              setSettingsOpen(true);
-            }}
-            onNavigateRoute={handleNavigateNotificationRoute}
-            onToast={showEcoToast}
-            playerUserId={ecoState.identity.userId}
-            playerDisplayName={effectivePlayerName || 'പഠിതാവ്'}
-            playerRegionLabel={dailyState.profile.district || dailyState.profile.unitName || 'കേരളം'}
-            playerAvatarId={sanitizeAvatarEmblemId(dailyState.profile.avatarEmblemId)}
-            playerRankTier={computedPlayerRank.current.tier}
-            playerRankTitleMl={currentRank}
-            playerXp={xp}
-            playerCompletedLessons={canonicalCompletedCount}
-          />
-        </Suspense>
-      )}
-
-      {/* FULL-SCREEN FACEBOOK-STYLE MEMBER PROFILE PAGE */}
-      {inspectedPeer && (
-        <Suspense fallback={null}>
-          <PublicProfileShowcaseModal
-            peer={inspectedPeer}
-            isNewRegistrationHighlight={inspectedPeerIsNewReg}
-            onClose={() => {
-              setInspectedPeer(null);
-              setInspectedPeerIsNewReg(false);
-            }}
-            onChallengeDuel={(peer) => {
-              setInspectedPeer(null);
-              setInspectedPeerIsNewReg(false);
-              setSelectedBattleOpponent(peer);
-              setGameSubTab('arena');
-              setActiveBottomTab('game');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-            onOpenChat={(peer) => {
-              setInspectedPeer(null);
-              setInspectedPeerIsNewReg(false);
-              setSelectedChatPeer(peer);
-              setActiveBottomTab('community');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-            onSocialQueueChange={refreshSocialUnreadState}
-            onToast={showEcoToast}
-            onUpdateSelfAvatar={(avatarId) =>
-              handleUpdateUnitProfile({ avatarEmblemId: avatarId as AvatarEmblemId })
-            }
-          />
-        </Suspense>
-      )}
-
-      {/* 1-STEP PROGRESSIVE UNLOCK SPOTLIGHT TUTORIAL MODAL (Suppressed in Study-Only mode) */}
-      <FeatureUnlockSpotlightModal
-        featureId={
-          !showWelcomeGiftFlow && !studyOnlyTrack && featureSettings.features.allGames
-            ? activeUnlockSpotlightId
-            : null
-        }
-        onTryNow={(fid, vehicleId) => {
-          dismissSpotlightTutorial(fid);
-          setActiveUnlockSpotlightId(null);
-          if (vehicleId) {
-            setInstantLaunchRequest({ mode: 'kerala_city_fleet', vehicleId });
-            setGameSubTab('instant');
-            setActiveBottomTab('game');
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-          } else {
-            setOpenDirectChatInbox(true);
-            setActiveBottomTab('community');
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-          }
-        }}
-        onDismiss={(fid) => {
-          dismissSpotlightTutorial(fid);
-          setActiveUnlockSpotlightId(null);
-        }}
-      />
-
-      {/* AUTO-POPUP LESSON 5 OFFICIAL STARTER BADGE & PERMANENT NAME LOCK MODAL */}
-      <StarterBadgeLockModal
-        isOpen={lesson5BadgeModalOpen}
-        nameInput={lesson5NameInput}
-        unitInput={lesson5UnitInput}
-        lockError={lesson5LockError}
-        onConfirmLock={handleConfirmLesson5StarterBadge}
-        onDismiss={() => {
-          setLesson5BadgeModalOpen(false);
-          setLesson5BadgeDismissed(true);
-        }}
+        onToast={showEcoToast}
       />
 
       {/* AUTHORIZED APP-SK-CHAT-04 PLUGIN DOCK SLOT (Hidden when Chat is OFF) */}
@@ -3868,6 +2853,7 @@ function AppInner() {
         onlineCommunityEligible={onlineCommunityEligible}
         chatEnabled={featureSettings.features.chat}
         hasSocialUnreadDot={hasSocialUnreadDot}
+        socialUnreadCount={socialUnreadCount}
         avatarEmblemId={dailyState.profile.avatarEmblemId}
         playerDisplayName={effectivePlayerName || 'പഠിതാവ്'}
         rankTier={computedPlayerRank.current.tier}

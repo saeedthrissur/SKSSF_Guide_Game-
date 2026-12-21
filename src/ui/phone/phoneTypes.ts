@@ -6,7 +6,11 @@
 export type PhoneAppId =
   | 'home'
   | 'dialer'
+  | 'contacts'
   | 'messages'
+  | 'news'
+  | 'wall_mirror'
+  | 'chat_mirror'
   | 'camera'
   | 'gallery'
   | 'recorder'
@@ -22,6 +26,25 @@ export type PhoneAppId =
   | 'calendar'
   | 'clock'
   | 'calculator';
+
+export interface PhoneQuickToggles {
+  wifi: boolean;
+  mobileData: boolean;
+  locationShare: boolean;
+  soundEnabled: boolean;
+  flashlight: boolean;
+}
+
+export interface WeatherHistoryEntry {
+  id: string;
+  season: WeatherSeason;
+  seasonLabelMl: string;
+  locationMl: string;
+  hijriDateMl: string;
+  gregorianDateMl: string;
+  tempText: string;
+  recordedAtIso: string;
+}
 
 export type WeatherSeason = 'monsoon' | 'winter' | 'summer' | 'spring';
 

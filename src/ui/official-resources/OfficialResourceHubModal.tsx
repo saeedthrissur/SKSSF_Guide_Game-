@@ -261,7 +261,7 @@ export const OfficialResourceHubModal: React.FC<{
     <AnimatePresence>
       {isOpen && (
         <div
-          className="fixed inset-0 z-[110] bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-2.5 sm:p-4 overflow-y-auto overscroll-contain"
+          className="fixed inset-0 z-[110] bg-slate-950/75 flex items-center justify-center p-2.5 sm:p-4 overflow-y-auto overscroll-contain"
           role="dialog"
           aria-modal="true"
           aria-label="സമസ്ത & SKSSF ലോഗോ ഗൈഡും ഔദ്യോഗിക ലിങ്കുകളും"
@@ -746,6 +746,18 @@ export const OfficialResourceHubModal: React.FC<{
                     <span>
                       ടിപ്പ്: ഏത് ലിങ്കും ‘കോപ്പി’ ബട്ടൺ അമർത്തി കൂട്ടുകാർക്കോ മദ്രസാ/ക്യാമ്പസ് ഗ്രൂപ്പുകളിലോ എളുപ്പത്തിൽ പങ്കുവെക്കാം!
                     </span>
+                  </div>
+
+                  <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-3 space-y-1.5 text-[11px] text-emerald-950">
+                    <p className="font-black text-emerald-900">
+                      അനുബന്ധ അക്കാദമിക വേദികൾ & Momentum 26 മാർഗ്ഗരേഖകൾ
+                    </p>
+                    <p className="leading-relaxed">
+                      <strong>SKJM</strong> (മുഅല്ലിമീൻ/മുദരിസീൻ കൂട്ടായ്മ) · <strong>SKJMF</strong> (മുഫത്തിഷീൻ മേൽനോട്ടം) · <strong>SEA</strong> (എംപ്ലോയീസ് അസോസിയേഷൻ) · <strong>MEAEC</strong> (സാങ്കേതിക-എഞ്ചിനീയറിംഗ് വിദ്യാഭ്യാസം) · <strong>അൽ-മുഅല്ലിം & കുരുന്നുകൾ</strong> പ്രസിദ്ധീകരണങ്ങൾ.
+                    </p>
+                    <p className="leading-relaxed text-emerald-900/90">
+                      നേതൃത്വ മാതൃകകൾ: <strong>LPC</strong> (Listen · Process · Communicate), <strong>5W+1H</strong> (ഇവന്റ് റിപ്പോർട്ട്), <strong>ജിറാഫ് & ലാഡർ</strong> കാഴ്ചപ്പാട്, <strong>10–15% ബഫർ & ഗ്രീൻ പ്രോട്ടോക്കോൾ</strong>, <strong>تَرْكُ مَا لَا يَعْنِي</strong> (അനാവശ്യ കാര്യങ്ങൾ ഒഴിവാക്കൽ).
+                    </p>
                   </div>
                 </>
               )}

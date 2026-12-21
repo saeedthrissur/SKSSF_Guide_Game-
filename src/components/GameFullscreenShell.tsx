@@ -644,7 +644,7 @@ export const GameFullscreenShell: React.FC<GameFullscreenShellProps> = ({
   const themeLine =
     subtitle?.trim() ||
     getLessonThemeBrief(activeLessonId) ||
-    'ലക്ഷ്യം കൃത്യമായി പൂർത്തിയാക്കി കവചം സംരക്ഷിച്ച് ദൗത്യം വിജയിക്കൂ!';
+    'ലക്ഷ്യം കൃത്യമായി പൂർത്തിയാക്കി വാഹന ഫിറ്റ്നസ് സംരക്ഷിച്ച് ദൗത്യം വിജയിക്കൂ!';
 
   const shouldBlurGame = showWinOverlay || portalOverlayActive;
 
@@ -733,7 +733,7 @@ export const GameFullscreenShell: React.FC<GameFullscreenShellProps> = ({
           ref={setOverlayHostEl}
           className={`absolute inset-0 z-40 flex items-center justify-center p-3 sm:p-4 transition-all ${
             portalOverlayActive
-              ? 'bg-slate-950/65 backdrop-blur-sm pointer-events-auto'
+              ? 'bg-slate-950/65 pointer-events-auto'
               : 'pointer-events-none'
           }`}
         />
@@ -746,7 +746,7 @@ export const GameFullscreenShell: React.FC<GameFullscreenShellProps> = ({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.22 }}
-            className="absolute inset-0 z-40 bg-slate-950/68 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5"
+            className="absolute inset-0 z-40 bg-slate-950/68 flex items-center justify-center p-3 sm:p-5"
           >
             <motion.div
               initial={{ scale: 0.84, y: 14, opacity: 0 }}
@@ -1064,7 +1064,7 @@ export const GameFullscreenShell: React.FC<GameFullscreenShellProps> = ({
       <GameFullscreenContext.Provider value={true}>
         <GameStagePortalContext.Provider value={portalContextValue}>
           <div
-            className="game-no-select fixed inset-0 z-[90] h-[100dvh] w-[100dvw] bg-slate-950/98 backdrop-blur-xs flex flex-col p-1.5 sm:p-3 overflow-y-auto"
+            className="game-no-select fixed inset-0 z-[90] h-[100dvh] w-[100dvw] bg-slate-950/98 flex flex-col p-1.5 sm:p-3 overflow-y-auto"
             role="dialog"
             aria-modal="true"
             aria-label={`${title} — ഫുൾ സ്ക്രീൻ`}

@@ -492,7 +492,7 @@ export const EveryThreeLessonsPackModal: React.FC<{
 
   return (
     <div
-      className={`fixed inset-0 ${Z_CLASS.MODAL_BACKDROP} bg-slate-950/82 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto overscroll-contain`}
+      className={`fixed inset-0 ${Z_CLASS.MODAL_BACKDROP} bg-slate-950/82 flex items-center justify-center p-3 sm:p-4 overflow-y-auto overscroll-contain`}
       role="dialog"
       aria-modal="true"
       aria-label="ലക്കി വോൾട്ട് — രണ്ട്-തട്ട് ഭാഗ്യ കേന്ദ്രം"

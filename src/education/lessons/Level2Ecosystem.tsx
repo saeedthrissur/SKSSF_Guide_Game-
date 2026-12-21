@@ -1998,7 +1998,7 @@ export const Level2Ecosystem: React.FC<Level2EcosystemProps> = ({
       {/* Sub-Wing Full Mission & Committee Strength Modal */}
       {wingPopup && (
         <div
-          className="fixed inset-0 z-50 bg-slate-950/55 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-slate-950/55 flex items-center justify-center p-4"
           onClick={() => setWingPopup(null)}
         >
           <div

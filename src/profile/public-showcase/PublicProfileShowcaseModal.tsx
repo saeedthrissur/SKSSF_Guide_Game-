@@ -10,11 +10,11 @@ import {
   Flag,
   Gift,
   HandHelping,
+  Landmark,
   Lock,
   MapPin,
   MessageSquare,
   Share2,
-  Shield,
   Sparkles,
   ThumbsUp,
   Trophy,
@@ -288,7 +288,7 @@ export const PublicProfileShowcaseModal: React.FC<PublicProfileShowcaseModalProp
     });
     sendCustomActionChatMessage(peer, {
       actionKind: 'group_link',
-      actionBadgeMl: `👥 പുതിയ ഗ്രൂപ്പ് · ${createdRes.created.name}`,
+      actionBadgeMl: `💬 പുതിയ ഗ്രൂപ്പ് · ${createdRes.created.name}`,
       sentLabelMl: `നമുക്കൊന്നിച്ച് "${createdRes.created.name}" എന്ന പുതിയ പഠന ഗ്രൂപ്പ് തുടങ്ങിയിട്ടുണ്ട്!`,
       groupLinkCard: {
         groupId: createdRes.created.id,
@@ -314,7 +314,7 @@ export const PublicProfileShowcaseModal: React.FC<PublicProfileShowcaseModalProp
     const grpName = myGroup?.name || 'കേരള ഇൽമ് സൗഹൃദ ഗ്രൂപ്പ്';
     sendCustomActionChatMessage(peer, {
       actionKind: 'group_link',
-      actionBadgeMl: `👥 ഗ്രൂപ്പ് ക്ഷണം · ${grpName}`,
+      actionBadgeMl: `💬 ഗ്രൂപ്പ് ക്ഷണം · ${grpName}`,
       sentLabelMl: `ഞങ്ങളുടെ "${grpName}" ഗ്രൂപ്പിലേക്ക് നിങ്ങളെ ക്ഷണിക്കുന്നു!`,
       groupLinkCard: {
         groupId: myGroup?.id || 'grp_kerala_ilm_circle',
@@ -340,7 +340,7 @@ export const PublicProfileShowcaseModal: React.FC<PublicProfileShowcaseModalProp
     const clanName = activeClan?.name || 'മലബാർ ഇൽമ് പഠന കൂട്ടായ്മ';
     sendCustomActionChatMessage(peer, {
       actionKind: 'clan_invite',
-      actionBadgeMl: `🛡️ പഠന കൂട്ടായ്മ ക്ഷണം · ${clanName}`,
+      actionBadgeMl: `🏛️ പഠന കൂട്ടായ്മ ക്ഷണം · ${clanName}`,
       sentLabelMl: `ഞങ്ങളുടെ "${clanName}" പഠന കൂട്ടായ്മയിലേക്ക് നിങ്ങളെ ക്ഷണിക്കുന്നു!`,
       groupLinkCard: {
         groupId: activeClan?.id || 'guild_default',
@@ -466,7 +466,7 @@ export const PublicProfileShowcaseModal: React.FC<PublicProfileShowcaseModalProp
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs overflow-y-auto"
+      className="fixed inset-0 z-50 bg-slate-950/85 overflow-y-auto"
       role="dialog"
       aria-modal="true"
       aria-label={`${peer.displayName} Profile`}
@@ -509,7 +509,7 @@ export const PublicProfileShowcaseModal: React.FC<PublicProfileShowcaseModalProp
                 setAvatarSheetOpen(true);
               }}
               className="p-1.5 rounded-full bg-white dark:bg-slate-900 shadow-lg ring-2 ring-amber-400/80 shrink-0 cursor-pointer hover:scale-105 transition-transform"
-              title="പ്രൊഫൈൽ ഫോട്ടോ / സ്റ്റാറ്റസ് കാണാം"
+              title="Profile Photo / സ്റ്റാറ്റസ് കാണാം"
             >
               <ProfileAvatarBadge
                 avatarEmblemId={peer.avatarEmblemId}
@@ -529,7 +529,11 @@ export const PublicProfileShowcaseModal: React.FC<PublicProfileShowcaseModalProp
                 }`}
               >
                 <Clock className="w-3.5 h-3.5 shrink-0" />
-                <span>{peer.isOnline ? 'Online' : peer.lastActiveText || 'Offline'}</span>
+                <span>
+                  {peer.isOnline
+                    ? 'Online · Active now'
+                    : `Offline · ${peer.lastActiveText || 'അടുത്തിടെ'}`}
+                </span>
               </span>
             )}
           </div>
@@ -557,6 +561,12 @@ export const PublicProfileShowcaseModal: React.FC<PublicProfileShowcaseModalProp
                   <span className="inline-flex items-center gap-1 text-teal-800 dark:text-teal-300">
                     <Users className="w-3.5 h-3.5 shrink-0" />
                     <span>{studyGroup.nameMl}</span>
+                  </span>
+                )}
+                {showJoinedDate && (
+                  <span className="inline-flex items-center gap-1 text-slate-500 dark:text-slate-400">
+                    <CalendarDays className="w-3.5 h-3.5 shrink-0" />
+                    <span>Registered: {peer.joinedDateMl}</span>
                   </span>
                 )}
               </div>
@@ -748,7 +758,7 @@ export const PublicProfileShowcaseModal: React.FC<PublicProfileShowcaseModalProp
                 റിപ്പോർട്ട് & ബ്ലോക്ക് കാരണം തിരഞ്ഞെടുക്കാം:
               </p>
               <p className="text-[11px] font-semibold text-rose-800 dark:text-rose-200 leading-relaxed">
-                റിപ്പോർട്ട് ചെയ്താൽ ഈ പ്രൊഫൈൽ നിങ്ങളുടെ കാഴ്ചയിൽ നിന്ന് ഉടനെ പൂർണ്ണമായി മറയ്ക്കപ്പെടും.
+                Report ചെയ്താൽ ഈ Profile നിങ്ങളുടെ കാഴ്ചയിൽ നിന്ന് ഉടനെ പൂർണ്ണമായി മറയ്ക്കപ്പെടും.
               </p>
               <div className="flex flex-wrap gap-2">
                 {USER_REPORT_REASONS.map((r) => (
@@ -765,18 +775,18 @@ export const PublicProfileShowcaseModal: React.FC<PublicProfileShowcaseModalProp
             </div>
           )}
 
-          {/* Chat Duration & Group/Clan Collaboration Strip */}
+          {/* Chat Duration & Group/Study Circle Collaboration Strip */}
           {!isSelf && (
             <div className="rounded-2xl border border-emerald-200 dark:border-emerald-800 bg-white dark:bg-slate-900 p-3.5 space-y-2.5">
               <div className="flex items-center justify-between gap-2 text-xs">
                 <span className="font-black text-emerald-900 dark:text-emerald-200 inline-flex items-center gap-1.5">
                   <Clock className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
-                  <span>ചാറ്റ് ബന്ധം</span>
+                  <span>Chat ബന്ധം</span>
                 </span>
                 <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
                   {chatHistorySummary
                     ? `${chatHistorySummary.durationMl} · ${chatHistorySummary.count} സന്ദേശങ്ങൾ (ആദ്യം: ${chatHistorySummary.firstDateMl})`
-                    : 'ഇതുവരെ ചാറ്റ് തുടങ്ങിയിട്ടില്ല'}
+                    : 'ഇതുവരെ Chat തുടങ്ങിയിട്ടില്ല'}
                 </span>
               </div>
 
@@ -802,8 +812,8 @@ export const PublicProfileShowcaseModal: React.FC<PublicProfileShowcaseModalProp
                   onClick={handleInvitePeerToClan}
                   className="min-h-[36px] px-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-950 text-[11px] font-black inline-flex items-center justify-center gap-1.5 cursor-pointer"
                 >
-                  <Shield className="w-3.5 h-3.5 shrink-0" />
-                  <span>ക്ലാനിലേക്ക് ക്ഷണിക്കാം</span>
+                  <Landmark className="w-3.5 h-3.5 shrink-0" />
+                  <span>പഠന കൂട്ടായ്മയിലേക്ക് ക്ഷണിക്കാം</span>
                 </button>
               </div>
             </div>
@@ -942,22 +952,16 @@ export const PublicProfileShowcaseModal: React.FC<PublicProfileShowcaseModalProp
                 )}
               </div>
 
-              {/* Joined Date, Study Group & Wallet Balance (Respecting Privacy) */}
-              {(showJoinedDate || showLessonsLevel || peer.privacy.showGold || peer.privacy.showDiamonds) && (
+              {/* Battle Performance & Wallet Balance (Respecting Privacy) */}
+              {(showLessonsLevel || peer.privacy.showGold || peer.privacy.showDiamonds) && (
                 <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-2.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-slate-700 dark:text-slate-300">
-                    {showJoinedDate && (
-                      <span className="inline-flex items-center gap-1.5">
-                        <CalendarDays className="w-4 h-4 text-emerald-700 shrink-0" />
-                        <span>ചേർന്ന തീയതി: {peer.joinedDateMl}</span>
-                      </span>
-                    )}
-                    {showLessonsLevel && (
+                  {showLessonsLevel && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-slate-700 dark:text-slate-300">
                       <span className="text-slate-600 dark:text-slate-400 tabular-nums">
                         മത്സര വിജയം: {peer.wins}/{peer.gamesPlayed} · കൃത്യത {peer.accuracyPct}%
                       </span>
-                    )}
-                  </div>
+                    </div>
+                  )}
 
                   {(peer.privacy.showGold || peer.privacy.showDiamonds) && (
                     <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs font-black text-slate-800 dark:text-slate-100">
@@ -1050,6 +1054,23 @@ export const PublicProfileShowcaseModal: React.FC<PublicProfileShowcaseModalProp
                   )}
                 </div>
               )}
+
+              {/* Joined Date & Last Active Footer at Bottom of Profile */}
+              {(showJoinedDate || showLastSeen) && (
+                <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-slate-600 dark:text-slate-300">
+                  {showJoinedDate && (
+                    <span className="inline-flex items-center gap-1.5">
+                      <CalendarDays className="w-4 h-4 text-emerald-700 shrink-0" />
+                      <span>Joined Date: {peer.joinedDateMl}</span>
+                    </span>
+                  )}
+                  {showLastSeen && (
+                    <span className="text-[11px] font-black text-slate-500 dark:text-slate-400">
+                      Last Active: {peer.isOnline ? 'ഇപ്പോൾ' : peer.lastActiveText || 'അടുത്തിടെ'}
+                    </span>
+                  )}
+                </div>
+              )}
             </>
           )}
         </div>
@@ -1078,7 +1099,7 @@ export const PublicProfileShowcaseModal: React.FC<PublicProfileShowcaseModalProp
           onUpdateSelfAvatar
             ? (avatarId) => {
                 onUpdateSelfAvatar(avatarId);
-                onToast?.('ഈ പ്രൊഫൈൽ ഫോട്ടോ നിങ്ങളുടെ പ്രൊഫൈലിലേക്ക് മാറ്റി!');
+                onToast?.('ഈ Profile Photo നിങ്ങളുടെ Profile-ലേക്ക് മാറ്റി!');
               }
             : undefined
         }

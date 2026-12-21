@@ -19,7 +19,7 @@ import {
   Waves,
   X,
 } from 'lucide-react';
-import { KERALA_BUS_FLEET, type KeralaBusLiveryId } from '../../vehicles/land/kerala-buses/busSpecs';
+import { KERALA_BUS_FLEET, type KeralaBusLiveryId } from '../../vehicles/land/kairali-buses/busSpecs';
 import {
   ELEVATED_TRANSIT_STATIONS,
   type ElevatedStationSpec,
@@ -41,6 +41,10 @@ export type FreeRoamQuickVehicleId =
   | 'fire_truck'
   | 'jcb'
   | 'crane'
+  | 'tractor'
+  | 'harvester'
+  | 'dump_truck'
+  | 'cement_mixer'
   | 'helicopter'
   | 'boat'
   | 'water_metro'
@@ -112,6 +116,38 @@ const ALL_FREE_ROAM_VEHICLES: readonly QuickVehicleItem[] = [
     englishLabel: 'Crane',
     descMl: 'ഭാരം ഉയർത്തുന്ന മൊബൈൽ ക്രെയിൻ — നിർമ്മാണ മേഖലകളിലേക്ക്.',
     badgeClass: 'bg-orange-500/20 text-orange-300',
+    category: 'heavy',
+  },
+  {
+    id: 'tractor',
+    nameMl: 'കാർഷിക ട്രാക്ടർ',
+    englishLabel: 'Tractor',
+    descMl: 'ഹരിത കാർഷിക കേന്ദ്രത്തിലേക്കും ഗ്രാമീണ പാതകളിലേക്കുമുള്ള ട്രാക്ടർ.',
+    badgeClass: 'bg-emerald-500/20 text-emerald-300',
+    category: 'heavy',
+  },
+  {
+    id: 'harvester',
+    nameMl: 'കൊയ്ത്ത് യന്ത്രം (ഹാർവെസ്റ്റർ)',
+    englishLabel: 'Harvester',
+    descMl: 'കറങ്ങുന്ന റീപ്പർ റീലോട് കൂടിയ ആധുനിക കൊയ്ത്ത് യന്ത്രം.',
+    badgeClass: 'bg-amber-500/20 text-amber-300',
+    category: 'heavy',
+  },
+  {
+    id: 'dump_truck',
+    nameMl: 'ഹെവി ടിപ്പർ ഡമ്പ് ട്രക്ക്',
+    englishLabel: 'Dump Truck',
+    descMl: 'ക്വാറി & അഗ്രഗേറ്റ് ഹബിൽ നിന്ന് കല്ലും മണലും എത്തിക്കുന്ന ടിപ്പർ.',
+    badgeClass: 'bg-orange-600/20 text-orange-300',
+    category: 'heavy',
+  },
+  {
+    id: 'cement_mixer',
+    nameMl: 'സിമന്റ് മിക്സർ ട്രക്ക്',
+    englishLabel: 'Cement Mixer',
+    descMl: 'കറങ്ങുന്ന കോൺക്രീറ്റ് മിക്സർ ഡ്രം ഉള്ള നിർമ്മാണ വാഹനം.',
+    badgeClass: 'bg-teal-500/20 text-teal-300',
     category: 'heavy',
   },
   {

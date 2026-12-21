@@ -92,8 +92,9 @@ class SoundEngine {
   private secondaryTimer: number | null = null;
   private ducked: boolean = false;
 
-  // Spiritual audio controller (Quran Recitation + Adhan Call)
+  // Spiritual audio controller (Quran Recitation + Adhan Call + 5-daily Masjid Azan sync)
   private spiritualPlayer: QuranAdhanPlayer;
+  private masjidAzanActive: boolean = false;
 
   // Game & Environmental SFX pool & toggle
   private sfxAudioPool = new Set<HTMLAudioElement>();
@@ -270,7 +271,7 @@ class SoundEngine {
       quranPlaying: this.spiritualPlayer.isQuranPlaying(),
       quranTrack: this.spiritualPlayer.getTrackId(),
       quranLabel: this.spiritualPlayer.getTrackLabel(),
-      adhanPlaying: this.spiritualPlayer.isAdhanPlaying(),
+      adhanPlaying: this.spiritualPlayer.isAdhanPlaying() || this.masjidAzanActive,
       sfxEnabled: this.sfxEnabled,
       narratorPct: this.narratorPct,
       ambiencePct: this.ambiencePct,
@@ -320,12 +321,26 @@ class SoundEngine {
     return Math.max(0, Math.min(1, Math.pow(this.narratorPct / 100, 1.35)));
   }
 
+  public isAnyAdhanActive(): boolean {
+    return this.spiritualPlayer.isAdhanPlaying() || this.masjidAzanActive;
+  }
+
+  public setMasjidAzanActive(active: boolean) {
+    if (this.masjidAzanActive === active) return;
+    this.masjidAzanActive = active;
+    if (active) {
+      this.onBeforeSpiritualPlay?.();
+    }
+    this.syncActiveVolumes();
+    this.emit();
+  }
+
   private getEffectiveAmbienceGain(): number {
     if (this.muted || this.backgroundMode === 'off' || this.ambiencePct <= 0) return 0;
     // Ultra-gentle ceiling so optional nature ambience never annoys or drowns out narration
     const ceiling = this.backgroundMode === 'ocean' ? 0.065 : 0.085;
     const base = Math.pow(this.ambiencePct / 100, 1.55) * ceiling;
-    if (this.ducked || this.spiritualPlayer.isAnyPlaying()) {
+    if (this.ducked || this.spiritualPlayer.isAnyPlaying() || this.masjidAzanActive) {
       return Math.min(base, base * 0.2);
     }
     return base;
@@ -339,7 +354,7 @@ class SoundEngine {
   private getEffectiveSfxGain(baseWeight = 1.0): number {
     if (this.muted || !this.sfxEnabled || this.sfxPct <= 0) return 0;
     // Respectfully silence non-spiritual SFX (clicks, applause, chimes) during Quran or Adhan
-    if (this.spiritualPlayer.isAnyPlaying()) return 0;
+    if (this.spiritualPlayer.isAnyPlaying() || this.masjidAzanActive) return 0;
     const raw = Math.pow(this.sfxPct / 100, 1.45) * 0.22 * baseWeight;
     if (this.ducked) {
       return Math.min(raw, raw * 0.35);
@@ -588,6 +603,7 @@ class SoundEngine {
           this.muted ||
           this.ducked ||
           this.spiritualPlayer.isAnyPlaying() ||
+          this.masjidAzanActive ||
           !this.sfxEnabled
         ) {
           return;
@@ -727,7 +743,13 @@ class SoundEngine {
 
   // ==================== TACTILE UI SOUND EFFECTS ====================
   private getToneGain(base: number): number {
-    if (this.muted || !this.sfxEnabled || this.sfxPct <= 0 || this.spiritualPlayer.isAnyPlaying()) {
+    if (
+      this.muted ||
+      !this.sfxEnabled ||
+      this.sfxPct <= 0 ||
+      this.spiritualPlayer.isAnyPlaying() ||
+      this.masjidAzanActive
+    ) {
       return 0;
     }
     return Math.min(0.45, base * Math.pow(this.sfxPct / 100, 1.15) * 1.45);
@@ -1098,7 +1120,7 @@ class SoundEngine {
   }
 
   /**
-   * Distinct warm bubbly pop-ping specifically for incoming chat messages & bot replies
+   * Distinct warm bubbly pop-ping specifically for incoming chat messages & peer replies
    * (clearly different timbre and pitch contour from general notifications).
    */
   public playChatMessagePing() {
@@ -1134,6 +1156,52 @@ class SoundEngine {
       gainB.connect(ctx.destination);
       oscB.start(t2);
       oscB.stop(t2 + 0.24);
+    } catch {
+      // Ignore
+    }
+  }
+
+  /**
+   * Soft tactile air-sweep whoosh for custom Safe Chat Keyboard & drawer transitions.
+   */
+  public playWhoosh(direction: 'in' | 'out' = 'in') {
+    const ctx = this.getContext(true);
+    const g = this.getToneGain(0.085);
+    if (!ctx || g <= 0) return;
+    try {
+      const now = ctx.currentTime;
+      const duration = 0.16;
+      const sampleCount = Math.floor(ctx.sampleRate * duration);
+      const noiseBuf = ctx.createBuffer(1, sampleCount, ctx.sampleRate);
+      const channel = noiseBuf.getChannelData(0);
+      for (let i = 0; i < sampleCount; i++) {
+        channel[i] = (Math.random() * 2 - 1) * 0.65;
+      }
+
+      const src = ctx.createBufferSource();
+      src.buffer = noiseBuf;
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.Q.setValueAtTime(1.6, now);
+      if (direction === 'in') {
+        filter.frequency.setValueAtTime(340, now);
+        filter.frequency.exponentialRampToValueAtTime(1650, now + duration);
+      } else {
+        filter.frequency.setValueAtTime(1550, now);
+        filter.frequency.exponentialRampToValueAtTime(300, now + duration);
+      }
+
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(g, now + 0.035);
+      gain.gain.exponentialRampToValueAtTime(0.0008, now + duration);
+
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+      src.start(now);
+      src.stop(now + duration + 0.02);
     } catch {
       // Ignore
     }

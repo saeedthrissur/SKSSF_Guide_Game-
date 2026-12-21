@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Check, Forward, Search, Shield, Users, User, X } from 'lucide-react';
+import { Check, Forward, Landmark, Search, Users, User, X } from 'lucide-react';
 import type { AvatarEmblemId } from '../../utils/profileAvatar';
 import { ProfileAvatarBadge } from '../../utils/profileAvatar';
 import type { CommunityPeerProfile } from '../../utils/communityPeersEngine';
@@ -216,7 +216,7 @@ export const ForwardMessagesSheet: React.FC<ForwardMessagesSheetProps> = ({
 
   return (
     <div
-      className="absolute inset-0 z-50 bg-slate-950/65 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+      className="absolute inset-0 z-50 bg-slate-950/70 flex items-end sm:items-center justify-center p-0 sm:p-4"
       onClick={onClose}
     >
       <div
@@ -228,7 +228,7 @@ export const ForwardMessagesSheet: React.FC<ForwardMessagesSheetProps> = ({
           <div className="flex items-center gap-2 min-w-0">
             <Forward className="w-4 h-4 text-amber-300 shrink-0" />
             <div className="min-w-0">
-              <p className="text-xs font-black truncate">സന്ദേശം ഫോർവേർഡ് ചെയ്യുക</p>
+              <p className="text-xs font-black truncate">സന്ദേശം ഫോർവേർഡ് ആക്കാം</p>
               <p className="text-[10px] font-semibold text-emerald-100">
                 {messages.length} സന്ദേശം തിരഞ്ഞെടുത്തു
               </p>
@@ -289,7 +289,7 @@ export const ForwardMessagesSheet: React.FC<ForwardMessagesSheetProps> = ({
                   : 'bg-white border border-slate-200 text-slate-700'
               }`}
             >
-              <Shield className="w-3.5 h-3.5" />
+              <Landmark className="w-3.5 h-3.5" />
               <span>കൂട്ടായ്മ</span>
             </button>
           </div>
@@ -410,10 +410,10 @@ export const ForwardMessagesSheet: React.FC<ForwardMessagesSheetProps> = ({
               >
                 <div className="min-w-0">
                   <p className="text-xs font-black text-slate-900 truncate">
-                    🛡️ {activeClan.name}
+                    🏛️ {activeClan.name}
                   </p>
                   <p className="text-[10px] font-semibold text-slate-500">
-                    {activeClan.members.length} കൂട്ടായ്മ അംഗങ്ങൾ · പഠന കൂട്ടായ്മ ചാറ്റിലേക്ക് ഫോർവേർഡ് ചെയ്യും
+                    {activeClan.members.length} കൂട്ടായ്മ അംഗങ്ങൾ · പഠന കൂട്ടായ്മ Chat-ലേക്ക് അയക്കാം
                   </p>
                 </div>
                 <span
@@ -428,7 +428,7 @@ export const ForwardMessagesSheet: React.FC<ForwardMessagesSheetProps> = ({
               </button>
             ) : (
               <p className="text-xs font-bold text-slate-500 text-center py-6">
-                ഇപ്പോൾ നിങ്ങൾ ഒരു ക്ലാനിലും ചേർന്നിട്ടില്ല.
+                ഇപ്പോൾ നിങ്ങൾ ഒരു പഠന കൂട്ടായ്മയിലും ചേർന്നിട്ടില്ല.
               </p>
             )
           )}
@@ -445,8 +445,8 @@ export const ForwardMessagesSheet: React.FC<ForwardMessagesSheetProps> = ({
             <Forward className="w-4 h-4" />
             <span>
               {totalTargets > 0
-                ? `${totalTargets} ഇടങ്ങളിലേക്ക് ഫോർവേർഡ് ചെയ്യുക`
-                : 'കുറഞ്ഞത് ഒരു സുഹൃത്തിനെയോ ഗ്രൂപ്പിനെയോ തിരഞ്ഞെടുക്കുക'}
+                ? `${totalTargets} ഇടങ്ങളിലേക്ക് ഫോർവേർഡ് ആക്കാം`
+                : 'കുറഞ്ഞത് ഒരു സുഹൃത്തിനെയോ ഗ്രൂപ്പിനെയോ തിരഞ്ഞെടുക്കാം'}
             </span>
           </button>
         </div>

@@ -44,7 +44,12 @@ import {
 import { ProfileAvatarBadge, type AvatarEmblemId } from '../../utils/profileAvatar';
 import { type RankTierNumber } from '../../utils/rankSystem';
 import { sound } from '../../audio/ui-sfx/sound';
-import { joinStudyCircleByInvite } from '../../social/study-circles/studyCirclesStore';
+import {
+  MIN_LESSONS_TO_JOIN_STUDY_GROUP,
+  getUserActiveStudyCircle,
+  joinStudyCircleByInvite,
+  loadStudyCirclesState,
+} from '../../social/study-circles/studyCirclesStore';
 import { Z_CLASS } from '../../utils/zIndexScale';
 
 export interface NotificationsDrawerProps {
@@ -259,7 +264,7 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
             titleMl: `${inv.peer.displayName} കൂട്ടായ്മയിലേക്ക് ക്ഷണിക്കുന്നു`,
             bodyMl:
               inv.messageMl ||
-              `"${inv.clanNameMl || 'പഠന കൂട്ടായ്മ'}" ക്ലാനിൽ ചേരാൻ ക്ഷണം.`,
+              `"${inv.clanNameMl || 'പഠന കൂട്ടായ്മ'}" പഠന കൂട്ടായ്മയിൽ ചേരാൻ ക്ഷണം.`,
             peer: inv.peer,
             invite: inv,
             route: { type: 'clan', circleId: inv.clanId },
@@ -364,6 +369,61 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
 
   const handleAcceptInvite = (inv: IncomingDiscoveryInvite) => {
     sound.unlockAudio();
+
+    if (inv.kind === 'clan_invite') {
+      const uid = playerUserId || state.identity.userId;
+      if (playerCompletedLessons < MIN_LESSONS_TO_JOIN_STUDY_GROUP) {
+        sound.playError();
+        onToast(
+          `പഠന കൂട്ടായ്മയിൽ ചേരാൻ കുറഞ്ഞത് ${MIN_LESSONS_TO_JOIN_STUDY_GROUP} പാഠങ്ങൾ പൂർത്തിയാക്കണം (ഇപ്പോൾ: ${playerCompletedLessons}).`
+        );
+        return;
+      }
+      const existingCircle = getUserActiveStudyCircle(loadStudyCirclesState(), uid);
+      if (existingCircle && existingCircle.id !== inv.clanId) {
+        sound.playError();
+        onToast(
+          `ഒരു സമയം ഒരു പഠന കൂട്ടായ്മയിൽ മാത്രമേ ചേരാൻ കഴിയൂ (നിലവിലെ കൂട്ടായ്മ: "${existingCircle.name}").`
+        );
+        return;
+      }
+      if (!inv.clanId) {
+        sound.playError();
+        onToast('ക്ഷണിച്ച പഠന കൂട്ടായ്മ കണ്ടെത്താനായില്ല.');
+        return;
+      }
+      const res = joinStudyCircleByInvite(inv.clanId, {
+        userId: uid,
+        displayName: playerDisplayName,
+        avatarEmblemId: playerAvatarId,
+        regionLabel: playerRegionLabel,
+        xp: playerXp,
+        completedLessons: playerCompletedLessons,
+      });
+      if (!res.ok) {
+        sound.playError();
+        onToast(res.errorMl || 'കൂട്ടായ്മയിൽ ചേരാനായില്ല.');
+        return;
+      }
+      respondToIncomingInvite(inv.id, 'accepted');
+      setQueue(loadAsyncSocialQueue());
+      onSocialQueueChange();
+      sound.playUnlock();
+      logPeerTransactionInChat(inv.peer, {
+        direction: 'system',
+        actionKind: 'clan_invite',
+        badgeMl: `🏛️ കൂട്ടായ്മയിൽ ചേർന്നു · ${res.circleNameMl || inv.clanNameMl || 'പഠന കൂട്ടായ്മ'}`,
+        labelMl: `${inv.peer.displayName}-ന്റെ ക്ഷണം സ്വീകരിച്ച് "${res.circleNameMl || inv.clanNameMl || 'പഠന കൂട്ടായ്മ'}" കൂട്ടായ്മയിൽ ചേർന്നു.`,
+        dedupeKey: `acc_clan_${inv.id}`,
+      });
+      onToast(`"${res.circleNameMl || inv.clanNameMl || 'പഠന കൂട്ടായ്മ'}" കൂട്ടായ്മയിൽ ചേർന്നു!`);
+      if (onNavigateRoute) {
+        onClose();
+        onNavigateRoute({ type: 'clan', circleId: inv.clanId });
+      }
+      return;
+    }
+
     respondToIncomingInvite(inv.id, 'accepted');
     setQueue(loadAsyncSocialQueue());
     onSocialQueueChange();
@@ -409,32 +469,6 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
         giftLabelMl,
       });
       onToast(`${inv.peer.displayName} നൽകിയ ${giftLabelMl} സ്വീകരിച്ചു.`);
-    } else if (inv.kind === 'clan_invite' && inv.clanId) {
-      const res = joinStudyCircleByInvite(inv.clanId, {
-        userId: playerUserId || state.identity.userId,
-        displayName: playerDisplayName,
-        avatarEmblemId: playerAvatarId,
-        regionLabel: playerRegionLabel,
-        xp: playerXp,
-        completedLessons: playerCompletedLessons,
-      });
-      if (res.ok) {
-        sound.playUnlock();
-        logPeerTransactionInChat(inv.peer, {
-          direction: 'system',
-          actionKind: 'clan_invite',
-          badgeMl: `🛡️ കൂട്ടായ്മയിൽ ചേർന്നു · ${res.circleNameMl || inv.clanNameMl || 'പഠന കൂട്ടായ്മ'}`,
-          labelMl: `${inv.peer.displayName}-ന്റെ ക്ഷണം സ്വീകരിച്ച് "${res.circleNameMl || inv.clanNameMl || 'പഠന കൂട്ടായ്മ'}" കൂട്ടായ്മയിൽ ചേർന്നു.`,
-          dedupeKey: `acc_clan_${inv.id}`,
-        });
-        onToast(`"${res.circleNameMl || inv.clanNameMl || 'പഠന കൂട്ടായ്മ'}" കൂട്ടായ്മയിൽ ചേർന്നു!`);
-        if (onNavigateRoute) {
-          onClose();
-          onNavigateRoute({ type: 'clan', circleId: inv.clanId });
-        }
-      } else {
-        onToast(res.errorMl || 'കൂട്ടായ്മയിൽ ചേരാനായില്ല.');
-      }
     } else {
       sound.playClick();
       logPeerTransactionInChat(inv.peer, {
@@ -511,7 +545,7 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
 
   return (
     <div
-      className={`fixed inset-0 ${Z_CLASS.MODAL_BACKDROP} bg-slate-950/70 backdrop-blur-xs flex justify-end`}
+      className={`fixed inset-0 ${Z_CLASS.MODAL_BACKDROP} bg-slate-950/75 flex justify-end`}
       onClick={onClose}
       role="dialog"
       aria-modal="true"

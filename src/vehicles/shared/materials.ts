@@ -54,6 +54,12 @@ export interface SculptedVehicleBundle {
   craneHook?: THREE.Group;
   craneStabilizers?: THREE.Group;
   craneLoadMesh?: THREE.Mesh;
+  /** Rotating front reaper reel for Agricultural Harvester */
+  harvesterReel?: THREE.Group;
+  /** Rotating helical mixing drum for Cement Mixer */
+  mixerDrum?: THREE.Group;
+  /** Primary body paint material(s) eligible for Paint Shop custom color override */
+  paintableMats?: THREE.MeshStandardMaterial[];
 }
 
 export interface PinkParkingBeaconBundle {

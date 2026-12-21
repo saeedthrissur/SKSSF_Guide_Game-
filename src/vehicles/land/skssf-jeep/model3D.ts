@@ -46,6 +46,7 @@ export interface ModernJeepHandles {
   ampLedMat: THREE.MeshStandardMaterial;
   wiperLeft: THREE.Group;
   wiperRight: THREE.Group;
+  bodyPaintMat: THREE.MeshStandardMaterial;
   setNumberPlateLabel: (label: string) => void;
 }
 
@@ -856,6 +857,7 @@ export function buildModernSkssfJeep(
     ampLedMat,
     wiperLeft,
     wiperRight,
+    bodyPaintMat: pearlWhiteMat,
     setNumberPlateLabel,
   };
 }

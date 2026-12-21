@@ -22,6 +22,7 @@ import {
 } from '../../../utils/mahalluLoopRoute';
 import { queryElevatedTransitWalkableElevation } from '../metro/metroSpecs';
 import { querySkywalkWalkableElevation } from '../roads/skywalkRegistry';
+import { queryIrcHighwaySurface } from '../../highway/ircHighwaySpecs';
 
 /* ============================================================================
  * 1. AL-BAYAN TOWNSHIP OVERBRIDGE (OVER EAST RAILWAY AT x = 372, z = 80)
@@ -373,7 +374,7 @@ export function clampAgainstMountainSafetyWalls(
           x: prevX,
           z: prevZ,
           blocked: true,
-          reasonMl: '🛡️ സ്പൈറൽ റോഡ് സുരക്ഷാ ഭിത്തി!',
+          reasonMl: '🚧 സ്പൈറൽ റോഡ് സുരക്ഷാ ഭിത്തി!',
         };
       }
     }
@@ -431,7 +432,8 @@ export function getWorldWalkableElevationAt(
     | 'mountain_spiral'
     | 'mountain_summit'
     | 'mountain_trek'
-    | 'mountain_slope';
+    | 'mountain_slope'
+    | 'irc_highway_overpass';
 } {
   // 0A. Elevated Metro & Monorail Spacious Platforms, Concourse Skybridges & Walkable 2-Flight Staircases
   const transitElev = queryElevatedTransitWalkableElevation(x, z, currentY);
@@ -459,6 +461,12 @@ export function getWorldWalkableElevationAt(
   const bridge = getAlBayanOverbridgeElevationAt(x, z);
   if (bridge.onBridge && Math.abs(bridge.y - currentY) <= 1.85) {
     return { y: bridge.y, slopeX: bridge.slopeX, surfaceTag: 'al_bayan_overbridge' };
+  }
+
+  // 1B. NH-66 IRC 6-Lane Highway Overpass Decks & Ramps (+6.2m grade separation over arterial roads)
+  const ircHit = queryIrcHighwaySurface(x, z, currentY);
+  if (ircHit.zone === 'main_6lane' && ircHit.y > 0.05 && Math.abs(ircHit.y - currentY) <= 2.1) {
+    return { y: ircHit.y, slopeX: ircHit.slopeRad, surfaceTag: 'irc_highway_overpass' };
   }
 
   // 2. Railway Station Steps/Ramps & Raised Platforms (+1.05m)

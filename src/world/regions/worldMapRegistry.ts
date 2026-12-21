@@ -1,15 +1,15 @@
 /**
- * Global World Map Registry — 7-Continent Spherical Globe + Single Built Kerala District.
+ * Global World Map Registry — 7-Continent Spherical Globe + Single Built Kairali District.
  *
  * Keeps all currently built areas, routes, and landmarks grouped cleanly as ONE district
- * inside Kerala (മലബാർ — അൽ ബയാൻ ജില്ല), while connecting container ships across real
- * oceans to all 7 continents' lightweight sand/ground coastlines.
+ * inside Kairali (മലബാർ — അൽ ബയാൻ ജില്ല), while connecting container ships across oceans
+ * to all 7 continents' lightweight sand/ground coastlines.
  */
 
 import {
-  MAHALLU_THRISSUR_REGION,
+  MAHALLU_MALABAR_REGION,
   type RegionalZoneSpec,
-} from './india/kerala/thrissur/mahalluRegion';
+} from './dakshina-bharata/kairali/malabar/mahalluRegion';
 import {
   EIGHT_AIRPORTS,
   INTER_STATE_REGIONS,
@@ -41,9 +41,9 @@ export interface FlightRouteSpec {
   requiresChapterId?: string;
 }
 
-/** Only ONE built playable district inside Kerala (no extra unneeded regions built yet) */
+/** Only ONE built playable district inside Kairali (no extra unneeded regions built yet) */
 export const WORLD_REGIONS: readonly RegionalZoneSpec[] = [
-  MAHALLU_THRISSUR_REGION,
+  MAHALLU_MALABAR_REGION,
 ] as const;
 
 export const GLOBAL_FLIGHT_ROUTES: readonly FlightRouteSpec[] = [
@@ -51,8 +51,8 @@ export const GLOBAL_FLIGHT_ROUTES: readonly FlightRouteSpec[] = [
     id: 'route_mhl_dxb',
     fromAirportCode: 'MLB',
     toAirportCode: 'DXB',
-    fromRegionId: MAHALLU_THRISSUR_REGION.regionId,
-    toRegionId: MAHALLU_THRISSUR_REGION.regionId,
+    fromRegionId: MAHALLU_MALABAR_REGION.regionId,
+    toRegionId: MAHALLU_MALABAR_REGION.regionId,
     flightNumber: 'SK-1989',
     durationLabelMl: '3 മണിക്കൂർ 55 മിനിറ്റ് (دُبَيْ തീരം)',
     category: 'international',
@@ -61,8 +61,8 @@ export const GLOBAL_FLIGHT_ROUTES: readonly FlightRouteSpec[] = [
     id: 'route_mhl_jed',
     fromAirportCode: 'MLB',
     toAirportCode: 'JED',
-    fromRegionId: MAHALLU_THRISSUR_REGION.regionId,
-    toRegionId: MAHALLU_THRISSUR_REGION.regionId,
+    fromRegionId: MAHALLU_MALABAR_REGION.regionId,
+    toRegionId: MAHALLU_MALABAR_REGION.regionId,
     flightNumber: 'SK-1991',
     durationLabelMl: '5 മണിക്കൂർ 15 മിനിറ്റ് (جُدَّة തീരം)',
     category: 'international',
@@ -71,8 +71,8 @@ export const GLOBAL_FLIGHT_ROUTES: readonly FlightRouteSpec[] = [
     id: 'route_mhl_doh',
     fromAirportCode: 'MLB',
     toAirportCode: 'DOH',
-    fromRegionId: MAHALLU_THRISSUR_REGION.regionId,
-    toRegionId: MAHALLU_THRISSUR_REGION.regionId,
+    fromRegionId: MAHALLU_MALABAR_REGION.regionId,
+    toRegionId: MAHALLU_MALABAR_REGION.regionId,
     flightNumber: 'SK-1994',
     durationLabelMl: '4 മണിക്കൂർ 10 മിനിറ്റ് (اَلدَّوْحَة തീരം)',
     category: 'international',

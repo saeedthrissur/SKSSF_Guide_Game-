@@ -11,13 +11,14 @@
  *       - പൂക്കാലം (Spring/Blossom): soft golden light + floating blossom petals
  */
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Clock,
   CloudFog,
   CloudRain,
   Compass,
   Flower2,
+  History,
   MapPin,
   Maximize2,
   Navigation,
@@ -25,7 +26,8 @@ import {
 } from 'lucide-react';
 import { MALABAR_DISTINCT_AREAS } from '../../world/regions/malabarPlacesRegistry';
 import type { VisitedPlaceTimelineEntry } from '../../storage/visitedPlacesTimelineStore';
-import type { WeatherSeason } from './phoneTypes';
+import { loadWeatherHistoryLog, WEATHER_HISTORY_UPDATED_EVENT } from './phoneStorage';
+import type { WeatherHistoryEntry, WeatherSeason } from './phoneTypes';
 
 /* ==================== 1. MINI GPS MAP APP ==================== */
 
@@ -327,6 +329,16 @@ export const PhoneWeatherApp: React.FC<PhoneWeatherAppProps> = ({
   currentLocationMl,
   onChangeWeatherSeason,
 }) => {
+  const [historyLog, setHistoryLog] = useState<WeatherHistoryEntry[]>(() =>
+    loadWeatherHistoryLog()
+  );
+
+  useEffect(() => {
+    const sync = () => setHistoryLog(loadWeatherHistoryLog());
+    window.addEventListener(WEATHER_HISTORY_UPDATED_EVENT, sync);
+    return () => window.removeEventListener(WEATHER_HISTORY_UPDATED_EVENT, sync);
+  }, []);
+
   const active = SEASON_CARDS.find((s) => s.id === weatherSeason) ?? SEASON_CARDS[0];
   const ActiveIcon = active.icon;
 
@@ -405,6 +417,30 @@ export const PhoneWeatherApp: React.FC<PhoneWeatherAppProps> = ({
               </button>
             );
           })}
+        </div>
+      </div>
+
+      {/* Synced Weather History Log (കാലാവസ്ഥാ ഹിസ്റ്ററി ലോഗ്) */}
+      <div className="space-y-1.5 pt-1 border-t border-slate-800">
+        <div className="text-[11px] font-black text-sky-300 flex items-center gap-1.5">
+          <History className="w-3.5 h-3.5" />
+          <span>കാലാവസ്ഥാ ഹിസ്റ്ററി ലോഗ് ({historyLog.length})</span>
+        </div>
+        <div className="space-y-1.5">
+          {historyLog.slice(0, 6).map((entry) => (
+            <div
+              key={entry.id}
+              className="rounded-xl bg-slate-900 border border-slate-800 px-2.5 py-2 space-y-0.5"
+            >
+              <div className="flex items-center justify-between gap-2 text-[11px] font-black text-white">
+                <span>{entry.seasonLabelMl}</span>
+                <span className="text-amber-300 tabular-nums">{entry.tempText}</span>
+              </div>
+              <div className="text-[10px] text-slate-400 truncate">
+                📍 {entry.locationMl} · 🌙 {entry.hijriDateMl} · 📅 {entry.gregorianDateMl}
+              </div>
+            </div>
+          ))}
         </div>
       </div>
     </div>

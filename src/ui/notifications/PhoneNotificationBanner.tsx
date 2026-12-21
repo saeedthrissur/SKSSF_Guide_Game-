@@ -46,7 +46,7 @@ function getCategoryMeta(category: LiveNotificationCategory, isBatch: boolean): 
   switch (category) {
     case 'chat_message':
       return {
-        labelMl: 'ചാറ്റ് മെസ്സേജ്',
+        labelMl: 'Chat മെസ്സേജ്',
         accentBg: 'bg-sky-600 text-white',
         icon: <MessageCircle className="w-4 h-4" />,
       };
@@ -339,7 +339,7 @@ export const PhoneNotificationBanner: React.FC<PhoneNotificationBannerProps> = (
             : 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease',
           touchAction: 'none',
         }}
-        className="pointer-events-auto select-none cursor-grab active:cursor-grabbing rounded-2xl border border-emerald-200/90 dark:border-emerald-700/80 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md shadow-[0_14px_38px_-10px_rgba(6,78,59,0.38)] overflow-hidden"
+        className="pointer-events-auto select-none cursor-grab active:cursor-grabbing rounded-2xl border border-emerald-200 dark:border-emerald-700 bg-white dark:bg-slate-900 shadow-[0_14px_38px_-10px_rgba(6,78,59,0.38)] overflow-hidden"
       >
         <div className="px-3.5 py-2.5 flex items-start gap-3">
           {/* Left Avatar or Category Icon Badge */}

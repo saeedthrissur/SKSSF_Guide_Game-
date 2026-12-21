@@ -46,6 +46,14 @@ function densifySmoothWaterway(
   return out;
 }
 
+const MOUNTAIN_STREAM_CTRL: readonly WaterwayPoint[] = [
+  { x: -294, z: -264, halfWidth: 3.4 },
+  { x: -310, z: -214, halfWidth: 4.2 },
+  { x: -322, z: -152, halfWidth: 5.2 },
+  { x: -324, z: -86, halfWidth: 6.4 },
+  { x: -322, z: -26, halfWidth: 8.6 },
+];
+
 const VILLAGE_RIVER_CTRL: readonly WaterwayPoint[] = [
   { x: -322, z: -26, halfWidth: 9.0 },
   { x: -326, z: 34, halfWidth: 10.0 },
@@ -93,6 +101,8 @@ export const WATERWAY_SPECS = {
   shipHarbor: { x: 245, z: 500 },
   /** Village Flood Zone bounding center & radius along West Meadow River (Helicopter rotor-wash restricted!) */
   villageFloodZone: { centerX: -312, centerZ: 88, radiusM: 58 },
+  /** Upper mountain highland stream feeding Kunnummal Waterfalls -> Village River -> Ocean */
+  mountainFeederStream: densifySmoothWaterway(MOUNTAIN_STREAM_CTRL, 6),
   /** Smooth Naturally Curved Village River (Catmull-Rom densified, zero 90° corners!) */
   villageRiverPath: densifySmoothWaterway(VILLAGE_RIVER_CTRL, 6),
   /** Smooth Naturally Curved West River Mouth Channel (Passes under West Steel Railway Bridge at z=342 -> Sea!) */
@@ -178,6 +188,7 @@ export function isPointInCarvedWaterChannel(
   z: number,
   extraMargin = 0
 ): boolean {
+  if (isNearWaterPath(x, z, WATERWAY_SPECS.mountainFeederStream, extraMargin)) return true;
   if (isNearWaterPath(x, z, WATERWAY_SPECS.villageRiverPath, extraMargin)) return true;
   if (isNearWaterPath(x, z, WATERWAY_SPECS.cityCanalWest, extraMargin)) return true;
   if (isNearWaterPath(x, z, WATERWAY_SPECS.cityCanalEast, extraMargin)) return true;

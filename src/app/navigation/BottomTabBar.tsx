@@ -13,6 +13,7 @@ export interface BottomTabBarProps {
   onlineCommunityEligible: boolean;
   chatEnabled: boolean;
   hasSocialUnreadDot: boolean;
+  socialUnreadCount?: number;
   avatarEmblemId?: AvatarEmblemId | string;
   playerDisplayName: string;
   rankTier?: RankTierNumber;
@@ -26,6 +27,7 @@ export const BottomTabBar: React.FC<BottomTabBarProps> = ({
   onlineCommunityEligible,
   chatEnabled,
   hasSocialUnreadDot,
+  socialUnreadCount,
   avatarEmblemId,
   playerDisplayName,
   rankTier,
@@ -33,12 +35,19 @@ export const BottomTabBar: React.FC<BottomTabBarProps> = ({
 }) => {
   if (!visible) return null;
 
+  const resolvedSocialBadgeCount =
+    typeof socialUnreadCount === 'number'
+      ? socialUnreadCount
+      : hasSocialUnreadDot
+      ? 1
+      : 0;
+
   const tabs = [
     {
       id: 'game' as const,
       label: studyOnlyTrack ? 'പഠനം' : 'ഗെയിം',
       Icon: studyOnlyTrack ? BookOpen : Gamepad2,
-      dot: false,
+      unreadCount: 0,
       tourTarget: undefined,
       show: true,
     },
@@ -46,7 +55,7 @@ export const BottomTabBar: React.FC<BottomTabBarProps> = ({
       id: 'home' as const,
       label: 'കമ്മ്യൂണിറ്റി',
       Icon: Globe,
-      dot: false,
+      unreadCount: 0,
       tourTarget: 'community-tab',
       show: onlineCommunityEligible,
     },
@@ -54,7 +63,7 @@ export const BottomTabBar: React.FC<BottomTabBarProps> = ({
       id: 'community' as const,
       label: 'സൗഹൃദം',
       Icon: Users,
-      dot: hasSocialUnreadDot,
+      unreadCount: resolvedSocialBadgeCount,
       tourTarget: undefined,
       show: chatEnabled,
     },
@@ -62,7 +71,7 @@ export const BottomTabBar: React.FC<BottomTabBarProps> = ({
       id: 'profile' as const,
       label: 'Profile',
       Icon: User,
-      dot: false,
+      unreadCount: 0,
       tourTarget: 'profile-tab',
       show: true,
     },
@@ -71,7 +80,7 @@ export const BottomTabBar: React.FC<BottomTabBarProps> = ({
   return (
     <nav
       aria-label="പ്രധാന നാവിഗേഷൻ"
-      className={`fixed bottom-0 left-0 right-0 ${Z_CLASS.BOTTOM_NAV} bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 shadow-[0_-4px_18px_rgba(15,23,42,0.08)] pb-[env(safe-area-inset-bottom)]`}
+      className={`fixed bottom-0 left-0 right-0 ${Z_CLASS.BOTTOM_NAV} bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 shadow-[0_-4px_18px_rgba(15,23,42,0.08)] pb-[env(safe-area-inset-bottom)]`}
     >
       <div
         className="max-w-2xl mx-auto grid h-16 px-1"
@@ -116,8 +125,10 @@ export const BottomTabBar: React.FC<BottomTabBarProps> = ({
                 ) : (
                   <TabIcon className="w-5 h-5" />
                 )}
-                {item.dot && (
-                  <span className="absolute -top-0.5 -right-1.5 w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-white" />
+                {item.unreadCount > 0 && (
+                  <span className="absolute -top-1.5 -right-2.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-black leading-none flex items-center justify-center ring-2 ring-white dark:ring-slate-900 tabular-nums">
+                    {item.unreadCount}
+                  </span>
                 )}
               </span>
               <span className="text-[11px] leading-tight truncate max-w-full px-1">

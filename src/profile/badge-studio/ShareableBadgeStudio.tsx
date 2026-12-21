@@ -930,7 +930,7 @@ export const ShareableBadgeStudio: React.FC<ShareableBadgeStudioProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[110] bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 overflow-y-auto overscroll-contain"
+      className="fixed inset-0 z-[110] bg-slate-950/75 flex items-center justify-center p-3 sm:p-5 overflow-y-auto overscroll-contain"
       role="dialog"
       aria-modal="true"
       aria-label="എന്റെ ഫോട്ടോ ബാഡ്ജ്"
@@ -974,7 +974,7 @@ export const ShareableBadgeStudio: React.FC<ShareableBadgeStudioProps> = ({
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 rounded-xl bg-emerald-50/75 border border-emerald-200 px-3.5 py-2.5">
             <div className="min-w-0">
               <p className="text-xs font-black text-emerald-950 truncate">
-                👤 {userName.trim() || 'പേര് രജിസ്റ്റർ ചെയ്തിട്ടില്ല'}
+                🪪 {userName.trim() || 'പേര് രജിസ്റ്റർ ചെയ്തിട്ടില്ല'}
                 {unitPlace.trim() ? ` · 📍 ${unitPlace.trim()}` : ''}
               </p>
               <p className="text-[11px] font-semibold text-emerald-800/90 mt-0.5">

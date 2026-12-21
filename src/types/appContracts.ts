@@ -14,7 +14,9 @@ export type CoverBannerThemeId =
   | 'saffron_sunrise'
   | 'sapphire_dome'
   | 'royal_olive'
-  | 'heritage_arch';
+  | 'heritage_arch'
+  | 'floral_rosette'
+  | 'kaaba_outline';
 
 export type CoverBannerConfigId = CoverBannerThemeId | `custom:${string}`;
 

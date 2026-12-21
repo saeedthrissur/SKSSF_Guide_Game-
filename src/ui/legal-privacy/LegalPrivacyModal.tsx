@@ -72,7 +72,7 @@ export const LegalPrivacyModal: React.FC<LegalPrivacyModalProps> = ({ isOpen, on
     <AnimatePresence>
       {isOpen && (
         <div
-          className="fixed inset-0 z-[115] bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 overflow-y-auto overscroll-contain"
+          className="fixed inset-0 z-[115] bg-slate-950/75 flex items-center justify-center p-3 sm:p-5 overflow-y-auto overscroll-contain"
           role="dialog"
           aria-modal="true"
           aria-label="സ്വകാര്യതാ നയം, നിബന്ധനകൾ & കോപ്പിറൈറ്റ്"

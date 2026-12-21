@@ -264,7 +264,7 @@ export function startLiveCommunityPulse(config: LiveCommunityPulseConfig): () =>
     logPeerTransactionInChat(peer, {
       direction: 'incoming',
       actionKind: 'clan_invite',
-      badgeMl: `🛡️ കൂട്ടായ്മ ക്ഷണം · ${circle.name}`,
+      badgeMl: `🏛️ കൂട്ടായ്മ ക്ഷണം · ${circle.name}`,
       labelMl: msgMl,
       presetId: 'chal_group_q',
       dedupeKey: `inc_clan_${inv.id}`,
@@ -273,7 +273,7 @@ export function startLiveCommunityPulse(config: LiveCommunityPulseConfig): () =>
       id: `inc_${inv.id}`,
       category: 'clan_invite',
       titleMl: `"${circle.name}" കൂട്ടായ്മയിലേക്ക് ക്ഷണം!`,
-      bodyMl: `${peer.displayName} നിങ്ങളെ ക്ലാനിൽ ചേരാൻ ക്ഷണിക്കുന്നു.`,
+      bodyMl: `${peer.displayName} നിങ്ങളെ പഠന കൂട്ടായ്മയിൽ ചേരാൻ ക്ഷണിക്കുന്നു.`,
       peer,
       inviteId: inv.id,
       circleId: circle.id,

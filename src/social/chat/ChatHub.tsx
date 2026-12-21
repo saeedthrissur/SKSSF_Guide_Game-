@@ -9,6 +9,7 @@ import {
   Clock,
   Copy,
   CornerUpLeft,
+  Download,
   Forward,
   Keyboard,
   Lock,
@@ -106,6 +107,8 @@ import { clampToPostLaunchTimestamp, formatSingleFeedTimestamp } from '../../uti
 import { Z_CLASS } from '../../utils/zIndexScale';
 import type { SafeChatQuickMessage } from '../../data/islamicChatKeyboardData';
 import { StickerPeelIcon } from '../../utils/svgPngExport';
+import { downloadPngDataUrl } from '../cards/pngAchievementCardRenderer';
+import { addGalleryItem } from '../../ui/phone/phoneStorage';
 import type { ProfileTapTarget } from '../../profile/tap-actions/ProfileTapActionSheet';
 import { ChatSettingsIcon } from '../../ui/icons/SettingsAccentIcons';
 
@@ -142,7 +145,10 @@ export interface ChatHubProps {
   handleCloseChatInbox: () => void;
   handleSendFriendRequest: (peer: CommunityPeerProfile) => void;
   onInspectPeer?: (peer: CommunityPeerProfile) => void;
+  onOpenDuel?: (peer: CommunityPeerProfile) => void;
   onSocialQueueChange?: () => void;
+  /** When true, embeds cleanly inside the in-game Smartphone OS viewport without full-screen fixed modal wrapper */
+  compactPhoneMode?: boolean;
 }
 
 export const ChatHub: React.FC<ChatHubProps> = ({
@@ -178,13 +184,17 @@ export const ChatHub: React.FC<ChatHubProps> = ({
   handleCloseChatInbox,
   handleSendFriendRequest,
   onInspectPeer,
+  onOpenDuel,
   onSocialQueueChange,
+  compactPhoneMode = false,
 }) => {
   const { state, transactCurrency } = useEcosystem();
 
   const [chatPrefs, setChatPrefs] = useState<ChatPreferences>(() => loadChatPreferences());
   const [chatSettingsOpen, setChatSettingsOpen] = useState(false);
   const [chatBottomDrawer, setChatBottomDrawer] = useState<'none' | 'keyboard' | 'plus' | 'stickers'>('none');
+  const prevBottomDrawerRef = useRef<'none' | 'keyboard' | 'plus' | 'stickers'>('none');
+  const prevChatSettingsOpenRef = useRef<boolean>(false);
   const [tickNowMs, setTickNowMs] = useState<number>(() => Date.now());
   const chatScrollRef = useRef<HTMLDivElement | null>(null);
   const [reactionTarget, setReactionTarget] = useState<{
@@ -281,6 +291,26 @@ export const ChatHub: React.FC<ChatHubProps> = ({
   const activeThreadMessages = activeChatFriend
     ? quickMessages.filter((m) => m.peerUserId === activeChatFriend.userId)
     : [];
+
+  useEffect(() => {
+    const prev = prevBottomDrawerRef.current;
+    if (prev === 'none' && chatBottomDrawer !== 'none') {
+      sound.playWhoosh('in');
+    } else if (prev !== 'none' && chatBottomDrawer === 'none') {
+      sound.playWhoosh('out');
+    }
+    prevBottomDrawerRef.current = chatBottomDrawer;
+  }, [chatBottomDrawer]);
+
+  useEffect(() => {
+    const prev = prevChatSettingsOpenRef.current;
+    if (!prev && chatSettingsOpen) {
+      sound.playWhoosh('in');
+    } else if (prev && !chatSettingsOpen) {
+      sound.playWhoosh('out');
+    }
+    prevChatSettingsOpenRef.current = chatSettingsOpen;
+  }, [chatSettingsOpen]);
 
   useEffect(() => {
     if (!isOpen || !activeChatFriend) return;
@@ -390,36 +420,40 @@ export const ChatHub: React.FC<ChatHubProps> = ({
     setStatusMsg({ ok: true, text: `${friend.displayName}-ലേക്ക് +${amount} ${unitMl} അയച്ചു!` });
   };
 
-  if (!isOpen) return null;
+  if (!isOpen && !compactPhoneMode) return null;
 
   return (
         <div
-          className={`fixed inset-0 ${Z_CLASS.MODAL_BACKDROP} w-screen h-[100dvh] bg-slate-50 flex flex-col p-0 overflow-hidden`}
-          role="dialog"
-          aria-modal="true"
+          className={
+            compactPhoneMode
+              ? 'relative w-full h-full bg-slate-50 flex flex-col p-0 overflow-hidden'
+              : `fixed inset-0 ${Z_CLASS.MODAL_BACKDROP} w-screen h-[100dvh] bg-slate-50 flex flex-col p-0 overflow-hidden`
+          }
+          role={compactPhoneMode ? undefined : 'dialog'}
+          aria-modal={compactPhoneMode ? undefined : 'true'}
           aria-label="സുരക്ഷിത സൗഹൃദ Chat"
         >
           <div
-            className="relative w-full h-full max-w-2xl mx-auto flex flex-col rounded-none bg-slate-50 sm:border-x sm:border-slate-200 overflow-hidden"
+            className={`relative w-full h-full mx-auto flex flex-col rounded-none bg-slate-50 overflow-hidden ${
+              compactPhoneMode ? '' : 'max-w-2xl sm:border-x sm:border-slate-200'
+            }`}
             onClick={(e) => e.stopPropagation()}
           >
-            {/* Theme-Adaptive Chat Header (ഗ്രീൻ / പിങ്ക് / നീല) + Direct Profile Link + Chat Settings Gear */}
+            {/* Theme-Adaptive Chat Header (Green / Purple-Pink / Blue) + Direct Profile Link + Chat Settings Gear */}
             {(() => {
               const isPink = chatPrefs.theme === 'pink';
               const isBlue = chatPrefs.theme === 'blue';
               const headerCls = isPink
-                ? 'bg-white text-slate-900 border-b border-pink-200'
+                ? 'bg-gradient-to-r from-purple-700 via-fuchsia-600 to-pink-600 text-white'
                 : isBlue
                 ? 'bg-[#2C6BED] text-white'
                 : 'bg-[#075E54] text-white';
               const subTextCls = isPink
-                ? 'text-pink-600'
+                ? 'text-pink-100'
                 : isBlue
                 ? 'text-blue-100'
                 : 'text-emerald-100';
-              const iconBtnCls = isPink
-                ? 'bg-pink-50 hover:bg-pink-100 text-pink-700 border border-pink-200'
-                : 'bg-white/15 hover:bg-white/25 text-white';
+              const iconBtnCls = 'bg-white/15 hover:bg-white/25 text-white';
 
               if (activeChatFriend && selectedDmMsgIds.length > 0) {
                 return (
@@ -446,7 +480,7 @@ export const ChatHub: React.FC<ChatHubProps> = ({
                           flashDmBulkToast('സന്ദേശങ്ങൾ മാർക്ക് / സേവ് ചെയ്തു ⭐');
                           setSelectedDmMsgIds([]);
                         }}
-                        title="സേവ് / മാർക്ക് ചെയ്യുക"
+                        title="സേവ് / മാർക്ക്"
                         className="min-h-[34px] px-2 rounded-xl bg-white/15 hover:bg-amber-500 text-white text-[10px] font-black inline-flex items-center gap-1 cursor-pointer"
                       >
                         <Star className="w-3.5 h-3.5" />
@@ -471,7 +505,7 @@ export const ChatHub: React.FC<ChatHubProps> = ({
                           flashDmBulkToast(`${chosen.length} സന്ദേശം കോപ്പി ചെയ്തു 📋`);
                           setSelectedDmMsgIds([]);
                         }}
-                        title="കോപ്പി ചെയ്യുക"
+                        title="കോപ്പി"
                         className="min-h-[34px] px-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-[10px] font-black inline-flex items-center gap-1 cursor-pointer"
                       >
                         <Copy className="w-3.5 h-3.5" />
@@ -499,7 +533,7 @@ export const ChatHub: React.FC<ChatHubProps> = ({
                           }
                           setDmForwardOpen(true);
                         }}
-                        title="ഫോർവേർഡ് ചെയ്യുക"
+                        title="ഫോർവേർഡ്"
                         className="min-h-[34px] px-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-black inline-flex items-center gap-1 cursor-pointer"
                       >
                         <Forward className="w-3.5 h-3.5" />
@@ -513,7 +547,7 @@ export const ChatHub: React.FC<ChatHubProps> = ({
                           flashDmBulkToast(`${selectedDmMsgIds.length} സന്ദേശം ഡിലീറ്റ് ചെയ്തു`);
                           setSelectedDmMsgIds([]);
                         }}
-                        title="ഡിലീറ്റ് ചെയ്യുക"
+                        title="ഡിലീറ്റ്"
                         className="min-h-[34px] px-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-[10px] font-black inline-flex items-center gap-1 cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -586,7 +620,7 @@ export const ChatHub: React.FC<ChatHubProps> = ({
                             {activeChatFriend.displayName}
                           </h2>
                           <p className={`text-[10px] font-bold truncate ${subTextCls}`}>
-                            പ്രൊഫൈൽ / സ്റ്റോറി കാണാൻ തൊടുക · {getDisappearingShortLabelMl(chatPrefs.disappearingDuration)}
+                            Profile / സ്റ്റോറി കാണാൻ തൊടാം · {getDisappearingShortLabelMl(chatPrefs.disappearingDuration)}
                           </p>
                         </div>
                       </button>
@@ -616,10 +650,10 @@ export const ChatHub: React.FC<ChatHubProps> = ({
                             ? 'bg-white/20 text-white/80 cursor-default'
                             : 'bg-amber-400 hover:bg-amber-300 text-slate-950'
                         }`}
-                        title="സുഹൃത്തായി ചേർക്കുക"
+                        title="സുഹൃത്തായി ചേർക്കാം"
                       >
                         <UserPlus className="w-3.5 h-3.5 shrink-0" />
-                        <span>{isActivePeerRequestPending ? 'അയച്ചു ✓' : '+ സുഹൃത്താക്കുക'}</span>
+                        <span>{isActivePeerRequestPending ? 'അയച്ചു ✓' : '+ സുഹൃത്താക്കാം'}</span>
                       </button>
                     )}
                     {activeChatFriend && onInspectPeer && (
@@ -632,10 +666,10 @@ export const ChatHub: React.FC<ChatHubProps> = ({
                           onInspectPeer(target);
                         }}
                         className={`min-h-[34px] px-2 rounded-xl text-[10px] font-black inline-flex items-center gap-1 cursor-pointer ${iconBtnCls}`}
-                        title="സുഹൃത്തിന്റെ പ്രൊഫൈൽ തുറക്കുക"
+                        title="സുഹൃത്തിന്റെ Profile തുറക്കാം"
                       >
                         <User className="w-3.5 h-3.5 shrink-0" />
-                        <span className="hidden sm:inline">പ്രൊഫൈൽ</span>
+                        <span className="hidden sm:inline">Profile</span>
                       </button>
                     )}
                     <button
@@ -645,8 +679,8 @@ export const ChatHub: React.FC<ChatHubProps> = ({
                         setChatSettingsOpen(true);
                       }}
                       className={`min-h-[34px] w-9 rounded-xl inline-flex items-center justify-center cursor-pointer ${iconBtnCls}`}
-                      title="ചാറ്റ് സെറ്റിംഗ്സ് (തീം, ഡിസപ്പിയറിംഗ്, ടിക്ക്)"
-                      aria-label="ചാറ്റ് സെറ്റിംഗ്സ്"
+                      title="Chat Settings (തീം, ഡിസപ്പിയറിംഗ്, ടിക്ക്)"
+                      aria-label="Chat Settings"
                       data-symbol-id="chat_settings"
                     >
                       <ChatSettingsIcon className="w-4 h-4" />
@@ -737,7 +771,7 @@ export const ChatHub: React.FC<ChatHubProps> = ({
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex items-center gap-1.5">
                             <span className="text-[11px] font-black text-slate-900">
-                              ചാറ്റുകൾ ({chatInboxPeers.length + customGroups.filter((g) => g.joined).length})
+                              Chat ({chatInboxPeers.length + customGroups.filter((g) => g.joined).length})
                             </span>
                             {totalUnreadCount > 0 && (
                               <span className="px-2 py-0.5 rounded-full bg-emerald-500 text-white text-[10px] font-black tabular-nums">
@@ -1181,10 +1215,10 @@ export const ChatHub: React.FC<ChatHubProps> = ({
                 <div className="bg-white border-t border-slate-200 px-2 py-1.5 grid grid-cols-4 gap-1 shrink-0 select-none">
                   {(
                     [
-                      { id: 'chats' as const, label: 'ചാറ്റ്', Icon: MessageCircle },
+                      { id: 'chats' as const, label: 'Chat', Icon: MessageCircle },
                       { id: 'updates' as const, label: 'അപ്ഡേറ്റ്സ്', Icon: Megaphone },
                       { id: 'groups' as const, label: 'ഗ്രൂപ്പുകൾ', Icon: Users },
-                      { id: 'settings' as const, label: 'സെറ്റിംഗ്സ്', Icon: Settings },
+                      { id: 'settings' as const, label: 'Settings', Icon: Settings },
                     ] as const
                   ).map(({ id, label, Icon }) => {
                     const active = messengerTab === id;
@@ -1238,33 +1272,33 @@ export const ChatHub: React.FC<ChatHubProps> = ({
                       <div className="p-3 space-y-1.5">
                         {[
                           {
-                            label: threadMetaMap[contextMenuPeer.userId]?.pinned ? 'പിൻ ഒഴിവാക്കുക' : 'ചാറ്റ് പിൻ ചെയ്യുക',
+                            label: threadMetaMap[contextMenuPeer.userId]?.pinned ? 'പിൻ ഒഴിവാക്കാം' : 'Chat പിൻ ആക്കാം',
                             Icon: Pin,
                             onClick: () => setThreadMetaMap(toggleThreadPin(contextMenuPeer.userId)),
                           },
                           {
                             label: threadMetaMap[contextMenuPeer.userId]?.favorite
-                              ? 'പ്രിയപ്പെട്ടവയിൽ നിന്ന് മാറ്റുക'
-                              : 'പ്രിയപ്പെട്ടവയിലേക്ക് ചേർക്കുക',
+                              ? 'പ്രിയപ്പെട്ടവയിൽ നിന്ന് മാറ്റാം'
+                              : 'പ്രിയപ്പെട്ടവയിലേക്ക് ചേർക്കാം',
                             Icon: Star,
                             onClick: () => setThreadMetaMap(toggleThreadFavorite(contextMenuPeer.userId)),
                           },
                           {
-                            label: threadMetaMap[contextMenuPeer.userId]?.muted ? 'അൺമ്യൂട്ട് ചെയ്യുക' : 'മ്യൂട്ട് ചെയ്യുക',
+                            label: threadMetaMap[contextMenuPeer.userId]?.muted ? 'അൺമ്യൂട്ട് ആക്കാം' : 'മ്യൂട്ട് ആക്കാം',
                             Icon: BellOff,
                             onClick: () => setThreadMetaMap(toggleThreadMute(contextMenuPeer.userId)),
                           },
                           {
                             label: threadMetaMap[contextMenuPeer.userId]?.archived
-                              ? 'ആർക്കൈവിൽ നിന്ന് മാറ്റുക'
-                              : 'ആർക്കൈവ് ചെയ്യുക',
+                              ? 'ആർക്കൈവിൽ നിന്ന് മാറ്റാം'
+                              : 'ആർക്കൈവ് ആക്കാം',
                             Icon: Archive,
                             onClick: () => setThreadMetaMap(toggleThreadArchive(contextMenuPeer.userId)),
                           },
                           {
                             label: threadMetaMap[contextMenuPeer.userId]?.markedUnread
-                              ? 'വായിച്ചതായി അടയാളപ്പെടുത്തുക'
-                              : 'വായിക്കാത്തതായി അടയാളപ്പെടുത്തുക',
+                              ? 'വായിച്ചതായി അടയാളപ്പെടുത്താം'
+                              : 'വായിക്കാത്തതായി അടയാളപ്പെടുത്താം',
                             Icon: CheckCheck,
                             onClick: () => setThreadMetaMap(toggleThreadMarkedUnread(contextMenuPeer.userId)),
                           },
@@ -1287,7 +1321,7 @@ export const ChatHub: React.FC<ChatHubProps> = ({
                         {/* Add/Remove Custom Lists */}
                         {customLists.length > 0 && (
                           <div className="pt-1.5 border-t border-slate-200 space-y-1">
-                            <p className="text-[10px] font-black text-slate-500 px-1">ലിസ്റ്റിലേക്ക് ചേർക്കുക:</p>
+                            <p className="text-[10px] font-black text-slate-500 px-1">ലിസ്റ്റിലേക്ക് ചേർക്കാം:</p>
                             <div className="flex flex-wrap gap-1.5">
                               {customLists.map((listName) => {
                                 const inList = (threadMetaMap[contextMenuPeer.userId]?.customLists || []).includes(
@@ -1327,13 +1361,13 @@ export const ChatHub: React.FC<ChatHubProps> = ({
                             setContextMenuPeer(null);
                             setStatusMsg({
                               ok: true,
-                              text: `${contextMenuPeer.displayName}-ന്റെ ചാറ്റ് ക്ലിയർ ചെയ്തു.`,
+                              text: `${contextMenuPeer.displayName}-ന്റെ Chat ക്ലിയർ ചെയ്തു.`,
                             });
                           }}
                           className="w-full min-h-[40px] px-3 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-xs font-black text-rose-800 flex items-center gap-2.5 cursor-pointer mt-1"
                         >
                           <Trash2 className="w-4 h-4 text-rose-600 shrink-0" />
-                          <span>ചാറ്റ് ക്ലിയർ ചെയ്യുക</span>
+                          <span>Chat ക്ലിയർ ആക്കാം</span>
                         </button>
                       </div>
                     </div>
@@ -1349,13 +1383,13 @@ export const ChatHub: React.FC<ChatHubProps> = ({
                     theme === 'green'
                       ? 'rounded-2xl rounded-tr-xs bg-[#D9FDD3] text-slate-900 border border-emerald-200/80'
                       : theme === 'pink'
-                      ? 'rounded-3xl rounded-br-md bg-gradient-to-br from-pink-500 via-fuchsia-500 to-purple-600 text-white'
+                      ? 'rounded-3xl rounded-br-md bg-gradient-to-br from-purple-600 via-fuchsia-600 to-pink-500 text-white'
                       : 'rounded-2xl rounded-br-xs bg-[#2C6BED] text-white';
                   const recvBubbleCls =
                     theme === 'green'
                       ? 'rounded-2xl rounded-tl-xs bg-white text-slate-900 border border-slate-200/80'
                       : theme === 'pink'
-                      ? 'rounded-3xl rounded-bl-md bg-slate-100 text-slate-900 border border-slate-200/70'
+                      ? 'rounded-3xl rounded-bl-md bg-slate-100 text-slate-900 border border-purple-200/70'
                       : 'rounded-2xl rounded-bl-xs bg-slate-200/85 text-slate-900';
 
                   const tagMessageForReply = (
@@ -1428,7 +1462,7 @@ export const ChatHub: React.FC<ChatHubProps> = ({
                               }}
                               className="px-4 py-2 rounded-2xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-black shadow cursor-pointer"
                             >
-                              ⌨️ സലാം കീബോർഡ് തുറക്കുക
+                              ⌨️ സലാം കീബോർഡ് തുറക്കാം
                             </button>
                           </div>
                         </div>
@@ -1502,8 +1536,8 @@ export const ChatHub: React.FC<ChatHubProps> = ({
                                           e.stopPropagation();
                                           tagMessageForReply(msg, 'sent');
                                         }}
-                                        aria-label="ഈ സന്ദേശത്തിന് മറുപടി ടാഗ് ചെയ്യുക"
-                                        title="മറുപടി ടാഗ് ചെയ്യുക"
+                                        aria-label="ഈ സന്ദേശത്തിന് മറുപടി ടാഗ്"
+                                        title="മറുപടി ടാഗ്"
                                         className="w-6 h-6 rounded-full bg-white/85 hover:bg-white border border-slate-200 text-slate-500 hover:text-emerald-700 inline-flex items-center justify-center cursor-pointer"
                                       >
                                         <CornerUpLeft className="w-3 h-3" />
@@ -1619,6 +1653,81 @@ export const ChatHub: React.FC<ChatHubProps> = ({
                                         >
                                           {msg.sentLabelMl}
                                         </p>
+                                      )}
+
+                                      {/* PNG Achievement Card + Download / Gallery Save */}
+                                      {msg.pngCardDataUrl && (
+                                        <div className="rounded-xl overflow-hidden border border-black/15 bg-black/10 p-1.5 space-y-1.5">
+                                          <img
+                                            src={msg.pngCardDataUrl}
+                                            alt={msg.sentLabelMl || 'PNG നേട്ട കാർഡ്'}
+                                            className="w-full rounded-lg object-cover"
+                                          />
+                                          <div className="flex flex-wrap items-center justify-end gap-1">
+                                            <button
+                                              type="button"
+                                              onClick={(e) => {
+                                                e.stopPropagation();
+                                                sound.playClick();
+                                                downloadPngDataUrl(msg.pngCardDataUrl || '', `skssf-chat-${msg.id.slice(-6)}.png`);
+                                                flashDmBulkToast('PNG കാർഡ് ഡൗൺലോഡ് ചെയ്തു!');
+                                              }}
+                                              className="px-2 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-[10px] font-black inline-flex items-center gap-1 cursor-pointer"
+                                            >
+                                              <Download className="w-3 h-3" />
+                                              <span>PNG</span>
+                                            </button>
+                                            <button
+                                              type="button"
+                                              onClick={(e) => {
+                                                e.stopPropagation();
+                                                sound.playSuccess();
+                                                addGalleryItem({
+                                                  id: `gal_chat_${Date.now()}`,
+                                                  album: 'chat',
+                                                  kind: 'photo',
+                                                  orientation: 'landscape',
+                                                  dataUrl: msg.pngCardDataUrl || '',
+                                                  captionMl: msg.sentLabelMl || 'ചാറ്റ് നേട്ട കാർഡ്',
+                                                  locationNameMl: msg.locationMl || playerDistrict,
+                                                  worldX: 0,
+                                                  worldZ: 0,
+                                                  createdAtMs: Date.now(),
+                                                });
+                                                flashDmBulkToast('ചാറ്റ് ഗാലറിയിൽ സേവ് ചെയ്തു!');
+                                              }}
+                                              className="px-2 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-950 text-[10px] font-black cursor-pointer"
+                                            >
+                                              📱 ഗാലറി
+                                            </button>
+                                          </div>
+                                        </div>
+                                      )}
+
+                                      {/* Geo / Hijri / Gregorian / Weather Metadata Chips */}
+                                      {(msg.locationMl || msg.hijriDateMl || msg.gregorianDateMl || msg.weatherLabelMl) && (
+                                        <div className="flex flex-wrap gap-1 text-[9.5px] font-bold">
+                                          {msg.locationMl && (
+                                            <span className="px-1.5 py-0.5 rounded bg-black/10 text-current">
+                                              📍 {msg.locationMl}
+                                            </span>
+                                          )}
+                                          {msg.hijriDateMl && (
+                                            <span className="px-1.5 py-0.5 rounded bg-black/10 text-current">
+                                              🌙 {msg.hijriDateMl}
+                                            </span>
+                                          )}
+                                          {msg.gregorianDateMl && (
+                                            <span className="px-1.5 py-0.5 rounded bg-black/10 text-current">
+                                              📅 {msg.gregorianDateMl}
+                                            </span>
+                                          )}
+                                          {msg.weatherLabelMl && (
+                                            <span className="px-1.5 py-0.5 rounded bg-black/10 text-current">
+                                              {msg.weatherLabelMl}
+                                            </span>
+                                          )}
+                                        </div>
                                       )}
 
                                       {/* Interactive Rich Attachment Cards */}
@@ -1801,7 +1910,7 @@ export const ChatHub: React.FC<ChatHubProps> = ({
                                         }}
                                         className={`text-[10px] font-black hover:underline cursor-pointer ${
                                           theme === 'pink'
-                                            ? 'text-pink-700'
+                                            ? 'text-purple-700'
                                             : theme === 'blue'
                                             ? 'text-blue-800'
                                             : 'text-emerald-800'
@@ -1824,6 +1933,78 @@ export const ChatHub: React.FC<ChatHubProps> = ({
                                           {msg.replyText}
                                         </p>
                                       )}
+                                      {!(msg.sentLabelMl || msg.sentArabic) && msg.pngCardDataUrl && (
+                                        <div className="rounded-xl overflow-hidden border border-slate-200 bg-slate-50 p-1.5 space-y-1.5">
+                                          <img
+                                            src={msg.pngCardDataUrl}
+                                            alt={msg.replyText || 'PNG നേട്ട കാർഡ്'}
+                                            className="w-full rounded-lg object-cover"
+                                          />
+                                          <div className="flex flex-wrap items-center justify-end gap-1">
+                                            <button
+                                              type="button"
+                                              onClick={(e) => {
+                                                e.stopPropagation();
+                                                sound.playClick();
+                                                downloadPngDataUrl(msg.pngCardDataUrl || '', `skssf-chat-${msg.id.slice(-6)}.png`);
+                                                flashDmBulkToast('PNG കാർഡ് ഡൗൺലോഡ് ചെയ്തു!');
+                                              }}
+                                              className="px-2 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-[10px] font-black inline-flex items-center gap-1 cursor-pointer"
+                                            >
+                                              <Download className="w-3 h-3" />
+                                              <span>PNG</span>
+                                            </button>
+                                            <button
+                                              type="button"
+                                              onClick={(e) => {
+                                                e.stopPropagation();
+                                                sound.playSuccess();
+                                                addGalleryItem({
+                                                  id: `gal_chat_${Date.now()}`,
+                                                  album: 'chat',
+                                                  kind: 'photo',
+                                                  orientation: 'landscape',
+                                                  dataUrl: msg.pngCardDataUrl || '',
+                                                  captionMl: msg.replyText || 'ചാറ്റ് നേട്ട കാർഡ്',
+                                                  locationNameMl: msg.locationMl || playerDistrict,
+                                                  worldX: 0,
+                                                  worldZ: 0,
+                                                  createdAtMs: Date.now(),
+                                                });
+                                                flashDmBulkToast('ചാറ്റ് ഗാലറിയിൽ സേവ് ചെയ്തു!');
+                                              }}
+                                              className="px-2 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-950 text-[10px] font-black cursor-pointer"
+                                            >
+                                              📱 ഗാലറി
+                                            </button>
+                                          </div>
+                                        </div>
+                                      )}
+                                      {!(msg.sentLabelMl || msg.sentArabic) &&
+                                        (msg.locationMl || msg.hijriDateMl || msg.gregorianDateMl || msg.weatherLabelMl) && (
+                                          <div className="flex flex-wrap gap-1 text-[9.5px] font-bold text-slate-700">
+                                            {msg.locationMl && (
+                                              <span className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200">
+                                                📍 {msg.locationMl}
+                                              </span>
+                                            )}
+                                            {msg.hijriDateMl && (
+                                              <span className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200">
+                                                🌙 {msg.hijriDateMl}
+                                              </span>
+                                            )}
+                                            {msg.gregorianDateMl && (
+                                              <span className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200">
+                                                📅 {msg.gregorianDateMl}
+                                              </span>
+                                            )}
+                                            {msg.weatherLabelMl && (
+                                              <span className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200">
+                                                {msg.weatherLabelMl}
+                                              </span>
+                                            )}
+                                          </div>
+                                        )}
                                       {msg.repliedAt && (
                                         <p className="text-[9px] font-bold text-slate-400 tabular-nums">
                                           {formatSingleFeedTimestamp(msg.repliedAt)} · {formatAutoExpireRemainingMl(msg.expiresAt)}
@@ -1850,8 +2031,8 @@ export const ChatHub: React.FC<ChatHubProps> = ({
                                           e.stopPropagation();
                                           tagMessageForReply(msg, 'reply');
                                         }}
-                                        aria-label="ഈ സന്ദേശത്തിന് മറുപടി ടാഗ് ചെയ്യുക"
-                                        title="മറുപടി ടാഗ് ചെയ്യുക"
+                                        aria-label="ഈ സന്ദേശത്തിന് മറുപടി ടാഗ്"
+                                        title="മറുപടി ടാഗ്"
                                         className="w-6 h-6 rounded-full bg-white/85 hover:bg-white border border-slate-200 text-slate-500 hover:text-emerald-700 inline-flex items-center justify-center cursor-pointer"
                                       >
                                         <CornerUpLeft className="w-3 h-3" />
@@ -1915,13 +2096,13 @@ export const ChatHub: React.FC<ChatHubProps> = ({
                       sound.playClick();
                       setChatBottomDrawer((prev) => (prev === 'plus' ? 'none' : 'plus'));
                     }}
-                    aria-label="ചാറ്റ് ആക്ഷനുകൾ (+)"
-                    title="കോൺടാക്ട്, സംശയം, പേയ്‌മെന്റ്, സ്റ്റിക്കർ, ഗ്രൂപ്പ്/പഠന കൂട്ടായ്മ/ചാനൽ ക്ഷണം, പോൾ"
+                    aria-label="Chat ആക്ഷനുകൾ (+)"
+                    title="Gift, Request, Quiz Share, Challenge, Post Share & കൂടുതൽ"
                     className={`w-10 h-10 rounded-full inline-flex items-center justify-center shrink-0 transition-all cursor-pointer active:scale-95 ${
                       chatBottomDrawer === 'plus'
                         ? 'bg-slate-900 text-white rotate-45'
                         : chatPrefs.theme === 'pink'
-                        ? 'bg-pink-100 hover:bg-pink-200 text-pink-700'
+                        ? 'bg-purple-100 hover:bg-purple-200 text-purple-700'
                         : chatPrefs.theme === 'blue'
                         ? 'bg-blue-100 hover:bg-blue-200 text-blue-700'
                         : 'bg-emerald-100 hover:bg-emerald-200 text-emerald-800'
@@ -1930,7 +2111,7 @@ export const ChatHub: React.FC<ChatHubProps> = ({
                     <Plus className="w-5 h-5 stroke-[2.6]" />
                   </button>
 
-                  {/* READ-ONLY MULTI-PHRASE STAGED MESSAGE BOX (Full phrase visible, ZERO free typing/editing!) */}
+                  {/* READ-ONLY MULTI-PHRASE STAGED MESSAGE BOX (Multi-line wrapped text + Blinking | Cursor, ZERO OS keyboard!) */}
                   <div
                     role="button"
                     tabIndex={0}
@@ -1944,14 +2125,20 @@ export const ChatHub: React.FC<ChatHubProps> = ({
                         setChatBottomDrawer((prev) => (prev === 'keyboard' ? 'none' : 'keyboard'));
                       }
                     }}
-                    className="flex-1 min-w-0 min-h-[42px] max-h-28 overflow-y-auto px-3 py-1.5 rounded-2xl bg-slate-100 hover:bg-slate-200/80 border border-slate-300/80 text-left flex flex-wrap items-center gap-1.5 cursor-pointer transition-colors"
+                    className="flex-1 min-w-0 min-h-[42px] max-h-32 overflow-y-auto px-3 py-1.5 rounded-2xl bg-slate-100 hover:bg-slate-200/80 border border-slate-300/80 text-left flex flex-wrap items-center gap-1.5 cursor-pointer transition-colors"
                   >
                     {dmDraftPhrases.length === 0 ? (
                       <div className="w-full flex items-center justify-between gap-2">
-                        <span className="text-xs font-bold text-slate-600 truncate">
-                          {replyToMsg
-                            ? 'ടാഗ് ചെയ്ത സന്ദേശത്തിന് മറുപടി...'
-                            : 'സന്ദേശം തിരഞ്ഞെടുക്കാൻ തൊടുക...'}
+                        <span className="text-xs font-bold text-slate-600 truncate inline-flex items-center">
+                          <span
+                            aria-hidden="true"
+                            className="inline-block w-[2px] h-3.5 bg-emerald-600 mr-1.5 animate-pulse shrink-0"
+                          />
+                          <span>
+                            {replyToMsg
+                              ? 'ടാഗ് ചെയ്ത സന്ദേശത്തിന് മറുപടി...'
+                              : 'സന്ദേശം തിരഞ്ഞെടുക്കാൻ തൊടാം...'}
+                          </span>
                         </span>
                         <Keyboard
                           className={`w-4 h-4 shrink-0 ${
@@ -1961,34 +2148,40 @@ export const ChatHub: React.FC<ChatHubProps> = ({
                       </div>
                     ) : (
                       <div className="w-full space-y-1">
-                        {dmDraftPhrases.map((ph, idx) => (
-                          <div
-                            key={`${ph.id}_${idx}`}
-                            className="flex items-start justify-between gap-1.5 rounded-xl bg-white border border-emerald-200 px-2 py-1 text-[11px] font-bold text-slate-900 leading-snug"
-                          >
-                            <span className="break-words">
-                              {ph.arabicScript ? `${ph.arabicScript} — ` : ''}
-                              {ph.labelMl}
-                            </span>
+                        <p className="text-xs font-bold text-slate-900 leading-relaxed whitespace-pre-wrap break-words">
+                          {dmDraftPhrases
+                            .map((ph) =>
+                              ph.arabicScript ? `${ph.arabicScript} — ${ph.labelMl}` : ph.labelMl
+                            )
+                            .join(' · ')}
+                          <span
+                            aria-hidden="true"
+                            className="inline-block w-[2px] h-3.5 bg-emerald-600 align-middle ml-0.5 animate-pulse"
+                          />
+                        </p>
+                        <div className="flex flex-wrap items-center gap-1">
+                          {dmDraftPhrases.map((ph, idx) => (
                             <button
+                              key={`${ph.id}_${idx}`}
                               type="button"
                               onClick={(e) => {
                                 e.stopPropagation();
                                 sound.playClick();
                                 setDmDraftPhrases((prev) => prev.filter((_, i) => i !== idx));
                               }}
-                              aria-label="വാക്ക് നീക്കുക"
-                              className="w-4 h-4 rounded-full bg-slate-200 hover:bg-rose-500 hover:text-white text-slate-700 text-[10px] font-black inline-flex items-center justify-center shrink-0 mt-0.5 cursor-pointer"
+                              aria-label={`${ph.labelMl} നീക്കാം`}
+                              className="inline-flex items-center gap-1 rounded-lg bg-white border border-emerald-200 px-1.5 py-0.5 text-[10px] font-black text-emerald-900 hover:bg-rose-50 hover:text-rose-700 cursor-pointer"
                             >
-                              ×
+                              <span>വാക്ക് {idx + 1}</span>
+                              <span>×</span>
                             </button>
-                          </div>
-                        ))}
-                        {dmDraftPhrases.length < 3 && (
-                          <p className="text-[9px] font-bold text-emerald-700">
-                            + അടുത്ത സന്ദേശം കൂടി ചേർക്കാൻ തൊടുക ({dmDraftPhrases.length}/3)
-                          </p>
-                        )}
+                          ))}
+                          {dmDraftPhrases.length < 3 && (
+                            <span className="text-[9px] font-bold text-emerald-700 ml-0.5">
+                              + തൊട്ട് ചേർക്കാം ({dmDraftPhrases.length}/3)
+                            </span>
+                          )}
+                        </div>
                       </div>
                     )}
                   </div>
@@ -2169,6 +2362,10 @@ export const ChatHub: React.FC<ChatHubProps> = ({
                     onSendActionMessage={(payload) =>
                       handleSendActionToFriend(activeChatFriend, payload)
                     }
+                    onStartQuizDuel={(targetFriend) => {
+                      handleCloseChatInbox();
+                      onOpenDuel?.(targetFriend);
+                    }}
                     onDoubtSharedExternally={(msgMl) => {
                       setQuickMessages(loadCuratedQuickMessages());
                       setStatusMsg({ ok: true, text: msgMl });
@@ -2181,6 +2378,17 @@ export const ChatHub: React.FC<ChatHubProps> = ({
                 {chatBottomDrawer === 'keyboard' && (
                   <SafeChatPhraseKeyboard
                     mode="dm"
+                    mentionCandidates={
+                      activeChatFriend
+                        ? [
+                            {
+                              userId: activeChatFriend.userId,
+                              displayName: activeChatFriend.displayName,
+                              roleLabelMl: activeChatFriend.regionLabel,
+                            },
+                          ]
+                        : []
+                    }
                     lastIncomingPresetId={
                       replyToMsg?.presetId ||
                       (() => {

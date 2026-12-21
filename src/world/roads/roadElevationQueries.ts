@@ -21,6 +21,7 @@ import {
   type MahalluNodeId,
   type RoadSurfaceQuery,
 } from './roadNetworkSpecs';
+import { queryIrcHighwaySurface } from '../highway/ircHighwaySpecs';
 
 export function queryRoadSurface(
   x: number,
@@ -190,11 +191,13 @@ export function queryRoadSurface(
   }
 
   const onConnectorRoad = Math.abs(currentY) < 2.2 && isOnCityConnectorRoad(x, z, 0.75);
+  const hwHit = queryIrcHighwaySurface(x, z, currentY);
 
   const onRoad =
-    hitRoundaboutIsland || hitMasjidWall || hitMadrasaWall
+    hitRoundaboutIsland || hitMasjidWall || hitMadrasaWall || hwHit.hitBarrier
       ? false
-      : onConnectorRoad ||
+      : hwHit.onHighwaySystem ||
+        onConnectorRoad ||
         inPetrolCornerForecourt ||
         inMadrasaCourtyard ||
         inMasjidCourtyard ||

@@ -390,7 +390,7 @@ const ERA_BOARDS: EraBoard[] = [
       },
       {
         id: 'e4_a2',
-        emoji: '🕊️',
+        emoji: '🌿',
         label: '1992 ബാബരി പശ്ചാത്തലം',
         x: '50%',
         y: '40%',

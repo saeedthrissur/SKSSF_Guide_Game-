@@ -517,7 +517,7 @@ export const TreeRainGardenGame: React.FC<{
 
               {/* ICON-ONLY BOTTOM POUR CONTROL BAR */}
               <div
-                className={`relative bg-slate-950/92 backdrop-blur-xs border-t-2 border-emerald-500/40 px-3 py-2 flex items-center justify-between gap-3 ${
+                className={`relative bg-slate-950/92 border-t-2 border-emerald-500/40 px-3 py-2 flex items-center justify-between gap-3 ${
                   showWaterSpotlight ? 'z-30' : 'z-10'
                 }`}
               >

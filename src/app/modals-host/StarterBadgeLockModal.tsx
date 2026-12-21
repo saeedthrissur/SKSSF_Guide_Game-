@@ -23,7 +23,7 @@ export const StarterBadgeLockModal: React.FC<StarterBadgeLockModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
+      className="fixed inset-0 z-50 bg-slate-950/75 flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
       role="dialog"
       aria-modal="true"
       aria-label="പാഠം 5 ഔദ്യോഗിക ബാഡ്ജ് & സ്ഥിരമായ പേര് ലോക്ക്"

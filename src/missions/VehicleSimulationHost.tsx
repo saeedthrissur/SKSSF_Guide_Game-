@@ -80,6 +80,10 @@ import {
   TrafficVehicleState,
   VehicleControlExtrasState,
 } from '../components/AnnouncementJeep3DScene';
+import {
+  computeSeaplaneLiftAltitudeM,
+  SEAPLANE_TAKEOFF_SPEED_KMH,
+} from '../vehicles/aviation/seaplane/physics';
 import { resolveAdministrativeZoneAt } from '../world/regions/borderSignLogic';
 import {
   clearVisitedPlacesTimeline,
@@ -99,7 +103,7 @@ import type {
 } from '../world/buildings/airport/airportRailwayWorld3D';
 import { HelicopterFlightDeck, type HelicopterInputState } from '../components/vehicleGame/HelicopterFlightDeck';
 import { JcbAttachmentDeck } from '../components/vehicleGame/JcbAttachmentDeck';
-import { OnFootTouchControls, type OnFootJoystickVector } from '../components/vehicleGame/OnFootTouchControls';
+import { OnFootTouchControls, type OnFootJoystickVector } from '../controls/OnFootTouchControls';
 import { RefuelPromptModal } from '../components/vehicleGame/RefuelPromptModal';
 import { BoatControlDeck, type BoatInputState } from '../components/vehicleGame/BoatControlDeck';
 import {
@@ -156,9 +160,21 @@ import {
   setWorldCalendarDate,
   setWorldClockMinutes,
   subscribeGameWorldCalendar,
+  toggleWorldDayNight,
   type AdhanScheduleEntry,
   type GameWorldCalendarState,
 } from '../utils/gameWorldCalendar';
+import { getOrganizationOfficeInteriorSpots } from '../world/buildings/organization-offices/organizationOffices3D';
+import {
+  VEHICLE_PAINT_SWATCHES,
+  type ServiceStationSpec,
+} from '../world/service-stations/stationsRegistry';
+import { MOBILE_SHOP_LANDMARK_SPEC } from '../world/buildings/mobile-shop/manifest';
+import {
+  loadPhoneBattery,
+  PHONE_BATTERY_UPDATED_EVENT,
+  rechargePhoneBatteryToFull,
+} from '../ui/phone/phoneStorage';
 import {
   setGraphicsQualityPref,
   useGraphicsQuality,
@@ -320,6 +336,14 @@ import { ModernGearShifter } from '../ui/hud/ModernGearShifter';
 import { AudioEqualizerBars } from '../ui/hud/AudioEqualizerBars';
 import { FourModeSteeringDeck } from '../ui/hud/FourModeSteeringDeck';
 import {
+  SimulationPausedSettingsModal,
+  type HudAutoHidePrefs,
+} from '../ui/hud/SimulationPausedSettingsModal';
+import { ControlVisibilityManagerModal } from '../ui/hud/ControlVisibilityManagerModal';
+import { GroundSteeringDeckRow } from '../ui/hud/GroundSteeringDeckRow';
+import { SimulationVictoryOverlay } from '../ui/hud/SimulationVictoryOverlay';
+import { SimulationButtonTutorialModal } from '../ui/hud/SimulationButtonTutorialModal';
+import {
   MasjidMapIconSvg,
   NavRouteChevrons,
   NavTurnMarkersSvg,
@@ -377,7 +401,7 @@ import { OceanSeaNavigationModal } from '../ui/maps/OceanSeaNavigationModal';
 import {
   getKeralaBusSpec,
   type KeralaBusLiveryId,
-} from '../vehicles/land/kerala-buses/busSpecs';
+} from '../vehicles/land/kairali-buses/busSpecs';
 import {
   ELEVATED_TRANSIT_STATIONS,
   findNearbyTransitLift,
@@ -405,10 +429,10 @@ import {
   isInAlBayanMasjidParkZone,
   isInAlBayanMasjidQuietZone,
 } from '../world/districts/al-bayan-township/alBayanTownshipSpecs';
-import {
-  TransitAndBoardingModals,
-  type DualBoardingPromptState,
-} from '../ui/transit/TransitAndBoardingModals';
+import { RailwayAtmModal } from '../ui/transit/railway-atm/RailwayAtmModal';
+import { ElevatedTransitAtmModal } from '../ui/transit/elevated-atm/ElevatedTransitAtmModal';
+import { DualBoardingPromptModal } from '../ui/transit/boarding-prompt/DualBoardingPromptModal';
+import type { DualBoardingPromptState } from '../ui/transit/boarding-prompt/boardingPromptTypes';
 import { SymbolNamesWalkthroughOverlay } from '../ui/tutorial/SymbolNamesWalkthroughOverlay';
 import type { ElevatedTransitMissionSpec } from './rail-transit/metroMonorailMissions';
 import {
@@ -436,6 +460,15 @@ import {
   saveCollectedHistoryScrollIds,
   type HistoryScrollSpec,
 } from '../education/historyScrollsRegistry';
+import {
+  MADRASA_GARDEN_SPOTS,
+  type BayCelebrationUiState,
+  useCareerProgression,
+} from './sim/useCareerProgression';
+import { useBoardingController } from '../transit/useBoardingController';
+import { useTransitController } from '../transit/useTransitController';
+import { useAutoDriveNav } from './sim/useAutoDriveNav';
+import { useVehicleSimulationLoop } from './sim/useVehicleSimulationLoop';
 
 const LazyInteractiveGlobe3DModal = React.lazy(() =>
   import('../ui/maps/InteractiveGlobe3DModal').then((m) => ({
@@ -447,57 +480,7 @@ const LazyInteractiveGlobe3DModal = React.lazy(() =>
  * PUBLIC COMPONENT: AnnouncementVehicleActivity
  * ========================================================================== */
 
-// Exact world positions of the Water Tap (പൈപ്പ്) & 6 Al-Birr Madrasa Garden spots inside MADRASA_GARDEN_ZONE
-const MADRASA_PORTAL_TRANSFORM = (() => {
-  const inX = MADRASA_GARDEN_ZONE.rx * MADRASA_GARDEN_ZONE.side;
-  const inZ = MADRASA_GARDEN_ZONE.rz * MADRASA_GARDEN_ZONE.side;
-  const rotY = Math.atan2(-inX, -inZ);
-  return { inX, inZ, cosR: Math.cos(rotY), sinR: Math.sin(rotY) };
-})();
-
 const EMPTY_RACE_PEERS: CommunityPeerProfile[] = [];
-
-const MADRASA_PICKUP_CAN_WORLD = {
-  wx: MADRASA_GARDEN_ZONE.gateX + 2.95 * MADRASA_PORTAL_TRANSFORM.cosR + -12.65 * MADRASA_PORTAL_TRANSFORM.sinR,
-  wz: MADRASA_GARDEN_ZONE.gateZ - 2.95 * MADRASA_PORTAL_TRANSFORM.sinR + -12.65 * MADRASA_PORTAL_TRANSFORM.cosR,
-};
-
-const MADRASA_WATER_TAP_WORLD = {
-  wx: MADRASA_GARDEN_ZONE.gateX + -9.6 * MADRASA_PORTAL_TRANSFORM.cosR + -9.8 * MADRASA_PORTAL_TRANSFORM.sinR,
-  wz: MADRASA_GARDEN_ZONE.gateZ - -9.6 * MADRASA_PORTAL_TRANSFORM.sinR + -9.8 * MADRASA_PORTAL_TRANSFORM.cosR,
-};
-
-// Exact world pose of the Player's outfitted SKSSF Jeep parked inside Al-Birr Madrasa right-side parking lot alongside the Cycle!
-const MADRASA_PARKED_JEEP_WORLD = {
-  wx: MADRASA_GARDEN_ZONE.gateX + 6.4 * MADRASA_PORTAL_TRANSFORM.cosR + -6.0 * MADRASA_PORTAL_TRANSFORM.sinR,
-  wz: MADRASA_GARDEN_ZONE.gateZ - 6.4 * MADRASA_PORTAL_TRANSFORM.sinR + -6.0 * MADRASA_PORTAL_TRANSFORM.cosR,
-  headingRad: Math.atan2(MADRASA_PORTAL_TRANSFORM.inX, MADRASA_PORTAL_TRANSFORM.inZ),
-};
-
-const MADRASA_GARDEN_SPOTS: {
-  id: string;
-  labelMl: string;
-  kind: 'flower' | 'leaves';
-  wx: number;
-  wz: number;
-}[] = (() => {
-  const { cosR, sinR } = MADRASA_PORTAL_TRANSFORM;
-  const defs: { id: string; labelMl: string; kind: 'flower' | 'leaves'; lx: number; lz: number }[] = [
-    { id: 'g1', labelMl: 'ചെടിച്ചട്ടി 1 · റോസാപ്പൂവ്', kind: 'flower', lx: -9.6, lz: -3.0 },
-    { id: 'g2', labelMl: 'ചെടിച്ചട്ടി 2 · മുല്ലപ്പൂവ്', kind: 'flower', lx: -9.6, lz: -6.4 },
-    { id: 'g3', labelMl: 'ചെടിച്ചട്ടി 3 · ചെമ്പരത്തി', kind: 'flower', lx: -5.6, lz: -3.4 },
-    { id: 'g4', labelMl: 'ചെടിച്ചട്ടി 4 · ജമന്തി', kind: 'flower', lx: -5.6, lz: -8.4 },
-    { id: 'g5', labelMl: 'ചെടിച്ചട്ടി 5 · ബോഗെയ്ൻവില്ല', kind: 'flower', lx: -1.2, lz: -9.6 },
-    { id: 'g6', labelMl: 'ചെടിച്ചട്ടി 6 · സൂര്യകാന്തി', kind: 'flower', lx: 2.8, lz: -9.6 },
-  ];
-  return defs.map((d) => ({
-    id: d.id,
-    labelMl: d.labelMl,
-    kind: d.kind,
-    wx: MADRASA_GARDEN_ZONE.gateX + d.lx * cosR + d.lz * sinR,
-    wz: MADRASA_GARDEN_ZONE.gateZ - d.lx * sinR + d.lz * cosR,
-  }));
-})();
 
 export interface AnnouncementVehicleActivityProps {
   onComplete: () => void;
@@ -748,7 +731,11 @@ const AnnouncementVehicle3DActivity: React.FC<AnnouncementVehicleActivityProps> 
       setMistakes((prev) => {
         const delta = heavyImpact ? strikesPerShield : 1;
         const next = Math.min(maxMistakes, prev + delta);
-        setWrongMsg(next >= maxMistakes ? '3 ഷീൽഡും തീർന്നു — വീണ്ടും ശ്രമിക്കാം!' : reason);
+        setWrongMsg(
+          next >= maxMistakes
+            ? 'വാഹന ഫിറ്റ്നസ് തീർന്നു — ഗാരേജിലോ ഡ്രൈഡോക്കിലോ അറ്റകുറ്റപ്പണി നടത്താം അല്ലെങ്കിൽ വീണ്ടും ശ്രമിക്കാം!'
+            : reason
+        );
         return next;
       });
     },
@@ -912,6 +899,7 @@ const AnnouncementVehicle3DActivity: React.FC<AnnouncementVehicleActivityProps> 
         clearWrongMsg={() => setWrongMsg(null)}
         handleRetryDrive={handleRetryDrive}
         handleReset={handleReset}
+        onRepairAllShields={() => setMistakes(0)}
         playVoiceIntro={playVoiceIntro}
         onOpenBadgeStudio={onOpenBadgeStudio}
         onProceedNext={onProceedNext}
@@ -969,6 +957,7 @@ interface AnnouncementVehicleInnerProps {
   clearWrongMsg: () => void;
   handleRetryDrive: () => void;
   handleReset: () => void;
+  onRepairAllShields: () => void;
   playVoiceIntro: () => void;
   onOpenBadgeStudio?: (presetBadgeId: string) => void;
   onProceedNext?: () => void;
@@ -1019,6 +1008,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   clearWrongMsg,
   handleRetryDrive,
   handleReset,
+  onRepairAllShields,
   playVoiceIntro,
   onOpenBadgeStudio,
   onProceedNext,
@@ -1058,6 +1048,18 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   const fuelPctRef = useRef<number>(100);
   const [nearPetrolPump, setNearPetrolPump] = useState<boolean>(false);
   const nearPetrolPumpRef = useRef<boolean>(false);
+  const [nearServiceStation, setNearServiceStation] = useState<ServiceStationSpec | null>(null);
+  const nearServiceStationRef = useRef<ServiceStationSpec | null>(null);
+  const [vehiclePaintHex, setVehiclePaintHex] = useState<number | null>(null);
+  const [paintShopOpen, setPaintShopOpen] = useState<boolean>(false);
+  const [serviceWashActive, setServiceWashActive] = useState<boolean>(false);
+  const [phoneBatteryPct, setPhoneBatteryPct] = useState<number>(() => loadPhoneBattery());
+  const serviceWashTimerRef = useRef<number | null>(null);
+  useEffect(() => {
+    const syncBat = () => setPhoneBatteryPct(loadPhoneBattery());
+    window.addEventListener(PHONE_BATTERY_UPDATED_EVENT, syncBat);
+    return () => window.removeEventListener(PHONE_BATTERY_UPDATED_EVENT, syncBat);
+  }, []);
   const [routeToPetrolPump, setRouteToPetrolPump] = useState<boolean>(false);
   const lowFuelAlertShownRef = useRef<boolean>(false);
   const emptyFuelAlertShownRef = useRef<boolean>(false);
@@ -1089,14 +1091,6 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(false);
 
   // Configurable 5-20s HUD Auto-Hide to subtle side pull-tab (Default: 5 seconds; Core Steering, Gear, Brake, Accelerator & Map stay clear!)
-  type HudAutoHidePrefs = {
-    timeoutSec: 0 | 5 | 10 | 15 | 20;
-    keepSettingsPinned: boolean;
-    keepCameraPinned: boolean;
-    keepMicPinned: boolean;
-    keepSpeedPinned: boolean;
-    keepMapPinned: boolean;
-  };
   const DEFAULT_HUD_AUTOHIDE: HudAutoHidePrefs = {
     timeoutSec: 5,
     keepSettingsPinned: false,
@@ -2017,15 +2011,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   const [quickTimeUpModal, setQuickTimeUpModal] = useState<boolean>(false);
 
   // Post-Bay 360° Flag Flutter + Next-Target High-Arch ("റാ ഷേപ്പ്") Drone Flight!
-  const [bayCelebration, setBayCelebration] = useState<{
-    bayId: string;
-    bayNameMl: string;
-    nextTargetNameMl: string;
-    phase: 'flags' | 'next_overview';
-    startProgress?: number;
-    durationSec?: number;
-    runNonce?: number;
-  } | null>(null);
+  const [bayCelebration, setBayCelebration] = useState<BayCelebrationUiState | null>(null);
   const bayCelebrationRef = useRef<BayCelebrationCameraState | null>(null);
   const [azanIntroActive, setAzanIntroActive] = useState(false);
   const azanIntroCamRef = useRef<{ active: boolean; progress: number } | null>(null);
@@ -2557,6778 +2543,833 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     };
   }, []);
 
-  // Step 6: Smartphone OS & Skip-Ride selectors/callbacks (declared AFTER jeepPoseRef, trafficVehiclesRef & showToast)
-  const handleChangeWeatherSeason = useCallback(
-    (nextSeason: WeatherSeason) => {
-      sound.playClick();
-      setWeatherSeason(nextSeason);
-      saveWeatherSeason(nextSeason);
-      if (nextSeason === 'monsoon') {
-        setWipersOn(true);
-        showToast('🌧️ മഴക്കാലം സജീവമായി — 3D മഴയും ഓട്ടോ വൈപ്പറും ON!');
-      } else if (nextSeason === 'winter') {
-        showToast('🌫️ മഞ്ഞുകാലം സജീവമായി — മലബാറിൽ തണുത്ത മൂടൽമഞ്ഞ്!');
-      } else if (nextSeason === 'spring') {
-        showToast('🌸 പൂക്കാലം സജീവമായി — പൂക്കുന്ന മരങ്ങളും സ്വർണ്ണ പ്രകാശവും!');
-      } else {
-        showToast('☀️ വേനൽക്കാലം സജീവമായി — തെളിഞ്ഞ കൈരളി ആകാശം!');
-      }
-    },
-    [showToast]
-  );
-
-  const currentMalabarLocalityMl = useMemo(() => {
-    const pose = jeepPoseRef.current;
-    let best = MALABAR_DISTINCT_AREAS[0];
-    let bestDist = Infinity;
-    for (const area of MALABAR_DISTINCT_AREAS) {
-      const d = Math.hypot(area.x - pose.x, area.z - pose.z);
-      if (d < bestDist) {
-        bestDist = d;
-        best = area;
-      }
-    }
-    return best?.nameMl ?? 'മലബാർ സെൻട്രൽ';
-  }, [smartphoneOpen, visitedTimeline.length]);
-
-  const capture3DSnapshot = useCallback(
-    (orientation: CameraOrientation): string => {
-      const outW = orientation === 'portrait' ? 360 : 640;
-      const outH = orientation === 'portrait' ? 640 : 360;
-      const outCanvas = document.createElement('canvas');
-      outCanvas.width = outW;
-      outCanvas.height = outH;
-      const ctx = outCanvas.getContext('2d');
-      if (!ctx) return '';
-
-      // Force synchronous WebGL draw immediately before readback so preserveDrawingBuffer:false NEVER yields a black frame
-      try {
-        forceRenderFrameRef.current?.();
-      } catch {
-        // Ignore transient WebGL context errors
-      }
-
-      const srcCanvas = viewportRef.current?.querySelector('canvas') as HTMLCanvasElement | null;
-      let drewLiveFrame = false;
-      if (srcCanvas && srcCanvas.width > 16 && srcCanvas.height > 16) {
-        try {
-          const srcRatio = srcCanvas.width / srcCanvas.height;
-          const dstRatio = outW / outH;
-          let sx = 0;
-          let sy = 0;
-          let sw = srcCanvas.width;
-          let sh = srcCanvas.height;
-          if (srcRatio > dstRatio) {
-            sw = Math.round(srcCanvas.height * dstRatio);
-            sx = Math.round((srcCanvas.width - sw) * 0.5);
-          } else {
-            sh = Math.round(srcCanvas.width / dstRatio);
-            sy = Math.round((srcCanvas.height - sh) * 0.5);
-          }
-          ctx.drawImage(srcCanvas, sx, sy, sw, sh, 0, 0, outW, outH);
-          drewLiveFrame = true;
-        } catch {
-          drewLiveFrame = false;
-        }
-      }
-
-      if (!drewLiveFrame) {
-        const grad = ctx.createLinearGradient(0, 0, 0, outH);
-        grad.addColorStop(0, '#0284c7');
-        grad.addColorStop(0.55, '#38bdf8');
-        grad.addColorStop(0.56, '#065f46');
-        grad.addColorStop(1, '#0f172a');
-        ctx.fillStyle = grad;
-        ctx.fillRect(0, 0, outW, outH);
-      }
-
-      ctx.fillStyle = 'rgba(2, 6, 23, 0.72)';
-      ctx.fillRect(0, outH - 36, outW, 36);
-      ctx.fillStyle = '#fde68a';
-      ctx.font = 'bold 14px sans-serif';
-      ctx.fillText(`📍 ${currentMalabarLocalityMl} — ദൃശ്യം · SKSSF മലബാർ`, 12, outH - 13);
-
-      try {
-        return outCanvas.toDataURL('image/jpeg', 0.84);
-      } catch {
-        return '';
-      }
-    },
-    [currentMalabarLocalityMl]
-  );
-
-  const handleAdjustCameraAngle = useCallback(
-    (deltaYawDeg: number, deltaPitchDeg: number, reset?: boolean) => {
-      if (reset) {
-        cameraAngleOffsetRef.current = { yawRad: 0, pitchRad: 0 };
-        return;
-      }
-      const cur = cameraAngleOffsetRef.current;
-      const nextYaw = Math.max(-Math.PI, Math.min(Math.PI, cur.yawRad + (deltaYawDeg * Math.PI) / 180));
-      const nextPitch = Math.max(-0.55, Math.min(0.65, cur.pitchRad + (deltaPitchDeg * Math.PI) / 180));
-      cameraAngleOffsetRef.current = { yawRad: nextYaw, pitchRad: nextPitch };
-    },
-    []
-  );
-
-  const handleStartWalkVideoRecording = useCallback((orientation: CameraOrientation) => {
-    walkVideoOrientRef.current = orientation;
-    setWalkVideoRecSec(0);
-    setSmartphoneOpen(false);
-    sound.playClick();
-    showToast('🎥 വീഡിയോ റെക്കോർഡിംഗ് തുടങ്ങി! നടന്നും ഓടിച്ചും ദൃശ്യം പകർത്താം.');
-  }, [showToast]);
-
-  const handleStopWalkVideoRecording = useCallback(() => {
-    const dur = Math.max(1, walkVideoRecSec ?? 1);
-    setWalkVideoRecSec(null);
-    const dataUrl = capture3DSnapshot(walkVideoOrientRef.current);
-    const pose = jeepPoseRef.current;
-    addGalleryItem({
-      id: `vid_walk_${Date.now()}`,
-      album: 'camera',
-      kind: 'video',
-      orientation: walkVideoOrientRef.current,
-      dataUrl,
-      captionMl: `${currentMalabarLocalityMl} — 3D വീഡിയോ (${dur}s)`,
-      locationNameMl: currentMalabarLocalityMl,
-      worldX: Math.round(pose.x),
-      worldZ: Math.round(pose.z),
-      createdAtMs: Date.now(),
-      durationSec: dur,
-    });
-    sound.playSuccess(1);
-    showToast(`🎥 ${dur}s 3D വീഡിയോ ഫോൺ ഗാലറിയിൽ സേവ് ചെയ്തു!`);
-  }, [capture3DSnapshot, currentMalabarLocalityMl, showToast, walkVideoRecSec]);
-
-  const handleCallOverheadHelicopter = useCallback(() => {
-    if (activeVehicleKindRef.current === 'helicopter' && !onFootModeRef.current) {
-      showToast('🚁 നിങ്ങൾ ഇപ്പോൾ തന്നെ ഹെലികോപ്റ്ററിലാണ്!');
-      return;
-    }
-    const pose = jeepPoseRef.current;
-    const targetX = pose.x + Math.sin(pose.headingRad) * 2.4;
-    const targetZ = pose.z + Math.cos(pose.headingRad) * 2.4;
-    const spawnAngle = pose.headingRad + 0.55;
-    const spawnDist = 76;
-    const spawnX = targetX + Math.sin(spawnAngle) * spawnDist;
-    const spawnZ = targetZ + Math.cos(spawnAngle) * spawnDist;
-    const approachHeading = Math.atan2(-(targetX - spawnX), -(targetZ - spawnZ));
-
-    overheadHeliRef.current = {
-      phase: 'approaching',
-      x: spawnX,
-      y: 24,
-      z: spawnZ,
-      headingRad: approachHeading,
-      targetX,
-      targetZ,
-      hoverAltM: 11.5,
-      ropeProgress: 0,
-      hoistProgress: 0,
-      phaseElapsed: 0,
-    };
-    setOverheadHeliPhaseUi('approaching');
-    setOverheadHeliDistUi(spawnDist);
-    sound.playSuccess(1);
-    showToast('🚁 റെസ്ക്യൂ ഹെലികോപ്റ്റർ ആകാശത്തിലൂടെ നിങ്ങൾക്ക് നേരെ മുകളിലേക്ക് വരുന്നു!');
-  }, [showToast]);
-
-  const handleBoardOverheadHelicopter = useCallback(() => {
-    const oh = overheadHeliRef.current;
-    if (oh.phase !== 'hovering_ready') return;
-
-    // If player is currently inside a ground/water vehicle, safely park it before rope-boarding!
-    if (!onFootModeRef.current && activeVehicleKindRef.current !== 'helicopter') {
-      const curPose = jeepPoseRef.current;
-      abandonedVehiclesRef.current.push({
-        id: `parked_before_heli_${Date.now()}`,
-        sourceHomeId: hiddenParkedVehicleIdRef.current,
-        vehicleKind: activeVehicleKindRef.current,
-        customChassis: customPlayerChassisRef.current,
-        x: curPose.x,
-        y: 0,
-        z: curPose.z,
-        headingRad: curPose.headingRad,
-        homeX: curPose.x,
-        homeY: 0,
-        homeZ: curPose.z,
-        homeHeadingRad: curPose.headingRad,
-        abandonedAtMs: Date.now(),
-        fuelPct: fuelPctRef.current,
-        isReturningAi: false,
-      });
-      hiddenParkedVehicleIdRef.current = null;
-      setHiddenParkedVehicleId(null);
-      speedRef.current = 0;
-      setSpeedKmh(0);
-      onFootModeRef.current = true;
-      setOnFootMode(true);
-    }
-
-    oh.phase = 'rope_lowering';
-    oh.ropeProgress = 0;
-    oh.hoistProgress = 0;
-    oh.phaseElapsed = 0;
-    setOverheadHeliPhaseUi('rope_lowering');
-    sound.playSuccess(1);
-    showToast('🪢 ഹെലികോപ്റ്ററിൽ നിന്ന് റെസ്ക്യൂ റോപ്പ് താഴ്ത്തുന്നു — സുരക്ഷിതമായി കയറുന്നു...');
-  }, [showToast]);
-
-  const handleCancelOverheadHelicopter = useCallback(() => {
-    overheadHeliRef.current.phase = 'idle';
-    overheadHeliRef.current.ropeProgress = 0;
-    overheadHeliRef.current.hoistProgress = 0;
-    setOverheadHeliPhaseUi('idle');
-    setOverheadHeliDistUi(0);
-    showToast('🚁 ഓവർഹെഡ് ഹെലികോപ്റ്റർ കോൾ റദ്ദാക്കി.');
-  }, [showToast]);
-
-  const handleDispatchServiceVehicle = useCallback(
-    (serviceKind: DispatchServiceKind) => {
-      // Helicopter Call (701): fly Rescue Helicopter directly overhead near the player for Rope Boarding!
-      if (serviceKind === 'shuttle_helicopter') {
-        handleCallOverheadHelicopter();
-        return;
-      }
-
-      const pose = jeepPoseRef.current;
-
-      const isAirShuttle = serviceKind === 'shuttle_airplane';
-      const isTransitShuttle =
-        serviceKind === 'shuttle_metro' || serviceKind === 'shuttle_monorail';
-      const isWaterShuttle =
-        serviceKind === 'shuttle_vanchi' ||
-        serviceKind === 'shuttle_boat' ||
-        serviceKind === 'shuttle_ship' ||
-        serviceKind === 'boat_ferry';
-
-      // Air, Water & Elevated Transit calls NEVER spawn aircraft/boats/trains on land — they dispatch a Free Shuttle Car Taxi on roads!
-      const mappedKind: KeralaCityVehicleId =
-        isAirShuttle || isWaterShuttle || isTransitShuttle
-          ? 'car'
-          : serviceKind === 'fireforce'
-          ? 'fireforce'
-          : serviceKind === 'ambulance' || serviceKind === 'sahachari'
-          ? 'ambulance'
-          : serviceKind === 'jcb'
-          ? 'jcb'
-          : serviceKind === 'crane'
-          ? 'crane'
-          : 'car';
-
-      const customChassis: string | null =
-        isAirShuttle || isWaterShuttle || isTransitShuttle || serviceKind === 'car_taxi'
-          ? 'car_taxi'
-          : serviceKind === 'auto_taxi'
-          ? 'auto_taxi'
-          : serviceKind === 'kerala_bus'
-          ? 'bus:ksrtc_super_fast'
-          : null;
-
-      let shuttleDestination:
-        | { x: number; z: number; labelMl: string; arrivalNoteMl: string }
-        | undefined;
-
-      if (serviceKind === 'shuttle_airplane') {
-        shuttleDestination = {
-          x: AIRPORT_WORLD_SPEC.terminalX,
-          z: AIRPORT_WORLD_SPEC.terminalZ + 24,
-          labelMl: 'എയർപോർട്ട് ടെർമിനൽ (വിമാനം)',
-          arrivalNoteMl:
-            '✈️ എയർപോർട്ട് ഷട്ടിൽ ടാക്സി യാത്ര തുടങ്ങി — നേരിട്ട് വിമാനത്താവള ടെർമിനലിലേക്ക് കൊണ്ടുപോകുന്നു!',
-        };
-      } else if (serviceKind === 'shuttle_metro' || serviceKind === 'shuttle_monorail') {
-        const lineId: ElevatedTransitLineId =
-          serviceKind === 'shuttle_metro' ? 'metro' : 'monorail';
-        const nearestSt =
-          findNearestElevatedStation(pose.x, pose.z, 2000, lineId)?.station ??
-          ELEVATED_TRANSIT_STATIONS.find((s) => s.lineId === lineId) ??
-          ELEVATED_TRANSIT_STATIONS[0];
-        shuttleDestination = {
-          x: nearestSt.liftX,
-          z: nearestSt.liftZ,
-          labelMl: nearestSt.nameMl,
-          arrivalNoteMl:
-            lineId === 'metro'
-              ? `🚇 ${nearestSt.shortMl} മെട്രോ ലിഫ്റ്റിലേക്ക് ഷട്ടിൽ ടാക്സി യാത്ര തുടങ്ങി!`
-              : `🚝 ${nearestSt.shortMl} മോണോറെയിൽ ലിഫ്റ്റിലേക്ക് ഷട്ടിൽ ടാക്സി യാത്ര തുടങ്ങി!`,
-        };
-      } else if (serviceKind === 'shuttle_ship') {
-        shuttleDestination = {
-          x: 245,
-          z: 480,
-          labelMl: 'തുറമുഖം · ഷിപ്പ് ഹാർബർ (കപ്പൽ)',
-          arrivalNoteMl:
-            '🚢 തുറമുഖം (Seaport) ഷട്ടിൽ ടാക്സി യാത്ര തുടങ്ങി — നേരിട്ട് ഷിപ്പ് ഹാർബറിലേക്ക് കൊണ്ടുപോകുന്നു!',
-        };
-      } else if (isWaterShuttle) {
-        const jettyRoadStops = [
-          { x: -242, z: 222, labelMl: 'സഹചാരി കായൽ ബോട്ട് ജെട്ടി' },
-          { x: 64, z: 276, labelMl: 'കിഴക്കൻ കനാൽ ബോട്ട് ജെട്ടി' },
-          { x: -24, z: 536, labelMl: 'തീരദേശ ബോട്ട് ജെട്ടി' },
-        ];
-        let nearestJetty = jettyRoadStops[0];
-        let bestD = Infinity;
-        for (const j of jettyRoadStops) {
-          const d = Math.hypot(j.x - pose.x, j.z - pose.z);
-          if (d < bestD) {
-            bestD = d;
-            nearestJetty = j;
-          }
-        }
-        shuttleDestination = {
-          x: nearestJetty.x,
-          z: nearestJetty.z,
-          labelMl: nearestJetty.labelMl,
-          arrivalNoteMl: `⛴️ ${nearestJetty.labelMl} ഷട്ടിൽ ടാക്സി യാത്ര തുടങ്ങി — നേരിട്ട് ജെട്ടിയിലേക്ക് കൊണ്ടുപോകുന്നു!`,
-        };
-      }
-
-      const labelByKind: Record<DispatchServiceKind, string> = {
-        ambulance: 'ആംബുലൻസ്',
-        fireforce: 'ഫയർ ഫോഴ്സ്',
-        sahachari: 'സഹചാരി വാൻ',
-        skssf_jeep: 'SKSSF ജീപ്പ്',
-        kerala_bus: 'കൈരളി ബസ്',
-        jcb: 'JCB എക്സ്കവേറ്റർ',
-        crane: 'മൊബൈൽ ക്രെയിൻ',
-        car_taxi: 'സൗജന്യ കാർ ടാക്സി',
-        auto_taxi: 'സൗജന്യ ഓട്ടോ ടാക്സി',
-        boat_ferry: 'ബോട്ട് ജെട്ടി ഷട്ടിൽ ടാക്സി',
-        shuttle_vanchi: 'കായൽ വഞ്ചി ജെട്ടി ടാക്സി',
-        shuttle_boat: 'ബോട്ട് ജെട്ടി ഷട്ടിൽ ടാക്സി',
-        shuttle_ship: 'തുറമുഖം (Seaport) ടാക്സി',
-        shuttle_helicopter: 'എയർപോർട്ട് ഹെലിപാഡ് ടാക്സി',
-        shuttle_airplane: 'എയർപോർട്ട് ടെർമിനൽ ടാക്സി',
-        shuttle_metro: 'ഉയരപ്പാത മെട്രോ സ്റ്റേഷൻ ടാക്സി',
-        shuttle_monorail: 'മോണോറെയിൽ സ്റ്റേഷൻ ടാക്സി',
-      };
-
-      const origin = pickAutonomousDispatchOrigin(pose.x, pose.z, pose.headingRad, mappedKind);
-      const dispatchId = `dispatch_${serviceKind}_${Date.now()}`;
-      const distM = Math.round(Math.hypot(origin.targetX - origin.spawnX, origin.targetZ - origin.spawnZ));
-      abandonedVehiclesRef.current.push({
-        id: dispatchId,
-        sourceHomeId: null,
-        vehicleKind: mappedKind,
-        customChassis,
-        x: origin.spawnX,
-        y: 0,
-        z: origin.spawnZ,
-        headingRad: origin.spawnHeadingRad,
-        homeX: origin.spawnX,
-        homeY: 0,
-        homeZ: origin.spawnZ,
-        homeHeadingRad: origin.spawnHeadingRad,
-        abandonedAtMs: Date.now(),
-        fuelPct: 100,
-        isReturningAi: false,
-        isDispatchInbound: true,
-        dispatchTargetX: origin.targetX,
-        dispatchTargetZ: origin.targetZ,
-        dispatchLabelMl: labelByKind[serviceKind],
-        shuttleDestination,
-      });
-      sound.playSuccess(1);
-      showToast(
-        shuttleDestination
-          ? `🚕 ${labelByKind[serviceKind]} പുറപ്പെട്ടു (~${distM}m അകലെ നിന്ന് റോഡിലൂടെ വരുന്നു) — കയറിയാൽ നേരിട്ട് ${shuttleDestination.labelMl} വരെ കൊണ്ടുപോകും!`
-          : `🚕 ${labelByKind[serviceKind]} പുറപ്പെട്ടു (~${distM}m അകലെ നിന്ന് റോഡിലൂടെ നിങ്ങളുടെ അരികിലേക്ക് വരുന്നു · 100% സൗജന്യം)!`
-      );
-    },
-    [handleCallOverheadHelicopter, showToast]
-  );
-
-  const handleStartMeetingHallPan = useCallback(
-    (tierTitleMl: string) => {
-      const pose = jeepPoseRef.current;
-      missionCompleteSpinRef.current = {
-        active: true,
-        focusX: pose.x,
-        focusY: 1.8,
-        focusZ: pose.z,
-        progress: 0,
-        radius: 14.5,
-        height: 7.4,
-      };
-      const startTs = performance.now();
-      const durMs = 2800;
-      const step = (nowTs: number) => {
-        const p = Math.min(1, (nowTs - startTs) / durMs);
-        if (missionCompleteSpinRef.current) {
-          missionCompleteSpinRef.current.progress = p;
-        }
-        if (p < 1) {
-          window.requestAnimationFrame(step);
-          return;
-        }
-        missionCompleteSpinRef.current = null;
-      };
-      window.requestAnimationFrame(step);
-      showToast(`🏛️ ${tierTitleMl} — 360° മീറ്റിംഗ് ഹാൾ സെഷൻ തുടങ്ങി!`);
-    },
-    [showToast]
-  );
-
-  const spottedNearbyPeers: SpottedNearbyPeer[] = useMemo(() => {
-    const px = jeepPoseRef.current.x;
-    const pz = jeepPoseRef.current.z;
-    const LEARNER_POOL = [
-      { name: 'സൽമാൻ മലബാർ', plate: 'KL-11-SK-1420', veh: 'സഹചാരി വാൻ' },
-      { name: 'റാഷിദ് പൊന്മല', plate: 'KL-10-SM-2088', veh: 'മലബാർ കാർ' },
-      { name: 'ഇർഫാൻ കുന്നുമ്മൽ', plate: 'KL-57-AB-4410', veh: 'ലോക്കൽ ബസ്' },
-      { name: 'അനസ് താഴത്തങ്ങാടി', plate: 'KL-14-SK-7731', veh: 'മലബാർ ജീപ്പ്' },
-    ];
-    const out: SpottedNearbyPeer[] = [];
-    const traffic = trafficVehiclesRef.current ?? [];
-    for (let i = 0; i < traffic.length; i++) {
-      const tv = traffic[i];
-      const sp = sampleEdgeAtDistance(tv.edgeId, tv.distM);
-      const d = Math.hypot(sp.x - px, sp.z - pz);
-      if (d <= 78) {
-        const meta = LEARNER_POOL[i % LEARNER_POOL.length];
-        out.push({
-          id: `tv_${tv.id}`,
-          learnerNameMl: tv.driverPeerName || meta.name,
-          plateNumber: meta.plate,
-          vehicleLabelMl: meta.veh,
-          distanceM: d,
-          x: sp.x,
-          z: sp.z,
-        });
-      }
-    }
-    if (out.length === 0) {
-      out.push({
-        id: 'peer_passing_1',
-        learnerNameMl: LEARNER_POOL[0].name,
-        plateNumber: LEARNER_POOL[0].plate,
-        vehicleLabelMl: LEARNER_POOL[0].veh,
-        distanceM: 24,
-        x: px + 14,
-        z: pz + 10,
-      });
-    }
-    return out.sort((a, b) => a.distanceM - b.distanceM).slice(0, 3);
-  }, [smartphoneOpen]);
-
-  const handleTriggerSkipRide = useCallback(() => {
-    const dest = customMapDestinationRef.current ?? nextTargetPointRef.current;
-    if (!dest) {
-      showToast('⏭ സ്കിപ്പ് ചെയ്യാൻ ലക്ഷ്യസ്ഥാനം തിരഞ്ഞെടുക്കൂ.');
-      return;
-    }
-    if (skipRideZoomRef.current?.active) return;
-    sound.playClick();
-    const targetX = dest.x;
-    const targetZ = dest.z;
-    const destLabel = customMapDestinationRef.current?.labelMl ?? 'ലക്ഷ്യസ്ഥാനം';
-    skipRideZoomRef.current = {
-      active: true,
-      progress: 0,
-      teleported: false,
-      onTeleportAtPeak: () => {
-        const surf = queryRoadSurface(targetX, targetZ, jeepPoseRef.current.y ?? 0);
-        const snapX = surf.onRoad ? targetX : surf.sample.x + surf.sample.rx * -1.9;
-        const snapZ = surf.onRoad ? targetZ : surf.sample.z + surf.sample.rz * -1.9;
-        const snapHeading = surf.sample.headingRad;
-        jeepPoseRef.current = {
-          x: snapX,
-          z: snapZ,
-          y: surf.sample.y,
-          headingRad: snapHeading,
-          pitchRad: surf.sample.slopeRad,
-        };
-        setJeepPoseUi({ ...jeepPoseRef.current });
-        speedRef.current = 0;
-        setSpeedKmh(0);
-        steerAngleRef.current = 0;
-        if (autoRideActiveRef.current) {
-          autoRideActiveRef.current = false;
-          setAutoRideActive(false);
-        }
-        if (customMapDestinationRef.current) {
-          setCustomMapDestination(null);
-          customMapDestinationRef.current = null;
-        }
-      },
-      onFinish: () => {
-        showToast(`⏭ ${destLabel}-ൽ സുരക്ഷിതമായി എത്തി!`);
-      },
-    };
-  }, [showToast]);
-
-  // Reset cinematic Auto-Ride camera back to standard chase when Auto-Ride & Auto-Play both end
-  useEffect(() => {
-    if (!autoRideActive && !missionAutoPlayActive && autoRideCameraAngle !== 'chase') {
-      setAutoRideCameraAngle('chase');
-    }
-  }, [autoRideActive, missionAutoPlayActive, autoRideCameraAngle]);
-
-  // Live Administrative Zone & Visited Places Timeline (`ടൈംലൈൻ`) tracker (zero 3D screen overlay!)
-  const zoneBucketX = Math.round(jeepPoseUi.x / 8);
-  const zoneBucketZ = Math.round(jeepPoseUi.z / 8);
-  const currentAdminZone = useMemo(
-    () => resolveAdministrativeZoneAt(zoneBucketX * 8, zoneBucketZ * 8),
-    [zoneBucketX, zoneBucketZ]
-  );
-
-  const activeVehicleDisplayMl = useMemo(() => {
-    if (onFootMode) return 'കാൽനട (On-Foot)';
-    if (ridingTrain) return 'മലബാർ പാസഞ്ചർ ട്രെയിൻ';
-    const map: Record<string, string> = {
-      car: 'SKSSF ജീപ്പ്',
-      ambulance: 'സഹചാരി / ആംബുലൻസ്',
-      fireforce: 'ഫയർ ഫോഴ്സ് എൻജിൻ',
-      jcb: 'JCB എക്സ്കവേറ്റർ',
-      bus: 'മലബാർ ബസ്',
-      helicopter: 'റെസ്ക്യൂ ഹെലികോപ്റ്റർ',
-      boat: 'റെസ്ക്യൂ ബോട്ട് / വാട്ടർ മെട്രോ',
-      cargo_van: 'സഹചാരി വാൻ',
-      auto: 'ഓട്ടോറിക്ഷ',
-    };
-    return map[activeVehicleKind] ?? 'SKSSF വാഹനം';
-  }, [activeVehicleKind, onFootMode, ridingTrain]);
+  const {
+    finishDistinctVehicleMission,
+    triggerBayCelebration,
+    triggerBayCelebrationRef,
+    triggerRoutePreviewToNext,
+    triggerRoutePreviewRef,
+    waterGardenSpot,
+    waterGardenSpotRef,
+    handleBoardMadrasaParkedJeep,
+    handleGardenContextAction,
+    handleGardenContextActionRef,
+    skipBayCelebration,
+    skipAzanIntroCam,
+    skipAzanCall,
+    skipPrayerDrone,
+  } = useCareerProgression({
+    campaignMode,
+    freeRoam,
+    freeRoamRef,
+    isQuickMode,
+    activeQuickMission,
+    missionDone,
+    stagePaused,
+    quickTimeUpModal,
+    isRaceMode,
+    quickPlayerCount,
+    quickConnectionMode,
+    matchedRacePeersKey,
+    matchedRacePeersRef,
+    resetEpoch,
+    bayCelebration,
+    azanIntroActive,
+    prayerState,
+    showToast,
+    driveCompletedCalledRef,
+    pendingEmergencyAdhanRef,
+    prayerStateRef,
+    masjidGateOpenRef,
+    madrasaGateOpenRef,
+    onDriveCompleteRef,
+    onAwardCivicBonusRef,
+    onAwardPrayerBonusRef,
+    completedBaysRef,
+    bayCelebrationRef,
+    jeepPoseRef,
+    isGardenModeRef,
+    gardenHasCanRef,
+    wateredGardenSetRef,
+    gardenWaterLevelRef,
+    gardenReadyForJeepDriveOutRef,
+    gardenDrivingJeepOutRef,
+    gardenActionStateRef,
+    gardenActionTimerRef,
+    nearPickupCanRef,
+    nearWaterTapRef,
+    nearGardenSpotRef,
+    nearMadrasaParkedJeepRef,
+    walkInputRef,
+    lookInputRef,
+    engineOnRef,
+    gearRef,
+    handbrakeRef,
+    onFootModeRef,
+    parkedPlayerVehicleRef,
+    hiddenParkedVehicleIdRef,
+    nearInteriorSpotRef,
+    nearParkedVehicleRef,
+    speedRef,
+    rpmRef,
+    steerAngleRef,
+    gasRef,
+    brakeRef,
+    startBayAnnouncedRef,
+    pulledOutStartBayRef,
+    bayHoldSecRef,
+    bayAutoStoppedRef,
+    povLookPitchRef,
+    rivalVehiclesRef,
+    rivalDriversRef,
+    rivalSegmentColorsRef,
+    rivalClaimedTotalRef,
+    coveredRef,
+    drivenWithoutMicRef,
+    coveredCountRef,
+    completedVehicleStopsRef,
+    fireLadderProgressRef,
+    heliSupplyDropAnimRef,
+    missionCompleteSpinRef,
+    fuelPctRef,
+    lowFuelAlertShownRef,
+    emptyFuelAlertShownRef,
+    autoRideActiveRef,
+    missionAutoPlayRef,
+    azanIntroCamRef,
+    azanActiveRef,
+    masjidPrayerDroneProgressRef,
+    setPendingEmergencyAdhan,
+    setPrayerState,
+    setAzanIntroActive,
+    setAzanActive,
+    setBayCelebration,
+    setWateredGardenIds,
+    setGardenReadyForJeepDriveOut,
+    setGardenDrivingJeepOut,
+    setVehicleOverrideKind,
+    setCameraMode,
+    setEngineOn,
+    setGearMode,
+    setHandbrakeOn,
+    setJeepPoseUi,
+    setGardenHasCan,
+    setNearPickupCan,
+    setGardenWaterLevel,
+    setGardenActionState,
+    setNearWaterTap,
+    setNearGardenSpot,
+    setNearMadrasaParkedJeep,
+    setOnFootMode,
+    setHiddenParkedVehicleId,
+    setNearInteriorSpot,
+    setNearParkedVehicle,
+    setQuickTimeLeft,
+    setQuickTimeUpModal,
+    setSpeedKmh,
+    setGasPressed,
+    setBrakePressed,
+    setStartBayAnnounced,
+    setHasPulledOutOfStartBay,
+    setCompletedBays,
+    setRivalSegmentColors,
+    setRivalPositionsUi,
+    setCoveredBits,
+    setDrivenWithoutMicBits,
+    setCompletedVehicleStopIds,
+    setFireLadderDeploying,
+    setFireExtinguished,
+    setMissionSpinActive,
+    setFuelPct,
+    setRouteToPetrolPump,
+    setAutoRideActive,
+    setMissionAutoPlayActive,
+    setPrayerDroneWaitingAzan,
+    setPrayerDronePct,
+  });
 
   useEffect(() => {
-    const zoneKey = `${currentAdminZone.localityMl}|${currentAdminZone.wardMl}|${currentAdminZone.localBodyMl}`;
-    if (lastRecordedZoneKeyRef.current === zoneKey) return;
-    const isInitialMount = lastRecordedZoneKeyRef.current === '';
-    lastRecordedZoneKeyRef.current = zoneKey;
-
-    const calSnap = getFormattedGameDate(worldCalendarRef.current);
-    const updated = recordVisitedPlaceTimeline({
-      localityMl: currentAdminZone.localityMl,
-      roadNameMl: currentAdminZone.roadNameMl,
-      wardMl: currentAdminZone.wardMl,
-      localBodyMl: currentAdminZone.localBodyMl,
-      districtMl: currentAdminZone.districtMl,
-      stateMl: currentAdminZone.stateMl,
-      vehicleMl: activeVehicleDisplayMl,
-      clockText: calSnap.clockText,
-      dayLabel: calSnap.weekdayMl,
-      x: Math.round(jeepPoseUi.x),
-      z: Math.round(jeepPoseUi.z),
-    });
-    setVisitedTimeline(updated);
-
-    if (!isInitialMount) {
-      setUnreadInfoCount((c) => Math.min(9, c + 1));
-    }
-  }, [currentAdminZone, activeVehicleDisplayMl, jeepPoseUi.x, jeepPoseUi.z]);
-
-  // Helper to complete a distinct vehicle mission (handling Emergency Adhan Prayer Transition cleanly!)
-  const finishDistinctVehicleMission = useCallback(
-    (completeToast: string) => {
-      if (driveCompletedCalledRef.current) return;
-      const deferredAdhan = pendingEmergencyAdhanRef.current;
-      if (deferredAdhan) {
-        pendingEmergencyAdhanRef.current = null;
-        setPendingEmergencyAdhan(null);
-        prayerStateRef.current = 'called';
-        masjidGateOpenRef.current = true;
-        setPrayerState('called');
-        setAzanIntroActive(true);
-        showToast(
-          `${completeToast} 🕌 അടിയന്തര ദൗത്യം വേഗം പൂർത്തിയായി — ഇനി ${deferredAdhan.nameMl} നിസ്കാരത്തിനായി പള്ളിയിലേക്ക് പോകാം!`
-        );
-        return;
+    return () => {
+      if (serviceWashTimerRef.current !== null) {
+        window.clearTimeout(serviceWashTimerRef.current);
       }
-      driveCompletedCalledRef.current = true;
-      showToast(completeToast);
-      onDriveCompleteRef.current();
-    },
-    [showToast]
-  );
+    };
+  }, []);
 
-  // Keep Emergency Siren synced cleanly with pause/mission/vehicle state
   useEffect(() => {
-    const allowSiren =
-      (activeVehicleKind === 'ambulance' || activeVehicleKind === 'fireforce') &&
-      sirenOn &&
-      engineOn &&
-      !stagePaused &&
-      !failed;
-    jeepAudio.setEmergencySiren(allowSiren);
-  }, [activeVehicleKind, sirenOn, engineOn, stagePaused, failed]);
+    if (nearServiceStation?.kind !== 'paint_shop' && paintShopOpen) {
+      setPaintShopOpen(false);
+    }
+  }, [nearServiceStation, paintShopOpen]);
 
-  // Context-Sensitive Action Handler for Distinct Vehicle Missions (Bike Newspapers, Heli Flood Drop, Ambulance Medicine, Fire Ladder, JCB, Scooter, Cycle)
-  const handleVehicleContextAction = useCallback(() => {
+  const handleTriggerServiceStationAction = useCallback(() => {
+    const st = nearServiceStation;
+    if (!st) return;
     sound.unlockAudio();
-    triggerHaptic([16, 20]);
-
-    const stops = distinctMissionStopsRef.current;
-    const mKey = distinctMissionKeyRef.current;
-    if (mKey && stops.length > 0 && !driveCompletedCalledRef.current) {
-      const nextStop = stops.find((s) => !completedVehicleStopsRef.current.has(s.id));
-      if (!nextStop) return;
-      const pose = jeepPoseRef.current;
-      const tx = nextStop.kind === 'flood_drop' ? nextStop.propX : nextStop.x;
-      const tz = nextStop.kind === 'flood_drop' ? nextStop.propZ : nextStop.z;
-      const dist = Math.hypot(pose.x - tx, pose.z - tz);
-      const absSpdNow = Math.abs(speedRef.current);
-
-      if (dist > nextStop.radiusM) {
-        showToast(`📍 ${nextStop.labelMl} (${Math.round(dist)}m) — പിങ്ക് ലക്ഷ്യത്തിലേക്ക് അടുക്കൂ!`);
-        return;
-      }
-
-      // Bike newspaper delivery & Fire Force ladder require coming to a gentle stop first
-      if ((nextStop.kind === 'newspaper_house' || nextStop.kind === 'fire_ladder') && absSpdNow > 12) {
-        showToast('🛑 വാഹനം നിർത്തിയ ശേഷം ആക്ഷൻ അമർത്തൂ!');
-        return;
-      }
-
-      // 1. FIRE FORCE: Animated Extendable Ladder onto Building Roof -> 360° Completion Camera Spin -> Complete!
-      if (nextStop.kind === 'fire_ladder') {
-        if (fireLadderDeploying) return;
-        speedRef.current = 0;
-        gasRef.current = false;
-        brakeRef.current = false;
-        setSpeedKmh(0);
-        setGasPressed(false);
-        setBrakePressed(false);
-        setFireLadderDeploying(true);
-        setAnnouncementOn(true);
-        announcementRef.current = true;
-        fireLadderProgressRef.current = 0.02;
-        showToast('🚒 ഫയർ ലാഡർ കെട്ടിടത്തിന്റെ മേൽക്കൂരയിലേക്ക് ഉയരുന്നു! തീയണയ്ക്കുന്നു...');
-
-        const ladderStart = performance.now();
-        const ladderDurMs = 2300;
-        const stepLadder = (ts: number) => {
-          const p = Math.min(1, (ts - ladderStart) / ladderDurMs);
-          fireLadderProgressRef.current = p;
-          if (p < 1) {
-            window.requestAnimationFrame(stepLadder);
-            return;
-          }
-          // Ladder reached building roof -> extinguish blaze & immediately run 360° completion camera spin!
-          setFireExtinguished(true);
-          setAnnouncementOn(false);
-          announcementRef.current = false;
-          completedVehicleStopsRef.current.add(nextStop.id);
-          setCompletedVehicleStopIds(Array.from(completedVehicleStopsRef.current));
-          sound.playSuccess(2);
-          onAwardCivicBonusRef.current(`veh_stop_${nextStop.id}`, 35);
-          setMissionSpinActive(true);
-          missionCompleteSpinRef.current = {
-            active: true,
-            focusX: nextStop.propX,
-            focusY: 0,
-            focusZ: nextStop.propZ,
-            progress: 0,
-            radius: 17.5,
-            height: 9.8,
-          };
-          const spinStart = performance.now();
-          const spinDurMs = 3100;
-          const stepSpin = (sts: number) => {
-            const sp = Math.min(1, (sts - spinStart) / spinDurMs);
-            if (missionCompleteSpinRef.current) {
-              missionCompleteSpinRef.current.progress = sp;
-            }
-            if (sp < 1) {
-              window.requestAnimationFrame(stepSpin);
-              return;
-            }
-            missionCompleteSpinRef.current = null;
-            setMissionSpinActive(false);
-            setFireLadderDeploying(false);
-            finishDistinctVehicleMission('🚒 തീ പൂർണ്ണമായും അണച്ചു! ഫയർ ഫോഴ്സ് രക്ഷാദൗത്യം വിജയിച്ചു!');
-          };
-          window.requestAnimationFrame(stepSpin);
-        };
-        window.requestAnimationFrame(stepLadder);
-        return;
-      }
-
-      // 2. HELICOPTER FLOOD RELIEF: Animated Parachute Supply Drop Box onto Flooded House!
-      if (nextStop.kind === 'flood_drop') {
-        if (heliSupplyDropAnimRef.current?.active) return;
-        sound.playPop();
-        heliSupplyDropAnimRef.current = {
-          active: true,
-          startX: pose.x,
-          startY: (pose.y ?? 0) + 7.2,
-          startZ: pose.z,
-          targetX: nextStop.propX,
-          targetZ: nextStop.propZ,
-          progress: 0,
-        };
-        const dropStart = performance.now();
-        const dropDurMs = 1150;
-        const stepDrop = (ts: number) => {
-          const p = Math.min(1, (ts - dropStart) / dropDurMs);
-          if (heliSupplyDropAnimRef.current) {
-            heliSupplyDropAnimRef.current.progress = p;
-          }
-          if (p < 1) {
-            window.requestAnimationFrame(stepDrop);
-            return;
-          }
-          heliSupplyDropAnimRef.current = null;
-          completedVehicleStopsRef.current.add(nextStop.id);
-          const doneList = Array.from(completedVehicleStopsRef.current);
-          setCompletedVehicleStopIds(doneList);
-          sound.playSuccess(2);
-          onAwardCivicBonusRef.current(`veh_stop_${nextStop.id}`, 25);
-          if (doneList.length >= stops.length) {
-            finishDistinctVehicleMission(
-              '🚁 5 പ്രളയബാധിത വീടുകളിലും സഹായ പെട്ടികൾ സുരക്ഷിതമായി എത്തിച്ചു!'
-            );
-          } else {
-            const rem = stops.find((s) => !completedVehicleStopsRef.current.has(s.id));
-            showToast(
-              `📦 ${nextStop.shortMl} സഹായ പെട്ടി ഇറക്കി (${doneList.length}/${stops.length})! അടുത്തത്: ${rem?.shortMl ?? ''}`
-            );
-          }
-        };
-        window.requestAnimationFrame(stepDrop);
-        return;
-      }
-
-      // 3. BIKE NEWSPAPER / AMBULANCE MEDICINE / SCOOTER PARCEL / CYCLE NOTICE / JCB DEBRIS CLEAR
-      if (nextStop.kind === 'debris_clear') {
-        setAnnouncementOn(true);
-        announcementRef.current = true;
-        window.setTimeout(() => {
-          setAnnouncementOn(false);
-          announcementRef.current = false;
-        }, 900);
-      }
-      setMicTestPulse(true);
-      window.setTimeout(() => setMicTestPulse(false), 650);
-      completedVehicleStopsRef.current.add(nextStop.id);
-      const doneList = Array.from(completedVehicleStopsRef.current);
-      setCompletedVehicleStopIds(doneList);
+    if (st.kind === 'vehicle_wash') {
       sound.playSuccess(2);
-      onAwardCivicBonusRef.current(`veh_stop_${nextStop.id}`, 20);
-
-      if (doneList.length >= stops.length) {
-        const doneMsgMap: Record<DistinctVehicleMissionKey, string> = {
-          ambulance: '🚑 ആശുപത്രിയിൽ നിന്നുള്ള മരുന്നുകൾ എല്ലാ കേന്ദ്രങ്ങളിലും എത്തിച്ചു!',
-          fireforce: '🚒 തീയണയ്ക്കൽ ദൗത്യം വിജയിച്ചു!',
-          helicopter: '🚁 പ്രളയ ദുരിതാശ്വാസ വിതരണം പൂർത്തിയായി!',
-          jcb: '🚜 എല്ലാ റോഡ് തടസ്സങ്ങളും നീക്കി ഗതാഗതം സുഗമമാക്കി!',
-        };
-        finishDistinctVehicleMission(doneMsgMap[mKey]);
-      } else {
-        const nextUp = stops.find((s) => !completedVehicleStopsRef.current.has(s.id));
-        showToast(
-          `✓ ${nextStop.doneToastMl} (${doneList.length}/${stops.length}) · അടുത്തത്: ${nextUp?.shortMl ?? ''}`
-        );
+      setServiceWashActive(true);
+      if (serviceWashTimerRef.current !== null) {
+        window.clearTimeout(serviceWashTimerRef.current);
       }
-      return;
-    }
-
-    if (activeVehicleKind === 'fireforce' || activeVehicleKind === 'jcb') {
-      const next = !announcementRef.current;
-      setAnnouncementOn(next);
-      sound.playPop();
-      showToast(
-        activeVehicleKind === 'fireforce'
-          ? next
-            ? '🚒 വാട്ടർ ജെറ്റ് ON!'
-            : '🚒 വാട്ടർ ജെറ്റ് OFF'
-          : next
-          ? '🚜 JCB ബക്കറ്റ് ON!'
-          : '🚜 JCB ബക്കറ്റ് OFF'
-      );
-      return;
-    }
-    setMicTestPulse(true);
-    window.setTimeout(() => setMicTestPulse(false), 650);
-    sound.playSuccess(1);
-    showToast('✨ മിഷൻ ആക്ഷൻ പൂർത്തിയാക്കി!');
-  }, [activeVehicleKind, fireLadderDeploying, finishDistinctVehicleMission, showToast]);
-
-  // Phase 3: Step out of current stopped vehicle — persists RIGHT WHERE LEFT & auto-returns via AI after 10 min!
-  const handleStepOutOfVehicle = useCallback(() => {
-    if (isGardenModeRef.current || isRaceModeRef.current || onFootModeRef.current) return;
-    if (Math.abs(speedRef.current) > 8) {
-      showToast('🛑 വാഹനം നിർത്തിയ ശേഷം ഇറങ്ങൂ!');
-      return;
-    }
-    sound.unlockAudio();
-    jeepAudio.unlockAudio();
-    sound.playClick();
-    triggerHaptic(14);
-    const pose = jeepPoseRef.current;
-    speedRef.current = 0;
-    gasRef.current = false;
-    brakeRef.current = false;
-    setGasPressed(false);
-    setBrakePressed(false);
-    setSpeedKmh(0);
-    setAnnouncementOn(false);
-    announcementRef.current = false;
-    setSirenOn(false);
-    jeepAudio.setEmergencySiren(false);
-
-    const sourceHomeId = hiddenParkedVehicleIdRef.current;
-    const bay0Sample = getBaySpawnPose(0);
-    const homePose = resolveHomeStation(sourceHomeId, {
-      x: bay0Sample.x,
-      y: 0,
-      z: bay0Sample.z,
-      headingRad: bay0Sample.headingRad,
-    });
-    const recordId = sourceHomeId || `abandoned_${activeVehicleKind}_${Date.now()}`;
-    const existingIdx = abandonedVehiclesRef.current.findIndex((r) => r.id === recordId);
-    const newRec: AbandonedVehicleRecord = {
-      id: recordId,
-      sourceHomeId,
-      vehicleKind: activeVehicleKind,
-      x: pose.x,
-      y: activeVehicleKind === 'helicopter' ? 0 : pose.y ?? 0,
-      z: pose.z,
-      headingRad: pose.headingRad,
-      customChassis: customPlayerChassisRef.current,
-      homeX: homePose.x,
-      homeY: homePose.y,
-      homeZ: homePose.z,
-      homeHeadingRad: homePose.headingRad,
-      abandonedAtMs: Date.now(),
-      fuelPct: fuelPctRef.current,
-      isReturningAi: false,
-    };
-    if (existingIdx >= 0) abandonedVehiclesRef.current[existingIdx] = newRec;
-    else abandonedVehiclesRef.current.push(newRec);
-
-    if (sourceHomeId && !takenHomeVehicleIdsRef.current.includes(sourceHomeId)) {
-      const nextTaken = [...takenHomeVehicleIdsRef.current, sourceHomeId];
-      takenHomeVehicleIdsRef.current = nextTaken;
-      setTakenHomeVehicleIds(nextTaken);
-    }
-
-    // Also keep quick reference to last exited vehicle
-    parkedPlayerVehicleRef.current = {
-      x: pose.x,
-      y: activeVehicleKind === 'helicopter' ? 0 : pose.y ?? 0,
-      z: pose.z,
-      headingRad: pose.headingRad,
-      vehicleKind: activeVehicleKind,
-      sourceParkedId: sourceHomeId,
-    };
-
-    // Step player 2.8m cleanly to the left side of the vehicle so camera never clips inside it
-    const sideX = -Math.cos(pose.headingRad);
-    const sideZ = Math.sin(pose.headingRad);
-    const footPose: Jeep2DPose = {
-      x: pose.x + sideX * 2.8,
-      z: pose.z + sideZ * 2.8,
-      headingRad: pose.headingRad,
-      y: 0,
-      pitchRad: 0,
-    };
-    jeepPoseRef.current = footPose;
-    setJeepPoseUi({ ...footPose });
-    walkInputRef.current = { fwd: false, back: false, left: false, right: false };
-    onFootJoystickRef.current = { x: 0, y: 0 };
-    onFootModeRef.current = true;
-    setOnFootMode(true);
-    setRefuelPromptOpen(false);
-    showToast('🚶 വാഹനം ഇവിടെ പാർക്ക് ചെയ്തു! (10 മിനിറ്റ് ഉപയോഗിച്ചില്ലെങ്കിൽ സ്വയം സ്റ്റേഷനിലേക്ക് തിരികെ എത്തും.)');
-  }, [activeVehicleKind, showToast]);
-
-  // Phase 3: Mount ONLY the nearest adjacent stationary vehicle (abandoned OR stationed fleet — NEVER teleport back to a distant exited vehicle!)
-  const handleEnterNearbyVehicle = useCallback(
-    () => {
-      const pose = jeepPoseRef.current;
-      const nearest = findNearestEnterableStationaryVehicle(
-        pose.x,
-        pose.z,
-        abandonedVehiclesRef.current,
-        takenHomeVehicleIdsRef.current,
-        7.5
-      );
-      if (!nearest) {
-        showToast('🚶 കയറാൻ അടുത്തുള്ള വാഹനത്തിന് അരികിലേക്ക് നടക്കുക!');
-        return;
-      }
-
-      sound.unlockAudio();
-      jeepAudio.unlockAudio();
-      sound.playSuccess(1);
-      triggerHaptic(18);
-      walkInputRef.current = { fwd: false, back: false, left: false, right: false };
-      onFootJoystickRef.current = { x: 0, y: 0 };
-      speedRef.current = 0;
-      gasRef.current = false;
-      brakeRef.current = false;
-      steerAngleRef.current = 0;
-      setSpeedKmh(0);
-      setGasPressed(false);
-      setBrakePressed(false);
-      setHandbrakeOn(false);
-      handbrakeRef.current = false;
-      setGearMode('D');
-      gearRef.current = 'D';
-
-      if (nearest.origin === 'abandoned') {
-        const rec = nearest.record;
-        // Dual Boarding Options (Drive vs. Auto Ride) whenever boarding ANY Bus, Car Taxi, or Auto Taxi without a preset shuttle target!
-        if (
-          !rec.shuttleDestination &&
-          (rec.customChassis === 'car_taxi' ||
-            rec.customChassis === 'auto_taxi' ||
-            rec.customChassis?.startsWith('bus:'))
-        ) {
-          const vKind: DualBoardingPromptState['vehicleKind'] =
-            rec.customChassis === 'car_taxi'
-              ? 'car_taxi'
-              : rec.customChassis === 'auto_taxi'
-              ? 'auto_taxi'
-              : 'bus';
-          setDualBoardingPrompt({
-            vehicleKind: vKind,
-            vehicleLabelMl:
-              rec.dispatchLabelMl ??
-              (vKind === 'bus'
-                ? 'കൈരളി ബസ്'
-                : vKind === 'car_taxi'
-                ? 'സൗജന്യ കാർ ടാക്സി'
-                : 'സൗജന്യ ഓട്ടോ ടാക്സി'),
-            liveryOrChassis: rec.customChassis ?? null,
-            abandonedId: rec.id,
-          });
-          return;
-        }
-        const idx = abandonedVehiclesRef.current.findIndex((r) => r.id === rec.id);
-        if (idx >= 0) abandonedVehiclesRef.current.splice(idx, 1);
-        setVehicleOverrideKind(rec.vehicleKind);
-        customPlayerChassisRef.current = rec.customChassis ?? null;
-        setCustomPlayerChassis(rec.customChassis ?? null);
-        hiddenParkedVehicleIdRef.current = rec.sourceHomeId;
-        setHiddenParkedVehicleId(rec.sourceHomeId);
-        fuelPctRef.current = rec.fuelPct;
-        setFuelPct(Math.round(rec.fuelPct));
-        const hasFuelHere = rec.fuelPct > 0.05;
-        setEngineOn(hasFuelHere);
-        engineOnRef.current = hasFuelHere;
-        parkedPlayerVehicleRef.current = null;
-        const mountedPose: Jeep2DPose = {
-          x: rec.x,
-          y: rec.y,
-          z: rec.z,
-          headingRad: rec.headingRad,
-          pitchRad: 0,
-        };
-        jeepPoseRef.current = mountedPose;
-        setJeepPoseUi({ ...mountedPose });
-        onFootModeRef.current = false;
-        setOnFootMode(false);
-        nearInteriorSpotRef.current = null;
-        setNearInteriorSpot(null);
-        nearParkedVehicleRef.current = null;
-        setNearParkedVehicle(null);
-        if (hasFuelHere && rec.shuttleDestination) {
-          setCustomMapDestination({
-            x: rec.shuttleDestination.x,
-            z: rec.shuttleDestination.z,
-            labelMl: rec.shuttleDestination.labelMl,
-            mode: 'driving',
-          });
-          setAutoRideActive(true);
-          autoRideActiveRef.current = true;
-          showToast(rec.shuttleDestination.arrivalNoteMl);
-        } else {
-          showToast(
-            hasFuelHere
-              ? '🚗 വാഹനത്തിൽ കയറി! യാത്ര തുടങ്ങാം!'
-              : '⛽ ഈ വാഹനത്തിൽ ഇന്ധനം 0% ആണ് — ഓടിക്കാൻ കഴിയില്ല!'
-          );
-        }
-        return;
-      }
-
-      const pv = nearest.homeVehicle;
-      customPlayerChassisRef.current = null;
-      setCustomPlayerChassis(null);
-      setVehicleOverrideKind(pv.vehicleKind);
-      hiddenParkedVehicleIdRef.current = pv.id;
-      setHiddenParkedVehicleId(pv.id);
-      if (!takenHomeVehicleIdsRef.current.includes(pv.id)) {
-        const nextTaken = [...takenHomeVehicleIdsRef.current, pv.id];
-        takenHomeVehicleIdsRef.current = nextTaken;
-        setTakenHomeVehicleIds(nextTaken);
-      }
+      serviceWashTimerRef.current = window.setTimeout(() => {
+        setServiceWashActive(false);
+      }, 2800);
+      onAwardCivicBonus(`service_wash_${Date.now()}`, 15);
+      showToast('🧼 വാഹനം പൂർണ്ണമായും വാഷ് ചെയ്ത് തിളക്കി! (+15 XP)');
+    } else if (st.kind === 'paint_shop') {
+      sound.playClick();
+      setPaintShopOpen(true);
+    } else if (st.kind === 'mechanic_garage') {
+      sound.playSuccess(2);
       fuelPctRef.current = 100;
       setFuelPct(100);
       lowFuelAlertShownRef.current = false;
       emptyFuelAlertShownRef.current = false;
-      setEngineOn(true);
-      engineOnRef.current = true;
-      parkedPlayerVehicleRef.current = null;
-      const mountedPose: Jeep2DPose = {
-        x: pv.x,
-        z: pv.z,
-        headingRad: pv.headingRad,
-        y: 0,
-        pitchRad: 0,
-      };
-      jeepPoseRef.current = mountedPose;
-      setJeepPoseUi({ ...mountedPose });
-      onFootModeRef.current = false;
-      setOnFootMode(false);
-      nearInteriorSpotRef.current = null;
-      setNearInteriorSpot(null);
-      nearParkedVehicleRef.current = null;
-      setNearParkedVehicle(null);
-      showToast(`${pv.emoji} ${pv.nameMl}-ൽ കയറി! യാത്ര തുടങ്ങാം!`);
-    },
-    [showToast]
-  );
-
-  const handleBoardPassengerTrain = useCallback(() => {
-    const tr = passengerTrainRef.current;
-    if (!tr.dockedStation) return;
-    sound.unlockAudio();
-    jeepAudio.unlockAudio();
-    sound.playSuccess(2);
-    ridingTrainRef.current = true;
-    setRidingTrain(true);
-    setTrainDriverMode(true);
-    trainDriverControlRef.current.enabled = true;
-    trainDriverControlRef.current.throttle = 0.5;
-    setTrainThrottleUi(0.5);
-    showToast(`🚂 ട്രെയിൻ ഡ്രൈവർ ക്യാബിനിൽ കയറി (${tr.dockedStation.nameMl})! 12 മിഷനുകളും പാസഞ്ചർ/ഗുഡ്സ് മോഡും ലഭ്യമാണ്.`);
-  }, [showToast]);
-
-  const handleBoardFreeRoamTrain = useCallback(
-    (kind: 'passenger' | 'goods', mission?: TrainMissionSpec) => {
-      sound.unlockAudio();
-      jeepAudio.unlockAudio();
+      onRepairAllShields();
+      onAwardCivicBonus(`service_garage_${Date.now()}`, 15);
+      showToast('🔧 മെക്കാനിക് സർവീസ്: എൻജിൻ, ടയർ & വാഹന ഫിറ്റ്നസ് 100% അറ്റകുറ്റപ്പണി പൂർത്തിയായി! (+15 XP)');
+    } else if (st.kind === 'ship_drydock') {
       sound.playSuccess(2);
-      setTrainTypeUi(kind);
-      trainDriverControlRef.current.trainType = kind;
-      trainDriverControlRef.current.enabled = true;
-      trainDriverControlRef.current.braking = false;
-      trainDriverControlRef.current.throttle = 0.6;
-      setTrainDriverMode(true);
-      setTrainBrakingUi(false);
-      setTrainThrottleUi(0.6);
-      onFootModeRef.current = false;
-      setOnFootMode(false);
-      ridingTrainRef.current = true;
-      setRidingTrain(true);
-      if (mission) {
-        setActiveTrainMission(mission);
-        trainMissionDistFracRef.current = 0;
-        setTrainMissionProgressPct(0);
-        showToast(`🚂 ${mission.titleMl} ആരംഭിച്ചു! (${mission.routeMl})`);
-      } else {
-        showToast(
-          kind === 'goods'
-            ? '🛢️ ഗുഡ്സ് ഫ്രൈറ്റ് ട്രെയിൻ ഡ്രൈവ് ആരംഭിച്ചു! ഉന്നത പാലങ്ങളിലൂടെയും കുന്നുമ്മൽ തുരങ്കത്തിലൂടെയും ഓടിക്കൂ.'
-            : '🚆 പാസഞ്ചർ എക്സ്പ്രസ് ട്രെയിൻ ഡ്രൈവ് ആരംഭിച്ചു! 12 മിഷനുകൾ തിരഞ്ഞെടുക്കാം.'
-        );
-      }
-    },
-    [showToast]
-  );
-
-  // ============================================================================
-  // STEP 8: KERALA BUS FLEET (8), FREE CAR/AUTO TAXIS, ELEVATED METRO/MONORAIL,
-  // DRIVABLE OCEAN SHIPS (دُبَيْ / جُدَّة / صَلَالَة) & VIQAYA/FIRE CLEANUP MISSIONS
-  // ============================================================================
-
-  const completeBoardKeralaBusDirect = useCallback(
-    (liveryId: KeralaBusLiveryId, autoDest?: { x: number; z: number; labelMl: string }) => {
-      const spec = getKeralaBusSpec(liveryId);
-      sound.unlockAudio();
-      jeepAudio.unlockAudio();
-      sound.playSuccess(1);
-      const chassisKey = `bus:${liveryId}`;
-      customPlayerChassisRef.current = chassisKey;
-      setCustomPlayerChassis(chassisKey);
-      setVehicleOverrideKind('car');
-      hiddenParkedVehicleIdRef.current = null;
-      setHiddenParkedVehicleId(null);
-      elevatedTransitRef.current.activeLine = null;
-      elevatedTransitRef.current.mode = null;
-      setElevatedTransitUi({
-        activeLine: null,
-        mode: null,
-        speedKmh: 0,
-        nearestStationMl: null,
-        targetStationId: null,
-      });
-      ridingTrainRef.current = false;
-      setRidingTrain(false);
-      onFootModeRef.current = false;
-      setOnFootMode(false);
       fuelPctRef.current = 100;
       setFuelPct(100);
-      setEngineOn(true);
-      engineOnRef.current = true;
-      speedRef.current = 0;
-      setSpeedKmh(0);
-      setGearMode('D');
-      gearRef.current = 'D';
-      setFleetDrawerOpen(false);
-      if (autoDest) {
-        const destObj = { x: autoDest.x, z: autoDest.z, labelMl: autoDest.labelMl, mode: 'driving' as const };
-        setCustomMapDestination(destObj);
-        customMapDestinationRef.current = destObj;
-        setAutoRideActive(true);
-        autoRideActiveRef.current = true;
-        showToast(`🚌 ${spec.nameMl} — ${autoDest.labelMl}-ലേക്ക് ഓട്ടോ-റൈഡ് ആരംഭിച്ചു!`);
-      } else {
-        setAutoRideActive(false);
-        autoRideActiveRef.current = false;
-        showToast(`🚌 ${spec.nameMl} (${spec.routeBoardMl}) — ഡ്രൈവർ സീറ്റിൽ കയറി!`);
-      }
-    },
-    [showToast]
-  );
-
-  const handleBoardKeralaBus = useCallback(
-    (liveryId: KeralaBusLiveryId) => {
-      const spec = getKeralaBusSpec(liveryId);
-      setFleetDrawerOpen(false);
-      setDualBoardingPrompt({
-        vehicleKind: 'bus',
-        vehicleLabelMl: `${spec.nameMl} (${spec.routeBoardMl})`,
-        liveryOrChassis: `bus:${liveryId}`,
-      });
-    },
-    []
-  );
-
-  const completeBoardFreeTaxiDirect = useCallback(
-    (kind: 'car_taxi' | 'auto_taxi', autoDest?: { x: number; z: number; labelMl: string }) => {
-      sound.unlockAudio();
-      jeepAudio.unlockAudio();
-      sound.playSuccess(1);
-      customPlayerChassisRef.current = kind;
-      setCustomPlayerChassis(kind);
-      setVehicleOverrideKind('car');
-      hiddenParkedVehicleIdRef.current = null;
-      setHiddenParkedVehicleId(null);
-      elevatedTransitRef.current.activeLine = null;
-      elevatedTransitRef.current.mode = null;
-      setElevatedTransitUi({
-        activeLine: null,
-        mode: null,
-        speedKmh: 0,
-        nearestStationMl: null,
-        targetStationId: null,
-      });
-      ridingTrainRef.current = false;
-      setRidingTrain(false);
-      onFootModeRef.current = false;
-      setOnFootMode(false);
-      fuelPctRef.current = 100;
-      setFuelPct(100);
-      setEngineOn(true);
-      engineOnRef.current = true;
-      speedRef.current = 0;
-      setSpeedKmh(0);
-      setGearMode('D');
-      gearRef.current = 'D';
-      setFleetDrawerOpen(false);
-      if (autoDest) {
-        const destObj = { x: autoDest.x, z: autoDest.z, labelMl: autoDest.labelMl, mode: 'driving' as const };
-        setCustomMapDestination(destObj);
-        customMapDestinationRef.current = destObj;
-        setAutoRideActive(true);
-        autoRideActiveRef.current = true;
-        showToast(
-          kind === 'auto_taxi'
-            ? `🛺 ഓട്ടോ ടാക്സി — ${autoDest.labelMl}-ലേക്ക് ഓട്ടോ-റൈഡ് തുടങ്ങി!`
-            : `🚕 കാർ ടാക്സി — ${autoDest.labelMl}-ലേക്ക് ഓട്ടോ-റൈഡ് തുടങ്ങി!`
-        );
-      } else {
-        setAutoRideActive(false);
-        autoRideActiveRef.current = false;
-        showToast(
-          kind === 'auto_taxi'
-            ? '🛺 സൗജന്യ കൈരളി ഓട്ടോ ടാക്സിയിൽ കയറി (100% സൗജന്യം)!'
-            : '🚕 സൗജന്യ കൈരളി കാർ ടാക്സിയിൽ കയറി (100% സൗജന്യം)!'
-        );
-      }
-    },
-    [showToast]
-  );
-
-  const handleDispatchFreeTaxi = useCallback(
-    (kind: 'car_taxi' | 'auto_taxi', boardNow: boolean) => {
-      sound.unlockAudio();
-      jeepAudio.unlockAudio();
-      if (!boardNow) {
-        handleDispatchServiceVehicle(kind);
-        setFleetDrawerOpen(false);
-        return;
-      }
-      setFleetDrawerOpen(false);
-      setDualBoardingPrompt({
-        vehicleKind: kind,
-        vehicleLabelMl: kind === 'auto_taxi' ? 'സൗജന്യ കൈരളി ഓട്ടോ ടാക്സി' : 'സൗജന്യ കൈരളി കാർ ടാക്സി',
-        liveryOrChassis: kind,
-      });
-    },
-    [handleDispatchServiceVehicle]
-  );
-
-  // Dual Boarding Confirmation Handlers (Drive vs. Auto Ride for ANY Bus, Car Taxi, or Auto Taxi)
-  const mountFromDualPrompt = useCallback(
-    (prompt: DualBoardingPromptState, autoDest?: { x: number; z: number; labelMl: string }) => {
-      if (prompt.abandonedId) {
-        const idx = abandonedVehiclesRef.current.findIndex((r) => r.id === prompt.abandonedId);
-        if (idx >= 0) {
-          const rec = abandonedVehiclesRef.current[idx];
-          abandonedVehiclesRef.current.splice(idx, 1);
-          const mountedPose: Jeep2DPose = {
-            x: rec.x,
-            y: rec.y,
-            z: rec.z,
-            headingRad: rec.headingRad,
-            pitchRad: 0,
-          };
-          jeepPoseRef.current = mountedPose;
-          setJeepPoseUi({ ...mountedPose });
-        }
-      } else if (typeof prompt.trafficBusIndex === 'number') {
-        const aiBus = trafficVehiclesRef.current[prompt.trafficBusIndex];
-        if (aiBus && typeof aiBus.worldX === 'number' && typeof aiBus.worldZ === 'number') {
-          const mountedPose: Jeep2DPose = {
-            x: aiBus.worldX,
-            y: 0,
-            z: aiBus.worldZ,
-            headingRad: aiBus.worldHeadingRad ?? 0,
-            pitchRad: 0,
-          };
-          jeepPoseRef.current = mountedPose;
-          setJeepPoseUi({ ...mountedPose });
-        }
-      }
-      setDualBoardingPrompt(null);
-      if (prompt.vehicleKind === 'bus') {
-        const liv = (prompt.liveryOrChassis?.replace(/^bus:/, '') || 'ksrtc_super_fast') as KeralaBusLiveryId;
-        completeBoardKeralaBusDirect(liv, autoDest);
-      } else {
-        completeBoardFreeTaxiDirect(prompt.vehicleKind, autoDest);
-      }
-    },
-    [completeBoardFreeTaxiDirect, completeBoardKeralaBusDirect]
-  );
-
-  const handleBoardElevatedTransit = useCallback(
-    (
-      lineId: ElevatedTransitLineId,
-      mode: 'drive' | 'passenger',
-      targetStation?: ElevatedStationSpec
-    ) => {
-      sound.unlockAudio();
-      jeepAudio.unlockAudio();
-      sound.playSuccess(2);
-      elevatedTransitRef.current.activeLine = lineId;
-      elevatedTransitRef.current.mode = mode;
-      elevatedTransitRef.current.throttle = 0;
-      elevatedTransitRef.current.brake = 0;
-      elevatedTransitRef.current.targetSpeedNorm = mode === 'drive' ? 0.42 : 0;
-      elevatedTransitRef.current.passengerTargetU =
-        mode === 'passenger' && targetStation ? targetStation.trackU : null;
-      ridingTrainRef.current = false;
-      setRidingTrain(false);
-      onFootModeRef.current = false;
-      setOnFootMode(false);
-      setFleetDrawerOpen(false);
-      const snap =
-        lineId === 'metro'
-          ? elevatedTransitRef.current.metroSnapshot
-          : elevatedTransitRef.current.monorailSnapshot;
-      setElevatedTransitUi({
-        activeLine: lineId,
-        mode,
-        speedKmh: Math.round(snap.speedKmh),
-        nearestStationMl: snap.nearestStationMl,
-        targetStationId: targetStation?.id ?? null,
-      });
-      showToast(
-        mode === 'passenger'
-          ? `🚝 ${lineId === 'metro' ? 'എലിവേറ്റഡ് മെട്രോ' : 'സ്ട്രാഡിൽ മോണോറെയിൽ'} 360° യാത്ര ആരംഭിച്ചു!`
-          : `🚆 ${lineId === 'metro' ? 'എലിവേറ്റഡ് മെട്രോ' : 'സ്ട്രാഡിൽ മോണോറെയിൽ'} ഡ്രൈവർ ക്യാബിനിൽ കയറി!`
-      );
-    },
-    [showToast]
-  );
-
-  const handleSkipElevatedRide = useCallback(() => {
-    const lineId = elevatedTransitRef.current.activeLine;
-    if (!lineId) return;
-    const lineStations = ELEVATED_TRANSIT_STATIONS.filter((s) => s.lineId === lineId);
-    const chosen =
-      lineStations.find((s) => s.id === elevatedTransitUi.targetStationId) ?? lineStations[0];
-    if (!chosen) return;
-    sound.playSuccess(2);
-    elevatedTransitRef.current.snapToStationU = { lineId, u: chosen.trackU };
-    elevatedTransitRef.current.passengerTargetU = null;
-    elevatedTransitRef.current.activeLine = null;
-    elevatedTransitRef.current.mode = null;
-    elevatedTransitRef.current.throttle = 0;
-    elevatedTransitRef.current.brake = 0;
-    elevatedTransitRef.current.targetSpeedNorm = 0;
-    setElevatedTransitUi({
-      activeLine: null,
-      mode: null,
-      speedKmh: 0,
-      nearestStationMl: null,
-      targetStationId: null,
-    });
-    const landPose: Jeep2DPose = {
-      x: chosen.x + 8,
-      z: chosen.z + 8,
-      headingRad: 0,
-      y: 0,
-      pitchRad: 0,
-    };
-    jeepPoseRef.current = landPose;
-    setJeepPoseUi({ ...landPose });
-    onFootModeRef.current = true;
-    setOnFootMode(true);
-    showToast(`🚉 സ്കിപ്പ് പൂർത്തിയായി — ${chosen.nameMl} സ്റ്റേഷനിൽ എത്തി!`);
-  }, [elevatedTransitUi.targetStationId, showToast]);
-
-  const handleExitElevatedTransit = useCallback(() => {
-    const lineId = elevatedTransitRef.current.activeLine;
-    if (!lineId) return;
-    const snap =
-      lineId === 'metro'
-        ? elevatedTransitRef.current.metroSnapshot
-        : elevatedTransitRef.current.monorailSnapshot;
-    const nearestStation =
-      ELEVATED_TRANSIT_STATIONS.find((s) => s.id === snap.nearestStationId) ??
-      ELEVATED_TRANSIT_STATIONS.find((s) => s.lineId === lineId);
-    sound.playClick();
-    elevatedTransitRef.current.activeLine = null;
-    elevatedTransitRef.current.mode = null;
-    elevatedTransitRef.current.throttle = 0;
-    elevatedTransitRef.current.brake = 0;
-    elevatedTransitRef.current.targetSpeedNorm = 0;
-    elevatedTransitRef.current.passengerTargetU = null;
-    setElevatedTransitUi({
-      activeLine: null,
-      mode: null,
-      speedKmh: 0,
-      nearestStationMl: null,
-      targetStationId: null,
-    });
-    const landX = nearestStation ? nearestStation.x + 8 : snap.x;
-    const landZ = nearestStation ? nearestStation.z + 8 : snap.z;
-    const landPose: Jeep2DPose = { x: landX, z: landZ, headingRad: 0, y: 0, pitchRad: 0 };
-    jeepPoseRef.current = landPose;
-    setJeepPoseUi({ ...landPose });
-    onFootModeRef.current = true;
-    setOnFootMode(true);
-    showToast(
-      `🚉 ${nearestStation ? nearestStation.nameMl : 'എലിവേറ്റഡ് സ്റ്റേഷൻ'} വഴി താഴെ സുരക്ഷിതമായി ഇറങ്ങി!`
-    );
-  }, [showToast]);
-
-  const handleBoardOceanShip = useCallback(
-    (variant: OceanShipVariant, openSeaMap: boolean) => {
-      sound.unlockAudio();
-      jeepAudio.unlockAudio();
-      sound.playSuccess(2);
-      setOceanShipVariant(variant);
-      const chassisKey = `ship:${variant}`;
-      customPlayerChassisRef.current = chassisKey;
-      setCustomPlayerChassis(chassisKey);
-      setVehicleOverrideKind('boat');
-      hiddenParkedVehicleIdRef.current = null;
-      setHiddenParkedVehicleId(null);
-      elevatedTransitRef.current.activeLine = null;
-      elevatedTransitRef.current.mode = null;
-      setElevatedTransitUi({
-        activeLine: null,
-        mode: null,
-        speedKmh: 0,
-        nearestStationMl: null,
-        targetStationId: null,
-      });
-      ridingTrainRef.current = false;
-      setRidingTrain(false);
-      onFootModeRef.current = false;
-      setOnFootMode(false);
-      fuelPctRef.current = 100;
-      setFuelPct(100);
-      setEngineOn(true);
-      engineOnRef.current = true;
-      speedRef.current = 0;
-      setSpeedKmh(0);
-      setGearMode('D');
-      gearRef.current = 'D';
-      const berthPose: Jeep2DPose = {
-        x: SHIPYARD_DEPARTURE_BERTH.x,
-        z: SHIPYARD_DEPARTURE_BERTH.z,
-        headingRad: SHIPYARD_DEPARTURE_BERTH.headingRad,
-        y: 0,
-        pitchRad: 0,
-      };
-      jeepPoseRef.current = berthPose;
-      setJeepPoseUi({ ...berthPose });
-      setFleetDrawerOpen(false);
-      if (openSeaMap) setSeaMapOpen(true);
-      showToast(
-        variant === 'cargo'
-          ? '🚢 ഓഷ്യൻ കാർഗോ കണ്ടെയ്നർ കപ്പൽ തീരനഗർ ഹാർബറിൽ നിന്ന് യാത്രയ്ക്ക് തയ്യാർ!'
-          : '🛳️ ഓഷ്യൻ പാസഞ്ചർ ലൈനർ തീരനഗർ തുറമുഖത്ത് നിന്ന് യാത്രയ്ക്ക് തയ്യാർ!'
-      );
-    },
-    [showToast]
-  );
-
-  const handleStartOceanVoyage = useCallback(
-    (port: InternationalSeaPortSpec, variant?: OceanShipVariant) => {
-      sound.unlockAudio();
-      sound.playSuccess(2);
-      const chosenVariant = variant ?? oceanShipVariant;
-      if (variant && variant !== oceanShipVariant) {
-        setOceanShipVariant(variant);
-      }
-      if (!customPlayerChassisRef.current?.startsWith('ship:')) {
-        handleBoardOceanShip(chosenVariant, false);
-      }
-      if (port.id === 'theeranagar_home') {
-        setActiveOceanVoyage(null);
-        const homePose: Jeep2DPose = {
-          x: SHIPYARD_DEPARTURE_BERTH.x,
-          z: SHIPYARD_DEPARTURE_BERTH.z,
-          headingRad: SHIPYARD_DEPARTURE_BERTH.headingRad,
-          y: 0,
-          pitchRad: 0,
-        };
-        jeepPoseRef.current = homePose;
-        setJeepPoseUi({ ...homePose });
-        setSeaMapOpen(false);
-        showToast('⚓ തീരനഗർ ഷിപ്പ്‌യാർഡിൽ (കൈരളി · മലബാർ) സുരക്ഷിതമായി തിരിച്ചെത്തി!');
-        return;
-      }
-      // Orient the ship smoothly toward the real-world continent coastline bearing & set GPS waypoint
-      const cur = jeepPoseRef.current;
-      const aimHeading = Math.atan2(port.worldTargetX - cur.x, port.worldTargetZ - cur.z);
-      cur.headingRad = aimHeading;
-      setCustomMapDestination({
-        x: port.worldTargetX,
-        z: port.worldTargetZ,
-        labelMl: `${port.nameMl} (${port.continentNameMl})`,
-        mode: 'driving',
-      });
-      customMapDestinationRef.current = {
-        x: port.worldTargetX,
-        z: port.worldTargetZ,
-        labelMl: `${port.nameMl} (${port.continentNameMl})`,
-        mode: 'driving',
-      };
-      setActiveOceanVoyage({ port, progressPct: 4 });
-      setSeaMapOpen(false);
-      showToast(
-        `⚓ ${port.continentNameMl} — ${port.nameMl} (${port.arabicName}) തീരത്തേക്ക് യാത്ര ആരംഭിച്ചു! (${port.nauticalMiles} NM)`
-      );
-    },
-    [handleBoardOceanShip, oceanShipVariant, showToast]
-  );
-
-  const handleCompleteOceanVoyage = useCallback(
-    (port: InternationalSeaPortSpec) => {
-      sound.playSuccess(3);
-      setActiveOceanVoyage(null);
-      setSeaMapOpen(false);
-      // Position the container ship right at the real 3D continent's sandy coastal anchorage!
-      const arrivePose: Jeep2DPose = {
-        x: port.worldTargetX,
-        z: port.worldTargetZ,
-        headingRad: (port.bearingDeg * Math.PI) / 180,
-        y: 0,
-        pitchRad: 0,
-      };
-      jeepPoseRef.current = arrivePose;
-      setJeepPoseUi({ ...arrivePose });
-      speedRef.current = 0;
-      setSpeedKmh(0);
-      setCustomMapDestination(null);
-      customMapDestinationRef.current = null;
-      onAwardCivicBonusRef.current(`ocean_port_${port.id}`, port.rewardCoins);
-      showToast(
-        `🎉 ${port.continentNameMl} — ${port.nameMl} (${port.arabicName}) മണൽതീരത്ത് കപ്പൽ നങ്കൂരമിട്ടു! +${port.rewardCoins} കോയിൻ!`
-      );
-    },
-    [showToast]
-  );
-
-  const handleStartCleanupMission = useCallback(
-    (mission: RoadCleanupMissionSpec) => {
-      sound.unlockAudio();
-      jeepAudio.unlockAudio();
-      sound.playSuccess(2);
-      setActiveCleanupMission(mission);
-      setClearedCleanupSites([]);
-      setCleanupSiteProgress({});
-      const firstSite = mission.sites[0];
-      if (mission.kind === 'oil_spill') {
-        customPlayerChassisRef.current = null;
-        setCustomPlayerChassis(null);
-        setVehicleOverrideKind('fireforce');
-        onFootModeRef.current = false;
-        setOnFootMode(false);
-        setEngineOn(true);
-        engineOnRef.current = true;
-      } else {
-        customPlayerChassisRef.current = null;
-        setCustomPlayerChassis(null);
-        setVehicleOverrideKind('car');
-        onFootModeRef.current = false;
-        setOnFootMode(false);
-        setEngineOn(true);
-        engineOnRef.current = true;
-      }
-      if (firstSite) {
-        const dest = { x: firstSite.x, z: firstSite.z, labelMl: firstSite.localityMl, mode: 'driving' as const };
-        setCustomMapDestination(dest);
-        customMapDestinationRef.current = dest;
-        setNavigationOn(true);
-      }
-      setFleetDrawerOpen(false);
-      showToast(`🚨 ${mission.titleMl} ആരംഭിച്ചു! GPS റൂട്ട് ആദ്യ പോയിന്റിലേക്ക് സെറ്റ് ചെയ്തു.`);
-    },
-    [showToast]
-  );
-
-  const handlePerformRoadCleanupAction = useCallback(() => {
-    if (!activeCleanupMission) return;
-    const pose = jeepPoseRef.current;
-    const remaining = activeCleanupMission.sites.filter(
-      (s) => !clearedCleanupSites.includes(s.id)
-    );
-    if (remaining.length === 0) return;
-
-    let nearest = remaining[0];
-    let nearestDist = Math.hypot(pose.x - nearest.x, pose.z - nearest.z);
-    for (const s of remaining) {
-      const d = Math.hypot(pose.x - s.x, pose.z - s.z);
-      if (d < nearestDist) {
-        nearest = s;
-        nearestDist = d;
-      }
+      lowFuelAlertShownRef.current = false;
+      emptyFuelAlertShownRef.current = false;
+      onRepairAllShields();
+      onAwardCivicBonus(`service_drydock_${Date.now()}`, 20);
+      showToast('⚓ ഡ്രൈഡോക്ക് ഹൾ ഫിറ്റ്നസ് & മറൈൻ ഫ്യുവൽ 100% അറ്റകുറ്റപ്പണി പൂർത്തിയായി! (+20 XP)');
     }
+  }, [nearServiceStation, onAwardCivicBonus, onRepairAllShields, showToast]);
 
-    if (nearestDist > nearest.radiusM + 10) {
-      const dest = { x: nearest.x, z: nearest.z, labelMl: nearest.localityMl, mode: 'driving' as const };
-      setCustomMapDestination(dest);
-      customMapDestinationRef.current = dest;
-      setNavigationOn(true);
-      showToast(
-        `📍 ${nearest.localityMl} (${Math.round(nearestDist)}m) — അടുത്തെത്തിയ ശേഷം ആക്ഷൻ അമർത്തൂ!`
-      );
-      return;
-    }
-
-    sound.unlockAudio();
-    sound.playSuccess(2);
-    triggerHaptic([16, 20]);
-    if (activeCleanupMission.kind === 'oil_spill') {
-      vehicleExtrasRef.current.fireWaterSpraying = true;
-      window.setTimeout(() => {
-        vehicleExtrasRef.current.fireWaterSpraying = false;
-      }, 1400);
-    }
-
-    const prevProg = cleanupSiteProgress[nearest.id] ?? 0;
-    const nextProg = Math.min(1, prevProg + 0.5);
-    setCleanupSiteProgress((prev) => ({ ...prev, [nearest.id]: nextProg }));
-
-    if (nextProg >= 0.99) {
-      const nextCleared = [...clearedCleanupSites, nearest.id];
-      setClearedCleanupSites(nextCleared);
-      onAwardCivicBonusRef.current(`cleanup_site_${nearest.id}`, 25);
-
-      const stillLeft = activeCleanupMission.sites.filter((s) => !nextCleared.includes(s.id));
-      if (stillLeft.length === 0) {
-        const finished = activeCleanupMission;
-        setCompletedCleanupMissionIds((prev) =>
-          prev.includes(finished.id) ? prev : [...prev, finished.id]
-        );
-        onAwardCivicBonusRef.current(`cleanup_mission_${finished.id}`, finished.rewardCoins);
-        setActiveCleanupMission(null);
-        showToast(
-          `🎉 ${finished.titleMl} 100% പൂർത്തിയായി! എല്ലാ റോഡുകളും സുരക്ഷിതമാക്കി! +${finished.rewardCoins} കോയിൻ`
-        );
-      } else {
-        const nextSite = stillLeft[0];
-        const dest = { x: nextSite.x, z: nextSite.z, labelMl: nextSite.localityMl, mode: 'driving' as const };
-        setCustomMapDestination(dest);
-        customMapDestinationRef.current = dest;
-        showToast(
-          `✅ ${nearest.localityMl} വൃത്തിയാക്കി! അടുത്ത പോയിന്റ്: ${nextSite.localityMl}`
-        );
-      }
-    } else {
-      showToast(
-        activeCleanupMission.kind === 'fallen_tree'
-          ? `🌳 മരച്ചില്ലകൾ വെട്ടിമാറ്റുന്നു (50%) — പൂർത്തിയാക്കാൻ ഒരിക്കൽ കൂടി അമർത്തൂ!`
-          : `🧯 ഫയർ ഫോം വാഷ്ഡൗൺ (50%) — പൂർത്തിയാക്കാൻ ഒരിക്കൽ കൂടി അമർത്തൂ!`
-      );
-    }
-  }, [activeCleanupMission, clearedCleanupSites, cleanupSiteProgress, showToast]);
-
-  // Step 8 Live Sync Tick (Elevated Metro/Monorail HUD + Missions, Ocean Ship Voyage Progress, Fire Force Cannon Oil Washdown)
-  useEffect(() => {
-    const id = window.setInterval(() => {
-      // 1. Elevated Metro & Straddle Monorail live telemetry + mission progress
-      const elev = elevatedTransitRef.current;
-      if (elev.activeLine) {
-        const snap = elev.activeLine === 'metro' ? elev.metroSnapshot : elev.monorailSnapshot;
-        const nextSpeed = Math.round(snap.speedKmh);
-        setElevatedTransitUi((prev) => {
-          if (
-            prev.activeLine === elev.activeLine &&
-            prev.mode === elev.mode &&
-            prev.speedKmh === nextSpeed &&
-            prev.nearestStationMl === snap.nearestStationMl
-          ) {
-            return prev;
-          }
-          return {
-            ...prev,
-            activeLine: elev.activeLine,
-            mode: elev.mode,
-            speedKmh: nextSpeed,
-            nearestStationMl: snap.nearestStationMl,
-          };
-        });
-
-        // Passenger auto-arrival notification
-        if (elev.mode === 'passenger' && elev.passengerTargetU !== null) {
-          let du = Math.abs(snap.trackU - elev.passengerTargetU);
-          if (du > 0.5) du = 1 - du;
-          if (du < 0.015 && snap.speedKmh < 2.5) {
-            elev.passengerTargetU = null;
-            sound.playSuccess(2);
-            showToast(
-              `🚉 ${snap.nearestStationMl ?? 'ലക്ഷ്യ സ്റ്റേഷൻ'} എത്തി! 'ഇറങ്ങുക' അമർത്തി സ്റ്റേഷനിൽ ഇറങ്ങാം.`
-            );
-          }
-        }
-
-        // Driver mission lap/distance accumulator
-        if (activeElevatedMission && elev.activeLine === activeElevatedMission.lineId) {
-          if (elevatedLastURef.current !== null) {
-            let stepU = snap.trackU - elevatedLastURef.current;
-            if (stepU < -0.5) stepU += 1;
-            if (stepU > 0.5) stepU -= 1;
-            if (stepU > 0) {
-              elevatedMissionAccumRef.current += stepU;
-              const pct = Math.min(
-                100,
-                Math.round((elevatedMissionAccumRef.current / activeElevatedMission.requiredLoops) * 100)
-              );
-              setElevatedMissionProgressPct(pct);
-              if (pct >= 100) {
-                const doneM = activeElevatedMission;
-                setActiveElevatedMission(null);
-                elevatedMissionAccumRef.current = 0;
-                elevatedLastURef.current = null;
-                setCompletedElevatedMissionIds((prev) =>
-                  prev.includes(doneM.id) ? prev : [...prev, doneM.id]
-                );
-                onAwardCivicBonusRef.current(`elev_transit_${doneM.id}`, doneM.rewardCoins);
-                sound.playSuccess(3);
-                showToast(`🎉 ${doneM.titleMl} പൂർത്തിയായി! +${doneM.rewardCoins} കോയിൻ!`);
-              }
-            }
-          }
-          elevatedLastURef.current = snap.trackU;
-        }
-      }
-
-      // 2. Ocean Ship 7-Continent voyage progress (supports both manual real-ocean sailing & cruise progress)
-      if (activeOceanVoyage && customPlayerChassisRef.current?.startsWith('ship:')) {
-        const poseNow = jeepPoseRef.current;
-        const distToCoast = Math.hypot(
-          poseNow.x - activeOceanVoyage.port.worldTargetX,
-          poseNow.z - activeOceanVoyage.port.worldTargetZ
-        );
-        const shipSpeed = Math.abs(speedRef.current);
-        const stepPct = distToCoast < 180 ? 100 : shipSpeed > 1.5 ? 2.4 + Math.min(3.5, shipSpeed * 0.14) : 0.7;
-        setActiveOceanVoyage((prev) => {
-          if (!prev) return null;
-          const nextPct = prev.progressPct + stepPct;
-          if (nextPct >= 100) {
-            window.setTimeout(() => handleCompleteOceanVoyage(prev.port), 50);
-            return null;
-          }
-          return { ...prev, progressPct: nextPct };
-        });
-      }
-
-      // 3. Fire Force live Water Cannon automatic oil-spill washdown
-      if (
-        activeCleanupMission &&
-        activeCleanupMission.kind === 'oil_spill' &&
-        vehicleExtrasRef.current.fireWaterSpraying
-      ) {
-        const pose = jeepPoseRef.current;
-        const target = activeCleanupMission.sites.find(
-          (s) =>
-            !clearedCleanupSites.includes(s.id) &&
-            Math.hypot(pose.x - s.x, pose.z - s.z) <= s.radiusM + 11
-        );
-        if (target) {
-          setCleanupSiteProgress((prev) => {
-            const cur = prev[target.id] ?? 0;
-            const nxt = Math.min(1, cur + 0.18);
-            if (nxt >= 0.99 && !clearedCleanupSites.includes(target.id)) {
-              window.setTimeout(() => {
-                setClearedCleanupSites((prevC) => {
-                  if (prevC.includes(target.id)) return prevC;
-                  const nextC = [...prevC, target.id];
-                  onAwardCivicBonusRef.current(`cleanup_site_${target.id}`, 25);
-                  if (nextC.length >= activeCleanupMission.sites.length) {
-                    const done = activeCleanupMission;
-                    setCompletedCleanupMissionIds((p) =>
-                      p.includes(done.id) ? p : [...p, done.id]
-                    );
-                    onAwardCivicBonusRef.current(`cleanup_mission_${done.id}`, done.rewardCoins);
-                    setActiveCleanupMission(null);
-                    sound.playSuccess(3);
-                    showToast(
-                      `🎉 ${done.titleMl} വാട്ടർ കാനൺ ഉപയോഗിച്ച് 100% പൂർത്തിയായി! +${done.rewardCoins} കോയിൻ`
-                    );
-                  } else {
-                    sound.playSuccess(2);
-                    showToast(`✅ ${target.localityMl} ഓയിൽ പൂർണ്ണമായും കഴുകി വൃത്തിയാക്കി!`);
-                  }
-                  return nextC;
-                });
-              }, 20);
-            }
-            return { ...prev, [target.id]: nxt };
-          });
-        }
-      }
-    }, 250);
-    return () => window.clearInterval(id);
-  }, [
-    activeCleanupMission,
-    activeElevatedMission,
-    activeOceanVoyage,
-    clearedCleanupSites,
-    handleCompleteOceanVoyage,
-    showToast,
-  ]);
-
-  // ============================================================================
-  // STEP 9: 7-CONTINENT 3D GLOBE, 8 AIRPORTS, 4 INTER-STATE REGIONS,
-  // WATER METRO, SEAPLANE, 100 HISTORY SCROLLS & KIDS EASY-DRIVE MODE
-  // ============================================================================
-
-  const handleSelectInterStateRegion = useCallback(
-    (regionId: InterStateRegionId, customArrivalLabelMl?: string) => {
-      const reg = getInterStateRegionSpec(regionId);
-      sound.unlockAudio();
-      sound.playSuccess(2);
-      setActiveRegionId(regionId);
-      setWeatherSeason(reg.defaultSeason);
-      saveWeatherSeason(reg.defaultSeason);
-      const nextPose: Jeep2DPose = {
-        x: reg.spawnPose.x,
-        z: reg.spawnPose.z,
-        headingRad: reg.spawnPose.headingRad,
-        y: 0,
-        pitchRad: 0,
-      };
-      jeepPoseRef.current = nextPose;
-      setJeepPoseUi({ ...nextPose });
-      speedRef.current = 0;
-      setSpeedKmh(0);
-      showToast(
-        `🌍 ${customArrivalLabelMl ?? reg.nameMl} (${reg.arabicName}) മേഖലയിൽ എത്തി! ${reg.climateNoteMl}`
-      );
-    },
-    [showToast]
-  );
-
-  const handleFlyToAirport = useCallback(
-    (airport: AirportHubSpec) => {
-      sound.unlockAudio();
-      sound.playSuccess(3);
-      handleSelectInterStateRegion(
-        airport.linkedRegionId,
-        `[${airport.code}] ${airport.nameMl}`
-      );
-      onAwardCivicBonusRef.current(`airport_flight_${airport.code}`, airport.rewardCoins);
-      showToast(
-        `✈️ ${airport.nameMl} (${airport.arabicName}) വിമാനത്താവളത്തിൽ സുരക്ഷിതമായി ലാൻഡ് ചെയ്തു! +${airport.rewardCoins} കോയിൻ`
-      );
-    },
-    [handleSelectInterStateRegion, showToast]
-  );
-
-  const handleBoardWaterMetro = useCallback(() => {
-    sound.unlockAudio();
-    jeepAudio.unlockAudio();
-    sound.playSuccess(2);
-    customPlayerChassisRef.current = null;
-    setCustomPlayerChassis(null);
-    setVehicleOverrideKind('boat');
-    elevatedTransitRef.current.activeLine = null;
-    elevatedTransitRef.current.mode = null;
-    setElevatedTransitUi({
-      activeLine: null,
-      mode: null,
-      speedKmh: 0,
-      nearestStationMl: null,
-      targetStationId: null,
-    });
-    ridingTrainRef.current = false;
-    setRidingTrain(false);
-    onFootModeRef.current = false;
-    setOnFootMode(false);
-    setEngineOn(true);
-    engineOnRef.current = true;
-    const dockPose: Jeep2DPose = { x: 184, z: 374, headingRad: 0.45, y: 0, pitchRad: 0 };
-    jeepPoseRef.current = dockPose;
-    setJeepPoseUi({ ...dockPose });
-    showToast('⛴️ വാട്ടർ മെട്രോ ഇലക്ട്രിക് ഫെറിയിൽ കയറി! തോണിപ്പറമ്പ് ↔ തീരനഗർ കായൽ യാത്ര തുടങ്ങാം.');
-  }, [showToast]);
-
-  const handleBoardSeaplane = useCallback(() => {
-    sound.unlockAudio();
-    jeepAudio.unlockAudio();
-    sound.playSuccess(2);
-    customPlayerChassisRef.current = 'seaplane';
-    setCustomPlayerChassis('seaplane');
-    setVehicleOverrideKind('boat');
-    elevatedTransitRef.current.activeLine = null;
-    elevatedTransitRef.current.mode = null;
-    setElevatedTransitUi({
-      activeLine: null,
-      mode: null,
-      speedKmh: 0,
-      nearestStationMl: null,
-      targetStationId: null,
-    });
-    ridingTrainRef.current = false;
-    setRidingTrain(false);
-    onFootModeRef.current = false;
-    setOnFootMode(false);
-    setEngineOn(true);
-    engineOnRef.current = true;
-    const seaRunwayPose: Jeep2DPose = { x: 248, z: 468, headingRad: 0.55, y: 0, pitchRad: 0 };
-    jeepPoseRef.current = seaRunwayPose;
-    setJeepPoseUi({ ...seaRunwayPose });
-    showToast('🛩️ കോസ്റ്റൽ സീപ്ലെയിനിൽ കയറി! വെള്ളത്തിൽ വേഗത കൂട്ടിയാൽ ആകാശത്തേക്ക് പറന്നുയരാം.');
-  }, [showToast]);
-
-  const handleBoardFreeRoamVehicle = useCallback(
-    (vehicleId: FreeRoamQuickVehicleId) => {
-      if (vehicleId === 'water_metro') {
-        handleBoardWaterMetro();
-        setFleetDrawerOpen(false);
-        return;
-      }
-      if (vehicleId === 'seaplane') {
-        handleBoardSeaplane();
-        setFleetDrawerOpen(false);
-        return;
-      }
-      if (vehicleId === 'passenger_train') {
-        handleBoardFreeRoamTrain('passenger');
-        setFleetDrawerOpen(false);
-        return;
-      }
-      if (vehicleId === 'goods_train') {
-        handleBoardFreeRoamTrain('goods');
-        setFleetDrawerOpen(false);
-        return;
-      }
-      if (vehicleId === 'helicopter') {
-        setFleetDrawerOpen(false);
-        handleCallOverheadHelicopter();
-        return;
-      }
-
-      sound.unlockAudio();
-      jeepAudio.unlockAudio();
-      sound.playSuccess(1);
-
-      elevatedTransitRef.current.activeLine = null;
-      elevatedTransitRef.current.mode = null;
-      setElevatedTransitUi({
-        activeLine: null,
-        mode: null,
-        speedKmh: 0,
-        nearestStationMl: null,
-        targetStationId: null,
-      });
-      ridingTrainRef.current = false;
-      setRidingTrain(false);
-      onFootModeRef.current = false;
-      setOnFootMode(false);
-      hiddenParkedVehicleIdRef.current = null;
-      setHiddenParkedVehicleId(null);
-      fuelPctRef.current = 100;
-      setFuelPct(100);
-      setEngineOn(true);
-      engineOnRef.current = true;
-      speedRef.current = 0;
-      setSpeedKmh(0);
-      setGearMode('D');
-      gearRef.current = 'D';
-      setFleetDrawerOpen(false);
-
-      if (vehicleId === 'sedan') {
-        customPlayerChassisRef.current = 'regular_car';
-        setCustomPlayerChassis('regular_car');
-        setVehicleOverrideKind('car');
-        showToast('🚗 സെഡാൻ കാർ തിരഞ്ഞെടുത്തു — യാത്ര തുടങ്ങാം!');
-        return;
-      }
-
-      customPlayerChassisRef.current = null;
-      setCustomPlayerChassis(null);
-
-      if (vehicleId === 'boat') {
-        setVehicleOverrideKind('boat');
-        const boatPose: Jeep2DPose = {
-          x: WATERWAY_SPECS.boatJetty.dockX,
-          z: WATERWAY_SPECS.boatJetty.dockZ,
-          headingRad: WATERWAY_SPECS.boatJetty.headingRad,
-          y: 0,
-          pitchRad: 0,
-        };
-        jeepPoseRef.current = boatPose;
-        setJeepPoseUi({ ...boatPose });
-        showToast('🚤 റെസ്ക്യൂ സ്പീഡ് ബോട്ടിൽ കയറി! നദിയിലും കടലിലും സഞ്ചരിക്കാം.');
-        return;
-      }
-
-      const mappedKind: KeralaCityVehicleId =
-        vehicleId === 'jeep' || vehicleId === 'auto'
-          ? 'car'
-          : vehicleId === 'fire_truck'
-            ? 'fireforce'
-            : vehicleId;
-      setVehicleOverrideKind(mappedKind);
-      if (vehicleId === 'auto') {
-        setCustomPlayerChassis('auto_taxi');
-      }
-      // If player was previously in water, place road vehicle cleanly on the main avenue
-      if (isNavigableWaterAt(jeepPoseRef.current.x, jeepPoseRef.current.z)) {
-        const roadPose = getInitialJeepPose();
-        jeepPoseRef.current = roadPose;
-        setJeepPoseUi({ ...roadPose });
-      }
-      const labelMap: Record<string, string> = {
-        jeep: 'അനൗൺസ്‌മെന്റ് ജീപ്പ്',
-        auto: 'ഓട്ടോറിക്ഷ',
-        ambulance: 'സഹചാരി ആംബുലൻസ്',
-        fire_truck: 'ഫയർ ഫോഴ്സ് ട്രക്ക്',
-        jcb: 'ജെ.സി.ബി എക്സ്കവേറ്റർ',
-        crane: 'മൊബൈൽ ഹൈഡ്രോളിക് ക്രെയിൻ',
-      };
-      showToast(`🚗 ${labelMap[vehicleId] ?? 'വാഹനം'} തിരഞ്ഞെടുത്തു — ഫ്രീ റോം ഡ്രൈവിംഗ് തുടങ്ങാം!`);
-    },
-    [handleBoardFreeRoamTrain, handleBoardSeaplane, handleBoardWaterMetro, handleCallOverheadHelicopter, showToast]
-  );
-
-  const handleStartInterStateMission = useCallback(
-    (mission: InterStateRegionMissionSpec) => {
-      handleSelectInterStateRegion(mission.regionId);
-      setActiveRegionMission(mission);
-      if (mission.recommendedVehicle === 'seaplane') {
-        handleBoardSeaplane();
-      } else {
-        customPlayerChassisRef.current = null;
-        setCustomPlayerChassis(null);
-        setVehicleOverrideKind(mission.recommendedVehicle);
-        onFootModeRef.current = false;
-        setOnFootMode(false);
-        setEngineOn(true);
-        engineOnRef.current = true;
-      }
-      const dest = {
-        x: mission.targetX,
-        z: mission.targetZ,
-        labelMl: mission.titleMl,
-        mode: 'driving' as const,
-      };
-      setCustomMapDestination(dest);
-      customMapDestinationRef.current = dest;
-      setNavigationOn(true);
-      showToast(`🚩 ${mission.titleMl} ആരംഭിച്ചു! GPS ലക്ഷ്യത്തിലേക്ക് നീങ്ങൂ.`);
-    },
-    [handleBoardSeaplane, handleSelectInterStateRegion, showToast]
-  );
-
-  const handleLocateHistoryScroll = useCallback(
-    (scroll: HistoryScrollSpec) => {
-      if (scroll.regionId !== activeRegionIdRef.current) {
-        handleSelectInterStateRegion(scroll.regionId);
-      }
-      const dest = {
-        x: scroll.x,
-        z: scroll.z,
-        labelMl: scroll.titleMl,
-        mode: 'driving' as const,
-      };
-      setCustomMapDestination(dest);
-      customMapDestinationRef.current = dest;
-      setNavigationOn(true);
-      showToast(`📜 ${scroll.titleMl} GPS മാപ്പിൽ പിൻ ചെയ്തു!`);
-    },
-    [handleSelectInterStateRegion, showToast]
-  );
-
-  const handleToggleKidsEasyDrive = useCallback(
-    (enabled: boolean) => {
-      setKidsEasyDriveMode(enabled);
-      kidsEasyDriveRef.current = enabled;
-      saveKidsEasyDriveMode(enabled);
-      sound.playClick();
-      showToast(
-        enabled
-          ? '🛡️ കുട്ടികളുടെ ഈസി ഡ്രൈവ് മോഡ് ON (മൃദുവായ സ്റ്റിയറിംഗ് & സുരക്ഷിത വേഗത)!'
-          : '🚗 സ്റ്റാൻഡേർഡ് ഡ്രൈവിംഗ് മോഡിലേക്ക് മാറി.'
-      );
-    },
-    [showToast]
-  );
-
-  // Step 9 Live Auto-Collection for 100 History Scrolls + Inter-State Regional Mission Arrival Check
-  useEffect(() => {
-    const id = window.setInterval(() => {
-      const pose = jeepPoseRef.current;
-      const curReg = activeRegionIdRef.current;
-      const collected = collectedScrollIdsRef.current;
-
-      // 1. Check nearby uncollected History Scrolls in active region
-      for (const sc of HUNDRED_HISTORY_SCROLLS) {
-        if (sc.regionId !== curReg || collected.includes(sc.id)) continue;
-        if (Math.hypot(pose.x - sc.x, pose.z - sc.z) <= 11.5) {
-          const nextIds = [...collected, sc.id];
-          collectedScrollIdsRef.current = nextIds;
-          setCollectedScrollIds(nextIds);
-          saveCollectedHistoryScrollIds(nextIds);
-          onAwardCivicBonusRef.current(`scroll_${sc.id}`, sc.rewardCoins);
-          sound.playSuccess(2);
-          showToast(
-            `📜 ${sc.titleMl} ലഭിച്ചു (${nextIds.length}/100)! ${sc.factMl} (+${sc.rewardCoins} കോയിൻ)`
-          );
-          break;
-        }
-      }
-
-      // 2. Check active Inter-State Region Mission arrival
-      if (activeRegionMission && activeRegionMission.regionId === curReg) {
-        if (Math.hypot(pose.x - activeRegionMission.targetX, pose.z - activeRegionMission.targetZ) <= 22) {
-          const doneM = activeRegionMission;
-          setActiveRegionMission(null);
-          setCompletedRegionMissionIds((prev) =>
-            prev.includes(doneM.id) ? prev : [...prev, doneM.id]
-          );
-          onAwardCivicBonusRef.current(`region_mission_${doneM.id}`, doneM.rewardCoins);
-          sound.playSuccess(3);
-          showToast(`🎉 ${doneM.titleMl} വിജയകരമായി പൂർത്തിയായി! +${doneM.rewardCoins} കോയിൻ!`);
-        }
-      }
-    }, 350);
-    return () => window.clearInterval(id);
-  }, [activeRegionMission, showToast]);
-
-  const handleDisembarkPassengerTrain = useCallback(() => {
-    const tr = passengerTrainRef.current;
-    const isStopped = tr.speedMps * 3.6 < 3.0;
-    const platform = tr.dockedStation ?? (isStopped ? RAILWAY_WORLD_SPEC.stations[0] : null);
-    if (!platform) {
-      showToast('🚂 ട്രെയിൻ സ്റ്റേഷനിൽ അല്ലെങ്കിൽ ബ്രേക്ക് അമർത്തി നിർത്തിയശേഷം ഇറങ്ങൂ!');
-      return;
-    }
-    sound.unlockAudio();
-    sound.playClick();
-    const disembarkPose: Jeep2DPose = {
-      x: platform.platformX,
-      z: platform.platformZ,
-      headingRad: platform.id === 'station_north' ? Math.PI : 0,
-      y: 0,
-      pitchRad: 0,
-    };
-    jeepPoseRef.current = disembarkPose;
-    setJeepPoseUi({ ...disembarkPose });
-    ridingTrainRef.current = false;
-    setRidingTrain(false);
-    setTrainDriverMode(false);
-    trainDriverControlRef.current.enabled = false;
-    onFootModeRef.current = true;
-    setOnFootMode(true);
-    showToast(`🚉 ${platform.nameMl}-ൽ സുരക്ഷിതമായി ഇറങ്ങി!`);
-  }, [showToast]);
-
-  // Phase 3: Dynamic On-Foot Context Action Button (Walkable Interiors OR Mounting Parked Vehicles!)
-  const handleOnFootContextAction = useCallback(() => {
-    if (!onFootModeRef.current) return;
-    sound.unlockAudio();
-    const spot = nearInteriorSpotRef.current;
-    if (spot) {
-      if (!completedInteriorSetRef.current.has(spot.id)) {
-        completedInteriorSetRef.current.add(spot.id);
-        setCompletedInteriorIds(Array.from(completedInteriorSetRef.current));
-        onAwardCivicBonusRef.current(spot.id, spot.rewardXp);
-      }
-      sound.playSuccess(2);
-      triggerHaptic(22);
-      nearInteriorSpotRef.current = null;
-      setNearInteriorSpot(null);
-      showToast(spot.doneToastMl);
-      return;
-    }
-    if (nearParkedVehicleRef.current) {
-      handleEnterNearbyVehicle();
-      return;
-    }
-    showToast('🚶 SKSSF ഓഫീസ്, സഹചാരി, വായനശാല, പള്ളി അല്ലെങ്കിൽ പാർക്ക് ചെയ്ത വാഹനത്തിന് അരികിലേക്ക് നടക്കൂ!');
-  }, [handleEnterNearbyVehicle, showToast]);
-
-  const handleOnFootContextActionRef = useRef(handleOnFootContextAction);
-  handleOnFootContextActionRef.current = handleOnFootContextAction;
-
-  const setTutorialMode = useCallback((next: boolean) => {
-    setTutorialEnabled(next);
-    saveTutorialPreference(next);
-    if (next) setTutorialStepIdx(0);
-  }, []);
-
-  const selectSteeringMode = useCallback((mode: SteeringControlMode) => {
-    sound.unlockAudio();
-    sound.playClick();
-    triggerHaptic(12);
-    setSteeringMode(mode);
-    saveSteeringMode(mode);
-  }, []);
-
-  const toggleDriverSide = useCallback(() => {
-    sound.unlockAudio();
-    sound.playClick();
-    triggerHaptic(14);
-    setDriverSide((prev) => {
-      const next: DriverSideMode = prev === 'left' ? 'right' : 'left';
-      saveDriverSide(next);
-      return next;
-    });
-  }, []);
-
-  const advanceTutorialFrom = useCallback((stepId: DrivingTutorialStepId) => {
-    setTutorialStepIdx((curr) => {
-      const currentStep = DRIVING_TUTORIAL_STEPS[curr];
-      if (!currentStep || currentStep.id !== stepId) return curr;
-      if (curr >= DRIVING_TUTORIAL_STEPS.length - 1) {
-        setTutorialEnabled(false);
-        saveTutorialPreference(false);
-        return DRIVING_TUTORIAL_STEPS.length;
-      }
-      return curr + 1;
-    });
-  }, []);
-
-  useEffect(() => {
-    if (!tutorialEnabled) return;
-    if (tutorialStepIdx === 1 && totalTravelledRef.current >= 28) {
-      advanceTutorialFrom('free_steer');
-    } else if (tutorialStepIdx === 3 && totalTravelledRef.current >= 160) {
-      advanceTutorialFrom('rules_sidebar');
-    }
-  }, [tutorialEnabled, tutorialStepIdx, jeepPoseUi, advanceTutorialFrom]);
-
-  // Reset physics, pose & coverage cleanly
-  useEffect(() => {
-    if (resetEpoch === 0) return;
-    const initPose = getModeInitialPose();
-    jeepPoseRef.current = { ...initPose };
-    if (campaignMode === 'free_roam') {
-      onFootModeRef.current = true;
-      setOnFootMode(true);
-    }
-    speedRef.current = 0;
-    rpmRef.current = 0;
-    steerAngleRef.current = 0;
-    wheelRef.current = 0;
-    trafficClockRef.current = 0;
-    trafficVehiclesRef.current = createInitialTrafficVehicles();
-    engineOnRef.current = false;
-    gasRef.current = false;
-    brakeRef.current = false;
-    gearRef.current = 'D';
-    handbrakeRef.current = false;
-    keySteerDirRef.current = 0;
-    btnSteerDirRef.current = 0;
-    quietViolationTimersRef.current = {};
-    quietPenalizedZonesRef.current.clear();
-    speedLimitTimersRef.current = {};
-    speedLimitPenalizedRef.current.clear();
-    signalCooldownRef.current = {};
-    zebraCooldownRef.current = {};
-    bayHoldSecRef.current = {};
-    bayIdleNoMicSecRef.current = 0;
-    bayIdleNeedMicRef.current = false;
-    setBayIdleNeedMic(false);
-    bayAutoStoppedRef.current.clear();
-    completedBaysRef.current.clear();
-    startBayAnnouncedRef.current = false;
-    trafficAlertCooldownRef.current = 0;
-    footpathCooldownRef.current = 0;
-    collisionCooldownRef.current = 0;
-    pulledOutStartBayRef.current = false;
-    indicatorTurnBonusCooldownRef.current = 0;
-    straightWithIndicatorDistRef.current = 0;
-    roundaboutBonusCooldownRef.current = 0;
-    roundaboutWrongCooldownRef.current = 0;
-    totalTravelledRef.current = 0;
-    driveCompletedCalledRef.current = false;
-    hornActiveRef.current = false;
-    azanActiveRef.current = false;
-    azanCooldownRef.current = 0;
-    azanViolationTimerRef.current = 0;
-    azanPenalizedRef.current = false;
-    drivingElapsedRef.current = 0;
-    nextPeriodicAzanSecRef.current = 92;
-    prayerStateRef.current = 'idle';
-    masjidGateOpenRef.current = false;
-    madrasaGateOpenRef.current = false;
-    madrasaOpenAnnouncedRef.current = false;
-    masjidPrayerDroneProgressRef.current = 0;
-    tiltRollRadRef.current = 0;
-
-    const freshBits = Array.from({ length: TOTAL_COVERAGE_SEGMENTS }, () => false);
-    const freshMissedBits = Array.from({ length: TOTAL_COVERAGE_SEGMENTS }, () => false);
-    coveredRef.current = freshBits;
-    drivenWithoutMicRef.current = freshMissedBits;
-    coveredCountRef.current = 0;
-    wasInQuietZoneRef.current = false;
-    setJustLeftQuietZone(false);
-    setHasPulledOutOfStartBay(false);
-    setStartBayAnnounced(false);
-    setStartBaySecLeft(4);
-    setBaySecLeft(5);
-    setAzanActive(false);
-    setJustFinishedAzan(false);
-    setPrayerState('idle');
-    setPrayerDronePct(0);
-    setRearHornAlert(false);
-    setNeedsIndicatorOffPrompt(false);
-    setRoundaboutWrongWay(false);
-    setCoveredBits(freshBits);
-    setDrivenWithoutMicBits(freshMissedBits);
-    setCompletedBays([]);
-    setBayProgressPct(0);
-    setLaneAlertMsg(null);
-    setFullMapOpen(false);
-    setLayoutEditMode(false);
-
-    setEngineOn(false);
-    setHeadlightsOn(false);
-    setTurnSignal('none');
-    setSidebarOpen(false);
-    setSpeedKmh(0);
-    setRpm(0);
-    onFootModeRef.current = false;
-    setOnFootMode(false);
-    parkedPlayerVehicleRef.current = null;
-    abandonedVehiclesRef.current = [];
-    takenHomeVehicleIdsRef.current = [];
-    setTakenHomeVehicleIds([]);
-    ridingTrainRef.current = false;
-    setRidingTrain(false);
-    setTrainDockPrompt(null);
-    setRefuelPromptOpen(false);
-    refuelPromptDismissedAtPumpRef.current = false;
-    setVehicleOverrideKind(null);
-    hiddenParkedVehicleIdRef.current = null;
-    setHiddenParkedVehicleId(null);
-    nearInteriorSpotRef.current = null;
-    setNearInteriorSpot(null);
-    nearParkedVehicleRef.current = null;
-    setNearParkedVehicle(null);
-    setJeepPoseUi({ ...initPose });
-    setSteerAngle(0);
-    setTrafficClockSec(0);
-    setGasPressed(false);
-    setBrakePressed(false);
-    setGearMode('D');
-    setHandbrakeOn(false);
-    setCameraMode('chase');
-    setCameraZoom(1.0);
-    setAnnouncementOn(false);
-    setSirenOn(false);
-    setHornPressed(false);
-    // ALWAYS reset Fuel Tank to 100% on Mission Retry / Restart (never carry over depleted fuel!)
-    fuelPctRef.current = 100;
-    setFuelPct(100);
-    lowFuelAlertShownRef.current = false;
-    emptyFuelAlertShownRef.current = false;
-    setRouteToPetrolPump(false);
-    setAutoRideActive(false);
-    autoRideActiveRef.current = false;
-    setMissionAutoPlayActive(false);
-    missionAutoPlayRef.current = false;
-    setControlsDrawerOpen(false);
-    setControlManagerOpen(false);
-    setCivicToast(null);
-    setDismissedAlertKey(null);
-    setAutoHiddenAlertKey(null);
-    rivalVehiclesRef.current = [];
-    rivalDriversRef.current = [];
-    rivalSegmentColorsRef.current = {};
-    rivalClaimedTotalRef.current = 0;
-    setRivalSegmentColors({});
-    setRivalPositionsUi([]);
-    jeepAudio.stopAll();
-    if (tutorialEnabled) setTutorialStepIdx(0);
-  }, [resetEpoch, tutorialEnabled]);
-
-  // Subscribe to pre-recorded PA Echo announcement playback status + clean up all Jeep audio on unmount
-  useEffect(() => {
-    const unsub = jeepAudio.subscribe(setPaAudioSnap);
-    return () => {
-      unsub();
-      if (rearHornTimerRef.current !== null) {
-        window.clearTimeout(rearHornTimerRef.current);
-      }
-      jeepAudio.stopAll();
-    };
-  }, []);
-
-  // Pre-warm the static pre-recorded announcement MP3 as soon as rigging/driving begins (0ms instant start!)
-  useEffect(() => {
-    const preset =
-      ANNOUNCEMENT_PRESETS.find((p) => p.id === selectedPresetId) ?? ANNOUNCEMENT_PRESETS[0];
-    if (preset.audioUrls[0]) {
-      jeepAudio.prefetchAudioUrl(preset.audioUrls[0]);
-    }
-  }, [stagePhase, selectedPresetId]);
-
-  // Sync Pre-recorded PA Loudspeaker Echo broadcast with Mic ON/OFF (also works on inverter in Start Bay before engine start!)
-  const canAnnounceWithoutEngine = !hasPulledOutOfStartBay;
-  useEffect(() => {
-    const canBroadcastNow =
-      stagePhase === 'driving' &&
-      (engineOn || canAnnounceWithoutEngine) &&
-      !failed &&
-      !stagePaused;
-    if (canBroadcastNow && announcementOn) {
-      const preset =
-        ANNOUNCEMENT_PRESETS.find((p) => p.id === selectedPresetId) ?? ANNOUNCEMENT_PRESETS[0];
-      jeepAudio.startAnnouncement(preset.audioUrls);
-    } else {
-      jeepAudio.stopAnnouncement(canBroadcastNow);
-    }
-  }, [
+  const {
+    handleChangeWeatherSeason,
+    currentMalabarLocalityMl,
+    capture3DSnapshot,
+    handleAdjustCameraAngle,
+    handleStartWalkVideoRecording,
+    handleStopWalkVideoRecording,
+    handleCallOverheadHelicopter,
+    handleBoardOverheadHelicopter,
+    handleCancelOverheadHelicopter,
+    handleDispatchServiceVehicle,
+    handleStartMeetingHallPan,
+    spottedNearbyPeers,
+    handleTriggerSkipRide,
+    currentAdminZone,
+    activeVehicleDisplayMl,
+    handleVehicleContextAction,
+    handleStepOutOfVehicle,
+    handleEnterNearbyVehicle,
+    handleOnFootContextAction,
+    handleOnFootContextActionRef,
+    setTutorialMode,
+    selectSteeringMode,
+    toggleDriverSide,
+    advanceTutorialFrom,
+    toggleEngine,
+    handleHornStart,
+    handleHornStop,
+    toggleHeadlights,
+    toggleTurnSignal,
+    toggleAnnouncement,
+    selectCameraMode,
+    cycleCameraMode,
+    handleZoomIn,
+    handleZoomOut,
+    handleZoomReset,
+    cycleAnnouncementPreset,
+    handleTapNavigationMinimap,
+    handleToggleNavigation,
+    handleRefuelAtPump,
+    handleTowToPetrolPump,
+  } = useBoardingController({
     stagePhase,
-    engineOn,
-    canAnnounceWithoutEngine,
-    announcementOn,
     failed,
     stagePaused,
+    azanPaused,
+    campaignMode,
+    resetEpoch,
+    tutorialEnabled,
+    tutorialStepIdx,
+    activeVehicleKind,
+    sirenOn,
+    engineOn,
+    onFootMode,
+    ridingTrain,
+    smartphoneOpen,
+    visitedTimelineLength: visitedTimeline.length,
+    walkVideoRecSec,
+    autoRideActive,
+    missionAutoPlayActive,
+    autoRideCameraAngle,
+    fireLadderDeploying,
+    hasPulledOutOfStartBay,
+    announcementOn,
     selectedPresetId,
-  ]);
-
-  // Pause/resume or stop Masjid Azan cleanly with game lifecycle (NEVER pause Azan while praying_drone orbits!)
-  useEffect(() => {
-    if (stagePhase !== 'driving' || failed) {
-      jeepAudio.stopMasjidAzan();
-      azanActiveRef.current = false;
-      setAzanActive(false);
-      return;
-    }
-    jeepAudio.pauseMasjidAzan(azanPaused);
-  }, [stagePhase, failed, azanPaused]);
-
-  // Silence continuous engine & horn audio immediately when paused, failed, or leaving driving stage
-  useEffect(() => {
-    if (stagePhase !== 'driving' || failed || stagePaused || !engineOn) {
-      hornActiveRef.current = false;
-      jeepAudio.stopHorn();
-      setHornPressed(false);
-      if (stagePhase !== 'driving' || failed || stagePaused) {
-        jeepAudio.updateEngine({
-          engineOn: false,
-          speedKmh: 0,
-          rpm: 0,
-          gasPressed: false,
-          brakePressed: false,
-          handbrakeOn: false,
-          gearMode: 'P',
-        });
-      }
-    }
-  }, [stagePhase, failed, stagePaused, engineOn]);
-
-  const toggleEngine = useCallback(() => {
-    if (stagePhase !== 'driving' || failed) return;
-    sound.unlockAudio();
-    jeepAudio.unlockAudio();
-    if (!engineOnRef.current && fuelPctRef.current <= 0.05) {
-      showToast('⛽ ഇന്ധനം 0% ആണ് — എൻജിൻ സ്റ്റാർട്ട് ആകില്ല! വാഹനത്തിൽ നിന്ന് ഇറങ്ങൂ.');
-      return;
-    }
-    setEngineOn((prev) => {
-      const next = !prev;
-      if (next) {
-        jeepAudio.playEngineStart();
-        jeepAudio.prefetchMasjidAzan();
-        triggerHaptic([22, 20, 30]);
-        setHandbrakeOn(false);
-        if (gearRef.current === 'P') setGearMode('D');
-        rpmRef.current = 1450;
-        setRpm(1450);
-        setSidebarOpen(false);
-        advanceTutorialFrom('start_engine');
-      } else {
-        jeepAudio.playEngineStop();
-        triggerHaptic(14);
-        gasRef.current = false;
-        setGasPressed(false);
-      }
-      return next;
-    });
-  }, [stagePhase, failed, advanceTutorialFrom, showToast]);
-
-  const handleHornStart = useCallback(() => {
-    if (stagePhase !== 'driving' || failed || stagePaused) return;
-    sound.unlockAudio();
-    jeepAudio.unlockAudio();
-    hornActiveRef.current = true;
-    setHornPressed(true);
-    jeepAudio.startHorn();
-    triggerHaptic(14);
-    const surf = queryRoadSurface(
-      jeepPoseRef.current.x,
-      jeepPoseRef.current.z,
-      jeepPoseRef.current.y ?? 0
-    );
-    if (getQuietZoneAt(surf.edgeId, surf.t) !== null || azanActiveRef.current) {
-      showToast('🔇 നിശ്ശബ്ദ മേഖല · ഹോൺ ഒഴിവാക്കൂ');
-    }
-  }, [stagePhase, failed, stagePaused, showToast]);
-
-  const handleHornStop = useCallback(() => {
-    hornActiveRef.current = false;
-    setHornPressed(false);
-    jeepAudio.stopHorn();
-  }, []);
-
-  const toggleHeadlights = useCallback(() => {
-    if (stagePhase !== 'driving' || failed) return;
-    sound.unlockAudio();
-    jeepAudio.unlockAudio();
-    sound.playPop();
-    triggerHaptic(12);
-    setHeadlightsOn((prev) => !prev);
-  }, [stagePhase, failed]);
-
-  const toggleTurnSignal = useCallback((dir: 'left' | 'right') => {
-    sound.unlockAudio();
-    jeepAudio.unlockAudio();
-    sound.playClick();
-    triggerHaptic(10);
-    setTurnSignal((prev) => (prev === dir ? 'none' : dir));
-  }, []);
-
-  const toggleAnnouncement = useCallback(() => {
-    if (stagePhase !== 'driving' || failed) return;
-    sound.unlockAudio();
-    jeepAudio.unlockAudio();
-    setAnnouncementOn((prev) => {
-      const next = !prev;
-      if (next) {
-        bayIdleNoMicSecRef.current = 0;
-        bayIdleNeedMicRef.current = false;
-        setBayIdleNeedMic(false);
-        triggerHaptic([16, 22, 16]);
-        setMicTestPulse(true);
-        window.setTimeout(() => setMicTestPulse(false), 650);
-      } else {
-        triggerHaptic(12);
-      }
-      return next;
-    });
-  }, [stagePhase, failed]);
-
-  const selectCameraMode = useCallback((camId: Jeep3DCameraMode) => {
-    sound.unlockAudio();
-    sound.playClick();
-    triggerHaptic(10);
-    setCameraMode(camId);
-  }, []);
-
-  const cycleCameraMode = useCallback(() => {
-    sound.unlockAudio();
-    sound.playClick();
-    triggerHaptic(10);
-    setCameraMode((prev) => {
-      const idx = ALL_CAMERA_CYCLE.indexOf(prev);
-      return ALL_CAMERA_CYCLE[(idx + 1) % ALL_CAMERA_CYCLE.length];
-    });
-  }, []);
-
-  const handleZoomIn = useCallback(() => {
-    sound.unlockAudio();
-    sound.playClick();
-    triggerHaptic(8);
-    setCameraZoom((z) => Math.min(MAX_CAMERA_ZOOM, Math.round((z + CAMERA_ZOOM_STEP) * 100) / 100));
-  }, []);
-
-  const handleZoomOut = useCallback(() => {
-    sound.unlockAudio();
-    sound.playClick();
-    triggerHaptic(8);
-    setCameraZoom((z) => Math.max(MIN_CAMERA_ZOOM, Math.round((z - CAMERA_ZOOM_STEP) * 100) / 100));
-  }, []);
-
-  const handleZoomReset = useCallback(() => {
-    sound.unlockAudio();
-    sound.playClick();
-    triggerHaptic(8);
-    setCameraZoom(1.0);
-  }, []);
-
-  const cycleAnnouncementPreset = useCallback(() => {
-    sound.unlockAudio();
-    sound.playClick();
-    const idx = ANNOUNCEMENT_PRESETS.findIndex((p) => p.id === selectedPresetId);
-    const nextPreset = ANNOUNCEMENT_PRESETS[(idx + 1) % ANNOUNCEMENT_PRESETS.length];
-    setSelectedPresetId(nextPreset.id);
-    setMicTestPulse(true);
-    window.setTimeout(() => setMicTestPulse(false), 500);
-  }, [selectedPresetId, setSelectedPresetId]);
-
-  const handleTapNavigationMinimap = useCallback(() => {
-    sound.unlockAudio();
-    sound.playClick();
-    triggerHaptic(12);
-    if (!navigationOn) {
-      setNavigationOn(true);
-    }
-    setFullMapOpen(true);
-    advanceTutorialFrom('nav_map');
-  }, [navigationOn, advanceTutorialFrom]);
-
-  const handleToggleNavigation = useCallback(() => {
-    sound.unlockAudio();
-    sound.playClick();
-    triggerHaptic(10);
-    setNavigationOn((prev) => !prev);
-  }, []);
-
-  const triggerBayCelebration = useCallback((bay: AnnouncementBaySpec) => {
-    if (freeRoamRef.current || campaignMode === 'free_roam') return;
-    const sm = sampleEdgeAtT(bay.edgeId, bay.centerT);
-    const bayX = sm.x + sm.rx * bay.side * 6.8;
-    const bayZ = sm.z + sm.rz * bay.side * 6.8;
-
-    // Pick next uncompleted Parking Bay (or Madrasa Garden once all 4 bays are done!)
-    const nextBay = ANNOUNCEMENT_BAYS.find(
-      (b) => b.id !== bay.id && !completedBaysRef.current.has(b.id)
-    );
-    let nextX = MADRASA_GARDEN_ZONE.parkX;
-    let nextZ = MADRASA_GARDEN_ZONE.parkZ;
-    let nextTargetNameMl = 'അൽബിർ മദ്രസ പൂന്തോട്ടം';
-    if (nextBay) {
-      const ns = sampleEdgeAtT(nextBay.edgeId, nextBay.centerT);
-      nextX = ns.x + ns.rx * nextBay.side * 6.8;
-      nextZ = ns.z + ns.rz * nextBay.side * 6.8;
-      nextTargetNameMl = nextBay.shortMl;
-    }
-
-    bayCelebrationRef.current = {
-      active: true,
-      bayX,
-      bayZ,
-      bayHeadingRad: sm.headingRad,
-      baySide: bay.side,
-      nextX,
-      nextZ,
-      progress: 0,
-    };
-    setBayCelebration({
-      bayId: bay.id,
-      bayNameMl: bay.shortMl,
-      nextTargetNameMl,
-      phase: 'flags',
-      startProgress: 0,
-      durationSec: 7.4,
-      runNonce: Date.now(),
-    });
-  }, []);
-
-  // Gentle, Clear ~5.6s High-Arch ("റാ ഷേപ്പ്") Drone Preview from current vehicle -> High Over Midpoint -> Next Pink Target (360° orbit) -> High Over Midpoint -> Vehicle!
-  const triggerRoutePreviewToNext = useCallback(() => {
-    const pose = jeepPoseRef.current;
-    let nextX = MADRASA_GARDEN_ZONE.parkX;
-    let nextZ = MADRASA_GARDEN_ZONE.parkZ;
-    let nextTargetNameMl = 'അൽബിർ മദ്രസ പൂന്തോട്ടം';
-
-    if (isGardenModeRef.current) {
-      if (!gardenHasCanRef.current) {
-        nextX = MADRASA_PICKUP_CAN_WORLD.wx;
-        nextZ = MADRASA_PICKUP_CAN_WORLD.wz;
-        nextTargetNameMl = 'മദ്രസ വരാന്തയിലെ വെള്ളപ്പാത്രം';
-      } else {
-        const hasRemainingFlower = MADRASA_GARDEN_SPOTS.some(
-          (sp) => sp.kind === 'flower' && !wateredGardenSetRef.current.has(sp.id)
-        );
-        if (hasRemainingFlower && gardenWaterLevelRef.current < 50) {
-          nextX = MADRASA_WATER_TAP_WORLD.wx;
-          nextZ = MADRASA_WATER_TAP_WORLD.wz;
-          nextTargetNameMl = 'മദ്രസ പൈപ്പ് (വെള്ളം നിറയ്ക്കാം)';
-        } else {
-          const nextSpot = MADRASA_GARDEN_SPOTS.find((sp) => !wateredGardenSetRef.current.has(sp.id));
-          if (nextSpot) {
-            nextX = nextSpot.wx;
-            nextZ = nextSpot.wz;
-            nextTargetNameMl = nextSpot.labelMl;
-          }
-        }
-      }
-    } else if (prayerStateRef.current === 'called') {
-      const dMahallu = Math.hypot(
-        pose.x - MASJID_COMPOUND_ZONE.parkX,
-        pose.z - MASJID_COMPOUND_ZONE.parkZ
-      );
-      const dAlBayan = Math.hypot(
-        pose.x - AL_BAYAN_MASJID_ZONE.parkX,
-        pose.z - AL_BAYAN_MASJID_ZONE.parkZ
-      );
-      if (dAlBayan < dMahallu) {
-        nextX = AL_BAYAN_MASJID_ZONE.parkX;
-        nextZ = AL_BAYAN_MASJID_ZONE.parkZ;
-        nextTargetNameMl = 'അൽ ബയാൻ ഗ്രാൻഡ് മസ്ജിദ്';
-      } else {
-        nextX = MASJID_COMPOUND_ZONE.parkX;
-        nextZ = MASJID_COMPOUND_ZONE.parkZ;
-        nextTargetNameMl = 'മഹല്ല് ജുമാ മസ്ജിദ്';
-      }
-    } else {
-      const nextBay = ANNOUNCEMENT_BAYS.find((b) => !completedBaysRef.current.has(b.id));
-      if (nextBay) {
-        const ns = sampleEdgeAtT(nextBay.edgeId, nextBay.centerT);
-        nextX = ns.x + ns.rx * nextBay.side * 6.8;
-        nextZ = ns.z + ns.rz * nextBay.side * 6.8;
-        nextTargetNameMl = nextBay.shortMl;
-      }
-    }
-
-    bayCelebrationRef.current = {
-      active: true,
-      bayX: pose.x,
-      bayZ: pose.z,
-      bayHeadingRad: pose.headingRad,
-      baySide: 1,
-      nextX,
-      nextZ,
-      progress: 0.28,
-    };
-    setBayCelebration({
-      bayId: `preview_${Date.now()}`,
-      bayNameMl: 'വഴി കാണാം',
-      nextTargetNameMl,
-      phase: 'next_overview',
-      startProgress: 0.28,
-      durationSec: 5.6,
-      runNonce: Date.now(),
-    });
-  }, []);
-
-  const triggerBayCelebrationRef = useRef(triggerBayCelebration);
-  triggerBayCelebrationRef.current = triggerBayCelebration;
-  const triggerRoutePreviewRef = useRef(triggerRoutePreviewToNext);
-  triggerRoutePreviewRef.current = triggerRoutePreviewToNext;
-
-  const waterGardenSpot = useCallback(
-    (spotId: string) => {
-      if (wateredGardenSetRef.current.has(spotId)) return;
-      const spot = MADRASA_GARDEN_SPOTS.find((s) => s.id === spotId);
-      if (!spot) return;
-      wateredGardenSetRef.current.add(spotId);
-      const nextList = Array.from(wateredGardenSetRef.current);
-      setWateredGardenIds(nextList);
-      sound.playPop();
-      triggerHaptic([18, 22]);
-      onAwardCivicBonusRef.current(`garden_${spotId}`, 10);
-      showToast(
-        spot.kind === 'leaves'
-          ? `🍂 ${spot.labelMl} വൃത്തിയാക്കി! (${nextList.length}/${MADRASA_GARDEN_SPOTS.length})`
-          : `💧 ${spot.labelMl} നനച്ചു! (${nextList.length}/${MADRASA_GARDEN_SPOTS.length})`
-      );
-      if (nextList.length >= MADRASA_GARDEN_SPOTS.length && !driveCompletedCalledRef.current) {
-        // After watering all Al-Birr garden spots, unlock the gate & let the player take their parked SKSSF Jeep from the parking lot!
-        setGardenReadyForJeepDriveOut(true);
-        gardenReadyForJeepDriveOutRef.current = true;
-        madrasaGateOpenRef.current = true;
-        sound.playSuccess(2);
-        showToast(
-          '🌿 പൂന്തോട്ടം നനയ്ക്കൽ പൂർത്തിയായി! ഇനി പാർക്കിംഗിൽ സൈക്കിളിന് അരികിലുള്ള നിങ്ങളുടെ ജീപ്പിൽ കയറി പുറത്തേക്ക് ഓടിക്കാം!'
-        );
-      }
-    },
-    [showToast]
-  );
-
-  // Board the player's outfitted SKSSF Jeep parked beside the cycle in Al-Birr Madrasa to drive out to the next stage!
-  const handleBoardMadrasaParkedJeep = useCallback(() => {
-    if (!gardenReadyForJeepDriveOutRef.current || gardenDrivingJeepOutRef.current || driveCompletedCalledRef.current) {
-      return;
-    }
-    sound.unlockAudio();
-    sound.playSuccess(2);
-    triggerHaptic([18, 24]);
-    walkInputRef.current = { fwd: false, back: false, left: false, right: false };
-    lookInputRef.current = { up: false, down: false, left: false, right: false };
-    setGardenDrivingJeepOut(true);
-    gardenDrivingJeepOutRef.current = true;
-    isGardenModeRef.current = false;
-    setVehicleOverrideKind('car');
-    setCameraMode('chase');
-    setEngineOn(true);
-    engineOnRef.current = true;
-    setGearMode('D');
-    gearRef.current = 'D';
-    setHandbrakeOn(false);
-    handbrakeRef.current = false;
-    madrasaGateOpenRef.current = true;
-    const jeepStartPose: Jeep2DPose = {
-      x: MADRASA_PARKED_JEEP_WORLD.wx,
-      z: MADRASA_PARKED_JEEP_WORLD.wz,
-      headingRad: MADRASA_PARKED_JEEP_WORLD.headingRad,
-      y: 0,
-      pitchRad: 0,
-    };
-    jeepPoseRef.current = { ...jeepStartPose };
-    setJeepPoseUi({ ...jeepStartPose });
-    showToast('🚙 ജീപ്പിൽ കയറി! തുറന്ന മദ്രസ ഗേറ്റിലൂടെ റോഡിലേക്ക് ഇറങ്ങി അടുത്ത ഘട്ടത്തിലേക്ക് പോകാം.');
-  }, [showToast]);
-
-  const waterGardenSpotRef = useRef(waterGardenSpot);
-  waterGardenSpotRef.current = waterGardenSpot;
-
-  // Context-Sensitive Action Button Handler for First-Person POV Al-Birr Madrasa Garden!
-  // Step 1: Pick up Watering Can from Madrasa steps/veranda -> Step 2: Fill under Tap (from ANY distance!) -> Step 3: Water Flower Pots!
-  const handleGardenContextAction = useCallback(() => {
-    if (!isGardenModeRef.current || driveCompletedCalledRef.current) return;
-    if (gardenActionStateRef.current !== 'idle') return;
-
-    // Step 4: All garden spots watered -> Board the player's parked SKSSF Jeep in the parking lot!
-    if (gardenReadyForJeepDriveOutRef.current) {
-      handleBoardMadrasaParkedJeep();
-      return;
-    }
-
-    // Step 1: Must pick up the Watering Can from the Madrasa veranda first!
-    if (!gardenHasCanRef.current) {
-      if (nearPickupCanRef.current) {
-        setGardenHasCan(true);
-        gardenHasCanRef.current = true;
-        setNearPickupCan(false);
-        nearPickupCanRef.current = false;
-        sound.playSuccess(2);
-        triggerHaptic([18, 22]);
-        showToast('🪣 വെള്ളപ്പാത്രം എടുത്തു! ഇനി പൈപ്പിലേക്ക് പോയി വെള്ളം നിറയ്ക്കൂ.');
-      } else {
-        sound.playClick();
-        showToast('🪣 ആദ്യം മദ്രസയുടെ സ്റ്റെപ്പ് കയറി സൈഡിൽ വെച്ച വെള്ളപ്പാത്രം എടുക്കൂ!');
-      }
-      return;
-    }
-
-    // Step 2: Fill water at the Pipe — places the can directly under the pipe spout & fills with animation REGARDLESS of distance!
-    if (gardenWaterLevelRef.current < 50 || (nearWaterTapRef.current && gardenWaterLevelRef.current < 100)) {
-      sound.playClick();
-      walkInputRef.current = { fwd: false, back: false, left: false, right: false };
-      lookInputRef.current = { up: false, down: false, left: false, right: false };
-      setGardenActionState('refilling');
-      gardenActionStateRef.current = 'refilling';
-      showToast('🚰 പൈപ്പ് തുറന്ന് പാത്രത്തിൽ വെള്ളം നിറയ്ക്കുന്നു...');
-      if (gardenActionTimerRef.current) window.clearTimeout(gardenActionTimerRef.current);
-      gardenActionTimerRef.current = window.setTimeout(() => {
-        setGardenWaterLevel(100);
-        gardenWaterLevelRef.current = 100;
-        setGardenActionState('idle');
-        gardenActionStateRef.current = 'idle';
-        sound.playSuccess(2);
-        triggerHaptic([20, 25]);
-        showToast('💧 വെള്ളപ്പാത്രം നിറഞ്ഞു (100%)! ഇനി ഇഷ്ടമുള്ള ചെടിച്ചട്ടിയിൽ ഒഴിക്കൂ.');
-      }, 1850);
-      return;
-    }
-
-    const spot = nearGardenSpotRef.current;
-    if (spot) {
-      if (spot.kind === 'leaves') {
-        waterGardenSpotRef.current(spot.id);
-        return;
-      }
-      if (gardenWaterLevelRef.current >= 50) {
-        sound.playClick();
-        setGardenActionState('pouring');
-        gardenActionStateRef.current = 'pouring';
-        const spotId = spot.id;
-        if (gardenActionTimerRef.current) window.clearTimeout(gardenActionTimerRef.current);
-        gardenActionTimerRef.current = window.setTimeout(() => {
-          const nextLvl = Math.max(0, gardenWaterLevelRef.current - 50);
-          setGardenWaterLevel(nextLvl);
-          gardenWaterLevelRef.current = nextLvl;
-          setGardenActionState('idle');
-          gardenActionStateRef.current = 'idle';
-          waterGardenSpotRef.current(spotId);
-        }, 950);
-        return;
-      }
-      sound.playClick();
-      showToast('🚰 വെള്ളം തീർന്നു! പൈപ്പിൽ വെള്ളം നിറയ്ക്കൂ.');
-      return;
-    }
-
-    showToast('🌸 തിളങ്ങുന്ന ഏതെങ്കിലും ചെടിച്ചട്ടിക്ക് അരികിലേക്ക് നടക്കൂ!');
-  }, [showToast, handleBoardMadrasaParkedJeep]);
-
-  const handleGardenContextActionRef = useRef(handleGardenContextAction);
-  handleGardenContextActionRef.current = handleGardenContextAction;
-
-  // Initialize Quick Mode (Vehicle or Al-Birr Madrasa Garden) directly inside the unified Mahallu 3D World!
-  // Uses stable primitive deps (matchedRacePeersKey) so parent XP awards NEVER reset the garden or replay the 360° intro!
-  useEffect(() => {
-    if (!activeQuickMission) return;
-    wateredGardenSetRef.current.clear();
-    setWateredGardenIds([]);
-    setGardenHasCan(false);
-    gardenHasCanRef.current = false;
-    setNearPickupCan(false);
-    nearPickupCanRef.current = false;
-    setGardenWaterLevel(0);
-    gardenWaterLevelRef.current = 0;
-    setGardenActionState('idle');
-    gardenActionStateRef.current = 'idle';
-    setGardenReadyForJeepDriveOut(false);
-    gardenReadyForJeepDriveOutRef.current = false;
-    setGardenDrivingJeepOut(false);
-    gardenDrivingJeepOutRef.current = false;
-    setNearMadrasaParkedJeep(false);
-    nearMadrasaParkedJeepRef.current = false;
-    setNearWaterTap(false);
-    nearWaterTapRef.current = false;
-    setNearGardenSpot(null);
-    nearGardenSpotRef.current = null;
-    walkInputRef.current = { fwd: false, back: false, left: false, right: false };
-    lookInputRef.current = { up: false, down: false, left: false, right: false };
-    onFootModeRef.current = false;
-    setOnFootMode(false);
-    parkedPlayerVehicleRef.current = null;
-    setVehicleOverrideKind(null);
-    hiddenParkedVehicleIdRef.current = null;
-    setHiddenParkedVehicleId(null);
-    nearInteriorSpotRef.current = null;
-    setNearInteriorSpot(null);
-    nearParkedVehicleRef.current = null;
-    setNearParkedVehicle(null);
-    if (gardenActionTimerRef.current) {
-      window.clearTimeout(gardenActionTimerRef.current);
-      gardenActionTimerRef.current = null;
-    }
-    setQuickTimeLeft(300);
-    setQuickTimeUpModal(false);
-    driveCompletedCalledRef.current = false;
-    speedRef.current = 0;
-    rpmRef.current = 900;
-    steerAngleRef.current = 0;
-    gasRef.current = false;
-    brakeRef.current = false;
-    gearRef.current = 'D';
-    handbrakeRef.current = false;
-    setSpeedKmh(0);
-    setGasPressed(false);
-    setBrakePressed(false);
-    setGearMode('D');
-    setHandbrakeOn(false);
-    setEngineOn(true);
-    engineOnRef.current = true;
-    setStartBayAnnounced(true);
-    startBayAnnouncedRef.current = true;
-    setHasPulledOutOfStartBay(true);
-    pulledOutStartBayRef.current = true;
-    completedBaysRef.current = new Set(['bay_start']);
-    setCompletedBays(['bay_start']);
-    bayHoldSecRef.current = {};
-    bayAutoStoppedRef.current.clear();
-    jeepAudio.prefetchMasjidAzan();
-
-    if (activeQuickMission === 'garden') {
-      rivalVehiclesRef.current = [];
-      rivalDriversRef.current = [];
-      rivalSegmentColorsRef.current = {};
-      rivalClaimedTotalRef.current = 0;
-      setRivalSegmentColors({});
-      setRivalPositionsUi([]);
-      // Madrasa gate stays CLOSED & LOCKED during the Al-Birr Garden watering mission!
-      madrasaGateOpenRef.current = false;
-      povLookPitchRef.current = -0.06;
-      const inX = MADRASA_GARDEN_ZONE.rx * MADRASA_GARDEN_ZONE.side;
-      const inZ = MADRASA_GARDEN_ZONE.rz * MADRASA_GARDEN_ZONE.side;
-      // Face toward the Al-Birr Madrasa marble steps & veranda watering can first!
-      const toCanX = MADRASA_PICKUP_CAN_WORLD.wx - MADRASA_GARDEN_ZONE.parkX;
-      const toCanZ = MADRASA_PICKUP_CAN_WORLD.wz - MADRASA_GARDEN_ZONE.parkZ;
-      const gardenSpawn: Jeep2DPose = {
-        x: MADRASA_GARDEN_ZONE.parkX,
-        z: MADRASA_GARDEN_ZONE.parkZ,
-        headingRad: Math.atan2(-toCanX || -inX, -toCanZ || -inZ),
-        y: 0,
-        pitchRad: 0,
-      };
-      jeepPoseRef.current = { ...gardenSpawn };
-      setJeepPoseUi({ ...gardenSpawn });
-      showToast('🪣 അൽബിർ പൂന്തോട്ടം! ആദ്യം മദ്രസയുടെ സ്റ്റെപ്പ് കയറി വരാന്തയിലെ വെള്ളപ്പാത്രം എടുക്കൂ!');
-    } else if (isRaceMode) {
-      // 2P / 4P Full-Map Coverage Race: Player spawns at Parking 1; Rivals spawn at Parking 2, 3, 4!
-      const freshBits = new Array<boolean>(TOTAL_COVERAGE_SEGMENTS).fill(false);
-      const freshMissed = new Array<boolean>(TOTAL_COVERAGE_SEGMENTS).fill(false);
-      coveredRef.current = freshBits;
-      drivenWithoutMicRef.current = freshMissed;
-      coveredCountRef.current = 0;
-      setCoveredBits(freshBits);
-      setDrivenWithoutMicBits(freshMissed);
-      rivalSegmentColorsRef.current = {};
-      rivalClaimedTotalRef.current = 0;
-      setRivalSegmentColors({});
-
-      const startPose = getBaySpawnPose(0);
-      jeepPoseRef.current = { ...startPose };
-      setJeepPoseUi({ ...startPose });
-
-      const rivalCount = quickPlayerCount === 4 ? 3 : 1;
-      const rivalPalette = ['#F43F5E', '#F59E0B', '#A855F7'];
-      // Every opponent drives an EXACT copy of the player's chosen vehicle!
-      const exactVehicleCopy: KeralaCityVehicleId = activeQuickMission;
-      const nextDrivers: typeof rivalDriversRef.current = [];
-      const nextMeshes: RivalRaceVehicleState[] = [];
-      const nextUi: typeof rivalPositionsUi = [];
-
-      for (let i = 0; i < rivalCount; i++) {
-        const baySpec = ANNOUNCEMENT_BAYS[(i + 1) % ANNOUNCEMENT_BAYS.length];
-        const meta = getEdgeMeta(baySpec.edgeId);
-        const startDist = Math.max(2, Math.min(meta.length - 2, baySpec.centerT * meta.length));
-        const dir: 1 | -1 = i % 2 === 0 ? 1 : -1;
-        const sm = sampleEdgeAtDistance(baySpec.edgeId, startDist);
-        const laneOff = -2.15 * dir;
-        const rx = sm.x + sm.rx * laneOff;
-        const rz = sm.z + sm.rz * laneOff;
-        const heading = dir === 1 ? sm.headingRad : sm.headingRad + Math.PI;
-        const colorHex = rivalPalette[i % rivalPalette.length];
-        const peerObj = quickConnectionMode === 'online' ? matchedRacePeersRef.current[i] : undefined;
-        // Online mode uses real community member names; Offline mode uses 'ബോട്ട് 1', 'ബോട്ട് 2', 'ബോട്ട് 3'!
-        const label =
-          quickConnectionMode === 'online' && peerObj
-            ? peerObj.displayName
-            : `ബോട്ട് ${i + 1}`;
-        nextDrivers.push({
-          id: peerObj ? `peer_${peerObj.userId}` : `bot_${i + 1}`,
-          label,
-          colorHex,
-          vehicleKind: exactVehicleCopy,
-          edgeId: baySpec.edgeId,
-          dist: startDist,
-          dir,
-          speedMps: 7.4 + i * 0.65,
-          wheelTravelM: 0,
-          coveredCount: 0,
-          peer: peerObj,
-        });
-        nextMeshes.push({
-          id: peerObj ? `peer_${peerObj.userId}` : `bot_${i + 1}`,
-          vehicleKind: exactVehicleCopy,
-          x: rx,
-          y: sm.y,
-          z: rz,
-          headingRad: heading,
-          pitchRad: sm.slopeRad * dir,
-          wheelTravelM: 0,
-          coveragePct: 0,
-          colorHex,
-          label,
-        });
-        nextUi.push({
-          id: peerObj ? `peer_${peerObj.userId}` : `bot_${i + 1}`,
-          x: rx,
-          z: rz,
-          colorHex,
-          label,
-          coveragePct: 0,
-          peer: peerObj,
-        });
-      }
-      rivalDriversRef.current = nextDrivers;
-      rivalVehiclesRef.current = nextMeshes;
-      setRivalPositionsUi(nextUi);
-      const firstOpponentName = nextDrivers[0]?.label ?? 'ബോട്ട് 1';
-      showToast(
-        quickConnectionMode === 'online'
-          ? `🏁 ${quickPlayerCount}P ഓൺലൈൻ മത്സരം ആരംഭിച്ചു! ${firstOpponentName}${
-              rivalCount > 1 ? ` & ${rivalCount - 1} പേർ` : ''
-            } കളത്തിലുണ്ട്!`
-          : `🏁 ${quickPlayerCount}P ഓഫ്‌ലൈൻ ബോട്ട് റേസ് ആരംഭിച്ചു! പരമാവധി റോഡുകൾ കവർ ചെയ്യൂ!`
-      );
-    } else {
-      rivalVehiclesRef.current = [];
-      rivalDriversRef.current = [];
-      rivalSegmentColorsRef.current = {};
-      rivalClaimedTotalRef.current = 0;
-      setRivalSegmentColors({});
-      setRivalPositionsUi([]);
-      completedVehicleStopsRef.current = new Set();
-      setCompletedVehicleStopIds([]);
-      setFireLadderDeploying(false);
-      setFireExtinguished(false);
-      fireLadderProgressRef.current = 0;
-      heliSupplyDropAnimRef.current = null;
-      missionCompleteSpinRef.current = null;
-      setMissionSpinActive(false);
-      pendingEmergencyAdhanRef.current = null;
-      setPendingEmergencyAdhan(null);
-
-      // Reset Fuel Tank cleanly to 100% whenever launching or retrying any mission!
-      fuelPctRef.current = 100;
-      setFuelPct(100);
-      lowFuelAlertShownRef.current = false;
-      emptyFuelAlertShownRef.current = false;
-      setRouteToPetrolPump(false);
-      setAutoRideActive(false);
-      autoRideActiveRef.current = false;
-      setMissionAutoPlayActive(false);
-      missionAutoPlayRef.current = false;
-
-      // Strict Vehicle Home-Hub Spawning: every vehicle spawns at its exact designated real-world station/hub!
-      const bay0 = getBaySpawnPose(0);
-      let startPose: Jeep2DPose = {
-        x: bay0.x,
-        z: bay0.z,
-        headingRad: bay0.headingRad,
-        y: bay0.y,
-        pitchRad: bay0.pitchRad,
-      };
-      if (activeQuickMission === 'ambulance') {
-        const sp = sampleEdgeAtT('c2_outer_right', 0.25);
-        startPose = { x: sp.x, z: sp.z, headingRad: sp.headingRad, y: sp.y, pitchRad: 0 };
-      } else if (activeQuickMission === 'fireforce') {
-        const sp = sampleEdgeAtT('c2_top_mid', 0.24);
-        startPose = { x: sp.x, z: sp.z, headingRad: sp.headingRad, y: sp.y, pitchRad: 0 };
-      } else if (activeQuickMission === 'jcb') {
-        const constr = MAHALLU_LANDMARKS.find((l) => l.id === 'construction_site');
-        startPose = constr
-          ? { x: constr.x, z: constr.z + 15, headingRad: Math.PI * 0.5, y: 0, pitchRad: 0 }
-          : { x: -162, z: -28, headingRad: Math.PI * 0.5, y: 0, pitchRad: 0 };
-      } else if (activeQuickMission === 'helicopter') {
-        startPose = { x: AIRPORT_WORLD_SPEC.helipadX, z: AIRPORT_WORLD_SPEC.helipadZ, headingRad: Math.PI, y: 0, pitchRad: 0 };
-      } else if (activeQuickMission === 'boat') {
-        startPose = {
-          x: WATERWAY_SPECS.boatJetty.dockX,
-          z: WATERWAY_SPECS.boatJetty.dockZ,
-          headingRad: WATERWAY_SPECS.boatJetty.headingRad,
-          y: 0,
-          pitchRad: 0,
-        };
-      }
-      jeepPoseRef.current = { ...startPose };
-      setJeepPoseUi({ ...startPose });
-
-      const vm = VEHICLE_MISSIONS[activeQuickMission];
-      const introMap: Partial<Record<CityWorldMissionId, string>> = {
-        helicopter: '🚁 പ്രളയ രക്ഷാദൗത്യം! മലയിൽ നിന്നൊഴുകുന്ന കായലിലെ 5 വീടുകൾക്ക് മുകളിൽ സഹായ പെട്ടി ഇറക്കൂ.',
-        ambulance: '🚑 അടിയന്തര മരുന്ന് വിതരണം! ആദ്യം ആശുപത്രി ഫാർമസിയിൽ നിന്ന് മരുന്ന് എടുക്കൂ.',
-        fireforce: '🚒 തീപിടിത്തം! മഹല്ല് ഓഡിറ്റോറിയത്തിൽ എത്തി ലാഡർ ഉയർത്തി തീയണയ്ക്കൂ.',
-        jcb: '🚜 റോഡ് തടസ്സം നീക്കൽ! ഫ്രണ്ട് ലോഡറും ബാക്ക് എക്സ്കവേറ്ററും ഉപയോഗിച്ച് തടസ്സങ്ങൾ നീക്കൂ.',
-        boat: '🚤 ബോട്ട് ജെട്ടിയിൽ നിന്ന് കായലിലൂടെ പ്രളയ ബാധിത വീടുകളിലേക്ക് സഹായ കിറ്റുകൾ എത്തിക്കൂ!',
-      };
-      showToast(introMap[activeQuickMission] ?? `${vm.emoji} ${vm.nameMl} റെഡി! പിങ്ക് ലക്ഷ്യത്തിലേക്ക് ഓടിക്കൂ!`);
-    }
-
-    const tId = window.setTimeout(() => {
-      if (!isRaceMode && activeQuickMission === 'car') {
-        triggerRoutePreviewRef.current();
-      }
-    }, 180);
-    return () => {
-      window.clearTimeout(tId);
-      if (gardenActionTimerRef.current) {
-        window.clearTimeout(gardenActionTimerRef.current);
-        gardenActionTimerRef.current = null;
-      }
-    };
-  }, [activeQuickMission, isRaceMode, quickPlayerCount, quickConnectionMode, matchedRacePeersKey, resetEpoch, showToast]);
-
-  // 5:00 Quick Mode Countdown Timer with Non-Punishing "+1 മിനിറ്റ് അധിക സമയം" prompt
-  useEffect(() => {
-    if (!isQuickMode || missionDone || freeRoam || campaignMode === 'free_roam' || stagePaused || quickTimeUpModal) return;
-    const id = window.setInterval(() => {
-      setQuickTimeLeft((prev) => {
-        if (prev <= 1) {
-          setQuickTimeUpModal(true);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => window.clearInterval(id);
-  }, [isQuickMode, missionDone, freeRoam, campaignMode, stagePaused, quickTimeUpModal]);
-
-  const skipBayCelebration = useCallback(() => {
-    sound.playClick();
-    bayCelebrationRef.current = null;
-    setBayCelebration(null);
-  }, []);
-
-  const skipAzanIntroCam = useCallback(() => {
-    sound.playClick();
-    azanIntroCamRef.current = null;
-    setAzanIntroActive(false);
-  }, []);
-
-  const skipAzanCall = useCallback(() => {
-    sound.playClick();
-    jeepAudio.stopMasjidAzan();
-    azanActiveRef.current = false;
-    setAzanActive(false);
-    azanIntroCamRef.current = null;
-    setAzanIntroActive(false);
-    showToast('⏭ ബാങ്ക് ഓഡിയോ സ്കിപ്പ് ചെയ്തു.');
-  }, [showToast]);
-
-  const skipPrayerDrone = useCallback(() => {
-    sound.playClick();
-    jeepAudio.stopMasjidAzan();
-    azanActiveRef.current = false;
-    setAzanActive(false);
-    setPrayerDroneWaitingAzan(false);
-    prayerStateRef.current = 'exiting';
-    masjidGateOpenRef.current = true;
-    setPrayerState('exiting');
-    onAwardPrayerBonusRef.current();
-    showToast('⏭ നിസ്കാര ആനിമേഷൻ സ്കിപ്പ് ചെയ്തു! പള്ളിയിൽ നിന്ന് ഇറങ്ങി യാത്ര തുടരാം (+25 XP)');
-  }, [showToast]);
-
-  const handleRefuelAtPump = useCallback(() => {
-    sound.unlockAudio();
-    jeepAudio.unlockAudio();
-    sound.playSuccess(2);
-    fuelPctRef.current = 100;
-    setFuelPct(100);
-    setRefuelPromptOpen(false);
-    refuelPromptDismissedAtPumpRef.current = true;
-    setRouteToPetrolPump(false);
-    lowFuelAlertShownRef.current = false;
-    emptyFuelAlertShownRef.current = false;
-    showToast('⛽ ഫുൾ ടാങ്ക് (100%) സൗജന്യമായി നിറച്ചു! സുരക്ഷിതമായി യാത്ര തുടരാം.');
-  }, [showToast]);
-
-  const handleTowToPetrolPump = useCallback(() => {
-    sound.unlockAudio();
-    jeepAudio.unlockAudio();
-    sound.playSuccess(2);
-    const s = sampleEdgeAtT(PETROL_PUMP_ZONE.edgeId, PETROL_PUMP_ZONE.t);
-    jeepPoseRef.current.x = PETROL_PUMP_ZONE.refuelX;
-    jeepPoseRef.current.z = PETROL_PUMP_ZONE.refuelZ;
-    jeepPoseRef.current.y = s.y;
-    jeepPoseRef.current.pitchRad = 0;
-    jeepPoseRef.current.headingRad = Math.atan2(-s.tx, -s.tz);
-    speedRef.current = 0;
-    fuelPctRef.current = 100;
-    setFuelPct(100);
-    setEngineOn(true);
-    engineOnRef.current = true;
-    setRefuelPromptOpen(false);
-    setRouteToPetrolPump(false);
-    lowFuelAlertShownRef.current = false;
-    emptyFuelAlertShownRef.current = false;
-    setJeepPoseUi({ ...jeepPoseRef.current });
-    showToast('⛽ പെട്രോൾ പമ്പിൽ എത്തി ടാങ്ക് 100% നിറച്ചു! ഇനി യാത്ര തുടരാം.');
-  }, [showToast]);
-
-  // Snappy High-Arch ("റാ ഷേപ്പ്") Drone Flight (~3.0s for pure route preview, 4.5s with post-bay flags)!
-  useEffect(() => {
-    if (!bayCelebration) {
-      bayCelebrationRef.current = null;
-      return;
-    }
-    const startP = bayCelebration.startProgress ?? 0;
-    const durSec = bayCelebration.durationSec ?? 4.5;
-    let rafId = 0;
-    const startTs = performance.now();
-    let switchedPhase = startP >= 0.28;
-
-    const stepCel = (now: number) => {
-      const rawT = Math.min(1, (now - startTs) / 1000 / durSec);
-      const p = startP + rawT * (1 - startP);
-      if (bayCelebrationRef.current) {
-        bayCelebrationRef.current.progress = p;
-      }
-      if (!switchedPhase && p >= 0.28) {
-        switchedPhase = true;
-        setBayCelebration((cur) => (cur ? { ...cur, phase: 'next_overview' } : null));
-      }
-      if (rawT < 1) {
-        rafId = window.requestAnimationFrame(stepCel);
-      } else {
-        bayCelebrationRef.current = null;
-        setBayCelebration(null);
-      }
-    };
-
-    rafId = window.requestAnimationFrame(stepCel);
-    return () => window.cancelAnimationFrame(rafId);
-  }, [bayCelebration?.bayId, bayCelebration?.runNonce]);
-
-  // Snappy 3.4s High-Arch Azan Masjid Showcase Cutscene (gentle Jeep deceleration + High Arch -> 360° Masjid orbit -> High Arch Return!)
-  useEffect(() => {
-    if (!azanIntroActive) {
-      azanIntroCamRef.current = null;
-      return;
-    }
-    const AZAN_INTRO_SEC = 5.4;
-    azanIntroCamRef.current = { active: true, progress: 0 };
-    let rafId = 0;
-    const startTs = performance.now();
-
-    const stepAzanIntro = (now: number) => {
-      const p = Math.min(1, (now - startTs) / 1000 / AZAN_INTRO_SEC);
-      // Smooth slow-motion deceleration of the Jeep so there is never a harsh snap-freeze
-      speedRef.current *= 0.88;
-      if (Math.abs(speedRef.current) < 0.4) speedRef.current = 0;
-      setSpeedKmh(Math.round(Math.abs(speedRef.current)));
-
-      if (azanIntroCamRef.current) {
-        azanIntroCamRef.current.progress = p;
-      }
-      if (p < 1) {
-        rafId = window.requestAnimationFrame(stepAzanIntro);
-      } else {
-        azanIntroCamRef.current = null;
-        setAzanIntroActive(false);
-      }
-    };
-
-    rafId = window.requestAnimationFrame(stepAzanIntro);
-    return () => window.cancelAnimationFrame(rafId);
-  }, [azanIntroActive]);
-
-  // Serene 360° Aerial Drone Orbit around the Masjid:
-  // If Azan is still playing when parked, keep smoothly orbiting while listening to full Azan,
-  // and ONLY AFTER Azan finishes run the 8.5s Jama'at prayer completion orbit!
-  useEffect(() => {
-    if (prayerState !== 'praying_drone') {
-      setPrayerDroneWaitingAzan(false);
-      return;
-    }
-    const DRONE_DURATION_SEC = 8.5;
-    masjidPrayerDroneProgressRef.current = 0;
-    setPrayerDronePct(0);
-    let rafId = 0;
-    let lastTs = performance.now();
-    let prayerElapsedSec = 0;
-    let lastWaitingAzan: boolean | null = null;
-
-    const stepDrone = (now: number) => {
-      const dtSec = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
-      lastTs = now;
-
-      const azanStillPlaying = azanActiveRef.current || jeepAudio.isMasjidAzanPlaying();
-      if (azanStillPlaying) {
-        jeepAudio.updateMasjidAzanDistance(10);
-        if (lastWaitingAzan !== true) {
-          lastWaitingAzan = true;
-          setPrayerDroneWaitingAzan(true);
-        }
-        // Slow serene continuous 360° orbit while full Azan concludes
-        masjidPrayerDroneProgressRef.current += dtSec / 18.0;
-        rafId = window.requestAnimationFrame(stepDrone);
-        return;
-      }
-
-      if (lastWaitingAzan !== false) {
-        lastWaitingAzan = false;
-        setPrayerDroneWaitingAzan(false);
-        azanActiveRef.current = false;
-        setAzanActive(false);
-      }
-
-      prayerElapsedSec += dtSec;
-      const p = Math.min(1, prayerElapsedSec / DRONE_DURATION_SEC);
-      masjidPrayerDroneProgressRef.current += dtSec / DRONE_DURATION_SEC;
-      setPrayerDronePct(Math.round(p * 100));
-
-      if (p < 1) {
-        rafId = window.requestAnimationFrame(stepDrone);
-      } else {
-        prayerStateRef.current = 'exiting';
-        masjidGateOpenRef.current = true;
-        setPrayerState('exiting');
-        setPrayerDroneWaitingAzan(false);
-        sound.playSuccess(2);
-        onAwardPrayerBonusRef.current();
-        showToast('🕌 നിസ്കാരം പൂർത്തിയായി! ഇനി അടുത്ത ലക്ഷ്യം കാണാം (+25 XP)');
-        // Briefly return camera to Jeep in Masjid courtyard, then fly high-arch preview to the next target!
-        window.setTimeout(() => {
-          if (prayerStateRef.current === 'exiting' && !driveCompletedCalledRef.current) {
-            triggerRoutePreviewRef.current();
-          }
-        }, 480);
-      }
-    };
-
-    rafId = window.requestAnimationFrame(stepDrone);
-    return () => window.cancelAnimationFrame(rafId);
-  }, [prayerState, showToast]);
-
-  // Editable PC Keyboard Controls + Click-to-Rebind Listener
-  useEffect(() => {
-    if (failed || stagePhase !== 'driving') return;
-
-    const isEditableTarget = (target: EventTarget | null) => {
-      if (!(target instanceof HTMLElement)) return false;
-      const tag = target.tagName;
-      return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
-    };
-
-    const matchesAction = (actionId: KeyActionId, key: string, code: string): boolean =>
-      matchesKeyBinding(keyBindingsRef.current, actionId, key, code);
-
-    const STEP_GEAR_SEQUENCE: JeepGearMode[] = ['R', 'P', 'N', 'D', 'S'];
-
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (isEditableTarget(e.target)) return;
-      const key = normalizeKeyboardEventKey(e);
-
-      // 1. Global HUD & System Toggles (work in BOTH On-Foot & Vehicle modes, even if on-screen buttons are hidden!)
-      if (matchesAction('map', key, e.code) && !e.repeat) {
-        e.preventDefault();
-        if (fullMapOpen) {
-          setFullMapOpen(false);
-        } else {
-          handleTapNavigationMinimap();
-        }
-        return;
-      }
-      if (key === 'escape' && fullMapOpen) {
-        e.preventDefault();
-        setFullMapOpen(false);
-        return;
-      }
-      if (matchesAction('info', key, e.code) && !e.repeat) {
-        e.preventDefault();
-        sound.playClick();
-        setInfoLogOpen((prev) => !prev);
-        setUnreadInfoCount(0);
-        return;
-      }
-      if (matchesAction('soundMute', key, e.code) && !e.repeat) {
-        e.preventDefault();
-        const nextMuted = !sound.isMuted();
-        sound.setMuted(nextMuted);
-        if (!nextMuted) {
-          sound.unlockAudio();
-          sound.playClick();
-        }
-        return;
-      }
-      if (matchesAction('phone', key, e.code) && !e.repeat && !missionDone) {
-        e.preventDefault();
-        sound.playClick();
-        setSmartphoneOpen((prev) => !prev);
-        return;
-      }
-      if (stagePaused) return;
-
-      if (matchesAction('camera', key, e.code) && !e.repeat) {
-        e.preventDefault();
-        setCameraMode((prev) => {
-          sound.playClick();
-          const idx = ALL_CAMERA_CYCLE.indexOf(prev);
-          return ALL_CAMERA_CYCLE[(idx + 1) % ALL_CAMERA_CYCLE.length];
-        });
-        return;
-      }
-
-      // 2. Pure First-Person POV Walking Keyboard Controls (Garden Mode OR Mahallu On-Foot Mode)
-      if (isGardenModeRef.current || onFootModeRef.current) {
-        if (matchesAction('walkForward', key, e.code)) {
-          e.preventDefault();
-          walkInputRef.current.fwd = true;
-        } else if (matchesAction('walkBackward', key, e.code)) {
-          e.preventDefault();
-          walkInputRef.current.back = true;
-          if (walkForwardLockRef.current) {
-            walkForwardLockRef.current = false;
-            setWalkForwardLock(false);
-          }
-        } else if (matchesAction('turnLeft', key, e.code)) {
-          e.preventDefault();
-          walkInputRef.current.left = true;
-        } else if (matchesAction('turnRight', key, e.code)) {
-          e.preventDefault();
-          walkInputRef.current.right = true;
-        } else if (matchesAction('walkLock', key, e.code) && !e.repeat) {
-          e.preventDefault();
-          sound.playClick();
-          const nextLocked = !walkForwardLockRef.current;
-          walkForwardLockRef.current = nextLocked;
-          setWalkForwardLock(nextLocked);
-          showToast(nextLocked ? '🔒 മുന്നോട്ട് നടത്തം ലോക്ക് ON' : '🔓 നടത്തം ലോക്ക് OFF');
-        } else if (matchesAction('sprint', key, e.code)) {
-          onFootSprintRef.current = true;
-          setOnFootSprintOn(true);
-        } else if (matchesAction('jump', key, e.code) && !e.repeat) {
-          e.preventDefault();
-          if (onFootJumpYRef.current <= 0.05) {
-            onFootJumpVelRef.current = 5.4;
-          }
-        } else if ((matchesAction('action', key, e.code) || key === 'enter') && !e.repeat) {
-          e.preventDefault();
-          if (isGardenModeRef.current) {
-            handleGardenContextActionRef.current();
-          } else {
-            handleOnFootContextActionRef.current();
-          }
-        }
-        return;
-      }
-
-      // 3. Elevated Metro / Monorail Controls
-      if (elevatedTransitRef.current.activeLine) {
-        if (matchesAction('action', key, e.code) && !e.repeat) {
-          e.preventDefault();
-          handleExitElevatedTransit();
-          return;
-        }
-        if (matchesAction('gas', key, e.code)) {
-          e.preventDefault();
-          if (elevatedTransitRef.current.mode === 'drive') {
-            if (!e.repeat) {
-              elevatedTransitRef.current.targetSpeedNorm = Math.min(
-                1,
-                elevatedTransitRef.current.targetSpeedNorm + 0.12
-              );
-            }
-            elevatedTransitRef.current.throttle = 1;
-          }
-          return;
-        }
-        if (matchesAction('brake', key, e.code)) {
-          e.preventDefault();
-          if (elevatedTransitRef.current.mode === 'drive') {
-            if (!e.repeat) {
-              elevatedTransitRef.current.targetSpeedNorm = Math.max(
-                0,
-                elevatedTransitRef.current.targetSpeedNorm - 0.12
-              );
-            }
-            elevatedTransitRef.current.brake = 1;
-          }
-          return;
-        }
-        if (matchesAction('horn', key, e.code) && !e.repeat) {
-          e.preventDefault();
-          handleHornStart();
-          return;
-        }
-      }
-
-      // 4. Passenger Railway Train Disembark Shortcut
-      if (ridingTrainRef.current && matchesAction('action', key, e.code) && !e.repeat) {
-        e.preventDefault();
-        handleDisembarkPassengerTrain();
-        return;
-      }
-
-      // 5. Enter / Exit Current Seated Vehicle via 'action' Key
-      if (matchesAction('action', key, e.code) && !e.repeat) {
-        e.preventDefault();
-        handleStepOutOfVehicle();
-        return;
-      }
-
-      // 6. JCB Boom & Bucket Controls (Mapped Ascend/Descend + Auxiliary J/U/O)
-      if (activeVehicleKindRef.current === 'jcb') {
-        const jc = jcbControlRef.current;
-        const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
-        const clampSym = (v: number) => Math.max(-1, Math.min(1, v));
-        if (matchesAction('ascend', key, e.code)) {
-          e.preventDefault();
-          if (jc.mode === 'front') jc.frontLift = clamp01(jc.frontLift + 0.08);
-          else jc.rearBoom = clamp01(jc.rearBoom + 0.08);
-          return;
-        } else if (matchesAction('descend', key, e.code)) {
-          e.preventDefault();
-          if (jc.mode === 'front') jc.frontLift = clamp01(jc.frontLift - 0.08);
-          else jc.rearBoom = clamp01(jc.rearBoom - 0.08);
-          return;
-        } else if (key === 'j') {
-          e.preventDefault();
-          if (jc.mode === 'front') jc.frontCurl = clampSym(jc.frontCurl - 0.12);
-          else jc.rearSwing = clampSym(jc.rearSwing - 0.1);
-          return;
-        } else if (key === 'u') {
-          e.preventDefault();
-          jc.rearDipper = clamp01(jc.rearDipper + 0.08);
-          jc.rearBucket = clamp01(jc.rearBucket + 0.08);
-          return;
-        } else if (key === 'o') {
-          e.preventDefault();
-          jc.rearDipper = clamp01(jc.rearDipper - 0.08);
-          jc.rearBucket = clamp01(jc.rearBucket - 0.08);
-          return;
-        }
-      }
-
-      // 7. Rescue Boat / Ocean Ship Marine Controls (Uses Mapped Gas/Brake/Left/Right/Horn)
-      if (activeVehicleKindRef.current === 'boat') {
-        if (matchesAction('gas', key, e.code)) {
-          e.preventDefault();
-          const nextT = Math.min(1, boatInputRef.current.throttle + 0.25);
-          boatInputRef.current.throttle = nextT;
-          setBoatThrottleUi(nextT);
-          return;
-        } else if (matchesAction('brake', key, e.code)) {
-          e.preventDefault();
-          const nextT = Math.max(-1, boatInputRef.current.throttle - 0.25);
-          boatInputRef.current.throttle = nextT;
-          setBoatThrottleUi(nextT);
-          return;
-        } else if (matchesAction('left', key, e.code)) {
-          e.preventDefault();
-          boatInputRef.current.rudder = -1;
-          return;
-        } else if (matchesAction('right', key, e.code)) {
-          e.preventDefault();
-          boatInputRef.current.rudder = 1;
-          return;
-        } else if (matchesAction('horn', key, e.code) && !e.repeat) {
-          e.preventDefault();
-          jeepAudio.playBoatHorn();
-          return;
-        }
-      }
-
-      // 8. Helicopter 6-DOF Keyboard Flight Bindings (Uses Mapped Gas/Brake/Left/Right/IndLeft/IndRight/Ascend/Descend)
-      if (activeVehicleKindRef.current === 'helicopter') {
-        if (matchesAction('gas', key, e.code)) {
-          e.preventDefault();
-          heliInputRef.current.thrustDir = 1;
-          return;
-        } else if (matchesAction('brake', key, e.code)) {
-          e.preventDefault();
-          heliInputRef.current.thrustDir = -1;
-          return;
-        } else if (matchesAction('left', key, e.code)) {
-          e.preventDefault();
-          heliInputRef.current.strafeDir = -1;
-          return;
-        } else if (matchesAction('right', key, e.code)) {
-          e.preventDefault();
-          heliInputRef.current.strafeDir = 1;
-          return;
-        } else if (matchesAction('indLeft', key, e.code)) {
-          e.preventDefault();
-          heliInputRef.current.yawDir = -1;
-          return;
-        } else if (matchesAction('indRight', key, e.code)) {
-          e.preventDefault();
-          heliInputRef.current.yawDir = 1;
-          return;
-        } else if (matchesAction('ascend', key, e.code) || matchesAction('handbrake', key, e.code)) {
-          e.preventDefault();
-          heliInputRef.current.altitudeDir = 1;
-          return;
-        } else if (matchesAction('descend', key, e.code) || key === 'shift') {
-          e.preventDefault();
-          heliInputRef.current.altitudeDir = -1;
-          return;
-        }
-      }
-
-      // 9. Standard Ground Vehicles Controls (Steering, Speed, Transmission, Cruise Lock, Signals, Horn, Mic)
-      if (matchesAction('engine', key, e.code) && !e.repeat) {
-        e.preventDefault();
-        toggleEngine();
-      } else if (matchesAction('lights', key, e.code) && !e.repeat) {
-        e.preventDefault();
-        toggleHeadlights();
-      } else if (matchesAction('indLeft', key, e.code) && !e.repeat) {
-        e.preventDefault();
-        toggleTurnSignal('left');
-      } else if (matchesAction('indRight', key, e.code) && !e.repeat) {
-        e.preventDefault();
-        toggleTurnSignal('right');
-      } else if (matchesAction('gas', key, e.code)) {
-        e.preventDefault();
-        if (!engineOnRef.current) return;
-        if (handbrakeRef.current) setHandbrakeOn(false);
-        if (gearRef.current === 'P') setGearMode('D');
-        gasRef.current = true;
-        setGasPressed(true);
-      } else if (matchesAction('brake', key, e.code)) {
-        e.preventDefault();
-        if (cruiseOnRef.current) setCruiseOn(false);
-        brakeRef.current = true;
-        setBrakePressed(true);
-      } else if (matchesAction('handbrake', key, e.code) && !e.repeat) {
-        e.preventDefault();
-        sound.playClick();
-        setHandbrakeOn((v) => !v);
-      } else if (matchesAction('left', key, e.code)) {
-        e.preventDefault();
-        keySteerDirRef.current = -1;
-      } else if (matchesAction('right', key, e.code)) {
-        e.preventDefault();
-        keySteerDirRef.current = 1;
-      } else if (matchesAction('cruiseLock', key, e.code) && !e.repeat) {
-        e.preventDefault();
-        sound.unlockAudio();
-        if (cruiseOnRef.current) {
-          setCruiseOn(false);
-          showToast('🔓 ഫോർവേഡ് ക്രൂയിസ് ലോക്ക് ഓഫാക്കി.');
-        } else {
-          if (handbrakeRef.current) setHandbrakeOn(false);
-          if (gearRef.current === 'P' || gearRef.current === 'R') setGearMode('D');
-          cruiseTargetKmhRef.current = Math.max(
-            28,
-            Math.min(54, Math.abs(speedRef.current) || 34)
-          );
-          setCruiseOn(true);
-          showToast(
-            `🔒 ഫോർവേഡ് ക്രൂയിസ് ലോക്ക് ON (${Math.round(cruiseTargetKmhRef.current)} km/h)`
-          );
-        }
-      } else if (matchesAction('gearUp', key, e.code) && !e.repeat) {
-        e.preventDefault();
-        sound.playClick();
-        setGearMode((prev) => {
-          const idx = STEP_GEAR_SEQUENCE.indexOf(prev);
-          const next = STEP_GEAR_SEQUENCE[Math.min(STEP_GEAR_SEQUENCE.length - 1, Math.max(0, idx) + 1)];
-          return next;
-        });
-      } else if (matchesAction('gearDown', key, e.code) && !e.repeat) {
-        e.preventDefault();
-        sound.playClick();
-        setGearMode((prev) => {
-          const idx = STEP_GEAR_SEQUENCE.indexOf(prev);
-          const next = STEP_GEAR_SEQUENCE[Math.max(0, (idx < 0 ? 3 : idx) - 1)];
-          return next;
-        });
-      } else if (matchesAction('mic', key, e.code) && !e.repeat) {
-        e.preventDefault();
-        toggleAnnouncement();
-      } else if (matchesAction('horn', key, e.code) && !e.repeat) {
-        e.preventDefault();
-        handleHornStart();
-      } else if (key === '=' || key === '+') {
-        e.preventDefault();
-        setCameraZoom((z) =>
-          Math.min(MAX_CAMERA_ZOOM, Math.round((z + CAMERA_ZOOM_STEP) * 100) / 100)
-        );
-      } else if (key === '-' || key === '_') {
-        e.preventDefault();
-        setCameraZoom((z) =>
-          Math.max(MIN_CAMERA_ZOOM, Math.round((z - CAMERA_ZOOM_STEP) * 100) / 100)
-        );
-      } else if (key === '0' && !e.repeat) {
-        e.preventDefault();
-        setCameraZoom(1.0);
-      } else if (matchesAction('gear', key, e.code) && !e.repeat) {
-        e.preventDefault();
-        sound.playClick();
-        setGearMode((prev) => (prev === 'S' ? 'D' : 'S'));
-      }
-    };
-
-    const onKeyUp = (e: KeyboardEvent) => {
-      const key = normalizeKeyboardEventKey(e);
-      if (isGardenModeRef.current || onFootModeRef.current) {
-        if (matchesAction('walkForward', key, e.code)) walkInputRef.current.fwd = false;
-        else if (matchesAction('walkBackward', key, e.code)) walkInputRef.current.back = false;
-        else if (matchesAction('turnLeft', key, e.code)) walkInputRef.current.left = false;
-        else if (matchesAction('turnRight', key, e.code)) walkInputRef.current.right = false;
-        else if (matchesAction('sprint', key, e.code)) {
-          onFootSprintRef.current = false;
-          setOnFootSprintOn(false);
-        }
-        return;
-      }
-      if (elevatedTransitRef.current.activeLine) {
-        if (matchesAction('gas', key, e.code)) elevatedTransitRef.current.throttle = 0;
-        if (matchesAction('brake', key, e.code)) elevatedTransitRef.current.brake = 0;
-      }
-      if (activeVehicleKindRef.current === 'boat') {
-        if (matchesAction('left', key, e.code) || matchesAction('right', key, e.code)) {
-          boatInputRef.current.rudder = 0;
-        }
-        return;
-      }
-      if (activeVehicleKindRef.current === 'helicopter') {
-        if (matchesAction('gas', key, e.code) || matchesAction('brake', key, e.code)) {
-          heliInputRef.current.thrustDir = 0;
-        } else if (matchesAction('left', key, e.code) || matchesAction('right', key, e.code)) {
-          heliInputRef.current.strafeDir = 0;
-        } else if (matchesAction('indLeft', key, e.code) || matchesAction('indRight', key, e.code)) {
-          heliInputRef.current.yawDir = 0;
-        } else if (
-          matchesAction('ascend', key, e.code) ||
-          matchesAction('descend', key, e.code) ||
-          matchesAction('handbrake', key, e.code) ||
-          key === 'shift'
-        ) {
-          heliInputRef.current.altitudeDir = 0;
-        }
-      }
-      if (matchesAction('gas', key, e.code)) {
-        gasRef.current = false;
-        setGasPressed(false);
-      } else if (matchesAction('brake', key, e.code)) {
-        brakeRef.current = false;
-        setBrakePressed(false);
-      } else if (matchesAction('left', key, e.code)) {
-        if (keySteerDirRef.current === -1) keySteerDirRef.current = 0;
-      } else if (matchesAction('right', key, e.code)) {
-        if (keySteerDirRef.current === 1) keySteerDirRef.current = 0;
-      } else if (matchesAction('horn', key, e.code)) {
-        handleHornStop();
-      }
-    };
-
-    const onBlur = () => {
-      gasRef.current = false;
-      brakeRef.current = false;
-      keySteerDirRef.current = 0;
-      btnSteerDirRef.current = 0;
-      walkInputRef.current = { fwd: false, back: false, left: false, right: false };
-      onFootJoystickRef.current = { x: 0, y: 0 };
-      onFootSprintRef.current = false;
-      setOnFootSprintOn(false);
-      boatInputRef.current.rudder = 0;
-      elevatedTransitRef.current.throttle = 0;
-      elevatedTransitRef.current.brake = 0;
-      heliInputRef.current = { altitudeDir: 0, thrustDir: 0, strafeDir: 0, yawDir: 0 };
-      setGasPressed(false);
-      setBrakePressed(false);
-      handleHornStop();
-    };
-
-    window.addEventListener('keydown', onKeyDown);
-    window.addEventListener('keyup', onKeyUp);
-    window.addEventListener('blur', onBlur);
-    return () => {
-      window.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('keyup', onKeyUp);
-      window.removeEventListener('blur', onBlur);
-    };
-  }, [
+    navigationOn,
+    jeepPoseUi,
+    getModeInitialPose,
+    finishDistinctVehicleMission,
+    showToast,
+    viewportRef,
+    forceRenderFrameRef,
+    cameraAngleOffsetRef,
+    walkVideoOrientRef,
+    jeepPoseRef,
+    activeVehicleKindRef,
+    onFootModeRef,
+    overheadHeliRef,
+    abandonedVehiclesRef,
+    hiddenParkedVehicleIdRef,
+    customPlayerChassisRef,
+    fuelPctRef,
+    speedRef,
+    missionCompleteSpinRef,
+    trafficVehiclesRef,
+    customMapDestinationRef,
+    nextTargetPointRef,
+    skipRideZoomRef,
+    steerAngleRef,
+    autoRideActiveRef,
+    lastRecordedZoneKeyRef,
+    worldCalendarRef,
+    distinctMissionStopsRef,
+    distinctMissionKeyRef,
+    driveCompletedCalledRef,
+    completedVehicleStopsRef,
+    gasRef,
+    brakeRef,
+    announcementRef,
+    fireLadderProgressRef,
+    onAwardCivicBonusRef,
+    heliSupplyDropAnimRef,
+    isGardenModeRef,
+    isRaceModeRef,
+    takenHomeVehicleIdsRef,
+    parkedPlayerVehicleRef,
+    walkInputRef,
+    onFootJoystickRef,
+    engineOnRef,
+    gearRef,
+    handbrakeRef,
+    nearInteriorSpotRef,
+    nearParkedVehicleRef,
+    lowFuelAlertShownRef,
+    emptyFuelAlertShownRef,
+    completedInteriorSetRef,
+    totalTravelledRef,
+    rpmRef,
+    wheelRef,
+    trafficClockRef,
+    keySteerDirRef,
+    btnSteerDirRef,
+    quietViolationTimersRef,
+    quietPenalizedZonesRef,
+    speedLimitTimersRef,
+    speedLimitPenalizedRef,
+    signalCooldownRef,
+    zebraCooldownRef,
+    bayHoldSecRef,
+    bayIdleNoMicSecRef,
+    bayIdleNeedMicRef,
+    bayAutoStoppedRef,
+    completedBaysRef,
+    startBayAnnouncedRef,
+    trafficAlertCooldownRef,
+    footpathCooldownRef,
+    collisionCooldownRef,
+    pulledOutStartBayRef,
+    indicatorTurnBonusCooldownRef,
+    straightWithIndicatorDistRef,
+    roundaboutBonusCooldownRef,
+    roundaboutWrongCooldownRef,
+    hornActiveRef,
+    azanActiveRef,
+    azanCooldownRef,
+    azanViolationTimerRef,
+    azanPenalizedRef,
+    drivingElapsedRef,
+    nextPeriodicAzanSecRef,
+    prayerStateRef,
+    masjidGateOpenRef,
+    madrasaGateOpenRef,
+    madrasaOpenAnnouncedRef,
+    masjidPrayerDroneProgressRef,
+    tiltRollRadRef,
+    coveredRef,
+    drivenWithoutMicRef,
+    coveredCountRef,
+    wasInQuietZoneRef,
+    ridingTrainRef,
+    refuelPromptDismissedAtPumpRef,
+    missionAutoPlayRef,
+    rivalVehiclesRef,
+    rivalDriversRef,
+    rivalSegmentColorsRef,
+    rivalClaimedTotalRef,
+    rearHornTimerRef,
+    setWeatherSeason,
+    setWipersOn,
+    setWalkVideoRecSec,
+    setSmartphoneOpen,
+    setOverheadHeliPhaseUi,
+    setOverheadHeliDistUi,
+    setHiddenParkedVehicleId,
+    setSpeedKmh,
+    setOnFootMode,
+    setJeepPoseUi,
+    setAutoRideActive,
+    setCustomMapDestination,
+    setAutoRideCameraAngle,
+    setVisitedTimeline,
+    setUnreadInfoCount,
+    setGasPressed,
+    setBrakePressed,
+    setFireLadderDeploying,
+    setAnnouncementOn,
+    setFireExtinguished,
+    setCompletedVehicleStopIds,
+    setMissionSpinActive,
+    setMicTestPulse,
+    setSirenOn,
+    setTakenHomeVehicleIds,
+    setRefuelPromptOpen,
+    setHandbrakeOn,
+    setGearMode,
+    setDualBoardingPrompt,
+    setVehicleOverrideKind,
+    setCustomPlayerChassis,
+    setFuelPct,
+    setEngineOn,
+    setNearInteriorSpot,
+    setNearParkedVehicle,
+    setCompletedInteriorIds,
+    setTutorialEnabled,
+    setTutorialStepIdx,
+    setSteeringMode,
+    setDriverSide,
+    setBayIdleNeedMic,
+    setJustLeftQuietZone,
+    setHasPulledOutOfStartBay,
+    setStartBayAnnounced,
+    setStartBaySecLeft,
+    setBaySecLeft,
+    setAzanActive,
+    setJustFinishedAzan,
+    setPrayerState,
+    setPrayerDronePct,
+    setRearHornAlert,
+    setNeedsIndicatorOffPrompt,
+    setRoundaboutWrongWay,
+    setCoveredBits,
+    setDrivenWithoutMicBits,
+    setCompletedBays,
+    setBayProgressPct,
+    setLaneAlertMsg,
+    setFullMapOpen,
+    setLayoutEditMode,
+    setHeadlightsOn,
+    setTurnSignal,
+    setSidebarOpen,
+    setRpm,
+    setRidingTrain,
+    setTrainDockPrompt,
+    setSteerAngle,
+    setTrafficClockSec,
+    setCameraMode,
+    setCameraZoom,
+    setHornPressed,
+    setRouteToPetrolPump,
+    setMissionAutoPlayActive,
+    setControlsDrawerOpen,
+    setControlManagerOpen,
+    setCivicToast,
+    setDismissedAlertKey,
+    setAutoHiddenAlertKey,
+    setRivalSegmentColors,
+    setRivalPositionsUi,
+    setPaAudioSnap,
+    setSelectedPresetId,
+    setNavigationOn,
+  });
+
+  const {
+    handleBoardPassengerTrain,
+    handleBoardFreeRoamTrain,
+    completeBoardKeralaBusDirect,
+    handleBoardKeralaBus,
+    completeBoardFreeTaxiDirect,
+    handleDispatchFreeTaxi,
+    mountFromDualPrompt,
+    handleBoardElevatedTransit,
+    handleSkipElevatedRide,
+    handleExitElevatedTransit,
+    handleBoardOceanShip,
+    handleStartOceanVoyage,
+    handleCompleteOceanVoyage,
+    handleStartCleanupMission,
+    handlePerformRoadCleanupAction,
+    handleSelectInterStateRegion,
+    handleFlyToAirport,
+    handleBoardWaterMetro,
+    handleBoardSeaplane,
+    handleBoardFreeRoamVehicle,
+    handleStartInterStateMission,
+    handleLocateHistoryScroll,
+    handleToggleKidsEasyDrive,
+    handleDisembarkPassengerTrain,
+  } = useTransitController({
+    elevatedTransitTargetStationId: elevatedTransitUi.targetStationId,
+    oceanShipVariant,
+    activeCleanupMission,
+    clearedCleanupSites,
+    cleanupSiteProgress,
+    activeElevatedMission,
+    activeOceanVoyage,
+    activeRegionMission,
+    handleDispatchServiceVehicle,
+    handleCallOverheadHelicopter,
+    showToast,
+    passengerTrainRef,
+    ridingTrainRef,
+    trainDriverControlRef,
+    trainMissionDistFracRef,
+    onFootModeRef,
+    customPlayerChassisRef,
+    hiddenParkedVehicleIdRef,
+    elevatedTransitRef,
+    fuelPctRef,
+    engineOnRef,
+    speedRef,
+    gearRef,
+    customMapDestinationRef,
+    autoRideActiveRef,
+    walkForwardLockRef,
+    abandonedVehiclesRef,
+    jeepPoseRef,
+    trafficVehiclesRef,
+    onAwardCivicBonusRef,
+    vehicleExtrasRef,
+    elevatedLastURef,
+    elevatedMissionAccumRef,
+    activeVehicleKindRef,
+    activeRegionIdRef,
+    kidsEasyDriveRef,
+    collectedScrollIdsRef,
+    setRidingTrain,
+    setTrainDriverMode,
+    setTrainThrottleUi,
+    setTrainTypeUi,
+    setTrainBrakingUi,
+    setOnFootMode,
+    setWalkForwardLock,
+    setActiveTrainMission,
+    setTrainMissionProgressPct,
+    setCustomPlayerChassis,
+    setVehicleOverrideKind,
+    setHiddenParkedVehicleId,
+    setElevatedTransitUi,
+    setFuelPct,
+    setEngineOn,
+    setSpeedKmh,
+    setGearMode,
+    setFleetDrawerOpen,
+    setCustomMapDestination,
+    setAutoRideActive,
+    setDualBoardingPrompt,
+    setJeepPoseUi,
+    setOceanShipVariant,
+    setSeaMapOpen,
+    setActiveOceanVoyage,
+    setActiveCleanupMission,
+    setClearedCleanupSites,
+    setCleanupSiteProgress,
+    setNavigationOn,
+    setCompletedCleanupMissionIds,
+    setElevatedMissionProgressPct,
+    setActiveElevatedMission,
+    setCompletedElevatedMissionIds,
+    setActiveRegionId,
+    setWeatherSeason,
+    setActiveRegionMission,
+    setKidsEasyDriveMode,
+    setCollectedScrollIds,
+    setCompletedRegionMissionIds,
+  });
+
+  useVehicleSimulationLoop({
     stagePhase,
     failed,
     missionDone,
     stagePaused,
     fullMapOpen,
+    steeringMode,
+    campaignMode,
+    isNightMode,
+    headlightsOn,
+    showToast,
     handleTapNavigationMinimap,
     handleStepOutOfVehicle,
     handleExitElevatedTransit,
     handleDisembarkPassengerTrain,
+    handleBoardMadrasaParkedJeep,
     toggleEngine,
     toggleHeadlights,
     toggleTurnSignal,
     toggleAnnouncement,
     handleHornStart,
     handleHornStop,
-    showToast,
-  ]);
-
-  // REAL-TIME FREE 2D BICYCLE-MODEL CAR PHYSICS + CLOCKWISE AI ROUNDABOUT ORBIT + MASJID & MADRASA MISSIONS
-  useEffect(() => {
-    if (stagePhase !== 'driving' || failed || stagePaused) return;
-
-    let rafId = 0;
-    let lastTs = performance.now();
-    let uiSyncAccum = 0;
-
-    const tick = (now: number) => {
-      const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
-      lastTs = now;
-
-      trafficClockRef.current += dt;
-      const tClock = trafficClockRef.current;
-
-      // Continuous realistic 24-hour world clock (10x speed: 6 real minutes = 1 game hour, 24h = 1 day)
-      const prevDayNum = worldCalendarRef.current.dayOffset;
-      const prevClockMin = worldCalendarRef.current.gameMinutesOfDay;
-      const prevTod = worldCalendarRef.current.timeOfDay;
-      calendarPersistAccumRef.current += dt;
-      const shouldPersistClock = calendarPersistAccumRef.current >= 6.0;
-      const nextCalState = advanceWorldClockByRealSeconds(
-        worldCalendarRef.current,
-        dt,
-        shouldPersistClock
-      );
-      if (shouldPersistClock) {
-        calendarPersistAccumRef.current = 0;
-      }
-      worldCalendarRef.current = nextCalState;
-      const liveCalFmt = getFormattedGameDate(nextCalState);
-      gameHourRef.current = liveCalFmt.hourFloat;
-
-      // Check Player's Smartphone Alarms when the 24-hour world clock crosses an enabled HH:MM
-      const prevWholeMin = Math.floor(((prevClockMin % 1440) + 1440) % 1440);
-      const nextWholeMin = Math.floor(((nextCalState.gameMinutesOfDay % 1440) + 1440) % 1440);
-      if (prevWholeMin !== nextWholeMin) {
-        const hh = String(Math.floor(nextWholeMin / 60)).padStart(2, '0');
-        const mm = String(nextWholeMin % 60).padStart(2, '0');
-        const currentHHMM = `${hh}:${mm}`;
-        const activeAlarms = loadPhoneAlarms();
-        for (const alarm of activeAlarms) {
-          if (alarm.enabled && alarm.timeHHMM === currentHHMM) {
-            playTimBellChime();
-            showToast(`⏰ അലാറം (${alarm.timeHHMM}): ${alarm.labelMl}`);
-            break;
-          }
-        }
-      }
-
-      // Check 5 Scheduled Daily Adhan Times (05:00 Fajr, 12:30 Dhuhr, 16:00 Asr, 18:30 Maghrib, 20:00 Isha)
-      const scheduledAdhan = getTriggeredAdhanBetween(
-        prevDayNum,
-        prevClockMin,
-        nextCalState.dayOffset,
-        nextCalState.gameMinutesOfDay
-      );
-      if (scheduledAdhan && !isRaceModeRef.current && !isGardenModeRef.current) {
-        const distMNow = Math.hypot(
-          jeepPoseRef.current.x - MASJID_LANDMARK.x,
-          jeepPoseRef.current.z - MASJID_LANDMARK.z
-        );
-        const emergencyActive =
-          isEmergencyVehicleMission(activeQuickMissionRef.current) &&
-          !driveCompletedCalledRef.current;
-
-        azanActiveRef.current = true;
-        azanViolationTimerRef.current = 0;
-        azanPenalizedRef.current = false;
-        setAzanActive(true);
-        setActiveAdhanEntry(scheduledAdhan);
-        setJustFinishedAzan(false);
-
-        if (emergencyActive) {
-          // Emergency Mission Exception: Finish the urgent rescue first, then go to the mosque to pray!
-          pendingEmergencyAdhanRef.current = scheduledAdhan;
-          setPendingEmergencyAdhan(scheduledAdhan);
-          showToast(
-            `🚨 അടിയന്തര ദൗത്യം തുടരുന്നു — ${scheduledAdhan.nameMl} (${scheduledAdhan.timeText}) ബാങ്ക് വിളിച്ചു! രക്ഷാദൗത്യം വേഗം പൂർത്തിയാക്കി നിസ്കാരത്തിന് പോകാം.`
-          );
-        } else if (prayerStateRef.current === 'idle') {
-          // Regular Mission Pause: Hold current mission & open Masjid gate for prayer!
-          prayerStateRef.current = 'called';
-          masjidGateOpenRef.current = true;
-          setPrayerState('called');
-          gasRef.current = false;
-          setGasPressed(false);
-          setAzanIntroActive(true);
-          showToast(
-            `⏸️ സാധാരണ മിഷൻ താൽക്കാലികമായി നിർത്തി — ${scheduledAdhan.nameMl} (${scheduledAdhan.timeText}) നിസ്കാരത്തിനായി പള്ളിയിലേക്ക് പോകാം.`
-          );
-        }
-
-        // Play authentic Adhan at 1x normal real-world duration (~2-3 real min = ~20-30 game min)
-        jeepAudio.startMasjidAzan(distMNow, () => {
-          azanActiveRef.current = false;
-          setAzanActive(false);
-          if (prayerStateRef.current === 'idle') {
-            setJustFinishedAzan(true);
-          }
-        });
-      }
-
-      calendarUiSyncAccumRef.current += dt;
-      if (
-        nextCalState.dayOffset !== prevDayNum ||
-        nextCalState.timeOfDay !== prevTod ||
-        calendarUiSyncAccumRef.current >= 1.4
-      ) {
-        calendarUiSyncAccumRef.current = 0;
-        setWorldCalendar(nextCalState);
-        if (nextCalState.dayOffset !== prevDayNum) {
-          showToast(`🌅 പുതിയ ദിനം: ${liveCalFmt.badgeTextMl}`);
-        }
-      }
-
-      if (trafficAlertCooldownRef.current > 0) {
-        trafficAlertCooldownRef.current = Math.max(0, trafficAlertCooldownRef.current - dt);
-      }
-      if (footpathCooldownRef.current > 0) {
-        footpathCooldownRef.current = Math.max(0, footpathCooldownRef.current - dt);
-      }
-      if (collisionCooldownRef.current > 0) {
-        collisionCooldownRef.current = Math.max(0, collisionCooldownRef.current - dt);
-      }
-      if (indicatorTurnBonusCooldownRef.current > 0) {
-        indicatorTurnBonusCooldownRef.current = Math.max(0, indicatorTurnBonusCooldownRef.current - dt);
-      }
-      if (roundaboutBonusCooldownRef.current > 0) {
-        roundaboutBonusCooldownRef.current = Math.max(0, roundaboutBonusCooldownRef.current - dt);
-      }
-      if (roundaboutWrongCooldownRef.current > 0) {
-        roundaboutWrongCooldownRef.current = Math.max(0, roundaboutWrongCooldownRef.current - dt);
-      }
-      if (onFootRoadWarnCooldownRef.current > 0) {
-        onFootRoadWarnCooldownRef.current = Math.max(0, onFootRoadWarnCooldownRef.current - dt);
-      }
-      if (onFootWallWarnCooldownRef.current > 0) {
-        onFootWallWarnCooldownRef.current = Math.max(0, onFootWallWarnCooldownRef.current - dt);
-      }
-
-      // 0. PURE FIRST-PERSON POV WALKING ENGINE IN AL-BIRR MADRASA GARDEN MODE
-      //    (ZERO vehicle engine, ZERO vehicle traffic rules, footpath & courtyard walking ONLY!)
-      if (isGardenModeRef.current) {
-        jeepAudio.updateEngine({
-          engineOn: false,
-          speedKmh: 0,
-          rpm: 0,
-          gasPressed: false,
-          brakePressed: false,
-          handbrakeOn: false,
-          gearMode: 'P',
-        });
-        if (gardenRoadWarnCooldownRef.current > 0) {
-          gardenRoadWarnCooldownRef.current = Math.max(0, gardenRoadWarnCooldownRef.current - dt);
-        }
-        const pose = jeepPoseRef.current;
-        const busyAction = gardenActionStateRef.current !== 'idle';
-        const wi = walkInputRef.current;
-        const li = lookInputRef.current;
-        // Right Look D-Pad rotates head Yaw (Left/Right) & Pitch (Up/Down)!
-        const lookYawDir = busyAction ? 0 : (li.left ? 1 : 0) - (li.right ? 1 : 0);
-        const lookPitchDir = busyAction ? 0 : (li.up ? 1 : 0) - (li.down ? 1 : 0);
-        pose.headingRad += lookYawDir * 2.05 * dt;
-        if (lookPitchDir !== 0) {
-          povLookPitchRef.current = Math.max(
-            -0.46,
-            Math.min(0.42, povLookPitchRef.current + lookPitchDir * 1.15 * dt)
-          );
-        }
-
-        // Left Virtual Joystick + PC WASD moves Forward/Backward AND Strafes Left/Right cleanly!
-        const joyG = onFootJoystickRef.current;
-        const rawFwdG = (wi.fwd ? 1 : 0) - (wi.back ? 1 : 0) + joyG.y;
-        const rawStrafeG = (wi.right ? 1 : 0) - (wi.left ? 1 : 0) + joyG.x;
-        const moveFwd = busyAction ? 0 : Math.max(-1, Math.min(1, rawFwdG));
-        const moveStrafe = busyAction ? 0 : Math.max(-1, Math.min(1, rawStrafeG));
-        const mag = Math.hypot(moveFwd, moveStrafe);
-        const walkSpeed = 4.2;
-        speedRef.current = (mag > 0.01 ? walkSpeed * Math.min(1, mag) : 0) * 3.6;
-
-        if (mag > 0.01) {
-          const norm = Math.max(1, mag);
-          const nf = moveFwd / norm;
-          const ns = moveStrafe / norm;
-          const fx = -Math.sin(pose.headingRad);
-          const fz = -Math.cos(pose.headingRad);
-          const rx = Math.cos(pose.headingRad);
-          const rz = -Math.sin(pose.headingRad);
-          const candX = pose.x + (fx * nf + rx * ns) * walkSpeed * dt;
-          const candZ = pose.z + (fz * nf + rz * ns) * walkSpeed * dt;
-
-          // Project into Madrasa Courtyard + Marble Steps / Veranda local frame
-          const dxM = candX - MADRASA_GARDEN_ZONE.roadX;
-          const dzM = candZ - MADRASA_GARDEN_ZONE.roadZ;
-          const alongM = dxM * MADRASA_GARDEN_ZONE.tx + dzM * MADRASA_GARDEN_ZONE.tz;
-          const inwardM =
-            (dxM * MADRASA_GARDEN_ZONE.rx + dzM * MADRASA_GARDEN_ZONE.rz) *
-            MADRASA_GARDEN_ZONE.side;
-
-          // Keep player comfortably inside the Expanded Al-Birr Madrasa Compound behind the LOCKED Gate!
-          // Allow walking right up the central marble steps (inwardM 18.0..21.2) onto the Madrasa veranda to pick up the watering can!
-          if (inwardM < 8.25) {
-            if (gardenRoadWarnCooldownRef.current <= 0) {
-              gardenRoadWarnCooldownRef.current = 3.2;
-              showToast('🔒 മദ്രസ ഗേറ്റ് അടച്ചിരിക്കുകയാണ് — പൂന്തോട്ടം നനയ്ക്കൽ പൂർത്തിയാക്കൂ!');
-            }
-          } else {
-            const onStepsOrVeranda = Math.abs(alongM) <= 4.35 && inwardM > 17.6;
-            const maxInward = onStepsOrVeranda ? 21.4 : 18.0;
-            const clampedAlong = onStepsOrVeranda
-              ? Math.max(-4.35, Math.min(4.35, alongM))
-              : Math.max(-11.3, Math.min(11.3, alongM));
-            const clampedInward = Math.max(8.25, Math.min(maxInward, inwardM));
-            pose.x =
-              MADRASA_GARDEN_ZONE.roadX +
-              MADRASA_GARDEN_ZONE.tx * clampedAlong +
-              MADRASA_GARDEN_ZONE.rx * MADRASA_GARDEN_ZONE.side * clampedInward;
-            pose.z =
-              MADRASA_GARDEN_ZONE.roadZ +
-              MADRASA_GARDEN_ZONE.tz * clampedAlong +
-              MADRASA_GARDEN_ZONE.rz * MADRASA_GARDEN_ZONE.side * clampedInward;
-            // Smoothly rise up the 3 marble steps onto the Madrasa veranda (y: 0 -> 0.62m)
-            const stepFrac = Math.max(0, Math.min(1, (clampedInward - 18.1) / 1.8));
-            pose.y = stepFrac * 0.62;
-            pose.pitchRad = 0;
-          }
-        }
-
-        // Detect proximity to Madrasa Steps Watering Can, Water Tap (പൈപ്പ്) & Flower Pots!
-        if (!driveCompletedCalledRef.current) {
-          const distPickup = Math.hypot(
-            pose.x - MADRASA_PICKUP_CAN_WORLD.wx,
-            pose.z - MADRASA_PICKUP_CAN_WORLD.wz
-          );
-          const pickupClose = !gardenHasCanRef.current && distPickup <= 3.1;
-          if (pickupClose !== nearPickupCanRef.current) {
-            nearPickupCanRef.current = pickupClose;
-            setNearPickupCan(pickupClose);
-          }
-
-          const distTap = Math.hypot(
-            pose.x - MADRASA_WATER_TAP_WORLD.wx,
-            pose.z - MADRASA_WATER_TAP_WORLD.wz
-          );
-          const tapClose = distTap <= 3.2;
-          if (tapClose !== nearWaterTapRef.current) {
-            nearWaterTapRef.current = tapClose;
-            setNearWaterTap(tapClose);
-          }
-
-          let closestUnwatered: {
-            id: string;
-            labelMl: string;
-            kind: 'flower' | 'leaves';
-            d: number;
-          } | null = null;
-          for (const sp of MADRASA_GARDEN_SPOTS) {
-            if (wateredGardenSetRef.current.has(sp.id)) continue;
-            const d = Math.hypot(pose.x - sp.wx, pose.z - sp.wz);
-            if (d <= 2.9 && (!closestUnwatered || d < closestUnwatered.d)) {
-              closestUnwatered = { id: sp.id, labelMl: sp.labelMl, kind: sp.kind, d };
-            }
-          }
-          const prevId = nearGardenSpotRef.current?.id ?? null;
-          const nextId = closestUnwatered?.id ?? null;
-          if (prevId !== nextId) {
-            const nextVal = closestUnwatered
-              ? {
-                  id: closestUnwatered.id,
-                  labelMl: closestUnwatered.labelMl,
-                  kind: closestUnwatered.kind,
-                }
-              : null;
-            nearGardenSpotRef.current = nextVal;
-            setNearGardenSpot(nextVal);
-          }
-
-          // After watering finishes, detect proximity to the player's outfitted jeep parked alongside the cycle!
-          if (gardenReadyForJeepDriveOutRef.current) {
-            const distParkedJeep = Math.hypot(
-              pose.x - MADRASA_PARKED_JEEP_WORLD.wx,
-              pose.z - MADRASA_PARKED_JEEP_WORLD.wz
-            );
-            const jeepClose = distParkedJeep <= 4.3;
-            if (jeepClose !== nearMadrasaParkedJeepRef.current) {
-              nearMadrasaParkedJeepRef.current = jeepClose;
-              setNearMadrasaParkedJeep(jeepClose);
-            }
-            if (distParkedJeep <= 2.35 && !gardenDrivingJeepOutRef.current) {
-              handleBoardMadrasaParkedJeep();
-            }
-          }
-        }
-
-        uiSyncAccum += dt;
-        if (uiSyncAccum >= 0.1) {
-          uiSyncAccum = 0;
-          const lu = lastUiSyncRef.current;
-          if (
-            Math.abs(pose.x - lu.x) > 0.04 ||
-            Math.abs(pose.z - lu.z) > 0.04 ||
-            Math.abs((pose.y ?? 0) - lu.y) > 0.04 ||
-            Math.abs(pose.headingRad - lu.heading) > 0.015
-          ) {
-            lu.x = pose.x;
-            lu.z = pose.z;
-            lu.y = pose.y ?? 0;
-            lu.heading = pose.headingRad;
-            setJeepPoseUi({
-              x: pose.x,
-              z: pose.z,
-              headingRad: pose.headingRad,
-              y: pose.y,
-              pitchRad: 0,
-            });
-          }
-          if (Math.abs(tClock - lu.clockSec) > 0.08) {
-            lu.clockSec = tClock;
-            setTrafficClockSec(tClock);
-          }
-        }
-        rafId = window.requestAnimationFrame(tick);
-        return;
-      }
-
-      // Advance Overhead Called Rescue Helicopter (Approach -> Hover Ready -> Rope Lowering -> Hoist Ascent -> Seated Flight!)
-      const oh = overheadHeliRef.current;
-      if (oh.phase !== 'idle') {
-        const pPose = jeepPoseRef.current;
-        if (oh.phase === 'approaching') {
-          oh.targetX = pPose.x + Math.sin(pPose.headingRad) * 2.4;
-          oh.targetZ = pPose.z + Math.cos(pPose.headingRad) * 2.4;
-          const dx = oh.targetX - oh.x;
-          const dz = oh.targetZ - oh.z;
-          const distH = Math.hypot(dx, dz);
-          if (distH > 0.25) {
-            const desiredHeading = Math.atan2(-dx, -dz);
-            let diff = desiredHeading - oh.headingRad;
-            while (diff > Math.PI) diff -= Math.PI * 2;
-            while (diff < -Math.PI) diff += Math.PI * 2;
-            oh.headingRad += diff * Math.min(1, dt * 4.5);
-            const speedMps = distH < 20 ? Math.max(5.5, (distH / 20) * 26) : 26;
-            const step = Math.min(distH, speedMps * dt);
-            oh.x += (dx / distH) * step;
-            oh.z += (dz / distH) * step;
-          }
-          oh.y += (oh.hoverAltM - oh.y) * Math.min(1, dt * 2.6);
-          oh.phaseElapsed += dt;
-          if (oh.phaseElapsed >= 0.18) {
-            oh.phaseElapsed = 0;
-            setOverheadHeliDistUi(Math.max(1, Math.round(distH)));
-          }
-          if (distH <= 2.2 && Math.abs(oh.y - oh.hoverAltM) <= 0.75) {
-            oh.phase = 'hovering_ready';
-            oh.y = oh.hoverAltM;
-            oh.phaseElapsed = 0;
-            setOverheadHeliPhaseUi('hovering_ready');
-            setOverheadHeliDistUi(0);
-            sound.playSuccess(2);
-            showToast('🚁 ഹെലികോപ്റ്റർ നിങ്ങൾക്ക് മുകളിൽ എത്തി! ‘കയറുക’ (Board) അമർത്തി റോപ്പ് വഴി കയറാം.');
-          }
-        } else if (oh.phase === 'hovering_ready') {
-          // Gently re-center overhead if player walks away while helicopter is waiting
-          const wantX = pPose.x + Math.sin(pPose.headingRad) * 2.4;
-          const wantZ = pPose.z + Math.cos(pPose.headingRad) * 2.4;
-          const dx = wantX - oh.x;
-          const dz = wantZ - oh.z;
-          const distH = Math.hypot(dx, dz);
-          if (distH > 12) {
-            const followStep = Math.min(distH - 3, 9.5 * dt);
-            oh.x += (dx / distH) * followStep;
-            oh.z += (dz / distH) * followStep;
-          }
-          oh.y += (oh.hoverAltM - oh.y) * Math.min(1, dt * 3);
-        } else if (oh.phase === 'rope_lowering') {
-          oh.ropeProgress = Math.min(1, oh.ropeProgress + dt / 0.95);
-          if (oh.ropeProgress >= 1) {
-            oh.phase = 'hoisting_player';
-            oh.hoistProgress = 0;
-            oh.phaseElapsed = 0;
-            setOverheadHeliPhaseUi('hoisting_player');
-            sound.playSuccess(1);
-          }
-        } else if (oh.phase === 'hoisting_player') {
-          oh.hoistProgress = Math.min(1, oh.hoistProgress + dt / 1.35);
-          pPose.x += (oh.x - pPose.x) * Math.min(1, dt * 4.2);
-          pPose.z += (oh.z - pPose.z) * Math.min(1, dt * 4.2);
-          if (oh.hoistProgress >= 1) {
-            oh.phase = 'seating';
-            oh.phaseElapsed = 0;
-            setOverheadHeliPhaseUi('seating');
-          }
-        } else if (oh.phase === 'seating') {
-          oh.phaseElapsed += dt;
-          if (oh.phaseElapsed >= 0.42) {
-            const seatedX = oh.x;
-            const seatedY = oh.hoverAltM;
-            const seatedZ = oh.z;
-            const seatedHeading = oh.headingRad;
-            oh.phase = 'idle';
-            oh.ropeProgress = 0;
-            oh.hoistProgress = 0;
-            oh.phaseElapsed = 0;
-            setOverheadHeliPhaseUi('idle');
-            setOverheadHeliDistUi(0);
-
-            customPlayerChassisRef.current = null;
-            setCustomPlayerChassis(null);
-            setVehicleOverrideKind('helicopter');
-            activeVehicleKindRef.current = 'helicopter';
-            onFootModeRef.current = false;
-            setOnFootMode(false);
-            nearInteriorSpotRef.current = null;
-            setNearInteriorSpot(null);
-            nearParkedVehicleRef.current = null;
-            setNearParkedVehicle(null);
-            setEngineOn(true);
-            engineOnRef.current = true;
-            setHeliRotorRunning(true);
-            heliRotorRunningRef.current = true;
-            setHeliAutoHover(true);
-            heliAutoHoverRef.current = true;
-            setHeliAutoLandActive(false);
-            heliAutoLandRef.current = false;
-            heliAltVelRef.current = 0;
-            heliYawVelRef.current = 0;
-            heliFlightRef.current = {
-              altitudeM: seatedY,
-              pitchRad: 0,
-              rollRad: 0,
-            };
-            setHeliAltUi(Math.round(seatedY));
-            fuelPctRef.current = Math.max(fuelPctRef.current, 100);
-            setFuelPct(Math.round(fuelPctRef.current));
-            const seatedPose: Jeep2DPose = {
-              x: seatedX,
-              y: seatedY,
-              z: seatedZ,
-              headingRad: seatedHeading,
-              pitchRad: 0,
-            };
-            jeepPoseRef.current = seatedPose;
-            setJeepPoseUi({ ...seatedPose });
-            sound.playSuccess(2);
-            showToast('🚁 ഹെലികോപ്റ്ററിൽ ഇരുന്നു! പറക്കൽ നിയന്ത്രണം സജ്ജം.');
-          }
-        }
-      }
-
-      // Advance Phone-Dispatched Autonomous Inbound Vehicles & 10-Minute Abandoned Auto-Return!
-      if (abandonedVehiclesRef.current.length > 0) {
-        const aiStep = stepAbandonedVehiclesAi(abandonedVehiclesRef.current, Date.now(), dt);
-        if (aiStep.arrivedDispatches.length > 0) {
-          sound.playSuccess(2);
-          for (const arr of aiStep.arrivedDispatches) {
-            showToast(`🚕 നിങ്ങൾ വിളിച്ച ${arr.labelMl} അരികിൽ എത്തി (100% സൗജന്യം)! നടന്ന് വണ്ടിയിൽ കയറാം.`);
-          }
-        }
-        if (aiStep.changedList && aiStep.returnedIds.length > 0) {
-          const nextTaken = takenHomeVehicleIdsRef.current.filter(
-            (id) => !aiStep.returnedIds.includes(id)
-          );
-          takenHomeVehicleIdsRef.current = nextTaken;
-          setTakenHomeVehicleIds(nextTaken);
-          showToast('🚗 ഉപേക്ഷിച്ച വാഹനം 10 മിനിറ്റിന് ശേഷം സുരക്ഷിതമായി സ്റ്റേഷനിൽ തിരികെ എത്തി.');
-        }
-      }
-
-      // 0A-TRAIN: LIVE PASSENGER & GOODS TRAIN RIDE + AUTOMATIC STATION-APPROACH HORN/BELL + LIVE TIMETABLE!
-      if (passengerTrainRef.current.approachingStationHorn && now - lastTrainHornTimeRef.current > 8500) {
-        lastTrainHornTimeRef.current = now;
-        jeepAudio.playTrainHornBell();
-      }
-      if (ridingTrainRef.current) {
-        const tr = passengerTrainRef.current;
-        jeepPoseRef.current.x = tr.x;
-        jeepPoseRef.current.z = tr.z;
-        jeepPoseRef.current.headingRad = tr.headingRad + Math.PI;
-        jeepPoseRef.current.y = tr.y;
-        speedRef.current = tr.speedMps * 3.6;
-
-        // Track live progress across all 12 Passenger & Goods Train Missions!
-        const curTrainMission = activeTrainMissionRef.current;
-        if (curTrainMission && tr.speedMps > 0.5) {
-          trainMissionDistFracRef.current += (tr.speedMps * dt) / RAILWAY_TOTAL_LENGTH_M;
-          const pct = Math.min(100, (trainMissionDistFracRef.current / curTrainMission.requiredLoopFraction) * 100);
-          if (trainMissionDistFracRef.current >= curTrainMission.requiredLoopFraction) {
-            const doneMission = curTrainMission;
-            activeTrainMissionRef.current = null;
-            setActiveTrainMission(null);
-            setTrainMissionProgressPct(100);
-            setCompletedTrainMissionIds((prev) =>
-              prev.includes(doneMission.id) ? prev : [...prev, doneMission.id]
-            );
-            sound.playSuccess(2);
-            onAwardCivicBonus(`train_mission_${doneMission.id}`, doneMission.rewardXp);
-            showToast(
-              `🚂 ${doneMission.titleMl} പൂർത്തിയായി! (+${doneMission.rewardXp} XP · +${doneMission.rewardSilver} വെള്ളി)`
-            );
-          } else if (uiSyncAccum + dt >= 0.12) {
-            setTrainMissionProgressPct(pct);
-          }
-        }
-
-        const dockKey = tr.dockedStation ? `ride_dock_${tr.dockedStation.id}` : 'ride_moving';
-        if (trainDockPromptKeyRef.current !== dockKey) {
-          trainDockPromptKeyRef.current = dockKey;
-          setTrainDockPrompt(
-            tr.dockedStation
-              ? { canBoard: false, canDisembark: true, stationLabel: tr.dockedStation.nameMl }
-              : { canBoard: false, canDisembark: false, stationLabel: 'യാത്രയിലാണ്...' }
-          );
-        }
-        uiSyncAccum += dt;
-        if (uiSyncAccum >= 0.12) {
-          uiSyncAccum = 0;
-          setJeepPoseUi({ ...jeepPoseRef.current });
-          setTrafficClockSec(tClock);
-          setTrainTimetableUi({
-            etaA: tr.etaStationASec ?? 0,
-            etaB: tr.etaStationBSec ?? 0,
-            speedKmh: tr.speedMps * 3.6,
-            nextLabel: tr.nextStation.nameMl,
-            dockedLabel: tr.dockedStation?.nameMl ?? null,
-          });
-        }
-        rafId = window.requestAnimationFrame(tick);
-        return;
-      }
-
-      // 0B. PHASE 3: FREE MAHALLU FIRST-PERSON POV WALKING ENGINE (Virtual Joystick + Sprint + Jump + PC WASD + Airport & Railway!)
-      if (onFootModeRef.current) {
-        jeepAudio.updateEngine({
-          engineOn: false,
-          speedKmh: 0,
-          rpm: 0,
-          gasPressed: false,
-          brakePressed: false,
-          handbrakeOn: false,
-          gearMode: 'P',
-        });
-        const pose = jeepPoseRef.current;
-        const wi = walkInputRef.current;
-        const li = lookInputRef.current;
-        const joy = onFootJoystickRef.current;
-        const lookYawDir = (li.left ? 1 : 0) - (li.right ? 1 : 0);
-        const lookPitchDir = (li.up ? 1 : 0) - (li.down ? 1 : 0);
-        pose.headingRad += lookYawDir * 2.05 * onFootLookSensRef.current * dt;
-        if (lookPitchDir !== 0) {
-          povLookPitchRef.current = Math.max(
-            -0.46,
-            Math.min(0.42, povLookPitchRef.current + lookPitchDir * 1.15 * onFootLookSensRef.current * dt)
-          );
-        }
-
-        // Realistic Vertical Jump / Step-Up physics + exact Overpass/Underpass surface elevation tracking
-        if (onFootJumpYRef.current > 0 || onFootJumpVelRef.current !== 0) {
-          onFootJumpYRef.current += onFootJumpVelRef.current * dt;
-          onFootJumpVelRef.current -= 16.5 * dt;
-          if (onFootJumpYRef.current <= 0) {
-            onFootJumpYRef.current = 0;
-            onFootJumpVelRef.current = 0;
-          }
-        }
-        const curBaseGroundY = (() => {
-          const prevY = pose.y ?? 0;
-          const worldElev = getWorldWalkableElevationAt(pose.x, pose.z, prevY);
-          if (worldElev.surfaceTag !== 'ground') {
-            return worldElev.y;
-          }
-          const curSurf = queryRoadSurface(pose.x, pose.z, prevY, true, true);
-          return curSurf.onRoad ? curSurf.sample.y : 0;
-        })();
-        pose.y = curBaseGroundY + onFootJumpYRef.current;
-
-        // Pulling back / pressing Back cancels On-Foot Walk Forward Lock immediately
-        if (walkForwardLockRef.current && (wi.back || joy.y < -0.35)) {
-          walkForwardLockRef.current = false;
-          setWalkForwardLock(false);
-        }
-
-        // On-Foot Auto-Walk Navigation toward Map Destination when Auto-Travel is active!
-        const manualWalkInput =
-          wi.fwd || wi.back || wi.left || wi.right || Math.hypot(joy.x, joy.y) > 0.14;
-        let autoWalkFwd = 0;
-        const autoWalkDest = customMapDestinationRef.current;
-        if (autoRideActiveRef.current && autoWalkDest) {
-          if (manualWalkInput) {
-            autoRideActiveRef.current = false;
-            setAutoRideActive(false);
-            showToast('🚶 മാനുവൽ നടത്തം ഏറ്റെടുത്തു — ഓട്ടോ-നടത്തം ഓഫായി.');
-          } else {
-            const distToDest = Math.hypot(autoWalkDest.x - pose.x, autoWalkDest.z - pose.z);
-            if (distToDest <= 5.5) {
-              autoRideActiveRef.current = false;
-              setAutoRideActive(false);
-              sound.playSuccess(1);
-              showToast(`📍 ${autoWalkDest.labelMl}-ൽ എത്തി!`);
-            } else {
-              const navPts = navLastStableRef.current?.pathPoints ?? [];
-              let aimX = autoWalkDest.x;
-              let aimZ = autoWalkDest.z;
-              if (navPts.length >= 2 && distToDest > 20) {
-                let nearIdx = 0;
-                let nearDist = Infinity;
-                for (let pi = 0; pi < navPts.length; pi++) {
-                  const d = Math.hypot(navPts[pi].x - pose.x, navPts[pi].z - pose.z);
-                  if (d < nearDist) {
-                    nearDist = d;
-                    nearIdx = pi;
-                  }
-                }
-                let accum = 0;
-                let lookIdx = nearIdx;
-                while (lookIdx < navPts.length - 1 && accum < 12) {
-                  accum += Math.hypot(
-                    navPts[lookIdx + 1].x - navPts[lookIdx].x,
-                    navPts[lookIdx + 1].z - navPts[lookIdx].z
-                  );
-                  lookIdx++;
-                }
-                aimX = navPts[lookIdx].x;
-                aimZ = navPts[lookIdx].z;
-              }
-              const desiredYaw = Math.atan2(-(aimX - pose.x), -(aimZ - pose.z));
-              let diffYaw = desiredYaw - pose.headingRad;
-              while (diffYaw > Math.PI) diffYaw -= Math.PI * 2;
-              while (diffYaw < -Math.PI) diffYaw += Math.PI * 2;
-              pose.headingRad += Math.max(-3.2 * dt, Math.min(3.2 * dt, diffYaw));
-              autoWalkFwd = 1;
-            }
-          }
-        }
-
-        const lockedFwd = walkForwardLockRef.current ? 1 : 0;
-        const rawFwd = (wi.fwd ? 1 : 0) - (wi.back ? 1 : 0) + joy.y;
-        const rawStrafe = (wi.right ? 1 : 0) - (wi.left ? 1 : 0) + joy.x;
-        const moveFwd = Math.max(-1, Math.min(1, autoWalkFwd > 0 ? autoWalkFwd : Math.max(rawFwd, lockedFwd)));
-        const moveStrafe = Math.max(-1, Math.min(1, autoWalkFwd > 0 ? 0 : rawStrafe));
-        const mag = Math.hypot(moveFwd, moveStrafe);
-        const refreshMult = onFootRefreshBoostUntilRef.current > Date.now() ? 1.32 : 1.0;
-        const walkSpeed = (autoWalkFwd > 0 ? 7.2 : onFootSprintRef.current ? 10.2 : 5.8) * refreshMult;
-        speedRef.current = (mag > 0.01 ? walkSpeed * Math.min(1, mag) : 0) * 3.6;
-
-        if (mag > 0.01) {
-          const norm = Math.max(1, mag);
-          const nf = moveFwd / norm;
-          const ns = moveStrafe / norm;
-          const fx = -Math.sin(pose.headingRad);
-          const fz = -Math.cos(pose.headingRad);
-          const rx = Math.cos(pose.headingRad);
-          const rz = -Math.sin(pose.headingRad);
-          // Allow walking across Malabar Island AND any outer Kairali district or 21 world regions (never snap back to Malabar!)
-          let candX = pose.x + (fx * nf + rx * ns) * walkSpeed * dt;
-          let candZ = pose.z + (fz * nf + rz * ns) * walkSpeed * dt;
-          const curDistFromCenter = Math.hypot(pose.x - MAHALLU_BOUNDS.centerX, pose.z - MAHALLU_BOUNDS.centerZ);
-          const distCenterWalk = Math.hypot(candX - MAHALLU_BOUNDS.centerX, candZ - MAHALLU_BOUNDS.centerZ);
-          const maxWalkRadius = MAHALLU_ISLAND_COAST_RADIUS - 10;
-          if (curDistFromCenter <= MAHALLU_ISLAND_COAST_RADIUS + 20 && distCenterWalk > maxWalkRadius) {
-            candX = MAHALLU_BOUNDS.centerX + ((candX - MAHALLU_BOUNDS.centerX) / distCenterWalk) * maxWalkRadius;
-            candZ = MAHALLU_BOUNDS.centerZ + ((candZ - MAHALLU_BOUNDS.centerZ) / distCenterWalk) * maxWalkRadius;
-          } else if (distCenterWalk > 48000) {
-            candX = MAHALLU_BOUNDS.centerX + ((candX - MAHALLU_BOUNDS.centerX) / distCenterWalk) * 48000;
-            candZ = MAHALLU_BOUNDS.centerZ + ((candZ - MAHALLU_BOUNDS.centerZ) / distCenterWalk) * 48000;
-          }
-
-          // Strict Solid Building Footprints, Compound Perimeter Walls, Closed Gates & Airport Security Wall Enforcement
-          let blockedByWallOrGate: string | null = null;
-          const solidWalkHit = checkSolidWorldCollision(pose.x, pose.z, candX, candZ, {
-            freeRoam: freeRoamRef.current,
-            madrasaGateOpen: madrasaGateOpenRef.current,
-            masjidGateOpen: masjidGateOpenRef.current,
-            isFridayJumuah: liveCalFmt.isFridayJumuah,
-            entityRadiusM: 0.65,
-            checkAirportAirside: true,
-          });
-          if (solidWalkHit.blocked) {
-            blockedByWallOrGate =
-              solidWalkHit.reasonMl ?? '🧱 മതിലിലൂടെ കടക്കാനാവില്ല — പ്രധാന ഗേറ്റിലൂടെ മാത്രം കയറൂ!';
-          }
-
-          // Overpass Parapet Railings & Underpass Retaining-Wall Lateral Bounds
-          if (!blockedByWallOrGate) {
-            const curElevY = curBaseGroundY;
-            const candSurfPre = queryRoadSurface(candX, candZ, curElevY, true, true);
-            const inOverpassSpan =
-              candX < CROSS_WEST_ZONES.overpassEastRampStartX - 1 &&
-              candX > CROSS_WEST_ZONES.overpassWestRampEndX + 1;
-            const inUnderpassSpan =
-              candX < CROSS_WEST_ZONES.underpassEastRampStartX - 1 &&
-              candX > CROSS_WEST_ZONES.underpassWestRampEndX + 1;
-            if (curElevY > 0.75 && inOverpassSpan && Math.abs(candZ) > ROAD_HALF_WIDTH + 0.35) {
-              // Solid overpass concrete side parapet: keep pedestrian cleanly on the bridge deck!
-              candZ = Math.sign(candZ) * (ROAD_HALF_WIDTH + 0.35);
-            } else if (curElevY < -0.75 && inUnderpassSpan && Math.abs(candZ) > ROAD_HALF_WIDTH + 0.35) {
-              // Solid underpass retaining wall: keep pedestrian inside the tunnel!
-              candZ = Math.sign(candZ) * (ROAD_HALF_WIDTH + 0.35);
-            } else if (
-              Math.abs(curElevY) <= 0.75 &&
-              Math.abs(pose.z) > ROAD_HALF_WIDTH + 0.65 &&
-              Math.abs(candZ) <= ROAD_HALF_WIDTH + 0.65 &&
-              inUnderpassSpan &&
-              candSurfPre.sample.y < -1.1
-            ) {
-              // Prevent walking sideways off ground surface into the deep underpass trench
-              blockedByWallOrGate = '🧱 അണ്ടർപാസ് സുരക്ഷാ ഭിത്തി — പ്രവേശന റാമ്പിലൂടെ താഴേക്ക് നടക്കൂ!';
-            }
-          }
-
-          // Block walking straight into deep River / Canal / Ocean water (allow road bridges & boat jetty piers!)
-          if (!blockedByWallOrGate && isNavigableWaterAt(candX, candZ, 0)) {
-            const onBridgeOrRoad = queryRoadSurface(candX, candZ, curBaseGroundY, true, true).onRoad;
-            const onEastCanalBridge = Math.abs(candX - 15) < 12 && Math.abs(candZ - 276) < 14;
-            const nearJettyPier =
-              Math.hypot(candX - WATERWAY_SPECS.boatJetty.x, candZ - WATERWAY_SPECS.boatJetty.z) < 15 ||
-              Math.hypot(candX - WATERWAY_SPECS.eastCanalJetty.x, candZ - WATERWAY_SPECS.eastCanalJetty.z) < 13 ||
-              Math.hypot(candX - WATERWAY_SPECS.coastalJetty.x, candZ - WATERWAY_SPECS.coastalJetty.z) < 18;
-            if (!onBridgeOrRoad && !onEastCanalBridge && !nearJettyPier) {
-              blockedByWallOrGate = '🌊 ആഴമുള്ള വെള്ളത്തിലേക്ക് നടക്കാനാവില്ല — ബോട്ട് ജെട്ടിയിൽ നിന്ന് ബോട്ടിൽ കയറൂ!';
-            }
-          }
-
-          if (blockedByWallOrGate) {
-            if (onFootWallWarnCooldownRef.current <= 0) {
-              onFootWallWarnCooldownRef.current = 2.6;
-              showToast(blockedByWallOrGate);
-            }
-          } else {
-            // Mountain Cliff & Al-Bayan Overbridge Concrete Safety Walls
-            const mtnClamp = clampAgainstMountainSafetyWalls(
-              pose.x,
-              pose.z,
-              candX,
-              candZ,
-              curBaseGroundY
-            );
-            const brClamp = clampAgainstAlBayanBridgeParapets(
-              pose.x,
-              pose.z,
-              mtnClamp.x,
-              mtnClamp.z
-            );
-            if ((mtnClamp.blocked || brClamp.blocked) && onFootWallWarnCooldownRef.current <= 0) {
-              onFootWallWarnCooldownRef.current = 2.4;
-              showToast(mtnClamp.reasonMl ?? brClamp.reasonMl ?? '🛡️ സുരക്ഷാ ഭിത്തി!');
-            }
-            const candSurfFinal = queryRoadSurface(brClamp.x, brClamp.z, curBaseGroundY, true, true);
-            const worldElevCand = getWorldWalkableElevationAt(brClamp.x, brClamp.z, curBaseGroundY);
-            const roadElevCand = candSurfFinal.onRoad ? candSurfFinal.sample.y : 0;
-            let nextGroundY =
-              worldElevCand.surfaceTag !== 'ground'
-                ? worldElevCand.y
-                : roadElevCand;
-
-            // Elevated Staircase & Upper Platform Safety Handrail Guard:
-            // When climbing a Metro/Skywalk staircase or standing on an upper platform (>1.6m),
-            // never let the player accidentally step sideways off the edge and fall to ground!
-            if (curBaseGroundY > 1.6 && nextGroundY < curBaseGroundY - 2.2) {
-              // Slide along only the safe axis if possible, otherwise keep player on the stairs/platform
-              const tryX = getWorldWalkableElevationAt(brClamp.x, pose.z, curBaseGroundY);
-              const tryZ = getWorldWalkableElevationAt(pose.x, brClamp.z, curBaseGroundY);
-              if (tryX.surfaceTag !== 'ground' && tryX.y >= curBaseGroundY - 1.8) {
-                pose.x = brClamp.x;
-                nextGroundY = tryX.y;
-              } else if (tryZ.surfaceTag !== 'ground' && tryZ.y >= curBaseGroundY - 1.8) {
-                pose.z = brClamp.z;
-                nextGroundY = tryZ.y;
-              } else {
-                nextGroundY = curBaseGroundY;
-              }
-            } else {
-              pose.x = brClamp.x;
-              pose.z = brClamp.z;
-            }
-            // Strict Staircase / Ground Isolation Guard:
-            // Prevent sudden vertical teleportation from ground or low stair flights onto high bridge/overpass decks
-            if (!worldElevCand.onStairFlight && nextGroundY - curBaseGroundY > 1.65) {
-              nextGroundY = curBaseGroundY;
-            }
-            pose.y = nextGroundY + onFootJumpYRef.current;
-            pose.pitchRad = candSurfFinal.onRoad ? candSurfFinal.sample.slopeRad * 0.18 : 0;
-          }
-        }
-
-        // Railway Station ATM Kiosk Auto-Prompt & Interactive Walk-in Elevated Lift Controls (Metro/Monorail + Skywalks)!
-        // IMPORTANT: Elevated Metro/Monorail ATM NEVER triggers at ground level — ONLY when player is up on the elevated platform!
-        if (railwayAtmCooldownRef.current > 0) {
-          railwayAtmCooldownRef.current = Math.max(0, railwayAtmCooldownRef.current - dt);
-        }
-        if (liftTeleportCooldownRef.current > 0) {
-          liftTeleportCooldownRef.current = Math.max(0, liftTeleportCooldownRef.current - dt);
-        }
-        if (railwayAtmCooldownRef.current <= 0) {
-          const nearKiosk = findNearbyRailwayTicketKiosk(pose.x, pose.z, 3.6);
-          if (nearKiosk) {
-            railwayAtmCooldownRef.current = 8.0;
-            setRailwayAtmStation(nearKiosk);
-          }
-        }
-        const playerElevY = pose.y ?? 0;
-        const nearTransitLift = findNearbyTransitLift(pose.x, pose.z, 4.4, playerElevY);
-        const nearSkywalkLift = !nearTransitLift
-          ? findNearbySkywalkLift(pose.x, pose.z, 4.2, playerElevY)
-          : null;
-
-        let nextLiftKey: string | null = null;
-        if (nearTransitLift) {
-          nextLiftKey = `transit:${nearTransitLift.zone.station.id}:${nearTransitLift.atUpperFloor ? 'up' : 'dn'}`;
-        } else if (nearSkywalkLift) {
-          nextLiftKey = `skywalk:${nearSkywalkLift.zone.id}:${nearSkywalkLift.atUpperFloor ? 'up' : 'dn'}`;
-        }
-
-        if (nextLiftKey !== nearbyLiftStationIdRef.current) {
-          nearbyLiftStationIdRef.current = nextLiftKey;
-          if (nearTransitLift) {
-            setNearbyLiftPanel({
-              kind: 'transit',
-              labelMl: nearTransitLift.zone.station.shortMl,
-              station: nearTransitLift.zone.station,
-              transitZone: nearTransitLift.zone,
-              atUpperPlatform: nearTransitLift.atUpperFloor,
-              doorsOpen: true,
-            });
-          } else if (nearSkywalkLift) {
-            setNearbyLiftPanel({
-              kind: 'skywalk',
-              labelMl: nearSkywalkLift.zone.labelMl,
-              skywalkZone: nearSkywalkLift.zone,
-              atUpperPlatform: nearSkywalkLift.atUpperFloor,
-              doorsOpen: true,
-            });
-          } else {
-            setNearbyLiftPanel(null);
-          }
-        }
-
-        // Trigger Elevated Platform ATM strictly when standing inside the spacious upper platform near the 3D ATM Kiosk!
-        if (liftTeleportCooldownRef.current <= 0 && playerElevY >= 6.0) {
-          const atmHit = findNearbyUpperPlatformAtm(pose.x, pose.z, playerElevY, 4.2);
-          if (atmHit) {
-            liftTeleportCooldownRef.current = 10.0;
-            setTransitPlatformAtm(atmHit.zone.station);
-          }
-        }
-
-        // Detect nearby interactive sit-able bench (B.11)
-        const foundBench = seatedBenchRef.current
-          ? seatedBenchRef.current
-          : findNearbyInteractiveBench(pose.x, pose.z, playerElevY, 3.2);
-        setNearbyBench((prev) => (prev?.id === foundBench?.id ? prev : foundBench));
-        if (seatedBenchRef.current) {
-          pose.x = seatedBenchRef.current.x;
-          pose.z = seatedBenchRef.current.z;
-          pose.y = (seatedBenchRef.current.y ?? 0) + 0.36;
-          // Camera forward is (-sin(heading), -cos(heading)), while bench open front (+Z) faces (+sin(facing), +cos(facing))
-          pose.headingRad = seatedBenchRef.current.facingRad + Math.PI;
-        }
-
-        // Detect nearby 100% Free Vending Machine (آلَةُ بَيْعٍ · مَجَّانًا)
-        const foundVending = findNearbyVendingMachine(pose.x, pose.z, playerElevY, 3.8);
-        setNearbyVendingMachine((prev) => (prev?.id === foundVending?.id ? prev : foundVending));
-
-        // Detect any halted AI Bus beside the walking player so they can tap Board (Drive vs. Auto Ride)!
-        let foundBusIdx: number | null = null;
-        for (let bi = 0; bi < trafficVehiclesRef.current.length; bi++) {
-          const bv = trafficVehiclesRef.current[bi];
-          if (bv.kind !== 'bus') continue;
-          const bSpd = Math.abs(bv.currentSpeedKmh ?? 0);
-          if (bSpd > 4.5) continue;
-          const bx = bv.worldX ?? 0;
-          const bz = bv.worldZ ?? 0;
-          if (Math.hypot(pose.x - bx, pose.z - bz) < 8.5) {
-            foundBusIdx = bi;
-            break;
-          }
-        }
-        if (foundBusIdx !== nearbyHaltedAiBusIdxRef.current) {
-          nearbyHaltedAiBusIdxRef.current = foundBusIdx;
-          setNearbyHaltedAiBus(
-            foundBusIdx !== null
-              ? { index: foundBusIdx, labelMl: 'കൈരളി സിറ്റി ബസ്' }
-              : null
-          );
-        }
-
-        // Advance road traffic while walking on foot & enforce Footpath/Zebra + Vehicle Hit = Game Out!
-        const footSurf = queryRoadSurface(
-          pose.x,
-          pose.z,
-          pose.y ?? 0,
-          madrasaGateOpenRef.current,
-          masjidGateOpenRef.current
-        );
-        const onLiveCarriageway =
-          footSurf.onRoad &&
-          !footSurf.inMasjidParkZone &&
-          !footSurf.inMadrasaParkZone &&
-          !footSurf.inParkingBay &&
-          Math.abs(footSurf.signedLateral) < ROAD_HALF_WIDTH - 0.65;
-        if (onLiveCarriageway && onFootRoadWarnCooldownRef.current <= 0) {
-          let nearZebra = false;
-          for (const zb of ZEBRA_CROSSINGS) {
-            const zPt = sampleEdgeAtT(zb.edgeId, zb.t);
-            if (Math.hypot(pose.x - zPt.x, pose.z - zPt.z) < 6.0) {
-              nearZebra = true;
-              break;
-            }
-          }
-          if (!nearZebra) {
-            onFootRoadWarnCooldownRef.current = 4.2;
-            showToast('⚠️ റോഡിലൂടെ നടക്കരുത്! ഫുട്പാത്തിലൂടെയും സീബ്ര ക്രോസിംഗിലൂടെയും മാത്രം നടക്കൂ.');
-          }
-        }
-
-        const footTraffic = trafficVehiclesRef.current;
-        for (let i = 0; i < footTraffic.length; i++) {
-          const v = footTraffic[i];
-          const vSpd = v.currentSpeedKmh ?? v.speedKmh;
-          if (!v.orbit) {
-            const edgeLen = getEdgeLength(v.edgeId);
-            v.distM += vSpd * 0.36 * dt * v.dir;
-            if (v.distM >= edgeLen) {
-              v.distM = edgeLen - 0.5;
-              v.dir = -1;
-              v.laneOffsetM = 2.25;
-            } else if (v.distM <= 0) {
-              v.distM = 0.5;
-              v.dir = 1;
-              v.laneOffsetM = -2.25;
-            }
-            const s = sampleEdgeAtDistance(v.edgeId, v.distM);
-            v.worldX = s.x + s.rx * v.laneOffsetM;
-            v.worldY = s.y;
-            v.worldZ = s.z + s.rz * v.laneOffsetM;
-            v.worldHeadingRad = Math.atan2(-(s.tx * v.dir), -(s.tz * v.dir));
-            v.worldPitchRad = s.slopeRad * v.dir;
-            v.wheelTravelM = (v.wheelTravelM ?? 0) + vSpd * 0.36 * dt;
-          }
-          if (
-            vSpd > 4.0 &&
-            Math.abs(v.worldY ?? 0) < 1.5 &&
-            Math.hypot(pose.x - (v.worldX ?? 9999), pose.z - (v.worldZ ?? 9999)) < 2.25
-          ) {
-            if (freeRoamRef.current || campaignMode === 'free_roam') {
-              // Free Roam: NEVER Game Out! Gently nudge pedestrian aside & brake traffic vehicle safely.
-              const dxSep = pose.x - (v.worldX ?? pose.x);
-              const dzSep = pose.z - (v.worldZ ?? pose.z);
-              const dSep = Math.max(0.25, Math.hypot(dxSep, dzSep));
-              pose.x += (dxSep / dSep) * 2.2;
-              pose.z += (dzSep / dSep) * 2.2;
-              v.currentSpeedKmh = 0;
-              if (onFootRoadWarnCooldownRef.current <= 0) {
-                onFootRoadWarnCooldownRef.current = 3.2;
-                jeepAudio.playWallBump();
-                showToast('🚗 ശ്രദ്ധിക്കൂ! വാഹനത്തിനരികിൽ നിന്ന് സുരക്ഷിതമായി മാറിനിൽക്കൂ.');
-              }
-            } else {
-              onPedestrianGameOutRef.current(
-                '🚗 റോഡിൽ വാഹനം ഇടിച്ചു — ഗെയിം ഔട്ട്! ഫുട്പാത്തിലൂടെയും സീബ്ര ക്രോസിംഗിലൂടെയും മാത്രം നടക്കൂ.'
-              );
-              return;
-            }
-          }
-        }
-
-        // Free Roam Deep-Water Safety Rescue for On-Foot (never stuck or out!)
-        if (
-          (freeRoamRef.current || campaignMode === 'free_roam') &&
-          isNavigableWaterAt(pose.x, pose.z, 0)
-        ) {
-          const onRoadNow = footSurf.onRoad;
-          const onEastCanalBridgeNow = Math.abs(pose.x - 15) < 12 && Math.abs(pose.z - 276) < 14;
-          const nearJettyNow =
-            Math.hypot(pose.x - WATERWAY_SPECS.boatJetty.x, pose.z - WATERWAY_SPECS.boatJetty.z) < 15 ||
-            Math.hypot(pose.x - WATERWAY_SPECS.eastCanalJetty.x, pose.z - WATERWAY_SPECS.eastCanalJetty.z) < 13 ||
-            Math.hypot(pose.x - WATERWAY_SPECS.coastalJetty.x, pose.z - WATERWAY_SPECS.coastalJetty.z) < 18;
-          if (!onRoadNow && !onEastCanalBridgeNow && !nearJettyNow) {
-            const safePt = footSurf.sample ?? getInitialJeepPose();
-            pose.x = safePt.x;
-            pose.z = safePt.z;
-            pose.y = 0;
-            if (onFootWallWarnCooldownRef.current <= 0) {
-              onFootWallWarnCooldownRef.current = 3.0;
-              showToast('🌊 സുരക്ഷിതമായി കരയിലേക്ക്/റോഡിലേക്ക് മാറ്റിയിട്ടുണ്ട്!');
-            }
-          }
-        }
-
-        // Proximity 1: Walkable Building Interior / Verandah Stations
-        let closestSpot: { spec: MahalluInteriorSpotSpec; d: number } | null = null;
-        for (const sp of MAHALLU_INTERIOR_SPOTS) {
-          if (completedInteriorSetRef.current.has(sp.id)) continue;
-          const d = Math.hypot(pose.x - sp.x, pose.z - sp.z);
-          if (d <= 5.4 && (!closestSpot || d < closestSpot.d)) {
-            closestSpot = { spec: sp, d };
-          }
-        }
-        const nextSpot = closestSpot?.spec ?? null;
-        if ((nearInteriorSpotRef.current?.id ?? null) !== (nextSpot?.id ?? null)) {
-          nearInteriorSpotRef.current = nextSpot;
-          setNearInteriorSpot(nextSpot);
-        }
-
-        // Proximity 2: Stationary Abandoned Vehicles OR Stationed Fleet Vehicles (strictly nearest within 7.5m!)
-        const nearestStat = findNearestEnterableStationaryVehicle(
-          pose.x,
-          pose.z,
-          abandonedVehiclesRef.current,
-          takenHomeVehicleIdsRef.current,
-          7.5
-        );
-        const ownNameMap: Partial<Record<KeralaCityVehicleId, string>> = {
-          car: 'വാഹനം',
-          ambulance: 'ആംബുലൻസ്',
-          fireforce: 'ഫയർ ഫോഴ്സ്',
-          jcb: 'JCB എക്സ്കവേറ്റർ',
-          crane: 'മൊബൈൽ ക്രെയിൻ',
-          helicopter: 'ഹെലികോപ്റ്റർ',
-          boat: 'റെസ്ക്യൂ ബോട്ട്',
-        };
-        const nextVehVal = nearestStat
-          ? nearestStat.origin === 'abandoned'
-            ? {
-                id: nearestStat.record.id,
-                vehicleKind: nearestStat.record.vehicleKind,
-                nameMl: ownNameMap[nearestStat.record.vehicleKind] ?? 'നിങ്ങളുടെ വാഹനം',
-                emoji: nearestStat.record.vehicleKind === 'helicopter' ? '🚁' : '🚗',
-                x: nearestStat.record.x,
-                z: nearestStat.record.z,
-                headingRad: nearestStat.record.headingRad,
-                isOwnParked: true,
-              }
-            : {
-                id: nearestStat.homeVehicle.id,
-                vehicleKind: nearestStat.homeVehicle.vehicleKind,
-                nameMl: nearestStat.homeVehicle.nameMl,
-                emoji: nearestStat.homeVehicle.emoji,
-                x: nearestStat.homeVehicle.x,
-                z: nearestStat.homeVehicle.z,
-                headingRad: nearestStat.homeVehicle.headingRad,
-                isOwnParked: false,
-              }
-          : null;
-        if ((nearParkedVehicleRef.current?.id ?? null) !== (nextVehVal?.id ?? null)) {
-          nearParkedVehicleRef.current = nextVehVal;
-          setNearParkedVehicle(nextVehVal);
-        }
-
-        // Proximity 3: Live Docked Passenger Train at Station A or Station B!
-        const trSnap = passengerTrainRef.current;
-        const distTrain = Math.hypot(pose.x - trSnap.x, pose.z - trSnap.z);
-        const canBoardTrain = trSnap.dockedStation !== null && distTrain < 24;
-        const dockKey = canBoardTrain && trSnap.dockedStation ? `board_${trSnap.dockedStation.id}` : 'none';
-        if (trainDockPromptKeyRef.current !== dockKey) {
-          trainDockPromptKeyRef.current = dockKey;
-          setTrainDockPrompt(
-            canBoardTrain && trSnap.dockedStation
-              ? { canBoard: true, canDisembark: false, stationLabel: trSnap.dockedStation.nameMl }
-              : null
-          );
-        }
-
-        uiSyncAccum += dt;
-        if (uiSyncAccum >= 0.1) {
-          uiSyncAccum = 0;
-          const lu = lastUiSyncRef.current;
-          const poseYNow = pose.y ?? 0;
-          if (
-            Math.abs(pose.x - lu.x) > 0.04 ||
-            Math.abs(pose.z - lu.z) > 0.04 ||
-            Math.abs(poseYNow - lu.y) > 0.04 ||
-            Math.abs(pose.headingRad - lu.heading) > 0.015
-          ) {
-            lu.x = pose.x;
-            lu.z = pose.z;
-            lu.y = poseYNow;
-            lu.heading = pose.headingRad;
-            setJeepPoseUi({
-              x: pose.x,
-              z: pose.z,
-              headingRad: pose.headingRad,
-              y: poseYNow,
-              pitchRad: pose.pitchRad ?? 0,
-            });
-          }
-          if (Math.abs(tClock - lu.clockSec) > 0.08) {
-            lu.clockSec = tClock;
-            setTrafficClockSec(tClock);
-          }
-        }
-        rafId = window.requestAnimationFrame(tick);
-        return;
-      }
-
-      // 1. Speed & Gearbox Physics (ALL vehicles consume fuel; NO Game Over on 0% fuel!)
-      let spd = speedRef.current;
-      const g = gearRef.current;
-      const hb = handbrakeRef.current;
-      const eng = engineOnRef.current;
-      const accMul = accelScaleRef.current;
-      const decelToZero = (rate: number) => {
-        if (spd > 0) return Math.max(0, spd - rate * dt);
-        if (spd < 0) return Math.min(0, spd + rate * dt);
-        return 0;
-      };
-
-      const isHeliFlyingNow = activeVehicleKindRef.current === 'helicopter';
-      const isBoatSailingNow = activeVehicleKindRef.current === 'boat';
-      const hasFuel = fuelPctRef.current > 0.05;
-
-      // Fire Force Truck live water tank consumption when spraying!
-      if (activeVehicleKindRef.current === 'fireforce' && fireCtrlRef.current.spraying && fireCtrlRef.current.waterTankPct > 0) {
-        const drain = (fireCtrlRef.current.highPressure ? 5.4 : 3.2) * dt;
-        const nextTank = Math.max(0, fireCtrlRef.current.waterTankPct - drain);
-        fireCtrlRef.current.waterTankPct = nextTank;
-        if (Math.floor(nextTank) !== Math.floor(nextTank + drain) || nextTank === 0) {
-          setFireCtrl((prev) => ({
-            ...prev,
-            waterTankPct: nextTank,
-            spraying: nextTank > 0 ? prev.spraying : false,
-          }));
-        }
-      }
-
-      // Helicopter Winch Rope Lowering & Retracting Animation (4 Compact Scaled Cabin Crates -> City Rooftops!)
-      if (heliWinchDirRef.current !== 0) {
-        heliWinchProgressRef.current += heliWinchDirRef.current * dt * 0.55;
-        if (heliWinchProgressRef.current >= 1) {
-          heliWinchProgressRef.current = 1;
-          heliWinchDirRef.current = -1.2;
-          // Crate safely touched down on City Rooftop!
-          const targetId = heliWinchTargetRef.current;
-          if (targetId) {
-            setDeliveredCityRoofIds((prev) => (prev.includes(targetId) ? prev : [...prev, targetId]));
-            setHeliCratesLoaded((c) => Math.max(0, c - 1));
-            sound.playSuccess(2);
-            onAwardCivicBonusRef.current(`heli_winch_${targetId}`, 25);
-            showToast('📦 വിഞ്ച് റോപ്പ് വഴി നഗര ടെറസിലേക്ക് റിലീഫ് ബോക്സ് സുരക്ഷിതമായി ഇറക്കി! (+25 XP)');
-            heliWinchTargetRef.current = null;
-          }
-        } else if (heliWinchProgressRef.current <= 0) {
-          heliWinchProgressRef.current = 0;
-          heliWinchDirRef.current = 0;
-          setHeliWinchActive(false);
-        }
-        vehicleExtrasRef.current.heliWinchProgress = heliWinchProgressRef.current;
-        vehicleExtrasRef.current.heliDoorOpen = heliWinchProgressRef.current > 0.01;
-      }
-
-      if (isHeliFlyingNow) {
-        // Dedicated 6-DOF Helicopter Flight Physics with Smooth Angular Inertia, Lift Damping & Coordinated Banking!
-        const hi = heliInputRef.current;
-        const hp = heliFlightRef.current;
-        const rotorOk = eng && hasFuel && heliRotorRunningRef.current;
-        const activeThrust = rotorOk ? hi.thrustDir : 0;
-        const activeStrafe = rotorOk ? hi.strafeDir : 0;
-        const activeYaw = rotorOk ? hi.yawDir : 0;
-
-        let activeAlt = rotorOk ? hi.altitudeDir : hp.altitudeM > 0.15 ? -1 : 0;
-        if (heliAutoLandRef.current) {
-          // Gently align horizontally toward nearest Helipad or descend vertically!
-          const dxPad = AIRPORT_WORLD_SPEC.helipadX - jeepPoseRef.current.x;
-          const dzPad = AIRPORT_WORLD_SPEC.helipadZ - jeepPoseRef.current.z;
-          const dPad = Math.hypot(dxPad, dzPad);
-          if (dPad > 1.2 && dPad < 48) {
-            jeepPoseRef.current.x += (dxPad / dPad) * Math.min(dPad, 8.2 * dt);
-            jeepPoseRef.current.z += (dzPad / dPad) * Math.min(dPad, 8.2 * dt);
-          }
-          activeAlt = hp.altitudeM > 4.5 ? -0.62 : -0.32;
-          if (hp.altitudeM <= 0.15) {
-            heliAutoLandRef.current = false;
-            heliAltVelRef.current = 0;
-            setHeliAutoLandActive(false);
-            showToast('🚁 ഹെലികോപ്റ്റർ സുരക്ഷിതമായി ലാൻഡ് ചെയ്തു!');
-          }
-        } else if (rotorOk && activeAlt === 0 && !heliAutoHoverRef.current && hp.altitudeM > 0.2) {
-          activeAlt = -0.18; // gentle realistic drift descent when Auto-Hover is OFF
-        }
-
-        // Smooth vertical lift/descent inertia (damped VSI momentum)
-        const targetAltRate =
-          activeAlt > 0
-            ? 11.2 * activeAlt
-            : activeAlt < 0
-            ? hasFuel
-              ? 10.2 * activeAlt
-              : -6.5
-            : 0;
-        const altAlpha = 1 - Math.exp(-(Math.abs(activeAlt) > 0.04 ? 3.8 : 4.6) * dt);
-        heliAltVelRef.current += (targetAltRate - heliAltVelRef.current) * altAlpha;
-        hp.altitudeM = Math.max(0, Math.min(75, hp.altitudeM + heliAltVelRef.current * dt));
-        if (hp.altitudeM <= 0.01 && heliAltVelRef.current < 0) heliAltVelRef.current = 0;
-        const roundedVsi = Math.round(heliAltVelRef.current * 10) / 10;
-        if (roundedVsi !== lastUiSyncRef.current.heliVsi) {
-          lastUiSyncRef.current.heliVsi = roundedVsi;
-          setHeliVsiUi(roundedVsi);
-        }
-
-        // Smooth yaw angular momentum (eliminates snappy instant-turn rotation)
-        const targetHeliYawVel = activeYaw * 1.48;
-        const yawAlpha = 1 - Math.exp(-(Math.abs(activeYaw) > 0.04 ? 4.2 : 3.2) * dt);
-        heliYawVelRef.current += (targetHeliYawVel - heliYawVelRef.current) * yawAlpha;
-        jeepPoseRef.current.headingRad -= heliYawVelRef.current * dt;
-
-        // Smooth forward/backward & lateral strafe momentum
-        const targetSpd = activeThrust * 62;
-        const thrustAlpha = 1 - Math.exp(-(Math.abs(activeThrust) > 0.04 ? 2.8 : 2.1) * dt);
-        spd = spd + (targetSpd - spd) * thrustAlpha;
-        speedRef.current = spd;
-
-        const targetStrafeMps = activeStrafe * 18.0;
-        const strafeAlpha = 1 - Math.exp(-(Math.abs(activeStrafe) > 0.04 ? 3.5 : 2.6) * dt);
-        heliStrafeVelRef.current += (targetStrafeMps - heliStrafeVelRef.current) * strafeAlpha;
-
-        const fx = -Math.sin(jeepPoseRef.current.headingRad);
-        const fz = -Math.cos(jeepPoseRef.current.headingRad);
-        const rx = Math.cos(jeepPoseRef.current.headingRad);
-        const rz = -Math.sin(jeepPoseRef.current.headingRad);
-        const fwdMps = spd * 0.48;
-        const strafeMps = heliStrafeVelRef.current;
-        jeepPoseRef.current.x += (fx * fwdMps + rx * strafeMps) * dt;
-        jeepPoseRef.current.z += (fz * fwdMps + rz * strafeMps) * dt;
-        totalTravelledRef.current += Math.hypot(fwdMps, strafeMps) * dt;
-
-        // Check Village Rotor-Wash Danger Zone! (Uses ref so warning clears IMMEDIATELY when climbing >= 28m or leaving village!)
-        const overVillage =
-          hp.altitudeM < 28 &&
-          isOverFloodedVillageZone(jeepPoseRef.current.x, jeepPoseRef.current.z);
-        if (overVillage !== heliOverVillageWarnRef.current) {
-          heliOverVillageWarnRef.current = overVillage;
-          setHeliOverVillageWarn(overVillage);
-        }
-
-        // Aerodynamic pitch & coordinated roll banking (responds to thrust, speed, strafe, and yaw turns!)
-        const speedNorm = Math.min(1, Math.abs(spd) / 36);
-        const targetPitch = Math.max(
-          -0.28,
-          Math.min(0.28, activeThrust * 0.21 + (spd / 62) * 0.08)
-        );
-        const targetRoll = Math.max(
-          -0.34,
-          Math.min(
-            0.34,
-            (strafeMps / 18.0) * 0.24 +
-              heliYawVelRef.current * 0.14 * (0.3 + 0.7 * speedNorm)
-          )
-        );
-        const tiltAlpha = 1 - Math.exp(-4.6 * dt);
-        hp.pitchRad += (targetPitch - hp.pitchRad) * tiltAlpha;
-        hp.rollRad += (targetRoll - hp.rollRad) * tiltAlpha;
-      } else if (isBoatSailingNow) {
-        // Dedicated Marine Boat Physics with Smooth Rudder Yaw Inertia across Rivers, Canals & Ocean!
-        const bi = boatInputRef.current;
-        const targetBoatKmh = eng && hasFuel && !bi.anchored ? bi.throttle * 42 : 0;
-        const boatThrottleAlpha = 1 - Math.exp(-(bi.anchored ? 5.2 : 2.5) * dt);
-        spd = spd + (targetBoatKmh - spd) * boatThrottleAlpha;
-        speedRef.current = spd;
-
-        const rudderRate = Math.abs(spd) > 1.2 ? 1.32 : 0.72;
-        const targetBoatYawVel = bi.rudder * rudderRate;
-        boatYawVelRef.current += (targetBoatYawVel - boatYawVelRef.current) * (1 - Math.exp(-4.2 * dt));
-        jeepPoseRef.current.headingRad -= boatYawVelRef.current * dt;
-        const fx = -Math.sin(jeepPoseRef.current.headingRad);
-        const fz = -Math.cos(jeepPoseRef.current.headingRad);
-        const boatMps = spd * 0.44;
-        const candBx = jeepPoseRef.current.x + fx * boatMps * dt;
-        const candBz = jeepPoseRef.current.z + fz * boatMps * dt;
-        if (isNavigableWaterAt(candBx, candBz, floodLevelOutRef.current)) {
-          jeepPoseRef.current.x = candBx;
-          jeepPoseRef.current.z = candBz;
-          totalTravelledRef.current += Math.abs(boatMps * dt);
-        } else {
-          // Gentle river-bank / concrete-canal wall deflection (never beaches onto dry roads!)
-          speedRef.current = -Math.sign(spd || 1) * Math.min(4, Math.abs(spd) * 0.25);
-        }
-      } else if (hb || g === 'P') {
-        spd = decelToZero(104);
-        if (cruiseOnRef.current) setCruiseOn(false);
-      } else if (brakeRef.current) {
-        spd = decelToZero(86);
-        if (cruiseOnRef.current) setCruiseOn(false);
-      } else if (eng && gasRef.current && hasFuel) {
-        if (g === 'D') {
-          if (spd < 0) spd = Math.min(0, spd + 62 * dt);
-          else spd = Math.min(56, spd + 34 * accMul * dt);
-        } else if (g === 'S') {
-          if (spd < 0) spd = Math.min(0, spd + 74 * dt);
-          else spd = Math.min(78, spd + 50 * accMul * dt);
-        } else if (g === 'R') {
-          if (spd > 0) spd = Math.max(0, spd - 62 * dt);
-          else spd = Math.max(-18, spd - 24 * accMul * dt);
-        } else {
-          spd = decelToZero(10);
-        }
-      } else if (eng && hasFuel && cruiseOnRef.current && (g === 'D' || g === 'S')) {
-        // Cruise Control Speed Lock smoothly holds target speed!
-        const targetCruise = cruiseTargetKmhRef.current;
-        spd = spd + (targetCruise - spd) * Math.min(1, dt * 3.2);
-      } else {
-        spd = decelToZero(eng && hasFuel ? 15 : 22);
-      }
-      speedRef.current = spd;
-
-      // Live Fuel Consumption for ALL Vehicles (INCLUDING Helicopter!) — NO Game Over at 0% fuel!
-      if (eng && fuelPctRef.current > 0) {
-        const speedFrac = Math.min(1.4, Math.abs(spd) / 55);
-        const heliActive =
-          isHeliFlyingNow &&
-          (heliFlightRef.current.altitudeM > 0.3 ||
-            heliInputRef.current.altitudeDir !== 0 ||
-            heliInputRef.current.thrustDir !== 0 ||
-            heliInputRef.current.strafeDir !== 0);
-        const drainRate = isHeliFlyingNow
-          ? heliActive
-            ? 0.24 + speedFrac * 0.22
-            : 0.08
-          : gasRef.current
-          ? 0.14 + speedFrac * 0.28
-          : 0.045;
-        const nextFuel = Math.max(0, fuelPctRef.current - drainRate * dt);
-        const prevRounded = Math.round(fuelPctRef.current);
-        fuelPctRef.current = nextFuel;
-        if (Math.round(nextFuel) !== prevRounded) {
-          setFuelPct(Math.round(nextFuel));
-        }
-        if (nextFuel <= 20 && !lowFuelAlertShownRef.current) {
-          lowFuelAlertShownRef.current = true;
-          showToast('⚠️ Low Fuel! Refuel immediately · ഇന്ധനം കുറവാണ് (20%)! പെട്രോൾ പമ്പിൽ നിറയ്ക്കൂ.');
-        }
-        if (nextFuel <= 0.05 && !emptyFuelAlertShownRef.current) {
-          emptyFuelAlertShownRef.current = true;
-          fuelPctRef.current = 0;
-          setFuelPct(0);
-          // Engine cuts out cleanly — NO Game Over! Vehicle coasts to a halt and player can step out on foot!
-          setEngineOn(false);
-          engineOnRef.current = false;
-          gasRef.current = false;
-          setGasPressed(false);
-          jeepAudio.playEngineStop();
-          showToast('⛽ ഇന്ധനം തീർന്നു (0%)! എൻജിൻ നിന്നു — വാഹനത്തിൽ നിന്ന് ഇറങ്ങി നടക്കൂ അല്ലെങ്കിൽ മറ്റൊരു വാഹനം എടുക്കൂ.');
-        }
-      }
-
-      // Dedicated Refueling Triggers across ALL 3 Transport Domains:
-      // 1) Road Vehicles -> Flush City Petrol Pump Dispenser Box
-      // 2) Helicopter -> Airport Aviation Fuel Depot (Jet-A1 Pad)
-      // 3) Rescue Boat -> Main Jetty Marine Fuel Dock
-      const isNearPump =
-        !onFootModeRef.current &&
-        (isHeliFlyingNow
-          ? isInsideAviationFuelZone(
-              jeepPoseRef.current.x,
-              jeepPoseRef.current.z,
-              heliFlightRef.current.altitudeM
-            )
-          : isBoatSailingNow
-          ? isInsideMarineFuelZone(jeepPoseRef.current.x, jeepPoseRef.current.z)
-          : isInsidePetrolDispenserBox(jeepPoseRef.current.x, jeepPoseRef.current.z));
-      if (isNearPump !== nearPetrolPumpRef.current) {
-        nearPetrolPumpRef.current = isNearPump;
-        setNearPetrolPump(isNearPump);
-        if (!isNearPump) {
-          refuelPromptDismissedAtPumpRef.current = false;
-          if (refuelPromptOpenRef.current) setRefuelPromptOpen(false);
-        }
-      }
-      if (
-        isNearPump &&
-        Math.abs(spd) < 3.0 &&
-        fuelPctRef.current < 98.5 &&
-        !refuelPromptOpenRef.current &&
-        !refuelPromptDismissedAtPumpRef.current
-      ) {
-        setRefuelPromptOpen(true);
-      }
-
-      // SMART AUTOPILOT ENGINE: Road-Graph Following Auto-Ride & Full Mission Auto-Play Walkthrough!
-      if (airportWallWarnCooldownRef.current > 0) airportWallWarnCooldownRef.current -= dt;
-      if (autoPlayActionCooldownRef.current > 0) autoPlayActionCooldownRef.current -= dt;
-      const aiAutopilotOn = autoRideActiveRef.current || missionAutoPlayRef.current;
-      const aiTarget = nextTargetPointRef.current;
-      if (aiAutopilotOn && aiTarget && !onFootModeRef.current && !ridingTrainRef.current) {
-        // Manual override cancels Auto-Ride immediately so the player always has instant control!
-        const playerTouchingControls =
-          gasRef.current ||
-          brakeRef.current ||
-          keySteerDirRef.current !== 0 ||
-          btnSteerDirRef.current !== 0 ||
-          manualSteerDraggingRef.current;
-        if (playerTouchingControls && autoRideActiveRef.current && !missionAutoPlayRef.current) {
-          autoRideActiveRef.current = false;
-          setAutoRideActive(false);
-          showToast('🧭 മാനുവൽ കൺട്രോൾ ഏറ്റെടുത്തു — ഓട്ടോ-റൈഡ് ഓഫായി.');
-        } else {
-          if (!eng && hasFuel) {
-            engineOnRef.current = true;
-            setEngineOn(true);
-          }
-
-          // Context-Aware Smart Vehicle Automation: Headlights at Night/Evening & Wipers in Rain!
-          const curHourAi = gameHourRef.current;
-          const isEveningOrNightAi = isNightMode || curHourAi >= 18.0 || curHourAi <= 6.2;
-          if (isEveningOrNightAi && !headlightsOn) {
-            setHeadlightsOn(true);
-          }
-          if (floodLevelOutRef.current > 0.08 && !vehicleExtrasRef.current.wipersOn) {
-            vehicleExtrasRef.current = { ...vehicleExtrasRef.current, wipersOn: true };
-          }
-
-          const adx = aiTarget.x - jeepPoseRef.current.x;
-          const adz = aiTarget.z - jeepPoseRef.current.z;
-          const adist = Math.hypot(adx, adz);
-          if (adist > 9.0) {
-            if (isHeliFlyingNow) {
-              const desiredHeading = Math.atan2(-adx, -adz);
-              let diff = desiredHeading - jeepPoseRef.current.headingRad;
-              while (diff > Math.PI) diff -= Math.PI * 2;
-              while (diff < -Math.PI) diff += Math.PI * 2;
-              const hp = heliFlightRef.current;
-              const cruiseAlt = 22;
-              if (hp.altitudeM < cruiseAlt - 1) hp.altitudeM = Math.min(cruiseAlt, hp.altitudeM + 10.5 * dt);
-              jeepPoseRef.current.headingRad += Math.max(-1.8 * dt, Math.min(1.8 * dt, diff));
-              const flySpd = Math.min(54, Math.max(16, adist * 0.9));
-              speedRef.current = flySpd;
-              const fxh = -Math.sin(jeepPoseRef.current.headingRad);
-              const fzh = -Math.cos(jeepPoseRef.current.headingRad);
-              jeepPoseRef.current.x += fxh * flySpd * 0.45 * dt;
-              jeepPoseRef.current.z += fzh * flySpd * 0.45 * dt;
-              hp.pitchRad += (0.18 - hp.pitchRad) * Math.min(1, dt * 4);
-            } else if (isBoatSailingNow) {
-              const desiredHeading = Math.atan2(-adx, -adz);
-              let diff = desiredHeading - jeepPoseRef.current.headingRad;
-              while (diff > Math.PI) diff -= Math.PI * 2;
-              while (diff < -Math.PI) diff += Math.PI * 2;
-              jeepPoseRef.current.headingRad += Math.max(-1.4 * dt, Math.min(1.4 * dt, diff));
-              const candBx = jeepPoseRef.current.x - Math.sin(jeepPoseRef.current.headingRad) * 14 * dt;
-              const candBz = jeepPoseRef.current.z - Math.cos(jeepPoseRef.current.headingRad) * 14 * dt;
-              if (isNavigableWaterAt(candBx, candBz, floodLevelOutRef.current)) {
-                jeepPoseRef.current.x = candBx;
-                jeepPoseRef.current.z = candBz;
-                speedRef.current = 30;
-              }
-            } else {
-              // Road-Graph Following Autopilot: pick lookahead waypoint 16..22m ahead along Dijkstra nav path!
-              const navPts = navLastStableRef.current?.pathPoints ?? [];
-              let aimX = aiTarget.x;
-              let aimZ = aiTarget.z;
-              if (navPts.length >= 2) {
-                let nearestIdx = 0;
-                let nearestDist = Infinity;
-                for (let pi = 0; pi < navPts.length; pi++) {
-                  const d = Math.hypot(navPts[pi].x - jeepPoseRef.current.x, navPts[pi].z - jeepPoseRef.current.z);
-                  if (d < nearestDist) {
-                    nearestDist = d;
-                    nearestIdx = pi;
-                  }
-                }
-                let accum = 0;
-                let lookIdx = nearestIdx;
-                while (lookIdx < navPts.length - 1 && accum < 18) {
-                  accum += Math.hypot(
-                    navPts[lookIdx + 1].x - navPts[lookIdx].x,
-                    navPts[lookIdx + 1].z - navPts[lookIdx].z
-                  );
-                  lookIdx++;
-                }
-                const ptA = navPts[Math.max(0, lookIdx - 1)];
-                const ptB = navPts[lookIdx];
-                const segDx = ptB.x - ptA.x;
-                const segDz = ptB.z - ptA.z;
-                const segLen = Math.hypot(segDx, segDz) || 1;
-                // Offset gently into Kerala Left-Hand Lane
-                const leftNx = segDz / segLen;
-                const leftNz = -segDx / segLen;
-                aimX = ptB.x + leftNx * 1.9;
-                aimZ = ptB.z + leftNz * 1.9;
-              }
-              const wdx = aimX - jeepPoseRef.current.x;
-              const wdz = aimZ - jeepPoseRef.current.z;
-              const desiredHeading = Math.atan2(-wdx, -wdz);
-              let diff = desiredHeading - jeepPoseRef.current.headingRad;
-              while (diff > Math.PI) diff -= Math.PI * 2;
-              while (diff < -Math.PI) diff += Math.PI * 2;
-
-              // Respect Red Traffic Lights ahead while Auto-Riding!
-              let stopForRedLight = false;
-              const fxAuto = -Math.sin(jeepPoseRef.current.headingRad);
-              const fzAuto = -Math.cos(jeepPoseRef.current.headingRad);
-              for (const sig of TRAFFIC_SIGNALS) {
-                const st = getTrafficLightState(trafficClockRef.current, sig.cycleOffsetSec);
-                if (st.color !== 'red') continue;
-                const sp = sampleEdgeAtT(sig.edgeId, sig.t);
-                const sdx = sp.x - jeepPoseRef.current.x;
-                const sdz = sp.z - jeepPoseRef.current.z;
-                const sDist = Math.hypot(sdx, sdz);
-                const sAhead = sdx * fxAuto + sdz * fzAuto;
-                if (sDist < 17 && sAhead > 3.5) {
-                  stopForRedLight = true;
-                  break;
-                }
-              }
-
-              // PROACTIVE 5-RAY OBSTACLE & TRAFFIC AVOIDANCE SENSOR (before getting stuck!)
-              const activeTrafficObstacles = trafficVehiclesRef.current
-                .filter((tv) => typeof tv.worldX === 'number' && typeof tv.worldZ === 'number')
-                .map((tv) => ({
-                  x: tv.worldX as number,
-                  z: tv.worldZ as number,
-                  radiusM: tv.kind === 'fireforce' || tv.kind === 'jcb' ? 3.2 : 2.3,
-                }));
-              const multiRay = computeMultiRayAvoidance({
-                vehicleX: jeepPoseRef.current.x,
-                vehicleZ: jeepPoseRef.current.z,
-                vehicleHeadingRad: jeepPoseRef.current.headingRad,
-                obstacles: activeTrafficObstacles,
-                isStaticBlockedAt: (sx, sz) =>
-                  minDistanceToAnyRoad(sx, sz) > ROAD_HALF_WIDTH + 6.5 ||
-                  checkSolidWorldCollision(jeepPoseRef.current.x, jeepPoseRef.current.z, sx, sz, {
-                    madrasaGateOpen: madrasaGateOpenRef.current,
-                    masjidGateOpen: masjidGateOpenRef.current,
-                    freeRoam: freeRoamRef.current,
-                    entityRadiusM: 1.4,
-                    checkAirportAirside: true,
-                  }).blocked,
-                // Strict Auto-Drive Rules: NEVER climb footpaths/sidewalks & NEVER enter water!
-                isFootpathAt: (sx, sz) => {
-                  const q = queryRoadSurface(sx, sz, jeepPoseRef.current.y ?? 0, true, true);
-                  return !q.onRoad || Math.abs(q.signedLateral) > ROAD_HALF_WIDTH - 0.55;
-                },
-                isWaterAt: (sx, sz) => isNavigableWaterAt(sx, sz, 0),
-              });
-
-              // SMART AUTO-REVERSE UNSTUCK RECOVERY (calm wait behind slow/stopped ahead vehicles, rear-checked reversing!)
-              const unstuck = stepAutoRideUnstuck(
-                autoRideUnstuckRef.current,
-                jeepPoseRef.current.x,
-                jeepPoseRef.current.z,
-                diff,
-                stopForRedLight,
-                dt,
-                {
-                  isWaitingBehindVehicle: multiRay.aheadVehicleSlowOrStopped,
-                  rearBlocked: multiRay.rearBlocked,
-                }
-              );
-
-              // Proximity collision sensor emergency braking alert ("ടി ടി ടി") before buildings, walls, footpaths or vehicles!
-              if (multiRay.centerBlocked && multiRay.speedScale <= 0.25 && Math.abs(speedRef.current) > 4.5) {
-                jeepAudio.playEmergencyBrakeBeep();
-              }
-
-              if (unstuck.shouldHonk || (multiRay.shouldHonk && autoRideUnstuckRef.current.hornCooldownSec <= 0)) {
-                autoRideUnstuckRef.current.hornCooldownSec = 3.5;
-                jeepAudio.playTrafficHorn('car');
-              }
-
-              if (unstuck.needsAlternateGpsReroute) {
-                // Clear committed route edge so GPS immediately recalculates an alternate clear road path!
-                navCommittedEdgeRef.current = null;
-                navCandidateEdgeRef.current = null;
-                navLastStableRef.current = null;
-              }
-
-              if (unstuck.isReversing) {
-                if (gearRef.current !== 'R') {
-                  gearRef.current = 'R';
-                  setGearMode('R');
-                }
-                steerAngleRef.current += (unstuck.reverseSteerDeg - steerAngleRef.current) * Math.min(1, dt * 8.5);
-                speedRef.current += (-13.0 - speedRef.current) * Math.min(1, dt * 5.2);
-              } else {
-                if (gearRef.current !== 'D') {
-                  gearRef.current = 'D';
-                  setGearMode('D');
-                }
-                // Context-aware turn indicators before sharp turns
-                const desiredSignal: JeepTurnSignal =
-                  diff > 0.36 ? 'left' : diff < -0.36 ? 'right' : 'none';
-                if (turnSignalRef.current !== desiredSignal) {
-                  turnSignalRef.current = desiredSignal;
-                  setTurnSignal(desiredSignal);
-                }
-
-                // Combine road-graph waypoint steering with proactive multi-ray obstacle avoidance (full lock ±52°)
-                const baseSteerDeg = (-diff * 180) / Math.PI;
-                const steerTarget = Math.max(-52, Math.min(52, baseSteerDeg + multiRay.steerBiasDeg));
-                steerAngleRef.current += (steerTarget - steerAngleRef.current) * Math.min(1, dt * 8.5);
-                const rawCruise = stopForRedLight
-                  ? 0
-                  : Math.abs(diff) > 0.55
-                  ? 17
-                  : adist < 22
-                  ? 19
-                  : 32;
-                const safeCruise = rawCruise * multiRay.speedScale;
-                speedRef.current += (safeCruise - speedRef.current) * Math.min(1, dt * (stopForRedLight || multiRay.centerBlocked ? 8.2 : 3.6));
-              }
-            }
-          } else {
-            // Arrived smoothly at destination!
-            speedRef.current = decelToZero(95);
-            if (turnSignalRef.current !== 'none') {
-              turnSignalRef.current = 'none';
-              setTurnSignal('none');
-            }
-            if (customMapDestinationRef.current) {
-              const arrivedLabel = customMapDestinationRef.current.labelMl;
-              setCustomMapDestination(null);
-              customMapDestinationRef.current = null;
-              if (autoRideActiveRef.current) {
-                autoRideActiveRef.current = false;
-                setAutoRideActive(false);
-              }
-              showToast(`📍 ${arrivedLabel}-ൽ എത്തി! ഇനി സ്വയം നിയന്ത്രിക്കാം.`);
-            } else if (autoRideActiveRef.current && !missionAutoPlayRef.current) {
-              autoRideActiveRef.current = false;
-              setAutoRideActive(false);
-              showToast('🧭 ലക്ഷ്യസ്ഥാനത്തെത്തി! ഇനി സ്വയം നിയന്ത്രിക്കാം.');
-            } else if (missionAutoPlayRef.current && autoPlayActionCooldownRef.current <= 0) {
-              autoPlayActionCooldownRef.current = 1.6;
-              if (activeVehicleKindRef.current === 'car' && !announcementRef.current && !azanActiveRef.current) {
-                announcementRef.current = true;
-                setAnnouncementOn(true);
-              } else if (activeVehicleKindRef.current === 'fireforce') {
-                setFireCtrl((prev) => ({ ...prev, spraying: true, ladderElev: 0.75 }));
-              }
-            }
-          }
-        }
-      }
-
-      // 2. Live RPM
-      const absSpd = Math.abs(spd);
-      let targetRpm = 0;
-      if (eng && hasFuel) {
-        if (isHeliFlyingNow) {
-          targetRpm = 3800 + Math.min(1800, absSpd * 24 + (heliInputRef.current.altitudeDir > 0 ? 700 : 0));
-        } else if (g === 'N' || g === 'P') {
-          targetRpm = gasRef.current ? 5400 : 900;
-        } else if (g === 'R') {
-          targetRpm = 1100 + (absSpd / 18) * 3200 + (gasRef.current ? 450 : 0);
-        } else {
-          const stepSize = g === 'S' ? 16 : 14;
-          const gearMod = (absSpd % stepSize) / stepSize;
-          targetRpm = 1200 + gearMod * 4200 + (gasRef.current ? 750 : 0) + (g === 'S' ? 600 : 0);
-          if (absSpd < 1.5 && !gasRef.current) targetRpm = 900;
-        }
-      }
-      rpmRef.current += (targetRpm - rpmRef.current) * Math.min(1, dt * 9);
-
-      jeepAudio.updateEngine({
-        engineOn: eng && hasFuel,
-        speedKmh: spd,
-        rpm: rpmRef.current,
-        gasPressed: gasRef.current || (isHeliFlyingNow && heliInputRef.current.altitudeDir > 0),
-        brakePressed: brakeRef.current,
-        handbrakeOn: hb,
-        gearMode: g,
-      });
-
-      // 3. Smooth Steering Input (scaled by user Steering Sensitivity + Kids Easy-Drive Forgiving Assist!)
-      const kidsAssistOn = kidsEasyDriveRef.current;
-      const steerInput =
-        keySteerDirRef.current !== 0 ? keySteerDirRef.current : btnSteerDirRef.current;
-      let sAngle = steerAngleRef.current;
-      const effectiveSteerSens = kidsAssistOn ? Math.min(0.75, steerSensRef.current * 0.72) : steerSensRef.current;
-      const maxSteerClamp = kidsAssistOn ? 38 : 55;
-      if (steerInput !== 0) {
-        sAngle = Math.max(
-          -maxSteerClamp,
-          Math.min(maxSteerClamp, sAngle + steerInput * 140 * effectiveSteerSens * dt)
-        );
-      } else if (!manualSteerDraggingRef.current && steeringMode !== 'tilt') {
-        const decay = Math.min(Math.abs(sAngle), (kidsAssistOn ? 210 : 145) * dt);
-        sAngle = sAngle > 0 ? sAngle - decay : sAngle + decay;
-      }
-      if (kidsAssistOn && Math.abs(spd) > 36) {
-        spd = Math.sign(spd) * 36;
-        speedRef.current = spd;
-      }
-      steerAngleRef.current = sAngle;
-
-      // 4. TRUE FREE 2D BICYCLE-MODEL KINEMATICS (Ground Vehicles Only; Helicopter already moved in 6-DOF above)
-      const pose = jeepPoseRef.current;
-      const prevX = pose.x;
-      const prevZ = pose.z;
-      const prevY = pose.y ?? 0;
-      const speedMps = spd * 0.44;
-      wheelRef.current = (wheelRef.current + spd * dt * 16.5 + 360) % 360;
-
-      if (!isHeliFlyingNow && !isBoatSailingNow) {
-        if (Math.abs(speedMps) > 0.04) {
-          const steerRad = Math.abs(sAngle) > 0.12 ? (sAngle * Math.PI) / 180 : 0;
-          const WHEELBASE = 8.4;
-          const targetAngularVel = (speedMps / WHEELBASE) * Math.tan(steerRad * 0.62);
-          // Smooth yaw angular momentum so steering feels weighted and natural
-          groundYawVelRef.current +=
-            (targetAngularVel - groundYawVelRef.current) * (1 - Math.exp(-9.0 * dt));
-          pose.headingRad -= groundYawVelRef.current * dt;
-          const fx = -Math.sin(pose.headingRad);
-          const fz = -Math.cos(pose.headingRad);
-          pose.x += fx * speedMps * dt;
-          pose.z += fz * speedMps * dt;
-          totalTravelledRef.current += Math.abs(speedMps * dt);
-        } else {
-          groundYawVelRef.current *= Math.exp(-10 * dt);
-        }
-      }
-
-      // 5. Query Road Surface + Drivable Airport Zone + Solid World Collisions + Seamless Ocean World Wrapping
-      const surf = queryRoadSurface(
-        pose.x,
-        pose.z,
-        prevY,
-        madrasaGateOpenRef.current,
-        masjidGateOpenRef.current
-      );
-      const onAirportGround =
-        pose.z < MAHALLU_BOUNDS.minZ + 14 &&
-        pose.z > AIRPORT_WORLD_SPEC.runwayZ - 36 &&
-        Math.abs(pose.x - AIRPORT_WORLD_SPEC.centerX) < 200;
-      const dxOcean = pose.x - MAHALLU_BOUNDS.centerX;
-      const dzOcean = pose.z - MAHALLU_BOUNDS.centerZ;
-      const distFromCenter = Math.hypot(dxOcean, dzOcean);
-
-      // True Spherical 360° Globe Wrap-Around (ZERO sudden heading flip or boundary jump!)
-      const wrappedGlobe = wrapWorldGlobePose(pose.x, pose.z, pose.headingRad);
-      if (wrappedGlobe.wrappedLon || wrappedGlobe.crossedPole) {
-        pose.x = wrappedGlobe.x;
-        pose.z = wrappedGlobe.z;
-        pose.headingRad = wrappedGlobe.headingRad;
-      }
-
-      // If sailing a boat/ship into any of the 7 continents' sandy shorelines, gently anchor at the beach!
-      if (isBoatSailingNow && distFromCenter > MAHALLU_ISLAND_COAST_RADIUS + 40) {
-        const coastHit = isPointOnGlobalContinentLand(pose.x, pose.z, 10);
-        if (coastHit.onLand) {
-          pose.x = prevX;
-          pose.z = prevZ;
-          speedRef.current *= -0.15;
-          if (footpathCooldownRef.current <= 0) {
-            footpathCooldownRef.current = 3.2;
-            showToast(`🏖️ ${coastHit.nameMl} (${coastHit.arabicName}) മണൽതീരത്ത് എത്തി — കപ്പൽ തീരത്ത് നങ്കൂരമിട്ടു!`);
-          }
-        }
-      }
-
-      // Enforce Solid Building Walls, Compound Walls, Closed Gates & Airport Perimeter Security Wall for ground vehicles!
-      const solidVehicleHit =
-        !isHeliFlyingNow && !isBoatSailingNow
-          ? checkSolidWorldCollision(prevX, prevZ, pose.x, pose.z, {
-              freeRoam: freeRoamRef.current,
-              madrasaGateOpen: madrasaGateOpenRef.current,
-              masjidGateOpen: masjidGateOpenRef.current,
-              isFridayJumuah: liveCalFmt.isFridayJumuah,
-              entityRadiusM: 1.45,
-              checkAirportAirside: true,
-            })
-          : { blocked: false, reasonMl: null, kind: 'none' as const };
-      // Clamp land vehicles against Mountain Cliff & Al-Bayan Overbridge Safety Parapets + query unified 3D elevation!
-      const vehWorldElev = !isHeliFlyingNow && !isBoatSailingNow
-        ? getWorldWalkableElevationAt(pose.x, pose.z)
-        : { y: 0, slopeX: 0, surfaceTag: 'ground' as const };
-      const onDrivableMountain =
-        vehWorldElev.surfaceTag === 'mountain_spiral' ||
-        vehWorldElev.surfaceTag === 'mountain_summit';
-      const onAlBayanBridge = vehWorldElev.surfaceTag === 'al_bayan_overbridge';
-      if (!isHeliFlyingNow && !isBoatSailingNow && (onDrivableMountain || onAlBayanBridge || prevY > 1.2)) {
-        const mc = clampAgainstMountainSafetyWalls(prevX, prevZ, pose.x, pose.z, prevY);
-        const bc = clampAgainstAlBayanBridgeParapets(prevX, prevZ, mc.x, mc.z);
-        if (mc.blocked || bc.blocked) {
-          pose.x = bc.x;
-          pose.z = bc.z;
-          speedRef.current *= 0.45;
-          if (footpathCooldownRef.current <= 0) {
-            footpathCooldownRef.current = 2.4;
-            jeepAudio.playWallBump();
-            showToast(mc.reasonMl ?? bc.reasonMl ?? '🛡️ സുരക്ഷാ ഭിത്തി!');
-          }
-        }
-      }
-
-      if (solidVehicleHit.blocked) {
-        pose.x = prevX;
-        pose.z = prevZ;
-        pose.y = prevY;
-        const bounceSpd = Math.min(4.2, Math.abs(speedRef.current) * 0.2);
-        speedRef.current = -Math.sign(speedRef.current || 1) * bounceSpd;
-        groundYawVelRef.current = 0;
-        if (airportWallWarnCooldownRef.current <= 0) {
-          airportWallWarnCooldownRef.current = 3.2;
-          jeepAudio.playWallBump();
-          showToast(
-            solidVehicleHit.reasonMl ??
-              '🧱 മതിലിലൂടെ വാഹനം കടക്കാനാവില്ല — തുറന്ന ഗേറ്റ് വഴി മാത്രം പ്രവേശിക്കൂ!'
-          );
-        }
-      } else if (isHeliFlyingNow) {
-        pose.y = 0;
-        pose.pitchRad = 0;
-        const roundedAlt = Math.round(heliFlightRef.current.altitudeM);
-        if (roundedAlt !== lastUiSyncRef.current.heliAlt) {
-          lastUiSyncRef.current.heliAlt = roundedAlt;
-          setHeliAltUi(roundedAlt);
-        }
-      } else if (onDrivableMountain || onAlBayanBridge) {
-        // Smooth vehicle climbing across Kunnummal Mountain Spiral Road (+26m) & Al-Bayan Overbridge (+7.8m)!
-        pose.y = vehWorldElev.y;
-        const fxNow = -Math.sin(pose.headingRad);
-        pose.pitchRad = onAlBayanBridge ? vehWorldElev.slopeX * fxNow : 0;
-      } else if (
-        !isBoatSailingNow &&
-        !onAirportGround &&
-        isNavigableWaterAt(pose.x, pose.z, 0) &&
-        !surf.onRoad
-      ) {
-        // Strict Land vs. Water Separation: Land vehicles NEVER enter rivers, canals, or sea!
-        pose.x = prevX;
-        pose.z = prevZ;
-        pose.y = prevY;
-        speedRef.current = -Math.sign(speedRef.current || 1) * Math.min(3.0, absSpd * 0.2);
-        if (footpathCooldownRef.current <= 0) {
-          footpathCooldownRef.current = 2.6;
-          jeepAudio.playWallBump();
-          showToast('🌊 റോഡ് വാഹനങ്ങൾ വെള്ളത്തിലേക്ക് ഇറക്കാൻ കഴിയില്ല — ബോട്ട് ജെട്ടി ഉപയോഗിക്കൂ!');
-        }
-      } else if (isBoatSailingNow || onAirportGround || distFromCenter > MAHALLU_ISLAND_COAST_RADIUS - 14) {
-        // Freely navigable Waterways/Canals/Ocean, Airport Access Road & Landside Parking Lot!
-        pose.y = vehWorldElev.surfaceTag !== 'ground' ? vehWorldElev.y : 0;
-        pose.pitchRad = 0;
-      } else if (!surf.onRoad && !isInAlBayanMasjidCourtyard(pose.x, pose.z)) {
-        // Solid wall / roundabout monument / protective half-wall / kerb bounce-stop
-        pose.x = prevX;
-        pose.z = prevZ;
-        pose.y = prevY;
-        if (Math.abs(speedRef.current) > 3) {
-          jeepAudio.playWallBump();
-        }
-        const impactSpd = absSpd;
-        speedRef.current = -Math.sign(speedRef.current || 1) * Math.min(4.5, impactSpd * 0.22);
-
-        if (!freeRoamRef.current) {
-          if (surf.hitRoundaboutIsland) {
-            if (collisionCooldownRef.current <= 0) {
-              collisionCooldownRef.current = 2.4;
-              const heavy = impactSpd >= 42;
-              onShieldCollisionRef.current(
-                heavy
-                  ? '🏛️ വേഗതയിൽ റൗണ്ട് എബൗട്ട് സ്തൂപത്തിൽ ഇടിച്ചു! (-1 ഷീൽഡ്)'
-                  : '🏛️ റൗണ്ട് എബൗട്ട് സ്തൂപത്തിൽ തട്ടി! (1/3 ഷീൽഡ്)',
-                heavy
-              );
-            }
-          } else if (surf.hitMasjidWall) {
-            if (collisionCooldownRef.current <= 0) {
-              collisionCooldownRef.current = 2.4;
-              const heavy = impactSpd >= 42;
-              onShieldCollisionRef.current(
-                heavy
-                  ? '🕌 പള്ളി സംരക്ഷണ അരമതിലിൽ ശക്തമായി ഇടിച്ചു! (-1 ഷീൽഡ്)'
-                  : '🕌 പള്ളി സംരക്ഷണ അരമതിലിൽ തട്ടി! (1/3 ഷീൽഡ്)',
-                heavy
-              );
-            }
-          } else if (surf.hitMadrasaWall) {
-            if (collisionCooldownRef.current <= 0) {
-              collisionCooldownRef.current = 2.4;
-              const heavy = impactSpd >= 42;
-              onShieldCollisionRef.current(
-                heavy
-                  ? '🏫 മദ്രസ സംരക്ഷണ അരമതിലിൽ ശക്തമായി ഇടിച്ചു! (-1 ഷീൽഡ്)'
-                  : '🏫 മദ്രസ സംരക്ഷണ അരമതിലിൽ തട്ടി! (1/3 ഷീൽഡ്)',
-                heavy
-              );
-            }
-          } else if (footpathCooldownRef.current <= 0) {
-            // Normal kerb / footpath touch -> XP deduction ONLY (never loses a Shield!)
-            footpathCooldownRef.current = 2.6;
-            onXpPenaltyRef.current('⚠️ ഫുട്പാത്തിൽ തട്ടി (-5 XP · റോഡിലേക്ക്!)', 5);
-          }
-        }
-      } else {
-        pose.y = Math.max(surf.sample.y, vehWorldElev.surfaceTag !== 'ground' ? vehWorldElev.y : surf.sample.y);
-        const fxNow = -Math.sin(pose.headingRad);
-        const fzNow = -Math.cos(pose.headingRad);
-        const dirAlongEdge = fxNow * surf.sample.tx + fzNow * surf.sample.tz;
-        pose.pitchRad = surf.sample.slopeRad * dirAlongEdge;
-      }
-
-      // 5b. Starting Parking Slot Pull-Out & Indicator Etiquette + Turn Signal Bonuses
-      if (!pulledOutStartBayRef.current && Math.abs(surf.signedLateral) < 3.6 && absSpd > 1.5) {
-        pulledOutStartBayRef.current = true;
-        setHasPulledOutOfStartBay(true);
-        if (turnSignalRef.current === 'right') {
-          sound.playSuccess(2);
-          onAwardCivicBonusRef.current('pullout_indicator', 10);
-          showToast('+10 ★ ⇨ ✓');
-          setNeedsIndicatorOffPrompt(true);
-        }
-      }
-
-      if (pulledOutStartBayRef.current && absSpd > 6) {
-        const sig = turnSignalRef.current;
-        const turningLeft = sAngle <= -16;
-        const turningRight = sAngle >= 16;
-        if ((turningLeft && sig === 'left') || (turningRight && sig === 'right')) {
-          straightWithIndicatorDistRef.current = 0;
-          setNeedsIndicatorOffPrompt(false);
-          if (indicatorTurnBonusCooldownRef.current <= 0) {
-            indicatorTurnBonusCooldownRef.current = 8.5;
-            sound.playPop();
-            onAwardCivicBonusRef.current(`turn_sig_${Math.floor(tClock)}`, 10);
-            showToast(sig === 'left' ? '+10 ★ ⇦ ✓' : '+10 ★ ⇨ ✓');
-          }
-        } else if (sig !== 'none' && Math.abs(sAngle) < 8) {
-          straightWithIndicatorDistRef.current += Math.abs(speedMps * dt);
-          if (straightWithIndicatorDistRef.current >= 28) {
-            setNeedsIndicatorOffPrompt(true);
-          }
-        }
-      }
-
-      // 5c. Indian Left-Side Roundabout Etiquette (Keep Left = Clockwise around central island!)
-      const jfx = -Math.sin(pose.headingRad);
-      const jfz = -Math.cos(pose.headingRad);
-      if (surf.inRoundabout && absSpd > 6) {
-        const rb = ROAD_NODES[surf.inRoundabout];
-        const rx = pose.x - rb.x;
-        const rz = pose.z - rb.z;
-        const dRB = Math.hypot(rx, rz);
-        if (dRB >= rb.islandRadius - 0.5 && dRB <= rb.outerRadius + 1) {
-          const dotCW = (-rz * jfx + rx * jfz) / Math.max(1, dRB);
-          if (dotCW > 0.35) {
-            setRoundaboutWrongWay(false);
-            if (roundaboutBonusCooldownRef.current <= 0) {
-              roundaboutBonusCooldownRef.current = 12;
-              sound.playPop();
-              onAwardCivicBonusRef.current(`rb_left_${Math.floor(tClock)}`, 10);
-              showToast('+10 ★ ↻ ✓');
-            }
-          } else if (dotCW < -0.35) {
-            setRoundaboutWrongWay(true);
-            if (!freeRoamRef.current && roundaboutWrongCooldownRef.current <= 0) {
-              roundaboutWrongCooldownRef.current = 6;
-              onXpPenaltyRef.current('↺ റൗണ്ട് എബൗട്ടിൽ ഇടത് ചേരൂ (-5 XP)', 5);
-            }
-          }
-        }
-      } else {
-        setRoundaboutWrongWay(false);
-      }
-
-      // 6. Smart AI Traffic Vehicles with Smooth Clockwise Roundabout Ring Orbit & Forgiving Shield Collisions!
-      const vehicles = trafficVehiclesRef.current;
-      let activeWarn: string | null = null;
-      const TAU_LOCAL = Math.PI * 2;
-      const RB_ORBIT_TARGET_R = 14.2; // Strictly outside central monument (8.2m) & inside paved ring (19.6m)!
-      const RB_RING_ENTRY_DIST = ROUNDABOUT_OUTER_RADIUS - 0.8; // ~18.8m
-
-      for (let i = 0; i < vehicles.length; i++) {
-        const v = vehicles[i];
-        const baseLane = v.baseLaneOffsetM ?? (v.dir === 1 ? -2.25 : 2.25);
-        const baseSpd = v.baseSpeedKmh ?? v.speedKmh;
-        v.baseLaneOffsetM = baseLane;
-        v.baseSpeedKmh = baseSpd;
-        v.hornCooldown = Math.max(0, (v.hornCooldown ?? 0) - dt);
-        v.yieldTimer = Math.max(0, (v.yieldTimer ?? 0) - dt);
-        v.overtakeTimer = Math.max(0, (v.overtakeTimer ?? 0) - dt);
-
-        if (v.orbit) {
-          // Smooth CLOCKWISE orbit around the paved roundabout ring — ZERO island crossing, ZERO teleport!
-          const rb = ROAD_NODES[v.orbit.nodeId];
-          const curA = v.orbit.angleRad;
-          const curR = v.orbit.radiusM;
-          const curX = rb.x + Math.cos(curA) * curR;
-          const curZ = rb.z + Math.sin(curA) * curR;
-          const vfx = -Math.sin(curA);
-          const vfz = Math.cos(curA);
-          const vrx = -vfz;
-          const vrz = vfx;
-
-          // Proactively brake & stop well BEFORE reaching the player or another AI bot in the roundabout ring!
-          const dxP = pose.x - curX;
-          const dzP = pose.z - curZ;
-          const sameDeck = Math.abs((pose.y ?? 0) - 0) < 2.2;
-          const pAhead = dxP * vfx + dzP * vfz;
-          const pLat = dxP * vrx + dzP * vrz;
-          let targetOrbitSpd = Math.min(19, baseSpd * 0.8);
-          if (sameDeck && pAhead > 0.5 && pAhead < 24 && Math.abs(pLat) < 3.4) {
-            targetOrbitSpd =
-              pAhead < 10.5 ? 0 : targetOrbitSpd * Math.max(0, (pAhead - 10.5) / 13.5);
-          }
-          // Maintain clean spacing behind any other orbiting AI bot in the same roundabout
-          for (let j = 0; j < vehicles.length; j++) {
-            if (j === i) continue;
-            const other = vehicles[j];
-            if (!other.orbit || other.orbit.nodeId !== v.orbit.nodeId) continue;
-            const dAng = (other.orbit.angleRad - curA + TAU_LOCAL) % TAU_LOCAL;
-            const arcGapM = dAng * curR;
-            if (arcGapM > 0.5 && arcGapM < 15) {
-              targetOrbitSpd =
-                arcGapM < 8.5 ? 0 : Math.min(targetOrbitSpd, targetOrbitSpd * ((arcGapM - 8.5) / 6.5));
-            }
-          }
-
-          const curSpd = v.currentSpeedKmh ?? targetOrbitSpd;
-          // Crisp asymmetric braking so bots NEVER ram into a slowed/stopped player
-          const orbitAccelRate = targetOrbitSpd < curSpd ? 8.5 : 3.0;
-          const nextSpd = curSpd + (targetOrbitSpd - curSpd) * Math.min(1, dt * orbitAccelRate);
-          v.currentSpeedKmh = nextSpd < 0.35 && targetOrbitSpd === 0 ? 0 : nextSpd;
-
-          const stepM = (v.currentSpeedKmh ?? 0) * 0.38 * dt;
-          // Blend smoothly toward 14.2m while orbiting, then out to 18.8m right before exit!
-          const goalR = v.orbit.remainingRad < 0.45 ? RB_RING_ENTRY_DIST : RB_ORBIT_TARGET_R;
-          v.orbit.radiusM += (goalR - v.orbit.radiusM) * Math.min(1, dt * 4.2);
-          const stepRad = stepM / Math.max(12.2, v.orbit.radiusM);
-          v.orbit.angleRad = (v.orbit.angleRad + stepRad) % TAU_LOCAL;
-          v.orbit.remainingRad -= stepRad;
-          v.wheelTravelM = (v.wheelTravelM ?? 0) + stepM;
-
-          if (v.orbit.remainingRad <= 0) {
-            // Smooth exit directly onto the outgoing road edge at 18.8m from roundabout center!
-            v.edgeId = v.orbit.nextEdgeId;
-            v.dir = v.orbit.nextDir;
-            v.distM = v.orbit.nextEntryDistM;
-            v.baseLaneOffsetM = v.dir === 1 ? -2.25 : 2.25;
-            v.laneOffsetM = v.baseLaneOffsetM;
-            v.orbit = undefined;
-            const exitS = sampleEdgeAtDistance(v.edgeId, v.distM);
-            v.worldX = exitS.x + exitS.rx * v.laneOffsetM;
-            v.worldY = exitS.y;
-            v.worldZ = exitS.z + exitS.rz * v.laneOffsetM;
-            v.worldHeadingRad = Math.atan2(-(exitS.tx * v.dir), -(exitS.tz * v.dir));
-            v.worldPitchRad = exitS.slopeRad * v.dir;
-          } else {
-            const na = v.orbit.angleRad;
-            const nr = v.orbit.radiusM;
-            v.worldX = rb.x + Math.cos(na) * nr;
-            v.worldY = 0;
-            v.worldZ = rb.z + Math.sin(na) * nr;
-            v.worldHeadingRad = Math.atan2(Math.sin(na), -Math.cos(na));
-            v.worldPitchRad = 0;
-          }
-        } else {
-          const ts = sampleEdgeAtDistance(v.edgeId, v.distM);
-          const vx = ts.x + ts.rx * v.laneOffsetM;
-          const vz = ts.z + ts.rz * v.laneOffsetM;
-          const vfx = ts.tx * v.dir;
-          const vfz = ts.tz * v.dir;
-          const vrx = ts.rx * v.dir;
-          const vrz = ts.rz * v.dir;
-
-          const dxToPlayer = pose.x - vx;
-          const dzToPlayer = pose.z - vz;
-          const sameDeckAsAi = Math.abs((pose.y ?? 0) - ts.y) < 2.2;
-          const distToPlayer = sameDeckAsAi ? Math.hypot(dxToPlayer, dzToPlayer) : 9999;
-          const playerAheadOfAi = dxToPlayer * vfx + dzToPlayer * vfz;
-          const playerLatFromAi = dxToPlayer * vrx + dzToPlayer * vrz;
-          const dotSameDir = jfx * vfx + jfz * vfz;
-
-          // Player horn response: AI ahead on same level yields toward outer shoulder
-          const aiAheadOfPlayer = -dxToPlayer * jfx + -dzToPlayer * jfz;
-          if (
-            sameDeckAsAi &&
-            hornActiveRef.current &&
-            distToPlayer < 44 &&
-            aiAheadOfPlayer > 2 &&
-            dotSameDir > 0.2
-          ) {
-            v.yieldTimer = 3.2;
-          }
-
-          let targetLane = baseLane;
-          let targetSpeed = baseSpd;
-
-          // Smooth cornering slowdown when approaching junctions or roundabouts
-          const eLenPre = getEdgeLength(v.edgeId);
-          const distToEndPre = v.dir === 1 ? eLenPre - v.distM : v.distM;
-          if (distToEndPre < 26) {
-            const cornerCap = 13 + (Math.max(0, distToEndPre) / 26) * 11;
-            targetSpeed = Math.min(targetSpeed, cornerCap);
-          }
-
-          // Check whether passing lane is clear before allowing an overtake maneuver
-          const passingLaneClear = !vehicles.some((other, j) => {
-            if (j === i || other.orbit || other.edgeId !== v.edgeId) return false;
-            const ox = other.worldX ?? 0;
-            const oz = other.worldZ ?? 0;
-            const dAheadO = (ox - vx) * vfx + (oz - vz) * vfz;
-            return dAheadO > -6 && dAheadO < 26;
-          });
-
-          // Wider proactive safety envelope whenever the player is slow or stopped
-          const safetyLatHalfWidth = absSpd < 14 ? 3.25 : 2.75;
-
-          if ((v.yieldTimer ?? 0) > 0) {
-            targetLane = baseLane + (v.dir === 1 ? -1.15 : 1.15);
-            targetSpeed = Math.min(34, baseSpd + 6);
-            v.blockedTimer = 0;
-          } else if ((v.overtakeTimer ?? 0) > 0) {
-            const passSign = playerLatFromAi <= 0 ? 1 : -1;
-            targetLane = Math.max(-3.45, Math.min(3.45, baseLane + v.dir * passSign * 3.0));
-            // Keep safe speed while gliding out until laterally clear of the player!
-            const laterallyClear = Math.abs(playerLatFromAi) > 2.65 || playerAheadOfAi < -2;
-            if (sameDeckAsAi && !laterallyClear && playerAheadOfAi > 0.5 && playerAheadOfAi < 12.5) {
-              targetSpeed = 0;
-            } else {
-              targetSpeed = Math.min(32, baseSpd + 5);
-            }
-            if (playerAheadOfAi < -8.5) {
-              v.overtakeTimer = Math.min(v.overtakeTimer ?? 0, 0.4);
-            }
-          } else if (
-            sameDeckAsAi &&
-            playerAheadOfAi > 0.5 &&
-            playerAheadOfAi < 38 &&
-            Math.abs(playerLatFromAi) < safetyLatHalfWidth
-          ) {
-            if (dotSameDir > 0.2) {
-              // Proactive early deceleration & full stop well before touching the player!
-              if (playerAheadOfAi < 12.0) {
-                targetSpeed = 0;
-              } else {
-                const gapRatio = Math.max(0, (playerAheadOfAi - 12.0) / 26.0);
-                targetSpeed = Math.min(
-                  targetSpeed,
-                  Math.max(0, absSpd * 0.72 + gapRatio * gapRatio * baseSpd)
-                );
-              }
-              if (!surf.inParkingBay && absSpd < 14 && playerAheadOfAi < 22) {
-                v.blockedTimer = (v.blockedTimer ?? 0) + dt;
-                if ((v.hornCooldown ?? 0) <= 0) {
-                  v.hornCooldown = 4.2;
-                  jeepAudio.playTrafficHorn(
-                    v.kind === 'van' || v.kind === 'fireforce' || v.kind === 'jcb' ? 'van' : 'car'
-                  );
-                  setRearHornAlert(true);
-                  if (rearHornTimerRef.current !== null) {
-                    window.clearTimeout(rearHornTimerRef.current);
-                  }
-                  rearHornTimerRef.current = window.setTimeout(() => {
-                    setRearHornAlert(false);
-                    rearHornTimerRef.current = null;
-                  }, 2200);
-                }
-                if ((v.blockedTimer ?? 0) >= 1.55) {
-                  if (passingLaneClear && distToEndPre > 26) {
-                    v.overtakeTimer = 5.2;
-                  } else {
-                    // Auto-Reverse Unstuck Recovery for AI Traffic when blocked >1.5s without clear passing lane!
-                    v.reverseRecoverTimer = 1.45;
-                  }
-                  v.blockedTimer = 0;
-                }
-              }
-            } else {
-              // Oncoming or cross-angled player in AI vehicle's lane: yield smoothly & brake proactively!
-              targetLane = baseLane + (v.dir === 1 ? -1.35 : 1.35);
-              if (playerAheadOfAi < 14.0 && Math.abs(playerLatFromAi) < 2.6) {
-                targetSpeed = 0;
-                v.blockedTimer = (v.blockedTimer ?? 0) + dt;
-                if ((v.blockedTimer ?? 0) >= 1.55) {
-                  v.reverseRecoverTimer = 1.45;
-                  v.blockedTimer = 0;
-                }
-              } else {
-                targetSpeed = Math.min(targetSpeed, Math.max(6, baseSpd * 0.45));
-              }
-            }
-          } else {
-            v.blockedTimer = Math.max(0, (v.blockedTimer ?? 0) - dt * 1.5);
-          }
-
-          // AI Traffic obeys Red Traffic Signals cleanly!
-          const eLenSig = getEdgeLength(v.edgeId);
-          for (const sig of TRAFFIC_SIGNALS) {
-            if (sig.edgeId !== v.edgeId) continue;
-            const st = getTrafficLightState(trafficClockRef.current, sig.cycleOffsetSec);
-            if (st.color !== 'red') continue;
-            const sigDistM = sig.t * eLenSig;
-            const aheadToSig = (sigDistM - v.distM) * v.dir;
-            if (aheadToSig > 2.5 && aheadToSig < 19.0) {
-              targetSpeed = aheadToSig < 8.5 ? 0 : Math.min(targetSpeed, ((aheadToSig - 8.5) / 10.5) * 14);
-            }
-          }
-
-          // AI-to-AI spacing check on same edge & direction so traffic queues smoothly behind stopped vehicles!
-          for (let j = 0; j < vehicles.length; j++) {
-            if (j === i) continue;
-            const other = vehicles[j];
-            if (other.orbit || other.edgeId !== v.edgeId || other.dir !== v.dir) continue;
-            const aheadGap = (other.distM - v.distM) * v.dir;
-            const latGap = Math.abs((other.laneOffsetM ?? 0) - v.laneOffsetM);
-            if (aheadGap > 0.5 && aheadGap < 22 && latGap < 2.2) {
-              if (aheadGap < 10.0) {
-                targetSpeed = 0;
-              } else {
-                targetSpeed = Math.min(
-                  targetSpeed,
-                  Math.max(0, (other.currentSpeedKmh ?? 0) * 0.9 + ((aheadGap - 10.0) / 12.0) * 14)
-                );
-              }
-            }
-          }
-
-          // Bus Stop Halt System: AI Buses slow down & halt cleanly at designated Malabar Bus Stops!
-          if (v.kind === 'bus') {
-            const busHalt = evaluateAiBusStopHalt(
-              v,
-              vx,
-              vz,
-              vfx,
-              vfz,
-              pose.x,
-              pose.z,
-              dt
-            );
-            if (busHalt.shouldStop) {
-              targetSpeed = 0;
-              targetLane = baseLane + (v.dir === 1 ? -0.45 : 0.45);
-            } else if (busHalt.slowCapKmh < targetSpeed) {
-              targetSpeed = busHalt.slowCapKmh;
-            }
-          }
-
-          // Strict Indian Left-Hand Discipline & Zero Footpath Climbing: clamp AI targetLane inside carriageway!
-          targetLane = Math.max(-AI_SAFE_MAX_LANE_OFFSET_M, Math.min(AI_SAFE_MAX_LANE_OFFSET_M, targetLane));
-
-          // Apply active AI Traffic Auto-Reverse Unstuck maneuver ONLY when rear path is clear of vehicles & curbs!
-          if ((v.reverseRecoverTimer ?? 0) > 0) {
-            const rearClear = !vehicles.some((other, j) => {
-              if (j === i || other.orbit || other.edgeId !== v.edgeId) return false;
-              const gapBack = (v.distM - other.distM) * v.dir;
-              return gapBack > 0 && gapBack < 11;
-            });
-            if (!rearClear) {
-              v.reverseRecoverTimer = 0;
-              targetSpeed = 0;
-            } else {
-              v.reverseRecoverTimer = Math.max(0, (v.reverseRecoverTimer ?? 0) - dt);
-              targetSpeed = -8.5;
-              targetLane = Math.max(
-                -AI_SAFE_MAX_LANE_OFFSET_M,
-                Math.min(AI_SAFE_MAX_LANE_OFFSET_M, baseLane + (v.dir === 1 ? -0.6 : 0.6))
-              );
-            }
-          }
-
-          // Smooth speed update FIRST, then velocity-gated lateral lane steering (ZERO sideways crab-sliding when stopped!)
-          const curSpd = v.currentSpeedKmh ?? baseSpd;
-          const accelLambda = targetSpeed < curSpd ? 8.2 : 2.1;
-          const nextSpd = curSpd + (targetSpeed - curSpd) * Math.min(1, dt * accelLambda);
-          v.currentSpeedKmh = Math.abs(nextSpd) < 0.35 && targetSpeed === 0 ? 0 : nextSpd;
-
-          const fwdMps = (v.currentSpeedKmh ?? 0) * 0.38;
-          const maxLatRate = Math.min((v.overtakeTimer ?? 0) > 0 ? 1.85 : 1.45, Math.abs(fwdMps) * 0.32);
-          const maxLatStep = maxLatRate * dt;
-          const desiredLatStep = (targetLane - v.laneOffsetM) * Math.min(1, dt * 2.1);
-          const appliedLatStep = Math.max(-maxLatStep, Math.min(maxLatStep, desiredLatStep));
-          v.laneOffsetM = Math.max(
-            -AI_SAFE_MAX_LANE_OFFSET_M,
-            Math.min(AI_SAFE_MAX_LANE_OFFSET_M, v.laneOffsetM + appliedLatStep)
-          );
-          const latVelMps = dt > 0.0001 ? appliedLatStep / dt : 0;
-
-          const eLen = getEdgeLength(v.edgeId);
-          const stepM = fwdMps * dt;
-          v.distM += v.dir * stepM;
-          v.wheelTravelM = (v.wheelTravelM ?? 0) + stepM;
-
-          const curMeta = getEdgeMeta(v.edgeId);
-          const approachingNode = v.dir === 1 ? curMeta.endNode : curMeta.startNode;
-          const distToNodeEnd = v.dir === 1 ? eLen - v.distM : v.distM;
-
-          // If approaching RB_N or RB_S within ring outer edge (~18.8m), smoothly transition into clockwise orbit!
-          if (
-            (approachingNode === 'RB_N' || approachingNode === 'RB_S') &&
-            distToNodeEnd <= RB_RING_ENTRY_DIST
-          ) {
-            const rb = ROAD_NODES[approachingNode];
-            const entryS = sampleEdgeAtDistance(
-              v.edgeId,
-              Math.max(0, Math.min(eLen, v.distM))
-            );
-            const ex = entryS.x + entryS.rx * v.laneOffsetM;
-            const ez = entryS.z + entryS.rz * v.laneOffsetM;
-            const nextEdge =
-              v.dir === 1 ? TRAFFIC_NEXT_EDGE[v.edgeId].forward : TRAFFIC_NEXT_EDGE[v.edgeId].backward;
-            const nextMeta = getEdgeMeta(nextEdge);
-            const nextDir: 1 | -1 = nextMeta.startNode === approachingNode ? 1 : -1;
-            const nextEntryDistM =
-              nextDir === 1
-                ? Math.min(nextMeta.length - 4, RB_RING_ENTRY_DIST)
-                : Math.max(4, nextMeta.length - RB_RING_ENTRY_DIST);
-            const nextLane = nextDir === 1 ? -2.25 : 2.25;
-            const outS = sampleEdgeAtDistance(nextEdge, nextEntryDistM);
-            const ox = outS.x + outS.rx * nextLane;
-            const oz = outS.z + outS.rz * nextLane;
-
-            const aStart = (Math.atan2(ez - rb.z, ex - rb.x) + TAU_LOCAL) % TAU_LOCAL;
-            const aEnd = (Math.atan2(oz - rb.z, ox - rb.x) + TAU_LOCAL) % TAU_LOCAL;
-            let remRad = (aEnd - aStart + TAU_LOCAL) % TAU_LOCAL;
-            if (remRad < 0.14) remRad += TAU_LOCAL; // Full smooth loop if nearly same angle
-
-            v.orbit = {
-              nodeId: approachingNode,
-              angleRad: aStart,
-              remainingRad: remRad,
-              radiusM: Math.max(13.2, Math.min(RB_RING_ENTRY_DIST, Math.hypot(ex - rb.x, ez - rb.z))),
-              nextEdgeId: nextEdge,
-              nextDir,
-              nextEntryDistM,
-            };
-            v.overtakeTimer = 0;
-            v.blockedTimer = 0;
-            v.worldX = ex;
-            v.worldY = 0;
-            v.worldZ = ez;
-            v.worldHeadingRad = Math.atan2(Math.sin(aStart), -Math.cos(aStart));
-            v.worldPitchRad = 0;
-          } else if ((v.dir === 1 && v.distM >= eLen) || (v.dir === -1 && v.distM <= 0)) {
-            // Smooth T-junction transition (keeps continuity so renderer glides through the turn with zero snap!)
-            const arrivedNode = approachingNode;
-            const nextEdge =
-              v.dir === 1 ? TRAFFIC_NEXT_EDGE[v.edgeId].forward : TRAFFIC_NEXT_EDGE[v.edgeId].backward;
-            const nextMeta = getEdgeMeta(nextEdge);
-            v.edgeId = nextEdge;
-            if (nextMeta.startNode === arrivedNode) {
-              v.dir = 1;
-              v.distM = 2;
-              v.baseLaneOffsetM = -2.25;
-              v.laneOffsetM = -2.25;
-            } else {
-              v.dir = -1;
-              v.distM = nextMeta.length - 2;
-              v.baseLaneOffsetM = 2.25;
-              v.laneOffsetM = 2.25;
-            }
-            v.overtakeTimer = 0;
-            v.blockedTimer = 0;
-            const tsNext = sampleEdgeAtDistance(v.edgeId, v.distM);
-            v.worldX = tsNext.x + tsNext.rx * v.laneOffsetM;
-            v.worldY = tsNext.y;
-            v.worldZ = tsNext.z + tsNext.rz * v.laneOffsetM;
-            v.worldHeadingRad = Math.atan2(-(tsNext.tx * v.dir), -(tsNext.tz * v.dir));
-            v.worldPitchRad = tsNext.slopeRad * v.dir;
-          } else {
-            const tsNow = sampleEdgeAtDistance(v.edgeId, v.distM);
-            v.worldX = tsNow.x + tsNow.rx * v.laneOffsetM;
-            v.worldY = tsNow.y;
-            v.worldZ = tsNow.z + tsNow.rz * v.laneOffsetM;
-            // True Tire-Aligned Velocity Heading: vehicle nose smoothly angles into lane changes instead of crab-sliding!
-            const velX = tsNow.tx * v.dir * Math.max(0.8, fwdMps) + tsNow.rx * latVelMps;
-            const velZ = tsNow.tz * v.dir * Math.max(0.8, fwdMps) + tsNow.rz * latVelMps;
-            v.worldHeadingRad = Math.atan2(-velX, -velZ);
-            v.worldPitchRad = tsNow.slopeRad * v.dir;
-          }
-        }
-
-        // Physical Collision Check using authoritative world pose (strictly same elevation deck!)
-        const nvx = v.worldX ?? 0;
-        const nvy = v.worldY ?? 0;
-        const nvz = v.worldZ ?? 0;
-        if (Math.abs((pose.y ?? 0) - nvy) > 2.2) continue;
-        const dCol = Math.hypot(pose.x - nvx, pose.z - nvz);
-        if (dCol < 16) {
-          const dotAhead = (nvx - pose.x) * jfx + (nvz - pose.z) * jfz;
-          if (dotAhead > 0 && dCol < 13) {
-            activeWarn = '🚗 അകലം പാലിക്കൂ!';
-          }
-          const bothStopped = absSpd < 2.2 && (v.currentSpeedKmh ?? 0) < 2.5;
-          if (!freeRoamRef.current && pulledOutStartBayRef.current && !bothStopped && dCol < 3.85) {
-            const jrx = Math.cos(pose.headingRad);
-            const jrz = -Math.sin(pose.headingRad);
-            const relX = nvx - pose.x;
-            const relZ = nvz - pose.z;
-            const longOverlap = Math.abs(relX * jfx + relZ * jfz);
-            const latOverlap = Math.abs(relX * jrx + relZ * jrz);
-            if (longOverlap < 3.05 && latOverlap < 1.72) {
-              // Gentle bounce-separation + Shield damage (NO instant Game Over!)
-              const sepLen = Math.max(0.5, Math.hypot(pose.x - nvx, pose.z - nvz));
-              pose.x += ((pose.x - nvx) / sepLen) * 1.1;
-              pose.z += ((pose.z - nvz) / sepLen) * 1.1;
-              const impactSpd = absSpd;
-              speedRef.current = -Math.sign(speedRef.current || 1) * Math.min(5, impactSpd * 0.25);
-              v.currentSpeedKmh = 0;
-
-              if (collisionCooldownRef.current <= 0) {
-                collisionCooldownRef.current = 2.4;
-                jeepAudio.playCrash();
-                const heavy = impactSpd >= 42;
-                onShieldCollisionRef.current(
-                  heavy
-                    ? '💥 വേഗതയിൽ വാഹനവുമായി ഇടിച്ചു! (-1 ഷീൽഡ്)'
-                    : '⚠️ വാഹനത്തിൽ തട്ടി! (1/3 ഷീൽഡ് കുറഞ്ഞു)',
-                  heavy
-                );
-              }
-            }
-          }
-        }
-      }
-      // Strict Vehicle-Class Traffic Rules: Road vehicle collisions & lane proximity ONLY apply to road vehicles!
-      const isRoadVehiclePhysicsNow =
-        !isHeliFlyingNow && !isBoatSailingNow && !onFootModeRef.current && !ridingTrainRef.current;
-      const nextLaneWarn = isRoadVehiclePhysicsNow ? activeWarn : null;
-      if (nextLaneWarn !== lastUiSyncRef.current.laneAlert) {
-        lastUiSyncRef.current.laneAlert = nextLaneWarn;
-        setLaneAlertMsg(nextLaneWarn);
-      }
-
-      // 7. Track EXACT Mic-ON Announced Roads (Green) vs Mic-OFF Driven Roads (Orange -> revisit!)
-      const segQuietKind =
-        getQuietZoneAt(surf.edgeId, surf.t) ??
-        (isInAlBayanMasjidQuietZone(pose.x, pose.z) ? ('masjid' as const) : null);
-      const isQuietNow = segQuietKind !== null;
-
-      // 7b. Live Nearest-Masjid Azan Audio Distance Sync (Supports BOTH Mahallu Masjid & Al-Bayan Grand Masjid!)
-      if (pulledOutStartBayRef.current) {
-        drivingElapsedRef.current += dt;
-      }
-      const distToMahalluMasjid = Math.hypot(pose.x - MASJID_LANDMARK.x, pose.z - MASJID_LANDMARK.z);
-      const distToAlBayanMasjid = Math.hypot(
-        pose.x - AL_BAYAN_MASJID_ZONE.centerX,
-        pose.z - AL_BAYAN_MASJID_ZONE.centerZ
-      );
-      const distToMasjid = Math.min(distToMahalluMasjid, distToAlBayanMasjid);
-      const nearestMasjidNow: 'mahallu' | 'albayan' =
-        distToAlBayanMasjid < distToMahalluMasjid ? 'albayan' : 'mahallu';
-      if (prayerStateRef.current === 'called' && nearestMasjidNow !== lastNearestMasjidIdRef.current) {
-        lastNearestMasjidIdRef.current = nearestMasjidNow;
-        showToast(
-          nearestMasjidNow === 'albayan'
-            ? '🕌 ഏറ്റവും അടുത്തുള്ള പള്ളി: അൽ ബയാൻ ഗ്രാൻഡ് മസ്ജിദിലേക്ക് GPS മാറ്റി!'
-            : '🕌 ഏറ്റവും അടുത്തുള്ള പള്ളി: മഹല്ല് മസ്ജിദിലേക്ക് GPS മാറ്റി!'
-        );
-      } else {
-        lastNearestMasjidIdRef.current = nearestMasjidNow;
-      }
-
-      if (azanActiveRef.current) {
-        jeepAudio.updateMasjidAzanDistance(distToMasjid);
-        if (!jeepAudio.isMasjidAzanPlaying()) {
-          azanActiveRef.current = false;
-          setAzanActive(false);
-          if (!announcementRef.current && !isQuietNow && prayerStateRef.current === 'idle') {
-            setJustFinishedAzan(true);
-            sound.playPop();
-          }
-        }
-      }
-
-      // 7c. Masjid Compound Parking Detection (Mahallu Masjid OR Al-Bayan Grand Masjid) -> Start 360° Prayer Orbit!
-      const inAnyMasjidParkZone =
-        surf.inMasjidParkZone || isInAlBayanMasjidParkZone(pose.x, pose.z);
-      if (
-        prayerStateRef.current === 'called' &&
-        (inAnyMasjidParkZone || (isHeliFlyingNow && distToMasjid <= 18))
-      ) {
-        speedRef.current = 0;
-        gasRef.current = false;
-        brakeRef.current = false;
-        setSpeedKmh(0);
-        setGasPressed(false);
-        setBrakePressed(false);
-        if (announcementRef.current) {
-          setAnnouncementOn(false);
-        }
-        prayerStateRef.current = 'praying_drone';
-        setPrayerState('praying_drone');
-        return;
-      }
-
-      // 7d. Auto-Close Masjid Compound Gate once vehicle exits back onto the main road after prayer!
-      const inAnyMasjidCourtyard =
-        surf.inMasjidCourtyard || isInAlBayanMasjidCourtyard(pose.x, pose.z);
-      if (prayerStateRef.current === 'exiting' && !inAnyMasjidCourtyard) {
-        const distFromMasjidGate = Math.min(
-          Math.hypot(pose.x - MASJID_COMPOUND_ZONE.gateX, pose.z - MASJID_COMPOUND_ZONE.gateZ),
-          Math.hypot(pose.x - AL_BAYAN_MASJID_ZONE.gateX, pose.z - AL_BAYAN_MASJID_ZONE.gateZ)
-        );
-        if (distFromMasjidGate > 9.5) {
-          prayerStateRef.current = 'idle';
-          masjidGateOpenRef.current = false;
-          setPrayerState('idle');
-          // If an emergency mission already completed all stops before this prayer, finish it right now!
-          if (
-            distinctMissionStopsRef.current.length > 0 &&
-            completedVehicleStopsRef.current.size >= distinctMissionStopsRef.current.length &&
-            !driveCompletedCalledRef.current
-          ) {
-            driveCompletedCalledRef.current = true;
-            showToast('🕌 നിസ്കാരം പൂർത്തിയായി · അടിയന്തര ദൗത്യവും വിജയകരമായി അവസാനിച്ചു!');
-            onDriveCompleteRef.current();
-            return;
-          }
-          showToast('▶️ നിസ്കാരം പൂർത്തിയായി · താൽക്കാലികമായി നിർത്തിവെച്ച മിഷൻ വീണ്ടും തുടരാം!');
-        }
-      }
-
-      const mustSilenceNow = isQuietNow || azanActiveRef.current;
-      if (wasInQuietZoneRef.current && !mustSilenceNow && !announcementRef.current && absSpd > 0.5) {
-        setJustLeftQuietZone(true);
-        sound.playPop();
-      }
-      wasInQuietZoneRef.current = mustSilenceNow;
-
-      if (isRaceModeRef.current) {
-        // 2P / 4P Full-Map Coverage Race: Player claims any unclaimed road segment while driving!
-        if (
-          absSpd > 0.8 &&
-          !coveredRef.current[surf.segIdx] &&
-          !rivalSegmentColorsRef.current[surf.segIdx]
-        ) {
-          coveredRef.current[surf.segIdx] = true;
-          coveredCountRef.current += 1;
-          setCoveredBits([...coveredRef.current]);
-        }
-
-        // Advance AI Rivals smoothly along the unified Mahallu road network & claim unclaimed segments
-        const drivers = rivalDriversRef.current;
-        const nextRivalStates: RivalRaceVehicleState[] = [];
-        for (let i = 0; i < drivers.length; i++) {
-          const rd = drivers[i];
-          let meta = getEdgeMeta(rd.edgeId);
-          rd.dist += rd.dir * rd.speedMps * dt;
-          if (rd.dist >= meta.length - 0.3 || rd.dist <= 0.3) {
-            const reachedNode = rd.dist >= meta.length - 0.3 ? meta.endNode : meta.startNode;
-            const candidates = EDGE_IDS.filter((eid) => {
-              const em = getEdgeMeta(eid);
-              return (em.startNode === reachedNode || em.endNode === reachedNode) && eid !== rd.edgeId;
-            });
-            const pickPool = candidates.length > 0 ? candidates : [rd.edgeId];
-            // Prefer edge with most unclaimed segments
-            let chosenEdge = pickPool[0];
-            let bestUnclaimed = -1;
-            for (const cand of pickPool) {
-              const cm = getEdgeMeta(cand);
-              let unc = 0;
-              for (let s = cm.segmentOffset; s < cm.segmentOffset + cm.segmentCount; s++) {
-                if (!coveredRef.current[s] && !rivalSegmentColorsRef.current[s]) unc++;
-              }
-              if (unc > bestUnclaimed) {
-                bestUnclaimed = unc;
-                chosenEdge = cand;
-              }
-            }
-            const nextMeta = getEdgeMeta(chosenEdge);
-            rd.edgeId = chosenEdge;
-            rd.dir = nextMeta.startNode === reachedNode ? 1 : -1;
-            rd.dist = rd.dir === 1 ? 0.6 : Math.max(0.6, nextMeta.length - 0.6);
-            meta = nextMeta;
-          }
-          const sm = sampleEdgeAtDistance(rd.edgeId, Math.max(0.1, Math.min(meta.length - 0.1, rd.dist)));
-          const laneOff = -2.15 * rd.dir;
-          const rx = sm.x + sm.rx * laneOff;
-          const rz = sm.z + sm.rz * laneOff;
-          const heading = rd.dir === 1 ? sm.headingRad : sm.headingRad + Math.PI;
-          const segLocal = Math.min(
-            meta.segmentCount - 1,
-            Math.max(0, Math.floor((rd.dist / Math.max(1, meta.length)) * meta.segmentCount))
-          );
-          const segIdx = meta.segmentOffset + segLocal;
-          if (!coveredRef.current[segIdx] && !rivalSegmentColorsRef.current[segIdx]) {
-            rivalSegmentColorsRef.current[segIdx] = rd.colorHex;
-            rd.coveredCount += 1;
-            rivalClaimedTotalRef.current += 1;
-          }
-          rd.wheelTravelM += rd.speedMps * dt;
-          nextRivalStates.push({
-            id: rd.id,
-            vehicleKind: rd.vehicleKind,
-            x: rx,
-            y: sm.y,
-            z: rz,
-            headingRad: heading,
-            pitchRad: sm.slopeRad * rd.dir,
-            wheelTravelM: rd.wheelTravelM,
-            coveragePct: Math.min(
-              100,
-              Math.round((rd.coveredCount / TOTAL_COVERAGE_SEGMENTS) * 100)
-            ),
-            colorHex: rd.colorHex,
-            label: rd.label,
-          });
-        }
-        rivalVehiclesRef.current = nextRivalStates;
-
-        // Finish 2P / 4P Coverage Race when nearly all roads are claimed
-        const totalClaimed = coveredCountRef.current + rivalClaimedTotalRef.current;
-        if (
-          totalClaimed >= Math.floor(TOTAL_COVERAGE_SEGMENTS * 0.94) &&
-          !driveCompletedCalledRef.current
-        ) {
-          driveCompletedCalledRef.current = true;
-          const playerPct = Math.round((coveredCountRef.current / TOTAL_COVERAGE_SEGMENTS) * 100);
-          const bestRival = drivers.reduce((mx, d) => Math.max(mx, d.coveredCount), 0);
-          const won = coveredCountRef.current >= bestRival;
-          showToast(
-            won
-              ? `🏆 റേസ് വിജയിച്ചു! നിങ്ങൾ ${playerPct}% റോഡുകൾ കവർ ചെയ്തു!`
-              : `🏁 റേസ് പൂർത്തിയായി! നിങ്ങൾ ${playerPct}% കവർ ചെയ്തു.`
-          );
-          onDriveCompleteRef.current();
-          return;
-        }
-      } else if (mustSilenceNow) {
-        if (!announcementRef.current && !coveredRef.current[surf.segIdx]) {
-          coveredRef.current[surf.segIdx] = true;
-          coveredCountRef.current += 1;
-          setCoveredBits([...coveredRef.current]);
-        }
-      } else if (announcementRef.current) {
-        setJustLeftQuietZone(false);
-        setJustFinishedAzan(false);
-        if (!coveredRef.current[surf.segIdx]) {
-          coveredRef.current[surf.segIdx] = true;
-          coveredCountRef.current += 1;
-          setCoveredBits([...coveredRef.current]);
-        }
-        if (drivenWithoutMicRef.current[surf.segIdx]) {
-          drivenWithoutMicRef.current[surf.segIdx] = false;
-          setDrivenWithoutMicBits([...drivenWithoutMicRef.current]);
-        }
-      } else if (
-        pulledOutStartBayRef.current &&
-        absSpd > 1.2 &&
-        !coveredRef.current[surf.segIdx] &&
-        !drivenWithoutMicRef.current[surf.segIdx]
-      ) {
-        drivenWithoutMicRef.current[surf.segIdx] = true;
-        setDrivenWithoutMicBits([...drivenWithoutMicRef.current]);
-      }
-
-      // 8. All 4 Dedicated Announcement Parking Areas (Start Bay 4s works BEFORE Engine Start! + 3 Route Bays 5s each!)
-      if (
-        !pulledOutStartBayRef.current &&
-        !startBayAnnouncedRef.current &&
-        announcementRef.current &&
-        !azanActiveRef.current
-      ) {
-        const nextStartSec = (bayHoldSecRef.current['bay_start'] ?? 0) + dt;
-        bayHoldSecRef.current['bay_start'] = nextStartSec;
-        const left = Math.max(1, Math.ceil(4.0 - nextStartSec));
-        setStartBaySecLeft(left);
-        if (nextStartSec >= 4.0) {
-          startBayAnnouncedRef.current = true;
-          setStartBayAnnounced(true);
-          completedBaysRef.current.add('bay_start');
-          setCompletedBays(Array.from(completedBaysRef.current));
-          sound.playSuccess(2);
-          onAwardCivicBonusRef.current('bay_start', 15);
-          const startBaySpec = ANNOUNCEMENT_BAYS.find((b) => b.id === 'bay_start');
-          if (startBaySpec) {
-            triggerBayCelebrationRef.current(startBaySpec);
-          }
-          showToast(
-            eng
-              ? '✓ പാർക്കിംഗ് 1 പൂർത്തിയായി! കൊടികൾ ഉയർന്നു 🚩 ഇനി ⇨ ഇൻഡിക്കേറ്റർ ഇട്ട് റോഡിലേക്ക് എടുക്കൂ!'
-              : '✓ പാർക്കിംഗ് 1 അനൗൺസ്‌മെന്റ് പൂർത്തിയായി! കൊടികൾ ഉയർന്നു 🚩 ഇനി വാഹനം START ചെയ്യൂ!'
-          );
-        }
-      }
-
-      // (Al-Birr Madrasa Garden POV Walking & Context Actions handled cleanly in Section 0 above!)
-
-      const isStartBayLocked =
-        !pulledOutStartBayRef.current && surf.inParkingBay?.id === 'bay_start';
-      if (
-        !isGardenModeRef.current &&
-        !isRaceModeRef.current &&
-        distinctMissionStopsRef.current.length === 0 &&
-        surf.inParkingBay &&
-        !isStartBayLocked &&
-        prayerStateRef.current !== 'called' &&
-        !completedBaysRef.current.has(surf.inParkingBay.id)
-      ) {
-        const pulledIn = Math.abs(surf.signedLateral) >= (isQuickModeRef.current ? 3.5 : 4.1);
-        const requiredSec = isQuickModeRef.current ? 1.4 : 5.0;
-        // Auto-stop smoothly the first time vehicle enters an uncompleted parking bay!
-        if (pulledIn && !bayAutoStoppedRef.current.has(surf.inParkingBay.id)) {
-          bayAutoStoppedRef.current.add(surf.inParkingBay.id);
-          speedRef.current = 0;
-          gasRef.current = false;
-          brakeRef.current = false;
-          setSpeedKmh(0);
-          setGasPressed(false);
-          setBrakePressed(false);
-        }
-        const canHoldBay = isQuickModeRef.current
-          ? pulledIn && absSpd < 12
-          : pulledIn && absSpd < 3.5 && announcementRef.current && !azanActiveRef.current;
-        if (canHoldBay) {
-          const prevSec = bayHoldSecRef.current[surf.inParkingBay.id] ?? 0;
-          const nextSec = prevSec + dt;
-          bayHoldSecRef.current[surf.inParkingBay.id] = nextSec;
-          setBayProgressPct(Math.min(100, Math.round((nextSec / requiredSec) * 100)));
-          setBaySecLeft(Math.max(1, Math.ceil(requiredSec - nextSec)));
-          if (nextSec >= requiredSec) {
-            const finishedBay = surf.inParkingBay;
-            completedBaysRef.current.add(finishedBay.id);
-            setCompletedBays(Array.from(completedBaysRef.current));
-            setBayProgressPct(0);
-            speedRef.current = 0;
-            gasRef.current = false;
-            setSpeedKmh(0);
-            setGasPressed(false);
-            sound.playSuccess(2);
-            onAwardCivicBonusRef.current(`bay_${finishedBay.id}`, 20);
-            if (
-              isQuickModeRef.current &&
-              completedBaysRef.current.size >= ANNOUNCEMENT_BAYS.length &&
-              !driveCompletedCalledRef.current
-            ) {
-              driveCompletedCalledRef.current = true;
-              showToast(`🎉 എല്ലാ ലക്ഷ്യങ്ങളും പൂർത്തിയായി!`);
-              onDriveCompleteRef.current();
-              return;
-            }
-            triggerBayCelebrationRef.current(finishedBay);
-            showToast(`✓ ${finishedBay.shortMl} പൂർത്തിയായി! അടുത്ത ലക്ഷ്യം കാണാം 🚩`);
-          }
-        } else {
-          const held = bayHoldSecRef.current[surf.inParkingBay.id] ?? 0;
-          setBayProgressPct(Math.min(99, Math.round((held / requiredSec) * 100)));
-          setBaySecLeft(Math.max(1, Math.ceil(requiredSec - held)));
-          // If the player stops inside a later parking bay and sits idle >= 2.2s without turning Announcement ON,
-          // automatically re-show the pointing tutorial arrow on the real Announcement HUD button!
-          if (
-            !isQuickModeRef.current &&
-            pulledIn &&
-            absSpd < 3.5 &&
-            !announcementRef.current &&
-            !azanActiveRef.current
-          ) {
-            bayIdleNoMicSecRef.current += dt;
-            if (bayIdleNoMicSecRef.current >= 2.2 && !bayIdleNeedMicRef.current) {
-              bayIdleNeedMicRef.current = true;
-              setBayIdleNeedMic(true);
-            }
-          } else if (bayIdleNoMicSecRef.current > 0 || bayIdleNeedMicRef.current) {
-            bayIdleNoMicSecRef.current = 0;
-            bayIdleNeedMicRef.current = false;
-            setBayIdleNeedMic(false);
-          }
-        }
-        if (canHoldBay && (bayIdleNoMicSecRef.current > 0 || bayIdleNeedMicRef.current)) {
-          bayIdleNoMicSecRef.current = 0;
-          bayIdleNeedMicRef.current = false;
-          setBayIdleNeedMic(false);
-        }
-      } else {
-        setBayProgressPct(0);
-        if (bayIdleNoMicSecRef.current > 0 || bayIdleNeedMicRef.current) {
-          bayIdleNoMicSecRef.current = 0;
-          bayIdleNeedMicRef.current = false;
-          setBayIdleNeedMic(false);
-        }
-      }
-
-      // 9. Traffic Lights, Zebra Crossings, Speed Limits, Quiet Zones & Azan (XP-ONLY penalties!)
-      // STRICT VEHICLE-CLASS RULE: Road signals, zebra crossings & road speed limits apply ONLY to road vehicles!
-      if (!freeRoamRef.current && isRoadVehiclePhysicsNow) {
-        // 9a. Red Traffic Lights — Penalize ONLY when crossing PAST the white Stop Line onto the Zebra Crossing on RED!
-        for (const sig of TRAFFIC_SIGNALS) {
-          if (sig.edgeId !== surf.edgeId) continue;
-          const sPt = sampleEdgeAtT(sig.edgeId, sig.t);
-          const appFx = sPt.tx * sig.approachDir;
-          const appFz = sPt.tz * sig.approachDir;
-          const distSig = Math.hypot(pose.x - sPt.x, pose.z - sPt.z);
-          const facingSig = jfx * appFx + jfz * appFz > 0.35;
-          // sAhead > +2.4 means behind the Stop Line (SAFE!); sAhead <= 0.4 && >= -3.8 means crossed Stop Line onto Zebra!
-          const sAhead = (sPt.x - pose.x) * appFx + (sPt.z - pose.z) * appFz;
-          const st = getTrafficLightState(tClock, sig.cycleOffsetSec);
-          const lastCool = signalCooldownRef.current[sig.id] ?? -10;
-          if (
-            distSig < 8.5 &&
-            sAhead <= 0.4 &&
-            sAhead >= -3.8 &&
-            facingSig &&
-            st.color === 'red' &&
-            absSpd > 6 &&
-            tClock - lastCool > 7
-          ) {
-            signalCooldownRef.current[sig.id] = tClock;
-            onXpPenaltyRef.current('🔴 സ്റ്റോപ്പ് ലൈൻ മറികടന്നു (ചുവപ്പ് സിഗ്നൽ · -6 XP)', 6);
-          }
-        }
-
-        // 9b. Zebra Crossings (<= 28 km/h)
-        for (const zb of ZEBRA_CROSSINGS) {
-          if (zb.edgeId !== surf.edgeId) continue;
-          const zPt = sampleEdgeAtT(zb.edgeId, zb.t);
-          const distZ = Math.hypot(pose.x - zPt.x, pose.z - zPt.z);
-          const lastCool = zebraCooldownRef.current[zb.id] ?? -10;
-          if (distZ < 4.2 && absSpd > zb.maxSafeKmh + 5 && tClock - lastCool > 8) {
-            zebraCooldownRef.current[zb.id] = tClock;
-            onXpPenaltyRef.current('≡ സീബ്രയിൽ വേഗത കുറയ്ക്കൂ (-5 XP)', 5);
-          }
-        }
-
-        // 9c. Speed Limit Zones (25 km/h School / Hospital)
-        const slZone = getSpeedLimitAt(surf.edgeId, surf.t);
-        if (slZone && absSpd > slZone.limitKmh + 5) {
-          const nextS = (speedLimitTimersRef.current[slZone.id] ?? 0) + dt;
-          speedLimitTimersRef.current[slZone.id] = nextS;
-          if (nextS >= 1.5 && !speedLimitPenalizedRef.current.has(slZone.id)) {
-            speedLimitPenalizedRef.current.add(slZone.id);
-            onXpPenaltyRef.current(`🔴 വേഗതാ പരിധി ${slZone.limitKmh} km/h (-5 XP)`, 5);
-          }
-        } else if (slZone) {
-          speedLimitTimersRef.current[slZone.id] = 0;
-        }
-      }
-      if (!freeRoamRef.current && isRoadVehiclePhysicsNow) {
-
-        // 9d. School, Hospital & Masjid Front Quiet Zones (Mic OFF!)
-        const quietKind = getQuietZoneAt(surf.edgeId, surf.t);
-        if (quietKind && announcementRef.current && absSpd > 0.8) {
-          const nextQ = (quietViolationTimersRef.current[quietKind] ?? 0) + dt;
-          quietViolationTimersRef.current[quietKind] = nextQ;
-          if (nextQ >= 1.8 && !quietPenalizedZonesRef.current.has(quietKind)) {
-            quietPenalizedZonesRef.current.add(quietKind);
-            onXpPenaltyRef.current(
-              quietKind === 'masjid'
-                ? '🕌 പള്ളിയുടെ മുന്നിൽ മൈക്ക് OFF ആക്കൂ! (-5 XP)'
-                : '🔇 നിശ്ശബ്ദ മേഖലയിൽ മൈക്ക് OFF ആക്കൂ! (-5 XP)',
-              5
-            );
-          }
-        }
-
-        // 9e. Masjid Azan Call (ബാങ്ക് സമയത്ത് അനൗൺസ്‌മെന്റ് OFF ആക്കണം!)
-        if (azanActiveRef.current && announcementRef.current) {
-          azanViolationTimerRef.current += dt;
-          if (azanViolationTimerRef.current >= 2.6 && !azanPenalizedRef.current) {
-            azanPenalizedRef.current = true;
-            onXpPenaltyRef.current('🕌 ബാങ്ക് വിളിക്കുമ്പോൾ മൈക്ക് OFF ആക്കൂ! (-6 XP)', 6);
-          }
-        } else {
-          azanViolationTimerRef.current = 0;
-        }
-
-        // 9f-garden: After watering the Al-Birr garden & boarding the parked player Jeep, driving out of the gate completes Mission 2!
-        if (gardenDrivingJeepOutRef.current && !driveCompletedCalledRef.current) {
-          const distFromMadGate = Math.hypot(
-            pose.x - MADRASA_GARDEN_ZONE.gateX,
-            pose.z - MADRASA_GARDEN_ZONE.gateZ
-          );
-          if (!surf.inMadrasaCourtyard && distFromMadGate > 8.5) {
-            driveCompletedCalledRef.current = true;
-            speedRef.current = 0;
-            gasRef.current = false;
-            brakeRef.current = false;
-            setSpeedKmh(0);
-            setGasPressed(false);
-            setBrakePressed(false);
-            showToast('🚙 അൽബിർ പൂന്തോട്ടം പൂർത്തിയാക്കി ജീപ്പിൽ അടുത്ത ഘട്ടത്തിലേക്ക് പുറപ്പെട്ടു!');
-            onDriveCompleteRef.current();
-            return;
-          }
-        }
-
-        // 9f. Final Mission Goal: Unlock Madrasa Gate when all 4 Bays OR >=90% road coverage is done,
-        // then complete cleanly once parked beside the Al-Birr Madrasa Garden!
-        const coverageRatio = coveredCountRef.current / TOTAL_COVERAGE_SEGMENTS;
-        const readyForMadrasa =
-          completedBaysRef.current.size >= ANNOUNCEMENT_BAYS.length || coverageRatio >= 0.9;
-        if (
-          activeQuickMissionRef.current !== 'garden' &&
-          readyForMadrasa &&
-          !madrasaGateOpenRef.current
-        ) {
-          madrasaGateOpenRef.current = true;
-          if (!madrasaOpenAnnouncedRef.current) {
-            madrasaOpenAnnouncedRef.current = true;
-            sound.playSuccess(2);
-            showToast('🏫 മദ്രസ ഗേറ്റ് തുറന്നു! അൽബിർ പൂന്തോട്ടത്തിന് അരികിൽ പാർക്ക് ചെയ്യൂ!');
-          }
-        }
-
-        if (
-          activeQuickMissionRef.current !== 'garden' &&
-          madrasaGateOpenRef.current &&
-          surf.inMadrasaParkZone &&
-          !driveCompletedCalledRef.current
-        ) {
-          driveCompletedCalledRef.current = true;
-          speedRef.current = 0;
-          gasRef.current = false;
-          brakeRef.current = false;
-          setSpeedKmh(0);
-          setGasPressed(false);
-          setBrakePressed(false);
-          if (announcementRef.current) setAnnouncementOn(false);
-          // Mark player's outfitted jeep as visibly parked at Al-Birr Madrasa ground for Mission 2 & beyond!
-          try {
-            window.localStorage.setItem('skssf_player_jeep_at_madrasa_v1', '1');
-          } catch {
-            // ignore storage errors
-          }
-          setPlayerJeepParkedAtMadrasa(true);
-          onDriveCompleteRef.current();
-          return;
-        }
-      }
-
-      // 10. Commit React UI state smoothly (throttled & deduplicated to eliminate 60 FPS stutter)
-      uiSyncAccum += dt;
-      if (uiSyncAccum >= 0.09) {
-        uiSyncAccum = 0;
-        const lu = lastUiSyncRef.current;
-        const nextSpd = Math.round(speedRef.current * 10) / 10;
-        if (nextSpd !== lu.speedKmh) {
-          lu.speedKmh = nextSpd;
-          setSpeedKmh(speedRef.current);
-        }
-        const nextRpm = Math.round(rpmRef.current / 25) * 25;
-        if (nextRpm !== lu.rpm) {
-          lu.rpm = nextRpm;
-          setRpm(rpmRef.current);
-        }
-        const nextSteerRounded = Math.round(sAngle * 10) / 10;
-        if (nextSteerRounded !== lu.steerDeg) {
-          lu.steerDeg = nextSteerRounded;
-          setSteerAngle(sAngle);
-        }
-        const pyNow = pose.y ?? 0;
-        const ppNow = pose.pitchRad ?? 0;
-        if (
-          Math.abs(pose.x - lu.x) > 0.04 ||
-          Math.abs(pose.z - lu.z) > 0.04 ||
-          Math.abs(pyNow - lu.y) > 0.04 ||
-          Math.abs(pose.headingRad - lu.heading) > 0.015 ||
-          Math.abs(ppNow - lu.pitch) > 0.015
-        ) {
-          lu.x = pose.x;
-          lu.z = pose.z;
-          lu.y = pyNow;
-          lu.heading = pose.headingRad;
-          lu.pitch = ppNow;
-          setJeepPoseUi({
-            x: pose.x,
-            z: pose.z,
-            headingRad: pose.headingRad,
-            y: pyNow,
-            pitchRad: ppNow,
-          });
-        }
-        if (Math.abs(tClock - lu.clockSec) > 0.08) {
-          lu.clockSec = tClock;
-          setTrafficClockSec(tClock);
-        }
-        if (isRaceModeRef.current && rivalVehiclesRef.current.length > 0) {
-          setRivalPositionsUi(
-            rivalVehiclesRef.current.map((rv, idx) => ({
-              id: rv.id,
-              x: rv.x,
-              z: rv.z,
-              colorHex: rv.colorHex,
-              label: rv.label,
-              coveragePct: Math.min(
-                100,
-                Math.round(
-                  ((rivalDriversRef.current[idx]?.coveredCount ?? 0) / TOTAL_COVERAGE_SEGMENTS) * 100
-                )
-              ),
-              peer: rivalDriversRef.current[idx]?.peer,
-            }))
-          );
-          setRivalSegmentColors({ ...rivalSegmentColorsRef.current });
-        }
-      }
-
-      rafId = window.requestAnimationFrame(tick);
-    };
-
-    rafId = window.requestAnimationFrame(tick);
-    return () => window.cancelAnimationFrame(rafId);
-  }, [stagePhase, failed, stagePaused, steeringMode, showToast]);
+    keyBindingsRef,
+    isGardenModeRef,
+    onFootModeRef,
+    walkInputRef,
+    lookInputRef,
+    walkForwardLockRef,
+    onFootSprintRef,
+    onFootJumpYRef,
+    onFootJumpVelRef,
+    onFootJoystickRef,
+    onFootLookSensRef,
+    onFootRefreshBoostUntilRef,
+    onFootRoadWarnCooldownRef,
+    onFootWallWarnCooldownRef,
+    onPedestrianGameOutRef,
+    handleGardenContextActionRef,
+    handleOnFootContextActionRef,
+    elevatedTransitRef,
+    ridingTrainRef,
+    activeVehicleKindRef,
+    jcbControlRef,
+    boatInputRef,
+    heliInputRef,
+    heliFlightRef,
+    heliRotorRunningRef,
+    heliAutoHoverRef,
+    heliAutoLandRef,
+    heliAltVelRef,
+    heliYawVelRef,
+    heliStrafeVelRef,
+    heliOverVillageWarnRef,
+    heliWinchDirRef,
+    heliWinchProgressRef,
+    heliWinchTargetRef,
+    boatYawVelRef,
+    groundYawVelRef,
+    engineOnRef,
+    handbrakeRef,
+    gearRef,
+    gasRef,
+    brakeRef,
+    cruiseOnRef,
+    cruiseTargetKmhRef,
+    speedRef,
+    rpmRef,
+    wheelRef,
+    keySteerDirRef,
+    btnSteerDirRef,
+    manualSteerDraggingRef,
+    steerAngleRef,
+    accelScaleRef,
+    steerSensRef,
+    kidsEasyDriveRef,
+    trafficClockRef,
+    worldCalendarRef,
+    calendarPersistAccumRef,
+    calendarUiSyncAccumRef,
+    gameHourRef,
+    isRaceModeRef,
+    isQuickModeRef,
+    freeRoamRef,
+    jeepPoseRef,
+    activeQuickMissionRef,
+    driveCompletedCalledRef,
+    azanActiveRef,
+    azanViolationTimerRef,
+    azanPenalizedRef,
+    pendingEmergencyAdhanRef,
+    prayerStateRef,
+    masjidGateOpenRef,
+    madrasaGateOpenRef,
+    madrasaOpenAnnouncedRef,
+    trafficAlertCooldownRef,
+    footpathCooldownRef,
+    collisionCooldownRef,
+    indicatorTurnBonusCooldownRef,
+    roundaboutBonusCooldownRef,
+    roundaboutWrongCooldownRef,
+    gardenRoadWarnCooldownRef,
+    gardenActionStateRef,
+    povLookPitchRef,
+    gardenHasCanRef,
+    nearPickupCanRef,
+    nearWaterTapRef,
+    wateredGardenSetRef,
+    nearGardenSpotRef,
+    gardenReadyForJeepDriveOutRef,
+    nearMadrasaParkedJeepRef,
+    gardenDrivingJeepOutRef,
+    lastUiSyncRef,
+    overheadHeliRef,
+    customPlayerChassisRef,
+    nearInteriorSpotRef,
+    nearParkedVehicleRef,
+    fuelPctRef,
+    lowFuelAlertShownRef,
+    emptyFuelAlertShownRef,
+    abandonedVehiclesRef,
+    takenHomeVehicleIdsRef,
+    passengerTrainRef,
+    lastTrainHornTimeRef,
+    activeTrainMissionRef,
+    trainMissionDistFracRef,
+    trainDockPromptKeyRef,
+    customMapDestinationRef,
+    autoRideActiveRef,
+    missionAutoPlayRef,
+    nextTargetPointRef,
+    navLastStableRef,
+    navCommittedEdgeRef,
+    navCandidateEdgeRef,
+    railwayAtmCooldownRef,
+    liftTeleportCooldownRef,
+    nearbyLiftStationIdRef,
+    seatedBenchRef,
+    trafficVehiclesRef,
+    nearbyHaltedAiBusIdxRef,
+    completedInteriorSetRef,
+    fireCtrlRef,
+    floodLevelOutRef,
+    totalTravelledRef,
+    nearPetrolPumpRef,
+    nearServiceStationRef,
+    refuelPromptDismissedAtPumpRef,
+    refuelPromptOpenRef,
+    airportWallWarnCooldownRef,
+    autoPlayActionCooldownRef,
+    vehicleExtrasRef,
+    autoRideUnstuckRef,
+    turnSignalRef,
+    announcementRef,
+    onShieldCollisionRef,
+    onXpPenaltyRef,
+    onAwardCivicBonusRef,
+    onDriveCompleteRef,
+    pulledOutStartBayRef,
+    straightWithIndicatorDistRef,
+    hornActiveRef,
+    rearHornTimerRef,
+    drivingElapsedRef,
+    lastNearestMasjidIdRef,
+    distinctMissionStopsRef,
+    completedVehicleStopsRef,
+    wasInQuietZoneRef,
+    coveredRef,
+    coveredCountRef,
+    rivalSegmentColorsRef,
+    rivalDriversRef,
+    rivalClaimedTotalRef,
+    rivalVehiclesRef,
+    drivenWithoutMicRef,
+    startBayAnnouncedRef,
+    bayHoldSecRef,
+    completedBaysRef,
+    triggerBayCelebrationRef,
+    bayAutoStoppedRef,
+    bayIdleNoMicSecRef,
+    bayIdleNeedMicRef,
+    quietViolationTimersRef,
+    quietPenalizedZonesRef,
+    speedLimitTimersRef,
+    speedLimitPenalizedRef,
+    signalCooldownRef,
+    zebraCooldownRef,
+    setFullMapOpen,
+    setInfoLogOpen,
+    setUnreadInfoCount,
+    setSmartphoneOpen,
+    setCameraMode,
+    setWalkForwardLock,
+    setOnFootSprintOn,
+    setBoatThrottleUi,
+    setHandbrakeOn,
+    setGearMode,
+    setGasPressed,
+    setBrakePressed,
+    setCruiseOn,
+    setCameraZoom,
+    setAzanActive,
+    setActiveAdhanEntry,
+    setJustFinishedAzan,
+    setPendingEmergencyAdhan,
+    setPrayerState,
+    setAzanIntroActive,
+    setWorldCalendar,
+    setNearPickupCan,
+    setNearWaterTap,
+    setNearGardenSpot,
+    setNearMadrasaParkedJeep,
+    setJeepPoseUi,
+    setTrafficClockSec,
+    setOverheadHeliDistUi,
+    setOverheadHeliPhaseUi,
+    setCustomPlayerChassis,
+    setVehicleOverrideKind,
+    setOnFootMode,
+    setNearInteriorSpot,
+    setNearParkedVehicle,
+    setEngineOn,
+    setHeliRotorRunning,
+    setHeliAutoHover,
+    setHeliAutoLandActive,
+    setHeliAltUi,
+    setFuelPct,
+    setTakenHomeVehicleIds,
+    setActiveTrainMission,
+    setTrainMissionProgressPct,
+    setCompletedTrainMissionIds,
+    setTrainDockPrompt,
+    setTrainTimetableUi,
+    setAutoRideActive,
+    setRailwayAtmStation,
+    setNearbyLiftPanel,
+    setTransitPlatformAtm,
+    setNearbyBench,
+    setNearbyVendingMachine,
+    setNearbyHaltedAiBus,
+    setFireCtrl,
+    setDeliveredCityRoofIds,
+    setHeliCratesLoaded,
+    setHeliWinchActive,
+    setHeliVsiUi,
+    setHeliOverVillageWarn,
+    setNearPetrolPump,
+    setNearServiceStation,
+    setRefuelPromptOpen,
+    setHeadlightsOn,
+    setTurnSignal,
+    setCustomMapDestination,
+    setAnnouncementOn,
+    setHasPulledOutOfStartBay,
+    setNeedsIndicatorOffPrompt,
+    setRoundaboutWrongWay,
+    setRearHornAlert,
+    setLaneAlertMsg,
+    setSpeedKmh,
+    setJustLeftQuietZone,
+    setCoveredBits,
+    setDrivenWithoutMicBits,
+    setStartBaySecLeft,
+    setStartBayAnnounced,
+    setCompletedBays,
+    setBayProgressPct,
+    setBaySecLeft,
+    setBayIdleNeedMic,
+    setPlayerJeepParkedAtMadrasa,
+    setRpm,
+    setSteerAngle,
+    setRivalPositionsUi,
+    setRivalSegmentColors,
+  });
 
   const coveragePct = Math.min(
     100,
@@ -9522,317 +3563,46 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     distToNextVehicleStop <= (nextVehicleStop?.radiusM ?? 10) &&
     prayerState !== 'called';
 
-  // Live Dijkstra shortest-path route with Roundabout & Zebra-Crossing Navigation Stability Delay!
-  // Never flips routes prematurely while circling inside a roundabout; only updates after entering
-  // a new road, passing its entry zebra crossing, plus a short forward-movement delay!
-  const navGuidance = useMemo(() => {
-    const computeFreshNav = (): NavigationGuidance => {
-      if (customMapDestination && !isRaceMode && !isGardenMission) {
-        const destSurf = queryRoadSurface(customMapDestination.x, customMapDestination.z, 0);
-        const syntheticStop: VehicleMissionStopSpec = {
-          id: 'custom_map_pin',
-          labelMl: customMapDestination.labelMl,
-          shortMl: customMapDestination.labelMl,
-          actionLabelMl: 'എത്തി',
-          doneToastMl: `${customMapDestination.labelMl}-ൽ എത്തി`,
-          edgeId: destSurf.edgeId,
-          t: destSurf.t,
-          side: 1,
-          x: customMapDestination.x,
-          z: customMapDestination.z,
-          propX: customMapDestination.x,
-          propZ: customMapDestination.z,
-          facingRad: destSurf.sample.headingRad,
-          radiusM: 10,
-          kind: 'notice_stop',
-        };
-        return computeNavigationToMissionStop(
-          jeepPoseUi.x,
-          jeepPoseUi.z,
-          jeepPoseUi.headingRad,
-          syntheticStop,
-          jeepPoseUi.y ?? 0,
-          activeVehicleKind === 'helicopter'
-        );
-      }
-      // Pure Mission-Free Free Roam: NEVER auto-assign a Madrasa/Masjid/Mission GPS route unless user pins a destination!
-      if (freeRoam) {
-        return {
-          allCovered: false,
-          pathPoints: [],
-          targetEdgeNameMl: '',
-          instructionMl: '',
-          turnIcon: 'straight',
-          distToNextTurnM: 0,
-          remainingSegments: 0,
-          targetPoint: undefined,
-          turnMarkers: [],
-        };
-      }
-      if (prayerState === 'called') {
-        return computeNavigationToMasjid(
-          jeepPoseUi.x,
-          jeepPoseUi.z,
-          jeepPoseUi.headingRad,
-          jeepPoseUi.y ?? 0
-        );
-      }
-      if (nextVehicleStop && !isRaceMode && !isGardenMission) {
-        return computeNavigationToMissionStop(
-          jeepPoseUi.x,
-          jeepPoseUi.z,
-          jeepPoseUi.headingRad,
-          nextVehicleStop,
-          jeepPoseUi.y ?? 0,
-          activeVehicleKind === 'helicopter'
-        );
-      }
-      if (madrasaGateOpen && prayerState === 'idle' && !isRaceMode && !isGardenMission && distinctMissionStops.length === 0) {
-        return computeNavigationToMadrasa(
-          jeepPoseUi.x,
-          jeepPoseUi.z,
-          jeepPoseUi.headingRad,
-          jeepPoseUi.y ?? 0
-        );
-      }
-      if (!isRaceMode && !isGardenMission && distinctMissionStops.length === 0 && nextPendingBay) {
-        return computeNavigationToBay(
-          jeepPoseUi.x,
-          jeepPoseUi.z,
-          jeepPoseUi.headingRad,
-          nextPendingBay,
-          jeepPoseUi.y ?? 0
-        );
-      }
-      return computeNavigationToUnvisited(
-        jeepPoseUi.x,
-        jeepPoseUi.z,
-        jeepPoseUi.headingRad,
-        coveredBits,
-        jeepPoseUi.y ?? 0
-      );
-    };
-
-    const goalKey =
-      customMapDestination && !isRaceMode && !isGardenMission
-        ? `pin_${Math.round(customMapDestination.x)}_${Math.round(customMapDestination.z)}`
-        : freeRoam
-        ? 'free_roam_idle'
-        : prayerState === 'called'
-        ? 'masjid'
-        : nextVehicleStop && !isRaceMode && !isGardenMission
-        ? `stop_${nextVehicleStop.id}`
-        : madrasaGateOpen && prayerState === 'idle' && !isRaceMode && !isGardenMission && distinctMissionStops.length === 0
-        ? 'madrasa'
-        : !isRaceMode && !isGardenMission && distinctMissionStops.length === 0 && nextPendingBay
-        ? `bay_${nextPendingBay.id}`
-        : 'unvisited';
-
-    const curEdge = currentSurface.edgeId;
-    const goalChanged = goalKey !== navLastGoalKeyRef.current;
-
-    // Immediate recompute when target goal changes, first load, helicopter flight, or garden mode
-    if (goalChanged || !navLastStableRef.current || activeVehicleKind === 'helicopter' || isGardenMission) {
-      const fresh = computeFreshNav();
-      navLastStableRef.current = fresh;
-      navLastGoalKeyRef.current = goalKey;
-      navCommittedEdgeRef.current = curEdge;
-      navCandidateEdgeRef.current = null;
-      navCandidateEntryPosRef.current = null;
-      return fresh;
-    }
-
-    // 1. Inside or closely approaching RB_N / RB_S roundabout ring: hold committed route so passing road mouths NEVER flips GPS!
-    const distRbN = Math.hypot(jeepPoseUi.x - ROAD_NODES.RB_N.x, jeepPoseUi.z - ROAD_NODES.RB_N.z);
-    const distRbS = Math.hypot(jeepPoseUi.x - ROAD_NODES.RB_S.x, jeepPoseUi.z - ROAD_NODES.RB_S.z);
-    const insideRoundaboutZone =
-      Math.min(distRbN, distRbS) < ROUNDABOUT_OUTER_RADIUS + 7.0;
-    if (insideRoundaboutZone) {
-      navCandidateEdgeRef.current = null;
-      navCandidateEntryPosRef.current = null;
-      return navLastStableRef.current;
-    }
-
-    // 2. Entered a new road edge: wait until past the junction mouth, past any entry zebra crossing, AND short forward movement delay!
-    if (navCommittedEdgeRef.current && curEdge !== navCommittedEdgeRef.current) {
-      const nowMs = performance.now();
-      if (navCandidateEdgeRef.current !== curEdge) {
-        navCandidateEdgeRef.current = curEdge;
-        navCandidateEnteredAtRef.current = nowMs;
-        navCandidateEntryPosRef.current = { x: jeepPoseUi.x, z: jeepPoseUi.z };
-        return navLastStableRef.current;
-      }
-      const entryPos = navCandidateEntryPosRef.current ?? { x: jeepPoseUi.x, z: jeepPoseUi.z };
-      const movedOnNewRoadM = Math.hypot(jeepPoseUi.x - entryPos.x, jeepPoseUi.z - entryPos.z);
-      const elapsedSec = (nowMs - navCandidateEnteredAtRef.current) / 1000;
-      const edgeLen = getEdgeLength(curEdge);
-      const curDistM = currentSurface.t * edgeLen;
-      const distFromNearestMouth = Math.min(curDistM, edgeLen - curDistM);
-
-      // Check if an entry zebra crossing sits ahead near the road mouth (within 34m of the mouth we entered from)
-      const enteredFromStart = curDistM <= edgeLen * 0.5;
-      let passedEntryZebra = true;
-      for (const zc of ZEBRA_CROSSINGS) {
-        if (zc.edgeId !== curEdge) continue;
-        const zcDistM = zc.t * edgeLen;
-        if (enteredFromStart && zcDistM < 36 && curDistM < zcDistM + 5.5) {
-          passedEntryZebra = false;
-        } else if (!enteredFromStart && edgeLen - zcDistM < 36 && curDistM > zcDistM - 5.5) {
-          passedEntryZebra = false;
-        }
-      }
-
-      const readyToSwitchRoad =
-        distFromNearestMouth >= 14.0 &&
-        passedEntryZebra &&
-        movedOnNewRoadM >= 9.0 &&
-        elapsedSec >= 0.85;
-
-      if (!readyToSwitchRoad) {
-        return navLastStableRef.current;
-      }
-
-      // Confirmed new road choice -> commit and update minimap navigation!
-      navCommittedEdgeRef.current = curEdge;
-      navCandidateEdgeRef.current = null;
-      navCandidateEntryPosRef.current = null;
-    }
-
-    const fresh = computeFreshNav();
-    navLastStableRef.current = fresh;
-    return fresh;
-  }, [
-    prayerState,
-    nextVehicleStop,
-    distinctMissionStops.length,
-    activeVehicleKind,
-    madrasaGateOpen,
+  const {
+    navGuidance,
+    nextTargetPoint,
+    isRoadVehicleClass,
+    upcomingSignal,
+    upcomingZebra,
+  } = useAutoDriveNav({
+    customMapDestination,
     isRaceMode,
     isGardenMission,
-    nextPendingBay,
-    currentSurface.edgeId,
-    currentSurface.t,
-    jeepPoseUi.x,
-    jeepPoseUi.z,
-    jeepPoseUi.headingRad,
-    jeepPoseUi.y,
-    coveredBits,
-    customMapDestination,
-  ]);
-
-  // Exact GTA-style small hot-pink target square point on Minimap & Full Map
-  const nextTargetPoint = useMemo<{ x: number; z: number } | null>(() => {
-    if (customMapDestination && !isRaceMode && !isGardenMode) {
-      return { x: customMapDestination.x, z: customMapDestination.z };
-    }
-    if (isGardenMode) {
-      if (gardenReadyForJeepDriveOut) {
-        return { x: MADRASA_PARKED_JEEP_WORLD.wx, z: MADRASA_PARKED_JEEP_WORLD.wz };
-      }
-      if (!gardenHasCan) {
-        return { x: MADRASA_PICKUP_CAN_WORLD.wx, z: MADRASA_PICKUP_CAN_WORLD.wz };
-      }
-      const hasRemainingFlower = MADRASA_GARDEN_SPOTS.some(
-        (sp) => sp.kind === 'flower' && !wateredGardenIds.includes(sp.id)
-      );
-      if (hasRemainingFlower && gardenWaterLevel < 50) {
-        return { x: MADRASA_WATER_TAP_WORLD.wx, z: MADRASA_WATER_TAP_WORLD.wz };
-      }
-      const nextSpot = MADRASA_GARDEN_SPOTS.find((sp) => !wateredGardenIds.includes(sp.id));
-      return nextSpot ? { x: nextSpot.wx, z: nextSpot.wz } : null;
-    }
-    if (gardenDrivingJeepOut) {
-      return { x: MADRASA_GARDEN_ZONE.roadX, z: MADRASA_GARDEN_ZONE.roadZ };
-    }
-    if (freeRoam && !customMapDestination) {
-      return null;
-    }
-    if (routeToPetrolPump) {
-      return { x: PETROL_PUMP_ZONE.refuelX, z: PETROL_PUMP_ZONE.refuelZ };
-    }
-    if (prayerState === 'called') {
-      return { x: nearestMasjidParkTarget.parkX, z: nearestMasjidParkTarget.parkZ };
-    }
-    if (nextVehicleStop && !isRaceMode) {
-      return nextVehicleStop.kind === 'flood_drop'
-        ? { x: nextVehicleStop.propX, z: nextVehicleStop.propZ }
-        : { x: nextVehicleStop.x, z: nextVehicleStop.z };
-    }
-    if (madrasaGateOpen && prayerState === 'idle' && !isRaceMode && distinctMissionStops.length === 0) {
-      return { x: MADRASA_GARDEN_ZONE.parkX, z: MADRASA_GARDEN_ZONE.parkZ };
-    }
-    return navGuidance.targetPoint ?? null;
-  }, [
-    freeRoam,
-    customMapDestination,
     isGardenMode,
+    freeRoam,
+    prayerState,
+    nextVehicleStop,
+    distinctMissionStopsLength: distinctMissionStops.length,
+    madrasaGateOpen,
+    nextPendingBay,
+    activeVehicleKind,
+    jeepPoseUi,
+    coveredBits,
+    currentSurfaceEdgeId: currentSurface.edgeId,
+    currentSurfaceT: currentSurface.t,
+    trafficClockSec,
+    onFootMode,
+    ridingTrain,
     gardenReadyForJeepDriveOut,
     gardenDrivingJeepOut,
     gardenHasCan,
     wateredGardenIds,
     gardenWaterLevel,
     routeToPetrolPump,
-    activeVehicleKind,
-    prayerState,
     nearestMasjidParkTarget,
-    nextVehicleStop,
-    distinctMissionStops.length,
-    madrasaGateOpen,
-    isRaceMode,
-    navGuidance.targetPoint,
-  ]);
-
-  nextTargetPointRef.current = nextTargetPoint;
-
-  // Strict Vehicle-Class Rule: Road traffic lights & zebra crossing prompts NEVER appear for Helicopter, Boat, Train, or On-Foot!
-  const isRoadVehicleClass =
-    (activeVehicleKind === 'car' ||
-      activeVehicleKind === 'ambulance' ||
-      activeVehicleKind === 'fireforce' ||
-      activeVehicleKind === 'jcb') &&
-    !isGardenMode &&
-    !onFootMode &&
-    !ridingTrain;
-
-  // Upcoming Traffic Light Alert (STRICTLY Road Vehicles Only, within 22m of Stop Line!)
-  const upcomingSignal = useMemo(() => {
-    if (!isRoadVehicleClass) return null;
-    const jfx = -Math.sin(jeepPoseUi.headingRad);
-    const jfz = -Math.cos(jeepPoseUi.headingRad);
-    for (const sig of TRAFFIC_SIGNALS) {
-      if (sig.edgeId !== currentSurface.edgeId) continue;
-      const sPt = sampleEdgeAtT(sig.edgeId, sig.t);
-      const facingSig = jfx * (sPt.tx * sig.approachDir) + jfz * (sPt.tz * sig.approachDir) > 0.35;
-      if (!facingSig) continue;
-      const d = Math.hypot(jeepPoseUi.x - sPt.x, jeepPoseUi.z - sPt.z);
-      const ahead = (sPt.x - jeepPoseUi.x) * jfx + (sPt.z - jeepPoseUi.z) * jfz;
-      if (d < 24 && ahead >= -1.5 && ahead <= 22) {
-        const st = getTrafficLightState(trafficClockSec, sig.cycleOffsetSec);
-        return {
-          signal: sig,
-          color: st.color as TrafficLightColor,
-          remainingSec: st.remainingSec,
-          distToStopLine: Math.max(0, Math.round(ahead - 2.4)),
-        };
-      }
-    }
-    return null;
-  }, [isRoadVehicleClass, currentSurface.edgeId, jeepPoseUi, trafficClockSec]);
-
-  // Upcoming Zebra Crossing Alert (STRICTLY Road Vehicles Only!)
-  const upcomingZebra = useMemo(() => {
-    if (!isRoadVehicleClass) return null;
-    const jfx = -Math.sin(jeepPoseUi.headingRad);
-    const jfz = -Math.cos(jeepPoseUi.headingRad);
-    for (const zb of ZEBRA_CROSSINGS) {
-      if (zb.edgeId !== currentSurface.edgeId) continue;
-      const zPt = sampleEdgeAtT(zb.edgeId, zb.t);
-      const d = Math.hypot(jeepPoseUi.x - zPt.x, jeepPoseUi.z - zPt.z);
-      const ahead = (zPt.x - jeepPoseUi.x) * jfx + (zPt.z - jeepPoseUi.z) * jfz;
-      if (d < 20 && ahead > -2 && ahead < 18) return zb;
-    }
-    return null;
-  }, [isRoadVehicleClass, currentSurface.edgeId, jeepPoseUi.x, jeepPoseUi.z, jeepPoseUi.headingRad]);
+    navLastGoalKeyRef,
+    navLastStableRef,
+    navCommittedEdgeRef,
+    navCandidateEdgeRef,
+    navCandidateEnteredAtRef,
+    navCandidateEntryPosRef,
+    nextTargetPointRef,
+  });
 
   const activePreset =
     ANNOUNCEMENT_PRESETS.find((p) => p.id === selectedPresetId) ?? ANNOUNCEMENT_PRESETS[0];
@@ -10355,6 +4125,8 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
               Boolean(elevatedTransitUi.activeLine)
             }
             customPlayerChassis={customPlayerChassis}
+            vehiclePaintHex={vehiclePaintHex}
+            serviceWashActive={serviceWashActive}
             elevatedTransitRef={elevatedTransitRef}
             roadCleanupStateRef={roadCleanupStateRef}
             activeRegionId={activeRegionId}
@@ -10496,7 +4268,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                         <GameShatterLives lives={shieldsLeft} maxLives={maxShields} dark compact />
                         {strikesInCurrentShield > 0 && (
                           <span
-                            title={`${strikesInCurrentShield}/${strikesPerShield} ഷീൽഡ് കേടുപാട്`}
+                            title={`${strikesInCurrentShield}/${strikesPerShield} അറ്റകുറ്റപ്പണി / ഫിറ്റ്നസ് മുന്നറിയിപ്പ്`}
                             className="inline-flex items-center gap-0.5"
                           >
                             {[0, 1, 2].map((i) => (
@@ -10691,10 +4463,18 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                     onFootMode={onFootMode || isGardenMode}
                     isAirborne={
                       !onFootMode &&
-                      (activeVehicleKind === 'helicopter' || (jeepPoseUi.y ?? 0) > 6)
+                      (activeVehicleKind === 'helicopter' ||
+                        (customPlayerChassis === 'seaplane' && Math.abs(speedKmh) > SEAPLANE_TAKEOFF_SPEED_KMH) ||
+                        (jeepPoseUi.y ?? 0) > 6)
                     }
                     isRidingTrain={ridingTrain || elevatedTransitUi.activeLine !== null}
-                    altitudeM={Math.max(0, jeepPoseUi.y ?? 0)}
+                    altitudeM={
+                      activeVehicleKind === 'helicopter'
+                        ? heliAltUi
+                        : customPlayerChassis === 'seaplane'
+                        ? Math.round(computeSeaplaneLiftAltitudeM(speedKmh))
+                        : Math.max(0, jeepPoseUi.y ?? 0)
+                    }
                     onTapOpenFullMap={handleTapNavigationMinimap}
                     onToggleNavigation={handleToggleNavigation}
                   />
@@ -11032,9 +4812,30 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
 
                       <div className="rounded-lg bg-slate-900/90 border border-slate-800 p-2 flex items-center justify-between gap-2 text-[9.5px]">
                         <span className="text-slate-400 font-bold">സമയം & ദിവസം:</span>
-                        <span className="text-emerald-200 font-black tabular-nums">
-                          {formattedWorldDate.badgeTextMl} · {formattedWorldDate.clockText} ({isNightMode ? 'രാത്രി' : 'പകൽ'})
-                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-emerald-200 font-black tabular-nums">
+                            {formattedWorldDate.badgeTextMl} · {formattedWorldDate.clockText} ({isNightMode ? 'രാത്രി' : 'പകൽ'})
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              sound.playClick();
+                              const nextCal = toggleWorldDayNight();
+                              worldCalendarRef.current = nextCal;
+                              setWorldCalendar(nextCal);
+                              const fmt = getFormattedGameDate(nextCal);
+                              gameHourRef.current = fmt.hourFloat;
+                              showToast(
+                                nextCal.timeOfDay === 'night'
+                                  ? `🌙 രാത്രി മോഡിലേക്ക് മാറ്റി (${fmt.clockText})`
+                                  : `☀️ പകൽ മോഡിലേക്ക് മാറ്റി (${fmt.clockText})`
+                              );
+                            }}
+                            className="px-2 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 border border-emerald-400/50 text-amber-200 font-black cursor-pointer whitespace-nowrap"
+                          >
+                            {isNightMode ? '☀️ പകലാക്കൂ' : '🌙 രാത്രിയാക്കൂ'}
+                          </button>
+                        </div>
                       </div>
 
                       <div className="rounded-lg bg-slate-900/90 border border-slate-800 p-2 flex items-center justify-between gap-2 text-[9.5px]">
@@ -11052,7 +4853,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                             ⛽ {fuelPct}%
                           </button>
                           <span className="text-emerald-300">
-                            🕌 {completedInteriorIds.length}/{MAHALLU_INTERIOR_SPOTS.length}
+                            🕌 {completedInteriorIds.length}/{MAHALLU_INTERIOR_SPOTS.length + getOrganizationOfficeInteriorSpots().length}
                           </span>
                         </div>
                       </div>
@@ -11423,6 +5224,38 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                     <span>⛽ പെട്രോൾ നിറയ്ക്കൂ (Free 100%)</span>
                   </button>
                 )}
+                {stagePhase === 'driving' && !isGardenMode && !onFootMode && !failed && nearServiceStation && (
+                  <button
+                    type="button"
+                    onClick={handleTriggerServiceStationAction}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-400 hover:bg-sky-300 text-slate-950 border-2 border-white text-[10.5px] font-black shadow-2xl cursor-pointer"
+                  >
+                    <span>{nearServiceStation.actionLabelMl}</span>
+                  </button>
+                )}
+                {stagePhase === 'driving' &&
+                  !isGardenMode &&
+                  !ridingTrain &&
+                  !failed &&
+                  Math.hypot(
+                    jeepPoseUi.x - MOBILE_SHOP_LANDMARK_SPEC.x,
+                    jeepPoseUi.z - MOBILE_SHOP_LANDMARK_SPEC.z
+                  ) <= MOBILE_SHOP_LANDMARK_SPEC.rechargeRadiusM &&
+                  phoneBatteryPct < 100 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sound.unlockAudio();
+                        sound.playSuccess(2);
+                        setPhoneBatteryPct(rechargePhoneBatteryToFull());
+                        onAwardCivicBonus(`mobile_shop_charge_${Date.now()}`, 10);
+                        showToast('⚡ മൊബൈൽ ഷോപ്പിൽ നിന്ന് സ്മാർട്ട്ഫോൺ 100% ഫാസ്റ്റ് ചാർജ് ചെയ്തു! (+10 XP)');
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 border-2 border-white text-[10.5px] font-black shadow-2xl cursor-pointer"
+                    >
+                      <span>⚡ മൊബൈൽ 100% ചാർജ് ചെയ്യാം ({phoneBatteryPct}%)</span>
+                    </button>
+                  )}
                 {stagePhase === 'driving' && !isGardenMode && !onFootMode && fuelPct <= 0 && (
                   <div className="inline-flex flex-wrap items-center gap-1.5">
                     <button
@@ -11931,932 +5764,73 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
               </div>
             )}
 
-            {/* FULL-PAGE PAUSED GAME SETTINGS OVERLAY (Crystal-clear in both Landscape & Portrait) */}
-            <AnimatePresence>
-              {sidebarOpen && !layoutEditMode && (
-                <motion.div
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  transition={{ duration: 0.18, ease: 'easeOut' }}
-                  role="dialog"
-                  aria-modal="true"
-                  aria-label="ഗെയിം സെറ്റിംഗ്സ്"
-                  className="pointer-events-auto fixed inset-0 z-[145] bg-slate-950/96 backdrop-blur-md text-white flex flex-col overflow-hidden"
-                >
-                  {/* Sticky Full-Page Header with Pause Status & Resume CTA */}
-                  <div className="shrink-0 bg-gradient-to-r from-emerald-950 via-emerald-900 to-slate-900 border-b-2 border-amber-400/80 px-3 sm:px-6 py-2.5 sm:py-3 flex items-center justify-between gap-2 shadow-lg">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <span className="w-9 h-9 rounded-xl bg-amber-400 text-slate-950 flex items-center justify-center shrink-0 shadow-xs">
-                        <SlidersHorizontal className="w-5 h-5" />
-                      </span>
-                      <div className="min-w-0">
-                        <h2 className="text-sm sm:text-base font-black text-white leading-tight truncate">
-                          ഗെയിം സെറ്റിംഗ്സ്
-                        </h2>
-                        <p className="text-[11px] font-bold text-amber-300 leading-tight truncate">
-                          ⏸️ ഗെയിം പോസ് ചെയ്തിരിക്കുന്നു — ക്രമീകരണങ്ങൾ മാറ്റി കളി തുടരാം
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-2 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          sound.playClick();
-                          setSidebarOpen(false);
-                          setSymbolNamesOpen(true);
-                        }}
-                        className="min-h-[38px] px-3 py-1.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-black shadow-md inline-flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <BookOpen className="w-3.5 h-3.5 shrink-0" />
-                        <span>സിംബൽ നെയിംസ്</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          sound.playPop();
-                          setSidebarOpen(false);
-                        }}
-                        className="min-h-[38px] px-3.5 sm:px-4 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs sm:text-sm font-black shadow-md inline-flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <span>▶ കളി തുടരാം</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          sound.playClick();
-                          setSidebarOpen(false);
-                        }}
-                        aria-label="സെറ്റിംഗ്സ് അടയ്ക്കുക"
-                        className="w-9 h-9 rounded-xl bg-white/15 hover:bg-white/25 text-white inline-flex items-center justify-center cursor-pointer"
-                      >
-                        <X className="w-5 h-5" />
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Clean 2-Tab Navigation Bar: Game Settings | Controller Settings */}
-                  <div className="shrink-0 bg-slate-900/95 border-b border-slate-800 px-3 sm:px-6 py-2">
-                    <div
-                      role="tablist"
-                      aria-label="സെറ്റിംഗ്സ് വിഭാഗങ്ങൾ"
-                      className="max-w-5xl mx-auto grid grid-cols-2 gap-2"
-                    >
-                      <button
-                        type="button"
-                        role="tab"
-                        aria-selected={settingsTab === 'game'}
-                        onClick={() => {
-                          sound.playClick();
-                          setSettingsTab('game');
-                        }}
-                        className={`min-h-[40px] inline-flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-xs sm:text-sm font-black border-2 transition-colors cursor-pointer ${
-                          settingsTab === 'game'
-                            ? 'bg-emerald-400 text-slate-950 border-white shadow-md'
-                            : 'bg-slate-950 hover:bg-slate-800 text-slate-300 border-slate-700'
-                        }`}
-                      >
-                        <Camera className="w-4 h-4 shrink-0" />
-                        <span>ഗെയിം സെറ്റിംഗ്സ്</span>
-                        <span className="hidden sm:inline text-[10px] opacity-80">(Game)</span>
-                      </button>
-                      <button
-                        type="button"
-                        role="tab"
-                        aria-selected={settingsTab === 'controller'}
-                        onClick={() => {
-                          sound.playClick();
-                          setSettingsTab('controller');
-                        }}
-                        className={`min-h-[40px] inline-flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-xs sm:text-sm font-black border-2 transition-colors cursor-pointer ${
-                          settingsTab === 'controller'
-                            ? 'bg-amber-400 text-slate-950 border-white shadow-md'
-                            : 'bg-slate-950 hover:bg-slate-800 text-slate-300 border-slate-700'
-                        }`}
-                      >
-                        <SlidersHorizontal className="w-4 h-4 shrink-0" />
-                        <span>കൺട്രോളർ സെറ്റിംഗ്സ്</span>
-                        <span className="hidden sm:inline text-[10px] opacity-80">(Controller)</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Scrollable Full-Page Responsive 2-Column Settings Cards */}
-                  <div className="flex-1 overflow-y-auto overscroll-contain px-3 sm:px-6 py-3 sm:py-5">
-                    {settingsTab === 'game' ? (
-                      <div className="max-w-5xl mx-auto grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-start">
-                        {/* GAME TAB — CARD 1: ഗ്രാഫിക്സ് & പെർഫോമൻസ് (4-Tier Auto-Detect Graphics) */}
-                        <div className="rounded-2xl border-2 border-emerald-500/40 bg-slate-900/90 p-3.5 sm:p-4 space-y-3 shadow-lg">
-                          <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-800">
-                            <span className="inline-flex items-center gap-2 text-xs sm:text-sm font-black text-emerald-300">
-                              <Sparkles className="w-4 h-4 shrink-0" />
-                              <span>ഗ്രാഫിക്സ് &amp; ക്വാളിറ്റി</span>
-                            </span>
-                            <span className="text-[10px] font-bold text-slate-400">Auto-Detect</span>
-                          </div>
-                          <GraphicsTierSelector compact />
-                        </div>
-
-                        {/* GAME TAB — CARD 2: ക്യാമറ & സൂം */}
-                        <div className="rounded-2xl border-2 border-amber-400/40 bg-slate-900/90 p-3.5 sm:p-4 space-y-3 shadow-lg">
-                          <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-800">
-                            <span className="inline-flex items-center gap-2 text-xs sm:text-sm font-black text-amber-300">
-                              <Camera className="w-4 h-4 shrink-0" />
-                              <span>ക്യാമറ &amp; സൂം ({cameraZoom.toFixed(1)}×)</span>
-                            </span>
-                          </div>
-
-                          <div className="grid grid-cols-3 gap-2">
-                            {CAMERA_OPTIONS.map((cam) => {
-                              const active = cameraMode === cam.id;
-                              return (
-                                <button
-                                  key={cam.id}
-                                  type="button"
-                                  onClick={() => selectCameraMode(cam.id)}
-                                  aria-pressed={active}
-                                  title={cam.label}
-                                  className={`min-h-[42px] flex flex-col items-center justify-center py-1.5 px-2 rounded-xl text-[11px] font-black border cursor-pointer transition-colors ${
-                                    active
-                                      ? 'bg-emerald-400 text-slate-950 border-white'
-                                      : 'bg-slate-950 hover:bg-slate-800 text-slate-200 border-slate-700'
-                                  }`}
-                                >
-                                  {cam.id === 'pov' ? (
-                                    <Eye className="w-3.5 h-3.5 mb-0.5" />
-                                  ) : (
-                                    <Camera className="w-3.5 h-3.5 mb-0.5" />
-                                  )}
-                                  <span>{cam.shortLabel}</span>
-                                </button>
-                              );
-                            })}
-                          </div>
-
-                          <div className="grid grid-cols-2 gap-2">
-                            {CORNER_CAMERA_OPTIONS.map((cam) => {
-                              const active = cameraMode === cam.id;
-                              return (
-                                <button
-                                  key={cam.id}
-                                  type="button"
-                                  onClick={() => selectCameraMode(cam.id)}
-                                  aria-pressed={active}
-                                  title={cam.label}
-                                  className={`min-h-[36px] inline-flex items-center justify-center py-1.5 px-2 rounded-xl text-xs font-black border cursor-pointer transition-colors ${
-                                    active
-                                      ? 'bg-amber-400 text-slate-950 border-white'
-                                      : 'bg-slate-950 hover:bg-slate-800 text-slate-200 border-slate-700'
-                                  }`}
-                                >
-                                  <span>{cam.shortLabel}</span>
-                                </button>
-                              );
-                            })}
-                          </div>
-
-                          <div className="grid grid-cols-3 gap-2">
-                            <button
-                              type="button"
-                              onClick={handleZoomOut}
-                              disabled={cameraZoom <= MIN_CAMERA_ZOOM + 0.01}
-                              className="min-h-[38px] inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded-xl bg-slate-950 hover:bg-slate-800 disabled:opacity-40 border border-slate-700 text-xs font-black text-slate-200 cursor-pointer"
-                            >
-                              <ZoomOut className="w-3.5 h-3.5 shrink-0" />
-                              <span>ഔട്ട്</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={handleZoomReset}
-                              className="min-h-[38px] inline-flex items-center justify-center py-1.5 px-2 rounded-xl bg-slate-950 hover:bg-slate-800 border border-amber-400/50 text-xs font-black text-amber-300 tabular-nums cursor-pointer"
-                            >
-                              {cameraZoom.toFixed(1)}×
-                            </button>
-                            <button
-                              type="button"
-                              onClick={handleZoomIn}
-                              disabled={cameraZoom >= MAX_CAMERA_ZOOM - 0.01}
-                              className="min-h-[38px] inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded-xl bg-slate-950 hover:bg-slate-800 disabled:opacity-40 border border-emerald-500/50 text-xs font-black text-emerald-300 cursor-pointer"
-                            >
-                              <ZoomIn className="w-3.5 h-3.5 shrink-0" />
-                              <span>ഇൻ</span>
-                            </button>
-                          </div>
-                        </div>
-
-                        {/* GAME TAB — CARD 3: മൈക്ക് & ശബ്ദം */}
-                        <div className="rounded-2xl border-2 border-sky-400/40 bg-slate-900/90 p-3.5 sm:p-4 space-y-3 shadow-lg">
-                          <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-800">
-                            <span className="inline-flex items-center gap-2 text-xs sm:text-sm font-black text-sky-300">
-                              <Mic className="w-4 h-4 shrink-0" />
-                              <span>മൈക്ക് &amp; ശബ്ദം</span>
-                            </span>
-                          </div>
-
-                          {/* Mic Volume Control */}
-                          <div className="space-y-1.5">
-                            <div className="flex items-center justify-between text-xs font-bold text-slate-200">
-                              <span className="inline-flex items-center gap-1.5">
-                                <Volume2 className="w-3.5 h-3.5 text-emerald-300 shrink-0" /> ശബ്ദം
-                              </span>
-                              <span className="text-amber-300 font-black tabular-nums">
-                                {paAudioSnap.volumePct}%
-                              </span>
-                            </div>
-                            <div className="flex items-center gap-2">
-                              <button
-                                type="button"
-                                aria-label="മൈക്ക് ശബ്ദം കുറയ്ക്കാം"
-                                onClick={() => {
-                                  sound.playClick();
-                                  jeepAudio.setPaVolumePct(paAudioSnap.volumePct - 10);
-                                }}
-                                className="w-8 h-8 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-700 text-sm font-black text-slate-200 cursor-pointer shrink-0"
-                              >
-                                −
-                              </button>
-                              <input
-                                type="range"
-                                min={0}
-                                max={100}
-                                step={5}
-                                value={paAudioSnap.volumePct}
-                                aria-label="മൈക്ക് ശബ്ദം"
-                                onChange={(e) => jeepAudio.setPaVolumePct(Number(e.target.value))}
-                                className="flex-1 min-w-0 h-2 accent-emerald-400 cursor-pointer"
-                              />
-                              <button
-                                type="button"
-                                aria-label="മൈക്ക് ശബ്ദം കൂട്ടാം"
-                                onClick={() => {
-                                  sound.playClick();
-                                  jeepAudio.setPaVolumePct(paAudioSnap.volumePct + 10);
-                                }}
-                                className="w-8 h-8 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-700 text-sm font-black text-emerald-300 cursor-pointer shrink-0"
-                              >
-                                +
-                              </button>
-                            </div>
-                          </div>
-
-                          {/* PA Echo Control + Quick 1-Tap Presets */}
-                          <div className="space-y-1.5">
-                            <div className="flex items-center justify-between text-xs font-bold text-slate-200">
-                              <span className="inline-flex items-center gap-1.5">
-                                <Radio className="w-3.5 h-3.5 text-sky-300 shrink-0" /> എക്കോ
-                              </span>
-                              <span className="text-sky-300 font-black tabular-nums">
-                                {paAudioSnap.echoPct === 0 ? 'OFF' : `${paAudioSnap.echoPct}%`}
-                              </span>
-                            </div>
-                            <div className="flex items-center gap-2">
-                              <button
-                                type="button"
-                                aria-label="എക്കോ കുറയ്ക്കാം"
-                                onClick={() => {
-                                  sound.playClick();
-                                  jeepAudio.setPaEchoPct(paAudioSnap.echoPct - 10);
-                                }}
-                                className="w-8 h-8 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-700 text-sm font-black text-slate-200 cursor-pointer shrink-0"
-                              >
-                                −
-                              </button>
-                              <input
-                                type="range"
-                                min={0}
-                                max={100}
-                                step={5}
-                                value={paAudioSnap.echoPct}
-                                aria-label="മൈക്ക് എക്കോ"
-                                onChange={(e) => jeepAudio.setPaEchoPct(Number(e.target.value))}
-                                className="flex-1 min-w-0 h-2 accent-sky-400 cursor-pointer"
-                              />
-                              <button
-                                type="button"
-                                aria-label="എക്കോ കൂട്ടാം"
-                                onClick={() => {
-                                  sound.playClick();
-                                  jeepAudio.setPaEchoPct(paAudioSnap.echoPct + 10);
-                                }}
-                                className="w-8 h-8 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-700 text-sm font-black text-sky-300 cursor-pointer shrink-0"
-                              >
-                                +
-                              </button>
-                            </div>
-                            <div className="grid grid-cols-4 gap-1.5">
-                              {(
-                                [
-                                  { pct: 0, label: 'OFF' },
-                                  { pct: 25, label: 'കുറവ്' },
-                                  { pct: 50, label: 'മീഡിയം' },
-                                  { pct: 85, label: 'കൂടുതൽ' },
-                                ] as const
-                              ).map((preset) => {
-                                const active = Math.abs(paAudioSnap.echoPct - preset.pct) <= 5;
-                                return (
-                                  <button
-                                    key={preset.pct}
-                                    type="button"
-                                    onClick={() => {
-                                      sound.playClick();
-                                      jeepAudio.setPaEchoPct(preset.pct);
-                                    }}
-                                    className={`min-h-[32px] py-1 px-1.5 rounded-lg text-[11px] font-black border cursor-pointer ${
-                                      active
-                                        ? 'bg-sky-400 text-slate-950 border-white'
-                                        : 'bg-slate-950 hover:bg-slate-800 text-slate-300 border-slate-700'
-                                    }`}
-                                  >
-                                    {preset.label}
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          </div>
-
-                          <button
-                            type="button"
-                            onClick={playVoiceIntro}
-                            className="w-full min-h-[38px] inline-flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-xl bg-slate-950 hover:bg-slate-800 border border-amber-400/60 text-amber-300 text-xs font-black cursor-pointer"
-                          >
-                            <Volume2 className="w-4 h-4 shrink-0" />
-                            <span>ശബ്ദ നിർദ്ദേശം കേൾക്കാം</span>
-                          </button>
-                        </div>
-
-                        {/* GAME TAB — CARD 4: ദ്രുത ഗെയിം നിയന്ത്രണങ്ങൾ (Nav, Map, Guide, Auto-Play, Reset) */}
-                        <div className="rounded-2xl border-2 border-slate-700 bg-slate-900/90 p-3.5 sm:p-4 space-y-3 shadow-lg">
-                          <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-800">
-                            <span className="inline-flex items-center gap-2 text-xs sm:text-sm font-black text-emerald-200">
-                              <Navigation className="w-4 h-4 shrink-0" />
-                              <span>ഗെയിം നിയന്ത്രണങ്ങൾ</span>
-                            </span>
-                          </div>
-                          <div className="grid grid-cols-2 gap-2">
-                            <button
-                              type="button"
-                              onClick={handleToggleNavigation}
-                              aria-pressed={navigationOn}
-                              className={`min-h-[40px] inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl text-xs font-black border cursor-pointer ${
-                                navigationOn
-                                  ? 'bg-blue-500 text-white border-blue-200'
-                                  : 'bg-slate-950 text-slate-200 border-slate-700'
-                              }`}
-                            >
-                              <Navigation className="w-3.5 h-3.5 shrink-0" />
-                              <span>{navigationOn ? 'നാവ് ON' : 'നാവ് OFF'}</span>
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setSidebarOpen(false);
-                                handleTapNavigationMinimap();
-                              }}
-                              className="min-h-[40px] inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl bg-slate-950 hover:bg-slate-800 text-blue-200 border border-blue-400/70 text-xs font-black cursor-pointer"
-                            >
-                              <MapIcon className="w-3.5 h-3.5 shrink-0" />
-                              <span>മാപ്പ്</span>
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={toggleEngine}
-                              aria-pressed={engineOn}
-                              className={`min-h-[40px] inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl text-xs font-black border cursor-pointer ${
-                                engineOn
-                                  ? 'bg-emerald-600 text-white border-emerald-300'
-                                  : 'bg-slate-950 text-emerald-300 border-emerald-500/70'
-                              }`}
-                            >
-                              <Power className="w-3.5 h-3.5 shrink-0" />
-                              <span>{engineOn ? 'എഞ്ചിൻ ON' : 'START'}</span>
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => {
-                                sound.playClick();
-                                setTutorialMode(!tutorialEnabled);
-                              }}
-                              aria-pressed={tutorialEnabled}
-                              className={`min-h-[40px] inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl text-xs font-black border cursor-pointer ${
-                                tutorialEnabled
-                                  ? 'bg-amber-400 text-slate-950 border-amber-200'
-                                  : 'bg-slate-950 text-slate-300 border-slate-700'
-                              }`}
-                            >
-                              <BookOpen className="w-3.5 h-3.5 shrink-0" />
-                              <span>ഗൈഡ് {tutorialEnabled ? 'ON' : 'OFF'}</span>
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => {
-                                sound.playClick();
-                                const next = !missionAutoPlayActive;
-                                setMissionAutoPlayActive(next);
-                                missionAutoPlayRef.current = next;
-                                if (next) {
-                                  setAutoRideActive(false);
-                                  autoRideActiveRef.current = false;
-                                  setSidebarOpen(false);
-                                  showToast('🤖 മിഷൻ ഓട്ടോ-പ്ലേ ആരംഭിച്ചു! നിയന്ത്രണം ഏറ്റെടുക്കാൻ മുകളിലെ ബട്ടൺ തൊടൂ.');
-                                } else {
-                                  showToast('🤖 മിഷൻ ഓട്ടോ-പ്ലേ നിർത്തി.');
-                                }
-                              }}
-                              aria-pressed={missionAutoPlayActive}
-                              className={`min-h-[40px] inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl text-xs font-black border cursor-pointer ${
-                                missionAutoPlayActive
-                                  ? 'bg-amber-400 text-slate-950 border-white'
-                                  : 'bg-indigo-950/80 hover:bg-indigo-900 text-indigo-200 border-indigo-400/60'
-                              }`}
-                            >
-                              <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                              <span>{missionAutoPlayActive ? 'ഓട്ടോ-പ്ലേ ON' : 'മിഷൻ ഓട്ടോ-പ്ലേ'}</span>
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setSidebarOpen(false);
-                                handleReset();
-                              }}
-                              aria-label="വീണ്ടും തുടങ്ങാം"
-                              title="വീണ്ടും തുടങ്ങാം"
-                              className="min-h-[40px] inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl bg-rose-950/70 hover:bg-rose-900 border border-rose-500/60 text-xs font-black text-rose-100 cursor-pointer"
-                            >
-                              <RotateCcw className="w-3.5 h-3.5 shrink-0" />
-                              <span>റീസെറ്റ്</span>
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="max-w-5xl mx-auto grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-start">
-                        {/* CONTROLLER TAB — CARD 1: സ്റ്റിയറിംഗ് & സെൻസിറ്റിവിറ്റി */}
-                        <div className="rounded-2xl border-2 border-emerald-500/40 bg-slate-900/90 p-3.5 sm:p-4 space-y-3 shadow-lg">
-                          <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-800">
-                            <span className="inline-flex items-center gap-2 text-xs sm:text-sm font-black text-emerald-300">
-                              <Gauge className="w-4 h-4 shrink-0" />
-                              <span>സ്റ്റിയറിംഗ് &amp; ഡ്രൈവിംഗ്</span>
-                            </span>
-                            <span className="text-[10px] font-bold text-slate-400">കൺട്രോൾ</span>
-                          </div>
-
-                          {/* 4 Steering Control Modes */}
-                          <div className="space-y-1.5">
-                            <span className="text-[11px] font-bold text-slate-300">സ്റ്റിയറിംഗ് മോഡ്</span>
-                            <div className="grid grid-cols-2 gap-2">
-                              {(
-                                [
-                                  { id: 'wheel', label: 'വീൽ', icon: RefreshCw },
-                                  { id: 'buttons', label: 'ബട്ടൺ', icon: ArrowLeftRight },
-                                  { id: 'slider', label: 'സ്ലൈഡർ', icon: SlidersHorizontal },
-                                  { id: 'tilt', label: 'ടിൽറ്റ് (ഫോൺ)', icon: Smartphone },
-                                ] as const
-                              ).map((opt) => {
-                                const Icon = opt.icon;
-                                const active = steeringMode === opt.id;
-                                return (
-                                  <button
-                                    key={opt.id}
-                                    type="button"
-                                    onClick={() => selectSteeringMode(opt.id)}
-                                    aria-pressed={active}
-                                    className={`min-h-[38px] inline-flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-xl text-xs font-black border cursor-pointer transition-colors ${
-                                      active
-                                        ? 'bg-emerald-400 text-slate-950 border-white shadow-xs'
-                                        : 'bg-slate-950 hover:bg-slate-800 text-slate-200 border-slate-700'
-                                    }`}
-                                  >
-                                    <Icon className="w-3.5 h-3.5 shrink-0" />
-                                    <span>{opt.label}</span>
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          </div>
-
-                          {/* Acceleration Control Slider (40% - 130%) */}
-                          <div className="space-y-1">
-                            <div className="flex items-center justify-between text-xs font-bold text-slate-200">
-                              <span>ആക്സിലറേഷൻ വേഗത</span>
-                              <span className="text-amber-300 font-black tabular-nums">
-                                {Math.round(accelScale * 100)}%
-                              </span>
-                            </div>
-                            <input
-                              type="range"
-                              min={40}
-                              max={130}
-                              step={5}
-                              value={Math.round(accelScale * 100)}
-                              aria-label="ആക്സിലറേഷൻ വേഗത"
-                              onChange={(e) => {
-                                const next = Number(e.target.value) / 100;
-                                setAccelScale(next);
-                                saveAccelScale(next);
-                              }}
-                              className="w-full h-2 accent-emerald-400 cursor-pointer"
-                            />
-                          </div>
-
-                          {/* Steering Sensitivity Slider (50% - 160%) */}
-                          <div className="space-y-1">
-                            <div className="flex items-center justify-between text-xs font-bold text-slate-200">
-                              <span>സ്റ്റിയറിംഗ് സെൻസിറ്റിവിറ്റി</span>
-                              <span className="text-sky-300 font-black tabular-nums">
-                                {Math.round(steerSens * 100)}%
-                              </span>
-                            </div>
-                            <input
-                              type="range"
-                              min={50}
-                              max={160}
-                              step={5}
-                              value={Math.round(steerSens * 100)}
-                              aria-label="സ്റ്റിയറിംഗ് സെൻസിറ്റിവിറ്റി"
-                              onChange={(e) => {
-                                const next = Number(e.target.value) / 100;
-                                setSteerSens(next);
-                                saveSteerSens(next);
-                              }}
-                              className="w-full h-2 accent-sky-400 cursor-pointer"
-                            />
-                          </div>
-
-                          {/* Driver Side + Speed Display */}
-                          <div className="grid grid-cols-1 gap-2 pt-1 border-t border-slate-800">
-                            <button
-                              type="button"
-                              onClick={toggleDriverSide}
-                              className="min-h-[38px] inline-flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-xl bg-slate-950 hover:bg-slate-800 border border-sky-400/70 text-xs font-black text-sky-200 cursor-pointer"
-                            >
-                              <ArrowLeftRight className="w-3.5 h-3.5 shrink-0" />
-                              <span>കൺട്രോൾ വശം: {driverSide === 'left' ? 'ഇടത്' : 'വലത്'}</span>
-                            </button>
-
-                            <div className="grid grid-cols-3 gap-1.5">
-                              {(
-                                [
-                                  { id: 'number', label: 'നമ്പർ' },
-                                  { id: 'gauge', label: 'മീറ്റർ' },
-                                  { id: 'sidebar_only', label: 'സൈഡ്' },
-                                ] as const
-                              ).map((opt) => (
-                                <button
-                                  key={opt.id}
-                                  type="button"
-                                  onClick={() => selectSpeedDisplayMode(opt.id)}
-                                  aria-pressed={speedDisplayMode === opt.id}
-                                  className={`min-h-[36px] inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded-xl text-[11px] font-black border cursor-pointer ${
-                                    speedDisplayMode === opt.id
-                                      ? 'bg-emerald-400 text-slate-950 border-white'
-                                      : 'bg-slate-950 hover:bg-slate-800 text-slate-300 border-slate-700'
-                                  }`}
-                                >
-                                  <Gauge className="w-3 h-3 shrink-0" />
-                                  <span>{opt.label}</span>
-                                </button>
-                              ))}
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* CONTROLLER TAB — CARD 2: വാഹന സ്വിച്ചുകൾ (Secondary Vehicle Switches: Wipers, Lights, Horn, Indicators) */}
-                        <div className="rounded-2xl border-2 border-amber-400/45 bg-slate-900/90 p-3.5 sm:p-4 space-y-3 shadow-lg">
-                          <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-800">
-                            <span className="inline-flex items-center gap-2 text-xs sm:text-sm font-black text-amber-300">
-                              <Lightbulb className="w-4 h-4 shrink-0" />
-                              <span>വാഹന സ്വിച്ചുകൾ (ലൈറ്റ്, വൈപ്പർ, ഹോൺ)</span>
-                            </span>
-                          </div>
-                          <p className="text-[11px] font-semibold text-slate-300 leading-relaxed">
-                            സ്ക്രീൻ വൃത്തിയായി സൂക്ഷിക്കാൻ അധിക സ്വിച്ചുകൾ ഇവിടെ ക്രമീകരിച്ചിരിക്കുന്നു. ആവശ്യമുണ്ടെങ്കിൽ ഹഡ് വിസിബിലിറ്റിയിൽ നിന്ന് സ്ക്രീനിലേക്ക് പിൻ ചെയ്യാം.
-                          </p>
-                          <div className="grid grid-cols-2 gap-2">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                if (activeVehicleKind === 'helicopter') {
-                                  setHeliSearchlightOn((v) => !v);
-                                  sound.playClick();
-                                } else {
-                                  toggleHeadlights();
-                                }
-                              }}
-                              aria-pressed={activeVehicleKind === 'helicopter' ? heliSearchlightOn : headlightsOn}
-                              className={`min-h-[40px] inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl text-xs font-black border cursor-pointer ${
-                                (activeVehicleKind === 'helicopter' ? heliSearchlightOn : headlightsOn)
-                                  ? 'bg-amber-400 text-slate-950 border-white'
-                                  : 'bg-slate-950 hover:bg-slate-800 text-slate-200 border-slate-700'
-                              }`}
-                            >
-                              <Lightbulb className="w-3.5 h-3.5 shrink-0" />
-                              <span>
-                                {activeVehicleKind === 'helicopter'
-                                  ? heliSearchlightOn
-                                    ? 'സെർച്ച്‌ലൈറ്റ് ON'
-                                    : 'സെർച്ച്‌ലൈറ്റ് OFF'
-                                  : headlightsOn
-                                  ? 'ഹെഡ്‌ലൈറ്റ് ON'
-                                  : 'ഹെഡ്‌ലൈറ്റ് OFF'}
-                              </span>
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => {
-                                sound.playClick();
-                                setWipersOn((v) => !v);
-                              }}
-                              aria-pressed={wipersOn}
-                              className={`min-h-[40px] inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl text-xs font-black border cursor-pointer ${
-                                wipersOn
-                                  ? 'bg-sky-400 text-slate-950 border-white'
-                                  : 'bg-slate-950 hover:bg-slate-800 text-slate-200 border-slate-700'
-                              }`}
-                            >
-                              <CloudRain className="w-3.5 h-3.5 shrink-0" />
-                              <span>{wipersOn ? 'വൈപ്പർ ON' : 'വൈപ്പർ OFF'}</span>
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => {
-                                sound.playClick();
-                                setHazardsOn((v) => !v);
-                              }}
-                              aria-pressed={hazardsOn}
-                              className={`min-h-[40px] inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl text-xs font-black border cursor-pointer ${
-                                hazardsOn
-                                  ? 'bg-rose-500 text-white border-amber-300'
-                                  : 'bg-slate-950 hover:bg-slate-800 text-slate-200 border-slate-700'
-                              }`}
-                            >
-                              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                              <span>{hazardsOn ? 'ഹസാർഡ് ON' : 'ഹസാർഡ് OFF'}</span>
-                            </button>
-
-                            <button
-                              type="button"
-                              onPointerDown={() => handleHornStart()}
-                              onPointerUp={() => handleHornStop()}
-                              onPointerLeave={() => handleHornStop()}
-                              onPointerCancel={() => handleHornStop()}
-                              className="min-h-[40px] inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl bg-slate-950 hover:bg-slate-800 text-amber-300 border border-amber-400/60 text-xs font-black cursor-pointer"
-                            >
-                              <Megaphone className="w-3.5 h-3.5 shrink-0" />
-                              <span>ഹോൺ (H)</span>
-                            </button>
-                          </div>
-
-                          {/* Left / Right Turn Indicator Quick Switches */}
-                          <div className="grid grid-cols-3 gap-1.5 pt-1 border-t border-slate-800">
-                            <button
-                              type="button"
-                              onClick={() => toggleTurnSignal('left')}
-                              aria-pressed={turnSignal === 'left'}
-                              className={`min-h-[34px] inline-flex items-center justify-center gap-1 py-1 px-2 rounded-xl text-[11px] font-black border cursor-pointer ${
-                                turnSignal === 'left'
-                                  ? 'bg-amber-400 text-slate-950 border-white'
-                                  : 'bg-slate-950 hover:bg-slate-800 text-slate-200 border-slate-700'
-                              }`}
-                            >
-                              <ChevronLeft className="w-3.5 h-3.5 shrink-0" />
-                              <span>ഇടത്</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                sound.playClick();
-                                setTurnSignal('none');
-                              }}
-                              aria-pressed={turnSignal === 'none'}
-                              className={`min-h-[34px] py-1 px-2 rounded-xl text-[11px] font-black border cursor-pointer ${
-                                turnSignal === 'none'
-                                  ? 'bg-slate-700 text-white border-slate-400'
-                                  : 'bg-slate-950 hover:bg-slate-800 text-slate-300 border-slate-700'
-                              }`}
-                            >
-                              ഇൻഡിക്കേറ്റർ OFF
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => toggleTurnSignal('right')}
-                              aria-pressed={turnSignal === 'right'}
-                              className={`min-h-[34px] inline-flex items-center justify-center gap-1 py-1 px-2 rounded-xl text-[11px] font-black border cursor-pointer ${
-                                turnSignal === 'right'
-                                  ? 'bg-amber-400 text-slate-950 border-white'
-                                  : 'bg-slate-950 hover:bg-slate-800 text-slate-200 border-slate-700'
-                              }`}
-                            >
-                              <span>വലത്</span>
-                              <ChevronRight className="w-3.5 h-3.5 shrink-0" />
-                            </button>
-                          </div>
-                        </div>
-
-                        {/* CONTROLLER TAB — CARD 3: ഡ്രാഗബിൾ HUD ലേഔട്ട്, ബട്ടൺ പേരുകൾ & ട്യൂട്ടോറിയൽ */}
-                        <div className="rounded-2xl border-2 border-emerald-400/50 bg-slate-900/90 p-3.5 sm:p-4 space-y-3 shadow-lg">
-                          <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-800">
-                            <span className="inline-flex items-center gap-2 text-xs sm:text-sm font-black text-emerald-300">
-                              <Move className="w-4 h-4 shrink-0" />
-                              <span>HUD ലേഔട്ട്, ബട്ടൺ പേരുകൾ &amp; ട്യൂട്ടോറിയൽ</span>
-                            </span>
-                          </div>
-
-                          {/* Show Button Labels Toggle + Dedicated Button Tutorial Launcher */}
-                          <div className="grid grid-cols-2 gap-2">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                sound.playClick();
-                                const next = !showButtonLabels;
-                                setShowButtonLabels(next);
-                                saveShowButtonLabels(next);
-                              }}
-                              aria-pressed={showButtonLabels}
-                              className={`min-h-[38px] inline-flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-xl text-[11px] font-black border cursor-pointer ${
-                                showButtonLabels
-                                  ? 'bg-sky-400 text-slate-950 border-white'
-                                  : 'bg-slate-950 hover:bg-slate-800 text-slate-200 border-slate-700'
-                              }`}
-                            >
-                              <Tag className="w-3.5 h-3.5 shrink-0" />
-                              <span>ബട്ടൺ പേരുകൾ {showButtonLabels ? 'ON' : 'OFF'}</span>
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => {
-                                sound.playClick();
-                                setSidebarOpen(false);
-                                setButtonTutorialOpen(true);
-                              }}
-                              className="min-h-[38px] inline-flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/60 text-emerald-200 text-[11px] font-black cursor-pointer"
-                            >
-                              <BookOpen className="w-3.5 h-3.5 shrink-0" />
-                              <span>ബട്ടൺ ട്യൂട്ടോറിയൽ</span>
-                            </button>
-                          </div>
-
-                          <div className="grid grid-cols-2 gap-2">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                sound.playClick();
-                                setSidebarOpen(false);
-                                setLayoutEditMode(true);
-                              }}
-                              className="min-h-[38px] inline-flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black cursor-pointer"
-                            >
-                              <Move className="w-3.5 h-3.5 shrink-0" />
-                              <span>ബട്ടൺ നീക്കി വെക്കാം</span>
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setAutoAvoidOverlap((v) => !v);
-                                handleAutoArrangeHud();
-                              }}
-                              aria-pressed={autoAvoidOverlap}
-                              className={`min-h-[38px] inline-flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-xl text-xs font-black border cursor-pointer ${
-                                autoAvoidOverlap
-                                  ? 'bg-blue-500 text-white border-blue-200'
-                                  : 'bg-slate-950 text-slate-300 border-slate-700'
-                              }`}
-                            >
-                              <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
-                              <span>ഓട്ടോ ഫിറ്റ്</span>
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => {
-                                sound.playClick();
-                                setSidebarOpen(false);
-                                setControlManagerOpen(true);
-                              }}
-                              className="col-span-2 min-h-[38px] inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 text-sky-200 border border-sky-400/60 text-xs font-black cursor-pointer"
-                            >
-                              <span>🎛️ കൺട്രോൾ വിസിബിലിറ്റി &amp; സൈസ്</span>
-                            </button>
-                          </div>
-
-                          <div className="space-y-1.5 pt-1 border-t border-slate-800">
-                            <span className="text-[11px] font-bold text-slate-300">ഓട്ടോ-ഹൈഡ് സമയം (ഡിഫോൾട്ട്: 5 സെ)</span>
-                            <div className="grid grid-cols-5 gap-1.5">
-                              {(
-                                [
-                                  { sec: 0, label: 'ഓഫ്' },
-                                  { sec: 5, label: '5 സെ' },
-                                  { sec: 10, label: '10 സെ' },
-                                  { sec: 15, label: '15 സെ' },
-                                  { sec: 20, label: '20 സെ' },
-                                ] as const
-                              ).map((opt) => (
-                                <button
-                                  key={opt.sec}
-                                  type="button"
-                                  onClick={() => {
-                                    sound.playClick();
-                                    updateHudAutoHidePrefs({ timeoutSec: opt.sec });
-                                    wakeSecondaryHud();
-                                  }}
-                                  aria-pressed={hudAutoHidePrefs.timeoutSec === opt.sec}
-                                  className={`min-h-[34px] py-1 px-1 rounded-xl text-[11px] font-black border cursor-pointer ${
-                                    hudAutoHidePrefs.timeoutSec === opt.sec
-                                      ? 'bg-emerald-400 text-slate-950 border-white'
-                                      : 'bg-slate-950 hover:bg-slate-800 text-slate-300 border-slate-700'
-                                  }`}
-                                >
-                                  {opt.label}
-                                </button>
-                              ))}
-                            </div>
-                          </div>
-
-                          <div className="space-y-1.5 pt-1 border-t border-slate-800">
-                            <span className="text-[11px] font-bold text-slate-300">
-                              ഓരോ സ്വിച്ചും എങ്ങനെ വേണം?
-                            </span>
-                            {(
-                              [
-                                { key: 'keepMapPinned' as const, label: '🗺️ മിനി മാപ്പ്' },
-                                { key: 'keepSettingsPinned' as const, label: '⚙️ സെറ്റിംഗ്സ് ബട്ടൺ' },
-                                { key: 'keepCameraPinned' as const, label: '📷 ക്യാമറ & വഴി ബാർ' },
-                                { key: 'keepMicPinned' as const, label: '📢 മൈക്ക്, ഹോൺ & ലൈറ്റ്' },
-                                { key: 'keepSpeedPinned' as const, label: '🚗 സ്പീഡ് മീറ്റർ' },
-                              ] as const
-                            ).map((row) => {
-                              const pinned = hudAutoHidePrefs[row.key];
-                              return (
-                                <div
-                                  key={row.key}
-                                  className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-slate-950/85 border border-slate-800"
-                                >
-                                  <span className="text-xs font-bold text-slate-100">{row.label}</span>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      sound.playClick();
-                                      updateHudAutoHidePrefs({ [row.key]: !pinned });
-                                      wakeSecondaryHud();
-                                    }}
-                                    aria-pressed={pinned}
-                                    className={`px-2.5 py-1 rounded-lg text-[10px] font-black border cursor-pointer whitespace-nowrap ${
-                                      pinned
-                                        ? 'bg-emerald-500 text-slate-950 border-emerald-200'
-                                        : 'bg-slate-800 text-amber-300 border-slate-600'
-                                    }`}
-                                  >
-                                    {pinned ? 'സ്ഥിരമായി കാണിക്കാം' : 'സൈഡിലേക്ക് മാറ്റാം'}
-                                  </button>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        </div>
-
-                        {/* CONTROLLER TAB — CARD 4: കീബോർഡ് കൺട്രോളുകൾ (PC) */}
-                        <div className="rounded-2xl border-2 border-purple-400/40 bg-slate-900/90 overflow-hidden shadow-lg">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              sound.playClick();
-                              setOpenSettingSection((cur) => (cur === 'keyboard' ? null : 'keyboard'));
-                            }}
-                            aria-expanded={openSettingSection === 'keyboard'}
-                            className="w-full flex items-center justify-between px-4 py-3 text-xs sm:text-sm font-black text-purple-300 hover:bg-slate-800/80 cursor-pointer"
-                          >
-                            <span className="inline-flex items-center gap-2">
-                              <Keyboard className="w-4 h-4 shrink-0" /> കീബോർഡ് കീകൾ തിരഞ്ഞെടുക്കുക (PC)
-                            </span>
-                            {openSettingSection === 'keyboard' ? (
-                              <ChevronUp className="w-4 h-4 shrink-0" />
-                            ) : (
-                              <ChevronDown className="w-4 h-4 shrink-0" />
-                            )}
-                          </button>
-
-                          {openSettingSection === 'keyboard' && (
-                            <div className="px-3.5 pb-3.5 pt-2.5 border-t border-slate-800">
-                              <KeyboardBindingsPanel surface="hud_dark" onNotice={showToast} />
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
+            {/* FULL-PAGE PAUSED GAME SETTINGS OVERLAY */}
+            <SimulationPausedSettingsModal
+              open={sidebarOpen && !layoutEditMode}
+              onClose={() => setSidebarOpen(false)}
+              onOpenSymbolNames={() => setSymbolNamesOpen(true)}
+              settingsTab={settingsTab}
+              setSettingsTab={setSettingsTab}
+              cameraZoom={cameraZoom}
+              cameraMode={cameraMode}
+              selectCameraMode={selectCameraMode}
+              handleZoomOut={handleZoomOut}
+              handleZoomReset={handleZoomReset}
+              handleZoomIn={handleZoomIn}
+              paAudioSnap={paAudioSnap}
+              playVoiceIntro={playVoiceIntro}
+              navigationOn={navigationOn}
+              handleToggleNavigation={handleToggleNavigation}
+              handleTapNavigationMinimap={handleTapNavigationMinimap}
+              engineOn={engineOn}
+              toggleEngine={toggleEngine}
+              tutorialEnabled={tutorialEnabled}
+              setTutorialMode={setTutorialMode}
+              missionAutoPlayActive={missionAutoPlayActive}
+              setMissionAutoPlayActive={setMissionAutoPlayActive}
+              missionAutoPlayRef={missionAutoPlayRef}
+              setAutoRideActive={setAutoRideActive}
+              autoRideActiveRef={autoRideActiveRef}
+              handleReset={handleReset}
+              steeringMode={steeringMode}
+              selectSteeringMode={selectSteeringMode}
+              accelScale={accelScale}
+              setAccelScale={setAccelScale}
+              steerSens={steerSens}
+              setSteerSens={setSteerSens}
+              driverSide={driverSide}
+              toggleDriverSide={toggleDriverSide}
+              speedDisplayMode={speedDisplayMode}
+              selectSpeedDisplayMode={selectSpeedDisplayMode}
+              activeVehicleKind={activeVehicleKind}
+              heliSearchlightOn={heliSearchlightOn}
+              setHeliSearchlightOn={setHeliSearchlightOn}
+              headlightsOn={headlightsOn}
+              toggleHeadlights={toggleHeadlights}
+              wipersOn={wipersOn}
+              setWipersOn={setWipersOn}
+              hazardsOn={hazardsOn}
+              setHazardsOn={setHazardsOn}
+              handleHornStart={handleHornStart}
+              handleHornStop={handleHornStop}
+              turnSignal={turnSignal}
+              setTurnSignal={setTurnSignal}
+              toggleTurnSignal={toggleTurnSignal}
+              showButtonLabels={showButtonLabels}
+              setShowButtonLabels={setShowButtonLabels}
+              onOpenButtonTutorial={() => setButtonTutorialOpen(true)}
+              onEnterLayoutEditMode={() => setLayoutEditMode(true)}
+              autoAvoidOverlap={autoAvoidOverlap}
+              setAutoAvoidOverlap={setAutoAvoidOverlap}
+              handleAutoArrangeHud={handleAutoArrangeHud}
+              onOpenControlManager={() => setControlManagerOpen(true)}
+              hudAutoHidePrefs={hudAutoHidePrefs}
+              updateHudAutoHidePrefs={updateHudAutoHidePrefs}
+              wakeSecondaryHud={wakeSecondaryHud}
+              openSettingSection={openSettingSection}
+              setOpenSettingSection={setOpenSettingSection}
+              showToast={showToast}
+            />
             {/* ROW 3: STRICTLY SINGLE-ROW HORIZONTAL MIC / HORN / LIGHT STRIP (NEVER DROPS ONTO GEAR OR PEDALS!) */}
             {showMicSlot && !isGardenMode && !onFootMode && !sidebarOpen && (engineOn || showStartBayMicOnly) && (
               <HudDraggableBlock
@@ -15075,231 +8049,43 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
             );
           })()}
 
-        {/* UNIVERSAL CONTROL VISIBILITY MANAGER MODAL (3-State: HUD | Drawer | Hidden for ALL Vehicles & ALL Controls including Steering & Pedals!) */}
-        <AnimatePresence>
-          {controlManagerOpen && (
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setControlManagerOpen(false)}
-              className="pointer-events-auto fixed inset-0 z-[155] bg-slate-950/90 backdrop-blur-sm flex items-center justify-center p-3"
-            >
-              <motion.div
-                initial={{ scale: 0.94, opacity: 0 }}
-                animate={{ scale: 1, opacity: 1 }}
-                exit={{ scale: 0.94, opacity: 0 }}
-                onClick={(e) => e.stopPropagation()}
-                className="w-full max-w-lg max-h-[85vh] overflow-hidden rounded-2xl bg-slate-900 border-2 border-sky-400/80 text-white shadow-2xl flex flex-col"
-              >
-                <div className="flex items-center justify-between gap-2 px-4 py-3 bg-slate-950 border-b border-slate-800">
-                  <div>
-                    <h3 className="text-sm font-black text-sky-300">
-                      🎛️ കൺട്രോൾ &amp; സ്വിച്ച് വിസിബിലിറ്റി ({activeHudVehicleCtx.toUpperCase()})
-                    </h3>
-                    <p className="text-[10.5px] font-bold text-slate-400">
-                      സ്റ്റിയറിംഗ് ഉൾപ്പെടെ ഓരോ സ്വിച്ചും സ്ക്രീനിൽ / ഡ്രോയറിൽ / ഹൈഡ് ആയി ക്രമീകരിക്കാം
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setControlManagerOpen(false)}
-                    className="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
+        {/* UNIVERSAL CONTROL VISIBILITY MANAGER MODAL */}
+        <ControlVisibilityManagerModal
+          open={controlManagerOpen}
+          onClose={() => setControlManagerOpen(false)}
+          activeHudVehicleCtx={activeHudVehicleCtx}
+          hudScale={hudScale}
+          setHudScale={setHudScale}
+          setLayoutEditMode={setLayoutEditMode}
+          visOf={visOf}
+          setControlVisibilityMode={setControlVisibilityMode}
+          setHudVisibilityMap={setHudVisibilityMap}
+          onToast={showToast}
+        />
 
-                {/* HUD Scale Slider (75% - 125%) + Drag-and-Drop Shortcut */}
-                <div className="px-4 py-2.5 bg-slate-950/60 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 flex-1 min-w-[180px]">
-                    <span className="text-[11px] font-black text-slate-200 whitespace-nowrap">
-                      സ്വിച്ച് വലുപ്പം ({Math.round(hudScale * 100)}%)
-                    </span>
-                    <input
-                      type="range"
-                      min={0.75}
-                      max={1.25}
-                      step={0.05}
-                      value={hudScale}
-                      onChange={(e) => {
-                        const val = Number(e.target.value);
-                        setHudScale(val);
-                        saveHudScale(val);
-                      }}
-                      className="flex-1 h-2 accent-sky-400 cursor-pointer"
-                    />
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      sound.playClick();
-                      setControlManagerOpen(false);
-                      setLayoutEditMode(true);
-                    }}
-                    className="px-2.5 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-[10.5px] font-black cursor-pointer"
-                  >
-                    ✋ ഡ്രാഗ് &amp; ഡ്രോപ്പ് എഡിറ്റ്
-                  </button>
-                </div>
-
-                {/* 3-State List for EVERY Control of Active Vehicle */}
-                <div className="flex-1 overflow-y-auto p-3 space-y-1.5">
-                  {getControlsForVehicle(activeHudVehicleCtx).map((ctrl) => {
-                    const curMode = visOf(ctrl.id);
-                    return (
-                      <div
-                        key={ctrl.id}
-                        className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-950/85 border border-slate-800"
-                      >
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span className="text-base shrink-0">{ctrl.icon}</span>
-                          <span className="text-xs font-black text-slate-100 truncate">{ctrl.labelMl}</span>
-                        </div>
-                        <div className="inline-flex items-center gap-1 shrink-0">
-                          {(
-                            [
-                              { id: 'hud', label: 'HUD' },
-                              { id: 'drawer', label: 'ഡ്രോയർ' },
-                              { id: 'hidden', label: 'ഹൈഡ്' },
-                            ] as const
-                          ).map((opt) => (
-                            <button
-                              key={opt.id}
-                              type="button"
-                              onClick={() => {
-                                sound.playClick();
-                                setControlVisibilityMode(activeHudVehicleCtx, ctrl.id, opt.id);
-                              }}
-                              className={`px-2 py-1 rounded-lg text-[10px] font-black border cursor-pointer ${
-                                curMode === opt.id
-                                  ? opt.id === 'hud'
-                                    ? 'bg-emerald-400 text-slate-950 border-white'
-                                    : opt.id === 'drawer'
-                                    ? 'bg-sky-400 text-slate-950 border-white'
-                                    : 'bg-rose-500 text-white border-rose-200'
-                                  : 'bg-slate-900 hover:bg-slate-800 text-slate-400 border-slate-700'
-                              }`}
-                            >
-                              {opt.label}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                <div className="px-4 py-2.5 bg-slate-950 border-t border-slate-800 flex items-center justify-between gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      sound.playClick();
-                      setHudVisibilityMap({});
-                      saveHudVisibilityMap({});
-                      setHudScale(1);
-                      saveHudScale(1);
-                      showToast('🎛️ എല്ലാ സ്വിച്ച് വിസിബിലിറ്റി ക്രമീകരണങ്ങളും ഡിഫോൾട്ടാക്കി.');
-                    }}
-                    className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-black cursor-pointer"
-                  >
-                    ↺ ഡിഫോൾട്ട് റീസെറ്റ്
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setControlManagerOpen(false)}
-                    className="px-4 py-1.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-xs font-black cursor-pointer"
-                  >
-                    ✓ സേവ് &amp; അടയ്ക്കൂ
-                  </button>
-                </div>
-              </motion.div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-
-        {/* GROUND VEHICLES: STEERING WHEEL + PEDALS DECK (Obeys 3-State Visibility, HUD Scale & Universal Auto-Hide!) */}
-        {stagePhase === 'driving' &&
-          !failed &&
-          !isGardenMode &&
-          !onFootMode &&
-          !ridingTrain &&
-          engineOn &&
-          !cinematicActive &&
-          activeVehicleKind !== 'helicopter' &&
-          activeVehicleKind !== 'boat' && (
-            <motion.div
-              initial={{ opacity: 0, y: 18 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.24 }}
-              style={{ transform: `scale(${hudScale})`, transformOrigin: 'bottom center' }}
-              className="pointer-events-none absolute inset-x-0 bottom-0 z-20 p-1.5 sm:p-2 flex items-end justify-between gap-2"
-            >
-              {driverSide === 'left' ? (
-                <>
-                  {visOf('steering') === 'hud' ? (
-                    <HudDraggableBlock
-                      blockId="steering"
-                      label="സ്റ്റിയറിംഗ്"
-                      editMode={layoutEditMode}
-                      offset={hudOffsets.steering}
-                      onDragDelta={handleHudDragDelta}
-                      onDragEnd={handleHudDragEnd}
-                    >
-                      {steeringDeckNode}
-                    </HudDraggableBlock>
-                  ) : (
-                    <div />
-                  )}
-                  {visOf('pedals') === 'hud' ? (
-                    <HudDraggableBlock
-                      blockId="pedals"
-                      label="പെഡലുകൾ"
-                      editMode={layoutEditMode}
-                      offset={hudOffsets.pedals}
-                      onDragDelta={handleHudDragDelta}
-                      onDragEnd={handleHudDragEnd}
-                    >
-                      {pedalsDeckNode}
-                    </HudDraggableBlock>
-                  ) : (
-                    <div />
-                  )}
-                </>
-              ) : (
-                <>
-                  {visOf('pedals') === 'hud' ? (
-                    <HudDraggableBlock
-                      blockId="pedals"
-                      label="പെഡലുകൾ"
-                      editMode={layoutEditMode}
-                      offset={hudOffsets.pedals}
-                      onDragDelta={handleHudDragDelta}
-                      onDragEnd={handleHudDragEnd}
-                    >
-                      {pedalsDeckNode}
-                    </HudDraggableBlock>
-                  ) : (
-                    <div />
-                  )}
-                  {visOf('steering') === 'hud' ? (
-                    <HudDraggableBlock
-                      blockId="steering"
-                      label="സ്റ്റിയറിംഗ്"
-                      editMode={layoutEditMode}
-                      offset={hudOffsets.steering}
-                      onDragDelta={handleHudDragDelta}
-                      onDragEnd={handleHudDragEnd}
-                    >
-                      {steeringDeckNode}
-                    </HudDraggableBlock>
-                  ) : (
-                    <div />
-                  )}
-                </>
-              )}
-            </motion.div>
-          )}
+        {/* GROUND VEHICLES: STEERING WHEEL + PEDALS DECK */}
+        <GroundSteeringDeckRow
+          visible={
+            stagePhase === 'driving' &&
+            !failed &&
+            !isGardenMode &&
+            !onFootMode &&
+            !ridingTrain &&
+            engineOn &&
+            !cinematicActive &&
+            activeVehicleKind !== 'helicopter' &&
+            activeVehicleKind !== 'boat'
+          }
+          hudScale={hudScale}
+          driverSide={driverSide}
+          layoutEditMode={layoutEditMode}
+          hudOffsets={hudOffsets}
+          visOf={visOf}
+          handleHudDragDelta={handleHudDragDelta}
+          handleHudDragEnd={handleHudDragEnd}
+          steeringDeckNode={steeringDeckNode}
+          pedalsDeckNode={pedalsDeckNode}
+        />
 
         {/* SAHACHARI / VIQAYA FLOOD RELIEF KIT PACKING MODAL */}
         <SahachariKitPackingModal
@@ -15381,6 +8167,69 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
             refuelPromptDismissedAtPumpRef.current = true;
           }}
         />
+
+        {paintShopOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4">
+            <div className="w-full max-w-sm rounded-2xl bg-slate-900 border-2 border-sky-400 p-4 shadow-2xl text-white space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-sm font-black text-sky-300">
+                  🎨 ഓട്ടോ പെയിന്റ് ബൂത്ത് · നിറം തിരഞ്ഞെടുക്കൂ
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playClick();
+                    setPaintShopOpen(false);
+                  }}
+                  className="p-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                {VEHICLE_PAINT_SWATCHES.map((swatch) => {
+                  const selected = vehiclePaintHex === swatch.hex;
+                  return (
+                    <button
+                      key={swatch.id}
+                      type="button"
+                      onClick={() => {
+                        sound.playSuccess(2);
+                        setVehiclePaintHex(swatch.hex);
+                        setPaintShopOpen(false);
+                        onAwardCivicBonus(`service_paint_${swatch.id}_${Date.now()}`, 10);
+                        showToast(`🎨 വാഹനത്തിന് ${swatch.labelMl} നിറം നൽകി! (+10 XP)`);
+                      }}
+                      className={`flex items-center gap-2 p-2 rounded-xl border-2 text-left text-xs font-black cursor-pointer ${
+                        selected
+                          ? 'border-amber-300 bg-slate-800 text-amber-200'
+                          : 'border-slate-700 bg-slate-950/70 hover:bg-slate-800 text-slate-100'
+                      }`}
+                    >
+                      <span
+                        className="w-5 h-5 rounded-md border border-white/60 shrink-0"
+                        style={{ backgroundColor: swatch.cssHex }}
+                      />
+                      <span className="truncate">{swatch.labelMl}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  sound.playClick();
+                  setVehiclePaintHex(null);
+                  setPaintShopOpen(false);
+                  showToast('🎨 ഒറിജിനൽ ഫാക്ടറി പെയിന്റിലേക്ക് തിരിച്ചുമാറ്റി.');
+                }}
+                className="w-full py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-[11px] font-bold text-slate-200 cursor-pointer"
+              >
+                ഒറിജിനൽ നിറം പുനഃസ്ഥാപിക്കൂ
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* STEP 6: PLAYER'S PERSONAL IN-GAME SMARTPHONE OS MODAL */}
         <SmartphoneOSModal
@@ -15831,7 +8680,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         </AnimatePresence>
 
         {/* INTERACTIVE RAILWAY ATM KIOSK, METRO/MONORAIL PLATFORM ATM & BUS/TAXI DUAL BOARDING MODALS */}
-        <TransitAndBoardingModals
+        <RailwayAtmModal
           railwayAtmStation={railwayAtmStation}
           onCloseRailwayAtm={() => setRailwayAtmStation(null)}
           onSelectRailwayStop={(destStation, mode) => {
@@ -15843,6 +8692,8 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
               showToast(`🎫 ${destStation.nameMl}-ലേക്കുള്ള ടിക്കറ്റ് എടുത്തു! ട്രെയിൻ യാത്ര ആരംഭിച്ചു.`);
             }
           }}
+        />
+        <ElevatedTransitAtmModal
           transitPlatformAtm={transitPlatformAtm}
           onCloseTransitAtm={() => setTransitPlatformAtm(null)}
           onSelectElevatedRide={(lineId, mode, destStation) => {
@@ -15867,6 +8718,8 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
             sound.playClick();
             showToast(`🛗 ${station.shortMl} ലിഫ്റ്റിലൂടെ താഴത്തെ റോഡിലേക്ക് ഇറങ്ങി!`);
           }}
+        />
+        <DualBoardingPromptModal
           dualBoardingPrompt={dualBoardingPrompt}
           onCloseDualBoarding={() => setDualBoardingPrompt(null)}
           onConfirmDualDrive={(prompt) => mountFromDualPrompt(prompt)}
@@ -15934,388 +8787,48 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
           onClose={() => setSymbolNamesOpen(false)}
         />
 
-        {/* IN-SCREEN DEFEAT OVERLAY (Strictly never shown in Free Roam!) */}
-        {failed && !freeRoam && campaignMode !== 'free_roam' && (
-          <div className="absolute inset-x-3 bottom-3 z-30 max-w-lg mx-auto">
-            <GameDefeatBurstOverlay
-              title="വീണ്ടും ശ്രമിക്കാം"
-              reason={wrongMsg || '3 ഷീൽഡും തീർന്നു — ശ്രദ്ധയോടെ ഒരിക്കൽ കൂടി പൂർത്തിയാക്കാം.'}
-              onRetry={handleRetryDrive}
-              overlay={false}
-            />
-          </div>
-        )}
-
-        {/* QUICK MODE NON-PUNISHING +1 MINUTE EXTRA TIME MODAL */}
-        {quickTimeUpModal && isQuickMode && !missionDone && !freeRoam && campaignMode !== 'free_roam' && (
-          <div className="absolute inset-0 z-40 bg-slate-950/75 flex items-center justify-center p-4">
-            <div className="w-full max-w-sm rounded-2xl bg-emerald-950 border-2 border-amber-400 p-5 text-white space-y-3 shadow-2xl text-center">
-              <p className="text-base font-black text-amber-300">⏱️ 5 മിനിറ്റ് പൂർത്തിയായി!</p>
-              <p className="text-xs font-semibold text-emerald-100">
-                {isRaceMode
-                  ? 'ഇപ്പോഴത്തെ മത്സര ഫലം കാണണോ അതോ +1 മിനിറ്റ് കൂടി കളിക്കണോ?'
-                  : 'സാരമില്ല — നിങ്ങളുടെ പുരോഗതി സുരക്ഷിതമാണ്. അധിക സമയം എടുത്ത് ഈ മിഷൻ പൂർത്തിയാക്കാം!'}
-              </p>
-              <div className="flex flex-col gap-2 pt-1">
-                {isRaceMode && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      sound.playSuccess(2);
-                      setQuickTimeUpModal(false);
-                      onDriveComplete();
-                    }}
-                    className="w-full py-2.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-xs font-black cursor-pointer"
-                  >
-                    🏆 ഫലം കാണൂ (1st / 2nd / 3rd) →
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    sound.playSuccess(2);
-                    setQuickTimeLeft(60);
-                    setQuickTimeUpModal(false);
-                  }}
-                  className="w-full py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black cursor-pointer"
-                >
-                  +1 മിനിറ്റ് അധിക സമയം എടുക്കാം →
-                </button>
-                <button
-                  type="button"
-                  onClick={handleRetryDrive}
-                  className="w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold cursor-pointer"
-                >
-                  വീണ്ടും തുടങ്ങാം
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* IN-SCREEN VICTORY / RACE STANDINGS OVERLAY */}
-        {missionDone && !freeRoam && (
-          <div className="absolute inset-x-3 bottom-3 z-30 max-w-2xl mx-auto p-3.5 rounded-2xl bg-emerald-950/98 text-white border-2 border-amber-300 shadow-2xl space-y-2.5 max-h-[84%] overflow-y-auto">
-            {isRaceMode ? (
-              (() => {
-                const vmXp = activeQuickMission ? VEHICLE_MISSIONS[activeQuickMission].rewardXp : 60;
-                const rows = [
-                  {
-                    id: 'self',
-                    isSelf: true,
-                    name: playerDisplayName?.trim() || 'നിങ്ങൾ',
-                    coveragePct,
-                    marks: Math.round(coveragePct * 12 + driveScore),
-                    colorHex: '#10B981',
-                    peer: undefined as CommunityPeerProfile | undefined,
-                  },
-                  ...rivalPositionsUi.map((rv) => ({
-                    id: rv.id,
-                    isSelf: false,
-                    name: rv.label,
-                    coveragePct: rv.coveragePct,
-                    marks: Math.round(rv.coveragePct * 12 + 80),
-                    colorHex: rv.colorHex,
-                    peer: rv.peer,
-                  })),
-                ].sort((a, b) => {
-                  if (b.coveragePct !== a.coveragePct) return b.coveragePct - a.coveragePct;
-                  return a.isSelf ? -1 : b.isSelf ? 1 : 0;
-                });
-
-                const rankBadges = ['🥇 1st', '🥈 2nd', '🥉 3rd', '4th'];
-                const rankCoins = [30, 20, 15, 10];
-                const rankBonusXp = [40, 25, 15, 10];
-
-                const exitFsThen = (fn: () => void) => {
-                  if (typeof document !== 'undefined' && document.fullscreenElement) {
-                    document.exitFullscreen?.().catch(() => {});
-                  }
-                  fn();
-                };
-
-                return (
-                  <div className="space-y-2.5">
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-emerald-800/80 pb-2">
-                      <span className="text-xs sm:text-sm font-black text-amber-300 inline-flex items-center gap-1.5">
-                        <Sparkles className="w-4 h-4 shrink-0" />
-                        <span>
-                          🏆 {quickPlayerCount}P {quickConnectionMode === 'online' ? 'ഓൺലൈൻ' : 'ബോട്ട്'} മത്സര ഫലം
-                        </span>
-                      </span>
-                      <span className="text-[11px] font-bold text-emerald-200">
-                        {activeQuickMission ? VEHICLE_MISSIONS[activeQuickMission].nameMl : 'മഹല്ല് റേസ്'}
-                      </span>
-                    </div>
-
-                    <div className="space-y-1.5">
-                      {rows.map((row, idx) => {
-                        const earnedXp = row.isSelf
-                          ? vmXp + driverBonusXp + (rankBonusXp[idx] ?? 10)
-                          : Math.round(vmXp + row.coveragePct * 1.1 + (rankBonusXp[idx] ?? 10));
-                        const earnedCoins = rankCoins[idx] ?? 10;
-                        return (
-                          <div
-                            key={row.id}
-                            className={`rounded-xl px-2.5 py-2 border flex flex-wrap items-center justify-between gap-2 ${
-                              row.isSelf
-                                ? 'bg-emerald-900/90 border-amber-300/85'
-                                : 'bg-slate-900/80 border-slate-700/80'
-                            }`}
-                          >
-                            <div className="flex items-center gap-2 min-w-0">
-                              <span className="text-xs font-black text-amber-300 w-11 shrink-0 tabular-nums">
-                                {rankBadges[idx] ?? `${idx + 1}th`}
-                              </span>
-                              {row.peer ? (
-                                <ProfileAvatarBadge
-                                  avatarEmblemId={row.peer.avatarEmblemId}
-                                  displayName={row.peer.displayName}
-                                  rankTier={row.peer.rankTier}
-                                  size="xs"
-                                />
-                              ) : (
-                                <span
-                                  className="w-6 h-6 rounded-full border border-white/70 shrink-0"
-                                  style={{ backgroundColor: row.colorHex }}
-                                />
-                              )}
-                              <div className="min-w-0">
-                                <p className="text-xs font-black text-white truncate">
-                                  {row.name} {row.isSelf ? '(നിങ്ങൾ)' : ''}
-                                </p>
-                                <p className="text-[10px] font-bold text-emerald-200 tabular-nums">
-                                  റോഡ് {row.coveragePct}% · മാർക്ക് {row.marks} · +{earnedXp} XP · 🪙 {earnedCoins}
-                                </p>
-                              </div>
-                            </div>
-
-                            {row.peer && (onInspectPeer || onOpenChatPeer) && (
-                              <div className="flex items-center gap-1.5 shrink-0">
-                                {onInspectPeer && (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      sound.playClick();
-                                      exitFsThen(() => onInspectPeer(row.peer!));
-                                    }}
-                                    className="px-2.5 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-[10px] font-black cursor-pointer whitespace-nowrap"
-                                  >
-                                    പ്രൊഫൈൽ / +ഫ്രണ്ട്
-                                  </button>
-                                )}
-                                {onOpenChatPeer && (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      sound.playClick();
-                                      exitFsThen(() => onOpenChatPeer(row.peer!));
-                                    }}
-                                    className="px-2.5 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 text-[10px] font-black cursor-pointer whitespace-nowrap"
-                                  >
-                                    💬 ചാറ്റ്
-                                  </button>
-                                )}
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                );
-              })()
-            ) : (
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs sm:text-sm font-extrabold text-amber-300 inline-flex items-center gap-1.5">
-                  <Sparkles className="w-4 h-4 shrink-0" />
-                  {isQuickMode && activeQuickMission
-                    ? `🎉 ${VEHICLE_MISSIONS[activeQuickMission].nameMl} മിഷൻ വിജയിച്ചു! +${
-                        VEHICLE_MISSIONS[activeQuickMission].rewardXp
-                      } XP + ${driverBonusXp} മാതൃകാ ഡ്രൈവർ ബോണസ് XP`
-                    : mistakes === 0
-                    ? '✨ തെറ്റില്ലാത്ത ഡ്രൈവിംഗ് ബോണസ്! +75 XP · +40 Silver · +2 Gold'
-                    : 'പ്രധാന മഹല്ല് പ്രചാരണം വിജയകരം · +50 XP'}
-                </span>
-              </div>
-            )}
-            <div className="flex flex-wrap items-center gap-2 pt-0.5">
-              {/* Story Mode: Proceed straight to Lesson & Quiz (NEVER jump to next game or unlock Free-Roam early!) */}
-              {!isQuickMode && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    sound.playClick();
-                    if (typeof document !== 'undefined' && document.fullscreenElement) {
-                      document.exitFullscreen?.().catch(() => {});
-                    }
-                    if (onProceedNext) {
-                      onProceedNext();
-                    } else {
-                      window.dispatchEvent(new CustomEvent('skssf:go-to-study'));
-                    }
-                  }}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black cursor-pointer shadow-md"
-                >
-                  <BookOpen className="w-4 h-4 shrink-0" />
-                  <span>പാഠത്തിലേക്ക് പോകാം & ക്വിസ് →</span>
-                </button>
-              )}
-              {isQuickMode && onSelectNextMission && activeQuickMission && (() => {
-                const curIdx = MISSION_PROGRESSION_ORDER.indexOf(
-                  activeQuickMission as (typeof MISSION_PROGRESSION_ORDER)[number]
-                );
-                const nextMissionId =
-                  MISSION_PROGRESSION_ORDER[
-                    curIdx >= 0 ? (curIdx + 1) % MISSION_PROGRESSION_ORDER.length : 0
-                  ];
-                const nextVm = VEHICLE_MISSIONS[nextMissionId];
-                return (
-                  <button
-                    type="button"
-                    onClick={() => onSelectNextMission(nextMissionId)}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black cursor-pointer shadow-md"
-                  >
-                    <Sparkles className="w-4 h-4 shrink-0" />
-                    <span>അടുത്ത മിഷൻ: {nextVm.emoji} {nextVm.nameMl} →</span>
-                  </button>
-                );
-              })()}
-              {isQuickMode && onLaunchStoryMode && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    sound.playClick();
-                    onLaunchStoryMode();
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-emerald-50 text-emerald-950 text-xs font-black cursor-pointer shadow-md"
-                >
-                  <BookOpen className="w-4 h-4 shrink-0" /> സ്റ്റോറി മോഡിൽ കഥ വായിക്കാം →
-                </button>
-              )}
-              {/* Free-Roam is ONLY allowed in Quick Mode OR after ALL 62 lessons are completed! */}
-              {allowFreeRoam && !isGardenMode && (
-                <button
-                  type="button"
-                  onClick={onEnterFreeRoam}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold cursor-pointer"
-                >
-                  <Compass className="w-3.5 h-3.5 shrink-0" /> ഗേറ്റ് തുറന്ന് ഫ്രീ റോം (മഹല്ലിൽ കറങ്ങാം)
-                </button>
-              )}
-              {isQuickMode && onExitQuickMode && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    sound.playClick();
-                    onExitQuickMode();
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-extrabold cursor-pointer"
-                >
-                  <ArrowLeft className="w-3.5 h-3.5 shrink-0" /> ക്വിക്ക് ഗെയിം ഹബ്ബ്
-                </button>
-              )}
-              {!isQuickMode && !isGardenMode && onOpenBadgeStudio && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    sound.playSuccess();
-                    if (typeof document !== 'undefined' && document.fullscreenElement) {
-                      document.exitFullscreen?.().catch(() => {});
-                    }
-                    onOpenBadgeStudio('jeep_starter');
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-amber-400/60 text-amber-300 text-xs font-extrabold cursor-pointer"
-                >
-                  <Award className="w-4 h-4 shrink-0" /> ബാഡ്ജ്
-                </button>
-              )}
-            </div>
-          </div>
-        )}
+        {/* IN-SCREEN DEFEAT, QUICK EXTRA TIME, AND VICTORY / RACE STANDINGS OVERLAY */}
+        <SimulationVictoryOverlay
+          failed={failed}
+          freeRoam={freeRoam}
+          campaignMode={campaignMode}
+          wrongMsg={wrongMsg}
+          handleRetryDrive={handleRetryDrive}
+          quickTimeUpModal={quickTimeUpModal}
+          isQuickMode={isQuickMode}
+          missionDone={missionDone}
+          isRaceMode={isRaceMode}
+          setQuickTimeUpModal={setQuickTimeUpModal}
+          setQuickTimeLeft={setQuickTimeLeft}
+          onDriveComplete={onDriveComplete}
+          activeQuickMission={activeQuickMission}
+          playerDisplayName={playerDisplayName}
+          coveragePct={coveragePct}
+          driveScore={driveScore}
+          rivalPositionsUi={rivalPositionsUi}
+          driverBonusXp={driverBonusXp}
+          mistakes={mistakes}
+          quickPlayerCount={quickPlayerCount}
+          quickConnectionMode={quickConnectionMode}
+          isGardenMode={isGardenMode}
+          allowFreeRoam={allowFreeRoam}
+          onInspectPeer={onInspectPeer}
+          onOpenChatPeer={onOpenChatPeer}
+          onProceedNext={onProceedNext}
+          onSelectNextMission={onSelectNextMission}
+          onLaunchStoryMode={onLaunchStoryMode}
+          onEnterFreeRoam={onEnterFreeRoam}
+          onExitQuickMode={onExitQuickMode}
+          onOpenBadgeStudio={onOpenBadgeStudio}
+        />
 
         {/* FIRST-TIME & ON-DEMAND ICON-ONLY BUTTON TUTORIAL MODAL */}
-        {buttonTutorialOpen && (
-          <div
-            className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-3"
-            onClick={dismissButtonTutorial}
-          >
-            <div
-              onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-md rounded-2xl bg-slate-900 border-2 border-emerald-400/70 text-slate-100 shadow-2xl overflow-hidden"
-            >
-              <div className="flex items-center justify-between px-4 py-3 bg-slate-950 border-b border-slate-800">
-                <div className="inline-flex items-center gap-2 text-sm font-black text-emerald-300">
-                  <BookOpen className="w-4 h-4 shrink-0" />
-                  <span>കൺട്രോൾ ബട്ടൺ ഗൈഡ്</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={dismissButtonTutorial}
-                  aria-label="അടയ്ക്കുക"
-                  className="p-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-              <div className="p-4 space-y-2.5 text-xs">
-                <p className="text-slate-300 font-semibold leading-relaxed">
-                  സ്ക്രീൻ വൃത്തിയായി കാണാൻ ഡ്രൈവിംഗ്/ഫ്ലൈറ്റ് ബട്ടണുകൾ ഐക്കൺ മാത്രമായി ക്രമീകരിച്ചിരിക്കുന്നു. ആവശ്യമെങ്കിൽ <strong className="text-sky-300">കൺട്രോളർ സെറ്റിംഗ്സ്</strong> വഴി ബട്ടൺ പേരുകൾ ON ആക്കാം.
-                </p>
-                <div className="grid grid-cols-2 gap-2 text-[11px] font-bold">
-                  <div className="flex items-center gap-2 rounded-xl bg-slate-950/90 border border-slate-800 p-2">
-                    <ArrowUp className="w-4 h-4 text-emerald-400 shrink-0" />
-                    <span>വേഗം / മുന്നോട്ട്</span>
-                  </div>
-                  <div className="flex items-center gap-2 rounded-xl bg-slate-950/90 border border-slate-800 p-2">
-                    <ArrowDown className="w-4 h-4 text-rose-400 shrink-0" />
-                    <span>ബ്രേക്ക് / പിന്നോട്ട്</span>
-                  </div>
-                  <div className="flex items-center gap-2 rounded-xl bg-slate-950/90 border border-slate-800 p-2">
-                    <ArrowLeft className="w-4 h-4 text-amber-300 shrink-0" />
-                    <span>ഇടത് ഇൻഡിക്കേറ്റർ</span>
-                  </div>
-                  <div className="flex items-center gap-2 rounded-xl bg-slate-950/90 border border-slate-800 p-2">
-                    <ArrowRight className="w-4 h-4 text-amber-300 shrink-0" />
-                    <span>വലത് ഇൻഡിക്കേറ്റർ</span>
-                  </div>
-                  <div className="flex items-center gap-2 rounded-xl bg-slate-950/90 border border-slate-800 p-2">
-                    <Info className="w-4 h-4 text-sky-400 shrink-0" />
-                    <span>സ്ഥലം, വാഹനം &amp; ടൈംലൈൻ</span>
-                  </div>
-                  <div className="flex items-center gap-2 rounded-xl bg-slate-950/90 border border-slate-800 p-2">
-                    <Camera className="w-4 h-4 text-emerald-300 shrink-0" />
-                    <span>സിനിമാറ്റിക് ക്യാമറ</span>
-                  </div>
-                </div>
-                <div className="flex items-center justify-between gap-2 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      sound.playClick();
-                      const next = !showButtonLabels;
-                      setShowButtonLabels(next);
-                      saveShowButtonLabels(next);
-                    }}
-                    className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-sky-400/50 text-sky-200 text-[11px] font-black cursor-pointer"
-                  >
-                    ബട്ടൺ പേരുകൾ: {showButtonLabels ? 'ON' : 'OFF'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      sound.playClick();
-                      dismissButtonTutorial();
-                    }}
-                    className="px-4 py-2 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-xs font-black cursor-pointer"
-                  >
-                    മനസ്സിലായി
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
+        <SimulationButtonTutorialModal
+          open={buttonTutorialOpen}
+          onDismiss={dismissButtonTutorial}
+          showButtonLabels={showButtonLabels}
+          setShowButtonLabels={setShowButtonLabels}
+        />
       </div>
     </div>
   );

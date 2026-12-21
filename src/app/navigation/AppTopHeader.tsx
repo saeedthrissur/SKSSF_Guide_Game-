@@ -12,6 +12,7 @@ export interface AppTopHeaderProps {
   onOpenSideDrawer: () => void;
   chatEnabled: boolean;
   onOpenDirectChat: () => void;
+  unreadChatCount?: number;
   hasSocialUnreadDot: boolean;
   unreadLiveCount: number;
   isFridayDoubleXp: boolean;
@@ -29,6 +30,7 @@ export const AppTopHeader: React.FC<AppTopHeaderProps> = ({
   onOpenSideDrawer,
   chatEnabled,
   onOpenDirectChat,
+  unreadChatCount = 0,
   hasSocialUnreadDot,
   unreadLiveCount,
   isFridayDoubleXp,
@@ -97,21 +99,30 @@ export const AppTopHeader: React.FC<AppTopHeaderProps> = ({
                   sound.playClick();
                   onOpenDirectChat();
                 }}
-                aria-label="നേരിട്ട് ചാറ്റ് തുറക്കുക"
-                title="ചാറ്റ് & സന്ദേശങ്ങൾ"
+                aria-label="നേരിട്ട് Chat തുറക്കാം"
+                title="Chat & സന്ദേശങ്ങൾ"
                 className="relative inline-flex items-center justify-center w-11 h-11 rounded-xl border border-emerald-200 dark:border-emerald-700 bg-white dark:bg-slate-800 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-50 hover:border-emerald-400 shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
               >
                 <MessageCircle className="w-5 h-5" />
-                {hasSocialUnreadDot && (
+                {unreadChatCount > 0 ? (
                   <span
                     aria-hidden="true"
-                    className="absolute top-2 right-2 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-slate-800"
-                  />
-                )}
+                    className="absolute -top-1 -right-1 min-w-[19px] h-[19px] px-1 rounded-full bg-emerald-600 text-white text-[10px] font-black leading-none flex items-center justify-center ring-2 ring-white dark:ring-slate-800 tabular-nums"
+                  >
+                    {unreadChatCount}
+                  </span>
+                ) : hasSocialUnreadDot ? (
+                  <span
+                    aria-hidden="true"
+                    className="absolute -top-1 -right-1 min-w-[19px] h-[19px] px-1 rounded-full bg-emerald-600 text-white text-[10px] font-black leading-none flex items-center justify-center ring-2 ring-white dark:ring-slate-800 tabular-nums"
+                  >
+                    1
+                  </span>
+                ) : null}
               </button>
             )}
 
-            {/* Top-Right Notification Bell with Live Unread Badge */}
+            {/* Top-Right Notification Bell with Exact Numeric Unread Badge */}
             <button
               type="button"
               data-tour-target="bell"
@@ -120,7 +131,7 @@ export const AppTopHeader: React.FC<AppTopHeaderProps> = ({
                 sound.playClick();
                 onOpenNotifications();
               }}
-              aria-label="അറിയിപ്പുകൾ തുറക്കുക"
+              aria-label="അറിയിപ്പുകൾ തുറക്കാം"
               title="അറിയിപ്പുകൾ"
               className="relative inline-flex items-center justify-center w-11 h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-100 hover:bg-emerald-50 hover:border-emerald-300 shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
             >
@@ -130,12 +141,12 @@ export const AppTopHeader: React.FC<AppTopHeaderProps> = ({
                   aria-hidden="true"
                   className="absolute -top-1 -right-1 min-w-[19px] h-[19px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-black leading-none flex items-center justify-center ring-2 ring-white dark:ring-slate-800 tabular-nums"
                 >
-                  {unreadLiveCount > 9 ? '9+' : unreadLiveCount}
+                  {unreadLiveCount}
                 </span>
-              ) : hasSocialUnreadDot || isFridayDoubleXp ? (
+              ) : isFridayDoubleXp ? (
                 <span
                   aria-hidden="true"
-                  className="absolute top-2 right-2 w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-white dark:ring-slate-800"
+                  className="absolute top-2 right-2 w-2.5 h-2.5 rounded-full bg-amber-500 ring-2 ring-white dark:ring-slate-800"
                 />
               ) : null}
             </button>
@@ -145,8 +156,8 @@ export const AppTopHeader: React.FC<AppTopHeaderProps> = ({
               type="button"
               onClick={handleToggleMasterSound}
               aria-pressed={isSoundMuted}
-              aria-label={isSoundMuted ? 'ശബ്ദം ഓൺ ആക്കുക (Sound ON)' : 'എല്ലാ ശബ്ദവും ഓഫ് ആക്കുക (Sound OFF)'}
-              title={isSoundMuted ? 'Sound OFF ആണ് — ഓൺ ആക്കാൻ തൊടുക' : 'Sound OFF — എല്ലാ ശബ്ദവും ഒറ്റ ടാപ്പിൽ നിർത്തുക'}
+              aria-label={isSoundMuted ? 'ശബ്ദം ഓൺ ആക്കാം (Sound ON)' : 'എല്ലാ ശബ്ദവും ഓഫ് ആക്കാം (Sound OFF)'}
+              title={isSoundMuted ? 'Sound OFF ആണ് — ഓൺ ആക്കാൻ തൊടൂ' : 'Sound OFF — എല്ലാ ശബ്ദവും ഒറ്റ ടാപ്പിൽ നിർത്താം'}
               className={`relative inline-flex items-center justify-center w-11 h-11 rounded-xl border shrink-0 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 ${
                 isSoundMuted
                   ? 'border-rose-400 dark:border-rose-600 bg-rose-50 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300 hover:bg-rose-100'
@@ -221,12 +232,12 @@ export const AppTopHeader: React.FC<AppTopHeaderProps> = ({
                 {tickerEvent.textMl}
               </span>
             </button>
-            <button
-              type="button"
-              onClick={onDismissTicker}
-              aria-label="രജിസ്ട്രേഷൻ അറിയിപ്പ് മറയ്ക്കുക"
-              className="w-7 h-7 rounded-lg text-emerald-700 hover:bg-emerald-100 inline-flex items-center justify-center shrink-0 cursor-pointer"
-            >
+              <button
+                type="button"
+                onClick={onDismissTicker}
+                aria-label="രജിസ്ട്രേഷൻ അറിയിപ്പ് മറയ്ക്കാം"
+                className="w-7 h-7 rounded-lg text-emerald-700 hover:bg-emerald-100 inline-flex items-center justify-center shrink-0 cursor-pointer"
+              >
               <X className="w-3.5 h-3.5" />
             </button>
           </div>

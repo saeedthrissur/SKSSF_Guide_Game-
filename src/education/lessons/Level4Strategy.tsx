@@ -896,7 +896,7 @@ export const Level4Strategy: React.FC<Level4StrategyProps> = ({
 
             <svg
               viewBox="0 0 600 410"
-              className="relative z-20 w-full h-auto bg-white/90 backdrop-blur-xs rounded-xl border border-emerald-200 shadow-inner"
+              className="relative z-20 w-full h-auto bg-white/90 rounded-xl border border-emerald-200 shadow-inner"
               role="img"
               aria-label="സംഘടനാ ഘടനാ ഭൂപടം"
             >

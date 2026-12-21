@@ -840,7 +840,7 @@ export const LessonAnimatedBanner: React.FC<{
               {wingLogos.map((logo) => (
                 <div
                   key={logo.id}
-                  className="bg-white/95 backdrop-blur-xs rounded-xl px-2 py-1 border border-emerald-200 shadow-md flex items-center justify-center"
+                  className="bg-white/95 rounded-xl px-2 py-1 border border-emerald-200 shadow-md flex items-center justify-center"
                   title={logo.label}
                 >
                   <img

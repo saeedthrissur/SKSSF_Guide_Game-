@@ -11,6 +11,7 @@
 
 import { ALL_LESSONS } from '../../utils/lessonTracker';
 import { LESSON_QUIZZES } from '../../education/quizzes/lessonQuizzes';
+import { MOMENTUM_SAMASTHA_QUIZZES } from '../../education/minigames/instant-play/instantPlayData';
 
 export type ArenaBattleMode = 'lone_wolf_1v1' | 'squad_4v4' | 'speed_sprint';
 
@@ -212,6 +213,28 @@ export function buildArenaBuzzerDeck(
   const shuffledBase = [...baseEntries].sort(() => Math.random() - 0.5);
   const deck: ArenaBuzzerQuestion[] = [];
 
+  // Enrich decks from lesson 10+ with Momentum 26 & Samastha History MCQs linked to real lessons
+  if (end >= 10) {
+    const shuffledMomentum = [...MOMENTUM_SAMASTHA_QUIZZES].sort(() => Math.random() - 0.5);
+    const momentumQuota = targetCount >= 20 ? 4 : 2;
+    for (const mq of shuffledMomentum.slice(0, momentumQuota)) {
+      const lessonIdx = ALL_LESSONS.findIndex((l) => l.id === mq.linkedLessonId);
+      const validIdx = lessonIdx >= 0 ? lessonIdx : 0;
+      const linkedLesson = ALL_LESSONS[validIdx];
+      const rotated = rotateOptions(mq.options, mq.correctIdx, deck.length + 1);
+      deck.push({
+        uid: `bq_mom_${mq.id}_${deck.length}`,
+        lessonId: linkedLesson.id,
+        lessonNumber: validIdx + 1,
+        lessonTitle: mq.lessonTitle,
+        question: mq.question,
+        options: rotated.options,
+        correctIdx: rotated.correctIdx,
+        explanation: mq.explanation,
+      });
+    }
+  }
+
   let pass = 0;
   while (deck.length < targetCount && shuffledBase.length > 0) {
     const roundEntries = pass === 0 ? shuffledBase : [...shuffledBase].sort(() => Math.random() - 0.5);
@@ -238,7 +261,7 @@ export function buildArenaBuzzerDeck(
     pass += 1;
   }
 
-  return deck;
+  return deck.sort(() => Math.random() - 0.5);
 }
 
 export interface OpenBookLessonBrief {

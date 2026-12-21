@@ -27,7 +27,7 @@ export const RefuelPromptModal: React.FC<RefuelPromptModalProps> = ({
   const pct = Math.max(0, Math.min(100, Math.round(currentFuelPct)));
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-sm">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-4">
       <div className="w-full max-w-sm rounded-2xl bg-slate-900 border border-emerald-400/50 p-5 text-white shadow-2xl">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2.5">

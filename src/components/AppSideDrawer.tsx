@@ -7,6 +7,7 @@ import {
   ChevronRight,
   Compass,
   HardDriveDownload,
+  HelpCircle,
   Info,
   Landmark,
   Mail,
@@ -33,6 +34,7 @@ export type SideDrawerActionId =
   | 'official_resources'
   | 'backup_restore'
   | 'settings'
+  | 'help_faq'
   | 'replay_tour'
   | 'about';
 
@@ -159,6 +161,13 @@ export const AppSideDrawer: React.FC<AppSideDrawerProps> = ({
       accentClass: 'bg-slate-200 text-slate-800 dark:bg-slate-800 dark:text-slate-200',
     },
     {
+      id: 'help_faq',
+      label: '❓ സഹായം & FAQ',
+      subtitle: 'ഗെയിം, ഫോൺ OS, മജ്‌ലിസുന്നൂർ സംശയ നിവാരണം',
+      Icon: HelpCircle,
+      accentClass: 'bg-sky-100 text-sky-900 dark:bg-sky-900/50 dark:text-sky-200',
+    },
+    {
       id: 'replay_tour',
       label: 'ആപ്പ് ഗൈഡ് റീപ്ലേ',
       subtitle: 'പ്രധാന സ്വിച്ചുകൾ പരിചയപ്പെടാം',
@@ -255,7 +264,7 @@ export const AppSideDrawer: React.FC<AppSideDrawerProps> = ({
               onClose();
             }}
             aria-hidden="true"
-            className={`fixed inset-0 ${Z_CLASS.DRAWER_BACKDROP} bg-slate-950/60 backdrop-blur-xs`}
+            className={`fixed inset-0 ${Z_CLASS.DRAWER_BACKDROP} bg-slate-950/60`}
           />
 
           <motion.aside

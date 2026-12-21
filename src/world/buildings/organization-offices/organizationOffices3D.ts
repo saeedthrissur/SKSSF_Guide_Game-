@@ -6,6 +6,7 @@ import {
   minDistanceToRailwayTrack,
   sampleEdgeAtT,
   type MahalluEdgeId,
+  type MahalluInteriorSpotSpec,
 } from '../../../utils/mahalluLoopRoute';
 import { createGreenHighwaySignTexture } from '../../infrastructure/textures';
 
@@ -89,6 +90,28 @@ export const ORGANIZATION_OFFICE_SPECS: readonly OrganizationOfficeSpec[] = [
     roofStyle: 'modern_canopy',
   },
 ] as const;
+
+export function getOrganizationOfficeInteriorSpots(): MahalluInteriorSpotSpec[] {
+  return ORGANIZATION_OFFICE_SPECS.map((spec) => {
+    const sample = sampleEdgeAtT(spec.edgeId, spec.t);
+    const ox = sample.x + sample.rx * spec.side * spec.offsetM;
+    const oz = sample.z + sample.rz * spec.side * spec.offsetM;
+    const heading = Math.atan2(sample.x - ox, sample.z - oz);
+    const fwdX = Math.sin(heading);
+    const fwdZ = Math.cos(heading);
+    return {
+      id: `desk_${spec.id}`,
+      buildingId: spec.id,
+      buildingNameMl: spec.titleMl,
+      actionLabelMl: `🗂️ ${spec.titleMl} — റിസപ്ഷൻ & ഫയൽ ഡെസ്ക്`,
+      doneToastMl: `✓ ${spec.titleMl} ഡെസ്ക് രജിസ്റ്ററും ഫയലുകളും ക്രമീകരിച്ചു! (+15 XP)`,
+      fridayTagMl: spec.titleMl,
+      x: Math.round((ox + fwdX * 3.1) * 10) / 10,
+      z: Math.round((oz + fwdZ * 3.1) * 10) / 10,
+      rewardXp: 15,
+    };
+  });
+}
 
 export function buildDedicatedOrganizationOffices3D(
   scene: THREE.Scene,
@@ -190,6 +213,24 @@ export function buildDedicatedOrganizationOffices3D(
     const doorGlass = new THREE.Mesh(new THREE.BoxGeometry(2.15, 2.15, 0.24), darkGlassMat);
     doorGlass.position.set(0, 1.52, 1.84);
     g.add(doorGlass);
+
+    // Open Walkable Portico Reception Desk, File Shelf & Info Monitor (Aniconic interior spot!)
+    const woodDeskMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.72 });
+    const porticoDesk = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.92, 1.0), woodDeskMat);
+    porticoDesk.position.set(0, 0.82, 3.0);
+    g.add(porticoDesk);
+    const fileStack = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.22, 0.44), trimMat);
+    fileStack.position.set(-0.9, 1.38, 3.0);
+    g.add(fileStack);
+    const deskMonitor = new THREE.Mesh(
+      new THREE.BoxGeometry(0.56, 0.36, 0.08),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+    );
+    deskMonitor.position.set(0.85, 1.48, 2.96);
+    g.add(deskMonitor);
+    const sideShelf = new THREE.Mesh(new THREE.BoxGeometry(1.6, 2.1, 0.46), woodDeskMat);
+    sideShelf.position.set(-3.8, 1.42, 2.45);
+    g.add(sideShelf);
 
     // Bilingual Fascia Signboard facing the road (+Z)
     const signTex = createGreenHighwaySignTexture(

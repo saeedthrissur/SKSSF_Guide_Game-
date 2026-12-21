@@ -636,7 +636,7 @@ export const DailyChallengeModal: React.FC<DailyChallengeModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[110] bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-2.5 sm:p-5 overflow-y-auto overscroll-contain"
+      className="fixed inset-0 z-[110] bg-slate-950/75 flex items-center justify-center p-2.5 sm:p-5 overflow-y-auto overscroll-contain"
       role="dialog"
       aria-modal="true"
       aria-label="പ്രതിദിന സ്ട്രീക്കും സ്പെഷ്യൽ ഗെയിമുകളും"

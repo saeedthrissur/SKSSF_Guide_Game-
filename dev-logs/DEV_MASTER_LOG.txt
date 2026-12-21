@@ -283,17 +283,6 @@ HISTORICAL EVOLUTION & MILESTONE LOG (STEPS 1–5 & PRE-CONSOLIDATION)
      (`_activeRivalIdSet`, `_activeAbandonedIdSet`, `AL_BAYAN_MASJID_CACHE`),
      gated idle bay beacon scans by `bayCelActive`, and disposed replaced
      `customPlateTex`/`customPlateMat` instances.
-5. Phase 1 Modular File Split (Non-Breaking Barrel Re-Exports):
-   - Split `src/utils/mahalluLoopRoute.ts` into:
-     * `src/world/roads/roadNetworkSpecs.ts`
-     * `src/world/roads/roadElevationAndClearance.ts`
-     * `src/transit/rail/railwayLoopGeometry.ts`
-     * `src/transit/navigation/bayAndRoutePlanner.ts`
-     (`src/utils/mahalluLoopRoute.ts` kept as clean barrel re-export).
-   - Split `src/world/props/vendingMachines3D.ts` into:
-     * `src/world/props/vending/vendingItemsCatalog.ts`
-     * `src/world/props/vending/vendingPlacementsRegistry.ts`
-     * `src/world/props/vending/vendingCabinet3D.ts`
 5. Phase 1 Zero-'And' Single-Entity Modular Split (Non-Breaking + Plugin Ready):
    - Created shared plug-and-play contract `src/types/pluginEntityContract.ts`
      and `manifest.ts` files across all new single-entity folders.
@@ -326,6 +315,236 @@ HISTORICAL EVOLUTION & MILESTONE LOG (STEPS 1–5 & PRE-CONSOLIDATION)
 6. Single Developer Log Consolidation & Roadmap/Audit Tracking:
    - Merged `DEV_EVOLUTION_LOG.txt` and `UNIFIED_DEVELOPER_LOG_AND_AUDIT.txt`
      into this single `dev-logs/DEV_MASTER_LOG.txt` and deleted the two extra logs.
+7. Pre-Step-2 Audit Cleanup, TTS Model Sync & Unused Asset Removal:
+   - Updated `server.ts` Gemini TTS model type & fallback list from retired
+     `gemini-3.8-flash-lite-tts`/`gemini-3.8-flash-tts` to
+     `gemini-2.5-flash-preview-tts` (preserving Charon male Malayalam voice),
+     verified `jeepAudioEngine.ts` / `narrator.ts` / `sound.ts` Adhan-narration
+     yield behavior, and updated `cityVehicleMissions.ts` car mission copy from
+     `കേരള മഹല്ല്` to `കൈരളി മഹല്ല്`.
+   - Verified orphaned files (`AlbirrGardenWateringGame.tsx`, `level1Data.ts`,
+     `KeralaCityVehicleFleet3D.tsx`, `skssf_social_banner_1795867074151.jpg`)
+     are completely absent from disk, and deleted 11 unused reference screenshots
+     from `public/assets/aistudio/` (~11.4 MB freed) keeping strictly
+     `image_52ac759d.png` (SKIMVB logo) and `image_d5faca3e.png` (Al-Birr logo).
+
+================================================================================
+[2026-12-17 — STEP 3] PHASE 3 ZERO-'AND' SINGLE-ENTITY MODULAR SPLIT
+================================================================================
+1. Eliminated Compound `'And'` Modal File (`TransitAndBoardingModals.tsx` Deleted):
+   - Split and deleted `src/ui/transit/TransitAndBoardingModals.tsx` into 3 isolated
+     single-entity folders with zero `'And'`/`'and'` in filenames/folders:
+     * `src/ui/transit/boarding-prompt/` (`boardingPromptTypes.ts`, `DualBoardingPromptModal.tsx`)
+     * `src/ui/transit/railway-atm/` (`RailwayAtmModal.tsx`)
+     * `src/ui/transit/elevated-atm/` (`ElevatedTransitAtmModal.tsx`)
+   - Updated imports in `src/missions/VehicleSimulationHost.tsx` and
+     `src/transit/useTransitController.ts`.
+2. Modularized Map & 3D Globe Monoliths (`src/ui/maps/`):
+   - Split `InteractiveGlobe3DModal.tsx` (to 181 lines) into `src/ui/maps/globe-3d/`:
+     `globeTypes.ts`, `globeTextures.ts`, `GlobeTopBar.tsx`, `GlobeControlDock.tsx`,
+     `useGlobeEngine.ts`.
+   - Split `FullMainMapModal.tsx` (to 866 lines) into `src/ui/maps/main-map/`:
+     `mainMapTypes.ts`, `MapTopToolbar.tsx`, `MapRegionDrawer.tsx`,
+     `MapPinnedGpsPanel.tsx`, `MapMacroLayersSvg.tsx`, `MapDistrictInfraSvg.tsx`.
+3. Modularized Personal Smartphone Apps (`src/ui/phone/`):
+   - Split `PhoneUtilityApps.tsx` into 10-line compatibility barrel + 7 single-entity
+     files under `src/ui/phone/utility-apps/`: `PhoneTimetableApp.tsx`,
+     `PhoneTicketBookingApp.tsx`, `PhoneCertificatesApp.tsx`,
+     `PhoneCommunityPreviewApp.tsx`, `PhoneCalendarApp.tsx`, `PhoneClockApp.tsx`,
+     `PhoneCalculatorApp.tsx`.
+   - Split `PhoneMessagesApp.tsx` (to 625 lines) into `src/ui/phone/messages/`:
+     `MessagesThreadList.tsx`, `MessagesCommitteeHeader.tsx`,
+     `MessagesStreamView.tsx`, `MessagesAttachmentDrawer.tsx`.
+4. Modularized Settings Hub & Vehicle Simulation HUD/Overlays:
+   - Split `SettingsHubModal.tsx` (to 597 lines) into `src/ui/settings-hub/sections/`:
+     `settingsTypes.ts`, `SettingsPrimitives.tsx`, `SettingsVersionSection.tsx`,
+     `SettingsFeaturesSection.tsx`, `SettingsGameSection.tsx`,
+     `SettingsControllerSection.tsx`, `SettingsChatSection.tsx`,
+     `SettingsDisplaySection.tsx`, `SettingsAudioSection.tsx`,
+     `SettingsNotificationsSection.tsx`, `SettingsGuideSection.tsx`,
+     `SettingsBackupSection.tsx`.
+   - Extracted 5 HUD & overlay modules from `VehicleSimulationHost.tsx` (10,003 ->
+     8,619 lines) into `src/ui/hud/`: `SimulationPausedSettingsModal.tsx`,
+     `ControlVisibilityManagerModal.tsx`, `GroundSteeringDeckRow.tsx`,
+     `SimulationVictoryOverlay.tsx`, `SimulationButtonTutorialModal.tsx`.
+5. Modularized App Shell (`src/App.tsx`: 3,913 -> 2,852 lines) & Label Hygiene:
+   - Extracted `CommunityWallSection.tsx`, `GameModeSelectorGrid.tsx`,
+     `MilestoneShareBanner.tsx`, and `LessonStageViewport.tsx` under
+     `src/app/home-screen/`, plus `GlobalEcosystemModalsHost.tsx` under
+     `src/app/modals-host/`, keeping 100% of 62 lessons, coin conversion ratios,
+     `.skbkp` backup, notifications, and `VehicleSimulationHost` wiring intact.
+   - Replaced remaining rival/opponent `"ബോട്ട്"` / `"പഠന പങ്കാളി"` user-facing
+     labels with `"മത്സരാർത്ഥി"` (`useCareerProgression.ts`, `InstantPlayHub.tsx`,
+     `VehicleSimulationHost.tsx`; marine boat `"ബോട്ട്"` preserved) and updated
+     region fallback in `App.tsx` from `"കേരളം"` to `"കൈരളി"`.
+   - Verified `npx tsc --noEmit` + Vite 8 build (`npm run build`) passed with 0 errors.
+
+================================================================================
+[2026-12-17 — STEP 4] LEGACY FOLDER PATH CLEANUP & DUPLICATE WRAPPER CONSOLIDATION
+================================================================================
+1. Legacy Region & Vehicle Folder Paths Refactored (Zero Real-World Paths):
+   - Moved `src/world/regions/india/kerala/thrissur/mahalluRegion.ts` ->
+     `src/world/regions/dakshina-bharata/kairali/malabar/mahalluRegion.ts`,
+     renamed `MAHALLU_THRISSUR_REGION` -> `MAHALLU_MALABAR_REGION` (`regionId`:
+     `'dakshina-bharata/kairali/malabar/mahallu-island'`), and removed the empty
+     `src/world/regions/india/` directory tree.
+   - Moved `src/world/regions/international/uae-dubai/dubaiHubSpec.ts` ->
+     `src/world/regions/international/al-mashriq/marjanHubSpec.ts`, renamed
+     `UAE_DUBAI_HUB_SPEC` -> `AL_MASHRIQ_HUB_SPEC` (`regionId`:
+     `'international/al-mashriq/event-hub'`), updated `src/world/regions/worldMapRegistry.ts`
+     and `src/missions/chapter-10-global-flight/index.ts`, and removed empty `uae-dubai/`.
+   - Moved `src/vehicles/land/kerala-buses/` -> `src/vehicles/land/kairali-buses/`
+     (`busSpecs.ts`, `model3D.ts`) and `src/vehicles/land/kerala-taxis/` ->
+     `src/vehicles/land/kairali-taxis/` (`model3D.ts`), updating all imports across
+     `src/vehicles/index.ts`, `src/vehicles/land/ai-traffic/model3D.ts`,
+     `src/world/bootstrap/stagedWorldLoader.ts`, `src/components/AnnouncementJeep3DScene.tsx`,
+     `src/components/vehicleGame/KeralaFleetDrawer.tsx`,
+     `src/transit/useTransitController.ts`, and `src/missions/VehicleSimulationHost.tsx`.
+2. Duplicate Thin Barrel Wrappers Consolidated & Deleted:
+   - Pointed `VehicleSimulationHost.tsx`, `useVehicleSimulationLoop.ts`, and
+     `useBoardingController.ts` directly to canonical `src/controls/OnFootTouchControls.tsx`,
+     then deleted `src/components/vehicleGame/OnFootTouchControls.tsx`.
+   - Verified zero importers of the legacy wrapper and deleted
+     `src/missions/shared/cityVehicleMissions.ts` (canonical source: `src/data/cityVehicleMissions.ts`).
+3. `FriendsListHub.tsx` Naming & Copy Cleanup:
+   - Cleaned legacy local state/loop variable names (`activeHubTab`, `socialQueue`,
+     `peerChatMessages`, `chatHubOpen`, `handleCloseChatHub`, `handleCloseAddFriendModal`,
+     `friendRecord`, `incomingItem`, `blockedUserId`, `friendCardPayload`) and replaced
+     remaining legacy comments/strings (`bot-sandboxed` -> `safety-sandboxed`,
+     fallback `'ഇന്ത്യ'`/`'കേരളം'` on accepted friend cards -> `'ദക്ഷിണ ഭാരതം'`/`'കൈരളി'`).
+4. Build & Hygiene Verification:
+   - Verified zero leftover legacy paths and zero new `'And'`/`'and'` file or folder names.
+   - Verified `npx tsc --noEmit`, `npm run build` (Vite 8), and `npm run lint` all pass with 0 errors.
+
+[2026-12-17 — STEP 5]
+1. Flight Altitude Ceiling & Coastal Seaplane Elevation Synchronization:
+   - Added isolated single-entity `src/vehicles/aviation/seaplane/physics.ts`
+     (`SEAPLANE_TAKEOFF_SPEED_KMH = 18`, `SEAPLANE_MAX_SPEED_KMH = 68`,
+     `SEAPLANE_MAX_ALTITUDE_M = 36`, `computeSeaplaneLiftAltitudeM()`).
+   - Replaced hardcoded `75m` helicopter ceiling in
+     `src/missions/sim/useVehicleSimulationLoop.ts` with `HELI_MAX_ALTITUDE_M`
+     (`120m`) + soft upper-ceiling VSI cushioning above `110m`, and enabled
+     airborne overland flight once seaplane exceeds `18 km/h`.
+   - Clamped autopilot cruise altitude in `src/missions/sim/useAutoDriveNav.ts`
+     to `HELI_MAX_ALTITUDE_M`.
+   - Synced `AnnouncementJeep3DScene.tsx` (`smoothSeaplaneLift` inside
+     `activeCustomHoverY` before `cameraRig.update()`, `effectiveFlightAltM` for
+     the 42m–120m spherical Earth globe reveal, and `playerAltForStream` for
+     `DistanceFogController` & `ChunkStreamManager`) plus `VehicleSimulationHost.tsx`
+     (`CompactNavigationMinimap` `isAirborne` & real `altitudeM`).
+2. Server Gemini TTS (`v1beta` Interactions API) & Full Adhan Priority Yield:
+   - Upgraded `server.ts` `/api/tts` to dedicated `audioAi` client
+     (`apiVersion: 'v1beta'`, `'User-Agent': 'aistudio-build'`) calling
+     `audioAi.interactions.create(...)` with `'gemini-3.8-flash-lite-tts'`
+     (primary) and `'gemini-3.8-flash-tts'` (secondary) using
+     `response_format: { type: 'audio' }`, `speech_metadata`, `speech_config`,
+     RIFF WAV header safety guard, and `'gemini-2.5-flash-preview-tts'` fallback.
+   - Synced 5-daily Masjid Spatial Adhan (`jeepAudioEngine.ts`) with `sound.ts`
+     (`masjidAzanActive` / `isAnyAdhanActive()`), ensuring Malayalam narrator,
+     PA announcements, ambient streams, and UI/reward SFX yield cleanly at
+     `1.0x` Adhan speed; removed unused `serverTtsUnavailable` field in
+     `narrator.ts` and verified all 63 `VOICE_GEMINI_MANIFEST` + 19
+     `public/assets/audio/` MP3 files exist on disk.
+3. Live Gameplay, HTTP Smoke & Build Checks:
+   - Verified Free Vending Machines (`آب/عَصِيرٌ` 0% alcohol-free / 100% free),
+     elevated Metro/Monorail specs, 21 made-up regions, Smartphone OS 16 apps,
+     zero `MeshPhysicalMaterial`, zero `backdrop-filter`, zero new `'And'` paths,
+     live port 3000 `/`, `/assets/audio/adhan_full.mp3`, `/assets/voice-gemini/*`,
+     and `/api/tts` (`400` validation / `502` graceful unavailable guard when
+     no key configured), plus `tsc --noEmit`, `npm run build`, and `npm run lint`.
+
+[2026-12-18 — STEP 6]
+1. New Non-Violent Working Vehicles (Isolated Single-Entity Folders + Plugin Manifests):
+   - Created `src/vehicles/land/tractor/`, `harvester/`, `dump-truck/`, and
+     `cement-mixer/` (each with `manifest.ts` + `model3D.ts`, exported via
+     `src/vehicles/index.ts`), plus `harvesterReel`, `mixerDrum`, and
+     `paintableMats` on `SculptedVehicleBundle` (`src/vehicles/shared/materials.ts`)
+     and `bodyPaintMat` on `ModernJeepHandles` (`skssf-jeep/model3D.ts`).
+   - Added `'tractor' | 'harvester' | 'dump_truck' | 'cement_mixer'` to
+     `KeralaFleetDrawer.tsx`, `useTransitController.ts`, and
+     `AnnouncementJeep3DScene.tsx` with live spinning reel/drum animation.
+2. Service Stations, Paint Shop, Mechanic Garage & Ship Drydock (`src/world/service-stations/`):
+   - Built isolated single-entity `vehicle-wash/`, `paint-shop/`,
+     `mechanic-garage/`, and `ship-drydock/` (`manifest.ts` + `model3D.ts`),
+     `stationsRegistry.ts` (`SERVICE_STATION_SPECS`, `VEHICLE_PAINT_SWATCHES`,
+     `findNearbyServiceStation` with spatial/landmark/wing clearance guards),
+     and `serviceStationsWorld3D.ts` (animated wash brushes & mist arches).
+   - Wired contextual Service Station HUD triggers in `useVehicleSimulationLoop.ts`
+     and `VehicleSimulationHost.tsx` (`+15/+20 XP`, 100% fuel & shield repair,
+     2.8s wash mist animation, and 6-swatch Paint Shop modal applying live
+     `vehiclePaintHex` onto chassis paint materials).
+3. Non-Violent Farming Hub, Quarry Hub, Billboards & Highway Road Signs:
+   - Built `src/world/farming-hub/` (`manifest.ts`, `farmingHub3D.ts` — crop beds,
+     twin grain silos, solar irrigation tower, barn, feeder road, parked Tractor/
+     Harvester) and `src/world/quarry-hub/` (`manifest.ts`, `quarryHub3D.ts` —
+     tiered stone benches, eco crusher hopper, laterite/sand bays, weighbridge,
+     parked Dump Truck/Cement Mixer).
+   - Built `src/world/billboards/` (`manifest.ts`, `billboards3D.ts` — 4 steel-truss
+     bilingual civic billboards with full Arabic `تَشْكِيلْ`) and
+     `src/world/road-signs/` (`manifest.ts`, `roadSigns3D.ts` — 6 directional `km`
+     signs strictly using made-up regions & full Arabic `تَشْكِيلْ`).
+   - Mounted all 5 world modules inside Stage 3b (`src/world/bootstrap/stagedWorldLoader.ts`).
+4. Walkable 3D Building Interiors (`src/world/buildings/`):
+   - Added walkable interiors & `MAHALLU_INTERIOR_SPOTS` / portico triggers for:
+     `library/` (`exterior3D.ts`, `interiorReadingHall3D.ts`, `manifest.ts`),
+     `school/` (`exterior3D.ts`, `interiorClassroom3D.ts`, `manifest.ts`),
+     `hospital/` (open OP foyer & `interior_pharmacy.ts` across all modes),
+     `airport-terminal/manifest.ts` + expanded `airport/interior_checkin.ts`
+     & `airportRailwayWorld3D.ts` (flight board for made-up regions + lounge +
+     Prayer Hall `مُصَلَّى` portal), and `organization-offices/` (walkable portico
+     reception & `getOrganizationOfficeInteriorSpots()` synced in simulation loop).
+5. Day/Night HUD Wiring & Verification:
+   - Exported & wired `toggleWorldDayNight()` (`src/world/gameWorldCalendar.ts`)
+     into `VehicleSimulationHost.tsx` `(i)` HUD drawer (`☀️ പകലാക്കൂ` /
+     `🌙 രാത്രിയാക്കൂ`).
+   - Verified zero `'And'`/`'and'` paths, zero `MeshPhysicalMaterial`, zero
+     `backdrop-filter`, and `tsc --noEmit` + `npm run build` + `npm run lint` clean.
+
+[2026-12-18 — STEP 7]
+1. Step 6 Polish (GPS Pin Shortcuts & Non-Violent Fitness Terminology):
+   - Added 1-tap GPS Pin shortcuts & searchable entries for all 4 Service
+     Stations (`Vehicle Wash`, `Paint Shop`, `Mechanic Garage`, `Ship Drydock`)
+     in `malabarPlacesRegistry.ts`, `MapTopToolbar.tsx`, and `FullMainMapModal.tsx`.
+   - Replaced remaining `"ഷീൽഡ്"` / `"Shield"` / `"കവചം"` labels across
+     vehicle/ship HUD & modals (`useVehicleSimulationLoop.ts`,
+     `VehicleSimulationHost.tsx`, `GameLivesHud.tsx`, `GameFullscreenShell.tsx`,
+     `SimulationVictoryOverlay.tsx`) with `"വാഹന ഫിറ്റ്നസ്"`, `"അറ്റകുറ്റപ്പണി"`,
+     `"ഹൾ ഫിറ്റ്നസ്"`, and `"യാത്രാ ഫിറ്റ്നസ്"`.
+2. Profile, Custom Cover Studio & Strict Language Hygiene (Phases 1–2):
+   - Upgraded `ProceduralCoverBanner.tsx` with `floral_rosette` &
+     `kaaba_outline` (`الْكَعْبَةُ الْمُشَرَّفَةُ`), 4-way positional nudge
+     arrows, and `Random · പുതിയ കവർ` generator; removed `backdrop-blur-*` across
+     `UnifiedProfileModal.tsx`, `PublicProfileShowcaseModal.tsx`, and
+     `NewLearnersSpotlightCard.tsx`.
+   - Standardized English labels (`Profile`, `Chat`, `Market`, `Settings`,
+     `Online`, `Offline`, `Report`, `Unfriend`, `Newcomers`, `Beginners`,
+     `Players`), added `Registered` badge, `Online · Active now` /
+     `Offline · <lastActive>`, and `Joined Date` / `Last Active` footer;
+     verified Logic Manager monotonic clock + 4h gap + `.skbkp` integrity.
+3. Safe Chat Keyboard, Synthesized Whoosh, Themes & Read Ticks (Phase 3):
+   - Added WebAudio `sound.playWhoosh('in' | 'out')` (`src/audio/ui-sfx/sound.ts`)
+     wired to Chat bottom drawers & `ChatSettingsDrawer.tsx`.
+   - Upgraded `chatPreferencesStore.ts`, `ChatSettingsDrawer.tsx`, and `ChatHub.tsx`
+     with `Green · ഗ്രീൻ`, `Blue · നീല`, and gradient `Purple-Pink` themes +
+     2x2/4-col `DISAPPEARING_OPTIONS` (`24h`, `7d`, `14d`, `30d`).
+   - Replaced `<input type="search">` in `SafeChatKeyboard.tsx` with 1-tap
+     `QUICK_SEARCH_CHIPS`, upgraded `ChatTickReceipt` read ticks to green double
+     check inside white circle, and rendered wrapped multi-line staged composer
+     text (`whitespace-pre-wrap`) with a blinking `|` cursor.
+4. Plus Action Menu, Study Group Guard & Unread Count Badges (Phase 4):
+   - Upgraded `ChatPlusDrawer.tsx` (`Gift`, `+ / -` stepper `Request`,
+     `Quiz Share`, `Challenge` -> `onStartQuizDuel`, `Post Share`).
+   - Enforced the Study Group Eligibility Guard (`>= 20` completed lessons &
+     1-group limit) inside `joinStudyCircleByInvite` (`studyCirclesStore.ts`),
+     `NotificationsDrawer.tsx`, and the newly split `FriendsListHub.tsx` Inbox
+     (`Friend Requests` vs `Study Group Invitations`), preserving pending invites
+     until eligible.
+   - Cleaned `ForwardMessagesSheet.tsx` & `PhoneNotificationBanner.tsx` (removed
+     `"ക്ലാൻ"` and `backdrop-blur-*`) and wired exact numeric unread badges
+     without `9+` truncation in `AppTopHeader.tsx` (Chat & Bell),
+     `BottomTabBar.tsx`, and `App.tsx`.
+   - Verified zero `'And'`/`'and'` new filenames, `npx tsc --noEmit`, Vite 8
+     `npm run build`, and `npm run lint` passed with 0 errors.
 
 ================================================================================
 9-STEP MASTER ROADMAP & FUTURE UPDATES LIST (SINGLE SOURCE OF TRUTH)
@@ -335,98 +554,131 @@ HISTORICAL EVOLUTION & MILESTONE LOG (STEPS 1–5 & PRE-CONSOLIDATION)
   teleport fix + Metro train speed (`+/-`) & frame stutter/lag fix + Phase 1
   zero-'And' single-entity modular split (`mahalluLoopRoute.ts`,
   `vendingMachines3D.ts`, `worldUpgrades2026World3D.ts`).
-- [PENDING — Step 2] Phase 2 zero-'And' single-entity modular split: break up
-  `AnnouncementJeep3DScene.tsx` & `VehicleSimulationHost.tsx` into separate
-  single-purpose folders/files (`terrain/`, `settlements/`, `cameras/`,
-  `pov-equipment/`, `staged-loader/`, `simulation/`, `auto-drive/`, `transit/`,
-  `hud/`).
-- [PENDING — Step 3] Phase 3 zero-'And' single-entity modular split: break up
-  `FullMainMapModal.tsx`, `InteractiveGlobe3DModal.tsx`, `SettingsHubModal.tsx`,
-  `App.tsx`, `PhoneUtilityApps.tsx`, `PhoneMessagesApp.tsx`, and pre-existing
-  `TransitAndBoardingModals.tsx` into isolated single-entity folders/files.
-- [PENDING — Step 4] Legacy folder path cleanup (`india/kerala/thrissur` ->
+- [DONE — Step 2] Phase 2 zero-'And' single-entity modular split:
+  * Extracted `AnnouncementJeep3DScene.tsx` (10,200+ -> 6,898 lines) into
+    `src/world/terrain/terrainGroundBuilder.ts`,
+    `src/world/settlements/kairaliHousesBuilder.ts`,
+    `src/world/settlements/villageFoliageScatter.ts`,
+    `src/world/settlements/villageStreetLightsBuilder.ts`,
+    `src/world/cameras/sceneCameraRig.ts`,
+    `src/world/gear/povEquipment3D.ts`, and
+    `src/world/bootstrap/stagedWorldLoader.ts`.
+  * Extracted `VehicleSimulationHost.tsx` (16,323 -> 10,003 lines) simulation,
+    navigation, progression, boarding, and transit logic into
+    `src/missions/sim/useCareerProgression.ts`,
+    `src/missions/sim/useAutoDriveNav.ts`,
+    `src/missions/sim/useVehicleSimulationLoop.ts`,
+    `src/transit/useBoardingController.ts`, and
+    `src/transit/useTransitController.ts`, keeping 100% of existing
+    exports and `AnnouncementVehicleGame.tsx` compatibility intact.
+- [DONE — Step 3] Phase 3 zero-'And' single-entity modular split: split &
+  deleted `TransitAndBoardingModals.tsx` into `boarding-prompt/`, `railway-atm/`,
+  `elevated-atm/`; modularized `FullMainMapModal.tsx` (`main-map/`),
+  `InteractiveGlobe3DModal.tsx` (`globe-3d/`), `SettingsHubModal.tsx` (`sections/`),
+  `PhoneUtilityApps.tsx` (`utility-apps/`), `PhoneMessagesApp.tsx` (`messages/`),
+  `VehicleSimulationHost.tsx` HUD/overlays (`src/ui/hud/`), and `App.tsx`
+  (`src/app/home-screen/`, `src/app/modals-host/`); standardized rival opponent
+  labels to `"മത്സരാർത്ഥി"`.
+- [DONE — Step 4] Legacy folder path cleanup (`india/kerala/thrissur` ->
   `dakshina-bharata/kairali/malabar`, `uae-dubai` -> `al-mashriq`, `kerala-buses`
-  -> `kairali-buses`, `kerala-taxis` -> `kairali-taxis`) + unused asset &
-  orphan file cleanup (remove 15 unused images in `public/assets/aistudio/`
-  keeping `image_52ac759d.png` & `image_d5faca3e.png`, remove
-  `skssf_social_banner_1795867074151.jpg`, and remove orphaned
-  `AlbirrGardenWateringGame.tsx`, `level1Data.ts`, and dead legacy 3D code in
-  `KeralaCityVehicleFleet3D.tsx`).
-- [PENDING — Step 5] Full live gameplay, flight altitude ceiling, `server.ts`
-  Gemini TTS model ID (`gemini-2.5-flash-preview-tts`) & edge-case verification.
-- [PENDING — Step 6] New 3D World Features (each in its own isolated
-  single-entity folder with `manifest.ts` Add-on/Mod/Skin Store readiness) —
-  Vehicle Wash, Paint Shop, Mechanic Garage, Ship Repair Drydock, non-violent
-  Farming/Quarry/Construction vehicles & missions, Billboards, Road Signs, and
-  walkable interiors for Hospital, Library, Airport Terminal, and Organization
+  -> `kairali-buses`, `kerala-taxis` -> `kairali-taxis`), duplicate wrapper
+  consolidation (`OnFootTouchControls.tsx`, `src/missions/shared/cityVehicleMissions.ts`),
+  and `FriendsListHub.tsx` legacy naming/comment cleanup.
+- [DONE — Step 5] Full live gameplay, flight altitude ceiling (`120m` heli / `36m`
+  seaplane + spherical globe sync), live server `/api/tts` (`v1beta`
+  `gemini-3.8-flash-lite-tts` / `gemini-3.8-flash-tts` + `2.5` fallback) smoke
+  test, Adhan (`1.0x`) yield sync & edge-case verification.
+- [DONE — Step 6] New 3D World Features (each in its own isolated single-entity
+  folder with `manifest.ts` Add-on/Mod/Skin Store readiness) — Vehicle Wash,
+  Paint Shop, Mechanic Garage, Ship Repair Drydock, non-violent Farming/Quarry/
+  Construction vehicles (`tractor`, `harvester`, `dump-truck`, `cement-mixer`) &
+  hubs, Billboards, Road Signs, `toggleWorldDayNight()` HUD toggle, and walkable
+  interiors for Library, School, Hospital, Airport Terminal, and 5 Organization
   Offices.
-- [PENDING — Step 7] Social/Profile/Chat Update Phases 1–4 — Profile granular
-  Show/Hide switches, 'എന്റെ പേജ്' 100% comment count sync & universal profile
-  navigation, custom slide-up 1-tap Chat keyboard, green tick in white circle,
-  Study Group eligibility guard & Friend Request separation, floating pop-up
-  notifications & unread count badges, and Custom Cover Studio
-  (`الْكَعْبَةُ الْمُشَرَّفَةُ` outline & 3D depth designs).
-- [PENDING — Step 8] Social/Quiz/Game Mode Update Phases 5–6 & 8–10 + Unified
-  Main-App <-> In-Game Phone Mirroring (`IlmWallTab` & `ChatHub` via
-  `compactPhoneMode`), Achievement/Badge/Lesson/Quiz/Milestone high-res PNG Card
-  rendering (saveable/sendable/shareable), Strict Safe-Keyboard Parity (zero
-  unlisted words; Poll Discussion options + `@` Mention/Tag button), Private Chat
-  3D Spotting Photo Messages, rich Geo/Time/Hijri/Weather post metadata + Climate
-  History Log, Auto-Identification & Tagging Prompts, Arena modes, speed-reward
-  up-timer, `❓ സഹായം & FAQ` hub & Add-on/Mod/Skin Store integration.
+- [DONE — Step 7] Social/Profile/Chat Update Phases 1–4 — Step 6 Polish (GPS
+  pins + fitness labels), Custom Cover Studio (`floral_rosette`,
+  `kaaba_outline`, 4-way nudge, Random cover), Profile dates/status (`Registered`,
+  `Online`/`Offline`, `Joined Date`/`Last Active`), synthesized `playWhoosh` SFX,
+  1-tap zero-OS Safe Chat Keyboard, green-in-white-circle read ticks,
+  `Purple-Pink` theme, `+ / -` Coin Request stepper, `Challenge` -> Quiz Duel,
+  Study Group Guard (`>= 20` lessons + 1-group limit) & separated Inbox, exact
+  numeric unread badges (no `9+` cap), and strict language & blur hygiene.
+- [DONE — Step 8] Social/Quiz/Game Mode Update Phases 5–6 & 8–10 + Sections
+  23–24 (Subhi-Adhan `05:35–05:39 AM` timeline & Native Majlisunnoor Reader,
+  In-Game Smartphone OS & 3D Mobile Shop Charging, Unified Main-App <-> In-Game
+  Phone Mirroring `compactPhoneMode`, PNG Achievement/Badge Cards, Safe-Keyboard
+  16-Category Expansion + Poll Discussion & `@` Mention, 3D Vehicle Spotting &
+  Weather Log, Non-Blocking Up-Counting Timers, Momentum 26 / Samastha Quiz
+  Integration, Fair Heart Recovery 2-Question Reset, Zero `backdrop-blur-*` / Zero
+  `MeshPhysicalMaterial` / Zero `<iframe>`, and `❓ സഹായം & FAQ`).
 - [PENDING — Step 9] Final `dev-logs/DEV_MASTER_LOG.txt` sync, multi-expert
   inspection audit & release build verification.
 
 ================================================================================
 UNWIRED & INCOMPLETE AUDIT LIST (LIVE CODEBASE SCAN — 2026-12-16)
 ================================================================================
-1. `server.ts` Gemini TTS Model IDs (lines 107 & 257):
-   - Still references `'gemini-3.8-flash-lite-tts'` and `'gemini-3.8-flash-tts'`;
-     must be updated to active supported `@google/genai` TTS model ID
-     `'gemini-2.5-flash-preview-tts'`. (Scheduled: Step 5).
-2. Orphaned & Dead Legacy Modules (`src/components/`, `src/data/`):
-   - `src/components/AlbirrGardenWateringGame.tsx` (2,087 lines — unimported).
-   - `src/data/level1Data.ts` (201 lines — unimported).
-   - `src/components/KeralaCityVehicleFleet3D.tsx` (2,912 lines — ~2,750 dead
-     lines; only metadata types/constants referenced). (Scheduled: Step 4).
-3. Unused Visual Assets (`public/assets/aistudio/`, `src/assets/images/`):
-   - Unreferenced screenshots/reference images in `public/assets/aistudio/` (keep
-     only `image_52ac759d.png` & `image_d5faca3e.png`) plus unused
-     `src/assets/images/skssf_social_banner_1795867074151.jpg`. (Scheduled: Step 4).
-4. Legacy Real-World Folder Paths (Contents Already Made-Up, Paths Pending Rename):
-   - `src/world/regions/india/kerala/thrissur/` -> `dakshina-bharata/kairali/malabar/`
-   - `src/world/regions/international/uae-dubai/` -> `al-mashriq/`
-   - `src/vehicles/land/kerala-buses/` -> `kairali-buses/`
-   - `src/vehicles/land/kerala-taxis/` -> `kairali-taxis/` (Scheduled: Step 4).
-5. Remaining Compound `'And'` File / Wrapper Cleanups & Oversized Monoliths:
-   - `src/ui/transit/TransitAndBoardingModals.tsx` still uses `"And"` in filename
-     (split into isolated transit-ticket & boarding modals in Step 3).
-   - Oversized monoliths queued for Steps 2–3: `VehicleSimulationHost.tsx`,
-     `AnnouncementJeep3DScene.tsx`, `FullMainMapModal.tsx`,
+1. `server.ts` Gemini TTS Model IDs & Adhan Yield [RESOLVED 2026-12-17 — STEP 5]:
+   - Upgraded `server.ts` to `@google/genai` `v1beta` `audioAi.interactions.create`
+     with `'gemini-3.8-flash-lite-tts'` (primary), `'gemini-3.8-flash-tts'`
+     (secondary), and `'gemini-2.5-flash-preview-tts'` fallback; removed dead
+     `serverTtsUnavailable` field in `narrator.ts` and unified `masjidAzanActive`
+     yield across `jeepAudioEngine.ts`, `narrator.ts`, and `sound.ts`.
+2. Orphaned & Dead Legacy Modules (`src/components/`, `src/data/`) [RESOLVED 2026-12-16]:
+   - Confirmed `src/components/AlbirrGardenWateringGame.tsx`,
+     `src/data/level1Data.ts`, and `src/components/KeralaCityVehicleFleet3D.tsx`
+     are completely removed; active mission metadata lives cleanly in
+     `src/data/cityVehicleMissions.ts` (updated `കേരള മഹല്ല്` -> `കൈരളി മഹല്ല്`).
+3. Unused Visual Assets (`public/assets/aistudio/`, `src/assets/images/`) [RESOLVED 2026-12-16]:
+   - Confirmed `skssf_social_banner_1795867074151.jpg` is absent, verified 100%
+     of `src/assets/images/` & `public/assets/illustrations/` are actively
+     referenced, and deleted all 11 unused uploaded screenshots from
+     `public/assets/aistudio/` keeping ONLY `image_52ac759d.png` & `image_d5faca3e.png`.
+4. Legacy Real-World Folder Paths [RESOLVED — STEP 4 2026-12-17]:
+   - `india/kerala/thrissur/` -> `dakshina-bharata/kairali/malabar/`
+   - `international/uae-dubai/` -> `international/al-mashriq/`
+   - `kerala-buses/` -> `kairali-buses/`
+   - `kerala-taxis/` -> `kairali-taxis/` (All imports updated & empty dirs removed).
+5. Compound `'And'` File Cleanup & Monolith Splits [RESOLVED — STEPS 3 & 4]:
+   - `src/ui/transit/TransitAndBoardingModals.tsx` split and deleted ->
+     `boarding-prompt/`, `railway-atm/`, `elevated-atm/`.
+   - Step 3 UI monolith splits completed: `FullMainMapModal.tsx`,
      `InteractiveGlobe3DModal.tsx`, `SettingsHubModal.tsx`, `App.tsx`,
-     `PhoneUtilityApps.tsx`, `PhoneMessagesApp.tsx`.
-   - Duplicate thin barrel wrappers queued for consolidation:
+     `PhoneUtilityApps.tsx`, `PhoneMessagesApp.tsx`, plus 5 HUD/overlay modules
+     extracted from `VehicleSimulationHost.tsx` into `src/ui/hud/`.
+   - Duplicate thin barrel wrappers consolidated & deleted in Step 4:
      `src/components/vehicleGame/OnFootTouchControls.tsx`,
      `src/missions/shared/cityVehicleMissions.ts`.
-6. Incomplete Walkable 3D Building Interiors:
-   - Library (`library`), School (`school`), 5 Organization Offices
-     (`organization-offices`), and full Airport Terminal concourse (beyond check-in
-     desk) lack walkable 3D interiors. (Scheduled: Step 6).
-7. Unbuilt 3D World Stations & Service Facilities:
-   - Vehicle Wash, Paint Shop, Mechanic Garage, Ship Repair Drydock, non-violent
-     Farming/Quarry hubs, and dynamic Billboards are not yet built. (Scheduled: Step 6).
-8. Unwired / Unused Helpers & Flight Ceiling Check:
-   - `toggleWorldDayNight` exported in `gameWorldCalendar.ts` (uncalled).
-   - Helicopter/aircraft upper flight altitude ceiling & spherical globe altitude
-     clamp audit pending live edge-case verification. (Scheduled: Step 5).
+6. Incomplete Walkable 3D Building Interiors [RESOLVED 2026-12-18 — STEP 6]:
+   - Built walkable interiors & interior desk/portico interaction triggers for
+     Library (`library/`), School (`school/`), Hospital (`hospital/` open OP
+     foyer + pharmacy), Airport Terminal Concourse (`airport-terminal/` +
+     `airport/interior_checkin.ts`), and 5 Organization Offices
+     (`getOrganizationOfficeInteriorSpots()`).
+7. Unbuilt 3D World Stations & Service Facilities [RESOLVED 2026-12-18 — STEP 6]:
+   - Built & wired Vehicle Wash, Auto Paint Booth (6 live paint swatches),
+     Mechanic Garage, Ship Drydock, Farming Hub + Tractor/Harvester, Quarry Hub
+     + Dump Truck/Cement Mixer, Billboards, and Highway Road Signs.
+8. Unwired / Unused Helpers & Flight Ceiling Check [RESOLVED 2026-12-18 — STEP 5 & 6]:
+   - `toggleWorldDayNight()` (`gameWorldCalendar.ts`) now wired directly into
+     the `(i)` HUD drawer in `VehicleSimulationHost.tsx`.
+   - Helicopter (`120m`), Seaplane (`36m`), spherical globe curve reveal
+     (`42m–120m`), and `DistanceFogController`/`CompactNavigationMinimap`
+     altitude streams verified & synced in Step 5.
 9. Social, Phone Mirroring, PNG Achievement Cards & Safe-Keyboard Parity:
+   - Step 7 Core (Cover Studio, Dates/Status, Safe Keyboard, Whoosh, Purple-Pink
+     theme, `+` Menu, Study Group Guard & Exact Unread Badges) [RESOLVED 2026-12-18 — STEP 7].
    - Embedded Phone <-> Main-App `IlmWallTab`/`ChatHub` mirroring (`compactPhoneMode`),
      PNG Achievement/Badge/Milestone Cards, Poll Discussion & `@` Mention button in
      `SafeChatKeyboard`, 3D Private Chat spotting photo messages, Climate History
-     Log, `❓ സഹായം & FAQ`, and Plugin/Mod/Skin Store UI are pending. (Steps 7–8).
+     Log, `❓ സഹായം & FAQ`, Subhi-Adhan `05:35–05:39 AM` timeline, Smartphone
+     Charging & Plugin/Mod/Skin Store UI remain for Step 8.
+10. Future Curriculum & History Notes Expansion (Attached 5 Class-Notes Docs):
+   - Expand lessons & `historyScrollsRegistry.ts` from the 5 uploaded
+     Samastha / Momentum 26 class-notes text files in `public/assets/aistudio/`
+     while preserving zero living figures / zero real personal names rules. (Future Step A).
 
 ================================================================================
-VERIFIED WORKSPACE FILE & FOLDER TREE (UPDATED 2026-12-16 — STEP 1)
+VERIFIED WORKSPACE FILE & FOLDER TREE (UPDATED 2026-12-18 — STEP 9 VERIFIED)
 ================================================================================
 .
 ├── .env.example
@@ -452,7 +704,7 @@ VERIFIED WORKSPACE FILE & FOLDER TREE (UPDATED 2026-12-16 — STEP 1)
 │   └── assets/
 │       ├── favicon.svg
 │       ├── og-guide-game.jpg
-│       ├── aistudio/ (SKIMVB & Al-Birr logos + reference assets [cleanup Step 4])
+│       ├── aistudio/ (image_52ac759d.png, image_d5faca3e.png, + 5 Samastha/Momentum 26 class-notes source files for Step 8)
 │       ├── audio/ (19 audio assets: adhan, birds, waves, announcements, quran)
 │       ├── illustrations/ (31 static artwork assets)
 │       ├── official/ (8 official wing logos)
@@ -462,8 +714,8 @@ VERIFIED WORKSPACE FILE & FOLDER TREE (UPDATED 2026-12-16 — STEP 1)
     ├── index.css
     ├── main.tsx
     ├── app/
-    │   ├── home-screen/ (index.ts, LessonWorkspaceFrame.tsx, ModeAwareWelcomeGiftBox.tsx, WelcomeIntroScreen.tsx)
-    │   ├── modals-host/ (FreshInstallBackupModal.tsx, index.ts, StarterBadgeLockModal.tsx, StartupOnboardingModal.tsx)
+    │   ├── home-screen/ (CommunityWallSection.tsx, GameModeSelectorGrid.tsx, index.ts, LessonStageViewport.tsx, LessonWorkspaceFrame.tsx, MilestoneShareBanner.tsx, ModeAwareWelcomeGiftBox.tsx, WelcomeIntroScreen.tsx)
+    │   ├── modals-host/ (FreshInstallBackupModal.tsx, GlobalEcosystemModalsHost.tsx, index.ts, StarterBadgeLockModal.tsx, StartupOnboardingModal.tsx)
     │   └── navigation/ (AppFooter.tsx, AppTopHeader.tsx, BottomTabBar.tsx, index.ts, LessonFooterNav.tsx, levelMeta.tsx)
     ├── assets/images/ (23 bundled UI card & story images)
     ├── audio/
@@ -494,7 +746,6 @@ VERIFIED WORKSPACE FILE & FOLDER TREE (UPDATED 2026-12-16 — STEP 1)
     │       ├── HelicopterFlightDeck.tsx
     │       ├── JcbAttachmentDeck.tsx
     │       ├── KeralaFleetDrawer.tsx
-    │       ├── OnFootTouchControls.tsx
     │       ├── RefuelPromptModal.tsx
     │       ├── SahachariReliefLogisticsModal.tsx
     │       ├── vehicleControlsConfig.ts
@@ -521,7 +772,8 @@ VERIFIED WORKSPACE FILE & FOLDER TREE (UPDATED 2026-12-16 — STEP 1)
     │   ├── historyScrollsRegistry.ts
     │   ├── lessons/ (AllLessonsMapPage.tsx, LessonAnimatedBanner.tsx, lessonStorylines.tsx, Level1Story.tsx, level2Data.ts, Level2Ecosystem.tsx, level3Data.ts, Level3Organizer.tsx, level4Data.ts, Level4Strategy.tsx, StoryBoard.tsx, StoryIntro.tsx)
     │   ├── minigames/ (24 modular mini-games + instant-play hub + shared configs/controls)
-    │   └── quizzes/ (LessonCheckQuiz.tsx, lessonQuizzes.ts, visualQuizPack.ts, VisualQuizWidgets.tsx)
+    │   ├── quizzes/ (LessonCheckQuiz.tsx, lessonQuizzes.ts, visualQuizPack.ts, VisualQuizWidgets.tsx)
+    │   └── story/ (MorningTimelinePrologue.tsx)
     ├── missions/
     │   ├── index.ts
     │   ├── VehicleSimulationHost.tsx
@@ -530,7 +782,8 @@ VERIFIED WORKSPACE FILE & FOLDER TREE (UPDATED 2026-12-16 — STEP 1)
     │   ├── heavy-machinery/jcbCraneMissions.ts
     │   ├── rail-transit/ (metroMonorailMissions.ts, trainMissions.ts)
     │   ├── rescue-cleanup/roadCleanupMissions.ts
-    │   └── shared/ (CareerCampaignLauncher.tsx, careerCampaignTypes.ts, cityVehicleMissions.ts, FreeRoamLauncher.tsx, RefuelPromptModal.tsx, SahachariReliefLogisticsModal.tsx)
+    │   ├── shared/ (CareerCampaignLauncher.tsx, careerCampaignTypes.ts, FreeRoamLauncher.tsx, RefuelPromptModal.tsx, SahachariReliefLogisticsModal.tsx)
+    │   └── sim/ (useAutoDriveNav.ts, useCareerProgression.ts, useVehicleSimulationLoop.ts)
     ├── profile/
     │   └── (avatar, badge-studio, boss-challenge, certificates, cooldown-gate, cover-banner, grand-finale, greeting-cards, heritage-album, knowledge-market, knowledge-pass, lucky-vault, public-showcase, qr-verifier, seasonal-event, tap-actions, unified-profile)
     ├── social/
@@ -545,6 +798,8 @@ VERIFIED WORKSPACE FILE & FOLDER TREE (UPDATED 2026-12-16 — STEP 1)
     │   ├── trading-cards/ (heritageCardsCatalog.ts, useTradingCardActions.ts)
     │   └── wallet-coins/ (coinBoosts.ts, currencyCaps.ts, types.ts, useWalletCoinActions.ts)
     ├── transit/
+    │   ├── useBoardingController.ts
+    │   ├── useTransitController.ts
     │   ├── navigation/
     │   │   ├── bayPlanner.ts
     │   │   └── routePlanner.ts
@@ -555,35 +810,52 @@ VERIFIED WORKSPACE FILE & FOLDER TREE (UPDATED 2026-12-16 — STEP 1)
     │   └── pluginEntityContract.ts
     ├── ui/
     │   ├── artwork/ (CurrencyIcons.tsx, SvgArtwork.tsx, WhatsAppBrandSvg.tsx)
-    │   ├── hud/ (AudioEqualizerBars.tsx, DigitalSpeedNumberChip.tsx, FourModeSteeringDeck.tsx, ModernGearShifter.tsx, NotificationsBanner.tsx, SpeedometerGauge.tsx)
+    │   ├── faq/ (HelpFaqModal.tsx)
+    │   ├── hud/ (AudioEqualizerBars.tsx, ControlVisibilityManagerModal.tsx, DigitalSpeedNumberChip.tsx, FourModeSteeringDeck.tsx, GroundSteeringDeckRow.tsx, ModernGearShifter.tsx, NotificationsBanner.tsx, SimulationButtonTutorialModal.tsx, SimulationPausedSettingsModal.tsx, SimulationVictoryOverlay.tsx, SpeedometerGauge.tsx)
     │   ├── icons/ (SettingsAccentIcons.tsx)
     │   ├── legal-privacy/ (LegalPrivacyModal.tsx)
-    │   ├── maps/ (CompactNavigationMinimap.tsx, CompoundRooftopLayerSvg.tsx, FullMainMapModal.tsx, InteractiveGlobe3DModal.tsx, MapIconsSvg.tsx, MapTimelinePanel.tsx, OceanSeaNavigationModal.tsx, semanticZoomLayers.ts)
+    │   ├── maps/
+    │   │   ├── CompactNavigationMinimap.tsx, CompoundRooftopLayerSvg.tsx, FullMainMapModal.tsx, InteractiveGlobe3DModal.tsx, MapIconsSvg.tsx, MapTimelinePanel.tsx, OceanSeaNavigationModal.tsx, semanticZoomLayers.ts
+    │   │   ├── globe-3d/ (GlobeControlDock.tsx, globeTextures.ts, GlobeTopBar.tsx, globeTypes.ts, useGlobeEngine.ts)
+    │   │   └── main-map/ (mainMapTypes.ts, MapDistrictInfraSvg.tsx, MapMacroLayersSvg.tsx, MapPinnedGpsPanel.tsx, MapRegionDrawer.tsx, MapTopToolbar.tsx)
     │   ├── notifications/ (NotificationsDrawer.tsx, PhoneNotificationBanner.tsx)
     │   ├── official-resources/ (OfficialResourceHubModal.tsx)
     │   ├── onboarding/ (GentleCoachMark.tsx, SpotlightTutorialKit.tsx, SymbolDoubleTapTooltip.tsx, VisualOnboardingHint.tsx)
     │   ├── overlays/ (VendingMachineModal.tsx)
-    │   ├── phone/ (committeeGovernanceStore.ts, PhoneDialerApp.tsx, PhoneMediaApps.tsx, PhoneMessagesApp.tsx, PhoneNavigationApps.tsx, phoneStorage.ts, PhoneTransportApp.tsx, phoneTypes.ts, PhoneUtilityApps.tsx, ProgressiveVoiceNoteCard.tsx, SmartphoneOSModal.tsx)
+    │   ├── phone/
+    │   │   ├── committeeGovernanceStore.ts, PhoneDialerApp.tsx, PhoneMediaApps.tsx, PhoneMessagesApp.tsx, PhoneMirrorsApp.tsx, PhoneNavigationApps.tsx, phoneStorage.ts, PhoneTransportApp.tsx, phoneTypes.ts, PhoneUtilityApps.tsx, ProgressiveVoiceNoteCard.tsx, SmartphoneOSModal.tsx
+    │   │   ├── messages/ (MessagesAttachmentDrawer.tsx, MessagesCommitteeHeader.tsx, MessagesStreamView.tsx, MessagesThreadList.tsx)
+    │   │   └── utility-apps/ (PhoneCalculatorApp.tsx, PhoneCalendarApp.tsx, PhoneCertificatesApp.tsx, PhoneClockApp.tsx, PhoneCommunityPreviewApp.tsx, PhoneTicketBookingApp.tsx, PhoneTimetableApp.tsx)
     │   ├── rewards/ (CoinRewardAnimator.tsx)
-    │   ├── settings-hub/ (GraphicsTierSelector.tsx, SettingsHubModal.tsx)
+    │   ├── settings-hub/
+    │   │   ├── GraphicsTierSelector.tsx, SettingsHubModal.tsx
+    │   │   └── sections/ (SettingsAudioSection.tsx, SettingsBackupSection.tsx, SettingsChatSection.tsx, SettingsControllerSection.tsx, SettingsDisplaySection.tsx, SettingsFeaturesSection.tsx, SettingsGameSection.tsx, SettingsGuideSection.tsx, SettingsNotificationsSection.tsx, SettingsPrimitives.tsx, settingsTypes.ts, SettingsVersionSection.tsx)
     │   ├── support-developer/ (SupportDeveloperModal.tsx)
-    │   ├── transit/ (TransitAndBoardingModals.tsx [split queued Step 3])
+    │   ├── transit/
+    │   │   ├── boarding-prompt/ (boardingPromptTypes.ts, DualBoardingPromptModal.tsx)
+    │   │   ├── elevated-atm/ (ElevatedTransitAtmModal.tsx)
+    │   │   └── railway-atm/ (RailwayAtmModal.tsx)
     │   └── tutorial/ (SymbolNamesWalkthroughOverlay.tsx)
     ├── utils/ (30 shared utility modules + mahalluLoopRoute.ts barrel)
     ├── vehicles/
     │   ├── index.ts, VehiclePersistenceManager.ts
     │   ├── helpers/robotHelper3D.ts
-    │   ├── aviation/ (airport-ground-support, commercial-airliners, rescue-helicopter, seaplane)
-    │   ├── land/ (ai-traffic, ambulance, fire-truck, jcb-excavator, kerala-buses [rename Step 4], kerala-taxis [rename Step 4], mobile-crane, skssf-jeep)
+    │   ├── aviation/ (airport-ground-support, commercial-airliners, rescue-helicopter, seaplane/model3D.ts+physics.ts)
+    │   ├── land/ (ai-traffic, ambulance, cement-mixer, dump-truck, fire-truck, harvester, jcb-excavator, kairali-buses, kairali-taxis, mobile-crane, skssf-jeep, tractor)
     │   ├── marine/ (ocean-ships, rescue-boat, wooden-canoe)
     │   ├── rail/ (goods-fuel-train, metro-monorail, passenger-train)
     │   └── shared/ (autoRideNavigator.ts, groundPhysicsCore.ts, materials.ts, missionAutoPlayEngine.ts, onFootPhysics.ts)
     └── world/
         ├── gameWorldCalendar.ts
         ├── benches/ (manifest.ts, sitBenches3D.ts)
-        ├── buildings/ (airport, fire-station, hospital, madrasa, masjid, organization-offices, petrol-pump, railway-stations, sahachari-center, buildingContext.ts, index.ts)
+        ├── billboards/ (billboards3D.ts, manifest.ts)
+        ├── bootstrap/ (stagedWorldLoader.ts)
+        ├── buildings/ (airport, airport-terminal, fire-station, hospital, library, madrasa, masjid, mobile-shop, organization-offices, petrol-pump, railway-stations, sahachari-center, school, buildingContext.ts, index.ts)
         ├── bus-stops/ (manifest.ts, busStops3D.ts)
+        ├── cameras/ (sceneCameraRig.ts)
         ├── districts/al-bayan-township/ (alBayanTownshipSpecs.ts, alBayanTownshipWorld3D.ts)
+        ├── farming-hub/ (farmingHub3D.ts, manifest.ts)
+        ├── gear/ (povEquipment3D.ts)
         ├── globe/ (worldContinents3D.ts, worldGlobeData.ts)
         ├── infrastructure/
         │   ├── elevation/walkableElevation.ts
@@ -598,12 +870,165 @@ VERIFIED WORKSPACE FILE & FOLDER TREE (UPDATED 2026-12-16 — STEP 1)
         │   ├── worldBenchesRegistry.ts
         │   ├── worldUpgrades2026World3D.ts
         │   └── vending/ (manifest.ts, vendingCabinet3D.ts, vendingItemsCatalog.ts, vendingPlacementsRegistry.ts)
-        ├── regions/ (borderSignLogic.ts, globeHierarchy.ts, interStateScenery3D.ts, malabarPlacesRegistry.ts, worldMapRegistry.ts, india/kerala/thrissur/mahalluRegion.ts [rename Step 4], international/uae-dubai/dubaiHubSpec.ts [rename Step 4])
+        ├── quarry-hub/ (manifest.ts, quarryHub3D.ts)
+        ├── regions/ (borderSignLogic.ts, globeHierarchy.ts, interStateScenery3D.ts, malabarPlacesRegistry.ts, worldMapRegistry.ts, dakshina-bharata/kairali/malabar/mahalluRegion.ts, international/al-mashriq/marjanHubSpec.ts)
+        ├── road-signs/ (manifest.ts, roadSigns3D.ts)
         ├── roads/ (roadClearanceQueries.ts, roadElevationQueries.ts, roadNetworkSpecs.ts)
         ├── robo-dogs/companion-dog/ (manifest.ts, companionRoboDogs3D.ts)
         ├── robots/humanoid-robot/ (manifest.ts, footpathRobots3D.ts)
+        ├── service-stations/ (serviceStationsWorld3D.ts, stationsRegistry.ts, mechanic-garage/, paint-shop/, ship-drydock/, vehicle-wash/)
+        ├── settlements/ (kairaliHousesBuilder.ts, villageFoliageScatter.ts, villageStreetLightsBuilder.ts)
         ├── streaming/ (ChunkStreamManager.ts, DistanceFogController.ts)
         ├── summit-village/ (manifest.ts, summitVillage3D.ts)
+        ├── terrain/ (terrainGroundBuilder.ts)
         └── unarmed-base/ (manifest.ts, unarmedBase3D.ts)
+
+================================================================================
+[2026-12-18 — STEP 8] COMPLETED SUMMARY & AUDIT RECORD
+================================================================================
+1. **UI & Safe-Mode Hygiene**:
+   - Eliminated all `backdrop-blur-*` classes across `src/` (`0` matches left).
+   - Zero `MeshPhysicalMaterial` in 3D scenes & Mobile Shop (`MeshStandardMaterial`
+     / `MeshLambertMaterial` only).
+   - Zero rendered `<iframe>` elements (replaced by native React Majlisunnoor reader).
+   - Zero `'And'`/`'and'` in all newly added file/folder names.
+2. **In-Game Smartphone OS, 3D Mobile Shop & Mirroring**:
+   - Added 3D Mobile Shop & Charging Bay (`src/world/buildings/mobile-shop/`).
+   - Upgraded `SmartphoneOSModal` with battery drain/recharge, 10% power saver,
+     home-screen + 3x3 app drawer, dialpad, gallery, GPS, Hijri/Gregorian calendar,
+     climate history log, and Malayalam TTS voice reader.
+   - Wired 1:1 `PhoneMirrorsApp.tsx` (`compactPhoneMode`) mirroring Main App
+     `IlmCommunityWallTab` and `ChatHub` directly inside the in-game phone.
+3. **Subhi–Adhan Prologue (Section 23) & Native Majlisunnoor Reader**:
+   - Built `src/education/story/MorningTimelinePrologue.tsx` covering `05:35 AM`
+     Adhan, Ustad mentorship, `05:36–05:39 AM` phone timeline (`1-on-1`, Group,
+     Secretary Alert, `Awrad wal Manaqib` Store links), and authentic 4-part Native
+     React Majlisunnoor Reader (`Fatihah/Dua -> Badriyyeen Baith -> Yaseen/3 Qul ->
+     Salawat Tunjina & Majlis Dua` with full `تَشْكِيلْ`) + `10:00 AM` Jeep handoff.
+4. **Safe Keyboard, PNG Cards, Weather Log & 3D Spotting**:
+   - Expanded `SafeChatKeyboard` (`islamicChatKeyboardData.ts`) across 16 categories
+     with Poll Discussion, `@` Mention, and Momentum 26 / Samastha chips.
+   - Added downloadable PNG Achievement/Badge Cards (`pngAchievementCard.ts`) with
+     Geo/Hijri/Gregorian/Weather tags mirrored across `ChatHub` (outgoing &
+     incoming bubbles), `IlmCommunityWallTab`, and Phone Gallery.
+   - Added 3D Vehicle/Aircraft/Vessel Spotting log + Weather log integration.
+5. **Quiz, Arena Timer, Fair Heart Recovery & Help/FAQ**:
+   - Added `MOMENTUM_SAMASTHA_QUIZZES`, 2 new `CRISIS_SCENARIOS`, and 2 new
+     `DETECTIVE_CASES` in `instantPlayData.ts` (zero living personal names).
+   - Replaced stressful countdowns with non-blocking up-counting elapsed timers in
+     `InstantPlayHub.tsx` and `ArenaHubView.tsx` + speed-bonus XP.
+   - Wired `useGameLives()` (`openHeartRecovery`) in Quiz Hub & Arena headers.
+   - Built `src/ui/faq/HelpFaqModal.tsx` (`❓ സഹായം & FAQ`) and wired into
+     `AppSideDrawer`, `SettingsGuideSection`, `SettingsHubModal`,
+     `GameModeSelectorGrid`, `GlobalEcosystemModalsHost`, and `App.tsx`.
+6. **Build, TypeScript & Lint Verification**:
+   - `npx tsc --noEmit` -> 0 errors.
+   - `npm run build` (`compile_applet`) -> succeeded.
+   - `lint_applet` (`tsc --noEmit`) -> succeeded.
+   - Next Milestones queued: **Future Step A** (IRC Highway & Procedural World) and
+     **Future Step B** (Footpath Auto-Brake, Sandspiel Physics, Minecraft House
+     Builder & Chayakada).
+
+================================================================================
+[2026-12-18 — STEP 9] FINAL FULL AUDIT & RELEASE VERIFICATION — COMPLETE
+================================================================================
+1. **Non-Violent, Aniconic & Icon/Label Compliance Audit (100% Clean)**:
+   - Replaced all remaining `🛡️`, `👤`, `👥`, `🕊️` emojis and `<Shield />`
+     Lucide icons across chat bubbles, forward sheets, badge studio, backup
+     preview, notifications drawer, 3D safety barrier toasts, Level 1 story,
+     and retro landline mini-game with approved symbols (`🏛️`, `🪪`, `💬`,
+     `🚧`, `🌿`, `<Landmark />`).
+   - Replaced `K9-BOT` UI label in `SettingsGameSection.tsx` with `K9-MECH`
+     and `ക്ലാനിൽ` in `liveCommunityPulse.ts` with `പഠന കൂട്ടായ്മയിൽ` (zero
+     user-facing `"Bot"`, `"AI"`, `"ഗിൽഡ്"`, `"ക്ലാൻ"` strings remain).
+2. **Arabic `تَشْكِيلْ`, Render Safety & Zero-'And' Audit (100% Clean)**:
+   - Fixed `AnnouncementJeep3DScene.tsx` Noorul Islam Madrasa board Arabic name
+     to `'مَدْرَسَةُ نُورِ الْإِسْلَامِ'` (`0` diacritic issues across `src/`).
+   - Confirmed `0` `MeshPhysicalMaterial`, `0` `backdrop-blur`/`backdrop-filter`,
+     `0` rendered `<iframe>` elements, and `0` `'And'`/`'and'` filenames/folders.
+3. **Chat, Status & Study Group Guard Audit (100% Enforced)**:
+   - `StoriesAndChannelsPanel`, `FriendsListHub`, and `PhoneMirrorsApp` strictly
+     filter statuses to accepted friends + self (`friendIdSet`), never exposing
+     un-friended strangers' statuses or non-friend DMs in the active inbox.
+   - Default seeded discoverable chat groups start unjoined (`joined: false`)
+     until explicitly joined; added dedicated Search & Explore sections inside
+     `GroupsAndCommunitiesPanel` and `StoriesAndChannelsPanel`.
+   - Verified `MIN_LESSONS_TO_JOIN_STUDY_GROUP = 20`, `MIN_LESSONS_TO_CREATE_STUDY_GROUP = 30`,
+     and single-circle active membership guard in `studyCirclesStore.ts` &
+     `FriendsListHub.tsx`.
+   - Mechanical Character Swap (`eye_only`, `robot_unit`, `robo_dog`) verified in
+     `SettingsGameSection.tsx`; non-core experimental Step A/B systems remain
+     cleanly deferred below.
+4. **Release Build Verification**:
+   - `npx tsc --noEmit` -> 0 errors.
+   - `npm run lint` (`lint_applet`) -> 0 errors.
+   - `npm run build` (`compile_applet`) -> succeeded with 0 errors.
+5. **Queued Post-Release Roadmap (Ready to Begin)**:
+   - **Future Step A**: IRC Highway Network & Procedural World Generation.
+   - **Future Step B**: Footpath Auto-Brake Safety, Sandspiel Soil/Water Physics,
+     Modular House Builder (Non-Violent Voxel Style), & Interactive Chayakada Hub.
 ================================================================================
 
+
+
+================================================================================
+[2026-12-21 — FUTURE STEP A: IRC 6-LANE HIGHWAY, PROCEDURAL WORLD, SPACING RULES,
+AL-BAYAN HELIPAD, TRANSPORT STANDS, AMRIT BHARAT, AAI GATE & 5-DOC AUDIT]
+================================================================================
+
+1. IRC 6-Lane Divided Highway & Dual Service Roads (`src/world/highway/`):
+   - Created `manifest.ts`, `ircHighwaySpecs.ts`, and `ircHighwayWorld3D.ts`.
+   - Dual-carriageway 6-lane divided corridor (`NH-66 Kairali Expressway`) with
+     raised Jersey concrete median, solid white outer / yellow median edge lines,
+     dashed 3+3 lane dividers, outer steel W-beam crash barriers.
+   - Dual parallel 2-lane ground Service Roads (`y = 0`) on BOTH sides.
+   - Tapered Entry (Acceleration) & Exit (Deceleration) ramps with chevron gore
+     markings and green IRC direction signboards.
+   - 6 grade-separated IRC concrete box-girder overpasses (`+6.2m`) clearing major
+     arterial connectors (Airport Blvd, Station East, Al-Bayan Blvd, Shipyard Harbor,
+     Station South, Backwater Kayal) with zero railway tracks crossing `airport_boulevard`.
+   - 4 Service Road Bus Bays strictly along Service Roads only (ZERO stops on 6-lane carriageway).
+   - 2 minor rural agricultural level crossings at-grade.
+   - Wired into `roadElevationQueries.ts`, `roadClearanceQueries.ts`, `walkableElevation.ts`,
+     `stagedWorldLoader.ts`, `MapDistrictInfraSvg.tsx`, and `malabarPlacesRegistry.ts`.
+
+2. Procedural World, Hydrological Continuity & Minimum Spacing Rules (`src/world/procedural/`):
+   - Upgraded `ChunkStreamManager.ts` with zero-allocation directional lookahead along
+     player heading & speed (`leadDist = clamp(|speed| * 2.3, 0, 125)`).
+   - Created `manifest.ts`, `minSpacingGuard.ts`, `watersideHouses3D.ts`, and
+     `proceduralSectorEngine.ts`.
+   - Strictly in-memory bounded LRU cache (`MAX_ACTIVE_SECTORS = 8`, ZERO `localStorage`
+     or `IndexedDB` chunk/terrain caching), time-sliced 1 sector/tick incremental build,
+     clean GPU geometry/material disposal on eviction & unmount.
+   - Added `mountainFeederStream` connecting Kunnummal Mountain slope -> waterfall plunge pool
+     -> village river -> west/east city canals -> open ocean in `waterwaysSpecs.ts` & `waterwaysWorld3D.ts`.
+   - Added road-connected aniconic Kairali waterside homes clear of carved channels & roads.
+   - Implemented `MIN_CATEGORY_SPACING_M` (`office: 85m`, `panchayat_office: 220m`, `masjid: 140m`,
+     `town: 180m`, `airport: 600m`, `metro_station: 110m`, `waterside_house: 44m`, `transport_stand: 95m`).
+
+3. Al-Bayan Helipad, Transport Stands, Amrit Bharat, AAI Gate & Free Vending:
+   - Aligned `AL_BAYAN_DISTRICT_SPEC.helipad` to exact transformed world center `(490.6, 157.4)`.
+   - Spawned dedicated `parked_albayan_heli` in `MAHALLU_PARKED_VEHICLES` seated flush at `y = 0.44`.
+   - Created `src/world/stands/` (`manifest.ts`, `transportStandsSpecs.ts`, `transportStandsWorld3D.ts`)
+     with KSRTC Bus Terminal Stand, Private Bus Stand, Auto-Rickshaw Stand, and Airport Taxi Stand;
+     wired into `stagedWorldLoader.ts`, `malabarPlacesRegistry.ts`, and `MapDistrictInfraSvg.tsx`.
+   - Upgraded `airportRailwayWorld3D.ts`: updated historical rail crossing docstring, added explicit
+     `AAI · AIRPORT AUTHORITY · DIPLOMATIC ACCESS` gantry board & painted lane strip, and added
+     **Amrit Bharat Station** signage, solar canopy array, digital LED status board, and tactile ramp
+     strip at Stations A & B.
+   - Added `vm_ksrtc_service_plaza` (100% free `0` coin Vending Machine) in `vendingPlacementsRegistry.ts`.
+
+4. 5-Doc Class Notes Audit (Deferred Audit Completed):
+   - Verified 35/35 core wings & portals already covered in `officialLogos.ts` & `officialLinks.ts`.
+   - Added remaining constructive educational entries (`SKJM`, `SKJMF`, `SEA`, `MEAEC`, `Al-Mu'allim` &
+     `Kurunnukal`, plus `Momentum 26` frameworks: 5 Organizing Pillars, LPC Crisis Model, 5W+1H,
+     Giraffe & Ladder Model, 10-15% Buffer & Green Protocol, Tarkul Ma La Ya'ni) cleanly into
+     `src/education/historyScrollsRegistry.ts` and `src/ui/official-resources/OfficialResourceHubModal.tsx`
+     with ZERO real personal names and ZERO political controversies.
+
+5. Single-Entity Zero-'And' Modules Added:
+   - `src/world/highway/{manifest.ts, ircHighwaySpecs.ts, ircHighwayWorld3D.ts}`
+   - `src/world/procedural/{manifest.ts, minSpacingGuard.ts, proceduralSectorEngine.ts, watersideHouses3D.ts}`
+   - `src/world/stands/{manifest.ts, transportStandsSpecs.ts, transportStandsWorld3D.ts}`
+   - Hygiene Verified: ZERO `'And'`/`'and'` in new filenames/folders, ZERO `MeshPhysicalMaterial`,
+     ZERO `backdrop-filter`/`backdrop-blur`, ZERO `<iframe>`, aniconic & non-violent, full Arabic tashkeel.

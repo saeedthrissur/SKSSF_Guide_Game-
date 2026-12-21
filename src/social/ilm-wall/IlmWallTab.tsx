@@ -1,11 +1,22 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, BadgeCheck, Check, Copy, Gift, MessageCircle, Plus, RefreshCw, Repeat2, Send, Share2, SmilePlus, ThumbsUp, X, } from 'lucide-react';
+import { ArrowLeft, BadgeCheck, Check, CloudSun, Copy, Download, Gift, MessageCircle, Plus, RefreshCw, Repeat2, Send, Share2, SmilePlus, ThumbsUp, X, } from 'lucide-react';
 import {
   addWallPresetReply, generateAgeConsistentComments, generateInfiniteWallBatch, getCanonicalPostCommentCount, loadUserWallPosts, publishGiftCelebrationToWall, publishPlayerWallPost, publishQuizQuestionToWall, resharePostToMyWall, toggleWallReaction, voteOnWallPoll, WALL_PRESET_DUA_REPLIES, WALL_REACTION_EMOJIS, WALL_UPDATED_EVENT, type IlmWallPost, type IlmWallReply, type WallReactionEmoji } from './ilmWallStore';
 import { LESSON_QUIZZES } from '../../education/quizzes/lessonQuizzes';
 import { NewLearnersSpotlightCard } from '../new-learners/NewLearnersSpotlightCard';
 import { SafePostCommentKeyboard } from '../chat/SafeChatKeyboard';
 import { detectPostCommentContext } from '../../data/islamicChatKeyboardData';
+import {
+  downloadPngDataUrl,
+  getCurrentGeoDateWeatherMeta,
+  renderAchievementPngCardDataUrl,
+} from '../cards/pngAchievementCardRenderer';
+import {
+  addGalleryItem,
+  loadWeatherHistoryLog,
+  WEATHER_HISTORY_UPDATED_EVENT,
+} from '../../ui/phone/phoneStorage';
+import type { WeatherHistoryEntry } from '../../ui/phone/phoneTypes';
 import {
   buildDeterministicPeerFromSummary,
   type CommunityPeerProfile,
@@ -137,6 +148,8 @@ export interface IlmWallTabProps {
   onOpenChatWithPeer?: (peer: CommunityPeerProfile) => void;
   focusPostId?: string | null;
   onClearFocusPostId?: () => void;
+  /** Compact mode when mirrored inside the in-game Smartphone OS */
+  compactPhoneMode?: boolean;
 }
 
 export const IlmCommunityWallTab: React.FC<IlmWallTabProps> = ({
@@ -159,6 +172,7 @@ export const IlmCommunityWallTab: React.FC<IlmWallTabProps> = ({
   onOpenChatWithPeer,
   focusPostId,
   onClearFocusPostId,
+  compactPhoneMode = false,
 }) => {
   const { state } = useEcosystem();
   const [selectedChannelId, setSelectedChannelId] = useState<DistrictChannelId>(() =>
@@ -178,7 +192,12 @@ export const IlmCommunityWallTab: React.FC<IlmWallTabProps> = ({
   // Composer Modal (+ പോസ്റ്റ് ചെയ്യാം: earned milestones & suggested in-game quizzes)
   const [composerOpen, setComposerOpen] = useState(false);
   const [composerTab, setComposerTab] = useState<'achievements' | 'suggested_quiz'>('achievements');
+  const [attachPngCard, setAttachPngCard] = useState(true);
   const [photoNoticeExpanded, setPhotoNoticeExpanded] = useState(false);
+  const [weatherLogOpen, setWeatherLogOpen] = useState(false);
+  const [weatherHistory, setWeatherHistory] = useState<WeatherHistoryEntry[]>(() =>
+    loadWeatherHistoryLog()
+  );
   const [highlightedPostId, setHighlightedPostId] = useState<string | null>(null);
 
   // Press-and-hold / accessible tap 5-Reaction Picker
@@ -234,11 +253,14 @@ export const IlmCommunityWallTab: React.FC<IlmWallTabProps> = ({
       setCommentVersion((v) => v + 1);
     };
     const onSafetyUpdated = () => setSafetyState(loadSafetyModerationState());
+    const onWeatherUpdated = () => setWeatherHistory(loadWeatherHistoryLog());
     window.addEventListener(WALL_UPDATED_EVENT, onWallUpdated);
     window.addEventListener(SAFETY_MODERATION_UPDATED_EVENT, onSafetyUpdated);
+    window.addEventListener(WEATHER_HISTORY_UPDATED_EVENT, onWeatherUpdated);
     return () => {
       window.removeEventListener(WALL_UPDATED_EVENT, onWallUpdated);
       window.removeEventListener(SAFETY_MODERATION_UPDATED_EVENT, onSafetyUpdated);
+      window.removeEventListener(WEATHER_HISTORY_UPDATED_EVENT, onWeatherUpdated);
     };
   }, []);
 
@@ -480,7 +502,57 @@ export const IlmCommunityWallTab: React.FC<IlmWallTabProps> = ({
   };
 
   // ==================== GATED MILESTONE COMPOSER (+ പോസ്റ്റ് ചെയ്യാം) ====================
+  const liveGeoDateWeatherMeta = useMemo(
+    () => getCurrentGeoDateWeatherMeta(regionLabel),
+    [composerOpen, regionLabel, weatherHistory.length]
+  );
+
+  const composerPngPreviewUrl = useMemo(() => {
+    if (!composerOpen) return '';
+    return renderAchievementPngCardDataUrl({
+      authorName: displayName,
+      regionLabel,
+      rankTitleMl,
+      headlineMl: `${completedLessonsCount}/62 പാഠങ്ങൾ · ${xp} XP പഠന നേട്ടം`,
+      sublineMl: `ബാഡ്ജുകൾ: ${badgesCount} · സ്വർണ്ണം: ${goldBalance} · ഡയമണ്ട്: ${diamondsBalance}`,
+      metricBadge: `${rankTitleMl} · നേട്ട കാർഡ്`,
+      xp,
+      completedLessonsCount,
+      meta: liveGeoDateWeatherMeta,
+    });
+  }, [
+    badgesCount,
+    completedLessonsCount,
+    composerOpen,
+    diamondsBalance,
+    displayName,
+    goldBalance,
+    liveGeoDateWeatherMeta,
+    rankTitleMl,
+    regionLabel,
+    xp,
+  ]);
+
   const earnedComposerOptions = useMemo(() => {
+    const pngFieldsFor = (headlineMl: string, sublineMl: string, metricBadge: string) => {
+      if (!attachPngCard) return {};
+      const url = renderAchievementPngCardDataUrl({
+        authorName: displayName,
+        regionLabel,
+        rankTitleMl,
+        headlineMl,
+        sublineMl,
+        metricBadge,
+        xp,
+        completedLessonsCount,
+        meta: liveGeoDateWeatherMeta,
+      });
+      return {
+        pngCardDataUrl: url,
+        ...liveGeoDateWeatherMeta,
+      };
+    };
+
     const items: Array<{
       id: string;
       titleMl: string;
@@ -496,6 +568,9 @@ export const IlmCommunityWallTab: React.FC<IlmWallTabProps> = ({
         unlocked: true,
         lockReasonMl: '',
         publish: () => {
+          const headlineMl = 'ഞാൻ ഇതിൽ പുതിയതായി പഠനം തുടങ്ങി';
+          const sublineMl = 'സമസ്തയുടെയും SKSSF-ന്റെയും വിജ്ഞാന യാത്രയിൽ എല്ലാവരുടെയും ദുആ പ്രതീക്ഷിക്കുന്നു.';
+          const metricBadge = 'പുതിയ പഠിതാവ്';
           publishPlayerWallPost({
             kind: 'intro',
             userId,
@@ -504,9 +579,10 @@ export const IlmCommunityWallTab: React.FC<IlmWallTabProps> = ({
             avatarId,
             rankTier,
             rankTitleMl,
-            headlineMl: 'ഞാൻ ഇതിൽ പുതിയതായി പഠനം തുടങ്ങി',
-            sublineMl: 'സമസ്തയുടെയും SKSSF-ന്റെയും വിജ്ഞാന യാത്രയിൽ എല്ലാവരുടെയും ദുആ പ്രതീക്ഷിക്കുന്നു.',
-            metricBadge: 'പുതിയ പഠിതാവ്',
+            headlineMl,
+            sublineMl,
+            metricBadge,
+            ...pngFieldsFor(headlineMl, sublineMl, metricBadge),
           });
         },
       },
@@ -520,6 +596,9 @@ export const IlmCommunityWallTab: React.FC<IlmWallTabProps> = ({
         unlocked: badgesCount > 0 || completedLessonsCount >= 5,
         lockReasonMl: 'ആദ്യ ബാഡ്ജ് നേടിയ ശേഷം തുറക്കും',
         publish: () => {
+          const headlineMl = `${Math.max(1, badgesCount)} ഔദ്യോഗിക ബാഡ്ജുകൾ സ്വന്തമാക്കി!`;
+          const sublineMl = `${rankTitleMl} റാങ്ക് · ${completedLessonsCount}/62 പാഠങ്ങൾ · ${xp} XP`;
+          const metricBadge = `${rankTitleMl} · ബാഡ്ജ്`;
           publishPlayerWallPost({
             kind: 'achievement',
             userId,
@@ -528,9 +607,10 @@ export const IlmCommunityWallTab: React.FC<IlmWallTabProps> = ({
             avatarId,
             rankTier,
             rankTitleMl,
-            headlineMl: `${Math.max(1, badgesCount)} ഔദ്യോഗിക ബാഡ്ജുകൾ സ്വന്തമാക്കി!`,
-            sublineMl: `${rankTitleMl} റാങ്ക് · ${completedLessonsCount}/62 പാഠങ്ങൾ · ${xp} XP`,
-            metricBadge: `${rankTitleMl} · ബാഡ്ജ്`,
+            headlineMl,
+            sublineMl,
+            metricBadge,
+            ...pngFieldsFor(headlineMl, sublineMl, metricBadge),
           });
         },
       },
@@ -544,6 +624,9 @@ export const IlmCommunityWallTab: React.FC<IlmWallTabProps> = ({
         unlocked: completedLessonsCount >= 5,
         lockReasonMl: 'പാഠം 5 പൂർത്തിയാക്കിയ ശേഷം തുറക്കും',
         publish: () => {
+          const headlineMl = `${completedLessonsCount}/62 പാഠങ്ങൾ പൂർത്തിയാക്കി ഫോട്ടോ-രഹിത സർട്ടിഫിക്കറ്റ് നേടി!`;
+          const sublineMl = `${rankTitleMl} · ${xp} XP — അല്ലാഹു ഇൽമിൽ ബറകത്ത് നൽകട്ടെ.`;
+          const metricBadge = 'ഔദ്യോഗിക സർട്ടിഫിക്കറ്റ്';
           publishPlayerWallPost({
             kind: 'achievement',
             userId,
@@ -552,9 +635,10 @@ export const IlmCommunityWallTab: React.FC<IlmWallTabProps> = ({
             avatarId,
             rankTier,
             rankTitleMl,
-            headlineMl: `${completedLessonsCount}/62 പാഠങ്ങൾ പൂർത്തിയാക്കി ഫോട്ടോ-രഹിത സർട്ടിഫിക്കറ്റ് നേടി!`,
-            sublineMl: `${rankTitleMl} · ${xp} XP — അല്ലാഹു ഇൽമിൽ ബറകത്ത് നൽകട്ടെ.`,
-            metricBadge: 'ഔദ്യോഗിക സർട്ടിഫിക്കറ്റ്',
+            headlineMl,
+            sublineMl,
+            metricBadge,
+            ...pngFieldsFor(headlineMl, sublineMl, metricBadge),
           });
         },
       },
@@ -572,6 +656,8 @@ export const IlmCommunityWallTab: React.FC<IlmWallTabProps> = ({
             diamondsBalance >= 1
               ? `${diamondsBalance} ഡയമണ്ടും ${goldBalance} സ്വർണ്ണവും നേടി!`
               : `${goldBalance} സ്വർണ്ണ നാണയങ്ങൾ ശേഖരിച്ചു!`;
+          const sublineMl = 'വൈജ്ഞാനിക ക്വിസുകളിലൂടെയും പഠനത്തിലൂടെയും നേടിയ വിജയം.';
+          const metricBadge = diamondsBalance >= 1 ? `${diamondsBalance} ഡയമണ്ട്` : `${goldBalance} സ്വർണ്ണം`;
           publishPlayerWallPost({
             kind: 'achievement',
             userId,
@@ -581,8 +667,9 @@ export const IlmCommunityWallTab: React.FC<IlmWallTabProps> = ({
             rankTier,
             rankTitleMl,
             headlineMl: milestoneText,
-            sublineMl: `വൈജ്ഞാനിക ക്വിസുകളിലൂടെയും പഠനത്തിലൂടെയും നേടിയ വിജയം.`,
-            metricBadge: diamondsBalance >= 1 ? `${diamondsBalance} ഡയമണ്ട്` : `${goldBalance} സ്വർണ്ണം`,
+            sublineMl,
+            metricBadge,
+            ...pngFieldsFor(milestoneText, sublineMl, metricBadge),
           });
         },
       },
@@ -608,12 +695,14 @@ export const IlmCommunityWallTab: React.FC<IlmWallTabProps> = ({
     ];
     return items;
   }, [
+    attachPngCard,
     avatarId,
     badgesCount,
     completedLessonsCount,
     diamondsBalance,
     displayName,
     goldBalance,
+    liveGeoDateWeatherMeta,
     rankTier,
     rankTitleMl,
     regionLabel,
@@ -760,6 +849,23 @@ export const IlmCommunityWallTab: React.FC<IlmWallTabProps> = ({
             type="button"
             onClick={() => {
               sound.playClick();
+              setWeatherLogOpen((v) => !v);
+            }}
+            className={`min-h-[44px] px-3 py-2 rounded-2xl border text-xs font-black inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
+              weatherLogOpen
+                ? 'border-sky-500 bg-sky-600 text-white'
+                : 'border-sky-200 bg-sky-50 hover:bg-sky-100 text-sky-900'
+            }`}
+            title="കാലാവസ്ഥാ ഹിസ്റ്ററി ലോഗ്"
+          >
+            <CloudSun className="w-4 h-4 shrink-0" />
+            <span className="hidden sm:inline">കാലാവസ്ഥാ ലോഗ്</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              sound.playClick();
               setPhotoNoticeExpanded((v) => !v);
             }}
             aria-label="ഫോട്ടോ-രഹിത സുരക്ഷാ വിവരം"
@@ -770,6 +876,39 @@ export const IlmCommunityWallTab: React.FC<IlmWallTabProps> = ({
         </div>
       </div>
 
+      {weatherLogOpen && (
+        <div className="rounded-2xl border border-sky-200 bg-sky-50/75 p-3 space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-black text-sky-950 flex items-center gap-1.5">
+              <CloudSun className="w-4 h-4 text-sky-600 shrink-0" />
+              <span>🌦️ കാലാവസ്ഥാ ഹിസ്റ്ററി ലോഗ് ({weatherHistory.length})</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => setWeatherLogOpen(false)}
+              className="text-[11px] font-black text-sky-700 hover:underline cursor-pointer"
+            >
+              അടയ്ക്കാം
+            </button>
+          </div>
+          <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+            {weatherHistory.slice(0, 8).map((item) => (
+              <div
+                key={item.id}
+                className="rounded-xl bg-white border border-sky-100 px-2.5 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px]"
+              >
+                <div className="font-black text-slate-900">
+                  {item.seasonLabelMl} · {item.tempText}
+                </div>
+                <div className="font-semibold text-slate-600">
+                  📍 {item.locationMl} · 🌙 {item.hijriDateMl} · 📅 {item.gregorianDateMl}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {photoNoticeExpanded && (
         <p className="rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-[11px] font-semibold text-emerald-950 leading-relaxed">
           ഫോട്ടോ-രഹിത സുരക്ഷിത കമ്മ്യൂണിറ്റി ഫീഡ്: ഉപയോക്താക്കളുടെ സ്വകാര്യത സംരക്ഷിക്കുന്നതിനായി ഫീഡ് പോസ്റ്റുകളിൽ വ്യക്തിഗത ഫോട്ടോകളും ജില്ലാ വിവരങ്ങളും പ്രദർശിപ്പിക്കില്ല.
@@ -777,11 +916,13 @@ export const IlmCommunityWallTab: React.FC<IlmWallTabProps> = ({
       )}
 
       {/* New Learners & Registered Learners Welcome/Gift Spotlight Card */}
-      <NewLearnersSpotlightCard
-        onOpenChatWithPeer={onOpenChatWithPeer}
-        onInspectPeer={onInspectPeer}
-        onSocialActionNotice={onStatusMessage}
-      />
+      {!compactPhoneMode && (
+        <NewLearnersSpotlightCard
+          onOpenChatWithPeer={onOpenChatWithPeer}
+          onInspectPeer={onInspectPeer}
+          onSocialActionNotice={onStatusMessage}
+        />
+      )}
 
       {/* ==================== NEVER-ENDING FACEBOOK-STYLE FEED CARDS ==================== */}
       <div className="space-y-3.5">
@@ -868,6 +1009,79 @@ export const IlmCommunityWallTab: React.FC<IlmWallTabProps> = ({
                 giftSenderName={post.giftSenderName}
                 resharedFromName={post.resharedFromName}
               />
+
+              {/* Rendered PNG Achievement Card + Download/Save actions */}
+              {post.pngCardDataUrl && (
+                <div className="rounded-2xl border border-emerald-200 bg-slate-950/5 p-2 space-y-1.5">
+                  <img
+                    src={post.pngCardDataUrl}
+                    alt={post.headlineMl}
+                    className="w-full rounded-xl border border-emerald-300/60 object-cover"
+                  />
+                  <div className="flex flex-wrap items-center justify-end gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sound.playClick();
+                        downloadPngDataUrl(post.pngCardDataUrl || '', `skssf-card-${post.id.slice(-6)}.png`);
+                        onStatusMessage({ ok: true, text: 'PNG നേട്ട കാർഡ് ഡൗൺലോഡ് ചെയ്തു!' });
+                      }}
+                      className="min-h-[32px] px-2.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-[10.5px] font-black inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>PNG ഡൗൺലോഡ്</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sound.playSuccess();
+                        addGalleryItem({
+                          id: `gal_card_${Date.now()}`,
+                          album: 'camera',
+                          kind: 'photo',
+                          orientation: 'landscape',
+                          dataUrl: post.pngCardDataUrl || '',
+                          captionMl: post.headlineMl,
+                          locationNameMl: post.locationMl || regionLabel,
+                          worldX: 0,
+                          worldZ: 0,
+                          createdAtMs: Date.now(),
+                        });
+                        onStatusMessage({ ok: true, text: 'ഫോൺ ഗാലറിയിൽ PNG കാർഡ് സേവ് ചെയ്തു!' });
+                      }}
+                      className="min-h-[32px] px-2.5 rounded-lg bg-amber-100 hover:bg-amber-200 border border-amber-300 text-amber-950 text-[10.5px] font-black cursor-pointer"
+                    >
+                      📱 ഗാലറിയിൽ സേവ്
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Geo / Hijri / Gregorian / Weather Metadata Chips */}
+              {(post.locationMl || post.hijriDateMl || post.gregorianDateMl || post.weatherLabelMl) && (
+                <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-bold">
+                  {post.locationMl && (
+                    <span className="px-2 py-0.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900">
+                      📍 {post.locationMl}
+                    </span>
+                  )}
+                  {post.hijriDateMl && (
+                    <span className="px-2 py-0.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-950">
+                      🌙 {post.hijriDateMl}
+                    </span>
+                  )}
+                  {post.gregorianDateMl && (
+                    <span className="px-2 py-0.5 rounded-lg bg-slate-100 border border-slate-200 text-slate-700">
+                      📅 {post.gregorianDateMl}
+                    </span>
+                  )}
+                  {post.weatherLabelMl && (
+                    <span className="px-2 py-0.5 rounded-lg bg-sky-50 border border-sky-200 text-sky-900">
+                      {post.weatherLabelMl}
+                    </span>
+                  )}
+                </div>
+              )}
 
               {/* Interactive Poll Options (📊 വോട്ടെടുപ്പ്) */}
               {post.kind === 'poll' && post.pollOptions && post.pollOptions.length >= 2 && (() => {
@@ -1134,7 +1348,7 @@ export const IlmCommunityWallTab: React.FC<IlmWallTabProps> = ({
       {/* ==================== + പോസ്റ്റ് ചെയ്യാം EARNED MILESTONE COMPOSER MODAL ==================== */}
       {composerOpen && (
         <div
-          className={`fixed inset-0 ${Z_CLASS.MODAL_BACKDROP} bg-slate-950/70 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4`}
+          className={`fixed inset-0 ${Z_CLASS.MODAL_BACKDROP} bg-slate-950/70 flex items-end sm:items-center justify-center p-0 sm:p-4`}
           onClick={() => setComposerOpen(false)}
           role="dialog"
           aria-modal="true"
@@ -1197,6 +1411,94 @@ export const IlmCommunityWallTab: React.FC<IlmWallTabProps> = ({
 
               {composerTab === 'achievements' ? (
                 <>
+                  {/* PNG Achievement Card Live Preview & Studio Actions */}
+                  {composerPngPreviewUrl && (
+                    <div className="rounded-2xl border-2 border-emerald-200 bg-emerald-50/60 p-3 space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-black text-emerald-950">
+                          📸 PNG നേട്ട കാർഡ് (സ്ഥലം · തീയതി · കാലാവസ്ഥ)
+                        </span>
+                        <label className="inline-flex items-center gap-1.5 text-[11px] font-black text-emerald-800 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={attachPngCard}
+                            onChange={(e) => setAttachPngCard(e.target.checked)}
+                            className="accent-emerald-700 w-4 h-4"
+                          />
+                          <span>കാർഡ് ഒപ്പം ചേർക്കുക</span>
+                        </label>
+                      </div>
+                      <img
+                        src={composerPngPreviewUrl}
+                        alt="PNG നേട്ട കാർഡ് പ്രിവ്യൂ"
+                        className="w-full rounded-xl border border-emerald-300 shadow-xs"
+                      />
+                      <div className="grid grid-cols-3 gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            sound.playClick();
+                            downloadPngDataUrl(composerPngPreviewUrl, `skssf-card-${Date.now()}.png`);
+                            onStatusMessage({ ok: true, text: 'PNG കാർഡ് ഡൗൺലോഡ് ചെയ്തു!' });
+                          }}
+                          className="min-h-[36px] px-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-300 text-slate-900 text-[10.5px] font-black inline-flex items-center justify-center gap-1 cursor-pointer"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          <span>PNG</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            sound.playSuccess();
+                            addGalleryItem({
+                              id: `gal_card_${Date.now()}`,
+                              album: 'camera',
+                              kind: 'photo',
+                              orientation: 'landscape',
+                              dataUrl: composerPngPreviewUrl,
+                              captionMl: `${completedLessonsCount}/62 പാഠങ്ങൾ · ${xp} XP പഠന നേട്ടം`,
+                              locationNameMl: liveGeoDateWeatherMeta.locationMl,
+                              worldX: 0,
+                              worldZ: 0,
+                              createdAtMs: Date.now(),
+                            });
+                            onStatusMessage({ ok: true, text: 'ഫോൺ ഗാലറിയിൽ സേവ് ചെയ്തു!' });
+                          }}
+                          className="min-h-[36px] px-2 rounded-xl bg-amber-100 hover:bg-amber-200 border border-amber-300 text-amber-950 text-[10.5px] font-black cursor-pointer"
+                        >
+                          📱 ഗാലറി
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            sound.unlockAudio();
+                            sound.playUnlock();
+                            publishPlayerWallPost({
+                              kind: 'achievement',
+                              userId,
+                              displayName,
+                              regionLabel,
+                              avatarId,
+                              rankTier,
+                              rankTitleMl,
+                              headlineMl: `${completedLessonsCount}/62 പാഠങ്ങൾ · ${xp} XP പഠന നേട്ടം`,
+                              sublineMl: `ബാഡ്ജുകൾ: ${badgesCount} · സ്വർണ്ണം: ${goldBalance} · ഡയമണ്ട്: ${diamondsBalance}`,
+                              metricBadge: `${rankTitleMl} · PNG കാർഡ്`,
+                              pngCardDataUrl: composerPngPreviewUrl,
+                              ...liveGeoDateWeatherMeta,
+                            });
+                            setUserPosts(loadUserWallPosts());
+                            setComposerOpen(false);
+                            onStatusMessage({ ok: true, text: 'PNG നേട്ട കാർഡ് കമ്മ്യൂണിറ്റി വാളിൽ പോസ്റ്റ് ചെയ്തു!' });
+                          }}
+                          className="min-h-[36px] px-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-[10.5px] font-black cursor-pointer"
+                        >
+                          വാളിൽ പോസ്റ്റ് →
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
                   <p className="text-xs font-semibold text-slate-600 leading-relaxed">
                     നിങ്ങൾ യഥാർത്ഥത്തിൽ നേടിയ ബാഡ്ജുകൾ, സർട്ടിഫിക്കറ്റുകൾ, നാണയ നേട്ടങ്ങൾ എന്നിവ ഇവിടെ പങ്കുവെക്കാം.
                   </p>
@@ -1315,7 +1617,7 @@ export const IlmCommunityWallTab: React.FC<IlmWallTabProps> = ({
       {/* ==================== FACEBOOK-STYLE INFINITE SCROLL COMMENTS DRAWER ==================== */}
       {commentsPost && (
         <div
-          className={`fixed inset-0 ${Z_CLASS.MODAL_BACKDROP} bg-slate-950/75 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4`}
+          className={`fixed inset-0 ${Z_CLASS.MODAL_BACKDROP} bg-slate-950/75 flex items-end sm:items-center justify-center p-0 sm:p-4`}
           onClick={() => setCommentsPost(null)}
         >
           <div
@@ -1458,6 +1760,16 @@ export const IlmCommunityWallTab: React.FC<IlmWallTabProps> = ({
                 <SafePostCommentKeyboard
                   collapsible
                   postContext={detectPostCommentContext(commentsPost)}
+                  mentionCandidates={[
+                    {
+                      userId: commentsPost.authorUserId,
+                      displayName: commentsPost.authorName,
+                    },
+                    ...commentsList.slice(0, 6).map((c, idx) => ({
+                      userId: c.authorUserId || `rep_${idx}_${c.authorName}`,
+                      displayName: c.authorName,
+                    })),
+                  ]}
                   onSelectComment={handleTapPresetReply}
                 />
               </div>
@@ -1469,7 +1781,7 @@ export const IlmCommunityWallTab: React.FC<IlmWallTabProps> = ({
       {/* ==================== 2-OPTION SHARE SHEET ("🔁 എന്റെ പേജിലേക്ക് പങ്കുവെക്കുക") ==================== */}
       {sharePost && (
         <div
-          className={`fixed inset-0 ${Z_CLASS.MODAL_BACKDROP} bg-slate-950/70 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4`}
+          className={`fixed inset-0 ${Z_CLASS.MODAL_BACKDROP} bg-slate-950/70 flex items-end sm:items-center justify-center p-0 sm:p-4`}
           onClick={() => setSharePost(null)}
         >
           <div

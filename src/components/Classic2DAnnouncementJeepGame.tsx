@@ -1618,7 +1618,7 @@ const Classic2DJeepInner: React.FC<Classic2DAnnouncementJeepProps> = ({
             {/* Floating Toast Notification inside Stage */}
             {toastMsg && !quietWarningActive && (
               <div className="pointer-events-none absolute top-3 inset-x-0 flex justify-center px-3 z-20">
-                <div className="px-3.5 py-1.5 rounded-full bg-slate-900/92 text-amber-200 text-xs font-black shadow-lg border border-amber-400/40 backdrop-blur-sm">
+                <div className="px-3.5 py-1.5 rounded-full bg-slate-900/92 text-amber-200 text-xs font-black shadow-lg border border-amber-400/40">
                   {toastMsg}
                 </div>
               </div>

@@ -109,7 +109,6 @@ class MaleStoryNarrator {
   private requestSeq: number = 0;
   private pendingSpeech: { text: string; caption?: string } | null = null;
   private gestureListenerAttached: boolean = false;
-  private serverTtsUnavailable: boolean = false;
   private unavailableNotice: boolean = false;
 
   constructor() {

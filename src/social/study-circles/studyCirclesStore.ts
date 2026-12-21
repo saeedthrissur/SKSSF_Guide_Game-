@@ -1388,9 +1388,10 @@ export function toggleStudyGroupMessageReaction(
 }
 
 /**
- * Accepts a direct Clan / Study Circle invitation from a peer or bot leader.
- * Safely joins the invited circle (bypassing closed/apply gates since the player was directly invited)
- * while respecting the 1-group rule by cleanly switching if needed.
+ * Accepts a direct Study Circle invitation from a peer.
+ * Strictly enforces:
+ * - Minimum 20 completed lessons (`MIN_LESSONS_TO_JOIN_STUDY_GROUP`)
+ * - 1-Group Limit (cannot join a second study group while already a member of another)
  */
 export function joinStudyCircleByInvite(
   circleId: string,
@@ -1402,6 +1403,15 @@ export function joinStudyCircleByInvite(
     return { ok: false, errorMl: 'ക്ഷണിച്ച പഠന കൂട്ടായ്മ കണ്ടെത്താനായില്ല.', state };
   }
 
+  // Enforce >= 20 completed lessons gate
+  if ((selfMember.completedLessons ?? 0) < MIN_LESSONS_TO_JOIN_STUDY_GROUP) {
+    return {
+      ok: false,
+      errorMl: `പഠന കൂട്ടായ്മയിൽ ചേരാൻ കുറഞ്ഞത് ${MIN_LESSONS_TO_JOIN_STUDY_GROUP} പാഠങ്ങൾ പൂർത്തിയാക്കണം (ഇപ്പോൾ: ${selfMember.completedLessons ?? 0}).`,
+      state,
+    };
+  }
+
   // If already in this circle, just ensure it's active
   if (target.members.some((m) => m.userId === selfMember.userId)) {
     const next: StudyCirclesStoreState = { ...state, activeCircleId: circleId };
@@ -1409,7 +1419,18 @@ export function joinStudyCircleByInvite(
     return { ok: true, circleNameMl: target.name, state: next };
   }
 
-  // Leave any previous circle cleanly to uphold the 1-group rule
+  // Enforce 1-Group Limit: block joining if already a member of another study group
+  const existingCircle = state.circles.find((c) =>
+    c.members.some((m) => m.userId === selfMember.userId)
+  );
+  if (existingCircle) {
+    return {
+      ok: false,
+      errorMl: `ഒരു സമയം ഒരു പഠന കൂട്ടായ്മയിൽ മാത്രമേ ചേരാൻ കഴിയൂ (നിലവിലെ കൂട്ടായ്മ: "${existingCircle.name}").`,
+      state,
+    };
+  }
+
   const nextCircles = state.circles.map((c) => {
     if (c.id === circleId) {
       return {
@@ -1437,15 +1458,6 @@ export function joinStudyCircleByInvite(
           },
         ].slice(-40),
       };
-    }
-    if (c.members.some((m) => m.userId === selfMember.userId)) {
-      const remaining = c.members.filter((m) => m.userId !== selfMember.userId);
-      const hasLeader = remaining.some((m) => m.role === 'leader');
-      const promoted =
-        !hasLeader && remaining.length > 0
-          ? remaining.map((m, idx) => (idx === 0 ? { ...m, role: 'leader' as StudyCircleRole } : m))
-          : remaining;
-      return { ...c, members: promoted };
     }
     return c;
   });

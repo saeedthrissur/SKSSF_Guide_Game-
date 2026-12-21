@@ -21,7 +21,7 @@ export const FreshInstallBackupModal: React.FC<FreshInstallBackupModalProps> = (
       role="dialog"
       aria-modal="true"
       aria-label="SKSSF ഗൈഡ് ഗെയിം സ്വാഗതം"
-      className="fixed inset-0 z-[125] bg-slate-950/78 backdrop-blur-xs flex items-center justify-center p-4"
+      className="fixed inset-0 z-[125] bg-slate-950/78 flex items-center justify-center p-4"
     >
       <div className="w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 border-2 border-emerald-500 shadow-2xl p-5 space-y-4">
         <div className="flex items-start justify-between gap-2">

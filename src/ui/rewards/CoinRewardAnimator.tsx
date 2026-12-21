@@ -631,7 +631,7 @@ export const CoinFlyGlobalOverlay: React.FC<{ currentXp?: number }> = ({ current
             role="dialog"
             aria-modal="true"
             aria-label="സമ്മാനം ലഭിച്ചു"
-            className={`fixed inset-0 ${Z_CLASS.COIN_CELEBRATION} bg-slate-950/60 backdrop-blur-[2px] flex items-center justify-center p-4 cursor-pointer select-none`}
+            className={`fixed inset-0 ${Z_CLASS.COIN_CELEBRATION} bg-slate-950/60 flex items-center justify-center p-4 cursor-pointer select-none`}
           >
             <div className="relative flex items-center justify-center">
               {/* Slow Rotating Golden Sunburst Light Rays */}

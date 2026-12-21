@@ -1556,6 +1556,7 @@ class JeepAudioEngine {
   /** Start (or resume) pre-recorded PA Loudspeaker announcement with real street echo */
   public startAnnouncement(audioUrls: string[], resetIndex = false): void {
     if (!audioUrls.length) return;
+    if (this.azanActive || sound.isAnyAdhanActive()) return;
     const sameScript =
       this.paAudioUrls.length === audioUrls.length &&
       this.paAudioUrls[0] === audioUrls[0];
@@ -1583,7 +1584,7 @@ class JeepAudioEngine {
 
   private async playTrackAt(idx: number, session: number): Promise<void> {
     if (!this.paActive || session !== this.paSessionId) return;
-    if (sound.isMuted()) {
+    if (sound.isMuted() || this.azanActive || sound.isAnyAdhanActive()) {
       this.paStatus = 'idle';
       this.emit();
       return;
@@ -1843,6 +1844,7 @@ class JeepAudioEngine {
       src.onended = () => {
         if (this.azanSource === src && this.azanSessionId === session && !this.azanPaused) {
           this.azanActive = false;
+          sound.setMasjidAzanActive(false);
           this.azanSource = null;
           this.azanGain = null;
           this.azanOffsetSec = 0;
@@ -1875,6 +1877,7 @@ class JeepAudioEngine {
     this.stopMasjidAzan();
     const session = ++this.azanSessionId;
     this.azanActive = true;
+    sound.setMasjidAzanActive(true);
     this.azanPaused = false;
     this.azanOffsetSec = 0;
     this.azanEndedCallback = onEnded ?? null;
@@ -1909,6 +1912,7 @@ class JeepAudioEngine {
         audio.onended = () => {
           if (this.azanAudio === audio && this.azanSessionId === session) {
             this.azanActive = false;
+            sound.setMasjidAzanActive(false);
             this.azanAudio = null;
             const cb = this.azanEndedCallback;
             this.azanEndedCallback = null;
@@ -1918,6 +1922,7 @@ class JeepAudioEngine {
         audio.onerror = () => {
           if (this.azanAudio === audio && this.azanSessionId === session) {
             this.azanActive = false;
+            sound.setMasjidAzanActive(false);
             this.azanAudio = null;
             const cb = this.azanEndedCallback;
             this.azanEndedCallback = null;
@@ -1929,6 +1934,7 @@ class JeepAudioEngine {
       } catch {
         if (this.azanSessionId === session) {
           this.azanActive = false;
+          sound.setMasjidAzanActive(false);
           this.azanAudio = null;
         }
       }
@@ -1980,6 +1986,7 @@ class JeepAudioEngine {
   public stopMasjidAzan(): void {
     this.azanSessionId++;
     this.azanActive = false;
+    sound.setMasjidAzanActive(false);
     this.azanPaused = false;
     this.azanOffsetSec = 0;
     this.azanEndedCallback = null;

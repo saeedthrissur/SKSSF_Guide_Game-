@@ -15,6 +15,9 @@ import type {
   PhoneChatMessage,
   PhoneChatThread,
   PhoneGalleryItem,
+  PhoneQuickToggles,
+  SpottedNearbyPeer,
+  WeatherHistoryEntry,
   WeatherSeason,
   WorldAudioRecording,
 } from './phoneTypes';
@@ -24,11 +27,18 @@ const KEYS = {
   RECORDINGS: 'skssf_phone_world_audio_v1',
   TICKETS: 'skssf_phone_free_tickets_v1',
   WEATHER: 'skssf_phone_weather_season_v1',
+  WEATHER_HISTORY: 'skssf_phone_weather_history_v1',
+  BATTERY: 'skssf_phone_battery_pct_v1',
+  QUICK_TOGGLES: 'skssf_phone_quick_toggles_v1',
   ALARMS: 'skssf_phone_alarms_v1',
   CALENDAR_TASKS: 'skssf_phone_calendar_tasks_v1',
   PEER_THREADS: 'skssf_phone_peer_threads_v1',
   MESSAGES: 'skssf_phone_messages_v1',
 } as const;
+
+export const PHONE_BATTERY_UPDATED_EVENT = 'skssf_phone_battery_updated';
+export const WEATHER_HISTORY_UPDATED_EVENT = 'skssf_weather_history_updated';
+export const PHONE_THREADS_UPDATED_EVENT = 'skssf_phone_threads_updated';
 
 function safeReadJson<T>(key: string, fallback: T): T {
   try {
@@ -362,5 +372,180 @@ export function appendPhoneMessage(threadId: string, msg: PhoneChatMessage): Rec
     [threadId]: [...prev, msg].slice(-60),
   };
   saveAllPhoneMessages(next);
+  try {
+    window.dispatchEvent(new CustomEvent(PHONE_THREADS_UPDATED_EVENT));
+  } catch {
+    // Ignore
+  }
   return next;
+}
+
+/* ==================== PHONE BATTERY & MOBILE SHOP RECHARGE ==================== */
+
+export function loadPhoneBattery(): number {
+  try {
+    const raw = window.localStorage.getItem(KEYS.BATTERY);
+    if (raw !== null) {
+      const n = Number(raw);
+      if (Number.isFinite(n)) return Math.max(5, Math.min(100, Math.round(n)));
+    }
+  } catch {
+    // Ignore
+  }
+  return 86;
+}
+
+export function savePhoneBattery(pct: number): number {
+  const clamped = Math.max(5, Math.min(100, Math.round(pct)));
+  try {
+    window.localStorage.setItem(KEYS.BATTERY, String(clamped));
+    window.dispatchEvent(new CustomEvent(PHONE_BATTERY_UPDATED_EVENT, { detail: clamped }));
+  } catch {
+    // Ignore
+  }
+  return clamped;
+}
+
+export function drainPhoneBattery(delta: number): number {
+  const curr = loadPhoneBattery();
+  return savePhoneBattery(Math.max(5, curr - Math.max(0, delta)));
+}
+
+export function rechargePhoneBatteryToFull(): number {
+  return savePhoneBattery(100);
+}
+
+/* ==================== PHONE QUICK TOGGLES ==================== */
+
+const DEFAULT_QUICK_TOGGLES: PhoneQuickToggles = {
+  wifi: true,
+  mobileData: true,
+  locationShare: true,
+  soundEnabled: true,
+  flashlight: false,
+};
+
+export function loadPhoneQuickToggles(): PhoneQuickToggles {
+  const stored = safeReadJson<Partial<PhoneQuickToggles> | null>(KEYS.QUICK_TOGGLES, null);
+  if (!stored) return { ...DEFAULT_QUICK_TOGGLES };
+  return {
+    wifi: stored.wifi ?? true,
+    mobileData: stored.mobileData ?? true,
+    locationShare: stored.locationShare ?? true,
+    soundEnabled: stored.soundEnabled ?? true,
+    flashlight: stored.flashlight ?? false,
+  };
+}
+
+export function savePhoneQuickToggles(next: PhoneQuickToggles): PhoneQuickToggles {
+  safeWriteJson(KEYS.QUICK_TOGGLES, next);
+  return next;
+}
+
+/* ==================== WEATHER HISTORY LOG ==================== */
+
+const SEED_WEATHER_HISTORY: WeatherHistoryEntry[] = [
+  {
+    id: 'wh_seed_summer',
+    season: 'summer',
+    seasonLabelMl: 'തെളിഞ്ഞ വെയിൽ',
+    locationMl: 'മലബാർ സെൻട്രൽ',
+    hijriDateMl: 'റമളാൻ 1, 1447',
+    gregorianDateMl: '2026-02-19',
+    tempText: '32°C',
+    recordedAtIso: new Date(Date.now() - 86400_000).toISOString(),
+  },
+  {
+    id: 'wh_seed_monsoon',
+    season: 'monsoon',
+    seasonLabelMl: 'മഴക്കാലം',
+    locationMl: 'കുന്നുമ്മൽ',
+    hijriDateMl: 'റമളാൻ 2, 1447',
+    gregorianDateMl: '2026-02-20',
+    tempText: '24°C',
+    recordedAtIso: new Date(Date.now() - 43200_000).toISOString(),
+  },
+];
+
+export function loadWeatherHistoryLog(): WeatherHistoryEntry[] {
+  const stored = safeReadJson<WeatherHistoryEntry[] | null>(KEYS.WEATHER_HISTORY, null);
+  if (!stored || stored.length === 0) {
+    safeWriteJson(KEYS.WEATHER_HISTORY, SEED_WEATHER_HISTORY);
+    return SEED_WEATHER_HISTORY;
+  }
+  return stored;
+}
+
+export function recordWeatherHistoryEntry(
+  entry: Omit<WeatherHistoryEntry, 'id' | 'recordedAtIso'>
+): WeatherHistoryEntry[] {
+  const existing = loadWeatherHistoryLog();
+  const next: WeatherHistoryEntry[] = [
+    {
+      ...entry,
+      id: `wh_${Date.now()}`,
+      recordedAtIso: new Date().toISOString(),
+    },
+    ...existing,
+  ].slice(0, 30);
+  safeWriteJson(KEYS.WEATHER_HISTORY, next);
+  try {
+    window.dispatchEvent(new CustomEvent(WEATHER_HISTORY_UPDATED_EVENT));
+  } catch {
+    // Ignore
+  }
+  return next;
+}
+
+/* ==================== 3D PEER SPOTTING -> PRIVATE CHAT ==================== */
+
+export function pushSpottedPeerMessageToPhone(params: {
+  peer: SpottedNearbyPeer;
+  playerNameMl: string;
+  locationMl: string;
+  snapshotDataUrl: string;
+}): void {
+  const { peer, playerNameMl, locationMl, snapshotDataUrl } = params;
+  const threadId = `peer_spot_${peer.id}`;
+  const threads = loadPeerThreads();
+  if (!threads.some((t) => t.id === threadId)) {
+    const nextThreads: PhoneChatThread[] = [
+      {
+        id: threadId,
+        kind: 'peer',
+        titleMl: peer.learnerNameMl,
+        subtitleMl: `${peer.plateNumber} · ${peer.vehicleLabelMl}`,
+        unreadCount: 0,
+        peerPlate: peer.plateNumber,
+        peerVehicleMl: peer.vehicleLabelMl,
+        isFriend: false,
+      },
+      ...threads,
+    ];
+    savePeerThreads(nextThreads);
+  }
+  appendPhoneMessage(threadId, {
+    id: `m_spot_${Date.now()}`,
+    threadId,
+    senderId: 'me',
+    senderNameMl: playerNameMl,
+    isMe: true,
+    textMl: `اَلسَّلَامُ عَلَيْكُمْ! ${locationMl} ഭാഗത്ത് വെച്ച് നിങ്ങളുടെ ${peer.vehicleLabelMl} (${peer.plateNumber}) കണ്ടിരുന്നു!`,
+    timestampMs: Date.now(),
+    media: snapshotDataUrl
+      ? {
+          kind: 'photo',
+          dataUrl: snapshotDataUrl,
+          captionMl: `${locationMl} — ${peer.learnerNameMl} (${peer.plateNumber})`,
+          locationNameMl: locationMl,
+          orientation: 'landscape',
+        }
+      : undefined,
+    sharedLocation: {
+      labelMl: locationMl,
+      x: peer.x,
+      z: peer.z,
+      mode: 'driving',
+    },
+  });
 }

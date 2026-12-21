@@ -13,6 +13,7 @@ import {
   Gem,
   Info,
   Keyboard,
+  Landmark,
   Lock,
   MapPin,
   Megaphone,
@@ -20,9 +21,9 @@ import {
   Pause,
   Play,
   Plus,
+  Search,
   Send,
   Settings,
-  Shield,
   SmilePlus,
   Sparkles,
   Star,
@@ -862,7 +863,7 @@ export const RichChatCardRenderer: React.FC<RichChatCardRendererProps> = ({
             />
             <div className="min-w-0 flex-1">
               <p className="text-[9px] font-black text-emerald-700 uppercase tracking-wide">
-                👤 കോൺടാക്ട് കാർഡ്
+                🪪 കോൺടാക്ട് കാർഡ്
               </p>
               <p className="text-xs font-black text-slate-900 truncate">
                 {contactCard.displayName}
@@ -886,13 +887,13 @@ export const RichChatCardRenderer: React.FC<RichChatCardRendererProps> = ({
         </div>
       )}
 
-      {/* GROUP / GUILD LINK CARD */}
+      {/* GROUP / STUDY CIRCLE LINK CARD */}
       {groupLinkCard && (
         <div className="rounded-2xl bg-white text-slate-900 border border-emerald-200 shadow-xs p-2.5 space-y-2 min-w-[210px]">
           <div className="flex items-start gap-2">
             <div className="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-800 flex items-center justify-center shrink-0">
               {groupLinkCard.kind === 'guild' ? (
-                <Shield className="w-4 h-4" />
+                <Landmark className="w-4 h-4" />
               ) : (
                 <Users className="w-4 h-4" />
               )}
@@ -900,10 +901,10 @@ export const RichChatCardRenderer: React.FC<RichChatCardRendererProps> = ({
             <div className="min-w-0 flex-1">
               <p className="text-[9px] font-black text-emerald-700">
                 {groupLinkCard.kind === 'guild'
-                  ? '🛡️ പഠന കൂട്ടായ്മ ലിങ്ക്'
+                  ? '🏛️ പഠന കൂട്ടായ്മ ലിങ്ക്'
                   : groupLinkCard.kind === 'community'
                   ? '📍 കമ്മ്യൂണിറ്റി ലിങ്ക്'
-                  : '👥 ഗ്രൂപ്പ് ക്ഷണ കാർഡ്'}
+                  : '💬 ഗ്രൂപ്പ് ക്ഷണ കാർഡ്'}
               </p>
               <p className="text-xs font-black text-slate-900 truncate">{groupLinkCard.name}</p>
               <p className="text-[10px] font-semibold text-slate-500 line-clamp-2">
@@ -1192,7 +1193,7 @@ const CHANNEL_ICON_CHOICES: string[] = [
   '📢',
   '🏛️',
   '📚',
-  '🛡️',
+  '⭐',
   '🌙',
   '🌺',
   '🏆',
@@ -1234,9 +1235,18 @@ export const StoriesAndChannelsPanel: React.FC<StoriesAndChannelsPanelProps> = (
     return () => window.removeEventListener(SAFETY_MODERATION_UPDATED_EVENT, syncSafety);
   }, []);
 
-  // Group stories by author (WhatsApp-style multi-story stacks per user!) & hide blocked/sandboxed accounts
+  const friendIdSet = useMemo(
+    () => new Set(friendsList.map((f) => f.userId)),
+    [friendsList]
+  );
+  const [channelSearchQuery, setChannelSearchQuery] = useState('');
+
+  // Group stories by author (WhatsApp-style multi-story stacks per user!) — STRICTLY Friends + Self only, hiding blocked/sandboxed accounts
   const authorStoryGroups = useMemo(() => {
-    const visible = stories.filter((s) => !shouldHideUserFromEcosystem(s.authorUserId, selfUserId, safetyState));
+    const visible = stories.filter((s) => {
+      const isFriendOrSelf = s.isSelf || s.authorUserId === selfUserId || friendIdSet.has(s.authorUserId);
+      return isFriendOrSelf && !shouldHideUserFromEcosystem(s.authorUserId, selfUserId, safetyState);
+    });
     const map = new Map<string, MessengerStory[]>();
     for (const s of visible) {
       const key = s.isSelf ? '__self__' : s.authorUserId;
@@ -1255,7 +1265,7 @@ export const StoriesAndChannelsPanel: React.FC<StoriesAndChannelsPanelProps> = (
       items,
       hasUnviewed: items.some((it) => !it.viewed),
     }));
-  }, [stories, selfUserId, safetyState]);
+  }, [stories, selfUserId, safetyState, friendIdSet]);
 
   const [viewingGroupIdx, setViewingGroupIdx] = useState<number | null>(null);
   const [viewingItemIdx, setViewingItemIdx] = useState<number>(0);
@@ -1386,7 +1396,7 @@ export const StoriesAndChannelsPanel: React.FC<StoriesAndChannelsPanelProps> = (
       },
       {
         id: 'ach_rank',
-        emoji: '⭐🛡️',
+        emoji: '⭐🏛️',
         headlineMl: `${rank} പദവി നേടി!`,
         arabic: 'مَا شَاءَ ٱللّٰهُ',
         sublineMl: `SKSSF ഇൽമ് യാത്രയിൽ ${xp} XP കരസ്ഥമാക്കി`,
@@ -1749,11 +1759,16 @@ export const StoriesAndChannelsPanel: React.FC<StoriesAndChannelsPanelProps> = (
               </button>
             );
           })}
+          {authorStoryGroups.length === 0 && (
+            <div className="flex-1 min-w-[180px] rounded-2xl bg-white border border-slate-200 px-3 py-2 flex items-center text-[11px] font-bold text-slate-600">
+              സുഹൃത്തുക്കളെ ചേർത്താൽ അവരുടെ 24h സ്റ്റാറ്റസുകൾ ഇവിടെ കാണാം.
+            </div>
+          )}
         </div>
       </div>
 
-      {/* 2. BROADCAST CHANNELS & TEAM/GUILD PAGES */}
-      <div className="space-y-2">
+      {/* 2. BROADCAST CHANNELS & TEAM/STUDY PAGES (Search / Explore Split) */}
+      <div className="space-y-2.5">
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-xs font-black text-slate-900 flex items-center gap-1.5">
             <Megaphone className="w-3.5 h-3.5 text-emerald-700" />
@@ -1772,45 +1787,128 @@ export const StoriesAndChannelsPanel: React.FC<StoriesAndChannelsPanelProps> = (
           </button>
         </div>
 
-        <div className="space-y-2">
-          {channels.map((ch) => (
+        {/* Search / Explore Channels & Pages */}
+        <div className="relative">
+          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={channelSearchQuery}
+            onChange={(e) => setChannelSearchQuery(e.target.value)}
+            placeholder="ചാനലുകളും പേജുകളും തിരയുക..."
+            className="w-full min-h-[36px] pl-8 pr-8 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-800 placeholder:text-slate-400"
+          />
+          {channelSearchQuery && (
             <button
-              key={ch.id}
               type="button"
-              onClick={() => {
-                sound.playClick();
-                setActiveChannelId(ch.id);
-              }}
-              className="w-full rounded-2xl bg-white border border-slate-200 hover:border-emerald-300 p-3 flex items-center gap-3 text-left cursor-pointer transition-colors"
+              onClick={() => setChannelSearchQuery('')}
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+              aria-label="തിരയൽ മായ്ക്കുക"
             >
-              <div className="w-11 h-11 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-xl shrink-0 overflow-hidden">
-                <FlexibleIconBadge icon={ch.iconEmoji} size={34} />
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1.5">
-                  <p className="text-xs font-black text-slate-900 truncate">
-                    {ch.name}
-                  </p>
-                  <span className="px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[9px] font-black shrink-0">
-                    {ch.kind === 'page' ? 'പേജ്' : 'ചാനൽ'}
-                  </span>
-                  {ch.isOwnedByUser && (
-                    <span className="px-1.5 py-0.5 rounded-md bg-emerald-100 text-emerald-900 text-[9px] font-black shrink-0">
-                      എന്റേത്
-                    </span>
-                  )}
-                </div>
-                <p className="text-[11px] font-semibold text-slate-500 truncate mt-0.5">
-                  {ch.posts[0]?.headlineMl || ch.descriptionMl}
-                </p>
-                <p className="text-[10px] font-bold text-emerald-700 mt-0.5">
-                  {ch.followersCount} ഫോളോവേഴ്സ് · {ch.posts.some((p) => p.poll) ? '📊 വോട്ടിംഗ് സജീവം' : `${ch.posts.length} പോസ്റ്റ്`}
-                </p>
-              </div>
-              <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+              <X className="w-3.5 h-3.5" />
             </button>
-          ))}
+          )}
         </div>
+
+        {(() => {
+          const cq = channelSearchQuery.trim().toLowerCase();
+          const filtered = cq
+            ? channels.filter(
+                (ch) =>
+                  ch.name.toLowerCase().includes(cq) ||
+                  ch.descriptionMl.toLowerCase().includes(cq)
+              )
+            : channels;
+          const followed = filtered.filter((ch) => ch.following);
+          const discoverable = filtered.filter((ch) => !ch.following);
+
+          const renderChannelRow = (ch: MessengerChannel, showFollowAction = false) => (
+            <div
+              key={ch.id}
+              className="w-full rounded-2xl bg-white border border-slate-200 hover:border-emerald-300 p-3 flex items-center gap-3 transition-colors"
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  sound.playClick();
+                  setActiveChannelId(ch.id);
+                }}
+                className="flex items-center gap-3 min-w-0 flex-1 text-left cursor-pointer"
+              >
+                <div className="w-11 h-11 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-xl shrink-0 overflow-hidden">
+                  <FlexibleIconBadge icon={ch.iconEmoji} size={34} />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5">
+                    <p className="text-xs font-black text-slate-900 truncate">
+                      {ch.name}
+                    </p>
+                    <span className="px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[9px] font-black shrink-0">
+                      {ch.kind === 'page' ? 'പേജ്' : 'ചാനൽ'}
+                    </span>
+                    {ch.isOwnedByUser && (
+                      <span className="px-1.5 py-0.5 rounded-md bg-emerald-100 text-emerald-900 text-[9px] font-black shrink-0">
+                        എന്റേത്
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[11px] font-semibold text-slate-500 truncate mt-0.5">
+                    {ch.posts[0]?.headlineMl || ch.descriptionMl}
+                  </p>
+                  <p className="text-[10px] font-bold text-emerald-700 mt-0.5">
+                    {ch.followersCount} ഫോളോവേഴ്സ് · {ch.posts.some((p) => p.poll) ? '📊 വോട്ടിംഗ് സജീവം' : `${ch.posts.length} പോസ്റ്റ്`}
+                  </p>
+                </div>
+              </button>
+              {showFollowAction ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playPop();
+                    onChannelsChange(toggleFollowChannel(ch.id));
+                  }}
+                  className="px-2.5 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-[10px] font-black shrink-0 cursor-pointer"
+                >
+                  + ഫോളോ
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playClick();
+                    setActiveChannelId(ch.id);
+                  }}
+                  aria-label="ചാനൽ തുറക്കുക"
+                  className="p-1 text-slate-400 hover:text-emerald-700 shrink-0 cursor-pointer"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+          );
+
+          return (
+            <div className="space-y-3">
+              <div className="space-y-2">
+                {followed.length > 0 ? (
+                  followed.map((ch) => renderChannelRow(ch, false))
+                ) : (
+                  <p className="text-[11px] font-bold text-slate-500 text-center py-2">
+                    ഫോളോ ചെയ്യുന്ന ചാനലുകളൊന്നും ലഭ്യമല്ല.
+                  </p>
+                )}
+              </div>
+
+              {discoverable.length > 0 && (
+                <div className="space-y-2 pt-1 border-t border-slate-200">
+                  <p className="text-[11px] font-black text-slate-700">
+                    🔍 കണ്ടെത്തുക · പുതിയ ചാനലുകളും പേജുകളും ({discoverable.length})
+                  </p>
+                  {discoverable.map((ch) => renderChannelRow(ch, true))}
+                </div>
+              )}
+            </div>
+          );
+        })()}
       </div>
 
       {/* WHATSAPP-STYLE GROUPED MULTI-STORY VIEWER WITH 3D TILTING USER CARD TRANSITION */}
@@ -2094,7 +2192,7 @@ export const StoriesAndChannelsPanel: React.FC<StoriesAndChannelsPanelProps> = (
                       : 'border-slate-200 text-slate-700'
                   }`}
                 >
-                  🛡️ പഠന കൂട്ടായ്മ പേജ്
+                  🏛️ പഠന കൂട്ടായ്മ പേജ്
                 </button>
               </div>
               <div className="flex flex-wrap gap-1.5">
@@ -2154,7 +2252,7 @@ export const StoriesAndChannelsPanel: React.FC<StoriesAndChannelsPanelProps> = (
   );
 };
 
-// ==================== 5. GROUPS, GUILD PAGE & DISTRICT/MEKHALA COMMUNITIES PANEL (👥 ഗ്രൂപ്പുകൾ TAB) ====================
+// ==================== 5. GROUPS, STUDY CIRCLE & DISTRICT/MEKHALA COMMUNITIES PANEL (💬 ഗ്രൂപ്പുകൾ TAB) ====================
 
 export interface GroupsAndCommunitiesPanelProps {
   selfUserId: string;
@@ -2182,6 +2280,7 @@ export const GroupsAndCommunitiesPanel: React.FC<GroupsAndCommunitiesPanelProps>
   onInspectPeer,
 }) => {
   const [subTab, setSubTab] = useState<'groups' | 'guild_page' | 'communities'>('groups');
+  const [groupSearchQuery, setGroupSearchQuery] = useState('');
   const [expandedDistrictId, setExpandedDistrictId] = useState<string>('dist_thrissur');
 
   const [createOpen, setCreateOpen] = useState(false);
@@ -2383,7 +2482,7 @@ export const GroupsAndCommunitiesPanel: React.FC<GroupsAndCommunitiesPanelProps>
                 }}
                 className="px-2 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-[10px] font-black cursor-pointer"
               >
-                {groupViewMode === 'chat' ? '🛡️ പേജ്' : '💬 ചാറ്റ്'}
+                {groupViewMode === 'chat' ? '🏛️ പേജ്' : '💬 ചാറ്റ്'}
               </button>
               {isGroupAdmin && (
                 <button
@@ -2444,7 +2543,7 @@ export const GroupsAndCommunitiesPanel: React.FC<GroupsAndCommunitiesPanelProps>
 
             <div className="rounded-2xl bg-white border border-slate-200 p-3.5 space-y-2">
               <p className="text-xs font-black text-slate-900">
-                👥 പ്രധാന അംഗങ്ങൾ ({activeGroup.memberCount})
+                💬 പ്രധാന അംഗങ്ങൾ ({activeGroup.memberCount})
               </p>
               <div className="flex flex-wrap gap-1.5">
                 {activeGroup.memberNames.map((mn, i) => (
@@ -2823,6 +2922,11 @@ export const GroupsAndCommunitiesPanel: React.FC<GroupsAndCommunitiesPanelProps>
             {groupBottomDrawer === 'keyboard' && (
               <SafeChatPhraseKeyboard
                 mode="study_group"
+                mentionCandidates={friendsList.map((f) => ({
+                  userId: f.userId,
+                  displayName: f.displayName,
+                  roleLabelMl: f.regionLabel,
+                }))}
                 lastIncomingPresetId={groupReplyTo?.presetId}
                 replyToBanner={
                   groupReplyTo
@@ -3147,7 +3251,7 @@ export const GroupsAndCommunitiesPanel: React.FC<GroupsAndCommunitiesPanelProps>
         {(
           [
             { id: 'groups' as const, label: '💬 ചാറ്റ് ഗ്രൂപ്പ്' },
-            { id: 'guild_page' as const, label: '🛡️ പഠന കൂട്ടായ്മ' },
+            { id: 'guild_page' as const, label: '🏛️ പഠന കൂട്ടായ്മ' },
             { id: 'communities' as const, label: '📍 കമ്മ്യൂണിറ്റി' },
           ] as const
         ).map((t) => (
@@ -3170,12 +3274,20 @@ export const GroupsAndCommunitiesPanel: React.FC<GroupsAndCommunitiesPanelProps>
       </div>
 
       <div className="flex-1 overflow-y-auto p-3.5 space-y-3">
-        {/* SUB-TAB 1: WHATSAPP-STYLE CUSTOM CHAT GROUPS */}
-        {subTab === 'groups' && (
+        {/* SUB-TAB 1: WHATSAPP-STYLE CUSTOM CHAT GROUPS + SEARCH / EXPLORE */}
+        {subTab === 'groups' && (() => {
+          const gq = groupSearchQuery.trim().toLowerCase();
+          const joinedGroups = groups.filter(
+            (g) => g.joined && (!gq || g.name.toLowerCase().includes(gq) || g.descriptionMl.toLowerCase().includes(gq))
+          );
+          const exploreGroups = groups.filter(
+            (g) => !g.joined && (!gq || g.name.toLowerCase().includes(gq) || g.descriptionMl.toLowerCase().includes(gq))
+          );
+          return (
           <>
             <div className="flex items-center justify-between gap-2">
               <p className="text-xs font-black text-slate-900">
-                എന്റെ ചാറ്റ് ഗ്രൂപ്പുകൾ ({groups.filter((g) => g.joined).length})
+                എന്റെ ചാറ്റ് ഗ്രൂപ്പുകൾ ({joinedGroups.length})
               </p>
               <button
                 type="button"
@@ -3190,47 +3302,119 @@ export const GroupsAndCommunitiesPanel: React.FC<GroupsAndCommunitiesPanelProps>
               </button>
             </div>
 
-            {groups.map((grp) => {
-              const lastMsg = grp.messages[grp.messages.length - 1];
-              return (
+            {/* Search / Explore Groups */}
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={groupSearchQuery}
+                onChange={(e) => setGroupSearchQuery(e.target.value)}
+                placeholder="ഗ്രൂപ്പുകൾ തിരയുക / Explore Groups..."
+                className="w-full min-h-[36px] pl-8 pr-8 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-800 placeholder:text-slate-400"
+              />
+              {groupSearchQuery && (
                 <button
-                  key={grp.id}
                   type="button"
-                  onClick={() => {
-                    sound.playClick();
-                    onSelectGroupId(grp.id);
-                  }}
-                  className="w-full rounded-2xl bg-white border border-slate-200 hover:border-emerald-300 p-3 flex items-center gap-3 text-left cursor-pointer"
+                  onClick={() => setGroupSearchQuery('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                  aria-label="തിരയൽ മായ്ക്കുക"
                 >
-                  <div className="w-11 h-11 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-xl shrink-0 overflow-hidden">
-                    <FlexibleIconBadge icon={grp.iconEmoji} size={34} />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="text-xs font-black text-slate-900 truncate">{grp.name}</p>
-                      <span className="text-[10px] font-bold text-slate-400 shrink-0">
-                        {grp.memberCount} അംഗങ്ങൾ
-                      </span>
-                    </div>
-                    <p className="text-[11px] font-semibold text-slate-500 truncate mt-0.5">
-                      {lastMsg
-                        ? `${lastMsg.senderName}: ${lastMsg.labelMl}`
-                        : grp.descriptionMl}
-                    </p>
-                  </div>
-                  <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+                  <X className="w-3.5 h-3.5" />
                 </button>
-              );
-            })}
-          </>
-        )}
+              )}
+            </div>
 
-        {/* SUB-TAB 2: COMPETITIVE GUILD / CLAN PAGE */}
+            {joinedGroups.length > 0 ? (
+              joinedGroups.map((grp) => {
+                const lastMsg = grp.messages[grp.messages.length - 1];
+                return (
+                  <button
+                    key={grp.id}
+                    type="button"
+                    onClick={() => {
+                      sound.playClick();
+                      onSelectGroupId(grp.id);
+                    }}
+                    className="w-full rounded-2xl bg-white border border-slate-200 hover:border-emerald-300 p-3 flex items-center gap-3 text-left cursor-pointer"
+                  >
+                    <div className="w-11 h-11 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-xl shrink-0 overflow-hidden">
+                      <FlexibleIconBadge icon={grp.iconEmoji} size={34} />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-xs font-black text-slate-900 truncate">{grp.name}</p>
+                        <span className="text-[10px] font-bold text-slate-400 shrink-0">
+                          {grp.memberCount} അംഗങ്ങൾ
+                        </span>
+                      </div>
+                      <p className="text-[11px] font-semibold text-slate-500 truncate mt-0.5">
+                        {lastMsg
+                          ? `${lastMsg.senderName}: ${lastMsg.labelMl}`
+                          : grp.descriptionMl}
+                      </p>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+                  </button>
+                );
+              })
+            ) : (
+              <div className="rounded-2xl bg-white border border-slate-200 p-4 text-center text-[11px] font-bold text-slate-500">
+                ഇതുവരെ ചാറ്റ് ഗ്രൂപ്പുകളിൽ ചേർന്നിട്ടില്ല — താഴെ നിന്ന് പുതിയ ഗ്രൂപ്പുകളിൽ ചേരാം!
+              </div>
+            )}
+
+            {exploreGroups.length > 0 && (
+              <div className="space-y-2 pt-2 border-t border-slate-200">
+                <p className="text-[11px] font-black text-slate-700">
+                  🔍 ഗ്രൂപ്പുകൾ കണ്ടെത്തുക &amp; ചേരുക ({exploreGroups.length})
+                </p>
+                {exploreGroups.map((grp) => (
+                  <div
+                    key={grp.id}
+                    className="w-full rounded-2xl bg-white border border-slate-200 p-3 flex items-center gap-3"
+                  >
+                    <div className="w-11 h-11 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-xl shrink-0 overflow-hidden">
+                      <FlexibleIconBadge icon={grp.iconEmoji} size={34} />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-black text-slate-900 truncate">{grp.name}</p>
+                      <p className="text-[10px] font-semibold text-slate-500 truncate">
+                        {grp.descriptionMl} · {grp.memberCount} അംഗങ്ങൾ
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sound.playSuccess();
+                        const { groups: next, group } = joinOrOpenCommunityGroup({
+                          communityGroupId: grp.id,
+                          name: grp.name,
+                          districtMl: grp.districtMl || 'മലബാർ',
+                          mekhalaMl: grp.mekhalaMl || 'പഠന ഗ്രൂപ്പ്',
+                          memberCount: grp.memberCount + 1,
+                          selfDisplayName,
+                        });
+                        onGroupsChange(next);
+                        onSelectGroupId(group.id);
+                      }}
+                      className="px-3 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-[10px] font-black shrink-0 cursor-pointer"
+                    >
+                      ചേരുക
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </>
+          );
+        })()}
+
+        {/* SUB-TAB 2: COMPETITIVE STUDY CIRCLE PAGE */}
         {subTab === 'guild_page' && (
           <div className="space-y-3">
             <div className="rounded-2xl bg-gradient-to-br from-emerald-900 via-emerald-800 to-teal-800 text-white p-4 space-y-2">
               <div className="flex items-center gap-2">
-                <Shield className="w-5 h-5 text-amber-300 shrink-0" />
+                <Landmark className="w-5 h-5 text-amber-300 shrink-0" />
                 <h4 className="text-sm font-black">
                   {activeStudyCircle ? activeStudyCircle.name : 'പഠന കൂട്ടായ്മ പേജ്'}
                 </h4>
@@ -3400,7 +3584,7 @@ export const GroupsAndCommunitiesPanel: React.FC<GroupsAndCommunitiesPanelProps>
             onClick={(e) => e.stopPropagation()}
           >
             <div className="px-4 py-3 bg-emerald-900 text-white flex items-center justify-between">
-              <span className="text-xs font-black">👥 പുതിയ ചാറ്റ് ഗ്രൂപ്പ് ഉണ്ടാക്കുക</span>
+              <span className="text-xs font-black">💬 പുതിയ ചാറ്റ് ഗ്രൂപ്പ് ഉണ്ടാക്കുക</span>
               <button
                 type="button"
                 onClick={() => setCreateOpen(false)}

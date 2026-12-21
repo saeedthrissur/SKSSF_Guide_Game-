@@ -411,7 +411,7 @@ export const FloatingPageNavigator: React.FC<{ visible?: boolean }> = ({ visible
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 14, scale: 0.94 }}
             transition={{ duration: 0.2 }}
-            className="pointer-events-auto w-[min(290px,calc(100vw-24px))] sm:w-[300px] bg-white/95 backdrop-blur-md rounded-2xl border-2 border-emerald-200 shadow-2xl overflow-hidden"
+            className="pointer-events-auto w-[min(290px,calc(100vw-24px))] sm:w-[300px] bg-white/95 rounded-2xl border-2 border-emerald-200 shadow-2xl overflow-hidden"
           >
             {/* Header */}
             <div className="bg-emerald-700 px-3.5 py-2.5 flex items-center justify-between text-white">
@@ -586,7 +586,7 @@ export const FloatingPageNavigator: React.FC<{ visible?: boolean }> = ({ visible
           type="button"
           onClick={() => setOpen((v) => !v)}
           aria-label="പേജ് വഴികാട്ടി തുറക്കുക"
-          className={`min-h-[44px] min-w-[44px] flex items-center justify-center gap-1.5 px-3 sm:px-3.5 py-2.5 rounded-full font-extrabold text-xs shadow-lg border-2 backdrop-blur-xs transition-all active:scale-95 cursor-pointer ${
+          className={`min-h-[44px] min-w-[44px] flex items-center justify-center gap-1.5 px-3 sm:px-3.5 py-2.5 rounded-full font-extrabold text-xs shadow-lg border-2 transition-all active:scale-95 cursor-pointer ${
             open
               ? 'bg-slate-900/95 text-white border-slate-700'
               : 'bg-emerald-700/95 hover:bg-emerald-800 text-white border-amber-300'

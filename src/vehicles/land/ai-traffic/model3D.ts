@@ -20,9 +20,9 @@ import { buildRegularCarSuvModel } from '../skssf-jeep/regularSuvModel3D';
 import { buildAmbulanceModel } from '../ambulance/model3D';
 import { buildFireTruckModel } from '../fire-truck/model3D';
 import { buildJcbExcavatorModel } from '../jcb-excavator/model3D';
-import { buildKeralaBusModel } from '../kerala-buses/model3D';
-import type { KeralaBusLiveryId } from '../kerala-buses/busSpecs';
-import { buildKeralaCarTaxiModel, buildKeralaAutoTaxiModel } from '../kerala-taxis/model3D';
+import { buildKeralaBusModel } from '../kairali-buses/model3D';
+import type { KeralaBusLiveryId } from '../kairali-buses/busSpecs';
+import { buildKeralaCarTaxiModel, buildKeralaAutoTaxiModel } from '../kairali-taxis/model3D';
 
 function buildSculptedCityVehicle(kind: KeralaCityVehicleId, tintOverride?: number): SculptedVehicleBundle {
   const ctx = createVehicleBuilderContext();

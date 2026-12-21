@@ -12,9 +12,10 @@ import {
   ROUNDABOUT_OUTER_RADIUS,
   type MahalluNodeId,
 } from './roadNetworkSpecs';
+import { minDistanceToIrcHighway } from '../highway/ircHighwaySpecs';
 
 export function minDistanceToAnyRoad(x: number, z: number): number {
-  let minD = Infinity;
+  let minD = Math.min(Infinity, minDistanceToIrcHighway(x, z));
   for (const nid of ['RB_N', 'RB_S'] as MahalluNodeId[]) {
     const rb = ROAD_NODES[nid];
     const dCenter = Math.hypot(x - rb.x, z - rb.z);

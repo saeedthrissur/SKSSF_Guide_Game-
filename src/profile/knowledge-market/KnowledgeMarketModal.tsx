@@ -212,7 +212,7 @@ export const KnowledgeMarketModal: React.FC<KnowledgeMarketModalProps> = ({
 
   return (
     <div
-      className={`fixed inset-0 ${Z_CLASS.MODAL_BACKDROP} bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto overscroll-contain`}
+      className={`fixed inset-0 ${Z_CLASS.MODAL_BACKDROP} bg-slate-950/75 flex items-center justify-center p-3 sm:p-4 overflow-y-auto overscroll-contain`}
       role="dialog"
       aria-modal="true"
       aria-label="Market & Wallet"

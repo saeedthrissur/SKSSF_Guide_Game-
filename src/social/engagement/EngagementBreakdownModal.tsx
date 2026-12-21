@@ -106,7 +106,7 @@ export const EngagementBreakdownModal: React.FC<EngagementBreakdownModalProps> =
 
   return (
     <div
-      className={`fixed inset-0 ${Z_CLASS.MODAL_BACKDROP} bg-slate-950/70 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4`}
+      className={`fixed inset-0 ${Z_CLASS.MODAL_BACKDROP} bg-slate-950/70 flex items-end sm:items-center justify-center p-0 sm:p-4`}
       onClick={handleClose}
       role="dialog"
       aria-modal="true"

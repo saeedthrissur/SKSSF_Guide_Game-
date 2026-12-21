@@ -1,7 +1,7 @@
 /**
  * Modular 3D World Extension:
  *  1. Expanded Unobstructed North International Airport:
- *     - Main Access Road from city -> Gated Railway Level Crossing -> Toll-Booth Security Gate (animated boom barriers + CCTV)
+ *     - Main Access Road from city -> Grade-Separated NH-66 Overpass -> Diplomatic Security Gate (animated boom barriers + CCTV)
  *     - Main Terminal Building (ARRIVALS · DEPARTURES · DOMESTIC) with Walkable Interior Check-In Counters & Rear Airside Doors
  *     - Perimeter Security Wall cleanly connecting to Terminal ends + Airside Service Gate (OPEN in Free Roam, gated in Career!)
  *     - Airside Rescue Helipad (36m clear NORTH of security wall — ZERO wall collision!)
@@ -40,6 +40,7 @@ import {
   buildVandeBharatTrainUnit,
   createOneWayBlackGlassMaterial,
 } from '../../../utils/cityVehicleModels3D';
+import { buildAirportCheckInInterior3D } from './interior_checkin';
 import {
   AL_BAYAN_OVERBRIDGE_SPEC,
   KUNNUMMAL_MOUNTAIN_SPEC,
@@ -506,11 +507,24 @@ export function buildAirportAndRailwayWorld(scene: THREE.Scene): AirportAndRailw
   gantryGoldTrim.position.set(0, 4.72, 0);
   gateGroup.add(gantryGoldTrim);
 
-  // Main overhead Diplomatic Airport Security Gate title + dedicated IN (പ്രവേശനം) & OUT (പുറത്തേക്ക്) lane boards
-  const secSignTex = makeSignTexture('മലബാർ അന്താരാഷ്ട്ര വിമാനത്താവളം', 'DIPLOMATIC SECURITY CHECKPOINT · CCTV', '#064e3b', '#fde68a');
+  // Main overhead Diplomatic Airport Security Gate title + AAI Diplomatic Access + dedicated IN/OUT lane boards
+  const secSignTex = makeSignTexture('മലബാർ അന്താരാഷ്ട്ര വിമാനത്താവളം · AAI', 'AIRPORT AUTHORITY · DIPLOMATIC ACCESS', '#064e3b', '#fde68a');
   const inLaneTex = makeSignTexture('പ്രവേശനം · IN', 'SECURITY CHECK', '#047857', '#fef08a');
   const outLaneTex = makeSignTexture('പുറത്തേക്ക് · OUT', 'EXIT CLEARANCE', '#1e3a8a', '#bae6fd');
-  texturesToDispose.push(secSignTex, inLaneTex, outLaneTex);
+  const dipLaneTex = makeSignTexture('DIPLOMATIC ACCESS', 'AAI · മുൻഗണനാ പാത', '#78350f', '#fde047');
+  texturesToDispose.push(secSignTex, inLaneTex, outLaneTex, dipLaneTex);
+  const dipLaneStrip = new THREE.Mesh(
+    new THREE.BoxGeometry(2.8, 0.04, 18.0),
+    new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.65 })
+  );
+  dipLaneStrip.position.set(-1.95, 0.06, 0);
+  gateGroup.add(dipLaneStrip);
+  const dipSign = new THREE.Mesh(
+    new THREE.BoxGeometry(4.2, 0.72, 0.16),
+    new THREE.MeshStandardMaterial({ map: dipLaneTex, emissiveMap: dipLaneTex, emissive: 0xffffff, emissiveIntensity: 0.35, roughness: 0.35 })
+  );
+  dipSign.position.set(0, 6.72, 3.66);
+  gateGroup.add(dipSign);
 
   const secSign = new THREE.Mesh(
     new THREE.BoxGeometry(16.6, 1.55, 0.22),
@@ -911,6 +925,7 @@ export function buildAirportAndRailwayWorld(scene: THREE.Scene): AirportAndRailw
     strip.position.set(lx, 9.1, 0);
     terminalInteriorGroup.add(strip);
   }
+  terminalInteriorGroup.add(buildAirportCheckInInterior3D(texturesToDispose));
   termGroup.add(terminalInteriorGroup);
 
   // ---- 4 ELEVATED JET BRIDGES (1 per Airliner — ZERO Gate Sharing!) ----
@@ -2116,23 +2131,52 @@ export function buildAirportAndRailwayWorld(scene: THREE.Scene): AirportAndRailw
       railRoot.add(atmGrp);
     }
 
-    // Station Entrance Signboard facing the Road (-X) AND Platform Signboard facing the Track (+X)
+    // Amrit Bharat Station Entrance Signboard facing the Road (-X) AND Platform Signboard facing the Track (+X)
     const signTex = makeSignTexture(
-      st.id === 'station_north' ? 'STATION A · EAST JN' : 'STATION B · SOUTH',
-      `${st.shortMl} · WALK-THROUGH`,
+      st.id === 'station_north' ? 'അമൃത് ഭാരത് · STATION A EAST JN' : 'അമൃത് ഭാരത് · STATION B SOUTH',
+      `AMRIT BHARAT STATION · ${st.shortMl}`,
       '#064e3b',
       '#fbbf24'
     );
-    texturesToDispose.push(signTex);
+    const ledInfoTex = makeSignTexture(
+      'PLATFORM 1 · TRAIN STATUS',
+      'Kairali Express · ON TIME · സൗജന്യ Wi-Fi',
+      '#0f172a',
+      '#38bdf8'
+    );
+    texturesToDispose.push(signTex, ledInfoTex);
     const roadBoard = new THREE.Mesh(
-      new THREE.BoxGeometry(0.24, 1.75, 13.0),
-      new THREE.MeshStandardMaterial({ map: signTex, emissiveMap: signTex, emissive: 0xffffff, emissiveIntensity: 0.45 })
+      new THREE.BoxGeometry(0.24, 1.85, 13.8),
+      new THREE.MeshStandardMaterial({ map: signTex, emissiveMap: signTex, emissive: 0xffffff, emissiveIntensity: 0.48 })
     );
     roadBoard.position.set(-13.8, 6.2, 0);
     stGroup.add(roadBoard);
     const platBoard = roadBoard.clone();
     platBoard.position.set(3.0, 5.6, 0);
     stGroup.add(platBoard);
+
+    // Amrit Bharat Modern Upgrades: Solar Canopy Trim, Digital LED Board & Accessible Ramp Guide Strip
+    const solarArray = new THREE.Mesh(
+      new THREE.BoxGeometry(3.8, 0.12, 16.5),
+      new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.25, metalness: 0.7 })
+    );
+    solarArray.position.set(2.8, 6.65, 0);
+    solarArray.rotation.z = -0.14;
+    stGroup.add(solarArray);
+
+    const ledBoard = new THREE.Mesh(
+      new THREE.BoxGeometry(0.18, 0.85, 4.6),
+      new THREE.MeshStandardMaterial({ map: ledInfoTex, emissiveMap: ledInfoTex, emissive: 0xffffff, emissiveIntensity: 0.55 })
+    );
+    ledBoard.position.set(3.15, 4.3, 6.8);
+    stGroup.add(ledBoard);
+
+    const tactileRampStrip = new THREE.Mesh(
+      new THREE.BoxGeometry(1.1, 0.05, 18.0),
+      new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.65 })
+    );
+    tactileRampStrip.position.set(2.2, 1.07, 0);
+    stGroup.add(tactileRampStrip);
 
     // 3. Station Car Parking Forecourt & Paved Access Road Connecting Cleanly to Nearest City Road!
     const stParking = new THREE.Mesh(new THREE.BoxGeometry(18, 0.12, 26), asphaltMat);

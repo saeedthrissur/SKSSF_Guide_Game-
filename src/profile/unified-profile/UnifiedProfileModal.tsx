@@ -386,10 +386,10 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
     [state.identity.userId, tab]
   );
 
-  const joinedDateLabel = useMemo(() => {
+  const registeredDateLabel = useMemo(() => {
     const rawTs = clampToPostLaunchTimestamp(
-      state.identity.nameHistory?.[0]?.changedAt ||
-        state.identity.masterProfileLink?.linkedAt ||
+      dailyState.profile.registeredAt ||
+        state.identity.nameHistory?.[0]?.changedAt ||
         Date.now()
     );
     try {
@@ -402,7 +402,26 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
     } catch {
       return '2026 ഡിസം';
     }
-  }, [state.identity.nameHistory, state.identity.masterProfileLink?.linkedAt]);
+  }, [dailyState.profile.registeredAt, state.identity.nameHistory]);
+
+  const joinedDateLabel = useMemo(() => {
+    const rawTs = clampToPostLaunchTimestamp(
+      state.identity.nameHistory?.[0]?.changedAt ||
+        state.identity.masterProfileLink?.linkedAt ||
+        dailyState.profile.registeredAt ||
+        Date.now()
+    );
+    try {
+      return new Intl.DateTimeFormat('ml-IN', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+        timeZone: 'Asia/Kolkata',
+      }).format(new Date(rawTs));
+    } catch {
+      return '2026 ഡിസം';
+    }
+  }, [dailyState.profile.registeredAt, state.identity.nameHistory, state.identity.masterProfileLink?.linkedAt]);
 
   if (!isOpen) return null;
 
@@ -693,7 +712,7 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
                   sound.playClick();
                   setCoverPickerOpen(true);
                 }}
-                className="absolute right-3 bottom-3 min-h-[34px] px-3 rounded-xl bg-slate-950/75 hover:bg-slate-950/90 backdrop-blur-xs border border-amber-300/60 text-amber-200 text-[11px] font-black inline-flex items-center gap-1.5 shadow-md cursor-pointer"
+                className="absolute right-3 bottom-3 min-h-[34px] px-3 rounded-xl bg-slate-950/85 hover:bg-slate-950 border border-amber-300/60 text-amber-200 text-[11px] font-black inline-flex items-center gap-1.5 shadow-md cursor-pointer"
               >
                 <ImageIcon className="w-3.5 h-3.5 shrink-0" />
                 <span>കവർ മാറ്റാം</span>
@@ -735,7 +754,7 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
               {showOnlineInPreview && (
                 <span className="mb-1 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-emerald-50 dark:bg-emerald-950/70 border border-emerald-300 dark:border-emerald-700 text-emerald-900 dark:text-emerald-200 text-[11px] font-black">
                   <Clock className="w-3.5 h-3.5 shrink-0" />
-                  <span>Online</span>
+                  <span>Online · Active now</span>
                 </span>
               )}
             </div>
@@ -768,7 +787,7 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
                 {showJoinedDateInPreview && (
                   <span className="inline-flex items-center gap-1 text-slate-500 dark:text-slate-400">
                     <CalendarDays className="w-3.5 h-3.5 shrink-0" />
-                    <span>ചേർന്നത്: {joinedDateLabel}</span>
+                    <span>Registered: {registeredDateLabel}</span>
                   </span>
                 )}
               </div>
@@ -1056,6 +1075,20 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
                     );
                   })}
                 </div>
+              )}
+            </div>
+          )}
+
+          {showJoinedDateInPreview && (
+            <div className="px-4 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 flex items-center justify-between gap-2 text-xs font-bold text-slate-600 dark:text-slate-300">
+              <span className="inline-flex items-center gap-1.5">
+                <CalendarDays className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+                <span>Joined Date: {joinedDateLabel}</span>
+              </span>
+              {showOnlineInPreview && (
+                <span className="text-[11px] font-black text-emerald-700 dark:text-emerald-300">
+                  Last Active: ഇപ്പോൾ
+                </span>
               )}
             </div>
           )}
@@ -1477,7 +1510,7 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
                     }}
                     className="w-full min-h-[42px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-bold text-slate-900 dark:text-white"
                   >
-                    <option value="">തിരഞ്ഞെടുക്കുക</option>
+                    <option value="">തിരഞ്ഞെടുക്കാം</option>
                     {COUNTRIES.map((c) => (
                       <option key={c} value={c}>
                         {c}
@@ -1496,7 +1529,7 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
                       onChange={(e) => setStateInput(e.target.value)}
                       className="w-full min-h-[42px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-bold text-slate-900 dark:text-white"
                     >
-                      <option value="">തിരഞ്ഞെടുക്കുക</option>
+                      <option value="">തിരഞ്ഞെടുക്കാം</option>
                       {INDIAN_STATES.map((st) => (
                         <option key={st} value={st}>
                           {st}
@@ -1517,7 +1550,7 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
                     onChange={(e) => setDistrictInput(e.target.value)}
                     className="w-full min-h-[42px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-bold text-slate-900 dark:text-white"
                   >
-                    <option value="">ജില്ല തിരഞ്ഞെടുക്കുക</option>
+                    <option value="">ജില്ല തിരഞ്ഞെടുക്കാം</option>
                     {KERALA_AND_BORDER_DISTRICTS.map((d) => (
                       <option key={d} value={d}>
                         {d}
@@ -1656,7 +1689,7 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
               <div className="rounded-2xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/60 dark:bg-emerald-950/30 p-3.5 space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-xs font-black text-emerald-950 dark:text-emerald-100">
-                    SKSSF സബ്‌വിംഗ് ചിഹ്നങ്ങൾ (പ്രൊഫൈൽ ഫോട്ടോ)
+                    SKSSF സബ്‌വിംഗ് ചിഹ്നങ്ങൾ (Profile Photo)
                   </p>
                   <span className="text-[10px] font-black text-emerald-700 dark:text-emerald-300 bg-white/80 dark:bg-emerald-900/60 px-2 py-0.5 rounded-lg border border-emerald-200 dark:border-emerald-700">
                     {SKSSF_SUB_WINGS.length} വിംഗുകൾ
@@ -2151,7 +2184,7 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
                   />
                   <label className="w-full min-h-[40px] px-4 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-black inline-flex items-center justify-center gap-1.5 cursor-pointer">
                     <Upload className="w-4 h-4" />
-                    <span>.skbkp ഫയൽ തിരഞ്ഞെടുക്കുക</span>
+                    <span>.skbkp ഫയൽ തിരഞ്ഞെടുക്കാം</span>
                     <input
                       type="file"
                       accept=".skbkp,text/plain"
@@ -2276,7 +2309,7 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
       {/* ==================== GEOMETRIC AVATAR STUDIO MODAL ==================== */}
       {avatarStudioOpen && (
         <div
-          className={`fixed inset-0 ${Z_CLASS.MODAL_BACKDROP} bg-slate-950/75 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4`}
+          className={`fixed inset-0 ${Z_CLASS.MODAL_BACKDROP} bg-slate-950/80 flex items-end sm:items-center justify-center p-0 sm:p-4`}
           role="dialog"
           aria-modal="true"
           aria-label="ജ്യാമിതീയ അവതാർ സ്റ്റുഡിയോ"
@@ -2326,7 +2359,7 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
       {/* ==================== SQUARE-CARD POST DETAIL MODAL (LIKE · COMMENT · READ · SHARE · DELETE) ==================== */}
       {activePost && activePostComments && (
         <div
-          className={`fixed inset-0 ${Z_CLASS.MODAL_BACKDROP} bg-slate-950/75 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4`}
+          className={`fixed inset-0 ${Z_CLASS.MODAL_BACKDROP} bg-slate-950/80 flex items-end sm:items-center justify-center p-0 sm:p-4`}
           role="dialog"
           aria-modal="true"
           aria-label="പോസ്റ്റ് വിശദാംശങ്ങൾ"
@@ -2734,7 +2767,7 @@ export const UnifiedProfileModal: React.FC<UnifiedProfileModalProps> = ({
 
   return (
     <div
-      className={`fixed inset-0 ${Z_CLASS.MODAL_BACKDROP} bg-slate-950/75 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto overscroll-contain`}
+      className={`fixed inset-0 ${Z_CLASS.MODAL_BACKDROP} bg-slate-950/80 flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto overscroll-contain`}
       role="dialog"
       aria-modal="true"
       aria-label="എന്റെ Profile"

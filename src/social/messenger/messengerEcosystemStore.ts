@@ -266,7 +266,7 @@ export const GAME_STICKER_PACKS: GameStickerPack[] = [
     id: 'skssf_subwings',
     nameMl: 'SKSSF സബ്‌വിംഗ് പാക്ക്',
     descMl: 'വിഖായ · സഹചാരി · ഇബാദ് · ട്രെൻഡ് · സൈബർ · ത്വലബ · സർഗ്ഗലയ · ക്യാമ്പസ്',
-    coverEmoji: '🛡️',
+    coverEmoji: '🏛️',
     coverStickerId: 'stk_wing_viqaya',
     stickers: [
       {
@@ -710,11 +710,15 @@ export function updateThreadMeta(
 }
 
 export function markThreadRead(threadId: string, now = Date.now()): Record<string, ChatThreadMeta> {
-  return updateThreadMeta(threadId, (prev) => ({
+  const next = updateThreadMeta(threadId, (prev) => ({
     ...prev,
     markedUnread: false,
     lastReadAt: now,
   }));
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('skssf:live-notifications-updated'));
+  }
+  return next;
 }
 
 export function markAllThreadsRead(
@@ -731,6 +735,9 @@ export function markAllThreadsRead(
     };
   }
   saveThreadMetaMap(next);
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('skssf:live-notifications-updated'));
+  }
   return next;
 }
 
@@ -751,10 +758,14 @@ export function toggleThreadArchive(threadId: string): Record<string, ChatThread
 }
 
 export function toggleThreadMarkedUnread(threadId: string): Record<string, ChatThreadMeta> {
-  return updateThreadMeta(threadId, (prev) => ({
+  const next = updateThreadMeta(threadId, (prev) => ({
     ...prev,
     markedUnread: !prev.markedUnread,
   }));
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('skssf:live-notifications-updated'));
+  }
+  return next;
 }
 
 export function toggleThreadInCustomList(
@@ -869,7 +880,7 @@ function buildSeededChatGroups(): CustomChatGroup[] {
       adminIds: [p1?.userId || 'peer_admin_1'],
       memberNames: [p1?.displayName || 'മുഹമ്മദ് അനസ്', p2?.displayName || 'അബ്ദുൽ ഹമീദ്', p3?.displayName || 'ഫാത്തിമ നസ്‌റിൻ'],
       memberCount: 24,
-      joined: true,
+      joined: false,
       createdAt: now - 5 * 86400_000,
       achievementsMl: [
         '🏆 ഈ ആഴ്ച 140 പാഠങ്ങൾ ഗ്രൂപ്പ് അംഗങ്ങൾ പൂർത്തിയാക്കി',
@@ -916,7 +927,7 @@ function buildSeededChatGroups(): CustomChatGroup[] {
       adminIds: [p3?.userId || 'peer_admin_2'],
       memberNames: [p3?.displayName || 'ഫാത്തിമ നസ്‌റിൻ', p1?.displayName || 'മുഹമ്മദ് അനസ്'],
       memberCount: 18,
-      joined: true,
+      joined: false,
       createdAt: now - 3 * 86400_000,
       achievementsMl: [
         '🌿 അൽബിർ പൂന്തോട്ട മിഷൻ 50 തവണ പൂർത്തിയാക്കി',
@@ -1701,7 +1712,7 @@ export function createMessengerChannel(params: {
       {
         id: `chp_init_${now}`,
         postedAt: now,
-        badgeMl: params.kind === 'page' ? '🛡️ പുതിയ പേജ്' : '📢 പുതിയ ചാനൽ',
+        badgeMl: params.kind === 'page' ? '🏛️ പുതിയ പേജ്' : '📢 പുതിയ ചാനൽ',
         headlineMl: `${safeName} ആരംഭിച്ചു!`,
         bodyMl: 'എല്ലാ സുഹൃത്തുക്കൾക്കും സ്വാഗതം! പുതിയ പഠന നേട്ടങ്ങളും വോട്ടിംഗ് പോളുകളും ഇവിടെ പങ്കുവെക്കും.',
       },

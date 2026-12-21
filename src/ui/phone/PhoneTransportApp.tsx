@@ -16,6 +16,7 @@ import {
   Bus,
   Car,
   Compass,
+  MapPin,
   Navigation,
   Plane,
   Search,
@@ -327,6 +328,7 @@ export const PhoneTransportApp: React.FC<PhoneTransportAppProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [category, setCategory] = useState<TransportCategoryId>('all');
   const [stationTab, setStationTab] = useState<'vehicles' | 'metro' | 'monorail' | 'rail'>('vehicles');
+  const [locationRevealed, setLocationRevealed] = useState(false);
 
   const metroStations = useMemo(
     () => ELEVATED_TRANSIT_STATIONS.filter((s) => s.lineId === 'metro'),
@@ -460,6 +462,61 @@ export const PhoneTransportApp: React.FC<PhoneTransportAppProps> = ({
         ))}
       </div>
 
+      {/* Location-First Public Transit Gate (Always requires 1-tap location check before live schedules) */}
+      {(stationTab !== 'vehicles' || category === 'transit') && (
+        <div className="rounded-xl bg-slate-900 border border-sky-500/45 p-2.5 space-y-2">
+          {!locationRevealed ? (
+            <div className="space-y-2 text-center">
+              <div className="text-[10.5px] font-black text-sky-200">
+                അടുത്തുള്ള KSRTC ബസ്, മെട്രോ, മോണോറെയിൽ, ട്രെയിൻ സമയക്രമം കാണാൻ ആദ്യം നിങ്ങളുടെ ലൊക്കേഷൻ പങ്കുവെക്കൂ.
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setLocationRevealed(true);
+                  onNotifyToast('📍 ലൊക്കേഷൻ സ്ഥിരീകരിച്ചു — തത്സമയ ബസ്/മെട്രോ/ട്രെയിൻ വിവരങ്ങൾ ലഭ്യമായി!');
+                }}
+                className="w-full min-h-[38px] rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-[11px] font-black flex items-center justify-center gap-1.5 cursor-pointer shadow"
+              >
+                <MapPin className="w-4 h-4 shrink-0" />
+                <span>📍 ലൊക്കേഷൻ പരിശോധിക്കുക / പങ്കുവെക്കുക</span>
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-[10px] font-black text-emerald-300">
+                <span>✅ തത്സമയ പൊതുഗതാഗത വിവരങ്ങൾ</span>
+                <button
+                  type="button"
+                  onClick={() => setLocationRevealed(false)}
+                  className="text-[9.5px] text-slate-400 hover:text-white cursor-pointer"
+                >
+                  മറയ്ക്കാം
+                </button>
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                <div className="rounded-lg bg-slate-950 border border-slate-800 p-1.5">
+                  <div className="text-[10px] font-black text-rose-300">🚌 KSRTC ഫാസ്റ്റ് ബസ്</div>
+                  <div className="text-[9px] text-slate-300">അടുത്ത ബസ്: 2 മിനിറ്റിനുള്ളിൽ</div>
+                </div>
+                <div className="rounded-lg bg-slate-950 border border-slate-800 p-1.5">
+                  <div className="text-[10px] font-black text-teal-300">🚇 {nearestMetro?.station.shortMl ?? 'മെട്രോ'}</div>
+                  <div className="text-[9px] text-slate-300">അടുത്ത ട്രെയിൻ: 4 മിനിറ്റ്</div>
+                </div>
+                <div className="rounded-lg bg-slate-950 border border-slate-800 p-1.5">
+                  <div className="text-[10px] font-black text-amber-300">🚝 {nearestMono?.station.shortMl ?? 'മോണോറെയിൽ'}</div>
+                  <div className="text-[9px] text-slate-300">അടുത്ത സർവീസ്: 6 മിനിറ്റ്</div>
+                </div>
+                <div className="rounded-lg bg-slate-950 border border-slate-800 p-1.5">
+                  <div className="text-[10px] font-black text-sky-300">🚄 വന്ദേ ഭാരത് എക്സ്പ്രസ്</div>
+                  <div className="text-[9px] text-slate-300">പ്ലാറ്റ്‌ഫോം 1 · 8 മിനിറ്റ്</div>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
       {stationTab === 'vehicles' && (
         <>
           {/* Category Filter Chips */}
@@ -523,7 +580,7 @@ export const PhoneTransportApp: React.FC<PhoneTransportAppProps> = ({
         </>
       )}
 
-      {stationTab === 'metro' && (
+      {stationTab === 'metro' && locationRevealed && (
         <div className="space-y-1.5">
           <button
             type="button"
@@ -544,7 +601,7 @@ export const PhoneTransportApp: React.FC<PhoneTransportAppProps> = ({
         </div>
       )}
 
-      {stationTab === 'monorail' && (
+      {stationTab === 'monorail' && locationRevealed && (
         <div className="space-y-1.5">
           <button
             type="button"
@@ -565,7 +622,7 @@ export const PhoneTransportApp: React.FC<PhoneTransportAppProps> = ({
         </div>
       )}
 
-      {stationTab === 'rail' && (
+      {stationTab === 'rail' && locationRevealed && (
         <div className="space-y-1.5">
           <div className="text-[10px] font-bold text-sky-300">
             ഡ്യുവൽ പ്ലാറ്റ്‌ഫോം റെയിൽവേ സ്റ്റേഷനുകൾ (മുകളിലെ പ്ലാറ്റ്‌ഫോമിൽ ATM ടിക്കറ്റ്)

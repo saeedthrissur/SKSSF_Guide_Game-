@@ -32,7 +32,7 @@ export const MinimalFlagIconBadge: React.FC<{
   return (
     <span
       aria-hidden="true"
-      className={`inline-flex items-center justify-center rounded-full backdrop-blur-sm border shrink-0 transition-all ${
+      className={`inline-flex items-center justify-center rounded-full border shrink-0 transition-all ${
         active
           ? 'bg-emerald-600/90 border-amber-300 text-white shadow-[0_0_16px_rgba(251,191,36,0.8)]'
           : 'bg-black/50 border-white/25 text-white'
@@ -58,7 +58,7 @@ export type EquipIconKind = 'flag' | 'speaker' | 'sticker' | 'amp' | 'gear';
 
 /**
  * Minimal Circular White-Outline Equipment Icon inside a dark translucent circle
- * (`rounded-full bg-black/50 backdrop-blur-sm border border-white/25`).
+ * (`rounded-full bg-black/50 border border-white/25`).
  */
 export const MinimalEquipCircleIcon: React.FC<{
   kind: EquipIconKind;
@@ -71,7 +71,7 @@ export const MinimalEquipCircleIcon: React.FC<{
   return (
     <span
       aria-hidden="true"
-      className={`inline-flex items-center justify-center rounded-full backdrop-blur-sm border shrink-0 transition-all ${
+      className={`inline-flex items-center justify-center rounded-full border shrink-0 transition-all ${
         done
           ? 'bg-emerald-600/80 border-emerald-300 text-white'
           : active

@@ -188,7 +188,14 @@ export interface MahalluParkedVehicleSpec {
 
 export interface MahalluInteriorSpotSpec {
   id: string;
-  buildingId: MahalluLandmarkSpec['id'];
+  buildingId:
+    | MahalluLandmarkSpec['id']
+    | 'airport_terminal'
+    | 'sys_office'
+    | 'viqaya_office'
+    | 'trend_office'
+    | 'thalaba_campus_office'
+    | 'ibad_cyber_office';
   buildingNameMl: string;
   actionLabelMl: string;
   doneToastMl: string;
@@ -1070,6 +1077,16 @@ export const MAHALLU_PARKED_VEHICLES: MahalluParkedVehicleSpec[] = [
     headingRad: Math.PI,
   },
   {
+    id: 'parked_albayan_heli',
+    buildingId: 'hospital',
+    vehicleKind: 'helicopter',
+    nameMl: 'അൽ ബയാൻ എമർജൻസി ഹെലികോപ്റ്റർ',
+    emoji: '🚁',
+    x: 490.6,
+    z: 157.4,
+    headingRad: -Math.PI * 0.5,
+  },
+  {
     id: 'parked_jetty_rescue_boat',
     buildingId: 'sahachari_center',
     vehicleKind: 'boat',
@@ -1170,6 +1187,37 @@ export const MAHALLU_INTERIOR_SPOTS: MahalluInteriorSpotSpec[] = [
     15,
     'സൂപ്പർമാർക്കറ്റ് കിറ്റ്'
   ),
+  createInteriorSpotAtLandmark(
+    'desk_school_classroom',
+    'school',
+    '🏫 സ്കൂൾ ക്ലാസ്‌റൂം & ബോർഡ് സജ്ജമാക്കൂ',
+    '✓ മഹല്ല് സ്കൂൾ ക്ലാസ്‌റൂം ഡെസ്കുകളും ഗ്രീൻ ബോർഡും വൃത്തിയാക്കി ഒരുക്കി! (+15 XP)',
+    0.6,
+    0,
+    15,
+    'സ്കൂൾ ക്ലാസ്‌റൂം'
+  ),
+  createInteriorSpotAtLandmark(
+    'desk_hospital_pharmacy',
+    'hospital',
+    '🏥 ആശുപത്രി ഫാർമസി & റിസപ്ഷൻ ഒരുക്കൂ',
+    '✓ മഹല്ല് ആശുപത്രി ഫാർമസി കൗണ്ടറിലും ഫസ്റ്റ് എയ്ഡ് കിറ്റുകളിലും സ്റ്റോക്ക് പരിശോധിച്ചു! (+20 XP)',
+    0.8,
+    0,
+    20,
+    'ആശുപത്രി ഫാർമസി'
+  ),
+  {
+    id: 'terminal_airport_concourse',
+    buildingId: 'airport_terminal',
+    buildingNameMl: 'എയർപോർട്ട് ടെർമിനൽ',
+    actionLabelMl: '✈️ ടെർമിനൽ ചെക്ക്-ഇൻ & ബോർഡിംഗ് ഹാൾ പരിശോധിക്കൂ',
+    doneToastMl: '✓ എയർപോർട്ട് ടെർമിനൽ ചെക്ക്-ഇൻ കൗണ്ടറുകളും പ്രാർത്ഥനാ ഹാളും സജ്ജമാണ്! (+20 XP)',
+    fridayTagMl: 'എയർപോർട്ട് ടെർമിനൽ',
+    x: AIRPORT_WORLD_SPEC.terminalX,
+    z: AIRPORT_WORLD_SPEC.terminalZ,
+    rewardXp: 20,
+  },
 ];
 
 export const MASJID_LANDMARK: MahalluLandmarkSpec = MAHALLU_LANDMARKS.find(

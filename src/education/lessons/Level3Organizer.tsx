@@ -768,7 +768,7 @@ export const Level3Organizer: React.FC<Level3OrganizerProps> = ({
             })}
 
             {caughtBubbles.length === SKY_BUBBLES.length && (
-              <div className="absolute inset-0 z-30 bg-slate-950/75 backdrop-blur-xs flex flex-col items-center justify-center p-5 text-center text-white space-y-3">
+              <div className="absolute inset-0 z-30 bg-slate-950/75 flex flex-col items-center justify-center p-5 text-center text-white space-y-3">
                 <p className="text-3xl">🎉✨</p>
                 <h3 className="text-lg sm:text-xl font-extrabold">
                   അടിപൊളി! 8 ബബിളുകളും വിജയകരമായി പിടിച്ചു!

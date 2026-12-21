@@ -104,7 +104,7 @@ export const SupportDeveloperModal: React.FC<SupportDeveloperModalProps> = ({
           role="dialog"
           aria-modal="true"
           aria-labelledby="support-developer-heading"
-          className="fixed inset-0 z-[120] bg-slate-950/65 backdrop-blur-[2px] flex items-center justify-center p-4 overflow-y-auto overscroll-contain"
+          className="fixed inset-0 z-[120] bg-slate-950/65 flex items-center justify-center p-4 overflow-y-auto overscroll-contain"
         >
           <motion.div
             initial={{ scale: 0.94, y: 12, opacity: 0 }}

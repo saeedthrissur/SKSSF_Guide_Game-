@@ -490,7 +490,7 @@ export const MultiplayerDuelModal: React.FC<MultiplayerDuelModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[110] bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto overscroll-contain"
+      className="fixed inset-0 z-[110] bg-slate-950/75 flex items-center justify-center p-3 sm:p-4 overflow-y-auto overscroll-contain"
       role="dialog"
       aria-modal="true"
       aria-label="വിജ്ഞാന മത്സര വേദി"

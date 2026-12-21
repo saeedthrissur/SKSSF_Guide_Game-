@@ -1,5 +1,9 @@
 import React, { useEffect, useId, useState } from 'react';
 import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
   Check,
   Dices,
   Image as ImageIcon,
@@ -38,7 +42,9 @@ export interface CoverBannerThemeMeta {
     | 'sunrise'
     | 'dome'
     | 'rub_el_hizb'
-    | 'archway';
+    | 'archway'
+    | 'floral_rosette'
+    | 'kaaba_outline';
 }
 
 export const DEFAULT_COVER_BANNER_ID: CoverBannerThemeId = 'emerald_mihrab';
@@ -187,6 +193,30 @@ export const COVER_BANNER_THEMES: CoverBannerThemeMeta[] = [
     accent: '#2dd4bf',
     glow: '#fef3c7',
     pattern: 'archway',
+  },
+  {
+    id: 'floral_rosette',
+    labelMl: 'പൂക്കൾ (Flowers)',
+    subtitleMl: 'ശാന്ത ജ്യാമിതീയ പുഷ്പ ദള രൂപകല്പന',
+    bgStart: '#3b0764',
+    bgMid: '#6b21a8',
+    bgEnd: '#065f46',
+    stroke: '#f9a8d4',
+    accent: '#fde047',
+    glow: '#fdf4ff',
+    pattern: 'floral_rosette',
+  },
+  {
+    id: 'kaaba_outline',
+    labelMl: 'الْكَعْبَةُ الْمُشَرَّفَةُ',
+    subtitleMl: 'വിശുദ്ധ കഅ്ബയുടെ ജ്യാമിതീയ രേഖാചിത്രം',
+    bgStart: '#09090b',
+    bgMid: '#18181b',
+    bgEnd: '#064e3b',
+    stroke: '#fbbf24',
+    accent: '#fde68a',
+    glow: '#fef3c7',
+    pattern: 'kaaba_outline',
   },
 ];
 
@@ -596,6 +626,114 @@ export const ProceduralCoverBanner: React.FC<ProceduralCoverBannerProps> = ({
               <line x1="0" y1="204" x2="800" y2="204" stroke={meta.accent} strokeOpacity="0.35" />
             </g>
           )}
+
+          {meta.pattern === 'floral_rosette' && (
+            <g fill="none" stroke={meta.stroke} strokeOpacity="0.46">
+              {[130, 400, 670].map((cx, idx) => {
+                const cy = idx === 1 ? 105 : 112;
+                const scale = idx === 1 ? 1.15 : 0.88;
+                return (
+                  <g key={cx} transform={`translate(${cx}, ${cy}) scale(${scale})`}>
+                    {[0, 45, 90, 135, 180, 225, 270, 315].map((deg) => (
+                      <path
+                        key={deg}
+                        d="M0 0 C14 -24 22 -46 0 -64 C-22 -46 -14 -24 0 0 Z"
+                        transform={`rotate(${deg})`}
+                        fill={meta.glow}
+                        fillOpacity="0.1"
+                        strokeWidth={Number((1.5 * swScale).toFixed(2))}
+                      />
+                    ))}
+                    <circle r="18" stroke={meta.accent} strokeWidth={Number((1.6 * swScale).toFixed(2))} />
+                    <circle r="7" fill={meta.accent} fillOpacity="0.65" stroke="none" />
+                  </g>
+                );
+              })}
+            </g>
+          )}
+
+          {meta.pattern === 'kaaba_outline' && (
+            <g fill="none" stroke={meta.stroke}>
+              {/* Subtle colonnade arches flanking Al-Kaaba Al-Musharrafah */}
+              {[110, 215, 585, 690].map((cx) => (
+                <path
+                  key={cx}
+                  d={`M${cx - 42} 220 V132 Q${cx - 42} 86 ${cx} 70 Q${cx + 42} 86 ${cx + 42} 132 V220`}
+                  stroke={meta.accent}
+                  strokeOpacity="0.24"
+                  strokeWidth={Number((1.4 * swScale).toFixed(2))}
+                />
+              ))}
+              {/* Geometric architectural outline of Al-Kaaba Al-Musharrafah */}
+              <g transform="translate(400, 118)">
+                {/* Crescent / star light rays above */}
+                <circle cx="0" cy="-42" r="56" fill={meta.glow} fillOpacity="0.09" stroke="none" />
+                {/* Left & Right perspective cube faces */}
+                <polygon
+                  points="0,-58 -58,-34 -58,72 0,94"
+                  fill={meta.bgStart}
+                  fillOpacity="0.72"
+                  strokeWidth={Number((2.0 * swScale).toFixed(2))}
+                  strokeOpacity="0.88"
+                />
+                <polygon
+                  points="0,-58 58,-34 58,72 0,94"
+                  fill={meta.bgMid}
+                  fillOpacity="0.65"
+                  strokeWidth={Number((2.0 * swScale).toFixed(2))}
+                  strokeOpacity="0.88"
+                />
+                {/* Flat roof diamond */}
+                <polygon
+                  points="0,-78 -58,-34 0,-58 58,-34"
+                  fill={meta.stroke}
+                  fillOpacity="0.14"
+                  strokeWidth={Number((1.8 * swScale).toFixed(2))}
+                  strokeOpacity="0.82"
+                />
+                {/* Kiswah gold Hizam belt */}
+                <polyline
+                  points="-58,-12 0,10 58,-12"
+                  stroke={meta.stroke}
+                  strokeWidth={Number((3.2 * swScale).toFixed(2))}
+                  strokeOpacity="0.92"
+                />
+                <polyline
+                  points="-58,-4 0,18 58,-4"
+                  stroke={meta.accent}
+                  strokeWidth={Number((1.3 * swScale).toFixed(2))}
+                  strokeOpacity="0.8"
+                />
+                {/* Door of Al-Kaaba */}
+                <rect
+                  x="16"
+                  y="24"
+                  width="20"
+                  height="36"
+                  rx="2"
+                  transform="skewY(-18)"
+                  fill={meta.stroke}
+                  fillOpacity="0.32"
+                  stroke={meta.accent}
+                  strokeWidth={Number((1.6 * swScale).toFixed(2))}
+                />
+                {/* Hijr Ismail / Hatim geometric crescent courtyard arc */}
+                <path
+                  d="M-96 86 Q-74 62 -46 86"
+                  stroke={meta.accent}
+                  strokeOpacity="0.58"
+                  strokeWidth={Number((1.8 * swScale).toFixed(2))}
+                />
+                {/* Shadharwan base plinth */}
+                <polyline
+                  points="-64,74 0,98 64,74"
+                  stroke={meta.accent}
+                  strokeOpacity="0.55"
+                  strokeWidth={Number((1.5 * swScale).toFixed(2))}
+                />
+              </g>
+            </g>
+          )}
         </g>
       </svg>
 
@@ -609,7 +747,7 @@ export const ProceduralCoverBanner: React.FC<ProceduralCoverBannerProps> = ({
           <span
             key={slot.id}
             aria-hidden="true"
-            className={`pointer-events-none absolute ${slot.posClass} z-[2] w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-slate-950/30 backdrop-blur-[2px] border border-white/25 flex items-center justify-center text-lg sm:text-xl shadow-sm`}
+            className={`pointer-events-none absolute ${slot.posClass} z-[2] w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-slate-950/60 border border-white/25 flex items-center justify-center text-lg sm:text-xl shadow-sm`}
           >
             {emoji}
           </span>
@@ -719,7 +857,7 @@ export const ProceduralCoverBannerStudio: React.FC<ProceduralCoverBannerStudioPr
           className="min-h-[38px] px-3.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-black inline-flex items-center gap-1.5 shadow-sm cursor-pointer active:scale-95 transition-transform"
         >
           <Dices className="w-4 h-4 shrink-0" />
-          <span>പുതിയ കവർ സൃഷ്ടിക്കുക</span>
+          <span>Random · പുതിയ കവർ</span>
         </button>
       </div>
 
@@ -730,7 +868,7 @@ export const ProceduralCoverBannerStudio: React.FC<ProceduralCoverBannerStudioPr
           className={compact ? 'h-24 sm:h-28' : 'h-28 sm:h-32'}
         >
           <div className="absolute bottom-2 left-3 right-3 flex items-center justify-between gap-2 pointer-events-none">
-            <span className="px-2 py-0.5 rounded-lg bg-slate-950/60 text-white text-[10.5px] font-black backdrop-blur-xs">
+            <span className="px-2 py-0.5 rounded-lg bg-slate-950/80 text-white text-[10.5px] font-black">
               {activeBaseMeta.labelMl}
             </span>
             {placedCount > 0 && (
@@ -1032,51 +1170,117 @@ export const ProceduralCoverBannerStudio: React.FC<ProceduralCoverBannerStudioPr
             </button>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-            <div className="space-y-0.5">
-              <div className="flex justify-between text-[10px] font-bold text-slate-600 dark:text-slate-300 tabular-nums">
-                <span>രേഖാ കനം</span>
-                <span>{(parsed.strokeWidth10 / 10).toFixed(1)}</span>
+          {/* 4-Way Positional Arrows + Range Sliders */}
+          <div className="flex flex-col sm:flex-row items-center gap-3 pt-1">
+            <div className="shrink-0 flex flex-col items-center gap-1 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-2">
+              <span className="text-[10px] font-black text-slate-600 dark:text-slate-300">
+                Arrows (നീക്കാം)
+              </span>
+              <button
+                type="button"
+                aria-label="പാറ്റേൺ മുകളിലേക്ക് നീക്കാം"
+                onClick={() => {
+                  sound.playClick();
+                  updateConfig({ offsetY: clampCoverInt(parsed.offsetY - 4, -30, 30, 0) });
+                }}
+                className="w-8 h-8 rounded-lg bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 hover:bg-emerald-50 text-slate-800 dark:text-slate-100 inline-flex items-center justify-center cursor-pointer"
+              >
+                <ArrowUp className="w-4 h-4" />
+              </button>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  aria-label="പാറ്റേൺ ഇടത്തോട്ട് നീക്കാം"
+                  onClick={() => {
+                    sound.playClick();
+                    updateConfig({ offsetX: clampCoverInt(parsed.offsetX - 6, -60, 60, 0) });
+                  }}
+                  className="w-8 h-8 rounded-lg bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 hover:bg-emerald-50 text-slate-800 dark:text-slate-100 inline-flex items-center justify-center cursor-pointer"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="പാറ്റേൺ മധ്യത്തിലാക്കാം"
+                  onClick={() => {
+                    sound.playClick();
+                    updateConfig({ offsetX: 0, offsetY: 0 });
+                  }}
+                  className="w-8 h-8 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-200 text-[10px] font-black inline-flex items-center justify-center cursor-pointer"
+                >
+                  •
+                </button>
+                <button
+                  type="button"
+                  aria-label="പാറ്റേൺ വലത്തോട്ട് നീക്കാം"
+                  onClick={() => {
+                    sound.playClick();
+                    updateConfig({ offsetX: clampCoverInt(parsed.offsetX + 6, -60, 60, 0) });
+                  }}
+                  className="w-8 h-8 rounded-lg bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 hover:bg-emerald-50 text-slate-800 dark:text-slate-100 inline-flex items-center justify-center cursor-pointer"
+                >
+                  <ArrowRight className="w-4 h-4" />
+                </button>
               </div>
-              <input
-                type="range"
-                min={10}
-                max={36}
-                step={1}
-                value={parsed.strokeWidth10}
-                onChange={(e) => updateConfig({ strokeWidth10: Number(e.target.value) })}
-                className="w-full accent-emerald-700 cursor-pointer"
-              />
+              <button
+                type="button"
+                aria-label="പാറ്റേൺ താഴേക്ക് നീക്കാം"
+                onClick={() => {
+                  sound.playClick();
+                  updateConfig({ offsetY: clampCoverInt(parsed.offsetY + 4, -30, 30, 0) });
+                }}
+                className="w-8 h-8 rounded-lg bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 hover:bg-emerald-50 text-slate-800 dark:text-slate-100 inline-flex items-center justify-center cursor-pointer"
+              >
+                <ArrowDown className="w-4 h-4" />
+              </button>
             </div>
-            <div className="space-y-0.5">
-              <div className="flex justify-between text-[10px] font-bold text-slate-600 dark:text-slate-300 tabular-nums">
-                <span>സ്ഥാനം (X)</span>
-                <span>{parsed.offsetX}</span>
+
+            <div className="flex-1 w-full grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div className="space-y-0.5">
+                <div className="flex justify-between text-[10px] font-bold text-slate-600 dark:text-slate-300 tabular-nums">
+                  <span>രേഖാ കനം</span>
+                  <span>{(parsed.strokeWidth10 / 10).toFixed(1)}</span>
+                </div>
+                <input
+                  type="range"
+                  min={10}
+                  max={36}
+                  step={1}
+                  value={parsed.strokeWidth10}
+                  onChange={(e) => updateConfig({ strokeWidth10: Number(e.target.value) })}
+                  className="w-full accent-emerald-700 cursor-pointer"
+                />
               </div>
-              <input
-                type="range"
-                min={-60}
-                max={60}
-                step={2}
-                value={parsed.offsetX}
-                onChange={(e) => updateConfig({ offsetX: Number(e.target.value) })}
-                className="w-full accent-emerald-700 cursor-pointer"
-              />
-            </div>
-            <div className="space-y-0.5">
-              <div className="flex justify-between text-[10px] font-bold text-slate-600 dark:text-slate-300 tabular-nums">
-                <span>സ്ഥാനം (Y)</span>
-                <span>{parsed.offsetY}</span>
+              <div className="space-y-0.5">
+                <div className="flex justify-between text-[10px] font-bold text-slate-600 dark:text-slate-300 tabular-nums">
+                  <span>സ്ഥാനം (X)</span>
+                  <span>{parsed.offsetX}</span>
+                </div>
+                <input
+                  type="range"
+                  min={-60}
+                  max={60}
+                  step={2}
+                  value={parsed.offsetX}
+                  onChange={(e) => updateConfig({ offsetX: Number(e.target.value) })}
+                  className="w-full accent-emerald-700 cursor-pointer"
+                />
               </div>
-              <input
-                type="range"
-                min={-30}
-                max={30}
-                step={2}
-                value={parsed.offsetY}
-                onChange={(e) => updateConfig({ offsetY: Number(e.target.value) })}
-                className="w-full accent-emerald-700 cursor-pointer"
-              />
+              <div className="space-y-0.5">
+                <div className="flex justify-between text-[10px] font-bold text-slate-600 dark:text-slate-300 tabular-nums">
+                  <span>സ്ഥാനം (Y)</span>
+                  <span>{parsed.offsetY}</span>
+                </div>
+                <input
+                  type="range"
+                  min={-30}
+                  max={30}
+                  step={2}
+                  value={parsed.offsetY}
+                  onChange={(e) => updateConfig({ offsetY: Number(e.target.value) })}
+                  className="w-full accent-emerald-700 cursor-pointer"
+                />
+              </div>
             </div>
           </div>
         </div>
@@ -1105,7 +1309,7 @@ export const CoverBannerPickerModal: React.FC<CoverBannerPickerModalProps> = ({
 
   return (
     <div
-      className={`fixed inset-0 ${Z_CLASS.MODAL_BACKDROP} bg-slate-950/75 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4`}
+      className={`fixed inset-0 ${Z_CLASS.MODAL_BACKDROP} bg-slate-950/80 flex items-end sm:items-center justify-center p-0 sm:p-4`}
       role="dialog"
       aria-modal="true"
       aria-label="കവർ ബാനർ സ്റ്റുഡിയോ"

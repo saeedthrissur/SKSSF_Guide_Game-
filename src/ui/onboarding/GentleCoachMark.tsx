@@ -280,17 +280,17 @@ export const GentleCoachMark: React.FC<GentleCoachMarkProps> = ({
       {/* 4-Panel True Blur Cutout Backdrop: Real target switch remains 100% sharp & unblurred */}
       <div
         aria-hidden="true"
-        className="fixed left-0 right-0 top-0 bg-slate-950/78 backdrop-blur-md"
+        className="fixed left-0 right-0 top-0 bg-slate-950/78"
         style={{ height: `${rect.top}px` }}
       />
       <div
         aria-hidden="true"
-        className="fixed left-0 right-0 bottom-0 bg-slate-950/78 backdrop-blur-md"
+        className="fixed left-0 right-0 bottom-0 bg-slate-950/78"
         style={{ top: `${rect.bottom}px` }}
       />
       <div
         aria-hidden="true"
-        className="fixed left-0 bg-slate-950/78 backdrop-blur-md"
+        className="fixed left-0 bg-slate-950/78"
         style={{
           top: `${rect.top}px`,
           height: `${rect.height}px`,
@@ -299,7 +299,7 @@ export const GentleCoachMark: React.FC<GentleCoachMarkProps> = ({
       />
       <div
         aria-hidden="true"
-        className="fixed right-0 bg-slate-950/78 backdrop-blur-md"
+        className="fixed right-0 bg-slate-950/78"
         style={{
           top: `${rect.top}px`,
           height: `${rect.height}px`,

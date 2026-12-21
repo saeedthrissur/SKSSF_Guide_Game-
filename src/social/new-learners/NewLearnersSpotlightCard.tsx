@@ -149,10 +149,10 @@ export const NewLearnersSpotlightCard: React.FC<NewLearnersSpotlightCardProps> =
           <Sparkles className="w-4 h-4 text-amber-300 shrink-0" />
           <div className="min-w-0">
             <h3 className="text-xs font-black truncate">
-              പുതിയ പഠിതാക്കൾ & രജിസ്റ്റർ ചെയ്തവർ
+              Newcomers &amp; Registered Players
             </h3>
             <p className="text-[10px] font-semibold text-emerald-100 truncate">
-              സ്വാഗതം ചെയ്യാം · സുഹൃത്താക്കാം · സമ്മാനം നൽകി ചാറ്റ് തുടങ്ങാം
+              സ്വാഗതം · സൗഹൃദം · സമ്മാനം നൽകി Chat തുടങ്ങാം
             </p>
           </div>
         </div>
@@ -172,7 +172,7 @@ export const NewLearnersSpotlightCard: React.FC<NewLearnersSpotlightCardProps> =
               : 'bg-white text-slate-700 border border-slate-200 hover:bg-emerald-50'
           }`}
         >
-          🌱 പുതിയ പഠിതാക്കൾ ({newLearners.length})
+          🌱 Newcomers ({newLearners.length})
         </button>
         <button
           type="button"
@@ -186,7 +186,7 @@ export const NewLearnersSpotlightCard: React.FC<NewLearnersSpotlightCardProps> =
               : 'bg-white text-slate-700 border border-slate-200 hover:bg-indigo-50'
           }`}
         >
-          🪪 രജിസ്റ്റർ ചെയ്തവർ ({registeredLearners.length})
+          🪪 Beginners &amp; Registered ({registeredLearners.length})
         </button>
       </div>
 
@@ -241,7 +241,7 @@ export const NewLearnersSpotlightCard: React.FC<NewLearnersSpotlightCardProps> =
                     sound.playClick();
                     onOpenChatWithPeer(entry.peer);
                   }}
-                  aria-label="ചാറ്റ് തുറക്കുക"
+                  aria-label="Chat തുറക്കാം"
                   className="w-8 h-8 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 inline-flex items-center justify-center shrink-0 cursor-pointer"
                 >
                   <MessageCircle className="w-4 h-4" />

@@ -537,7 +537,7 @@ export const RoadVehicleDriveGame: React.FC<{
         {/* TOP HUD INSIDE GAME SCREEN */}
         <div className="relative z-20 px-3 pt-2.5 flex items-center justify-between gap-2 pointer-events-none">
           <div className="flex items-center gap-1.5">
-            <span className="px-2.5 py-1 rounded-xl bg-slate-950/85 text-amber-300 text-xs font-extrabold backdrop-blur-xs tabular-nums">
+            <span className="px-2.5 py-1 rounded-xl bg-slate-950/85 text-amber-300 text-xs font-extrabold tabular-nums">
               {config.weather === 'evening' ? '💡' : '✅'} {servedStops.length}/{config.stops.length}
             </span>
             <span className="px-2.5 py-1 rounded-xl bg-emerald-950/85 text-emerald-200 text-xs font-extrabold tabular-nums">
@@ -811,7 +811,7 @@ export const RoadVehicleDriveGame: React.FC<{
         </div>
 
         {/* IN-SCREEN DRIVING COCKPIT CONTROLS (ICON-ONLY PEDALS) */}
-        <div className="relative z-30 bg-slate-950/92 backdrop-blur-xs border-t-2 border-emerald-500/40 px-3 sm:px-4 py-2">
+        <div className="relative z-30 bg-slate-950/92 border-t-2 border-emerald-500/40 px-3 sm:px-4 py-2">
           <div className="grid grid-cols-3 gap-2.5 items-center max-w-lg mx-auto">
             <GameBrakePedal
               disabled={!driving || routeEnded}
