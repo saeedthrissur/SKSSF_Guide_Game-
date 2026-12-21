@@ -384,6 +384,9 @@ import {
   type VendingMachineItem,
 } from '../world/props/vendingMachines3D';
 import { VendingMachineModal } from '../ui/overlays/VendingMachineModal';
+import { SandboxVitalityModal } from '../ui/overlays/SandboxVitalityModal';
+import { restoreVitalityFromMeal } from '../storage/prefs/vitalityStore';
+import { Coffee as CoffeeIcon } from 'lucide-react';
 import { playTimBellChime } from '../ui/phone/ProgressiveVoiceNoteCard';
 import type {
   CameraOrientation,
@@ -1158,6 +1161,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   // Interactive 100% Free Vending Machines (آلَةُ بَيْعٍ · مَجَّانًا) & On-Foot Umbrella/Refreshment gear
   const [nearbyVendingMachine, setNearbyVendingMachine] = useState<PlacedVendingMachineSpec | null>(null);
   const [activeVendingMachine, setActiveVendingMachine] = useState<PlacedVendingMachineSpec | null>(null);
+  const [sandboxModalOpen, setSandboxModalOpen] = useState<boolean>(false);
   const [vendingLastDispensed, setVendingLastDispensed] = useState<{ item: VendingMachineItem; atMs: number } | null>(null);
   const [vendingDispenseTrigger, setVendingDispenseTrigger] = useState<{
     nonce: number;
@@ -4353,6 +4357,23 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
                   }`}
                 >
                   <Smartphone className="w-4 h-4 shrink-0" />
+                </button>
+                {/* Compact Tea Shop, Earth/Water Sandbox, House Builder & POV Exercise Shortcut */}
+                <button
+                  type="button"
+                  aria-label="ചായക്കട, സാൻഡ്ബോക്സ്, വീട് നിർമ്മാണം & വ്യായാമം"
+                  title="ചായക്കട · മണ്ണ്/വെള്ളം · വീട് നിർമ്മാണം · POV വ്യായാമം"
+                  onClick={() => {
+                    sound.playClick();
+                    setSandboxModalOpen((prev) => !prev);
+                  }}
+                  className={`inline-flex items-center justify-center w-8 h-8 rounded-xl border shadow-md cursor-pointer transition-colors ${
+                    sandboxModalOpen
+                      ? 'bg-amber-400 text-slate-950 border-white'
+                      : 'bg-slate-950/92 hover:bg-slate-800 text-amber-300 border-amber-400/60'
+                  }`}
+                >
+                  <CoffeeIcon className="w-4 h-4 shrink-0" />
                 </button>
                 {/* Persistent Compact "i" Info Drawer Button */}
                 <button
@@ -8732,6 +8753,15 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         />
 
         {/* INTERACTIVE 100% FREE VENDING MACHINE MODAL (آلَةُ بَيْعٍ · مَجَّانًا) */}
+        <SandboxVitalityModal
+          isOpen={sandboxModalOpen}
+          onClose={() => setSandboxModalOpen(false)}
+          onSetGpsDestination={(x, z, labelMl) => {
+            setCustomMapDestination({ x, z, labelMl, mode: 'driving' });
+            showToast(`📍 ${labelMl}-ലേക്ക് GPS ലക്ഷ്യം അടയാളപ്പെടുത്തി!`);
+          }}
+          onToast={showToast}
+        />
         <VendingMachineModal
           machine={activeVendingMachine}
           umbrellaOpen={onFootUmbrellaOpen}
@@ -8748,6 +8778,12 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
               colorHex: item.colorHex,
             });
             setVendingLastDispensed({ item, atMs: Date.now() });
+            if (item.category === 'drinks' || item.category === 'snacks') {
+              restoreVitalityFromMeal(
+                item.category === 'snacks' ? 22 : 16,
+                item.category === 'drinks' ? 14 : 10
+              );
+            }
             if (item.gearAction === 'toggle_umbrella') {
               setOnFootUmbrellaUnlocked(true);
               setOnFootUmbrellaOpen((prev) => {

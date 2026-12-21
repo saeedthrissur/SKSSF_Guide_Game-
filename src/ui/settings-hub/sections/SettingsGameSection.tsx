@@ -1,6 +1,7 @@
 import React from 'react';
-import { ChevronDown, ChevronRight, Keyboard, SlidersHorizontal } from 'lucide-react';
+import { ChevronDown, ChevronRight, Keyboard, RotateCcw, SlidersHorizontal } from 'lucide-react';
 import { sound } from '../../../audio/ui-sfx/sound';
+import { triggerReplayPrologue } from '../../../education/story/prologueProgressStore';
 import {
   displayPrefs,
   type DisplayPrefsSnapshot,
@@ -26,6 +27,7 @@ interface SettingsGameSectionProps {
   isOpen: boolean;
   onToggle: () => void;
   onOpenSymbolWalkthrough: () => void;
+  onCloseSettings?: () => void;
   onToast: (msg: string) => void;
 }
 
@@ -39,6 +41,7 @@ export const SettingsGameSection: React.FC<SettingsGameSectionProps> = ({
   isOpen,
   onToggle,
   onOpenSymbolWalkthrough,
+  onCloseSettings,
   onToast,
 }) => (
   <SettingsAccordionSection
@@ -128,6 +131,31 @@ export const SettingsGameSection: React.FC<SettingsGameSectionProps> = ({
         </p>
       </div>
       <ChevronRight className="w-4 h-4 text-amber-700 dark:text-amber-300 shrink-0" />
+    </button>
+
+    {/* Replay Section 23 Story Prologue from 05:35 AM */}
+    <button
+      type="button"
+      onClick={() => {
+        sound.playClick();
+        triggerReplayPrologue();
+        onToast('05:35 AM സുബഹി പ്രോലോഗ് മുതൽ കഥ വീണ്ടും ആരംഭിക്കുന്നു!');
+        onCloseSettings?.();
+      }}
+      className="w-full rounded-xl border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100/80 px-3.5 py-2.5 flex items-center justify-between gap-2 text-left cursor-pointer"
+    >
+      <div className="flex items-center gap-2.5 min-w-0">
+        <RotateCcw className="w-4 h-4 text-emerald-700 dark:text-emerald-300 shrink-0" />
+        <div className="min-w-0">
+          <p className="text-xs font-black text-emerald-950 dark:text-emerald-100">
+            ആദ്യം മുതൽ കഥ കാണുക (Replay Prologue)
+          </p>
+          <p className="text-[10.5px] font-semibold text-emerald-800 dark:text-emerald-300">
+            05:35 AM സുബഹി പ്രോലോഗ്, മസ്ജിദ് &amp; മജ്‌ലിസുന്നൂർ മുതൽ വീണ്ടും കളിക്കാം
+          </p>
+        </div>
+      </div>
+      <ChevronRight className="w-4 h-4 text-emerald-700 dark:text-emerald-300 shrink-0" />
     </button>
 
     {/* Game 1: Announcement Jeep */}

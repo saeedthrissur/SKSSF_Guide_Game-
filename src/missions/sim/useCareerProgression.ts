@@ -22,13 +22,16 @@ import {
   MAHALLU_LANDMARKS,
   MASJID_COMPOUND_ZONE,
   MahalluEdgeId,
+  ROAD_HALF_WIDTH,
   TOTAL_COVERAGE_SEGMENTS,
   getBaySpawnPose,
   getEdgeMeta,
+  queryRoadSurface,
   sampleEdgeAtDistance,
   sampleEdgeAtT,
   type MahalluInteriorSpotSpec,
 } from '../../utils/mahalluLoopRoute';
+import { ensureOffFootpathSpawn } from '../../vehicles/shared/footpathSafetyGuard';
 import { sound } from '../../audio/ui-sfx/sound';
 import { WATERWAY_SPECS } from '../../world/infrastructure/waterways';
 import { AL_BAYAN_MASJID_ZONE } from '../../world/districts/al-bayan-township/alBayanTownshipSpecs';
@@ -1030,6 +1033,15 @@ export function useCareerProgression(params: UseCareerProgressionParams) {
           y: 0,
           pitchRad: 0,
         };
+      }
+      if (activeQuickMission !== 'helicopter' && activeQuickMission !== 'boat') {
+        const safeSpawn = ensureOffFootpathSpawn(
+          startPose.x,
+          startPose.z,
+          (qx, qz) => queryRoadSurface(qx, qz, startPose.y ?? 0, true, true),
+          { roadHalfWidth: ROAD_HALF_WIDTH, safeMarginFromCurbM: 1.9, skipIfOffNetwork: true }
+        );
+        startPose = { ...startPose, x: safeSpawn.x, z: safeSpawn.z };
       }
       jeepPoseRef.current = { ...startPose };
       setJeepPoseUi({ ...startPose });

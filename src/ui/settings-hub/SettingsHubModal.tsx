@@ -473,6 +473,7 @@ export const SettingsHubModal: React.FC<SettingsHubModalProps> = ({
               isOpen={isAccordionExpanded('game_settings')}
               onToggle={() => toggleAccordion('game_settings')}
               onOpenSymbolWalkthrough={() => setSymbolWalkthroughOpen(true)}
+              onCloseSettings={onClose}
               onToast={onToast}
             />
           )}

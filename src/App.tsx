@@ -47,6 +47,10 @@ const ArenaHubView = lazy(() =>
 );
 import { InstantPlayHub } from './education/minigames/instant-play/InstantPlayHub';
 import { CareerCampaignLauncher } from './missions/shared/CareerCampaignLauncher';
+import {
+  REPLAY_PROLOGUE_EVENT,
+  resetSubhPrologueState,
+} from './education/story/prologueProgressStore';
 import { FreeRoamLauncher } from './missions/shared/FreeRoamLauncher';
 import {
   EcosystemProvider,
@@ -439,6 +443,20 @@ function AppInner() {
     window.addEventListener('skssf:open-profile-registration', onOpenProfileReg);
     return () =>
       window.removeEventListener('skssf:open-profile-registration', onOpenProfileReg);
+  }, []);
+
+  // Global Replay Prologue router (routes straight to Story / Career Act 1 Subh Cold Open)
+  useEffect(() => {
+    const onReplayPrologue = () => {
+      setSettingsOpen(false);
+      setLessonsMapOpen(false);
+      setShowIntro(false);
+      setActiveBottomTab('game');
+      setGameSubTab('career');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+    window.addEventListener(REPLAY_PROLOGUE_EVENT, onReplayPrologue);
+    return () => window.removeEventListener(REPLAY_PROLOGUE_EVENT, onReplayPrologue);
   }, []);
 
   // Keep gameSubTab valid when Study-Only or Quizzes OFF is active
@@ -1089,6 +1107,7 @@ function AppInner() {
     setGameSubTab('lessons');
     try {
       localStorage.removeItem('skssf_milestones_seen_v1');
+      resetSubhPrologueState();
     } catch {
       // Ignore
     }
@@ -1135,6 +1154,7 @@ function AppInner() {
     setShowResumeToast(false);
     setShowWelcomeGiftFlow(true);
     setShowIntro(true);
+    resetSubhPrologueState();
     setAttemptKey((k) => k + 1);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };

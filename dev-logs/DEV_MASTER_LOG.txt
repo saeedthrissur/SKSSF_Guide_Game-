@@ -1032,3 +1032,48 @@ AL-BAYAN HELIPAD, TRANSPORT STANDS, AMRIT BHARAT, AAI GATE & 5-DOC AUDIT]
    - `src/world/stands/{manifest.ts, transportStandsSpecs.ts, transportStandsWorld3D.ts}`
    - Hygiene Verified: ZERO `'And'`/`'and'` in new filenames/folders, ZERO `MeshPhysicalMaterial`,
      ZERO `backdrop-filter`/`backdrop-blur`, ZERO `<iframe>`, aniconic & non-violent, full Arabic tashkeel.
+
+
+================================================================================
+[2026-12-21 — Story Mode Entry Gate & Section 23 Prologue Wiring Fix]
+================================================================================
+- Root Cause (AnnouncementJeep Bypass Files Found):
+  1. `src/missions/shared/CareerCampaignLauncher.tsx`: clicking Story/Career chapters immediately mounted `<AnnouncementVehicleActivity campaignMode="career_story" ... />` defaulting to `ch1_madrasa_announcement`, completely bypassing `MorningTimelinePrologue` (`05:35 AM` Subh Cold Open).
+  2. `src/education/lessons/StoryIntro.tsx`: `<MorningTimelinePrologue />` and `<AnnouncementVehicleActivity />` were rendered simultaneously inside `prologue_curiosity`, and `onLaunchAnnouncementMission` only scrolled down instead of gating/unlocking the jeep mission.
+- Fixes Implemented:
+  1. Created `src/education/story/prologueProgressStore.ts` (`skssf_subh_prologue_state_v1`, `skssf:replay-prologue` event, Ustad phone contact saved flag).
+  2. Reordered & upgraded `src/education/story/MorningTimelinePrologue.tsx` to exact sequence:
+     Act 1 (`05:35 AM` `أَذَانُ الصُّبْحِ`, phone ring, taxi -> airport exterior/helipad/runway/flight landing)
+     -> Act 2 (Two-Voice Malabar dialogue + mature Ustad intro + Save Ustad's Number)
+     -> Act 3 (`بَعْدَ الْمَغْرِبِ` opacity fade cut scene + native React Majlisunnoor reader + `أَوْرَادٌ وَمَنَاقِبُ` Play/App Store links + `أُرَدِّدُ مَعَكُمْ` / `تَخَطِّي`)
+     -> Act 4 (`05:36–05:39 AM` Unit President private Salam -> SKSSF public group -> Secretary `!` -> Working Secretary + members' reply Salam `وَعَلَيْكُمُ السَّلَامُ وَرَحْمَةُ اللّٰهِ`)
+     -> Act 5 (`10:00 AM` Announcement Jeep unlock handoff).
+  3. Gated `CareerCampaignLauncher.tsx` and `StoryIntro.tsx` so `AnnouncementVehicleActivity` NEVER mounts in Story Mode until the Subh prologue/Majlisunnoor completes (or explicit skip).
+  4. Added "ആദ്യം മുതൽ കഥ കാണുക (Replay Prologue)" button in `CareerCampaignLauncher.tsx`, `StoryIntro.tsx`, and `SettingsGameSection.tsx` (wired globally in `App.tsx`); reset prologue state on fresh game resets (`handleResetCurrentGame`, `handleStartNewAttempt`).
+  5. Kept `FreeRoamLauncher.tsx` and `InstantPlayHub.tsx` untouched for instant sandbox/vehicle access.
+  - Hygiene Verified: ZERO `'And'`/`'and'` in new filenames, ZERO `MeshPhysicalMaterial`, ZERO `backdrop-filter`/`backdrop-blur`, ZERO `<iframe>`, full Arabic tashkeel, strictly aniconic & non-violent.
+
+
+================================================================================
+[2026-12-21 — Future Step B: Smart Footpath/Auto-Drive, Sandspiel Earth/Water, House Builder & Tea Shop/Vitality]
+================================================================================
+1. Smart Footpath Alarm, Auto-Brake & Smart Auto-Drive:
+   - Created `src/vehicles/shared/footpathSafetyGuard.ts`:
+     * `ensureOffFootpathSpawn()` snaps any land vehicle spawn off footpaths onto safe asphalt lanes (wired in `useCareerProgression.ts`).
+     * `evaluateForwardSafetySensor()` detects footpath encroachment, solid walls/buildings, and ahead vehicles/robots during manual driving, triggering `jeepAudio.playEmergencyBrakeBeep()` + smooth emergency auto-brake + Malayalam toast in `useVehicleSimulationLoop.ts`.
+   - Upgraded `src/vehicles/shared/autoRideNavigator.ts` & `src/missions/sim/useAutoDriveNav.ts`:
+     * Added look-ahead curvature prediction (`computeCurveLookaheadSpeedScale`).
+     * Added stronger curb/wall anti-scrape repulsion & full steering lock (±52°).
+     * Implemented true 3-point unstuck recovery (`idle -> reversing -> counter_turning`) tracking `lastTurnDirectionSign` so Auto-Drive NEVER repeats the same failed turn direction.
+2. Active-Zone Sandspiel Earth/Water Physics & Modular House Builder:
+   - Created `src/world/sandbox/` (`manifest.ts`, `terrainPhysicsCore.ts`, `sandboxActionBus.ts`, `terrainPhysicsWorld3D.ts`):
+     * 28×28m active-zone-only heightmap terrain (`dig`, `dump`, `pourWater`, `reset`) with angle-of-repose soil slumping, shallow-water channel downhill flow, and pooled 120-instance `InstancedMesh` 3D soil/water particles (zero idle lag).
+   - Created `src/world/house-builder/` (`manifest.ts`, `houseBuilderSpecs.ts`, `houseBuilderWorld3D.ts`):
+     * 7 materials (`stone`, `brick`, `wood`, `roof_tile`, `glass`, `door`, `gate`), Road Boundary Guard (`isWithinHousePlotBoundary`), auto road-facing gate/door yaw (`computeRoadFacingGateYaw`), and `localStorage` auto-save (`skssf_modular_house_blocks_v1`).
+3. Malabar Tea Shop, Vitality (Energy/Health) & Optional Eye-Only POV Exercise:
+   - Created `src/storage/prefs/vitalityStore.ts` (`skssf_player_vitality_v1`): gentle driving energy drain mirroring fuel ticks (`useVehicleSimulationLoop.ts`), restored via Tea Shop meals, free vending machine snacks/drinks (`VehicleSimulationHost.tsx`), and optional POV exercise.
+   - Created `src/world/tea-shop/` (`manifest.ts`, `teaShopCatalog.ts`, `teaShopWorld3D.ts`): composite 3D Malabar Chayakkada (`مَقْهَى الشَّايِ`) with 6 halal alcohol-free items & full Arabic `تَشْكِيلْ`.
+   - Created `src/ui/overlays/SandboxVitalityModal.tsx`: 4-tab unified modal (Tea Shop, Sandspiel, House Builder, Eye-Only POV Exercise — zero mirrors/muscle displays) mounted cleanly via compact top-bar Coffee icon in `VehicleSimulationHost.tsx` with 1-tap GPS pins.
+4. Wiring & Hygiene:
+   - Mounted all 3 new 3D hubs in `src/world/bootstrap/stagedWorldLoader.ts` & bridged live actions/metrics in `src/components/AnnouncementJeep3DScene.tsx`.
+   - Hygiene Verified: ZERO `MeshPhysicalMaterial`, ZERO `backdrop-filter`/`backdrop-blur`, ZERO `<iframe>`, ZERO living creatures/human faces/muscles/mirrors, full Arabic `تَشْكِيلْ`, non-violent halal-only content.

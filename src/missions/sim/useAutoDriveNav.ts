@@ -37,6 +37,7 @@ import {
 } from '../../utils/mahalluLoopRoute';
 import { jeepAudio } from '../../utils/jeepAudioEngine';
 import {
+  computeCurveLookaheadSpeedScale,
   computeMultiRayAvoidance,
   stepAutoRideUnstuck,
 } from '../../vehicles/shared/autoRideNavigator';
@@ -252,8 +253,8 @@ export function stepAutoDriveAutopilot(params: AutoDriveAutopilotParams): void {
       const navPts = navLastStableRef.current?.pathPoints ?? [];
       let aimX = aiTarget.x;
       let aimZ = aiTarget.z;
+      let nearestIdx = 0;
       if (navPts.length >= 2) {
-        let nearestIdx = 0;
         let nearestDist = Infinity;
         for (let pi = 0; pi < navPts.length; pi++) {
           const d = Math.hypot(navPts[pi].x - jeepPoseRef.current.x, navPts[pi].z - jeepPoseRef.current.z);
@@ -282,6 +283,7 @@ export function stepAutoDriveAutopilot(params: AutoDriveAutopilotParams): void {
         aimX = ptB.x + leftNx * 1.9;
         aimZ = ptB.z + leftNz * 1.9;
       }
+      const curveSpeedScale = computeCurveLookaheadSpeedScale(navPts, nearestIdx);
       const wdx = aimX - jeepPoseRef.current.x;
       const wdz = aimZ - jeepPoseRef.current.z;
       const desiredHeading = Math.atan2(-wdx, -wdz);
@@ -337,7 +339,7 @@ export function stepAutoDriveAutopilot(params: AutoDriveAutopilotParams): void {
         isWaterAt: (sx, sz) => isNavigableWaterAt(sx, sz, 0),
       });
 
-      // SMART AUTO-REVERSE UNSTUCK RECOVERY (calm wait behind slow/stopped ahead vehicles, rear-checked reversing!)
+      // SMART 3-POINT AUTO-REVERSE UNSTUCK RECOVERY (never repeats previously failed turn sign!)
       const unstuck = stepAutoRideUnstuck(
         autoRideUnstuckRef.current,
         jeepPoseRef.current.x,
@@ -348,6 +350,7 @@ export function stepAutoDriveAutopilot(params: AutoDriveAutopilotParams): void {
         {
           isWaitingBehindVehicle: multiRay.aheadVehicleSlowOrStopped,
           rearBlocked: multiRay.rearBlocked,
+          preferredClearSign: multiRay.preferredClearSign,
         }
       );
 
@@ -374,7 +377,16 @@ export function stepAutoDriveAutopilot(params: AutoDriveAutopilotParams): void {
           setGearMode('R');
         }
         steerAngleRef.current += (unstuck.reverseSteerDeg - steerAngleRef.current) * Math.min(1, dt * 8.5);
-        speedRef.current += (-13.0 - speedRef.current) * Math.min(1, dt * 5.2);
+        speedRef.current += (-13.5 - speedRef.current) * Math.min(1, dt * 5.2);
+      } else if (unstuck.isCounterTurning) {
+        if (gearRef.current !== 'D') {
+          gearRef.current = 'D';
+          setGearMode('D');
+        }
+        // Full-lock escape arc in opposite direction from the previous failed turn
+        steerAngleRef.current += (unstuck.forwardSteerDeg - steerAngleRef.current) * Math.min(1, dt * 11.0);
+        const escapeCruise = 14 * Math.max(0.25, multiRay.speedScale);
+        speedRef.current += (escapeCruise - speedRef.current) * Math.min(1, dt * 4.5);
       } else {
         if (gearRef.current !== 'D') {
           gearRef.current = 'D';
@@ -391,18 +403,18 @@ export function stepAutoDriveAutopilot(params: AutoDriveAutopilotParams): void {
         // Combine road-graph waypoint steering with proactive multi-ray obstacle avoidance (full lock ±52°)
         const baseSteerDeg = (-diff * 180) / Math.PI;
         const steerTarget = Math.max(-52, Math.min(52, baseSteerDeg + multiRay.steerBiasDeg));
-        steerAngleRef.current += (steerTarget - steerAngleRef.current) * Math.min(1, dt * 8.5);
+        steerAngleRef.current += (steerTarget - steerAngleRef.current) * Math.min(1, dt * 9.5);
         const rawCruise = stopForRedLight
           ? 0
           : Math.abs(diff) > 0.55
-          ? 17
+          ? 16
           : adist < 22
           ? 19
           : 32;
-        const safeCruise = rawCruise * multiRay.speedScale;
+        const safeCruise = rawCruise * multiRay.speedScale * curveSpeedScale;
         speedRef.current +=
           (safeCruise - speedRef.current) *
-          Math.min(1, dt * (stopForRedLight || multiRay.centerBlocked ? 8.2 : 3.6));
+          Math.min(1, dt * (stopForRedLight || multiRay.centerBlocked ? 8.8 : 3.8));
       }
     }
   } else {

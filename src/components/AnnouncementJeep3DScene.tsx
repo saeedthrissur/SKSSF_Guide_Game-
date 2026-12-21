@@ -118,6 +118,13 @@ import {
   getOrganizationOfficeInteriorSpots,
 } from '../world/buildings/organization-offices/organizationOffices3D';
 import type { ServiceStationsWorldBundle } from '../world/service-stations/serviceStationsWorld3D';
+import type { ActiveEarthSandboxHandle } from '../world/sandbox/terrainPhysicsWorld3D';
+import type { HouseBuilderWorldHandle } from '../world/house-builder/houseBuilderWorld3D';
+import {
+  emitSandboxMetrics,
+  SANDBOX_ACTION_EVENT,
+  type SandboxActionPayload,
+} from '../world/sandbox/sandboxActionBus';
 import {
   createArchBannerTexture,
   createAsphaltTexture,
@@ -648,6 +655,9 @@ interface MalabarWorldHandles {
   worldContinents3D: WorldContinents3DBundle | null;
   robotHelper: MechanicalRobotHelperBundle | null;
   serviceStations: ServiceStationsWorldBundle | null;
+  activeEarthSandbox: ActiveEarthSandboxHandle | null;
+  houseBuilder: HouseBuilderWorldHandle | null;
+  teaShopCenter: { x: number; z: number } | null;
   worldUpgrades2026: WorldUpgrades2026Bundle | null;
   vendingMachines: VendingDispenseAnimHandle | null;
   placedHouseCoords: Array<{ x: number; z: number }>;
@@ -4048,6 +4058,9 @@ function buildVennCircleMahalluWorld(
     worldContinents3D: null,
     robotHelper: null,
     serviceStations: null,
+    activeEarthSandbox: null,
+    houseBuilder: null,
+    teaShopCenter: null,
     worldUpgrades2026: null,
     vendingMachines: null,
     placedHouseCoords,
@@ -4680,6 +4693,44 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
       setLoadStage,
       recordDiagnosticEvent,
     });
+
+    // Live 3D event bridge for Active-Zone Earth/Water Sandbox & Modular House Builder
+    const onSandboxAction = (ev: Event) => {
+      const action = (ev as CustomEvent<SandboxActionPayload>).detail;
+      if (!action) return;
+      if (action.type === 'earth_dig') {
+        world.activeEarthSandbox?.dig(action.lx, action.lz);
+      } else if (action.type === 'earth_dump') {
+        world.activeEarthSandbox?.dump(action.lx, action.lz);
+      } else if (action.type === 'earth_water') {
+        world.activeEarthSandbox?.pourWater(action.lx, action.lz);
+      } else if (action.type === 'earth_reset') {
+        world.activeEarthSandbox?.reset();
+      } else if (action.type === 'house_place') {
+        world.houseBuilder?.placeBlock(action.gx, action.gy, action.gz, action.material);
+      } else if (action.type === 'house_undo') {
+        world.houseBuilder?.undoLast();
+      } else if (action.type === 'house_clear') {
+        world.houseBuilder?.clearAll();
+      } else if (action.type === 'house_starter') {
+        world.houseBuilder?.resetStarter();
+      }
+      if (world.activeEarthSandbox || world.houseBuilder) {
+        emitSandboxMetrics({
+          dugVolume: world.activeEarthSandbox?.physics.totalDugVolume ?? 0,
+          dumpedVolume: world.activeEarthSandbox?.physics.totalDumpedVolume ?? 0,
+          waterVolume: world.activeEarthSandbox?.physics.totalWaterVolume ?? 0,
+          houseBlockCount: world.houseBuilder?.getBlocks().length ?? 0,
+          earthYardX: world.activeEarthSandbox?.centerX ?? 0,
+          earthYardZ: world.activeEarthSandbox?.centerZ ?? 0,
+          housePlotX: world.houseBuilder?.centerX ?? 0,
+          housePlotZ: world.houseBuilder?.centerZ ?? 0,
+          teaShopX: world.teaShopCenter?.x ?? 0,
+          teaShopZ: world.teaShopCenter?.z ?? 0,
+        });
+      }
+    };
+    window.addEventListener(SANDBOX_ACTION_EVENT, onSandboxAction);
 
     let contextLost = false;
     let contextLostTimerId = 0;
@@ -6702,6 +6753,9 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
       if (world.serviceStations) {
         world.serviceStations.update(visualElapsed, Boolean(propsRef.current.serviceWashActive));
       }
+      if (world.activeEarthSandbox && dt > 0) {
+        world.activeEarthSandbox.update(dt);
+      }
       // Live Paint Shop tint for default Announcement Jeep
       jeep.bodyPaintMat.color.setHex(propsRef.current.vehiclePaintHex ?? 0xf8fafc);
 
@@ -6806,6 +6860,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
 
     return () => {
       disposed = true;
+      window.removeEventListener(SANDBOX_ACTION_EVENT, onSandboxAction);
       stagedLoader.cancelTimers();
       window.clearTimeout(contextLostTimerId);
       unsubGraphicsQuality();

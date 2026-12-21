@@ -64,6 +64,15 @@ import { createMobileShopMesh } from '../buildings/mobile-shop';
 import { buildIrcHighwayWorld3D } from '../highway/ircHighwayWorld3D';
 import { buildWatersideHouses3D } from '../procedural/watersideHouses3D';
 import { buildTransportStandsWorld3D } from '../stands/transportStandsWorld3D';
+import {
+  buildActiveEarthSandbox3D,
+  type ActiveEarthSandboxHandle,
+} from '../sandbox/terrainPhysicsWorld3D';
+import {
+  buildHouseBuilderWorld3D,
+  type HouseBuilderWorldHandle,
+} from '../house-builder/houseBuilderWorld3D';
+import { buildTeaShopWorld3D } from '../tea-shop/teaShopWorld3D';
 import type { ChunkStreamManager } from '../streaming/ChunkStreamManager';
 import type { GraphicsRuntimeProfile } from '../../storage/prefs/graphicsModePrefs';
 import type { KeralaBusLiveryId } from '../../vehicles/land/kairali-buses/busSpecs';
@@ -83,6 +92,9 @@ export interface StagedWorldTarget {
   worldContinents3D: WorldContinents3DBundle | null;
   robotHelper: MechanicalRobotHelperBundle | null;
   serviceStations: ServiceStationsWorldBundle | null;
+  activeEarthSandbox: ActiveEarthSandboxHandle | null;
+  houseBuilder: HouseBuilderWorldHandle | null;
+  teaShopCenter: { x: number; z: number } | null;
   placedHouseCoords: Array<{ x: number; z: number }>;
   treeMeshes: { mesh: THREE.InstancedMesh; seeds: { x: number; y: number; z: number; scale: number; rot: number }[] }[];
   supermarketInteriorGroup: THREE.Group | null;
@@ -424,6 +436,27 @@ export function startStagedWorldLoader({
                 for (const tex of stands.texturesToDispose) texturesToDispose.push(tex);
               } catch (err) {
                 recordDiagnosticEvent('three_raf', err, { stage: 'stage3_transport_stands' });
+              }
+              try {
+                const earthSandbox = buildActiveEarthSandbox3D(scene, maxAnisotropy);
+                for (const tex of earthSandbox.texturesToDispose) texturesToDispose.push(tex);
+                world.activeEarthSandbox = earthSandbox;
+              } catch (err) {
+                recordDiagnosticEvent('three_raf', err, { stage: 'stage3_earth_sandbox' });
+              }
+              try {
+                const housePlot = buildHouseBuilderWorld3D(scene, maxAnisotropy);
+                for (const tex of housePlot.texturesToDispose) texturesToDispose.push(tex);
+                world.houseBuilder = housePlot;
+              } catch (err) {
+                recordDiagnosticEvent('three_raf', err, { stage: 'stage3_house_builder' });
+              }
+              try {
+                const teaShop = buildTeaShopWorld3D(scene, maxAnisotropy);
+                for (const tex of teaShop.texturesToDispose) texturesToDispose.push(tex);
+                world.teaShopCenter = { x: teaShop.centerX, z: teaShop.centerZ };
+              } catch (err) {
+                recordDiagnosticEvent('three_raf', err, { stage: 'stage3_tea_shop' });
               }
               if (!isDisposed()) {
                 setLoadStage(null);

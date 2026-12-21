@@ -92,6 +92,8 @@ import {
   evaluateAiBusStopHalt,
 } from '../../vehicles/land/ai-traffic/trafficAiLoop';
 import { createAutoRideUnstuckState } from '../../vehicles/shared/autoRideNavigator';
+import { evaluateForwardSafetySensor } from '../../vehicles/shared/footpathSafetyGuard';
+import { consumeVitality } from '../../storage/prefs/vitalityStore';
 import { checkSolidWorldCollision } from '../../vehicles/shared/onFootPhysics';
 import type { LivePassengerTrainSnapshot } from '../../world/buildings/airport/airportRailwayWorld3D';
 import {
@@ -2664,6 +2666,8 @@ export function useVehicleSimulationLoop(params: UseVehicleSimulationLoopParams)
         fuelPctRef.current = nextFuel;
         if (Math.round(nextFuel) !== prevRounded) {
           setFuelPct(Math.round(nextFuel));
+          // Mirror gentle player energy usage every 1% fuel tick (zero frame spam!)
+          consumeVitality(0.28, 0);
         }
         if (nextFuel <= 20 && !lowFuelAlertShownRef.current) {
           lowFuelAlertShownRef.current = true;
@@ -2853,19 +2857,79 @@ export function useVehicleSimulationLoop(params: UseVehicleSimulationLoopParams)
       wheelRef.current = (wheelRef.current + spd * dt * 16.5 + 360) % 360;
 
       if (!isHeliFlyingNow && !isBoatSailingNow) {
-        if (Math.abs(speedMps) > 0.04) {
+        // Proactive Footpath, Wall & Vehicle Proximity Sensor Alarm + Smooth Auto-Brake
+        if (
+          !autoRideActiveRef.current &&
+          !missionAutoPlayRef.current &&
+          Math.abs(speedMps) > 1.25
+        ) {
+          const nearObstacles = trafficVehiclesRef.current
+            .filter((tv) => typeof tv.worldX === 'number' && typeof tv.worldZ === 'number')
+            .map((tv) => ({
+              x: tv.worldX as number,
+              z: tv.worldZ as number,
+              radiusM: tv.kind === 'fireforce' || tv.kind === 'jcb' ? 3.1 : 2.25,
+            }));
+          const safetyCheck = evaluateForwardSafetySensor({
+            x: pose.x,
+            z: pose.z,
+            headingRad: pose.headingRad,
+            speedMs: speedMps,
+            obstacles: nearObstacles,
+            isFootpathAt: (sx, sz) => {
+              const q = queryRoadSurface(
+                sx,
+                sz,
+                prevY,
+                madrasaGateOpenRef.current,
+                masjidGateOpenRef.current
+              );
+              return (
+                q.signedLateral !== undefined &&
+                !q.onRoad &&
+                Math.abs(q.signedLateral) < ROAD_HALF_WIDTH + 3.2
+              );
+            },
+            isStaticBlockedAt: (sx, sz) =>
+              checkSolidWorldCollision(pose.x, pose.z, sx, sz, {
+                freeRoam: freeRoamRef.current,
+                madrasaGateOpen: madrasaGateOpenRef.current,
+                masjidGateOpen: masjidGateOpenRef.current,
+                entityRadiusM: 1.35,
+                checkAirportAirside: true,
+              }).blocked,
+          });
+          if (safetyCheck.alarmActive) {
+            if (safetyCheck.triggerAutoBrake) {
+              // Smooth emergency auto-brake stops vehicle safely before footpath/wall/vehicle impact!
+              const brakeRate = Math.min(1, dt * 8.5);
+              spd = spd * (1 - brakeRate);
+              speedRef.current = spd;
+            }
+            if (footpathCooldownRef.current <= 0) {
+              footpathCooldownRef.current = 2.6;
+              jeepAudio.playEmergencyBrakeBeep();
+              if (safetyCheck.reasonMl) {
+                showToast(safetyCheck.reasonMl);
+              }
+            }
+          }
+        }
+
+        const clampedSpeedMps = spd * 0.44;
+        if (Math.abs(clampedSpeedMps) > 0.04) {
           const steerRad = Math.abs(sAngle) > 0.12 ? (sAngle * Math.PI) / 180 : 0;
           const WHEELBASE = 8.4;
-          const targetAngularVel = (speedMps / WHEELBASE) * Math.tan(steerRad * 0.62);
+          const targetAngularVel = (clampedSpeedMps / WHEELBASE) * Math.tan(steerRad * 0.62);
           // Smooth yaw angular momentum so steering feels weighted and natural
           groundYawVelRef.current +=
             (targetAngularVel - groundYawVelRef.current) * (1 - Math.exp(-9.0 * dt));
           pose.headingRad -= groundYawVelRef.current * dt;
           const fx = -Math.sin(pose.headingRad);
           const fz = -Math.cos(pose.headingRad);
-          pose.x += fx * speedMps * dt;
-          pose.z += fz * speedMps * dt;
-          totalTravelledRef.current += Math.abs(speedMps * dt);
+          pose.x += fx * clampedSpeedMps * dt;
+          pose.z += fz * clampedSpeedMps * dt;
+          totalTravelledRef.current += Math.abs(clampedSpeedMps * dt);
         } else {
           groundYawVelRef.current *= Math.exp(-10 * dt);
         }

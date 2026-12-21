@@ -4,8 +4,10 @@
  * Features:
  * - Strict footpath refusal: NEVER climbs onto sidewalks/footpaths (ഫുട്പാത്തിൽ കയറാൻ പാടില്ല)
  * - Strict Indian left-hand lane discipline (ഇടത് സൈഡ് ചേർന്ന് ഓടിക്കുക)
+ * - Look-ahead curvature prediction for smooth corner entry & full steering lock (±52°)
  * - Safe braking & calm waiting behind slow/stopped vehicles ahead (no bumping, no mounting curbs)
- * - Safe rear-checked reversing (ബാക്ക് എടുത്ത് ഓടിക്കുമ്പോൾ): scans rear clearance & footpaths before backing up!
+ * - True 3-Point Unstuck Recovery: reverses cleanly and ALWAYS picks a NEW turn direction
+ *   (never repeats the same blocked turn direction!)
  * - Strict land-vs-water separation: road vehicles never steer into water bodies
  * - Switchable Cinematic Auto-Ride Camera Angles + Manual 360° Free-Look Support
  */
@@ -17,12 +19,20 @@ export type AutoRideCameraAngle =
   | 'scenic_far'
   | 'coconut_top';
 
+export type AutoRideUnstuckPhase = 'idle' | 'reversing' | 'counter_turning';
+
 export interface AutoRideUnstuckState {
   anchorX: number;
   anchorZ: number;
   stuckTimerSec: number;
   reverseTimerSec: number;
+  counterTurnTimerSec: number;
   reverseSteerDeg: number;
+  forwardCounterSteerDeg: number;
+  /** Tracks previous failed turn sign so 3-point unstuck NEVER repeats the same blocked direction */
+  lastTurnDirectionSign: -1 | 0 | 1;
+  triedSignsMask: number; // bit 0 = -1 (right), bit 1 = +1 (left)
+  unstuckPhase: AutoRideUnstuckPhase;
   consecutiveStuckCount: number;
   hornCooldownSec: number;
   rerouteTriggerCount: number;
@@ -34,11 +44,47 @@ export function createAutoRideUnstuckState(): AutoRideUnstuckState {
     anchorZ: 0,
     stuckTimerSec: 0,
     reverseTimerSec: 0,
+    counterTurnTimerSec: 0,
     reverseSteerDeg: 0,
+    forwardCounterSteerDeg: 0,
+    lastTurnDirectionSign: 0,
+    triedSignsMask: 0,
+    unstuckPhase: 'idle',
     consecutiveStuckCount: 0,
     hornCooldownSec: 0,
     rerouteTriggerCount: 0,
   };
+}
+
+/**
+ * Look-ahead curvature speed predictor.
+ * Examines upcoming road path points to anticipate sharp curves before arriving at them,
+ * preventing overshooting into walls or footpaths.
+ */
+export function computeCurveLookaheadSpeedScale(
+  pathPoints: ReadonlyArray<{ x: number; z: number }>,
+  nearestIdx: number
+): number {
+  if (pathPoints.length < 3) return 1.0;
+  const i0 = Math.max(0, Math.min(pathPoints.length - 3, nearestIdx));
+  const i1 = Math.min(pathPoints.length - 2, i0 + 1);
+  const i2 = Math.min(pathPoints.length - 1, i0 + 3);
+  const a = pathPoints[i0];
+  const b = pathPoints[i1];
+  const c = pathPoints[i2];
+  const v1x = b.x - a.x;
+  const v1z = b.z - a.z;
+  const v2x = c.x - b.x;
+  const v2z = c.z - b.z;
+  const l1 = Math.hypot(v1x, v1z);
+  const l2 = Math.hypot(v2x, v2z);
+  if (l1 < 0.8 || l2 < 0.8) return 1.0;
+  const cosAngle = Math.max(-1, Math.min(1, (v1x * v2x + v1z * v2z) / (l1 * l2)));
+  const turnRad = Math.acos(cosAngle);
+  if (turnRad > 1.05) return 0.44;
+  if (turnRad > 0.65) return 0.62;
+  if (turnRad > 0.36) return 0.8;
+  return 1.0;
 }
 
 export interface AutoRideAvoidanceInput {
@@ -64,14 +110,14 @@ export interface AutoRideAvoidanceOutput {
   footpathNearLeft: boolean;
   footpathNearRight: boolean;
   shouldHonk: boolean;
+  preferredClearSign: -1 | 0 | 1;
 }
 
 /**
  * 5-Ray Proactive Forward + Footpath + Rear-Clearance Avoidance Sensor:
- *  - Scans center, ±14°, ±28° rays up to 18m ahead AND 3 rear rays up to 7m behind.
+ *  - Scans center, ±14°, ±28° rays up to 18m ahead AND 3 rear rays up to 7.2m behind.
  *  - STRICTLY refuses to bias steering onto a footpath (`isFootpathAt`) or water (`isWaterAt`).
- *  - When a slow/stopped vehicle is ahead and passing safely within the asphalt carriageway isn't clear,
- *    brakes smoothly to a calm safe halt without bumping or mounting the footpath!
+ *  - Applies wall-clearance repulsion so Auto-Drive never scrapes or gets wedged beside walls.
  */
 export function computeMultiRayAvoidance(
   input: AutoRideAvoidanceInput
@@ -86,7 +132,6 @@ export function computeMultiRayAvoidance(
     isWaterAt,
   } = input;
 
-  // Rays in degrees relative to forward (- = right, + = left in vehicle heading convention)
   const rayAnglesDeg = [-28, -14, 0, 14, 28];
   const rayClearDist = [18, 18, 18, 18, 18];
   const rayHitVehicle = [false, false, false, false, false];
@@ -100,7 +145,7 @@ export function computeMultiRayAvoidance(
     const dz = -Math.cos(rad);
     let minHit = 18;
 
-    for (let step = 2.6; step <= 17.5; step += 2.2) {
+    for (let step = 2.4; step <= 17.5; step += 2.0) {
       const sx = vehicleX + dx * step;
       const sz = vehicleZ + dz * step;
 
@@ -145,7 +190,7 @@ export function computeMultiRayAvoidance(
     const backRad = vehicleHeadingRad + Math.PI + (rearOffsetsDeg[r] * Math.PI) / 180;
     const bdx = -Math.sin(backRad);
     const bdz = -Math.cos(backRad);
-    for (let step = 2.4; step <= 7.2; step += 2.2) {
+    for (let step = 2.2; step <= 7.2; step += 2.0) {
       const rx = vehicleX + bdx * step;
       const rz = vehicleZ + bdz * step;
       if ((isWaterAt && isWaterAt(rx, rz)) || (isFootpathAt && isFootpathAt(rx, rz))) {
@@ -173,18 +218,20 @@ export function computeMultiRayAvoidance(
   const rightNearDist = rayClearDist[1];
   const leftOpen = rayClearDist[3] + rayClearDist[4];
   const rightOpen = rayClearDist[0] + rayClearDist[1];
+  const preferredClearSign: -1 | 0 | 1 =
+    leftOpen > rightOpen + 1.5 ? 1 : rightOpen > leftOpen + 1.5 ? -1 : 0;
+
   const footpathNearLeft = rayHitFootpath[3] || rayHitFootpath[4] || rayHitWater[3] || rayHitWater[4];
   const footpathNearRight = rayHitFootpath[0] || rayHitFootpath[1] || rayHitWater[0] || rayHitWater[1];
 
-  // Immediate curb/footpath guard: gently nudge back onto asphalt carriageway without ever crossing curb!
+  // Strong curb/wall anti-scrape guard: proactively pulls back to asphalt center
   let curbGuardBias = 0;
-  if (rayHitFootpath[3] && leftNearDist < 6.5 && !footpathNearRight) {
-    curbGuardBias = -14; // nudge slightly right off left footpath
-  } else if (rayHitFootpath[1] && rightNearDist < 6.5 && !footpathNearLeft) {
-    curbGuardBias = 14; // nudge slightly left off right footpath/edge
+  if ((rayHitFootpath[3] || leftNearDist < 6.8) && !footpathNearRight && rightNearDist > leftNearDist) {
+    curbGuardBias = -Math.min(26, 12 + (7.5 - Math.min(7.5, leftNearDist)) * 2.1);
+  } else if ((rayHitFootpath[1] || rightNearDist < 6.8) && !footpathNearLeft && leftNearDist > rightNearDist) {
+    curbGuardBias = Math.min(26, 12 + (7.5 - Math.min(7.5, rightNearDist)) * 2.1);
   }
 
-  // Calm vehicle-ahead braking & safe lane-checked passing (Indian road rules: overtake on right only if clear & off footpath!)
   if (centerDist >= 13.5 && leftNearDist >= 7.5 && rightNearDist >= 7.5) {
     return {
       steerBiasDeg: curbGuardBias,
@@ -195,18 +242,17 @@ export function computeMultiRayAvoidance(
       footpathNearLeft,
       footpathNearRight,
       shouldHonk: false,
+      preferredClearSign,
     };
   }
 
   const centerBlocked = centerDist < 9.5;
 
-  // If blocked by a slow/stopped ahead vehicle, ONLY steer into a clear asphalt lane — NEVER onto a footpath!
   if (rayHitVehicle[2] && centerDist < 12.5) {
     const canPassRightSafely = !footpathNearRight && !rayHitVehicle[1] && rightNearDist > 12.5;
     if (centerDist < 7.2) {
-      // Firm calm stop behind ahead vehicle — zero bumper collision!
       return {
-        steerBiasDeg: canPassRightSafely ? -16 : curbGuardBias,
+        steerBiasDeg: canPassRightSafely ? -20 : curbGuardBias,
         speedScale: 0,
         centerBlocked: true,
         rearBlocked,
@@ -214,11 +260,12 @@ export function computeMultiRayAvoidance(
         footpathNearLeft,
         footpathNearRight,
         shouldHonk: false,
+        preferredClearSign,
       };
     }
     const smoothRatio = Math.max(0.08, (centerDist - 7.2) / 5.3);
     return {
-      steerBiasDeg: canPassRightSafely ? -14 : curbGuardBias,
+      steerBiasDeg: canPassRightSafely ? -16 : curbGuardBias,
       speedScale: Math.min(0.45, smoothRatio),
       centerBlocked: centerDist < 9.2,
       rearBlocked,
@@ -226,22 +273,23 @@ export function computeMultiRayAvoidance(
       footpathNearLeft,
       footpathNearRight,
       shouldHonk: false,
+      preferredClearSign,
     };
   }
 
-  // Choose steering side strictly avoiding footpaths & water
+  // Choose steering side strictly avoiding footpaths & walls with full lock capability
   let steerBiasDeg = curbGuardBias;
   if (footpathNearLeft && !footpathNearRight) {
-    steerBiasDeg = -Math.min(28, 12 + (14 - Math.min(14, leftNearDist)) * 1.4);
+    steerBiasDeg = -Math.min(42, 16 + (14 - Math.min(14, leftNearDist)) * 2.2);
   } else if (footpathNearRight && !footpathNearLeft) {
-    steerBiasDeg = Math.min(28, 12 + (14 - Math.min(14, rightNearDist)) * 1.4);
+    steerBiasDeg = Math.min(42, 16 + (14 - Math.min(14, rightNearDist)) * 2.2);
   } else {
     const steerLeft = leftOpen >= rightOpen;
     const urgency = Math.max(0, Math.min(1, (13.5 - centerDist) / 9.5));
-    steerBiasDeg = (steerLeft ? 1 : -1) * (14 + urgency * 22);
+    steerBiasDeg = (steerLeft ? 1 : -1) * Math.min(52, 18 + urgency * 30);
   }
 
-  const speedScale = centerDist < 5.2 ? 0 : centerDist < 8.5 ? 0.25 : 0.62;
+  const speedScale = centerDist < 5.0 ? 0 : centerDist < 8.5 ? 0.25 : 0.62;
   const shouldHonk = centerDist < 7.5 && !aheadVehicleSlowOrStopped;
 
   return {
@@ -253,21 +301,26 @@ export function computeMultiRayAvoidance(
     footpathNearLeft,
     footpathNearRight,
     shouldHonk,
+    preferredClearSign,
   };
 }
 
 export interface AutoRideUnstuckStepResult {
   isReversing: boolean;
+  isCounterTurning: boolean;
   reverseSteerDeg: number;
+  forwardSteerDeg: number;
   shouldHonk: boolean;
   needsAlternateGpsReroute: boolean;
 }
 
 /**
- * Safe Controlled Reverse Unstuck State Machine:
- *  - NEVER triggers when waiting patiently at a red light or behind a stopped bus/vehicle!
- *  - Checks `rearBlocked` before and during reversing: stops immediately if a footpath or obstacle is behind!
- *  - Uses gentle, controlled reverse steering (±28°) so the vehicle never swings onto a footpath!
+ * True 3-Point Smart Unstuck State Machine:
+ *  - Phase 1 (Reversing): backs away safely with rear clearance check.
+ *  - Phase 2 (Counter-Turning): drives forward at FULL opposite steering lock (±52°)
+ *    for a crisp escape arc, explicitly avoiding `lastTurnDirectionSign` so it
+ *    NEVER turns back into the exact same failed wall/corner!
+ *  - Never triggers when waiting politely at a red light or behind a stopped bus/vehicle.
  */
 export function stepAutoRideUnstuck(
   state: AutoRideUnstuckState,
@@ -279,6 +332,7 @@ export function stepAutoRideUnstuck(
   options?: {
     isWaitingBehindVehicle?: boolean;
     rearBlocked?: boolean;
+    preferredClearSign?: -1 | 0 | 1;
   }
 ): AutoRideUnstuckStepResult {
   if (state.hornCooldownSec > 0) {
@@ -288,30 +342,61 @@ export function stepAutoRideUnstuck(
   const waitingPolitely = isWaitingAtRedLight || Boolean(options?.isWaitingBehindVehicle);
   const rearBlocked = Boolean(options?.rearBlocked);
 
-  // Active Reverse Maneuver (immediately aborts if rear footpath/obstacle detected!)
+  // Active Phase 1: Safe Rear-Checked Reverse
   if (state.reverseTimerSec > 0) {
+    state.unstuckPhase = 'reversing';
     if (rearBlocked) {
       state.reverseTimerSec = 0;
+      state.counterTurnTimerSec = 1.05;
+      state.unstuckPhase = 'counter_turning';
       return {
         isReversing: false,
+        isCounterTurning: true,
         reverseSteerDeg: 0,
+        forwardSteerDeg: state.forwardCounterSteerDeg,
         shouldHonk: false,
         needsAlternateGpsReroute: true,
       };
     }
     state.reverseTimerSec = Math.max(0, state.reverseTimerSec - dt);
     if (state.reverseTimerSec <= 0) {
+      // Transition cleanly to Phase 2: Forward Counter-Turn at opposite full lock!
+      state.counterTurnTimerSec = 1.1;
+      state.unstuckPhase = 'counter_turning';
       state.anchorX = x;
       state.anchorZ = z;
       state.stuckTimerSec = 0;
     }
     return {
       isReversing: true,
+      isCounterTurning: false,
       reverseSteerDeg: state.reverseSteerDeg,
+      forwardSteerDeg: 0,
       shouldHonk: false,
       needsAlternateGpsReroute: false,
     };
   }
+
+  // Active Phase 2: 3-Point Opposite Forward Escape Arc (never repeats previous failed turn!)
+  if (state.counterTurnTimerSec > 0) {
+    state.unstuckPhase = 'counter_turning';
+    state.counterTurnTimerSec = Math.max(0, state.counterTurnTimerSec - dt);
+    if (state.counterTurnTimerSec <= 0) {
+      state.unstuckPhase = 'idle';
+      state.anchorX = x;
+      state.anchorZ = z;
+    }
+    return {
+      isReversing: false,
+      isCounterTurning: true,
+      reverseSteerDeg: 0,
+      forwardSteerDeg: state.forwardCounterSteerDeg,
+      shouldHonk: false,
+      needsAlternateGpsReroute: false,
+    };
+  }
+
+  state.unstuckPhase = 'idle';
 
   if (waitingPolitely) {
     state.anchorX = x;
@@ -319,62 +404,87 @@ export function stepAutoRideUnstuck(
     state.stuckTimerSec = 0;
     return {
       isReversing: false,
+      isCounterTurning: false,
       reverseSteerDeg: 0,
+      forwardSteerDeg: 0,
       shouldHonk: false,
       needsAlternateGpsReroute: false,
     };
   }
 
   const movedM = Math.hypot(x - state.anchorX, z - state.anchorZ);
-  if (movedM >= 1.35) {
+  if (movedM >= 1.8) {
     state.anchorX = x;
     state.anchorZ = z;
     state.stuckTimerSec = 0;
     state.consecutiveStuckCount = 0;
+    state.triedSignsMask = 0;
     return {
       isReversing: false,
+      isCounterTurning: false,
       reverseSteerDeg: 0,
+      forwardSteerDeg: 0,
       shouldHonk: false,
       needsAlternateGpsReroute: false,
     };
   }
 
   state.stuckTimerSec += dt;
-  if (state.stuckTimerSec >= 1.85) {
+  if (state.stuckTimerSec >= 1.65) {
     state.stuckTimerSec = 0;
     state.consecutiveStuckCount += 1;
-    // Do NOT reverse blindly if rear path is blocked by footpath or vehicle!
-    if (rearBlocked) {
-      state.rerouteTriggerCount += 1;
-      return {
-        isReversing: false,
-        reverseSteerDeg: 0,
-        shouldHonk: false,
-        needsAlternateGpsReroute: true,
-      };
+
+    // Pick a fresh forward escape turn direction that is NOT the last failed turn sign!
+    const desiredSign: -1 | 1 = desiredHeadingDiffRad >= 0 ? -1 : 1; // steerAngleDeg sign (-left, +right)
+    const sensorSign = options?.preferredClearSign ?? 0;
+    let nextForwardSign: -1 | 1;
+
+    if (state.lastTurnDirectionSign !== 0) {
+      // Strictly flip away from the direction that just got stuck!
+      nextForwardSign = state.lastTurnDirectionSign === 1 ? -1 : 1;
+    } else if (sensorSign !== 0) {
+      nextForwardSign = sensorSign === 1 ? -1 : 1;
+    } else {
+      nextForwardSign = desiredSign;
     }
-    state.reverseTimerSec = 1.25;
-    // Controlled gentle reverse counter-steer (±28° max so tail stays strictly on asphalt!)
-    const steerSign =
-      state.consecutiveStuckCount % 2 === 0
-        ? desiredHeadingDiffRad >= 0
-          ? -1
-          : 1
-        : desiredHeadingDiffRad >= 0
-        ? 1
-        : -1;
-    state.reverseSteerDeg = steerSign * 28;
+
+    // Track bitmask so if both sides were tried we request an alternate GPS route immediately
+    const bit = nextForwardSign === -1 ? 1 : 2;
+    state.triedSignsMask |= bit;
+    state.lastTurnDirectionSign = nextForwardSign;
+    state.forwardCounterSteerDeg = nextForwardSign * 52; // FULL steering lock escape!
+    state.reverseSteerDeg = -nextForwardSign * 36; // Opposite reverse swing sets up the 3-point turn!
+
     const shouldHonk = state.hornCooldownSec <= 0;
     if (shouldHonk) {
       state.hornCooldownSec = 4.0;
     }
-    const needsAlternateGpsReroute = state.consecutiveStuckCount >= 2;
+    const needsAlternateGpsReroute =
+      rearBlocked || state.consecutiveStuckCount >= 2 || state.triedSignsMask === 3;
     if (needsAlternateGpsReroute) {
       state.rerouteTriggerCount += 1;
     }
+
+    if (rearBlocked) {
+      state.counterTurnTimerSec = 1.05;
+      state.unstuckPhase = 'counter_turning';
+      return {
+        isReversing: false,
+        isCounterTurning: true,
+        reverseSteerDeg: 0,
+        forwardSteerDeg: state.forwardCounterSteerDeg,
+        shouldHonk,
+        needsAlternateGpsReroute: true,
+      };
+    }
+
+    state.reverseTimerSec = 1.3;
+    state.unstuckPhase = 'reversing';
     return {
       isReversing: true,
+      isCounterTurning: false,
       reverseSteerDeg: state.reverseSteerDeg,
+      forwardSteerDeg: state.forwardCounterSteerDeg,
       shouldHonk,
       needsAlternateGpsReroute,
     };
@@ -382,7 +492,9 @@ export function stepAutoRideUnstuck(
 
   return {
     isReversing: false,
+    isCounterTurning: false,
     reverseSteerDeg: 0,
+    forwardSteerDeg: 0,
     shouldHonk: false,
     needsAlternateGpsReroute: false,
   };
