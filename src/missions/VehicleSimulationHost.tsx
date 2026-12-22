@@ -2101,15 +2101,16 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
       storyPrologueLastShotIdRef.current = 'masjid_360_dawn';
       setStoryPrologueShotId('masjid_360_dawn');
     }
+    const initPose = jeepPoseRef.current;
     if (!storyPrologueCamRef.current) {
       storyPrologueCamRef.current = {
         active: true,
         shotId: 'masjid_360_dawn',
         posX: 0,
-        posY: 22,
-        posZ: 30,
+        posY: 11.5,
+        posZ: 24,
         lookX: 0,
-        lookY: 6,
+        lookY: 6.2,
         lookZ: 0,
         fov: 48,
         hourFloat: 5.42,
@@ -2117,9 +2118,17 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         focusX: 0,
         focusZ: 0,
       };
-    } else {
-      storyPrologueCamRef.current.active = true;
     }
+    evaluateInWorldPrologueCamera(
+      storyPrologueElapsedRef.current,
+      initPose.x,
+      initPose.y ?? 0,
+      initPose.z,
+      initPose.headingRad,
+      storyPrologueCamRef.current,
+      Math.max(12, adhanDurationRef.current || DEFAULT_ADHAN_DURATION_SEC)
+    );
+    storyPrologueCamRef.current.active = true;
 
     let rafId = 0;
     let lastMs = performance.now();
@@ -4324,6 +4333,33 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
             onStartFromTitle={() => {
               storyPrologueElapsedRef.current = 0;
               storyPrologueLastShotIdRef.current = 'masjid_360_dawn';
+              const p = jeepPoseRef.current;
+              const startCam: StoryPrologueCameraFrame = storyPrologueCamRef.current ?? {
+                active: true,
+                shotId: 'masjid_360_dawn',
+                posX: 0,
+                posY: 11.5,
+                posZ: 24,
+                lookX: 0,
+                lookY: 6.2,
+                lookZ: 0,
+                fov: 48,
+                hourFloat: 5.42,
+                dampLambda: 2.8,
+                focusX: 0,
+                focusZ: 0,
+              };
+              evaluateInWorldPrologueCamera(
+                0,
+                p.x,
+                p.y ?? 0,
+                p.z,
+                p.headingRad,
+                startCam,
+                Math.max(12, adhanDurationRef.current || DEFAULT_ADHAN_DURATION_SEC)
+              );
+              startCam.active = true;
+              storyPrologueCamRef.current = startCam;
               setStoryPrologueShotId('masjid_360_dawn');
               setStoryProloguePhase('playing');
             }}

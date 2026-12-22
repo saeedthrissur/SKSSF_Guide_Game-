@@ -107,6 +107,8 @@ export function createSceneCameraRig(
   const _tmpTapPos = new THREE.Vector3();
 
   let firstFrame = true;
+  let wasStoryPrologueActive = false;
+  let prevStoryShotId: string | null = null;
   let prevCamMode: Jeep3DCameraMode = initialCamMode;
   let smoothZoom = initialZoom;
   let camChaseHeading = initialHeadingRad;
@@ -241,11 +243,24 @@ export function createSceneCameraRig(
     const activeMasjidCamZ =
       dAlBayanMasjidCam < dMainMasjidCam && alBayanMasjidPos ? alBayanMasjidPos.z : MASJID_LANDMARK.z;
 
+    let snapStoryCut = false;
     if (storyPrologueCam && storyPrologueCam.active) {
       _camGoalPos.set(storyPrologueCam.posX, storyPrologueCam.posY, storyPrologueCam.posZ);
       _camGoalLook.set(storyPrologueCam.lookX, storyPrologueCam.lookY, storyPrologueCam.lookZ);
       targetFov = storyPrologueCam.fov;
       dampLambda = storyPrologueCam.dampLambda;
+      if (!wasStoryPrologueActive || prevStoryShotId !== storyPrologueCam.shotId) {
+        snapStoryCut = true;
+      }
+      wasStoryPrologueActive = true;
+      prevStoryShotId = storyPrologueCam.shotId;
+    } else if (wasStoryPrologueActive) {
+      wasStoryPrologueActive = false;
+      prevStoryShotId = null;
+    }
+
+    if (storyPrologueCam && storyPrologueCam.active) {
+      // Goal already populated above
     } else if (curMasjidDrone) {
       const pRaw = Math.max(0, masjidPrayerDroneProgressRef?.current ?? 0);
       const startAng = Math.atan2(jeepZ - activeMasjidCamZ, jeepX - activeMasjidCamX);
@@ -1015,7 +1030,7 @@ export function createSceneCameraRig(
       bankTilt = 0;
     }
 
-    if (firstFrame) {
+    if (firstFrame || snapStoryCut) {
       camera.position.copy(_camGoalPos);
       _camCurrentLook.copy(_camGoalLook);
       camera.fov = targetFov;

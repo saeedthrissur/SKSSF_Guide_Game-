@@ -53,56 +53,125 @@ const NOTO_SERIF_ML_FONT: React.CSSProperties = {
   fontFamily: '"Noto Serif Malayalam", "Noto Serif", Georgia, serif',
 };
 
-/** Direct aniconic geometric SKSSF flag SVG — ZERO outer box, ZERO white background image, ZERO desk stand. */
+/** Authentic Original Official SKSSF Vector Flag (matches official flag artwork 1:1 — zero white box, zero desk stand) */
 const SkssfDirectFlagSvg: React.FC = () => (
   <svg
-    viewBox="0 0 180 120"
-    className="w-40 sm:w-48 h-auto drop-shadow-2xl select-none"
+    viewBox="0 0 348 228"
+    className="w-56 sm:w-72 h-auto drop-shadow-[0_14px_28px_rgba(0,0,0,0.6)] select-none"
     role="img"
-    aria-label="SKSSF പതാക"
+    aria-label="SKSSF official flag"
   >
-    <rect x="8" y="6" width="5" height="108" rx="2.5" fill="#d97706" />
-    <circle cx="10.5" cy="5.5" r="4" fill="#fbbf24" />
-    <g transform="translate(13, 10)">
-      {/* Upper White Field */}
-      <rect x="0" y="0" width="156" height="66" rx="2" fill="#f8fafc" />
-      {/* Blue Top-Left Canton */}
-      <rect x="0" y="0" width="60" height="66" rx="2" fill="#0d5ea6" />
-      <rect x="52" y="0" width="8" height="66" fill="#0d5ea6" />
-      {/* White Crescent & 5-Point Star */}
-      <circle cx="30" cy="33" r="14" fill="#ffffff" />
-      <circle cx="34.5" cy="31" r="11.5" fill="#0d5ea6" />
-      <polygon
-        points="38,24 39.8,29.2 45.2,29.2 40.8,32.4 42.4,37.6 38,34.4 33.6,37.6 35.2,32.4 30.8,29.2 36.2,29.2"
-        fill="#ffffff"
-        transform="translate(9.5, 9) scale(0.72)"
-      />
-      {/* Minimal Geometric Mosque Dome & Minaret Outline */}
-      <g fill="none" stroke="#334155" strokeWidth="1.8" strokeLinejoin="round">
-        <path d="M90 50 L132 50" />
-        <path d="M94 50 L94 40 Q111 19 128 40 L128 50" />
-        <path d="M111 18 L111 12" />
-        <circle cx="111" cy="10.5" r="1.5" fill="#334155" />
-        <path d="M84 50 L84 26 L90 26 L90 50" />
-        <path d="M82.5 26 Q87 19 91.5 26 Z" />
-        <path d="M87 18 L87 14" />
-        <path d="M96 44 L126 44" strokeWidth="1.2" />
+    <defs>
+      <linearGradient id="skssf-title-cloth-sheen" x1="0%" y1="0%" x2="100%" y2="0%">
+        <stop offset="0%" stopColor="#000000" stopOpacity="0.10" />
+        <stop offset="22%" stopColor="#FFFFFF" stopOpacity="0.06" />
+        <stop offset="48%" stopColor="#000000" stopOpacity="0.08" />
+        <stop offset="76%" stopColor="#FFFFFF" stopOpacity="0.08" />
+        <stop offset="100%" stopColor="#000000" stopOpacity="0.14" />
+      </linearGradient>
+    </defs>
+
+    {/* Slim Brushed Metallic Flagpole */}
+    <rect x="10" y="12" width="5.5" height="210" rx="2.5" fill="#CBD5E1" />
+    <rect x="10" y="12" width="2" height="210" rx="1" fill="#F1F5F9" />
+    <path d="M 8.5,14 L 12.75,4 L 17,14 Z" fill="#F59E0B" stroke="#B45309" strokeWidth="0.8" />
+
+    {/* Authentic Official Cloth (320 x 200 proportion, sharp clean edges) */}
+    <g transform="translate(15.5, 16)">
+      {/* Upper Pure White Field */}
+      <rect x="0" y="0" width="320" height="136" fill="#FFFFFF" />
+
+      {/* Top-Left Official Royal Blue Canton (#0B62B5) */}
+      <rect x="0" y="0" width="124" height="136" fill="#0B62B5" />
+
+      {/* Authentic Pure White Crescent Opening Toward Upper-Left + Centered 5-Pointed Star */}
+      <g transform="translate(65, 70)">
+        <path
+          d="M 2.14,-30.92 A 31,31 0 1,1 -30.92,2.14 A 26,26 0 1,0 2.14,-30.92 Z"
+          fill="#FFFFFF"
+        />
+        <polygon
+          points="-7.2,-18.8 -4.6,-11.2 3.4,-11.0 -3.0,-6.2 -0.6,1.4 -7.2,-3.2 -13.8,1.4 -11.4,-6.2 -17.8,-11.0 -9.8,-11.2"
+          fill="#FFFFFF"
+        />
       </g>
-      {/* Rich Green Bottom Band with SKSSF */}
-      <rect x="0" y="66" width="156" height="30" rx="2" fill="#047857" />
-      <rect x="0" y="66" width="156" height="6" fill="#047857" />
+
+      {/* Authentic Fine Dark-Slate Mosque Dome + Tall Left Minaret + 2-Tier Arched Base */}
+      <g
+        transform="translate(158, 12)"
+        fill="#FFFFFF"
+        stroke="#1E293B"
+        strokeWidth="1.9"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        {/* Left Tall Minaret with Double Balcony Collars & Domed Cap */}
+        <rect x="10" y="29" width="15" height="58" />
+        <rect x="6" y="26" width="23" height="6" />
+        <rect x="6" y="42" width="23" height="6" />
+        <rect x="11" y="17" width="13" height="9" />
+        <path d="M 10,17 C 10,8 25,8 25,17 Z" />
+        <line x1="17.5" y1="3" x2="17.5" y2="9" />
+
+        {/* Ribbed Lattice Onion Mosque Qubba Dome */}
+        <path d="M 28,85 C 26,48 58,34 66,22 C 74,34 106,48 104,85 Z" />
+        {/* Meridian Lattice Ribs */}
+        <path d="M 66,22 L 66,85" fill="none" strokeWidth="1.25" />
+        <path d="M 66,22 C 52,44 46,62 46,85" fill="none" strokeWidth="1.2" />
+        <path d="M 66,22 C 80,44 86,62 86,85" fill="none" strokeWidth="1.2" />
+        <path d="M 66,22 C 41,42 34,62 34,85" fill="none" strokeWidth="1.1" />
+        <path d="M 66,22 C 91,42 98,62 98,85" fill="none" strokeWidth="1.1" />
+        {/* Horizontal Latitude Rings */}
+        <path d="M 41,46 Q 66,52 91,46" fill="none" strokeWidth="1.2" />
+        <path d="M 31,61 Q 66,68 101,61" fill="none" strokeWidth="1.2" />
+        <path d="M 28,74 Q 66,80 104,74" fill="none" strokeWidth="1.15" />
+        {/* Outer Contour & Top Spire (Alam) */}
+        <path d="M 28,85 C 26,48 58,34 66,22 C 74,34 106,48 104,85 Z" fill="none" strokeWidth="1.9" />
+        <line x1="66" y1="8" x2="66" y2="22" strokeWidth="1.8" />
+        <circle cx="66" cy="13.5" r="2.1" fill="#1E293B" />
+
+        {/* Two-Tier Stepped Sanctuary Base */}
+        <rect x="16" y="85" width="98" height="14" />
+        <rect x="6" y="99" width="118" height="15" />
+
+        {/* Upper Tier Tiny Arched Windows (5 arches) */}
+        {[24, 42, 60, 78, 96].map((ax) => (
+          <path
+            key={`u${ax}`}
+            d={`M ${ax},99 L ${ax},92 A 4,4 0 0 1 ${ax + 8},92 L ${ax + 8},99`}
+            fill="none"
+            strokeWidth="1.3"
+          />
+        ))}
+        {/* Lower Tier Tiny Arched Windows (6 arches) */}
+        {[14, 33, 52, 71, 90, 109].map((ax) => (
+          <path
+            key={`l${ax}`}
+            d={`M ${ax},114 L ${ax},106 A 4,4 0 0 1 ${ax + 8},106 L ${ax + 8},114`}
+            fill="none"
+            strokeWidth="1.3"
+          />
+        ))}
+      </g>
+
+      {/* Bottom Official Deep Green Band (#007A33) with Bold White Serif SKSSF */}
+      <rect x="0" y="136" width="320" height="64" fill="#007A33" />
       <text
-        x="78"
-        y="87"
+        x="160"
+        y="181"
         textAnchor="middle"
-        fill="#ffffff"
-        fontFamily="Georgia, serif"
-        fontWeight="800"
-        fontSize="19"
-        letterSpacing="2.2"
+        fill="#FFFFFF"
+        fontFamily='Georgia, "Noto Serif", "Times New Roman", serif'
+        fontWeight="900"
+        fontSize="44"
+        letterSpacing="7"
       >
         SKSSF
       </text>
+
+      {/* Subtle Realistic Fabric Fold Sheen */}
+      <rect x="0" y="0" width="320" height="200" fill="url(#skssf-title-cloth-sheen)" pointerEvents="none" />
+      <rect x="0" y="0" width="320" height="200" fill="none" stroke="rgba(15,23,42,0.22)" strokeWidth="1" pointerEvents="none" />
     </g>
   </svg>
 );
@@ -460,7 +529,7 @@ export const InWorldPrologueOverlay: React.FC<InWorldPrologueOverlayProps> = ({
         className="fixed inset-0 z-[180] bg-slate-950 text-white flex flex-col items-center justify-center p-6 text-center select-none"
         role="dialog"
         aria-modal="true"
-        aria-label="എസ്കെഎസ്എസ്എഫ് ക്വിസ് ഗെയിം സ്റ്റോറി മോഡ്"
+        aria-label="SKSSF ക്വിസ് ഗെയിം സ്റ്റോറി മോഡ്"
       >
         <div className="flex flex-col items-center max-w-xl w-full space-y-8">
           <SkssfDirectFlagSvg />
@@ -469,7 +538,7 @@ export const InWorldPrologueOverlay: React.FC<InWorldPrologueOverlayProps> = ({
             style={NOTO_SERIF_ML_FONT}
             className="text-2xl sm:text-4xl font-bold text-amber-100 leading-snug tracking-tight"
           >
-            എസ്കെഎസ്എസ്എഫ് ക്വിസ് ഗെയിം · സ്റ്റോറി മോഡ്
+            SKSSF ക്വിസ് ഗെയിം · സ്റ്റോറി മോഡ്
           </h1>
 
           <button

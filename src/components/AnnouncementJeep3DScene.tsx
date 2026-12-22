@@ -2875,7 +2875,7 @@ function buildVennCircleMahalluWorld(
       printerBody.position.set(0.85, 1.44, 2.45);
       g.add(printerBody);
       const skssfSignTex = createGreenHighwaySignTexture(
-        'എസ്കെഎസ്എസ്എഫ് ഓഫീസ്',
+        'SKSSF ഓഫീസ്',
         'വിജ്ഞാനം · വിനയം · സേവനം',
         'conference',
         maxAnisotropy
@@ -4562,6 +4562,16 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
       activeRenderer.dispose();
       if (canvasEl.parentNode === container) container.removeChild(canvasEl);
       return;
+    }
+
+    // Snap camera & skyDome directly onto the Masjid on frame 0 when Story Mode prologue is active
+    const initPrologueCam = storyPrologueCamRef?.current;
+    if (initPrologueCam && initPrologueCam.active) {
+      camera.position.set(initPrologueCam.posX, initPrologueCam.posY, initPrologueCam.posZ);
+      camera.fov = initPrologueCam.fov;
+      camera.updateProjectionMatrix();
+      camera.lookAt(initPrologueCam.lookX, initPrologueCam.lookY, initPrologueCam.lookZ);
+      world.skyDome.position.copy(camera.position);
     }
 
     // GTA San Andreas-style Proximity Chunk Stream Manager scaled by active 3D Graphics Tier (High / Medium / Low)

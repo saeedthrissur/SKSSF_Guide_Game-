@@ -281,8 +281,10 @@ export function detectOptimalGraphicsTier(forceRefresh = false): AutoDetectRepor
   let reasonMl = 'ഹൈ 3D HD സജീവം';
 
   const ua = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
+  const isIosDevice = /iPhone|iPad|iPod/i.test(ua);
   const isMobileOrIos =
-    /iPhone|iPad|iPod|Android|Mobile/i.test(ua) ||
+    isIosDevice ||
+    /Android|Mobile/i.test(ua) ||
     (typeof window !== 'undefined' &&
       Math.min(window.innerWidth || 9999, window.innerHeight || 9999) <= 768);
   const isPreviewIframe = (() => {
@@ -320,6 +322,11 @@ export function detectOptimalGraphicsTier(forceRefresh = false): AutoDetectRepor
     reasonKey = 'no_webgl';
     reasonEn = '2D Mode — WebGL Unavailable';
     reasonMl = '2D മോഡ് — WebGL ലഭ്യമല്ല';
+  } else if (isIosDevice) {
+    detectedTier = 'low';
+    reasonKey = 'low_hardware';
+    reasonEn = 'Low 3D Lite — iOS Safari Safe Mode';
+    reasonMl = 'ലോ 3D ലൈറ്റ് — iOS Safari സുരക്ഷിത മോഡ്';
   } else if (isVerySlowNet) {
     detectedTier = 'low';
     reasonKey = 'slow_2g';

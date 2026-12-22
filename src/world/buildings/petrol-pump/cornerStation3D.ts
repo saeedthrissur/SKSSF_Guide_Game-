@@ -150,7 +150,17 @@ export function buildPetrolPumpCornerStation3D(ctx: LandmarkBuildContext): void 
       fillStyle: '#fde68a',
     });
 
-    const tex = new THREE.CanvasTexture(c);
+    const isIosCanopy =
+      typeof navigator !== 'undefined' && /iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+    let uploadCanvas: HTMLCanvasElement = c;
+    if (isIosCanopy) {
+      const scaled = document.createElement('canvas');
+      scaled.width = 512;
+      scaled.height = 128;
+      scaled.getContext('2d')?.drawImage(c, 0, 0, 512, 128);
+      uploadCanvas = scaled;
+    }
+    const tex = new THREE.CanvasTexture(uploadCanvas);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = maxAnisotropy;
     return tex;

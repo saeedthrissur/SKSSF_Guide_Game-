@@ -445,7 +445,7 @@ export const SCENE_GAME_CONFIGS: Partial<Record<MiniGameLessonKey, SceneGameConf
         id: 'sat',
         emoji: '📖',
         label: '2. സത്യധാര ദ്വൈവാരിക',
-        reward: 'എസ്കെഎസ്എസ്എഫ് ഓഫീസിലേക്ക് സത്യധാര ദ്വൈവാരിക കെട്ടുകൾ കൈമാറി!',
+        reward: 'SKSSF ഓഫീസിലേക്ക് സത്യധാര ദ്വൈവാരിക കെട്ടുകൾ കൈമാറി!',
       },
       {
         id: 'dhiu',
@@ -604,7 +604,7 @@ export const SCENE_GAME_CONFIGS: Partial<Record<MiniGameLessonKey, SceneGameConf
     pads: [
       { id: 'pj1', emoji: '🕌', shortLabel: 'മഹല്ല് പള്ളി', label: 'മഹല്ല് പള്ളി മുറ്റം', note: 'മഹല്ല് പള്ളിയിൽ ജുമുഅ അറിയിപ്പും നോട്ടീസും എത്തിച്ചു!' },
       { id: 'pj2', emoji: '🏫', shortLabel: 'മദ്രസ ഹാൾ', label: 'മദ്രസ പഠന ഹാൾ', note: 'SKSBV വിദ്യാർത്ഥികൾക്ക് പഠന കിറ്റും നോട്ട്ബുക്കുകളും നൽകി!' },
-      { id: 'pj3', emoji: '🏠', shortLabel: 'എസ്കെഎസ്എസ്എഫ് ഓഫീസ്', label: 'എസ്കെഎസ്എസ്എഫ് ഓഫീസ്', note: 'യൂണിറ്റ് അസംബ്ലിക്ക് വേണ്ട എല്ലാ ഒരുക്കങ്ങളും പൂർത്തിയാക്കി!' },
+      { id: 'pj3', emoji: '🏠', shortLabel: 'SKSSF ഓഫീസ്', label: 'SKSSF ഓഫീസ്', note: 'യൂണിറ്റ് അസംബ്ലിക്ക് വേണ്ട എല്ലാ ഒരുക്കങ്ങളും പൂർത്തിയാക്കി!' },
     ],
     doneMessage: '🚁 മനോഹരം! എന്റെ യൂണിറ്റിലെ മൂന്ന് കേന്ദ്രങ്ങളിലും കൃത്യമായി എയർഡ്രോപ്പ് പൂർത്തിയാക്കി! (+25 XP)',
   },

@@ -761,7 +761,7 @@ export const MAHALLU_LANDMARKS: MahalluLandmarkSpec[] = [
   createLandmark('hospital', 'മഹല്ല് ആശുപത്രി', 'ആശുപത്രി', 'c2_outer_right', 0.22, -1, 25.0, '#ef4444'),
   createLandmark('school', 'മഹല്ല് സ്കൂൾ', 'സ്കൂൾ', 'c2_bot_mid', 0.35, 1, 26.0, '#f59e0b'),
   createLandmark('masjid', 'മഹല്ല് ജുമാ മസ്ജിദ്', 'പള്ളി', 'c2_outer_right', 0.78, -1, 29.0, '#059669'),
-  createLandmark('skssf_office', 'എസ്കെഎസ്എസ്എഫ് ഓഫീസ്', 'എസ്കെഎസ്എസ്എഫ് ഓഫീസ്', 'chord_vert_n', 0.48, -1, 24.0, '#1d4ed8'),
+  createLandmark('skssf_office', 'SKSSF ഓഫീസ്', 'SKSSF ഓഫീസ്', 'chord_vert_n', 0.48, -1, 24.0, '#1d4ed8'),
   createLandmark('samastha_office', 'സമസ്ത ഓഫീസ്', 'സമസ്ത ഓഫീസ്', 'chord_vert_s', 0.68, -1, 24.0, '#881337'),
   createLandmark('general_madrasa', 'മഹല്ല് മദ്രസ (SKIMVB)', 'മദ്രസ', 'c1_outer_s', 0.84, 1, 26.5, '#0369a1'),
   {

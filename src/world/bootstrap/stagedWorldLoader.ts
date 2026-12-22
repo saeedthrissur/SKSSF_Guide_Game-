@@ -157,6 +157,9 @@ export function startStagedWorldLoader({
   setLoadStage,
   recordDiagnosticEvent,
 }: StagedWorldLoaderParams): StagedWorldLoaderHandle {
+  const isIosUa =
+    typeof navigator !== 'undefined' && /iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+  const stageGap = isIosUa ? 260 : 100;
   const stageTimerIds: number[] = [];
   const scheduleStage = (delayMs: number, fn: () => void) => {
     const tid = window.setTimeout(() => {
@@ -167,7 +170,7 @@ export function startStagedWorldLoader({
   };
 
   // Stage 2a: Waterways & Marine
-  scheduleStage(80, () => {
+  scheduleStage(isIosUa ? 220 : 80, () => {
     if (isDisposed()) return;
     setLoadStage({ pct: 48, labelMl: 'പുഴകളും കായലുകളും കടൽത്തീരവും ലോഡ് ചെയ്യുന്നു...' });
     try {
@@ -179,7 +182,7 @@ export function startStagedWorldLoader({
     }
 
     // Stage 2b: Airport, Railway, Twin Tunnels, Overbridge & Kunnummal Mountain
-    scheduleStage(110, () => {
+    scheduleStage(stageGap, () => {
       if (isDisposed()) return;
       setLoadStage({ pct: 60, labelMl: 'എയർപോർട്ടും റെയിൽവേയും കുന്നുമ്മൽ മലയും ലോഡ് ചെയ്യുന്നു...' });
       try {
@@ -191,7 +194,7 @@ export function startStagedWorldLoader({
       }
 
       // Stage 2c: Separate Elevated Metro (5 stops) & Monorail (4 stops)
-      scheduleStage(110, () => {
+      scheduleStage(stageGap, () => {
         if (isDisposed()) return;
         setLoadStage({ pct: 72, labelMl: 'ഉയരപ്പാത മെട്രോയും മോണോറെയിലും ലോഡ് ചെയ്യുന്നു...' });
         try {
@@ -225,67 +228,69 @@ export function startStagedWorldLoader({
         }
 
         // Stage 2d: Water Metro, Skywalks, Hazards & Tier-Capped Traffic
-        scheduleStage(110, () => {
+        scheduleStage(stageGap, () => {
           if (isDisposed()) return;
-          setLoadStage({ pct: 82, labelMl: 'വാട്ടർ മെട്രോയും വാഹനങ്ങളും ലോഡ് ചെയ്യുന്നു...' });
-          try {
-            world.roadCleanupHazards = buildRoadCleanupHazards3D(scene);
-          } catch (err) {
-            recordDiagnosticEvent('three_raf', err, { stage: 'stage2_road_hazards' });
-          }
-          try {
-            const waterMetroWorld = buildWaterMetroAndCoastalWorld3D();
-            scene.add(waterMetroWorld.root);
-            for (const tex of waterMetroWorld.texturesToDispose) texturesToDispose.push(tex);
-            world.waterMetroWorld = waterMetroWorld;
-            chunkStreamer.registerChunk({
-              id: 'zone_water_metro_coastal',
-              centerX: 25,
-              centerZ: 420,
-              boundingRadius: 210,
-              loadRadius: 270,
-              unloadRadius: 340,
-              group: waterMetroWorld.root,
-            });
-          } catch (err) {
-            recordDiagnosticEvent('three_raf', err, { stage: 'stage2_water_metro' });
-          }
-          try {
-            const skywalksWorld = buildPedestrianSkywalks3D();
-            scene.add(skywalksWorld.root);
-            for (const tex of skywalksWorld.texturesToDispose) texturesToDispose.push(tex);
-            world.skywalksWorld = skywalksWorld;
-            const skyZones = getPlacedSkywalkLifts();
-            const pruneDummy = new THREE.Object3D();
-            pruneDummy.scale.set(0, 0, 0);
-            pruneDummy.updateMatrix();
-            for (const tm of world.treeMeshes) {
-              let changed = false;
-              for (let i = 0; i < tm.seeds.length; i++) {
-                const sd = tm.seeds[i];
-                if (skyZones.some((sz) => Math.hypot(sd.x - sz.doorX, sd.z - sz.doorZ) < 14.0)) {
-                  sd.scale = 0;
-                  tm.mesh.setMatrixAt(i, pruneDummy.matrix);
-                  changed = true;
-                }
-              }
-              if (changed) tm.mesh.instanceMatrix.needsUpdate = true;
+          setLoadStage({ pct: 82, labelMl: 'വാഹനങ്ങളും ട്രാൻസ്‌പോർട്ട് സംവിധാനങ്ങളും ലോഡ് ചെയ്യുന്നു...' });
+          if (!isIosUa) {
+            try {
+              world.roadCleanupHazards = buildRoadCleanupHazards3D(scene);
+            } catch (err) {
+              recordDiagnosticEvent('three_raf', err, { stage: 'stage2_road_hazards' });
             }
-            chunkStreamer.registerChunk({
-              id: 'zone_pedestrian_skywalks',
-              centerX: 0,
-              centerZ: 0,
-              boundingRadius: 155,
-              loadRadius: 230,
-              unloadRadius: 290,
-              group: skywalksWorld.root,
-            });
-          } catch (err) {
-            recordDiagnosticEvent('three_raf', err, { stage: 'stage2_skywalks' });
+            try {
+              const waterMetroWorld = buildWaterMetroAndCoastalWorld3D();
+              scene.add(waterMetroWorld.root);
+              for (const tex of waterMetroWorld.texturesToDispose) texturesToDispose.push(tex);
+              world.waterMetroWorld = waterMetroWorld;
+              chunkStreamer.registerChunk({
+                id: 'zone_water_metro_coastal',
+                centerX: 25,
+                centerZ: 420,
+                boundingRadius: 210,
+                loadRadius: 270,
+                unloadRadius: 340,
+                group: waterMetroWorld.root,
+              });
+            } catch (err) {
+              recordDiagnosticEvent('three_raf', err, { stage: 'stage2_water_metro' });
+            }
+            try {
+              const skywalksWorld = buildPedestrianSkywalks3D();
+              scene.add(skywalksWorld.root);
+              for (const tex of skywalksWorld.texturesToDispose) texturesToDispose.push(tex);
+              world.skywalksWorld = skywalksWorld;
+              const skyZones = getPlacedSkywalkLifts();
+              const pruneDummy = new THREE.Object3D();
+              pruneDummy.scale.set(0, 0, 0);
+              pruneDummy.updateMatrix();
+              for (const tm of world.treeMeshes) {
+                let changed = false;
+                for (let i = 0; i < tm.seeds.length; i++) {
+                  const sd = tm.seeds[i];
+                  if (skyZones.some((sz) => Math.hypot(sd.x - sz.doorX, sd.z - sz.doorZ) < 14.0)) {
+                    sd.scale = 0;
+                    tm.mesh.setMatrixAt(i, pruneDummy.matrix);
+                    changed = true;
+                  }
+                }
+                if (changed) tm.mesh.instanceMatrix.needsUpdate = true;
+              }
+              chunkStreamer.registerChunk({
+                id: 'zone_pedestrian_skywalks',
+                centerX: 0,
+                centerZ: 0,
+                boundingRadius: 155,
+                loadRadius: 230,
+                unloadRadius: 290,
+                group: skywalksWorld.root,
+              });
+            } catch (err) {
+              recordDiagnosticEvent('three_raf', err, { stage: 'stage2_skywalks' });
+            }
           }
           try {
             const activeProfile = getActiveProfile();
-            const maxTraffic = Math.max(0, activeProfile.maxTrafficVehicles);
+            const maxTraffic = Math.max(0, isIosUa ? Math.min(4, activeProfile.maxTrafficVehicles) : activeProfile.maxTrafficVehicles);
             let spawnedTraffic = 0;
             for (const tv of trafficVehiclesRef.current) {
               if (spawnedTraffic >= maxTraffic) break;
@@ -310,7 +315,7 @@ export function startStagedWorldLoader({
           }
 
           // Stage 3a: Al-Bayan Township District (14 modular distance-streamed compounds)
-          scheduleStage(120, () => {
+          scheduleStage(stageGap, () => {
             if (isDisposed()) return;
             setLoadStage({ pct: 92, labelMl: 'അൽ ബയാൻ ടൗൺഷിപ്പ് ജില്ല ലോഡ് ചെയ്യുന്നു...' });
             try {
@@ -332,6 +337,23 @@ export function startStagedWorldLoader({
               world.alBayanTownship = alBayanTownship;
             } catch (err) {
               recordDiagnosticEvent('three_raf', err, { stage: 'stage3_albayan_township' });
+            }
+
+            if (isIosUa) {
+              // iOS Safari safe finish: load only essential transport stands & release loading bar immediately
+              scheduleStage(stageGap, () => {
+                if (isDisposed()) return;
+                try {
+                  const stands = buildTransportStandsWorld3D(scene, maxAnisotropy);
+                  for (const tex of stands.texturesToDispose) texturesToDispose.push(tex);
+                } catch (err) {
+                  recordDiagnosticEvent('three_raf', err, { stage: 'stage3_transport_stands_ios' });
+                }
+                if (!isDisposed()) {
+                  setLoadStage(null);
+                }
+              });
+              return;
             }
 
             // Stage 3b: Inter-State Scenery, History Scrolls, World Upgrades & Vending

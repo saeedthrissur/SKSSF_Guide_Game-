@@ -91,7 +91,7 @@ export const PROLOGUE_CREDIT_CARDS: readonly PrologueCreditCard[] = [
     startFrac: 0.02,
     endFrac: 0.16,
     kickerMl: 'പ്രഭാത ദൃശ്യാവതരണം',
-    titleMl: 'എസ്കെഎസ്എസ്എഫ് ക്വിസ് ഗെയിം',
+    titleMl: 'SKSSF ക്വിസ് ഗെയിം',
     itemsMl: ['സ്റ്റോറി മോഡ് · മലബാർ കൈരളി 3D വേൾഡ്'],
   },
   {
@@ -363,12 +363,16 @@ export function evaluateInWorldPrologueCamera(
   if (elapsedSec < safeAdhan) {
     const f = Math.max(0, Math.min(0.9999, elapsedSec / safeAdhan));
 
-    // 1) Masjid 360° -> Zoom Out -> City Overview
+    // 1) Masjid 360° -> Zoom Out -> City Overview (begins directly facing Masjid front entrance)
     if (f < 0.16) {
       const u = f / 0.16;
+      const frontBaseAng = Math.atan2(
+        MASJID_COMPOUND_ZONE.roadZ - mz,
+        MASJID_COMPOUND_ZONE.roadX - mx
+      );
       if (u < 0.56) {
         const orbitU = u / 0.56;
-        const ang = orbitU * Math.PI * 2.0;
+        const ang = frontBaseAng + orbitU * Math.PI * 2.0;
         const rad = lerp(24, 34, smooth01(orbitU));
         out.posX = mx + Math.cos(ang) * rad;
         out.posY = lerp(11.5, 19, smooth01(orbitU));
@@ -379,9 +383,11 @@ export function evaluateInWorldPrologueCamera(
         out.fov = 48;
       } else {
         const zU = smooth01((u - 0.56) / 0.44);
-        out.posX = lerp(mx + 34, 155, zU);
+        const exitX = mx + Math.cos(frontBaseAng) * 34;
+        const exitZ = mz + Math.sin(frontBaseAng) * 34;
+        out.posX = lerp(exitX, 155, zU);
         out.posY = lerp(19, 108, zU);
-        out.posZ = lerp(mz + 20, 178, zU);
+        out.posZ = lerp(exitZ, 178, zU);
         out.lookX = lerp(mx, 28, zU);
         out.lookY = lerp(6.2, 4.0, zU);
         out.lookZ = lerp(mz, -18, zU);

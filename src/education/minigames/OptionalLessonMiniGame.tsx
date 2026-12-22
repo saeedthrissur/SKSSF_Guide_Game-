@@ -462,7 +462,7 @@ export const OptionalLessonMiniGame: React.FC<OptionalLessonMiniGameProps> = ({
   }
   // l2_dawa_age now routes cleanly to SCENE_GAME_CONFIGS.l2_dawa_age (BalloonPopArcadeGame!) so it is no longer a PosterWallStickGame clone.
   if (lessonKey === 'l2_dawa_lanterns') {
-    const title = '🏠 എസ്കെഎസ്എസ്എഫ് ഓഫീസ്, സഹചാരി & സത്യധാര ലൈബ്രറി റൂം ഒരുക്കാം!';
+    const title = '🏠 SKSSF ഓഫീസ്, സഹചാരി & സത്യധാര ലൈബ്രറി റൂം ഒരുക്കാം!';
     return (
       <GameFullscreenShell title={title} isGameDone={externalCompleted} onSkipGame={onComplete}>
         <UnitRoomDecorGame

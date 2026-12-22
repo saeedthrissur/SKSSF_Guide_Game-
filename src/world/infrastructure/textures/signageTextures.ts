@@ -3,6 +3,18 @@ import type { AdvanceDirectionSign } from "../../../utils/mahalluLoopRoute";
 import { drawCenteredCanvasText } from "./flagTextures";
 
 const TAU = Math.PI * 2;
+const IS_IOS_SIGN_TEX =
+  typeof navigator !== 'undefined' && /iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+
+function capCanvasForIos(src: HTMLCanvasElement): HTMLCanvasElement {
+  if (!IS_IOS_SIGN_TEX || src.width <= 512) return src;
+  const scale = 512 / src.width;
+  const out = document.createElement('canvas');
+  out.width = 512;
+  out.height = Math.max(64, Math.round(src.height * scale));
+  out.getContext('2d')?.drawImage(src, 0, 0, out.width, out.height);
+  return out;
+}
 
 export function createUniformSkimvbMadrasaBoardTexture(
   options: {
@@ -149,7 +161,7 @@ export function createUniformSkimvbMadrasaBoardTexture(
 
   drawBoardBase();
 
-  const tex = new THREE.CanvasTexture(canvas);
+  const tex = new THREE.CanvasTexture(capCanvasForIos(canvas));
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = maxAnisotropy;
 
@@ -197,7 +209,7 @@ export function createSideBannerTexture(maxAnisotropy: number): THREE.CanvasText
     fillStyle: '#ffffff',
   });
 
-  const tex = new THREE.CanvasTexture(canvas);
+  const tex = new THREE.CanvasTexture(capCanvasForIos(canvas));
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = maxAnisotropy;
   return tex;
@@ -229,7 +241,7 @@ export function createSpareWheelCoverTexture(maxAnisotropy: number): THREE.Canva
     fontFamily: 'system-ui, sans-serif',
     fillStyle: '#ffffff',
   });
-  const tex = new THREE.CanvasTexture(canvas);
+  const tex = new THREE.CanvasTexture(capCanvasForIos(canvas));
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = maxAnisotropy;
   return tex;
@@ -261,7 +273,7 @@ export function createModernDigitalDashTexture(maxAnisotropy: number): THREE.Can
     fontFamily: 'system-ui, sans-serif',
     fillStyle: '#6ee7b7',
   });
-  const tex = new THREE.CanvasTexture(canvas);
+  const tex = new THREE.CanvasTexture(capCanvasForIos(canvas));
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = maxAnisotropy;
   return tex;
@@ -453,7 +465,7 @@ export function createGreenHighwaySignTexture(
     fillStyle: '#FEF08A',
   });
 
-  const tex = new THREE.CanvasTexture(canvas);
+  const tex = new THREE.CanvasTexture(capCanvasForIos(canvas));
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = maxAnisotropy;
   return tex;
@@ -498,7 +510,7 @@ export function createSpeedLimitSignTexture(limitKmh: number, maxAnisotropy: num
     fillStyle: '#FEF08A',
   });
 
-  const tex = new THREE.CanvasTexture(canvas);
+  const tex = new THREE.CanvasTexture(capCanvasForIos(canvas));
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = maxAnisotropy;
   return tex;
@@ -557,7 +569,7 @@ export function createParkingOverheadSignTexture(maxAnisotropy: number): THREE.C
   ctx.closePath();
   ctx.fill();
 
-  const tex = new THREE.CanvasTexture(canvas);
+  const tex = new THREE.CanvasTexture(capCanvasForIos(canvas));
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = maxAnisotropy;
   return tex;
@@ -642,7 +654,7 @@ export function createParkingBayGroundTexture(maxAnisotropy: number): THREE.Canv
     fillStyle: 'rgba(255,255,255,0.85)',
   });
 
-  const tex = new THREE.CanvasTexture(canvas);
+  const tex = new THREE.CanvasTexture(capCanvasForIos(canvas));
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = maxAnisotropy;
   return tex;
@@ -674,7 +686,7 @@ export function createArchBannerTexture(maxAnisotropy: number): THREE.CanvasText
     fillStyle: '#ffffff',
   });
 
-  const tex = new THREE.CanvasTexture(canvas);
+  const tex = new THREE.CanvasTexture(capCanvasForIos(canvas));
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = maxAnisotropy;
   return tex;
@@ -763,7 +775,7 @@ export function createJunctionKmSignTexture(
     ctx.fillText(entry.kmText, 647, cy + 1);
   });
 
-  const tex = new THREE.CanvasTexture(canvas);
+  const tex = new THREE.CanvasTexture(capCanvasForIos(canvas));
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = maxAnisotropy;
   return tex;
@@ -835,7 +847,7 @@ export function createBusStopBoardTexture(
     fillStyle: '#334155',
   });
 
-  const tex = new THREE.CanvasTexture(canvas);
+  const tex = new THREE.CanvasTexture(capCanvasForIos(canvas));
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = maxAnisotropy;
   return tex;
@@ -897,7 +909,7 @@ export function createDynamicNumberPlateTexture(
     ctx.strokeRect(18, 18, 476, 92);
   }
 
-  const tex = new THREE.CanvasTexture(canvas);
+  const tex = new THREE.CanvasTexture(capCanvasForIos(canvas));
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = maxAnisotropy;
   return tex;
@@ -982,7 +994,7 @@ export function createBoundaryWelcomeFarewellTexture(
     fillStyle: '#fef08a',
   });
 
-  const tex = new THREE.CanvasTexture(canvas);
+  const tex = new THREE.CanvasTexture(capCanvasForIos(canvas));
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = maxAnisotropy;
   return tex;

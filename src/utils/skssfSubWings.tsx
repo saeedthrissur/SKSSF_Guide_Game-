@@ -267,7 +267,51 @@ export const FlexibleIconBadge: React.FC<{
 const ORIGINAL_SKSSF_FLAG_SRC = './assets/illustrations/image_26225796.png';
 const ORIGINAL_SAMASTHA_FLAG_SRC = './assets/illustrations/image_376c67eb.png';
 
-/** Authentic Original SKSSF Flag — Animated Waving on Brass Pole */
+/** Shared authentic official SKSSF vector cloth (68x42.5 rect area) — matches official flag 1:1 with ZERO white desk background */
+const SkssfVectorClothInline: React.FC = () => (
+  <g transform="scale(0.2125)">
+    <rect x="0" y="0" width="320" height="136" fill="#FFFFFF" />
+    <rect x="0" y="0" width="124" height="136" fill="#0B62B5" />
+    <g transform="translate(65, 70)">
+      <path d="M 2.14,-30.92 A 31,31 0 1,1 -30.92,2.14 A 26,26 0 1,0 2.14,-30.92 Z" fill="#FFFFFF" />
+      <polygon
+        points="-7.2,-18.8 -4.6,-11.2 3.4,-11.0 -3.0,-6.2 -0.6,1.4 -7.2,-3.2 -13.8,1.4 -11.4,-6.2 -17.8,-11.0 -9.8,-11.2"
+        fill="#FFFFFF"
+      />
+    </g>
+    <g transform="translate(158, 12)" fill="#FFFFFF" stroke="#1E293B" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="10" y="29" width="15" height="58" />
+      <rect x="6" y="26" width="23" height="6" />
+      <rect x="6" y="42" width="23" height="6" />
+      <rect x="11" y="17" width="13" height="9" />
+      <path d="M 10,17 C 10,8 25,8 25,17 Z" />
+      <line x1="17.5" y1="3" x2="17.5" y2="9" />
+      <path d="M 28,85 C 26,48 58,34 66,22 C 74,34 106,48 104,85 Z" />
+      <path d="M 66,22 L 66,85" fill="none" strokeWidth="1.9" />
+      <path d="M 66,22 C 52,44 46,62 46,85" fill="none" strokeWidth="1.8" />
+      <path d="M 66,22 C 80,44 86,62 86,85" fill="none" strokeWidth="1.8" />
+      <path d="M 31,61 Q 66,68 101,61" fill="none" strokeWidth="1.8" />
+      <line x1="66" y1="8" x2="66" y2="22" />
+      <rect x="16" y="85" width="98" height="14" />
+      <rect x="6" y="99" width="118" height="15" />
+    </g>
+    <rect x="0" y="136" width="320" height="64" fill="#007A33" />
+    <text
+      x="160"
+      y="182"
+      textAnchor="middle"
+      fill="#FFFFFF"
+      fontFamily='Georgia, "Noto Serif", serif'
+      fontWeight="900"
+      fontSize="45"
+      letterSpacing="6"
+    >
+      SKSSF
+    </text>
+  </g>
+);
+
+/** Authentic Original SKSSF Flag — Animated Waving on Metallic Pole */
 export const AnimatedSkssfFlagSvg: React.FC<{ className?: string; size?: number }> = ({
   className = 'w-20 h-20',
   size,
@@ -277,38 +321,27 @@ export const AnimatedSkssfFlagSvg: React.FC<{ className?: string; size?: number 
     width={size}
     height={size}
     className={size ? 'shrink-0' : className}
-    aria-label="SKSSF ഒറിജിനൽ പതാക (പാറുന്നത്)"
+    aria-label="SKSSF official flag"
   >
     <style>{`
       @keyframes skssfRealWave {
         0%, 100% { transform: skewY(0deg) scaleX(1); }
-        35% { transform: skewY(-3.6deg) scaleX(0.96); }
-        70% { transform: skewY(2.2deg) scaleX(0.99); }
+        35% { transform: skewY(-3.2deg) scaleX(0.96); }
+        70% { transform: skewY(2.0deg) scaleX(0.99); }
       }
       .skssf-real-wave {
-        transform-origin: 18px 40px;
+        transform-origin: 16px 38px;
         animation: skssfRealWave 2s ease-in-out infinite;
       }
     `}</style>
-    <defs>
-      <clipPath id="clip-skssf-wave">
-        <rect x="18" y="16" width="68" height="46" rx="4" />
-      </clipPath>
-    </defs>
-    <rect x="14" y="12" width="4.5" height="74" rx="2.2" fill="#D97706" />
-    <circle cx="16.25" cy="11" r="4.2" fill="#FBBF24" stroke="#92400E" strokeWidth="1.2" />
-    <ellipse cx="16.25" cy="86" rx="7" ry="2.5" fill="rgba(15,23,42,0.22)" />
+    <rect x="12.5" y="12" width="3.5" height="74" rx="1.5" fill="#CBD5E1" />
+    <path d="M 11.5,13 L 14.25,6 L 17,13 Z" fill="#F59E0B" />
+    <ellipse cx="14.25" cy="86" rx="6" ry="2.2" fill="rgba(15,23,42,0.22)" />
     <g className="skssf-real-wave">
-      <image
-        href={ORIGINAL_SKSSF_FLAG_SRC}
-        x="18"
-        y="16"
-        width="68"
-        height="46"
-        preserveAspectRatio="xMidYMid slice"
-        clipPath="url(#clip-skssf-wave)"
-      />
-      <rect x="18" y="16" width="68" height="46" rx="4" fill="none" stroke="rgba(15,23,42,0.24)" strokeWidth="1.4" />
+      <g transform="translate(16, 16)">
+        <SkssfVectorClothInline />
+        <rect x="0" y="0" width="68" height="42.5" fill="none" stroke="rgba(15,23,42,0.24)" strokeWidth="1" />
+      </g>
     </g>
   </svg>
 );
@@ -497,25 +530,34 @@ export const StaticOriginalFlagSvg: React.FC<{
       width={size}
       height={size}
       className={size ? 'shrink-0' : className}
-      aria-label={org === 'skssf' ? 'SKSSF ഒറിജിനൽ പതാക' : 'സമസ്ത ഒറിജിനൽ പതാക'}
+      aria-label={org === 'skssf' ? 'SKSSF official flag' : 'സമസ്ത ഒറിജിനൽ പതാക'}
     >
       <defs>
         <clipPath id={clipId}>
-          <rect x="18" y="17" width="68" height="46" rx="4" />
+          <rect x="16" y="17" width="68" height="42.5" />
         </clipPath>
       </defs>
-      <rect x="14" y="12" width="4.5" height="74" rx="2.2" fill="#B45309" />
-      <circle cx="16.25" cy="11" r="4.2" fill="#FBBF24" stroke="#78350F" strokeWidth="1.2" />
-      <image
-        href={src}
-        x="18"
-        y="17"
-        width="68"
-        height="46"
-        preserveAspectRatio="xMidYMid slice"
-        clipPath={`url(#${clipId})`}
-      />
-      <rect x="18" y="17" width="68" height="46" rx="4" fill="none" stroke="rgba(15,23,42,0.26)" strokeWidth="1.4" />
+      <rect x="12.5" y="12" width="3.5" height="74" rx="1.5" fill="#CBD5E1" />
+      <path d="M 11.5,13 L 14.25,6 L 17,13 Z" fill="#F59E0B" />
+      {org === 'skssf' ? (
+        <g transform="translate(16, 17)">
+          <SkssfVectorClothInline />
+          <rect x="0" y="0" width="68" height="42.5" fill="none" stroke="rgba(15,23,42,0.24)" strokeWidth="1" />
+        </g>
+      ) : (
+        <>
+          <image
+            href={src}
+            x="16"
+            y="17"
+            width="68"
+            height="42.5"
+            preserveAspectRatio="xMidYMid slice"
+            clipPath={`url(#${clipId})`}
+          />
+          <rect x="16" y="17" width="68" height="42.5" fill="none" stroke="rgba(15,23,42,0.26)" strokeWidth="1.2" />
+        </>
+      )}
     </svg>
   );
 };
