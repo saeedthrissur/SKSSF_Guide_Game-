@@ -79,21 +79,21 @@ export const CareerCampaignLauncher: React.FC<CareerCampaignLauncherProps> = ({
   if (showPrologueGate || active3D) {
     return (
       <div className="space-y-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                sound.playClick();
-                setShowPrologueGate(false);
-                setActive3D(false);
-              }}
-              className="min-h-[38px] px-3 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-900 dark:text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <ArrowLeft className="w-4 h-4 shrink-0" />
-              <span>കരിയർ മെനുവിലേക്ക്</span>
-            </button>
-            {!showPrologueGate && (
+        {!showPrologueGate && (
+          <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  sound.playClick();
+                  setShowPrologueGate(false);
+                  setActive3D(false);
+                }}
+                className="min-h-[38px] px-3 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-900 dark:text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <ArrowLeft className="w-4 h-4 shrink-0" />
+                <span>കരിയർ മെനുവിലേക്ക്</span>
+              </button>
               <button
                 type="button"
                 onClick={handleReplayPrologue}
@@ -102,15 +102,15 @@ export const CareerCampaignLauncher: React.FC<CareerCampaignLauncherProps> = ({
                 <RotateCcw className="w-3.5 h-3.5 shrink-0" />
                 <span>ആദ്യം മുതൽ കഥ കാണുക</span>
               </button>
-            )}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <ActiveGraphicsModeBadge />
+              <span className="text-xs font-bold text-emerald-800 dark:text-emerald-300">
+                {currentChapter.titleMl}
+              </span>
+            </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <ActiveGraphicsModeBadge />
-            <span className="text-xs font-bold text-emerald-800 dark:text-emerald-300">
-              {showPrologueGate ? '05:35 AM സുബഹി പ്രോലോഗ് · മലബാർ കൈരളി' : currentChapter.titleMl}
-            </span>
-          </div>
-        </div>
+        )}
         <AnnouncementVehicleActivity
           key={`career_world_3d_${prologueKey}`}
           campaignMode="career_story"

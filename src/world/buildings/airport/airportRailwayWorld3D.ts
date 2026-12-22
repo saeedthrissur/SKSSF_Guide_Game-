@@ -569,7 +569,7 @@ export function buildAirportAndRailwayWorld(scene: THREE.Scene): AirportAndRailw
     dockPad.position.set(bay * 10.2, 0.45, 10.2);
     cargoTerminalGrp.add(dockPad);
   }
-  const cargoSignTex = makeSignTexture('എയർ കാർഗോ ടെർമിനൽ', 'AIR CARGO LOADING BAY & FUEL LOGISTICS', '#1e3a8a', '#fde047');
+  const cargoSignTex = makeSignTexture('എയർ കാർഗോ ടെർമിനൽ', 'ചരക്ക് നീക്ക & വിമാന ഇന്ധന കേന്ദ്രം', '#1e3a8a', '#fde047');
   texturesToDispose.push(cargoSignTex);
   const cargoSign = new THREE.Mesh(
     new THREE.BoxGeometry(22, 2.2, 0.22),
@@ -2316,14 +2316,14 @@ export function buildAirportAndRailwayWorld(scene: THREE.Scene): AirportAndRailw
 
     // Amrit Bharat Station Entrance Signboard facing the Road (-X) AND Platform Signboard facing the Track (+X)
     const signTex = makeSignTexture(
-      st.id === 'station_north' ? 'അമൃത് ഭാരത് · STATION A EAST JN' : 'അമൃത് ഭാരത് · STATION B SOUTH',
-      `AMRIT BHARAT STATION · ${st.shortMl}`,
+      st.id === 'station_north' ? 'അമൃത് ഭാരത് · സ്റ്റേഷൻ എ ഈസ്റ്റ് ജംഗ്ഷൻ' : 'അമൃത് ഭാരത് · സ്റ്റേഷൻ ബി സൗത്ത്',
+      `റെയിൽവേ സ്റ്റേഷൻ · ${st.shortMl}`,
       '#064e3b',
       '#fbbf24'
     );
     const ledInfoTex = makeSignTexture(
-      'PLATFORM 1 · TRAIN STATUS',
-      'Kairali Express · ON TIME · സൗജന്യ Wi-Fi',
+      'പ്ലാറ്റ്ഫോം 1 · ട്രെയിൻ വിവരങ്ങൾ',
+      'കൈരളി എക്സ്പ്രസ് · കൃത്യസമയത്ത് · സൗജന്യ വൈ-ഫൈ',
       '#0f172a',
       '#38bdf8'
     );

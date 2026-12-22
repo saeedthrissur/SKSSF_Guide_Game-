@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { attachBuildingSignageSuite3D } from '../shared/buildingSignageSuite3D';
 import type { LandmarkBuildContext } from '../buildingContext';
 
 const TAU = Math.PI * 2;
@@ -137,4 +138,19 @@ export function buildMasjidExterior3D(ctx: LandmarkBuildContext): void {
     horn.rotation.y = -ang;
     g.add(horn);
   }
+
+  attachBuildingSignageSuite3D({
+    group: g,
+    texturesToDispose: ctx.texturesToDispose,
+    maxAnisotropy: ctx.maxAnisotropy,
+    nameMl: 'മഹല്ല് ജുമാ മസ്ജിദ്',
+    detailsMl: 'ജുമാ മസ്ജിദ് · പ്രാർത്ഥനാ സമയം',
+    icon: 'masjid',
+    centerZ: -0.8,
+    halfWidthX: 6.85,
+    halfDepthZ: 5.75,
+    sideBoardY: 3.9,
+    gateBoardX: 5.2,
+    gateBoardZ: 8.6,
+  });
 }

@@ -240,10 +240,11 @@ import {
   sampleRailwayLoop,
 } from '../utils/mahalluLoopRoute';
 import {
+  DEFAULT_ADHAN_DURATION_SEC,
   evaluateInWorldPrologueCamera,
-  getPrologueShotAt,
+  getPrologueShotByTimeline,
   IN_WORLD_PROLOGUE_SHOTS,
-  IN_WORLD_PROLOGUE_TOTAL_SEC,
+  POST_ADHAN_DURATION_SEC,
   type InWorldPrologueShotId,
   type StoryPrologueCameraFrame,
 } from '../education/story/inWorldPrologueDirector';
@@ -2040,16 +2041,23 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
   const [azanIntroActive, setAzanIntroActive] = useState(false);
   const azanIntroCamRef = useRef<{ active: boolean; progress: number } | null>(null);
 
-  // Real In-World GTA-Style Opening Prologue Cutscene (runs strictly inside Malabar Kairali 3D!)
+  // Real In-World Opening Prologue Cutscene (Title -> Zero-HUD Adhan Credits -> Post-Adhan -> Jeep!)
   const [storyProloguePlaying, setStoryProloguePlaying] = useState<boolean>(
     () => Boolean(autoPlaySubhPrologue)
   );
+  useEffect(() => {
+    if (autoPlaySubhPrologue) {
+      setStoryProloguePlaying(true);
+    }
+  }, [autoPlaySubhPrologue]);
+  const [storyProloguePhase, setStoryProloguePhase] = useState<'title' | 'playing'>('title');
   const [storyProloguePaused, setStoryProloguePaused] = useState(false);
   const [storyPrologueReaderPaused, setStoryPrologueReaderPaused] = useState(false);
   const [storyPrologueShotId, setStoryPrologueShotId] =
-    useState<InWorldPrologueShotId>('airport_dawn');
-  const storyPrologueLastShotIdRef = useRef<InWorldPrologueShotId>('airport_dawn');
+    useState<InWorldPrologueShotId>('masjid_360_dawn');
+  const storyPrologueLastShotIdRef = useRef<InWorldPrologueShotId>('masjid_360_dawn');
   const storyPrologueElapsedRef = useRef(0);
+  const adhanDurationRef = useRef(DEFAULT_ADHAN_DURATION_SEC);
   const storyProloguePausedRef = useRef(false);
   storyProloguePausedRef.current = storyProloguePaused || storyPrologueReaderPaused;
   const storyPrologueCamRef = useRef<StoryPrologueCameraFrame | null>(null);
@@ -2060,6 +2068,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         storyPrologueCamRef.current.active = false;
       }
       setStoryProloguePlaying(false);
+      setStoryProloguePhase('title');
       setStoryProloguePaused(false);
       setStoryPrologueReaderPaused(false);
       markSubhPrologueCompleted({ skippedMajlis });
@@ -2068,28 +2077,45 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     [onSubhPrologueComplete]
   );
 
+  // Broadcast prologue/title active state so outer GameFullscreenShell unmounts orientation banner & floating bar
   useEffect(() => {
-    if (!storyProloguePlaying) {
+    if (typeof document === 'undefined' || typeof window === 'undefined') return;
+    document.documentElement.dataset.prologueActive = storyProloguePlaying ? '1' : '0';
+    window.dispatchEvent(new CustomEvent<boolean>('skssf-prologue-active', { detail: storyProloguePlaying }));
+    return () => {
+      document.documentElement.dataset.prologueActive = '0';
+      window.dispatchEvent(new CustomEvent<boolean>('skssf-prologue-active', { detail: false }));
+    };
+  }, [storyProloguePlaying]);
+
+  useEffect(() => {
+    if (!storyProloguePlaying || storyProloguePhase !== 'playing') {
       if (storyPrologueCamRef.current) {
         storyPrologueCamRef.current.active = false;
       }
       return;
     }
+    const initialTotal = adhanDurationRef.current + POST_ADHAN_DURATION_SEC;
+    if (storyPrologueElapsedRef.current >= initialTotal - 0.05) {
+      storyPrologueElapsedRef.current = 0;
+      storyPrologueLastShotIdRef.current = 'masjid_360_dawn';
+      setStoryPrologueShotId('masjid_360_dawn');
+    }
     if (!storyPrologueCamRef.current) {
       storyPrologueCamRef.current = {
         active: true,
-        shotId: 'airport_dawn',
+        shotId: 'masjid_360_dawn',
         posX: 0,
-        posY: 40,
-        posZ: -400,
+        posY: 22,
+        posZ: 30,
         lookX: 0,
-        lookY: 5,
-        lookZ: -446,
-        fov: 54,
-        hourFloat: 5.55,
-        dampLambda: 3.2,
-        focusX: 16,
-        focusZ: -406,
+        lookY: 6,
+        lookZ: 0,
+        fov: 48,
+        hourFloat: 5.42,
+        dampLambda: 2.8,
+        focusX: 0,
+        focusZ: 0,
       };
     } else {
       storyPrologueCamRef.current.active = true;
@@ -2099,12 +2125,14 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
     let lastMs = performance.now();
 
     const stepCutscene = (nowMs: number) => {
-      // Clamp dt to 50ms so background tab switches or slow boot frames never skip half a shot
       const dtSec = Math.min(0.05, Math.max(0.001, (nowMs - lastMs) * 0.001));
       lastMs = nowMs;
+      const adhanDur = Math.max(12, adhanDurationRef.current || DEFAULT_ADHAN_DURATION_SEC);
+      const totalSec = adhanDur + POST_ADHAN_DURATION_SEC;
+
       if (!storyProloguePausedRef.current) {
         storyPrologueElapsedRef.current = Math.min(
-          IN_WORLD_PROLOGUE_TOTAL_SEC,
+          totalSec,
           storyPrologueElapsedRef.current + dtSec
         );
       }
@@ -2117,16 +2145,16 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
           pose.y ?? 0,
           pose.z,
           pose.headingRad,
-          storyPrologueCamRef.current
+          storyPrologueCamRef.current,
+          adhanDur
         );
       }
-      // Re-render VehicleSimulationHost ONLY when the active shot actually changes (6 times total instead of ~485!)
-      const nextShot = getPrologueShotAt(curSec);
+      const nextShot = getPrologueShotByTimeline(curSec, adhanDur);
       if (nextShot.id !== storyPrologueLastShotIdRef.current) {
         storyPrologueLastShotIdRef.current = nextShot.id;
         setStoryPrologueShotId(nextShot.id);
       }
-      if (curSec >= IN_WORLD_PROLOGUE_TOTAL_SEC) {
+      if (curSec >= totalSec) {
         finishStoryPrologue(false);
         return;
       }
@@ -2135,7 +2163,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
 
     rafId = requestAnimationFrame(stepCutscene);
     return () => cancelAnimationFrame(rafId);
-  }, [storyProloguePlaying, finishStoryPrologue]);
+  }, [storyProloguePlaying, storyProloguePhase, finishStoryPrologue]);
 
   const activeStoryShot =
     IN_WORLD_PROLOGUE_SHOTS.find((s) => s.id === storyPrologueShotId) ??
@@ -4100,7 +4128,9 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
             : 'w-full min-h-[450px] sm:min-h-[520px] lg:min-h-[560px]'
         }`}
       >
-        {!webglFallback ? (
+        {storyProloguePlaying && storyProloguePhase === 'title' ? (
+          <div className="absolute inset-0 bg-slate-950" aria-hidden="true" />
+        ) : !webglFallback ? (
           <AnnouncementJeep3DScene
             playerLocationLabel={(() => {
               try {
@@ -4266,7 +4296,12 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
             seatedOnBench={Boolean(seatedBench)}
             autoRideCameraAngle={autoRideCameraAngle}
             skipRideZoomRef={skipRideZoomRef}
-            renderSuspended={shellPaused || fullMapOpen || globe3DOpen}
+            renderSuspended={
+              shellPaused ||
+              fullMapOpen ||
+              globe3DOpen ||
+              (storyProloguePlaying && storyProloguePhase === 'title')
+            }
             onWebGLFallback={() => {
               setWebglFallback(true);
               setGraphicsQualityPref('2d', false);
@@ -4278,12 +4313,20 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
           </div>
         )}
 
-        {/* IN-WORLD GTA-STYLE SUBH PROLOGUE OVERLAY (Over the real Malabar Kairali 3D canvas!) */}
+        {/* IN-WORLD TITLE SCREEN + ZERO-HUD ADHAN CREDITS + POST-ADHAN PROLOGUE */}
         {storyProloguePlaying && (
           <InWorldPrologueOverlay
+            phase={storyProloguePhase}
             activeShot={activeStoryShot}
             elapsedSecRef={storyPrologueElapsedRef}
+            adhanDurationRef={adhanDurationRef}
             paused={storyProloguePaused}
+            onStartFromTitle={() => {
+              storyPrologueElapsedRef.current = 0;
+              storyPrologueLastShotIdRef.current = 'masjid_360_dawn';
+              setStoryPrologueShotId('masjid_360_dawn');
+              setStoryProloguePhase('playing');
+            }}
             onTogglePause={() => setStoryProloguePaused((p) => !p)}
             onSetPausedForReader={(p) => setStoryPrologueReaderPaused(p)}
             onSkipToGameplay={(skippedMajlis) => finishStoryPrologue(skippedMajlis)}
@@ -4295,7 +4338,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         {/* ====================================================================
          * MANUAL HUD LAYOUT EDITOR TOOLBAR (DRAG CONTROLS TO ANY FREE SPOT!)
          * ==================================================================== */}
-        {layoutEditMode && (
+        {layoutEditMode && !storyProloguePlaying && !cinematicActive && (
           <div className="pointer-events-auto absolute top-2 left-1/2 -translate-x-1/2 z-50 flex flex-wrap items-center justify-center gap-1.5 px-3 py-1.5 rounded-2xl bg-slate-950/95 border-2 border-amber-400 shadow-2xl text-white">
             <span className="inline-flex items-center gap-1 text-[10px] font-black text-amber-300">
               <Move className="w-3.5 h-3.5" /> ബട്ടണുകൾ വലിച്ച് വെക്കാം
@@ -6335,7 +6378,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         {/* ====================================================================
          * INITIAL 3D JEEP RIGGING BAR INSIDE PARKING SLOT (ICON-FIRST!)
          * ==================================================================== */}
-        {stagePhase === 'rigging' && (
+        {stagePhase === 'rigging' && !storyProloguePlaying && !cinematicActive && (
           <motion.div
             initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
@@ -6449,7 +6492,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         {/* Active Career Chapter controls are cleanly accessible inside the (i) Info drawer so ZERO uncloseable banners block 3D gameplay! */}
 
         {/* STEP 8: ELEVATED VIADUCT METRO & STRADDLE MONORAIL CONTROL DECK (PASSENGER 360° + DRIVER MISSIONS) */}
-        {stagePhase === 'driving' && !failed && elevatedTransitUi.activeLine && (
+        {stagePhase === 'driving' && !failed && !storyProloguePlaying && !cinematicActive && elevatedTransitUi.activeLine && (
           <div className="pointer-events-none absolute inset-x-0 bottom-3 z-40 flex justify-center px-2">
             <ElevatedTransitDeck
               activeLine={elevatedTransitUi.activeLine}
@@ -6505,6 +6548,8 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         {/* STEP 8: DRIVABLE OCEAN SHIP INTERNATIONAL VOYAGE BAR (دُبَيْ / جُدَّة) */}
         {stagePhase === 'driving' &&
           !failed &&
+          !storyProloguePlaying &&
+          !cinematicActive &&
           customPlayerChassis?.startsWith('ship:') &&
           !elevatedTransitUi.activeLine && (
             <div
@@ -6548,7 +6593,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
           )}
 
         {/* STEP 8: VIQAYA FALLEN-TREE CLEARANCE & FIRE FORCE OIL-SPILL WASHDOWN LIVE ACTION STRIP */}
-        {stagePhase === 'driving' && !failed && activeCleanupMission && !elevatedTransitUi.activeLine && (
+        {stagePhase === 'driving' && !failed && !storyProloguePlaying && !cinematicActive && activeCleanupMission && !elevatedTransitUi.activeLine && (
           <div
             data-hud-block
             className="pointer-events-auto absolute top-14 left-1/2 -translate-x-1/2 z-30 rounded-2xl bg-slate-950/92 border border-emerald-400/55 px-3 py-2 text-white shadow-xl flex flex-wrap items-center gap-2.5 max-w-[92vw]"
@@ -6583,7 +6628,7 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         )}
 
         {/* PASSENGER & GOODS TRAIN CONTROL DECK + 360° INTERIOR COACH POV + LIVE TIMETABLE WIDGET! */}
-        {stagePhase === 'driving' && !failed && ridingTrain && (
+        {stagePhase === 'driving' && !failed && !storyProloguePlaying && !cinematicActive && ridingTrain && (
           <TrainControlDeck
             trainType={trainTypeUi}
             driverMode={trainDriverMode}
@@ -7078,6 +7123,8 @@ const AnnouncementVehicleInner: React.FC<AnnouncementVehicleInnerProps> = ({
         {/* OVERHEAD HELICOPTER CALL & ROPE BOARDING HUD ACTION (Available both On-Foot & Driving!) */}
         {stagePhase === 'driving' &&
           !failed &&
+          !storyProloguePlaying &&
+          !cinematicActive &&
           !isGardenMode &&
           !ridingTrain &&
           overheadHeliPhaseUi !== 'idle' && (

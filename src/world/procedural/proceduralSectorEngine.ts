@@ -105,9 +105,13 @@ export function createProceduralSectorEngine(scene: THREE.Scene): ProceduralSect
       if (wr > MAHALLU_ISLAND_COAST_RADIUS - 26) continue;
       if (wx > 395 && wx < 525 && Math.abs(wz) < 200) continue; // Al-Bayan
       if (wx > -415 && wx < -220 && wz > -435 && wz < -245) continue; // Kunnummal Mountain
-      if (wx > -185 && wx < 225 && wz > -500 && wz < -300) continue; // Airport
+      if (wx > -185 && wx < 225 && wz > -500 && wz < -296) continue; // Airport
+      if (Math.hypot(wx - 372.0, wz - -7.1) < 28) continue; // Station A East Jn
+      if (Math.hypot(wx - -53.3, wz - 342.0) < 28) continue; // Station B South
+      if (Math.hypot(wx - 314.0, wz - -62.0) < 24) continue; // KSRTC Bus Terminal Stand
+      if (Math.hypot(wx - 234.0, wz - 502.0) < 24) continue; // Ship Drydock
       if (isPointInCarvedWaterChannel(wx, wz, 8.5)) continue;
-      if (minDistanceToAnyRoad(wx, wz) < 14.5) continue;
+      if (minDistanceToAnyRoad(wx, wz) < 16.0) continue;
 
       treePositions.push({
         x: wx,

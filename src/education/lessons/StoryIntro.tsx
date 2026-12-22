@@ -318,26 +318,26 @@ export const StoryPrologueTheater: React.FC<StoryPrologueProps> = ({
           {/* 0 & 1. REAL IN-WORLD MALABAR KAIRALI 3D OPENING CUTSCENE -> SEAMLESS 10:00 AM JEEP HANDOFF */}
           {gamesEnabled && (
             <div id="announcement-mission-slot" data-tour-target="play-game-cta" className="space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-                <span className="text-xs font-black text-emerald-800 dark:text-emerald-300">
-                  {prologueUnlocked
-                    ? '✅ 05:35 AM പ്രോലോഗ് പൂർത്തിയായി · 10:00 AM അനൗൺസ്‌മെന്റ് ജീപ്പ്'
-                    : '🎬 05:35 AM സുബഹി പ്രോലോഗ് · മലബാർ കൈരളി 3D വേൾഡിൽ'}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    sound.playClick();
-                    resetSubhPrologueState();
-                    setPrologueUnlocked(false);
-                    setPrologueResetKey((k) => k + 1);
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
-                  }}
-                  className="min-h-[34px] px-3 rounded-xl border border-amber-400 bg-amber-50 dark:bg-amber-950/50 text-amber-900 dark:text-amber-200 text-[11px] font-black cursor-pointer"
-                >
-                  ↺ ആദ്യം മുതൽ കഥ കാണുക (Replay Prologue)
-                </button>
-              </div>
+              {prologueUnlocked && (
+                <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+                  <span className="text-xs font-black text-emerald-800 dark:text-emerald-300">
+                    ✅ 05:35 AM പ്രോലോഗ് പൂർത്തിയായി · 10:00 AM അനൗൺസ്‌മെന്റ് ജീപ്പ്
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sound.playClick();
+                      resetSubhPrologueState();
+                      setPrologueUnlocked(false);
+                      setPrologueResetKey((k) => k + 1);
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    className="min-h-[34px] px-3 rounded-xl border border-amber-400 bg-amber-50 dark:bg-amber-950/50 text-amber-900 dark:text-amber-200 text-[11px] font-black cursor-pointer"
+                  >
+                    ↺ ആദ്യം മുതൽ കഥ കാണുക (Replay Prologue)
+                  </button>
+                </div>
+              )}
               <AnnouncementVehicleActivity
                 key={`story_intro_world_${prologueResetKey}`}
                 campaignMode="career_story"

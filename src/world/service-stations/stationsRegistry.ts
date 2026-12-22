@@ -95,7 +95,7 @@ export const SERVICE_STATION_SPECS: readonly ServiceStationSpec[] = [
     'c1_outer_s',
     0.28,
     1,
-    25.0
+    26.8
   ),
   buildSafeRoadStation(
     'service_paint_shop',
@@ -105,7 +105,7 @@ export const SERVICE_STATION_SPECS: readonly ServiceStationSpec[] = [
     'c2_outer_right',
     0.36,
     1,
-    24.5
+    26.8
   ),
   buildSafeRoadStation(
     'service_mechanic_garage',
@@ -122,8 +122,8 @@ export const SERVICE_STATION_SPECS: readonly ServiceStationSpec[] = [
     kind: 'ship_drydock',
     nameMl: 'കപ്പൽ & ബോട്ട് ഡ്രൈഡോക്ക്',
     actionLabelMl: '⚓ ഡ്രൈഡോക്ക് ഹൾ സർവീസ് & ഫ്യുവൽ',
-    x: 214,
-    z: 486,
+    x: 234,
+    z: 502,
     headingRad: -0.32,
     radiusM: 28,
     marineOnly: true,

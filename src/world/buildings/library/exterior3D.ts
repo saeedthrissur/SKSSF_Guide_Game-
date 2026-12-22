@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { LandmarkBuildContext } from '../buildingContext';
 import { createGreenHighwaySignTexture } from '../../infrastructure/textures';
+import { attachBuildingSignageSuite3D } from '../shared/buildingSignageSuite3D';
 
 /**
  * Hollow Walkable Mahallu Public Library Exterior Shell:
@@ -65,7 +66,7 @@ export function buildLibraryExterior3D(ctx: LandmarkBuildContext): void {
 
   const libSignTex = createGreenHighwaySignTexture(
     'മഹല്ല് പൊതുവായനശാല',
-    'വായനയിലൂടെ അറിവിലേക്ക് · PUBLIC LIBRARY',
+    'വായനയിലൂടെ അറിവിലേക്ക് · പൊതുവായനശാല',
     'school',
     maxAnisotropy
   );
@@ -82,4 +83,19 @@ export function buildLibraryExterior3D(ctx: LandmarkBuildContext): void {
   );
   libSign.position.set(0, 5.4, 4.78);
   g.add(libSign);
+
+  attachBuildingSignageSuite3D({
+    group: g,
+    texturesToDispose,
+    maxAnisotropy,
+    nameMl: 'മഹല്ല് പൊതുവായനശാല',
+    detailsMl: 'റീഡിംഗ് റൂം · പുസ്തക വിഭാഗം',
+    icon: 'school',
+    centerZ: -0.8,
+    halfWidthX: 7.35,
+    halfDepthZ: 5.05,
+    sideBoardY: 3.4,
+    gateBoardX: 5.1,
+    gateBoardZ: 6.2,
+  });
 }

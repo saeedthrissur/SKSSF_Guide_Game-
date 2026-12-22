@@ -141,3 +141,186 @@ Generated: 2026-12-21T15:45:47.925Z
 - Malayalam SVG letterSpacing removed in MapDistrictInfraSvg.tsx: YES
 - District vs Al-Bayan label collision resolved: YES
 - Translation toggle (വിവർത്തനം) added in MapPinnedGpsPanel.tsx: YES
+
+### ഘട്ടം 3 — പൂർണ്ണ Before / After പോസ്റ്റ്-ഫിക്സ് സ്ഥിരീകരണം
+
+#### 1. റോഡ്–ബിൽഡിംഗ് 10m ക്ലിയറൻസ് (Before → After)
+| കെട്ടിടം / സ്റ്റാൻഡ് / സ്റ്റേഷൻ | ആരം (r) | Before (roadEdge / edgeGap) | After (roadEdge / edgeGap) | മാറ്റം | നില |
+|---|---|---|---|---|---|
+| `rail_station_north` (സ്റ്റേഷൻ A) | 16m | 11.8m / -4.2m (`station_east_road`) | 27.1m / +11.1m (`station_east_road`) | റോഡ് `(340, -10)`-ൽ അവസാനിപ്പിച്ചു | PASS |
+| `rail_station_south` (സ്റ്റേഷൻ B) | 16m | -4.8m / -20.8m (`coastal_jetty_road`) | 27.1m / +11.1m (`coastal_jetty_road`) | `coastal_jetty_road` പടിഞ്ഞാറുവശത്തുകൂടി മാറ്റി | PASS |
+| `stand_private_bus` (പ്രൈവറ്റ് ബസ്) | 10m | 6.8m / -3.2m (`lens_right`) | 21.4m / +11.4m (`lens_right`) | `(18, 52)` → `(58, 52)` | PASS |
+| `stand_taxi_airport` (ടാക്സി സ്റ്റാൻഡ്) | 10m | -4.0m (orig) / 17.2m (+7.2m) | 23.2m / +13.2m (`airport_cargo_loop`) | `(-60, -264)` → `(-56, -258)` | PASS |
+| `stand_auto_rickshaw` (ഓട്ടോ സ്റ്റാൻഡ്) | 10m | 19.0m / +9.0m (`station_south_road`) | 23.0m / +13.0m (`station_south_road`) | `(-80, 298)` → `(-28, 298)` | PASS |
+| `stand_ksrtc_terminal` (കെ.എസ്.ആർ.ടി.സി) | 10m | 21.0m / +11.0m | 21.0m / +11.0m (`north_east_ring_collector`) | മാറ്റമില്ല (സുരക്ഷിതം) | PASS |
+| `svc_service_ship_drydock` (ഡ്രൈഡോക്ക്) | 11m | 6.3m / -4.7m (`west_coastal_ring`, water=false) | 26.1m / +15.1m (`west_coastal_ring`, water=true) | `(214, 486)` → `(234, 502)` | PASS |
+| `svc_service_vehicle_wash` (വാഷ്) | 11m | 20.1m / +9.1m (`c1_outer_s`) | 21.9m / +10.9m (`c1_outer_s`) | `offsetM 25.0 → 26.8` | PASS |
+| `svc_service_paint_shop` (പെയിന്റ്) | 11m | 19.5m / +8.5m (`c2_outer_right`) | 21.8m / +10.8m (`c2_outer_right`) | `offsetM 24.5 → 26.8` | PASS |
+| `svc_service_mechanic_garage` (മെക്കാനിക്) | 11m | 21.2m / +10.2m (`c2_bot_mid`) | 21.2m / +10.2m (`c2_bot_mid`) | മാറ്റമില്ല (സുരക്ഷിതം) | PASS |
+| `airport_terminal` (ടെർമിനൽ) | 24m | 17.8m / -6.2m (`airport_boulevard`) | 34.8m / +10.8m (`airport_boulevard`) | `z=-316` → `z=-299` | PASS |
+| `airport_cargo` (കാർഗോ ടെർമിനൽ) | 16m | -1.2m / -17.2m (`airport_cargo_spur`) | 26.8m / +10.8m (`airport_cargo_spur`) | Spur/Loop `z=-322`-ലേക്ക് മാറ്റി | PASS |
+| `airport_helipad` (ഹെലിപാഡ്) | 12m | 8.8m / -3.2m (`airport_helipad_spur`) | 22.8m / +10.8m (`airport_helipad_spur`) | Junction `(132, -348)`-ലേക്ക് മാറ്റി | PASS |
+
+#### 2. ഹെലികോപ്റ്റർ പാർക്കിംഗ് & ഗാരേജ് നിയമം
+- `parked_airport_heli`: `(132.0, -376.0)` — `AIRPORT_WORLD_SPEC.helipad` കേന്ദ്രത്തിൽ കൃത്യം `0.0m` (റോഡ് എഡ്ജ് ക്ലിയറൻസ്: `22.8m` / `edgeGap +10.8m` — PASS).
+- `parked_albayan_heli`: `(490.6, 157.4)` — `albayan_infra_empowerment` ഹെലിപാഡ് കേന്ദ്രത്തിൽ കൃത്യം `0.0m` (`al_bayan_spine_avenue` എഡ്ജ് ക്ലിയറൻസ്: `27.4m` — PASS).
+- താമസ വീടുകൾക്ക് (`kairaliHousesBuilder.ts`, `styleIdx === 0 | 1`) **വാതിലുകളില്ലാത്ത ഓപ്പൺ ഗാരേജ്/കാർപോർട്ട്** (`4.4×3.0` കോൺക്രീറ്റ് പാഡ്, മേൽക്കൂര, 2 സ്റ്റീൽ തൂണുകൾ, വെളുത്ത അലൈൻഡ് പാർക്കിംഗ് വരകൾ — പൂജ്യം വാതിലുകൾ) Instanced ആയി ചേർത്തു.
+- അൽ ബയാൻ 14 കോമ്പൗണ്ടുകളിലും ട്രാൻസ്പോർട്ട് സ്റ്റാൻഡുകളിലും ഇതിനകം അലൈൻഡ് പാർക്കിംഗ് വരകളുണ്ട്.
+
+#### 3. Honorific Roads ഭാഷാ പരിശോധന (7/7 — മലയാളം മാത്രം)
+എല്ലാ 7 ആദരണീയ പാതകളിലും (`src/world/regions/malabarPlacesRegistry.ts`) അറബി `honorificAr` നീക്കം ചെയ്ത് മലയാളം മാത്രമാക്കി (`subtitleMl = 'മലബാർ ജില്ല · ആദരണീയ പാത'`):
+1. `shamsul_ulama_road`: ശംസുൽ ഉലമ നഗർ / റോഡ് — `honorificAr` നീക്കം ചെയ്തു
+2. `raeesul_muhaqqiqeen_road`: റഈസുൽ മുഹഖിഖീൻ റോഡ് — `honorificAr` നീക്കം ചെയ്തു
+3. `sayyidul_ulama_nagar`: സയ്യിദുൽ ഉലമ നഗർ — `honorificAr` നീക്കം ചെയ്തു
+4. `bafaqi_thangal_road`: വടക്കേമൂല ഹെറിറ്റേജ് റോഡ് — `honorificAr` നീക്കം ചെയ്തു
+5. `shaikhul_jamia_nagar`: ശൈഖുൽ ജാമിഅ നഗർ — `honorificAr` നീക്കം ചെയ്തു
+6. `shihab_thangal_road`: മലബാർ സൗഹൃദ റോഡ് — `honorificAr` നീക്കം ചെയ്തു
+7. `tajul_ulama_mullakkoya_nagar`: താജുൽ ഉലമ നഗർ — `honorificAr` നീക്കം ചെയ്തു
+- അധികമായി: `mobile-shop/model3D.ts`-ലെ 2 അറബി വരികളും `airportRailwayWorld3D.ts` കാർഗോ/റെയിൽവേ സ്റ്റേഷൻ ഇംഗ്ലീഷ് ബോർഡുകളും മലയാളമാക്കി.
+- `border_gulf_dubai_sic_gate` (അന്താരാഷ്ട്ര ഗൾഫ് കവാടം) മാത്രം ബഹുഭാഷയായി നിലനിർത്തി.
+
+#### 4. സൈനേജ് & കവാടം ഓഡിറ്റ് (Before → After)
+പങ്കിട്ട സഹായി `src/world/buildings/shared/buildingSignageSuite3D.ts` വഴി പ്രധാന 7 മഹല്ല് കെട്ടിടങ്ങളിലും 3 വശങ്ങളിലെ ചെറിയ ബോർഡുകളും ഗേറ്റ്-ഫ്രണ്ട് വിവരണ ബോർഡും കൂട്ടിച്ചേർത്തു:
+| കെട്ടിടം | മുന്നിലെ വലിയ ബോർഡ് | മറ്റ് 3 വശങ്ങളിലെ ചെറിയ ബോർഡുകൾ | ഗേറ്റിനു മുന്നിലെ വിവരണ ബോർഡ് | കവാടം / ആർച്ച് |
+|---|---|---|---|---|
+| `masjid` (മഹല്ല് ജുമാ മസ്ജിദ്) | YES (നിലവിലുണ്ട്) | YES (ചേർത്തു) | YES (ചേർത്തു) | YES (ആർച്ചുള്ള വരാന്ത) |
+| `madrasa` (അൽബിർ പ്രീ-സ്കൂൾ/മദ്രസ) | YES (SKIMVB ബോർഡ്) | YES (ചേർത്തു) | YES (ചേർത്തു) | YES (കവാട ആർച്ച്) |
+| `school` (മഹല്ല് സ്കൂൾ) | YES (മലയാളമാക്കി) | YES (ചേർത്തു) | YES (ചേർത്തു) | YES (വരാന്ത തൂണുകൾ) |
+| `library` (പൊതുവായനശാല) | YES (മലയാളമാക്കി) | YES (ചേർത്തു) | YES (ചേർത്തു) | YES (തുറന്ന പോർട്ടൽ) |
+| `hospital` (മഹല്ല് ആശുപത്രി) | YES (പുതുതായി ചേർത്തു) | YES (ചേർത്തു) | YES (ചേർത്തു) | YES (പുതുതായി ചേർത്തു) |
+| `fire-station` (ഫയർ സ്റ്റേഷൻ) | YES (നിലവിലുണ്ട്) | YES (ചേർത്തു) | YES (ചേർത്തു) | YES (തുറന്ന ഫയർ ബേ) |
+| `sahachari-center` (സഹചാരി) | YES (മലയാളമാക്കി) | YES (ചേർത്തു) | YES (ചേർത്തു) | YES (പുതുതായി ചേർത്തു) |
+| `al-bayan-township` (14 കോമ്പൗണ്ടുകൾ) | YES (മലയാളം മാത്രം) | YES (ചുറ്റുമതിൽ കോമ്പൗണ്ട്) | YES (ആർച്ച് ബോർഡ്) | YES (ഇരട്ട ഗേറ്റ് + ആർച്ച്) |
+| `airport` (ടെർമിനൽ/കാർഗോ/സ്റ്റേഷൻ A&B) | YES (മലയാളമാക്കി) | YES (പ്ലാറ്റ്ഫോം + റോഡ് ബോർഡുകൾ) | YES (സെക്യൂരിറ്റി ഗേറ്റ്) | YES (കവാട ആർച്ച്) |
+| `transport_stands` (4 സ്റ്റാൻഡുകൾ) | YES (മലയാളം മാത്രം) | — (ഓപ്പൺ ഷെൽട്ടർ) | YES (കാനോപ്പി ബോർഡ്) | — (ഓപ്പൺ ബേ) |
+
+#### 5. പരിശോധനാ ഫലം
+- `npx tsx src/vehicles/autodrive/autoDrive.test.ts`: 11/11 PASS
+
+### ഘട്ടം 4 — Quick Lock & ഓപ്ഷൻ A (വാഹന റീഡിസൈൻ & പ്രകൃതി ക്ലിയറൻസ്)
+
+#### 1. Quick Lock ഉറപ്പാക്കലുകൾ
+- **4-വശങ്ങളിലെ ചെറിയ ബോർഡുകൾ:** `src/world/buildings/shared/buildingSignageSuite3D.ts`-ൽ മുൻവശത്തെ (+Z) നാലാമത്തെ ചെറിയ ബോർഡ് (`frontSmallBoard`) ചേർത്തു. ഇതോടെ 7 പ്രധാന കെട്ടിടങ്ങളിലും (`masjid`, `madrasa`, `school`, `library`, `hospital`, `fire-station`, `sahachari-center`) മുന്നിലെ വലിയ ബോർഡിന് പുറമെ **4 വശങ്ങളിലും ചെറിയ ബോർഡുകൾ** + ഗേറ്റ്-ഫ്രണ്ട് വിവരണ ബോർഡ് ഉണ്ട്.
+- **കവാടം & ഓവർലാപ്പ് ഗാർഡ് (റോഡ് എഡ്ജ് ക്ലിയറൻസ് ≥10m):**
+  - `masjid`: കെട്ടിടം 24.4m, കവാടം 15.8m (PASS)
+  - `madrasa`: കെട്ടിടം 24.3m, കവാടം 16.9m (PASS)
+  - `school`: കെട്ടിടം 21.3m, കവാടം 15.1m (PASS)
+  - `library`: കെട്ടിടം 21.0m, കവാടം 14.8m (PASS)
+  - `hospital`: കെട്ടിടം 20.4m, പുതിയ കവാടം 14.2m (PASS)
+  - `fire_station`: കെട്ടിടം 19.2m, കവാടം 13.0m (PASS)
+  - `sahachari_center`: കെട്ടിടം 21.7m, പുതിയ കവാടം 15.5m (PASS)
+  - അൽ ബയാൻ 14 കോമ്പൗണ്ടുകൾ: ഏറ്റവും അടുത്തത് 14.4m (`albayan_offgrid_sufi_village`, PASS)
+  - സ്റ്റാൻഡുകൾ & സർവീസ് സ്റ്റേഷനുകൾ: 21.0m–26.1m (PASS)
+- **ലൈവ് Story Mode റൂട്ട് ചെക്ക്:** `05:35 AM` `airport_dawn` → `airport_taxi_road` → `masjid_ustad` → `06:35 PM` `maghrib_majlis` (നേറ്റീവ് React മജ്‌ലിസുന്നൂർ റീഡർ) → `skssf_phone_morning` → `10:00 AM` `handoff_dropin` ജീപ്പിലേക്ക് ഒറ്റ റീലോഡില്ലാതെ ഒരേ 3D വേൾഡിൽ പ്രവർത്തിക്കുന്നു. റീപ്ലേ ചെയ്യുമ്പോൾ `storyPrologueElapsedRef` പൂജ്യത്തിലേക്ക് റീസെറ്റ് ചെയ്യാനുള്ള ഫിക്സും `VehicleSimulationHost.tsx`-ൽ ചേർത്തു.
+- **നിർബന്ധിത നിയമ പരിശോധന:**
+  - `MeshPhysicalMaterial`: 0
+  - `backdrop-filter` / `backdrop-blur`: 0
+  - റെൻഡർ ചെയ്ത `<iframe>`: 0 *(ഷെയർ എംബഡ് കോഡ് സ്ട്രിംഗ് മാത്രം `GameEffects.tsx:535`)*
+
+#### 2. ഓപ്ഷൻ A — വാഹന റീഡിസൈൻ & പ്രകൃതി ക്ലിയറൻസ്
+- **ഹെലികോപ്റ്റർ (`rescue-helicopter/model3D.ts`):** മെറ്റാലിക് എമറാൾഡ് പെയിന്റ് ഫിനിഷ്, ഇരുവശത്തും ഗോൾഡ് റെസ്ക്യൂ സ്ട്രൈപ്പുകൾ, നോസ് പിറ്റോട്ട് ട്യൂബ്, റോട്ടർ സ്വാഷ്‌പ്ലേറ്റ്, നാവിഗേഷൻ സ്ട്രോബ് ലൈറ്റുകൾ (ചുവപ്പ്/പച്ച/മഞ്ഞ), കൂടുതൽ തെളിഞ്ഞ സെമി-ടിന്റഡ് കനോപ്പി ഗ്ലാസ് (`opacity: 0.36`).
+- **കൈരളി ബസ് (`kairali-buses/model3D.ts`):** എയറോഡൈനാമിക് ഫ്രണ്ട് ബ്രൗ ഫെയറിംഗ്, ക്രോം വെയ്സ്റ്റ് ട്രിം & ലഗേജ് ബേ സീം ലൈനുകൾ, എൽഇഡി ഹെഡ്‌ലാമ്പ് ബെസലുകളും ആംബർ ഇൻഡിക്കേറ്ററുകളും, പിന്നിലെ റിഫ്ലക്ടീവ് സുരക്ഷാ പട്ട.
+- **കൈരളി കാർ ടാക്സി (`kairali-taxis/model3D.ts`):** ചരിഞ്ഞ ഹുഡ് & ട്രങ്ക് ആകൃതി, ക്രോം വിൻഡോ-സിൽ ബെൽറ്റ്‌ലൈൻ, സൈഡ് വിംഗ് മിററുകൾ, വീൽ-വെൽ ആർച്ച് ഫ്ലെയറുകൾ, ഹെഡ്‌ലാമ്പ് ബെസലുകൾ.
+- **പ്രകൃതി ക്ലിയറൻസ് (`villageFoliageScatter.ts`, `proceduralSectorEngine.ts`):** മരങ്ങളും ചെടികളും പുല്ലും റോഡുകളിൽ നിന്ന് 15.5m–16m+ അകലെയായും **പാർക്കിംഗ് ബേകൾ, 4 ട്രാൻസ്പോർട്ട് സ്റ്റാൻഡുകൾ, 4 സർവീസ് സ്റ്റേഷനുകൾ, എയർപോർട്ട് ഏപ്രൺ, റെയിൽവേ സ്റ്റേഷൻ A & B** എന്നിവയ്ക്ക് പൂർണ്ണമായും പുറത്തായും ഗാർഡ് ചെയ്തു.
+
+### ഘട്ടം 5 — Future Step C (നോട്ട്ബുക്ക് പാഠങ്ങൾ, ഉസ്താദ് ചാറ്റ് ക്ലാസ്, 52 ക്വിസ് ബാങ്ക്)
+
+#### 1. നോട്ട്ബുക്ക് & ക്ലാസ് നോട്ട്സ് പാഠങ്ങൾ + വായനശാല പുസ്തകങ്ങൾ
+- `src/data/officialLinks.ts`: `സമസ്ത പ്രസ്ഥാന ചരിത്രം` NotebookLM ലിങ്ക് (`https://notebooklm.google.com/notebook/e0742e24-6369-40c8-8bd8-931ce01f9a34`) `OFFICIAL_LINKS_CATALOG`, `getLinksForVault('skju')`, `getLinksForLesson(...)` എന്നിവയിൽ ചേർത്തു.
+- `src/education/notebook/notebookLessonsData.ts`: 7 പഠന പാഠങ്ങൾ (`NOTEBOOK_CLASS_LESSONS` — ചരിത്രം, Momentum 26, SKSSF ക്ലാസ്, ഓഡിറ്റ്), 4 വായനശാല പുസ്തകങ്ങൾ (`LIBRARY_NOTEBOOK_BOOKS`), 5-രേഖ ഓഡിറ്റ് സംഗ്രഹം (`AUDIT_DOCUMENTS_SUMMARY`).
+- `src/education/notebook/NotebookLibraryPanel.tsx`: NotebookLM ലിങ്ക് കാർഡ് + കോപ്പി ബട്ടൺ + പാഠങ്ങൾ/പുസ്തകങ്ങൾ/5-രേഖ ഓഡിറ്റ് ടാബ് വ്യൂ + `localStorage` വായനാ പുരോഗതി & XP റിവാർഡ്. `OfficialResourceHubModal.tsx`-ൽ `നോട്ട്ബുക്ക് & ലൈബ്രറി` ടാബായി ബന്ധിപ്പിച്ചു.
+
+#### 2. 'ഉസ്താദ്' ടൈംഡ് ചാറ്റ് ക്ലാസ് (3D ലോകം വിടാതെ ഫോണിൽ)
+- `src/ui/phone/UstadChatClassView.tsx`: 4 നിശ്ചിത സമയ ചാറ്റ് ക്ലാസുകൾ (കൗണ്ട്ഡൗൺ ടൈമർ, Pause/Resume, നിർബന്ധിത ചോദ്യോത്തരം, ഓരോ സന്ദേശത്തിനും `Like` പ്രതികരണവും `localStorage` സേവിംഗും).
+- `src/ui/phone/PhoneContactsApp.tsx`: `കഥാപാത്രങ്ങൾ` ടാബ് കൂട്ടിച്ചേർത്ത് അവിടെ നിന്നും `വ്യക്തികൾ` → `മഹല്ല് ഉസ്താദ്` നിരയിൽ നിന്നും 3D ലോകം വിട്ടുപോകാതെ ക്ലാസ് തുറക്കാൻ സൗകര്യമൊരുക്കി. അധിക അറബി റോൾ ലേബലുകളും മലയാളമാക്കി.
+
+#### 3. പുതിയ 52 ക്വിസ് ബാങ്ക് (ആവർത്തനരഹിത · മൾട്ടി-സെലക്റ്റ് · ഔദ്യോഗിക ലിങ്ക്)
+- `src/education/quizzes/quizBank52.ts`: കൃത്യം **52 അതുല്യ ചോദ്യങ്ങൾ** (`0` ഡ്യൂപ്ലിക്കേറ്റുകൾ) — ചരിത്രം (10), വിങ്ങുകൾ (12), Momentum 26 (10), മൾട്ടി-സെലക്റ്റ് (10), ഔദ്യോഗിക ലിങ്ക് ചോദ്യങ്ങൾ (10; ആകെ **12 മൾട്ടി-സെലക്റ്റ് ചോദ്യങ്ങൾ**).
+- `src/education/quizzes/QuizBank52Panel.tsx`: സിംഗിൾ/മൾട്ടി-സെലക്റ്റ് പിന്തുണ, കാറ്റഗറി ഫിൽട്ടർ, നമ്പർ ജമ്പ് ഗ്രിഡ്, ഔദ്യോഗിക ലിങ്ക് റഫറൻസ് ബട്ടൺ, വിശദീകരണം, `localStorage` സ്കോർ ട്രാക്കിംഗ്. `OfficialResourceHubModal.tsx`-ൽ `52 ക്വിസ് ബാങ്ക്` ടാബായി ബന്ധിപ്പിച്ചു.
+
+#### 4. സ്ഥിരീകരണ ഫലം
+- `QUIZ_BANK_52`: 52 ചോദ്യങ്ങൾ · 0 ഡ്യൂപ്ലിക്കേറ്റുകൾ · 12 മൾട്ടി-സെലക്റ്റ് · 10 ഔദ്യോഗിക ലിങ്ക് ചോദ്യങ്ങൾ (PASS)
+- `SAMASTHA_NOTEBOOK_LM_URL`: കാറ്റലോഗിൽ സ്ഥിരീകരിച്ചു (PASS)
+- `autoDrive.test.ts`: 11/11 PASS
+- നിയമ പരിശോധന: `MeshPhysicalMaterial = 0`, `backdrop-filter/blur = 0`, rendered `<iframe> = 0`, പുതിയ ഫയൽ നാമങ്ങളിൽ `'And'`/`'and'` = 0 (PASS)
+
+### ഘട്ടം 6 — സ്റ്റോറി മോഡ് ഫസ്റ്റ് ടൈറ്റിൽ സ്ക്രീനും സീറോ-HUD ബാങ്ക് ക്രെഡിറ്റ്സ് പ്രോലോഗും
+
+#### 1. ഫസ്റ്റ് ടൈറ്റിൽ സ്ക്രീൻ (`InWorldPrologueOverlay.tsx`)
+- ബ്ലാങ്ക് ഡാർക്ക് സ്ക്രീനിൽ (`bg-slate-950`) **Noto Serif Malayalam** ഫോണ്ടിൽ **«എസ്കെഎസ്എസ്എഫ് ക്വിസ് ഗെയിം · സ്റ്റോറി മോഡ്»** ടൈറ്റിലും ലളിതമായ ജ്യാമിതീയ **SKSSF കൊടി** (`StaticOriginalFlagSvg`, ജീവികളില്ലാത്തത്) ചിഹ്നവും.
+- താഴെ **«സ്റ്റാർട്ട് ഗെയിം»** എന്ന ഒരൊറ്റ ബട്ടൺ മാത്രം; മൊബൈൽ ഓറിയന്റേഷൻ ക്രമീകരണത്തിന് ചെറിയൊരു സമയം (~850ms) അനുവദിക്കുന്നു.
+
+#### 2. സീറോ-HUD സിനിമാറ്റിക് പ്രോലോഗ് & ക്രെഡിറ്റ്സ് (ബാങ്ക് തീരുന്നതുവരെ — ~158.2s)
+- `CareerCampaignLauncher.tsx`, `StoryIntro.tsx`, `InWorldPrologueOverlay.tsx` എന്നിവയിൽ നിന്ന് പ്രോലോഗ് സമയത്തെ എല്ലാ HUD/മെനു/ജീപ്പ്-കൊടികെട്ടൽ ബട്ടണുകളും പൂർണ്ണമായി മറച്ചു.
+- **സുബഹി ബാങ്ക് (`adhan_full.mp3`)** തുടങ്ങുന്നതോടെ യഥാർത്ഥ ബാങ്ക് സമയത്തിന് (`audio.duration`, ~158.2s) 1:1 സിങ്ക് ചെയ്ത 6 സിനിമാറ്റിക് ഷോട്ടുകൾ (`useRef` ലൂപ്പ്):
+  1. `masjid_360_dawn`: മസ്ജിദ് 360° → സൂം ഔട്ട് → നഗര ദൃശ്യം
+  2. `helicopter_flight`: ഹെലികോപ്റ്റർ ഹോവർ & ലാൻഡിംഗ് ആംഗിളുകൾ
+  3. `train_rail_bridge`: ട്രെയിൻ & ഉന്നത റെയിൽവേ പാലങ്ങൾ (`bridge_west_river`, `bridge_east_canal`)
+  4. `waterfall_backwaters`: കുന്നുമ്മൽ വെള്ളച്ചാട്ടം (`-290, 210`) & കായൽ/തീരദേശ ഭാഗങ്ങൾ
+  5. `bus_metro_showcase`: KSRTC/പ്രൈവറ്റ് ബസ് സ്റ്റാൻഡുകൾ & എലവേറ്റഡ് മെട്രോ (`METRO_CONTROL_POINTS`)
+  6. `airport_taxi_landing`: എയർപോർട്ട് ടാക്സി വെയ്റ്റിംഗ് പോയിന്റ് & വിമാന ലാൻഡിംഗ് (`playJetLandingTouchdownSfx()` Web Audio ശബ്ദത്തോടെ)
+- വ്യക്തിപരമായ പേരുകൾ ഒഴിവാക്കി **Noto Serif Malayalam**-ൽ 5 ക്രെഡിറ്റ്സ് കാർഡുകൾ: **Google Gemini AI**, **Google Gemini TTS**, **GitHub**, **Three.js / WebGL റിയൽ-ടൈം 3D എഞ്ചിൻ**, മഹല്ല് ജുമാ മസ്ജിദ്, അൽ-ബയാൻ ടൗൺഷിപ്പ്, റെയിൽവേ & മെട്രോ ശൃംഖല, KSRTC/പ്രൈവറ്റ് ബസ് & ടാക്സി സ്റ്റാൻഡുകൾ, സഹചാരി & സേവന കേന്ദ്രങ്ങൾ, ഓട്ടോ-ഡ്രൈവ് & സേഫ്റ്റി ഗാർഡ്, ക്ലാസ് നോട്ട്സ് & ക്വിസ് ബാങ്ക്.
+
+#### 3. ബാങ്കിന് ശേഷം: അറൈവൽ → Gemini TTS → മസ്ജിദ് പാർക്കിംഗ് → നിസ്കാരം 360° → ജീപ്പ്
+- `arrival_salam`: ടാക്സി അറൈവൽ എക്സിറ്റ് മൾട്ടി-ആംഗിൾ + `prologueAudioCues.ts` വഴി **Gemini TTS** (`/api/tts` + Web Speech ഫാൾബാക്ക്) **«اَلسَّلَامُ عَلَيْكُمْ»**.
+- `masjid_parking` → `prayer_360` (മസ്ജിദ് 360°) → `masjid_ustad` (നമ്പർ സേവ് ചെയ്യൽ) → `maghrib_majlis` (നേറ്റീവ് React മജ്‌ലിസുന്നൂർ 4-ഭാഗം റീഡർ) → `handoff_dropin` (10:00 AM അനൗൺസ്‌മെന്റ് ജീപ്പ് മിഷൻ).
+
+#### 4. സ്ഥിരീകരണ ഫലം
+- പ്രോലോഗ് ക്യാമറ & ക്രെഡിറ്റ്സ് ടെസ്റ്റ്: **12/12 ഷോട്ടുകൾ**, **5/5 ക്രെഡിറ്റ്സ് കാർഡുകൾ**, 0 NaN (PASS)
+- `MeshPhysicalMaterial = 0`, `backdrop-filter/blur = 0`, rendered `<iframe> = 0`, പുതിയ ഫയൽ നാമങ്ങളിൽ `'And'`/`'and'` = 0 (PASS)
+
+
+### ഘട്ടം 7 — ടു-വോയ്സ് Gemini TTS സംഭാഷണം, ടാക്സി ഫോളോ ഷോട്ട് & 05:35–05:39 ഫോൺ ടൈംലൈൻ
+
+#### 1. സീറോ-HUD ബാങ്ക് ഷോട്ട് അപ്‌ഡേറ്റ് (`inWorldPrologueDirector.ts`)
+- പുതിയ `taxi_airport_approach` ഷോട്ട് (പിൻ-വശ ആംഗിളുകളിൽ മഞ്ഞ ടാക്സി എയർപോർട്ട് പ്രവേശന പാതയിലൂടെ നീങ്ങുന്ന ദൃശ്യം) ബാങ്ക് ക്രെഡിറ്റ്സ് ഘട്ടത്തിലേക്ക് ചേർത്തു (`0.16 → 0.30`).
+- ബാങ്ക് ഘട്ടത്തിൽ ആകെ **7 ഷോട്ടുകൾ** (`0.00 → 1.00`, ~158.2s) + പോസ്റ്റ്-ബാങ്ക് ഘട്ടത്തിൽ **6 ഷോട്ടുകൾ** (`0 → 72.0s`) = ആകെ **13 സിനിമാറ്റിക് ഷോട്ടുകൾ**.
+
+#### 2. കൃത്യമായ 8-വരി ടു-വോയ്സ് Gemini TTS സംഭാഷണം (`server.ts`, `prologueAudioCues.ts`)
+- `POST /api/tts`: `Charon` / `Orus` / `Fenrir` / `Puck` വോയ്സ് സപ്പോർട്ടും വോയ്സ് അടിസ്ഥാനമാക്കിയ കാഷിംഗും ചേർത്തു.
+- `ARRIVAL_DIALOGUE_SCRIPT`: ഡ്രൈവർ (`Charon`) & ഗൾഫിൽ നിന്ന് വന്ന ആൾ (`Orus`) എന്നിവർ തമ്മിലുള്ള കൃത്യമായ 8-വരി മലയാളം/അറബി സംഭാഷണം (`arrival_salam` `0–26s`, 3 ബാഹ്യ ക്യാമറ ആംഗിളുകൾ).
+
+#### 3. ഉസ്താദ് പരിചയപ്പെടൽ, മഗ്രിബ് കട്ട്-സീൻ & 05:35–05:39 ഫോൺ ടൈംലൈൻ (`InWorldPrologueOverlay.tsx`)
+- `masjid_ustad` (`41–50s`): ഉസ്താദ് പരിചയപ്പെടലും ദുആ അഭ്യർത്ഥനയും (*"റാഹത്താണ്, അൽഹംദുലില്ലാഹ്... ഉസ്താദിന്റെ ദുആയിൽ പ്രത്യേകം ഉൾപ്പെടുത്തണം."*), മദ്രസ **മജ്‌ലിസുന്നൂർ** ക്ഷണം, കോൺടാക്റ്റ് സേവ് ബട്ടൺ.
+- `maghrib_majlis` (`50–67s`): `backdrop-filter` ഇല്ലാതെ `opacity` ഫേഡ് കട്ട്-സീൻ (**`بَعْدَ الْمَغْرِبِ` / മഗ്രിബിന് ശേഷം**).
+- **05:35–05:39 AM ഫോൺ ടൈംലൈൻ:** യൂണിറ്റ് പ്രസിഡന്റ് SKSSF (05:35), പ്രൈവറ്റ് സലാം (05:36), SKSSF പൊതുഗ്രൂപ്പിൽ ചേർക്കൽ (05:37), സെക്രട്ടറിയുടെ മജ്‌ലിസുന്നൂർ അറിയിപ്പും അംഗങ്ങളുടെ സലാം മറുപടിയും (05:38), വർക്കിംഗ് സെക്രട്ടറിയുടെ **«ഔറാദ് വൽ മനാഖിബ്» (`أَوْرَادٌ وَمَنَاقِبُ`)** Google Play & Apple App Store ലിങ്കുകളും (05:39).
+- **മജ്‌ലിസുന്നൂർ റീഡർ:** **«ഒപ്പം ചൊല്ലാം» (`أُرَدِّدُ مَعَكُمْ`) / «സ്കിപ്പ് ചെയ്യാം» (`تَخَطِّي`)** → നേരിട്ട് **10:00 AM** അനൗൺസ്‌മെന്റ് ജീപ്പ് മിഷനിലേക്ക്.
+
+#### 4. സ്ഥിരീകരണ ഫലം
+- പ്രോലോഗ് ക്യാമറ & ടു-വോയ്സ് സ്ക്രിപ്റ്റ് ടെസ്റ്റ്: **13/13 ഷോട്ടുകൾ**, **5/5 ക്രെഡിറ്റ്സ് കാർഡുകൾ**, **8/8 സംഭാഷണ വരികൾ** (`Charon` / `Orus`), `0 NaN` (PASS)
+- നിയമ പരിശോധന: `MeshPhysicalMaterial = 0`, `backdrop-filter/blur = 0`, rendered `<iframe> = 0`, പുതിയ ഫയൽ നാമങ്ങളിൽ `'And'`/`'and'` = 0 (PASS)
+
+### ഘട്ടം 8 — IMG_1868 അടിയന്തര പരിഹാരങ്ങളും iOS Safari ക്രാഷ് സുരക്ഷയും
+
+#### 1. പ്രോലോഗ് / ടൈറ്റിൽ സ്ക്രീൻ സീറോ-HUD ലോക്ക് (`VehicleSimulationHost.tsx`, `GameFullscreenShell.tsx`)
+- `storyProloguePlaying` സജീവമാകുമ്പോൾ `document.documentElement.dataset.prologueActive` + `skssf-prologue-active` ഇവന്റ് വഴി `GameFullscreenShell.tsx`-ലെ മുകളിലെ ലാൻഡ്‌സ്‌കേപ്പ് ഓറിയന്റേഷൻ ബാനറും `z-[150]` ഫ്ലോട്ടിംഗ് Replay/Lesson/Exit ബാറും 100% Unmount ചെയ്തു.
+- `VehicleSimulationHost.tsx`-ൽ `stagePhase === 'rigging'` (**ജീപ്പ് ഒരുക്കാം / എല്ലാം / കൊടി / മൈക്ക് / സ്റ്റിക്കർ / ആംപ് / തൊടൂ ↓**), `layoutEditMode`, മെട്രോ, കപ്പൽ, ക്ലീനപ്പ്, ട്രെയിൻ, ഹെലികോപ്റ്റർ കോൾ HUD-കൾ എന്നിവ `!storyProloguePlaying && !cinematicActive` എന്നാക്കി 100% Unmount ചെയ്തു.
+
+#### 2. ടൈറ്റിൽ പതാക, ഒറ്റ-വരി സബ്ടൈറ്റിൽ & Z-index ലോക്ക് (`InWorldPrologueOverlay.tsx`)
+- വെള്ള ബാക്ക്ഗ്രൗണ്ട് ഇമേജ് ബോക്സ് ഒഴിവാക്കി, ബ്ലാങ്ക് ഡാർക്ക് സ്ക്രീനിൽ നേരിട്ടുള്ള ജ്യാമിതീയ **SKSSF പതാക SVG (`SkssfDirectFlagSvg`)** ചേർത്തു (വാലിഡ് SVG `translate/scale` കോർഡിനേറ്റുകൾ).
+- സീറോ-HUD ബാങ്ക് സമയത്ത് താഴത്തെ സബ്ടൈറ്റിൽ **`أَذَانُ الصُّبْحِ` · `activeShot.titleMl`** ഒറ്റ-വരി കോംപാക്റ്റ് സിനിമ കാപ്ഷനാക്കി `safe-area-inset-bottom` പാഡിംഗോടെ ക്രമീകരിച്ചു.
+- Z-index ഉയർത്തി (`Title z-[180]`, `Prologue z-[160]`, `Maghrib Fade z-[175]`, `Timeline/Reader z-[170/171]`).
+
+#### 3. iOS Safari ക്രാഷ് & ലാഗ് പരിഹാരം (`VehicleSimulationHost.tsx`, `AnnouncementJeep3DScene.tsx`)
+- ടൈറ്റിൽ സ്ക്രീനിൽ (`phase === 'title'`) 3D WebGL സീൻ മൗണ്ട് ചെയ്യാതെ നീട്ടിവെച്ചു (**0 MB GPU മെമ്മറി**, സ്റ്റാർട്ട് ടാപ്പ് ചെയ്യുമ്പോൾ മാത്രം ലോഡ്).
+- `renderSuspended` ആയിരിക്കുമ്പോൾ `tick()` ആദ്യമേ തിരിച്ച് `180ms` ഇടവേളയിൽ വിശ്രമിക്കുന്നതിനാൽ പശ്ചാത്തല CPU/GPU ലോഡ് ഒഴിവാക്കി.
+- iOS-ൽ DPR **1.0**-ലേക്കും, ഷാഡോ മാപ്പ് **512×512**-ലേക്കും, സൈൻ `CanvasTexture` **512×144**-ലേക്കും കുറച്ചു; പ്രോലോഗ് സമയത്ത് ക്ലോത്ത് വേവ്/പ്രൊസീജറൽ സെക്ടർ ബഫർ അപ്ഡേറ്റുകൾ സ്കിപ്പ് ചെയ്തു.
+
+#### 4. സ്ഥിരീകരണ ഫലം
+- `MeshPhysicalMaterial = 0`, `backdrop-filter/blur = 0`, rendered `<iframe> = 0`, വാലിഡ് SVG/TypeScript/Lint/Build പരിശോധനകൾ (0 പിശകുകൾ).
+
+### ഘട്ടം 9 — പിശക്, ലാഗ്, ക്രാഷ് & അൺവയേർഡ് ഓഡിറ്റ് ഫിക്സുകൾ
+
+#### 1. ഓഡിയോ / ടൈമർ / റേസ് കണ്ടീഷൻ ഫിക്സുകൾ (`prologueAudioCues.ts`, `InWorldPrologueOverlay.tsx`)
+- **iOS Safari ഓഡിയോ ജെസ്റ്റർ ഫിക്സ്:** «സ്റ്റാർട്ട് ഗെയിം» ടാപ്പിനുള്ളിൽ തന്നെ `adhan_full.mp3` സൃഷ്ടിച്ച് പ്ലേ തുടങ്ങുന്നതിനാൽ 650ms ഓറിയന്റേഷൻ ഇടവേളയ്ക്ക് ശേഷം iOS Safari ശബ്ദം ബ്ലോക്ക് ചെയ്യുന്ന പ്രശ്നം ഒഴിവാക്കി.
+- **അൺവയേർഡ് പോസ് & സ്റ്റെയിൽ TTS ഫിക്സ്:** `AbortController` + ജനറേഷൻ ഗാർഡ് (`dialoguePlaybackGen`) ചേർത്തതിനാൽ സ്കിപ്പ്/അൺമൗണ്ട് ചെയ്ത ശേഷം പഴയ `/api/tts` പ്രതികരണം പ്ലേ ആവില്ല; `pauseActiveDialogueTts()` / `resumeActiveDialogueTts()` വഴി ലൈവ് സംഭാഷണവും പോസ്/റീസ്യൂം ആകും.
+- **മെമ്മറി & ടൈമർ ലീക്ക് ഫിക്സ്:** എല്ലാ `setTimeout` ഹാൻഡിലുകളും ക്ലിയർ ചെയ്തു, `AudioContext` എററിലും സുരക്ഷിതമായി ക്ലോസ് ചെയ്തു, `pagehide`-ൽ blob URL കാഷ് ക്ലിയർ ചെയ്തു, `startTimerRef` അൺമൗണ്ടിൽ ക്ലിയർ ചെയ്തു.
+- **മഗ്രിബ് കട്ട്-സീൻ സ്റ്റക്ക് ഫിക്സ്:** `maghrib_majlis` ഷോട്ടിൽ നിന്ന് പുറത്തുപോകുമ്പോൾ `maghribFadeVisible`/`maghribFadeActive` ഉടൻ റീസെറ്റ് ചെയ്തു.
+
+#### 2. ബ്രോക്കൺ ലിങ്കുകൾ & പ്രോപ്പ് സിങ്ക് (`officialLinks.ts`, `VehicleSimulationHost.tsx`)
+- `OFFICIAL_PDF_GUIDES`-ലെ ഇല്ലാത്ത 2 പ്രാദേശിക `.pdf` 404 ലിങ്കുകൾ `https://samastha.info/`, `https://skssf.in/` എന്നീ ഔദ്യോഗിക പോർട്ടലുകളിലേക്ക് മാറ്റി.
+- `autoPlaySubhPrologue` മൗണ്ടിന് ശേഷം `true` ആയാലും `storyProloguePlaying` സിങ്ക് ചെയ്യാൻ `useEffect` ചേർത്തു.
+
+#### 3. സ്ഥിരീകരണ ഫലം
+- `autoDrive.test.ts`: 11/11 PASS
+- `MeshPhysicalMaterial = 0`, `backdrop-filter/blur = 0`, rendered `<iframe> = 0`, `tsc --noEmit` & `npm run build` 0 പിശകുകൾ.

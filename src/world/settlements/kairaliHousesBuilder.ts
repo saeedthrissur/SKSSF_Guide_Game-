@@ -76,6 +76,10 @@ export function buildKairaliHousesWorld(
 
   const placedHouseCoords: Array<{ x: number; z: number }> = [];
   const drivewayList: { x: number; y: number; z: number; rotY: number }[] = [];
+  const garagePadList: { x: number; y: number; z: number; rotY: number }[] = [];
+  const garageRoofList: { x: number; y: number; z: number; rotY: number }[] = [];
+  const garagePostList: { x: number; y: number; z: number; rotY: number }[] = [];
+  const garageLineList: { x: number; y: number; z: number; rotY: number }[] = [];
   resetDynamicVendingMachines();
 
   // Authentic 3D Kairali houses, modern villas & Fresh Mart mini-supermarkets — EACH enclosed by
@@ -267,6 +271,35 @@ export function buildKairaliHousesWorld(
           z: s.z + s.rz * side * 9.1,
           rotY: s.headingRad,
         });
+
+        // 6) Open Doorless Garage Bay / Carport (വാതിലുകളില്ലാത്ത ഗാരേജ്) with aligned parking lines
+        // Strictly open on all sides with zero doors, tucked inside compound yard for residential houses.
+        if (styleIdx === 0 || styleIdx === 1) {
+          const gDepth = 11.75;
+          const gAlong = 4.95;
+          const gx = s.x + s.rx * side * gDepth + gAlong * sinH;
+          const gz = s.z + s.rz * side * gDepth + gAlong * cosH;
+          garagePadList.push({ x: gx, y: 0.055, z: gz, rotY: s.headingRad });
+          garageRoofList.push({ x: gx, y: 2.58, z: gz, rotY: s.headingRad });
+          for (const dOff of [-1.85, 1.85]) {
+            const pAlong = 6.35;
+            garagePostList.push({
+              x: s.x + s.rx * side * (gDepth + dOff) + pAlong * sinH,
+              y: 1.29,
+              z: s.z + s.rz * side * (gDepth + dOff) + pAlong * cosH,
+              rotY: s.headingRad,
+            });
+          }
+          // Left & right crisp white aligned parking bay lines inside open garage
+          for (const lOff of [-1.25, 1.25]) {
+            garageLineList.push({
+              x: s.x + s.rx * side * gDepth + (gAlong + lOff) * sinH,
+              y: 0.09,
+              z: s.z + s.rz * side * gDepth + (gAlong + lOff) * cosH,
+              rotY: s.headingRad,
+            });
+          }
+        }
       }
     }
   }
@@ -295,6 +328,32 @@ export function buildKairaliHousesWorld(
     dwInst.computeBoundingSphere();
     scene.add(dwInst);
   }
+
+  // Instanced Open Doorless Residential Carports / Garages + White Aligned Parking Lines
+  addInstancedBatch(
+    scene,
+    new THREE.BoxGeometry(4.4, 0.07, 3.0),
+    new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.88 }),
+    garagePadList
+  );
+  addInstancedBatch(
+    scene,
+    new THREE.BoxGeometry(4.7, 0.14, 3.3),
+    new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.55, metalness: 0.25 }),
+    garageRoofList
+  );
+  addInstancedBatch(
+    scene,
+    new THREE.BoxGeometry(0.14, 2.52, 0.14),
+    new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.45, metalness: 0.45 }),
+    garagePostList
+  );
+  addInstancedBatch(
+    scene,
+    new THREE.BoxGeometry(3.8, 0.025, 0.12),
+    new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.7 }),
+    garageLineList
+  );
 
   wallTexs.forEach((tex, idx) =>
     addInstancedBatch(

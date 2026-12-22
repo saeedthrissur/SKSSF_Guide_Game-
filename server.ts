@@ -49,9 +49,27 @@ const MAX_CACHE_ENTRIES = 300;
 const modelCooldownUntil: Record<string, number> = {};
 
 type TtsVoiceMode = 'narrator' | 'announcement';
+type AllowedGeminiVoice = 'Charon' | 'Orus' | 'Fenrir' | 'Puck';
 
-function makeCacheKey(text: string, mode: TtsVoiceMode = 'narrator'): string {
-  const prefix = mode === 'announcement' ? 'v7_gemini_charon_announcement' : 'v7_gemini_charon_male';
+const ALLOWED_GEMINI_VOICES: readonly AllowedGeminiVoice[] = ['Charon', 'Orus', 'Fenrir', 'Puck'];
+
+function sanitizeGeminiVoice(raw: unknown): AllowedGeminiVoice {
+  if (typeof raw === 'string' && (ALLOWED_GEMINI_VOICES as readonly string[]).includes(raw)) {
+    return raw as AllowedGeminiVoice;
+  }
+  return 'Charon';
+}
+
+function makeCacheKey(
+  text: string,
+  mode: TtsVoiceMode = 'narrator',
+  voice: AllowedGeminiVoice = 'Charon'
+): string {
+  const voiceTag = voice === 'Charon' ? 'charon' : voice.toLowerCase();
+  const prefix =
+    mode === 'announcement'
+      ? `v7_gemini_${voiceTag}_announcement`
+      : `v7_gemini_${voiceTag}_male`;
   return crypto.createHash('sha256').update(`${prefix}:${text}`).digest('hex').slice(0, 24);
 }
 
@@ -161,7 +179,8 @@ function finalizeWavOrPcmAudio(base64Audio: string, inlineMime: string): CachedA
 async function callGeminiTtsModel(
   modelName: GeminiTtsModel,
   cleanText: string,
-  mode: TtsVoiceMode = 'narrator'
+  mode: TtsVoiceMode = 'narrator',
+  voice: AllowedGeminiVoice = 'Charon'
 ): Promise<CachedAudio | null> {
   if (!audioAi) return null;
   const now = Date.now();
@@ -192,7 +211,7 @@ async function callGeminiTtsModel(
             speech_config: [
               {
                 language: 'ml-IN',
-                voice: 'Charon',
+                voice,
               },
             ],
           },
@@ -219,7 +238,7 @@ async function callGeminiTtsModel(
             generation_config: {
               speech_config: [
                 {
-                  voice: 'Charon',
+                  voice,
                 },
               ],
             },
@@ -258,7 +277,7 @@ async function callGeminiTtsModel(
         responseModalities: ['AUDIO'],
         speechConfig: {
           voiceConfig: {
-            prebuiltVoiceConfig: { voiceName: 'Charon' },
+            prebuiltVoiceConfig: { voiceName: voice },
           },
         },
       },
@@ -290,7 +309,8 @@ async function callGeminiTtsModel(
 
 async function generateWithGeminiCharonMale(
   cleanText: string,
-  mode: TtsVoiceMode = 'narrator'
+  mode: TtsVoiceMode = 'narrator',
+  voice: AllowedGeminiVoice = 'Charon'
 ): Promise<CachedAudio | null> {
   const models: GeminiTtsModel[] = [
     'gemini-3.8-flash-lite-tts',
@@ -298,7 +318,7 @@ async function generateWithGeminiCharonMale(
     'gemini-2.5-flash-preview-tts',
   ];
   for (const model of models) {
-    const res = await callGeminiTtsModel(model, cleanText, mode);
+    const res = await callGeminiTtsModel(model, cleanText, mode, voice);
     if (res) return res;
   }
   return null;
@@ -306,9 +326,10 @@ async function generateWithGeminiCharonMale(
 
 async function resolveGeminiMalayalamMaleTts(
   cleanText: string,
-  mode: TtsVoiceMode = 'narrator'
+  mode: TtsVoiceMode = 'narrator',
+  voice: AllowedGeminiVoice = 'Charon'
 ): Promise<CachedAudio | null> {
-  const key = makeCacheKey(cleanText, mode);
+  const key = makeCacheKey(cleanText, mode, voice);
 
   const memHit = ttsCache.get(key);
   if (memHit) return memHit;
@@ -324,7 +345,7 @@ async function resolveGeminiMalayalamMaleTts(
 
   const task = (async () => {
     try {
-      const result = await generateWithGeminiCharonMale(cleanText, mode);
+      const result = await generateWithGeminiCharonMale(cleanText, mode, voice);
 
       if (result) {
         if (ttsCache.size >= MAX_CACHE_ENTRIES) {
@@ -375,6 +396,7 @@ async function startServer() {
 
     const rawText = typeof req.body?.text === 'string' ? req.body.text : '';
     const mode: TtsVoiceMode = req.body?.mode === 'announcement' ? 'announcement' : 'narrator';
+    const voice = sanitizeGeminiVoice(req.body?.voice);
     const cleanText = normalizeMalayalamSpeechText(rawText, mode);
     if (!cleanText) {
       res.status(400).json({ error: 'Malayalam text is required' });
@@ -382,7 +404,7 @@ async function startServer() {
     }
 
     try {
-      const audio = await resolveGeminiMalayalamMaleTts(cleanText, mode);
+      const audio = await resolveGeminiMalayalamMaleTts(cleanText, mode, voice);
       if (!audio) {
         res.status(502).json({
           error: 'Gemini Malayalam male TTS is unavailable at the moment',

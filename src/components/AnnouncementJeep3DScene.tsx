@@ -1087,10 +1087,13 @@ function buildVennCircleMahalluWorld(
 
     // Helper: crisp Malayalam clearance / structure sign canvas texture (pixel-centered, zero iOS clipping!)
     const createStructureSignTex = (titleMl: string, clearanceText: string, bgHex: string, borderHex: string) => {
+      const signIosLite =
+        typeof navigator !== 'undefined' && /iPhone|iPad|iPod/i.test(navigator.userAgent || '');
       const c = document.createElement('canvas');
-      c.width = 1024;
-      c.height = 288;
+      c.width = signIosLite ? 512 : 1024;
+      c.height = signIosLite ? 144 : 288;
       const ctx = c.getContext('2d')!;
+      if (signIosLite) ctx.scale(0.5, 0.5);
       ctx.fillStyle = bgHex;
       ctx.fillRect(0, 0, 1024, 288);
       ctx.strokeStyle = borderHex;
@@ -4387,7 +4390,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     const activeRenderer = renderer;
     const computeTierDpr = (prof: GraphicsRuntimeProfile): number => {
       if (isSoftwareGl) return 1;
-      const dprLimit = isIosUa ? Math.min(prof.dprCap, 1.25) : Math.min(prof.dprCap, 1.5);
+      const dprLimit = isIosUa ? 1.0 : Math.min(prof.dprCap, 1.5);
       return Math.min(window.devicePixelRatio || 1, dprLimit);
     };
     activeRenderer.setPixelRatio(computeTierDpr(initialProfile));
@@ -4478,7 +4481,8 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     scene.add(hemiLight);
 
     const sunLight = new THREE.DirectionalLight(0xfff4d6, 2.35);
-    sunLight.shadow.mapSize.set(1024, 1024);
+    const shadowRes = isIosUa ? 512 : 1024;
+    sunLight.shadow.mapSize.set(shadowRes, shadowRes);
     sunLight.shadow.camera.near = 2;
     sunLight.shadow.camera.far = 95;
     sunLight.shadow.camera.left = -22;
@@ -4861,6 +4865,11 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
     let rafCrashCount = 0;
     const tick = () => {
       if (disposed) return;
+      if (propsRef.current.renderSuspended || contextLost) {
+        lastTime = performance.now();
+        timerId = window.setTimeout(tick, 180);
+        return;
+      }
       try {
       const now = performance.now();
       const rawDt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
@@ -6534,7 +6543,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
       scene.background = _horizonFogColor;
       activeRenderer.setClearColor(_horizonFogColor, 1);
       frameTickCount += 1;
-      const chunkStride = adaptivePerfTier === 2 ? 12 : 6;
+      const chunkStride = storyPrologueActive ? 18 : adaptivePerfTier === 2 ? 12 : 6;
       if (frameTickCount % chunkStride === 0) {
         chunkStreamer.update(
           sceneFocusX,
@@ -6544,7 +6553,7 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
           signedSpeed
         );
       }
-      if (frameTickCount % 36 === 0) {
+      if (!storyPrologueActive && frameTickCount % 36 === 0) {
         proceduralSectorEngine.tick(sceneFocusX, sceneFocusZ, smoothHeading, signedSpeed, frameTickCount);
       }
       sunDiscMat.color.copy(dayDiscColor).lerp(sunsetDiscColor, goldenFactor * 0.85);
@@ -6639,8 +6648,8 @@ export const AnnouncementJeep3DScene: React.FC<AnnouncementJeep3DSceneProps> = (
       sunLight.target.position.set(sceneFocusX, sceneFocusY, sceneFocusZ);
       sunLight.target.updateMatrixWorld();
 
-      // Official SKSSF Cloth Wave — skip CPU trig & GPU buffer upload when paused, hidden, or throttled on weak GPUs!
-      if (!curPaused && jeep.root.visible && (adaptivePerfTier === 0 || frameTickCount % 2 === 0)) {
+      // Official SKSSF Cloth Wave — skip CPU trig & GPU buffer upload when paused, hidden, prologue, or throttled on weak GPUs!
+      if (!curPaused && !storyPrologueActive && jeep.root.visible && (adaptivePerfTier === 0 || frameTickCount % 2 === 0)) {
         const speedNorm = Math.min(1, absSpeed / 46);
         const waveFreq = 5.2 + speedNorm * 16.5;
         const waveAmp = 0.024 + speedNorm * 0.11;

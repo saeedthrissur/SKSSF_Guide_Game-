@@ -260,6 +260,20 @@ export const GameFullscreenShell: React.FC<GameFullscreenShellProps> = ({
   const [isExpanded, setIsExpanded] = useState(defaultExpanded);
   const [isFullscreen, setIsFullscreen] = useState(startImmediateFullscreen);
   const [autoFullscreenActive, setAutoFullscreenActive] = useState(startImmediateFullscreen);
+  const [prologueActive, setPrologueActive] = useState<boolean>(() =>
+    typeof document !== 'undefined' && document.documentElement.dataset.prologueActive === '1'
+  );
+  useEffect(() => {
+    const syncPrologueFlag = (ev: Event) => {
+      const detail = (ev as CustomEvent<boolean>).detail;
+      setPrologueActive(Boolean(detail));
+    };
+    setPrologueActive(
+      typeof document !== 'undefined' && document.documentElement.dataset.prologueActive === '1'
+    );
+    window.addEventListener('skssf-prologue-active', syncPrologueFlag);
+    return () => window.removeEventListener('skssf-prologue-active', syncPrologueFlag);
+  }, []);
   useEffect(() => {
     if (defaultExpanded) {
       setIsExpanded(true);
@@ -984,7 +998,7 @@ export const GameFullscreenShell: React.FC<GameFullscreenShellProps> = ({
                 lastActiveGameShellId = shellId;
               }}
             >
-              {preferLandscape && isNarrowPortrait && !dismissedRotateHint && (
+              {!prologueActive && preferLandscape && isNarrowPortrait && !dismissedRotateHint && (
                 <div className="flex items-center justify-between gap-2.5 px-3 py-2 bg-amber-400 text-slate-950 text-[11px] font-black shrink-0 z-50 shadow-md">
                   <span className="flex-1 min-w-0 leading-snug whitespace-normal break-words">
                     ലാൻഡ്‌സ്‌കേപ്പ് (Landscape) മോഡിൽ ഫോൺ തിരിച്ചു പിടിക്കൂ — പൂർണ്ണ സ്ക്രീൻ അനുഭവം ലഭിക്കും!
@@ -1005,6 +1019,7 @@ export const GameFullscreenShell: React.FC<GameFullscreenShellProps> = ({
 
               <div className="relative flex-1 min-h-0 w-full h-full">
                 {/* Slim Top-Right Floating Replay / Lesson / Exit Fullscreen Bar cleanly inside viewport */}
+                {!prologueActive && (
                 <div className="absolute top-1.5 right-1.5 z-[150] flex items-center gap-1 pointer-events-auto">
                   <button
                     type="button"
@@ -1052,6 +1067,7 @@ export const GameFullscreenShell: React.FC<GameFullscreenShellProps> = ({
                     <VideoFullscreenExitIcon className="w-4 h-4" />
                   </button>
                 </div>
+                )}
                 {renderGameViewport(true)}
               </div>
             </div>

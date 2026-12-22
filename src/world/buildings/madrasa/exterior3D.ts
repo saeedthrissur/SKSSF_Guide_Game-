@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createUniformSkimvbMadrasaBoardTexture } from '../../infrastructure/textures';
+import { attachBuildingSignageSuite3D } from '../shared/buildingSignageSuite3D';
 import type { LandmarkBuildContext } from '../buildingContext';
 
 /**
@@ -127,4 +128,19 @@ export function buildMadrasaExterior3D(ctx: LandmarkBuildContext): void {
   g.add(albirrPlaque);
 
   addLandmarkFlagpole(g, 7.8, 7.1, lmSamasthaFrontTex, lmSamasthaBackTex, 7.8, 1.8);
+
+  attachBuildingSignageSuite3D({
+    group: g,
+    texturesToDispose,
+    maxAnisotropy,
+    nameMl: 'അൽബിർ പ്രീ-സ്കൂൾ · മദ്രസ',
+    detailsMl: 'സമസ്ത കേരള ഇസ്‌ലാം മത വിദ്യാഭ്യാസ ബോർഡ്',
+    icon: 'madrasa',
+    centerZ: -0.8,
+    halfWidthX: 7.85,
+    halfDepthZ: 5.15,
+    sideBoardY: 3.9,
+    gateBoardX: -5.4,
+    gateBoardZ: 7.4,
+  });
 }

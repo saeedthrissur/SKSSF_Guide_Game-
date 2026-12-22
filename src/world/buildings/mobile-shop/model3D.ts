@@ -117,7 +117,7 @@ export function createMobileShopMesh(): THREE.Group {
   // Facade fascia signboard ("മൊബൈൽ ഷോപ്പ്")
   const signTex = createShopBannerTexture(
     'മൊബൈൽ ഷോപ്പ്',
-    '⚡ 100% ചാർജിംഗ് · شَحْنٌ سَرِيعٌ',
+    '⚡ 100% അതിവേഗ ചാർജിംഗ്',
     '#0f172a',
     '#34d399'
   );
@@ -147,7 +147,7 @@ export function createMobileShopMesh(): THREE.Group {
 
   const chargerSignTex = createShopBannerTexture(
     '⚡ 100% ചാർജ്',
-    'شَحْنٌ سَرِيعٌ',
+    'അതിവേഗ ചാർജിംഗ്',
     '#064e3b',
     '#a7f3d0'
   );

@@ -74,6 +74,24 @@ export function buildKeralaBusModel(
   roofCrown.position.set(0, 3.34, -0.04);
   root.add(roofCrown);
 
+  // Aerodynamic front brow fairing blending windshield smoothly into roof crown
+  const frontBrow = new THREE.Mesh(new THREE.BoxGeometry(bodyW - 0.08, 0.22, 0.52), primaryMat);
+  frontBrow.position.set(0, 3.24, bodyLen * 0.5 - 0.24);
+  frontBrow.rotation.x = 0.26;
+  root.add(frontBrow);
+
+  // Chrome side waist moulding & recessed luggage bay seam lines along lower coach hull
+  for (const sx of [-1, 1] as const) {
+    const waistChrome = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.06, bodyLen - 0.18), ctx.alloyMat);
+    waistChrome.position.set(sx * (bodyW * 0.506), 1.98, 0);
+    root.add(waistChrome);
+    for (const seamZ of [-1.45, 0.0, 1.35]) {
+      const seam = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.62, 0.045), ctx.darkTrimMat);
+      seam.position.set(sx * (bodyW * 0.505), 1.06, seamZ);
+      root.add(seam);
+    }
+  }
+
   // 5. Roof AC Pod (Super Deluxe, Minnal, White Tourist) OR Traditional Kairali Luggage Carrier Rail
   if (spec.hasRoofAc) {
     const acPod = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.32, 2.8), roofMat);
@@ -176,15 +194,31 @@ export function buildKeralaBusModel(
   rearBumper.position.set(0, 0.68, -bodyLen * 0.5 - 0.04);
   root.add(rearBumper);
 
+  const amberMat = new THREE.MeshStandardMaterial({
+    color: 0xf59e0b,
+    emissive: 0xd97706,
+    emissiveIntensity: 0.45,
+    roughness: 0.25,
+  });
   for (const lx of [-0.92, 0.92]) {
-    const hl = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.22, 0.08), ctx.headlampMat);
+    const hlBezel = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.28, 0.06), ctx.darkTrimMat);
+    hlBezel.position.set(lx, 1.12, bodyLen * 0.5 + 0.015);
+    root.add(hlBezel);
+    const hl = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.18, 0.08), ctx.headlampMat);
     hl.position.set(lx, 1.12, bodyLen * 0.5 + 0.03);
     root.add(hl);
+    const ind = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.09, 0.08), amberMat);
+    ind.position.set(lx + Math.sign(lx) * 0.14, 1.01, bodyLen * 0.5 + 0.035);
+    root.add(ind);
 
     const tl = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.48, 0.08), ctx.tailLampMat);
     tl.position.set(lx, 1.24, -bodyLen * 0.5 - 0.03);
     root.add(tl);
   }
+  // Reflective amber rear safety strip
+  const rearReflector = new THREE.Mesh(new THREE.BoxGeometry(bodyW - 0.62, 0.09, 0.06), amberMat);
+  rearReflector.position.set(0, 0.88, -bodyLen * 0.5 - 0.035);
+  root.add(rearReflector);
 
   // 8. 4 Heavy-Duty Commercial Bus Wheels
   for (const [wx, wz] of [

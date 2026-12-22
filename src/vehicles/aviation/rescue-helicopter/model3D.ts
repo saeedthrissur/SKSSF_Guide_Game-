@@ -46,17 +46,17 @@ export function buildRescueHelicopterModel(
   void makeOneWayWindowPane;
 
   bodyGroup.scale.setScalar(1.24);
-  const heliPaint = makeCarPaint(tintOverride ?? 0x059669, 0.5, 0.16);
-  const whiteBellyPaint = makeCarPaint(0xf8fafc, 0.22, 0.2);
-  const bladeMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.28, metalness: 0.78 });
+  const heliPaint = makeCarPaint(tintOverride ?? 0x047857, 0.34, 0.28);
+  const whiteBellyPaint = makeCarPaint(0xf8fafc, 0.22, 0.22);
+  const bladeMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.26, metalness: 0.8 });
   const cockpitInteriorMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85 });
   const seatMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.78 });
   const canopyGlassMat = new THREE.MeshStandardMaterial({
     color: 0x0b172a,
-    roughness: 0.1,
-    metalness: 0.18,
+    roughness: 0.08,
+    metalness: 0.26,
     transparent: true,
-    opacity: 0.42,
+    opacity: 0.36,
     depthWrite: false,
   });
 
@@ -100,6 +100,19 @@ export function buildRescueHelicopterModel(
     whiteBellyPaint
   );
   bodyGroup.add(bellyStrip);
+
+  // Crisp gold rescue shoulder pinstripes along both sides of the fuselage
+  for (const sx of [-0.955, 0.955]) {
+    const goldStripe = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.09, 2.95), goldAccentMat);
+    goldStripe.position.set(sx, 1.07, 0.15);
+    bodyGroup.add(goldStripe);
+  }
+
+  // Forward nose pitot air-speed probe + subtle radar chin fairing
+  const pitot = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.018, 0.56, 6), alloyMat);
+  pitot.rotation.x = Math.PI / 2;
+  pitot.position.set(0, 1.02, 2.86);
+  bodyGroup.add(pitot);
 
   // Twin-turbine sculpted upper engine cowling + dual metallic exhaust nozzles
   const cowling = new THREE.Mesh(
@@ -286,15 +299,36 @@ export function buildRescueHelicopterModel(
     bodyGroup.add(step);
   }
 
-  // Nose landing searchlight + nav strobe lights
+  // Nose landing searchlight + aviation nav strobe lights (red port, green starboard, white tail)
   const noseLamp = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), headlampMat);
   noseLamp.position.set(0, 0.82, 2.58);
   bodyGroup.add(noseLamp);
+  const portNav = new THREE.Mesh(
+    new THREE.SphereGeometry(0.07, 8, 6),
+    new THREE.MeshBasicMaterial({ color: 0xef4444 })
+  );
+  portNav.position.set(-0.96, 1.56, -3.72);
+  bodyGroup.add(portNav);
+  const stbdNav = new THREE.Mesh(
+    new THREE.SphereGeometry(0.07, 8, 6),
+    new THREE.MeshBasicMaterial({ color: 0x22c55e })
+  );
+  stbdNav.position.set(0.96, 1.56, -3.72);
+  bodyGroup.add(stbdNav);
+  const tailBeacon = new THREE.Mesh(
+    new THREE.SphereGeometry(0.08, 8, 6),
+    new THREE.MeshBasicMaterial({ color: 0xfef08a })
+  );
+  tailBeacon.position.set(0, 2.74, -4.9);
+  bodyGroup.add(tailBeacon);
 
   // Spinning 4-blade overhead main rotor with gold tip stripes + mast hub dome
   const mainRotor = new THREE.Group();
   mainRotor.position.set(0, 2.36, 0.08);
   mainRotor.add(new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.17, 0.42, 12), alloyMat));
+  const swashPlate = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.28, 0.08, 12), darkTrimMat);
+  swashPlate.position.y = 0.08;
+  mainRotor.add(swashPlate);
   const hubCap = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 10), goldAccentMat);
   hubCap.scale.set(1, 0.52, 1);
   hubCap.position.y = 0.24;

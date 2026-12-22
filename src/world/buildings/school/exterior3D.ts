@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { LandmarkBuildContext } from '../buildingContext';
 import { createGreenHighwaySignTexture } from '../../infrastructure/textures';
+import { attachBuildingSignageSuite3D } from '../shared/buildingSignageSuite3D';
 
 /**
  * Hollow Walkable Kerala Courtyard School Exterior Shell:
@@ -62,7 +63,7 @@ export function buildSchoolExterior3D(ctx: LandmarkBuildContext): void {
 
   const signTex = createGreenHighwaySignTexture(
     'മഹല്ല് സ്കൂൾ',
-    'വിജ്ഞാനം വിനയം സേവനം · COURTYARD SCHOOL',
+    'വിജ്ഞാനം വിനയം സേവനം · വിദ്യാലയം',
     'school',
     maxAnisotropy
   );
@@ -79,4 +80,19 @@ export function buildSchoolExterior3D(ctx: LandmarkBuildContext): void {
   );
   signMesh.position.set(0, 5.1, 5.42);
   g.add(signMesh);
+
+  attachBuildingSignageSuite3D({
+    group: g,
+    texturesToDispose,
+    maxAnisotropy,
+    nameMl: 'മഹല്ല് സ്കൂൾ',
+    detailsMl: 'വിദ്യാലയം · അറിവിന്റെ അങ്കണം',
+    icon: 'school',
+    centerZ: -1.5,
+    halfWidthX: 7.65,
+    halfDepthZ: 4.55,
+    sideBoardY: 3.3,
+    gateBoardX: 5.2,
+    gateBoardZ: 6.4,
+  });
 }

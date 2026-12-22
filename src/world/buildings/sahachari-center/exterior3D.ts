@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createGreenHighwaySignTexture } from '../../infrastructure/textures';
+import { attachBuildingSignageSuite3D } from '../shared/buildingSignageSuite3D';
 import type { LandmarkBuildContext } from '../buildingContext';
 
 /**
@@ -25,7 +26,7 @@ export function buildSahachariCenterExterior3D(ctx: LandmarkBuildContext): void 
 
   const sahSignTex = createGreenHighwaySignTexture(
     'സഹചാരി ക്ലിനിക്ക് · പാലിയേറ്റീവ് കെയർ',
-    'SAHACHARI CLINIC & RELIEF CENTER',
+    'സൗജന്യ റിലീഫ് & സാന്ത്വന പരിചരണ കേന്ദ്രം',
     'hospital',
     maxAnisotropy
   );
@@ -36,4 +37,25 @@ export function buildSahachariCenterExterior3D(ctx: LandmarkBuildContext): void 
   );
   sahSign.position.set(0, 5.35, 4.78);
   g.add(sahSign);
+
+  attachBuildingSignageSuite3D({
+    group: g,
+    texturesToDispose,
+    maxAnisotropy,
+    nameMl: 'സഹചാരി റിലീഫ് സെന്റർ',
+    detailsMl: 'പാലിയേറ്റീവ് കെയർ · 24×7 സേവനം',
+    icon: 'hospital',
+    centerZ: -2.6,
+    halfWidthX: 7.35,
+    halfDepthZ: 3.05,
+    sideBoardY: 3.6,
+    gateBoardX: 5.2,
+    gateBoardZ: 6.4,
+    withArchway: {
+      z: 6.4,
+      halfSpanX: 2.8,
+      heightY: 3.25,
+      accentColor: 0x0f766e,
+    },
+  });
 }

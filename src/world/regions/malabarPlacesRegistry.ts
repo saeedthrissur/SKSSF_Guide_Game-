@@ -279,15 +279,14 @@ export interface HonorificRoadSpec {
 
 /**
  * Honorific-title roads & nagars honoring Samastha Kerala Jem-iyyathul Ulama predecessors
- * — strictly using recognizable honorific titles/personal names WITHOUT real Kerala house/place names,
- * with full tashkeel Arabic honorifics.
+ * — strictly Malayalam-only inside Kerala/Malabar district.
  */
 export const MALABAR_HONORIFIC_ROADS: readonly HonorificRoadSpec[] = [
   {
     id: 'shamsul_ulama_road',
     nameMl: 'ശംസുൽ ഉലമ നഗർ / റോഡ്',
     nameEn: 'Shamsul Ulama Nagar / Road',
-    honorificAr: 'نَوَّرَ اللّٰهُ مَرْقَدَهُ',
+    honorificAr: '',
     edgeIds: ['c2_top_mid', 'c2_outer_right'],
     anchorX: 162,
     anchorZ: -128,
@@ -296,7 +295,7 @@ export const MALABAR_HONORIFIC_ROADS: readonly HonorificRoadSpec[] = [
     id: 'raeesul_muhaqqiqeen_road',
     nameMl: 'റഈസുൽ മുഹഖിഖീൻ റോഡ്',
     nameEn: 'Raeesul Muhaqqiqeen Road',
-    honorificAr: 'نَوَّرَ اللّٰهُ مَرْقَدَهُ',
+    honorificAr: '',
     edgeIds: ['chord_vert_n'],
     anchorX: 68,
     anchorZ: -54,
@@ -305,7 +304,7 @@ export const MALABAR_HONORIFIC_ROADS: readonly HonorificRoadSpec[] = [
     id: 'sayyidul_ulama_nagar',
     nameMl: 'സയ്യിദുൽ ഉലമ നഗർ',
     nameEn: 'Sayyidul Ulama Nagar',
-    honorificAr: 'حَفِظَهُ اللّٰهُ',
+    honorificAr: '',
     edgeIds: ['chord_vert_s'],
     anchorX: 120,
     anchorZ: 18,
@@ -314,7 +313,7 @@ export const MALABAR_HONORIFIC_ROADS: readonly HonorificRoadSpec[] = [
     id: 'bafaqi_thangal_road',
     nameMl: 'വടക്കേമൂല ഹെറിറ്റേജ് റോഡ്',
     nameEn: 'Vadakkemoola Heritage Road',
-    honorificAr: 'حَيُّ التُّرَاثِ الْعِلْمِيِّ',
+    honorificAr: '',
     edgeIds: ['c1_outer_n'],
     anchorX: -146,
     anchorZ: -138,
@@ -323,7 +322,7 @@ export const MALABAR_HONORIFIC_ROADS: readonly HonorificRoadSpec[] = [
     id: 'shaikhul_jamia_nagar',
     nameMl: 'ശൈഖുൽ ജാമിഅ നഗർ',
     nameEn: 'Shaikhul Jamia Nagar',
-    honorificAr: 'حَفِظَهُ اللّٰهُ',
+    honorificAr: '',
     edgeIds: ['c2_bot_mid'],
     anchorX: 132,
     anchorZ: 158,
@@ -332,7 +331,7 @@ export const MALABAR_HONORIFIC_ROADS: readonly HonorificRoadSpec[] = [
     id: 'shihab_thangal_road',
     nameMl: 'മലബാർ സൗഹൃദ റോഡ്',
     nameEn: 'Malabar Sauhrida Road',
-    honorificAr: 'شَارِعُ الْإِخَاءِ وَالسَّلَامِ',
+    honorificAr: '',
     edgeIds: ['cross_west'],
     anchorX: -138,
     anchorZ: 4,
@@ -341,7 +340,7 @@ export const MALABAR_HONORIFIC_ROADS: readonly HonorificRoadSpec[] = [
     id: 'tajul_ulama_mullakkoya_nagar',
     nameMl: 'താജുൽ ഉലമ നഗർ',
     nameEn: 'Tajul Ulama Nagar',
-    honorificAr: 'تَاجُ الْعُلَمَاءِ · نَوَّرَ اللّٰهُ مَرْقَدَهُ',
+    honorificAr: '',
     edgeIds: ['c1_outer_s'],
     anchorX: -158,
     anchorZ: 134,
@@ -822,7 +821,7 @@ export function getAllSearchableMalabarPlaces(): SearchableMalabarPlace[] {
       category: 'road',
       nameMl: road.nameMl,
       nameEn: road.nameEn,
-      subtitleMl: `${road.honorificAr} · മലബാർ`,
+      subtitleMl: 'മലബാർ ജില്ല · ആദരണീയ പാത',
       x: road.anchorX,
       z: road.anchorZ,
       icon: '🛣️',

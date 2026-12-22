@@ -48,8 +48,8 @@ export const OFFICIAL_PDF_GUIDES: OfficialPdfGuide[] = [
     id: 'samastha_history_movements',
     title: 'സമസ്ത കേരള ജംഇയ്യത്തുൽ ഉലമ: ചരിത്രവും പ്രസ്ഥാനങ്ങളും',
     subtitle: '1921–1926 രൂപീകരണം, SKJU, SKIMVB, SMF, SYS, SKSSF 17 വിങ്ങുകൾ, SKSBV, പ്രത്യേക സെല്ലുകൾ',
-    pagesLabel: '9 പേജ് PDF',
-    href: './assets/illustrations/__________________________________acec109b.pdf',
+    pagesLabel: 'ഔദ്യോഗിക ഗൈഡ്',
+    href: 'https://samastha.info/',
     downloadName: 'Samastha_History_and_Movements.pdf',
     highlights: [
       '1926 ജൂൺ 26 കോഴിക്കോട് ടൗൺഹാൾ രൂപീകരണ ചരിത്രം',
@@ -61,8 +61,8 @@ export const OFFICIAL_PDF_GUIDES: OfficialPdfGuide[] = [
     id: 'samastha_2025_links_overview',
     title: 'സമസ്ത സംഘടനകളുടെ സമഗ്ര അവലോകനവും ഔദ്യോഗിക ലിങ്കുകളും (2025)',
     subtitle: 'എല്ലാ ഔദ്യോഗിക വെബ്സൈറ്റുകളും യൂട്യൂബ് ചാനലുകളും ഇ-പേപ്പർ-മാഗസിൻ പോർട്ടലുകളും',
-    pagesLabel: '6 പേജ് PDF',
-    href: './assets/illustrations/___________________________________________________..._df220e8e.pdf',
+    pagesLabel: 'ഔദ്യോഗിക പോർട്ടൽ',
+    href: 'https://skssf.in/',
     downloadName: 'Samastha_2025_Official_Links_Guide.pdf',
     highlights: [
       'SKJU org-details/1 മുതൽ 14 വരെയുള്ള എല്ലാ ഉപസംഘടനാ ലിങ്കുകളും',
@@ -93,6 +93,16 @@ export const OFFICIAL_LINKS_CATALOG: OfficialLinkItem[] = [
     category: 'skju',
     description: 'സമസ്തയുടെ ചരിത്രം, ദർശനം, വിഷൻ, കേന്ദ്ര മുശാവറ വിവരങ്ങൾ.',
     tags: ['skju', 'samastha', 'history', '1926', 'mushawara'],
+  },
+  {
+    id: 'samastha_history_notebooklm',
+    title: 'സമസ്ത പ്രസ്ഥാന ചരിത്രം — ഡിജിറ്റൽ പഠന നോട്ട്ബുക്ക് (NotebookLM)',
+    shortLabel: 'NotebookLM · സമസ്ത ചരിത്രം',
+    url: 'https://notebooklm.google.com/notebook/e0742e24-6369-40c8-8bd8-931ce01f9a34',
+    kind: 'portal',
+    category: 'skju',
+    description: '1926 മുതലുള്ള സമസ്ത ചരിത്രവും 5 ഔദ്യോഗിക രേഖകളുടെ ഓഡിറ്റ് കുറിപ്പുകളും ക്ലാസ് നോട്ട്സുകളും അടങ്ങിയ പഠന നോട്ട്ബുക്ക്.',
+    tags: ['notebooklm', 'samastha', 'history', 'notes', 'study', 'momentum'],
   },
   {
     id: 'skju_org_list',
@@ -1162,6 +1172,7 @@ export function getLinksForSubWing(wingId: string): OfficialLinkItem[] {
 export function getLinksForVault(vaultId: string): OfficialLinkItem[] {
   const map: Record<string, string[]> = {
     skju: [
+      'samastha_history_notebooklm',
       'skju_web',
       'skju_org_list',
       'skju_yt',
@@ -1206,11 +1217,11 @@ export function getLinksForVault(vaultId: string): OfficialLinkItem[] {
 export function getLinksForLesson(lessonId: string): OfficialLinkItem[] {
   const id = lessonId.toLowerCase();
   const map: Record<string, string[]> = {
-    prologue_story: ['skju_web', 'skssf_web', 'skju_yt', 'skssf_yt'],
-    l1_era_1: ['skju_web', 'skju_yt', 'skju_centenary_ig'],
-    l1_era_2: ['skju_web', 'skju_org_list', 'skju_yt'],
-    l1_era_3: ['skimvb_portal', 'skssf_web', 'snec_web', 'albirr_web'],
-    l1_era_4: ['skssf_web', 'skssf_ig', 'skssf_fb', 'skssf_x', 'skssf_yt'],
+    prologue_story: ['samastha_history_notebooklm', 'skju_web', 'skssf_web', 'skju_yt', 'skssf_yt'],
+    l1_era_1: ['samastha_history_notebooklm', 'skju_web', 'skju_yt', 'skju_centenary_ig'],
+    l1_era_2: ['samastha_history_notebooklm', 'skju_web', 'skju_org_list', 'skju_yt'],
+    l1_era_3: ['samastha_history_notebooklm', 'skimvb_portal', 'skssf_web', 'snec_web', 'albirr_web'],
+    l1_era_4: ['samastha_history_notebooklm', 'skssf_web', 'skssf_ig', 'skssf_fb', 'skssf_x', 'skssf_yt'],
     l1_cosmic: ['albirr_web', 'sksbv_web', 'sksbv_ig', 'sksbv_yt'],
     l2_memory: ['skju_org_list', 'skimvb_portal', 'skssf_web', 'sksbv_web'],
     l2_madrasa_board: ['skimvb_portal', 'skjmcc_web', 'snec_web', 'albirr_web', 'elearning_web', 'cswc_web'],

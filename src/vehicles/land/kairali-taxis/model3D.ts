@@ -52,6 +52,16 @@ export function buildKeralaCarTaxiModel(ctx: VehicleBuilderContext): SculptedVeh
   cabin.castShadow = true;
   root.add(cabin);
 
+  // Subtle sloped front hood crown & rear trunk lip for sedan silhouette
+  const hoodDeck = new THREE.Mesh(new THREE.BoxGeometry(1.74, 0.14, 1.18), whiteBodyMat);
+  hoodDeck.position.set(0, 1.03, 1.48);
+  hoodDeck.rotation.x = 0.09;
+  root.add(hoodDeck);
+  const trunkLip = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.12, 0.78), whiteBodyMat);
+  trunkLip.position.set(0, 1.04, -1.66);
+  trunkLip.rotation.x = -0.05;
+  root.add(trunkLip);
+
   // Illuminated "TAXI" Roof Beacon
   const signBase = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.08, 0.28), ctx.darkTrimMat);
   signBase.position.set(0, 1.75, 0.05);
@@ -82,6 +92,17 @@ export function buildKeralaCarTaxiModel(ctx: VehicleBuilderContext): SculptedVeh
     const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.56, 0.1), ctx.darkTrimMat);
     pillar.position.set(sx * 0.855, 1.36, -0.12);
     root.add(pillar);
+
+    // Chrome window-sill beltline & side wing mirror
+    const sillChrome = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.045, 2.08), ctx.alloyMat);
+    sillChrome.position.set(sx * 0.86, 1.08, -0.15);
+    root.add(sillChrome);
+    const mirror = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.11, 0.14), whiteBodyMat);
+    mirror.position.set(sx * 0.96, 1.14, 0.78);
+    root.add(mirror);
+    const mirrorGlass = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.08, 0.03), ctx.darkTrimMat);
+    mirrorGlass.position.set(sx * 0.96, 1.14, 0.70);
+    root.add(mirrorGlass);
   }
 
   // Front grille, bumpers, headlamps & taillights
@@ -96,7 +117,10 @@ export function buildKeralaCarTaxiModel(ctx: VehicleBuilderContext): SculptedVeh
   }
 
   for (const lx of [-0.66, 0.66]) {
-    const hl = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.16, 0.08), ctx.headlampMat);
+    const hlBezel = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.21, 0.06), ctx.darkTrimMat);
+    hlBezel.position.set(lx, 0.74, 2.165);
+    root.add(hlBezel);
+    const hl = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.14, 0.08), ctx.headlampMat);
     hl.position.set(lx, 0.74, 2.18);
     root.add(hl);
     const tl = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.18, 0.08), ctx.tailLampMat);
@@ -115,6 +139,13 @@ export function buildKeralaCarTaxiModel(ctx: VehicleBuilderContext): SculptedVeh
     w.position.set(wx, wheelR, wz);
     root.add(w);
     wheels.push(w);
+    const arch = new THREE.Mesh(
+      new THREE.TorusGeometry(wheelR + 0.075, 0.055, 6, 14, Math.PI),
+      ctx.darkTrimMat
+    );
+    arch.rotation.y = Math.PI / 2;
+    arch.position.set(wx + Math.sign(wx) * 0.02, wheelR + 0.02, wz);
+    root.add(arch);
   }
 
   return {

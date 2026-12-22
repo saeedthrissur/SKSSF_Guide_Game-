@@ -1,9 +1,11 @@
 import * as THREE from 'three';
 import {
+  AIRPORT_WORLD_SPEC,
   EDGE_IDS,
   MAHALLU_LANDMARKS,
   getEdgeLength,
   isNearPetrolCornerOpenFrontage,
+  isParkingBayAt,
   minDistanceToAnyRoad,
   minDistanceToRailwayTrack,
   sampleEdgeAtT,
@@ -15,6 +17,8 @@ import {
 } from '../infrastructure/metro/metroSpecs';
 import { MALABAR_BUS_STOPS } from '../regions/malabarPlacesRegistry';
 import { MALABAR_SKYWALKS } from '../infrastructure/roads/skywalksWorld3D';
+import { TRANSPORT_STAND_SPECS } from '../stands/transportStandsSpecs';
+import { SERVICE_STATION_SPECS } from '../service-stations/stationsRegistry';
 import { isNavigableWaterAt } from '../infrastructure/waterways';
 import {
   inGradeSeparatedCorridor,
@@ -106,12 +110,24 @@ export function buildVillageFoliageScatter(
         const dist = 16.0 + ((i * 13 + (side > 0 ? 5 : 0)) % 18);
         const tx = s.x + s.rx * side * dist;
         const tz = s.z + s.rz * side * dist;
+        const nearParkingBay = isParkingBayAt(eid, t)?.side === side;
+        const nearStand = TRANSPORT_STAND_SPECS.some((st) => Math.hypot(tx - st.x, tz - st.z) < 22.0);
+        const nearService = SERVICE_STATION_SPECS.some((sv) => Math.hypot(tx - sv.x, tz - sv.z) < 20.0);
+        const inAirportZone =
+          tx > AIRPORT_WORLD_SPEC.centerX - 195 &&
+          tx < AIRPORT_WORLD_SPEC.centerX + 205 &&
+          tz > AIRPORT_WORLD_SPEC.runwayZ - 55 &&
+          tz < AIRPORT_WORLD_SPEC.terminalZ + 44;
         const nearStation = ELEVATED_TRANSIT_STATIONS.some((st) => Math.hypot(tx - st.x, tz - st.z) < 34.0);
         const nearSkywalk = MALABAR_SKYWALKS.some((sw) => Math.hypot(tx - sw.x, tz - sw.z) < 22.0);
         const nearHouse = placedHouseCoords.some((h) => Math.hypot(tx - h.x, tz - h.z) < 12.5);
         const nearBusStop = MALABAR_BUS_STOPS.some((bs) => Math.hypot(tx - bs.roadX, tz - bs.roadZ) < 13.0);
         if (
-          minDistanceToAnyRoad(tx, tz) < 15.0 ||
+          nearParkingBay ||
+          nearStand ||
+          nearService ||
+          inAirportZone ||
+          minDistanceToAnyRoad(tx, tz) < 15.5 ||
           minDistanceToRailwayTrack(tx, tz) < 26 ||
           isNavigableWaterAt(tx, tz) ||
           isNearPetrolCornerOpenFrontage(tx, tz) ||

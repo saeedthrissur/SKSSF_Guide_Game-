@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createGreenHighwaySignTexture } from '../../infrastructure/textures';
+import { attachBuildingSignageSuite3D } from '../shared/buildingSignageSuite3D';
 import type { LandmarkBuildContext } from '../buildingContext';
 
 /**
@@ -40,4 +41,19 @@ export function buildFireStationExterior3D(ctx: LandmarkBuildContext): void {
   );
   fireSign.position.set(0, 6.2, 4.08);
   g.add(fireSign);
+
+  attachBuildingSignageSuite3D({
+    group: g,
+    texturesToDispose,
+    maxAnisotropy,
+    nameMl: 'ഫയർ & റെസ്ക്യൂ സ്റ്റേഷൻ',
+    detailsMl: 'അടിയന്തര സേവനം · 101',
+    icon: 'hospital',
+    centerZ: -1.2,
+    halfWidthX: 7.65,
+    halfDepthZ: 4.85,
+    sideBoardY: 4.0,
+    gateBoardX: 5.5,
+    gateBoardZ: 6.2,
+  });
 }
