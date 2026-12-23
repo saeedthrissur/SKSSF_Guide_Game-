@@ -575,13 +575,31 @@ export const PhoneGalleryApp: React.FC<PhoneGalleryAppProps> = ({ onNotifyToast 
 
 /* ==================== 3. 3D-AUDIO-ONLY SOUND RECORDER ==================== */
 
-function playSynthesized3DWorldAmbience(kind: WorldAudioRecording['ambienceKind']): void {
-  try {
+let sharedAmbienceCtx: AudioContext | null = null;
+
+function getSharedAmbienceCtx(): AudioContext | null {
+  if (typeof window === 'undefined') return null;
+  if (!sharedAmbienceCtx) {
     const Ctor =
       window.AudioContext ||
       (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!Ctor) return;
-    const ctx = new Ctor();
+    if (!Ctor) return null;
+    try {
+      sharedAmbienceCtx = new Ctor();
+    } catch {
+      return null;
+    }
+  }
+  if (sharedAmbienceCtx.state === 'suspended') {
+    sharedAmbienceCtx.resume().catch(() => {});
+  }
+  return sharedAmbienceCtx;
+}
+
+function playSynthesized3DWorldAmbience(kind: WorldAudioRecording['ambienceKind']): void {
+  try {
+    const ctx = getSharedAmbienceCtx();
+    if (!ctx) return;
     const now = ctx.currentTime;
     const duration = 2.4;
 
@@ -608,6 +626,7 @@ function playSynthesized3DWorldAmbience(kind: WorldAudioRecording['ambienceKind'
       filter.connect(gain);
       gain.connect(ctx.destination);
       src.start(now);
+      src.stop(now + duration + 0.05);
     } else {
       // Soft peaceful masjid/town harmonic tone
       const osc = ctx.createOscillator();
@@ -622,10 +641,6 @@ function playSynthesized3DWorldAmbience(kind: WorldAudioRecording['ambienceKind'
       osc.start(now);
       osc.stop(now + 1.85);
     }
-
-    window.setTimeout(() => {
-      ctx.close().catch(() => {});
-    }, 2700);
   } catch {
     // Ignore audio context restriction
   }

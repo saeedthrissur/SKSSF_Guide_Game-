@@ -26,14 +26,78 @@ export const OfficialSamasthaFlagImg: React.FC<ImageFlagProps> = ({
 export const OfficialSkssfFlagImg: React.FC<ImageFlagProps> = ({
   className = 'w-full max-w-[240px] mx-auto',
 }) => (
-  <img
-    src={OFFICIAL_FLAG_ASSETS.skssf}
-    alt="SKSSF ഔദ്യോഗിക പതാക"
-    className={`object-contain rounded-lg ${className}`}
-    referrerPolicy="no-referrer"
-    loading="lazy"
-    decoding="async"
-  />
+  <svg
+    viewBox="0 0 320 200"
+    className={`object-contain ${className}`}
+    role="img"
+    aria-label="SKSSF official flag"
+  >
+    <rect x="0" y="0" width="320" height="136" fill="#FFFFFF" />
+    <rect x="0" y="0" width="124" height="136" fill="#0B62B5" />
+    <g transform="translate(65, 70)">
+      <path d="M 2.14,-30.92 A 31,31 0 1,1 -30.92,2.14 A 26,26 0 1,0 2.14,-30.92 Z" fill="#FFFFFF" />
+      <polygon
+        points="-7.2,-18.8 -4.6,-11.2 3.4,-11.0 -3.0,-6.2 -0.6,1.4 -7.2,-3.2 -13.8,1.4 -11.4,-6.2 -17.8,-11.0 -9.8,-11.2"
+        fill="#FFFFFF"
+      />
+    </g>
+    <g
+      transform="translate(158, 12)"
+      fill="#FFFFFF"
+      stroke="#1E293B"
+      strokeWidth="2.0"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <rect x="10" y="29" width="15" height="58" />
+      <rect x="6" y="26" width="23" height="6" />
+      <rect x="6" y="42" width="23" height="6" />
+      <rect x="11" y="17" width="13" height="9" />
+      <path d="M 10,17 C 10,8 25,8 25,17 Z" />
+      <line x1="17.5" y1="3" x2="17.5" y2="9" />
+      <path d="M 28,85 C 26,48 58,34 66,22 C 74,34 106,48 104,85 Z" />
+      <path d="M 66,22 L 66,85" fill="none" strokeWidth="1.25" />
+      <path d="M 66,22 C 52,44 46,62 46,85" fill="none" strokeWidth="1.2" />
+      <path d="M 66,22 C 80,44 86,62 86,85" fill="none" strokeWidth="1.2" />
+      <path d="M 41,46 Q 66,52 91,46" fill="none" strokeWidth="1.2" />
+      <path d="M 31,61 Q 66,68 101,61" fill="none" strokeWidth="1.2" />
+      <path d="M 28,74 Q 66,80 104,74" fill="none" strokeWidth="1.15" />
+      <line x1="66" y1="8" x2="66" y2="22" />
+      <circle cx="66" cy="13.5" r="2.1" fill="#1E293B" />
+      <rect x="16" y="85" width="98" height="14" />
+      <rect x="6" y="99" width="118" height="15" />
+      {[24, 42, 60, 78, 96].map((ax) => (
+        <path
+          key={`u${ax}`}
+          d={`M ${ax},99 L ${ax},92 A 4,4 0 0 1 ${ax + 8},92 L ${ax + 8},99`}
+          fill="none"
+          strokeWidth="1.3"
+        />
+      ))}
+      {[14, 33, 52, 71, 90, 109].map((ax) => (
+        <path
+          key={`l${ax}`}
+          d={`M ${ax},114 L ${ax},106 A 4,4 0 0 1 ${ax + 8},106 L ${ax + 8},114`}
+          fill="none"
+          strokeWidth="1.3"
+        />
+      ))}
+    </g>
+    <rect x="0" y="136" width="320" height="64" fill="#007A33" />
+    <text
+      x="160"
+      y="181"
+      textAnchor="middle"
+      fill="#FFFFFF"
+      fontFamily='Georgia, "Noto Serif", "Times New Roman", serif'
+      fontWeight="900"
+      fontSize="44"
+      letterSpacing="7"
+    >
+      SKSSF
+    </text>
+    <rect x="0" y="0" width="320" height="200" fill="none" stroke="rgba(15,23,42,0.2)" strokeWidth="1" />
+  </svg>
 );
 
 export const OfficialSksbvFlagImg: React.FC<ImageFlagProps> = ({

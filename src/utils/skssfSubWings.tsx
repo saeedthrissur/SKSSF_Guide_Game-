@@ -420,18 +420,12 @@ export const AnimatedSkssfFlagTiltedSvg: React.FC<{ className?: string; size?: n
       </clipPath>
     </defs>
     <g className="tilted-flag-sway">
-      <rect x="24" y="14" width="4.2" height="72" rx="2.1" fill="#D97706" />
-      <circle cx="26.1" cy="13" r="4" fill="#FBBF24" stroke="#92400E" strokeWidth="1.2" />
-      <image
-        href={ORIGINAL_SKSSF_FLAG_SRC}
-        x="28"
-        y="18"
-        width="58"
-        height="40"
-        preserveAspectRatio="xMidYMid slice"
-        clipPath="url(#clip-skssf-tilted)"
-      />
-      <rect x="28" y="18" width="58" height="40" rx="4" fill="none" stroke="rgba(15,23,42,0.24)" strokeWidth="1.3" />
+      <rect x="24" y="14" width="3.5" height="72" rx="1.6" fill="#CBD5E1" />
+      <path d="M 22.8,15 L 25.75,8 L 28.7,15 Z" fill="#F59E0B" />
+      <g transform="translate(27.5, 18) scale(0.85)">
+        <SkssfVectorClothInline />
+        <rect x="0" y="0" width="68" height="42.5" fill="none" stroke="rgba(15,23,42,0.24)" strokeWidth="1" />
+      </g>
     </g>
   </svg>
 );
@@ -491,23 +485,17 @@ export const CrossedOrgFlagsSvg: React.FC<{
       <rect x="11" y="18" width="44" height="30" rx="3.5" fill="none" stroke="rgba(15,23,42,0.28)" strokeWidth="1.2" />
     </g>
 
-    {/* Right Pole + Original SKSSF Flag (angled right-to-left cross) */}
+    {/* Right Pole + Authentic Official SKSSF Vector Flag (angled right-to-left cross) */}
     <g
       className={animated ? 'cross-right-flag' : undefined}
       transform={animated ? undefined : 'rotate(22 56 76)'}
     >
-      <rect x="54" y="14" width="3.8" height="72" rx="1.9" fill="#D97706" />
-      <circle cx="55.9" cy="13" r="3.6" fill="#FBBF24" stroke="#92400E" strokeWidth="1.1" />
-      <image
-        href={ORIGINAL_SKSSF_FLAG_SRC}
-        x="57"
-        y="18"
-        width="44"
-        height="30"
-        preserveAspectRatio="xMidYMid slice"
-        clipPath="url(#clip-cross-skssf)"
-      />
-      <rect x="57" y="18" width="44" height="30" rx="3.5" fill="none" stroke="rgba(15,23,42,0.28)" strokeWidth="1.2" />
+      <rect x="54" y="14" width="3.5" height="72" rx="1.6" fill="#CBD5E1" />
+      <path d="M 52.8,15 L 55.75,8 L 58.7,15 Z" fill="#F59E0B" />
+      <g transform="translate(57.5, 18) scale(0.647)">
+        <SkssfVectorClothInline />
+        <rect x="0" y="0" width="68" height="42.5" fill="none" stroke="rgba(15,23,42,0.28)" strokeWidth="1.2" />
+      </g>
     </g>
 
     {/* Golden Knot Medallion at Pole Intersection */}

@@ -235,13 +235,27 @@ export const InWorldPrologueOverlay: React.FC<InWorldPrologueOverlayProps> = ({
     pausedRef.current = paused || readerOpen;
   }, [paused, readerOpen]);
 
-  // Ensure start transition timer is cleared on unmount
+  // Ensure start transition timer AND any gesture-unlocked Adhan audio are released on unmount (even during 'title' -> 'playing' transition)
   useEffect(() => {
     return () => {
       if (startTimerRef.current) {
         window.clearTimeout(startTimerRef.current);
         startTimerRef.current = 0;
       }
+      const audio = adhanAudioRef.current;
+      if (audio) {
+        try {
+          audio.onloadedmetadata = null;
+          audio.ontimeupdate = null;
+          audio.onended = null;
+          audio.pause();
+          audio.src = '';
+        } catch {
+          // Ignore teardown issues
+        }
+        adhanAudioRef.current = null;
+      }
+      stopArrivalSalamTts();
     };
   }, []);
 
@@ -290,8 +304,13 @@ export const InWorldPrologueOverlay: React.FC<InWorldPrologueOverlayProps> = ({
 
     return () => {
       try {
-        audio?.pause();
-        if (audio) audio.src = '';
+        if (audio) {
+          audio.onloadedmetadata = null;
+          audio.ontimeupdate = null;
+          audio.onended = null;
+          audio.pause();
+          audio.src = '';
+        }
       } catch {
         // Ignore teardown issues
       }
@@ -351,8 +370,19 @@ export const InWorldPrologueOverlay: React.FC<InWorldPrologueOverlayProps> = ({
     }
 
     let cancelled = false;
+    const pendingTimers = new Set<number>();
     const waitMs = (ms: number) =>
-      new Promise<void>((resolve) => window.setTimeout(resolve, ms));
+      new Promise<void>((resolve) => {
+        if (cancelled) {
+          resolve();
+          return;
+        }
+        const tid = window.setTimeout(() => {
+          pendingTimers.delete(tid);
+          resolve();
+        }, ms);
+        pendingTimers.add(tid);
+      });
 
     const runScript = async () => {
       for (let i = 0; i < ARRIVAL_DIALOGUE_SCRIPT.length; i++) {
@@ -378,6 +408,8 @@ export const InWorldPrologueOverlay: React.FC<InWorldPrologueOverlayProps> = ({
 
     return () => {
       cancelled = true;
+      for (const tid of pendingTimers) window.clearTimeout(tid);
+      pendingTimers.clear();
       stopArrivalSalamTts();
     };
   }, [phase, activeShot.id]);

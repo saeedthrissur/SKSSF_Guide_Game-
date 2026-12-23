@@ -225,14 +225,32 @@ const QUICK_SERVICES: readonly QuickServiceEntry[] = [
   },
 ];
 
-function playRingBurst(loudspeaker: boolean): void {
-  if (sound.isMuted()) return;
-  try {
+let sharedRingCtx: AudioContext | null = null;
+
+function getSharedRingCtx(): AudioContext | null {
+  if (typeof window === 'undefined') return null;
+  if (!sharedRingCtx) {
     const Ctor =
       window.AudioContext ||
       (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!Ctor) return;
-    const ctx = new Ctor();
+    if (!Ctor) return null;
+    try {
+      sharedRingCtx = new Ctor();
+    } catch {
+      return null;
+    }
+  }
+  if (sharedRingCtx.state === 'suspended') {
+    sharedRingCtx.resume().catch(() => {});
+  }
+  return sharedRingCtx;
+}
+
+function playRingBurst(loudspeaker: boolean): void {
+  if (sound.isMuted()) return;
+  try {
+    const ctx = getSharedRingCtx();
+    if (!ctx) return;
     const now = ctx.currentTime;
     const osc1 = ctx.createOscillator();
     const osc2 = ctx.createOscillator();
@@ -251,9 +269,6 @@ function playRingBurst(loudspeaker: boolean): void {
     osc2.start(now);
     osc1.stop(now + 0.52);
     osc2.stop(now + 0.52);
-    window.setTimeout(() => {
-      ctx.close().catch(() => {});
-    }, 650);
   } catch {
     // Ignore audio context block
   }

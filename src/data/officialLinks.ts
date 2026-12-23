@@ -50,7 +50,7 @@ export const OFFICIAL_PDF_GUIDES: OfficialPdfGuide[] = [
     subtitle: '1921–1926 രൂപീകരണം, SKJU, SKIMVB, SMF, SYS, SKSSF 17 വിങ്ങുകൾ, SKSBV, പ്രത്യേക സെല്ലുകൾ',
     pagesLabel: 'ഔദ്യോഗിക ഗൈഡ്',
     href: 'https://samastha.info/',
-    downloadName: 'Samastha_History_and_Movements.pdf',
+    downloadName: 'samastha.info',
     highlights: [
       '1926 ജൂൺ 26 കോഴിക്കോട് ടൗൺഹാൾ രൂപീകരണ ചരിത്രം',
       'SKIMVB, SNEC, CSWC, Al-Birr, ജാമിഅ നൂരിയ്യ, അൽ-മുഅല്ലിം വിവരങ്ങൾ',
@@ -63,7 +63,7 @@ export const OFFICIAL_PDF_GUIDES: OfficialPdfGuide[] = [
     subtitle: 'എല്ലാ ഔദ്യോഗിക വെബ്സൈറ്റുകളും യൂട്യൂബ് ചാനലുകളും ഇ-പേപ്പർ-മാഗസിൻ പോർട്ടലുകളും',
     pagesLabel: 'ഔദ്യോഗിക പോർട്ടൽ',
     href: 'https://skssf.in/',
-    downloadName: 'Samastha_2025_Official_Links_Guide.pdf',
+    downloadName: 'skssf.in',
     highlights: [
       'SKJU org-details/1 മുതൽ 14 വരെയുള്ള എല്ലാ ഉപസംഘടനാ ലിങ്കുകളും',
       'SKIMVB, SNEC, CSWC, Al-Birr, ASMI, E-Learning, Jamia, MEAEC സൈറ്റുകൾ',

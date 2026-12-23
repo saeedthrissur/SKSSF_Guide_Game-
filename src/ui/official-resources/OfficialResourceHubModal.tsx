@@ -288,7 +288,7 @@ export const OfficialResourceHubModal: React.FC<{
                   ലോഗോ ഗൈഡും ഔദ്യോഗിക ലിങ്കുകളും
                 </h2>
                 <p className="text-[11px] font-semibold text-emerald-100 mt-0.5">
-                  {OFFICIAL_LOGO_GUIDE_ITEMS.length} ഔദ്യോഗിക ലോഗോകൾ · {OFFICIAL_LINKS_CATALOG.length} ലിങ്കുകൾ · {OFFICIAL_PDF_GUIDES.length} PDF ഗൈഡുകൾ
+                  {OFFICIAL_LOGO_GUIDE_ITEMS.length} ഔദ്യോഗിക ലോഗോകൾ · {OFFICIAL_LINKS_CATALOG.length} ലിങ്കുകൾ · {OFFICIAL_PDF_GUIDES.length} ഔദ്യോഗിക ഗൈഡുകൾ
                 </p>
               </div>
               <button
@@ -579,7 +579,7 @@ export const OfficialResourceHubModal: React.FC<{
                   <div className="space-y-2">
                     <p className="text-xs font-extrabold text-emerald-950 flex items-center gap-1.5">
                       <FileText className="w-4 h-4 text-emerald-700" />
-                      <span>📚 ഔദ്യോഗിക PDF പഠന ഗൈഡുകൾ (തുറന്ന് വായിക്കാം / ഡൗൺലോഡ് ചെയ്യാം)</span>
+                      <span>📚 ഔദ്യോഗിക റഫറൻസ് പോർട്ടലുകൾ (നേരിട്ട് തുറന്ന് വായിക്കാം)</span>
                     </p>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                       {OFFICIAL_PDF_GUIDES.map((pdf) => (
@@ -609,19 +609,7 @@ export const OfficialResourceHubModal: React.FC<{
                               className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-extrabold shadow-xs transition-colors"
                             >
                               <ExternalLink className="w-3.5 h-3.5" />
-                              <span>PDF തുറക്കാം</span>
-                            </a>
-                            <a
-                              href={pdf.href}
-                              download={pdf.downloadName}
-                              onClick={() => {
-                                sound.playClick();
-                                onAwardXp?.(10, `pdf_dl_${pdf.id}`);
-                              }}
-                              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 text-xs font-extrabold transition-colors"
-                            >
-                              <Download className="w-3.5 h-3.5" />
-                              <span>ഡൗൺലോഡ്</span>
+                              <span>പോർട്ടൽ തുറക്കാം</span>
                             </a>
                           </div>
                         </div>
